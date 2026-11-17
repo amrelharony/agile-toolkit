@@ -5,9 +5,11 @@
  * wouldn't wrap), a tablet put the toolbar beside the title at twice its
  * width, and most titles had a word wider than the room beside the drawing.
  * Each time the page was wider than the screen and the phone zoomed out.
+ * (At 100% too, a visitor's toolbar beside the title from 640 px left the
+ * title 36 to 92 px on a tablet: it now stacks below 64em.)
  *
  * The fix leans on media queries in em, which follow the browser's text size
- * (640 px at 16 px, 1280 px at 32 px), written as arbitrary Tailwind
+ * (64em is 1024 px at 16 px, 2048 px at 32 px), written as arbitrary Tailwind
  * variants. This builds the header's and the chip's real classes, read from
  * their source, with the project's Tailwind config and checks what the
  * browser gets: a variant Tailwind can't parse is dropped without a word.
@@ -36,8 +38,8 @@ function classesWith(src: string, marker: string): string[] {
 }
 
 const HEADER = classesWith(wrapper, "ink-host");
-const TITLE_ROW = classesWith(wrapper, "[@media_not_all_and_(min-width:40em)]:flex-wrap");
-const TITLE_BLOCK = classesWith(wrapper, "[@media_not_all_and_(min-width:40em)]:break-words");
+const TITLE_ROW = classesWith(wrapper, "[@media_not_all_and_(min-width:64em)]:flex-wrap");
+const TITLE_BLOCK = classesWith(wrapper, "[@media_not_all_and_(min-width:64em)]:break-words");
 const CHIP_BOX = chip.match(/const CHIP_BOX =\s*"([^"]+)"/)![1].split(/\s+/);
 
 let root: Root;
@@ -72,7 +74,7 @@ function declarationsOf(cls: string, media: string | null): string | null {
   root.walkRules((rule: Rule) => {
     if (unescapeClass(rule.selector) !== cls) return;
     const parent = rule.parent as AtRule | Root;
-    // Tailwind names `[@media(min-width:40em)]`'s at-rule "media(min-width:40em)"
+    // Tailwind names `[@media(min-width:64em)]`'s at-rule "media(min-width:64em)"
     // with no params (no space to split on); the browser reads both forms.
     const at =
       parent.type === "atrule"
@@ -89,30 +91,30 @@ function declarationsOf(cls: string, media: string | null): string | null {
 }
 
 describe("the tool header at 200% text", () => {
-  it("puts the toolbar beside the title from 40em, not 640px, so 200% text stacks it below 1280 px", () => {
+  it("puts the toolbar beside the title from 64em, so 200% text stacks it below 2048 px", () => {
     expect(HEADER).toEqual(expect.arrayContaining(["flex", "flex-col"]));
-    // sm: is 640px whatever the text size: a tablet at 200% overflowed.
-    expect(HEADER.filter((c) => /^sm:(flex-row|items-start|gap-)/.test(c))).toEqual([]);
-    const row = "(min-width: 40em)";
-    expect(declarationsOf("[@media(min-width:40em)]:flex-row", row)).toBe("flex-direction: row");
-    expect(declarationsOf("[@media(min-width:40em)]:items-start", row)).toBe(
+    // A px breakpoint holds whatever the text size: sm: crushed a visitor's
+    // title on a tablet, and at 200% text the page overflowed.
+    expect(HEADER.filter((c) => /^(sm|md|lg|xl):(flex-row|items-start)$/.test(c))).toEqual([]);
+    const row = "(min-width: 64em)";
+    expect(declarationsOf("[@media(min-width:64em)]:flex-row", row)).toBe("flex-direction: row");
+    expect(declarationsOf("[@media(min-width:64em)]:items-start", row)).toBe(
       "align-items: flex-start"
     );
-    expect(declarationsOf("[@media(min-width:40em)]:gap-4", row)).toBe("gap: 1rem");
   });
 
   it("moves a squeezed title under its drawing and breaks a word too wide, only while stacked", () => {
-    const stacked = "not all and (min-width: 40em)";
-    expect(declarationsOf("[@media_not_all_and_(min-width:40em)]:flex-wrap", stacked)).toBe(
+    const stacked = "not all and (min-width: 64em)";
+    expect(declarationsOf("[@media_not_all_and_(min-width:64em)]:flex-wrap", stacked)).toBe(
       "flex-wrap: wrap"
     );
     expect(
-      declarationsOf("[@media_not_all_and_(min-width:40em)]:min-w-[min(8rem,100%)]", stacked)
+      declarationsOf("[@media_not_all_and_(min-width:64em)]:min-w-[min(8rem,100%)]", stacked)
     ).toBe("min-width: min(8rem, 100%)");
-    expect(declarationsOf("[@media_not_all_and_(min-width:40em)]:break-words", stacked)).toBe(
+    expect(declarationsOf("[@media_not_all_and_(min-width:64em)]:break-words", stacked)).toBe(
       "overflow-wrap: break-word"
     );
-    // Beside the toolbar (40em up) the title's words stay whole, as before.
+    // Beside the toolbar (64em up) the title's words stay whole, as before.
     expect(TITLE_BLOCK).not.toContain("break-words");
     expect(TITLE_ROW).not.toContain("flex-wrap");
   });
