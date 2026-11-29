@@ -74,6 +74,13 @@ vi.mock("@/components/shared/export-button", () => ({
 
 import { TeamTimeClient } from "@/app/(tools)/team-time/team-time-client";
 
+// The shared-hours lines name the clock they're on, and say "your time" when
+// that clock is this browser's own. The example and these fixtures show UTC,
+// so a runner set to UTC (CI) reads "your time" where one elsewhere reads
+// "UTC". Expect whichever the page will show here.
+const UTC_CLOCK =
+  canonicalZone(Intl.DateTimeFormat().resolvedOptions().timeZone) === "UTC" ? "your time" : "UTC";
+
 const ws = () => useWorkspaceStore.getState();
 const AT = "2026-11-16T00:00:00.000Z";
 const FAR = "2031-03-04T14:00:00.000Z";
@@ -201,7 +208,9 @@ describe("the empty page and the example", () => {
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
     tab("Shared hours");
     expect(
-      await screen.findByText(/All but Lee \(iOS\): 13:00–14:00 UTC, Mon–Thu/)
+      await screen.findByText(
+        new RegExp(`All but Lee \\(iOS\\): 13:00–14:00 ${UTC_CLOCK}, Mon–Thu`)
+      )
     ).toBeInTheDocument();
     tab("Office days");
     expect(await screen.findByText(/Anchor day: Thu, when 2 of 2 are in/)).toBeInTheDocument();
@@ -359,7 +368,9 @@ describe("Shared hours", () => {
   it("lists the week's windows and draws a strip per person", async () => {
     useWorkspaceStore.setState({ teamTimePeople: [london, newYork] });
     await renderPage("shared");
-    expect(await screen.findByText("Everyone: 14:00–17:30 UTC, Mon–Fri")).toBeInTheDocument();
+    expect(
+      await screen.findByText(`Everyone: 14:00–17:30 ${UTC_CLOCK}, Mon–Fri`)
+    ).toBeInTheDocument();
     const strips = screen.getAllByRole("img");
     expect(strips.map((s) => s.getAttribute("aria-label"))).toEqual(
       expect.arrayContaining([expect.stringMatching(/^Lou: /), expect.stringMatching(/^Noor: /)])
@@ -373,7 +384,9 @@ describe("Shared hours", () => {
   it("names who is left out of the all-but-one window", async () => {
     useWorkspaceStore.setState({ teamTimePeople: [london, newYork, tokyo] });
     await renderPage("shared");
-    expect(await screen.findByText("All but Taro: 14:00–17:30 UTC, Mon–Fri")).toBeInTheDocument();
+    expect(
+      await screen.findByText(`All but Taro: 14:00–17:30 ${UTC_CLOCK}, Mon–Fri`)
+    ).toBeInTheDocument();
   });
 
   it("draws the charter's core hours when the template is applied", async () => {
