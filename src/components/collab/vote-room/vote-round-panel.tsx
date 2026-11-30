@@ -168,6 +168,11 @@ interface VoteRoundPanelBase {
    * results the host hasn't saved, told again whenever it changes (also
    * after the room has ended, until the host closes it), so the tool can
    * ask before taking the room or its results away.
+   *
+   * So one room can bring several non-null calls (opened, results shown,
+   * saved): only the first after null is the room opening. A tool that
+   * does something once per room (logs that a round started, snapshots its
+   * subject) keeps whether it was already open and acts only on that one.
    */
   onLiveChange?: (room: LiveVoteRoom | null) => void;
   /**
