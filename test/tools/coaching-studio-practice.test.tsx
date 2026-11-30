@@ -298,6 +298,47 @@ describe("the practice talk without AI", () => {
     expect(plans()[0].takeaways).toHaveLength(1);
   });
 
+  it("says so when the note or the debrief point is in the takeaways already, and adds nothing", async () => {
+    // The guide's debrief of a plain hello offers this as its try-next point.
+    const tip = "Ask one more question before you suggest a way forward.";
+    useWorkspaceStore.setState({
+      practicePlans: [
+        plan({
+          takeaways: [
+            { id: "take_note0001", kind: "note", text: "Start with the Sprint Goal." },
+            { id: "take_tryn0001", kind: "try-next", text: tip },
+          ],
+        }),
+      ],
+    });
+    useTalkStore.setState({
+      practice: run({
+        turns: [
+          { role: "me", text: "Hello." },
+          { role: "them", text: "Hi.", mood: "calm", source: "fallback" },
+        ],
+      }),
+    });
+    await renderPractise();
+    const field = await screen.findByLabelText("A note of your own");
+    fireEvent.change(field, { target: { value: "start with the  Sprint Goal." } });
+    press("Add note");
+    expect(screen.getByText("You already have that note.")).toBeInTheDocument();
+    expect(field).toHaveValue("start with the  Sprint Goal.");
+    expect(plans()[0].takeaways).toHaveLength(2);
+    expect(toastSpy).not.toHaveBeenCalled();
+    await new Promise((r) => setTimeout(r, 80));
+    expect(screen.getByTestId("live-polite")).not.toHaveTextContent("Added the note.");
+    // A debrief point the takeaways hold leaves the list, with nothing written.
+    press("Debrief without AI");
+    const list = screen.getByRole("region", { name: "Debrief" });
+    fireEvent.click(within(list).getByRole("button", { name: `Add: ${tip}` }));
+    expect(screen.getByText("That point is in your takeaways already.")).toBeInTheDocument();
+    expect(plans()[0].takeaways).toHaveLength(2);
+    expect(toastSpy).not.toHaveBeenCalled();
+    expect(logged(COACHING_STUDIO_ACTIONS.DEBRIEF_KEPT)).toEqual([]);
+  });
+
   it("gives a note and a debrief keep their own Undo, so one never takes back the other", async () => {
     useTalkStore.setState({ practice: run() });
     await renderPractise();

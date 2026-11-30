@@ -266,7 +266,15 @@ describe("the practice", () => {
       AT
     );
     expect(first.added).toHaveLength(2);
+    // The repeat is held back, not refused for room.
+    expect(first.held).toBe(1);
+    expect(first.skipped).toBe(0);
     const p1 = first.plan!;
+    expect(addTakeaways(p1, [{ kind: "opener", text: "can we  talk?" }], AT)).toMatchObject({
+      plan: null,
+      held: 1,
+      skipped: 0,
+    });
     const full = addTakeaways(
       p1,
       Array.from({ length: 12 }, (_, i) => ({ kind: "note" as const, text: `Note ${i}` })),

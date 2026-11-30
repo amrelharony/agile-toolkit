@@ -178,24 +178,29 @@ export const TAKEAWAYS_FULL = `A practice keeps ${COACHING_MAX.takeaways} takeaw
 
 /**
  * Takeaways added at the end (ids from `makeId`): each one line within its
- * cap, a takeaway the plan already holds left out, and none past
- * COACHING_MAX.takeaways (`skipped` counts those). Null `plan` when none
- * went in.
+ * cap, a takeaway the plan already holds left out (`held` counts those,
+ * and a repeat within `items`), and none past COACHING_MAX.takeaways
+ * (`skipped` counts those). Null `plan` when none went in.
  */
 export function addTakeaways(
   p: PracticePlan,
   items: readonly { kind: TakeawayKind; text: string }[],
   now: string,
   makeId: () => string = newTakeawayId
-): { plan: PracticePlan | null; added: string[]; skipped: number } {
+): { plan: PracticePlan | null; added: string[]; skipped: number; held: number } {
   const takeaways = [...p.takeaways];
   const seen = new Set(takeaways.map((t) => takeawayKey(t.kind, t.text)));
   const added: string[] = [];
   let skipped = 0;
+  let held = 0;
   for (const item of items) {
     const text = cutText(oneLine(item.text), COACHING_MAX.takeaway);
     const key = takeawayKey(item.kind, text);
-    if (!text || seen.has(key)) continue;
+    if (!text) continue;
+    if (seen.has(key)) {
+      held++;
+      continue;
+    }
     if (takeaways.length >= COACHING_MAX.takeaways) {
       skipped++;
       continue;
@@ -209,6 +214,7 @@ export function addTakeaways(
     plan: added.length > 0 ? { ...p, takeaways, updatedAt: now } : null,
     added,
     skipped,
+    held,
   };
 }
 

@@ -98,27 +98,47 @@ export function PracticeView({
   const keptHeading = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  /** Add debrief points or a note to the takeaways, one by one, with Undo; the refused indexes come back. */
-  const keep = (items: readonly OfferedTakeaway[], source: AiSource | "typed"): number[] => {
+  /**
+   * Add debrief points or a note to the takeaways, one by one, with Undo.
+   * What comes back: the indexes refused (no room, or too big to save), and
+   * how many went in. A point the takeaways already hold is neither: it
+   * leaves the debrief, and nothing is written for it.
+   */
+  const keep = (
+    items: readonly OfferedTakeaway[],
+    source: AiSource | "typed"
+  ): { refused: number[]; added: number } => {
     const cur = read();
-    if (!cur) return items.map((_, i) => i);
+    if (!cur) return { refused: items.map((_, i) => i), added: 0 };
     const now = new Date().toISOString();
     let plan = cur;
     const added: string[] = [];
     const refused: number[] = [];
+    let held = 0;
     items.forEach((item, i) => {
       const r = addTakeaways(plan, [item], now);
       if (r.skipped > 0) refused.push(i);
+      held += r.held;
       if (r.plan) {
         plan = r.plan;
         added.push(...r.added);
       }
     });
-    setNote(refused.length > 0 ? TAKEAWAYS_FULL : null);
-    if (added.length === 0) return refused;
+    setNote(
+      refused.length > 0
+        ? TAKEAWAYS_FULL
+        : held > 0 && added.length === 0
+          ? source === "typed"
+            ? "You already have that note."
+            : held === 1
+              ? "That point is in your takeaways already."
+              : "Those points are in your takeaways already."
+          : null
+    );
+    if (added.length === 0) return { refused, added: 0 };
     if (!fitsRow(plan)) {
       setNote(COACHING_TOO_BIG);
-      return items.map((_, i) => i);
+      return { refused: items.map((_, i) => i), added: 0 };
     }
     const next = plan;
     undoable({
@@ -144,7 +164,7 @@ export function PracticeView({
         write((c, at) => withoutTakeaways(c, added, at));
       },
     });
-    return refused;
+    return { refused, added: added.length };
   };
 
   const noteForm = useItemForm<{ text: string }, { text: string }, "text">({
@@ -152,7 +172,8 @@ export function PracticeView({
     validate: validateNote,
     resetOnSave: false,
     onSave: ({ text }) => {
-      if (keep([{ kind: "note", text }], "typed").length === 0) {
+      // Only a note that went in clears the form and says so.
+      if (keep([{ kind: "note", text }], "typed").added > 0) {
         noteForm.reset();
         announce("Added the note.");
       }
@@ -193,7 +214,7 @@ export function PracticeView({
           <Drama className="h-4 w-4 text-accent" aria-hidden="true" />
           The practice
         </h3>
-        <PracticeRun handle={handle} onKeep={(items, source) => keep(items, source)} />
+        <PracticeRun handle={handle} onKeep={(items, source) => keep(items, source).refused} />
       </section>
 
       <section aria-labelledby={keptId} className="min-w-0 space-y-3">
