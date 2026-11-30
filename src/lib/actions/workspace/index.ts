@@ -208,6 +208,9 @@ import { sectionsSchema } from "./sectioned-schema";
 import { BoardLaneIdSchema, boardCardSchema } from "./board-schema";
 import { QUIZ_CAPS } from "@/lib/quiz/limits";
 import { strategyMapProblems } from "@/lib/strategy-map/rules";
+import { SCRUM_PATTERN_IDS } from "@/lib/scrum-patterns/ids";
+import { hiringPlanLockProblem } from "@/lib/hiring/lock";
+import { delegationBoardProblems, teamValueSetProblems } from "@/lib/management-kit/rows";
 import { HYPOTHESIS_UNIT_MAX } from "@/lib/hypotheses/model";
 import { isExampleId } from "@/lib/utils/example-id";
 import { isTimeZone } from "@/lib/team-time/zones";
@@ -6263,10 +6266,8 @@ const Count999 = z.number().int().min(0).max(999);
 const ScrumPatternMarkSchema = z.object({
   id: ItemId,
   patternId: z
-    .string()
-    .min(1)
-    .max(60)
-    .describe("The pattern's id (lib/scrum-patterns), such as yesterdays-weather."),
+    .enum(SCRUM_PATTERN_IDS)
+    .describe("The pattern's id (lib/scrum-patterns/ids), such as yesterdays-weather."),
   status: z.enum(SCRUM_PATTERN_STATUSES).describe("using, trying, or not-now (set aside for now)."),
   since: CalendarDay.describe("The day it took this status."),
   note: z.string().max(TOOL_TEXT_MAX.capture).optional(),
@@ -6300,8 +6301,6 @@ defineCrudActions<ScrumPatternLog>({
   selectAll: () => ws().scrumPatternLogs ?? [],
   upsert: (x) => ws().upsertScrumPatternLog(x),
   remove: (id) => ws().removeScrumPatternLog(id),
-  // The patterns themselves are checked against lib/scrum-patterns' SCRUM_PATTERN_IDS once that
-  // contract module lands beside this CRUD.
   prepare: (next, current) => stampedTimes(next, current),
 });
 
@@ -6787,9 +6786,9 @@ defineCrudActions<HiringPlan>({
   upsert: (x) => ws().upsertHiringPlan(x),
   remove: (id) => ws().removeHiringPlan(id),
   generateId: () => `hire_${nanoid(8)}`,
-  // The lock (lib/hiring/lock's hiringPlanLockProblem, which refuses a change to what a
-  // locked plan scores against) joins this prepare with that contract module.
-  prepare: (next, current) => stampedTimes(next, current),
+  // A locked plan keeps what it scores against, and its lock (lib/hiring/lock).
+  prepare: (next, current) =>
+    stampedTimes(unlessRefused(next, hiringPlanLockProblem(next, current)), current),
   // Nothing else goes with it: the delete only says what stays.
   cascade: {
     describe:
@@ -6858,8 +6857,8 @@ defineCrudActions<DelegationBoard>({
   upsert: (x) => ws().upsertDelegationBoard(x),
   remove: (id) => ws().removeDelegationBoard(id),
   generateId: () => `dlg_${nanoid(8)}`,
-  // delegationBoardProblems (lib/management-kit/rows) joins this prepare with that contract module.
-  prepare: (next, current) => stampedTimes(next, current),
+  prepare: (next, current) =>
+    stampedTimes(unlessRefused(next, delegationBoardProblems(next, current)), current),
 });
 
 /** A value's id: a deck value's, or one of the team's own ("own-1" … "own-10"). */
@@ -6954,8 +6953,8 @@ defineCrudActions<TeamValueSet>({
   upsert: (x) => ws().upsertTeamValueSet(x),
   remove: (id) => ws().removeTeamValueSet(id),
   generateId: () => `tvs_${nanoid(8)}`,
-  // teamValueSetProblems (lib/management-kit/rows) joins this prepare with that contract module.
-  prepare: (next, current) => stampedTimes(next, current),
+  prepare: (next, current) =>
+    stampedTimes(unlessRefused(next, teamValueSetProblems(next, current)), current),
 });
 
 /* P3.8 — workshop runs (Liberating Structures & Workshops), Open Space

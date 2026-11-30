@@ -66,6 +66,8 @@ import {
   type Workspace,
 } from "@/lib/stores/workspace-types";
 import { QUIZ_CAPS } from "@/lib/quiz/limits";
+import { SCRUM_PATTERN_IDS } from "@/lib/scrum-patterns/ids";
+import { HIRING_LOCKED_TEXT } from "@/lib/hiring/lock";
 import "@/lib/actions/workspace";
 import {
   COMMUNITY_SESSION,
@@ -369,7 +371,7 @@ describe("P3.5 the Scrum pattern log", () => {
   const T = "workspace.scrum_pattern_log";
   const mark = (i: number) => ({
     id: `m${i}`,
-    patternId: `pattern-${i}`,
+    patternId: SCRUM_PATTERN_IDS[i % SCRUM_PATTERN_IDS.length],
     status: "using",
     since: "2026-11-01",
     updatedAt: NOW,
@@ -382,12 +384,24 @@ describe("P3.5 the Scrum pattern log", () => {
   });
 
   it("holds one mark per pattern, each with its own id, and every cap", () => {
-    rejects(T, { ...SCRUM_PATTERN_LOG, marks: [mark(1), { ...mark(2), patternId: "pattern-1" }] });
+    rejects(T, {
+      ...SCRUM_PATTERN_LOG,
+      marks: [mark(1), { ...mark(2), patternId: SCRUM_PATTERN_IDS[1] }],
+    });
     rejects(T, { ...SCRUM_PATTERN_LOG, marks: [mark(1), { ...mark(2), id: "m1" }] });
-    accepts(T, { ...SCRUM_PATTERN_LOG, marks: many(TOOL_LIST_MAX.patternMarks, mark) });
+    // One mark per pattern: all 31 patterns fit under the cap of 40.
+    expect(SCRUM_PATTERN_IDS.length).toBeLessThanOrEqual(TOOL_LIST_MAX.patternMarks);
+    accepts(T, { ...SCRUM_PATTERN_LOG, marks: many(SCRUM_PATTERN_IDS.length, mark) });
     rejects(T, { ...SCRUM_PATTERN_LOG, marks: many(TOOL_LIST_MAX.patternMarks + 1, mark) });
     rejects(T, { ...SCRUM_PATTERN_LOG, marks: [{ ...mark(1), patternId: "x".repeat(61) }] });
     rejects(T, { ...SCRUM_PATTERN_LOG, marks: [{ ...mark(1), patternId: "" }] });
+  });
+
+  it("names only the patterns the index has (lib/scrum-patterns/ids)", () => {
+    for (const patternId of ["pattern-1", "Yesterday's Weather", "yesterdays_weather"]) {
+      rejects(T, { ...SCRUM_PATTERN_LOG, marks: [{ ...mark(1), patternId }] });
+    }
+    accepts(T, { ...SCRUM_PATTERN_LOG, marks: [{ ...mark(1), patternId: "scrumming-the-scrum" }] });
     rejects(T, {
       ...SCRUM_PATTERN_LOG,
       marks: [{ ...mark(1), note: "x".repeat(TOOL_TEXT_MAX.capture + 1) }],
@@ -407,10 +421,10 @@ describe("P3.5 the Scrum pattern log", () => {
   });
 
   it("refuse a log too big for one row, on both transports", async () => {
-    const marks = many(TOOL_LIST_MAX.patternMarks, (i) => ({
+    const marks = many(SCRUM_PATTERN_IDS.length, (i) => ({
       ...mark(i),
       note: wide(TOOL_TEXT_MAX.capture),
-      sentTo: links(150, "retro-action"),
+      sentTo: links(200, "retro-action"),
     }));
     expect(bytes({ ...SCRUM_PATTERN_LOG, marks })).toBeGreaterThan(ENTITY_ROW_MAX_BYTES);
     await refusedEverywhere(T, "scrumPatternLogs", SCRUM_PATTERN_LOG, { marks }, TOO_BIG);
@@ -822,6 +836,39 @@ describe("P3.6 hiring plans", () => {
     rejects(T, { ...p, lockedAt: "now" });
   });
 
+  it("keep a locked plan's competencies, questions, stages' questions and lock, on both transports", async () => {
+    const refusal = `${HIRING_LOCKED_TEXT} Nothing was saved.`;
+    expect(p.lockedAt).toBeDefined();
+    for (const patch of [
+      { competencies: [{ ...p.competencies[0], weight: 1 }] },
+      { questions: [{ ...q, text: "Another question?" }] },
+      { stages: [{ ...stage, questionIds: [] }] },
+      { lockedAt: NOW },
+    ]) {
+      await expect(update(T, "hiringPlans", p, patch)).rejects.toThrow(refusal);
+      expect(useWorkspaceStore.getState().hiringPlans).toEqual([p]);
+      await expect(updateOverMcp(T, p, patch)).rejects.toThrow(refusal);
+    }
+    expect(upsertEntity).not.toHaveBeenCalled();
+  });
+
+  it("let a locked plan's role, stages' interviewers and status change, and an open plan lock", async () => {
+    const stored = await update(T, "hiringPlans", p, {
+      role: "Senior Scrum Master",
+      stages: [{ ...stage, interviewers: ["Ana"] }],
+      status: "open",
+    });
+    expect(stored).toMatchObject({
+      role: "Senior Scrum Master",
+      status: "open",
+      lockedAt: p.lockedAt,
+    });
+    const { lockedAt: _l, ...open } = p;
+    void _l;
+    const locked = await update(T, "hiringPlans", open, { lockedAt: NOW });
+    expect(locked).toMatchObject({ lockedAt: NOW });
+  });
+
   it("says on delete that its candidates stay in the Hiring Kit", async () => {
     expect(action(`${T}.delete`).description).toMatch(
       /leaves its candidates in the Hiring Kit, under Candidates of a removed role/
@@ -866,6 +913,17 @@ describe("P3.7 delegation levels", () => {
     rejects(T, { ...b, leader: "x".repeat(MANAGEMENT_KIT_MAX.party + 1) });
     rejects(T, { ...b, team: "x".repeat(MANAGEMENT_KIT_MAX.party + 1) });
     rejects(T, { ...b, note: "x".repeat(MANAGEMENT_KIT_MAX.boardNote + 1) });
+  });
+
+  it("refuse a decision area on the board twice, on both transports", async () => {
+    const areas = [area, { ...area, id: "area_2", text: " which TOOLS we use" }];
+    await refusedEverywhere(
+      T,
+      "delegationBoards",
+      b,
+      { areas },
+      /“Which tools we use” is on the board twice\. Keep one, or say how they differ\. Nothing was saved\./
+    );
   });
 
   it("refuse a board too big for one row, on both transports", async () => {
@@ -972,6 +1030,20 @@ describe("P3.7 team values", () => {
     }));
     expect(bytes({ ...s, lines })).toBeGreaterThan(ENTITY_ROW_MAX_BYTES);
     await refusedEverywhere(T, "teamValueSets", s, { lines }, TOO_BIG);
+  });
+
+  it("refuse two of the team's own values under one id, on both transports", async () => {
+    const custom = [
+      { id: "own-1", name: "Curiosity at work" },
+      { id: "own-1", name: "Calm at work" },
+    ];
+    await refusedEverywhere(
+      T,
+      "teamValueSets",
+      s,
+      { custom },
+      /The team's own values repeat ids \(own-1\)\. Give each its own\. Nothing was saved\./
+    );
   });
 });
 
