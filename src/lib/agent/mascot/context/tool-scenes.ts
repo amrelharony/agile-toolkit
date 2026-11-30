@@ -631,6 +631,12 @@ export const TOOL_SCENES: readonly ToolScenes[] = [
     open: ["chat"],
     actions: { note_saved: ["chat.note"], round_saved: ["shield.together"] },
   },
+  // Amr notes a new coaching talk and thinks along as lines go in; session_done and agreement_agreed cheer in the same tick: no scene.
+  {
+    toolId: "coaching-studio",
+    open: ["chat"],
+    actions: { session_started: ["chat.note"], lines_added: ["sticky.think"] },
+  },
 ];
 
 const BY_TOOL = new Map(TOOL_SCENES.map((t) => [t.toolId, t]));

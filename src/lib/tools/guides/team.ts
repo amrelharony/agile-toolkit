@@ -374,6 +374,7 @@ export const GUIDES: ToolGuide[] = [
     steps: [
       "Under Start a new 1:1, pick the Manager and the Report from the team (or type them) and the Date (backdate it to log a past 1:1), then click Start meeting. Open items and Actions from your last 1:1 with the same person carry over.",
       "Add agenda items before or during the meeting. Let the report bring most of them.",
+      "Actions from a coaching session with the same person show under From coaching; Add to agenda puts one on this 1:1.",
       "Pick each item's status. For an Action, fill in the action, Owner and due date. Done records today; change Done on to backdate it.",
       "Click an item's text to edit it, use Edit details for the people, date or description, and write Notes (saved when you click out of the box).",
       "Under Cadence per report, pick each report's Cadence (every 1 to 4 weeks). Without one, their usual gap counts once they've had four 1:1s. A late 1:1 shows “→ N days overdue”, and the timeline shows the rhythm.",
@@ -674,7 +675,7 @@ export const GUIDES: ToolGuide[] = [
       "Wondering whether your days go on coaching or on admin.",
     ],
     steps: [
-      "Sessions: under New session, pick GROW, OSKAR or Clean Language, say who it's about and press Start session. Each step shows what it's for, questions to ask and More from Card Decks. Add what's said, give actions a date, and press Mark done at the end.",
+      "Sessions: under New session, pick GROW, OSKAR or Clean Language, say who it's about and press Start session. Each step shows what it's for and questions to ask, and GROW's and OSKAR's steps show More from Card Decks. Add what's said, give actions a date, and press Mark done at the end.",
       "On a session about your own situation, the Talk it through card asks one question at a time: Ask Amr, or Next guide question without AI. Ask Amr to sum up, or Sum up without AI, offers lines; Add puts one in the session.",
       "Agreements: write how you'll work with the person you coach, tick Agreed for each person, then press Mark agreed. Set a review day and press Log a review when you meet.",
       "Practise: describe the talk and how they may react, press Save and practise, then type a line and press Say it. Hint checks a line before you send it. Ask Amr to debrief, or Debrief without AI, and keep what helps.",

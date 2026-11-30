@@ -23,7 +23,7 @@ export const COACHING_TALK_NOTICE =
 
 /** Under Talk it through, shown only while Ask Amr will send. */
 export const COACH_TALK_AI_LINE =
-  "Ask Amr sends what's going on, the guide and step you're on, and this talk to the AI service. Names on your team list become 'Teammate A', 'Teammate B' and so on, and emails and phone numbers we can spot are taken out. Other names aren't caught, so use roles, and leave out health, family and other private details. Each answer counts as one AI use.";
+  "Ask Amr sends what's going on and the starter you picked, the guide and step you're on, and this talk to the AI service. Names on your team list become 'Teammate A', 'Teammate B' and so on, and emails and phone numbers we can spot are taken out. Other names aren't caught, so use roles, and leave out health, family and other private details. Each answer counts as one AI use.";
 
 /** Under Say it and the debrief, shown only while Ask Amr will send. */
 export const PRACTICE_AI_LINE =
@@ -44,5 +44,9 @@ export const STANCE_ROUND_LINE =
 /** When a talk's AI pauses. */
 export const COACHING_AI_PAUSED_LINE =
   "Amr's AI is paused for this talk. The guide's questions carry on.";
+
+/** When a practice's AI pauses (C05, for owner approval): its scripted replies carry on. */
+export const PRACTICE_AI_PAUSED_LINE =
+  "Amr's AI is paused for this practice. The guide's replies carry on.";
 
 // Chains append their own constants below this line.

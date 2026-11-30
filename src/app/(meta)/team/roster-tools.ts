@@ -111,7 +111,7 @@ export const ROSTER_TOOLS: readonly { toolId: string; use: string }[] = [
   // Phase 44, the tools plan's phase 3
   {
     toolId: "coaching-studio",
-    use: "Offers teammates as the person you coach, and swaps their names out of anything sent to Amr's AI.",
+    use: "Offers teammates as the person you coach and as an agreement's sponsor, and swaps their names out of anything sent to Amr's AI.",
   },
   {
     toolId: "feedback-studio",

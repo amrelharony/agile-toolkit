@@ -21,6 +21,8 @@ import {
 import { electNewHost, hostMissingLongEnough } from "@/lib/realtime/host-election";
 import { electNewHost as pokerElectNewHost } from "@/app/(tools)/planning-poker/merge";
 import { getToolById } from "@/lib/constants/tools";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 const CODE = "ABCDEFGHJKMN";
 
@@ -152,6 +154,16 @@ describe("tools and codes", () => {
         }
       }
     }
+  });
+
+  // Each borrower's page opens the room under its lender's id, as ROOM_LENDERS says (added at its landing).
+  it("Coaching Studio opens Quick Vote's room for its stance round", () => {
+    const src = readFileSync(
+      join(process.cwd(), "src/app/(tools)/coaching-studio/team-round.tsx"),
+      "utf8"
+    );
+    expect(ROOM_LENDERS["coaching-studio"]).toEqual(["quick-vote"]);
+    expect(src).toMatch(/tool="quick-vote"/);
   });
 
   it("names the tools that run each kind of room: owners first, then borrowers, each once", () => {

@@ -451,6 +451,25 @@ describe("selectTurnToolIds on the real registry", () => {
       expect(own("reteaming")).not.toContain("workspace.assessment_round.update");
     });
 
+    // P3.2: the six verbs on their own page; the 1:1 page shows coaching
+    // actions under From coaching but offers Amr none of them.
+    it("gives Coaching Studio's page its own verbs, and the 1:1 page none of them", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      expect(own("coaching-studio")).toEqual(
+        expect.arrayContaining(
+          [
+            "list_state",
+            "suggest_questions",
+            "start_session",
+            "add_lines",
+            "set_status",
+            "log_stances",
+          ].map((verb) => `tool.coaching_studio.${verb}`)
+        )
+      );
+      expect(own("one-on-one").filter((id) => id.startsWith("tool.coaching_studio."))).toEqual([]);
+    });
+
     it("gives Quiz and Ice Breaker the quizzes' CRUD, and Know Each Other none", () => {
       const own = (page: string) => pageActions(page, all).map((a) => a.id);
       for (const page of ["quiz", "icebreaker"]) {

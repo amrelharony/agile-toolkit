@@ -139,6 +139,7 @@ const UPGRADED_TOOLS = [
   "team-time",
   // Tools plan, phase 3 (visible, Decision D12).
   "feedback-studio",
+  "coaching-studio",
   // Book readers: the Squad Session Kit. Meet the Cast and Which Colleague hold no
   // team data, so there's nothing to load, export or undo in them.
   "squad-session",

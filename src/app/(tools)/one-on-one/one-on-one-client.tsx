@@ -48,6 +48,7 @@ import type { Validation } from "@/lib/utils/form";
 import { AGENDA_MAX, AgendaItemRow, STATUS_TONE } from "./agenda-item";
 import { CadenceSection } from "./cadence-section";
 import { DetailsForm } from "./details-form";
+import { FromCoaching } from "./from-coaching";
 import { buildExample, type OneOnOneExample } from "./example";
 import { oneOnOnesToMarkdown } from "./markdown";
 import {
@@ -563,6 +564,7 @@ export function OneOnOneClient() {
           <div className="text-xs uppercase tracking-wider text-sub mb-2">Agenda</div>
           <div className="mb-3">
             <AgendaAddForm onAdd={(text) => addAgendaItem(activeMeeting, text)} />
+            <FromCoaching meeting={activeMeeting} preview={preview} onAdd={addAgendaItem} />
           </div>
 
           {activeMeeting.agenda.length === 0 ? (

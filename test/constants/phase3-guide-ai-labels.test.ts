@@ -24,27 +24,45 @@ const guideText = (id: string) => {
 
 const read = (file: string) => readFileSync(join(process.cwd(), file), "utf8");
 
+/**
+ * A prop's text in a tag's props: a string literal (`label="…"`), or an
+ * UPPER_CASE constant declared in the same file (`fallbackLabel={GUIDE_LABEL}`
+ * beside `const GUIDE_LABEL = "…"`).
+ */
+function propText(src: string, part: string, prop: string): string | undefined {
+  const m = new RegExp(`${prop}=(?:"([^"]+)"|\\{([A-Z][A-Z0-9_]*)\\})`).exec(part);
+  if (!m) return undefined;
+  if (m[1] !== undefined) return m[1];
+  return new RegExp(`\\bconst ${m[2]} = "([^"]+)"`).exec(src)?.[1];
+}
+
 /** Each `<AiButton label="…" fallbackLabel="…">` pair in a page file, in order. */
 function aiLabels(file: string): { label: string; fallbackLabel: string }[] {
   const src = read(join("src/app/(tools)", file));
   const pairs: { label: string; fallbackLabel: string }[] = [];
   // Each button's props run to the next button (an arrow's `=>` ends no tag).
   for (const part of src.split(/<AiButton\b/).slice(1)) {
-    const label = /(?<![-\w])label="([^"]+)"/.exec(part)?.[1];
-    const fallbackLabel = /\bfallbackLabel="([^"]+)"/.exec(part)?.[1];
+    const label = propText(src, part, "(?<![-\\w])label");
+    const fallbackLabel = propText(src, part, "\\bfallbackLabel");
     if (label && fallbackLabel) pairs.push({ label, fallbackLabel });
   }
   return pairs;
 }
 
-/** Each `<AiSuggestions acceptLabel="…">` in a page file, in order. */
+/** The suggestions kit's own accept word, for a page that passes no `acceptLabel`. */
+const DEFAULT_ACCEPT = "Add";
+
+/** Each `<AiSuggestions>`'s accept word in a page file, in order (the kit's default where none is passed). */
 function acceptLabels(file: string): string[] {
   const src = read(join("src/app/(tools)", file));
   return src
     .split(/<AiSuggestions\b/)
     .slice(1)
-    .map((part) => /\bacceptLabel="([^"]+)"/.exec(part)?.[1])
-    .filter((l): l is string => Boolean(l));
+    .map((part) => {
+      // The tag's props run to its own closing `/>`.
+      const props = part.slice(0, part.indexOf("/>"));
+      return /\bacceptLabel="([^"]+)"/.exec(props)?.[1] ?? DEFAULT_ACCEPT;
+    });
 }
 
 /** A string constant's value in a source file. */
@@ -74,6 +92,12 @@ const TOOLS: {
     accept: ["Use"],
     summary: true,
   },
+  // P3.2: the talk's lines and the practice's debrief points are taken with the kit's "Add".
+  {
+    id: "coaching-studio",
+    buttons: ["coaching-studio/talk-panel.tsx", "coaching-studio/practice-run.tsx"],
+    accept: ["Add", "Add"],
+  },
 ];
 
 describe("the phase 3 guides name the AI buttons as the pages label them", () => {
@@ -83,6 +107,10 @@ describe("the phase 3 guides name the AI buttons as the pages label them", () =>
     // The all button reads "{acceptLabel} all {n}": "Use all 3", "Keep all 2".
     expect(read("src/components/ai/ai-suggestions.tsx")).toContain(
       "{acceptLabel} all {left.length}"
+    );
+    // A page that passes no acceptLabel takes suggestions with the kit's "Add".
+    expect(read("src/components/ai/ai-suggestions.tsx")).toContain(
+      `acceptLabel = "${DEFAULT_ACCEPT}"`
     );
   });
 
@@ -108,6 +136,17 @@ describe("the phase 3 guides name the AI buttons as the pages label them", () =>
   it("pins Feedback Studio's own AI labels", () => {
     expect(aiLabels("feedback-studio/rewrite-panel.tsx")).toEqual([
       { label: "Ask Amr to reword", fallbackLabel: "Tidy without AI" },
+    ]);
+  });
+
+  it("pins Coaching Studio's own AI labels", () => {
+    expect(aiLabels("coaching-studio/talk-panel.tsx")).toEqual([
+      { label: "Ask Amr", fallbackLabel: "Next guide question" },
+      { label: "Ask Amr to sum up", fallbackLabel: "Sum up without AI" },
+    ]);
+    expect(aiLabels("coaching-studio/practice-run.tsx")).toEqual([
+      { label: "Say it", fallbackLabel: "Say it" },
+      { label: "Ask Amr to debrief", fallbackLabel: "Debrief without AI" },
     ]);
   });
 });
