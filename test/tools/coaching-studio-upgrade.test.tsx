@@ -840,4 +840,34 @@ describe("links and the export", () => {
     // A practice exports its setup and takeaways, never a talk.
     expect(exported.markdown).toContain("## Takeaways");
   });
+
+  it("shows when a thing was done, agreed or reviewed on the person's own day", () => {
+    // Local times either side of midnight: in any zone but UTC, one of
+    // them falls on another UTC day.
+    const justAfter = new Date(2026, 11, 4, 0, 30).toISOString();
+    const justBefore = new Date(2026, 11, 3, 23, 30).toISOString();
+    useWorkspaceStore.setState({
+      coachingSessions: [session({ date: "2026-12-04", status: "done", doneAt: justAfter })],
+      coachingAgreements: [
+        agreement({
+          status: "agreed",
+          agreedAt: justBefore,
+          parties: [
+            { role: "coach", name: "Me", agreedAt: justBefore },
+            { role: "coachee", name: "Sam", agreedAt: justBefore },
+          ],
+          reviews: [{ at: justAfter, note: "Still useful" }],
+        }),
+      ],
+    });
+    renderPage();
+    expect(screen.getByText(/^Done on 4 Dec 2026\./)).toBeInTheDocument();
+    openTab("Agreements");
+    expect(screen.getByText(/^Agreed on 3 Dec 2026\./)).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("list", { name: "Reviews logged" })).getByText("4 Dec 2026")
+    ).toBeInTheDocument();
+    expect(exported.markdown).toContain("Coaching agreement · Agreed on 3 Dec 2026");
+    expect(exported.markdown).toContain("- 4 Dec 2026: Still useful");
+  });
 });

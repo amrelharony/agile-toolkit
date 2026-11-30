@@ -9,7 +9,7 @@
 
 import { AGREEMENT_FORMAT, PARTY_LABEL } from "@/lib/coaching/agreement";
 import { COACH_FORMATS, modelName } from "@/lib/coaching/models";
-import { dayLabel, sessionWho, stampDay } from "@/lib/coaching/model";
+import { dayLabel, localStampDay, sessionWho } from "@/lib/coaching/model";
 import { PRACTICE_STANCE_INFO, PUSH_INFO, sceneName } from "@/lib/coaching/scenes";
 import {
   STANCES,
@@ -71,9 +71,9 @@ export function sessionToMarkdown(s: CoachingSession): string {
 export function agreementToMarkdown(a: CoachingAgreement): string {
   const status =
     a.status === "agreed"
-      ? `Agreed${a.agreedAt ? ` on ${dayLabel(stampDay(a.agreedAt))}` : ""}`
+      ? `Agreed${a.agreedAt ? ` on ${dayLabel(localStampDay(a.agreedAt))}` : ""}`
       : a.status === "ended"
-        ? `Ended${a.endedAt ? ` on ${dayLabel(stampDay(a.endedAt))}` : ""}`
+        ? `Ended${a.endedAt ? ` on ${dayLabel(localStampDay(a.endedAt))}` : ""}`
         : "Draft";
   const blocks = [
     `# ${oneLine(a.title) || AGREEMENT_FORMAT.name}`,
@@ -91,7 +91,7 @@ export function agreementToMarkdown(a: CoachingAgreement): string {
   if (body) blocks.push(body);
   if (a.reviews.length > 0 || a.reviewOn) {
     const lines = a.reviews.map(
-      (r) => `- ${dayLabel(stampDay(r.at))}${r.note ? `: ${oneLine(r.note)}` : ""}`
+      (r) => `- ${dayLabel(localStampDay(r.at))}${r.note ? `: ${oneLine(r.note)}` : ""}`
     );
     if (a.reviewOn) lines.push(`- Next review: ${dayLabel(a.reviewOn)}`);
     blocks.push("## Reviews", lines.join("\n"));

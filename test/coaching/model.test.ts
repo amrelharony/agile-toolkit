@@ -31,6 +31,7 @@ import {
   fitsRow,
   lineSendProblem,
   lineSource,
+  localStampDay,
   partiesFrom,
   readAgreements,
   readSessions,
@@ -721,5 +722,14 @@ describe("labels and days", () => {
       "Coaching agreement · ended 4 Dec 2026"
     );
     expect(agreementLabel({ status: "draft" })).toBe("Coaching agreement · draft");
+  });
+
+  it("reads a stamp as the day it fell on where it runs, for the page", () => {
+    // Local times either side of midnight: in any zone but UTC, one of
+    // them falls on another UTC day.
+    expect(localStampDay(new Date(2026, 11, 4, 0, 30).toISOString())).toBe("2026-12-04");
+    expect(localStampDay(new Date(2026, 11, 3, 23, 30).toISOString())).toBe("2026-12-03");
+    expect(localStampDay("not a time")).toBe("");
+    expect(localStampDay(undefined)).toBe("");
   });
 });

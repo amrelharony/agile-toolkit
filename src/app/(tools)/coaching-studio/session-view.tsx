@@ -22,8 +22,8 @@ import { COACH_FORMATS, modelName } from "@/lib/coaching/models";
 import {
   dayLabel,
   dueActions,
+  localStampDay,
   sessionWho,
-  stampDay,
   withAbout,
   withScale,
   withSessionStatus,
@@ -169,7 +169,7 @@ function StatusBar({ handle }: { handle: SessionHandle }) {
         )}
         <span>
           {done
-            ? `Done${s.doneAt ? ` on ${dayLabel(stampDay(s.doneAt))}` : ""}. Open it again to change it.`
+            ? `Done${s.doneAt ? ` on ${dayLabel(localStampDay(s.doneAt))}` : ""}. Open it again to change it.`
             : "Open. Mark it done when the talk is over."}
         </span>
       </p>

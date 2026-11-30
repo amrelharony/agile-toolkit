@@ -34,6 +34,7 @@ import {
 import { cutText } from "@/lib/utils/cut-text";
 import { isExampleId } from "@/lib/utils/example-id";
 import type { Validation } from "@/lib/utils/form";
+import { todayLocalISO } from "@/lib/utils/formatters";
 import { jsonBytes } from "@/lib/utils/json-bytes";
 import { AGREEMENT_FORMAT, canAgree, partyProblems } from "./agreement";
 import { COACH_FORMATS, SEND_STEPS, modelName } from "./models";
@@ -78,10 +79,26 @@ export function dayLabel(day: string | undefined): string {
   return `${Number(d)} ${MONTHS[Number(m) - 1]} ${y}`;
 }
 
-/** The UTC day of an ISO time, as a stored stamp gives it ("" when it isn't one). */
+/**
+ * The UTC day of an ISO time, as a stored stamp gives it ("" when it isn't
+ * one). For labels made away from the person, such as list_state's; the
+ * page and its export use localStampDay.
+ */
 export function stampDay(iso: string | undefined): string {
   if (!iso || Number.isNaN(Date.parse(iso))) return "";
   return new Date(iso).toISOString().slice(0, 10);
+}
+
+/**
+ * The day an ISO time fell on where this runs: in the browser, the person's
+ * own day ("" when it isn't a time). For the page (which shows stamps only
+ * once it has hydrated) and its export, so "Done on" matches the session's
+ * own local day.
+ */
+export function localStampDay(iso: string | undefined): string {
+  if (!iso) return "";
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? "" : todayLocalISO(new Date(t));
 }
 
 /* ── Size ─────────────────────────────────────────────────────────── */

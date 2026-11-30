@@ -24,7 +24,7 @@ import { AGREEMENT_FORMAT, PARTY_LABEL, canAgree, reviewDue } from "@/lib/coachi
 import {
   agreementItems,
   dayLabel,
-  stampDay,
+  localStampDay,
   withAgreementItems,
   withAgreementStatus,
   withPartyAgreed,
@@ -155,9 +155,9 @@ function StatusBar({ handle }: { handle: AgreementHandle }) {
 
   const line =
     a.status === "agreed"
-      ? `Agreed${a.agreedAt ? ` on ${dayLabel(stampDay(a.agreedAt))}` : ""}. Back to draft to change it. Everyone ticks Agreed again.`
+      ? `Agreed${a.agreedAt ? ` on ${dayLabel(localStampDay(a.agreedAt))}` : ""}. Back to draft to change it. Everyone ticks Agreed again.`
       : a.status === "ended"
-        ? `Ended${a.endedAt ? ` on ${dayLabel(stampDay(a.endedAt))}` : ""}. Reopen it to change it.`
+        ? `Ended${a.endedAt ? ` on ${dayLabel(localStampDay(a.endedAt))}` : ""}. Reopen it to change it.`
         : // While someone hasn't ticked, the reason beside Mark agreed says what to do.
           ready
           ? "A draft. Everyone has ticked Agreed."
@@ -287,7 +287,7 @@ function Reviews({ handle, today }: { handle: AgreementHandle; today: string }) 
         <ul aria-label="Reviews logged" className="space-y-1.5 text-sm text-text">
           {[...a.reviews].reverse().map((r, i) => (
             <li key={`${r.at}-${i}`} className="break-words">
-              <span className="font-medium">{dayLabel(stampDay(r.at))}</span>
+              <span className="font-medium">{dayLabel(localStampDay(r.at))}</span>
               {r.note ? <> · {r.note}</> : null}
             </li>
           ))}
