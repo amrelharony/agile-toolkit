@@ -9,9 +9,12 @@ const SITE_URL = "https://agile.amrelharony.com";
  * squad-guest tree (invite-code pages), the visitor live-room code box and
  * join links (/join and /join/<tool>/<code>), the book readers' VIP link and
  * page (/vip) and the not-authorized page, the early comics every story
- * links to (/comics/early), and the estimator's page for a round without a
- * meeting (/planning-poker/estimate). These also carry `noindex` metadata where they render HTML;
- * robots.txt just saves crawlers the requests.
+ * links to (/comics/early), and the pages someone opens from a link a
+ * facilitator sent: the estimator's page for a round without a meeting
+ * (/planning-poker/estimate), Know Each Other's fill-in page
+ * (/know-each-other/fill) and Ice Breaker's play page for bingo cards and
+ * escape clues (/icebreaker/play). These also carry `noindex` metadata where
+ * they render HTML; robots.txt just saves crawlers the requests.
  *
  * Known AI crawlers are also told to stay out of the comics, the book's page
  * and /media, where its cover is. A crawler obeys only the group that names it,
@@ -27,6 +30,8 @@ const PRIVATE_PATHS = [
   "/vip",
   "/comics/early",
   "/planning-poker/estimate",
+  "/know-each-other/fill",
+  "/icebreaker/play",
   "/not-authorized",
 ];
 

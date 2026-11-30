@@ -42,14 +42,14 @@ export const GUIDES: ToolGuide[] = [
     whenToUse: [
       "In backlog refinement, to get the next sprint's stories ready before planning.",
       "When stories often stall mid-sprint because details, designs or dependencies were missing.",
-      "When the Sprint Cockpit's Refine the backlog card shows stories to size.",
     ],
     steps: [
       "Agree your Definition of Ready as a team: in its card, edit or delete the criteria, or add one with Add criterion.",
       "Under Refinement session, go through the stories with Previous story and Next story, or pick one from the list. Needs points shows only the unsized ones.",
-      "Read the story's acceptance criteria beside the ticks. Add details or Edit details changes them, its notes, ticket key and link.",
+      "Read the story's acceptance criteria beside the ticks; Edit details changes them, its notes, ticket key and link.",
       "Tick each criterion the story meets. Mark ready needs every criterion ticked and some points; Save checks keeps the ticks to come back to.",
       "For a story without points, click Queue for Poker, or Queue N unsized for Planning Poker to send them all, then Open Planning Poker.",
+      "With other teams, press Refine with several teams to give each story a likely team and what it also needs, then send it to the Dependency Map.",
       "Ready stories move to the Ready list; use Re-check if something changed. Plan the sprint with the ready stories opens Sprint Planning.",
       "To check a story that isn't on the backlog, use Check a story by name under Earlier checks, then Add to backlog.",
     ],
@@ -57,7 +57,6 @@ export const GUIDES: ToolGuide[] = [
       "Keep the list short, around 5–8 checks: a long one becomes a gate that slows the team down.",
       "Check the story asks the six INVEST questions and lists five ways to split a story that is too big. Its ticks aren't saved.",
       "The bin deletes the story, with Undo. In a running sprint it can only leave the sprint, and a story that was in a running or closed sprint stays.",
-      "The pass-rate trend is under Advanced analysis, once enough checks are saved.",
       "Reset checklist restores the default criteria and clears the earlier checks, with Undo. Readiness saved on stories stays.",
     ],
     scales: [

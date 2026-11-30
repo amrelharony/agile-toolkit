@@ -13,6 +13,7 @@ import { DUE_SOON_DAYS, HIGH, QUADRANT_LABEL } from "@/app/(tools)/stakeholder-m
 import { BUILT_IN_TEMPLATES } from "@/app/(tools)/onboarding-tracker/model";
 import { CHART_MIN_SPRINTS } from "@/app/(tools)/dod-builder/adherence";
 import { TREND_MIN_ASSESSMENTS } from "@/app/(tools)/maturity/chart-text";
+import { HIRING_CANDIDATES_NOTICE } from "@/lib/site/hiring-disclosure";
 
 /*
  * The Team & people guides name on-screen labels and the minimums behind
@@ -127,5 +128,15 @@ describe("Team guides match their pages", () => {
     const g = guide("adkar");
     expect(scaleValues(g, "ADKAR stages")).toEqual(Object.values(ELEMENT_LABEL));
     expect(allText(g)).toContain(`scored ${BARRIER_MAX} or lower`);
+  });
+
+  it("Hiring Kit: candidates expire when the kit next opens, as its notice says", () => {
+    // Removal runs when the Hiring Kit opens, so a candidate stays in the
+    // browser, the account and any backup until then. The guide says only that.
+    const rule =
+      "removed the first time the Hiring Kit opens more than 90 days after their last change";
+    expect(allText(guide("hiring-kit"))).toContain(rule);
+    expect(HIRING_CANDIDATES_NOTICE).toContain(rule);
+    expect(allText(guide("hiring-kit"))).not.toMatch(/removed 90 days after/);
   });
 });

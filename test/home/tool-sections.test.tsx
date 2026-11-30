@@ -59,4 +59,19 @@ describe("home tool sections", () => {
     const all = screen.getByText("Quality & risk").closest("summary");
     expect(all?.textContent).toMatch(/18 tools$/);
   });
+
+  it("counts the Library's tools and its reading apart", () => {
+    // The comic and the book are titles; Scrum Guide & Patterns is a tool, and
+    // Quiz joins it from the shelf.
+    prefs.showAllTools = false;
+    const { unmount } = render(<ToolSections />);
+    const library = screen.getByText("Library").closest("summary");
+    expect(library?.textContent).toMatch(/1 tool, 2 titles$/);
+    unmount();
+
+    prefs.showAllTools = true;
+    render(<ToolSections />);
+    const all = screen.getByText("Library").closest("summary");
+    expect(all?.textContent).toMatch(/2 tools, 2 titles$/);
+  });
 });

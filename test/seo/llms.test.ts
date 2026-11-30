@@ -10,7 +10,7 @@ import sitemap from "@/app/sitemap";
 import { GET, dynamic } from "@/app/llms.txt/route";
 import { getSectionForTool } from "@/lib/constants/sections";
 import { getToolById, tools } from "@/lib/constants/tools";
-import { VISITOR_LIMITS, VISITOR_TOOLS } from "@/lib/realtime/visitor-rooms";
+import { ROOM_LENDERS, VISITOR_LIMITS, VISITOR_TOOLS } from "@/lib/realtime/visitor-rooms";
 import { CORE_SCRUM_TOOLS } from "@/lib/seo/core-tools";
 import { llmsTxt } from "@/lib/seo/llms";
 import { SITE_METADATA } from "@/lib/seo/site-metadata";
@@ -78,9 +78,19 @@ describe("/llms.txt", () => {
     expect(rooms).toContain("up to 20 people, the host included");
     expect(rooms).toContain("closes after 3 hours at most");
     expect(rooms).toContain("the site stores none of it");
-    // Every tool that can run a room, by the name on its page, and no other.
+    // Every tool that can run a room, by the name on its page: the rooms'
+    // owners and the tools that borrow one.
     for (const id of VISITOR_TOOLS) expect(rooms, id).toContain(getToolById(id)!.name);
+    for (const id of Object.keys(ROOM_LENDERS)) {
+      expect(rooms, id).toContain(getToolById(id)!.name);
+    }
     expect(rooms).toMatch(/run Planning Poker or Retro Board live from a shared link/);
+    const [know, quiz, icebreaker] = ["know-each-other", "quiz", "icebreaker"].map(
+      (id) => getToolById(id)!.name
+    );
+    expect(rooms).toContain(
+      `or run a quiz with a leaderboard in ${know}, ${quiz} or ${icebreaker}.`
+    );
   });
 
   it("promises no live room when this build has rooms off", () => {

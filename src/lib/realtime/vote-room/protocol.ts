@@ -1,7 +1,8 @@
 /**
  * Anonymous vote rounds (Health Check, Psych Safety, Mood Tracker; Kano;
- * Buy-a-Feature and the $100 Test; Quick Vote; Relative Sizing): the wire
- * protocol.
+ * Buy-a-Feature and the $100 Test; Quick Vote; Relative Sizing; Team
+ * Assessments, Feedback Studio, the Management Kit and Team Types): the
+ * wire protocol.
  *
  * A host publishes a questionnaire (questions on one scale) in a visitor
  * room, `visitor:<tool>:<code>`. Participants answer with numbers only, and
@@ -54,7 +55,8 @@
  *  - the host folds each ballot into counts and drops it. Before Reveal it
  *    shows and sends only how many ballots arrived: no distribution, and no
  *    per-question counts (which would show who skipped what);
- *  - Reveal needs `minN` ballots (3, or 5 for Psych Safety), withholds any
+ *  - Reveal needs `minN` ballots (3, or 5 for Psych Safety and Feedback
+ *    Studio), withholds any
  *    question with fewer answers, and closes the round, so two reveals
  *    can't be diffed to expose the latest answer;
  *  - nothing is written anywhere until the host presses Save, and then only
@@ -113,6 +115,11 @@ export const VOTE_ROOM_TOOLS = [
   "hundred-dollar-test",
   "quick-vote",
   "relative-sizing",
+  // The tools plan's phase 3, in VISITOR_TOOLS order.
+  "team-assessments",
+  "feedback-studio",
+  "management-kit",
+  "team-topologies",
 ] as const satisfies readonly VisitorTool[];
 export type VoteRoomTool = (typeof VOTE_ROOM_TOOLS)[number];
 
@@ -166,6 +173,12 @@ export const VOTE_ROUND_KINDS = {
   "quick-vote": ["scale", "choice", "rank", "number", "pair"],
   // Each story is a question, each bucket a point on its scale.
   "relative-sizing": ["scale"],
+  // The tools plan's phase 3: the assessment engine's scale rounds, and the
+  // Management Kit's delegation (scale) and values (rank) rounds.
+  "team-assessments": ["scale"],
+  "feedback-studio": ["scale"],
+  "management-kit": ["scale", "rank"],
+  "team-topologies": ["scale"],
 } as const satisfies Readonly<Record<VoteRoomTool, readonly VoteRoundKind[]>>;
 
 /** Whether `tool` may run rounds of `kind`. False for anything outside the kit. */
@@ -195,7 +208,11 @@ type ToolsOfKind<K extends VoteRoundKind> = {
   [T in VoteRoomTool]: K extends (typeof VOTE_ROUND_KINDS)[T][number] ? T : never;
 }[VoteRoomTool];
 
-/** Tools that may run scale rounds: Health Check, Psych Safety, Mood Tracker, Quick Vote. */
+/**
+ * Tools that may run scale rounds: Health Check, Psych Safety, Mood Tracker,
+ * Quick Vote, Relative Sizing, Team Assessments, Feedback Studio, the
+ * Management Kit and Team Types.
+ */
 export type ScaleRoomTool = ToolsOfKind<"scale">;
 /** Tools that may run pair rounds: Kano, Quick Vote. */
 export type PairRoomTool = ToolsOfKind<"pair">;
@@ -203,7 +220,7 @@ export type PairRoomTool = ToolsOfKind<"pair">;
 export type AllocationRoomTool = ToolsOfKind<"allocation">;
 /** Tools that may run choice rounds: Quick Vote. */
 export type ChoiceRoomTool = ToolsOfKind<"choice">;
-/** Tools that may run rank rounds: Quick Vote. */
+/** Tools that may run rank rounds: Quick Vote and the Management Kit. */
 export type RankRoomTool = ToolsOfKind<"rank">;
 /** Tools that may run number rounds: Quick Vote. */
 export type NumberRoomTool = ToolsOfKind<"number">;
@@ -368,13 +385,17 @@ export const VOTE_LIMITS = {
 
 /**
  * The lowest minN `tool` may use: 5 for Psych Safety (its questions can
- * point at a person in a small team), 3 otherwise. The host
- * (`effectiveMinN`), the facilitator entry and every participant
+ * point at a person in a small team) and for Feedback Studio (its rounds
+ * are feedback about one person, so a host page that asks for less, or a
+ * tampered one, still can't reveal one from three answers), 3 otherwise.
+ * The host (`effectiveMinN`), the facilitator entry and every participant
  * (`readVoteState`) apply it, so a tool page that leaves out its `minN`
- * still can't reveal Psych Safety from three answers.
+ * still can't reveal either from three answers.
  */
 export function voteMinNFloor(tool?: VoteRoomTool): number {
-  return tool === "psych-safety" ? VOTE_LIMITS.minNPsychSafety : VOTE_LIMITS.minNFloor;
+  return tool === "psych-safety" || tool === "feedback-studio"
+    ? VOTE_LIMITS.minNPsychSafety
+    : VOTE_LIMITS.minNFloor;
 }
 
 /** Answer characters: the i-th is point index i. */

@@ -10,11 +10,14 @@
  * fall into another tool's room: Poker and Retro their own rooms, vote
  * tools the vote kit's `VoteJoinRoom`, show tools `ShowJoinRoom` (which
  * draws frames through the renderers in `lib/realtime/show-room/renderers`,
- * never tool page code) and wall tools `WallJoinRoom`. A signed room's link
- * (vote, show, wall) must also carry the host's key fingerprint (`#k=`, a
- * fragment the server never sees): without it the page says the link is
- * incomplete and offers no consent at all. Each kind shows its own consent
- * text first.
+ * never tool page code) and wall tools `WallJoinRoom`. Quiz tools (Know Each
+ * Other, Quiz, Ice Breaker) show their own consent and then wait on their
+ * room while it is being built (the tools plan's phase 3). A signed room's
+ * link (vote, show, wall, quiz) must also carry the host's key fingerprint
+ * (`#k=`, a fragment the server never sees): without it the page says the
+ * link is incomplete and offers no consent at all. Each kind shows its own
+ * consent text first. A tool that borrows another's room (ROOM_LENDERS)
+ * opens it under the lender's id, so its phones see the lender's name.
  *
  * `/join` is a bare route (no app shell), so this mounts the live-region
  * announcer and reduced-motion config the shell would otherwise provide.
@@ -117,6 +120,14 @@ const TOOL_NAMES: Record<VisitorTool, string> = {
   "team-mixer": "Team Mixer",
   "card-decks": "Card Decks",
   "relative-sizing": "Relative Sizing",
+  // The tools plan's phase 3.
+  "team-assessments": "Team Assessments",
+  "feedback-studio": "Feedback Studio",
+  "know-each-other": "Know Each Other",
+  quiz: "Quiz",
+  "management-kit": "Management Kit",
+  icebreaker: "Ice Breaker",
+  "team-topologies": "Team Types",
 };
 
 /** The room each kind of link opens (`VISITOR_ROOM_KIND`). */
@@ -129,6 +140,7 @@ const CONSENT_VARIANT: Readonly<Record<VisitorRoomKind, VisitorRoomConsentVarian
   vote: "vote",
   show: "show",
   wall: "wall",
+  quiz: "quiz",
 };
 
 /** What the host's key proves, per signed room, for "This link is incomplete". */
@@ -136,6 +148,7 @@ const KEY_PROVES: Readonly<Partial<Record<VisitorRoomKind, string>>> = {
   vote: "the questions come from the host",
   show: "what you see comes from the host",
   wall: "the wall comes from the host",
+  quiz: "the questions come from the host",
 };
 
 type Stage =
@@ -170,7 +183,7 @@ function JoinRoomFlow({ tool, code }: JoinRoomProps) {
   useEffect(() => {
     setDefaultName(readVisitorIdentity(code)?.name ?? "");
   }, [code]);
-  // Signed rooms (vote, show, wall): the host key from `#k=`, read after
+  // Signed rooms (vote, show, wall, quiz): the host key from `#k=`, read after
   // mount (undefined until then).
   const signed = roomNeedsHostKey(kind);
   const [linkKey, setLinkKey] = useState<string | null | undefined>(signed ? undefined : null);

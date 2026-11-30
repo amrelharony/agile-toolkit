@@ -1,0 +1,64 @@
+/**
+ * What Know Each Other says about people's own words, its fill-in links,
+ * the Johari window and the game (the tools plan's phase 3, P3.4 Wording W1,
+ * W3–W6, W8, W10 and W11). lib/site/disclosures re-exports them for the
+ * privacy page, which quotes the fill-in page's notice; components import
+ * them from here, never through disclosures.ts.
+ *
+ * A module of its own so the text ships only with the page and the fill-in
+ * page that show it. No imports.
+ *
+ * Each line is true for a visitor (saved in this browser only) and for the
+ * signed-in owner (profiles sync to the account), and is a draft the owner
+ * approves (D7, D14). `{name}` and `{min}` are put in by the page.
+ */
+
+/** The People panel's kept line, for a visitor. */
+export const KNOW_KEPT_TEXT_VISITOR =
+  "What you add about people is saved in this browser only. On this page Amr reads only names and how much each person has filled in. Ask Amr sends only the prompt lists, never anyone's answers.";
+
+/** The same, for the signed-in owner. */
+export const KNOW_KEPT_TEXT_OWNER =
+  "What you add about people is saved in this browser and synced to your own account. On this page Amr reads only names and how much each person has filled in. Ask Amr sends only the prompt lists, never anyone's answers.";
+
+/** Remove's Undo description, for a visitor. */
+export const KNOW_REMOVE_TEXT_VISITOR =
+  "Removed everything saved here about {name}: their manual, map, game facts and Johari words, from this browser. Rules already proposed to the Working Agreement stay there, and backup files you downloaded keep their copy.";
+
+/** The same, for the signed-in owner. */
+export const KNOW_REMOVE_TEXT_OWNER =
+  "Removed everything saved here about {name}: their manual, map, game facts and Johari words, from this browser and, when it next syncs, from your account. Rules already proposed to the Working Agreement stay there, and backup files you downloaded keep their copy.";
+
+/** The header of the fill-in page, /know-each-other/fill. */
+export const KNOW_FILL_NOTICE =
+  "Made in Know Each Other by {name}. Nothing you write leaves this page until you copy or share your reply. This tab keeps your draft until you close it or clear it. If you send your reply, {name}'s toolkit keeps it until you ask {name} to remove it. A line may be proposed as a team rule, and then it stays in the team's Working Agreement. Facts for the game are shown to everyone playing.";
+
+/** Beside the fill-in page's Copy reply. */
+export const KNOW_REPLY_WARNING =
+  "Anyone who sees this code can read your answers. Send it to {name} only.";
+
+/** Before the Johari picks, passing one phone. */
+export const KNOW_JOHARI_PASS_NOTE =
+  "Do this only with {name}'s yes. Each person picks in turn with the screen turned away, then taps Done: their picks join the totals and leave the screen. Nothing per person is kept. The window shows once {min} people have picked, and no more picks join after that.";
+
+/** Before the Johari picks, on paper. */
+export const KNOW_JOHARI_PAPER_NOTE =
+  "Do this only with {name}'s yes. Each person ticks up to 4 words on a slip. Someone other than {name} counts the slips and types the totals here.";
+
+/** Before a game on everyone's phones; the quiz leaf's GUESS_FACT_LINE follows it. */
+export const KNOW_GAME_LIVE_NOTE =
+  "Each fact, and the names to pick from, go to everyone in the room through our realtime provider (Supabase). After each question, every phone sees whose it was. Open the room only for the people playing.";
+
+/** Beside Export. */
+export const KNOW_EXPORT_NOTE =
+  "The file holds what people wrote about themselves and the words the team picked for them, without game facts. Copy share link puts all of it in the link, so anyone holding the link can read it. Share it only with your team.";
+
+/** The privacy page's line after the fill-in notice (W11). */
+export const KNOW_FILL_LINK_LINE =
+  "The link carries its questions after the # sign, which browsers never send to a server.";
+
+/** What the privacy page says is kept from a fill-in page (W11). */
+export const KNOW_FILL_KEPT_LINE =
+  "Nothing on our side. Your reply goes wherever you send it; the facilitator's toolkit keeps it, as the notice says.";
+
+// Chains append their own constants below this line.

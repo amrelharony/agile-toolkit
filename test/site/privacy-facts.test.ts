@@ -15,13 +15,26 @@ import { EMPTY_GUESTBOOK_DRAFT } from "@/lib/comics/guestbook";
 import { EMPTY_LICENCE_DRAFT } from "@/lib/comics/licence";
 import { getToolById } from "@/lib/constants/tools";
 import { PROVIDER_IDS, PROVIDER_META } from "@/lib/llm/registry";
-import { VISITOR_LIMITS, VISITOR_TOOLS } from "@/lib/realtime/visitor-rooms";
+import { ROOM_LENDERS, VISITOR_LIMITS, VISITOR_TOOLS } from "@/lib/realtime/visitor-rooms";
 import { CSP_HOSTS, cspDirective } from "@/lib/site/csp.mjs";
 import {
+  ASSESSMENT_AI_SENDS,
+  ASYNC_ESTIMATE_NOTICE,
+  COACH_TALK_AI_LINE,
   COUNT_DISCLOSURE,
   GUESTBOOK_FORM_NOTE,
+  ICEBREAKER_BINGO_NOTICE,
+  ICEBREAKER_CLUES_NOTICE,
+  KNOW_FILL_KEPT_LINE,
+  KNOW_FILL_LINK_LINE,
+  KNOW_FILL_NOTICE,
   LICENCE_FORM_NOTE,
   OWN_KEY_DISCLOSURE,
+  PASS_DEVICE_NOTE,
+  PATTERN_MATCH_AI_SENDS,
+  PRACTICE_AI_LINE,
+  QUIZ_DRAFT_AI_SENDS,
+  QUIZ_ROOM_CONSENT_TEXT,
   STORY_COUNT_DISCLOSURE,
   VISITOR_AI_KEPT,
   VISITOR_AI_SENT,
@@ -147,7 +160,30 @@ describe("each row, against the site", () => {
     flags(true, false);
     expect(row("tools").leaves[0].text).toBe("Nothing you type or make.");
     flags(true, true);
-    expect(quoted(tools)).toEqual([`${YOUR_DATA_SAVED_HERE}.`]);
+    // The pages someone opens from a facilitator's link, each as it reads when
+    // the link names nobody (the estimator's page writes it that way itself).
+    const unnamed = (text: string) => text.split("{name}").join("the facilitator");
+    expect(quoted(tools)).toEqual([
+      `${YOUR_DATA_SAVED_HERE}.`,
+      unnamed(ASYNC_ESTIMATE_NOTICE),
+      unnamed(KNOW_FILL_NOTICE),
+      ICEBREAKER_BINGO_NOTICE,
+      ICEBREAKER_CLUES_NOTICE,
+    ]);
+    // estimatorNotice(undefined) words it the same (test/site/disclosures.test.tsx).
+    expect(read("src/app/(tools)/planning-poker/async/estimate-view.tsx")).toContain(
+      'host?.trim() || "the facilitator"'
+    );
+    expect(said(tools)).not.toContain("{name}");
+    expect(tools.leaves.map((l) => l.says)).toEqual(
+      expect.arrayContaining([
+        "Before an estimate without a meeting, the estimator's page says:",
+        "On a Know Each Other fill-in page:",
+      ])
+    );
+    // A fill-in link carries its questions after the #, like a Share link.
+    expect(said(tools)).toContain(KNOW_FILL_LINK_LINE);
+    expect(said(tools)).toContain(KNOW_FILL_KEPT_LINE);
     expect(said(tools)).toContain("backup file");
     // A Share link keeps the copy in the part after #, which a browser never sends.
     expect(said(tools)).toContain(
@@ -191,15 +227,35 @@ describe("each row, against the site", () => {
     );
   });
 
-  it("live rooms, vote rounds and walls: their consent texts, the tools and the limits", () => {
+  it("live rooms, vote rounds, walls and quizzes: their consent texts, the tools and the limits", () => {
     const rooms = row("rooms");
     expect(quoted(rooms)).toEqual([
       VISITOR_ROOM_CONSENT_TEXT,
       VOTE_ROOM_CONSENT_TEXT,
       WALL_ROOM_CONSENT_TEXT,
+      QUIZ_ROOM_CONSENT_TEXT,
     ]);
+    expect(rooms.leaves.at(-1)?.says).toBe("Before a quiz room:");
     for (const id of VISITOR_TOOLS) expect(said(rooms), id).toContain(getToolById(id)!.name);
+    // Every tool that borrows another's room is named too (ROOM_LENDERS).
+    for (const id of Object.keys(ROOM_LENDERS)) {
+      expect(said(rooms), id).toContain(getToolById(id)!.name);
+    }
     expect(said(rooms)).toContain("Live rooms run in Planning Poker and Retro Board.");
+    const quizNames = ["know-each-other", "quiz", "icebreaker"].map((id) => getToolById(id)!.name);
+    expect(said(rooms)).toContain(
+      `Quiz rooms, where answers are scored under each person's name, run in ${quizNames[0]}, ${quizNames[1]} and ${quizNames[2]}.`
+    );
+    // Buy-a-Feature runs its own vote rounds and borrows the Audience Wall's room.
+    const leaves = rooms.leaves[0].text;
+    expect(leaves.match(/Vote rounds run in [^.]*Buy-a-Feature Game/)).not.toBeNull();
+    expect(
+      leaves.match(/Wall rooms, where posts show without names, run in [^.]*Buy-a-Feature Game/)
+    ).not.toBeNull();
+    // Where saved results go, for both readers, the quiz's counts included.
+    expect(said(rooms)).toContain(
+      "or how many got each quiz question right, without names, if the host saves it: in the host's browser, and for the signed-in owner, their account."
+    );
     expect(VISITOR_LIMITS.maxMembers).toBe(20);
     expect(VISITOR_LIMITS.hardTtlMs).toBe(3 * 60 * 60 * 1000);
     expect(said(rooms)).toContain("up to 20 people and closes after 3 hours at most");
@@ -223,7 +279,18 @@ describe("each row, against the site", () => {
 
   it("Amr's AI: what its card says is sent and kept, and the 30-day totals", () => {
     const ai = row("amr-ai");
-    expect(quoted(ai)).toEqual([VISITOR_AI_SENT, VISITOR_AI_KEPT]);
+    // The card's two points, and what the phase 3 tools' Ask Amr lines name.
+    expect(quoted(ai)).toEqual([
+      VISITOR_AI_SENT,
+      ASSESSMENT_AI_SENDS,
+      PASS_DEVICE_NOTE.split("{minN}").join("enough"),
+      QUIZ_DRAFT_AI_SENDS,
+      PATTERN_MATCH_AI_SENDS,
+      COACH_TALK_AI_LINE,
+      PRACTICE_AI_LINE,
+      VISITOR_AI_KEPT,
+    ]);
+    expect(said(ai)).not.toContain("{minN}");
     expect(ai.leaves[0].says).toBe(
       "The card before your first message or your first Ask Amr says:"
     );

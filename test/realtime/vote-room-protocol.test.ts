@@ -64,7 +64,10 @@ describe("vote tools", () => {
       VISITOR_TOOLS.filter((t) => VISITOR_ROOM_KIND[t] === "vote")
     );
     expect(isVoteRoomTool("health-check")).toBe(true);
-    for (const t of ["retro", "planning-poker", "kudos", "", null, 3])
+    // The tools plan's phase 3: four vote tools; its quiz tools run another room.
+    for (const t of ["team-assessments", "feedback-studio", "management-kit", "team-topologies"])
+      expect(isVoteRoomTool(t)).toBe(true);
+    for (const t of ["retro", "planning-poker", "kudos", "quiz", "icebreaker", "", null, 3])
       expect(isVoteRoomTool(t)).toBe(false);
   });
 
@@ -506,11 +509,28 @@ describe("answers", () => {
 });
 
 describe("the minN floor per tool", () => {
-  it("is 5 for Psych Safety and 3 for the others", () => {
+  it("is 5 for Psych Safety and Feedback Studio, and 3 for the others", () => {
     expect(voteMinNFloor("psych-safety")).toBe(5);
+    // Feedback about one person: the host page's own minN alone wouldn't hold.
+    expect(voteMinNFloor("feedback-studio")).toBe(VOTE_LIMITS.minNPsychSafety);
+    expect(voteMinNFloor("feedback-studio")).toBe(5);
     expect(voteMinNFloor("health-check")).toBe(3);
     expect(voteMinNFloor("mood-tracker")).toBe(3);
+    expect(voteMinNFloor("team-assessments")).toBe(3);
+    expect(voteMinNFloor("management-kit")).toBe(3);
+    expect(voteMinNFloor("team-topologies")).toBe(3);
     expect(voteMinNFloor()).toBe(3);
+  });
+
+  it("readVoteState refuses a Feedback Studio state under 5, whatever the host claims", () => {
+    for (const minN of [3, 4]) {
+      expect(
+        readVoteState(wire(open({ tool: "feedback-studio", minN })), "feedback-studio")
+      ).toBeNull();
+    }
+    expect(
+      readVoteState(wire(open({ tool: "feedback-studio", minN: 5 })), "feedback-studio")
+    ).not.toBeNull();
   });
 
   it("readVoteState refuses a Psych Safety state under 5, whatever the host claims", () => {
