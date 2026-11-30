@@ -29,6 +29,12 @@
  * is in it, focus goes to `returnFocus`. On Dismiss the list goes, so the
  * caller says where focus goes back to (`returnFocus`, usually the button
  * that asked); without it, the caller moves focus itself in `onDismiss`.
+ *
+ * A tool may refuse an item (it doesn't fit, say, and the tool says why):
+ * `onAccept` returning false keeps it in the list, with focus on its Add
+ * button, and `onAcceptAll` may return the indexes it refused, which stay,
+ * with focus on the first one's Add button. Without `onAcceptAll`, "Add
+ * all" keeps each item `onAccept` refuses.
  */
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
@@ -50,10 +56,19 @@ export interface AiSuggestionsProps<T> {
    * is shown (its text read live), so it stays the same row.
    */
   itemKey?: (item: T) => string;
-  /** Add one item (through the tool's store). */
-  onAccept: (item: T, index: number) => void;
-  /** Add every item still in the list. Default: onAccept for each, in order. */
-  onAcceptAll?: (items: T[]) => void;
+  /**
+   * Add one item (through the tool's store). Return false when it couldn't
+   * be added (the tool says why): the item stays, with focus on its button.
+   * Anything else (nothing, or the count a tool's add hands back) adds it.
+   */
+  onAccept: (item: T, index: number) => unknown;
+  /**
+   * Add every item still in the list. Default: onAccept for each, in order,
+   * keeping the ones it refuses. May return the indexes (into `items`) it
+   * refused: those stay, with focus on the first one's button. Anything but
+   * an array (nothing, a count) means every one was added.
+   */
+  onAcceptAll?: (items: T[]) => unknown;
   /** Close the list without adding the rest. */
   onDismiss: () => void;
   /**
@@ -265,8 +280,12 @@ export function AiSuggestions<T>({
       at,
     };
     const before = document.activeElement;
+    if (onAccept(item, index) === false) {
+      // Refused: the item stays, and so does focus (on its button).
+      if (!callerMovedFocus(before)) addButtons.current.get(key)?.focus();
+      return;
+    }
     setBook((b) => ({ ...b, taken: new Set(b.taken).add(key) }));
-    onAccept(item, index);
     if (callerMovedFocus(before)) return;
     // The focused Add button is about to go: focus the next one first.
     holdPlan(p);
@@ -275,10 +294,34 @@ export function AiSuggestions<T>({
   const acceptAll = () => {
     const rest = left;
     const before = document.activeElement;
-    setBook((b) => ({ ...b, taken: new Set([...Array.from(b.taken), ...keys]) }));
-    if (onAcceptAll) onAcceptAll(rest.map(({ item }) => item));
-    else rest.forEach(({ item, index }) => onAccept(item, index));
+    const refused = new Set<string>();
+    if (onAcceptAll) {
+      const out = onAcceptAll(rest.map(({ item }) => item));
+      if (Array.isArray(out)) {
+        for (const i of out as readonly unknown[]) {
+          if (typeof i === "number" && Number.isInteger(i) && i >= 0 && i < rest.length) {
+            refused.add(rest[i].key);
+          }
+        }
+      }
+    } else {
+      rest.forEach(({ item, index, key }) => {
+        if (onAccept(item, index) === false) refused.add(key);
+      });
+    }
+    setBook((b) => ({
+      ...b,
+      taken: new Set([...Array.from(b.taken), ...keys.filter((k) => !refused.has(k))]),
+    }));
     if (callerMovedFocus(before)) return;
+    const kept = rest.filter(({ key }) => refused.has(key)).map(({ key }) => key);
+    if (kept.length > 0) {
+      // The refused ones stay: focus the first one's Add button.
+      const p: FocusPlan = { order: kept, at: 0 };
+      holdPlan(p);
+      placeFocus(p, false);
+      return;
+    }
     holdPlan({ order: [], at: Number.MAX_SAFE_INTEGER });
     headingRef.current?.focus();
   };
