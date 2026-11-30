@@ -485,6 +485,26 @@ describe("Talk it through with Amr's AI", () => {
     expect(screen.queryByRole("button", { name: "Ask Amr" })).toBeNull();
   });
 
+  it("holds Next guide question back while a question waits for its answer", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    useTalkStore.setState({ talk: talkOn("csession_1") });
+    renderPage();
+    const panel = await talkPanel();
+    expect(within(panel).getByRole("button", { name: "Ask Amr" })).toBeInTheDocument();
+    const guide = within(panel).getByRole("button", { name: "Next guide question" });
+    expect(guide).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(guide);
+    // No second question stacks up, and nothing is sent.
+    expect(storedTalk()?.turns).toHaveLength(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+    // The reason shows once, under Ask Amr, and the press announces it.
+    expect(within(panel).getAllByText("Answer the question first.")).toHaveLength(1);
+    await waitFor(() =>
+      expect(screen.getByTestId("live-polite")).toHaveTextContent("Answer the question first.")
+    );
+  });
+
   it("says why the AI is off while a live room is open in this browser", async () => {
     const leave = enterLiveVisitorRoom();
     try {

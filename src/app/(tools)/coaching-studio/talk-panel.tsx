@@ -485,7 +485,8 @@ export function TalkPanel({ handle }: TalkPanelProps) {
                       type="button"
                       size="sm"
                       variant="outline"
-                      onClick={askGuide}
+                      // Held back as Ask Amr is; its reason already shows under Ask Amr.
+                      onClick={() => (askBlocker ? announce(askBlocker) : askGuide())}
                       aria-disabled={askBlocker ? true : undefined}
                       className={cn(askBlocker && "opacity-60")}
                     >
