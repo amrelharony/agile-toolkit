@@ -486,6 +486,23 @@ describe("the practice with Amr's AI", () => {
     expect(stored()?.guideOnly).toBe("concern");
     expect(screen.queryByRole("button", { name: "Use the guide's replies" })).toBeNull();
   });
+
+  it("keeps the debrief from the AI too while a line that may need support is in the box", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    useTalkStore.setState({ practice: run() });
+    await renderPractise();
+    expect(await screen.findByRole("button", { name: "Ask Amr to debrief" })).toBeInTheDocument();
+    expect(screen.getByText(PRACTICE_AI_LINE)).toBeInTheDocument();
+    sayLine("I think this counts as harassment.");
+    // The page says the AI is paused, so nothing offers to send.
+    expect(screen.getByText(PRACTICE_AI_PAUSED_LINE)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ask Amr to debrief" })).toBeNull();
+    expect(screen.queryByText(PRACTICE_AI_LINE)).toBeNull();
+    press("Debrief without AI");
+    expect(screen.getByRole("region", { name: "Debrief" })).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("the deep link", () => {
