@@ -10,8 +10,8 @@
  *   people's facts, or else the example's, never a mix; one fact each or
  *   every fact. Nothing that changes later changes it, but while no game
  *   runs it goes once what it would show changes (a person it names
- *   removed, one of its facts deleted or reworded): "Set up the game
- *   again." An open room's Start is blocked instead.
+ *   removed or renamed, one of its facts deleted or reworded): "Set up the
+ *   game again." An open room's Start is blocked instead.
  * - "Play on this screen": the quiz kit's runner; the group agrees on a
  *   guess and taps it. "Stop the game" asks first: the score is lost.
  * - "Play on everyone's phones": the base's quiz room, with no `onSave`
@@ -327,8 +327,8 @@ export function GameTab({
   }, [roomOpen]);
 
   // While no game runs, a set-up deck goes as soon as what it would show
-  // changes (a person removed, everyone removed, the example cleared, a
-  // fact deleted or reworded, here, by a sync or by Amr), so a removed
+  // changes (a person removed or renamed, everyone removed, the example
+  // cleared, a fact deleted or reworded, here, by a sync or by Amr), so a removed
   // person's facts and name never reach a screen or a phone. An open room
   // keeps the deck, and its Start says why it can't run (`blockedReason`).
   useEffect(() => {

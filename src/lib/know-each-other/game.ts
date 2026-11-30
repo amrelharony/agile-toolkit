@@ -77,6 +77,8 @@ export interface KnowDeck {
    * card's owner included: the people a live game holds from Remove.
    */
   optionIds: string[];
+  /** Each of them by profile id: their name as it was dealt. */
+  names: Record<string, string>;
   /** The example's facts (never played on phones, and nothing is saved). */
   example: boolean;
   /** Facts left out because they can't be played (a "[…]" left in them). */
@@ -265,13 +267,17 @@ export function deckFor(
   if (!game) return { ok: false, reason: KNOW_GAME_FEW };
   const inGame = new Set(game.questions.map((q) => q.id));
   const played = cards.filter((c) => inGame.has(c.questionId));
+  const optionIds = Array.from(new Set(played.flatMap((c) => named.get(c.questionId) ?? [])));
   return {
     ok: true,
     deck: {
       game,
       cards: played,
       profileIds: Array.from(new Set(played.map((c) => c.profileId))),
-      optionIds: Array.from(new Set(played.flatMap((c) => named.get(c.questionId) ?? []))),
+      optionIds,
+      names: Object.fromEntries(
+        optionIds.map((id) => [id, people.find((p) => p.id === id)?.name ?? ""])
+      ),
       example,
       leftOut: unplayable(people) + (items.length - played.length),
     },
@@ -287,14 +293,14 @@ export const KNOW_DECK_CHANGED_LIVE =
 
 /**
  * Whether a deck set up earlier still matches the people here: everyone
- * its options name is still here, and each card's fact is still theirs,
- * worded as it was dealt. A person removed (their facts and name with
- * them), or a fact deleted or reworded since, makes it stale, so a game
- * never shows what was taken out.
+ * its options name is still here under the same name, and each card's
+ * fact is still theirs, worded as it was dealt. A person removed (their
+ * facts and name with them) or renamed, or a fact deleted or reworded
+ * since, makes it stale, so a game never shows what was taken out.
  */
 export function deckHolds(deck: KnowDeck, profiles: readonly KnowProfile[]): boolean {
   const byId = new Map(profiles.map((p) => [p.id, p]));
-  if (deck.optionIds.some((id) => !byId.has(id))) return false;
+  if (deck.optionIds.some((id) => byId.get(id)?.name !== deck.names[id])) return false;
   const prompts = new Map(deck.game.questions.map((q) => [q.id, q.prompt]));
   return deck.cards.every((c) => {
     const fact = (byId.get(c.profileId)?.facts ?? []).find((f) => f.id === c.factId);

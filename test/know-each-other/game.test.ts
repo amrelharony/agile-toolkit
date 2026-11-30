@@ -234,6 +234,10 @@ describe("a deck set up earlier", () => {
     expect(deckHolds(deck, [])).toBe(false);
     expect(deckHolds(deck, withFact("know_1", "f1-0", null))).toBe(false);
     expect(deckHolds(deck, withFact("know_1", "f1-0", "Fact 0 of person 1, reworded"))).toBe(false);
+    // A rename: the old name is no longer theirs to show.
+    const renamed = people.map((p) => (p.id === "know_x" ? { ...p, name: "Zed K." } : p));
+    expect(deckHolds(deck, renamed)).toBe(false);
+    expect(deck.names).toMatchObject({ know_x: "Zed", know_0: "Person 0" });
     expect(KNOW_DECK_CHANGED).toBe("The people or their facts changed. Set up the game again.");
   });
 
