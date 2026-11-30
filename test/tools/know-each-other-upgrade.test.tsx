@@ -653,6 +653,48 @@ describe("the prompt list", () => {
     expect(knowSettings().manualPrompts).toHaveLength(9);
   });
 
+  it("keeps the newer prompt when a removed one can't come back, saying why", async () => {
+    const extra = [
+      { id: "extra-one", label: "Extra one", text: "One?" },
+      { id: "extra-two", label: "Extra two", text: "Two?" },
+    ];
+    useKnowSettings.setState({ manualPrompts: [...KNOW_SETTINGS_INITIAL.manualPrompts, ...extra] });
+    await renderPage();
+    await manualsLoaded();
+    const addTyped = (label: string, text: string) => {
+      fireEvent.change(screen.getByLabelText("New prompt: label"), { target: { value: label } });
+      fireEvent.change(screen.getByLabelText("New prompt: question"), { target: { value: text } });
+      fireEvent.click(screen.getByRole("button", { name: "Add prompt to the list" }));
+    };
+    // The list is full again by the time Undo is pressed.
+    fireEvent.click(screen.getByRole("button", { name: "Remove Extra one" }));
+    const removeToast = toastSpy.mock.calls.length - 1;
+    addTyped("Newest", "Newest?");
+    expect(knowSettings().manualPrompts).toHaveLength(10);
+    const undoAt = (i: number) => {
+      const opts = toastSpy.mock.calls[i]?.[1] as { action?: { onClick: () => void } };
+      act(() => opts.action?.onClick());
+    };
+    undoAt(removeToast);
+    expect(
+      await screen.findByText(
+        "Couldn't bring back “Extra one”: this list is full (10 prompts). Remove one first."
+      )
+    ).toBeInTheDocument();
+    expect(knowSettings().manualPrompts.map((p) => p.label)).toContain("Newest");
+    expect(knowSettings().manualPrompts.map((p) => p.label)).not.toContain("Extra one");
+    // Its label is in the list again by the time Undo is pressed.
+    fireEvent.click(screen.getByRole("button", { name: "Remove Extra two" }));
+    const secondToast = toastSpy.mock.calls.length - 1;
+    addTyped("extra TWO", "A new question?");
+    undoAt(secondToast);
+    expect(
+      await screen.findByText("Couldn't bring back “Extra two”: the list has “extra TWO” again.")
+    ).toBeInTheDocument();
+    const kept = knowSettings().manualPrompts.find((p) => p.label === "extra TWO");
+    expect(kept?.text).toBe("A new question?");
+  });
+
   it("suggests prompts without AI, adding nothing until accepted, one and all with Undo", async () => {
     useKnowSettings.setState({ manualPrompts: KNOW_SETTINGS_INITIAL.manualPrompts.slice(0, 6) });
     await renderPage();

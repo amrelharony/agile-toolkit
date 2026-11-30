@@ -52,6 +52,8 @@ import {
   KNOW_SETTINGS_INITIAL,
   addPrompts,
   normalizeKnowSettings,
+  restorePromptProblem,
+  skippedPromptsText,
   validatePrompt,
 } from "@/lib/know-each-other/state";
 import { KNOW_WORD_SETS, plural } from "@/lib/know-each-other/words";
@@ -550,6 +552,72 @@ describe("settings", () => {
     expect(r.added).toEqual([{ id: "n1", label: "New", text: "Q" }]);
     expect(r.skippedAt).toEqual([0, 1, 3]);
     expect(r.skipped).toBe(3);
+    expect(r.repeatAt).toEqual([0, 1]);
+    expect(r.fullAt).toEqual([]);
+  });
+
+  it("says why suggestions were left out: a full list, or ones like them already there", () => {
+    let n = 0;
+    const five = Array.from({ length: 5 }, (_, i) => ({
+      id: `p${i}`,
+      label: `P${i}`,
+      text: `Q${i}`,
+    }));
+    // Two suggestions with one label: the second repeats the first, though the list isn't full.
+    const twins = addPrompts(
+      five,
+      [
+        { label: "Focus", text: "When?" },
+        { label: "focus", text: "Other?" },
+      ],
+      "manual",
+      () => `n${++n}`
+    );
+    expect(twins.added).toHaveLength(1);
+    expect(twins.repeatAt).toEqual([1]);
+    expect(skippedPromptsText("manual", twins)).toBe(
+      "The list already has a prompt like this one."
+    );
+    expect(skippedPromptsText("map", { fullAt: [], repeatAt: [0, 2] })).toBe(
+      "The list already has branches like 2 of these."
+    );
+    const nine = Array.from({ length: 9 }, (_, i) => ({
+      id: `p${i}`,
+      label: `P${i}`,
+      text: `Q${i}`,
+    }));
+    const full = addPrompts(
+      nine,
+      [
+        { label: "A", text: "A?" },
+        { label: "B", text: "B?" },
+      ],
+      "manual",
+      () => `n${++n}`
+    );
+    expect(full.fullAt).toEqual([1]);
+    expect(skippedPromptsText("manual", full)).toBe("This list is full (10 prompts).");
+    expect(skippedPromptsText("manual", { fullAt: [], repeatAt: [] })).toBeNull();
+  });
+
+  it("says when a removed prompt can't come back: its label again, or a full list", () => {
+    const line = { id: "x", label: "Focus", text: "When?" };
+    const nine = Array.from({ length: 9 }, (_, i) => ({
+      id: `p${i}`,
+      label: `P${i}`,
+      text: `Q${i}`,
+    }));
+    expect(restorePromptProblem(nine, line, "manual")).toBeNull();
+    expect(
+      restorePromptProblem([...nine, { id: "y", label: "Other", text: "?" }], line, "manual")
+    ).toBe("Couldn't bring back “Focus”: this list is full (10 prompts). Remove one first.");
+    expect(restorePromptProblem([{ id: "y", label: "FOCUS", text: "New?" }], line, "manual")).toBe(
+      "Couldn't bring back “Focus”: the list has “FOCUS” again."
+    );
+    const eight = Array.from({ length: 8 }, (_, i) => ({ id: `b${i}`, label: `B${i}`, text: "Q" }));
+    expect(restorePromptProblem(eight, line, "map")).toBe(
+      "Couldn't bring back “Focus”: this list is full (8 branches). Remove one first."
+    );
   });
 });
 

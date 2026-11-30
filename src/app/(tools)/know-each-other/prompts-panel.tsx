@@ -47,6 +47,8 @@ import {
   listFullText,
   promptListMax,
   promptsOf,
+  restorePromptProblem,
+  skippedPromptsText,
   validatePrompt,
   withPrompts,
   type PromptDraft,
@@ -54,7 +56,7 @@ import {
 import { knowSettings, updateKnowSettings } from "@/lib/know-each-other/store";
 import { KNOW_PROMPTS_AI_SENDS } from "@/lib/site/know-disclosure";
 import { KNOW_MAX } from "@/lib/stores/workspace-types";
-import { removeWithUndo, undoable } from "@/lib/utils/undoable";
+import { undoable } from "@/lib/utils/undoable";
 
 const TITLE: Record<KnowPromptPart, string> = {
   manual: "Prompts",
@@ -138,11 +140,33 @@ export function PromptsPanel({
   });
 
   const remove = (line: KnowPromptLine, at: number) => {
-    removeWithUndo<KnowPromptLine>({
+    // Where it stood when removed, as the store held the list then.
+    let index = at;
+    undoable({
+      id: `know-prompt-remove-${line.id}-${nanoid(6)}`,
       label: `Removed “${line.label}”`,
       description: "Answers to it stay with their people, under this label.",
-      update: (fn) => writeList(part, (l) => fn(l)),
-      match: (x) => x.id === line.id,
+      apply: () =>
+        writeList(part, (l) => {
+          const i = l.findIndex((x) => x.id === line.id);
+          if (i >= 0) index = i;
+          return l.filter((x) => x.id !== line.id);
+        }),
+      // Back at its place, unless the list is full again or has its label
+      // again: putting it back then would drop the newer prompt, so say why.
+      revert: () => {
+        let refused: string | null = null;
+        updateKnowSettings((s) => {
+          const l = promptsOf(s, part);
+          if (l.some((x) => x.id === line.id)) return null;
+          refused = restorePromptProblem(l, line, part);
+          if (refused) return null;
+          const next = [...l];
+          next.splice(Math.min(index, next.length), 0, line);
+          return withPrompts(s, part, next);
+        });
+        setNote(refused);
+      },
     });
     logged("typed");
     // The row is gone: on to the one that took its place, the one before, or the add form.
@@ -175,7 +199,8 @@ export function PromptsPanel({
 
   /** Accept suggestions: those that fit go in, with one Undo; returns the indexes that didn't. */
   const accept = (items: readonly { label: string; text: string }[], source: AiSource) => {
-    const { added, skippedAt } = addPrompts(list, items, part, newKnowHeadId);
+    const result = addPrompts(list, items, part, newKnowHeadId);
+    const { added, skippedAt } = result;
     if (added.length > 0) {
       const ids = new Set(added.map((a) => a.id));
       undoable({
@@ -188,7 +213,7 @@ export function PromptsPanel({
       // A suggestion without AI comes from the tool's own bank of starters.
       logged(source === "ai" ? "ai" : "starter");
     }
-    setNote(skippedAt.length > 0 ? listFullText(part) : null);
+    setNote(skippedPromptsText(part, result));
     return skippedAt;
   };
 

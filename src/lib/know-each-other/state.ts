@@ -181,34 +181,53 @@ export function validatePrompt(
     : { ok: true, values: { label, text } };
 }
 
+export interface AddedPrompts {
+  list: KnowPromptLine[];
+  added: KnowPromptLine[];
+  skipped: number;
+  /** Every index (into the items) that didn't go in. */
+  skippedAt: number[];
+  /** Of those, the ones left out because the list was full. */
+  fullAt: number[];
+  /** Of those, the ones whose label or question the list (or an earlier item) already has. */
+  repeatAt: number[];
+}
+
 /**
  * New prompts at the end of a part's list, each with an id from `makeId`:
- * a blank line, or one whose label or question the list already has (case
- * and spaces ignored), is skipped, and so is anything past the list's cap.
- * `skippedAt` holds the indexes (into `items`) that didn't go in.
+ * a blank line is skipped, and so is anything past the list's cap, and one
+ * whose label or question the list already has, or an earlier item has
+ * (case and spaces ignored). Each skipped index says why: `fullAt` or
+ * `repeatAt` (a blank one is in `skippedAt` only).
  */
 export function addPrompts(
   list: readonly KnowPromptLine[],
   items: readonly PromptDraft[],
   part: KnowPromptPart,
   makeId: () => string
-): { list: KnowPromptLine[]; added: KnowPromptLine[]; skipped: number; skippedAt: number[] } {
+): AddedPrompts {
   const next = [...list];
   const added: KnowPromptLine[] = [];
   const labels = new Set(list.map((p) => lineKey(p.label)));
   const texts = new Set(list.map((p) => lineKey(p.text)));
   const skippedAt: number[] = [];
+  const fullAt: number[] = [];
+  const repeatAt: number[] = [];
   items.forEach((item, at) => {
     const label = cleanLine(item.label, KNOW_MAX.promptLabel);
     const text = cleanLine(item.text, KNOW_MAX.promptText);
-    if (
-      !label ||
-      !text ||
-      labels.has(lineKey(label)) ||
-      texts.has(lineKey(text)) ||
-      next.length >= promptListMax(part)
-    ) {
+    const why =
+      !label || !text
+        ? "blank"
+        : next.length >= promptListMax(part)
+          ? "full"
+          : labels.has(lineKey(label)) || texts.has(lineKey(text))
+            ? "repeat"
+            : null;
+    if (why) {
       skippedAt.push(at);
+      if (why === "full") fullAt.push(at);
+      if (why === "repeat") repeatAt.push(at);
       return;
     }
     const line = { id: makeId(), label, text };
@@ -217,7 +236,44 @@ export function addPrompts(
     next.push(line);
     added.push(line);
   });
-  return { list: next, added, skipped: skippedAt.length, skippedAt };
+  return { list: next, added, skipped: skippedAt.length, skippedAt, fullAt, repeatAt };
+}
+
+/**
+ * What to say after accepting suggestions left some out: the list is full,
+ * or already has prompts like them. Null when nothing was left out for
+ * either reason.
+ */
+export function skippedPromptsText(
+  part: KnowPromptPart,
+  r: Pick<AddedPrompts, "fullAt" | "repeatAt">
+): string | null {
+  if (r.fullAt.length > 0) return listFullText(part);
+  const n = r.repeatAt.length;
+  if (n === 0) return null;
+  const noun = PROMPT_NOUN[part];
+  return n === 1
+    ? `The list already has a ${noun.one} like this one.`
+    : `The list already has ${noun.many} like ${n} of these.`;
+}
+
+/**
+ * Why a removed prompt can't go back into its list (Remove's Undo): the
+ * list has its label again, or is full again. Putting it back then would
+ * drop the newer prompt when the list is read, so the Undo says this
+ * instead. Null when it can go back.
+ */
+export function restorePromptProblem(
+  list: readonly KnowPromptLine[],
+  line: KnowPromptLine,
+  part: KnowPromptPart
+): string | null {
+  const twin = list.find((p) => p.id !== line.id && lineKey(p.label) === lineKey(line.label));
+  if (twin) return `Couldn't bring back “${line.label}”: the list has “${twin.label}” again.`;
+  if (list.length >= promptListMax(part)) {
+    return `Couldn't bring back “${line.label}”: this list is full (${promptListMax(part)} ${PROMPT_NOUN[part].many}). Remove one first.`;
+  }
+  return null;
 }
 
 /** Whether a line is already in the list, by its label or its question. */
