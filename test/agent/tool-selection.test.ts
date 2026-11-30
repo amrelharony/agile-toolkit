@@ -395,6 +395,46 @@ describe("selectTurnToolIds on the real registry", () => {
       }
     });
 
+    it("gives the tools plan's phase 3 pages their own CRUDs, the reads they need and their room verbs", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      expect(own("scrum-guide")).toContain("workspace.scrum_pattern_log.update");
+      expect(own("open-space")).toContain("workspace.open_space_event.create");
+      expect(own("meddlers")).toEqual(
+        expect.arrayContaining([
+          "workspace.meddlers_game.create",
+          "workspace.reteaming.create",
+          "workspace.org_team.create",
+          "workspace.team_member.list",
+        ])
+      );
+      expect(own("management-kit")).toEqual(
+        expect.arrayContaining([
+          "workspace.delegation_board.update",
+          "workspace.team_value_set.update",
+          "workspace.working_agreement.list",
+          "tool.retro.start",
+        ])
+      );
+      expect(own("management-kit")).not.toContain("workspace.working_agreement.update");
+      for (const page of ["open-space", "liberating-structures", "buy-a-feature"]) {
+        for (const verb of ["room_status", "open_round", "set_open", "reveal", "lower_hands"]) {
+          expect(own(page), `${page} ${verb}`).toContain(`tool.audience_wall.${verb}`);
+        }
+      }
+      expect(own("buy-a-feature")).toContain("workspace.product_game.create");
+      expect(own("refinement")).toEqual(
+        expect.arrayContaining([
+          "workspace.multi_team_refinement.create",
+          "workspace.org_team.list",
+        ])
+      );
+      expect(own("retro")).toContain("workspace.org_team.list");
+      expect(own("retro")).not.toContain("workspace.org_team.create");
+      expect(own("know-each-other")).toContain("workspace.team_member.list");
+      // Coaching Studio lists no one: its reads would hand the team's names to the AI.
+      expect(PAGE_READ_GROUPS["coaching-studio"]).toBeUndefined();
+    });
+
     it("gives Quick Vote the reads of its options' places, and none of their writes", () => {
       const own = pageActions("quick-vote", all).map((a) => a.id);
       const sources = ["workspace.backlog_item", "workspace.story", "workspace.retro_board"];

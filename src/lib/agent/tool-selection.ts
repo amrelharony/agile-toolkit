@@ -64,7 +64,7 @@ export const MAX_TOOLS_PER_TURN = 64;
  * header and from what the page itself reads and writes.
  *
  * Pages whose own data has no agent actions at all (tech-radar,
- * stakeholder-map, icebreaker, …) are left out on purpose: they get
+ * stakeholder-map, …) are left out on purpose: they get
  * CORE_WORKSPACE_GROUPS' reads instead.
  */
 export const PAGE_ACTION_GROUPS: Readonly<Record<string, readonly string[]>> = {
@@ -84,7 +84,12 @@ export const PAGE_ACTION_GROUPS: Readonly<Record<string, readonly string[]>> = {
     "workspace.story",
     "workspace.ceremony_cadence",
   ],
-  "buy-a-feature": ["workspace.buy_a_feature_game", "workspace.prioritization"],
+  // Its product games (feature tree, design the box, future look-back) are its own CRUD.
+  "buy-a-feature": [
+    "workspace.buy_a_feature_game",
+    "workspace.prioritization",
+    "workspace.product_game",
+  ],
   canvas: ["workspace.whiteboard"],
   "capacity-planner": ["workspace.capacity_plan", "workspace.sprint"],
   // The timer's agenda comes from the shared ceremony cadence; its speakers
@@ -95,6 +100,7 @@ export const PAGE_ACTION_GROUPS: Readonly<Record<string, readonly string[]>> = {
     "workspace.team_member",
   ],
   "code-review-metrics": ["workspace.code_review_log"],
+  "community-of-practice": ["workspace.practice_community", "workspace.community_session"],
   "cost-of-delay": ["workspace.prioritization"],
   "cumulative-flow": ["workspace.story", "workspace.sprint", "workspace.kanban_board"],
   "cycle-time": ["workspace.story", "workspace.sprint", "workspace.kanban_board"],
@@ -119,6 +125,7 @@ export const PAGE_ACTION_GROUPS: Readonly<Record<string, readonly string[]>> = {
   // Flow Insights' targets live on the Definition of Workflow.
   "flow-insights": ["workspace.workflow_definition"],
   "hallucination-log": ["workspace.hallucination"],
+  "hiring-kit": ["workspace.hiring_plan"],
   // A stuck scope is raised as an impediment.
   "hill-chart": ["workspace.impediment"],
   "hitl-quality": ["workspace.hitl_review"],
@@ -134,8 +141,12 @@ export const PAGE_ACTION_GROUPS: Readonly<Record<string, readonly string[]>> = {
   // The Definition of Workflow is the Kanban board's.
   kanban: ["workspace.kanban_board", "workspace.workflow_definition"],
   "kano-model": ["workspace.prioritization"],
+  "liberating-structures": ["workspace.workshop_run"],
   "llm-eval-tracker": ["workspace.llm_eval"],
+  "management-kit": ["workspace.delegation_board", "workspace.team_value_set"],
   maturity: ["workspace.maturity_assessment", "workspace.scalars"],
+  // A game's chosen structure becomes a reteaming plan and teams on the map.
+  meddlers: ["workspace.meddlers_game", "workspace.reteaming", "workspace.org_team"],
   // The /model-comparison matrix is the model registry's page.
   "model-comparison": ["tool.model_registry", "workspace.model"],
   "mood-tracker": ["workspace.mood_entry", "workspace.mood_pulse", "workspace.mood_tracker_doc"],
@@ -153,6 +164,8 @@ export const PAGE_ACTION_GROUPS: Readonly<Record<string, readonly string[]>> = {
   okrs: ["workspace.okr"],
   "one-on-one": ["workspace.team_member"],
   "ooda-loop": ["workspace.ooda_cycle"],
+  // The derived workspace.open_space would match nothing: its CRUD is open_space_event.
+  "open-space": ["workspace.open_space_event"],
   "parking-lot": ["workspace.parking_lot_item"],
   "persona-library": ["workspace.persona"],
   // PI dependencies link to Scrum of Scrums entries.
@@ -168,6 +181,8 @@ export const PAGE_ACTION_GROUPS: Readonly<Record<string, readonly string[]>> = {
   "product-metrics": ["workspace.product_metric"],
   "prompt-registry": ["workspace.prompt"],
   "psych-safety": ["workspace.psych_safety_log"],
+  // Its results; the quizzes themselves join with their CRUD.
+  quiz: ["workspace.quiz_run"],
   raci: ["workspace.raci_matrix"],
   "rapid-decision": ["workspace.decision"],
   refinement: [
@@ -175,6 +190,7 @@ export const PAGE_ACTION_GROUPS: Readonly<Record<string, readonly string[]>> = {
     "workspace.backlog_item",
     "workspace.poker_estimation_log",
     "tool.backlog_health",
+    "workspace.multi_team_refinement",
   ],
   // Velocity reads the sprints; the item count reads finished stories, Flow-board cards and the roadmap's epics.
   "release-planner": [
@@ -183,15 +199,20 @@ export const PAGE_ACTION_GROUPS: Readonly<Record<string, readonly string[]>> = {
     "workspace.kanban_board",
     "workspace.epic_roadmap",
   ],
+  // Applying a done reteaming moves people on the team map (workspace.reteaming is its own).
+  reteaming: ["workspace.org_team"],
   retro: ["workspace.retro_board"],
   "retro-actions": ["workspace.retro_board"],
   "rice-scoring": ["workspace.prioritization"],
   "risk-register": ["workspace.risk"],
   "rlhf-log": ["workspace.rlhf_pair"],
   "root-cause": ["workspace.root_cause_analysis"],
+  "scrum-guide": ["workspace.scrum_pattern_log"],
   "scrum-of-scrums": ["workspace.sos_entry"],
   "six-hats": ["workspace.six_hats_thought", "workspace.six_hats_session"],
   "skills-matrix": ["workspace.team_member"],
+  // Its own check is an assessment round, which joins with that CRUD.
+  "sm-growth": ["workspace.sm_audit", "workspace.sm_growth_step"],
   "sm-notebook": ["workspace.notebook_entry"],
   // The goal check also reads impediments and the interrupt buffer.
   sprint: [
@@ -223,9 +244,12 @@ export const PAGE_ACTION_GROUPS: Readonly<Record<string, readonly string[]>> = {
     "workspace.team_time_poll",
     "workspace.team_time_rotation",
   ],
+  // The team map's teams and links; its load checks join with the assessment rounds' CRUD.
+  "team-topologies": ["workspace.org_team", "workspace.team_interaction"],
   // The page's default group is workspace.test_sessions, so its own CRUD is listed.
   "test-sessions": ["workspace.test_session", "workspace.bug_report", "workspace.story"],
   "token-cost-tracker": ["workspace.token_spend"],
+  "training-planner": ["workspace.training_plan"],
   "user-interviews": ["workspace.user_interview_log"],
   "value-effort-matrix": ["workspace.prioritization"],
   "value-stream": ["workspace.value_stream_stage"],
@@ -251,9 +275,20 @@ export const PAGE_READ_GROUPS: Readonly<Record<string, readonly string[]>> = {
   // The digests and the Hand-overs panel read Team Time's places.
   "async-standup": ["workspace.team_time_person"],
   "bug-triage": ["workspace.sprint"],
+  // The plans a community's topics were planned in.
+  "community-of-practice": ["workspace.training_plan"],
   "ebm-dashboard": ["tool.product_goal"],
   // Its Three-point check reads Planning Poker's three_point verb.
   "estimation-guide": ["tool.planning_poker"],
+  // Who a note is for and who a round is about.
+  "feedback-studio": ["workspace.team_member"],
+  // A game's players and stations, and the team's own flow beside it.
+  "flow-games": [
+    "workspace.team_member",
+    "workspace.kanban_board",
+    "workspace.story",
+    "workspace.sprint",
+  ],
   "flow-insights": [
     "workspace.story",
     "workspace.sprint",
@@ -261,6 +296,8 @@ export const PAGE_READ_GROUPS: Readonly<Record<string, readonly string[]>> = {
     "workspace.capacity_plan",
   ],
   "hill-chart": ["workspace.story", "workspace.epic_roadmap"],
+  // The skills a role needs, from the team's matrix.
+  "hiring-kit": ["tool.skills_matrix"],
   "hypothesis-tracker": [
     "workspace.product_metric",
     "workspace.ab_test",
@@ -270,11 +307,24 @@ export const PAGE_READ_GROUPS: Readonly<Record<string, readonly string[]>> = {
     "tool.product_metrics",
     "tool.ab_calculator",
   ],
+  // Players, the sprint and the ceremony a game fits.
+  icebreaker: ["workspace.team_member", "workspace.sprint", "workspace.ceremony_cadence"],
   "impact-map": ["workspace.persona", "workspace.product_goal"],
   impediments: ["workspace.story", "workspace.kanban_board"],
   kanban: ["workspace.impediment", "workspace.story"],
   kickoff: ["workspace.team_member", "tool.product_goal"],
+  "know-each-other": ["workspace.team_member"],
+  // The team's size to pick a structure, and owners of a run's next steps.
+  "liberating-structures": ["workspace.team_member"],
+  "management-kit": [
+    "workspace.team_member",
+    "workspace.working_agreement",
+    "workspace.retro_board",
+  ],
+  meddlers: ["workspace.team_member"],
   "notes-to-actions": ["workspace.team_member"],
+  // Conveners and owners of a session's actions.
+  "open-space": ["workspace.team_member"],
   "persona-library": ["workspace.user_interview_log", "workspace.strategy_map"],
   // PI Planning's verbs only read risks this phase.
   "pi-planning": ["workspace.risk"],
@@ -283,14 +333,24 @@ export const PAGE_READ_GROUPS: Readonly<Record<string, readonly string[]>> = {
   // Options come from backlog items, stories and retro cards. Value poker's
   // write to a backlog item still reaches it through the KB ranking.
   "quick-vote": ["workspace.backlog_item", "workspace.story", "workspace.retro_board"],
-  // Similar stories and the three-point check read Planning Poker's verbs.
-  refinement: ["tool.planning_poker"],
+  // Similar stories and the three-point check read Planning Poker's verbs; a
+  // multi-team session reads the team map.
+  refinement: ["tool.planning_poker", "workspace.org_team"],
   // Unsized stories to size; "Save sizes" writes through the page's own verb.
   "relative-sizing": ["workspace.story"],
   "release-readiness": ["workspace.story"],
+  reteaming: ["workspace.team_member"],
+  // An overall retro's teams come from the team map.
+  retro: ["workspace.org_team"],
   standup: ["workspace.team_time_person"],
+  // A check names its sprint, and Psych Safety's reading sits beside the results.
+  "team-assessments": ["workspace.sprint", "tool.psych_safety"],
   "team-time": ["workspace.team_member"],
+  // The people in your own team on the map.
+  "team-topologies": ["workspace.team_member"],
   "test-sessions": ["workspace.team_member"],
+  // A plan for a community, or to close a gap in the team's skills.
+  "training-planner": ["workspace.practice_community", "tool.skills_matrix"],
   // The core-hours template reads Team Time's people, on each clock.
   "working-agreement": ["workspace.team_time_person"],
 };
@@ -306,6 +366,12 @@ export const PAGE_ACTIONS: Readonly<Record<string, readonly string[]>> = {
   "sprint-review": WALL_ROOM_VERBS,
   // Kickoff borrows the same room to collect answers from phones.
   kickoff: WALL_ROOM_VERBS,
+  // Phase 44: three more pages borrow the Audience Wall room, and the
+  // Management Kit starts a Celebration Grid retro.
+  "buy-a-feature": WALL_ROOM_VERBS,
+  "liberating-structures": WALL_ROOM_VERBS,
+  "management-kit": ["tool.retro.start"],
+  "open-space": WALL_ROOM_VERBS,
 };
 
 /**
