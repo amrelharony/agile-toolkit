@@ -36,6 +36,7 @@ vi.mock("@/lib/realtime/quiz-room/use-quiz-room", () => ({
 vi.mock("@/lib/celebrate/chime", () => ({ timesUp: vi.fn(), overtimeText: () => "" }));
 
 import {
+  QUIZ_ANSWERS_CLOSED,
   QUIZ_IMPERSONATED_TEXT,
   QUIZ_NOTHING_KEPT,
   QuizJoinRoom,
@@ -211,6 +212,43 @@ describe("a question", () => {
     await show(room({ screen: screenOf({ phase: "closed" }) }));
     expect(screen.getByRole("button", { name: "Lock in" })).toBeDisabled();
     expect(screen.getByText("Time's up")).toBeInTheDocument();
+  });
+
+  it("says once when the host closes a question with no time limit, and moves focus to it", async () => {
+    const { redraw } = await show(room());
+    expect(screen.getAllByRole("radio")[0]).toHaveFocus();
+    announce.mockClear();
+    const closed = room({ screen: screenOf({ phase: "closed" }) });
+    await redraw(closed);
+    expect(screen.getByRole("heading", { name: QUESTION.prompt })).toHaveFocus();
+    await redraw({ ...closed });
+    expect(announce.mock.calls.filter(([m]) => m === QUIZ_ANSWERS_CLOSED)).toHaveLength(1);
+    expect(QUIZ_ANSWERS_CLOSED).toBe("Answers are closed.");
+  });
+
+  it("leaves time's up to the countdown when the question's time ran out", async () => {
+    const ranOut = {
+      endsAt: Date.now() - 2_000,
+      pausedSeconds: 30,
+      totalSeconds: 30,
+      label: "",
+      autoReveal: false,
+    };
+    const { redraw } = await show(room({ screen: screenOf({ timer: ranOut }) }));
+    announce.mockClear();
+    await redraw(room({ screen: screenOf({ phase: "closed" }) }));
+    expect(announce.mock.calls.filter(([m]) => m === QUIZ_ANSWERS_CLOSED)).toHaveLength(0);
+    expect(screen.getByRole("heading", { name: QUESTION.prompt })).toHaveFocus();
+  });
+
+  it("says nothing of the close once the answer is locked in", async () => {
+    const { redraw } = await show(room({ mine: { pick: [1], status: "locked" } }));
+    announce.mockClear();
+    await redraw(
+      room({ mine: { pick: [1], status: "locked" }, screen: screenOf({ phase: "closed" }) })
+    );
+    expect(announce.mock.calls.filter(([m]) => m === QUIZ_ANSWERS_CLOSED)).toHaveLength(0);
+    expect(screen.getByRole("heading", { name: "Locked in" })).toBeInTheDocument();
   });
 
   it("maps the room's answers onto the form's words", () => {

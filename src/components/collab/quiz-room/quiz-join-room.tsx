@@ -11,9 +11,11 @@
  * refresh still shows them as locked), until the room is over or they
  * leave; then they go, so the end says nothing they answered was kept.
  * The first answer to a question is final. Focus goes to the first option
- * on each new question, to the "Locked in" note after an answer, and to
- * how they did once the answer shows; each of those is said once. A
- * question's countdown says "10 seconds left." once and time's up once. If
+ * on each new question, to the "Locked in" note after an answer, to the
+ * question when the host closes it before they answered, and to how they
+ * did once the answer shows; each of those is said once. A question's
+ * countdown says "10 seconds left." once and time's up once (so a question
+ * whose time ran out isn't said to be closed as well). If
  * someone answered under this tab's name first, it says so and how to join
  * again. It renders its own end states, focused and announced.
  */
@@ -64,6 +66,9 @@ export interface QuizJoinRoomProps {
 
 /** Why answering is off once a question's time ran out or the host closed it. */
 export const QUIZ_TIME_UP = "Time's up";
+
+/** Said once when the host closes a question this tab hadn't answered, unless its countdown said time's up. */
+export const QUIZ_ANSWERS_CLOSED = "Answers are closed.";
 
 /** The end panel's line on what this browser kept (`useQuizRoom` clears the picks). */
 export const QUIZ_NOTHING_KEPT = "Nothing you answered was kept in this browser.";
@@ -203,6 +208,7 @@ function ParticipantQuizRoom({
     (phase === "question" && screen?.timer ? isRoomTimerUp(screen.timer, now) : false);
 
   const answerRef = useRef<HTMLDivElement>(null);
+  const promptRef = useRef<HTMLHeadingElement>(null);
   const resultRef = useRef<HTMLHeadingElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLHeadingElement>(null);
@@ -217,6 +223,16 @@ function ParticipantQuizRoom({
       hostName ? `You joined the live quiz hosted by ${hostName}.` : "You joined the live quiz."
     );
   }, [status, hostName, announce]);
+
+  // Whether the question's countdown ran out on this device (it then said
+  // time's up itself), as of the last render while the question was open.
+  const ranOutRef = useRef<{ q: string | null; up: boolean }>({ q: null, up: false });
+  if (phase === "question") {
+    ranOutRef.current = {
+      q: question?.id ?? null,
+      up: screen?.timer ? isRoomTimerUp(screen.timer, now) : false,
+    };
+  }
 
   // A new question, the answer, the board, the end: focus and say each once.
   const stepKey = screen ? `${screen.game?.id ?? ""}:${phase}:${question?.id ?? ""}` : "";
@@ -233,6 +249,12 @@ function ParticipantQuizRoom({
           ?.querySelector<HTMLElement>("input:not([disabled]), button[data-unplaced]")
           ?.focus();
       }, 0);
+    } else if (phase === "closed" && question && !mine) {
+      // Close now, Amr's close, or no time limit: nothing else says so, and
+      // Lock in turning off would leave focus nowhere.
+      const ranOut = ranOutRef.current.q === question.id && ranOutRef.current.up;
+      if (!ranOut) announce(QUIZ_ANSWERS_CLOSED);
+      window.setTimeout(() => promptRef.current?.focus(), 0);
     } else if (phase === "reveal") {
       announce(revealLine);
       window.setTimeout(() => resultRef.current?.focus(), 0);
@@ -320,7 +342,7 @@ function ParticipantQuizRoom({
             <section className="min-w-0 space-y-4" aria-label={`Question ${question.n}`}>
               <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1 basis-60">
-                  <QuizPrompt question={question} />
+                  <QuizPrompt question={question} headingRef={promptRef} />
                 </div>
                 {phase === "question" && <QuizTimer key={question.id} timer={screen.timer} />}
               </div>
