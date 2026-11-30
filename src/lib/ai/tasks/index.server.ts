@@ -16,6 +16,7 @@ import { ebmMeasuresPrompt } from "./ebm-dashboard.server";
 import { mapExamplesPrompt, mapQuestionsPrompt, mapRulesPrompt } from "./example-mapping.server";
 import { agendaPrompt } from "./facilitator-timers.server";
 import { feedbackStudioSummaryPrompt } from "./feedback-studio.server";
+import { feedbackRewritePrompt } from "./feedback-studio-rewrite.server";
 import { flowInsightsClassifyPrompt } from "./flow-insights.server";
 import { hillChartUpdateNotePrompt } from "./hill-chart.server";
 import { impactMapDraftPrompt } from "./impact-map.server";
@@ -71,6 +72,7 @@ export const AI_PROMPTS: readonly (AiTaskPrompt<any> & { taskId: string })[] = [
   mapQuestionsPrompt,
   agendaPrompt,
   feedbackStudioSummaryPrompt,
+  feedbackRewritePrompt,
   flowInsightsClassifyPrompt,
   hillChartUpdateNotePrompt,
   impactMapDraftPrompt,
