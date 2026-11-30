@@ -235,7 +235,7 @@ describe("tool.know_each_other.list_state", () => {
   it("reads the user's rows and settings over MCP, through the same readers", async () => {
     vi.mocked(serverStore.serverListEntities).mockImplementation(async (_u, kind) =>
       kind === KNOW_PROFILE_KIND
-        ? ([maya({ memberId: "m9" }), { id: "bad" }] as never)
+        ? ([maya({ name: "Sam", memberId: "m9" }), { id: "bad" }] as never)
         : (team as never)
     );
     vi.mocked(serverStore.serverGetEntity).mockImplementation(async (_u, kind) =>
@@ -247,7 +247,8 @@ describe("tool.know_each_other.list_state", () => {
     );
     expect(JSON.stringify(state)).not.toContain(SENTINEL);
     expect(state.people).toBe(1);
-    expect(state.leftTheTeam).toEqual([{ profileId: "know_maya", name: "Maya" }]);
+    // Sam's member id is gone from the Team page, and nobody there has his name.
+    expect(state.leftTheTeam).toEqual([{ profileId: "know_maya", name: "Sam" }]);
     expect(state.prompts.manual).toEqual([{ id: "a", label: "Only one", text: "Q?" }]);
     expect(state.profiles[0].sentToAgreement).toBe(0);
     expect(state.profiles[0].manual).toEqual({ answered: 0, of: 1 });

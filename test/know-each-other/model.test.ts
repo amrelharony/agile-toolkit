@@ -329,6 +329,15 @@ describe("people", () => {
     expect(notStarted([maya], roster).map((m) => m.name)).toEqual(["Omar"]);
   });
 
+  it("never says a re-added teammate both is on the team and has left", () => {
+    // Maya was removed from the Team page and added again: same name, a new id.
+    const maya = person({ memberId: "m1" });
+    const again = [member("m7", "Maya"), member("m2", "Omar")];
+    expect(isOnTeam(maya, again)).toBe(true);
+    expect(peopleWhoLeft([maya], again)).toEqual([]);
+    expect(notStarted([maya], again).map((m) => m.name)).toEqual(["Omar"]);
+  });
+
   it("says what each person has filled in, facts as a count only", () => {
     const p = person({
       manual: {

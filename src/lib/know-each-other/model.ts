@@ -364,7 +364,10 @@ export function isOnTeam(p: KnowProfile, members: readonly TeamMember[] | undefi
 
 /**
  * People who left: a real person whose member id is no longer on a roster
- * that isn't empty. With nobody on the Team page, nobody has left.
+ * that isn't empty, and who isn't on it by name either (someone removed
+ * from the Team page and added again gets a new id), so nobody reads both
+ * "On the team" and "No longer on the Team page". With nobody on the Team
+ * page, nobody has left.
  */
 export function peopleWhoLeft(
   profiles: readonly KnowProfile[],
@@ -373,7 +376,9 @@ export function peopleWhoLeft(
   const real = realMembers(members);
   if (real.length === 0) return [];
   const ids = new Set(real.map((m) => m.id));
-  return profiles.filter((p) => !isExampleId(p.id) && p.memberId && !ids.has(p.memberId));
+  return profiles.filter(
+    (p) => !isExampleId(p.id) && p.memberId && !ids.has(p.memberId) && !isOnTeam(p, real)
+  );
 }
 
 /** Roster members (examples left out) with no entries here yet, by member id or name. */
