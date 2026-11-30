@@ -2,8 +2,7 @@ import { getSectionForTool } from "@/lib/constants/sections";
 import { getToolById, type ToolDefinition } from "@/lib/constants/tools";
 import {
   VISITOR_LIMITS,
-  VISITOR_ROOM_KIND,
-  VISITOR_TOOLS,
+  roomToolIds,
   visitorRoomsEnabled,
   type VisitorRoomKind,
 } from "@/lib/realtime/visitor-rooms";
@@ -22,11 +21,12 @@ function anyOf(names: string[]): string {
   return `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
 }
 
-/** The names of the tools that run a live room of one of these kinds. */
+/**
+ * The names of the tools that run a live room of one of these kinds: the
+ * room's owners, then the tools that borrow it (ROOM_LENDERS), each once.
+ */
 function roomTools(...kinds: VisitorRoomKind[]): string[] {
-  return VISITOR_TOOLS.filter((id) => kinds.includes(VISITOR_ROOM_KIND[id])).map(
-    (id) => getToolById(id)?.name ?? id
-  );
+  return roomToolIds(...kinds).map((id) => getToolById(id)?.name ?? id);
 }
 
 /**
@@ -43,7 +43,7 @@ function limits(): string[] {
   if (visitorRoomsEnabled()) {
     const hours = Math.round(VISITOR_LIMITS.hardTtlMs / 3_600_000);
     lines.push(
-      `Live rooms: a team can run ${anyOf(roomTools("poker", "retro"))} live from a shared link, or an anonymous vote in ${anyOf(roomTools("vote"))}; a host can show ${anyOf(roomTools("show"))} on everyone's phone, or open an anonymous wall in ${anyOf(roomTools("wall"))}. A room holds up to ${VISITOR_LIMITS.maxMembers} people, the host included, and closes after ${hours} hours at most. What people type passes through a realtime provider (Supabase) to everyone with the link, and the site stores none of it.`
+      `Live rooms: a team can run ${anyOf(roomTools("poker", "retro"))} live from a shared link, or an anonymous vote in ${anyOf(roomTools("vote"))}; a host can show ${anyOf(roomTools("show"))} on everyone's phone, or open an anonymous wall in ${anyOf(roomTools("wall"))}, or run a quiz with a leaderboard in ${anyOf(roomTools("quiz"))}. A room holds up to ${VISITOR_LIMITS.maxMembers} people, the host included, and closes after ${hours} hours at most. What people type passes through a realtime provider (Supabase) to everyone with the link, and the site stores none of it.`
     );
   }
   return lines;
