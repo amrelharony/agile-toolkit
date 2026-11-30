@@ -226,9 +226,17 @@ describe("Persona Library first run", () => {
   });
 
   it("shows the name hint and Decision D4's line by the notes draft", async () => {
-    renderPage();
-    expect(await screen.findByText(NAME_HINT)).toBeInTheDocument();
-    expect(screen.getByText(NOTES_AI_LINE)).toBeInTheDocument();
+    vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "1");
+    try {
+      renderPage();
+      expect(await screen.findByText(NAME_HINT)).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Ask Amr to draft a persona" })
+      ).toBeInTheDocument();
+      expect(screen.getByText(NOTES_AI_LINE)).toBeInTheDocument();
+    } finally {
+      vi.unstubAllEnvs();
+    }
     expect(NOTES_AI_LINE).toBe(
       "Names aren't caught, and contact details can slip through. Take them out before you ask Amr."
     );
@@ -241,6 +249,33 @@ describe("Persona Library first run", () => {
     ).toBeInTheDocument();
     expect(NOTES_HINT).toBe("Emails and phone numbers we can spot are taken out first.");
     expect(document.body.textContent).not.toContain("taken out before anything is read");
+  });
+
+  it("says what goes to Amr only while a draft sends there", async () => {
+    seed([], { userInterviewLogs: [LOG] });
+    renderPage();
+    // AI is off here: both buttons draft without AI and send nothing anywhere.
+    expect(
+      await screen.findByRole("button", { name: "Draft from the interviews without AI" })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Draft without AI" })).toBeInTheDocument();
+    expect(screen.queryByText(NOTES_AI_LINE)).toBeNull();
+    expect(screen.queryByText(INTERVIEWS_AI_LINE)).toBeNull();
+  });
+
+  it("says both lines while the drafts send to the AI service", async () => {
+    vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "1");
+    try {
+      seed([], { userInterviewLogs: [LOG] });
+      renderPage();
+      expect(
+        await screen.findByRole("button", { name: "Ask Amr to draft from these interviews" })
+      ).toBeInTheDocument();
+      expect(screen.getByText(NOTES_AI_LINE)).toBeInTheDocument();
+      expect(screen.getByText(INTERVIEWS_AI_LINE)).toBeInTheDocument();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 
@@ -653,8 +688,9 @@ describe("drafting a persona", () => {
   it("drafts from picked interviews: participants renamed, no dates, interviews linked", async () => {
     seed([], { userInterviewLogs: [LOG] });
     renderPage();
-    expect(await screen.findByText(INTERVIEWS_AI_LINE)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Draft from the interviews without AI" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Draft from the interviews without AI" })
+    );
     expect(h.inputs).toEqual([]);
     fireEvent.click(screen.getByLabelText(/Dana Lee · 2026-11-02/));
     fireEvent.click(screen.getByLabelText(/Sam · 2026-11-03/));
