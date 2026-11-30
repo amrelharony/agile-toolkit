@@ -371,6 +371,16 @@ const WALL_ROOM_VERBS = ["room_status", "open_round", "set_open", "reveal", "low
   (v) => `tool.audience_wall.${v}`
 );
 
+/** Amr's verbs for a live quiz room (`registerLiveQuiz`), for pages that host one beside Quiz's own. */
+const QUIZ_ROOM_VERBS = [
+  "room_status",
+  "next",
+  "reveal",
+  "open_board",
+  "close_question",
+  "add_time",
+].map((v) => `tool.quiz.${v}`);
+
 /** Single actions a page needs from a group it otherwise doesn't get. */
 export const PAGE_ACTIONS: Readonly<Record<string, readonly string[]>> = {
   // The feedback room is an Audience Wall room; Amr's room verbs reach it.
@@ -383,6 +393,11 @@ export const PAGE_ACTIONS: Readonly<Record<string, readonly string[]>> = {
   "liberating-structures": WALL_ROOM_VERBS,
   "management-kit": ["tool.retro.start"],
   "open-space": WALL_ROOM_VERBS,
+  // Ice Breaker's live games run a quiz room, and so does Guess the
+  // teammate; Amr's room verbs reach it. Quiz gets them through its own
+  // tool.quiz group.
+  icebreaker: QUIZ_ROOM_VERBS,
+  "know-each-other": QUIZ_ROOM_VERBS,
 };
 
 /**

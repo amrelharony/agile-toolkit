@@ -465,6 +465,24 @@ describe("selectTurnToolIds on the real registry", () => {
       );
     });
 
+    it("gives the pages that host a quiz room Amr's room verbs, and nothing else of Quiz's", () => {
+      const verbs = ["room_status", "next", "reveal", "open_board", "close_question", "add_time"];
+      for (const page of ["quiz", "icebreaker", "know-each-other"]) {
+        const own = pageActions(page, all).map((a) => a.id);
+        for (const verb of verbs) expect(own, `${page} ${verb}`).toContain(`tool.quiz.${verb}`);
+      }
+      for (const page of ["icebreaker", "know-each-other"]) {
+        expect(PAGE_ACTIONS[page], page).toEqual(verbs.map((v) => `tool.quiz.${v}`));
+        // Only the room verbs: every tool.quiz action they get is one of them.
+        const quiz = pageActions(page, all).filter((a) => a.id.startsWith("tool.quiz."));
+        expect(quiz.map((a) => a.id).sort(), page).toEqual(
+          verbs.map((v) => `tool.quiz.${v}`).sort()
+        );
+      }
+      // A vague ask on Ice Breaker still offers them.
+      expect(pick({ toolId: "icebreaker" })).toContain("tool.quiz.reveal");
+    });
+
     it("gives Quick Vote the reads of its options' places, and none of their writes", () => {
       const own = pageActions("quick-vote", all).map((a) => a.id);
       const sources = ["workspace.backlog_item", "workspace.story", "workspace.retro_board"];
