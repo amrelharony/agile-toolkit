@@ -24,12 +24,8 @@ import type { LiveVoteRoom } from "@/components/collab/vote-room/vote-round-pane
 import { Button } from "@/components/ui/button";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { fitsRow, newReadingId } from "@/lib/coaching/model";
-import {
-  STANCE_SHEET_ID,
-  TEAM_READING_MAX,
-  stanceSheet,
-  teamPointsFrom,
-} from "@/lib/coaching/stances";
+import { STANCE_SHEET_ID, TEAM_READING_MAX, teamPointsFrom } from "@/lib/coaching/stances";
+import { stanceSheet } from "@/lib/coaching/stance-sheet";
 import { COACHING_STUDIO_ACTIONS } from "@/lib/history/event-actions";
 import type { ChoiceRoundResult } from "@/lib/realtime/vote-room/choice";
 import type { VoteCrypto } from "@/lib/realtime/vote-room/crypto";

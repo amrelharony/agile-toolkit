@@ -2,7 +2,8 @@
  * lib/coaching/stances.ts: the twelve stances in STANCE_IDS order (eight,
  * then the four easy to slip into), a self reading's 20 points checked,
  * shares, the misread share, the change between two readings, the newest
- * reading, and the team round's sheet, which the vote kit accepts.
+ * reading, and the team round's sheet (lib/coaching/stance-sheet.ts),
+ * which the vote kit accepts.
  */
 
 import { describe, expect, it } from "vitest";
@@ -15,9 +16,9 @@ import {
   misreadShare,
   sharesOf,
   stanceInfo,
-  stanceSheet,
   validateReading,
 } from "@/lib/coaching/stances";
+import { stanceSheet } from "@/lib/coaching/stance-sheet";
 import { choiceSheetProblem } from "@/lib/realtime/vote-room/choice";
 import { getToolById } from "@/lib/constants/tools";
 import { STANCE_IDS, type StanceReading } from "@/lib/stores/workspace-types";

@@ -16,10 +16,10 @@ import {
   needsNudge,
   percentsOf,
   readingBefore,
-  stanceSheet,
   teamPointsFrom,
   topStances,
 } from "@/lib/coaching/stances";
+import { stanceSheet } from "@/lib/coaching/stance-sheet";
 import { readStanceReadings } from "@/lib/coaching/rows";
 import { STANCE_IDS, type StanceReading } from "@/lib/stores/workspace-types";
 import { exampleId } from "@/lib/utils/example-id";

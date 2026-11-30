@@ -6,13 +6,14 @@
  * A self reading spreads COACHING_MAX.readingPoints (20) whole points over
  * them; a team reading holds the dot totals of an anonymous round. Helpers
  * turn either into shares, the misread stances' share, and the change
- * between two readings, and give the round's choice sheet.
+ * between two readings. The round's choice sheet is in stance-sheet.ts.
  *
  * Pure and server-safe, so Amr's verbs, the Markdown and Scrum Master
- * Growth can read it as the page does.
+ * Growth can read it as the page does. Amr's verbs import it, so it
+ * imports no realtime module, not even for a type
+ * (test/agent/actions-visitor-safe.test.ts).
  */
 
-import type { ChoiceSheet } from "@/lib/realtime/vote-room/choice";
 import {
   COACHING_MAX,
   STANCE_IDS,
@@ -182,17 +183,6 @@ export function latestReading(
     }
   }
   return best;
-}
-
-/** The team round's sheet: each person spreads up to 10 dots over the twelve stances. */
-export function stanceSheet(): ChoiceSheet {
-  return {
-    id: "coaching-stances",
-    title: "Where does our Scrum Master's time go?",
-    mode: "dots",
-    limit: 10,
-    options: STANCES.map((s) => ({ id: s.id, text: s.name, hint: s.meaning })),
-  };
 }
 
 /* ── The Stances tab's reading of them (P3.2's stances chain) ──────── */
