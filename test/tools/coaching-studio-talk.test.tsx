@@ -361,6 +361,29 @@ describe("Talk it through without AI", () => {
     expect(screen.queryByRole("button", { name: "Ask Amr to sum up" })).toBeNull();
   });
 
+  it("keeps the talk with the guide when a flagged answer joins it through Sum up", async () => {
+    vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "1");
+    localStorage.setItem(VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION);
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    useTalkStore.setState({ talk: talkOn("csession_1") });
+    renderPage();
+    await talkPanel();
+    expect(screen.getByRole("button", { name: "Ask Amr to sum up" })).toBeInTheDocument();
+    answer("I'm being bullied by my manager.");
+    press("Sum up without AI");
+    expect(within(talkList()).getByText("I'm being bullied by my manager.")).toBeInTheDocument();
+    expect(storedTalk()?.guideOnly).toBe("concern");
+    // The answer box is empty again, and the AI stays paused for the talk.
+    expect(screen.queryByLabelText("Your answer")).toBeNull();
+    expect(screen.getByText(COACHING_SUPPORT_LINE)).toBeInTheDocument();
+    expect(screen.getByText(COACHING_AI_PAUSED_LINE)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ask Amr" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ask Amr to sum up" })).toBeNull();
+    press("Next guide question");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("keeps an example session's talk to the guide's questions", async () => {
     vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "1");
     localStorage.setItem(VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION);

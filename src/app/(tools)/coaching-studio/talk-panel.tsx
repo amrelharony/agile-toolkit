@@ -235,8 +235,14 @@ export function TalkPanel({ handle }: TalkPanelProps) {
     const map = mapRef.current;
     const cur = useTalkStore.getState().talk;
     // The answer you typed is part of what was summed up: it joins the talk.
+    // A word in it that may need support keeps the rest of the talk with the
+    // guide, as a question would (so the next press can't send it).
     if (cur && cur.sessionId === s.id && answer.trim() && awaitingAnswer(cur.turns)) {
-      setTalk({ ...cur, turns: turnsWithAnswer(cur.turns, answer).slice(-COACH_TALK_MAX.turns) });
+      setTalk({
+        ...cur,
+        turns: turnsWithAnswer(cur.turns, answer).slice(-COACH_TALK_MAX.turns),
+        guideOnly: example ? "example" : answerHit || aboutHit ? "concern" : cur.guideOnly,
+      });
       setAnswer("");
       setPicked([]);
     }
