@@ -96,6 +96,12 @@ describe("the kinds each tool may run", () => {
       "quick-vote": ["scale", "choice", "rank", "number", "pair"],
       // Relative Sizing (the tools plan's phase 2) sorts stories into buckets on a scale.
       "relative-sizing": ["scale"],
+      // The tools plan's phase 3: the assessment engine's scale rounds, and the
+      // Management Kit's delegation levels (scale) and values (rank).
+      "team-assessments": ["scale"],
+      "feedback-studio": ["scale"],
+      "management-kit": ["scale", "rank"],
+      "team-topologies": ["scale"],
     });
     expect(Object.keys(VOTE_ROUND_KINDS)).toEqual([...VOTE_ROOM_TOOLS]);
   });

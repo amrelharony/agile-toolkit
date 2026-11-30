@@ -5,16 +5,19 @@
  * a Retro live with their team over a temporary Supabase broadcast and
  * presence channel, and anyone can run an anonymous vote round (Health
  * Check, Psych Safety, Mood Tracker; Kano; Buy-a-Feature, the $100 Test;
- * Quick Vote; Relative Sizing), a show room (Picker, Team Mixer, Card Decks: the host
- * shows, everyone watches) or a wall room (Audience Wall: short anonymous
- * posts and upvotes) the same way. Nothing is written to a database. The
- * whole feature is off unless the build sets `NEXT_PUBLIC_VISITOR_ROOMS=1`.
+ * Quick Vote; Relative Sizing; Team Assessments, Feedback Studio, the
+ * Management Kit, Team Types), a show room (Picker, Team Mixer, Card Decks:
+ * the host shows, everyone watches), a wall room (Audience Wall: short
+ * anonymous posts and upvotes) or a quiz room (Know Each Other, Quiz, Ice
+ * Breaker: each person picks among the host's options under a name they
+ * choose) the same way. Nothing is written to a database. The whole feature
+ * is off unless the build sets `NEXT_PUBLIC_VISITOR_ROOMS=1`.
  *
  * Owners don't run Poker or Retro visitor rooms: strangers' cards and
  * votes would sync into the owner's workspace. The signed rooms are the
  * documented exceptions (RUNBOOK "Live vote rounds", "Show and wall
- * rooms"): the owner hosts them here too, because in each of them nothing
- * a stranger sends reaches the workspace by itself.
+ * rooms", "Quiz rooms"): the owner hosts them here too, because in each of
+ * them nothing a stranger sends reaches the workspace by itself.
  *  - Vote rounds: participants send nothing but encrypted numbers (scale
  *    indexes, answer pairs, amounts, choices, an order or one number), of
  *    which only the totals reach the workspace, on an explicit Save
@@ -25,6 +28,13 @@
  *    host sees every post on screen before anything is kept, and only an
  *    explicit Save hands the tool the posts' text and vote counts, never a
  *    member id or a name (`wall-room/protocol.ts`).
+ *  - Quiz rooms: participants send only an encrypted pick among the host's
+ *    options; the host scores them in memory, and only how many got each
+ *    question right, without names, reaches the workspace, on an explicit
+ *    Save (`quiz-room/protocol.ts`).
+ *
+ * Some tools run another tool's room under the lender's id (`ROOM_LENDERS`
+ * below): their phones join the lender's room, so they need no line here.
  *
  * Security model (see RUNBOOK "Visitor live rooms"): the anon key can open
  * any `visitor:` channel (public, or private through migration 0026/0027's
@@ -58,13 +68,14 @@ export function visitorRoomsEnabled(): boolean {
 
 /**
  * The tools that can run a visitor room. The newest migration that defines
- * `realtime_room_allowed` (0041 today) lists the same tools, in this order,
+ * `realtime_room_allowed` (0042 today) lists the same tools, in this order,
  * in the Realtime policy's visitor branch: change both together, with a new
  * migration (test/realtime/visitor-topic-migration.test.ts checks the
  * newest one agrees). Kano, Buy-a-Feature and the $100 Test joined in
  * 0028; Quick Vote, Audience Wall, Picker, Team Mixer and Card Decks in
- * 0039; Relative Sizing in 0041. Until a tool's migration is pushed, its
- * private channels are refused.
+ * 0039; Relative Sizing in 0041; the tools plan's phase 3 rooms in 0042
+ * (four vote tools, then three quiz tools). Until a tool's migration is
+ * pushed, its private channels are refused.
  */
 export const VISITOR_TOOLS = [
   "planning-poker",
@@ -81,6 +92,14 @@ export const VISITOR_TOOLS = [
   "team-mixer",
   "card-decks",
   "relative-sizing",
+  // The tools plan's phase 3 (0042).
+  "team-assessments",
+  "feedback-studio",
+  "know-each-other",
+  "quiz",
+  "management-kit",
+  "icebreaker",
+  "team-topologies",
 ] as const;
 export type VisitorTool = (typeof VISITOR_TOOLS)[number];
 
@@ -93,9 +112,11 @@ export function isVisitorTool(value: unknown): value is VisitorTool {
  *  - "poker", "retro": host-authoritative boards (Planning Poker, Retro);
  *  - "vote": an anonymous vote round (`vote-room/`);
  *  - "show": the host shows, everyone watches (`show-room/`);
- *  - "wall": short anonymous posts and upvotes (`wall-room/`).
+ *  - "wall": short anonymous posts and upvotes (`wall-room/`);
+ *  - "quiz": a live quiz, each pick scored under the name its player gives
+ *    (`quiz-room/`).
  */
-export type VisitorRoomKind = "poker" | "retro" | "vote" | "show" | "wall";
+export type VisitorRoomKind = "poker" | "retro" | "vote" | "show" | "wall" | "quiz";
 
 /**
  * The room each visitor tool runs. `/join` routes on this, so a new tool
@@ -119,6 +140,15 @@ export const VISITOR_ROOM_KIND: Readonly<Record<VisitorTool, VisitorRoomKind>> =
   // Its live round is private scale ballots: the stories are the questions,
   // the buckets the points (vote-room/protocol.ts).
   "relative-sizing": "vote",
+  // The tools plan's phase 3: scale rounds for the checks and the load and
+  // management rounds, quiz rooms for the games and quizzes.
+  "team-assessments": "vote",
+  "feedback-studio": "vote",
+  "know-each-other": "quiz",
+  quiz: "quiz",
+  "management-kit": "vote",
+  icebreaker: "quiz",
+  "team-topologies": "vote",
 };
 
 /**
@@ -127,7 +157,42 @@ export const VISITOR_ROOM_KIND: Readonly<Record<VisitorTool, VisitorRoomKind>> =
  * `/join` says such a link is incomplete without it, before any consent.
  */
 export function roomNeedsHostKey(kind: VisitorRoomKind): boolean {
-  return kind === "vote" || kind === "show" || kind === "wall";
+  return kind === "vote" || kind === "show" || kind === "wall" || kind === "quiz";
+}
+
+/**
+ * Tools that run another tool's room under the lender's id (each opens it
+ * with tool="<lender>"), so their phones join the lender's room and `/join`
+ * names the lender. Pure data: no registry import. A borrower is never a
+ * VISITOR_TOOLS owner of the same kind (test/realtime/visitor-rooms.test.ts).
+ */
+export const ROOM_LENDERS: Readonly<Record<string, readonly VisitorTool[]>> = {
+  "sprint-review": ["audience-wall"],
+  kickoff: ["audience-wall"],
+  "pi-planning": ["quick-vote"],
+  // Phase 44
+  "coaching-studio": ["quick-vote"],
+  "training-planner": ["quick-vote"],
+  "community-of-practice": ["quick-vote"],
+  "open-space": ["audience-wall"],
+  "liberating-structures": ["audience-wall", "quick-vote"],
+  "buy-a-feature": ["audience-wall"],
+  adkar: ["quick-vote"],
+  meddlers: ["quick-vote"],
+};
+
+/**
+ * The ids of the tools that run a room of these kinds: the owners in
+ * VISITOR_TOOLS order, then the borrowers in ROOM_LENDERS order, each once.
+ * A tool that owns one kind and borrows another (Buy-a-Feature) is listed
+ * under both.
+ */
+export function roomToolIds(...kinds: VisitorRoomKind[]): string[] {
+  const owners: string[] = VISITOR_TOOLS.filter((id) => kinds.includes(VISITOR_ROOM_KIND[id]));
+  const borrowers = Object.keys(ROOM_LENDERS).filter((id) =>
+    ROOM_LENDERS[id].some((lender) => kinds.includes(VISITOR_ROOM_KIND[lender]))
+  );
+  return [...owners, ...borrowers.filter((id) => !owners.includes(id))];
 }
 
 /** The owner rooms' alphabet: no 0/O, 1/I/L, so codes read aloud cleanly. */
