@@ -13,6 +13,10 @@
  *   3. add_person, set_prompts and remove_person in the browser (a live game
  *      holds a person: "in_room"; examples refused) and over MCP (rows and
  *      the settings blob through the stores' own readers).
+ *   4. get_fill_link: a read open to visitors that makes the fill-in link
+ *      from the page's settings (or the user's synced ones over MCP), with
+ *      the parts and name asked for, says why when there's none, writes
+ *      nothing and never carries what anyone wrote.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -51,6 +55,7 @@ import {
 } from "@/lib/stores/workspace-types";
 import { exampleId } from "@/lib/utils/example-id";
 import { registerKnowLive } from "@/lib/know-each-other/live";
+import { defaultFillAsk, readFillAsk } from "@/lib/know-each-other/pack";
 import { KNOW_SETTINGS_INITIAL, KNOW_STORE_KEY } from "@/lib/know-each-other/state";
 import { hydrateKnowSettings, knowSettings, useKnowSettings } from "@/lib/know-each-other/store";
 import { WA_KIND } from "@/lib/working-agreement/model";
@@ -395,5 +400,87 @@ describe("tool.know_each_other.remove_person", () => {
       KNOW_PROFILE_KIND,
       "know_maya"
     );
+  });
+});
+
+describe("tool.know_each_other.get_fill_link", () => {
+  type Link = { ok: true; path: string; chars: number } | { ok: false; reason: string };
+  const askOf = (r: Link) => {
+    if (!r.ok) throw new Error(r.reason);
+    return readFillAsk(r.path.split("#ask=")[1]);
+  };
+  /** A list at its caps, with ids as the page makes them. */
+  const full = (n: number, prefix: string) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `k${prefix}${String(i).padStart(7, "0")}`,
+      label: `${prefix}${i} ${"x".repeat(36)}`,
+      text: `${prefix}${i} ${"q".repeat(155)}`,
+    }));
+
+  it("reads, with an MCP handler, open to visitors", () => {
+    const action = registry.get("tool.know_each_other.get_fill_link");
+    expect(action?.category).toBe("read");
+    expect(action?.mcpHandler).toBeTypeOf("function");
+    expect(action?.visitor).not.toBe(false);
+    expect(action?.requiresConfirmation).toBeFalsy();
+  });
+
+  it("makes the link from the page's settings, with the parts and name asked for", async () => {
+    const r = await run<Link>("tool.know_each_other.get_fill_link");
+    expect(r).toMatchObject({ ok: true });
+    if (!r.ok) return;
+    expect(r.path).toMatch(/^\/know-each-other\/fill#ask=[A-Za-z0-9_-]+$/);
+    expect(r.chars).toBe(r.path.length);
+    expect(askOf(r)).toEqual(defaultFillAsk());
+    const named = await run<Link>("tool.know_each_other.get_fill_link", {
+      parts: ["manual", "words"],
+      host: "Priya",
+    });
+    expect(askOf(named)).toMatchObject({ host: "Priya", parts: ["manual", "words"], facts: 0 });
+  });
+
+  it("says why there's no link: nothing to ask, or too long", async () => {
+    useKnowSettings.setState({ ...KNOW_SETTINGS_INITIAL, linkParts: [] });
+    expect(await run("tool.know_each_other.get_fill_link")).toEqual({
+      ok: false,
+      reason: "nothing_to_ask",
+    });
+    useKnowSettings.setState({
+      ...KNOW_SETTINGS_INITIAL,
+      manualPrompts: full(10, "m"),
+      mapBranches: full(8, "b"),
+      factPrompts: full(10, "f"),
+      factsAsked: 3,
+    });
+    expect(await run("tool.know_each_other.get_fill_link", { host: "x".repeat(80) })).toEqual({
+      ok: false,
+      reason: "too_long",
+    });
+    expect(
+      await run<Link>("tool.know_each_other.get_fill_link", { parts: ["manual"] })
+    ).toMatchObject({ ok: true });
+  });
+
+  it("reads the user's synced settings over MCP and writes nothing", async () => {
+    blob.row = {
+      ...KNOW_SETTINGS_INITIAL,
+      manualPrompts: [{ id: "kmine0000", label: "Mine", text: "Q?" }],
+      linkParts: ["manual"],
+    };
+    const r = await runMcp<Link>("tool.know_each_other.get_fill_link");
+    expect(askOf(r)).toMatchObject({
+      parts: ["manual"],
+      manual: [{ id: "kmine0000", label: "Mine", text: "Q?" }],
+    });
+    expect(serverStore.serverGetUserStateBlob).toHaveBeenCalledWith("test-user", KNOW_STORE_KEY);
+    expect(blob.writes).toEqual([]);
+    expect(serverStore.serverUpsertEntity).not.toHaveBeenCalled();
+  });
+
+  it("never carries what anyone wrote", async () => {
+    useWorkspaceStore.setState({ knowProfiles: [maya()] });
+    const r = await run<Link>("tool.know_each_other.get_fill_link");
+    expect(JSON.stringify(askOf(r))).not.toContain(SENTINEL);
+    expect(JSON.stringify(r)).not.toContain(SENTINEL);
   });
 });

@@ -13,10 +13,13 @@
  *
  *   1. list_state    — who has entries and how much each has filled in, as
  *                      names and counts only, plus the prompt lists.
- *   2. add_person    — a person with no entries yet (the Team page's
+ *   2. get_fill_link — the fill-in link (/know-each-other/fill#ask=…) that
+ *                      asks people to write their own entries; nothing is
+ *                      saved, and nothing anyone writes comes back here.
+ *   3. add_person    — a person with no entries yet (the Team page's
  *                      spelling and id when the name is on it).
- *   3. set_prompts   — add prompts to a list, or replace it.
- *   4. remove_person — everything saved about one person (always asks).
+ *   4. set_prompts   — add prompts to a list, or replace it.
+ *   5. remove_person — everything saved about one person (always asks).
  *
  * Rows are read through lib/know-each-other/model's reader everywhere.
  * No verb ever returns an answer, a map item, a fact or a Johari word.
@@ -40,6 +43,7 @@ import {
 } from "../server-store";
 import {
   KNOW_MAX,
+  KNOW_PARTS,
   KNOW_PROFILE_KIND,
   type KnowProfile,
   type TeamMember,
@@ -59,6 +63,7 @@ import {
   peopleWhoLeft,
   readKnowProfiles,
 } from "@/lib/know-each-other/model";
+import { makeFillLink } from "@/lib/know-each-other/pack";
 import { KNOW_PROMPT_PARTS, type KnowPromptPart } from "@/lib/know-each-other/prompts";
 import {
   KNOW_STORE_KEY,
@@ -209,6 +214,51 @@ registry.register({
   paramsSchema: z.object({}),
   handler: async () => listState(browserStore),
   mcpHandler: async (_params, ctx) => listState(serverStore(ctx.userId)),
+});
+
+/* ── get_fill_link ───────────────────────────────────────────────────── */
+
+const GetFillLinkParams = z.object({
+  parts: z
+    .array(z.enum(KNOW_PARTS))
+    .min(1)
+    .max(KNOW_PARTS.length)
+    .optional()
+    .describe(
+      "Which parts the link asks for: 'manual' (user manual), 'map' (personal map), 'facts' (game facts) and 'words' (their own Johari words). Left out, the page's own choice."
+    ),
+  host: z
+    .string()
+    .trim()
+    .max(KNOW_MAX.name)
+    .optional()
+    .describe("The facilitator's name, shown at the top of the fill-in page."),
+});
+
+type GetFillLinkResult =
+  | { ok: true; path: string; chars: number }
+  | { ok: false; reason: "too_long" | "nothing_to_ask" };
+
+async function getFillLink(
+  store: Store,
+  params: z.infer<typeof GetFillLinkParams>
+): Promise<GetFillLinkResult> {
+  const made = makeFillLink(await store.settings(), { parts: params.parts, host: params.host });
+  if (!made.ok) return { ok: false, reason: made.reason };
+  return { ok: true, path: made.path, chars: made.path.length };
+}
+
+// ──────── tool.know_each_other.get_fill_link ────────
+registry.register({
+  id: "tool.know_each_other.get_fill_link",
+  toolId: "tool.know_each_other",
+  name: "get_fill_link",
+  category: "read",
+  description:
+    "Make the fill-in link that asks people to write their own Know Each Other entries on their own device. It carries the prompt lists (left out when they are the starter lists), how many game facts to ask for, the Johari word set and the facilitator's name if given, all after the #, which browsers never send to a server. Nothing is saved, and nothing anyone writes comes back to Amr: each person sends their reply code to the facilitator, who pastes it on the page. Returns {ok: true, path: '/know-each-other/fill#ask=…' (put the site's address in front), chars (the path's length)}, or {ok: false, reason: 'too_long' (ask for fewer parts, or shorten some prompts) | 'nothing_to_ask' (no part asked for has anything to ask)}.",
+  paramsSchema: GetFillLinkParams,
+  handler: (params) => getFillLink(browserStore, params),
+  mcpHandler: (params, ctx) => getFillLink(serverStore(ctx.userId), params),
 });
 
 /* ── add_person ──────────────────────────────────────────────────────── */
