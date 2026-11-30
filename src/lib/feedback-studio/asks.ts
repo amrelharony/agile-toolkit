@@ -295,7 +295,22 @@ export function askStatus(
 /** Days within which asking the same people again warns. */
 export const RECENT_ASK_DAYS = 14;
 
-const dayOf = (iso: string) => iso.slice(0, 10);
+/**
+ * The day a stored time falls on in this runtime's zone, for a `today` that
+ * is the local day (the page's useClientToday, the browser verbs'
+ * todayLocalISO): a UTC slice would count an ask made in a local evening, or
+ * just after local midnight, one day off.
+ */
+export function localDayOf(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
+/** The UTC day a stored time falls on, for a `today` that is a UTC day (Amr's verbs over MCP). */
+export const utcDayOf = (iso: string): string => iso.slice(0, 10);
 
 /** Whole days from `from` (YYYY-MM-DD) to `to` (YYYY-MM-DD). */
 export function daysBetween(from: string, to: string): number {
@@ -310,12 +325,15 @@ export function daysBetween(from: string, to: string): number {
  * asked, or null: an ask (never an example) asked within RECENT_ASK_DAYS,
  * about you for a round about you whatever its subject text, or the same
  * colleague (by team member, else by name) for a round about a colleague.
+ * `dayOf` reads an ask's day in the same zone as `today`: the local day by
+ * default, `utcDayOf` for a UTC `today`.
  */
 export function recentAskFor(
   asks: readonly FeedbackAsk[],
   d: Pick<AskDraft, "about" | "subject" | "subjectMemberId">,
   today: string,
-  exceptId?: string
+  exceptId?: string,
+  dayOf: (iso: string) => string = localDayOf
 ): { ask: FeedbackAsk; days: number } | null {
   if (!today) return null;
   let best: { ask: FeedbackAsk; days: number } | null = null;

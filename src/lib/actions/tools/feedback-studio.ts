@@ -63,7 +63,9 @@ import {
   newNoteId,
   planAsk,
   planNote,
+  localDayOf,
   recentAskFor,
+  utcDayOf,
   roundNameFor,
 } from "@/lib/feedback-studio/asks";
 import {
@@ -120,6 +122,8 @@ interface Store {
   roster: () => Promise<TeamMember[]>;
   /** Today, as this caller's day (YYYY-MM-DD). */
   today: () => string;
+  /** A stored time's day in the same zone as `today`. */
+  dayOf: (iso: string) => string;
 }
 
 const browserStore: Store = {
@@ -136,6 +140,7 @@ const browserStore: Store = {
   putRound: async (row) => ws().upsertAssessmentRound(row),
   roster: async () => ws().teamMembers ?? [],
   today: () => todayLocalISO(),
+  dayOf: localDayOf,
 };
 
 const serverStore = (userId: string): Store => ({
@@ -153,6 +158,7 @@ const serverStore = (userId: string): Store => ({
   roster: () => serverListEntities<TeamMember>(userId, KIND_TEAM),
   // A day in UTC: the round CRUD takes any day up to today in UTC+14.
   today: () => new Date().toISOString().slice(0, 10),
+  dayOf: utcDayOf,
 });
 
 /** The team member with this name (never an example), by the name rule every tool uses. */
@@ -433,7 +439,9 @@ async function setUpRound(store: Store, p: z.infer<typeof SetUpParams>) {
     ? recentAskFor(
         prior.asks,
         { about: p.about, subject: p.subject, subjectMemberId },
-        store.today()
+        store.today(),
+        undefined,
+        store.dayOf
       )
     : null;
   return {
