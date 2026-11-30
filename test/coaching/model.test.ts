@@ -39,6 +39,7 @@ import {
   validateAgreement,
   validateSession,
   withAbout,
+  withAgreementItems,
   withAgreementStatus,
   withDue,
   withItemLinks,
@@ -679,6 +680,16 @@ describe("the agreement form and writes", () => {
     expect(
       withPartyName({ ...a, status: "agreed" }, "coachee", "Sam", undefined, LATER)
     ).toBeNull();
+  });
+
+  it("changes a section's lines in a draft only", () => {
+    const lines = [{ id: "l1", text: "Nothing leaves the room" }];
+    expect(withAgreementItems(agreement(), "privacy", lines, LATER)).toMatchObject({
+      sections: { privacy: lines },
+      updatedAt: LATER,
+    });
+    expect(withAgreementItems(agreement({ status: "agreed" }), "privacy", lines, LATER)).toBeNull();
+    expect(withAgreementItems(agreement({ status: "ended" }), "privacy", lines, LATER)).toBeNull();
   });
 
   it("keeps the 12 newest reviews, notes cut to their cap", () => {

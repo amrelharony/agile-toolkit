@@ -579,13 +579,18 @@ export function blankAgreement(input: {
 
 /* ── Agreement writes ─────────────────────────────────────────────── */
 
-/** The agreement with one section's lines replaced, stamped `now`. */
+/**
+ * The agreement with one section's lines replaced, stamped `now`; a draft
+ * only (null otherwise), so an agreed agreement's wording stays what each
+ * person ticked Agreed to: Back to draft first, which clears the ticks.
+ */
 export function withAgreementItems(
   a: CoachingAgreement,
   sectionId: string,
   items: readonly SectionItem[],
   now: string
-): CoachingAgreement {
+): CoachingAgreement | null {
+  if (a.status !== "draft") return null;
   return { ...a, sections: { ...a.sections, [sectionId]: [...items] }, updatedAt: now };
 }
 

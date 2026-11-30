@@ -5,7 +5,9 @@
  * agreed once everyone has ticked; its sections; the review day, Review
  * due once it has come, and Log a review; and the status buttons (a draft
  * is agreed; an agreed one ends or goes back to draft, which clears the
- * ticks; an ended one is reopened). An ended agreement reads only.
+ * ticks; an ended one is reopened). Only a draft's sections change, so an
+ * agreed one keeps the wording each person ticked Agreed to; an ended
+ * agreement reads only.
  */
 
 import { useId, useState } from "react";
@@ -153,7 +155,7 @@ function StatusBar({ handle }: { handle: AgreementHandle }) {
 
   const line =
     a.status === "agreed"
-      ? `Agreed${a.agreedAt ? ` on ${dayLabel(stampDay(a.agreedAt))}` : ""}.`
+      ? `Agreed${a.agreedAt ? ` on ${dayLabel(stampDay(a.agreedAt))}` : ""}. Back to draft to change it. Everyone ticks Agreed again.`
       : a.status === "ended"
         ? `Ended${a.endedAt ? ` on ${dayLabel(stampDay(a.endedAt))}` : ""}. Reopen it to change it.`
         : "A draft. Each person ticks Agreed, then mark it agreed.";
@@ -315,7 +317,7 @@ function AgreementSection({ handle, sectionId }: { handle: AgreementHandle; sect
       itemMax={def.kind === "long" ? COACHING_MAX.long : COACHING_MAX.item}
       onChange={onChange}
       update={update}
-      disabled={a.status === "ended"}
+      disabled={a.status !== "draft"}
     />
   );
 }

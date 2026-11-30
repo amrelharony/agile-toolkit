@@ -645,6 +645,37 @@ describe("agreements", () => {
     ]);
   });
 
+  it("keeps an agreed agreement's sections read only until it goes back to draft", () => {
+    useWorkspaceStore.setState({
+      coachingAgreements: [
+        agreement({
+          status: "agreed",
+          agreedAt: AT,
+          parties: [
+            { role: "coach", name: "Me", agreedAt: AT },
+            { role: "coachee", name: "Sam", agreedAt: AT },
+          ],
+          sections: { privacy: [{ id: "p1", text: "Nothing leaves the room" }] },
+        }),
+      ],
+    });
+    renderPage();
+    openTab("Agreements");
+    expect(
+      screen.getByText(/Back to draft to change it\. Everyone ticks Agreed again\./)
+    ).toBeInTheDocument();
+    expect(screen.getByText("Nothing leaves the room")).toBeInTheDocument();
+    for (const def of ["What we hope will change", "What stays between us", "How it ends"]) {
+      expect(screen.queryByRole("textbox", { name: `Add to ${def}` })).toBeNull();
+    }
+    expect(screen.queryByLabelText("Why we're doing this")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Delete “Nothing leaves the room”/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back to draft" }));
+    expect(
+      screen.getByRole("textbox", { name: "Add to What stays between us" })
+    ).toBeInTheDocument();
+  });
+
   it("changes a name in a draft, with a sponsor added, and clears that person's tick", () => {
     useWorkspaceStore.setState({
       coachingAgreements: [
