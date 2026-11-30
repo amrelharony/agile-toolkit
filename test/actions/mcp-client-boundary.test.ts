@@ -150,6 +150,7 @@ describe("what the MCP handlers call", () => {
         "src/lib/kickoff/next-step.ts",
         "src/lib/know-each-other/common.ts",
         "src/lib/know-each-other/credit.ts",
+        "src/lib/know-each-other/game.ts",
         "src/lib/know-each-other/ids.ts",
         "src/lib/know-each-other/johari.ts",
         "src/lib/know-each-other/live.ts",
