@@ -3,8 +3,9 @@
  * the tool's lazy rule: talk about a recent round nobody took anywhere
  * (a send counts while its card or impediment is there), follow up focus
  * lines sent on and not done (a Kanban-done action, a deleted card and a
- * deleted impediment included), and run a check again after three months.
- * Example rounds never count.
+ * deleted impediment included), ask stakeholders about a recent Zombie
+ * Scrum round nobody paired (P3.1b), and run a check again after three
+ * months. Example rounds and a coach's own conflict views never count.
  */
 
 import { beforeAll, describe, expect, it } from "vitest";
@@ -23,7 +24,7 @@ import {
 import type { AssessmentInstrument } from "@/lib/assessments/types";
 import { exampleId } from "@/lib/utils/example-id";
 import { todayIso } from "@/lib/sprints/series";
-import { check, every, teamRound } from "../team-assessments/fixtures";
+import { check, conflictView, every, teamRound } from "../team-assessments/fixtures";
 
 const TODAY = "2026-11-30";
 
@@ -212,5 +213,73 @@ describe("Team Assessments' next steps", () => {
     ]);
     // Run once only: not yet a habit.
     expect(ids(steps({ assessmentRounds: [round("asmt_1", "2026-03-01")] }))).toEqual([]);
+  });
+});
+
+describe("Team Assessments' next steps, P3.1b", () => {
+  let zombie: AssessmentInstrument;
+  let outside: AssessmentInstrument;
+  let conflict: AssessmentInstrument;
+  beforeAll(async () => {
+    zombie = await check("zombie-scrum");
+    outside = await check("zombie-scrum-outside");
+    conflict = await check("conflict-level");
+  });
+
+  /** A Zombie Scrum team round already talked about at the retro (so only step 3 can show). */
+  const zombieRound = (id: string, date: string, o: Partial<AssessmentRound> = {}) =>
+    teamRound(zombie, every(zombie, 3), {
+      id,
+      name: "Sprint 14 signs of life",
+      date,
+      createdAt: `${date}T10:00:00.000Z`,
+      updatedAt: `${date}T10:00:00.000Z`,
+      sentTo: [link("retro-topic", "c1")],
+      ...o,
+    });
+  const talked = { retroBoards: [board([card("c1")])] };
+
+  it("asks stakeholders about a recent Zombie Scrum team round nobody paired", () => {
+    const s = steps({ ...talked, assessmentRounds: [zombieRound("asmt_z", "2026-11-10")] });
+    expect(s).toEqual([
+      {
+        id: "team-assessments-stakeholders",
+        label: "Ask stakeholders how the team looks from outside",
+        detail:
+          "Sprint 14 signs of life, 10 Nov 2026: no stakeholders' round is paired with it yet.",
+        href: "/team-assessments?round=asmt_z",
+      },
+    ]);
+  });
+
+  it("stays quiet once it's paired, when it's over 60 days old, or for an example", () => {
+    const paired = zombieRound("asmt_z", "2026-11-10", { pairId: "pair_1" });
+    const theirs = teamRound(outside, every(outside, 3), {
+      id: "asmt_o",
+      audience: "stakeholders",
+      date: "2026-11-12",
+      pairId: "pair_1",
+    });
+    expect(ids(steps({ ...talked, assessmentRounds: [paired, theirs] }))).toEqual([]);
+    // The partner deleted: unpaired again.
+    expect(ids(steps({ ...talked, assessmentRounds: [paired] }))).toEqual([
+      "team-assessments-stakeholders",
+    ]);
+    expect(
+      ids(steps({ ...talked, assessmentRounds: [zombieRound("asmt_old", "2026-09-30")] }))
+    ).toEqual([]);
+    expect(
+      ids(steps({ ...talked, assessmentRounds: [zombieRound(exampleId("z"), "2026-11-10")] }))
+    ).toEqual([]);
+  });
+
+  it("never counts or names a coach's own conflict view", () => {
+    const view = conflictView(conflict, { l3: [1, 1, 1] }, { date: "2026-11-25" });
+    const old1 = conflictView(conflict, {}, { id: "asmt_v1", date: "2026-03-01" });
+    const old2 = conflictView(conflict, {}, { id: "asmt_v2", date: "2026-05-01" });
+    expect(steps({ assessmentRounds: [view, old1, old2] })).toEqual([]);
+    for (const step of steps({ assessmentRounds: [view, round("asmt_a", "2026-11-20")] })) {
+      expect(JSON.stringify(step)).not.toMatch(/conflict|Release-date/i);
+    }
   });
 });

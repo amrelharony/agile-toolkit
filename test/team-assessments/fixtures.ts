@@ -78,6 +78,53 @@ export function teamRound(
   };
 }
 
+/**
+ * A coach's own view of a conflict (P3.1b), as the page writes one: one
+ * answer per statement, given as point indexes (0 "Not seen", 1 "Now and
+ * then", 2 "Often") per level's three signals; a level left out is "Not
+ * seen" throughout.
+ */
+export function conflictView(
+  inst: AssessmentInstrument,
+  answers: Readonly<Record<string, readonly number[]>>,
+  o: Partial<AssessmentRound> = {}
+): AssessmentRound {
+  const counts: AssessmentCounts = {};
+  for (const item of inst.items) {
+    // Items are `<level>-<n>`: the n-th signal of its level.
+    const n = Number(item.id.split("-").pop()) - 1;
+    const row = new Array<number>(inst.scale.points.length).fill(0);
+    row[answers[item.dimension]?.[n] ?? 0] = 1;
+    counts[item.id] = row;
+  }
+  return {
+    id: "asmt_view001",
+    toolId: "team-assessments",
+    instrumentId: inst.id,
+    version: inst.version,
+    name: "Release-date disagreement",
+    date: "2026-11-02",
+    audience: "self",
+    source: "self",
+    responses: 1,
+    minN: 1,
+    counts,
+    createdAt: "2026-11-02T18:00:00.000Z",
+    updatedAt: "2026-11-02T18:00:00.000Z",
+    ...o,
+  };
+}
+
+/** A stakeholders' round of the Zombie Scrum check's outside set (P3.1b). */
+export function stakeholdersRound(
+  inst: AssessmentInstrument,
+  targets: Readonly<Record<string, number | null>>,
+  o: Partial<AssessmentRound> = {},
+  people = 10
+): AssessmentRound {
+  return teamRound(inst, targets, { id: "asmt_out0001", audience: "stakeholders", ...o }, people);
+}
+
 /** Every dimension of `inst` at `value`. */
 export function every(
   inst: AssessmentInstrument,

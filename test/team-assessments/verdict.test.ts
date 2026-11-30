@@ -30,6 +30,8 @@ beforeAll(async () => {
     "manifesto",
     "fluency-zones",
     "westrum",
+    "zombie-scrum-outside",
+    "conflict-level",
   ]) {
     checks.set(id, await check(id));
   }
@@ -186,10 +188,70 @@ describe("nothing to read", () => {
   });
 });
 
+describe("P3.1b's checks", () => {
+  /** A coach's own view: one answer (a point index) per level's three signals. */
+  const viewOf = (answers: Record<string, readonly number[]>) => {
+    const inst = c("conflict-level");
+    const counts: Record<string, number[]> = {};
+    for (const [level, picks] of Object.entries(answers)) {
+      picks.forEach((p, i) => {
+        const row = [0, 0, 0];
+        row[p] = 1;
+        counts[`${level}-${i + 1}`] = row;
+      });
+    }
+    const round = teamRound(
+      inst,
+      {},
+      {
+        audience: "self",
+        source: "self",
+        responses: 1,
+        minN: 1,
+        counts,
+      }
+    );
+    return verdictLine(inst, scoreRound(inst, round));
+  };
+  const none = [0, 0, 0];
+
+  it("the stakeholders' set names its weakest area from outside", () => {
+    expect(
+      verdict("zombie-scrum-outside", { needs: 3.2, release: 2.6, learning: 3, autonomy: 3.4 })
+    ).toEqual({
+      text: "Weakest from outside: Getting work to users (2.6 of 5).",
+      dimensionId: "release",
+    });
+  });
+
+  it("Levels of conflict names the highest level whose signals show, from 2 of 3", () => {
+    expect(viewOf({ l1: none, l2: [1, 2, 1], l3: [1, 1, 2], l4: [0, 1, 0], l5: none })).toEqual({
+      text: "Signals reach level 3: Trying to win.",
+      dimensionId: "l3",
+    });
+    // A level counts from "Now and then" on average: 1.67 isn't there yet.
+    expect(viewOf({ l1: [1, 0, 1], l2: [1, 1, 1], l3: none, l4: none, l5: none })).toEqual({
+      text: "Signals reach level 2: Protecting ourselves.",
+      dimensionId: "l2",
+    });
+    // "Highest", not "unbroken": a high level shows even when one below it doesn't.
+    expect(viewOf({ l1: none, l2: none, l3: none, l4: none, l5: [2, 2, 1] }).text).toBe(
+      "Signals reach level 5: Out to harm."
+    );
+  });
+
+  it("says so when no level shows clear signals", () => {
+    expect(viewOf({ l1: none, l2: none, l3: none, l4: none, l5: none })).toEqual({
+      text: "No level shows clear signals.",
+      dimensionId: null,
+    });
+  });
+});
+
 describe("the example", () => {
   it("reads as the example says: Trust first, then Open debate, and Focusing fluent", () => {
     const rounds = readTeamRounds(buildExample(new Date(2026, 10, 30)));
-    expect(rounds).toHaveLength(3);
+    expect(rounds).toHaveLength(7);
     const text = (id: string) => {
       const r = rounds.find((x) => x.id === id)!;
       const inst = c(r.instrumentId);
@@ -204,5 +266,33 @@ describe("the example", () => {
     expect(text("example-ta-fluency-zones-1")).toBe(
       "Fluent: Focusing. Not yet: Delivering, Optimizing, Strengthening."
     );
+    // P3.1b: the Zombie Scrum pair, and a coach's two views of one conflict.
+    expect(text("example-ta-zombie-scrum-1")).toBe(
+      "Weakest sign of life: Learning as we go (3 of 5)."
+    );
+    expect(text("example-ta-zombie-scrum-outside-1")).toBe(
+      "Weakest from outside: Getting work to users (2.6 of 5)."
+    );
+    expect(text("example-ta-conflict-1")).toBe("Signals reach level 3: Trying to win.");
+    expect(text("example-ta-conflict-2")).toBe("Signals reach level 2: Protecting ourselves.");
+  });
+
+  it("pairs the Zombie Scrum rounds, whose views differ on getting work to users", () => {
+    const rounds = readTeamRounds(buildExample(new Date(2026, 10, 30)));
+    const team = rounds.find((r) => r.id === "example-ta-zombie-scrum-1")!;
+    const outside = rounds.find((r) => r.id === "example-ta-zombie-scrum-outside-1")!;
+    expect(team.pairId).toBe(outside.pairId);
+    expect(outside.audience).toBe("stakeholders");
+    expect(outside.source).toBe("room");
+    // The optional statement only two answered is held back.
+    expect(outside.counts["learning-s2"]).toBeUndefined();
+    const teamScore = scoreRound(c("zombie-scrum"), team);
+    const outsideScore = scoreRound(c("zombie-scrum-outside"), outside);
+    const release = (s: typeof teamScore) => s.dimensions.find((d) => d.id === "release")!.score;
+    expect(release(teamScore)).toBeCloseTo(3.92, 2);
+    expect(release(outsideScore)).toBeCloseTo(2.6, 5);
+    // The newest team round still shows first: the views stay out of Results.
+    const teamish = rounds.filter((r) => r.audience !== "self");
+    expect(teamish[teamish.length - 1].id).toBe("example-ta-five-layers-2");
   });
 });
