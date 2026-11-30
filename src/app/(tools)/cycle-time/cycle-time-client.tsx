@@ -580,8 +580,8 @@ export function CycleTimeClient() {
                           >
                             <p className="min-w-0 flex-1 basis-56 text-sm text-text">
                               {matchesWorkflow
-                                ? "Stated as in your Definition of Workflow"
-                                : "Your Definition of Workflow states"}
+                                ? "Stated at and Target (days) match your Definition of Workflow's SLE"
+                                : "Your Definition of Workflow's SLE"}
                               {flowSle.board ? ` for ${BOARD_WORDS[flowSle.board]}` : ""}:{" "}
                               {flowSle.pct}% of items finish within {dayCount(flowSle.days)}.
                             </p>

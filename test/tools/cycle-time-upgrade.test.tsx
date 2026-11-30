@@ -703,7 +703,7 @@ describe("the workflow's SLE", () => {
     openSle();
     const offer = document.querySelector<HTMLElement>("[data-workflow-sle]")!;
     expect(offer).toHaveTextContent(
-      "Your Definition of Workflow states for the Flow board: 90% of items finish within 6 days."
+      "Your Definition of Workflow's SLE for the Flow board: 90% of items finish within 6 days."
     );
     fireEvent.click(within(offer).getByRole("button", { name: "Use the workflow's SLE" }));
     expect(useCycleTimeStore.getState()).toMatchObject({ targetPct: 90, sleTargetDays: 6 });
@@ -716,7 +716,7 @@ describe("the workflow's SLE", () => {
     );
     // The two match now: the line says so, and the button has gone.
     expect(offer).toHaveTextContent(
-      "Stated as in your Definition of Workflow for the Flow board: 90% of items finish within 6 days."
+      "Stated at and Target (days) match your Definition of Workflow's SLE for the Flow board: 90% of items finish within 6 days."
     );
     expect(within(offer).queryByRole("button")).toBeNull();
     // Focus moves on to the setting it changed.
