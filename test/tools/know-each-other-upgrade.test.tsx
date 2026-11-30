@@ -33,7 +33,8 @@ import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
 /**
  * Know Each Other on workspace.knowProfiles and its settings store: the
  * empty state and the example (Clear example with Undo); People (add from
- * the Team page or typed, a name taken, the cap of 50, the kept line for a
+ * the Team page or typed, or from a reply (Paste replies stood in for), a
+ * name taken, the cap of 50, the kept line for a
  * visitor and the owner and none before the owner check settles, Remove
  * with Undo and its line, unique names, focus after Remove and Remove
  * everyone, people who left); User manuals (answer, clear with Undo,
@@ -131,6 +132,27 @@ vi.mock("@/app/(tools)/know-each-other/game-tab", () => ({
         Play here
       </button>
     </>
+  ),
+}));
+// Paste replies is the fill-in part's: a stand-in that brings in a reply's
+// new person as that part will, a row read from the reply as it came.
+vi.mock("@/app/(tools)/know-each-other/reply-import", () => ({
+  ReplyImport: ({ onAdd }: { onAdd: (p: Record<string, unknown>) => string | null }) => (
+    <button
+      type="button"
+      onClick={() =>
+        onAdd({
+          id: "know_reply",
+          name: "maya",
+          memberId: "from-the-reply",
+          repliedAt: "2026-11-20T09:00:00.000Z",
+          createdAt: "2026-11-20T09:00:00.000Z",
+          updatedAt: "2026-11-20T09:00:00.000Z",
+        })
+      }
+    >
+      Bring in a reply
+    </button>
   ),
 }));
 // The Johari tab is its own part's too: a stand-in that shows its subject,
@@ -327,6 +349,29 @@ describe("people", () => {
       { people: 1 },
       { people: 2 },
     ]);
+  });
+
+  it("writes a reply's new person with the Team page's spelling and id, announced and shown", async () => {
+    useWorkspaceStore.setState({
+      teamMembers: [member("m1", "Maya")],
+      knowProfiles: [person("k1", "Omar")],
+    });
+    await renderPage();
+    await manualsLoaded();
+    fireEvent.click(await screen.findByRole("button", { name: "Bring in a reply" }, LOADED));
+    const row = ws().knowProfiles!.find((p) => p.id === "know_reply")!;
+    expect(row.name).toBe("Maya");
+    expect(row.memberId).toBe("m1");
+    expect(row.repliedAt).toBe(AT);
+    expect(logged(KNOW_EACH_OTHER_ACTIONS.PERSON_ADDED).at(-1)?.payload).toEqual({ people: 2 });
+    await waitFor(() => expect(screen.getByTestId("live-polite")).toHaveTextContent("Added Maya."));
+    expect(screen.getByRole("heading", { name: "Maya's user manual" })).toBeInTheDocument();
+    // A name nobody on the Team page has keeps no member id, whatever the reply carried.
+    cleanup();
+    useWorkspaceStore.setState({ teamMembers: [], knowProfiles: [] });
+    await renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Bring in a reply" }, LOADED));
+    expect(ws().knowProfiles![0]).not.toHaveProperty("memberId");
   });
 
   it("refuses a name that already has entries, and a 51st person", async () => {

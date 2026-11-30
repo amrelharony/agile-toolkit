@@ -18,7 +18,12 @@ export interface ReplyImportProps {
   roster: readonly TeamMember[];
   settings: KnowSettings;
   handle: KnowPageHandle;
-  /** A reply added a new person: their row, for the page to write and announce. */
+  /**
+   * A reply added a new person: their row, for the page to check as the add
+   * form does, write with the Team page's spelling and member id (when the
+   * name is on it; never the row's own), announce ("Added Maya.") and show
+   * (unless a Johari round is running). Returns why it couldn't, or null.
+   */
   onAdd: (profile: KnowProfile) => string | null;
 }
 

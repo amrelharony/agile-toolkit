@@ -384,15 +384,26 @@ export function KnowEachOtherClient() {
     addPerson(checked.values);
   };
 
-  /** A reply's new person (the fill-in part): written as the add form writes. */
+  /**
+   * A reply's new person (the fill-in part): written as the add form writes,
+   * with the Team page's spelling and member id when the name is there (so
+   * "People who left" can find them later), then announced and shown.
+   */
   const addFromReply = (p: KnowProfile): string | null => {
     const checked = checkPerson(p.name, profiles, roster);
     if (!checked.ok) return checked.text;
-    const row = readKnowProfile(p);
+    // The member id comes from the roster match only, never from the reply.
+    const row = readKnowProfile({
+      ...p,
+      name: checked.values.name,
+      memberId: checked.values.memberId,
+    });
     if (!row) return KNOW_GONE;
     if (!fitsKnowRow(row)) return KNOW_TOO_BIG;
     ws().upsertKnowProfile(row);
     log(KNOW_EACH_OTHER_ACTIONS.PERSON_ADDED, { people: realCount + 1 });
+    if (!tally) choosePerson(row.id);
+    announce(`Added ${row.name}.`);
     return null;
   };
 
