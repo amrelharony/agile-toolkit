@@ -73,6 +73,7 @@ import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
 import { COACHING_STUDIO_ACTIONS } from "@/lib/history/event-actions";
 import { readAgreements, readSessions } from "@/lib/coaching/model";
 import { COACH_SELF_ONLY_LINE, COACHING_RECORDS_NOTICE } from "@/lib/site/coaching-disclosure";
+import { COACHING_MAX } from "@/lib/stores/workspace-types";
 import { exampleId, isExampleId } from "@/lib/utils/example-id";
 
 // Send to…'s items load the first time a menu shows them: load them once.
@@ -422,6 +423,23 @@ describe("a session's steps", () => {
     expect(byId("csession_1")).not.toHaveProperty("words");
     undo("Deleted “a brick wall”");
     expect(byId("csession_1").words).toEqual(["a brick wall"]);
+  });
+
+  it("says so when their words are full, beside the field, not in its placeholder", () => {
+    const words = Array.from({ length: COACHING_MAX.words }, (_, i) => `word ${i + 1}`);
+    useWorkspaceStore.setState({ coachingSessions: [session({ model: "clean", words })] });
+    renderPage();
+    const field = screen.getByLabelText("Add their words");
+    expect(field).toHaveAttribute("placeholder", "e.g. a brick wall");
+    expect(field).toHaveAttribute("readonly");
+    const full = `That's ${COACHING_MAX.words}, the most. Delete one to add another.`;
+    expect(field).toHaveAccessibleDescription(full);
+    expect(screen.getByRole("button", { name: "Add to their words" })).toHaveAccessibleDescription(
+      full
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete “word 12”" }));
+    expect(screen.queryByText(full)).toBeNull();
+    expect(screen.getByLabelText("Add their words")).not.toHaveAttribute("readonly");
   });
 
   it("gives an action a due day, and says Past its date only once today is known, while open", () => {

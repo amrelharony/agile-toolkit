@@ -6,7 +6,7 @@
  * fills the questions below with it; a delete comes with Undo.
  */
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { MessageSquareQuote, Plus, Trash2 } from "lucide-react";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
@@ -35,6 +35,7 @@ export function CleanWords({
   const [draft, setDraft] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const addRef = useRef<HTMLInputElement>(null);
+  const fullId = useId();
 
   const add = () => {
     const word = oneLine(draft);
@@ -114,7 +115,8 @@ export function CleanWords({
             maxLength={COACHING_MAX.word}
             enterKeyHint="done"
             aria-label="Add their words"
-            placeholder={full ? "That's 12, the most" : "e.g. a brick wall"}
+            aria-describedby={full ? fullId : undefined}
+            placeholder="e.g. a brick wall"
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
               if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
@@ -127,6 +129,7 @@ export function CleanWords({
             type="button"
             variant="toolkit"
             aria-disabled={full || undefined}
+            aria-describedby={full ? fullId : undefined}
             aria-label="Add to their words"
             onClick={add}
             className="shrink-0 aria-disabled:opacity-40"
@@ -135,6 +138,11 @@ export function CleanWords({
             Add
           </Button>
         </div>
+      )}
+      {full && !done && (
+        <p id={fullId} role="status" className="text-sm text-sub">
+          That&apos;s {COACHING_MAX.words}, the most. Delete one to add another.
+        </p>
       )}
       {problem && (
         <p role="alert" className="text-sm text-danger">
