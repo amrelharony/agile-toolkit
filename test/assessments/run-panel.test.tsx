@@ -410,6 +410,21 @@ describe("AssessmentRunPanel: pass one phone round", () => {
     ).toBeVisible();
   });
 
+  it("starts over only after asking, with focus back on the status line", async () => {
+    const { round } = renderDevice();
+    answerAll("Mostly", round);
+    done();
+    await screen.findByText("1 person has answered. Hand it on.");
+    fireEvent.click(screen.getByRole("button", { name: "Start over" }));
+    const dialog = await screen.findByRole("dialog", { name: "Start over?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start over" }));
+    const status = await screen.findByText(
+      "Nobody has answered yet. Hand the phone to the first person."
+    );
+    await waitFor(() => expect(status).toHaveFocus());
+    expect(screen.getByRole("button", { name: "Show results" })).toBeDisabled();
+  });
+
   it("asks before closing a phone round that holds answers", async () => {
     const { round } = renderDevice();
     answerAll("Mostly", round);
