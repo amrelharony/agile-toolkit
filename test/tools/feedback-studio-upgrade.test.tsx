@@ -648,6 +648,12 @@ describe("Feedback Studio: the Ask tab", () => {
     renderPage();
     await openAskTab();
     fireEvent.click(screen.getByRole("radio", { name: /A colleague who asked/ }));
+    // Before a name is typed, the tick still reads as one sentence about one person.
+    expect(
+      screen.getByRole("checkbox", {
+        name: /^This colleague asked for this feedback, and knows everyone who answers/,
+      })
+    ).toBeInTheDocument();
     fireEvent.change(screen.getByRole("combobox", { name: /^Who it's about/ }), {
       target: { value: "Priya" },
     });

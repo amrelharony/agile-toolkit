@@ -88,7 +88,8 @@ export function AskForm({ asks, roster, today, instruments, onCreate, onCancel }
   };
   const recent = recentAskFor(asks, draft, today);
   const inst = instruments.get(FEEDBACK_ROLE_INSTRUMENT[role]);
-  const tickText = FEEDBACK_COLLEAGUE_TICK.replace("{subject}", subject.trim() || "They");
+  // A singular stand-in until the name is typed ("This colleague asked…").
+  const tickText = FEEDBACK_COLLEAGUE_TICK.replace("{subject}", subject.trim() || "This colleague");
 
   const submit = () => {
     const v = validateAsk(draft);
