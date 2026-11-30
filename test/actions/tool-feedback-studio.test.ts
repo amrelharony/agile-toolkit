@@ -192,6 +192,7 @@ describe("list_state", () => {
       drafts: 1,
       given: 1,
       byModel: { sbi: 1, coin: 0, wrap: 1 },
+      examples: 0,
     });
     // Who a round is about never leaves the page, yours included.
     expect(out.asks.map((a) => [a.id, a.subject, a.status])).toEqual([
@@ -221,6 +222,25 @@ describe("list_state", () => {
     ]) {
       expect(text).not.toContain(secret);
     }
+  });
+
+  it("never counts example notes as drafts or given, and says how many there are", async () => {
+    seed({
+      notes: [
+        note(),
+        note({ id: exampleId("fbn-a") }),
+        note({ id: exampleId("fbn-b"), status: "given", givenOn: "2026-11-21" }),
+      ],
+      asks: [],
+    });
+    const out = await run<{ notes: Record<string, unknown> }>("list_state");
+    expect(out.notes).toEqual({
+      total: 1,
+      drafts: 1,
+      given: 0,
+      byModel: { sbi: 1, coin: 0, wrap: 0 },
+      examples: 2,
+    });
   });
 
   it("reads the synced row and the saved rounds over MCP", async () => {

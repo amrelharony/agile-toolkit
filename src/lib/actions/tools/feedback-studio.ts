@@ -12,7 +12,8 @@
  *                engine's rows (`workspace:assessmentRound`), totals only.
  *
  *   1. list_state   — counts of the notes (never their text, who they are
- *                     for or any name), and each round: about you or a
+ *                     for or any name; the example's counted apart), and
+ *                     each round (the example's marked): about you or a
  *                     colleague (who reads "you" or "a colleague", never
  *                     the words typed for them), the role, how many were
  *                     asked, where it stands and its totals.
@@ -176,7 +177,9 @@ function rowsOf(ask: FeedbackAsk, rows: readonly unknown[]) {
 async function summarize(store: Store) {
   const state = await store.state();
   const rows = await store.rounds();
-  const notes = state.notes;
+  // Example notes are never counted: only how many there are is said.
+  const notes = state.notes.filter((n) => !isExampleId(n.id));
+  const examples = state.notes.length - notes.length;
   const asks = await Promise.all(
     [...state.asks]
       .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0))
@@ -230,6 +233,7 @@ async function summarize(store: Store) {
       byModel: Object.fromEntries(
         FEEDBACK_MODELS.map((m) => [m, notes.filter((n) => n.model === m).length])
       ) as Record<(typeof FEEDBACK_MODELS)[number], number>,
+      examples,
     },
     asks,
   };
@@ -241,7 +245,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise Feedback Studio without reading anyone's words: {notes:{total, drafts, given, byModel:{sbi, coin, wrap}}, asks:{id, example, about ('me'|'colleague'), subject ('you'|'a colleague'), role, instrumentId, invited, status ('setup'|'asked'|'saved'|'shared'), askedAt|null, sharedAt|null, others:{roundId, date, responses, source, withheld (statement ids fewer than 5 answered), dimensions:{id, label, score|null, band|null}[]}|null, ownView:{roundId, date}|null, summaryKept, updatedAt}[]}, newest change first. Notes' text, who they are for, plans and the name typed for who a round is about are never returned.",
+    "Summarise Feedback Studio without reading anyone's words: {notes:{total, drafts, given, byModel:{sbi, coin, wrap}, examples (example notes, left out of every other count)}, asks:{id, example, about ('me'|'colleague'), subject ('you'|'a colleague'), role, instrumentId, invited, status ('setup'|'asked'|'saved'|'shared'), askedAt|null, sharedAt|null, others:{roundId, date, responses, source, withheld (statement ids fewer than 5 answered), dimensions:{id, label, score|null, band|null}[]}|null, ownView:{roundId, date}|null, summaryKept, updatedAt}[]}, newest change first. Notes' text, who they are for, plans and the name typed for who a round is about are never returned.",
   paramsSchema: z.object({}),
   handler: () => summarize(browserStore),
   mcpHandler: (_p, ctx) => summarize(serverStore(ctx.userId)),
