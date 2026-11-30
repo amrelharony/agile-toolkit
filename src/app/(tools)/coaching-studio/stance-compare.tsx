@@ -56,19 +56,24 @@ export function compareSummary(self: StanceReading | null, team: StanceReading |
   return "";
 }
 
-/** "Since your reading of 26 Oct 2026: Coach up 10 points, Note taker down 10." */
+const points = (n: number) => `${n} ${unitAfter(n, "points")}`;
+
+/**
+ * "Since your reading of 26 Oct 2026: Coach up 2 points, Note taker down 2 points."
+ * Both are self readings of the same 20 points, so the change is said in
+ * those points, the ones the person spread: the biggest rise and the
+ * biggest fall.
+ */
 export function sinceText(latest: StanceReading, previous: StanceReading): string {
-  const change = changeSince(latest, previous);
+  const moved = (id: StanceId) => (latest.points[id] ?? 0) - (previous.points[id] ?? 0);
   const ids = STANCES.map((s) => s.id);
-  const up = ids.filter((id) => change[id] > 0).sort((a, b) => change[b] - change[a])[0];
-  const down = ids.filter((id) => change[id] < 0).sort((a, b) => change[a] - change[b])[0];
+  const up = ids.filter((id) => moved(id) > 0).sort((a, b) => moved(b) - moved(a))[0];
+  const down = ids.filter((id) => moved(id) < 0).sort((a, b) => moved(a) - moved(b))[0];
   const head = `Since your reading of ${dayLabel(previous.date)}`;
   if (!up && !down) return `${head}, nothing has moved.`;
   const parts = [
-    ...(up ? [`${stanceInfo(up).name} up ${change[up]} ${unitAfter(change[up], "points")}`] : []),
-    ...(down
-      ? [`${stanceInfo(down).name} down ${-change[down]} ${unitAfter(-change[down], "points")}`]
-      : []),
+    ...(up ? [`${stanceInfo(up).name} up ${points(moved(up))}`] : []),
+    ...(down ? [`${stanceInfo(down).name} down ${points(-moved(down))}`] : []),
   ];
   return `${head}: ${parts.join(", ")}.`;
 }
@@ -109,7 +114,8 @@ export function StanceCompare({ readings }: { readings: readonly StanceReading[]
       s.misread ? `${s.name} (easy to slip into)` : s.name,
       ...(you ? [`${you[s.id]}%`] : []),
       ...(them ? [`${them[s.id]}%`] : []),
-      ...(change ? [signed(change[s.id])] : []),
+      // The change in the stance's share, beside the shares, so a % too.
+      ...(change ? [`${signed(change[s.id])}%`] : []),
     ]),
   };
 

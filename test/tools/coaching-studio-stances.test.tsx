@@ -214,13 +214,24 @@ describe("where the time goes", () => {
       within(coach)
         .getAllByRole("cell")
         .map((c) => c.textContent)
-    ).toEqual(["20%", "10%", "+10"]);
-    // Since last time: the biggest rise and the biggest fall.
+    ).toEqual(["20%", "10%", "+10%"]);
+    // Since last time: the biggest rise and the biggest fall, in the person's
+    // own points (Coach 2 → 4 of 20, Note taker 3 → 1), not in shares.
     expect(
       screen.getByText(
-        /^Since your reading of \d{1,2} [A-Z][a-z]{2} \d{4}: Coach up 10 points, Note taker down 10 points\.$/
+        /^Since your reading of \d{1,2} [A-Z][a-z]{2} \d{4}: Coach up 2 points, Note taker down 2 points\.$/
       )
     ).toBeInTheDocument();
+  });
+
+  it("says Since last time in the points the person moved, one as 1 point", () => {
+    const before = reading({ id: "old", date: "2026-10-01" });
+    expect(sinceText(reading({ points: { coach: 11, facilitator: 9 } }), before)).toBe(
+      "Since your reading of 1 Oct 2026: Coach up 1 point, Facilitator down 1 point."
+    );
+    expect(
+      sinceText(reading({ points: { coach: 7, facilitator: 10, "note-taker": 3 } }), before)
+    ).toBe("Since your reading of 1 Oct 2026: Note taker up 3 points, Coach down 3 points.");
   });
 
   it("says what one side shows when only it has a reading", () => {
