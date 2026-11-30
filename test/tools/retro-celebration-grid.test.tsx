@@ -37,6 +37,22 @@ vi.mock("@/components/shared/export-button", () => ({
   },
 }));
 vi.mock("@/lib/sonification/emit", () => ({ emit: () => {} }));
+// A live room in place of the real one, which shows nothing here (no visitor
+// rooms in tests): when `room.hides` is set it hands the Board that check, as
+// the open room does while "Hide cards while writing" is on.
+const room = vi.hoisted(() => ({ hides: null as ((cardId: string) => boolean) | null }));
+vi.mock("@/app/(tools)/retro/room/host-live-room", async () => {
+  const { useEffect } = await import("react");
+  type Listener = (hides: ((cardId: string) => boolean) | null) => void;
+  return {
+    RetroGoLive: ({ onHiddenChange }: { onHiddenChange?: Listener }) => {
+      useEffect(() => {
+        if (room.hides) onHiddenChange?.(room.hides);
+      }, [onHiddenChange]);
+      return null;
+    },
+  };
+});
 vi.mock("@/lib/celebrate/chime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/celebrate/chime")>()),
   timesUp: vi.fn(),
@@ -101,6 +117,7 @@ const section = (heading: HTMLElement) => heading.closest("section") as HTMLElem
 
 beforeEach(() => {
   exported.markdown = "";
+  room.hides = null;
   vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "");
   vi.spyOn(useWorkspaceStore.persist, "hasHydrated").mockReturnValue(true);
   useWorkspaceStore.setState({ retroBoards: [], sprints: [], moodEntries: [], moodPulses: [] });
@@ -159,6 +176,40 @@ describe("on the Retro board", () => {
     expect(within(grid).queryByText("Fix CI")).toBeNull();
     expect(exported.markdown).toContain("## Celebration Grid");
     expect(exported.markdown).toContain(celebrationGridCreditLine());
+  });
+
+  it("leaves a live room's hidden cards out of the grid until Vote", async () => {
+    // A participant's card the room hides on this screen during Write.
+    room.hides = (id) => id === "p1";
+    useWorkspaceStore.setState({
+      retroBoards: [
+        board([
+          card({ id: "p1", columnKey: "experiment-worked", text: "Participant's secret" }),
+          card({ columnKey: "experiment-failed", text: "Host's own" }),
+        ]),
+      ],
+    });
+    wrap(<RetroClient />);
+    const grid = section(await summary());
+    expect(within(grid).getByText("Host's own")).toBeInTheDocument();
+    expect(within(grid).queryByText("Participant's secret")).toBeNull();
+    // Not counted either: "Experiment that worked" holds no card yet.
+    const experiments = within(grid).getByRole("group", { name: "Experiments" });
+    expect(within(experiments).getByText("0 cards")).toBeInTheDocument();
+    expect(within(experiments).getByText("1 card")).toBeInTheDocument();
+    expect(
+      within(grid).getByText("1 of 1 card is an experiment, where most learning happens.")
+    ).toBeInTheDocument();
+
+    // Vote shows everyone's cards, in the grid too.
+    fireEvent.click(screen.getByRole("button", { name: /Next Phase/ }));
+    expect(current()?.phase).toBe("vote");
+    expect(within(grid).getByText("Participant's secret")).toBeInTheDocument();
+    expect(within(experiments).queryByText("0 cards")).toBeNull();
+    expect(within(experiments).getAllByText("1 card")).toHaveLength(2);
+    expect(
+      within(grid).getByText("2 of 2 cards are experiments, where most learning happens.")
+    ).toBeInTheDocument();
   });
 });
 
@@ -265,7 +316,8 @@ describe("the summary", () => {
   });
 
   it("draws only the cards it is given", () => {
-    // Retro passes the cards this screen shows: a live room's hidden ones stay out.
+    // Retro passes the cards this screen shows ("leaves a live room's hidden
+    // cards out of the grid until Vote", above).
     show([card({ text: "Host's own" })]);
     expect(screen.getByText("Host's own")).toBeInTheDocument();
     expect(
