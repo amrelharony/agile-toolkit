@@ -82,6 +82,7 @@ import { blockedTitle } from "@/app/(tools)/cycle-time/components/ageing-table";
 import type { CycleRow, CycleSource } from "@/app/(tools)/cycle-time/types";
 import { workflowSle } from "@/app/(tools)/cycle-time/workflow-sle";
 import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
+import { dismissUndoToasts } from "@/lib/utils/undoable";
 
 // Send to…'s items load the first time a menu shows them: load them once, so
 // every menu in these tests opens with its items.
@@ -149,6 +150,9 @@ const undoLast = () => {
 const ctx = { userId: "u", source: "agent" as const, squadProfileIds: [] as string[] };
 
 beforeEach(() => {
+  // The mocked toasts never close: forget the last test's open Undo toasts,
+  // or a second "Use the workflow's SLE" would chain onto their reverts.
+  dismissUndoToasts();
   toastSpy.mockReset();
   logs.length = 0;
   useWorkspaceStore.setState({ stories: [], sprints: [], kanbanBoards: [], impediments: [] });
@@ -723,6 +727,29 @@ describe("the workflow's SLE", () => {
     await waitFor(() => expect(screen.getByLabelText("Stated at")).toHaveFocus());
     // A change here is the page's own: the offer comes back.
     fireEvent.change(screen.getByLabelText("Stated at"), { target: { value: "85" } });
+    expect(within(offer).getByRole("button", { name: "Use the workflow's SLE" })).toBeVisible();
+  });
+
+  it("puts the page's own Stated at and Target (days) back on Undo", () => {
+    useCycleTimeStore.setState({ targetPct: 95, sleTargetDays: 20 });
+    useWorkspaceStore.setState({
+      stories: finished(),
+      workflowDefinitions: [def({ days: 8, pct: 85 })],
+    });
+    renderPage();
+    openSle();
+    const offer = document.querySelector<HTMLElement>("[data-workflow-sle]")!;
+    fireEvent.click(within(offer).getByRole("button", { name: "Use the workflow's SLE" }));
+    expect(useCycleTimeStore.getState()).toMatchObject({ targetPct: 85, sleTargetDays: 8 });
+    // One Undo toast with its own id, offering both settings back.
+    const [label, opts] = toastSpy.mock.calls[toastSpy.mock.calls.length - 1];
+    expect(label).toBe("Used the workflow's SLE");
+    expect(opts).toMatchObject({ id: "cycle-time-workflow-sle", action: { label: "Undo" } });
+    undoLast();
+    expect(useCycleTimeStore.getState()).toMatchObject({ targetPct: 95, sleTargetDays: 20 });
+    expect(screen.getByLabelText("Stated at")).toHaveValue("95");
+    expect(screen.getByLabelText(/^Target \(days\)/)).toHaveValue(20);
+    // The two differ again, so the offer comes back.
     expect(within(offer).getByRole("button", { name: "Use the workflow's SLE" })).toBeVisible();
   });
 

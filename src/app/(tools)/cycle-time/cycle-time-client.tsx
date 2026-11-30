@@ -29,7 +29,7 @@ import { KANBAN_BOARD_ID, type KanbanCard, type Story } from "@/lib/stores/works
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { todayIso } from "@/lib/sprints/series";
 import { parseNumber } from "@/lib/utils/form";
-import { removeWithUndo } from "@/lib/utils/undoable";
+import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import { useCycleTimeStore } from "./use-cycle-time-store";
 import { SLE_PERCENTILES, type CycleSource, type SlePercentile, type WorkItem } from "./types";
@@ -277,11 +277,28 @@ export function CycleTimeClient() {
     }
     setTargetDraft(null);
   };
-  /** Stated at the Definition of Workflow's percentile, with its days as the target. */
+  /**
+   * Stated at the Definition of Workflow's percentile, with its days as the
+   * target. It overwrites both saved settings in one tap, so Undo puts the
+   * page's own back.
+   */
   const applyWorkflowSle = () => {
     if (!flowSle) return;
-    setTargetPct(flowSle.pct);
-    setSleTargetDays(flowSle.days);
+    const prevPct = targetPct;
+    const prevDays = sleTargetDays;
+    const { pct, days } = flowSle;
+    undoable({
+      label: "Used the workflow's SLE",
+      id: "cycle-time-workflow-sle",
+      apply: () => {
+        setTargetPct(pct);
+        setSleTargetDays(days);
+      },
+      revert: () => {
+        setTargetPct(prevPct);
+        setSleTargetDays(prevDays);
+      },
+    });
     setTargetDraft(null);
     setTargetError(null);
     announce(
