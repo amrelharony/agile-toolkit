@@ -17,6 +17,10 @@
  *      refused, the note cleared, a removal final
  *   6. the MCP path reads and writes the user's rows (the day after the
  *      server's allowed)
+ *   7. a coach's own conflict views: what the engine's round CRUD may list
+ *      of one and why its update refuses one (lib/team-assessments/
+ *      private-views), so CONFLICT_CHECK_NOTE's "he sees only each one's
+ *      date and level" holds for every verb that reads the rows
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,6 +46,12 @@ import {
   type HandoffLink,
   type RetroBoard,
 } from "@/lib/stores/workspace-types";
+import { CONFLICT_CHECK_NOTE } from "@/lib/site/assessment-disclosure";
+import {
+  PRIVATE_VIEW_REFUSAL,
+  crudRoundOf,
+  isPrivateView,
+} from "@/lib/team-assessments/private-views";
 import { exampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import {
@@ -639,5 +649,62 @@ describe("tool.team_assessments, P3.1b", () => {
     });
     expect(ws().assessmentRounds![0]).toMatchObject({ name: "Office move", note: "Private" });
     expect(await run("remove_round", { roundId: "asmt_view001" })).toEqual({ removed: true });
+  });
+});
+
+/* ── P3.1b: a coach's own views, whichever verb reads the rows ────────── */
+
+describe("a coach's own conflict views through the round CRUD (P3.1b)", () => {
+  it("is what the page's note promises: a date and a level, never the situation", () => {
+    expect(CONFLICT_CHECK_NOTE).toContain(
+      "If you ask Amr about your checks, he sees only each one's date and level."
+    );
+  });
+
+  it("lists a view only by its id, kind and day, and every other round as it is", async () => {
+    const conflict = await check("conflict-level");
+    const view = conflictView(conflict, { l3: [2, 2, 2] }, { note: "Ask both leads first." });
+    const listed = crudRoundOf(view);
+    expect(listed).toEqual({
+      id: "asmt_view001",
+      toolId: "team-assessments",
+      instrumentId: "conflict-level",
+      audience: "self",
+      date: "2026-11-02",
+    });
+    const text = JSON.stringify(listed);
+    expect(text).not.toContain("Release-date");
+    expect(text).not.toContain("Ask both leads");
+    expect(text).not.toContain("l3-1");
+    // A team round, and another tool's round answered alone, are listed whole.
+    const team = await five();
+    expect(crudRoundOf(team)).toBe(team);
+    const other: AssessmentRound = { ...view, toolId: "sm-growth", instrumentId: "_self-check" };
+    expect(crudRoundOf(other)).toBe(other);
+  });
+
+  it("keeps a malformed view private too, before the tool's reader drops it", async () => {
+    expect(isPrivateView({ toolId: "team-assessments", audience: "self" })).toBe(true);
+    expect(
+      isPrivateView({
+        toolId: "team-assessments",
+        instrumentId: "conflict-level",
+        audience: "team",
+      })
+    ).toBe(true);
+    expect(
+      isPrivateView({ toolId: "team-assessments", instrumentId: "five-layers", audience: "team" })
+    ).toBe(false);
+    expect(
+      isPrivateView({ toolId: "feedback-studio", instrumentId: "conflict-level", audience: "self" })
+    ).toBe(false);
+    expect(isPrivateView({})).toBe(false);
+  });
+
+  it("refuses a change through the CRUD, naming the verb that may make one", () => {
+    expect(PRIVATE_VIEW_REFUSAL).toBe(
+      "That is a coach's own view from Levels of conflict: change it with tool.team_assessments.set_round, or on the Team Assessments page."
+    );
+    expect(registry.get("tool.team_assessments.set_round")).toBeDefined();
   });
 });

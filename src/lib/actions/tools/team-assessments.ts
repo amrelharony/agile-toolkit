@@ -24,8 +24,11 @@
  *
  * A coach's own conflict views reach Amr only as {id, example, date,
  * level}: their situation's name, note and counts never leave the page
- * through a verb (CONFLICT_CHECK_NOTE says so). They never count in the
- * totals and never carry a summary or a send.
+ * through these verbs (CONFLICT_CHECK_NOTE says so). The engine's round
+ * CRUD (workspace.assessment_round.*) reads the same rows, so what it may
+ * list of a view, and its refusal to update one, live in
+ * lib/team-assessments/private-views. Views never count in the totals and
+ * never carry a summary or a send.
  *
  * Every row is read through the tool's reader (lib/team-assessments/rounds:
  * the engine's floor, the tool's checks, each check's audience). A round
