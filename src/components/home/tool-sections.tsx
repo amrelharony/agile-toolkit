@@ -12,10 +12,22 @@ import { MoodReveal } from "@/components/shared/mood-reveal";
 import { InkArt } from "@/components/ink/ink-art";
 import { cn } from "@/lib/utils";
 
-/** "3 tools", or "1 title" for a section that only holds reading material. */
+/** "1 tool", "3 tools", "1 title" or "2 titles". */
+function countOf(n: number, noun: string): string {
+  return `${n} ${n === 1 ? noun : `${noun}s`}`;
+}
+
+/**
+ * "3 tools" for a section of tools, "2 titles" for one that only holds reading
+ * material, and both for a mix ("1 tool, 2 titles", as the Library with Scrum
+ * Guide & Patterns beside the comic and the book).
+ */
 function countLabel(list: ToolDefinition[]): string {
-  const noun = list.every((t) => t.kind === "reading") ? "title" : "tool";
-  return `${list.length} ${list.length === 1 ? noun : `${noun}s`}`;
+  const titles = list.filter((t) => t.kind === "reading").length;
+  const tools = list.length - titles;
+  if (titles === 0) return countOf(tools, "tool");
+  if (tools === 0) return countOf(titles, "title");
+  return `${countOf(tools, "tool")}, ${countOf(titles, "title")}`;
 }
 
 /**
