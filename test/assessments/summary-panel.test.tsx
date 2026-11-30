@@ -310,8 +310,11 @@ describe("AssessmentSummaryPanel: what was kept", () => {
 
   it("never sends an example round's focus lines, saying why", () => {
     renderPanel({ initial: lowFocusRound({ id: "example-asmt-1", summary: kept }) });
-    expect(screen.getByRole("button", { name: "Send to… Agree one Sprint Goal." })).toBeDisabled();
-    expect(screen.getByText(EXAMPLE_NOT_SENT)).toBeInTheDocument();
+    const send = screen.getByRole("button", { name: "Send to… Agree one Sprint Goal." });
+    expect(send).toBeDisabled();
+    // The reason sits beside the off trigger, as its description, and only there.
+    expect(send).toHaveAccessibleDescription(EXAMPLE_NOT_SENT);
+    expect(screen.getAllByText(EXAMPLE_NOT_SENT)).toHaveLength(1);
   });
 
   it("removes a focus line, then the summary, each with its own Undo", async () => {

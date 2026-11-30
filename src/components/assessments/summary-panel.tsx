@@ -477,7 +477,7 @@ export function AssessmentSummaryPanel({
                         {canSend && sourceRef && (
                           <SendToMenu
                             routes={routes}
-                            disabled={example}
+                            disabledReason={example ? EXAMPLE_NOT_SENT : undefined}
                             item={{
                               title: f.text,
                               description: `${dimLabel(f.dimensionId)}, from ${instrument.name}`,
@@ -509,7 +509,6 @@ export function AssessmentSummaryPanel({
                   );
                 })}
               </ul>
-              {canSend && example && <p className="text-xs text-sub">{EXAMPLE_NOT_SENT}</p>}
             </div>
           )}
           {onRemove && (
