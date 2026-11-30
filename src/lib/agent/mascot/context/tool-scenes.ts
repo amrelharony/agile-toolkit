@@ -625,6 +625,12 @@ export const TOOL_SCENES: readonly ToolScenes[] = [
     actions: { sprint_committed: ["ship.rocket"], stories_returned: ["x104"] },
   },
   { toolId: "kudos", open: [], actions: { kudos_sent: ["kudos"] } },
+  // A feedback note saved is a note written, as in the 1:1 chair; a round's totals saved is the team under one shield.
+  {
+    toolId: "feedback-studio",
+    open: ["chat"],
+    actions: { note_saved: ["chat.note"], round_saved: ["shield.together"] },
+  },
 ];
 
 const BY_TOOL = new Map(TOOL_SCENES.map((t) => [t.toolId, t]));
