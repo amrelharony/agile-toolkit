@@ -9,12 +9,14 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  KNOW_DECK_CHANGED,
   KNOW_FACT_BRACKETS,
   KNOW_FACTS_FULL,
   KNOW_GAME_FEW,
   cardsReached,
   cardsUpTo,
   deckFor,
+  deckHolds,
   deckLine,
   deckProblem,
   factCounts,
@@ -198,6 +200,48 @@ describe("the questions", () => {
     expect(deck.leftOut).toBe(1);
     expect(deck.cards.map((c) => c.factId)).not.toContain("x");
     expect(deckLine(deck)).toBe("3 facts from 3 people");
+  });
+});
+
+describe("a deck set up earlier", () => {
+  const people = [...team(3, 2), person("know_x", "Zed")];
+  const deck = deckOf(people, "every");
+  const without = (id: string) => people.filter((p) => p.id !== id);
+  const withFact = (id: string, factId: string, text: string | null) =>
+    people.map((p) =>
+      p.id !== id
+        ? p
+        : {
+            ...p,
+            facts: (p.facts ?? []).flatMap((f) =>
+              f.id !== factId ? [f] : text === null ? [] : [{ ...f, text }]
+            ),
+          }
+    );
+
+  it("holds while everyone it names and every fact it deals are as they were", () => {
+    expect(deckHolds(deck, people)).toBe(true);
+    // A person added, or a fact marked as played, changes nothing it shows.
+    expect(deckHolds(deck, [...people, person("know_new", "New", [fact("n", "New")])])).toBe(true);
+    const played = people.map((p) => withFactsPlayed(p, ["f0-0"], LATER) ?? p);
+    expect(deckHolds(deck, played)).toBe(true);
+  });
+
+  it("goes stale once a person it names is removed, or one of its facts changes", () => {
+    // A fact owner, and someone named only as an option.
+    expect(deckHolds(deck, without("know_0"))).toBe(false);
+    expect(deckHolds(deck, without("know_x"))).toBe(false);
+    expect(deckHolds(deck, [])).toBe(false);
+    expect(deckHolds(deck, withFact("know_1", "f1-0", null))).toBe(false);
+    expect(deckHolds(deck, withFact("know_1", "f1-0", "Fact 0 of person 1, reworded"))).toBe(false);
+    expect(KNOW_DECK_CHANGED).toBe("The people or their facts changed. Set up the game again.");
+  });
+
+  it("goes stale when the example it was dealt from is cleared", () => {
+    const examples = team(3, 1, exampleId("p"), "Example");
+    const exampleDeck = deckOf(examples);
+    expect(deckHolds(exampleDeck, examples)).toBe(true);
+    expect(deckHolds(exampleDeck, team(2))).toBe(false);
   });
 });
 

@@ -278,6 +278,30 @@ export function deckFor(
   };
 }
 
+/** Why a deck set up earlier was dropped: what it would show has changed. */
+export const KNOW_DECK_CHANGED = "The people or their facts changed. Set up the game again.";
+
+/** Why an open room's game can't start: what its deck would show has changed (a sync). */
+export const KNOW_DECK_CHANGED_LIVE =
+  "The people or their facts changed. End room, then set up the game again.";
+
+/**
+ * Whether a deck set up earlier still matches the people here: everyone
+ * its options name is still here, and each card's fact is still theirs,
+ * worded as it was dealt. A person removed (their facts and name with
+ * them), or a fact deleted or reworded since, makes it stale, so a game
+ * never shows what was taken out.
+ */
+export function deckHolds(deck: KnowDeck, profiles: readonly KnowProfile[]): boolean {
+  const byId = new Map(profiles.map((p) => [p.id, p]));
+  if (deck.optionIds.some((id) => !byId.has(id))) return false;
+  const prompts = new Map(deck.game.questions.map((q) => [q.id, q.prompt]));
+  return deck.cards.every((c) => {
+    const fact = (byId.get(c.profileId)?.facts ?? []).find((f) => f.id === c.factId);
+    return fact !== undefined && fact.text === prompts.get(c.questionId);
+  });
+}
+
 /** "4 facts from 4 people", for the set-up line. */
 export function deckLine(deck: KnowDeck): string {
   const people = deck.profileIds.length;

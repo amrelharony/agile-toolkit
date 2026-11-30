@@ -8,7 +8,10 @@
  *   hidden while a game runs. A fact with a "[…]" left in it is refused.
  * - "Set up the game" freezes a deck (lib/know-each-other/game): real
  *   people's facts, or else the example's, never a mix; one fact each or
- *   every fact. Nothing that changes later changes it.
+ *   every fact. Nothing that changes later changes it, but while no game
+ *   runs it goes once what it would show changes (a person it names
+ *   removed, one of its facts deleted or reworded): "Set up the game
+ *   again." An open room's Start is blocked instead.
  * - "Play on this screen": the quiz kit's runner; the group agrees on a
  *   guess and taps it. "Stop the game" asks first: the score is lost.
  * - "Play on everyone's phones": the base's quiz room, with no `onSave`
@@ -37,9 +40,12 @@ import { cheer } from "@/lib/celebrate/cheer";
 import { KNOW_EACH_OTHER_ACTIONS } from "@/lib/history/event-actions";
 import { KNOW_GAME_NAME, KNOW_PART_HEADINGS } from "@/lib/know-each-other/credit";
 import {
+  KNOW_DECK_CHANGED,
+  KNOW_DECK_CHANGED_LIVE,
   cardsReached,
   cardsUpTo,
   deckFor,
+  deckHolds,
   deckLine,
   deckPeople,
   deckProblem,
@@ -182,6 +188,8 @@ export function GameTab({
 
   const running = stage.kind === "play" || roomOpen;
   const deck = stage.kind === "ready" || stage.kind === "play" ? stage.deck : null;
+  /** The set-up deck no longer matches the people here (see `deckHolds`). */
+  const stale = stage.kind === "ready" && !deckHolds(stage.deck, profiles);
 
   // Focus waits for its target: a store write can render before the stage does.
   useEffect(() => {
@@ -316,6 +324,17 @@ export function GameTab({
     const timer = window.setInterval(read, 1000);
     return () => window.clearInterval(timer);
   }, [roomOpen]);
+
+  // While no game runs, a set-up deck goes as soon as what it would show
+  // changes (a person removed, everyone removed, the example cleared, a
+  // fact deleted or reworded, here, by a sync or by Amr), so a removed
+  // person's facts and name never reach a screen or a phone. An open room
+  // keeps the deck, and its Start says why it can't run (`blockedReason`).
+  useEffect(() => {
+    if (!stale || roomOpen || wasLive.current) return;
+    setStage({ kind: "setup" });
+    setNote(KNOW_DECK_CHANGED);
+  }, [stale, roomOpen]);
 
   /* ── Set up and play ──────────────────────────────────────────────── */
 
@@ -515,6 +534,11 @@ export function GameTab({
                       variant="toolkit"
                       className="gap-1.5"
                       onClick={() => {
+                        if (!deckHolds(deck, profiles)) {
+                          setStage({ kind: "setup" });
+                          setNote(KNOW_DECK_CHANGED);
+                          return;
+                        }
                         setNote(null);
                         setStage({ kind: "play", deck });
                       }}
@@ -528,7 +552,13 @@ export function GameTab({
                       tool={TOOL_ID}
                       toolName="Know Each Other"
                       game={deck.game}
-                      blockedReason={deck.example ? KNOW_EXAMPLE_LIVE_REASON : null}
+                      blockedReason={
+                        deck.example
+                          ? KNOW_EXAMPLE_LIVE_REASON
+                          : stale
+                            ? KNOW_DECK_CHANGED_LIVE
+                            : null
+                      }
                       onLiveChange={onRoom}
                       endRoomRef={endRoomRef}
                       startLabel="Play on everyone's phones"

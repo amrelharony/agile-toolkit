@@ -12,6 +12,7 @@ import { KNOW_GAME_LIVE_NOTE, KNOW_GAME_SCREEN_NOTE } from "@/lib/site/know-disc
 import { GUESS_FACT_LINE } from "@/lib/site/quiz-disclosure";
 import type { QuizGame } from "@/lib/quiz/game";
 import { liveQuizStatus, registerLiveQuiz } from "@/lib/quiz/live";
+import { KNOW_DECK_CHANGED, KNOW_DECK_CHANGED_LIVE } from "@/lib/know-each-other/game";
 import { inLiveGame } from "@/lib/know-each-other/live";
 
 /**
@@ -39,6 +40,8 @@ const host = vi.hoisted(() => ({
   mounts: 0,
   ends: 0,
   props: null as Record<string, unknown> | null,
+  /** The props of its latest render. */
+  latest: null as Record<string, unknown> | null,
   /** How far the stand-in's game is: its phase and question number. */
   phase: "reveal" as "lobby" | "reveal",
   question: 2,
@@ -99,6 +102,9 @@ function StandInRoom(props: StandInProps) {
     host.props = props as unknown as Record<string, unknown>;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => {
+    host.latest = props as unknown as Record<string, unknown>;
+  });
   useEffect(
     () =>
       registerLiveQuiz({
@@ -230,6 +236,7 @@ beforeEach(() => {
   host.mounts = 0;
   host.ends = 0;
   host.props = null;
+  host.latest = null;
   host.phase = "reveal";
   host.question = 2;
   rooms.value = { available: true, reason: null };
@@ -409,6 +416,83 @@ describe("a game on this screen", () => {
   });
 });
 
+describe("a deck set up earlier", () => {
+  it("goes once a person it names is removed, so neither way can play it", async () => {
+    // Ravi has no facts: only his name is on the deck.
+    useWorkspaceStore.setState({ knowProfiles: [...team(), person("know_ravi", "Ravi")] });
+    await renderGame();
+    expect(await setUp()).toHaveTextContent("Set up: 3 facts from 3 people.");
+    await screen.findByRole("button", { name: "Play on everyone's phones" }, LOADED);
+    // A person added changes nothing the deck shows.
+    act(() => ws().upsertKnowProfile(person("know_zoe", "Zoe")));
+    expect(screen.getByRole("button", { name: "Play on this screen" })).toBeInTheDocument();
+
+    act(() => ws().removeKnowProfile("know_ravi"));
+    expect(await screen.findByText(KNOW_DECK_CHANGED)).toBeInTheDocument();
+    expect(screen.queryByText(/^Set up: /)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Play on this screen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Play on everyone's phones" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Set up the game" })).toBeEnabled();
+
+    // Set up again, then remove a fact's owner: two people with facts are left.
+    await setUp();
+    act(() => ws().removeKnowProfile("know_maya"));
+    expect(await screen.findByText(KNOW_DECK_CHANGED)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Play on this screen" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Set up the game" })).toBeDisabled();
+    expect(logs.filter((l) => l.action.startsWith("game_"))).toEqual([]);
+  });
+
+  it("goes once one of its facts is reworded or deleted, and never plays the old words", async () => {
+    await renderGame();
+    await setUp();
+    act(() =>
+      ws().upsertKnowProfile(
+        person("know_omar", "Omar", [fact("o1", "I can whistle three notes at once.")])
+      )
+    );
+    expect(await screen.findByText(KNOW_DECK_CHANGED)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Play on this screen" })).toBeNull();
+    // A new set-up deals the new words.
+    await setUp();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Play on this screen" }));
+    });
+    await screen.findByRole("button", { name: "Lock in" }, LOADED);
+    expect(screen.queryByText("I can whistle two notes at once.")).toBeNull();
+
+    // A deleted fact: the deck goes too (here once the game on this screen is stopped).
+    fireEvent.click(screen.getByRole("button", { name: "Stop the game" }));
+    const dialog = await screen.findByRole("dialog", { name: "Stop the game?" });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "Stop the game" }));
+    });
+    expect(screen.getByText(/^Set up: /)).toBeInTheDocument();
+    act(() => ws().upsertKnowProfile(person("know_lena", "Lena")));
+    expect(await screen.findByText(KNOW_DECK_CHANGED)).toBeInTheDocument();
+    expect(screen.queryByText(/^Set up: /)).toBeNull();
+  });
+
+  it("goes when the example it was dealt from is cleared", async () => {
+    useWorkspaceStore.setState({ knowProfiles: [] });
+    render(
+      <LiveAnnouncerProvider>
+        <TooltipProvider>
+          <KnowEachOtherClient />
+        </TooltipProvider>
+      </LiveAnnouncerProvider>
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Load an example" }, LOADED));
+    tab("Game");
+    await screen.findByRole("heading", { name: "Guess the teammate" }, LOADED);
+    await setUp();
+    expect(screen.getByRole("button", { name: "Play on this screen" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
+    expect(await screen.findByText(KNOW_DECK_CHANGED)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Play on this screen" })).toBeNull();
+  });
+});
+
 describe("a game on everyone's phones", () => {
   const openRoom = async () => {
     await setUp();
@@ -500,6 +584,26 @@ describe("a game on everyone's phones", () => {
     );
     expect(await screen.findByRole("heading", { name: "Game over" })).toBeInTheDocument();
     expect(screen.getByText("2 facts played.")).toBeInTheDocument();
+  });
+
+  it("keeps an open room's deck, but blocks its Start once a sync changed what it shows", async () => {
+    // The room stays in its lobby: no game has started.
+    host.phase = "lobby";
+    host.question = 0;
+    await renderGame();
+    await openRoom();
+    expect(host.latest?.blockedReason).toBeNull();
+    // A sync from another tab removes Maya (the page's Remove is held).
+    act(() => ws().removeKnowProfile("know_maya"));
+    await waitFor(() => expect(host.latest?.blockedReason).toBe(KNOW_DECK_CHANGED_LIVE));
+    expect(host.mounts).toBe(1);
+    expect(screen.queryByText(KNOW_DECK_CHANGED)).toBeNull();
+    // Once the room closes before the game began, the deck goes.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Close the stand-in room" }));
+    });
+    expect(await screen.findByText(KNOW_DECK_CHANGED)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Play on this screen" })).toBeNull();
   });
 
   it("says when the room closed before any fact was played", async () => {
