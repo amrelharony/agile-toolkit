@@ -14,7 +14,9 @@ import * as CATALOGS from "@/lib/history/event-actions";
  */
 
 /** The new tools' catalogs, every name of each to be logged (appended at each landing). */
-const NEW_TOOL_CATALOGS: readonly string[] = [];
+const NEW_TOOL_CATALOGS: readonly string[] = [
+  "FEEDBACK_STUDIO_ACTIONS", // P3.3
+];
 
 /** The names phase 3 adds to existing tools' catalogs, by catalog and key (appended at each landing). */
 const ADDED_NAMES: readonly [catalog: string, key: string][] = [];
