@@ -2,13 +2,17 @@
  * The community-topic route (the tools plan's phase 3, P3.6): an item becomes
  * an open topic on a community of practice's backlog. It goes to the
  * community the source names, or to the only one; never to an example; not
- * twice, and not past the topic list's cap, each refusal with its own
- * sentence before anything is made. Undo takes the topic back out.
+ * twice, not past the topic list's cap and not past the row's size, each
+ * refusal with its own sentence before anything is made. Undo takes the
+ * topic back out.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
+  COMMUNITY_BRIEF_MAX,
+  COMMUNITY_ITEM_MAX,
+  ENTITY_ROW_MAX_BYTES,
   HANDOFF_ROUTE_IDS,
   TOOL_LIST_MAX,
   TOOL_TEXT_MAX,
@@ -16,6 +20,7 @@ import {
   type PracticeCommunity,
 } from "@/lib/stores/workspace-types";
 import { exampleId } from "@/lib/utils/example-id";
+import { jsonBytes } from "@/lib/utils/json-bytes";
 
 const undo = vi.hoisted(() => ({
   last: null as null | { label: string; apply: () => void; revert: () => void },
@@ -38,6 +43,7 @@ import {
   COMMUNITY_TOPIC_NO_COMMUNITY,
   COMMUNITY_TOPIC_PICK,
   COMMUNITY_TOPIC_THERE,
+  COMMUNITY_TOPIC_TOO_BIG,
   buildCommunityTopic,
   communityTopicHref,
   communityTopicRoute,
@@ -83,6 +89,36 @@ function linkStore() {
 const ws = () => useWorkspaceStore.getState();
 const stored = (id: string) => ws().practiceCommunities?.find((c) => c.id === id);
 const route = communityTopicRoute;
+
+/** Whether the community's CRUD would save `entity` (its caps and fitsRow). */
+const crudSaves = (entity: unknown) =>
+  registry.get("workspace.practice_community.create")!.paramsSchema.safeParse({ entity }).success;
+
+/**
+ * A real community whose stored row is exactly `size` bytes, within its caps:
+ * every member and charter item in 3-byte text, then a brief of 1-byte
+ * characters to land on the size.
+ */
+function communityOfSize(size: number): PracticeCommunity {
+  const sections: PracticeCommunity["sections"] = {};
+  const row: PracticeCommunity = {
+    ...GUILD,
+    brief: "",
+    sections,
+    members: Array.from({ length: TOOL_LIST_MAX.communityMembers }, (_, i) => ({
+      id: `m${i}`,
+      name: "界".repeat(TOOL_TEXT_MAX.short),
+      team: "界".repeat(TOOL_TEXT_MAX.short),
+      role: "core" as const,
+    })),
+  };
+  for (let n = 0; jsonBytes(row) < size - COMMUNITY_BRIEF_MAX; n++) {
+    const key = `s${Math.floor(n / TOOL_LIST_MAX.sectionItems)}`;
+    (sections[key] ??= []).push({ id: `i${n}`, text: "界".repeat(COMMUNITY_ITEM_MAX) });
+  }
+  expect(Object.keys(sections).length).toBeLessThanOrEqual(TOOL_LIST_MAX.sections);
+  return { ...row, brief: "x".repeat(size - jsonBytes(row)) };
+}
 
 beforeEach(() => {
   undo.last = null;
@@ -243,6 +279,50 @@ describe("the community-topic route", () => {
       practiceCommunities: [{ ...GUILD, topics: topics.slice(1) }],
     });
     expect(route.problem?.(src())).toBeNull();
+  });
+
+  it("refuses a topic the community's one row can't hold, before anything is made", () => {
+    // A community the CRUD still saves, 50 bytes short of the row's limit.
+    const full = communityOfSize(ENTITY_ROW_MAX_BYTES - 50);
+    expect(jsonBytes(full)).toBe(ENTITY_ROW_MAX_BYTES - 50);
+    expect(crudSaves(full)).toBe(true);
+    useWorkspaceStore.setState({ practiceCommunities: [full] });
+    const tiny = src({
+      title: "x",
+      description: undefined,
+      raisedBy: undefined,
+      sourceRef: undefined,
+    });
+    expect(route.problem?.(tiny)).toBe(COMMUNITY_TOPIC_TOO_BIG);
+    expect(COMMUNITY_TOPIC_TOO_BIG).toBe(
+      "That community is too big to save another topic. Shorten or remove some of its lines."
+    );
+    const store = linkStore();
+    expect(sendHandoff("community-topic", src(), store)).toBeNull();
+    expect(store.links).toEqual([]);
+    expect(undo.last).toBeNull();
+    expect(stored(full.id)).toEqual(full);
+    // Called directly, the route refuses the same way.
+    expect(() => route.send(src())).toThrow(COMMUNITY_TOPIC_TOO_BIG);
+
+    // The check measures what a send writes: exactly up to the limit goes, a byte more doesn't.
+    const probe = communityOfSize(ENTITY_ROW_MAX_BYTES - 4000);
+    const grows =
+      jsonBytes({
+        ...probe,
+        topics: [buildCommunityTopic(src(), crypto.randomUUID(), AT)],
+        updatedAt: AT,
+      }) - jsonBytes(probe);
+    useWorkspaceStore.setState({
+      practiceCommunities: [communityOfSize(ENTITY_ROW_MAX_BYTES - grows + 1)],
+    });
+    expect(route.problem?.(src())).toBe(COMMUNITY_TOPIC_TOO_BIG);
+    const edge = communityOfSize(ENTITY_ROW_MAX_BYTES - grows);
+    useWorkspaceStore.setState({ practiceCommunities: [edge] });
+    expect(route.problem?.(src())).toBeNull();
+    expect(sendHandoff("community-topic", src(), linkStore())).not.toBeNull();
+    expect(jsonBytes(stored(edge.id))).toBe(ENTITY_ROW_MAX_BYTES);
+    expect(crudSaves(stored(edge.id))).toBe(true);
   });
 
   it("is done once the community marks the topic done, and gone once it is removed", () => {

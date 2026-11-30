@@ -10,13 +10,16 @@
  * row the kit doesn't show is never counted or sent to, and example rows
  * never are; a write keeps the stored row's other fields and entries as they
  * are. A topic the community already has (case and spacing don't count)
- * isn't sent again, and a full topic list takes no more. It is done once the
+ * isn't sent again, a full topic list takes no more, and neither does a
+ * community whose one row can't hold another topic (ENTITY_ROW_MAX_BYTES,
+ * as the CRUD's fitsRow). It is done once the
  * community marks the topic done. The Community of Practice Kit's chain
  * refines this file after the base, keeping its exports.
  */
 
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
+  ENTITY_ROW_MAX_BYTES,
   TOOL_LIST_MAX,
   TOOL_TEXT_MAX,
   type CommunityTopic,
@@ -24,6 +27,7 @@ import {
 } from "@/lib/stores/workspace-types";
 import { findTopic, readCommunities, realCommunities } from "@/lib/community/read";
 import { cutText } from "@/lib/utils/cut-text";
+import { jsonBytes } from "@/lib/utils/json-bytes";
 import type { HandoffRoute, HandoffSource } from "../types";
 
 /** Why a send can't go: there is no community yet. */
@@ -37,6 +41,9 @@ export const COMMUNITY_TOPIC_PICK = "Pick which community this is for.";
 export const COMMUNITY_TOPIC_FULL = "That community's topic list is full.";
 /** Why a send can't go: the community already has this topic. */
 export const COMMUNITY_TOPIC_THERE = "That community already has this topic.";
+/** Why a send can't go: the community's one row can't hold another topic (ENTITY_ROW_MAX_BYTES). */
+export const COMMUNITY_TOPIC_TOO_BIG =
+  "That community is too big to save another topic. Shorten or remove some of its lines.";
 
 /** Where "Open" goes for a topic: the Community of Practice Kit, with that topic open. */
 export function communityTopicHref(id: string): string {
@@ -57,6 +64,16 @@ const topicTitle = (title: string) =>
 /** A stored community's topic list as it is (a write keeps every entry it doesn't change). */
 const storedTopics = (c: PracticeCommunity): CommunityTopic[] =>
   Array.isArray(c.topics) ? c.topics : [];
+
+/** What a send writes: the stored row with `topic` appended and `updatedAt` stamped. */
+const withTopic = (
+  row: PracticeCommunity,
+  topic: CommunityTopic,
+  now: string
+): PracticeCommunity => ({ ...row, topics: [...storedTopics(row), topic], updatedAt: now });
+
+/** A stand-in id as long as the one a send mints (crypto.randomUUID), so the probe measures true. */
+const PROBE_ID = "00000000-0000-4000-8000-000000000000";
 
 /** A community as the kit reads it, beside its row as stored. */
 interface Held {
@@ -109,8 +126,14 @@ function problem(src: HandoffSource): string | null {
     return COMMUNITY_TOPIC_FULL;
   }
   const key = topicKey(topicTitle(src.title));
-  return (community.read.topics ?? []).some((t) => topicKey(t.title) === key)
-    ? COMMUNITY_TOPIC_THERE
+  if ((community.read.topics ?? []).some((t) => topicKey(t.title) === key)) {
+    return COMMUNITY_TOPIC_THERE;
+  }
+  // The whole community is one synced row: a send it can't hold makes nothing.
+  const now = new Date().toISOString();
+  const probe = buildCommunityTopic(src, PROBE_ID, now);
+  return jsonBytes(withTopic(community.row, probe, now)) > ENTITY_ROW_MAX_BYTES
+    ? COMMUNITY_TOPIC_TOO_BIG
     : null;
 }
 
@@ -147,11 +170,7 @@ export const communityTopicRoute: HandoffRoute = {
     const { row } = communityFor(src, communities()) as Held;
     const now = new Date().toISOString();
     const topic = buildCommunityTopic(src, crypto.randomUUID(), now);
-    useWorkspaceStore.getState().upsertPracticeCommunity({
-      ...row,
-      topics: [...storedTopics(row), topic],
-      updatedAt: now,
-    });
+    useWorkspaceStore.getState().upsertPracticeCommunity(withTopic(row, topic, now));
     return topic.id;
   },
   remove: (id) => {
