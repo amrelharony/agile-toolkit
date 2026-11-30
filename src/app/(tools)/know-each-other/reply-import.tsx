@@ -8,7 +8,8 @@
  *
  * Each reply shows its name, what it holds as counts only (never what
  * anyone wrote: a fact's text never renders here), whether a code of it is
- * still missing, and who it matches: a person here by name, else someone
+ * still missing (a code brought in earlier on this visit isn't, and the row
+ * says so), and who it matches: a person here by name, else someone
  * on the Team page, else a new person. "Use this reply for Maya" replaces
  * only the parts the reply holds, with an Undo of its own; "Add Maya" adds
  * them as the add form does. Nothing goes in until one is pressed.
@@ -105,6 +106,13 @@ export function missingLine(n: number): string {
   return n === 1 ? "1 code of this reply is missing." : `${n} codes of this reply are missing.`;
 }
 
+/** "1 code of this reply was brought in earlier." / "2 codes of this reply were …" */
+export function earlierLine(n: number): string {
+  return n === 1
+    ? "1 code of this reply was brought in earlier."
+    : `${n} codes of this reply were brought in earlier.`;
+}
+
 export function ReplyImport({ profiles, roster, settings, handle, onAdd }: ReplyImportProps) {
   const listLabelId = useId();
   const [open, setOpen] = useState(false);
@@ -114,6 +122,24 @@ export function ReplyImport({ profiles, roster, settings, handle, onAdd }: Reply
   const [problems, setProblems] = useState<string[]>([]);
   /** Why a reply couldn't go in, by reply id. */
   const [refused, setRefused] = useState<Record<string, string>>({});
+  /**
+   * The codes brought in on this visit, by reply id, so a split reply's
+   * code pasted after another was used isn't told that one is missing.
+   * Undo of a use takes its codes back out.
+   */
+  const [usedCodes, setUsedCodes] = useState<Record<string, readonly string[]>>({});
+  const markUsed = (g: KnowReplyGroup, used: boolean) =>
+    setUsedCodes((all) => {
+      const codes = new Set(all[g.id] ?? []);
+      for (const c of g.codes) {
+        if (used) codes.add(c);
+        else codes.delete(c);
+      }
+      const next = { ...all };
+      if (codes.size > 0) next[g.id] = Array.from(codes);
+      else delete next[g.id];
+      return next;
+    });
   /** Makes each Undo toast's id its own, even for two codes of one reply. */
   const undoSeq = useRef(0);
   /** Each undone reply's `repliedAt` stamp, with the stamp it put back. */
@@ -230,6 +256,7 @@ export function ReplyImport({ profiles, roster, settings, handle, onAdd }: Reply
         label: `Used ${before.name}'s reply`,
         apply: () => {
           handle.write(id, () => next);
+          markUsed(g, true);
         },
         // Only what this reply put in goes back, onto the row as it is then:
         // another reply's parts and later edits stay.
@@ -239,6 +266,7 @@ export function ReplyImport({ profiles, roster, settings, handle, onAdd }: Reply
           handle.write(id, (cur, at) =>
             withoutReply(cur, { ...before, repliedAt: was }, g.reply, now, at)
           );
+          markUsed(g, false);
         },
       });
       handle.log(id, KNOW_EACH_OTHER_ACTIONS.REPLY_IMPORTED, { ...counts, replaced: true });
@@ -246,6 +274,7 @@ export function ReplyImport({ profiles, roster, settings, handle, onAdd }: Reply
       const row = profileFromReply(g.reply, newKnowProfileId(), settings, now, IDS);
       const why = onAdd(row);
       if (why) return refuse(g, why);
+      markUsed(g, true);
       handle.log(row.id, KNOW_EACH_OTHER_ACTIONS.REPLY_IMPORTED, { ...counts, replaced: false });
     }
     done(g);
@@ -322,6 +351,7 @@ export function ReplyImport({ profiles, roster, settings, handle, onAdd }: Reply
                 profiles={profiles}
                 roster={roster}
                 why={refused[g.id] ?? null}
+                earlier={(usedCodes[g.id] ?? []).filter((c) => !g.codes.includes(c)).length}
                 onUse={() => use(g)}
                 onIgnore={() => done(g)}
               />
@@ -338,6 +368,7 @@ function ReplyRow({
   profiles,
   roster,
   why,
+  earlier,
   onUse,
   onIgnore,
 }: {
@@ -345,13 +376,16 @@ function ReplyRow({
   profiles: readonly KnowProfile[];
   roster: readonly TeamMember[];
   why: string | null;
+  /** How many other codes of this reply were brought in earlier on this visit. */
+  earlier: number;
   onUse: () => void;
   onIgnore: () => void;
 }) {
   const whyId = useId();
   const { reply } = group;
   const match = matchReply(reply, profiles, roster);
-  const missing = missingCodes(group);
+  // A code brought in earlier isn't missing: its part is in already.
+  const missing = Math.max(0, missingCodes(group) - earlier);
   const parts = listed(replyParts(reply).map((p) => partName(p, reply)));
   const who =
     match.kind === "profile"
@@ -377,6 +411,7 @@ function ReplyRow({
             : "Paste them too to bring those parts in."}
         </p>
       )}
+      {earlier > 0 && <p className="text-xs text-sub">{earlierLine(earlier)}</p>}
       <p className="break-words text-xs text-sub">{matchLine}</p>
       <div className="flex flex-wrap items-center gap-2">
         <Button

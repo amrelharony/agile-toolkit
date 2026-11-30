@@ -425,6 +425,29 @@ describe("Paste replies", () => {
     expect(ws().knowProfiles![0]).toEqual({ ...maya(), updatedAt: expect.any(String) });
   });
 
+  it("counts a split reply's code used earlier as in, not missing, until its Undo", async () => {
+    useWorkspaceStore.setState({ knowProfiles: [maya()] });
+    await renderPage();
+    const [manualCode, mapCode] = code(longReply("split002", "Maya"));
+    paste(manualCode);
+    expect(
+      await screen.findByText(/1 code of this reply is missing\./, {}, LOADED)
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Use this reply for Maya" }));
+    const used = toastSpy.mock.calls.length - 1;
+    // Its other code comes later: nothing is missing, and the row says why.
+    paste(mapCode);
+    const list = await screen.findByRole("list", { name: /to bring in/ }, LOADED);
+    expect(
+      within(list).getByText("1 code of this reply was brought in earlier.")
+    ).toBeInTheDocument();
+    expect(within(list).queryByText(/is missing/)).toBeNull();
+    // Undo of the earlier use takes its code back out: it's missing again.
+    undoAt(used);
+    expect(within(list).getByText(/1 code of this reply is missing\./)).toBeInTheDocument();
+    expect(within(list).queryByText(/brought in earlier/)).toBeNull();
+  });
+
   it("adds a new person from a reply, with the Team page's spelling and id", async () => {
     useWorkspaceStore.setState({ teamMembers: [member("m2", "Omar Haddad")] });
     await renderPage();
