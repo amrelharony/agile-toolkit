@@ -225,7 +225,7 @@ describe("Copy fill-in link", () => {
       target: { value: "3" },
     });
     await waitFor(() => expect(knowSettings().factsAsked).toBe(3));
-    fireEvent.change(screen.getByRole("combobox", { name: "Word set" }), {
+    fireEvent.change(screen.getByRole("combobox", { name: "Word set to pick from" }), {
       target: { value: "how-i-work" },
     });
     await waitFor(() => expect(knowSettings().wordSetId).toBe("how-i-work"));

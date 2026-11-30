@@ -268,7 +268,9 @@ export function FillLinkPanel({ settings, log }: FillLinkPanelProps) {
               </Field>
             )}
             {picked.has("words") && (
-              <Field label="Word set" className="min-w-0 basis-48">
+              // Named apart from the Johari tab's own "Word set", which shows
+              // beside this panel: both write the set a window starts on.
+              <Field label="Word set to pick from" className="min-w-0 basis-48">
                 {(props) => (
                   <select
                     {...props}
