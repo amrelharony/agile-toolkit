@@ -349,20 +349,81 @@ describe("the cell board", () => {
       "Room 1, 13:30",
       "Room 2, 13:30",
     ]);
+    // Below md each row's columns are a swipe row of their own.
     const rows = board.querySelectorAll(".scroll-x-snap");
     expect(rows).toHaveLength(2);
     for (const row of Array.from(rows)) {
-      expect(row.className).toContain("md:grid");
-      expect((row as HTMLElement).style.gridTemplateColumns).toBe("repeat(2, minmax(0, 1fr))");
       for (const lane of Array.from(row.children)) {
         expect(lane.className).toContain("min-w-0");
         expect(lane.className).toMatch(/basis-\[80%\]/);
       }
+      // From md it stops scrolling on its own and lays its cells into the board's tracks.
+      expect(row.className).toContain("md:grid");
+      expect(row.className).toContain("md:col-span-full");
+      expect(row.className).toContain("md:grid-cols-subgrid");
+      expect(row.className).toContain("md:overflow-visible");
+      expect((row as HTMLElement).style.gridTemplateColumns).toBe("");
+    }
+    // From md every row sits in one grid, in one sideways scroller, below the tray.
+    const grids = board.querySelectorAll("[class*='md:overflow-x-auto']");
+    expect(grids).toHaveLength(1);
+    const grid = grids[0] as HTMLElement;
+    expect(grid.className).toContain("md:grid");
+    expect(grid.style.gridTemplateColumns).toBe("repeat(2, minmax(0, 1fr))");
+    expect(grid.contains(group("Not placed yet"))).toBe(false);
+    for (const name of ["10:00", "13:30"]) {
+      const row = group(name);
+      expect(row.parentElement).toBe(grid);
+      expect(row.className).toContain("md:col-span-full");
+      expect(row.className).toContain("md:grid-cols-subgrid");
+      expect(row.querySelectorAll(".scroll-x-snap")).toHaveLength(1);
     }
     // Rows group the menu's cells.
     expect(within(group("Room 1, 10:00")).getByRole("heading", { level: 4 })).toHaveTextContent(
       "Room 1"
     );
+  });
+
+  it("from md, scrolls a wide board's rows sideways together, and keeps a board without rows one grid", () => {
+    const spaces: BoardLayout = {
+      id: "open-space",
+      name: "Open Space",
+      columns: Array.from({ length: 6 }, (_, i) => ({
+        id: `space-${i + 1}`,
+        label: `Space ${i + 1}`,
+      })),
+      rows: [
+        { id: "first", label: "10:00" },
+        { id: "second", label: "11:00" },
+        { id: "third", label: "13:30" },
+      ],
+      tray: { label: "Not placed yet" },
+      cardMax: 48,
+    };
+    const { unmount } = show({ layout: spaces, label: "Agenda", initial: [] });
+    const board = screen.getByRole("region", { name: "Agenda" });
+    const scrollers = board.querySelectorAll("[class*='md:overflow-x-auto']");
+    expect(scrollers).toHaveLength(1);
+    expect((scrollers[0] as HTMLElement).style.gridTemplateColumns).toBe(
+      "repeat(6, minmax(10rem, 1fr))"
+    );
+    // Every slot's cells are in it, and none scrolls apart from the others.
+    const rows = board.querySelectorAll(".scroll-x-snap");
+    expect(rows).toHaveLength(3);
+    for (const row of Array.from(rows)) {
+      expect(scrollers[0].contains(row)).toBe(true);
+      expect(row.className).toContain("md:overflow-visible");
+    }
+    unmount();
+
+    show({ layout: PILES, label: "My values", initial: [] });
+    const piles = screen.getByRole("region", { name: "My values" });
+    expect(piles.querySelectorAll("[class*='md:overflow-x-auto']")).toHaveLength(0);
+    const [only, ...rest] = Array.from(piles.querySelectorAll<HTMLElement>(".scroll-x-snap"));
+    expect(rest).toEqual([]);
+    expect(only.className).toContain("md:grid");
+    expect(only.className).not.toContain("md:grid-cols-subgrid");
+    expect(only.style.gridTemplateColumns).toBe("repeat(3, minmax(0, 1fr))");
   });
 
   it("gives a ranked card's shift as radios, with No change in the middle unless the layout names it", () => {

@@ -96,8 +96,10 @@ export interface CellBoardProps<C extends BoardCard = BoardCard> {
  *   toast, and is announced once; a move is announced once too: "Moved
  *   Mastery to Most important at the top, 2 of 10."
  * - On a phone the columns are a swipe row (`scroll-x-snap`) and each row of
- *   a board with rows is its own stacked section; from `md` each is a CSS
- *   grid. The tray comes first.
+ *   a board with rows is its own stacked section. From `md` the board is one
+ *   CSS grid: a board with rows shares its column tracks across the rows (a
+ *   subgrid in one sideways scroller), so the rows line up and scroll
+ *   together when many columns need more room. The tray comes first.
  * - Focus stays on the control that moved a card (its "Move to…" button, or
  *   its Move up or Move down), and goes to the next card when the page
  *   removes the one that had focus, also when the page asked first in a
@@ -376,28 +378,37 @@ export function CellBoard<C extends BoardCard = BoardCard>({
     );
   };
 
-  /** A row of cells: a swipe row on a phone, a grid from `md` (wider lanes scroll inside it). */
-  const lanes = (row: BoardLane | null, heading: "h3" | "h4") => {
-    const n = layout.columns.length;
-    return (
-      <div
-        className="scroll-x-snap py-1 md:grid md:gap-3"
-        style={{ gridTemplateColumns: `repeat(${n}, minmax(${n > 4 ? "10rem" : "0"}, 1fr))` }}
-      >
-        {layout.columns.map((col) => (
-          <div
-            key={col.id}
-            className={cn(
-              "min-w-0 md:basis-auto",
-              n === 1 ? "basis-full" : "basis-[80%] xs:basis-[70%] sm:basis-[45%]"
-            )}
-          >
-            {renderCell({ col: col.id, row: row?.id ?? null }, heading, col)}
-          </div>
-        ))}
-      </div>
-    );
-  };
+  /** The column tracks from `md`: equal shares, or at least 10rem each past four columns (then the board scrolls sideways). */
+  const n = layout.columns.length;
+  const tracks = `repeat(${n}, minmax(${n > 4 ? "10rem" : "0"}, 1fr))`;
+
+  /**
+   * A row of cells: a swipe row on a phone. From `md` a board without rows
+   * makes it a grid (wider lanes scroll inside it); on a board with rows it
+   * lays its cells into the board's shared column tracks instead (a
+   * subgrid), so every row lines up and they all scroll sideways together.
+   */
+  const lanes = (row: BoardLane | null, heading: "h3" | "h4") => (
+    <div
+      className={cn(
+        "scroll-x-snap py-1 md:grid md:gap-3",
+        row && "md:col-span-full md:grid-cols-subgrid md:overflow-visible"
+      )}
+      style={row ? undefined : { gridTemplateColumns: tracks }}
+    >
+      {layout.columns.map((col) => (
+        <div
+          key={col.id}
+          className={cn(
+            "min-w-0 md:basis-auto",
+            n === 1 ? "basis-full" : "basis-[80%] xs:basis-[70%] sm:basis-[45%]"
+          )}
+        >
+          {renderCell({ col: col.id, row: row?.id ?? null }, heading, col)}
+        </div>
+      ))}
+    </div>
+  );
 
   const body = (
     <section
@@ -407,25 +418,37 @@ export function CellBoard<C extends BoardCard = BoardCard>({
       className={cn("min-w-0 space-y-3 outline-none", className)}
     >
       {showTray && renderCell(TRAY_CELL, "h3")}
-      {rows
-        ? rows.map((row) => {
+      {rows ? (
+        // Stacked rows on a phone; from `md` one grid in one sideways scroller,
+        // so a slot read across many spaces stays lined up.
+        <div
+          className="relative flex min-w-0 flex-col gap-3 md:grid md:overflow-x-auto"
+          style={{ gridTemplateColumns: tracks }}
+        >
+          {rows.map((row) => {
             const rowHead = `${uid}-row-${row.id}`;
             return (
               <div
                 key={row.id}
                 role="group"
                 aria-labelledby={rowHead}
-                className="min-w-0 space-y-1"
+                className="min-w-0 space-y-1 md:col-span-full md:grid md:grid-cols-subgrid"
               >
-                <h3 id={rowHead} className="break-words text-sm font-semibold text-text">
-                  {row.label}
-                </h3>
-                {row.hint && <p className="break-words text-xs text-sub">{row.hint}</p>}
+                {/* The row's name stays in view while the board scrolls sideways. */}
+                <div className="min-w-0 space-y-1 md:sticky md:left-0 md:col-span-full md:w-fit md:max-w-prose">
+                  <h3 id={rowHead} className="break-words text-sm font-semibold text-text">
+                    {row.label}
+                  </h3>
+                  {row.hint && <p className="break-words text-xs text-sub">{row.hint}</p>}
+                </div>
                 {lanes(row, "h4")}
               </div>
             );
-          })
-        : lanes(null, "h3")}
+          })}
+        </div>
+      ) : (
+        lanes(null, "h3")
+      )}
     </section>
   );
 
