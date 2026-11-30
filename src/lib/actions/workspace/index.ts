@@ -37,6 +37,16 @@ import {
   CHANGE_CURVE_STAGES,
   CHARTER_TEMPLATE_IDS,
   CHARTER_TEMPLATE_MAX,
+  COMMUNITY_BRIEF_MAX,
+  COMMUNITY_CADENCES,
+  COMMUNITY_ITEM_MAX,
+  COMMUNITY_KINDS,
+  COMMUNITY_MEMBER_ROLES,
+  COMMUNITY_PULSE_QUESTION_IDS,
+  COMMUNITY_SESSION_FORMATS,
+  COMMUNITY_SESSION_KIND,
+  COMMUNITY_STATUSES,
+  COMMUNITY_TOPIC_STATUSES,
   CORE_HOURS_PURPOSES,
   CYNEFIN_ANSWERS,
   CYNEFIN_QUESTION_IDS,
@@ -50,9 +60,17 @@ import {
   EPIC_HORIZONS,
   EXAMPLE_MAP_VERDICTS,
   EXAMPLE_QUESTION_STATUSES,
+  FOUR_CS,
   HANDOFF_ROUTE_IDS,
   HEALTH_DASHBOARD_ID,
   HEART_CATEGORIES,
+  HIRING_COMPETENCY_NAME_MAX,
+  HIRING_PLAN_KIND,
+  HIRING_PLAN_STATUSES,
+  HIRING_QUESTION_KINDS,
+  HIRING_QUESTION_MAX,
+  HIRING_ROLE_TEMPLATES,
+  HIRING_WHY_MAX,
   IMPROVEMENT_METHODS,
   IMPROVEMENT_STATUSES,
   IMPROVEMENT_STEP_STATUSES,
@@ -71,7 +89,10 @@ import {
   LEAN_CHANGE_STAGES,
   LOOP_POLARITIES,
   LOOP_TEXT_MAX,
+  MANAGEMENT_KIT_MAX,
   MEASURED_BY_KINDS,
+  MEDDLERS_MAX,
+  MEDDLERS_PEOPLE_SOURCES,
   MEETING_CADENCES,
   MEETING_NOTE_ITEM_KINDS,
   MEETING_NOTE_ITEM_STATUSES,
@@ -79,8 +100,15 @@ import {
   METRIC_ROLES,
   METRIC_SOURCE_IDS,
   MOOD_TRACKER_ID,
+  MULTI_TEAM_REFINEMENT_MAX,
+  MULTI_TEAM_REFINEMENT_STATUSES,
   NPS_TAG_LIMIT,
   NPS_TAG_MAX_LENGTH,
+  OPEN_SPACE_NOTE_MAX,
+  OPEN_SPACE_STATUSES,
+  ORG_AREA_COMPLEXITY,
+  ORG_TEAM_KIND,
+  ORG_TEAM_TYPES,
   PARKING_LOT_STATUSES,
   PERSONA_EVIDENCE,
   PERSONA_TIERS,
@@ -89,31 +117,54 @@ import {
   PRODUCT_CANVAS_FORMATS,
   PRODUCT_CANVAS_MAX,
   PRODUCT_CASE_VERDICTS,
+  PRODUCT_GAME_KINDS,
+  PRODUCT_GAME_STATUSES,
   PRODUCT_GOAL_STATUSES,
   PRODUCT_IDEA_SOURCES,
   PRODUCT_IDEA_STATUSES,
+  QUIZ_RUN_MODES,
   RACI_ID,
   REACH_PERIODS,
+  RETEAMING_MAX,
+  RETEAMING_PATTERNS,
+  RETEAMING_STATUSES,
+  RETEAMING_WHEN,
   ROOT_CAUSE_METHODS,
+  SCRUM_PATTERN_LOG_ID,
+  SCRUM_PATTERN_STATUSES,
   SHIPPED_KINDS,
+  SM_AUDIT_ANSWERS,
+  SM_GROWTH_STEP_STATUSES,
   STANDUP_FORMATS,
   STRATEGY_MAP_FORMATS,
   STRATEGY_NODE_STATUSES,
+  TEAM_INTERACTION_MODES,
+  TEAM_INTERACTION_STATUSES,
   TEAM_TIME_ANSWERS,
   TEAM_TIME_MAX,
   TEAM_TIME_POLL_STATUSES,
   TEAM_TIME_ROTATION_MODES,
+  TEAM_TOPOLOGY_MAX,
   TEST_NOTE_KINDS,
   TEST_SESSION_COVERAGE,
   TEST_SESSION_STATUSES,
   TOOL_LIST_MAX,
   TOOL_TEXT_MAX,
+  TRAINING_MATERIAL_MAX,
+  TRAINING_MODULE_MAX_MINUTES,
+  TRAINING_OBJECTIVE_MAX,
+  TREE_RINGS,
+  VALUES_DECK_IDS,
   WEIGHTED_CRITERION_KIND,
   WEIGHTED_MATRIX_KIND,
   WEIGHTED_OPTION_KIND,
   WORKFLOW_DEFINITION_ID,
   WORKFLOW_SLE_PERCENTILES,
   WORKING_AGREEMENT_ID,
+  WORKSHOP_COLOURS,
+  WORKSHOP_INVITE_MAX,
+  WORKSHOP_ITEM_MAX,
+  WORKSHOP_RUN_STATUSES,
   WORK_DEMANDS,
   WORK_TYPES,
   weightedMatrixRemoval,
@@ -154,6 +205,8 @@ import {
 } from "@/lib/tech-debt/legacy";
 import { readLegacyBlob } from "../user-state-blob";
 import { sectionsSchema } from "./sectioned-schema";
+import { BoardLaneIdSchema, boardCardSchema } from "./board-schema";
+import { QUIZ_CAPS } from "@/lib/quiz/limits";
 import { strategyMapProblems } from "@/lib/strategy-map/rules";
 import { HYPOTHESIS_UNIT_MAX } from "@/lib/hypotheses/model";
 import { isExampleId } from "@/lib/utils/example-id";
@@ -316,6 +369,26 @@ import type {
   TeamTimePerson,
   TeamTimePoll,
   TeamTimeRotation,
+  // Phase 44 — the tools plan's phase 3
+  ScrumPatternLog,
+  QuizRun,
+  SmAudit,
+  SmGrowthStep,
+  TrainingPlan,
+  PracticeCommunity,
+  CommunitySession,
+  HiringPlan,
+  DelegationBoard,
+  TeamValueSet,
+  WorkshopRun,
+  OpenSpaceEvent,
+  ProductGame,
+  OrgTeam,
+  TeamInteraction,
+  Reteaming,
+  MeddlersGame,
+  MultiTeamRefinement,
+  HandoffRouteId,
   // Phase 22 — Canvas (board only — objects have a dedicated tool action set)
   Whiteboard,
 } from "@/lib/stores/workspace-types";
@@ -6133,4 +6206,1368 @@ defineCrudActions<TeamTimeRotation>({
   remove: (id) => ws().removeTeamTimeRotation(id),
   generateId: () => `ttrot_${nanoid(8)}`,
   prepare: (next, current) => stampedTimes(unlessRefused(next, rotationProblems(next)), current),
+});
+
+/* ────────────────────────────────────────────────────────────────────
+ * Phase 44 — the tools plan's phase 3, by PR in plan order.
+ *
+ * New collections, as in Phases 42 and 43: each schema holds the caps the
+ * pages use too, and lists every field, since update writes what the schema
+ * parsed. createdAt and updatedAt are stamped (stampedTimes), never taken
+ * from the caller. Each toolId's suffix camelCases to its registered kind
+ * (TRAINING_PLAN_KIND, …). The records that can pass a synced row's limit at
+ * their caps refuse a row over ENTITY_ROW_MAX_BYTES (fitsRow).
+ *
+ * No CRUD, on purpose (types and store only, as pokerAsyncRounds): Coaching
+ * Studio's coaching sessions, agreements, stance readings and practice
+ * plans (a coachee's words and other people's names), Know Each Other's
+ * profiles (people's own words), and the Management Kit's motivator and
+ * values sorts (one person's sorts). The assessment rounds' and quizzes'
+ * CRUDs follow with their engines (lib/assessments, lib/quiz).
+ * ────────────────────────────────────────────────────────────────── */
+
+/** Whether no two of `items` share `key(item)`. */
+const allDifferent = <T>(items: readonly T[], key: (item: T) => string) =>
+  new Set(items.map(key)).size === items.length;
+
+/** The same text, ignoring case and the spaces around it: how names are told apart. */
+const nameKey = (s: string) => s.trim().toLowerCase();
+
+/**
+ * Whether `day` isn't after today anywhere: the latest calendar day on Earth
+ * now (UTC+14), so a day a person writes in their own time zone is never
+ * refused for being early, wherever the check runs.
+ */
+const notAfterToday = (day: string) =>
+  day <= new Date(Date.now() + 14 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+/** A day on the calendar that isn't in the future. */
+const PastDay = CalendarDay.refine(notAfterToday, { message: "a day that isn't in the future" });
+
+/** Hand-off links on the given routes only. */
+const LinksOn = (routes: readonly HandoffRouteId[]) =>
+  z
+    .array(HandoffLinkSchema)
+    .refine((links) => links.every((l) => routes.includes(l.route)), {
+      message: `only ${routes.join(" or ")} links`,
+    })
+    .optional();
+
+/** A whole number from 0 to 999 (a vote, a head count, a count of answers). */
+const Count999 = z.number().int().min(0).max(999);
+
+/* P3.5 — Scrum Guide & Patterns (the patterns the team uses), Quiz (results,
+ * counts only) and Scrum Master Growth (the audit and the growth plan). Its
+ * checks and Quiz's quizzes are the engines' rows. */
+
+const ScrumPatternMarkSchema = z.object({
+  id: ItemId,
+  patternId: z
+    .string()
+    .min(1)
+    .max(60)
+    .describe("The pattern's id (lib/scrum-patterns), such as yesterdays-weather."),
+  status: z.enum(SCRUM_PATTERN_STATUSES).describe("using, trying, or not-now (set aside for now)."),
+  since: CalendarDay.describe("The day it took this status."),
+  note: z.string().max(TOOL_TEXT_MAX.capture).optional(),
+  reviewedAt: CalendarDay.optional().describe("The day the team last looked at it."),
+  sentTo: LinksOn(["retro-action"]).describe("Its Retro Actions link."),
+  updatedAt: IsoTime.describe("When the mark last changed."),
+});
+
+const ScrumPatternLogSchema = z
+  .object({
+    id: SingletonId(SCRUM_PATTERN_LOG_ID),
+    marks: z
+      .array(ScrumPatternMarkSchema)
+      .max(TOOL_LIST_MAX.patternMarks)
+      .refine((marks) => allDifferent(marks, (m) => m.patternId), {
+        message: "one mark per pattern",
+      })
+      .refine((marks) => allDifferent(marks, (m) => m.id), {
+        message: "each mark has its own id",
+      })
+      .describe("The patterns the team marked, one mark each."),
+    createdAt: StampedAt,
+    updatedAt: StampedAt,
+  })
+  .refine(fitsRow, tooBigToSave("Scrum pattern log")) as unknown as z.ZodType<ScrumPatternLog>;
+
+defineCrudActions<ScrumPatternLog>({
+  toolId: "workspace.scrum_pattern_log",
+  entityName: "Scrum pattern log (patterns the team uses, is trying or set aside)",
+  schema: ScrumPatternLogSchema,
+  selectAll: () => ws().scrumPatternLogs ?? [],
+  upsert: (x) => ws().upsertScrumPatternLog(x),
+  remove: (id) => ws().removeScrumPatternLog(id),
+  // The patterns themselves are checked against lib/scrum-patterns' SCRUM_PATTERN_IDS once that
+  // contract module lands beside this CRUD.
+  prepare: (next, current) => stampedTimes(next, current),
+});
+
+const QuizRunQuestionSchema = z
+  .object({
+    prompt: Filled(QUIZ_CAPS.prompt),
+    topic: z.string().max(QUIZ_CAPS.tag).optional(),
+    guideRef: z
+      .string()
+      .max(40)
+      .optional()
+      .describe("A built-in question's Scrum Guide part, by id."),
+    answered: Count999.describe("How many answered it."),
+    right: Count999.describe("How many got it right: at most answered."),
+    skipped: z.literal(true).optional(),
+  })
+  .refine((q) => q.right <= q.answered, { message: "right can't be more than answered" });
+
+const QuizRunSchema = z.object({
+  id: z.string(),
+  source: z
+    .union([
+      z.strictObject({ quizId: z.string().min(1).max(64) }),
+      z.strictObject({ builtInId: z.string().min(1).max(64) }),
+    ])
+    .describe("The quiz it played: { quizId } (workspace.quiz_bank) or { builtInId }."),
+  title: Filled(QUIZ_CAPS.title),
+  mode: z.enum(QUIZ_RUN_MODES).describe("practice, live (on the team's phones) or screen."),
+  day: CalendarDay,
+  finishedAt: IsoTime,
+  players: z
+    .number()
+    .int()
+    .min(1)
+    .max(99)
+    .optional()
+    .describe("Live: how many played; on one screen: how many teams."),
+  questions: z
+    .array(QuizRunQuestionSchema)
+    .min(1)
+    .max(QUIZ_CAPS.gameItems)
+    .describe("How each question went: counts only, no names."),
+  createdAt: StampedAt,
+  updatedAt: StampedAt,
+}) as unknown as z.ZodType<QuizRun>;
+
+defineCrudActions<QuizRun>({
+  toolId: "workspace.quiz_run",
+  entityName: "quiz result (counts only, no names)",
+  schema: QuizRunSchema,
+  selectAll: () => ws().quizRuns ?? [],
+  upsert: (x) => ws().upsertQuizRun(x),
+  remove: (id) => ws().removeQuizRun(id),
+  generateId: () => `qrun_${nanoid(8)}`,
+  prepare: (next, current) => stampedTimes(next, current),
+});
+
+/** An audit line's or a growth area's id: a lowercase letter, then up to 23 lowercase letters, digits or hyphens. */
+const SM_ITEM_ID = /^[a-z][a-z0-9-]{0,23}$/;
+
+const SmAuditSchema = z.object({
+  id: z.string(),
+  version: z.number().int().min(1).describe("The audit's line set it was answered on."),
+  day: PastDay.describe("The day it was answered."),
+  lines: z
+    .array(
+      z.object({
+        itemId: z.string().regex(SM_ITEM_ID, "an audit line's id, such as goal-visible"),
+        answer: z.enum(SM_AUDIT_ANSWERS),
+        sentTo: LinksOn(["retro-action", "retro-topic"]).describe(
+          "Where the line was sent: Retro Actions or the retro."
+        ),
+      })
+    )
+    .max(TOOL_LIST_MAX.smAuditLines)
+    .refine((lines) => allDifferent(lines, (l) => l.itemId), { message: "one line per item" })
+    .describe("The answered lines, one per item."),
+  note: z.string().max(TOOL_TEXT_MAX.capture).optional(),
+  createdAt: StampedAt,
+  updatedAt: StampedAt,
+}) as unknown as z.ZodType<SmAudit>;
+
+defineCrudActions<SmAudit>({
+  toolId: "workspace.sm_audit",
+  entityName: "Scrum audit",
+  schema: SmAuditSchema,
+  selectAll: () => ws().smAudits ?? [],
+  upsert: (x) => ws().upsertSmAudit(x),
+  remove: (id) => ws().removeSmAudit(id),
+  generateId: () => `saud_${nanoid(8)}`,
+  prepare: (next, current) => stampedTimes(next, current),
+});
+
+const SM_STEP_OPEN: readonly SmGrowthStep["status"][] = ["todo", "doing"];
+
+const SmGrowthStepSchema = z.object({
+  id: z.string(),
+  area: z
+    .string()
+    .regex(SM_ITEM_ID, "an area's id, such as facilitation")
+    .describe("The Scrum Master Growth area it grows (the check's dimension id)."),
+  text: Filled(TOOL_TEXT_MAX.short),
+  why: z.string().max(TOOL_TEXT_MAX.short).optional(),
+  source: z.enum(["own", "idea", "ai", "fallback"]),
+  status: z.enum(SM_GROWTH_STEP_STATUSES),
+  due: CalendarDay.optional(),
+  doneAt: CalendarDay.optional().describe("The day it was done."),
+  roundId: z.string().max(64).optional().describe("The check it came from."),
+  evidence: z
+    .array(z.object({ id: ItemId, day: CalendarDay, text: Filled(TOOL_TEXT_MAX.capture) }))
+    .max(TOOL_LIST_MAX.growthEvidence)
+    .optional()
+    .describe("What was tried, with its day."),
+  createdAt: StampedAt,
+  updatedAt: StampedAt,
+}) as unknown as z.ZodType<SmGrowthStep>;
+
+defineCrudActions<SmGrowthStep, number>({
+  toolId: "workspace.sm_growth_step",
+  entityName: "Scrum Master Growth step",
+  schema: SmGrowthStepSchema,
+  selectAll: () => ws().smGrowthSteps ?? [],
+  upsert: (x) => ws().upsertSmGrowthStep(x),
+  remove: (id) => ws().removeSmGrowthStep(id),
+  generateId: () => `gstep_${nanoid(8)}`,
+  // The open steps (to do or doing) besides this one.
+  load: async (current, env) =>
+    (await env.all()).filter((s) => s.id !== current?.id && SM_STEP_OPEN.includes(s.status)).length,
+  prepare: (next, current) => stampedTimes(next, current),
+  // A plan keeps at most TOOL_LIST_MAX.growthOpenSteps open: a create or a
+  // status change that opens one more is refused; an open step stays editable.
+  beforeWrite: async (next, current, _env, open) => {
+    const opens =
+      SM_STEP_OPEN.includes(next.status) && !(current && SM_STEP_OPEN.includes(current.status));
+    if (opens && (open ?? 0) >= TOOL_LIST_MAX.growthOpenSteps) {
+      throw new Error(
+        `${open} steps are open, the most a growth plan keeps. Finish or drop a step first. Nothing was saved.`
+      );
+    }
+  },
+});
+
+/* P3.6 — Training Planner (4Cs training plans), the Community of Practice
+ * Kit (communities and their sessions) and the Hiring Kit (hiring plans;
+ * its candidates stay in the kit's own store and never come here). */
+
+const TrainingPartSchema = z.object({
+  c: z.enum(FOUR_CS).describe("connections, concepts, practice or conclusions."),
+  minutes: z.number().int().min(0).max(TRAINING_MODULE_MAX_MINUTES),
+  activity: z.string().max(TOOL_TEXT_MAX.text),
+  tool: z
+    .string()
+    .max(64)
+    .regex(TOOL_ID_PATTERN, "a tool id, such as icebreaker")
+    .optional()
+    .describe("A tool that helps, by id."),
+  structure: z.string().max(64).optional().describe('A Liberating Structure\'s "ls-" id.'),
+  materials: z
+    .array(z.string().max(TRAINING_MATERIAL_MAX))
+    .max(TOOL_LIST_MAX.trainingMaterials)
+    .optional(),
+});
+
+const TrainingModuleSchema = z
+  .object({
+    id: ItemId,
+    title: Filled(200),
+    parts: z.array(TrainingPartSchema).describe("Its four parts, once each, in the 4Cs order."),
+    serves: z
+      .array(ItemId)
+      .max(TOOL_LIST_MAX.trainingObjectives)
+      .optional()
+      .describe("The objectives it serves, by id."),
+    breakAfter: z.number().int().min(0).max(60).optional().describe("A break after it, minutes."),
+  })
+  .refine((m) => m.parts.length === FOUR_CS.length && m.parts.every((p, i) => p.c === FOUR_CS[i]), {
+    message: "a module has its four parts once each, in the 4Cs order",
+  })
+  .refine((m) => m.parts.reduce((n, p) => n + p.minutes, 0) <= TRAINING_MODULE_MAX_MINUTES, {
+    message: `A module runs ${TRAINING_MODULE_MAX_MINUTES} minutes at most. Split it in two.`,
+  });
+
+const TrainingPlanSchema = z
+  .object({
+    id: z.string(),
+    title: Filled(200),
+    audience: z.string().max(200).optional().describe("Who it's for."),
+    minutes: z.number().int().min(15).max(960).optional().describe("The time you have."),
+    date: CalendarDay.optional().describe("The next delivery's day."),
+    startTime: TimeSchema.optional(),
+    objectives: z
+      .array(z.object({ id: ItemId, text: Filled(TRAINING_OBJECTIVE_MAX) }))
+      .max(TOOL_LIST_MAX.trainingObjectives),
+    modules: z.array(TrainingModuleSchema).max(TOOL_LIST_MAX.trainingModules),
+    deliveries: z
+      .array(
+        z.object({
+          id: ItemId,
+          date: CalendarDay,
+          people: z.number().int().min(1).max(999).optional(),
+          roti: z
+            .array(Count999)
+            .length(5)
+            .optional()
+            .describe("The ROTI's five counts, 1 (a waste of time) first."),
+          source: z.enum(["room", "count", "typed"]),
+          change: z
+            .string()
+            .max(TOOL_TEXT_MAX.text)
+            .optional()
+            .describe("What to change next time."),
+          moduleIds: z
+            .array(ItemId)
+            .max(TOOL_LIST_MAX.trainingModules)
+            .optional()
+            .describe("The modules it ran, by id."),
+          createdAt: IsoTime,
+        })
+      )
+      .max(TOOL_LIST_MAX.trainingDeliveries)
+      .optional()
+      .describe("Each time it was run, and how it went."),
+    questions: z
+      .array(z.object({ id: ItemId, text: Filled(500), sentTo: SentTo }))
+      .max(TOOL_LIST_MAX.trainingQuestions)
+      .optional()
+      .describe("Open questions left after a session."),
+    communityId: z
+      .string()
+      .max(64)
+      .optional()
+      .describe("The community of practice it's for (workspace.practice_community id)."),
+    skillId: z.string().max(64).optional().describe("The Team Skills Matrix skill it builds."),
+    sourceRef: HandoffRefSchema.optional(),
+    createdAt: StampedAt,
+    updatedAt: StampedAt,
+  })
+  .refine(
+    (plan) => {
+      const objectives = new Set(plan.objectives.map((o) => o.id));
+      return plan.modules.every((m) => (m.serves ?? []).every((id) => objectives.has(id)));
+    },
+    { message: "a module serves only the plan's own objectives" }
+  )
+  .refine(
+    (plan) => {
+      const modules = new Set(plan.modules.map((m) => m.id));
+      return (plan.deliveries ?? []).every((d) =>
+        (d.moduleIds ?? []).every((id) => modules.has(id))
+      );
+    },
+    { message: "a delivery names only the plan's own modules" }
+  )
+  .refine(fitsRow, tooBigToSave("training plan")) as unknown as z.ZodType<TrainingPlan>;
+
+defineCrudActions<TrainingPlan>({
+  toolId: "workspace.training_plan",
+  entityName: "training plan (4Cs modules)",
+  schema: TrainingPlanSchema,
+  selectAll: () => ws().trainingPlans ?? [],
+  upsert: (x) => ws().upsertTrainingPlan(x),
+  remove: (id) => ws().removeTrainingPlan(id),
+  generateId: () => `tplan_${nanoid(8)}`,
+  prepare: (next, current) => stampedTimes(next, current),
+});
+
+const PracticeCommunitySchema = z
+  .object({
+    id: z.string(),
+    name: Filled(TOOL_TEXT_MAX.short),
+    kind: z.enum(COMMUNITY_KINDS),
+    status: z.enum(COMMUNITY_STATUSES).describe("forming, active or resting."),
+    brief: z.string().max(COMMUNITY_BRIEF_MAX).optional(),
+    sections: sectionsSchema({ itemMax: COMMUNITY_ITEM_MAX }).describe(
+      "The charter's items by section id."
+    ),
+    coordinators: z
+      .array(z.string().max(TOOL_TEXT_MAX.short))
+      .max(TOOL_LIST_MAX.communityCoordinators)
+      .optional(),
+    members: z
+      .array(
+        z.object({
+          id: ItemId,
+          name: Filled(TOOL_TEXT_MAX.short),
+          team: z.string().max(TOOL_TEXT_MAX.short).optional(),
+          role: z.enum(COMMUNITY_MEMBER_ROLES),
+          joinedAt: CalendarDay.optional(),
+        })
+      )
+      .max(TOOL_LIST_MAX.communityMembers)
+      .optional(),
+    cadence: z
+      .object({
+        every: z.enum(COMMUNITY_CADENCES),
+        from: CalendarDay.describe("The first meeting's day."),
+        time: TimeSchema.optional(),
+        minutes: z.number().int().min(15).max(480).optional(),
+      })
+      .optional()
+      .describe("How often it meets."),
+    topics: z
+      .array(
+        z.object({
+          id: ItemId,
+          title: Filled(TOOL_TEXT_MAX.short),
+          detail: z.string().max(TOOL_TEXT_MAX.capture).optional(),
+          proposedBy: z.string().max(TOOL_TEXT_MAX.short).optional(),
+          votes: Count999,
+          status: z.enum(COMMUNITY_TOPIC_STATUSES),
+          createdAt: IsoTime,
+          doneIn: z
+            .string()
+            .max(64)
+            .optional()
+            .describe("The session it was done in (workspace.community_session id)."),
+          sourceRef: HandoffRefSchema.optional(),
+        })
+      )
+      .max(TOOL_LIST_MAX.communityTopics)
+      .refine((topics) => allDifferent(topics, (t) => t.id), {
+        message: "each topic has its own id",
+      })
+      .optional()
+      .describe("The topic backlog the group votes on."),
+    pulses: z
+      .array(
+        z.object({
+          id: ItemId,
+          at: CalendarDay,
+          source: z.enum(["room", "count"]),
+          responses: Count999,
+          counts: z
+            .record(z.enum(COMMUNITY_PULSE_QUESTION_IDS), z.array(Count999).length(5))
+            .describe("Per question, how many picked each of the five answers, 1 first."),
+        })
+      )
+      .max(TOOL_LIST_MAX.communityPulses)
+      .optional()
+      .describe("How the community is going: totals per question, never anyone's answers."),
+    createdAt: StampedAt,
+    updatedAt: StampedAt,
+  })
+  .refine(fitsRow, tooBigToSave("community")) as unknown as z.ZodType<PracticeCommunity>;
+
+defineCrudActions<PracticeCommunity>({
+  toolId: "workspace.practice_community",
+  entityName: "community of practice",
+  schema: PracticeCommunitySchema,
+  selectAll: () => ws().practiceCommunities ?? [],
+  upsert: (x) => ws().upsertPracticeCommunity(x),
+  remove: (id) => ws().removePracticeCommunity(id),
+  generateId: () => `cop_${nanoid(8)}`,
+  prepare: (next, current) => stampedTimes(next, current),
+});
+
+const CommunitySessionSchema = z.object({
+  id: z.string(),
+  communityId: z
+    .string()
+    .min(1)
+    .max(64)
+    .describe("The community it belongs to (workspace.practice_community id)."),
+  date: CalendarDay,
+  title: Filled(TOOL_TEXT_MAX.short),
+  format: z.enum(COMMUNITY_SESSION_FORMATS),
+  host: z.string().max(TOOL_TEXT_MAX.short).optional(),
+  topicIds: z
+    .array(ItemId)
+    .max(TOOL_LIST_MAX.communitySessionTopics)
+    .optional()
+    .describe("The community's topics it covered, by id."),
+  attendees: Count999.optional(),
+  notes: z.string().max(TOOL_TEXT_MAX.text).optional(),
+  takeaways: z
+    .array(z.object({ id: ItemId, text: Filled(TOOL_TEXT_MAX.capture), sentTo: SentTo }))
+    .max(TOOL_LIST_MAX.communitySessionTakeaways)
+    .optional(),
+  createdAt: StampedAt,
+  updatedAt: StampedAt,
+}) as unknown as z.ZodType<CommunitySession>;
+
+defineCrudActions<CommunitySession>({
+  toolId: "workspace.community_session",
+  entityName: "community of practice session",
+  schema: CommunitySessionSchema,
+  selectAll: () => ws().communitySessions ?? [],
+  upsert: (x) => ws().upsertCommunitySession(x),
+  remove: (id) => ws().removeCommunitySession(id),
+  generateId: () => `cops_${nanoid(8)}`,
+  prepare: (next, current) => stampedTimes(next, current),
+  // Nothing else goes with it: the delete only says what stays.
+  cascade: {
+    describe:
+      "The topics it covered stay done in their community, which shows them as done in a removed session.",
+    server: (userId, id) => serverDeleteEntity(userId, COMMUNITY_SESSION_KIND, id),
+  },
+});
+
+/** A hiring plan's look-for, follow-up or score anchor, at most this many characters. */
+const HIRING_LINE_MAX = 200;
+
+const HiringPlanSchema = z
+  .object({
+    id: z.string(),
+    role: Filled(120),
+    template: z.enum(HIRING_ROLE_TEMPLATES),
+    summary: z.string().max(TOOL_TEXT_MAX.text).optional(),
+    status: z.enum(HIRING_PLAN_STATUSES),
+    competencies: z
+      .array(
+        z.object({
+          id: ItemId,
+          name: Filled(HIRING_COMPETENCY_NAME_MAX),
+          why: z.string().max(HIRING_WHY_MAX).optional(),
+          weight: z.literal([1, 2, 3]),
+          low: z.string().max(HIRING_LINE_MAX).optional().describe("What a low score looks like."),
+          high: z
+            .string()
+            .max(HIRING_LINE_MAX)
+            .optional()
+            .describe("What a high score looks like."),
+          bankId: z.string().max(64).optional().describe("The built-in competency it came from."),
+        })
+      )
+      .max(TOOL_LIST_MAX.hiringCompetencies),
+    questions: z
+      .array(
+        z.object({
+          id: ItemId,
+          competencyId: ItemId,
+          text: Filled(HIRING_QUESTION_MAX),
+          kind: z.enum(HIRING_QUESTION_KINDS),
+          lookFor: z
+            .array(Filled(HIRING_LINE_MAX))
+            .min(1)
+            .max(TOOL_LIST_MAX.hiringLookFors)
+            .describe("What to look for in an answer."),
+          followUps: z.array(Filled(HIRING_LINE_MAX)).max(TOOL_LIST_MAX.hiringFollowUps).optional(),
+          bankId: z.string().max(64).optional().describe("The built-in question it came from."),
+        })
+      )
+      .max(TOOL_LIST_MAX.hiringQuestions),
+    stages: z
+      .array(
+        z.object({
+          id: ItemId,
+          name: Filled(TOOL_TEXT_MAX.short),
+          minutes: z.number().int().min(10).max(480),
+          questionIds: z.array(ItemId).max(TOOL_LIST_MAX.hiringStageQuestions),
+          interviewers: z
+            .array(z.string().max(TOOL_TEXT_MAX.short))
+            .max(TOOL_LIST_MAX.hiringInterviewers),
+        })
+      )
+      .max(TOOL_LIST_MAX.hiringStages),
+    lockedAt: IsoTime.optional().describe("When the plan was locked for scoring."),
+    closedAt: IsoTime.optional(),
+    copiedFrom: z.string().max(64).optional().describe("The plan it was copied from, by id."),
+    createdAt: StampedAt,
+    updatedAt: StampedAt,
+  })
+  .refine(
+    (plan) => {
+      const competencies = new Set(plan.competencies.map((c) => c.id));
+      return plan.questions.every((q) => competencies.has(q.competencyId));
+    },
+    { message: "each question is for one of the plan's competencies" }
+  )
+  .refine(
+    (plan) => {
+      const questions = new Set(plan.questions.map((q) => q.id));
+      return plan.stages.every((s) => s.questionIds.every((id) => questions.has(id)));
+    },
+    { message: "a stage asks only the plan's own questions" }
+  ) as unknown as z.ZodType<HiringPlan>;
+
+defineCrudActions<HiringPlan>({
+  toolId: "workspace.hiring_plan",
+  entityName: "hiring plan (competencies, questions and stages; never candidates)",
+  schema: HiringPlanSchema,
+  selectAll: () => ws().hiringPlans ?? [],
+  upsert: (x) => ws().upsertHiringPlan(x),
+  remove: (id) => ws().removeHiringPlan(id),
+  generateId: () => `hire_${nanoid(8)}`,
+  // The lock (lib/hiring/lock's hiringPlanLockProblem, which refuses a change to what a
+  // locked plan scores against) joins this prepare with that contract module.
+  prepare: (next, current) => stampedTimes(next, current),
+  // Nothing else goes with it: the delete only says what stays.
+  cascade: {
+    describe:
+      "Deleting a plan here leaves its candidates in the Hiring Kit, under Candidates of a removed role, until they're removed there or expire.",
+    server: (userId, id) => serverDeleteEntity(userId, HIRING_PLAN_KIND, id),
+  },
+});
+
+/* P3.7 — the Management Kit: delegation boards and team value sets. Its
+ * motivator and values sorts have no CRUD (one person's sorts). */
+
+const DelegationLevelSchema = z
+  .literal([1, 2, 3, 4, 5, 6, 7])
+  .describe("The level of say, 1 (the leader tells) to 7 (the team decides).");
+
+const DelegationBoardSchema = z
+  .object({
+    id: z.string(),
+    title: Filled(TOOL_TEXT_MAX.short),
+    note: z.string().max(MANAGEMENT_KIT_MAX.boardNote).optional().describe("What it is for."),
+    leader: Filled(MANAGEMENT_KIT_MAX.party).describe(
+      "The leader's role, such as Engineering manager."
+    ),
+    team: Filled(MANAGEMENT_KIT_MAX.party).describe(
+      "The team's role label, such as Payments team."
+    ),
+    areas: z
+      .array(
+        z.object({
+          id: ItemId,
+          text: Filled(TOOL_TEXT_MAX.short),
+          situation: z.string().max(MANAGEMENT_KIT_MAX.situation).optional(),
+          level: DelegationLevelSchema.optional(),
+          agreedAt: IsoTime.optional(),
+          reviewBy: CalendarDay.optional().describe("The day to check it again by."),
+          note: z.string().max(TOOL_TEXT_MAX.text).optional(),
+          lastRound: z
+            .object({
+              at: IsoTime,
+              source: z.enum(["room", "facilitator"]),
+              responses: Count,
+              counts: z.array(Count).length(7).describe("How many picked each level, 1 first."),
+            })
+            .optional()
+            .describe("The last round's totals."),
+          history: z
+            .array(z.object({ at: IsoTime, level: DelegationLevelSchema }))
+            .max(MANAGEMENT_KIT_MAX.areaHistory)
+            .optional()
+            .describe("Earlier agreed levels, oldest first."),
+          sentTo: SentTo,
+        })
+      )
+      .max(MANAGEMENT_KIT_MAX.areas)
+      .describe("The decision areas and the level each is agreed at."),
+    createdAt: StampedAt,
+    updatedAt: StampedAt,
+  })
+  .refine(fitsRow, tooBigToSave("delegation board")) as unknown as z.ZodType<DelegationBoard>;
+
+defineCrudActions<DelegationBoard>({
+  toolId: "workspace.delegation_board",
+  entityName: "delegation levels (decision areas and the level of say each is agreed at)",
+  schema: DelegationBoardSchema,
+  selectAll: () => ws().delegationBoards ?? [],
+  upsert: (x) => ws().upsertDelegationBoard(x),
+  remove: (id) => ws().removeDelegationBoard(id),
+  generateId: () => `dlg_${nanoid(8)}`,
+  // delegationBoardProblems (lib/management-kit/rows) joins this prepare with that contract module.
+  prepare: (next, current) => stampedTimes(next, current),
+});
+
+/** A value's id: a deck value's, or one of the team's own ("own-1" … "own-10"). */
+const ValueId = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/, "a value id, such as openness or own-1");
+
+const TeamValueSetSchema = z
+  .object({
+    id: z.string(),
+    title: Filled(TOOL_TEXT_MAX.short),
+    note: z.string().max(MANAGEMENT_KIT_MAX.setNote).optional(),
+    date: CalendarDay,
+    shortlist: z
+      .array(ValueId)
+      .min(MANAGEMENT_KIT_MAX.shortlistMin)
+      .max(MANAGEMENT_KIT_MAX.shortlist)
+      .refine((ids) => allDifferent(ids, (id) => id), { message: "each value once" })
+      .describe("The values the team chose from."),
+    points: z.record(ValueId, Count).optional().describe("Points by value, from a room's ranking."),
+    counts: z
+      .record(ValueId, Count)
+      .optional()
+      .describe("Hands by value, or how many top fives held it (from 3 or more sorts)."),
+    ballots: Count.optional(),
+    source: z.enum(["room", "facilitator", "sorts", "hands"]).optional(),
+    agreed: z
+      .array(ValueId)
+      .max(MANAGEMENT_KIT_MAX.teamValues)
+      .refine((ids) => allDifferent(ids, (id) => id), { message: "each value once" })
+      .describe("The values the team agreed, all on the shortlist."),
+    agreedAt: IsoTime.optional(),
+    custom: z
+      .array(
+        z.object({
+          id: z
+            .string()
+            .regex(/^own-(?:[1-9]|10)$/, 'a value of the team\'s own: "own-1" to "own-10"'),
+          name: Filled(MANAGEMENT_KIT_MAX.valueName),
+          meaning: z.string().max(MANAGEMENT_KIT_MAX.valueMeaning).optional(),
+        })
+      )
+      .max(MANAGEMENT_KIT_MAX.customValues)
+      .optional()
+      .describe("Values of the team's own, beside the deck."),
+    lines: z
+      .array(
+        z.object({
+          id: ItemId,
+          valueId: ValueId,
+          text: Filled(TOOL_TEXT_MAX.short),
+          sentTo: SentTo,
+        })
+      )
+      .max(MANAGEMENT_KIT_MAX.valueLines)
+      .optional()
+      .describe(
+        `What each agreed value looks like at work, at most ${MANAGEMENT_KIT_MAX.linesPerValue} a value.`
+      ),
+    createdAt: StampedAt,
+    updatedAt: StampedAt,
+  })
+  .refine(
+    (set) => {
+      const known = new Set<string>([...VALUES_DECK_IDS, ...(set.custom ?? []).map((c) => c.id)]);
+      return [
+        ...set.shortlist,
+        ...set.agreed,
+        ...Object.keys(set.points ?? {}),
+        ...Object.keys(set.counts ?? {}),
+        ...(set.lines ?? []).map((l) => l.valueId),
+      ].every((id) => known.has(id));
+    },
+    { message: "every value is one of the deck's or one of the team's own" }
+  )
+  .refine((set) => set.agreed.every((id) => set.shortlist.includes(id)), {
+    message: "the agreed values are on the shortlist",
+  })
+  .refine(
+    (set) => {
+      const per = new Map<string, number>();
+      for (const l of set.lines ?? []) per.set(l.valueId, (per.get(l.valueId) ?? 0) + 1);
+      return Array.from(per.values()).every((n) => n <= MANAGEMENT_KIT_MAX.linesPerValue);
+    },
+    { message: `at most ${MANAGEMENT_KIT_MAX.linesPerValue} lines a value` }
+  )
+  .refine(fitsRow, tooBigToSave("set of team values")) as unknown as z.ZodType<TeamValueSet>;
+
+defineCrudActions<TeamValueSet>({
+  toolId: "workspace.team_value_set",
+  entityName: "team values (the values a team agreed and what each looks like at work)",
+  schema: TeamValueSetSchema,
+  selectAll: () => ws().teamValueSets ?? [],
+  upsert: (x) => ws().upsertTeamValueSet(x),
+  remove: (id) => ws().removeTeamValueSet(id),
+  generateId: () => `tvs_${nanoid(8)}`,
+  // teamValueSetProblems (lib/management-kit/rows) joins this prepare with that contract module.
+  prepare: (next, current) => stampedTimes(next, current),
+});
+
+/* P3.8 — workshop runs (Liberating Structures & Workshops), Open Space
+ * events and the product games beside Buy-a-Feature. */
+
+const WorkshopRunSchema = z
+  .object({
+    id: z.string(),
+    structureId: z
+      .string()
+      .min(1)
+      .max(64)
+      .describe("The structure it ran (lib/liberating-structures' catalog id)."),
+    title: Filled(TOOL_TEXT_MAX.short),
+    invite: z
+      .string()
+      .max(WORKSHOP_INVITE_MAX)
+      .optional()
+      .describe("The invitation, the question the group works on."),
+    date: CalendarDay.optional(),
+    people: z.number().int().min(2).max(10000).optional(),
+    sections: sectionsSchema({
+      itemMax: WORKSHOP_ITEM_MAX,
+      itemExtra: {
+        votes: Count999.optional(),
+        strength: Scale5.optional(),
+        colour: z.enum(WORKSHOP_COLOURS).optional().describe("How-Now-Wow's colour."),
+        colourVotes: z
+          .tuple([Count999, Count999, Count999])
+          .optional()
+          .describe("Now, how and wow votes."),
+        effort: Scale5.optional(),
+        impact: Scale5.optional(),
+        covers: ItemId.optional().describe("The item of the section it answers."),
+      },
+    }).describe("What each step collected, by the structure's section id."),
+    status: z.enum(WORKSHOP_RUN_STATUSES),
+    doneAt: IsoTime.optional(),
+    createdAt: StampedAt,
+    updatedAt: StampedAt,
+  })
+  .refine(fitsRow, tooBigToSave("workshop run")) as unknown as z.ZodType<WorkshopRun>;
+
+defineCrudActions<WorkshopRun>({
+  toolId: "workspace.workshop_run",
+  entityName: "workshop run (one run of a Liberating Structure and what each step collected)",
+  schema: WorkshopRunSchema,
+  selectAll: () => ws().workshopRuns ?? [],
+  upsert: (x) => ws().upsertWorkshopRun(x),
+  remove: (id) => ws().removeWorkshopRun(id),
+  generateId: () => `wsrun_${nanoid(8)}`,
+  prepare: (next, current) => stampedTimes(next, current),
+});
+
+const OpenSpaceSessionSchema = boardCardSchema({
+  textMax: TOOL_TEXT_MAX.short,
+  noteMax: OPEN_SPACE_NOTE_MAX,
+}).extend({
+  interest: Count999.optional().describe("How many said they'd go."),
+  notes: z.array(z.string().max(OPEN_SPACE_NOTE_MAX)).max(TOOL_LIST_MAX.openSpaceNotes).optional(),
+  actions: z
+    .array(
+      z.object({
+        id: ItemId,
+        text: Filled(TOOL_TEXT_MAX.short),
+        owner: z.string().max(TOOL_TEXT_MAX.short).optional(),
+        sentTo: SentTo,
+      })
+    )
+    .max(TOOL_LIST_MAX.openSpaceActions)
+    .optional(),
+});
+
+const OpenSpaceEventSchema = z
+  .object({
+    id: z.string(),
+    title: Filled(TOOL_TEXT_MAX.short),
+    theme: Filled(TOOL_TEXT_MAX.short).describe("The question the event is about."),
+    date: CalendarDay.optional(),
+    spaces: z
+      .array(
+        z.object({
+          id: BoardLaneIdSchema,
+          name: Filled(40),
+          seats: z.number().int().min(1).max(999).optional(),
+        })
+      )
+      .max(TOOL_LIST_MAX.openSpaceSpaces)
+      .describe("Where sessions run: the agenda's columns."),
+    slots: z
+      .array(
+        z.object({
+          id: BoardLaneIdSchema,
+          label: Filled(40),
+          start: TimeSchema.optional(),
+          minutes: z.number().int().min(15).max(240).optional(),
+        })
+      )
+      .max(TOOL_LIST_MAX.openSpaceSlots)
+      .describe("The time slots: the agenda's rows."),
+    sessions: z
+      .array(OpenSpaceSessionSchema)
+      .max(TOOL_LIST_MAX.openSpaceSessions)
+      .refine((sessions) => allDifferent(sessions, (s) => s.id), {
+        message: "each session has its own id",
+      })
+      .describe(
+        "The sessions people convened: text the title, note the detail, owner the convener, col the space and row the slot (null: not placed yet)."
+      ),
+    status: z.enum(OPEN_SPACE_STATUSES),
+    proceedings: z.string().max(TOOL_TEXT_MAX.text).optional(),
+    closedAt: IsoTime.optional(),
+    createdAt: StampedAt,
+    updatedAt: StampedAt,
+  })
+  .refine((e) => allDifferent(e.spaces, (s) => s.id), { message: "each space has its own id" })
+  .refine((e) => allDifferent(e.slots, (s) => s.id), { message: "each slot has its own id" })
+  .refine(fitsRow, tooBigToSave("open space")) as unknown as z.ZodType<OpenSpaceEvent>;
+
+defineCrudActions<OpenSpaceEvent>({
+  toolId: "workspace.open_space_event",
+  entityName: "open space event (its spaces, time slots and the sessions people convened)",
+  schema: OpenSpaceEventSchema,
+  selectAll: () => ws().openSpaceEvents ?? [],
+  upsert: (x) => ws().upsertOpenSpaceEvent(x),
+  remove: (id) => ws().removeOpenSpaceEvent(id),
+  generateId: () => `ospace_${nanoid(8)}`,
+  prepare: (next, current) => stampedTimes(next, current),
+});
+
+/** A look-back's answer, at most this many characters (a wall post's, WALL_LIMITS.maxPostChars). */
+const PRODUCT_ANSWER_MAX = 280;
+
+const ProductGameSchema = z
+  .object({
+    id: z.string(),
+    kind: z.enum(PRODUCT_GAME_KINDS).describe("tree, box or future (a look back from the future)."),
+    title: Filled(TOOL_TEXT_MAX.short),
+    question: z.string().max(280).optional(),
+    date: CalendarDay.optional(),
+    branches: z
+      .array(z.object({ id: BoardLaneIdSchema, label: Filled(40) }))
+      .max(TOOL_LIST_MAX.productBranches)
+      .optional()
+      .describe("A tree's branches: its board's rows."),
+    leaves: z
+      .array(
+        boardCardSchema({ textMax: TOOL_TEXT_MAX.short, noteMax: TOOL_TEXT_MAX.text }).extend({
+          wasRing: z.enum(TREE_RINGS).optional().describe("The ring it was on before it moved."),
+          votes: Count999.optional(),
+        })
+      )
+      .max(TOOL_LIST_MAX.productLeaves)
+      .optional()
+      .describe("A tree's leaves: col the ring, row the branch (null: not placed yet)."),
+    boxes: z
+      .array(
+        z.object({
+          id: ItemId,
+          team: Filled(60),
+          sections: sectionsSchema({ itemMax: TOOL_TEXT_MAX.short }),
+        })
+      )
+      .max(TOOL_LIST_MAX.productBoxes)
+      .optional()
+      .describe("A box game's boxes, one per team."),
+    answers: z
+      .array(
+        z.object({
+          id: ItemId,
+          text: Filled(PRODUCT_ANSWER_MAX),
+          owner: z.string().max(TOOL_TEXT_MAX.short).optional(),
+          sentTo: SentTo,
+          votes: Count999.optional(),
+        })
+      )
+      .max(TOOL_LIST_MAX.productAnswers)
+      .optional()
+      .describe("A look-back's answers."),
+    themes: z
+      .array(
+        z.object({
+          id: ItemId,
+          name: Filled(60),
+          answerIds: z.array(ItemId).max(TOOL_LIST_MAX.productAnswers),
+        })
+      )
+      .max(TOOL_LIST_MAX.productThemes)
+      .optional()
+      .describe("The themes a look-back's answers fall under."),
+    status: z.enum(PRODUCT_GAME_STATUSES),
+    finishedAt: IsoTime.optional(),
+    createdAt: StampedAt,
+    updatedAt: StampedAt,
+  })
+  .refine(fitsRow, tooBigToSave("product game")) as unknown as z.ZodType<ProductGame>;
+
+defineCrudActions<ProductGame>({
+  toolId: "workspace.product_game",
+  entityName: "product game (a feature tree, product boxes or a look back from the future)",
+  schema: ProductGameSchema,
+  selectAll: () => ws().productGames ?? [],
+  upsert: (x) => ws().upsertProductGame(x),
+  remove: (id) => ws().removeProductGame(id),
+  generateId: () => `pgame_${nanoid(8)}`,
+  prepare: (next, current) => stampedTimes(next, current),
+});
+
+/* P3.10 — Team Types (the team map: its teams and how they work together),
+ * Reteaming, the Team Structure Game and multi-team Refinement. ADKAR's
+ * lenses ride AdkarInitiativeSchema and an overall retro's teams
+ * RetroBoardSchema. */
+
+const OrgTeamSchema = z
+  .object({
+    id: z.string(),
+    name: Filled(TEAM_TOPOLOGY_MAX.name).describe("Unique on the map, ignoring case."),
+    type: z.enum(ORG_TEAM_TYPES).optional(),
+    purpose: z.string().max(TEAM_TOPOLOGY_MAX.purpose).optional(),
+    members: z
+      .array(z.string().max(TEAM_TOPOLOGY_MAX.member))
+      .max(TEAM_TOPOLOGY_MAX.members)
+      .optional()
+      .describe("Who is in it, by name."),
+    size: z
+      .number()
+      .int()
+      .min(1)
+      .max(99)
+      .optional()
+      .describe("How many are in it, when members is empty."),
+    areas: z
+      .array(
+        z.object({
+          id: ItemId,
+          name: Filled(TEAM_TOPOLOGY_MAX.area),
+          complexity: z.enum(ORG_AREA_COMPLEXITY).optional(),
+        })
+      )
+      .max(TEAM_TOPOLOGY_MAX.areas)
+      .optional()
+      .describe("The parts of the product it owns."),
+    offers: z
+      .string()
+      .max(TEAM_TOPOLOGY_MAX.offers)
+      .optional()
+      .describe("What it offers other teams."),
+    contact: z.string().max(TEAM_TOPOLOGY_MAX.contact).optional().describe("How to reach it."),
+    ours: z.literal(true).optional().describe("The workspace's own team; at most one."),
+    watch: z
+      .array(
+        z.object({
+          id: ItemId,
+          text: Filled(TEAM_TOPOLOGY_MAX.watchText),
+          addedAt: IsoTime,
+          from: z.enum(["ai", "rules"]),
+        })
+      )
+      .max(TEAM_TOPOLOGY_MAX.watch)
+      .optional()
+      .describe("Things to look at about the team."),
+    createdAt: StampedAt,
+    updatedAt: StampedAt,
+  })
+  .refine(fitsRow, tooBigToSave("team")) as unknown as z.ZodType<OrgTeam>;
+
+/**
+ * A team's name once on the map (ignoring case), at most one team marked as
+ * the workspace's own, and at most TEAM_TOPOLOGY_MAX.teams teams.
+ */
+async function beforeOrgTeamWrite(
+  next: OrgTeam,
+  current: OrgTeam | undefined,
+  env: CrudEnv<OrgTeam>
+): Promise<void> {
+  const others = (await env.all()).filter((t) => t.id !== next.id);
+  const problems: string[] = [];
+  const twin = others.find((t) => nameKey(t.name) === nameKey(next.name));
+  if (twin) {
+    problems.push(
+      `${twin.name} is already on the team map (${twin.id}). Give this team another name.`
+    );
+  }
+  const ours = next.ours ? others.find((t) => t.ours) : undefined;
+  if (ours) problems.push(`${ours.name} is already marked as your team. Only one team can be.`);
+  if (!current && others.length >= TEAM_TOPOLOGY_MAX.teams) {
+    problems.push(
+      `The team map already has ${others.length} teams, the most it keeps. Remove one first.`
+    );
+  }
+  unlessRefused(next, problems);
+}
+
+defineCrudActions<OrgTeam>({
+  toolId: "workspace.org_team",
+  entityName: "team on the team map (Team Types: its type, purpose, areas and how to reach it)",
+  schema: OrgTeamSchema,
+  selectAll: () => ws().orgTeams ?? [],
+  upsert: (x) => ws().upsertOrgTeam(x),
+  remove: (id) => ws().removeOrgTeam(id),
+  generateId: () => `orgteam_${nanoid(8)}`,
+  prepare: (next, current) => stampedTimes(next, current),
+  beforeWrite: beforeOrgTeamWrite,
+});
+
+const TeamInteractionSchema = z
+  .object({
+    id: z.string(),
+    from: z
+      .string()
+      .min(1)
+      .max(64)
+      .describe("The team that offers or helps (workspace.org_team id)."),
+    to: z
+      .string()
+      .min(1)
+      .max(64)
+      .describe("The team that uses or is helped (workspace.org_team id)."),
+    mode: z.enum(TEAM_INTERACTION_MODES),
+    status: z.enum(TEAM_INTERACTION_STATUSES),
+    purpose: z.string().max(TEAM_TOPOLOGY_MAX.interactionPurpose).optional(),
+    until: CalendarDay.optional().describe("When a collaboration or a facilitation should end."),
+    note: z.string().max(TEAM_TOPOLOGY_MAX.note).optional(),
+    createdAt: StampedAt,
+    updatedAt: StampedAt,
+  })
+  .refine((link) => link.from !== link.to, {
+    message: "two different teams: a team doesn't work with itself",
+  }) as unknown as z.ZodType<TeamInteraction>;
+
+/** The team map's teams, where the write runs (a check across kinds, as prioritizationRowsOn does). */
+const orgTeamsOn = (env: CrudEnv<TeamInteraction>): Promise<readonly OrgTeam[]> =>
+  env.userId
+    ? serverListEntities<OrgTeam>(env.userId, ORG_TEAM_KIND)
+    : Promise.resolve(ws().orgTeams ?? []);
+
+defineCrudActions<TeamInteraction, readonly OrgTeam[]>({
+  toolId: "workspace.team_interaction",
+  entityName:
+    "how two teams on the team map work together (collaborating, as a service or facilitating)",
+  schema: TeamInteractionSchema,
+  selectAll: () => ws().teamInteractions ?? [],
+  upsert: (x) => ws().upsertTeamInteraction(x),
+  remove: (id) => ws().removeTeamInteraction(id),
+  generateId: () => `tint_${nanoid(8)}`,
+  load: (_current, env) => orgTeamsOn(env),
+  prepare: (next, current, _patch, teams) => {
+    const ids = new Set((teams ?? []).map((t) => t.id));
+    const missing = [next.from, next.to].filter((id) => !ids.has(id));
+    const problems = missing.map((id) => `${id} isn't a team on the team map.`);
+    return stampedTimes(unlessRefused(next, problems), current);
+  },
+  beforeWrite: async (next, current, env) => {
+    const others = (await env.all()).filter((l) => l.id !== next.id);
+    if (!current && others.length >= TEAM_TOPOLOGY_MAX.interactions) {
+      unlessRefused(next, [
+        `The team map already has ${others.length} links between teams, the most it keeps. Remove one first.`,
+      ]);
+    }
+  },
+});
+
+const ReteamingSchema = z
+  .object({
+    id: z.string(),
+    title: Filled(RETEAMING_MAX.title),
+    pattern: z
+      .enum(RETEAMING_PATTERNS)
+      .describe("one-by-one, grow-and-split, isolation, merge or switch."),
+    status: z.enum(RETEAMING_STATUSES),
+    why: z.string().max(RETEAMING_MAX.why).optional(),
+    date: CalendarDay.optional().describe("The day it is planned for, or the day it happened."),
+    teams: z
+      .array(Filled(RETEAMING_MAX.team))
+      .min(1)
+      .max(RETEAMING_MAX.teams)
+      .refine((teams) => allDifferent(teams, nameKey), {
+        message: "each team once, ignoring case",
+      })
+      .describe("The teams it changes, by name."),
+    people: z
+      .array(
+        z.object({
+          id: ItemId,
+          label: Filled(RETEAMING_MAX.label),
+          from: z
+            .string()
+            .max(RETEAMING_MAX.team)
+            .optional()
+            .describe("Their team before; absent: not in these teams before."),
+          to: z
+            .string()
+            .max(RETEAMING_MAX.team)
+            .optional()
+            .describe("Their team after; absent: not in them after."),
+          role: z.string().max(RETEAMING_MAX.role).optional(),
+        })
+      )
+      .max(RETEAMING_MAX.people)
+      .refine((people) => allDifferent(people, (p) => nameKey(p.label)), {
+        message: "each person once, ignoring case",
+      }),
+    checklist: z
+      .array(
+        z.object({
+          id: ItemId,
+          text: Filled(RETEAMING_MAX.item),
+          when: z.enum(RETEAMING_WHEN),
+          done: z.literal(true).optional(),
+          owner: z.string().max(TOOL_TEXT_MAX.short).optional(),
+          due: CalendarDay.optional(),
+        })
+      )
+      .max(RETEAMING_MAX.checklist),
+    notes: z.string().max(RETEAMING_MAX.notes).optional(),
+    appliedAt: IsoTime.optional().describe("When it was applied to the team map."),
+    checkInOn: CalendarDay.optional().describe("A day to check in on how the teams settle."),
+    sentTo: SentTo.describe("The decision it was recorded as."),
+    createdAt: StampedAt,
+    updatedAt: StampedAt,
+  })
+  .refine(
+    (r) =>
+      r.people.every((p) =>
+        [p.from, p.to].every((team) => team === undefined || r.teams.includes(team))
+      ),
+    { message: "a person's teams before and after are among the reteaming's teams" }
+  )
+  .refine(fitsRow, tooBigToSave("reteaming")) as unknown as z.ZodType<Reteaming>;
+
+defineCrudActions<Reteaming>({
+  toolId: "workspace.reteaming",
+  entityName: "reteaming (a planned change to who is in which team)",
+  schema: ReteamingSchema,
+  selectAll: () => ws().reteamings ?? [],
+  upsert: (x) => ws().upsertReteaming(x),
+  remove: (id) => ws().removeReteaming(id),
+  generateId: () => `reteam_${nanoid(8)}`,
+  prepare: (next, current) => stampedTimes(next, current),
+});
+
+const MeddlersGameSchema = z
+  .object({
+    id: z.string(),
+    title: Filled(MEDDLERS_MAX.title),
+    context: z.string().max(MEDDLERS_MAX.context).optional(),
+    peopleFrom: z.enum(MEDDLERS_PEOPLE_SOURCES).optional(),
+    people: z
+      .array(
+        z.object({
+          id: ItemId,
+          label: Filled(MEDDLERS_MAX.label),
+          memberId: z.string().max(64).optional().describe("A roster id, when added by name."),
+        })
+      )
+      .max(MEDDLERS_MAX.people)
+      .refine((people) => allDifferent(people, (p) => p.id), {
+        message: "each person has their own id",
+      })
+      .refine((people) => allDifferent(people, (p) => nameKey(p.label)), {
+        message: "each person once, ignoring case",
+      }),
+    structures: z
+      .array(
+        z.object({
+          id: ItemId,
+          name: Filled(60),
+          today: z.literal(true).optional().describe("How it is today; at most one structure."),
+          teams: z
+            .array(
+              z.object({
+                id: BoardLaneIdSchema,
+                name: Filled(60),
+                type: z.enum(ORG_TEAM_TYPES).optional(),
+                people: z.array(ItemId).max(MEDDLERS_MAX.people).describe("Its people, by id."),
+              })
+            )
+            .max(MEDDLERS_MAX.teams),
+          note: z.string().max(MEDDLERS_MAX.note).optional(),
+        })
+      )
+      .max(MEDDLERS_MAX.structures)
+      .refine((structures) => structures.filter((s) => s.today).length <= 1, {
+        message: "at most one structure is how it is today",
+      }),
+    challenges: z
+      .array(
+        z.object({
+          id: ItemId,
+          text: Filled(MEDDLERS_MAX.challenge),
+          deckId: z.string().max(64).optional().describe("The built-in card it came from."),
+        })
+      )
+      .max(MEDDLERS_MAX.challenges),
+    ratings: z
+      .array(
+        z.object({
+          structureId: ItemId,
+          challengeId: ItemId,
+          score: z.number().min(1).max(5).describe("1–5; one decimal from a room."),
+          source: z.enum(["typed", "room"]),
+          answers: Count.optional(),
+        })
+      )
+      .max(MEDDLERS_MAX.ratings)
+      .refine((ratings) => allDifferent(ratings, (r) => `${r.structureId} ${r.challengeId}`), {
+        message: "one rating per structure and challenge",
+      }),
+    chosenId: z.string().max(64).optional().describe("The structure chosen, by id."),
+    reteamingId: z
+      .string()
+      .max(64)
+      .optional()
+      .describe("The reteaming it became (workspace.reteaming id)."),
+    createdAt: StampedAt,
+    updatedAt: StampedAt,
+  })
+  .refine(
+    (g) => {
+      const people = new Set(g.people.map((p) => p.id));
+      return g.structures.every((s) => {
+        const placed = s.teams.flatMap((t) => t.people);
+        return allDifferent(placed, (id) => id) && placed.every((id) => people.has(id));
+      });
+    },
+    { message: "each of the game's people is in one team at most in each structure" }
+  )
+  .refine(
+    (g) => {
+      const structures = new Set(g.structures.map((s) => s.id));
+      const challenges = new Set(g.challenges.map((c) => c.id));
+      return g.ratings.every((r) => structures.has(r.structureId) && challenges.has(r.challengeId));
+    },
+    { message: "each rating is of one of the game's structures against one of its challenges" }
+  )
+  .refine(fitsRow, tooBigToSave("team structure game")) as unknown as z.ZodType<MeddlersGame>;
+
+defineCrudActions<MeddlersGame>({
+  toolId: "workspace.meddlers_game",
+  entityName: "team structure game (team set-ups tried against challenges)",
+  schema: MeddlersGameSchema,
+  selectAll: () => ws().meddlersGames ?? [],
+  upsert: (x) => ws().upsertMeddlersGame(x),
+  remove: (id) => ws().removeMeddlersGame(id),
+  generateId: () => `meddlers_${nanoid(8)}`,
+  prepare: (next, current) => stampedTimes(next, current),
+});
+
+const MultiTeamRefinementSchema = z
+  .object({
+    id: z.string(),
+    title: Filled(MULTI_TEAM_REFINEMENT_MAX.title),
+    date: CalendarDay,
+    teams: z
+      .array(Filled(MULTI_TEAM_REFINEMENT_MAX.team))
+      .min(2)
+      .max(MULTI_TEAM_REFINEMENT_MAX.teams)
+      .refine((teams) => allDifferent(teams, nameKey), {
+        message: "each team once, ignoring case",
+      })
+      .describe("The teams refining together, by name."),
+    picks: z
+      .array(
+        z.object({
+          storyId: z.string().min(1).max(64).describe("The story (workspace.story id)."),
+          team: z
+            .string()
+            .max(MULTI_TEAM_REFINEMENT_MAX.team)
+            .optional()
+            .describe("The team that likely takes it."),
+          also: z
+            .array(z.string().max(MULTI_TEAM_REFINEMENT_MAX.team))
+            .max(MULTI_TEAM_REFINEMENT_MAX.also)
+            .optional()
+            .describe("Other teams it also needs."),
+          question: z.string().max(MULTI_TEAM_REFINEMENT_MAX.question).optional(),
+          questionFor: z
+            .string()
+            .max(MULTI_TEAM_REFINEMENT_MAX.team)
+            .optional()
+            .describe("The team the question is for."),
+          sentTo: SentTo.describe("The dependency it was sent as."),
+        })
+      )
+      .max(MULTI_TEAM_REFINEMENT_MAX.picks)
+      .refine((picks) => allDifferent(picks, (p) => p.storyId), {
+        message: "one pick per story",
+      }),
+    status: z.enum(MULTI_TEAM_REFINEMENT_STATUSES),
+    closedAt: IsoTime.optional(),
+    createdAt: StampedAt,
+    updatedAt: StampedAt,
+  })
+  .refine(fitsRow, tooBigToSave("refinement session")) as unknown as z.ZodType<MultiTeamRefinement>;
+
+defineCrudActions<MultiTeamRefinement>({
+  toolId: "workspace.multi_team_refinement",
+  entityName: "multi-team refinement session",
+  schema: MultiTeamRefinementSchema,
+  selectAll: () => ws().multiTeamRefinements ?? [],
+  upsert: (x) => ws().upsertMultiTeamRefinement(x),
+  remove: (id) => ws().removeMultiTeamRefinement(id),
+  generateId: () => `mtref_${nanoid(8)}`,
+  prepare: (next, current) => stampedTimes(next, current),
+  // One session open at a time: a second is refused, as the page refuses it.
+  beforeWrite: async (next, _current, env) => {
+    if (next.status !== "open") return;
+    const open = (await env.all()).find((s) => s.id !== next.id && s.status === "open");
+    if (open) {
+      unlessRefused(next, [
+        `${open.title} (${open.id}) is still open. Close it before you open another session with several teams.`,
+      ]);
+    }
+  },
 });
