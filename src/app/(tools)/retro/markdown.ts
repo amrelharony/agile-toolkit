@@ -11,6 +11,12 @@ import {
   type MoodPoint,
   type SeismographDay,
 } from "@/lib/retro/seismograph";
+import {
+  celebrationGridCreditLine,
+  celebrationGridMarkdown,
+  gridCells,
+  isCelebrationGrid,
+} from "@/lib/retro/celebration-grid";
 
 /** "18 Oct 2026" */
 function mdDate(d: Date): string {
@@ -116,7 +122,8 @@ function themesSection(themes: readonly KeywordTheme[], cards: readonly RetroCar
  * common words, the actions with their owners), the facts the retro opened
  * with (when the board has a sprint), one section per column (most-voted
  * first, grouped cards nested under their parent), on an Emotional
- * Seismograph board its cards day by day, the action items with their
+ * Seismograph board its cards day by day, on a Celebration Grid its cells
+ * with the practice's credit, the action items with their
  * owners, then the common words across the cards. The visitor room
  * calls it with the board and its common words (no sprint or facts), and
  * gets the same summary.
@@ -130,7 +137,8 @@ export function toMarkdown(
   const title = `# Retro — ${sprint ? `${sprint} — ` : ""}${mdDate(now)} (${oneLine(state.format.name)})`;
   const facts = extra.facts && extra.facts.length > 0 ? factsSection(extra.facts) : [];
   if (state.cards.length === 0) {
-    return `${[title, ...facts].join("\n")}\n\nNo cards on the board yet.\n`;
+    const credit = isCelebrationGrid(state) ? `\n${celebrationGridCreditLine()}\n` : "";
+    return `${[title, ...facts].join("\n")}\n\nNo cards on the board yet.\n${credit}`;
   }
 
   const lines = [title, ...summarySection(state, extra.themes ?? []), ...facts];
@@ -159,6 +167,8 @@ export function toMarkdown(
       );
     }
   }
+
+  if (isCelebrationGrid(state)) lines.push(...celebrationGridMarkdown(gridCells(state)));
 
   const actions = sortedByVotes(state.cards.filter((c) => c.isActionItem));
   lines.push("", "## Action items", "");

@@ -31,7 +31,10 @@ export { RETRO_CARD_MAX };
  * Column keys for each tone, best first; a format without any uses its first
  * column. A question is neither good nor bad news, so it goes where a team talks
  * things over (To Discuss, Learned, Island, Improve, Start), never into Stop,
- * Mad or Drop; on Mad, Sad, Glad it takes Glad.
+ * Mad or Drop; on Mad, Sad, Glad it takes Glad. On a Celebration Grid a concern
+ * is a practice that let us down, an appreciation one that worked, and a
+ * question an experiment to learn from. Lists only grow at their ends, so
+ * every other format keeps its columns.
  */
 const COLUMN_PREFERENCE: Record<NonNullable<HandoffSource["tone"]>, readonly string[]> = {
   concern: [
@@ -45,9 +48,29 @@ const COLUMN_PREFERENCE: Record<NonNullable<HandoffSource["tone"]>, readonly str
     "mad",
     "rocks",
     "lows",
+    "practice-failed",
   ],
-  appreciation: ["glad", "liked", "keep", "continue", "wind", "more-of", "to-discuss", "highs"],
-  question: ["to-discuss", "learned", "island", "improve", "start", "glad", "steady"],
+  appreciation: [
+    "glad",
+    "liked",
+    "keep",
+    "continue",
+    "wind",
+    "more-of",
+    "to-discuss",
+    "highs",
+    "practice-worked",
+  ],
+  question: [
+    "to-discuss",
+    "learned",
+    "island",
+    "improve",
+    "start",
+    "glad",
+    "steady",
+    "experiment-failed",
+  ],
 };
 
 /** The column a card of `tone` goes in on a board of `format`. */
