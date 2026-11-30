@@ -73,6 +73,26 @@ describe("who the deck uses", () => {
     expect(r.ok).toBe(true);
   });
 
+  it("names everyone its options offer, people without facts included, as held", () => {
+    const people = [...team(3), person("know_x", "Zed")];
+    const deck = deckOf(people);
+    // Zed has no facts, so he owns no card, yet every question offers his name.
+    expect(deck.profileIds).not.toContain("know_x");
+    expect(deck.game.questions.every((q) => q.options.includes("Zed"))).toBe(true);
+    expect(deck.optionIds.sort()).toEqual(["know_0", "know_1", "know_2", "know_x"]);
+    // Every owner is held too, and nobody the options never name.
+    const big = team(9, 1);
+    const wide = deckOf(big);
+    const shown = new Set(wide.game.questions.flatMap((q) => q.options));
+    expect(wide.optionIds.sort()).toEqual(
+      big
+        .filter((p) => shown.has(p.name))
+        .map((p) => p.id)
+        .sort()
+    );
+    for (const id of wide.profileIds) expect(wide.optionIds).toContain(id);
+  });
+
   it("says when a fact still has brackets", () => {
     const people = [...team(2), person("know_b", "Bea", [fact("fb", "I once [what]")])];
     expect(deckProblem(people)).toBe(`${KNOW_GAME_FEW} 1 fact still has [brackets] to fill in.`);

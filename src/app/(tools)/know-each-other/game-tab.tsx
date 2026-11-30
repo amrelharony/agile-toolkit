@@ -13,7 +13,7 @@
  *   guess and taps it. "Stop the game" asks first: the score is lost.
  * - "Play on everyone's phones": the base's quiz room, with no `onSave`
  *   (the options are teammates' names, so nothing is saved from the room).
- *   While it is open the page keeps the deck's people from Remove.
+ *   While it is open the page keeps everyone the deck names from Remove.
  * - At the end of either way, "Game over": keep the facts for another game,
  *   or delete the facts that were played (with Undo). The facts a game
  *   reached are marked as played. An example game sets, deletes and logs
@@ -134,8 +134,9 @@ export interface GameTabProps {
   settings: KnowSettings;
   handle: KnowPageHandle;
   /**
-   * The game on everyone's phones: the people its deck holds while the room
-   * is open, null when it closes. While it is open, the page keeps them from
+   * The game on everyone's phones: the people its deck names while the room
+   * is open (each fact's owner and everyone offered as an option), null
+   * when it closes. While it is open, the page keeps them from
    * Remove, and everyone from Remove everyone ("End the game first."), and
    * asks before Load example or Clear example, ending the room through
    * `endRoomRef` on yes.
@@ -273,7 +274,8 @@ export function GameTab({
       track.current = { reached: 0, players: 0 };
       setNote(null);
       setRoomOpen(true);
-      onLiveChange({ profileIds: deck.profileIds });
+      // Everyone the questions name is held, not only the facts' owners.
+      onLiveChange({ profileIds: deck.optionIds });
       return;
     }
     if (!wasLive.current) return;

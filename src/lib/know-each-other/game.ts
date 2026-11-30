@@ -70,8 +70,13 @@ export interface KnowDeck {
   game: QuizGame;
   /** In play order, one per question. */
   cards: DeckCard[];
-  /** Whose facts the deck holds, in play order of their first fact. */
+  /** Whose facts the deck holds, in play order of their first fact (the played marks, the counts). */
   profileIds: string[];
+  /**
+   * Everyone whose name the deck's questions offer as an option, each
+   * card's owner included: the people a live game holds from Remove.
+   */
+  optionIds: string[];
   /** The example's facts (never played on phones, and nothing is saved). */
   example: boolean;
   /** Facts left out because they can't be played (a "[…]" left in them). */
@@ -226,6 +231,8 @@ export function deckFor(
   const names = optionNames(people);
   const cards: DeckCard[] = [];
   const items: QuizItem[] = [];
+  /** Question id → the people its options name, the owner first. */
+  const named = new Map<string, string[]>();
   for (const pick of order) {
     const others = shuffle(
       people.filter((p) => p.id !== pick.profileId),
@@ -242,6 +249,7 @@ export function deckFor(
     if (!isPlayable(item)) continue;
     items.push(item);
     cards.push({ questionId: item.id, profileId: pick.profileId, factId: pick.fact.id });
+    named.set(item.id, [pick.profileId, ...others.map((p) => p.id)]);
   }
   const game = gameFromQuestions(items, {
     id: opts.gameId ?? `know_game_${newQuizItemId()}`,
@@ -263,6 +271,7 @@ export function deckFor(
       game,
       cards: played,
       profileIds: Array.from(new Set(played.map((c) => c.profileId))),
+      optionIds: Array.from(new Set(played.flatMap((c) => named.get(c.questionId) ?? []))),
       example,
       leftOut: unplayable(people) + (items.length - played.length),
     },

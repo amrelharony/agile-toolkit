@@ -12,6 +12,7 @@ import { KNOW_GAME_LIVE_NOTE, KNOW_GAME_SCREEN_NOTE } from "@/lib/site/know-disc
 import { GUESS_FACT_LINE } from "@/lib/site/quiz-disclosure";
 import type { QuizGame } from "@/lib/quiz/game";
 import { liveQuizStatus, registerLiveQuiz } from "@/lib/quiz/live";
+import { inLiveGame } from "@/lib/know-each-other/live";
 
 /**
  * Know Each Other's Game tab, on the page: the facts hidden until asked for
@@ -425,9 +426,16 @@ describe("a game on everyone's phones", () => {
   };
 
   it("runs the room with no onSave, holds the deck's people, and logs what it reached", async () => {
+    // Ravi has no facts, but his name is offered on every question.
+    useWorkspaceStore.setState({ knowProfiles: [...team(), person("know_ravi", "Ravi")] });
     await renderGame();
     await openRoom();
     expect(host.props).not.toHaveProperty("onSave");
+    expect((host.props?.game as QuizGame).questions[0].options).toContain("Ravi");
+    // Everyone the questions name is held from Remove, here and for Amr.
+    for (const id of ["know_maya", "know_omar", "know_lena", "know_ravi"]) {
+      expect(inLiveGame(id)).toBe(true);
+    }
     expect((host.props?.game as QuizGame).title).toBe("Guess the teammate");
     expect(screen.getByRole("tab", { name: "Game · live" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Set up again" })).toBeDisabled();
@@ -457,6 +465,7 @@ describe("a game on everyone's phones", () => {
     );
     expect(played).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Remove everyone" })).toBeEnabled();
+    expect(inLiveGame("know_ravi")).toBe(false);
   });
 
   it("asks before Clear example takes the room away, and ends it for every phone", async () => {
