@@ -477,11 +477,28 @@ export type KnowWrite = { ok: true; profile: KnowProfile } | { ok: false; proble
 const headMax = (part: "manual" | "map") =>
   part === "manual" ? KNOW_MAX.prompts : KNOW_MAX.branches;
 
+/** The most one head holds: a manual prompt's one answer, or a branch's 6 things. */
+const itemMax = (part: "manual" | "map") => (part === "manual" ? 1 : KNOW_MAX.branchItems);
+
+/**
+ * Why a head's list can't be written: it holds more than its cap. In
+ * practice only a delete's Undo gets here, after a newer line took the
+ * room (the card never adds past the cap), so the sentence says how to
+ * bring the old line back; nothing is cut.
+ */
+export function headFullText(part: "manual" | "map"): string {
+  return part === "manual"
+    ? "This prompt already has an answer. Clear it first to bring this one back."
+    : `This branch is full (${KNOW_MAX.branchItems}). Delete a line to bring this one back.`;
+}
+
 /**
  * The person with one head's items replaced (a manual's one answer, or a
  * map branch's items), the head written when it's new (its label copied, so
- * the row reads alone). A new head needs room: heads with nothing under
- * them make way first; when every head holds something, it's refused.
+ * the row reads alone). More items than the head holds (1 answer, 6 things
+ * a branch) are refused, never cut, so no line is lost. A new head needs
+ * room: heads with nothing under them make way first; when every head
+ * holds something, it's refused.
  */
 export function withHeadItems(
   p: KnowProfile,
@@ -490,6 +507,7 @@ export function withHeadItems(
   items: readonly SectionItem[],
   now: string
 ): KnowWrite {
+  if (items.length > itemMax(part)) return { ok: false, problem: headFullText(part) };
   const doc = part === "manual" ? p.manual : p.map;
   let heads = doc?.heads ?? [];
   const record = { ...((part === "manual" ? p.manual?.answers : p.map?.items) ?? {}) };

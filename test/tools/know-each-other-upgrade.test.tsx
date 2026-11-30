@@ -404,6 +404,23 @@ describe("user manuals", () => {
     expect(ws().knowProfiles![0].manual?.answers["reach-me"]).toEqual([{ id: "a", text: "Chat" }]);
   });
 
+  it("refuses an Undo that no longer fits, keeping the newer answer", async () => {
+    useWorkspaceStore.setState({ knowProfiles: [answered("k1", "Maya", "Chat")] });
+    await renderPage();
+    await manualsLoaded();
+    answer("Best ways to reach me", "");
+    answer("Best ways to reach me", "A call");
+    undoLast();
+    expect(
+      await screen.findByText(
+        "This prompt already has an answer. Clear it first to bring this one back."
+      )
+    ).toBeInTheDocument();
+    expect(ws().knowProfiles![0].manual?.answers["reach-me"].map((i) => i.text)).toEqual([
+      "A call",
+    ]);
+  });
+
   it("caps an answer at 280 characters", async () => {
     useWorkspaceStore.setState({ knowProfiles: [person("k1", "Maya")] });
     await renderPage();
@@ -529,6 +546,32 @@ describe("personal maps", () => {
     expect(logged(KNOW_EACH_OTHER_ACTIONS.ENTRIES_SAVED).map((l) => l.payload)).toEqual([
       { part: "map", count: 1 },
     ]);
+  });
+
+  it("refuses an Undo once the branch is full again, keeping the newer line", async () => {
+    const six = Array.from({ length: 6 }, (_, i) => ({ id: `f${i}`, text: `Thing ${i}` }));
+    useWorkspaceStore.setState({
+      knowProfiles: [
+        person("k1", "Maya", {
+          map: { heads: [{ id: "fun", label: "What I do for fun" }], items: { fun: six } },
+        }),
+      ],
+    });
+    await renderPage();
+    await openMaps();
+    fireEvent.click(screen.getByRole("button", { name: "Delete “Thing 0”" }));
+    const field = screen.getByRole("textbox", { name: "Add to What I do for fun" });
+    fireEvent.change(field, { target: { value: "Kites" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(ws().knowProfiles![0].map?.items.fun).toHaveLength(6);
+    undoLast();
+    expect(
+      await screen.findByText("This branch is full (6). Delete a line to bring this one back.")
+    ).toBeInTheDocument();
+    const kept = ws().knowProfiles![0].map?.items.fun.map((i) => i.text);
+    expect(kept).toHaveLength(6);
+    expect(kept).toContain("Kites");
+    expect(kept).not.toContain("Thing 0");
   });
 
   it("adds, renames and removes a branch of their own with Undo, up to 8", async () => {

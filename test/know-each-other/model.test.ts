@@ -395,6 +395,30 @@ describe("writes", () => {
     ]);
   });
 
+  it("refuses more items than a head holds, never cutting the newer line", () => {
+    const head = { id: "feedback", label: "How I like feedback" };
+    const answered = person({
+      manual: { heads: [head], answers: { feedback: [{ id: "new", text: "Written" }] } },
+    });
+    // An Undo of a cleared answer after a new one was written: [old, new].
+    const two = [
+      { id: "old", text: "Spoken" },
+      { id: "new", text: "Written" },
+    ];
+    expect(withHeadItems(answered, "manual", head, two, LATER)).toEqual({
+      ok: false,
+      problem: "This prompt already has an answer. Clear it first to bring this one back.",
+    });
+    const branch = { id: "fun", label: "Fun" };
+    const seven = Array.from({ length: 7 }, (_, i) => ({ id: `i${i}`, text: `Thing ${i}` }));
+    expect(withHeadItems(person(), "map", branch, seven, LATER)).toEqual({
+      ok: false,
+      problem: "This branch is full (6). Delete a line to bring this one back.",
+    });
+    const six = withHeadItems(person(), "map", branch, seven.slice(0, 6), LATER);
+    expect(six.ok && six.profile.map?.items.fun).toHaveLength(6);
+  });
+
   it("renames and removes a branch, and records a send's links without stamping", () => {
     const head = { id: "fun", label: "Fun" };
     const p = person({ map: { heads: [head], items: { fun: [{ id: "i", text: "Hiking" }] } } });
