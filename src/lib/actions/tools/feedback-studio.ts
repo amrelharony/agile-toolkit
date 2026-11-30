@@ -13,8 +13,9 @@
  *
  *   1. list_state   — counts of the notes (never their text, who they are
  *                     for or any name), and each round: about you or a
- *                     colleague (who reads "a colleague"), the role, how
- *                     many were asked, where it stands and its totals.
+ *                     colleague (who reads "you" or "a colleague", never
+ *                     the words typed for them), the role, how many were
+ *                     asked, where it stands and its totals.
  *   2. compose      — a note composed from its parts with the checks, a
  *                     read: it writes nothing and reads no saved note.
  *   3. save_note    — save a note (the page's rules: required parts, caps,
@@ -24,7 +25,7 @@
  *                     the page's count entry saves them; a round is asked
  *                     once.
  *
- * No verb returns note text, For, a plan or a colleague's name, and none
+ * No verb returns note text, For, a plan or who a round is about, and none
  * touches a live room: running, revealing and saving a room stay on the
  * page. There is no verb for a summary, a plan or "told the group". The
  * page logs history, not these verbs. Every verb is the person's own data,
@@ -205,8 +206,9 @@ async function summarize(store: Store) {
           id: ask.id,
           example: isExampleId(ask.id),
           about: ask.about,
-          // Who a round about a colleague is about never leaves the page.
-          subject: ask.about === "me" ? ask.subject : "a colleague",
+          // Who a round is about never leaves the page, yours included
+          // ("Amr can read the totals, never those names").
+          subject: ask.about === "me" ? "you" : "a colleague",
           role: ask.role,
           instrumentId: ask.instrumentId,
           invited: ask.invited,
@@ -239,7 +241,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise Feedback Studio without reading anyone's words: {notes:{total, drafts, given, byModel:{sbi, coin, wrap}}, asks:{id, example, about ('me'|'colleague'), subject (yours, or 'a colleague'), role, instrumentId, invited, status ('setup'|'asked'|'saved'|'shared'), askedAt|null, sharedAt|null, others:{roundId, date, responses, source, withheld (statement ids fewer than 5 answered), dimensions:{id, label, score|null, band|null}[]}|null, ownView:{roundId, date}|null, summaryKept, updatedAt}[]}, newest change first. Notes' text, who they are for, plans and a colleague's name are never returned.",
+    "Summarise Feedback Studio without reading anyone's words: {notes:{total, drafts, given, byModel:{sbi, coin, wrap}}, asks:{id, example, about ('me'|'colleague'), subject ('you'|'a colleague'), role, instrumentId, invited, status ('setup'|'asked'|'saved'|'shared'), askedAt|null, sharedAt|null, others:{roundId, date, responses, source, withheld (statement ids fewer than 5 answered), dimensions:{id, label, score|null, band|null}[]}|null, ownView:{roundId, date}|null, summaryKept, updatedAt}[]}, newest change first. Notes' text, who they are for, plans and the name typed for who a round is about are never returned.",
   paramsSchema: z.object({}),
   handler: () => summarize(browserStore),
   mcpHandler: (_p, ctx) => summarize(serverStore(ctx.userId)),

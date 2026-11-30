@@ -193,8 +193,9 @@ describe("list_state", () => {
       given: 1,
       byModel: { sbi: 1, coin: 0, wrap: 1 },
     });
+    // Who a round is about never leaves the page, yours included.
     expect(out.asks.map((a) => [a.id, a.subject, a.status])).toEqual([
-      ["fbask_me", "Alex (Scrum Master)", "saved"],
+      ["fbask_me", "you", "saved"],
       ["fbask_col", "a colleague", "setup"],
     ]);
     const me = out.asks[0] as {
@@ -210,7 +211,14 @@ describe("list_state", () => {
     expect(me.others.withheld).toContain("c2");
     expect(me.ownView).toEqual({ roundId: "asmt_own", date: "2026-11-20" });
     const text = JSON.stringify(out);
-    for (const secret of ["Zebedee", "Ophelia", "secret standup", "Marigold", "Barnaby"]) {
+    for (const secret of [
+      "Zebedee",
+      "Ophelia",
+      "secret standup",
+      "Marigold",
+      "Barnaby",
+      "Alex (Scrum Master)",
+    ]) {
       expect(text).not.toContain(secret);
     }
   });
