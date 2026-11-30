@@ -65,8 +65,15 @@ export const GRID_ZONES: Record<GridCellKey, string> = {
   "mistake-worked": "Lucky: find out why before it happens again.",
 };
 
-/** How many cards each cell names, most votes first. */
+/** How many cards each cell names, most votes first, then in board order. */
 export const GRID_TOP_CARDS = 3;
+
+/**
+ * What the summary and the export call those cards. Not "Most votes": a
+ * cell names its first cards before anyone has voted too, and each card
+ * shows its votes only once it has some.
+ */
+export const GRID_TOP_LABEL = "Top cards";
 
 /** A cell's key for a behaviour and an outcome. */
 export function gridCellKey(behaviour: GridBehaviour, outcome: GridOutcome): GridCellKey {
@@ -271,7 +278,7 @@ export function celebrationGridMarkdown(cells: readonly GridCell[]): string[] {
     "",
     `## ${PRACTICE_NAMES.grid}`,
     "",
-    "| Cell | Cards | Votes | Most votes | What it tells you |",
+    `| Cell | Cards | Votes | ${GRID_TOP_LABEL} | What it tells you |`,
     "| --- | ---: | ---: | --- | --- |",
   ];
   for (const c of cells) {

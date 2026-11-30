@@ -212,7 +212,7 @@ describe("the summary", () => {
       within(practices).getByText("Something changed: look at this practice again.")
     ).toBeInTheDocument();
     const list = within(practices).getByRole("list", {
-      name: "Most votes in Practice that let us down",
+      name: "Top cards in Practice that let us down",
     });
     expect(
       within(list)
@@ -224,6 +224,20 @@ describe("the summary", () => {
     expect(
       within(mistakes).getByText("Lucky: find out why before it happens again.")
     ).toBeInTheDocument();
+  });
+
+  it("calls a cell's cards its top cards before anyone votes, without vote counts", () => {
+    show([
+      card({ columnKey: "experiment-worked", text: "Pairing on tests" }),
+      card({ columnKey: "experiment-worked", text: "Quiet hours" }),
+    ]);
+    const list = screen.getByRole("list", { name: "Top cards in Experiment that worked" });
+    expect(
+      within(list)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent)
+    ).toEqual(["Pairing on tests", "Quiet hours"]);
+    expect(screen.queryByRole("list", { name: /Most votes/ })).toBeNull();
   });
 
   it("says nothing about experiments before there are cards", () => {

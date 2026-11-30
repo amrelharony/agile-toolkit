@@ -15,6 +15,7 @@ import {
   GRID_CELL_KEYS,
   GRID_OUTCOMES,
   GRID_TOP_CARDS,
+  GRID_TOP_LABEL,
   GRID_ZONES,
   celebrationGridCreditLine,
   celebrationGridMarkdown,
@@ -279,7 +280,7 @@ describe("the Markdown", () => {
       "",
       "## Celebration Grid",
       "",
-      "| Cell | Cards | Votes | Most votes | What it tells you |",
+      "| Cell | Cards | Votes | Top cards | What it tells you |",
       "| --- | ---: | ---: | --- | --- |",
     ]);
     expect(lines).toContain(
@@ -293,6 +294,22 @@ describe("the Markdown", () => {
     expect(celebrationGridCreditLine()).toBe(
       `${CELEBRATION_GRID_CREDIT.text} · ${CELEBRATION_GRID_CREDIT.url}`
     );
+  });
+
+  it("calls a cell's cards its top cards, not its most voted, before anyone votes", () => {
+    expect(GRID_TOP_LABEL).toBe("Top cards");
+    const md = toMarkdown(
+      board([
+        card({ columnKey: "experiment-worked", text: "Pairing on tests" }),
+        card({ columnKey: "experiment-worked", text: "Quiet hours" }),
+      ]),
+      new Date("2026-11-30T10:00:00Z")
+    );
+    expect(md).toContain("| Cell | Cards | Votes | Top cards | What it tells you |");
+    // No vote counts before there are votes.
+    expect(md).toContain("| Experiment that worked | 2 | 0 | Pairing on tests; Quiet hours |");
+    // Nothing in the export says "Most votes" while nobody has voted.
+    expect(md).not.toContain("Most votes");
   });
 
   it("names only the Celebration Grid in its credit", () => {

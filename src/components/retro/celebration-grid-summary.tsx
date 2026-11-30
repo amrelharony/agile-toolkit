@@ -22,6 +22,7 @@ import {
   GRID_BEHAVIOUR_LABEL,
   GRID_LEARNING_BEHAVIOUR,
   GRID_OUTCOMES,
+  GRID_TOP_LABEL,
   GRID_ZONES,
   experimentShare,
   experimentShareLine,
@@ -58,7 +59,7 @@ function GridCellView({ cell }: { cell: GridCell }) {
       </p>
       <p className="text-xs text-sub">{GRID_ZONES[cell.key]}</p>
       {cell.top.length > 0 && (
-        <ul className="space-y-1" aria-label={`Most votes in ${cell.label}`}>
+        <ul className="space-y-1" aria-label={`${GRID_TOP_LABEL} in ${cell.label}`}>
           {cell.top.map((c) => (
             <li key={c.id} className="break-words text-xs text-text">
               {c.text}
