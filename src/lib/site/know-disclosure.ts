@@ -61,4 +61,12 @@ export const KNOW_FILL_LINK_LINE =
 export const KNOW_FILL_KEPT_LINE =
   "Nothing on our side. Your reply goes wherever you send it; the facilitator's toolkit keeps it, as the notice says.";
 
+/** Under Add a person (W2, C08). */
+export const KNOW_ADD_HINT =
+  "Add only what people chose to share. They can ask you to remove it at any time.";
+
+/** Beside Ask Amr for prompts, shown only while it will send (W9, C08). */
+export const KNOW_PROMPTS_AI_SENDS =
+  "Sends the theme you type and the prompts already in this list to the AI service. Nobody's answers or names are sent.";
+
 // Chains append their own constants below this line.
