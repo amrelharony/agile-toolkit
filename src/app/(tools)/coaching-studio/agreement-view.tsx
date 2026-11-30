@@ -1,0 +1,373 @@
+"use client";
+
+/**
+ * One coaching agreement: who's in it, each with an Agreed tick; Mark
+ * agreed once everyone has ticked; its sections; the review day, Review
+ * due once it has come, and Log a review; and the status buttons (a draft
+ * is agreed; an agreed one ends or goes back to draft, which clears the
+ * ticks; an ended one is reopened). An ended agreement reads only.
+ */
+
+import { useId, useState } from "react";
+import { CalendarClock, CheckCircle2, CircleDot, Trash2, Users } from "lucide-react";
+import { useAnnounce } from "@/components/a11y/live-announcer";
+import { SectionItemsCard } from "@/components/sectioned/section-items-card";
+import { SectionCard } from "@/components/shared/section-card";
+import { PersonInPlace } from "@/components/team/person-in-place";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { cheer } from "@/lib/celebrate/cheer";
+import { AGREEMENT_FORMAT, PARTY_LABEL, canAgree, reviewDue } from "@/lib/coaching/agreement";
+import {
+  agreementItems,
+  dayLabel,
+  stampDay,
+  withAgreementItems,
+  withAgreementStatus,
+  withPartyAgreed,
+  withPartyName,
+  withReview,
+  withReviewOn,
+} from "@/lib/coaching/model";
+import { COACHING_STUDIO_ACTIONS } from "@/lib/history/event-actions";
+import {
+  COACHING_MAX,
+  type AgreementPartyRole,
+  type CoachingAgreementStatus,
+  type SectionItem,
+} from "@/lib/stores/workspace-types";
+import { findRosterMember, useTeamRoster } from "@/lib/team/use-team-roster";
+import { cn } from "@/lib/utils";
+import type { AgreementHandle } from "./coaching-handle";
+
+const ROLES: readonly AgreementPartyRole[] = ["coach", "coachee", "sponsor"];
+
+function Parties({ handle }: { handle: AgreementHandle }) {
+  const { record: a, write, example } = handle;
+  const roster = useTeamRoster();
+  const draft = a.status === "draft";
+  const [problem, setProblem] = useState<string | null>(null);
+  const tick = (role: AgreementPartyRole, agreed: boolean) => {
+    write((cur, now) => withPartyAgreed(cur, role, agreed, now));
+  };
+  const rename = (role: AgreementPartyRole, name: string) => {
+    const memberId = findRosterMember(roster, name)?.id;
+    const w = write((cur, now) => withPartyName(cur, role, name, memberId, now));
+    if (w.ok) setProblem(null);
+    else {
+      setProblem(
+        w.message ??
+          "The coach and the person coached each need a name, and each person takes one part."
+      );
+    }
+  };
+  const present = new Set(a.parties.map((p) => p.role));
+  return (
+    <SectionCard title="Who's in it" icon={Users} contentClassName="space-y-3">
+      <ul className="space-y-2" aria-label="Who's in it">
+        {ROLES.filter((role) => present.has(role) || (draft && role === "sponsor")).map((role) => {
+          const party = a.parties.find((p) => p.role === role);
+          const agreed = Boolean(party?.agreedAt);
+          return (
+            <li
+              key={role}
+              className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-surface p-2.5 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="min-w-0 flex-1">
+                {draft ? (
+                  <PersonInPlace
+                    label={PARTY_LABEL[role]}
+                    name={party?.name ?? ""}
+                    emptyText={role === "sponsor" ? "No sponsor" : "Nobody yet"}
+                    offerAddToRoster={!example && role !== "coach"}
+                    maxLength={COACHING_MAX.who}
+                    onSave={(name) => rename(role, name)}
+                  />
+                ) : (
+                  <p className="text-sm text-text">
+                    <span className="text-sub">{PARTY_LABEL[role]}:</span> {party?.name || "Nobody"}
+                  </p>
+                )}
+              </div>
+              {party && (
+                <button
+                  type="button"
+                  aria-pressed={agreed}
+                  aria-label={`Agreed: ${PARTY_LABEL[role]}`}
+                  disabled={!draft}
+                  onClick={() => tick(role, !agreed)}
+                  className={cn(
+                    "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md border px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-default pointer-coarse:min-h-11",
+                    agreed
+                      ? "border-success bg-success/10 font-medium text-text"
+                      : "border-border bg-card text-sub hover:border-accent/40",
+                    !draft && "opacity-80"
+                  )}
+                >
+                  {agreed ? (
+                    <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />
+                  ) : (
+                    <CircleDot className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  Agreed
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {problem && (
+        <p role="alert" className="text-sm text-danger">
+          {problem}
+        </p>
+      )}
+    </SectionCard>
+  );
+}
+
+function StatusBar({ handle }: { handle: AgreementHandle }) {
+  const { record: a, write, log, example } = handle;
+  const announce = useAnnounce();
+  const reasonId = useId();
+  const ready = canAgree(a);
+
+  const move = (to: CoachingAgreementStatus) => {
+    const from = a.status;
+    const w = write((cur, now) => withAgreementStatus(cur, to, now));
+    if (!w.ok) return;
+    if (from === "draft" && to === "agreed") {
+      if (!example) {
+        log(COACHING_STUDIO_ACTIONS.AGREEMENT_AGREED, { agreementId: a.id });
+        cheer("coaching-studio", "agreed");
+      }
+      announce("Marked agreed.");
+    } else if (to === "ended") {
+      log(COACHING_STUDIO_ACTIONS.AGREEMENT_ENDED, { agreementId: a.id });
+      announce("Ended the agreement.");
+    } else {
+      log(COACHING_STUDIO_ACTIONS.AGREEMENT_REOPENED, { agreementId: a.id, to });
+      announce(to === "draft" ? "Back to draft. Everyone ticks Agreed again." : "Reopened.");
+    }
+  };
+
+  const line =
+    a.status === "agreed"
+      ? `Agreed${a.agreedAt ? ` on ${dayLabel(stampDay(a.agreedAt))}` : ""}.`
+      : a.status === "ended"
+        ? `Ended${a.endedAt ? ` on ${dayLabel(stampDay(a.endedAt))}` : ""}. Reopen it to change it.`
+        : "A draft. Each person ticks Agreed, then mark it agreed.";
+
+  return (
+    <div
+      className="flex flex-col gap-2 rounded-lg border border-border bg-surface/40 p-3 sm:flex-row sm:items-center sm:justify-between"
+      data-status={a.status}
+    >
+      <p className="flex min-w-0 items-start gap-1.5 text-sm text-text">
+        {a.status === "agreed" ? (
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+        ) : (
+          <CircleDot className="mt-0.5 h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
+        )}
+        <span>{line}</span>
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        {a.status === "draft" && (
+          <>
+            <Button
+              type="button"
+              variant="toolkit"
+              size="sm"
+              aria-disabled={!ready || undefined}
+              aria-describedby={ready ? undefined : reasonId}
+              onClick={() => ready && move("agreed")}
+              className="aria-disabled:opacity-50"
+            >
+              Mark agreed
+            </Button>
+            {!ready && (
+              <span id={reasonId} className="text-xs text-sub">
+                Each person ticks Agreed first.
+              </span>
+            )}
+          </>
+        )}
+        {a.status === "agreed" && (
+          <>
+            <Button type="button" variant="outline" size="sm" onClick={() => move("ended")}>
+              End agreement
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => move("draft")}>
+              Back to draft
+            </Button>
+          </>
+        )}
+        {a.status === "ended" && (
+          <Button type="button" variant="outline" size="sm" onClick={() => move("agreed")}>
+            Reopen
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Reviews({ handle, today }: { handle: AgreementHandle; today: string }) {
+  const { record: a, write, log } = handle;
+  const announce = useAnnounce();
+  const [note, setNote] = useState("");
+  const dayId = useId();
+  const noteId = useId();
+  const due = reviewDue(a, today);
+  const ended = a.status === "ended";
+
+  const logReview = () => {
+    const w = write((cur, now) => withReview(cur, note, now));
+    if (!w.ok) return;
+    log(COACHING_STUDIO_ACTIONS.AGREEMENT_REVIEWED, { agreementId: a.id });
+    setNote("");
+    announce("Logged the review.");
+  };
+
+  return (
+    <SectionCard
+      title="Reviews"
+      icon={CalendarClock}
+      titleSuffix={`${a.reviews.length} of ${COACHING_MAX.reviews}`}
+      contentClassName="space-y-3"
+    >
+      <div className="flex min-w-0 flex-wrap items-end gap-3">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={dayId} className="text-sm text-text">
+            Next review
+          </label>
+          <Input
+            id={dayId}
+            type="date"
+            value={a.reviewOn ?? ""}
+            disabled={ended}
+            onChange={(e) => write((cur, now) => withReviewOn(cur, e.target.value || null, now))}
+            className="w-auto"
+          />
+        </div>
+        {due && (
+          <span
+            data-review-due
+            className="rounded-full bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning"
+          >
+            Review due
+          </span>
+        )}
+      </div>
+      {!ended && (
+        <div className="space-y-2">
+          <label htmlFor={noteId} className="text-sm text-text">
+            What you looked at
+          </label>
+          <Textarea
+            id={noteId}
+            rows={2}
+            value={note}
+            maxLength={COACHING_MAX.note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="e.g. Still useful; meet every two weeks now"
+          />
+          <Button type="button" variant="outline" size="sm" onClick={logReview}>
+            Log a review
+          </Button>
+          <p className="text-xs text-sub">The 12 newest reviews are kept.</p>
+        </div>
+      )}
+      {a.reviews.length > 0 ? (
+        <ul aria-label="Reviews logged" className="space-y-1.5 text-sm text-text">
+          {[...a.reviews].reverse().map((r, i) => (
+            <li key={`${r.at}-${i}`} className="break-words">
+              <span className="font-medium">{dayLabel(stampDay(r.at))}</span>
+              {r.note ? <> · {r.note}</> : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-sub">No review yet.</p>
+      )}
+    </SectionCard>
+  );
+}
+
+function AgreementSection({ handle, sectionId }: { handle: AgreementHandle; sectionId: string }) {
+  const { record: a, write } = handle;
+  const def = AGREEMENT_FORMAT.sections.find((d) => d.id === sectionId);
+  if (!def) return null;
+  const onChange = (next: SectionItem[]): string | void => {
+    const w = write((cur, now) => withAgreementItems(cur, def.id, next, now));
+    if (!w.ok) return w.message ?? undefined;
+  };
+  const update = (fn: (items: readonly SectionItem[]) => SectionItem[]): string | void => {
+    const w = write((cur, now) =>
+      withAgreementItems(cur, def.id, fn(agreementItems(cur, def.id)), now)
+    );
+    if (!w.ok) return w.message ?? undefined;
+  };
+  return (
+    <SectionItemsCard<SectionItem>
+      def={def}
+      items={agreementItems(a, def.id)}
+      itemMax={def.kind === "long" ? COACHING_MAX.long : COACHING_MAX.item}
+      onChange={onChange}
+      update={update}
+      disabled={a.status === "ended"}
+    />
+  );
+}
+
+export function AgreementView({
+  handle,
+  today,
+  onRemove,
+}: {
+  handle: AgreementHandle;
+  /** Today (YYYY-MM-DD), "" while the page hydrates. */
+  today: string;
+  onRemove: () => void;
+}) {
+  const { record: a } = handle;
+  const threeWay = a.parties.some((p) => p.role === "sponsor");
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-sub">
+        {[
+          AGREEMENT_FORMAT.name,
+          threeWay ? "Three-way" : "With one person",
+          a.reviewOn ? `Next review ${dayLabel(a.reviewOn)}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+      <Parties handle={handle} />
+      <StatusBar handle={handle} />
+      <div className="grid gap-4 md:grid-cols-2">
+        {AGREEMENT_FORMAT.sections.map((def) => (
+          <div
+            key={`${a.id}:${def.id}`}
+            className={cn("min-w-0", def.kind === "long" && "md:col-span-2")}
+          >
+            <AgreementSection handle={handle} sectionId={def.id} />
+          </div>
+        ))}
+      </div>
+      <Reviews handle={handle} today={today} />
+      <div className="flex flex-wrap gap-2 border-t border-border pt-3">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="gap-1.5 text-danger hover:text-danger"
+          onClick={onRemove}
+        >
+          <Trash2 className="h-4 w-4" aria-hidden="true" />
+          Delete this agreement
+        </Button>
+      </div>
+    </div>
+  );
+}

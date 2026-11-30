@@ -105,6 +105,7 @@ describe("native selects styled to match <Input>", () => {
   const FILES = [
     "src/app/(tools)/ab-calculator/details-fields.tsx",
     "src/app/(tools)/bug-triage/fields.tsx",
+    "src/app/(tools)/coaching-studio/session-form.tsx",
     "src/app/(tools)/dependency-map/fields.tsx",
     "src/app/(tools)/feature-flag-tracker/flag-fields.tsx",
     "src/app/(tools)/hill-chart/fields.tsx",
