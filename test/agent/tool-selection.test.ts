@@ -435,6 +435,13 @@ describe("selectTurnToolIds on the real registry", () => {
       expect(PAGE_READ_GROUPS["coaching-studio"]).toBeUndefined();
     });
 
+    // P3-base §3 gives five pages the assessment rounds' group, which arrives with its CRUD
+    // in the base's final step (S.18); this test refuses a group that doesn't exist yet, so
+    // the entries join with it, and with them these cases, in place of this todo.
+    it.todo(
+      "gives team-assessments, feedback-studio, sm-growth and team-topologies workspace.assessment_round's create, and reteaming its list (PAGE_ACTION_GROUPS and PAGE_READ_GROUPS, with S.18's CRUD)"
+    );
+
     it("gives Quick Vote the reads of its options' places, and none of their writes", () => {
       const own = pageActions("quick-vote", all).map((a) => a.id);
       const sources = ["workspace.backlog_item", "workspace.story", "workspace.retro_board"];
