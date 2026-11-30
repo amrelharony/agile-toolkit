@@ -589,6 +589,40 @@ describe("How we work: versions", () => {
     fireEvent.click(screen.getByRole("radio", { name: "2 weeks" }));
     expect(screen.getByText(/1 of 14 days so far/)).toBeInTheDocument();
   });
+
+  it("compares the blocked share of cycle time, read from each card's blocked spells", async () => {
+    // Five cards finished before the save, each blocked one day of its four
+    // (all started after blocks were first tracked); none finished since.
+    const blockedDay = (id: string) =>
+      card(id, `Done ${id}`, {
+        column: "done",
+        startedAt: ago(5),
+        completedAt: ago(1),
+        blockLog: [{ from: ago(5), to: ago(4) }],
+      });
+    seed({
+      cards: ["d1", "d2", "d3", "d4", "d5"].map(blockedDay),
+      defs: [{ id: WORKFLOW_DEFINITION_ID, board: "flow" }],
+    });
+    renderBoard();
+    await openTab("Versions");
+    fireEvent.click(screen.getByRole("button", { name: "Save as version" }));
+    fireEvent.click(screen.getByRole("button", { name: /Compare before and after/ }));
+    const row = within(screen.getByRole("table"))
+      .getByRole("rowheader", { name: "Blocked share of cycle time" })
+      .closest("tr")!;
+    expect(
+      within(row)
+        .getAllByRole("cell")
+        .map((c) => c.textContent)
+    ).toEqual(["25%", "—"]);
+    // The after side has nothing finished yet: it says when the share shows.
+    expect(
+      screen.getByText(
+        /^Blocked share counts items started from \d{1,2} \w+ 2026, and shows once 5/
+      )
+    ).toBeInTheDocument();
+  });
 });
 
 /* ── The example ────────────────────────────────────────────────────── */

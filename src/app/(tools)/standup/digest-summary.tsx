@@ -13,6 +13,7 @@ import {
   fitDigestInput,
   type DigestAiOutput,
 } from "@/lib/ai/tasks/async-standup.lite";
+import { useToolAi } from "@/lib/ai/use-tool-ai";
 import type { DigestInput } from "@/lib/standup/digest-ai";
 import type { StandupPlaces } from "@/lib/standup/entries";
 import type { StandupEntry } from "@/lib/stores/workspace-types";
@@ -70,6 +71,10 @@ export function DigestSummary({
   const { flash, isFlashing } = useFlash();
   const copied = isFlashing();
   const boxRef = useRef<HTMLElement>(null);
+  // The line is said only while Summarise sends to the AI service (or may,
+  // while that is still being worked out): without AI nothing leaves.
+  const ai = useToolAi(asyncStandupDigestTask);
+  const aiSends = ai.available || ai.reason === "loading";
 
   return (
     <section ref={boxRef} aria-labelledby="standup-summary" className="space-y-2">
@@ -93,7 +98,7 @@ export function DigestSummary({
             onSummarised?.(source);
           }}
         />
-        <span className="text-xs text-sub">{SUMMARY_PRIVACY_LINE}</span>
+        {aiSends && <span className="text-xs text-sub">{SUMMARY_PRIVACY_LINE}</span>}
       </div>
       {summary && (
         <div className="space-y-2 rounded-md border border-border bg-card p-3" data-digest-summary>

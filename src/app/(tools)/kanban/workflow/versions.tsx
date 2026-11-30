@@ -22,10 +22,13 @@ import {
   type WorkflowBoard,
 } from "@/lib/kanban/workflow";
 import type { FlowItem } from "@/lib/flow/types";
+import { BLOCK_TRACKING_SINCE } from "@/lib/flow/block-stamps";
+import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { KANBAN_ACTIONS } from "@/lib/history/event-actions";
 import { cheer } from "@/lib/celebrate/cheer";
 import { todayIso } from "@/lib/sprints/series";
 import type { Validation } from "@/lib/utils/form";
+import { blockedShareIn, type BlockRows, type CompareBlocked } from "./blocked-share";
 import { TextField } from "./fields";
 import type { WorkflowController } from "./use-workflow";
 
@@ -49,9 +52,16 @@ export function validateVersion(
   return { ok: true, values: { ...(note ? { note } : {}), ...(expect ? { expect } : {}) } };
 }
 
+const DATE_STYLE = { day: "numeric", month: "short", year: "numeric" } as const;
+
 /** "12 Nov 2026" */
-const dayText = (iso: string) =>
-  new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const dayText = (iso: string) => new Date(iso).toLocaleDateString("en-GB", DATE_STYLE);
+
+/** A local "YYYY-MM-DD" as "22 Nov 2026": read as that local day, not as UTC midnight. */
+const localDayText = (day: string) => {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-GB", DATE_STYLE);
+};
 
 const WEEK_OPTIONS = COMPARE_WEEKS.map((w) => ({
   value: String(w),
@@ -68,6 +78,7 @@ export function Versions({
   controller,
   wipLimits,
   itemsFor,
+  rows,
   view,
   log,
 }: {
@@ -75,6 +86,8 @@ export function Versions({
   wipLimits: Record<KanbanColumnId, number>;
   /** A board's items. */
   itemsFor: (board: WorkflowBoard) => FlowItem[];
+  /** The stories and cards behind the items, as stored, with their blocked spells. */
+  rows: BlockRows;
   /** The board on screen. */
   view: WorkflowBoard;
   log: (action: string, payload: Record<string, unknown>) => void;
@@ -155,6 +168,7 @@ export function Versions({
                     controller={controller}
                     version={v.version}
                     itemsFor={itemsFor}
+                    rows={rows}
                     view={view}
                   />
                 )}
@@ -204,16 +218,19 @@ function VersionRow({
 
 const days = (n: number | null) => (n === null ? "—" : `${n} ${n === 1 ? "day" : "days"}`);
 const num = (n: number | null) => (n === null ? "—" : String(n));
+const pctText = (b: CompareBlocked) => (b.pct === null ? "—" : `${b.pct}%`);
 
 function Compare({
   controller,
   version,
   itemsFor,
+  rows: blockRows,
   view,
 }: {
   controller: WorkflowController;
   version: number;
   itemsFor: (board: WorkflowBoard) => FlowItem[];
+  rows: BlockRows;
   view: WorkflowBoard;
 }) {
   const [weeks, setWeeks] = useState<CompareWeeks>(4);
@@ -224,13 +241,28 @@ function Compare({
     () => compareVersion(controller.def, items, { version, weeks, today: todayIso(), board }),
     [controller.def, items, version, weeks, board]
   );
-  if (!result) return null;
-  const rows: [string, (s: CompareSide) => string][] = [
-    ["Median cycle time", (s) => days(s.median)],
-    ["85% within", (s) => days(s.p85)],
-    ["Finished per week", (s) => num(s.throughputPerWeek)],
-    ["Average WIP", (s) => num(s.avgWip)],
+  // Each side's finished items, read from their rows' blocked spells as Flow Insights reads them.
+  const blocked = useMemo(() => {
+    if (!result) return null;
+    const now = Date.now();
+    return {
+      before: blockedShareIn(items, blockRows, result.before, now),
+      after: blockedShareIn(items, blockRows, result.after, now),
+    };
+  }, [result, items, blockRows]);
+  if (!result || !blocked) return null;
+  const sides = (cell: (s: CompareSide) => string): [string, string] => [
+    cell(result.before),
+    cell(result.after),
   ];
+  const rows: [string, [string, string]][] = [
+    ["Median cycle time", sides((s) => days(s.median))],
+    ["85% within", sides((s) => days(s.p85))],
+    ["Finished per week", sides((s) => num(s.throughputPerWeek))],
+    ["Average WIP", sides((s) => num(s.avgWip))],
+    ["Blocked share of cycle time", [pctText(blocked.before), pctText(blocked.after)]],
+  ];
+  const blockedHeld = blocked.before.pct === null || blocked.after.pct === null;
   return (
     <div className="mt-3 space-y-3">
       <ToggleGroup
@@ -259,19 +291,25 @@ function Compare({
             </tr>
           </thead>
           <tbody>
-            {rows.map(([label, cell]) => (
+            {rows.map(([label, [before, after]]) => (
               <tr key={label} className="border-t border-border">
                 <th scope="row" className="py-1.5 pr-2 text-left font-normal text-sub">
                   {label}
                 </th>
-                <td className="py-1.5 pr-2 font-data text-text">{cell(result.before)}</td>
-                <td className="py-1.5 font-data text-text">{cell(result.after)}</td>
+                <td className="py-1.5 pr-2 font-data text-text">{before}</td>
+                <td className="py-1.5 font-data text-text">{after}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       <p className="text-xs text-sub">From the {BOARD_NAME[board]}.</p>
+      {blockedHeld && (
+        <p className="text-xs text-sub">
+          Blocked share counts items started from {localDayText(BLOCK_TRACKING_SINCE)}, and shows
+          once {MIN_SAMPLE.distribution} of them have finished on a side.
+        </p>
+      )}
       {result.cutShort && (
         <p className="text-xs text-sub">
           The after window has {result.after.days} of {weeks * 7} days so far: it ends today.

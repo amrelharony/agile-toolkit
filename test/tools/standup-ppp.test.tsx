@@ -395,7 +395,8 @@ describe("follow the sun", () => {
 });
 
 describe("the digest summary", () => {
-  it("summarises without AI, says what it sends, logs counts only and copies into the digest", async () => {
+  it("says all Summarise sends, only while it sends to the AI service", async () => {
+    vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "1");
     useWorkspaceStore.setState({
       standupEntries: [
         entry("a", "Ana", { blockers: "Needs a DBA review", blockerDri: "Bo" }),
@@ -403,13 +404,28 @@ describe("the digest summary", () => {
       ],
     });
     renderStandup();
-    // It says all it sends: today's updates, older open blockers and who hasn't posted.
-    // The summary loads after the page, once today has updates.
+    // Today's updates, older open blockers and who hasn't posted. The summary
+    // loads after the page, once today has updates.
+    expect(await screen.findByRole("button", { name: "Summarise with AI" })).toBeInTheDocument();
     expect(
-      await screen.findByText(
+      screen.getByText(
         "Sends today's updates, older open blockers and who hasn't posted, with names and places, to the AI service."
       )
     ).toBeInTheDocument();
+  });
+
+  it("summarises without AI, logs counts only and copies into the digest", async () => {
+    useWorkspaceStore.setState({
+      standupEntries: [
+        entry("a", "Ana", { blockers: "Needs a DBA review", blockerDri: "Bo" }),
+        entry("b", "Bo"),
+      ],
+    });
+    renderStandup();
+    // The summary loads after the page, once today has updates. AI is off
+    // here, so Summarise sends nothing anywhere: no line about the AI service.
+    expect(await screen.findByRole("button", { name: "Summarise" })).toBeInTheDocument();
+    expect(screen.queryByText(/to the AI service\.$/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Summarise" }));
     expect(await screen.findByText("Built from the updates")).toBeInTheDocument();
     expect(screen.getByText("2 updates posted; 1 blocker open")).toBeInTheDocument();

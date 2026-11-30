@@ -66,6 +66,8 @@ export function WorkflowSection({
     [stories, cards, wipLimits, controller.example]
   );
   const items = useMemo(() => itemsFor(board), [itemsFor, board]);
+  // The rows behind the items, for the blocked share a version's compare reads.
+  const rows = useMemo(() => ({ stories, cards }), [stories, cards]);
   const [tab, setTab] = useState<WorkflowTab>("definition");
   const kept = (value: WorkflowTab) => ({ forceMount: true as const, hidden: tab !== value });
 
@@ -121,6 +123,7 @@ export function WorkflowSection({
             controller={controller}
             wipLimits={wipLimits}
             itemsFor={itemsFor}
+            rows={rows}
             view={view}
             log={log}
           />
