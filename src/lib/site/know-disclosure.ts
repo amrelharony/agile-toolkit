@@ -88,4 +88,12 @@ export const KNOW_JOHARI_WINDOW_NOTE =
 export const KNOW_GAME_SCREEN_NOTE =
   "Each fact shows on this screen. Facts stay hidden everywhere else until you play them.";
 
+/**
+ * Under the fill-in page's reply: what a new reply does (C11). Using a reply
+ * replaces only the parts it holds, so a part left empty keeps what was
+ * there before; W4's "until you ask {name} to remove it" covers the rest.
+ */
+export const KNOW_NEW_REPLY_LINE =
+  "Changed something? Make a new reply and send it: it replaces only the parts it holds. To take something out, ask {name} to remove it.";
+
 // Chains append their own constants below this line.

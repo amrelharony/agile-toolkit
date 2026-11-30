@@ -714,7 +714,14 @@ describe("user manuals", () => {
 
   it("keeps the hand-off registry out of the page's modules", () => {
     const dir = path.join(process.cwd(), "src/app/(tools)/know-each-other");
-    for (const file of readdirSync(dir)) {
+    // The fill-in page's folder (fill/) included.
+    const walk = (d: string): string[] =>
+      readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? walk(path.join(d, e.name)) : [path.relative(dir, path.join(d, e.name))]
+      );
+    const files = walk(dir);
+    expect(files.length).toBeGreaterThan(10);
+    for (const file of files) {
       const src = readFileSync(path.join(dir, file), "utf8");
       expect(src, file).not.toMatch(/@\/lib\/handoffs\/registry/);
     }
