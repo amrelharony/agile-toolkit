@@ -18,9 +18,14 @@ import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { teamAssessmentsSummaryTask } from "@/lib/ai/tasks/team-assessments.lite";
 import { feedbackStudioSummaryTask } from "@/lib/ai/tasks/feedback-studio.lite";
 import { scoreRound } from "@/lib/assessments/score";
-import { ASSESSMENT_NOTHING_TO_READ, type AssessmentSummaryInput } from "@/lib/assessments/summary";
+import {
+  ASSESSMENT_NOTHING_TO_READ,
+  assessmentSummaryFallback,
+  type AssessmentSummaryInput,
+} from "@/lib/assessments/summary";
 import { ASSESSMENT_AI_SENDS } from "@/lib/site/assessment-disclosure";
 import type { AssessmentRound, AssessmentSummary } from "@/lib/stores/workspace-types";
+import { VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION } from "@/lib/visitor-ai/consent";
 import { SAMPLE, countsFrom, round, sheetAll } from "./fixtures";
 
 const h = vi.hoisted(() => ({
@@ -325,5 +330,118 @@ describe("AssessmentSummaryPanel: what was kept", () => {
       id: "assessment-summary-removed",
     });
     await waitFor(() => expect(screen.queryByText(/^Summary/)).toBeNull());
+  });
+});
+
+describe("AssessmentSummaryPanel: another round shown", () => {
+  /** One panel, no key, showing one of two rounds of the same check (as a tool renders it). */
+  function Switcher({
+    onAccept,
+  }: {
+    onAccept: (roundId: string, next: AssessmentSummary) => void;
+  }) {
+    const [rounds, setRounds] = useState([
+      lowFocusRound({ id: "asmt_alice001" }),
+      lowFocusRound({ id: "asmt_bob00001" }),
+    ]);
+    const [shown, setShown] = useState(0);
+    const r = rounds[shown];
+    return (
+      <>
+        <button type="button" onClick={() => setShown(1)}>
+          Show the other round
+        </button>
+        <AssessmentSummaryPanel
+          toolId="team-assessments"
+          task={teamAssessmentsSummaryTask}
+          instrument={SAMPLE}
+          round={r}
+          score={scoreRound(SAMPLE, r)}
+          onAccept={(next) => {
+            onAccept(r.id, next);
+            setRounds((all) => all.map((x) => (x.id === r.id ? { ...x, summary: next } : x)));
+            return () => {};
+          }}
+        />
+      </>
+    );
+  }
+  function renderSwitcher() {
+    const onAccept = vi.fn<(roundId: string, next: AssessmentSummary) => void>();
+    render(
+      <TooltipProvider>
+        <LiveAnnouncerProvider>
+          <Switcher onAccept={onAccept} />
+        </LiveAnnouncerProvider>
+      </TooltipProvider>
+    );
+    return onAccept;
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    window.localStorage.removeItem(VISITOR_AI_CONSENT_KEY);
+  });
+
+  it("drops the suggestions listed for one round when another is shown", async () => {
+    const onAccept = renderSwitcher();
+    fireEvent.click(screen.getByRole("button", { name: "Suggest without AI" }));
+    const list = await screen.findByRole("region", { name: "Suggested summary" });
+    expect(within(list).getByRole("button", { name: /^Keep: The strongest area/ })).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show the other round" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Suggested summary" })).toBeNull()
+    );
+    expect(screen.queryByRole("button", { name: /^Keep/ })).toBeNull();
+    expect(onAccept).not.toHaveBeenCalled();
+
+    // Asked again on the round shown now, Keep writes onto that round.
+    fireEvent.click(screen.getByRole("button", { name: "Suggest without AI" }));
+    const again = await screen.findByRole("region", { name: "Suggested summary" });
+    fireEvent.click(within(again).getByRole("button", { name: /^Keep: The strongest area/ }));
+    expect(onAccept).toHaveBeenCalledTimes(1);
+    expect(onAccept.mock.calls[0][0]).toBe("asmt_bob00001");
+  });
+
+  it("leaves out an answer that arrives after another round is shown", async () => {
+    vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "1");
+    window.localStorage.setItem(VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION);
+    const answers: { input: AssessmentSummaryInput; resolve: (r: Response) => void }[] = [];
+    const fetchMock = vi.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((resolve) => {
+          const body = JSON.parse(String(init.body)) as { input: AssessmentSummaryInput };
+          answers.push({ input: body.input, resolve });
+        })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const reply = async (n: number) => {
+      const { input, resolve } = answers[n];
+      await act(async () => {
+        resolve(
+          new Response(
+            JSON.stringify({ ok: true, data: assessmentSummaryFallback(input), source: "ai" }),
+            { status: 200 }
+          )
+        );
+      });
+    };
+    const onAccept = renderSwitcher();
+    const ask = screen.getByRole("button", { name: "Ask Amr for a summary" });
+
+    fireEvent.click(ask);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Show the other round" }));
+    await reply(0);
+    await waitFor(() => expect(ask).not.toHaveAttribute("aria-busy"));
+    expect(screen.queryByRole("region", { name: "Suggested summary" })).toBeNull();
+    expect(onAccept).not.toHaveBeenCalled();
+
+    // Asked on the round shown, the answer is listed.
+    fireEvent.click(ask);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await reply(1);
+    expect(await screen.findByRole("region", { name: "Suggested summary" })).toBeInTheDocument();
   });
 });

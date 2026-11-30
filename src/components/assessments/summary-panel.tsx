@@ -19,6 +19,10 @@
  * nowhere (feedback about one person stays in the tool). Example rounds
  * are never sent.
  *
+ * Suggestions belong to the round they were asked for: showing another
+ * round (or check) drops them, an answer that arrives after the switch is
+ * left out, and Keep writes only onto the round they were made for.
+ *
  * Render it for saved rounds only, never in a live room's results: the
  * summary never reaches the room or the big screen.
  */
@@ -147,6 +151,9 @@ export interface AssessmentSummaryPanelProps {
 }
 
 interface Pending {
+  /** The round and check these suggestions were asked for: kept onto no other. */
+  roundId: string;
+  instrumentId: string;
   input: AssessmentSummaryInput;
   items: SummarySuggestion[];
   source: AssessmentSummary["source"];
@@ -260,6 +267,19 @@ export function AssessmentSummaryPanel({
   const keptRef = useRef<HTMLParagraphElement>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // Suggestions and a refusal are about the round shown: another round (or
+  // check) shown drops them, so Keep can't write them onto it.
+  const shownKey = `${instrument.id}/${round.id}`;
+  const [pendingFor, setPendingFor] = useState(shownKey);
+  if (pendingFor !== shownKey) {
+    setPendingFor(shownKey);
+    setPending(null);
+    setProblem(null);
+  }
+  const shownRef = useRef(shownKey);
+  shownRef.current = shownKey;
+  // The round the last ask was for, so an answer arriving after a switch is left out.
+  const askedRef = useRef<string | null>(null);
   // The freshest summary: the round's, or what this panel just wrote
   // before the tool re-rendered with it ("Add all" keeps several at once).
   const summaryRef = useRef<{ round: AssessmentRound; summary: AssessmentSummary | undefined }>({
@@ -283,7 +303,9 @@ export function AssessmentSummaryPanel({
   const askButton = () => askRef.current?.querySelector("button") ?? null;
 
   const keep = (items: readonly SummarySuggestion[]): number[] | false => {
-    if (!pending) return false;
+    // Never onto another round than the one asked for.
+    if (!pending || pending.roundId !== round.id || pending.instrumentId !== instrument.id)
+      return false;
     const kept = keepSuggestions(summaryRef.current.summary, items, {
       source: pending.source,
       at: pending.at,
@@ -347,13 +369,20 @@ export function AssessmentSummaryPanel({
       <div ref={askRef} className="space-y-2">
         <AiButton
           task={task}
-          input={() => input}
+          input={() => {
+            askedRef.current = shownKey;
+            return input;
+          }}
           label={SUMMARY_ASK_LABEL}
           fallbackLabel={SUMMARY_FALLBACK_LABEL}
           onResult={(data, meta) => {
+            // Asked for a round no longer shown: its answer would sit under this one.
+            if (askedRef.current !== shownRef.current) return;
             setProblem(null);
             const at = new Date().toISOString();
             setPending({
+              roundId: round.id,
+              instrumentId: instrument.id,
               input,
               items: summarySuggestions(input, data, meta.source, at),
               source: meta.source,
