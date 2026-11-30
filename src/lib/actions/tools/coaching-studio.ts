@@ -55,6 +55,7 @@ import {
   withStepItems,
 } from "@/lib/coaching/model";
 import { readPracticePlans, readStanceReadings } from "@/lib/coaching/rows";
+import { OWN_SCENE, sceneById } from "@/lib/coaching/scenes";
 import { latestReading, misreadShare, sharesOf, validateReading } from "@/lib/coaching/stances";
 import { lineKey, roomLeft } from "@/lib/sectioned/model";
 import { todayIso } from "@/lib/sprints/series";
@@ -169,7 +170,8 @@ function planSummary(p: PracticePlan) {
   return {
     id: p.id,
     example: isExampleId(p.id),
-    scene: p.scene,
+    // Only a scene's id: a stored scene may hold anything, setup text included.
+    scene: sceneById(p.scene) ? p.scene : OWN_SCENE,
     stance: p.stance,
     push: p.push,
     takeaways: p.takeaways.length,
@@ -221,7 +223,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise Coaching Studio: sessions (GROW 'grow', OSKAR 'oskar' or Clean Language 'clean'), coaching agreements, stance readings and practice plans. Returns {sessions: {id, example, label (made, e.g. 'GROW session · 3 Dec 2026'), model, self (about your own situation), title (sessions about your own situation only), date, status ('open'|'done'), steps: {id, label, count, max}[], scale: {now, wanted}|null (your own OSKAR sessions), due (actions past their date), updatedAt}[], agreements: {id, example, label, status ('draft'|'agreed'|'ended'), parties: {role, agreed}[], reviewOn|null, reviewDue}[], stances: {latestSelf: {date, shares (each stance's whole percent)}|null, misreadShare (whole percent)|null, selfReadings, teamRounds}, practices: {id, example, scene, stance, push, takeaways (a count), practices, lastPractisedAt|null}[], totals: {sessions, openSessions, agreements, selfReadings, teamRounds, practices} (examples left out)}. It never returns what's written in any record, a person's name, the title of a session with someone else, an agreement's or a plan's words, or any team round's totals.",
+    "Summarise Coaching Studio: sessions (GROW 'grow', OSKAR 'oskar' or Clean Language 'clean'), coaching agreements, stance readings and practice plans. Returns {sessions: {id, example, label (made, e.g. 'GROW session · 3 Dec 2026'), model, self (about your own situation), title (sessions about your own situation only), date, status ('open'|'done'), steps: {id, label, count, max}[], scale: {now, wanted}|null (your own OSKAR sessions), due (actions past their date), updatedAt}[], agreements: {id, example, label, status ('draft'|'agreed'|'ended'), parties: {role, agreed}[], reviewOn|null, reviewDue}[], stances: {latestSelf: {date, shares (each stance's whole percent)}|null, misreadShare (whole percent)|null, selfReadings, teamRounds}, practices: {id, example, scene (a built-in scene's id, or 'own'), stance, push, takeaways (a count), practices, lastPractisedAt|null}[], totals: {sessions, openSessions, agreements, selfReadings, teamRounds, practices} (examples left out)}. It never returns what's written in any record, a person's name, the title of a session with someone else, an agreement's or a plan's words, or any team round's totals.",
   paramsSchema: z.object({}),
   handler: async () => listState(browserStore),
   mcpHandler: async (_params, ctx) => listState(serverStore(ctx.userId)),

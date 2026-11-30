@@ -261,6 +261,36 @@ describe("list_state", () => {
     });
   });
 
+  it("gives a practice's scene only as a scene's id, never what a stored scene holds", async () => {
+    const plan = (id: string, scene: string): PracticePlan => ({
+      id,
+      scene,
+      who: "",
+      about: "",
+      want: "",
+      stance: "calm",
+      push: "realistic",
+      takeaways: [],
+      practices: 0,
+      createdAt: AT,
+      updatedAt: AT,
+    });
+    useWorkspaceStore.setState({
+      practicePlans: [
+        plan("practice_1", `${MARK}-Asking Priya to stop changing the sprint`),
+        plan("practice_2", "po-mid-sprint"),
+        plan("practice_3", "own"),
+      ],
+    });
+    const out = await run<{ practices: { id: string; scene: string }[] }>(verb("list_state"));
+    expect(JSON.stringify(out)).not.toContain(MARK);
+    expect(out.practices.map((p) => [p.id, p.scene])).toEqual([
+      ["practice_1", "own"],
+      ["practice_2", "po-mid-sprint"],
+      ["practice_3", "own"],
+    ]);
+  });
+
   it("lists examples but leaves them out of the totals, and skips a malformed row", async () => {
     useWorkspaceStore.setState({
       coachingSessions: [
