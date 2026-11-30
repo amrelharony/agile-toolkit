@@ -23,7 +23,7 @@ export const COACHING_TALK_NOTICE =
 
 /** Under Talk it through, shown only while Ask Amr will send. */
 export const COACH_TALK_AI_LINE =
-  "Ask Amr sends what's going on, the guide and step you're on, and this talk to the AI service. Names on your team list become 'Teammate A', 'Teammate B' and so on, and emails and phone numbers we can spot are taken out. Other names aren't caught, so use roles, and leave out health, family and other private details. Each answer counts as one AI use.";
+  "Ask Amr sends what's going on and the starter you picked, the guide and step you're on, and this talk to the AI service. Names on your team list become 'Teammate A', 'Teammate B' and so on, and emails and phone numbers we can spot are taken out. Other names aren't caught, so use roles, and leave out health, family and other private details. Each answer counts as one AI use.";
 
 /** Under Say it and the debrief, shown only while Ask Amr will send. */
 export const PRACTICE_AI_LINE =
