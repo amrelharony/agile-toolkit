@@ -10,11 +10,12 @@
  * What it asks for (the parts, how many facts, the word set) is kept in the
  * tool's settings (`linkParts`, `factsAsked`, `wordSetId`); the name is kept
  * only while the page is open. `link_made` is logged once per link, with the
- * parts it asks for, when it is copied, shared or shown as a QR code.
+ * parts it asks for, when it is copied, shared (once the share sheet sends
+ * it) or drawn as a QR code (each link the open QR code draws).
  */
 
 import dynamic from "next/dynamic";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { QrCode as QrIcon, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -109,30 +110,43 @@ export function FillLinkPanel({ settings, log }: FillLinkPanelProps) {
   const link = made.ok ? fillLink(made.code, origin) : null;
 
   /** Log the link as made, once per link. */
-  const noteMade = () => {
+  const noteMade = useCallback(() => {
     if (!made.ok || logged.current.has(made.code)) return;
     logged.current.add(made.code);
     log(KNOW_EACH_OTHER_ACTIONS.LINK_MADE, { parts: made.ask.parts });
-  };
+  }, [made, log]);
+
+  // Each link drawn as a QR code is logged: the one shown when the code
+  // opens, and each new one drawn while it stays open (a name typed, a part
+  // changed). The fallback line for a link too long for a QR code isn't one.
+  useEffect(() => {
+    if (!qr || !link) return;
+    let live = true;
+    // The encoder's chunk is the one the QR code itself loads.
+    void import("@/lib/qr/encode").then(({ QR_MAX_BYTES }) => {
+      if (live && new TextEncoder().encode(link).length <= QR_MAX_BYTES) noteMade();
+    });
+    return () => {
+      live = false;
+    };
+  }, [qr, link, noteMade]);
 
   const share = () => {
     if (!made.ok) return;
-    noteMade();
     void navigator
       .share({
         title: "Know Each Other",
         text: "Fill in how you like to work, then send me your reply.",
         url: fillLink(made.code, origin || window.location.origin),
       })
+      // Logged once it's shared: a share sheet closed unsent isn't a link made.
+      .then(noteMade)
       .catch(() => {
         /* closed, or not allowed: Copy still works */
       });
   };
 
-  const toggleQr = () => {
-    if (!qr) noteMade();
-    setQr((open) => !open);
-  };
+  const toggleQr = () => setQr((open) => !open);
 
   const togglePart = (part: KnowPart, on: boolean) =>
     save((s) => {

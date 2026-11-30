@@ -260,7 +260,7 @@ describe("Copy fill-in link", () => {
     expect(await screen.findByText(KNOW_LINK_TOO_LONG, {}, LOADED)).toBeInTheDocument();
   });
 
-  it("shows a QR code for a short link, logging it, and the fallback line for a long one", async () => {
+  it("shows a QR code for a short link, logging each link it draws, and the fallback line for a long one", async () => {
     await renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Show QR code" }));
     expect(
@@ -270,12 +270,53 @@ describe("Copy fill-in link", () => {
       "aria-expanded",
       "true"
     );
-    expect(logged(KNOW_EACH_OTHER_ACTIONS.LINK_MADE)).toHaveLength(1);
+    await waitFor(() => expect(logged(KNOW_EACH_OTHER_ACTIONS.LINK_MADE)).toHaveLength(1));
+    // A name typed while the code is open draws a new link: that one is logged too.
+    options();
+    fireEvent.change(screen.getByRole("textbox", { name: /Your name/ }), {
+      target: { value: "Priya" },
+    });
+    await waitFor(() => expect(logged(KNOW_EACH_OTHER_ACTIONS.LINK_MADE)).toHaveLength(2));
+    // Hiding and showing the same link again logs nothing more.
+    fireEvent.click(screen.getByRole("button", { name: "Hide QR code" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show QR code" }));
+    await screen.findByRole("img", { name: "QR code for the fill-in link" }, LOADED);
+    // A link too long for a QR code shows the fallback line, and isn't logged as drawn.
     act(() => useKnowSettings.setState({ ...KNOW_SETTINGS_INITIAL, manualPrompts: full(3, "m") }));
     expect(
       await screen.findByText("Too long for a QR code: copy or share the link.", {}, LOADED)
     ).toBeInTheDocument();
     expect(screen.queryByRole("img", { name: "QR code for the fill-in link" })).toBeNull();
+    await act(async () => {
+      await import("@/lib/qr/encode");
+    });
+    expect(logged(KNOW_EACH_OTHER_ACTIONS.LINK_MADE)).toHaveLength(2);
+  });
+
+  it("logs a shared link only once the share sheet sends it", async () => {
+    const share = vi
+      .fn<(data: ShareData) => Promise<void>>()
+      .mockRejectedValueOnce(new DOMException("Share canceled", "AbortError"))
+      .mockResolvedValueOnce(undefined);
+    Object.defineProperty(navigator, "share", { configurable: true, value: share });
+    try {
+      await renderPage();
+      const button = await screen.findByRole("button", { name: "Share" }, LOADED);
+      // Closed unsent: not a link made.
+      fireEvent.click(button);
+      await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+      await act(async () => {});
+      expect(logged(KNOW_EACH_OTHER_ACTIONS.LINK_MADE)).toEqual([]);
+      fireEvent.click(button);
+      await waitFor(() =>
+        expect(logged(KNOW_EACH_OTHER_ACTIONS.LINK_MADE)).toEqual([
+          { action: "link_made", payload: { parts: ["manual", "map", "facts", "words"] } },
+        ])
+      );
+      expect(share.mock.calls[1][0].url).toMatch(/\/know-each-other\/fill#ask=[A-Za-z0-9_-]+$/);
+    } finally {
+      Object.defineProperty(navigator, "share", { configurable: true, value: undefined });
+    }
   });
 });
 
