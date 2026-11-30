@@ -70,9 +70,9 @@ function steps(o: Partial<Workspace>): NextStep[] {
     {
       rounds: o.assessmentRounds,
       boards: o.retroBoards,
-      impediments: o.impediments,
+      impediments: o.impediments ?? [],
       kanbanBoards: o.kanbanBoards,
-      stories: o.stories,
+      stories: o.stories ?? [],
     },
     TODAY
   );

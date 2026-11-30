@@ -406,7 +406,7 @@ describe("Team Assessments: a live round", () => {
   it("holds back a statement entered under the floor, and saves nothing when every one is", async () => {
     renderPage();
     await use("Six team conditions");
-    const thin = resultOf(c("team-conditions"), 5, 2, { source: "count" });
+    const thin = resultOf(c("team-conditions"), 5, 2, { source: "facilitator" });
     thin.questions[0] = { ...thin.questions[0], responses: 2, distribution: [0, 2, 0, 0, 0] };
     kit.result = thin;
     fireEvent.click(screen.getByRole("button", { name: "Fake save" }));
@@ -415,7 +415,7 @@ describe("Team Assessments: a live round", () => {
     expect(rows()[0].counts["direction-1"]).toEqual([0, 0, 5, 0, 0]);
 
     kit.result = {
-      ...resultOf(c("team-conditions"), 2, 2, { source: "count" }),
+      ...resultOf(c("team-conditions"), 2, 2, { source: "facilitator" }),
       ballots: 3,
     };
     fireEvent.click(screen.getByRole("button", { name: "Fake save" }));
