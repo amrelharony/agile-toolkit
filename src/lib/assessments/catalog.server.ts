@@ -13,6 +13,7 @@ import "server-only";
 import type { AssessmentInstrument } from "./types";
 import { instrument as sample } from "./instruments/_sample";
 import { instrument as aiCapabilities } from "./instruments/ai-capabilities";
+import { instrument as conflictLevel } from "./instruments/conflict-level";
 import { instrument as feedbackAnyRole } from "./instruments/feedback-any-role";
 import { instrument as feedbackLead } from "./instruments/feedback-lead";
 import { instrument as feedbackProductOwner } from "./instruments/feedback-product-owner";
@@ -27,11 +28,13 @@ import { instrument as teamJourney } from "./instruments/team-journey";
 import { instrument as teamStage } from "./instruments/team-stage";
 import { instrument as westrum } from "./instruments/westrum";
 import { instrument as zombieScrum } from "./instruments/zombie-scrum";
+import { instrument as zombieScrumOutside } from "./instruments/zombie-scrum-outside";
 
 /** Every instrument by id. */
 export const INSTRUMENTS: Readonly<Record<string, AssessmentInstrument>> = Object.freeze({
   _sample: sample,
   "ai-capabilities": aiCapabilities,
+  "conflict-level": conflictLevel,
   "feedback-any-role": feedbackAnyRole,
   "feedback-lead": feedbackLead,
   "feedback-product-owner": feedbackProductOwner,
@@ -46,6 +49,7 @@ export const INSTRUMENTS: Readonly<Record<string, AssessmentInstrument>> = Objec
   "team-stage": teamStage,
   westrum: westrum,
   "zombie-scrum": zombieScrum,
+  "zombie-scrum-outside": zombieScrumOutside,
 });
 
 /** An instrument by id, or null for one the catalog doesn't hold. */

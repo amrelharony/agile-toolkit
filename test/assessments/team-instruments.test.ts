@@ -15,17 +15,33 @@ import { instrumentProblems, questionnaireOf } from "@/lib/assessments/instrumen
 import { ASSESSMENT_NEXT_TOOLS } from "@/lib/assessments/next-tools";
 import { minNFor } from "@/lib/assessments/rounds";
 import { questionnaireProblem } from "@/lib/realtime/vote-room/protocol";
-import { TEAM_CHECK_ORDER } from "@/lib/team-assessments/checks";
-import { allChecks } from "../team-assessments/fixtures";
+import {
+  PICKER_CHECKS,
+  TEAM_ASSESSMENT_CHECKS,
+  TEAM_CHECK_ORDER,
+  checkAudience,
+  checkWays,
+} from "@/lib/team-assessments/checks";
+import { allChecks, check } from "../team-assessments/fixtures";
 
 const SENSITIVE = ["five-layers", "team-dynamics", "team-stage", "team-journey", "westrum"];
 
 describe("Team Assessments' checks", () => {
   it("are exactly the tool's listed checks, in the picker's order", () => {
-    expect(new Set(TEAM_CHECK_ORDER)).toEqual(
+    // The picker's cards: the ten team checks, then Levels of conflict (P3.1b).
+    expect(new Set(PICKER_CHECKS)).toEqual(
       new Set(instrumentsFor("team-assessments").map((m) => m.id))
     );
+    expect(PICKER_CHECKS).toEqual([...TEAM_CHECK_ORDER, "conflict-level"]);
     expect(TEAM_CHECK_ORDER).toHaveLength(10);
+    // Every check, the unlisted stakeholders' set with them (the hidden sample aside).
+    expect(new Set(TEAM_ASSESSMENT_CHECKS)).toEqual(
+      new Set(
+        instrumentsFor("team-assessments", { all: true })
+          .map((m) => m.id)
+          .filter((id) => id !== "_sample")
+      )
+    );
   });
 
   it("pass the engine's rules and run live", async () => {
@@ -161,5 +177,125 @@ describe("Team Assessments' checks", () => {
     expect(byId.get("ai-capabilities")?.scale.id).toBe("extent-5");
     expect(byId.get("zombie-scrum")?.scale.id).toBe("true-5");
     expect(byId.get("manifesto")?.scale.id).toBe("true-5");
+  });
+});
+
+/* ── P3.1b: the stakeholders' Zombie Scrum set and Levels of conflict ── */
+
+describe("Team Assessments' P3.1b checks", () => {
+  const b = async () => ({
+    outside: await check("zombie-scrum-outside"),
+    conflict: await check("conflict-level"),
+  });
+
+  it("pass the engine's rules, and the stakeholders' set runs live", async () => {
+    const { outside, conflict } = await b();
+    for (const inst of [outside, conflict]) {
+      expect(instrumentProblems(inst), inst.id).toEqual([]);
+      expect(questionnaireProblem(questionnaireOf(inst)), inst.id).toBeNull();
+      expect(inst.toolId).toBe("team-assessments");
+      expect(inst.version).toBe(1);
+      for (const item of inst.items) expect(item.hint, item.id).toBeUndefined();
+    }
+  });
+
+  it("keep the stakeholders' set off the picker, on Zombie Scrum's areas, every statement optional", async () => {
+    const { outside } = await b();
+    const zombie = await check("zombie-scrum");
+    expect(outside.listed).toBe(false);
+    expect(PICKER_CHECKS).not.toContain("zombie-scrum-outside");
+    expect(outside.dimensions).toBe(zombie.dimensions);
+    expect(outside.scale).toBe(zombie.scale);
+    expect(outside.family).toBe("Scrum");
+    expect(outside.respondent).toBe("team");
+    expect(checkAudience(outside.id)).toBe("stakeholders");
+    expect(checkWays(outside.id)).toEqual(["room", "device"]);
+    expect(minNFor(outside, "team-assessments")).toBe(3);
+    expect(outside.items).toHaveLength(8);
+    for (const item of outside.items) {
+      expect(item.optional, item.id).toBe(true);
+      expect(item.id).toMatch(new RegExp(`^${item.dimension}-s\\d+$`));
+      expect(item.reversed).toBeUndefined();
+    }
+    expect(outside.items.map((i) => i.id)).toEqual([
+      "needs-s1",
+      "release-s1",
+      "learning-s1",
+      "autonomy-s1",
+      "needs-s2",
+      "release-s2",
+      "learning-s2",
+      "autonomy-s2",
+    ]);
+  });
+
+  it("make Levels of conflict one person's: alone, never in a room, read as a ladder from the top", async () => {
+    const { conflict } = await b();
+    expect(conflict.respondent).toBe("self");
+    expect(conflict.family).toBe("Coach only");
+    expect(conflict.sensitive).toBeUndefined();
+    expect(conflict.minResponses).toBe(1);
+    expect(minNFor(conflict, "team-assessments")).toBe(1);
+    expect(checkAudience(conflict.id)).toBe("self");
+    expect(checkWays(conflict.id)).toEqual(["self"]);
+    expect(conflict.scale.id).toBe("signal-3");
+    expect(conflict.scale.points.map((p) => p.label)).toEqual([
+      "Not seen",
+      "Now and then",
+      "Often",
+    ]);
+    expect(conflict.scoring).toEqual({ kind: "ladder", at: 2, mode: "highest" });
+    expect(conflict.dimensions.map((d) => d.id)).toEqual(["l1", "l2", "l3", "l4", "l5"]);
+    expect(conflict.items).toHaveLength(15);
+    // Round-robin: each level's first signal, then each one's second, then third.
+    expect(conflict.items.slice(0, 6).map((i) => i.id)).toEqual([
+      "l1-1",
+      "l2-1",
+      "l3-1",
+      "l4-1",
+      "l5-1",
+      "l1-2",
+    ]);
+    for (const d of conflict.dimensions) {
+      const [notClear, present] = d.bands ?? [];
+      expect(notClear).toMatchObject({ min: 1, max: 2, label: "Not clear" });
+      expect(present).toMatchObject({ min: 2, max: 3, label: "Present" });
+      expect(present.next, d.id).toBeTruthy();
+      if (present.toolId) expect(ASSESSMENT_NEXT_TOOLS).toContain(present.toolId);
+    }
+    expect(conflict.dimensions[1].bands?.[1].toolId).toBe("one-on-one");
+  });
+
+  it("hold the drafted caps and never repeat a statement across all twelve checks (152)", async () => {
+    const { outside, conflict } = await b();
+    const seen = new Map<string, string>();
+    for (const inst of [...(await allChecks()), outside, conflict]) {
+      for (const item of inst.items) {
+        const key = item.text.trim().toLowerCase();
+        expect(seen.get(key), `${inst.id}/${item.id} repeats ${seen.get(key)}`).toBeUndefined();
+        seen.set(key, `${inst.id}/${item.id}`);
+      }
+    }
+    expect(seen.size).toBe(152);
+    for (const inst of [outside, conflict]) {
+      expect(inst.items.length).toBeLessThanOrEqual(16);
+      expect(inst.dimensions.length).toBeLessThanOrEqual(7);
+      expect(inst.name.length).toBeLessThanOrEqual(60);
+      expect(inst.about.length).toBeLessThanOrEqual(300);
+      expect(inst.useWhen.length).toBeLessThanOrEqual(200);
+      for (const item of inst.items) expect(item.text.length, item.id).toBeLessThanOrEqual(94);
+      for (const d of inst.dimensions) {
+        expect(d.label.length).toBeLessThanOrEqual(40);
+        expect(d.about.length).toBeLessThanOrEqual(200);
+        for (const band of d.bands ?? []) {
+          expect((band.next ?? "").length).toBeLessThanOrEqual(200);
+        }
+      }
+      for (const p of inst.scale.points) expect(p.label.length).toBeLessThanOrEqual(40);
+      expect(inst.credit?.text, inst.id).toBeTruthy();
+    }
+    expect(conflict.credit?.text).toBe(
+      "After Speed B. Leas's five levels of conflict, as Lyssa Adkins uses them in Coaching Agile Teams. The labels, signals and moves are our own."
+    );
   });
 });

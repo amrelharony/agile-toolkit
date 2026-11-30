@@ -5,7 +5,9 @@
  * team; Fluency zones lists the fluent and not-yet zones in the model's
  * order (the team picks the zone it needs, so never "first" or "next");
  * the Culture check leans to a band; the Manifesto check names its lowest
- * statement; the rest name their lowest dimension. Scores print as the
+ * statement; the stakeholders' Zombie Scrum set names its weakest area
+ * "from outside"; Levels of conflict names the highest level whose signals
+ * show; the rest name their lowest dimension. Scores print as the
  * engine's views print them ("3.25 of 5"), and ties fall to dimension
  * order.
  *
@@ -17,6 +19,7 @@ import type { DimensionScore, RoundScore } from "@/lib/assessments/score";
 import { ASSESSMENT_NOTHING_TO_READ } from "@/lib/assessments/summary";
 import type { AssessmentInstrument } from "@/lib/assessments/types";
 import { FLUENT_LABEL } from "@/lib/assessments/instruments/team-common";
+import { conflictLevel } from "./conflict";
 
 /** Said beside the Culture check's verdict, always. */
 export const CULTURE_BANDS_NOTE = "The bands are a rough guide of ours, not a published cut-off.";
@@ -148,6 +151,19 @@ export function verdictLine(inst: AssessmentInstrument, score: RoundScore): Verd
         text: `Weakest sign of life: ${low.label} (${of(low.score as number, score)}).`,
         dimensionId: low.id,
       };
+    }
+    case "zombie-scrum-outside": {
+      const low = lowest(scored);
+      return {
+        text: `Weakest from outside: ${low.label} (${of(low.score as number, score)}).`,
+        dimensionId: low.id,
+      };
+    }
+    case "conflict-level": {
+      const level = conflictLevel(inst, score);
+      return level
+        ? { text: `Signals reach level ${level.n}: ${level.name}.`, dimensionId: level.id }
+        : { text: "No level shows clear signals.", dimensionId: null };
     }
     case "manifesto": {
       // The lowest statement that shows, ties to the first in dimension order.

@@ -63,6 +63,7 @@ import { DORA_DOC_ID, latestSample, sortSamples, usableSamples } from "@/lib/dor
 import { INCIDENT_DOC_ID, deriveDoraSample } from "@/lib/dora/derive";
 import { doraVerdict } from "@/lib/dora/verdict";
 import { metricTrendText, type DoraTrendRow } from "./chart-text";
+import { CultureLine } from "./culture-line";
 import { analyseDora } from "./analysis";
 import { DoraAdvanced } from "./advanced";
 import { buildExample } from "./example";
@@ -465,6 +466,8 @@ export function DoraScorecardClient() {
           )}
         </SectionCard>
       </div>
+
+      <CultureLine />
 
       {newestFirst.length > 0 && (
         <SectionCard

@@ -15,10 +15,17 @@ import type { AssessmentInstrument } from "@/lib/assessments/types";
 import type { AssessmentRound, HandoffLink } from "@/lib/stores/workspace-types";
 import {
   addedLinks,
+  defaultPartner,
   earlierRounds,
+  isConflictView,
   linkIsLive,
   linkTargetsOf,
   liveRoutes,
+  otherHalf,
+  pairCandidates,
+  pairIdFor,
+  pairOf,
+  pairProblem,
   previousRound,
   readTeamRounds,
   roundsLike,
@@ -26,7 +33,7 @@ import {
   teamRoundProblem,
 } from "@/lib/team-assessments/rounds";
 import { exampleId } from "@/lib/utils/example-id";
-import { check, every, teamRound } from "./fixtures";
+import { check, conflictView, every, stakeholdersRound, teamRound } from "./fixtures";
 
 let five: AssessmentInstrument;
 let zombie: AssessmentInstrument;
@@ -217,5 +224,187 @@ describe("sends", () => {
     expect(addedLinks([a], [a, b])).toEqual([b]);
     expect(addedLinks(undefined, [a])).toEqual([a]);
     expect(addedLinks([a, b], [a])).toEqual([]);
+  });
+});
+
+/* ── P3.1b: the stakeholders' set, a coach's own views and pairs ─────── */
+
+describe("P3.1b rounds", () => {
+  let outside: AssessmentInstrument;
+  let conflict: AssessmentInstrument;
+  beforeAll(async () => {
+    outside = await check("zombie-scrum-outside");
+    conflict = await check("conflict-level");
+  });
+
+  const team = (id: string, date: string, o: Partial<AssessmentRound> = {}) =>
+    teamRound(zombie, every(zombie, 3), {
+      id,
+      date,
+      createdAt: `${date}T10:00:00.000Z`,
+      updatedAt: `${date}T10:00:00.000Z`,
+      ...o,
+    });
+  const out = (id: string, date: string, o: Partial<AssessmentRound> = {}) =>
+    stakeholdersRound(outside, every(outside, 3), {
+      id,
+      date,
+      createdAt: `${date}T11:00:00.000Z`,
+      updatedAt: `${date}T11:00:00.000Z`,
+      ...o,
+    });
+
+  it("reads a stakeholders' round of the outside set, never of a team check, and never a team round of it", () => {
+    const ok = out("asmt_o", "2026-11-01");
+    const wrongCheck = { ...ok, id: "asmt_w", instrumentId: "zombie-scrum" };
+    const teamOfOutside = { ...ok, id: "asmt_t", audience: "team" as const };
+    expect(readTeamRounds([ok, wrongCheck, teamOfOutside]).map((r) => r.id)).toEqual(["asmt_o"]);
+  });
+
+  it("reads a coach's own view as one answer per statement, and drops any summary or send", () => {
+    const view = conflictView(
+      conflict,
+      { l3: [1, 1, 1] },
+      {
+        summary: {
+          text: "Stray.",
+          focus: [],
+          source: "fallback",
+          at: "2026-11-02T10:00:00.000Z",
+        },
+        sentTo: [{ route: "retro-topic", targetId: "c1", at: "2026-11-02T10:00:00.000Z" }],
+        pairId: "pair_x",
+      }
+    );
+    const [read] = readTeamRounds([view]);
+    expect(read.id).toBe("asmt_view001");
+    expect(isConflictView(read)).toBe(true);
+    expect("summary" in read).toBe(false);
+    expect("sentTo" in read).toBe(false);
+    expect("pairId" in read).toBe(false);
+  });
+
+  it("drops a conflict round that isn't one person's own", () => {
+    const view = conflictView(conflict, {});
+    const many = { ...view, id: "asmt_m", audience: "team" as const, responses: 5, minN: 3 };
+    const twice = { ...view, id: "asmt_2", counts: { ...view.counts, "l1-1": [2, 0, 0] } };
+    const byRoom = { ...view, id: "asmt_r", source: "room" as const };
+    const read = readTeamRounds([view, many, twice, byRoom]);
+    // An answer counted twice can't be one person's: that statement is dropped, the view kept.
+    expect(read.map((r) => r.id)).toEqual(["asmt_view001", "asmt_2"]);
+    expect(read[1].counts["l1-1"]).toBeUndefined();
+    expect(read[1].counts["l1-2"]).toEqual([1, 0, 0]);
+  });
+
+  it("refuses a conflict round of more than one person, and a view without its situation", () => {
+    const view = { instrumentId: "conflict-level", audience: "self" as const, date: "2026-11-02" };
+    expect(teamRoundProblem({ ...view, name: "Office move" }, "2026-11-02")).toBeNull();
+    expect(teamRoundProblem({ ...view, audience: "team" }, "2026-11-02")).toBe(
+      "Levels of conflict is answered by one person."
+    );
+    expect(teamRoundProblem({ ...view, name: "  " }, "2026-11-02")).toBe(
+      "Name the situation first."
+    );
+    expect(
+      teamRoundProblem(
+        { instrumentId: "zombie-scrum-outside", audience: "stakeholders", date: "2026-11-02" },
+        "2026-11-02"
+      )
+    ).toBeNull();
+    expect(
+      teamRoundProblem(
+        { instrumentId: "zombie-scrum-outside", audience: "team", date: "2026-11-02" },
+        "2026-11-02"
+      )
+    ).toBe("The stakeholders' set is answered by stakeholders, not the team.");
+    expect(
+      teamRoundProblem(
+        {
+          instrumentId: "zombie-scrum-outside",
+          audience: "stakeholders",
+          date: "2026-11-02",
+          pairId: "p",
+        },
+        "2026-11-02"
+      )
+    ).toBeNull();
+  });
+
+  it("pairs a team round with its stakeholders' round through a shared pairId, newest partner first", () => {
+    const t = team("asmt_t", "2026-10-01", { pairId: "pair_1" });
+    const o1 = out("asmt_o1", "2026-10-02", { pairId: "pair_1" });
+    const o2 = out("asmt_o2", "2026-10-03", { pairId: "pair_1" });
+    const rounds = readTeamRounds([t, o1, o2]);
+    expect(pairOf(rounds[0], rounds)?.id).toBe("asmt_o2");
+    expect(pairOf(rounds[1], rounds)?.id).toBe("asmt_t");
+    expect(otherHalf("zombie-scrum")).toBe("zombie-scrum-outside");
+    expect(otherHalf("zombie-scrum-outside")).toBe("zombie-scrum");
+    expect(otherHalf("five-layers")).toBeNull();
+  });
+
+  it("reads a deleted partner, another check, the same audience or an example as unpaired", () => {
+    const t = team("asmt_t", "2026-10-01", { pairId: "pair_1" });
+    const alone = readTeamRounds([t]);
+    expect(pairOf(alone[0], alone)).toBeNull();
+    const sameAudience = team("asmt_t2", "2026-10-02", { pairId: "pair_1" });
+    const both = readTeamRounds([t, sameAudience]);
+    expect(pairOf(both[0], both)).toBeNull();
+    const ex = out(exampleId("o"), "2026-10-02", { pairId: "pair_1" });
+    const mixed = readTeamRounds([t, ex]);
+    expect(pairOf(mixed[0], mixed)).toBeNull();
+    const f = at("asmt_f", "2026-10-02");
+    expect(pairOf(f, [f])).toBeNull();
+  });
+
+  it("says why two rounds can't be paired", () => {
+    const t = team("asmt_t", "2026-10-01");
+    const o = out("asmt_o", "2026-10-02");
+    const rounds = readTeamRounds([t, o]);
+    expect(pairProblem(rounds[0], rounds[1], rounds)).toBeNull();
+    expect(pairProblem(rounds[0], undefined, rounds)).toBe("That round isn't there any more.");
+    expect(pairProblem(rounds[0], rounds[0], rounds)).toBe("A round can't be paired with itself.");
+    const f = at("asmt_f", "2026-10-02");
+    expect(pairProblem(rounds[0], f, rounds)).toBe(
+      "Only a team round and a stakeholders' round of the Zombie Scrum check can be paired."
+    );
+    const ex = out(exampleId("o"), "2026-10-02");
+    expect(pairProblem(rounds[0], ex, rounds)).toBe("Example rounds can't be paired.");
+
+    // Already paired with a third round that still exists, on either side.
+    const t2 = team("asmt_t2", "2026-10-05", { pairId: "pair_9" });
+    const o9 = out("asmt_o9", "2026-10-06", { pairId: "pair_9" });
+    const taken = readTeamRounds([t, o, t2, o9]);
+    const get = (id: string) => taken.find((r) => r.id === id)!;
+    expect(pairProblem(get("asmt_t"), get("asmt_o9"), taken)).toBe(
+      "That round is already paired with another."
+    );
+    expect(pairProblem(get("asmt_t2"), get("asmt_o"), taken)).toBe(
+      "This round is already paired with another. Unpair it first."
+    );
+    expect(pairProblem(get("asmt_t2"), get("asmt_o9"), taken)).toBeNull();
+  });
+
+  it("gives both rows the partner's pairId, else the round's, else a new one", () => {
+    expect(pairIdFor({ pairId: "pair_r" }, { pairId: "pair_p" })).toBe("pair_p");
+    expect(pairIdFor({ pairId: "pair_r" }, {})).toBe("pair_r");
+    expect(pairIdFor({}, {})).toMatch(/^pair_[A-Za-z0-9_-]{8}$/);
+  });
+
+  it("offers the other half's real, unpaired rounds, newest first, and the newest of 60 days by default", () => {
+    const old = team("asmt_old", "2026-08-01");
+    const t1 = team("asmt_t1", "2026-10-01");
+    const t2 = team("asmt_t2", "2026-10-20", { pairId: "pair_2" });
+    const o2 = out("asmt_o2", "2026-10-21", { pairId: "pair_2" });
+    const ex = team(exampleId("t"), "2026-10-25");
+    const rounds = readTeamRounds([old, t1, t2, o2, ex]);
+    expect(pairCandidates("zombie-scrum-outside", rounds).map((r) => r.id)).toEqual([
+      "asmt_t1",
+      "asmt_old",
+    ]);
+    expect(pairCandidates("zombie-scrum", rounds)).toEqual([]);
+    expect(pairCandidates("five-layers", rounds)).toEqual([]);
+    expect(defaultPartner(rounds, "2026-11-02")?.id).toBe("asmt_t1");
+    expect(defaultPartner(rounds, "2027-01-15")).toBeNull();
+    expect(defaultPartner(rounds, "")).toBeNull();
   });
 });

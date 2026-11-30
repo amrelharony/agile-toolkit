@@ -75,6 +75,32 @@ export const ASSESSMENT_CATALOG: readonly InstrumentMeta[] = Object.freeze([
     minResponses: 3,
   }),
   meta({
+    id: "conflict-level",
+    version: 1,
+    toolId: "team-assessments",
+    name: "Levels of conflict",
+    respondent: "self",
+    points: 3,
+    itemIds: [
+      "l1-1",
+      "l2-1",
+      "l3-1",
+      "l4-1",
+      "l5-1",
+      "l1-2",
+      "l2-2",
+      "l3-2",
+      "l4-2",
+      "l5-2",
+      "l1-3",
+      "l2-3",
+      "l3-3",
+      "l4-3",
+      "l5-3",
+    ],
+    minResponses: 1,
+  }),
+  meta({
     id: "feedback-any-role",
     version: 1,
     toolId: "feedback-studio",
@@ -341,12 +367,33 @@ export const ASSESSMENT_CATALOG: readonly InstrumentMeta[] = Object.freeze([
     ],
     minResponses: 3,
   }),
+  meta({
+    id: "zombie-scrum-outside",
+    version: 1,
+    toolId: "team-assessments",
+    name: "Zombie Scrum check: stakeholders",
+    respondent: "team",
+    points: 5,
+    itemIds: [
+      "needs-s1",
+      "release-s1",
+      "learning-s1",
+      "autonomy-s1",
+      "needs-s2",
+      "release-s2",
+      "learning-s2",
+      "autonomy-s2",
+    ],
+    minResponses: 3,
+    listed: false,
+  }),
 ]);
 
 /** Each instrument's module, loaded on first use; alphabetical by id, one line each. */
 const LOADERS: Readonly<Record<string, () => Promise<{ instrument: AssessmentInstrument }>>> = {
   _sample: () => import("./instruments/_sample"),
   "ai-capabilities": () => import("./instruments/ai-capabilities"),
+  "conflict-level": () => import("./instruments/conflict-level"),
   "feedback-any-role": () => import("./instruments/feedback-any-role"),
   "feedback-lead": () => import("./instruments/feedback-lead"),
   "feedback-product-owner": () => import("./instruments/feedback-product-owner"),
@@ -361,6 +408,7 @@ const LOADERS: Readonly<Record<string, () => Promise<{ instrument: AssessmentIns
   "team-stage": () => import("./instruments/team-stage"),
   westrum: () => import("./instruments/westrum"),
   "zombie-scrum": () => import("./instruments/zombie-scrum"),
+  "zombie-scrum-outside": () => import("./instruments/zombie-scrum-outside"),
 };
 
 const BY_ID = new Map(ASSESSMENT_CATALOG.map((m) => [m.id, m]));

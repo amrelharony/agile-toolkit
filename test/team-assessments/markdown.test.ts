@@ -12,7 +12,7 @@ import { scoreRound } from "@/lib/assessments/score";
 import type { AssessmentInstrument } from "@/lib/assessments/types";
 import { verdictLine } from "@/lib/team-assessments/verdict";
 import { markdownFilename, teamAssessmentMarkdown } from "@/app/(tools)/team-assessments/markdown";
-import { check, every, teamRound } from "./fixtures";
+import { check, conflictView, every, stakeholdersRound, teamRound } from "./fixtures";
 
 let five: AssessmentInstrument;
 let westrum: AssessmentInstrument;
@@ -91,5 +91,88 @@ describe("teamAssessmentMarkdown", () => {
     expect(markdownFilename({ instrumentId: "five-layers", date: "2026-11-02" })).toBe(
       "team-assessment-five-layers-2026-11-02"
     );
+  });
+});
+
+describe("teamAssessmentMarkdown, P3.1b", () => {
+  it("adds the team and stakeholders' views side by side, a notable gap reading the views differ", async () => {
+    const zombie = await check("zombie-scrum");
+    const outside = await check("zombie-scrum-outside");
+    const team = teamRound(zombie, { needs: 3.5, release: 4, learning: 3, autonomy: 3.4 });
+    const theirs = stakeholdersRound(outside, {
+      needs: 3.3,
+      release: 2.6,
+      learning: 3,
+      autonomy: null,
+    });
+    const score = scoreRound(zombie, team);
+    const md = teamAssessmentMarkdown(team, {
+      inst: zombie,
+      score,
+      verdict: verdictLine(zombie, score),
+      paired: { team: score, stakeholders: scoreRound(outside, theirs) },
+    });
+    expect(md).toContain(
+      [
+        "## Team and stakeholders",
+        "",
+        "| Area | The team | Stakeholders | Gap |",
+        "|---|---|---|---|",
+        "| Meeting real needs | 3.5 of 5 | 3.3 of 5 | down 0.2 |",
+        "| Getting work to users | 4 of 5 | 2.6 of 5 | down 1.4, the views differ |",
+        "| Learning as we go | 3 of 5 | 3 of 5 | no change |",
+        "| Running our own work | 3.4 of 5 | Too few answers |  |",
+      ].join("\n")
+    );
+  });
+
+  it("carries the Psych Safety line as a note, never as a score", async () => {
+    const dynamics = await check("team-dynamics");
+    const round = teamRound(dynamics, every(dynamics, 4));
+    const score = scoreRound(dynamics, round);
+    const md = teamAssessmentMarkdown(round, {
+      inst: dynamics,
+      score,
+      verdict: verdictLine(dynamics, score),
+      psychSafety: "Psychological safety, from Psych Safety: 3.8 of 5 (Q3 round, 3 Nov 2026)",
+    });
+    expect(md).toContain(
+      "Note: Psychological safety, from Psych Safety: 3.8 of 5 (Q3 round, 3 Nov 2026) It isn't part of this check's scores."
+    );
+    expect(md).not.toContain("| Psychological safety");
+  });
+
+  it("says a coach's own view is one person's, with its trend and For you, and no Sent to", async () => {
+    const conflict = await check("conflict-level");
+    const view = conflictView(
+      conflict,
+      { l2: [1, 1, 1] },
+      {
+        note: "Talk to both leads first.",
+        sentTo: [{ route: "retro-topic", targetId: "c1", at: "2026-11-02T10:00:00.000Z" }],
+      }
+    );
+    const score = scoreRound(conflict, view);
+    const md = teamAssessmentMarkdown(view, {
+      inst: conflict,
+      score,
+      verdict: verdictLine(conflict, score),
+      trend: "Calming: from level 3 to 2 since 19 Oct 2026.",
+      forYou: ["People hold back.", "A question for you: What is each person afraid of losing?"],
+      sent: ["retro-topic"],
+    });
+    const lines = md.split("\n");
+    expect(lines[0]).toBe("# Release-date disagreement");
+    expect(lines[2]).toBe("One person's view.");
+    expect(md).not.toContain("person answered");
+    expect(md).not.toContain("totals only");
+    expect(md).toContain(
+      "Date: 2 November 2026\nSignals reach level 2: Protecting ourselves.\nCalming: from level 3 to 2 since 19 Oct 2026."
+    );
+    expect(md).toContain(
+      "## For you\n\n- People hold back.\n- A question for you: What is each person afraid of losing?"
+    );
+    expect(md).not.toContain("## Sent to");
+    expect(md).toContain("## Notes\n\nTalk to both leads first.");
   });
 });

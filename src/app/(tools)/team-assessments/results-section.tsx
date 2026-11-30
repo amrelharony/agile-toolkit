@@ -13,7 +13,7 @@
  * While presenting, the summary stays closed behind "Show the summary".
  */
 
-import { useEffect, useId, useMemo, useRef, useState, type Ref } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import dynamic from "next/dynamic";
 import { Trash2 } from "lucide-react";
 import { AssessmentResults } from "@/components/assessments/results";
@@ -99,7 +99,7 @@ export function roundOptionText(
 const ws = () => useWorkspaceStore.getState();
 
 /** The stored row of `id`, as stored (other fields kept). */
-const storedRound = (id: string): AssessmentRound | undefined =>
+export const storedRound = (id: string): AssessmentRound | undefined =>
   (ws().assessmentRounds ?? []).find((r) => r.id === id);
 
 /**
@@ -107,7 +107,7 @@ const storedRound = (id: string): AssessmentRound | undefined =>
  * as it was (to undo with), or null when nothing was written (gone, or too
  * big, which says so).
  */
-function patchRound(
+export function patchRound(
   id: string,
   fn: (r: AssessmentRound) => AssessmentRound
 ): AssessmentRound | null {
@@ -139,6 +139,8 @@ export interface ResultsSectionProps {
   /** After a delete: the page moves focus (the round picker, or the empty state). */
   onDeleted: (left: number) => void;
   pickerRef?: Ref<HTMLSelectElement>;
+  /** Shown after the comparison (P3.1b: the team and stakeholders' pair, the Psych Safety row). */
+  children?: ReactNode;
 }
 
 export function ResultsSection({
@@ -151,6 +153,7 @@ export function ResultsSection({
   log,
   onDeleted,
   pickerRef,
+  children,
 }: ResultsSectionProps) {
   const pickId = useId();
   const compareId = useId();
@@ -366,6 +369,8 @@ export function ResultsSection({
           />
         </section>
       )}
+
+      {children}
 
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
         <p className="min-w-0 text-sm text-text">Take the whole round to the team:</p>

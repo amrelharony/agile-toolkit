@@ -16,8 +16,19 @@
  *                       counts from paper.
  *   3. log_round      — save a round's counts (totals only), as the page's
  *                       count entry does.
- *   4. set_round      — rename, redate, set the sprint or the note.
+ *   4. set_round      — rename, redate, set the sprint or the note, and
+ *                       pair or unpair a Zombie Scrum round (P3.1b).
  *   5. remove_round   — delete a round.
+ *   6. log_conflict_view — save a coach's own view of a conflict, from
+ *                       Levels of conflict (P3.1b).
+ *
+ * A coach's own conflict views reach Amr only as {id, example, date,
+ * level}: their situation's name, note and counts never leave the page
+ * through these verbs (CONFLICT_CHECK_NOTE says so). The engine's round
+ * CRUD (workspace.assessment_round.*) reads the same rows, so what it may
+ * list of a view, and its refusal to update one, live in
+ * lib/team-assessments/private-views. Views never count in the totals and
+ * never carry a summary or a send.
  *
  * Every row is read through the tool's reader (lib/team-assessments/rounds:
  * the engine's floor, the tool's checks, each check's audience). A round
@@ -34,7 +45,7 @@ import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverDeleteEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import { loadInstrument } from "@/lib/assessments/catalog";
-import { checkCounts, withheldBelow } from "@/lib/assessments/counts";
+import { addSheet, checkCounts, withheldBelow } from "@/lib/assessments/counts";
 import { defaultRoundName, minNFor, newAssessmentRoundId } from "@/lib/assessments/rounds";
 import { scoreRound } from "@/lib/assessments/score";
 import type { AssessmentInstrument } from "@/lib/assessments/types";
@@ -44,14 +55,20 @@ import {
   type Sprint,
 } from "@/lib/stores/workspace-types";
 import {
+  CONFLICT_CHECK,
   TEAM_ASSESSMENTS_TOOL,
-  TEAM_CHECK_ORDER,
-  TEAM_CHECK_WAYS,
+  TEAM_ASSESSMENT_CHECKS,
   checkAudience,
+  checkWays,
 } from "@/lib/team-assessments/checks";
+import { conflictLevel } from "@/lib/team-assessments/conflict";
 import {
+  isConflictView,
   linkTargetsOf,
   liveRoutes,
+  pairIdFor,
+  pairOf,
+  pairProblem,
   readTeamRounds,
   teamRoundProblem,
   type LinkTargets,
@@ -108,8 +125,18 @@ const serverStore = (userId: string): Store => ({
 
 /** Every check, loaded (the bundler caches each module after its first load). */
 async function loadChecks(): Promise<AssessmentInstrument[]> {
-  const loaded = await Promise.all(TEAM_CHECK_ORDER.map((id) => loadInstrument(id)));
+  const loaded = await Promise.all(TEAM_ASSESSMENT_CHECKS.map((id) => loadInstrument(id)));
   return loaded.filter((i): i is AssessmentInstrument => i !== null);
+}
+
+/** A coach's own view as Amr sees it: its date and level, never its situation, note or answers. */
+function viewOf(inst: AssessmentInstrument | undefined, r: AssessmentRound) {
+  return {
+    id: r.id,
+    example: isExampleId(r.id),
+    date: r.date,
+    level: inst ? (conflictLevel(inst, scoreRound(inst, r))?.n ?? null) : null,
+  };
 }
 
 const round2 = (n: number | null) => (n === null ? null : Math.round(n * 100) / 100);
@@ -124,7 +151,7 @@ const latestDay = (onServer: boolean) => {
 
 const ListParams = z.object({
   instrument: z
-    .enum(TEAM_CHECK_ORDER)
+    .enum(TEAM_ASSESSMENT_CHECKS)
     .optional()
     .describe("Only this check's rounds (an id from instruments)."),
   limit: z
@@ -133,23 +160,31 @@ const ListParams = z.object({
     .min(1)
     .max(50)
     .optional()
-    .describe("At most this many rounds, newest first (default 20)."),
+    .describe("At most this many rounds and conflict views, newest first (default 20)."),
 });
 
 async function listState(store: Store, params: z.infer<typeof ListParams>) {
   const [checks, raw, targets] = await Promise.all([loadChecks(), store.rounds(), store.targets()]);
   const byId = new Map(checks.map((c) => [c.id, c]));
-  const rounds = readTeamRounds(raw);
+  const all = readTeamRounds(raw);
+  // The team's and stakeholders' rounds; a coach's own conflict views apart, never counted.
+  const rounds = all.filter((r) => !isConflictView(r));
+  const views = all.filter(isConflictView);
   const real = rounds.filter((r) => !isExampleId(r.id));
-  const byInstrument = Object.fromEntries(TEAM_CHECK_ORDER.map((id) => [id, 0])) as Record<
-    string,
-    number
-  >;
+  const byInstrument = Object.fromEntries(
+    TEAM_ASSESSMENT_CHECKS.filter((id) => id !== CONFLICT_CHECK).map((id) => [id, 0])
+  ) as Record<string, number>;
   for (const r of real) byInstrument[r.instrumentId] = (byInstrument[r.instrumentId] ?? 0) + 1;
+  const limit = params.limit ?? 20;
   const shown = rounds
     .filter((r) => !params.instrument || r.instrumentId === params.instrument)
     .reverse()
-    .slice(0, params.limit ?? 20);
+    .slice(0, limit);
+  const viewsShown =
+    params.instrument && params.instrument !== CONFLICT_CHECK
+      ? []
+      : [...views].reverse().slice(0, limit);
+  const conflict = byId.get(CONFLICT_CHECK);
   return {
     total: real.length,
     byInstrument,
@@ -158,7 +193,7 @@ async function listState(store: Store, params: z.infer<typeof ListParams>) {
       name: c.name,
       family: c.family,
       audience: checkAudience(c.id),
-      ways: [...TEAM_CHECK_WAYS],
+      ways: [...checkWays(c.id)],
       minN: minNFor(c, "team-assessments"),
       sensitive: c.sensitive === true,
       dimensions: c.dimensions.map((d) => ({ id: d.id, label: d.label })),
@@ -200,10 +235,12 @@ async function listState(store: Store, params: z.infer<typeof ListParams>) {
               }
             : null,
           sent: liveRoutes(r.sentTo, targets),
+          paired: pairOf(r, rounds)?.id ?? null,
           updatedAt: r.updatedAt,
         },
       ];
     }),
+    conflictViews: viewsShown.map((v) => viewOf(conflict, v)),
   };
 }
 
@@ -213,7 +250,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise Team Assessments: short team checks answered on phones or paper, kept only as totals per statement (never anyone's answers). Returns {total, byInstrument (rounds per check), instruments: {id, name, family, audience ('team'), ways ('room' live round or count entry, 'device' one phone passed round), minN (results wait for this many answers: 5 on sensitive checks, else 3), sensitive, dimensions: {id, label}[], items (how many statements)}[], rounds: {id, example (true for an example from Load example), instrument, audience, name, date, sprintId|null, source ('room'|'count'|'device'), responses, minN, verdict (the sentence the page shows above the results), overall|null, dimensions: {id, label, score|null (null: too few answers), band|null}[], withheld (statements held back for too few answers), summary: {text, focus: {dimensionId, text, sent (routes whose card or impediment is still there)}[]}|null, sent (the round's own retro topic, while its card is there), updatedAt}[]} newest first. total and byInstrument leave example rounds out. Statement text comes only from get_instrument.",
+    "Summarise Team Assessments: short team checks answered on phones or paper, kept only as totals per statement (never anyone's answers), and a coach's own views of conflicts. Returns {total, byInstrument (rounds per check), instruments: {id, name, family, audience ('team'; 'stakeholders' for zombie-scrum-outside, the Zombie Scrum check's stakeholders' set; 'self' for conflict-level, Levels of conflict, answered alone), ways ('room' live round or count entry, 'device' one phone passed round, 'self' answered alone), minN (results wait for this many answers: 5 on sensitive checks, 1 on conflict-level, else 3), sensitive, dimensions: {id, label}[], items (how many statements)}[], rounds: {id, example (true for an example from Load example), instrument, audience, name, date, sprintId|null, source ('room'|'count'|'device'), responses, minN, verdict (the sentence the page shows above the results), overall|null, dimensions: {id, label, score|null (null: too few answers), band|null}[], withheld (statements held back for too few answers), summary: {text, focus: {dimensionId, text, sent (routes whose card or impediment is still there)}[]}|null, sent (the round's own retro topic, while its card is there), paired (the id of the Zombie Scrum round of the other audience paired with it, or null), updatedAt}[], conflictViews: {id, example, date, level (1-5, the highest level of conflict whose signals show; null: none)}[]} newest first. A conflict view is the user's alone: you see only its date and level, never its situation or answers, and it never counts in total or byInstrument. total and byInstrument leave example rounds out. Statement text comes only from get_instrument.",
   paramsSchema: ListParams,
   handler: (params) => listState(browserStore, params),
   mcpHandler: (params, ctx) => listState(serverStore(ctx.userId), params),
@@ -222,7 +259,7 @@ registry.register({
 /* ── get_instrument ─────────────────────────────────────────────────── */
 
 const GetParams = z.object({
-  instrument: z.enum(TEAM_CHECK_ORDER).describe("The check's id (see list_state)."),
+  instrument: z.enum(TEAM_ASSESSMENT_CHECKS).describe("The check's id (see list_state)."),
 });
 
 /** How a check is read, in one sentence. */
@@ -230,6 +267,9 @@ function scoringText(inst: AssessmentInstrument): string {
   const s = inst.scoring;
   if (s.kind === "profile") {
     return "The dimension that scores highest is the one the team sounds most like.";
+  }
+  if (s.kind === "ladder" && s.mode === "highest") {
+    return `Levels in order: the highest one whose signals score ${s.at} or more is how far it has gone.`;
   }
   if (s.kind === "ladder") {
     return `Dimensions build on each other in order: the first one under ${s.at} is where to start.`;
@@ -253,6 +293,7 @@ async function getInstrument(params: z.infer<typeof GetParams>) {
       dimension: i.dimension,
       text: i.text,
       reversed: i.reversed === true,
+      optional: i.optional === true,
     })),
   };
 }
@@ -263,7 +304,7 @@ registry.register({
   name: "get_instrument",
   category: "read",
   description:
-    "One team check's scale and statements, in the order phones show them, to help type in counts from paper. Returns {id, name, credit|null, scale: {value, label}[] (the counts' order), scoring (how it is read, one sentence), minN, sensitive (true: count it from paper slips only, never a show of hands), items: {id, dimension, text, reversed (worded the other way: scored turned round)}[]}.",
+    "One check's scale and statements, in the order phones show them, to help type in counts from paper (or, for conflict-level, a coach's own answers for log_conflict_view). Returns {id, name, credit|null, scale: {value, label}[] (the counts' order), scoring (how it is read, one sentence), minN, sensitive (true: count it from paper slips only, never a show of hands), items: {id, dimension, text, reversed (worded the other way: scored turned round), optional (people may skip it)}[]}.",
   paramsSchema: GetParams,
   handler: (params) => getInstrument(params),
   mcpHandler: (params) => getInstrument(params),
@@ -272,7 +313,7 @@ registry.register({
 /* ── log_round ──────────────────────────────────────────────────────── */
 
 const LogParams = z.object({
-  instrument: z.enum(TEAM_CHECK_ORDER).describe("The check's id (see list_state)."),
+  instrument: z.enum(TEAM_ASSESSMENT_CHECKS).describe("The check's id (see list_state)."),
   name: z
     .string()
     .trim()
@@ -297,6 +338,12 @@ async function logRound(store: Store, params: z.infer<typeof LogParams>, onServe
   const inst = await loadInstrument(params.instrument);
   if (!inst) {
     return { logged: false as const, reason: "That isn't one of Team Assessments' checks." };
+  }
+  if (inst.id === CONFLICT_CHECK) {
+    return {
+      logged: false as const,
+      reason: "Use log_conflict_view: this check is for one person.",
+    };
   }
   const date = params.date ?? todayLocalISO();
   const audience = checkAudience(inst.id);
@@ -357,10 +404,92 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Save a round of a team check as totals only, as the page's Enter counts does: answers counted on paper, or by a show of hands only on a check that isn't sensitive (sensitive in list_state and get_instrument: Five layers of teamwork, Team dynamics, Team stage, Team journey and the Culture check are counted from paper slips only, so nobody's answer is seen). Params: {instrument, name? (≤80; blank: 'Round N'), date?: YYYY-MM-DD (not in the future; default today; pass the user's local date: over MCP the default is the server's (UTC) day, and the day after it is still accepted), sprintId? (an existing sprint), counts: {statementId: [n per scale point]} (get_instrument lists them), responses (people who answered)}. Needs at least the check's minN people (5 on sensitive checks, else 3) and no statement with more answers than people; a statement with fewer than minN answers is held back. Returns {logged: true, roundId, verdict, dimensions: {id, label, score|null, band|null}[]} or {logged: false, reason}.",
+    "Save a round of a team check as totals only, as the page's Enter counts does: answers counted on paper, or by a show of hands only on a check that isn't sensitive (sensitive in list_state and get_instrument: Five layers of teamwork, Team dynamics, Team stage, Team journey and the Culture check are counted from paper slips only, so nobody's answer is seen). For the Zombie Scrum check's stakeholders, log zombie-scrum-outside (saved as a stakeholders' round; pair it with set_round). Not for conflict-level: use log_conflict_view. Params: {instrument, name? (≤80; blank: 'Round N'), date?: YYYY-MM-DD (not in the future; default today; pass the user's local date: over MCP the default is the server's (UTC) day, and the day after it is still accepted), sprintId? (an existing sprint), counts: {statementId: [n per scale point]} (get_instrument lists them), responses (people who answered)}. Needs at least the check's minN people (5 on sensitive checks, else 3) and no statement with more answers than people; a statement with fewer than minN answers is held back. Returns {logged: true, roundId, verdict, dimensions: {id, label, score|null, band|null}[]} or {logged: false, reason}.",
   paramsSchema: LogParams,
   handler: (params) => logRound(browserStore, params, false),
   mcpHandler: (params, ctx) => logRound(serverStore(ctx.userId), params, true),
+});
+
+/* ── log_conflict_view ──────────────────────────────────────────────── */
+
+const ConflictParams = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(NAME_MAX)
+    .describe("The situation, described without people's names, e.g. 'Release-date disagreement'."),
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .describe("When, YYYY-MM-DD; default today."),
+  answers: z
+    .record(z.string().max(24), z.number().int().min(1).max(3))
+    .describe(
+      "Statement id → the answer's value on the scale: 1 'Not seen', 2 'Now and then', 3 'Often'. Every statement of conflict-level (get_instrument lists them)."
+    ),
+});
+
+async function logConflictView(
+  store: Store,
+  params: z.infer<typeof ConflictParams>,
+  onServer: boolean
+) {
+  const inst = await loadInstrument(CONFLICT_CHECK);
+  if (!inst) return { logged: false as const, reason: "Levels of conflict couldn't be loaded." };
+  const values = inst.scale.points.map((p) => p.value);
+  const sheet: Record<string, number> = {};
+  for (const [id, value] of Object.entries(params.answers)) {
+    if (!inst.items.some((i) => i.id === id)) {
+      return { logged: false as const, reason: `"${id}" isn't a statement of ${inst.name}.` };
+    }
+    const at = values.indexOf(value);
+    if (at < 0) {
+      return { logged: false as const, reason: `${id} needs a value from 1 to ${values.length}.` };
+    }
+    sheet[id] = at;
+  }
+  const missing = inst.items.filter((i) => sheet[i.id] === undefined).length;
+  if (missing > 0) {
+    return {
+      logged: false as const,
+      reason: `Answer every statement: ${missing} ${missing === 1 ? "is" : "are"} missing.`,
+    };
+  }
+  const now = nowIso();
+  const row: AssessmentRound = {
+    id: newAssessmentRoundId(),
+    toolId: TEAM_ASSESSMENTS_TOOL,
+    instrumentId: inst.id,
+    version: inst.version,
+    name: cutText(params.name.trim(), NAME_MAX),
+    date: params.date ?? todayLocalISO(),
+    audience: "self",
+    source: "self",
+    responses: 1,
+    minN: 1,
+    counts: addSheet({}, inst, sheet),
+    createdAt: now,
+    updatedAt: now,
+  };
+  const problem = teamRoundProblem(row, latestDay(onServer));
+  if (problem) return { logged: false as const, reason: problem };
+  await store.put(row);
+  return { logged: true as const, roundId: row.id, level: viewOf(inst, row).level };
+}
+
+registry.register({
+  id: "tool.team_assessments.log_conflict_view",
+  toolId: "tool.team_assessments",
+  name: "log_conflict_view",
+  category: "write",
+  requiresConfirmation: false,
+  description:
+    "Save the user's own view of a conflict with Levels of conflict (conflict-level), answered alone about what they see and hear; it never opens a room and is never sent anywhere. Params: {name (the situation, ≤80; describe it without people's names), date?: YYYY-MM-DD (not in the future; default today; over MCP the server's UTC day and the day after it are accepted), answers: {statementId: 1 'Not seen' | 2 'Now and then' | 3 'Often'} for every statement get_instrument lists}. Returns {logged: true, roundId, level (1-5, the highest level whose signals show; null: none)} or {logged: false, reason}. Afterwards you see only its date and level.",
+  paramsSchema: ConflictParams,
+  handler: (params) => logConflictView(browserStore, params, false),
+  mcpHandler: (params, ctx) => logConflictView(serverStore(ctx.userId), params, true),
 });
 
 /* ── set_round ──────────────────────────────────────────────────────── */
@@ -380,25 +509,57 @@ const SetParams = z.object({
     .optional()
     .describe("An existing sprint's id; null clears it."),
   note: z.string().max(NOTE_MAX).optional().describe('The round\'s note; "" clears it.'),
+  pairWith: z
+    .string()
+    .min(1)
+    .nullable()
+    .optional()
+    .describe(
+      "Zombie Scrum only: the id of the round of the other audience to pair it with (a team round with a stakeholders' round); null unpairs it."
+    ),
 });
 
-/** A round to write, or why not. */
+/** A round to write, or why not; with the tool's rounds as read (for a pair's checks). */
 async function writable(
   store: Store,
   id: string
-): Promise<{ round: AssessmentRound } | { reason: "not_found" | "example" }> {
-  const round = readTeamRounds(await store.rounds()).find((r) => r.id === id);
+): Promise<
+  { round: AssessmentRound; rounds: AssessmentRound[] } | { reason: "not_found" | "example" }
+> {
+  const rounds = readTeamRounds(await store.rounds());
+  const round = rounds.find((r) => r.id === id);
   if (!round) return { reason: "not_found" };
   if (isExampleId(round.id)) return { reason: "example" };
-  return { round };
+  return { round, rounds };
 }
 
 async function setRound(store: Store, params: z.infer<typeof SetParams>, onServer: boolean) {
   const found = await writable(store, params.roundId);
   if (!("round" in found)) return { updated: false as const, reason: found.reason };
   const r = found.round;
+  const teamRounds = found.rounds.filter((x) => !isConflictView(x));
   const next: AssessmentRound = { ...r };
   const fields: string[] = [];
+  // A pair writes both rows: the partner as it will be written, once everything else passes.
+  let partnerNext: AssessmentRound | null = null;
+  if (params.pairWith === null) {
+    if (next.pairId !== undefined) {
+      delete next.pairId;
+      fields.push("pairId");
+    }
+  } else if (params.pairWith !== undefined) {
+    const partner = teamRounds.find((x) => x.id === params.pairWith);
+    const refused = pairProblem(r, partner, teamRounds);
+    if (refused || !partner) {
+      return { updated: false as const, reason: refused ?? "That round isn't there any more." };
+    }
+    const pairId = pairIdFor(r, partner);
+    if (pairId !== r.pairId) {
+      next.pairId = pairId;
+      fields.push("pairId");
+    }
+    if (partner.pairId !== pairId) partnerNext = { ...partner, pairId, updatedAt: nowIso() };
+  }
   if (params.name !== undefined && params.name !== r.name) {
     next.name = params.name;
     fields.push("name");
@@ -431,6 +592,13 @@ async function setRound(store: Store, params: z.infer<typeof SetParams>, onServe
     next.updatedAt = nowIso();
     await store.put(next);
   }
+  if (partnerNext) await store.put(partnerNext);
+  if (isConflictView(next)) {
+    // A coach's own view: Amr sees its date and level, never its situation or note.
+    const inst = await loadInstrument(CONFLICT_CHECK);
+    const { id, date, level } = viewOf(inst ?? undefined, next);
+    return { updated: true as const, round: { id, date, level }, fields };
+  }
   return {
     updated: true as const,
     round: {
@@ -439,6 +607,7 @@ async function setRound(store: Store, params: z.infer<typeof SetParams>, onServe
       date: next.date,
       sprintId: next.sprintId ?? null,
       note: next.note ?? null,
+      paired: partnerNext?.id ?? (next.pairId ? (pairOf(next, teamRounds)?.id ?? null) : null),
     },
     fields,
   };
@@ -451,7 +620,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Change a round's details: {roundId, name? (≤80), date? (YYYY-MM-DD, not in the future; over MCP the server's UTC day and the day after it are accepted), sprintId? (an existing sprint; null clears it), note? (≤1000; \"\" clears it)}. Its counts never change. Returns {updated: true, round: {id, name, date, sprintId|null, note|null}, fields (what changed)} or {updated: false, reason: 'not_found' | 'example' (example rounds aren't changed) | a sentence}.",
+    "Change a round's details: {roundId, name? (≤80), date? (YYYY-MM-DD, not in the future; over MCP the server's UTC day and the day after it are accepted), sprintId? (an existing sprint; null clears it), note? (≤1000; \"\" clears it), pairWith? (Zombie Scrum only: a round of the other audience, a team round with a stakeholders' round, neither already paired with another; both rows are written; null unpairs this one)}. Its counts never change. Returns {updated: true, round: {id, name, date, sprintId|null, note|null, paired (the paired round's id, or null)}, fields (what changed)} or {updated: false, reason: 'not_found' | 'example' (example rounds aren't changed) | a sentence}. For a conflict view (conflictViews in list_state), round is only {id, date, level}.",
   paramsSchema: SetParams,
   handler: (params) => setRound(browserStore, params, false),
   mcpHandler: (params, ctx) => setRound(serverStore(ctx.userId), params, true),

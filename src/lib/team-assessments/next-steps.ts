@@ -4,11 +4,14 @@
  *      anywhere yet: talk about it at the retro;
  *   2. focus lines sent to Retro Actions or the Impediment Tracker that
  *      aren't done: follow them up;
- *   3. a check run twice or more whose newest round is over 91 days old:
+ *   3. a Zombie Scrum team round of the last 60 days that no stakeholders'
+ *      round is paired with: ask the stakeholders (P3.1b);
+ *   4. a check run twice or more whose newest round is over 91 days old:
  *      run it again.
  *
- * Rows go through the tool's reader (`readTeamRounds`): example rounds
- * never count, and a check's name comes from the catalog's meta, so this
+ * Rows go through the tool's reader (`readTeamRounds`): example rounds and
+ * a coach's own conflict views never count (no step names a conflict),
+ * and a check's name comes from the catalog's meta, so this
  * module loads no instrument. A send counts only while its target is
  * still there: a retro topic or action while its card is on a retro board,
  * an impediment while it exists, so one deleted there can be raised again.
@@ -24,7 +27,15 @@ import { isActionDone, targetDoneIn } from "@/lib/retro/actions";
 import type { HandoffLink, RetroCard, Workspace } from "@/lib/stores/workspace-types";
 import type { NextStep } from "@/lib/tools/next-steps";
 import { isExampleId } from "@/lib/utils/example-id";
-import { linkIsLive, linkTargetsOf, readTeamRounds } from "./rounds";
+import { ZOMBIE_CHECK } from "./checks";
+import {
+  PAIR_WITHIN_DAYS,
+  isConflictView,
+  linkIsLive,
+  linkTargetsOf,
+  pairOf,
+  readTeamRounds,
+} from "./rounds";
 
 /** What the rule reads from the workspace. */
 export interface TeamAssessmentStepsInput {
@@ -64,7 +75,8 @@ const checkName = (id: string) => instrumentMeta(id)?.name ?? "the check";
 
 /** Its next steps, given today (YYYY-MM-DD). */
 export function teamAssessmentSteps(s: TeamAssessmentStepsInput, today: string): NextStep[] {
-  const rounds = readTeamRounds(s.rounds).filter((r) => !isExampleId(r.id));
+  // A coach's own conflict views never count, and no step ever names one.
+  const rounds = readTeamRounds(s.rounds).filter((r) => !isExampleId(r.id) && !isConflictView(r));
   if (rounds.length === 0) return [];
   const targets = linkTargetsOf({ boards: s.boards, impediments: s.impediments });
   const live = (links: readonly HandoffLink[] | undefined) =>
@@ -143,7 +155,28 @@ export function teamAssessmentSteps(s: TeamAssessmentStepsInput, today: string):
     });
   }
 
-  // 3. A check run twice or more that's due again: the longest waiting.
+  // 3. A recent Zombie Scrum team round no stakeholders' round is paired with.
+  const outsideSince = addDays(today, -PAIR_WITHIN_DAYS);
+  const lonely = [...rounds]
+    .reverse()
+    .find(
+      (r) =>
+        r.instrumentId === ZOMBIE_CHECK &&
+        r.audience === "team" &&
+        r.date >= outsideSince &&
+        r.date <= today &&
+        pairOf(r, rounds) === null
+    );
+  if (lonely) {
+    steps.push({
+      id: "team-assessments-stakeholders",
+      label: "Ask stakeholders how the team looks from outside",
+      detail: `${lonely.name}, ${dayText(lonely.date)}: no stakeholders' round is paired with it yet.`,
+      href: `/team-assessments?round=${encodeURIComponent(lonely.id)}`,
+    });
+  }
+
+  // 4. A check run twice or more that's due again: the longest waiting.
   const newest = new Map<string, { date: string; count: number }>();
   for (const r of rounds) {
     if (r.audience !== "team") continue;
