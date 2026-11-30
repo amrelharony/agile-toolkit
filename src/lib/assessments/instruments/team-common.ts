@@ -60,6 +60,9 @@ export const FLUENCY_4 = scale("fluency-4", [
 /** How far something is in place. */
 export const EXTENT_5 = scale("extent-5", ["Not at all", "A little", "Partly", "Mostly", "Fully"]);
 
+/** How often a coach sees a signal (Levels of conflict). */
+export const SIGNAL_3 = scale("signal-3", ["Not seen", "Now and then", "Often"]);
+
 /** A small thing to try, and the tool that helps with it (one of ASSESSMENT_NEXT_TOOLS). */
 export type Move = readonly [next: string, toolId?: AssessmentNextTool];
 
@@ -139,6 +142,33 @@ export function fluencyBands(s: VoteScale, notYet: Move): AssessmentBand[] {
       label: FLUENT_LABEL,
       meaning: "These skills show usually, even when it's busy.",
       next: FLUENT_NEXT,
+    },
+  ];
+}
+
+/** A conflict level's "signals present" band label (the conflict reader reads it). */
+export const PRESENT_LABEL = "Present";
+
+/**
+ * A conflict level's two bands on SIGNAL_3: not clear below "Now and then",
+ * present from it, with the level's move on the present band.
+ */
+export function signalBands(s: VoteScale, present: Move): AssessmentBand[] {
+  const { value: min } = s.points[0];
+  const { value: max } = s.points[s.points.length - 1];
+  return [
+    {
+      min,
+      max: 2,
+      label: "Not clear",
+      meaning: "These signals are rare or absent.",
+    },
+    {
+      min: 2,
+      max,
+      label: PRESENT_LABEL,
+      meaning: "These signals show now and then, or often.",
+      ...moveOf(present),
     },
   ];
 }
