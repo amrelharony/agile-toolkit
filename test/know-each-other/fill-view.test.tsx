@@ -163,6 +163,18 @@ describe("what the page shows", () => {
     }
     expect(screen.getByRole("textbox", { name: "Best ways to reach me" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "What I do for fun" })).toBeInTheDocument();
+    // A branch's line rule is shown once, as the part's lead, and read out with every branch.
+    expect(screen.getAllByText("A few things on each branch, one per line: up to 6.")).toHaveLength(
+      1
+    );
+    for (const branch of ["What I do for fun", "Small joys"]) {
+      expect(screen.getByRole("textbox", { name: branch })).toHaveAccessibleDescription(
+        expect.stringMatching(/\S A few things on each branch, one per line: up to 6\.$/)
+      );
+    }
+    expect(
+      screen.getByRole("textbox", { name: "Best ways to reach me" })
+    ).not.toHaveAccessibleDescription(expect.stringContaining("one per line"));
     expect(screen.getByRole("textbox", { name: "Fact 2" })).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Fact 3" })).toBeNull();
     expect(await screen.findAllByRole("checkbox", {}, LOADED)).toHaveLength(12);

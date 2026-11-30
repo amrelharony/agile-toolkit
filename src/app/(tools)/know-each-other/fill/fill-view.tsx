@@ -166,6 +166,7 @@ function FillForm({ ask, packKey }: { ask: FillAsk; packKey: number }) {
   const nameRef = useRef<HTMLInputElement>(null);
   const replyHeadingRef = useRef<HTMLHeadingElement>(null);
   const replyHeadingId = useId();
+  const mapRuleId = useId();
   const errors: FormErrors<FillField> = useMemo(
     () => (attempted ? fillProblems(ask, draft).errors : {}),
     [attempted, ask, draft]
@@ -276,6 +277,7 @@ function FillForm({ ask, packKey }: { ask: FillAsk; packKey: number }) {
             <PartSection
               heading={KNOW_PART_HEADINGS.map}
               lead={`A few things on each branch, one per line: up to ${KNOW_MAX.branchItems}.`}
+              leadId={mapRuleId}
               credit={<SectionCreditLine credit={PERSONAL_MAPS_CREDIT} />}
             >
               {ask.map.map((b) => (
@@ -289,6 +291,10 @@ function FillForm({ ask, packKey }: { ask: FillAsk; packKey: number }) {
                   {(props) => (
                     <Textarea
                       {...props}
+                      // The line rule is the part's lead, shown once: each branch reads it out too.
+                      aria-describedby={[props["aria-describedby"], mapRuleId]
+                        .filter(Boolean)
+                        .join(" ")}
                       rows={3}
                       value={draft.map[b.id] ?? ""}
                       maxLength={KNOW_MAX.branchItems * (KNOW_MAX.mapItem + 1)}
@@ -396,11 +402,14 @@ function FillForm({ ask, packKey }: { ask: FillAsk; packKey: number }) {
 function PartSection({
   heading,
   lead,
+  leadId,
   credit,
   children,
 }: {
   heading: string;
   lead: string;
+  /** The lead's id, for fields that name it in their own description. */
+  leadId?: string;
   credit?: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -411,7 +420,9 @@ function PartSection({
         <h2 id={id} className="font-display text-lg text-text">
           {heading}
         </h2>
-        <p className="text-sm text-sub">{lead}</p>
+        <p id={leadId} className="text-sm text-sub">
+          {lead}
+        </p>
       </div>
       {children}
       {credit}
