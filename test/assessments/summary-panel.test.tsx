@@ -74,12 +74,14 @@ function Harness({
   onAccept,
   onRemove,
   links = true,
+  exampleReasonShown,
 }: {
   initial: AssessmentRound;
   toolId?: "team-assessments" | "feedback-studio" | "sm-growth";
   onAccept?: Accept;
   onRemove?: (next: AssessmentSummary | null) => (() => void) | false;
   links?: boolean;
+  exampleReasonShown?: boolean;
 }) {
   const [r, setR] = useState(initial);
   const score = scoreRound(SAMPLE, r);
@@ -109,6 +111,7 @@ function Harness({
           : undefined
       }
       onFocusLinksChange={links ? () => {} : undefined}
+      exampleReasonShown={exampleReasonShown}
     />
   );
 }
@@ -332,6 +335,16 @@ describe("AssessmentSummaryPanel: what was kept", () => {
     expect(second).toBeDisabled();
     expect(first).toHaveAccessibleDescription(EXAMPLE_NOT_SENT);
     expect(screen.getAllByText(EXAMPLE_NOT_SENT)).toHaveLength(1);
+  });
+
+  it("leaves the reason to the tool when it already shows it beside an earlier send", () => {
+    renderPanel({
+      initial: lowFocusRound({ id: "example-asmt-1", summary: kept }),
+      exampleReasonShown: true,
+    });
+    const send = screen.getByRole("button", { name: "Send to… Agree one Sprint Goal." });
+    expect(send).toBeDisabled();
+    expect(screen.queryByText(EXAMPLE_NOT_SENT)).toBeNull();
   });
 
   it("removes a focus line, then the summary, each with its own Undo", async () => {

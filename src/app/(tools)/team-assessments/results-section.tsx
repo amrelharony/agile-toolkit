@@ -185,9 +185,6 @@ export function ResultsSection({
     if (!presenting) setSummaryOpen(false);
   }, [presenting]);
   const summaryShown = scored && (!presenting || summaryOpen);
-  // An example round says why it can't be sent once on the page: beside the
-  // first kept focus line's trigger when the summary shows one, else here.
-  const reasonInSummary = example && summaryShown && (shown.summary?.focus.length ?? 0) > 0;
 
   /* ── Writes ───────────────────────────────────────────────────────── */
 
@@ -385,7 +382,9 @@ export function ResultsSection({
           sentTo={shown.sentTo}
           getLinks={() => storedRound(shown.id)?.sentTo}
           disabled={example}
-          disabledReason={example && !reasonInSummary ? EXAMPLE_ROUND_NOT_SENT : null}
+          // An example round says why it can't be sent once on the page: here,
+          // beside the first send, and the summary's focus lines stay quiet.
+          disabledReason={example ? EXAMPLE_ROUND_NOT_SENT : null}
           onLinksChange={onRoundLinks}
         />
       </div>
@@ -414,6 +413,7 @@ export function ResultsSection({
               onAccept={onAccept}
               onRemove={onRemove}
               onFocusLinksChange={onFocusLinks}
+              exampleReasonShown
             />
           )}
         </section>

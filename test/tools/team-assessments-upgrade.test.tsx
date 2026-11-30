@@ -278,16 +278,20 @@ describe("Team Assessments: empty state and the example", () => {
       )
     );
     // Nothing from the example is sent: the round's own send and its kept focus
-    // lines are all off, and the reason shows once on the page.
+    // lines are all off, and the reason shows once on the page, beside the
+    // round's own send (the first on the page), never in the summary.
     await waitFor(() =>
-      expect(screen.getAllByText("Example rounds can't be sent.")).toHaveLength(1)
+      expect(screen.getAllByRole("button", { name: /^Send to… / }).length).toBeGreaterThan(1)
     );
+    expect(screen.getAllByText("Example rounds can't be sent.")).toHaveLength(1);
+    const roundSend = screen.getByRole("button", { name: /^Send to… Talk about/ });
+    expect(roundSend).toBeDisabled();
+    expect(roundSend).toHaveAccessibleDescription("Example rounds can't be sent.");
     expect(
-      within(screen.getAllByRole("region", { name: "Summary" })[0]).getByText(
+      within(screen.getAllByRole("region", { name: "Summary" })[0]).queryByText(
         "Example rounds can't be sent."
       )
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Send to… Talk about/ })).toBeDisabled();
+    ).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "Use Six team conditions" }, LOADED));
     expect(
       screen.getByText("Clear the example to run a round with your team.")
