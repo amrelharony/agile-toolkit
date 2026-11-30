@@ -222,6 +222,7 @@ describe("useQuizRoom: host", () => {
     expect(revealed.timer).toBeNull();
     expect(revealed.reveal).toMatchObject({ answered: 1 });
     // Game over: the board shows at the end, with names and points.
+    const finishedAt = new Date(Date.now()).toISOString();
     act(() => {
       result.current.finish();
     });
@@ -229,7 +230,10 @@ describe("useQuizRoom: host", () => {
     const done = states(ch).at(-1)!;
     expect(done.phase).toBe("done");
     expect(done.board?.map((r) => r.name)).toEqual(["Alex Ng"]);
+    // Saved a while later, the result still carries when the game ended.
+    await tick(60_000);
     const saved = result.current.result()!;
+    expect(saved.closedAt).toBe(finishedAt);
     expect(saved.questions[0]).toMatchObject({ answered: 1 });
     expect(JSON.stringify(saved)).not.toContain(A.id);
     expect(JSON.stringify(saved)).not.toContain("Alex");

@@ -320,8 +320,8 @@ describe("moving on", () => {
     expect(h.answers.size).toBe(0);
     h = revealQuestion(h);
     expect(openQuestion(h, NOW)).toBe(h);
-    h = finishGame(h);
-    expect(h.phase).toBe("done");
+    h = finishGame(h, NOW + 120_000);
+    expect(h).toMatchObject({ phase: "done", endedAt: NOW + 120_000 });
   });
 
   it("skips with no scores, then opens the next one, or ends the game after the last", () => {
@@ -332,7 +332,7 @@ describe("moving on", () => {
     expect(h.results[0]).toMatchObject({ skipped: true, right: 0, counts: null });
     expect(boardRows(h)[0].points).toBe(0);
     h = skipQuestion(closeQuestion(h), NOW + 20_000);
-    expect(h.phase).toBe("done");
+    expect(h).toMatchObject({ phase: "done", endedAt: NOW + 20_000 });
     expect(h.results).toHaveLength(2);
     expect(skipQuestion(revealQuestion(started()), NOW)).toMatchObject({ phase: "reveal" });
   });
@@ -345,18 +345,18 @@ describe("moving on", () => {
     expect(quizView(each, 2).board).toBeNull();
     const end = revealQuestion(started([single, truefalse], { board: "end" }));
     expect(openBoard(end)).toBe(end);
-    expect(quizView(finishGame(end), 2).board).not.toBeNull();
-    const never = finishGame(revealQuestion(started([single], { board: "never" })));
+    expect(quizView(finishGame(end, NOW), 2).board).not.toBeNull();
+    const never = finishGame(revealQuestion(started([single], { board: "never" })), NOW);
     expect(quizView(never, 2).board).toBeNull();
   });
 
   it("counts a question still open at the end as skipped", () => {
     let h = started([single, truefalse]);
     h = answer(h, ALEX, rightPick(h)).quiz;
-    h = finishGame(h);
+    h = finishGame(h, NOW + 5_000);
     expect(h.results).toEqual([expect.objectContaining({ skipped: true })]);
-    expect(finishGame(h)).toBe(h);
-    expect(finishGame(emptyQuiz())).toEqual(emptyQuiz());
+    expect(finishGame(h, NOW + 9_000)).toBe(h);
+    expect(finishGame(emptyQuiz(), NOW)).toEqual(emptyQuiz());
   });
 
   it("adds time to an open, timed question only", () => {
@@ -369,10 +369,11 @@ describe("moving on", () => {
   it("starts again from nothing after a finished game, keeping who is tied to which tab", () => {
     let h = started([single]);
     h = answer(h, ALEX, rightPick(h)).quiz;
-    h = finishGame(revealQuestion(h));
+    h = finishGame(revealQuestion(h), NOW + 60_000);
     const again = startGame(h, game([truefalse]), ids(1), NOW + 100_000);
     expect(again.players.size).toBe(0);
     expect(again.results).toEqual([]);
+    expect(again.endedAt).toBeNull();
     expect(again.senders).toBe(h.senders);
     expect(answer(again, ALEX, [0], { secret: SECRET_B })).toMatchObject({
       nack: { why: "not-yours" },
@@ -409,7 +410,7 @@ describe("kicks, the view and the result", () => {
     h = revealQuestion(h);
     h = openQuestion(h, NOW + 50_000);
     h = answer(h, BO, [0], { now: NOW + 51_000 }).quiz;
-    h = finishGame(revealQuestion(h));
+    h = finishGame(revealQuestion(h), NOW + 90_000);
     expect(quizResult(emptyQuiz(), "quiz", "2026-11-30T10:00:00.000Z")).toBeNull();
     const r = quizResult(h, "quiz", "2026-11-30T10:00:00.000Z")!;
     expect(r).toMatchObject({
@@ -423,6 +424,26 @@ describe("kicks, the view and the result", () => {
     for (const planted of [ALEX, BO, CY, "Alex Ng", "Bo Li", HOST, "iid_", "q0000"]) {
       expect(text).not.toContain(planted);
     }
+  });
+
+  it("dates the result when the game ended, not when it is saved", () => {
+    let h = started([single, truefalse]);
+    h = answer(h, ALEX, rightPick(h)).quiz;
+    h = revealQuestion(h);
+    // Mid-game, the caller's time stands in.
+    expect(quizResult(h, "quiz", "2026-11-30T23:55:00.000Z")!.closedAt).toBe(
+      "2026-11-30T23:55:00.000Z"
+    );
+    const ended = finishGame(h, NOW + 70_000);
+    // Saved the next day: still the time it finished.
+    expect(quizResult(ended, "quiz", "2026-12-01T00:10:00.000Z")!.closedAt).toBe(
+      new Date(NOW + 70_000).toISOString()
+    );
+    const skippedOut = skipQuestion(openQuestion(h, NOW + 80_000), NOW + 95_000);
+    expect(skippedOut.phase).toBe("done");
+    expect(quizResult(skippedOut, "quiz", "2026-12-01T00:10:00.000Z")!.closedAt).toBe(
+      new Date(NOW + 95_000).toISOString()
+    );
   });
 
   it("starts from an empty lobby", () => {
@@ -446,7 +467,7 @@ describe("many singles", () => {
       h = revealQuestion(answer(h, ALEX, rightPick(h), { now: (h.openedAt ?? NOW) + 1 }).quiz);
       if (i < 11) h = openQuestion(h, NOW + (i + 1) * 60_000);
     }
-    h = finishGame(h);
+    h = finishGame(h, NOW + 13 * 60_000);
     expect(boardRows(h)[0].points).toBe(12_000);
     expect(quizResult(h, "quiz", "2026-11-30T10:00:00.000Z")!.questions).toHaveLength(12);
   });

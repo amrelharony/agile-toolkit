@@ -16,6 +16,8 @@
  *  - `skipQuestion` moves on with no scores (the result says "skipped");
  *  - `openBoard` shows the leaderboard after a reveal, only in "each" mode;
  *  - `finishGame` ends the game (an open question counts as skipped).
+ * A game that ends (finished, or skipped past its last question) keeps when
+ * it ended, so a result saved later still carries the time it was played.
  *
  * Rules for an answer (`applyAnswer`), in order:
  *  1. the sender must not have been removed, and must hold a seat;
@@ -116,6 +118,8 @@ export interface HostQuiz {
   results: readonly QuizResultQuestion[];
   /** Recent `<sender>:<request id>` keys, oldest first. */
   recent: readonly string[];
+  /** When the game ended (finished, or skipped past its last question), on the host's clock; null until then. */
+  endedAt: number | null;
   /**
    * Member id → the seal of the tab secret its first answer carried. In
    * memory only; it lasts as long as the room, so an id can't be taken
@@ -160,6 +164,7 @@ export function emptyQuiz(): HostQuiz {
     reveal: null,
     results: [],
     recent: [],
+    endedAt: null,
   };
 }
 
@@ -368,7 +373,7 @@ export function skipQuestion(h: HostQuiz, now: number): HostQuiz {
     reveal: null,
     results: [...h.results, skipped],
   };
-  if (!hasNextQuestion(h)) return { ...next, phase: "done", answers: new Map() };
+  if (!hasNextQuestion(h)) return { ...next, phase: "done", answers: new Map(), endedAt: now };
   return openAt(next, h.index + 1, now);
 }
 
@@ -378,8 +383,8 @@ export function openBoard(h: HostQuiz): HostQuiz {
   return { ...h, phase: "board" };
 }
 
-/** End the game: a question still open or closed counts as skipped. */
-export function finishGame(h: HostQuiz): HostQuiz {
+/** End the game at `now`: a question still open or closed counts as skipped. */
+export function finishGame(h: HostQuiz, now: number): HostQuiz {
   if (!h.game || h.phase === "done" || h.phase === "lobby") return h;
   const skipped = h.phase === "question" || h.phase === "closed" ? skippedResult(h) : null;
   return {
@@ -388,6 +393,7 @@ export function finishGame(h: HostQuiz): HostQuiz {
     timer: null,
     reveal: null,
     answers: new Map(),
+    endedAt: now,
     ...(skipped ? { results: [...h.results, skipped], players: zeroGains(h.players) } : {}),
   };
 }
@@ -525,19 +531,21 @@ export function quizView(h: HostQuiz, here: number): QuizViewBody {
 /**
  * The game's result for the tool to save: per question played, how many
  * answered and got it right, and the counts in bank order. No names and no
- * member ids. Null before any question was played.
+ * member ids. Null before any question was played. Its `closedAt` is when
+ * the game ended; `fallbackAt` (ISO) stands in only for a game that hasn't
+ * (a room that closed mid-game, say).
  */
 export function quizResult(
   h: HostQuiz,
   tool: QuizRoomTool,
-  closedAt: string
+  fallbackAt: string
 ): QuizRoundResult | null {
   if (!h.game || h.results.length === 0) return null;
   return {
     gameId: h.game.id,
     tool,
     title: h.game.title,
-    closedAt,
+    closedAt: h.endedAt !== null ? new Date(h.endedAt).toISOString() : fallbackAt,
     players: h.players.size,
     questions: h.results.map((r) => ({
       ...r,

@@ -19,7 +19,8 @@
  *  - `answeredIds` is who answered the question on screen, for the host's
  *    own screen to tick: the room gets only the count;
  *  - `result()` is what a tool may save: how many got each question right,
- *    no names, no member ids.
+ *    no names, no member ids, dated when the game ended (or, for a game
+ *    the room's end cut short, when the room closed), not when it's saved.
  *
  * Participant:
  *  - `send(pick)` seals one answer to the host's key (padded to one size,
@@ -43,7 +44,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { nanoid } from "nanoid";
 import { SIGNED_ROOM_VERSION } from "../signed-room";
-import { useSignedRoom, type SignedRoom } from "../use-signed-room";
+import { isSignedRoomClosed, useSignedRoom, type SignedRoom } from "../use-signed-room";
 import { anchorRoomTimer, type RoomTimer } from "../room-timer";
 import type { VisitorIdentity } from "../visitor-rooms";
 import type { VoteCrypto } from "../vote-room/crypto";
@@ -201,7 +202,7 @@ export interface QuizRoom extends Pick<
   hasNext: boolean;
   /** Host: who answered the question on screen (never sent). */
   answeredIds: ReadonlySet<string>;
-  /** Host: the game's result as a tool may save it (no names, no ids), or null. */
+  /** Host: the game's result as a tool may save it (no names, no ids), dated when it ended, or null. */
   result: () => QuizRoundResult | null;
   /** Host: the run's own id (new each start), for saving a result once. */
   runId: string | null;
@@ -437,7 +438,7 @@ export function useQuizRoom(opts: UseQuizRoomOptions): QuizRoom {
   const reveal = useCallback(() => step((h) => revealQuestion(h)), [step]);
   const skip = useCallback(() => step(skipQuestion), [step]);
   const openBoard = useCallback(() => step((h) => openBoardIn(h)), [step]);
-  const finish = useCallback(() => step((h) => finishGame(h)), [step]);
+  const finish = useCallback(() => step((h, now) => finishGame(h, now)), [step]);
   const addSeconds = useCallback(
     (seconds: number) => step((h, now) => addSecondsTo(h, seconds, now)),
     [step]
@@ -457,8 +458,21 @@ export function useQuizRoom(opts: UseQuizRoomOptions): QuizRoom {
     [core, publishHost, role, scheduleState]
   );
 
+  // A game cut short by the room closing ended then, not when its result is saved.
+  const closedAtRef = useRef<number | null>(null);
+  const roomClosed = isSignedRoomClosed(core.status);
+  if (roomClosed && closedAtRef.current === null) closedAtRef.current = Date.now();
+  if (!roomClosed) closedAtRef.current = null;
+
   const result = useCallback(
-    () => (role === "host" ? quizResult(quizRef.current, tool, new Date().toISOString()) : null),
+    () =>
+      role === "host"
+        ? quizResult(
+            quizRef.current,
+            tool,
+            new Date(closedAtRef.current ?? Date.now()).toISOString()
+          )
+        : null,
     [role, tool]
   );
 
