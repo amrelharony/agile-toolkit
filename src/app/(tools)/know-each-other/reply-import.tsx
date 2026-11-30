@@ -42,6 +42,7 @@ import {
   replyCountsLine,
   replyParts,
   withReply,
+  withoutReply,
   type ReplyIds,
 } from "@/lib/know-each-other/replies";
 import type { KnowSettings } from "@/lib/know-each-other/state";
@@ -113,6 +114,18 @@ export function ReplyImport({ profiles, roster, settings, handle, onAdd }: Reply
   const [problems, setProblems] = useState<string[]>([]);
   /** Why a reply couldn't go in, by reply id. */
   const [refused, setRefused] = useState<Record<string, string>>({});
+  /** Makes each Undo toast's id its own, even for two codes of one reply. */
+  const undoSeq = useRef(0);
+  /** Each undone reply's `repliedAt` stamp, with the stamp it put back. */
+  const undoneStamps = useRef(new Map<string, string | undefined>());
+  /** The stamp to put back: never one of a reply already undone. */
+  const stampBefore = (stamp: string | undefined) => {
+    let at = stamp;
+    for (let i = 0; at !== undefined && undoneStamps.current.has(at) && i < 100; i++) {
+      at = undoneStamps.current.get(at);
+    }
+    return at;
+  };
   const toggleRef = useRef<HTMLButtonElement>(null);
   const pasteRef = useRef<HTMLTextAreaElement>(null);
   const listLabelRef = useRef<HTMLParagraphElement>(null);
@@ -213,13 +226,19 @@ export function ReplyImport({ profiles, roster, settings, handle, onAdd }: Reply
       if (!next) return refuse(g, KNOW_GONE);
       if (!fitsKnowRow(next)) return refuse(g, KNOW_TOO_BIG);
       undoable({
-        id: `know-reply-${g.id}-${Date.now()}`,
+        id: `know-reply-${g.id}-${Date.now()}-${++undoSeq.current}`,
         label: `Used ${before.name}'s reply`,
         apply: () => {
           handle.write(id, () => next);
         },
+        // Only what this reply put in goes back, onto the row as it is then:
+        // another reply's parts and later edits stay.
         revert: () => {
-          handle.write(id, () => before);
+          const was = stampBefore(before.repliedAt);
+          undoneStamps.current.set(now, was);
+          handle.write(id, (cur, at) =>
+            withoutReply(cur, { ...before, repliedAt: was }, g.reply, now, at)
+          );
         },
       });
       handle.log(id, KNOW_EACH_OTHER_ACTIONS.REPLY_IMPORTED, { ...counts, replaced: true });

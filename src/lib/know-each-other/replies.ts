@@ -155,21 +155,81 @@ export function withReply(
       .slice(0, KNOW_MAX.facts)
       .map((text): KnowFact => ({ id: ids.item(), text }));
   }
-  if (reply.words?.picks.length) {
+  const self = replySelf(reply);
+  if (reply.words && self) {
     const { setId } = reply.words;
-    const words = new Set(wordSet(setId).words.map((w) => w.id));
-    const self = Array.from(new Set(reply.words.picks.filter((w) => words.has(w)))).slice(
-      0,
-      KNOW_MAX.picks
-    );
-    if (self.length > 0) {
-      const windows = p.windows ?? [];
-      const old = windows.find((w) => w.setId === setId);
-      const window: KnowWindow = { setId, self, ...(old?.peers ? { peers: old.peers } : {}) };
-      next.windows = old
-        ? windows.map((w) => (w.setId === setId ? window : w))
-        : [...windows, window];
-    }
+    const windows = p.windows ?? [];
+    const old = windows.find((w) => w.setId === setId);
+    const window: KnowWindow = { setId, self, ...(old?.peers ? { peers: old.peers } : {}) };
+    next.windows = old
+      ? windows.map((w) => (w.setId === setId ? window : w))
+      : [...windows, window];
+  }
+  return next;
+}
+
+/** The own words a reply puts in (those in its word set, each once, at most 4), or null for none. */
+function replySelf(reply: KnowReply): string[] | null {
+  if (!reply.words?.picks.length) return null;
+  const words = new Set(wordSet(reply.words.setId).words.map((w) => w.id));
+  const self = Array.from(new Set(reply.words.picks.filter((w) => words.has(w)))).slice(
+    0,
+    KNOW_MAX.picks
+  );
+  return self.length > 0 ? self : null;
+}
+
+/**
+ * Undo of a reply put in with `withReply`: the person as they are now, with
+ * each part the reply put in back as it was in `before`, and nothing else
+ * touched. Another reply's parts, edits to parts this reply didn't hold and
+ * the team's picks in a Johari window all stay; own words go back only in
+ * the reply's word set. `repliedAt` goes back only while it is still this
+ * reply's stamp (`stamped`), so a later reply keeps its own.
+ */
+export function withoutReply(
+  cur: KnowProfile,
+  before: KnowProfile,
+  reply: KnowReply,
+  stamped: string,
+  now: string
+): KnowProfile {
+  const next: KnowProfile = { ...cur, updatedAt: now };
+  if (reply.manual?.length) {
+    if (before.manual) next.manual = before.manual;
+    else delete next.manual;
+  }
+  if (reply.map?.length) {
+    if (before.map) next.map = before.map;
+    else delete next.map;
+  }
+  if (reply.facts?.length) {
+    if (before.facts) next.facts = before.facts;
+    else delete next.facts;
+  }
+  if (reply.words && replySelf(reply)) {
+    const { setId } = reply.words;
+    const was = before.windows?.find((w) => w.setId === setId);
+    const windows = cur.windows ?? [];
+    const peers = windows.find((w) => w.setId === setId)?.peers;
+    const back: KnowWindow = {
+      setId,
+      ...(was?.self ? { self: was.self } : {}),
+      ...(peers ? { peers } : {}),
+    };
+    const keep = Boolean(back.self || back.peers);
+    const others = windows.filter((w) => w.setId !== setId);
+    const out = windows.some((w) => w.setId === setId)
+      ? windows.flatMap((w) => (w.setId !== setId ? [w] : keep ? [back] : []))
+      : keep
+        ? [...others, back]
+        : others;
+    if (out.length > 0) next.windows = out;
+    else delete next.windows;
+  }
+  if (cur.repliedAt === stamped) {
+    if (before.repliedAt) next.repliedAt = before.repliedAt;
+    else delete next.repliedAt;
   }
   return next;
 }

@@ -8,6 +8,7 @@ import {
   replyCountsLine,
   replyParts,
   withReply,
+  withoutReply,
   type ReplyIds,
 } from "@/lib/know-each-other/replies";
 import { KNOW_SETTINGS_INITIAL } from "@/lib/know-each-other/state";
@@ -205,5 +206,86 @@ describe("a person with a reply put in", () => {
     });
     expect(row.manual?.heads).toHaveLength(3);
     expect(readKnowProfile(row)).toEqual(row);
+  });
+});
+
+describe("a reply taken back out (Undo)", () => {
+  const LATER = "2026-11-30T12:05:00.000Z";
+  const UNDO = "2026-11-30T12:06:00.000Z";
+
+  it("puts back only the parts the reply held, onto the row as it is now", () => {
+    const before = maya();
+    const used = withReply(before, REPLY, KNOW_SETTINGS_INITIAL, NOW, counter());
+    // Then the map is edited, and the team's picks change, before Undo.
+    const edited: KnowProfile = {
+      ...used,
+      map: { heads: [{ id: "fun", label: "What I do for fun" }], items: { fun: [] } },
+      windows: [
+        {
+          ...used.windows![0],
+          peers: { counts: { tactful: 3 }, people: 4, how: "pass", at: LATER },
+        },
+        used.windows![1],
+      ],
+    };
+    const back = withoutReply(edited, before, REPLY, NOW, UNDO);
+    expect(back.manual).toEqual(before.manual);
+    expect(back.facts).toEqual(before.facts);
+    // The edit to a part the reply didn't hold stays.
+    expect(back.map).toEqual(edited.map);
+    // Own words go back in the reply's set only; the team's newer picks stay.
+    expect(back.windows).toEqual([
+      { setId: "with-people", self: ["fair"], peers: edited.windows![0].peers },
+      { setId: "how-i-work", self: ["thorough"] },
+    ]);
+    expect(back).toMatchObject({ updatedAt: UNDO, createdAt: AT });
+    expect(back.repliedAt).toBeUndefined();
+    expect(readKnowProfile(back)).toEqual(back);
+  });
+
+  it("leaves a later reply's parts and its stamp, for two codes of one reply undone in turn", () => {
+    const before = maya({ repliedAt: AT });
+    const manualPart: KnowReply = { id: "split001", name: "Maya", manual: REPLY.manual };
+    const mapPart: KnowReply = {
+      id: "split001",
+      name: "Maya",
+      map: [{ headId: "fun", label: "What I do for fun", items: ["Climbing"] }],
+    };
+    const first = withReply(before, manualPart, KNOW_SETTINGS_INITIAL, NOW, counter());
+    const second = withReply(first, mapPart, KNOW_SETTINGS_INITIAL, LATER, counter());
+    // Undo the first code: its manual goes, the second code's map and stamp stay.
+    const undoFirst = withoutReply(second, before, manualPart, NOW, UNDO);
+    expect(undoFirst.manual).toEqual(before.manual);
+    expect(undoFirst.map).toEqual(second.map);
+    expect(undoFirst.repliedAt).toBe(LATER);
+    // Then the second: the map goes back, and the stamp to the one given as before it
+    // (the page gives the stamp before any reply already undone).
+    const undoSecond = withoutReply(undoFirst, { ...first, repliedAt: AT }, mapPart, LATER, UNDO);
+    expect(undoSecond.map).toEqual(before.map);
+    expect(undoSecond.manual).toEqual(before.manual);
+    expect(undoSecond.repliedAt).toBe(AT);
+    // Newest first, as Undo usually goes, each puts its own stamp back.
+    const lastFirst = withoutReply(second, first, mapPart, LATER, UNDO);
+    expect(lastFirst.repliedAt).toBe(NOW);
+    expect(withoutReply(lastFirst, before, manualPart, NOW, UNDO)).toEqual({
+      ...before,
+      updatedAt: UNDO,
+    });
+  });
+
+  it("takes out parts and a window the person didn't have before", () => {
+    const before = maya({ manual: undefined, facts: undefined, windows: undefined });
+    const used = withReply(before, REPLY, KNOW_SETTINGS_INITIAL, NOW, counter());
+    const back = withoutReply(used, before, REPLY, NOW, UNDO);
+    expect(back).not.toHaveProperty("manual");
+    expect(back).not.toHaveProperty("facts");
+    expect(back).not.toHaveProperty("windows");
+    expect(back.map).toEqual(before.map);
+    // A window the team picked in since keeps the team's picks, without own words.
+    const peers = { counts: { fair: 1 }, people: 3, how: "paper" as const, at: LATER };
+    const picked = { ...used, windows: [{ ...used.windows![0], peers }] };
+    expect(withoutReply(picked, before, REPLY, NOW, UNDO).windows).toEqual([
+      { setId: "with-people", peers },
+    ]);
   });
 });

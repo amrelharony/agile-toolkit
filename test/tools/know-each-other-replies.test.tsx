@@ -118,11 +118,27 @@ const renderPage = async () => {
   return view;
 };
 const logged = (action: string) => logs.filter((l) => l.action === action);
-const undoLast = () => {
-  const opts = toastSpy.mock.calls.at(-1)?.[1] as { action?: { onClick: () => void } } | undefined;
+const undoAt = (at: number) => {
+  const opts = toastSpy.mock.calls.at(at)?.[1] as { action?: { onClick: () => void } } | undefined;
   expect(opts?.action).toBeTruthy();
   act(() => opts?.action?.onClick());
 };
+const undoLast = () => undoAt(-1);
+/** A reply at its caps in 3-byte text: two codes, its user manual and its map. */
+const longReply = (id: string, name: string): KnowReply => ({
+  id,
+  name,
+  manual: Array.from({ length: 10 }, (_, i) => ({
+    headId: "",
+    label: `Prompt ${i}`,
+    text: "あ".repeat(280),
+  })),
+  map: Array.from({ length: 8 }, (_, i) => ({
+    headId: "",
+    label: `Branch ${i}`,
+    items: Array.from({ length: 6 }, () => "あ".repeat(60)),
+  })),
+});
 const paste = (text: string) => {
   if (!screen.queryByRole("textbox", { name: "Reply codes" })) {
     fireEvent.click(screen.getByRole("button", { name: "Paste replies" }));
@@ -339,21 +355,7 @@ describe("Paste replies", () => {
 
   it("says when a code is missing, can't be read, or the paste holds none", async () => {
     await renderPage();
-    const long: KnowReply = {
-      id: "long0001",
-      name: "Ravi",
-      manual: Array.from({ length: 10 }, (_, i) => ({
-        headId: "",
-        label: `Prompt ${i}`,
-        text: "あ".repeat(280),
-      })),
-      map: Array.from({ length: 8 }, (_, i) => ({
-        headId: "",
-        label: `Branch ${i}`,
-        items: Array.from({ length: 6 }, () => "あ".repeat(60)),
-      })),
-    };
-    const [first] = code(long);
+    const [first] = code(longReply("long0001", "Ravi"));
     paste(`${first}\nKE1.broken`);
     expect(
       await screen.findByText(/1 code of this reply is missing\./, {}, LOADED)
@@ -393,7 +395,34 @@ describe("Paste replies", () => {
     );
     expect(screen.queryByRole("list", { name: /to bring in/ })).toBeNull();
     undoLast();
-    expect(ws().knowProfiles![0]).toEqual(maya());
+    // The row as it was, stamped as changed now (so a sync takes the Undo).
+    expect(ws().knowProfiles![0]).toEqual({ ...maya(), updatedAt: expect.any(String) });
+  });
+
+  it("undoes one code of a split reply without taking back the other code's part", async () => {
+    useWorkspaceStore.setState({ knowProfiles: [maya()] });
+    await renderPage();
+    const [manualCode, mapCode] = code(longReply("split001", "Maya"));
+    paste(manualCode);
+    fireEvent.click(await screen.findByRole("button", { name: "Use this reply for Maya" }, LOADED));
+    const firstToast = toastSpy.mock.calls.length - 1;
+    paste(mapCode);
+    fireEvent.click(await screen.findByRole("button", { name: "Use this reply for Maya" }, LOADED));
+    const both = ws().knowProfiles![0];
+    expect(both.manual?.heads).toHaveLength(10);
+    expect(both.map?.heads).toHaveLength(8);
+    // Each Undo toast has its own id, though both codes are one reply's.
+    const ids = toastSpy.mock.calls.slice(firstToast).map((c) => (c[1] as { id?: string }).id);
+    expect(new Set(ids).size).toBe(2);
+    // Undo the first code while the second is in: only its user manual goes back.
+    undoAt(firstToast);
+    const row = ws().knowProfiles![0];
+    expect(row.manual).toEqual(maya().manual);
+    expect(row.map).toEqual(both.map);
+    expect(row.repliedAt).toBe(both.repliedAt);
+    // Then the second: the map, and no reply stamp left from either.
+    undoLast();
+    expect(ws().knowProfiles![0]).toEqual({ ...maya(), updatedAt: expect.any(String) });
   });
 
   it("adds a new person from a reply, with the Team page's spelling and id", async () => {
