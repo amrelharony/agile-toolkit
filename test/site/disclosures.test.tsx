@@ -231,6 +231,7 @@ const LEAVES: Record<string, { module: Record<string, unknown>; names: readonly 
       "COACHING_SUPPORT_LINE",
       "STANCE_ROUND_LINE",
       "COACHING_AI_PAUSED_LINE",
+      "PRACTICE_AI_PAUSED_LINE",
     ],
   },
   feedback: {
