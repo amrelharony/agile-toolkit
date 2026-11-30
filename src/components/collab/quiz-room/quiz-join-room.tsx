@@ -8,13 +8,14 @@
  * carries the host's key (`#k=`); it checks the fragment again itself.
  *
  * What it keeps: the picks this tab locked in, for its session only (a
- * refresh still shows them as locked); nothing else. The first answer to a
- * question is final. Focus goes to the first option on each new question,
- * to the "Locked in" note after an answer, and to how they did once the
- * answer shows; each of those is said once. A question's countdown says
- * "10 seconds left." once and time's up once. If someone answered under
- * this tab's name first, it says so and how to join again. It renders its
- * own end states, focused and announced.
+ * refresh still shows them as locked), until the room is over or they
+ * leave; then they go, so the end says nothing they answered was kept.
+ * The first answer to a question is final. Focus goes to the first option
+ * on each new question, to the "Locked in" note after an answer, and to
+ * how they did once the answer shows; each of those is said once. A
+ * question's countdown says "10 seconds left." once and time's up once. If
+ * someone answered under this tab's name first, it says so and how to join
+ * again. It renders its own end states, focused and announced.
  */
 
 import { useEffect, useRef, useState, type JSX } from "react";
@@ -63,6 +64,9 @@ export interface QuizJoinRoomProps {
 
 /** Why answering is off once a question's time ran out or the host closed it. */
 export const QUIZ_TIME_UP = "Time's up";
+
+/** The end panel's line on what this browser kept (`useQuizRoom` clears the picks). */
+export const QUIZ_NOTHING_KEPT = "Nothing you answered was kept in this browser.";
 
 /** What the id-grab victim reads. */
 export const QUIZ_IMPERSONATED_TEXT =
@@ -279,11 +283,7 @@ function ParticipantQuizRoom({
 
       {closed ? (
         <RoomClosedPanel
-          {...signedRoomClosedCopy(
-            status,
-            room.endReason,
-            "Nothing from the quiz was kept in this browser."
-          )}
+          {...signedRoomClosedCopy(status, room.endReason, QUIZ_NOTHING_KEPT)}
           onLeave={onLeave}
         />
       ) : status !== "live" || !screen ? (

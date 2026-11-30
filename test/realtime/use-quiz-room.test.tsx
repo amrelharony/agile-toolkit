@@ -500,6 +500,41 @@ describe("useQuizRoom: participant", () => {
     expect(result.current.mine).toBeNull();
   });
 
+  const picksKey = `agile-toolkit:quiz-room:picks:${CODE}:${A.id}`;
+  const secretKey = `agile-toolkit:quiz-room:secret:${CODE}:${A.id}`;
+
+  it("forgets its picks and its secret once the host ends the room", async () => {
+    const { result } = join();
+    const ch = await connect();
+    await deliver(ch, QUIZ_ROOM_EVENTS.state, await hostState());
+    await act(async () => {
+      await result.current.send([0]);
+    });
+    expect(window.sessionStorage.getItem(picksKey)).toContain("q_0000000001");
+    expect(window.sessionStorage.getItem(secretKey)).not.toBeNull();
+    const body = { v: 1 as const, by: HOST.id, reason: "host" as const };
+    const sig = await crypto.sign(keys, quizControlInput(QUIZ_ROOM_EVENTS.end, body));
+    await deliver(ch, QUIZ_ROOM_EVENTS.end, { ...body, sig });
+    expect(result.current.status).toBe("ended");
+    expect(window.sessionStorage.getItem(picksKey)).toBeNull();
+    expect(window.sessionStorage.getItem(secretKey)).toBeNull();
+  });
+
+  it("forgets its picks on leaving, keeping the secret so a rejoin is the same player", async () => {
+    const { result } = join();
+    const ch = await connect();
+    await deliver(ch, QUIZ_ROOM_EVENTS.state, await hostState());
+    await act(async () => {
+      await result.current.send([0]);
+    });
+    const secret = window.sessionStorage.getItem(secretKey);
+    expect(secret).not.toBeNull();
+    act(() => result.current.leave());
+    expect(window.sessionStorage.getItem(picksKey)).toBeNull();
+    expect(window.sessionStorage.getItem(secretKey)).toBe(secret);
+    expect(result.current.mine).toBeNull();
+  });
+
   it("anchors the question's timer on this device's clock", async () => {
     const { result } = join();
     const ch = await connect();

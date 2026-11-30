@@ -28,7 +28,9 @@
  *    answer until the host acknowledges it, three times at most;
  *  - the picks it locked in are kept for the tab's session (`memo.ts`), so
  *    a refresh still shows the answer as locked and sends an unconfirmed
- *    one again;
+ *    one again, until the room is over for this tab or it leaves: then
+ *    they go (and the tab's secret too, once the room can't take this
+ *    member back), so nothing it answered stays in the browser;
  *  - `myResult` is worked out in this browser from its own pick and the
  *    reveal's right answer, so a room that never shows a leaderboard can
  *    still say "Right";
@@ -44,7 +46,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { nanoid } from "nanoid";
 import { SIGNED_ROOM_VERSION } from "../signed-room";
-import { isSignedRoomClosed, useSignedRoom, type SignedRoom } from "../use-signed-room";
+import {
+  isSignedRoomClosed,
+  useSignedRoom,
+  type SignedRoom,
+  type SignedRoomStatus,
+} from "../use-signed-room";
 import { anchorRoomTimer, type RoomTimer } from "../room-timer";
 import type { VisitorIdentity } from "../visitor-rooms";
 import type { VoteCrypto } from "../vote-room/crypto";
@@ -90,10 +97,22 @@ import {
   timeIsUp,
   type HostQuiz,
 } from "./host";
-import { readPickMemo, tabSecret, writePickMemo, type QuizPickMemo } from "./memo";
+import { clearPickMemo, readPickMemo, tabSecret, writePickMemo, type QuizPickMemo } from "./memo";
 
 /** Participant: the waits before each resend of an unacknowledged answer. */
 export const QUIZ_RESEND_DELAYS_MS = [2_000, 4_000, 8_000];
+
+/**
+ * Participant: the ends after which the room can't take this member back
+ * (the host ended it, it ran out of time, or the host removed them), so
+ * the tab's secret goes with its picks. After leaving, or with the host
+ * away, the secret stays: a rejoin from this tab is the same player.
+ */
+const GONE_FOR_GOOD: ReadonlySet<SignedRoomStatus> = new Set<SignedRoomStatus>([
+  "ended",
+  "expired",
+  "kicked",
+]);
 
 interface QuizRoomBaseOptions {
   tool: QuizRoomTool;
@@ -478,16 +497,42 @@ export function useQuizRoom(opts: UseQuizRoomOptions): QuizRoom {
 
   // ── Participant ──────────────────────────────────────────────────
 
+  /** The room is over for this tab, or it left: nothing more is written. */
+  const forgottenRef = useRef(false);
   const saveMemo = useCallback(
     (change: (m: QuizPickMemo) => QuizPickMemo) => {
       const nextMemo = change(memoRef.current);
       if (nextMemo === memoRef.current) return;
       memoRef.current = nextMemo;
       setMemo(nextMemo);
-      writePickMemo(opts.code, selfId, nextMemo);
+      if (!forgottenRef.current) writePickMemo(opts.code, selfId, nextMemo);
     },
     [opts.code, selfId]
   );
+
+  // The room is over for this tab, or it left: what it kept goes (`memo.ts`).
+  const forgetPicks = useCallback(
+    (secret: boolean) => {
+      if (role !== "participant") return;
+      forgottenRef.current = true;
+      clearPickMemo(opts.code, selfId, { secret });
+      if (Object.keys(memoRef.current).length > 0) {
+        memoRef.current = {};
+        setMemo({});
+      }
+    },
+    [opts.code, role, selfId]
+  );
+  const status = core.status;
+  useEffect(() => {
+    if (isSignedRoomClosed(status)) forgetPicks(GONE_FOR_GOOD.has(status));
+  }, [forgetPicks, status]);
+  const coreLeave = core.leave;
+  // The page goes as soon as the person leaves, so the picks go here, not on the status.
+  const leave = useCallback(() => {
+    coreLeave();
+    forgetPicks(false);
+  }, [coreLeave, forgetPicks]);
 
   const clearResend = useCallback((iid: string) => {
     const t = resendTimersRef.current.get(iid);
@@ -732,7 +777,7 @@ export function useQuizRoom(opts: UseQuizRoomOptions): QuizRoom {
     idlePrompt: core.idlePrompt,
     keepOpen: core.keepOpen,
     end: core.end,
-    leave: core.leave,
+    leave,
     extras: core.extras,
     kick,
     screen,

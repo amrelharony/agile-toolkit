@@ -37,6 +37,7 @@ vi.mock("@/lib/celebrate/chime", () => ({ timesUp: vi.fn(), overtimeText: () => 
 
 import {
   QUIZ_IMPERSONATED_TEXT,
+  QUIZ_NOTHING_KEPT,
   QuizJoinRoom,
   myRevealLine,
   ordinal,
@@ -313,6 +314,7 @@ describe("the answer, the board and the end", () => {
   it("shows its own notice when the room ends", async () => {
     await show(room({ status: "ended", endReason: "host" }));
     expect(screen.getByRole("heading", { name: "The host ended the room" })).toHaveFocus();
-    expect(screen.getByText("Nothing from the quiz was kept in this browser.")).toBeInTheDocument();
+    expect(screen.getByText(QUIZ_NOTHING_KEPT)).toBeInTheDocument();
+    expect(QUIZ_NOTHING_KEPT).toBe("Nothing you answered was kept in this browser.");
   });
 });

@@ -8,8 +8,11 @@
  *  - The picks this tab locked in, by question (its wire id), and whether
  *    the host confirmed each, so a refresh still shows the answer as locked
  *    and sends an unconfirmed one again.
- * Every read and write is guarded: with storage blocked, it all lives in
- * the tab's memory only.
+ * The picks go once the room is over for this tab or it leaves
+ * (`clearPickMemo`), and the secret with them once the room can't take
+ * this member back (it ended, ran out of time, or removed them). Every
+ * read and write is guarded: with storage blocked, it all lives in the
+ * tab's memory only.
  */
 
 import { tabSecret as sharedTabSecret } from "../tab-secret";
@@ -46,6 +49,8 @@ export interface LockedPick {
 export type QuizPickMemo = Record<string, LockedPick>;
 
 const key = (code: string, member: string) => `${PREFIX}picks:${code}:${member}`;
+/** Where `tabSecret` keeps the secret (the shared `tab-secret.ts`'s key, under the quiz's prefix). */
+const secretKey = (code: string, member: string) => `${PREFIX}secret:${code}:${member}`;
 
 /** The picks this tab locked in, in room `code` (empty when none or unreadable). */
 export function readPickMemo(code: string, member: string): QuizPickMemo {
@@ -81,5 +86,26 @@ export function writePickMemo(code: string, member: string, memo: QuizPickMemo):
     session()?.setItem(key(code, member), JSON.stringify(Object.fromEntries(entries)));
   } catch {
     // Full or blocked: memory only.
+  }
+}
+
+/**
+ * Forget the picks this tab locked in, in room `code` as `member`, and with
+ * `secret` the tab's secret too. Keep the secret while this member can
+ * still come back to the same room from this tab (after leaving it, or
+ * while the host is away): a rejoin under the same member id with a new
+ * secret would be refused as someone else's.
+ */
+export function clearPickMemo(
+  code: string,
+  member: string,
+  { secret = false }: { secret?: boolean } = {}
+): void {
+  const s = session();
+  try {
+    s?.removeItem(key(code, member));
+    if (secret) s?.removeItem(secretKey(code, member));
+  } catch {
+    // Blocked: nothing was kept.
   }
 }
