@@ -1,4 +1,5 @@
 import type { RetroFormat } from "@/lib/constants/retro-formats";
+import type { QuizBoardMode, QuizItemKind, QuizSeconds } from "@/lib/quiz/limits";
 import type { CeremonyCadence } from "@/lib/sprints/cadence";
 
 export type ISODateString = string;
@@ -2506,10 +2507,20 @@ export interface RetroCard {
    * its cards by day.
    */
   day?: number;
+  /**
+   * On an overall retro (the tools plan's phase 3, P3.10): on any card, the
+   * team that raised it; on an action item, the team that takes it, or
+   * ALL_TEAMS for all of them. At most 60 characters, one of the board's
+   * `teams`; the retro's readers check it, as the CRUD doesn't cap it.
+   */
+  team?: string;
 }
 
 /** The latest sprint day a retro card can be placed on (0-based). */
 export const RETRO_CARD_DAY_MAX = 30;
+
+/** An overall retro's action item taken by all its teams (`RetroCard.team`); never a team's name. */
+export const ALL_TEAMS = "*";
 
 /** A retrospective board — a singleton document (one current retro under a
  *  fixed id) holding the format, phase, cards, and timer state. Starting a
@@ -2538,6 +2549,13 @@ export interface RetroBoard {
    *  before retros were per sprint: the cockpit then places the retro by its
    *  archive date (lib/retro/board.ts). Archived copies keep it. */
   sprintId?: string;
+  /**
+   * An overall retro's teams (the tools plan's phase 3, P3.10): 2 to 12
+   * names, each at most 60 characters with at least one letter or digit
+   * (so ALL_TEAMS is never one), unique ignoring case. Absent on a single
+   * team's retro.
+   */
+  teams?: string[];
 }
 
 // ── Sprint Planning (squad S1) ───────────────────────────────────────
@@ -3304,6 +3322,12 @@ export interface AdkarGroup {
   /** YYYY-MM-DD the scores were taken. */
   assessedAt?: ISODateString;
   note?: string;
+  /**
+   * Where the group is on the change curve, oldest first, at most
+   * ADKAR_ADD_MAX.curve: the oldest drops off past it (the tools plan's
+   * phase 3, P3.10; see `ChangeCurveReading`).
+   */
+  curve?: ChangeCurveReading[];
 }
 
 /** The day an initiative entered a stage. */
@@ -3326,6 +3350,10 @@ export interface AdkarInitiative {
   /** Oldest first; entry 0 is { awareness, startDate }. */
   stageHistory: AdkarStageEntry[];
   groups?: AdkarGroup[];
+  /** Its check against Kotter's 8 steps, by step; a missing step is not checked yet (P3.10; see `AdkarKotterStep`). */
+  kotter?: Partial<Record<KotterStep, AdkarKotterStep>>;
+  /** Its Lean Change insights, options and experiments (P3.10; see `AdkarLeanChange`). */
+  leanChange?: AdkarLeanChange;
 }
 
 /** The ADKAR tool's one document id. */
@@ -3410,7 +3438,7 @@ export interface PokerRound {
  * cap text and lists at TOOL_TEXT_MAX and TOOL_LIST_MAX; the pages' forms use
  * the same caps, so a record a page saved is always one an agent can update. */
 
-/** Text caps for the Phase 42 and Phase 43 records: a label, a sentence or two, notes. */
+/** Text caps for the Phase 42, 43 and 44 records: a label, a sentence or two, notes. */
 export const TOOL_TEXT_MAX = {
   short: 200,
   text: 1000,
@@ -3423,7 +3451,7 @@ export const TOOL_TEXT_MAX = {
   releaseNotes: 3000,
 } as const;
 
-/** List caps for the Phase 42 and Phase 43 records. */
+/** List caps for the Phase 42, 43 and 44 records (the quiz's are in lib/quiz/limits.ts). */
 export const TOOL_LIST_MAX = {
   /** A 5 Whys chain. */
   whys: 20,
@@ -3499,6 +3527,83 @@ export const TOOL_LIST_MAX = {
   kickoffSliders: 8,
   /** The people at a kickoff. */
   kickoffParticipants: 30,
+  // Phase 44, the tools plan's phase 3.
+  /** An assessment's statements (= VOTE_LIMITS.maxQuestions, pinned by a test). */
+  assessmentItems: 32,
+  /** An assessment's dimensions. */
+  assessmentDimensions: 12,
+  /** The focus lines of an assessment round's summary. */
+  assessmentFocus: 3,
+  /** The cards on a cell board (lib/boards). */
+  boardCards: 120,
+  /** A cell board's columns. */
+  boardColumns: 12,
+  /** A cell board's rows. */
+  boardRows: 8,
+  /** The patterns marked in the Scrum pattern log (Scrum Guide & Patterns). */
+  patternMarks: 40,
+  /** The lines of a Scrum audit (Scrum Master Growth). */
+  smAuditLines: 40,
+  /** Growth steps open at once, to do or doing (Scrum Master Growth). */
+  growthOpenSteps: 30,
+  /** The evidence on one growth step. */
+  growthEvidence: 10,
+  /** A training plan's objectives (Training Planner). */
+  trainingObjectives: 6,
+  /** A training plan's modules. */
+  trainingModules: 12,
+  /** The materials of one part of a training module. */
+  trainingMaterials: 4,
+  /** A training plan's logged sessions. */
+  trainingDeliveries: 24,
+  /** A training plan's open questions. */
+  trainingQuestions: 20,
+  /** A community of practice's coordinators (Community of Practice Kit). */
+  communityCoordinators: 3,
+  /** A community's members. */
+  communityMembers: 60,
+  /** A community's topics. */
+  communityTopics: 80,
+  /** A community's saved pulses. */
+  communityPulses: 24,
+  /** The topics one community session covered. */
+  communitySessionTopics: 10,
+  /** One community session's takeaways. */
+  communitySessionTakeaways: 8,
+  /** A hiring plan's competencies (Hiring Kit). */
+  hiringCompetencies: 8,
+  /** A hiring plan's questions. */
+  hiringQuestions: 40,
+  /** What to look for in an answer to one hiring question. */
+  hiringLookFors: 4,
+  /** One hiring question's follow-ups. */
+  hiringFollowUps: 3,
+  /** A hiring plan's interview stages. */
+  hiringStages: 6,
+  /** The questions of one interview stage. */
+  hiringStageQuestions: 12,
+  /** The interviewers of one interview stage. */
+  hiringInterviewers: 6,
+  /** An open space's spaces (= boardColumns). */
+  openSpaceSpaces: 12,
+  /** An open space's time slots (= boardRows). */
+  openSpaceSlots: 8,
+  /** An open space's sessions. */
+  openSpaceSessions: 48,
+  /** One open space session's notes. */
+  openSpaceNotes: 6,
+  /** One open space session's actions. */
+  openSpaceActions: 5,
+  /** A product tree's leaves (= boardCards). */
+  productLeaves: 120,
+  /** A product tree's branches (= boardRows). */
+  productBranches: 8,
+  /** The boxes of a product box game, one per team. */
+  productBoxes: 8,
+  /** A future look-back's answers. */
+  productAnswers: 60,
+  /** A future look-back's themes. */
+  productThemes: 8,
 } as const;
 
 export const PARKING_LOT_STATUSES = ["open", "discussed", "sent", "dropped"] as const;
@@ -5151,6 +5256,1813 @@ export interface CharterTemplates {
   focusTime?: FocusTimeTemplate;
   aiUse?: AiUseTemplate;
 }
+
+/* ── Phase 44: the tools plan's phase 3 ───────────────────────────────
+ * The shared types the phase 3 tools build on: the engines first (the
+ * assessment rounds, the quizzes and the cell board's cards), then each PR's
+ * records, grouped by PR. Text and list caps are TOOL_TEXT_MAX and
+ * TOOL_LIST_MAX above ("short" is TOOL_TEXT_MAX.short, "text" .text and
+ * "capture" .capture), or the tool's own *_MAX object beside its types; the
+ * quiz's caps are in lib/quiz/limits.ts. "Day" is YYYY-MM-DD. Pages stamp
+ * createdAt and updatedAt; store writes stamp nothing. */
+
+/**
+ * The most a server blob write may grow a row to, as `jsonBytes` measures
+ * it: half the database's 1 MB cap on `user_state.payload`
+ * (0005_user_state.sql), which measures the stored jsonb text, a little
+ * longer than compact JSON. The browser saves up to the database's cap, so a
+ * row can already be bigger: a write over this cap is refused only when it is
+ * also bigger than the row it replaces (never refuse a write only because it
+ * came over MCP). It lives here so a tool store's size check needn't import
+ * lib/actions/server-store.ts, which loads the Supabase client; server-store
+ * re-exports it (P3.6).
+ */
+export const USER_STATE_BLOB_MAX_BYTES = 512 * 1024;
+
+/** A cell board lane's id (lib/boards); the same shape as the sectioned kit's SECTION_ID_PATTERN (a test pins it). */
+export const BOARD_LANE_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
+
+/* The assessment engine (lib/assessments): the rounds of Team Assessments,
+ * Feedback Studio, Scrum Master Growth and Team Types, in one collection
+ * filtered by `toolId`. A round holds totals per statement, never anyone's
+ * answers. */
+
+/** The tools whose rounds are `AssessmentRound` rows. */
+export const ASSESSMENT_TOOL_IDS = [
+  "team-assessments",
+  "feedback-studio",
+  "sm-growth",
+  "team-topologies",
+] as const;
+export type AssessmentToolId = (typeof ASSESSMENT_TOOL_IDS)[number];
+
+/** Who answered: the team, its stakeholders, the person themselves, or others about them. */
+export const ASSESSMENT_AUDIENCES = ["team", "stakeholders", "self", "others"] as const;
+export type AssessmentAudience = (typeof ASSESSMENT_AUDIENCES)[number];
+
+/** How the answers came in: a live room, counts typed in, one phone passed round, or a self-check. */
+export const ASSESSMENT_SOURCES = ["room", "count", "device", "self"] as const;
+export type AssessmentSource = (typeof ASSESSMENT_SOURCES)[number];
+
+/** One focus line of a round's summary: a dimension to work on, and where it was sent. */
+export interface AssessmentFocus {
+  /** The instrument's dimension it is about. */
+  dimensionId: string;
+  /** At most 200 characters. */
+  text: string;
+  /** A tool that helps, by id (one of lib/assessments' ASSESSMENT_NEXT_TOOLS). */
+  toolId?: string;
+  /** Where it was sent (a retro topic, a retro action, an impediment). */
+  sentTo?: HandoffLink[];
+}
+
+/** A round's summary, from Amr's AI or without it, as accepted. */
+export interface AssessmentSummary {
+  /** At most 600 characters. */
+  text: string;
+  /** At most TOOL_LIST_MAX.assessmentFocus. */
+  focus: AssessmentFocus[];
+  /** Questions to talk about: at most 3, each at most 200 characters. */
+  questions?: string[];
+  source: "ai" | "fallback";
+  at: ISODateString;
+}
+
+/**
+ * One round of an assessment: how many people gave each answer to each
+ * statement of one instrument (lib/assessments' catalog), never who answered
+ * what. Scored by the instrument's current items it has counts for.
+ */
+export interface AssessmentRound {
+  /** "asmt_" + nanoid(8). */
+  id: string;
+  toolId: AssessmentToolId;
+  /** A catalog id, at most 40 characters. */
+  instrumentId: string;
+  /** The instrument's version when the round was taken. */
+  version: number;
+  /** At most 80 characters. */
+  name: string;
+  /** The day it was taken, never in the future. */
+  date: string;
+  audience: AssessmentAudience;
+  /** Team Types' rounds only: the `OrgTeam` it is about, by id (at most 40). */
+  subject?: string;
+  /** Ties a self round to the others' round (a 360), or a team's to its stakeholders', at most 40. */
+  pairId?: string;
+  sprintId?: string;
+  source: AssessmentSource;
+  /** 1 for a self round; otherwise from minN up to VOTE_LIMITS.maxTallyBallots (999). */
+  responses: number;
+  /** The fewest answers a statement needed to show; a statement with fewer was withheld. */
+  minN: number;
+  /** Item id (current or retired) → raw count per scale point, not reversed; a withheld item is absent. */
+  counts: Record<string, number[]>;
+  summary?: AssessmentSummary;
+  /** At most "text". */
+  note?: string;
+  sentTo?: HandoffLink[];
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export const ASSESSMENT_ROUND_KIND = "workspace:assessmentRound";
+
+/* The quiz engine (lib/quiz): Quiz's and Ice Breaker's quizzes. Know Each
+ * Other's game is built in memory from each person's facts and stores no
+ * quiz. */
+
+/** The tools that keep quizzes, and every list of them is filtered by it (a subset of the quiz room's tools, pinned by a test). */
+export const QUIZ_BANK_TOOL_IDS = ["icebreaker", "quiz"] as const;
+export type QuizBankToolId = (typeof QUIZ_BANK_TOOL_IDS)[number];
+
+/** One question in a quiz; its caps are QUIZ_CAPS (lib/quiz/limits.ts). */
+export interface QuizItem {
+  /** "qq_" + nanoid(8). */
+  id: string;
+  kind: QuizItemKind;
+  prompt: string;
+  /** 2–6; truefalse exactly ["True", "False"]; order: written in the right order. */
+  options: string[];
+  /** single and truefalse: [i]; multi: 1 to n−1 unique indexes; order: a permutation of every index; poll: []. */
+  answer: number[];
+  explain?: string;
+  tags?: string[];
+  /** Absent: the quiz's default, else QUIZ_DEFAULT_SECONDS. */
+  seconds?: QuizSeconds;
+  /** false: drafted (by AI, Amr or a built-in set) and not checked yet; absent: typed by hand on the page. */
+  checked?: boolean;
+  source?: "ai" | "bank" | "typed";
+  /** The built-in question a copy came from, at most 80 characters. */
+  ref?: string;
+  sourceRef?: HandoffRef;
+}
+
+/** A quiz (Quiz, Ice Breaker): its questions and how it plays. */
+export interface QuizBank {
+  /** "quiz_" + nanoid(8). */
+  id: string;
+  toolId: QuizBankToolId;
+  title: string;
+  about?: string;
+  /** At most QUIZ_CAPS.bankItems. */
+  questions: QuizItem[];
+  defaultSeconds?: QuizSeconds;
+  /** Faster answers score more. */
+  speed?: boolean;
+  board?: QuizBoardMode;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export const QUIZ_BANK_KIND = "workspace:quizBank";
+
+/* The cell board (lib/boards): cards placed in a grid of columns and rows. */
+
+/** One card on a cell board; its lane ids (`col`, `row`) are BOARD_LANE_ID_RE. */
+export interface BoardCard {
+  id: string;
+  /** At most "short". */
+  text: string;
+  /** At most "text". */
+  note?: string;
+  /** Its column; null: in the tray. */
+  col: string | null;
+  /** Its row, on a board with rows. */
+  row?: string | null;
+  /** Its place in its cell, dense from 0. */
+  order: number;
+  /** A ranked board's shift, −2 to 2. */
+  shift?: number;
+  /** The built-in card it is, at most 80 characters. */
+  ref?: string;
+  /** At most "short": the roster's spelling when they're on the team. */
+  owner?: string;
+  sentTo?: HandoffLink[];
+}
+
+/* P3.1, Team Assessments: no records of its own. Its rounds are
+ * `AssessmentRound` rows (toolId "team-assessments"). */
+
+/* P3.2, Coaching Studio: coaching sessions, coaching agreements, stance
+ * readings and practice plans. No CRUD on purpose: they hold a coachee's
+ * words and other people's names (tool.coaching_studio.* reaches them). */
+
+export const COACH_MODELS = ["grow", "oskar", "clean"] as const;
+export type CoachModel = (typeof COACH_MODELS)[number];
+
+export const COACHING_SESSION_STATUSES = ["open", "done"] as const;
+export type CoachingSessionStatus = (typeof COACHING_SESSION_STATUSES)[number];
+
+export const COACHING_AGREEMENT_STATUSES = ["draft", "agreed", "ended"] as const;
+export type CoachingAgreementStatus = (typeof COACHING_AGREEMENT_STATUSES)[number];
+
+export const AGREEMENT_PARTY_ROLES = ["coach", "coachee", "sponsor"] as const;
+export type AgreementPartyRole = (typeof AGREEMENT_PARTY_ROLES)[number];
+
+/** The eight Scrum Master stances, then the four misread ones. */
+export const STANCE_IDS = [
+  "servant-leader",
+  "facilitator",
+  "coach",
+  "mentor",
+  "teacher",
+  "impediment-remover",
+  "change-agent",
+  "manager",
+  "note-taker",
+  "process-police",
+  "team-boss",
+  "go-between",
+] as const;
+export type StanceId = (typeof STANCE_IDS)[number];
+
+/** How the other person may react in a practice talk. */
+export const PRACTICE_STANCES = ["calm", "defensive", "upset", "quiet", "busy"] as const;
+export type PracticeStance = (typeof PRACTICE_STANCES)[number];
+
+/** How hard they push back in a practice talk. */
+export const PRACTICE_PUSH = ["gentle", "realistic", "tough"] as const;
+export type PracticePush = (typeof PRACTICE_PUSH)[number];
+
+export const TAKEAWAY_KINDS = ["went-well", "try-next", "opener", "ask", "note"] as const;
+export type TakeawayKind = (typeof TAKEAWAY_KINDS)[number];
+
+/** Coaching Studio's caps: text lengths and list sizes. */
+export const COACHING_MAX = {
+  title: 120,
+  who: 80,
+  about: 1200,
+  item: 500,
+  long: 1200,
+  words: 12,
+  word: 120,
+  parties: 3,
+  reviews: 12,
+  note: 500,
+  sceneWho: 80,
+  sceneAbout: 600,
+  sceneWant: 300,
+  sceneWorry: 300,
+  takeaways: 12,
+  takeaway: 300,
+  readingPoints: 20,
+} as const;
+
+/** One line of a coaching session's step (at most COACHING_MAX.item). */
+export interface CoachingItem extends SectionItem {
+  /** A day; commitment steps only. */
+  due?: string;
+}
+
+/** A coaching session (GROW, OSKAR or Clean Language), with a person or about your own situation. */
+export interface CoachingSession {
+  /** "csession_" + nanoid. */
+  id: string;
+  model: CoachModel;
+  /** At most COACHING_MAX.title. */
+  title: string;
+  /** About your own situation; fixed when the session is started. */
+  self: boolean;
+  /** A person session's person (at most COACHING_MAX.who): the roster's spelling when they're on the team. */
+  who?: string;
+  whoMemberId?: string;
+  /** The coaching agreement it runs under (person sessions). */
+  agreementId?: string;
+  /** A self session's "What's going on" (at most COACHING_MAX.about). */
+  about?: string;
+  /** A self session's starter id. */
+  kind?: string;
+  /** A day. */
+  date: string;
+  /** Step id → its lines. */
+  sections: Record<string, CoachingItem[]>;
+  /** OSKAR's scale: whole numbers 0–10. */
+  scale?: { now?: number; wanted?: number };
+  /** Clean Language's words, at most COACHING_MAX.words of COACHING_MAX.word. */
+  words?: string[];
+  status: CoachingSessionStatus;
+  doneAt?: ISODateString;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+/** One person in a coaching agreement: the coach, the coachee, and a sponsor for a three-way one. */
+export interface CoachingAgreementParty {
+  role: AgreementPartyRole;
+  name?: string;
+  memberId?: string;
+  agreedAt?: ISODateString;
+}
+
+/** How a coach and the person they coach agree to work together. */
+export interface CoachingAgreement {
+  /** "cagree_" + nanoid. */
+  id: string;
+  title: string;
+  /** The coach and the coachee, and an optional sponsor (at most COACHING_MAX.parties). */
+  parties: CoachingAgreementParty[];
+  sections: Record<string, SectionItem[]>;
+  /** A day. */
+  reviewOn?: string;
+  /** At most COACHING_MAX.reviews; the oldest go first. */
+  reviews: { at: ISODateString; note?: string }[];
+  status: CoachingAgreementStatus;
+  agreedAt?: ISODateString;
+  endedAt?: ISODateString;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+/** Where a Scrum Master's time went across the stances: their own reading, or the team's dot totals. */
+export interface StanceReading {
+  /** "stance_" + nanoid. */
+  id: string;
+  /** A day. */
+  date: string;
+  source: "self" | "team";
+  /** By stance: a self reading's whole numbers sum to COACHING_MAX.readingPoints; a team reading holds the room's totals. */
+  points: Partial<Record<StanceId, number>>;
+  /** A team reading's answers. */
+  answers?: number;
+  /** At most COACHING_MAX.note. */
+  note?: string;
+  createdAt: ISODateString;
+}
+
+/** A practice takeaway (at most COACHING_MAX.takeaway). */
+export interface PracticeTakeaway {
+  id: string;
+  kind: TakeawayKind;
+  text: string;
+}
+
+/** A hard talk set up to practise, and what was kept from it; never the talk itself. */
+export interface PracticePlan {
+  /** "practice_" + nanoid. */
+  id: string;
+  /** A scene id, or "own". */
+  scene: string;
+  /** A role, at most COACHING_MAX.sceneWho. */
+  who: string;
+  /** At most COACHING_MAX.sceneAbout. */
+  about: string;
+  /** At most COACHING_MAX.sceneWant. */
+  want: string;
+  /** At most COACHING_MAX.sceneWorry. */
+  worry?: string;
+  stance: PracticeStance;
+  push: PracticePush;
+  /** At most COACHING_MAX.takeaways. */
+  takeaways: PracticeTakeaway[];
+  /** How many times it was practised. */
+  practices: number;
+  lastPractisedAt?: ISODateString;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export const COACHING_SESSION_KIND = "workspace:coachingSession";
+export const COACHING_AGREEMENT_KIND = "workspace:coachingAgreement";
+export const STANCE_READING_KIND = "workspace:stanceReading";
+export const PRACTICE_PLAN_KIND = "workspace:practicePlan";
+
+/* P3.3, Feedback Studio: no records of its own here. Its notes and asks are
+ * its tool store (lib/feedback-studio/state.ts); its rounds are
+ * `AssessmentRound` rows (toolId "feedback-studio"). */
+
+/* P3.4, Know Each Other: user manuals, personal maps, game facts and Johari
+ * windows, one profile per person. People's own words: no agent reads them,
+ * so there is no CRUD. */
+
+export const KNOW_PROFILE_KIND = "workspace:knowProfile";
+
+export const KNOW_PARTS = ["manual", "map", "facts", "words"] as const;
+export type KnowPart = (typeof KNOW_PARTS)[number];
+
+export const KNOW_WORD_SET_IDS = ["how-i-work", "with-people", "what-i-bring"] as const;
+export type KnowWordSetId = (typeof KNOW_WORD_SET_IDS)[number];
+
+/** Know Each Other's caps: text lengths and list sizes. */
+export const KNOW_MAX = {
+  profiles: 50,
+  name: 80,
+  prompts: 10,
+  branches: 8,
+  promptLabel: 40,
+  promptText: 160,
+  answer: 280,
+  branchItems: 6,
+  mapItem: 60,
+  facts: 3,
+  fact: 120,
+  picks: 4,
+  people: 99,
+} as const;
+
+/** People needed before a Johari window shows (owner pick KE-4: 3 = MIN_SAMPLE.anonymous, or 5). */
+export const KNOW_JOHARI_MIN = 3;
+
+/** A prompt or branch a person's entries answer: id SECTION_ID_PATTERN, label at most KNOW_MAX.promptLabel (copied, so a row reads alone). */
+export interface KnowHead {
+  id: string;
+  label: string;
+}
+
+/** A fact for the guessing game (at most KNOW_MAX.fact). */
+export interface KnowFact extends SectionItem {
+  playedAt?: ISODateString;
+}
+
+/** Totals only: word id → how many people picked it. */
+export interface KnowPeers {
+  counts: Record<string, number>;
+  /** KNOW_JOHARI_MIN to KNOW_MAX.people. */
+  people: number;
+  how: "pass" | "paper";
+  at: ISODateString;
+}
+
+/** One Johari window: the words a person picked for themselves, and the others' totals. */
+export interface KnowWindow {
+  setId: KnowWordSetId;
+  /** At most KNOW_MAX.picks. */
+  self?: string[];
+  peers?: KnowPeers;
+}
+
+/** One person's entries (Know Each Other). */
+export interface KnowProfile {
+  /** "know_" + nanoid(8). */
+  id: string;
+  /** At most KNOW_MAX.name. */
+  name: string;
+  memberId?: string;
+  /** At most KNOW_MAX.prompts heads; one item per head, each at most KNOW_MAX.answer. */
+  manual?: { heads: KnowHead[]; answers: Record<string, SectionItem[]> };
+  /** At most KNOW_MAX.branches heads; at most KNOW_MAX.branchItems items a head, each at most KNOW_MAX.mapItem. */
+  map?: { heads: KnowHead[]; items: Record<string, SectionItem[]> };
+  /** At most KNOW_MAX.facts. */
+  facts?: KnowFact[];
+  /** One per word set. */
+  windows?: KnowWindow[];
+  repliedAt?: ISODateString;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+/* P3.5, Scrum Guide & Patterns (the patterns the team uses), Quiz (results
+ * only: its quizzes are `QuizBank` rows with toolId "quiz") and Scrum Master
+ * Growth (the audit and the plan: its checks are `AssessmentRound` rows with
+ * toolId "sm-growth"). Every `sentTo` is a plain HandoffLink[]. */
+
+export const SCRUM_PATTERN_STATUSES = ["using", "trying", "not-now"] as const;
+export type ScrumPatternStatus = (typeof SCRUM_PATTERN_STATUSES)[number];
+
+/** One pattern the team uses, is trying or set aside. */
+export interface ScrumPatternMark {
+  id: string;
+  /** A SCRUM_PATTERN_IDS id (lib/scrum-patterns), at most 60 characters. */
+  patternId: string;
+  status: ScrumPatternStatus;
+  /** A day. */
+  since: string;
+  /** At most "capture". */
+  note?: string;
+  /** A day. */
+  reviewedAt?: string;
+  /** "retro-action" only. */
+  sentTo?: HandoffLink[];
+  updatedAt: ISODateString;
+}
+
+export const SCRUM_PATTERN_LOG_ID = "scrumPatternLog:current";
+
+/** The team's Scrum pattern log (a singleton, id SCRUM_PATTERN_LOG_ID). */
+export interface ScrumPatternLog {
+  id: typeof SCRUM_PATTERN_LOG_ID;
+  /** At most TOOL_LIST_MAX.patternMarks, one per patternId. */
+  marks: ScrumPatternMark[];
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export const SCRUM_PATTERN_LOG_KIND = "workspace:scrumPatternLog";
+
+export const QUIZ_RUN_MODES = ["practice", "live", "screen"] as const;
+export type QuizRunMode = (typeof QUIZ_RUN_MODES)[number];
+
+/** How a quiz's question went: counts only, no names. */
+export interface QuizRunQuestion {
+  /** At most QUIZ_CAPS.prompt. */
+  prompt: string;
+  /** At most QUIZ_CAPS.tag. */
+  topic?: string;
+  /** Built-in questions only, at most 40 characters. */
+  guideRef?: string;
+  /** 0–999. */
+  answered: number;
+  /** 0 to answered. */
+  right: number;
+  skipped?: true;
+}
+
+/** A quiz's result, practised, played live or on one screen: counts only, no names. */
+export interface QuizRun {
+  /** "qrun_" + nanoid(8). */
+  id: string;
+  source: { quizId: string } | { builtInId: string };
+  /** At most QUIZ_CAPS.title. */
+  title: string;
+  mode: QuizRunMode;
+  /** A day. */
+  day: string;
+  finishedAt: ISODateString;
+  /** Live: players; on one screen: teams; 1–99. */
+  players?: number;
+  /** 1 to QUIZ_CAPS.gameItems. */
+  questions: QuizRunQuestion[];
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export const QUIZ_RUN_KIND = "workspace:quizRun";
+
+export const SM_AUDIT_ANSWERS = ["yes", "partly", "no", "not-sure"] as const;
+export type SmAuditAnswer = (typeof SM_AUDIT_ANSWERS)[number];
+
+/** One answered line of a Scrum audit. */
+export interface SmAuditLine {
+  /** At most 24 characters. */
+  itemId: string;
+  answer: SmAuditAnswer;
+  /** "retro-action" or "retro-topic". */
+  sentTo?: HandoffLink[];
+}
+
+/** A Scrum audit (Scrum Master Growth): how the team's Scrum runs, line by line. */
+export interface SmAudit {
+  /** "saud_" + nanoid(8). */
+  id: string;
+  version: number;
+  /** A day. */
+  day: string;
+  /** At most TOOL_LIST_MAX.smAuditLines, one per itemId. */
+  lines: SmAuditLine[];
+  /** At most "capture". */
+  note?: string;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export const SM_AUDIT_KIND = "workspace:smAudit";
+
+export const SM_GROWTH_STEP_STATUSES = ["todo", "doing", "done", "dropped"] as const;
+export type SmGrowthStepStatus = (typeof SM_GROWTH_STEP_STATUSES)[number];
+
+/** Evidence of what was tried on a growth step. */
+export interface SmGrowthEvidence {
+  id: string;
+  /** A day. */
+  day: string;
+  /** At most "capture". */
+  text: string;
+}
+
+/** A step on a Scrum Master's growth plan. */
+export interface SmGrowthStep {
+  /** "gstep_" + nanoid(8). */
+  id: string;
+  /** An sm-competency dimension id, at most 24 characters. */
+  area: string;
+  /** At most "short". */
+  text: string;
+  /** At most "short". */
+  why?: string;
+  source: "own" | "idea" | "ai" | "fallback";
+  status: SmGrowthStepStatus;
+  due?: string;
+  doneAt?: string;
+  /** The check it came from. */
+  roundId?: string;
+  /** At most TOOL_LIST_MAX.growthEvidence. */
+  evidence?: SmGrowthEvidence[];
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export const SM_GROWTH_STEP_KIND = "workspace:smGrowthStep";
+
+/* P3.6, Training Planner (4Cs training plans), the Community of Practice Kit
+ * (communities and their sessions) and the Hiring Kit (hiring plans; its
+ * candidates are its tool store and never enter the workspace). */
+
+/** A training module's four parts, in this order: Connections, Concepts, Concrete practice and Conclusions. */
+export const FOUR_CS = ["connections", "concepts", "practice", "conclusions"] as const;
+export type FourC = (typeof FOUR_CS)[number];
+
+/** A training part's material, at most this many characters. */
+export const TRAINING_MATERIAL_MAX = 120;
+/** A training plan's objective, at most this many characters. */
+export const TRAINING_OBJECTIVE_MAX = 200;
+/** A training module's parts add up to at most this many minutes. */
+export const TRAINING_MODULE_MAX_MINUTES = 240;
+
+/** One of a training module's four parts. */
+export interface TrainingPart {
+  c: FourC;
+  /** Whole, 0–240. */
+  minutes: number;
+  /** At most "text". */
+  activity: string;
+  /** A tool that helps, by id. */
+  tool?: string;
+  /** A Liberating Structure's "ls-" id. */
+  structure?: string;
+  /** At most TOOL_LIST_MAX.trainingMaterials, each at most TRAINING_MATERIAL_MAX. */
+  materials?: string[];
+}
+
+/** A training module: its four parts, whose minutes add up to its length (at most TRAINING_MODULE_MAX_MINUTES). */
+export interface TrainingModule {
+  id: string;
+  /** At most 200 characters. */
+  title: string;
+  /** Exactly four, in FOUR_CS order. */
+  parts: TrainingPart[];
+  /** The objectives it serves, by id. */
+  serves?: string[];
+  /** A break after it, 0–60 minutes. */
+  breakAfter?: number;
+}
+
+/** One time a training plan was run, and how it went. */
+export interface TrainingDelivery {
+  id: string;
+  /** A day. */
+  date: string;
+  /** 1–999. */
+  people?: number;
+  /** The ROTI's five whole counts, 0–999 each. */
+  roti?: number[];
+  source: "room" | "count" | "typed";
+  /** What to change next time (at most "text"). */
+  change?: string;
+  /** The modules it ran, by id. */
+  moduleIds?: string[];
+  createdAt: ISODateString;
+}
+
+/** An open question left after a training session (at most 500 characters). */
+export interface TrainingQuestion {
+  id: string;
+  text: string;
+  sentTo?: HandoffLink[];
+}
+
+/** A training plan (Training Planner): who it's for, its objectives and its 4Cs modules. */
+export interface TrainingPlan {
+  /** "tplan_" + nanoid(8). */
+  id: string;
+  /** At most 200 characters. */
+  title: string;
+  /** Who it's for, at most 200 characters. */
+  audience?: string;
+  /** The time you have, 15–960 minutes. */
+  minutes?: number;
+  /** The next delivery's day. */
+  date?: string;
+  /** "HH:MM". */
+  startTime?: string;
+  /** At most TOOL_LIST_MAX.trainingObjectives, each at most TRAINING_OBJECTIVE_MAX. */
+  objectives: { id: string; text: string }[];
+  /** At most TOOL_LIST_MAX.trainingModules. */
+  modules: TrainingModule[];
+  /** At most TOOL_LIST_MAX.trainingDeliveries. */
+  deliveries?: TrainingDelivery[];
+  /** At most TOOL_LIST_MAX.trainingQuestions. */
+  questions?: TrainingQuestion[];
+  /** The community of practice it's for. */
+  communityId?: string;
+  /** The Team Skills Matrix skill it builds. */
+  skillId?: string;
+  sourceRef?: HandoffRef;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export const TRAINING_PLAN_KIND = "workspace:trainingPlan";
+
+export const COMMUNITY_KINDS = ["community", "guild", "chapter"] as const;
+export type CommunityKind = (typeof COMMUNITY_KINDS)[number];
+
+export const COMMUNITY_STATUSES = ["forming", "active", "resting"] as const;
+export type CommunityStatus = (typeof COMMUNITY_STATUSES)[number];
+
+export const COMMUNITY_MEMBER_ROLES = ["core", "regular", "drop-in"] as const;
+export type CommunityMemberRole = (typeof COMMUNITY_MEMBER_ROLES)[number];
+
+export const COMMUNITY_TOPIC_STATUSES = ["open", "done", "dropped"] as const;
+export type CommunityTopicStatus = (typeof COMMUNITY_TOPIC_STATUSES)[number];
+
+export const COMMUNITY_SESSION_FORMATS = [
+  "talk",
+  "lean-coffee",
+  "demo",
+  "workshop",
+  "reading",
+  "clinic",
+  "open-space",
+  "other",
+] as const;
+export type CommunitySessionFormat = (typeof COMMUNITY_SESSION_FORMATS)[number];
+
+export const COMMUNITY_CADENCES = [
+  "weekly",
+  "fortnightly",
+  "monthly",
+  "quarterly",
+] as const satisfies readonly MeetingCadence[];
+export type CommunityCadence = (typeof COMMUNITY_CADENCES)[number];
+
+/** The pulse's questions, by id. */
+export const COMMUNITY_PULSE_QUESTION_IDS = ["value", "voice", "use", "people", "invite"] as const;
+export type CommunityPulseQuestionId = (typeof COMMUNITY_PULSE_QUESTION_IDS)[number];
+
+/** A community charter's item, at most this many characters. */
+export const COMMUNITY_ITEM_MAX = 300;
+/** A community's brief, at most this many characters. */
+export const COMMUNITY_BRIEF_MAX = 2000;
+
+export interface CommunityMember {
+  id: string;
+  /** At most "short". */
+  name: string;
+  /** At most "short". */
+  team?: string;
+  role: CommunityMemberRole;
+  /** A day. */
+  joinedAt?: string;
+}
+
+/** A topic on a community's backlog, voted on by the group. */
+export interface CommunityTopic {
+  id: string;
+  /** At most "short". */
+  title: string;
+  /** At most "capture". */
+  detail?: string;
+  /** At most "short". */
+  proposedBy?: string;
+  /** 0–999. */
+  votes: number;
+  status: CommunityTopicStatus;
+  createdAt: ISODateString;
+  /** The CommunitySession it was done in, by id. */
+  doneIn?: string;
+  sourceRef?: HandoffRef;
+}
+
+/** One pulse of how a community is going: totals per question. */
+export interface CommunityPulse {
+  id: string;
+  /** A day. */
+  at: string;
+  source: "room" | "count";
+  responses: number;
+  /** Five whole counts, 0–999, per question. */
+  counts: Record<CommunityPulseQuestionId, number[]>;
+}
+
+/** A community of practice, guild or chapter across teams (Community of Practice Kit). */
+export interface PracticeCommunity {
+  /** "cop_" + nanoid(8). */
+  id: string;
+  /** At most "short". */
+  name: string;
+  kind: CommunityKind;
+  status: CommunityStatus;
+  /** At most COMMUNITY_BRIEF_MAX. */
+  brief?: string;
+  /** The charter: items at most COMMUNITY_ITEM_MAX. */
+  sections: Record<string, SectionItem[]>;
+  /** At most TOOL_LIST_MAX.communityCoordinators, each at most "short". */
+  coordinators?: string[];
+  /** At most TOOL_LIST_MAX.communityMembers. */
+  members?: CommunityMember[];
+  /** From a day, at an "HH:MM" time, for 15–480 minutes. */
+  cadence?: { every: CommunityCadence; from: string; time?: string; minutes?: number };
+  /** At most TOOL_LIST_MAX.communityTopics. */
+  topics?: CommunityTopic[];
+  /** At most TOOL_LIST_MAX.communityPulses. */
+  pulses?: CommunityPulse[];
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+/** One session of a community of practice, and what came out of it. */
+export interface CommunitySession {
+  /** "cops_" + nanoid(8). */
+  id: string;
+  communityId: string;
+  /** A day. */
+  date: string;
+  /** At most "short". */
+  title: string;
+  format: CommunitySessionFormat;
+  /** At most "short". */
+  host?: string;
+  /** The topics it covered: at most TOOL_LIST_MAX.communitySessionTopics. */
+  topicIds?: string[];
+  /** 0–999. */
+  attendees?: number;
+  /** At most "text". */
+  notes?: string;
+  /** At most TOOL_LIST_MAX.communitySessionTakeaways, each at most "capture". */
+  takeaways?: { id: string; text: string; sentTo?: HandoffLink[] }[];
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export const COMMUNITY_KIND = "workspace:practiceCommunity";
+export const COMMUNITY_SESSION_KIND = "workspace:communitySession";
+
+export const HIRING_ROLE_TEMPLATES = [
+  "scrum-master",
+  "product-owner",
+  "agile-coach",
+  "team-member",
+  "other",
+] as const;
+export type HiringRoleTemplate = (typeof HIRING_ROLE_TEMPLATES)[number];
+
+export const HIRING_PLAN_STATUSES = ["draft", "open", "closed"] as const;
+export type HiringPlanStatus = (typeof HIRING_PLAN_STATUSES)[number];
+
+export const HIRING_QUESTION_KINDS = ["past", "situation", "exercise"] as const;
+export type HiringQuestionKind = (typeof HIRING_QUESTION_KINDS)[number];
+
+/** A hiring question, at most this many characters. */
+export const HIRING_QUESTION_MAX = 300;
+/** A competency's name, at most this many characters. */
+export const HIRING_COMPETENCY_NAME_MAX = 120;
+/** Why a competency matters, at most this many characters. */
+export const HIRING_WHY_MAX = 200;
+
+/** A competency the role is hired for, with its weight and the anchors of its scores. */
+export interface HiringCompetency {
+  id: string;
+  /** At most HIRING_COMPETENCY_NAME_MAX. */
+  name: string;
+  /** At most HIRING_WHY_MAX. */
+  why?: string;
+  weight: 1 | 2 | 3;
+  /** What a low and a high score look like, each at most 200 characters. */
+  low?: string;
+  high?: string;
+  /** The built-in competency it came from. */
+  bankId?: string;
+}
+
+/** An interview question about real work, for one competency. */
+export interface HiringQuestion {
+  id: string;
+  competencyId: string;
+  /** At most HIRING_QUESTION_MAX. */
+  text: string;
+  kind: HiringQuestionKind;
+  /** 1 to TOOL_LIST_MAX.hiringLookFors, each at most 200 characters. */
+  lookFor: string[];
+  /** At most TOOL_LIST_MAX.hiringFollowUps, each at most 200 characters. */
+  followUps?: string[];
+  /** The built-in question it came from. */
+  bankId?: string;
+}
+
+/** One interview stage: its questions and its interviewers. */
+export interface HiringStage {
+  id: string;
+  /** At most "short". */
+  name: string;
+  /** 10–480. */
+  minutes: number;
+  /** At most TOOL_LIST_MAX.hiringStageQuestions. */
+  questionIds: string[];
+  /** At most TOOL_LIST_MAX.hiringInterviewers, each at most "short". */
+  interviewers: string[];
+}
+
+/** A hiring plan (Hiring Kit): competencies, questions and stages; never candidates. */
+export interface HiringPlan {
+  /** "hire_" + nanoid(8). */
+  id: string;
+  /** At most 120 characters. */
+  role: string;
+  template: HiringRoleTemplate;
+  /** At most "text". */
+  summary?: string;
+  status: HiringPlanStatus;
+  /** At most TOOL_LIST_MAX.hiringCompetencies. */
+  competencies: HiringCompetency[];
+  /** At most TOOL_LIST_MAX.hiringQuestions. */
+  questions: HiringQuestion[];
+  /** At most TOOL_LIST_MAX.hiringStages. */
+  stages: HiringStage[];
+  /** When the plan was locked for scoring (lib/hiring/lock). */
+  lockedAt?: ISODateString;
+  closedAt?: ISODateString;
+  /** The plan it was copied from, by id. */
+  copiedFrom?: string;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export const HIRING_PLAN_KIND = "workspace:hiringPlan";
+
+/* P3.7, Management Kit: delegation boards, motivator and values sorts, and
+ * team value sets. The two sorts have no CRUD (one person's sorts). */
+
+export const DELEGATION_BOARD_KIND = "workspace:delegationBoard";
+export const MOTIVATOR_SORT_KIND = "workspace:motivatorSort";
+export const VALUES_SORT_KIND = "workspace:valuesSort";
+export const TEAM_VALUE_SET_KIND = "workspace:teamValueSet";
+
+/** The Management Kit's caps: text lengths and list sizes. */
+export const MANAGEMENT_KIT_MAX = {
+  areas: 40,
+  areaHistory: 12,
+  party: 60,
+  situation: 500,
+  boardNote: 1000,
+  change: 300,
+  valuesTop: 5,
+  teamValues: 7,
+  shortlistMin: 2,
+  shortlist: 10,
+  customValues: 10,
+  valueName: 40,
+  valueMeaning: 200,
+  valueLines: 21,
+  linesPerValue: 3,
+  setNote: 1000,
+} as const;
+
+/** The seven levels of delegation, from the leader telling to the team deciding. */
+export type DelegationLevel = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+/** As MoodPulse and the other stored rounds: a vote room, or entered by hand. */
+export type ManagementKitRoundSource = "room" | "facilitator";
+
+/** A delegation round's totals. */
+export interface DelegationRound {
+  at: ISODateString;
+  source: ManagementKitRoundSource;
+  responses: number;
+  /** Seven whole counts, 0 or more, level 1 first. */
+  counts: number[];
+}
+
+/** A decision area and the level of say it is agreed at. */
+export interface DelegationArea {
+  /** "area_…". */
+  id: string;
+  /** At most "short". */
+  text: string;
+  /** At most MANAGEMENT_KIT_MAX.situation. */
+  situation?: string;
+  level?: DelegationLevel;
+  agreedAt?: ISODateString;
+  /** A day. */
+  reviewBy?: string;
+  /** At most "text". */
+  note?: string;
+  lastRound?: DelegationRound;
+  /** At most MANAGEMENT_KIT_MAX.areaHistory. */
+  history?: { at: ISODateString; level: DelegationLevel }[];
+  sentTo?: HandoffLink[];
+}
+
+/** A delegation board: who decides what between a leader and a team. */
+export interface DelegationBoard {
+  /** "dlg_…". */
+  id: string;
+  /** At most "short". */
+  title: string;
+  /** At most MANAGEMENT_KIT_MAX.boardNote. */
+  note?: string;
+  leader: string;
+  /** At most MANAGEMENT_KIT_MAX.party: role labels. */
+  team: string;
+  /** At most MANAGEMENT_KIT_MAX.areas. */
+  areas: DelegationArea[];
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export const MOTIVATOR_IDS = [
+  "curiosity",
+  "honour",
+  "acceptance",
+  "mastery",
+  "power",
+  "freedom",
+  "relatedness",
+  "order",
+  "goal",
+  "status",
+] as const;
+export type MotivatorId = (typeof MOTIVATOR_IDS)[number];
+
+export const MOTIVATOR_SORT_KINDS = ["personal", "team"] as const;
+export type MotivatorSortKind = (typeof MOTIVATOR_SORT_KINDS)[number];
+
+/** How a change moves a motivator: less, the same or more. */
+export type MotivatorMove = -1 | 0 | 1;
+
+/** A sort of the ten motivators, one person's or the team's. */
+export interface MotivatorSort {
+  /** "mot_…". */
+  id: string;
+  kind: MotivatorSortKind;
+  /** At most "short". */
+  person?: string;
+  teamMemberId?: string;
+  /** A day. */
+  date: string;
+  /** All ten once, most first. */
+  order: MotivatorId[];
+  /** A team sort's Borda points, in MOTIVATOR_IDS order. */
+  points?: number[];
+  ballots?: number;
+  source?: ManagementKitRoundSource | "sorts";
+  /** The change it was sorted against, at most MANAGEMENT_KIT_MAX.change. */
+  change?: string;
+  moves?: Partial<Record<MotivatorId, MotivatorMove>>;
+  /** Less, same and more, per motivator. */
+  changeCounts?: Partial<Record<MotivatorId, [number, number, number]>>;
+  changeBallots?: number;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export const VALUES_DECK_IDS = [
+  "openness",
+  "courage",
+  "focus",
+  "commitment",
+  "respect",
+  "honesty",
+  "trust",
+  "kindness",
+  "fairness",
+  "learning",
+  "quality",
+  "simplicity",
+  "ownership",
+  "craft",
+  "teamwork",
+  "customer-focus",
+  "sustainable-pace",
+  "transparency",
+  "humility",
+  "inclusion",
+  "reliability",
+  "speed",
+  "calm",
+  "fun",
+] as const;
+export type ValuesDeckId = (typeof VALUES_DECK_IDS)[number];
+
+export const VALUES_SORT_PILES = ["most", "some", "less"] as const;
+export type ValuesSortPile = (typeof VALUES_SORT_PILES)[number];
+
+/** A value of the team's own, beside the deck. */
+export interface ManagementKitCustomValue {
+  /** "own-1" … "own-10". */
+  id: string;
+  /** At most MANAGEMENT_KIT_MAX.valueName. */
+  name: string;
+  /** At most MANAGEMENT_KIT_MAX.valueMeaning. */
+  meaning?: string;
+}
+
+/** One person's sort of the values deck into piles, and their top five. */
+export interface ValuesSort {
+  /** "vals_…". */
+  id: string;
+  /** At most "short". */
+  person?: string;
+  teamMemberId?: string;
+  /** A day. */
+  date: string;
+  /** Value id → its pile. */
+  piles: Record<string, ValuesSortPile>;
+  /** At most MANAGEMENT_KIT_MAX.valuesTop, all in "most". */
+  top: string[];
+  /** At most MANAGEMENT_KIT_MAX.customValues. */
+  custom?: ManagementKitCustomValue[];
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+/** What a team value looks like at work. */
+export interface TeamValueLine {
+  /** "line_…". */
+  id: string;
+  valueId: string;
+  /** At most "short". */
+  text: string;
+  sentTo?: HandoffLink[];
+}
+
+/** The values a team agreed, and what each looks like at work. */
+export interface TeamValueSet {
+  /** "tvs_…". */
+  id: string;
+  /** At most "short". */
+  title: string;
+  /** At most MANAGEMENT_KIT_MAX.setNote. */
+  note?: string;
+  /** A day. */
+  date: string;
+  /** MANAGEMENT_KIT_MAX.shortlistMin to .shortlist value ids. */
+  shortlist: string[];
+  /** Borda points, from a room. */
+  points?: Record<string, number>;
+  /** Hands, or top-five counts from 3 or more sorts. */
+  counts?: Record<string, number>;
+  ballots?: number;
+  source?: ManagementKitRoundSource | "sorts" | "hands";
+  /** At most MANAGEMENT_KIT_MAX.teamValues, all on the shortlist. */
+  agreed: string[];
+  agreedAt?: ISODateString;
+  custom?: ManagementKitCustomValue[];
+  /** At most MANAGEMENT_KIT_MAX.valueLines. */
+  lines?: TeamValueLine[];
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+/* P3.8, Liberating Structures & Workshops (workshop runs), Open Space
+ * (events) and the product games beside Buy-a-Feature. */
+
+export const WORKSHOP_RUN_KIND = "workspace:workshopRun";
+
+export const WORKSHOP_RUN_STATUSES = ["open", "done"] as const;
+export type WorkshopRunStatus = (typeof WORKSHOP_RUN_STATUSES)[number];
+
+/** How-Now-Wow's three colours. */
+export const WORKSHOP_COLOURS = ["now", "how", "wow"] as const;
+export type WorkshopColour = (typeof WORKSHOP_COLOURS)[number];
+
+/** A workshop run's item, at most this many characters (= WALL_LIMITS.maxPostChars, a test pins it). */
+export const WORKSHOP_ITEM_MAX = 280;
+/** A workshop run's invitation, at most this many characters. */
+export const WORKSHOP_INVITE_MAX = 200;
+
+/** One item a structure's step collected (at most WORKSHOP_ITEM_MAX). */
+export interface WorkshopRunItem extends SectionItem {
+  /** 0–999. */
+  votes?: number;
+  /** 1–5. */
+  strength?: number;
+  colour?: WorkshopColour;
+  /** Now, how and wow votes, 0–999 each. */
+  colourVotes?: [number, number, number];
+  /** 1–5. */
+  effort?: number;
+  /** 1–5. */
+  impact?: number;
+  /** An item id of the section it answers. */
+  covers?: string;
+}
+
+/** One run of a Liberating Structure with a group, and what each step collected. */
+export interface WorkshopRun {
+  /** "wsrun_" + nanoid(8). */
+  id: string;
+  structureId: string;
+  /** At most "short". */
+  title: string;
+  /** At most WORKSHOP_INVITE_MAX. */
+  invite?: string;
+  /** A day. */
+  date?: string;
+  /** 2–10000. */
+  people?: number;
+  /** At most TOOL_LIST_MAX.sections sections of TOOL_LIST_MAX.sectionItems items. */
+  sections: Record<string, WorkshopRunItem[]>;
+  status: WorkshopRunStatus;
+  doneAt?: ISODateString;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export const OPEN_SPACE_KIND = "workspace:openSpaceEvent";
+
+export const OPEN_SPACE_STATUSES = ["open", "closed"] as const;
+export type OpenSpaceStatus = (typeof OPEN_SPACE_STATUSES)[number];
+
+/** An open space session's note, at most this many characters. */
+export const OPEN_SPACE_NOTE_MAX = 280;
+
+/** A space sessions run in: a cell board column. */
+export interface OpenSpaceSpace {
+  /** BOARD_LANE_ID_RE. */
+  id: string;
+  /** At most 40 characters. */
+  name: string;
+  /** 1–999. */
+  seats?: number;
+}
+
+/** A time slot: a cell board row. */
+export interface OpenSpaceSlot {
+  /** BOARD_LANE_ID_RE. */
+  id: string;
+  /** At most 40 characters. */
+  label: string;
+  /** "HH:MM". */
+  start?: string;
+  /** 15–240. */
+  minutes?: number;
+}
+
+/** An action from an open space session. */
+export interface OpenSpaceAction {
+  id: string;
+  /** At most "short". */
+  text: string;
+  /** At most "short". */
+  owner?: string;
+  sentTo?: HandoffLink[];
+}
+
+/** A session is a board card: text the title, note the detail, owner the convener, col the space, row the slot (null: not placed). */
+export interface OpenSpaceSession extends BoardCard {
+  /** 0–999. */
+  interest?: number;
+  /** At most TOOL_LIST_MAX.openSpaceNotes, each at most OPEN_SPACE_NOTE_MAX. */
+  notes?: string[];
+  /** At most TOOL_LIST_MAX.openSpaceActions. */
+  actions?: OpenSpaceAction[];
+}
+
+/** An open space event: its theme, spaces, time slots and the sessions people convened. */
+export interface OpenSpaceEvent {
+  /** "ospace_" + nanoid(8). */
+  id: string;
+  /** At most "short". */
+  title: string;
+  /** At most "short". */
+  theme: string;
+  /** A day. */
+  date?: string;
+  /** At most TOOL_LIST_MAX.openSpaceSpaces. */
+  spaces: OpenSpaceSpace[];
+  /** At most TOOL_LIST_MAX.openSpaceSlots. */
+  slots: OpenSpaceSlot[];
+  /** At most TOOL_LIST_MAX.openSpaceSessions. */
+  sessions: OpenSpaceSession[];
+  status: OpenSpaceStatus;
+  /** At most "text". */
+  proceedings?: string;
+  closedAt?: ISODateString;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export const PRODUCT_GAME_KIND = "workspace:productGame";
+
+/** The product games: a product tree, product boxes, or a look back from the future. */
+export const PRODUCT_GAME_KINDS = ["tree", "box", "future"] as const;
+export type ProductGameKind = (typeof PRODUCT_GAME_KINDS)[number];
+
+export const PRODUCT_GAME_STATUSES = ["open", "finished"] as const;
+export type ProductGameStatus = (typeof PRODUCT_GAME_STATUSES)[number];
+
+/** A product tree's rings, from the roots out, and off the tree. */
+export const TREE_RINGS = ["roots", "trunk", "near", "later", "someday", "off"] as const;
+export type TreeRing = (typeof TREE_RINGS)[number];
+
+/** A leaf on a product tree: a board card. */
+export interface ProductTreeLeaf extends BoardCard {
+  /** The ring it was on before it moved. */
+  wasRing?: TreeRing;
+  /** 0–999. */
+  votes?: number;
+}
+
+/** One team's product box. */
+export interface ProductBox {
+  id: string;
+  /** At most 60 characters. */
+  team: string;
+  sections: Record<string, SectionItem[]>;
+}
+
+/** An answer to a look back from the future. */
+export interface ProductGameItem extends SectionItem {
+  /** 0–999. */
+  votes?: number;
+}
+
+/** A theme the look-back's answers fall under. */
+export interface ProductGameTheme {
+  id: string;
+  /** At most 60 characters. */
+  name: string;
+  /** At most TOOL_LIST_MAX.productAnswers. */
+  answerIds: string[];
+}
+
+/** A product game beside Buy-a-Feature. */
+export interface ProductGame {
+  /** "pgame_" + nanoid(8). */
+  id: string;
+  kind: ProductGameKind;
+  /** At most "short". */
+  title: string;
+  /** At most 280 characters. */
+  question?: string;
+  /** A day. */
+  date?: string;
+  /** At most TOOL_LIST_MAX.productBranches; ids BOARD_LANE_ID_RE, labels at most 40 characters. */
+  branches?: { id: string; label: string }[];
+  /** At most TOOL_LIST_MAX.productLeaves. */
+  leaves?: ProductTreeLeaf[];
+  /** At most TOOL_LIST_MAX.productBoxes. */
+  boxes?: ProductBox[];
+  /** At most TOOL_LIST_MAX.productAnswers. */
+  answers?: ProductGameItem[];
+  /** At most TOOL_LIST_MAX.productThemes. */
+  themes?: ProductGameTheme[];
+  status: ProductGameStatus;
+  finishedAt?: ISODateString;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+/* P3.9, Flow Games and Ice Breaker: no records here. Flow Games keeps its
+ * runs in its tool store (lib/flow-games/state.ts); Ice Breaker's quizzes are
+ * `QuizBank` rows (toolId "icebreaker"). */
+
+/* P3.10, Team Types (the team map: teams and how they work together),
+ * Reteaming, the Team Structure Game, multi-team Refinement and ADKAR's
+ * lenses (Kotter's steps, Lean Change, the change curve). Team Types' load
+ * checks are `AssessmentRound` rows (toolId "team-topologies", subject the
+ * OrgTeam id); the overall retro's fields are on RetroCard and RetroBoard. */
+
+export const ORG_TEAM_TYPES = [
+  "stream-aligned",
+  "platform",
+  "enabling",
+  "complicated-subsystem",
+] as const;
+export type OrgTeamType = (typeof ORG_TEAM_TYPES)[number];
+
+export const TEAM_INTERACTION_MODES = ["collaboration", "x-as-a-service", "facilitating"] as const;
+export type TeamInteractionMode = (typeof TEAM_INTERACTION_MODES)[number];
+
+export const TEAM_INTERACTION_STATUSES = ["planned", "active", "ended"] as const;
+export type TeamInteractionStatus = (typeof TEAM_INTERACTION_STATUSES)[number];
+
+export const ORG_AREA_COMPLEXITY = ["simple", "complicated", "complex"] as const;
+export type OrgAreaComplexity = (typeof ORG_AREA_COMPLEXITY)[number];
+
+/** The team map's caps (Team Types), which Reteaming, the game and Refinement read too. */
+export const TEAM_TOPOLOGY_MAX = {
+  teams: 40,
+  name: 60,
+  purpose: 300,
+  members: 30,
+  member: 80,
+  areas: 12,
+  area: 60,
+  offers: 500,
+  contact: 200,
+  watch: 10,
+  watchText: 240,
+  interactions: 120,
+  interactionPurpose: 300,
+  note: 1000,
+} as const;
+
+/** A part of the product a team owns. */
+export interface OrgTeamArea {
+  id: string;
+  /** At most TEAM_TOPOLOGY_MAX.area. */
+  name: string;
+  complexity?: OrgAreaComplexity;
+}
+
+/** Something to look at about a team ("To look at"). */
+export interface OrgTeamWatch {
+  id: string;
+  /** At most TEAM_TOPOLOGY_MAX.watchText. */
+  text: string;
+  addedAt: ISODateString;
+  from: "ai" | "rules";
+}
+
+/** A team on the team map (Team Types). */
+export interface OrgTeam {
+  /** "orgteam_" + nanoid(8). */
+  id: string;
+  /** At most TEAM_TOPOLOGY_MAX.name, unique ignoring case. */
+  name: string;
+  type?: OrgTeamType;
+  /** At most TEAM_TOPOLOGY_MAX.purpose. */
+  purpose?: string;
+  /** At most TEAM_TOPOLOGY_MAX.members names, each at most TEAM_TOPOLOGY_MAX.member. */
+  members?: string[];
+  /** A whole number 1–99, used when members is empty. */
+  size?: number;
+  /** At most TEAM_TOPOLOGY_MAX.areas. */
+  areas?: OrgTeamArea[];
+  /** "What we offer other teams", at most TEAM_TOPOLOGY_MAX.offers. */
+  offers?: string;
+  /** "How to reach us", at most TEAM_TOPOLOGY_MAX.contact. */
+  contact?: string;
+  /** The workspace's own team; at most one. */
+  ours?: true;
+  /** "To look at", at most TEAM_TOPOLOGY_MAX.watch. */
+  watch?: OrgTeamWatch[];
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+/** How two teams on the map work together. */
+export interface TeamInteraction {
+  /** "tint_" + nanoid(8). */
+  id: string;
+  /** The OrgTeam that offers or helps, by id. */
+  from: string;
+  /** The OrgTeam that uses or is helped, by id. */
+  to: string;
+  mode: TeamInteractionMode;
+  status: TeamInteractionStatus;
+  /** At most TEAM_TOPOLOGY_MAX.interactionPurpose. */
+  purpose?: string;
+  /** A day: when a collaboration or facilitation should end. */
+  until?: string;
+  /** At most TEAM_TOPOLOGY_MAX.note. */
+  note?: string;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export const ORG_TEAM_KIND = "workspace:orgTeam";
+export const TEAM_INTERACTION_KIND = "workspace:teamInteraction";
+
+export const RETEAMING_PATTERNS = [
+  "one-by-one",
+  "grow-and-split",
+  "isolation",
+  "merge",
+  "switch",
+] as const;
+export type ReteamingPattern = (typeof RETEAMING_PATTERNS)[number];
+
+export const RETEAMING_STATUSES = ["idea", "planned", "done", "dropped"] as const;
+export type ReteamingStatus = (typeof RETEAMING_STATUSES)[number];
+
+/** When a checklist line is done: before the change, on the day, or after. */
+export const RETEAMING_WHEN = ["before", "day", "after"] as const;
+export type ReteamingWhen = (typeof RETEAMING_WHEN)[number];
+
+/** Reteaming's caps: text lengths and list sizes. */
+export const RETEAMING_MAX = {
+  people: 60,
+  checklist: 30,
+  teams: 10,
+  title: 120,
+  why: 1000,
+  item: 160,
+  team: 60,
+  label: 60,
+  role: 60,
+  notes: 2000,
+} as const;
+
+/** A person in a reteaming: the team they're in before and after (a move is a `to` that differs from `from`). */
+export interface ReteamingPerson {
+  id: string;
+  /** At most RETEAMING_MAX.label, unique ignoring case. */
+  label: string;
+  /** One of the reteaming's teams; absent: not in these teams before. */
+  from?: string;
+  /** One of the reteaming's teams; absent: not in them after. */
+  to?: string;
+  /** At most RETEAMING_MAX.role. */
+  role?: string;
+}
+
+/** A checklist line of a reteaming. */
+export interface ReteamingCheck {
+  id: string;
+  /** At most RETEAMING_MAX.item. */
+  text: string;
+  when: ReteamingWhen;
+  done?: true;
+  /** At most "short". */
+  owner?: string;
+  /** A day. */
+  due?: string;
+}
+
+/** A planned change to who is in which team (Reteaming). */
+export interface Reteaming {
+  /** "reteam_" + nanoid(8). */
+  id: string;
+  /** At most RETEAMING_MAX.title. */
+  title: string;
+  pattern: ReteamingPattern;
+  status: ReteamingStatus;
+  /** At most RETEAMING_MAX.why. */
+  why?: string;
+  /** A day: planned, or the day it happened. */
+  date?: string;
+  /** 1 to RETEAMING_MAX.teams names, unique ignoring case. */
+  teams: string[];
+  /** At most RETEAMING_MAX.people. */
+  people: ReteamingPerson[];
+  /** At most RETEAMING_MAX.checklist. */
+  checklist: ReteamingCheck[];
+  /** At most RETEAMING_MAX.notes. */
+  notes?: string;
+  /** When it was applied to the team map. */
+  appliedAt?: ISODateString;
+  /** A day to check in; by default 28 days after `date`. */
+  checkInOn?: string;
+  /** The decision it was recorded as. */
+  sentTo?: HandoffLink[];
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export const RETEAMING_KIND = "workspace:reteaming";
+
+/** The Team Structure Game's caps: text lengths and list sizes. */
+export const MEDDLERS_MAX = {
+  people: 40,
+  label: 60,
+  structures: 4,
+  teams: 10,
+  challenges: 16,
+  challenge: 160,
+  title: 120,
+  context: 1000,
+  note: 1000,
+  ratings: 64,
+} as const;
+
+/** Where a game's people came from: the team by name or by role, typed, or placeholders. */
+export const MEDDLERS_PEOPLE_SOURCES = ["names", "roles", "typed", "placeholders"] as const;
+export type MeddlersPeopleSource = (typeof MEDDLERS_PEOPLE_SOURCES)[number];
+
+/** A person in the game. */
+export interface MeddlersPerson {
+  /** "person-<n>". */
+  id: string;
+  /** At most MEDDLERS_MAX.label, unique ignoring case. */
+  label: string;
+  /** A roster id, only when added by name. */
+  memberId?: string;
+}
+
+/** A team in one of the game's structures. */
+export interface MeddlersTeam {
+  /** "team-<n>", the next free number: a lane id as it is. */
+  id: string;
+  /** At most 60 characters. */
+  name: string;
+  type?: OrgTeamType;
+  /** Person ids. */
+  people: string[];
+}
+
+/** One way to set the teams up. */
+export interface MeddlersStructure {
+  /** "structure-<n>". */
+  id: string;
+  /** At most 60 characters. */
+  name: string;
+  /** How it is today; at most one structure. */
+  today?: true;
+  /** At most MEDDLERS_MAX.teams. */
+  teams: MeddlersTeam[];
+  /** At most MEDDLERS_MAX.note. */
+  note?: string;
+}
+
+/** A challenge the structures are tried against. */
+export interface MeddlersChallenge {
+  /** "challenge-<n>". */
+  id: string;
+  /** At most MEDDLERS_MAX.challenge. */
+  text: string;
+  /** The built-in card it came from. */
+  deckId?: string;
+}
+
+/** How well one structure meets one challenge. */
+export interface MeddlersRating {
+  structureId: string;
+  challengeId: string;
+  /** 1–5; one decimal from a room. */
+  score: number;
+  source: "typed" | "room";
+  answers?: number;
+}
+
+/** A Team Structure Game: team set-ups tried against challenges. */
+export interface MeddlersGame {
+  /** "meddlers_" + nanoid(8). */
+  id: string;
+  /** At most MEDDLERS_MAX.title. */
+  title: string;
+  /** At most MEDDLERS_MAX.context. */
+  context?: string;
+  peopleFrom?: MeddlersPeopleSource;
+  /** At most MEDDLERS_MAX.people. */
+  people: MeddlersPerson[];
+  /** At most MEDDLERS_MAX.structures. */
+  structures: MeddlersStructure[];
+  /** At most MEDDLERS_MAX.challenges. */
+  challenges: MeddlersChallenge[];
+  /** At most MEDDLERS_MAX.ratings, one per structure and challenge. */
+  ratings: MeddlersRating[];
+  /** The structure chosen, by id. */
+  chosenId?: string;
+  /** The Reteaming it became, by id. */
+  reteamingId?: string;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export const MEDDLERS_GAME_KIND = "workspace:meddlersGame";
+
+export const MULTI_TEAM_REFINEMENT_STATUSES = ["open", "closed"] as const;
+export type MultiTeamRefinementStatus = (typeof MULTI_TEAM_REFINEMENT_STATUSES)[number];
+
+/** Multi-team Refinement's caps: text lengths and list sizes. */
+export const MULTI_TEAM_REFINEMENT_MAX = {
+  teams: 8,
+  team: 60,
+  picks: 100,
+  also: 7,
+  question: 300,
+  title: 120,
+} as const;
+
+/** Which team takes a story in a multi-team refinement. */
+export interface MultiTeamPick {
+  storyId: string;
+  /** One of the session's teams. */
+  team?: string;
+  /** At most MULTI_TEAM_REFINEMENT_MAX.also other teams. */
+  also?: string[];
+  /** At most MULTI_TEAM_REFINEMENT_MAX.question. */
+  question?: string;
+  /** The team the question is for. */
+  questionFor?: string;
+  /** The dependency it was sent as. */
+  sentTo?: HandoffLink[];
+}
+
+/** A refinement session with several teams (Refinement). */
+export interface MultiTeamRefinement {
+  /** "mtref_" + nanoid(8). */
+  id: string;
+  /** At most MULTI_TEAM_REFINEMENT_MAX.title. */
+  title: string;
+  /** A day. */
+  date: string;
+  /** 2 to MULTI_TEAM_REFINEMENT_MAX.teams, unique ignoring case. */
+  teams: string[];
+  /** At most MULTI_TEAM_REFINEMENT_MAX.picks, one per story. */
+  picks: MultiTeamPick[];
+  status: MultiTeamRefinementStatus;
+  closedAt?: ISODateString;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+}
+
+export const MULTI_TEAM_REFINEMENT_KIND = "workspace:multiTeamRefinement";
+
+/** Kotter's 8 steps, in order (an ADKAR initiative's `kotter`). */
+export const KOTTER_STEPS = [
+  "urgency",
+  "coalition",
+  "vision",
+  "volunteers",
+  "barriers",
+  "wins",
+  "momentum",
+  "anchor",
+] as const;
+export type KotterStep = (typeof KOTTER_STEPS)[number];
+
+export const KOTTER_STATUSES = ["not-yet", "partly", "done"] as const;
+export type KotterStatus = (typeof KOTTER_STATUSES)[number];
+
+/** Where an initiative is on one of Kotter's steps. */
+export interface AdkarKotterStep {
+  status: KotterStatus;
+  /** At most 300 characters. */
+  note?: string;
+  /** A day. */
+  on?: string;
+}
+
+export const LEAN_CHANGE_STAGES = ["prepare", "introduce", "review", "done"] as const;
+export type LeanChangeStage = (typeof LEAN_CHANGE_STAGES)[number];
+
+export const LEAN_CHANGE_DECISIONS = ["keep", "adapt", "drop"] as const;
+export type LeanChangeDecision = (typeof LEAN_CHANGE_DECISIONS)[number];
+
+/** Something learned about how the change lands. */
+export interface LeanChangeInsight {
+  id: string;
+  /** At most 300 characters. */
+  text: string;
+  /** A day. */
+  on?: string;
+}
+
+/** A way the change could go, with its value and cost. */
+export interface LeanChangeOption {
+  id: string;
+  /** At most 200 characters. */
+  text: string;
+  /** Whole numbers 1–5. */
+  value?: number;
+  cost?: number;
+}
+
+/** A small experiment to try the change. */
+export interface LeanChangeExperiment {
+  id: string;
+  /** At most 200 characters. */
+  text: string;
+  /** The option it tries, by id. */
+  optionId?: string;
+  /** What we expect, at most 200 characters. */
+  expect?: string;
+  stage: LeanChangeStage;
+  /** Days. */
+  startedOn?: string;
+  reviewOn?: string;
+  /** At most 300 characters. */
+  learned?: string;
+  decision?: LeanChangeDecision;
+}
+
+/** An ADKAR initiative's Lean Change insights, options and experiments. */
+export interface AdkarLeanChange {
+  /** At most ADKAR_ADD_MAX.insights. */
+  insights: LeanChangeInsight[];
+  /** At most ADKAR_ADD_MAX.options. */
+  options: LeanChangeOption[];
+  /** At most ADKAR_ADD_MAX.experiments. */
+  experiments: LeanChangeExperiment[];
+}
+
+/** The change curve's stages, in order. */
+export const CHANGE_CURVE_STAGES = [
+  "surprised",
+  "resisting",
+  "frustrated",
+  "low",
+  "trying",
+  "deciding",
+  "owning",
+] as const;
+export type ChangeCurveStage = (typeof CHANGE_CURVE_STAGES)[number];
+
+/** Where a group was on the change curve on a day: typed, or a room's totals. */
+export interface ChangeCurveReading {
+  id: string;
+  stage: ChangeCurveStage;
+  /** A day. */
+  on: string;
+  source: "typed" | "room";
+  /** A room's counts: seven, one per stage. */
+  counts?: number[];
+  answers?: number;
+}
+
+/** The caps of ADKAR's lenses (Kotter's steps, Lean Change, the change curve). */
+export const ADKAR_ADD_MAX = {
+  insights: 20,
+  options: 12,
+  experiments: 12,
+  curve: 24,
+  insight: 300,
+  line: 200,
+  note: 300,
+} as const;
 
 export interface Workspace {
   teamMembers: TeamMember[];
