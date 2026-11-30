@@ -295,7 +295,8 @@ export function FeedbackStudioClient({ crypto }: { crypto?: VoteCrypto | null } 
           )}
         </div>
 
-        <TabsContent value="write">
+        {/* Kept mounted: the note being written survives a look at the Ask tab. */}
+        <TabsContent value="write" forceMount hidden={tab !== "write"}>
           <WriteTab
             notes={state.notes}
             roster={roster}

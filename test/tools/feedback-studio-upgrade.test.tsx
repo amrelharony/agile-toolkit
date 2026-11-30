@@ -514,6 +514,22 @@ describe("Feedback Studio: the Write tab", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps the note being written while the Ask tab shows", async () => {
+    renderPage();
+    fireEvent.change(await screen.findByRole("textbox", { name: /^Situation/ }), {
+      target: { value: "In standup" },
+    });
+    fireEvent.click(screen.getByRole("radio", { name: /COIN/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: /^Context/ }), {
+      target: { value: "Before the release" },
+    });
+    await openAskTab();
+    expect(screen.queryByRole("textbox", { name: /^Context/ })).toBeNull();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Write" }));
+    expect(screen.getByRole("radio", { name: /COIN/ })).toBeChecked();
+    expect(screen.getByRole("textbox", { name: /^Context/ })).toHaveValue("Before the release");
+  });
+
   it("hides the boxes and notes while the page is presented", async () => {
     seed({ notes: [note()] });
     renderPage();
