@@ -463,8 +463,24 @@ function RoundEditor({
       label: `Updated ${clean}`,
       id: ROUND_TOAST_IDS.edited,
       apply: () => {},
+      // Only the fields this edit changed go back, onto the row as it is now:
+      // a send or a summary kept since then stays.
       revert: () => {
-        if (storedRound(before.id)) ws().upsertAssessmentRound(before);
+        const current = storedRound(before.id);
+        if (!current) return;
+        const back: AssessmentRound = {
+          ...current,
+          name: before.name,
+          date: before.date,
+          updatedAt: new Date().toISOString(),
+        };
+        if (before.note) back.note = before.note;
+        else delete back.note;
+        if (jsonBytes(back) > ENTITY_ROW_MAX_BYTES) {
+          toast.error(TOO_BIG);
+          return;
+        }
+        ws().upsertAssessmentRound(back);
       },
     });
   };

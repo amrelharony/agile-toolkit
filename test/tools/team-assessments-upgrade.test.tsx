@@ -674,6 +674,32 @@ describe("Team Assessments: results", () => {
     expect(screen.getByText("Name the round.")).toBeInTheDocument();
   });
 
+  it("undoes an edit without undoing a send made after it", async () => {
+    seed(five("asmt_c", "2026-10-01", mid));
+    renderPage();
+    const editor = await screen.findByRole("region", { name: "This round" });
+    fireEvent.change(within(editor).getByLabelText("Note"), {
+      target: { value: "After the reorganisation" },
+    });
+    fireEvent.click(within(editor).getByRole("button", { name: "Save changes" }));
+    const edit = lastUndo();
+    expect(edit).toMatchObject({ id: "team-assessments-round-edited" });
+
+    fireEvent.keyDown(screen.getByRole("button", { name: /^Send to… Talk about/ }), {
+      key: "Enter",
+    });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Talk about it at the retro" }));
+    const card = (ws().retroBoards ?? [])[0].cards[0];
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+
+    act(() => edit.revert());
+    expect(rows()[0].note).toBeUndefined();
+    expect(rows()[0]).toMatchObject({ name: "Round of 2026-10-01", date: "2026-10-01" });
+    expect(rows()[0].sentTo).toEqual([
+      expect.objectContaining({ route: "retro-topic", targetId: card.id }),
+    ]);
+  });
+
   it("deletes a round with Undo, then focuses the round picker, or the empty state when none are left", async () => {
     seed(five("asmt_a", "2026-08-01", low), five("asmt_c", "2026-10-01", mid));
     renderPage();
