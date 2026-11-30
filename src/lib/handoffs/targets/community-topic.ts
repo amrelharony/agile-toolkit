@@ -19,6 +19,7 @@ import {
   type CommunityTopic,
   type PracticeCommunity,
 } from "@/lib/stores/workspace-types";
+import { cutText } from "@/lib/utils/cut-text";
 import { isExampleId } from "@/lib/utils/example-id";
 import type { HandoffRoute, HandoffSource } from "../types";
 
@@ -41,6 +42,14 @@ export function communityTopicHref(id: string): string {
 
 /** A topic's title as a key: case and spacing don't count (lib/sectioned's lineKey, copied). */
 const topicKey = (text: string) => text.replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * The title a send stores: spacing collapsed, cut to the topic's cap without
+ * splitting a character (cutText). The duplicate check keys this cut title,
+ * as stored, so a long question sent twice is still caught.
+ */
+const topicTitle = (title: string) =>
+  cutText(title.replace(/\s+/g, " ").trim(), TOOL_TEXT_MAX.short).trimEnd();
 
 /** A stored community's topic list as it is (a write keeps every entry it doesn't change). */
 const storedTopics = (c: PracticeCommunity): CommunityTopic[] =>
@@ -83,7 +92,7 @@ function problem(src: HandoffSource): string | null {
   if (typeof community === "string") return community;
   const topics = topicsOf(community);
   if (topics.length >= TOOL_LIST_MAX.communityTopics) return COMMUNITY_TOPIC_FULL;
-  const key = topicKey(src.title);
+  const key = topicKey(topicTitle(src.title));
   return topics.some((t) => typeof t.title === "string" && topicKey(t.title) === key)
     ? COMMUNITY_TOPIC_THERE
     : null;
@@ -95,11 +104,11 @@ export function buildCommunityTopic(
   id: string = crypto.randomUUID(),
   now: string = new Date().toISOString()
 ): CommunityTopic {
-  const detail = (src.description ?? "").trim().slice(0, TOOL_TEXT_MAX.capture);
-  const proposedBy = (src.raisedBy ?? "").trim().slice(0, TOOL_TEXT_MAX.short);
+  const detail = cutText((src.description ?? "").trim(), TOOL_TEXT_MAX.capture).trimEnd();
+  const proposedBy = cutText((src.raisedBy ?? "").trim(), TOOL_TEXT_MAX.short).trimEnd();
   return {
     id,
-    title: src.title.replace(/\s+/g, " ").trim().slice(0, TOOL_TEXT_MAX.short),
+    title: topicTitle(src.title),
     ...(detail ? { detail } : {}),
     ...(proposedBy ? { proposedBy } : {}),
     votes: 0,

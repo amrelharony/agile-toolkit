@@ -27,6 +27,8 @@ vi.mock("@/lib/utils/undoable", () => ({
   },
 }));
 
+import { registry } from "@/lib/actions/registry";
+import "@/lib/actions/workspace/index";
 import { HANDOFF_ROUTES, getHandoffRoute, liveLink } from "@/lib/handoffs/registry";
 import { sendHandoff } from "@/lib/handoffs/send";
 import type { HandoffSource } from "@/lib/handoffs/types";
@@ -147,6 +149,33 @@ describe("the community-topic route", () => {
     expect("detail" in buildCommunityTopic(src({ description: undefined }), "t2", AT)).toBe(false);
   });
 
+  it("never cuts a character in half, so the community still saves and syncs", () => {
+    // An emoji is two UTF-16 units: one that straddles a cap goes whole.
+    const over = (max: number) => `${"a".repeat(max - 1)}😀 and more`;
+    const topic = buildCommunityTopic(
+      src({
+        title: over(TOOL_TEXT_MAX.short),
+        description: over(TOOL_TEXT_MAX.capture),
+        raisedBy: over(TOOL_TEXT_MAX.short),
+      }),
+      "t1",
+      AT
+    );
+    expect(topic.title).toBe("a".repeat(TOOL_TEXT_MAX.short - 1));
+    expect(topic.detail).toBe("a".repeat(TOOL_TEXT_MAX.capture - 1));
+    expect(topic.proposedBy).toBe("a".repeat(TOOL_TEXT_MAX.short - 1));
+    // A whole emoji under the cap stays.
+    expect(buildCommunityTopic(src({ title: "Pairing 😀" }), "t2", AT).title).toBe("Pairing 😀");
+    // No lone surrogate reaches the row: JSON keeps it as "\ud83d", which jsonb refuses.
+    const json = JSON.stringify(topic);
+    expect(json).not.toMatch(/\\ud[89a-f][0-9a-f]{2}/i);
+    expect(JSON.parse(json)).toEqual(topic);
+    const parsed = registry
+      .get("workspace.practice_community.create")!
+      .paramsSchema.safeParse({ entity: { ...GUILD, topics: [topic] } });
+    expect(parsed.success, JSON.stringify(parsed.error?.issues)).toBe(true);
+  });
+
   it("goes to the community the source names, among several", () => {
     useWorkspaceStore.setState({ practiceCommunities: [GUILD, CHAPTER] });
     const link = sendHandoff("community-topic", src({ community: CHAPTER.id }), linkStore())!;
@@ -186,6 +215,21 @@ describe("the community-topic route", () => {
     );
     expect(COMMUNITY_TOPIC_THERE).toBe("That community already has this topic.");
     expect(route.problem?.(src({ title: "Something else" }))).toBeNull();
+  });
+
+  it("refuses a long question sent again, though the stored title was cut", () => {
+    // A Training Planner question can be 500 characters; a topic's title holds 200.
+    const title = `How do we ${"plan ".repeat(60)}`.trim();
+    expect(title.length).toBeGreaterThan(TOOL_TEXT_MAX.short);
+    const first = sendHandoff("community-topic", src({ title }), linkStore())!;
+    expect(stored(GUILD.id)?.topics?.map((t) => t.id)).toEqual([first.targetId]);
+    expect(stored(GUILD.id)?.topics?.[0].title.length).toBeLessThanOrEqual(TOOL_TEXT_MAX.short);
+    // From another plan, or after its link was lost: the same question, refused.
+    expect(
+      route.problem?.(src({ title, sourceRef: { tool: "training-planner", id: "tq9" } }))
+    ).toBe(COMMUNITY_TOPIC_THERE);
+    expect(sendHandoff("community-topic", src({ title }), linkStore())).toBeNull();
+    expect(stored(GUILD.id)?.topics).toHaveLength(1);
   });
 
   it("refuses one more topic past the list's cap", () => {
