@@ -22,6 +22,7 @@ import {
   recentAskFor,
   roundNameFor,
   roundTitle,
+  utcDayOf,
   validateAsk,
   validateNote,
   waysFor,
@@ -283,6 +284,24 @@ describe("recentAskFor", () => {
     expect(recentAskFor(asks, { about: "colleague", subject: "Alex" }, today)).toBeNull();
     const old = [ask({ id: "a1", askedAt: "2026-11-10T10:00:00.000Z" })];
     expect(recentAskFor(old, { about: "me", subject: "Alex" }, today)).toBeNull();
+  });
+
+  it("counts days on this browser's own clock, as today is, not by the stored UTC day", () => {
+    // Just after local midnight: east of UTC the stored time is still the day before.
+    const askedAt = new Date(2026, 10, 27, 0, 30).toISOString();
+    expect(
+      recentAskFor([ask({ id: "a1", askedAt })], { about: "me", subject: "Alex" }, today)
+    ).toMatchObject({ days: 3 });
+    // And late in a local evening: west of UTC it is already the day after.
+    const late = new Date(2026, 10, 27, 23, 30).toISOString();
+    expect(
+      recentAskFor([ask({ id: "a1", askedAt: late })], { about: "me", subject: "Alex" }, today)
+    ).toMatchObject({ days: 3 });
+    // A caller whose today is a UTC day (Amr's verbs over MCP) reads the UTC day.
+    const utc = [ask({ id: "a1", askedAt: "2026-11-27T23:30:00.000Z" })];
+    expect(
+      recentAskFor(utc, { about: "me", subject: "Alex" }, today, undefined, utcDayOf)
+    ).toMatchObject({ days: 3 });
   });
 
   it("matches a colleague by team member, else by name, and never counts an example", () => {

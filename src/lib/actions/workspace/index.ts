@@ -213,6 +213,11 @@ import { BoardLaneIdSchema, boardCardSchema } from "./board-schema";
 import { instrumentMeta } from "@/lib/assessments/catalog";
 import { ASSESSMENT_ROUND_MAX, countsTotal } from "@/lib/assessments/counts";
 import { ASSESSMENT_NEXT_TOOLS } from "@/lib/assessments/next-tools";
+import {
+  PRIVATE_VIEW_REFUSAL,
+  crudRoundOf,
+  isPrivateView,
+} from "@/lib/team-assessments/private-views";
 import { QUIZ_ID_RE, QUIZ_REF_MAX, questionProblemText, questionProblems } from "@/lib/quiz/bank";
 import {
   QUIZ_BOARD_MODES,
@@ -6428,6 +6433,12 @@ defineCrudActions<AssessmentRound>({
   remove: (id) => ws().removeAssessmentRound(id),
   generateId: () => `asmt_${nanoid(8)}`,
   prepare: (next, current) => stampedTimes(next, current),
+  // A coach's own conflict view (Team Assessments' Levels of conflict) is listed only by
+  // its id, kind and day, and never changed here (CONFLICT_CHECK_NOTE).
+  listAs: (items) => items.map(crudRoundOf),
+  beforeWrite: async (_next, current) => {
+    if (current && isPrivateView(current)) throw new Error(PRIVATE_VIEW_REFUSAL);
+  },
 });
 
 /** A question's time limit in seconds, one of QUIZ_SECONDS_CHOICES (0: no time limit). */

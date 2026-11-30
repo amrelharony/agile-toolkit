@@ -147,6 +147,12 @@ export interface AssessmentSummaryPanelProps {
     dimensionId: string,
     update: (links: readonly HandoffLink[] | undefined) => HandoffLink[]
   ) => void;
+  /**
+   * The tool already says why an example round can't be sent, beside a send
+   * earlier on the page (Team Assessments' round send): the focus lines are
+   * still all off, and none repeats the reason.
+   */
+  exampleReasonShown?: boolean;
   className?: string;
 }
 
@@ -259,6 +265,7 @@ export function AssessmentSummaryPanel({
   onAccept,
   onRemove,
   onFocusLinksChange,
+  exampleReasonShown = false,
   className,
 }: AssessmentSummaryPanelProps) {
   const ai = useToolAi(task);
@@ -478,9 +485,14 @@ export function AssessmentSummaryPanel({
                           <SendToMenu
                             routes={routes}
                             // An example round's lines are all off, but the
-                            // reason shows once: beside the first line's trigger.
+                            // reason shows once: beside the first line's trigger,
+                            // unless the tool shows it beside an earlier send.
                             disabled={example}
-                            disabledReason={example && i === 0 ? EXAMPLE_NOT_SENT : undefined}
+                            disabledReason={
+                              example && i === 0 && !exampleReasonShown
+                                ? EXAMPLE_NOT_SENT
+                                : undefined
+                            }
                             item={{
                               title: f.text,
                               description: `${dimLabel(f.dimensionId)}, from ${instrument.name}`,

@@ -152,6 +152,13 @@ interface CrudOptions<T extends { id: string }, L = undefined> {
    */
   beforeDelete?: (id: string, env: CrudEnv<T>) => Promise<void>;
   /**
+   * What `list` hands back of the stored records, on both transports, for
+   * an entity whose rows a page keeps partly private (a coach's own
+   * conflict view among the assessment rounds): those rows listed cut
+   * down. Without it, list returns every stored record as it is.
+   */
+  listAs?: (items: readonly T[]) => readonly unknown[];
+  /**
    * For an entity whose store `remove` takes other rows with it (a weighted
    * matrix's options and criteria): `describe` says what goes, in the delete
    * verb's description, and `server` does the same on the MCP transport —
@@ -306,12 +313,13 @@ export function defineCrudActions<T extends { id: string }, L = undefined>(
     category: "read",
     description: `List all ${entityName} records in the workspace.`,
     paramsSchema: z.object({}),
-    handler: async (): Promise<{ items: readonly T[] }> => {
-      return { items: selectAll() };
+    handler: async (): Promise<{ items: readonly unknown[] }> => {
+      const items = selectAll();
+      return { items: opts.listAs ? opts.listAs(items) : items };
     },
     mcpHandler: async (_params, ctx) => {
       const items = await serverListEntities<T>(ctx.userId, serverKind);
-      return { items };
+      return { items: opts.listAs ? opts.listAs(items) : items };
     },
   });
 

@@ -451,6 +451,27 @@ describe("selectTurnToolIds on the real registry", () => {
       expect(own("reteaming")).not.toContain("workspace.assessment_round.update");
     });
 
+    // P3.1: the six verbs on their own page; the DORA Scorecard shows the
+    // culture and AI capabilities line read-only and offers Amr none of them.
+    it("gives Team Assessments' page its own verbs, and the DORA Scorecard none of them", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      expect(own("team-assessments")).toEqual(
+        expect.arrayContaining(
+          [
+            "list_state",
+            "get_instrument",
+            "log_round",
+            "log_conflict_view",
+            "set_round",
+            "remove_round",
+          ].map((verb) => `tool.team_assessments.${verb}`)
+        )
+      );
+      expect(own("dora-scorecard").filter((id) => id.startsWith("tool.team_assessments."))).toEqual(
+        []
+      );
+    });
+
     // P3.2: the six verbs on their own page; the 1:1 page shows coaching
     // actions under From coaching but offers Amr none of them.
     it("gives Coaching Studio's page its own verbs, and the 1:1 page none of them", () => {

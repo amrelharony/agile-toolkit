@@ -74,16 +74,25 @@ function constant(file: string, name: string): string {
 
 const SUMMARY_PANEL = "src/components/assessments/summary-panel.tsx";
 
+/** The word the summary panel takes a suggestion with (its own `acceptLabel`). */
+const summaryAccept = () => {
+  const m = /\bacceptLabel="([^"]+)"/.exec(read(SUMMARY_PANEL));
+  if (!m) throw new Error(`No acceptLabel in ${SUMMARY_PANEL}`);
+  return m[1];
+};
+
 /**
  * Each landed tool: the page files holding its own AI buttons, the words its
- * suggestions are taken with, and whether it shows the assessment engine's
- * summary panel (whose button labels are the engine's).
+ * suggestions are taken with, whether it shows the assessment engine's
+ * summary panel (whose button labels are the engine's), and whether its
+ * guide also names the word the panel's suggestions are taken with.
  */
 const TOOLS: {
   id: string;
   buttons: string[];
   accept: string[];
   summary?: true;
+  summaryAccept?: true;
 }[] = [
   // P3.3
   {
@@ -97,6 +106,14 @@ const TOOLS: {
     id: "coaching-studio",
     buttons: ["coaching-studio/talk-panel.tsx", "coaching-studio/practice-run.tsx"],
     accept: ["Add", "Add"],
+  },
+  // P3.1: no AI button of its own; the summary panel's, taken with the panel's "Keep".
+  {
+    id: "team-assessments",
+    buttons: [],
+    accept: [],
+    summary: true,
+    summaryAccept: true,
   },
 ];
 
@@ -131,6 +148,11 @@ describe("the phase 3 guides name the AI buttons as the pages label them", () =>
       expect(text).toContain(constant(SUMMARY_PANEL, "SUMMARY_ASK_LABEL"));
       expect(text).toContain(constant(SUMMARY_PANEL, "SUMMARY_FALLBACK_LABEL"));
     }
+    if (t.summaryAccept) expect(text).toMatch(new RegExp(`\\b${summaryAccept()}\\b`));
+  });
+
+  it("pins the summary panel's accept word, which Team Assessments' guide names", () => {
+    expect(summaryAccept()).toBe("Keep");
   });
 
   it("pins Feedback Studio's own AI labels", () => {

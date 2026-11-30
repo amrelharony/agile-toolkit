@@ -20,6 +20,17 @@ import {
   teamAssessmentsSummaryFallback,
   teamAssessmentsSummaryTask as ref,
 } from "@/lib/ai/tasks/team-assessments.lite";
+import { scaleRange } from "@/lib/assessments/bands";
+import type { AssessmentInstrument } from "@/lib/assessments/types";
+import { ASSESSMENT_AI_SENDS } from "@/lib/site/assessment-disclosure";
+import { readTeamRounds, summaryInputFor } from "@/lib/team-assessments/rounds";
+import {
+  allChecks,
+  check,
+  every,
+  stakeholdersRound,
+  teamRound,
+} from "../../team-assessments/fixtures";
 
 const task = teamAssessmentsSummaryTask;
 
@@ -157,5 +168,125 @@ describe("team-assessments.summary", () => {
     expect(
       task.input.safeParse({ ...task.sample, dimensions: [{ ...dims[0], label: w(61) }] }).success
     ).toBe(false);
+  });
+});
+
+/* ── Team Assessments' own checks (the tools plan's P3.1) ─────────────── */
+
+describe("team-assessments.summary on the tool's ten checks", () => {
+  /** A round of `inst` with dimensions spread low to high, as a real round reads. */
+  const spread = (inst: AssessmentInstrument) =>
+    Object.fromEntries(
+      inst.dimensions.map((d, i) => [d.id, Math.min(scaleRange(inst.scale).max, 2 + (i % 3) * 0.7)])
+    );
+
+  it("builds an input the schema takes from every check, and a valid answer without AI", async () => {
+    for (const inst of await allChecks()) {
+      const before = teamRound(inst, every(inst, 2), { id: "asmt_before", date: "2026-10-01" });
+      const now = teamRound(inst, spread(inst), { id: "asmt_now" });
+      const rounds = readTeamRounds([before, now]);
+      const { input } = summaryInputFor(inst, rounds[1], rounds);
+      expect(task.input.safeParse(input).success, inst.id).toBe(true);
+      expect(input.compare).toBe("previous");
+      expect(task.output.safeParse(task.fallback(input)).success, inst.id).toBe(true);
+
+      const alone = summaryInputFor(inst, rounds[0], rounds.slice(0, 1)).input;
+      expect(alone.compare, inst.id).toBeUndefined();
+      expect(task.output.safeParse(task.fallback(alone)).success, inst.id).toBe(true);
+    }
+  });
+
+  it("answers without AI when every dimension but one is held back", async () => {
+    for (const inst of await allChecks()) {
+      const targets = { ...every(inst, null), [inst.dimensions[0].id]: 2.5 };
+      const r = readTeamRounds([teamRound(inst, targets)]);
+      const { input } = summaryInputFor(inst, r[0], r);
+      expect(task.input.safeParse(input).success, inst.id).toBe(true);
+      const out = task.fallback(input);
+      expect(task.output.safeParse(out).success, inst.id).toBe(true);
+      expect(out.focus.map((f) => f.dimensionId)).toEqual([inst.dimensions[0].id]);
+    }
+  });
+
+  it("fits the body budget for every check at its largest, in 3-byte text", async () => {
+    const w = (s: string | undefined) => (s === undefined ? s : "界".repeat(s.length));
+    for (const inst of await allChecks()) {
+      const r = readTeamRounds([teamRound(inst, spread(inst))]);
+      const { input } = summaryInputFor(inst, r[0], r);
+      const wide = {
+        ...input,
+        instrumentId: "i".repeat(32),
+        dimensions: input.dimensions.map((d) => ({
+          ...d,
+          id: d.id.padEnd(32, "d"),
+          label: w(d.label) as string,
+          band: w(d.band),
+          next: w(d.next),
+        })),
+        items: input.items.map((it) => ({
+          ...it,
+          id: it.id.padEnd(32, "s"),
+          dimensionId: it.dimensionId.padEnd(32, "d"),
+        })),
+        leading: input.leading?.map((id) => id.padEnd(32, "d")),
+      };
+      expect(task.input.safeParse(wide).success, inst.id).toBe(true);
+      expect(jsonBytes({ task: task.id, input: wide }), inst.id).toBeLessThanOrEqual(
+        TOOL_AI_BODY_BUDGET
+      );
+    }
+  });
+});
+
+/* ── P3.1b: the stakeholders' Zombie Scrum set and its pair ───────────── */
+
+describe("team-assessments.summary on the stakeholders' set (P3.1b)", () => {
+  const pairOfRounds = async () => {
+    const zombie = await check("zombie-scrum");
+    const outside = await check("zombie-scrum-outside");
+    const before = stakeholdersRound(outside, every(outside, 3), {
+      id: "asmt_out_before",
+      date: "2026-10-01",
+    });
+    const team = teamRound(zombie, every(zombie, 4), {
+      id: "asmt_team",
+      date: "2026-11-01",
+      pairId: "pair_1",
+    });
+    const theirs = stakeholdersRound(
+      outside,
+      { needs: 3, release: 2, learning: 3.5, autonomy: null },
+      { id: "asmt_out", date: "2026-11-02", pairId: "pair_1" }
+    );
+    return { zombie, outside, rounds: readTeamRounds([before, team, theirs]) };
+  };
+
+  it("builds an input the schema takes, compared only with the stakeholders' round before, and a valid answer without AI", async () => {
+    const { outside, rounds } = await pairOfRounds();
+    const theirs = rounds.find((r) => r.id === "asmt_out")!;
+    const { input, previous } = summaryInputFor(outside, theirs, rounds);
+    expect(task.input.safeParse(input).success).toBe(true);
+    expect(input.audience).toBe("stakeholders");
+    expect(input.compare).toBe("previous");
+    // The round before is the stakeholders' own, never the team's round paired with it.
+    expect(previous?.responses).toBe(10);
+    expect(input.dimensions.find((d) => d.id === "release")?.delta).toBe(-1);
+    expect(task.output.safeParse(task.fallback(input)).success).toBe(true);
+  });
+
+  it("never sends the stakeholders' compare while the AI line doesn't name it", async () => {
+    const { zombie, outside, rounds } = await pairOfRounds();
+    // The line and the input go together: until the line names the
+    // stakeholders' round (Decision D2), no input compares with it.
+    const named = /stakeholder/i.test(ASSESSMENT_AI_SENDS);
+    for (const r of rounds) {
+      const inst = r.instrumentId === "zombie-scrum" ? zombie : outside;
+      const { input } = summaryInputFor(inst, r, rounds);
+      if (!named) expect(input.compare, r.id).not.toBe("stakeholders");
+      // Nothing of the pair travels: no pair id, round name or date.
+      const text = JSON.stringify(input);
+      expect(text).not.toContain("pair_1");
+      expect(text).not.toContain("2026-11-0");
+    }
   });
 });
