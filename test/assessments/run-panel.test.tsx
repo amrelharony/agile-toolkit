@@ -2,9 +2,11 @@
  * AssessmentRunPanel (components/assessments/run-panel) and its ways: the
  * vote kit's room and count entry (mocked here, so its props are read
  * straight off), "Pass one phone round", and the self check. The room's
- * subject stays put while live, a sensitive check is paper-only, asked
- * once and carries the host note, results are reported once per way, and
- * the self check's saving line is owner-aware and waits for auth.
+ * subject stays put while live, and the phone round's from its first
+ * answer (the tool hears when it starts and ends, and it is never saved
+ * under another subject); a sensitive check is paper-only, asked once and
+ * carries the host note, results are reported once per way, and the self
+ * check's saving line is owner-aware and waits for auth.
  */
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,7 +14,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { useState, type ReactNode } from "react";
 import type { VoteRoundResult } from "@/lib/realtime/vote-room/aggregate";
 import { questionnaireIdOf } from "@/lib/assessments/counts";
-import type { AssessmentRoundDraft } from "@/lib/assessments/rounds";
+import type { AssessmentRoundDraft, AssessmentSaveMeta } from "@/lib/assessments/rounds";
 import type { AssessmentInstrument } from "@/lib/assessments/types";
 import {
   ASSESSMENT_SENSITIVE_HOST_NOTE,
@@ -287,6 +289,42 @@ describe("AssessmentRunPanel: the room", () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  it("hands back the subject key the room opened with, whatever the tool shows by the save", async () => {
+    const saved: AssessmentSaveMeta[] = [];
+    function Harness() {
+      const [key, setKey] = useState("ask_alice");
+      return (
+        <>
+          <button type="button" onClick={() => setKey("ask_bob")}>
+            Show Bob&apos;s ask
+          </button>
+          <AssessmentRunPanel
+            tool="feedback-studio"
+            toolName="Feedback Studio"
+            instrument={SAMPLE}
+            audience="others"
+            subjectKey={key}
+            ways={["room"]}
+            onSave={(_d, meta) => {
+              saved.push(meta);
+              return () => {};
+            }}
+          />
+        </>
+      );
+    }
+    render(<Harness />);
+    await screen.findByTestId("vote-round-panel", {}, LOADED);
+    const onLiveChange = panelProps().onLiveChange as (r: unknown) => void;
+    act(() => onLiveChange({ minN: 5, unsaved: false }));
+    fireEvent.click(screen.getByRole("button", { name: "Show Bob's ask" }));
+    const save = panelProps().onSave as (r: VoteRoundResult) => unknown;
+    act(() => {
+      save(resultOf(SAMPLE, 6, 3, { tool: "feedback-studio" }));
+    });
+    expect(saved).toEqual([{ subjectKey: "ask_alice" }]);
+  });
+
   it("scores the revealed totals and reports the room's results once", async () => {
     const shown = vi.fn();
     render(
@@ -480,6 +518,143 @@ describe("AssessmentRunPanel: pass one phone round", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Save round" }));
     expect(saved[0]).toMatchObject({ instrumentId: "_sample", version: 2, responses: 3 });
   });
+
+  /** Answer `n` sheets on the open phone round, each at "Mostly". */
+  async function answerSheets(round: HTMLElement, n: number) {
+    for (let i = 0; i < n; i++) {
+      answerAll("Mostly", round);
+      done();
+      await screen.findByText(
+        `${i + 1} ${i === 0 ? "person has" : "people have"} answered. Hand it on.`
+      );
+    }
+  }
+
+  it("tells the tool when the round starts, whether it is saved, and when it ends", async () => {
+    const changes: unknown[] = [];
+    render(
+      <AssessmentRunPanel
+        toolName="Team Assessments"
+        instrument={SAMPLE}
+        audience="team"
+        ways={["device"]}
+        onSave={() => () => {}}
+        onDeviceChange={(d) => changes.push(d)}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Pass one phone round" }));
+    const round = screen.getByTestId("pass-device-round");
+    expect(changes).toEqual([]);
+    await answerSheets(round, 3);
+    expect(changes).toEqual([{ unsaved: true }]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Show results" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save round" }));
+    await waitFor(() => expect(changes.at(-1)).toEqual({ unsaved: false }));
+    act(() => h.undos.at(-1)?.revert());
+    await waitFor(() => expect(changes.at(-1)).toEqual({ unsaved: true }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Start over" }));
+    const dialog = await screen.findByRole("dialog", { name: "Start over?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start over" }));
+    await waitFor(() => expect(changes.at(-1)).toBeNull());
+    expect(changes).toEqual([{ unsaved: true }, { unsaved: false }, { unsaved: true }, null]);
+
+    // Closing a round that holds answers ends it for the tool too.
+    await answerSheets(round, 1);
+    fireEvent.click(screen.getByRole("button", { name: "Hide the phone round" }));
+    const close = await screen.findByRole("dialog", { name: "Close the phone round?" });
+    fireEvent.click(within(close).getByRole("button", { name: "Close the round" }));
+    await waitFor(() => expect(screen.queryByTestId("pass-device-round")).toBeNull());
+    expect(changes.slice(4)).toEqual([{ unsaved: true }, null]);
+  });
+
+  /** A tool showing one ask at a time (Feedback Studio's colleague asks), with or without keys. */
+  function AskHarness({
+    keyed,
+    saved,
+  }: {
+    keyed: boolean;
+    saved: { meta: AssessmentSaveMeta; shownKey: string }[];
+  }) {
+    const alice = { key: "ask_alice", title: "Feedback for Alice" };
+    const [ask, setAsk] = useState(alice);
+    return (
+      <>
+        <button type="button" onClick={() => setAsk({ key: "ask_bob", title: "Feedback for Bob" })}>
+          Show Bob&apos;s ask
+        </button>
+        <button type="button" onClick={() => setAsk({ ...ask, title: "Feedback for Alicia" })}>
+          Rename the person
+        </button>
+        <button type="button" onClick={() => setAsk(alice)}>
+          Show Alice&apos;s ask
+        </button>
+        <AssessmentRunPanel
+          toolName="Feedback Studio"
+          instrument={SAMPLE}
+          audience="others"
+          title={ask.title}
+          {...(keyed ? { subjectKey: ask.key } : {})}
+          ways={["device"]}
+          onSave={(_d, meta) => {
+            saved.push({ meta, shownKey: ask.key });
+            return () => {};
+          }}
+        />
+      </>
+    );
+  }
+
+  const OTHER_ASK =
+    "This phone round asks Feedback for Alice. Show that again to save it, or start over for the one shown now.";
+
+  it("is never saved under another subject: it warns, and hands back the key it started with", async () => {
+    const saved: { meta: AssessmentSaveMeta; shownKey: string }[] = [];
+    render(<AskHarness keyed saved={saved} />);
+    fireEvent.click(screen.getByRole("button", { name: "Pass one phone round" }));
+    await answerSheets(screen.getByTestId("pass-device-round"), 3);
+
+    fireEvent.click(screen.getByRole("button", { name: "Show Bob's ask" }));
+    expect(screen.getByText(OTHER_ASK)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show results" }));
+    const save = await screen.findByRole("button", { name: "Save round" });
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription(OTHER_ASK);
+    fireEvent.click(save);
+    expect(saved).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Show Alice's ask" }));
+    expect(screen.queryByText(OTHER_ASK)).toBeNull();
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    expect(saved).toEqual([{ meta: { subjectKey: "ask_alice" }, shownKey: "ask_alice" }]);
+  });
+
+  it("with a key, a renamed title is the same subject; without one, the title says who", async () => {
+    const saved: { meta: AssessmentSaveMeta; shownKey: string }[] = [];
+    render(<AskHarness keyed saved={saved} />);
+    fireEvent.click(screen.getByRole("button", { name: "Pass one phone round" }));
+    await answerSheets(screen.getByTestId("pass-device-round"), 3);
+    fireEvent.click(screen.getByRole("button", { name: "Rename the person" }));
+    expect(screen.getByText("This phone round asks Feedback for Alice.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show results" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save round" }));
+    expect(saved).toEqual([{ meta: { subjectKey: "ask_alice" }, shownKey: "ask_alice" }]);
+    cleanup();
+
+    const untitled: { meta: AssessmentSaveMeta; shownKey: string }[] = [];
+    render(<AskHarness keyed={false} saved={untitled} />);
+    fireEvent.click(screen.getByRole("button", { name: "Pass one phone round" }));
+    await answerSheets(screen.getByTestId("pass-device-round"), 3);
+    fireEvent.click(screen.getByRole("button", { name: "Show Bob's ask" }));
+    expect(screen.getByText(OTHER_ASK)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show results" }));
+    const save = await screen.findByRole("button", { name: "Save round" });
+    expect(save).toBeDisabled();
+    fireEvent.click(save);
+    expect(untitled).toEqual([]);
+  });
 });
 
 describe("AssessmentRunPanel: the self check", () => {
@@ -530,6 +705,26 @@ describe("AssessmentRunPanel: the self check", () => {
         "false"
       )
     );
+  });
+
+  it("hands back the tool's subject key with the round", async () => {
+    const onSave = vi.fn<(draft: AssessmentRoundDraft, meta: AssessmentSaveMeta) => () => void>(
+      () => () => {}
+    );
+    render(
+      <AssessmentRunPanel
+        toolName="Feedback Studio"
+        instrument={{ ...sampleCopy(), respondent: "self", minResponses: 1 }}
+        audience="self"
+        subjectKey="pair_1"
+        ways={["self"]}
+        onSave={onSave}
+      />
+    );
+    answerAll("Mostly");
+    fireEvent.click(screen.getByRole("button", { name: "Save my answers" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0][1]).toEqual({ subjectKey: "pair_1" });
   });
 
   it("says a visitor's answers stay in this browser", () => {

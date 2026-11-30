@@ -13,12 +13,20 @@
  *
  * The room's subject stays put: when a live room opens (the kit's
  * `onLiveChange` turns non-null) the panel snapshots the check, its
- * version, the audience and the title the room was given, and uses them
- * for the room's whole life (its questions, its save and its results),
- * whatever the tool shows meanwhile. The tool disables its picker while
- * live ("End the live round to change this.") and asks before taking the
- * room away, ending it through `endRoomRef` so phones hear the host ended
- * it.
+ * version, the audience, the title and the tool's `subjectKey` the room
+ * was given, and uses them for the room's whole life (its questions, its
+ * save and its results), whatever the tool shows meanwhile. The tool
+ * disables its picker while live ("End the live round to change this.")
+ * and asks before taking the room away, ending it through `endRoomRef` so
+ * phones hear the host ended it.
+ *
+ * The phone round keeps its subject the same way from its first answer,
+ * and `onDeviceChange` tells the tool when it starts, whether it holds
+ * answers not saved, and when it ends, so the tool holds its own subject
+ * and asks first just as for the room. It can't be saved while the tool
+ * shows another subject (another `subjectKey`, or without keys another
+ * title). Every save hands back the `subjectKey` its round started with
+ * (`AssessmentSaveMeta`): the tool adds pairId, subject and name from it.
  *
  * A sensitive check (conflict, safety, feedback about one person) is
  * counted from paper only, asked once (`askOnce`: no New round after the
@@ -40,7 +48,12 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import type { EndLiveRoomRef } from "@/components/collab/vote-room/host-vote-room";
 import type { LiveVoteRoom } from "@/components/collab/vote-room/vote-round-panel";
 import { questionnaireOf } from "@/lib/assessments/questionnaire";
-import { draftFromVoteResult, minNFor, type AssessmentRoundDraft } from "@/lib/assessments/rounds";
+import {
+  draftFromVoteResult,
+  minNFor,
+  type AssessmentRoundDraft,
+  type AssessmentSaveMeta,
+} from "@/lib/assessments/rounds";
 import { scoreRound } from "@/lib/assessments/score";
 import type { AssessmentInstrument } from "@/lib/assessments/types";
 import type { VoteRoundResult } from "@/lib/realtime/vote-room/aggregate";
@@ -71,10 +84,22 @@ interface RunPanelBase {
   audience: AssessmentAudience;
   /** The questionnaire's title on phones (Feedback Studio's "Feedback for …"); default the check's name. */
   title?: string;
-  /** Write the round (the tool adds name, date, pairId, sprintId, subject) and return Undo, or false. */
-  onSave: (draft: AssessmentRoundDraft) => (() => void) | false;
+  /**
+   * The tool's own key for who or what the round is about (Feedback
+   * Studio's ask id, a pair id), held with the room's or phone round's
+   * subject and handed back on save.
+   */
+  subjectKey?: string;
+  /**
+   * Write the round (the tool adds name, date, pairId, sprintId, subject,
+   * going by `meta.subjectKey`, the key the round started with) and return
+   * Undo, or false.
+   */
+  onSave: (draft: AssessmentRoundDraft, meta: AssessmentSaveMeta) => (() => void) | false;
   /** The live room opened (its minN, and whether revealed results are unsaved), changed, or closed (null). */
   onLiveChange?: (live: { minN: number; unsaved: boolean } | null) => void;
+  /** The phone round started (its first answer; whether its answers are unsaved), changed, or ended (null). */
+  onDeviceChange?: (device: { unsaved: boolean } | null) => void;
   /** The first time results show by each way. */
   onResultsShown?: (way: AssessmentShownWay) => void;
   /** Set while a room is open to a function that ends it for every phone (the signed end). */
@@ -98,7 +123,12 @@ interface Subject {
   instrument: AssessmentInstrument;
   audience: AssessmentAudience;
   title?: string;
+  subjectKey?: string;
 }
+
+/** The save's meta: the subject key a round started with, when the tool gave one. */
+const metaOf = (s: Subject): AssessmentSaveMeta =>
+  s.subjectKey !== undefined ? { subjectKey: s.subjectKey } : {};
 
 /** Said under the panel when a round's totals can't be kept. */
 export const OTHER_CHECK_PROBLEM =
@@ -144,8 +174,13 @@ export function AssessmentRunPanel(props: AssessmentRunPanelProps) {
   const self = ways.includes("self");
 
   const current: Subject = useMemo(
-    () => ({ instrument: props.instrument, audience: props.audience, title: props.title }),
-    [props.instrument, props.audience, props.title]
+    () => ({
+      instrument: props.instrument,
+      audience: props.audience,
+      title: props.title,
+      subjectKey: props.subjectKey,
+    }),
+    [props.instrument, props.audience, props.title, props.subjectKey]
   );
   const currentRef = useRef(current);
   currentRef.current = current;
@@ -160,6 +195,8 @@ export function AssessmentRunPanel(props: AssessmentRunPanelProps) {
 
   const onLiveChangeRef = useRef(props.onLiveChange);
   onLiveChangeRef.current = props.onLiveChange;
+  const onDeviceChangeRef = useRef(props.onDeviceChange);
+  onDeviceChangeRef.current = props.onDeviceChange;
   const onResultsShownRef = useRef(props.onResultsShown);
   onResultsShownRef.current = props.onResultsShown;
   const onSaveRef = useRef(onSave);
@@ -201,7 +238,7 @@ export function AssessmentRunPanel(props: AssessmentRunPanelProps) {
       return false;
     }
     setSaveProblem(null);
-    return onSaveRef.current(draft);
+    return onSaveRef.current(draft, metaOf(subject));
   }, []);
 
   const renderRoomResults = useCallback(
@@ -244,10 +281,16 @@ export function AssessmentRunPanel(props: AssessmentRunPanelProps) {
   );
   const deviceDescription =
     "Or pass one phone around: each person answers in turn, and only the totals are kept.";
-  const saveDevice = useCallback((draft: AssessmentRoundDraft) => {
-    const undo = onSaveRef.current(draft);
+  const saveDevice = useCallback((draft: AssessmentRoundDraft, meta: AssessmentSaveMeta) => {
+    const undo = onSaveRef.current(draft, meta);
     if (undo !== false) setSaveProblem(null);
     return undo;
+  }, []);
+  // The phone round's start, unsaved answers and end: the close button asks
+  // first while it holds unsaved answers, and the tool hears each change.
+  const handleDeviceChange = useCallback((round: { unsaved: boolean } | null) => {
+    setDeviceBusy(round?.unsaved === true);
+    onDeviceChangeRef.current?.(round);
   }, []);
 
   return (
@@ -296,10 +339,11 @@ export function AssessmentRunPanel(props: AssessmentRunPanelProps) {
           instrument={current.instrument}
           audience={current.audience}
           title={current.title}
+          subjectKey={current.subjectKey}
           minN={minNFor(current.instrument, tool)}
           onSave={saveDevice}
           onResultsShown={deviceShown}
-          onBusyChange={setDeviceBusy}
+          onRoundChange={handleDeviceChange}
         />
       )}
 
@@ -307,7 +351,7 @@ export function AssessmentRunPanel(props: AssessmentRunPanelProps) {
         <SelfWay
           label={selfLabel}
           instrument={current.instrument}
-          onSave={(draft) => onSaveRef.current(draft)}
+          onSave={(draft) => onSaveRef.current(draft, metaOf(currentRef.current))}
           problem={selfProblem}
         />
       )}

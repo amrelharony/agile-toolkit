@@ -51,6 +51,16 @@ export type AssessmentRoundDraft = Pick<
   "instrumentId" | "version" | "audience" | "source" | "responses" | "minN" | "counts"
 >;
 
+/**
+ * What a run panel hands `onSave` beside the draft: `subjectKey`, the tool's
+ * own key for who or what the round is about (Feedback Studio's ask), as it
+ * was when the round started. Add pairId, subject and name from it, never
+ * from whatever the tool shows by the time the round is saved.
+ */
+export interface AssessmentSaveMeta {
+  subjectKey?: string;
+}
+
 export const ASSESSMENT_ROUND_ID_PREFIX = "asmt_";
 
 /** A new round's id: "asmt_" + nanoid(8). */
