@@ -42,13 +42,18 @@ export const LATER = "2026-11-30T10:30:00.000Z";
 
 /* The engines */
 
-/** A Team Types load check: the one tool whose rounds carry a subject. */
+/**
+ * A Team Types round, the one tool whose rounds carry a subject, on the
+ * engine's sample check (the one instrument in the catalog at the pin), so
+ * the CRUD and the reader both take it. A current statement and a retired
+ * one hold counts.
+ */
 export const ASSESSMENT_ROUND: AssessmentRound = {
   id: "asmt_1",
   toolId: "team-topologies",
-  instrumentId: "team-load",
-  version: 1,
-  name: "Payments load check",
+  instrumentId: "_sample",
+  version: 2,
+  name: "Payments team check",
   date: "2026-11-27",
   audience: "team",
   subject: "orgteam_1",
@@ -57,12 +62,12 @@ export const ASSESSMENT_ROUND: AssessmentRound = {
   source: "count",
   responses: 6,
   minN: 3,
-  counts: { areas: [0, 1, 2, 2, 1], waiting: [1, 1, 2, 1, 1] },
+  counts: { "help-ask": [0, 1, 2, 2, 1], "pace-late": [1, 1, 2, 1, 1] },
   summary: {
     text: "Work waits on the one person who knows the ledger.",
     focus: [
       {
-        dimensionId: "waiting",
+        dimensionId: "help",
         text: "Pair on the ledger so two people know it.",
         toolId: "retro-actions",
         sentTo: [{ route: "retro-action", targetId: "card_9", at: LATER }],

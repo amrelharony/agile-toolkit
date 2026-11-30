@@ -25,6 +25,9 @@ import {
   AI_USE_NEVER_IN,
   AI_USE_REVIEW,
   ALLOCATION_ROUND_TOOLS,
+  ASSESSMENT_AUDIENCES,
+  ASSESSMENT_SOURCES,
+  ASSESSMENT_TOOL_IDS,
   BLOCKER_CLUSTER_MAX,
   BLOCK_SIDES,
   BUG_CLOSE_REASONS,
@@ -206,6 +209,9 @@ import {
 import { readLegacyBlob } from "../user-state-blob";
 import { sectionsSchema } from "./sectioned-schema";
 import { BoardLaneIdSchema, boardCardSchema } from "./board-schema";
+import { instrumentMeta } from "@/lib/assessments/catalog";
+import { ASSESSMENT_ROUND_MAX, countsTotal } from "@/lib/assessments/counts";
+import { ASSESSMENT_NEXT_TOOLS } from "@/lib/assessments/next-tools";
 import { QUIZ_CAPS } from "@/lib/quiz/limits";
 import { strategyMapProblems } from "@/lib/strategy-map/rules";
 import { SCRUM_PATTERN_IDS } from "@/lib/scrum-patterns/ids";
@@ -373,6 +379,7 @@ import type {
   TeamTimePoll,
   TeamTimeRotation,
   // Phase 44 — the tools plan's phase 3
+  AssessmentRound,
   ScrumPatternLog,
   QuizRun,
   SmAudit,
@@ -6225,8 +6232,8 @@ defineCrudActions<TeamTimeRotation>({
  * Studio's coaching sessions, agreements, stance readings and practice
  * plans (a coachee's words and other people's names), Know Each Other's
  * profiles (people's own words), and the Management Kit's motivator and
- * values sorts (one person's sorts). The assessment rounds' and quizzes'
- * CRUDs follow with their engines (lib/assessments, lib/quiz).
+ * values sorts (one person's sorts). The engines' own records come first
+ * (P3.0).
  * ────────────────────────────────────────────────────────────────── */
 
 /** Whether no two of `items` share `key(item)`. */
@@ -6258,6 +6265,154 @@ const LinksOn = (routes: readonly HandoffRouteId[]) =>
 
 /** A whole number from 0 to 999 (a vote, a head count, a count of answers). */
 const Count999 = z.number().int().min(0).max(999);
+
+/* P3.0 — the engines' own records. Assessment rounds (Team Assessments,
+ * Feedback Studio, Scrum Master Growth and Team Types, one collection
+ * filtered by toolId) hold how many gave each answer, never anyone's
+ * answers. Quizzes (Quiz and Ice Breaker) hold questions an agent may draft
+ * but never check. Each CRUD reaches only its engine's light modules
+ * (lib/assessments' catalog, counts and next-tools; lib/quiz's bank and
+ * limits): no instrument, React, realtime code or the vote room's protocol
+ * (test/assessments/boundary.test.ts). */
+
+const AssessmentFocusSchema = z.object({
+  dimensionId: Filled(ASSESSMENT_ROUND_MAX.focusDimensionId).describe(
+    "The check's dimension it is about, by id."
+  ),
+  text: Filled(ASSESSMENT_ROUND_MAX.focusText),
+  toolId: z
+    .enum(ASSESSMENT_NEXT_TOOLS)
+    .optional()
+    .describe("A tool that helps, by id (lib/assessments' ASSESSMENT_NEXT_TOOLS)."),
+  sentTo: SentTo.describe(
+    "Where the line was sent: a retro topic, a retro action or an impediment."
+  ),
+});
+
+const AssessmentSummarySchema = z.object({
+  text: Filled(ASSESSMENT_ROUND_MAX.summaryText),
+  focus: z
+    .array(AssessmentFocusSchema)
+    .max(ASSESSMENT_ROUND_MAX.focus)
+    .describe("What to work on next, one line per dimension."),
+  questions: z
+    .array(Filled(ASSESSMENT_ROUND_MAX.questionText))
+    .max(ASSESSMENT_ROUND_MAX.questions)
+    .optional()
+    .describe("Questions to talk about."),
+  source: z.enum(["ai", "fallback"]).describe("ai (Amr's AI) or fallback (suggested without AI)."),
+  at: IsoTime.describe("When it was kept."),
+});
+
+const AssessmentRoundSchema = z
+  .object({
+    id: z.string(),
+    toolId: z
+      .enum(ASSESSMENT_TOOL_IDS)
+      .describe("team-assessments, feedback-studio, sm-growth or team-topologies."),
+    instrumentId: z
+      .string()
+      .max(ASSESSMENT_ROUND_MAX.instrumentId)
+      .describe("The check it used, by its id in lib/assessments' catalog."),
+    version: z
+      .number()
+      .int()
+      .min(1)
+      .describe("The check's version when the round was taken: at most the catalog's."),
+    name: Filled(ASSESSMENT_ROUND_MAX.name),
+    date: PastDay.describe("The day it was taken."),
+    audience: z
+      .enum(ASSESSMENT_AUDIENCES)
+      .describe(
+        "Who answered: team, stakeholders, self (one person about themselves) or others (colleagues about one person)."
+      ),
+    subject: Filled(ASSESSMENT_ROUND_MAX.subject)
+      .optional()
+      .describe("Team Types' rounds only: the team on the team map it is about, by id."),
+    pairId: Filled(ASSESSMENT_ROUND_MAX.pairId)
+      .optional()
+      .describe("Ties a self round to the others' round, or a team's to its stakeholders'."),
+    sprintId: z.string().max(ASSESSMENT_ROUND_MAX.sprintId).optional(),
+    source: z
+      .enum(ASSESSMENT_SOURCES)
+      .describe(
+        "room (a live round), count (counts typed in), device (one phone passed round) or self."
+      ),
+    responses: Count999.min(1).describe("How many people answered: 1 for a self round."),
+    minN: Count999.min(1).describe(
+      "The fewest answers a statement needed to show; a statement with fewer is left out."
+    ),
+    counts: z
+      .record(z.string(), z.array(z.number().int().min(0)))
+      .describe(
+        "Statement id → how many gave each answer, one count per scale point in the scale's order. Never anyone's own answers; a statement held back is left out."
+      ),
+    summary: AssessmentSummarySchema.optional(),
+    note: z.string().max(ASSESSMENT_ROUND_MAX.note).optional(),
+    sentTo: SentTo,
+    createdAt: StampedAt,
+    updatedAt: StampedAt,
+  })
+  .superRefine((r, ctx) => {
+    const problem = (path: (string | number)[], message: string) =>
+      ctx.addIssue({ code: "custom", path, message });
+    if (r.subject !== undefined && r.toolId !== "team-topologies") {
+      problem(["subject"], "Only a Team Types round names a subject.");
+    }
+    const self = r.audience === "self";
+    if (self !== (r.responses === 1 && r.source === "self")) {
+      problem(
+        ["audience"],
+        'A self round is one person\'s own answers: audience "self", responses 1 and source "self", all three or none.'
+      );
+    }
+    const meta = instrumentMeta(r.instrumentId);
+    if (!meta) {
+      problem(["instrumentId"], `"${r.instrumentId}" isn't a check the catalog has.`);
+      return;
+    }
+    if (r.version > meta.version) {
+      problem(["version"], `${meta.name} is at version ${meta.version}.`);
+    }
+    if (meta.respondent === "self" && !self) {
+      problem(["audience"], `${meta.name} is answered alone, so its rounds are "self".`);
+    }
+    if (!self) {
+      // Never fewer than the check's own floor or MIN_SAMPLE.anonymous, so no
+      // one's answers can be singled out.
+      const floor = Math.max(meta.minResponses, MIN_SAMPLE.anonymous);
+      if (r.minN < floor)
+        problem(["minN"], `A round of ${meta.name} needs a minN of ${floor} or more.`);
+      if (r.responses < Math.max(r.minN, floor)) {
+        problem(["responses"], `A round needs at least ${Math.max(r.minN, floor)} people.`);
+      }
+    }
+    const statements = new Set([...meta.itemIds, ...meta.retiredItemIds]);
+    for (const [id, row] of Object.entries(r.counts)) {
+      if (!statements.has(id)) {
+        problem(["counts", id], `"${id}" isn't a statement of ${meta.name}.`);
+      } else if (row.length !== meta.points) {
+        problem(["counts", id], `${id} needs ${meta.points} counts, one per scale point.`);
+      } else if (countsTotal(row) > r.responses) {
+        problem(
+          ["counts", id],
+          `${id} has more answers than the ${r.responses} people who answered.`
+        );
+      }
+    }
+  })
+  .refine(fitsRow, tooBigToSave("assessment round")) as unknown as z.ZodType<AssessmentRound>;
+
+defineCrudActions<AssessmentRound>({
+  toolId: "workspace.assessment_round",
+  entityName: "assessment round (totals per statement, never anyone's answers)",
+  schema: AssessmentRoundSchema,
+  selectAll: () => ws().assessmentRounds ?? [],
+  upsert: (x) => ws().upsertAssessmentRound(x),
+  remove: (id) => ws().removeAssessmentRound(id),
+  generateId: () => `asmt_${nanoid(8)}`,
+  prepare: (next, current) => stampedTimes(next, current),
+});
 
 /* P3.5 — Scrum Guide & Patterns (the patterns the team uses), Quiz (results,
  * counts only) and Scrum Master Growth (the audit and the growth plan). Its

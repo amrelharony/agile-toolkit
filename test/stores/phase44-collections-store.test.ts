@@ -100,8 +100,7 @@ const ws = () => useWorkspaceStore.getState();
 /**
  * Each new collection: its slice, store actions, a full record, the toolId
  * its kind derives from (none for a collection with no CRUD, on purpose)
- * and its exported kind. The assessment rounds' and quizzes' CRUDs arrive
- * with their engines; their kinds already derive from those toolIds.
+ * and its exported kind.
  */
 const COLLECTIONS: {
   slice: keyof Workspace;

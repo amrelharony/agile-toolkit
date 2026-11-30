@@ -6,8 +6,9 @@
  * create and update, the caps the pages share, each refine and refusal on
  * both transports, the kind each syncs under, the fields Phase 44 adds to
  * existing records (ADKAR's lenses, an overall retro's teams), and that each
- * create schema converts to JSON Schema. The assessment rounds' and
- * quizzes' CRUDs, which arrive with their engines, bring their own cases.
+ * create schema converts to JSON Schema. The engines' records are checked
+ * against their engines: a round against its check's catalog meta, a quiz's
+ * questions through lib/quiz/bank.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,12 +25,52 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
   };
 });
 
+/* Two checks beside the catalog's sample, for the rules the sample can't show:
+ * one answered alone (a self check), and a sensitive one with a floor of 5. */
+vi.mock("@/lib/assessments/catalog", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/assessments/catalog")>();
+  const extra = [
+    {
+      id: "_self-check",
+      version: 1,
+      toolId: "sm-growth",
+      name: "Self check",
+      respondent: "self",
+      points: 4,
+      itemIds: ["own-goal", "own-pace"],
+      retiredItemIds: [],
+      minResponses: 1,
+      listed: false,
+      sensitive: false,
+    },
+    {
+      id: "_sensitive",
+      version: 1,
+      toolId: "feedback-studio",
+      name: "Sensitive check",
+      respondent: "rater",
+      points: 5,
+      itemIds: ["listens", "follows-up"],
+      retiredItemIds: [],
+      minResponses: 5,
+      listed: false,
+      sensitive: true,
+    },
+  ] as const;
+  return {
+    ...actual,
+    instrumentMeta: (id: string | null | undefined) =>
+      extra.find((m) => m.id === id) ?? actual.instrumentMeta(id),
+  };
+});
+
 import { registry, zodToJsonSchema } from "@/lib/actions/registry";
 import { makeContext } from "@/lib/actions/context";
 import * as serverStore from "@/lib/actions/server-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   ADKAR_ADD_MAX,
+  ASSESSMENT_ROUND_KIND,
   COMMUNITY_SESSION_KIND,
   COMMUNITY_KIND,
   DELEGATION_BOARD_KIND,
@@ -66,10 +107,13 @@ import {
   type Workspace,
 } from "@/lib/stores/workspace-types";
 import { QUIZ_CAPS } from "@/lib/quiz/limits";
+import { ASSESSMENT_ROUND_MAX } from "@/lib/assessments/counts";
+import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { SCRUM_PATTERN_IDS } from "@/lib/scrum-patterns/ids";
 import { HIRING_LOCKED_TEXT } from "@/lib/hiring/lock";
 import "@/lib/actions/workspace";
 import {
+  ASSESSMENT_ROUND,
   COMMUNITY_SESSION,
   DELEGATION_BOARD,
   HIRING_PLAN,
@@ -175,6 +219,7 @@ const SEEDS: Partial<Record<string, () => void>> = {
 };
 
 const COLLECTIONS: [toolId: string, slice: keyof Workspace, doc: Doc, kind: string][] = [
+  ["workspace.assessment_round", "assessmentRounds", ASSESSMENT_ROUND, ASSESSMENT_ROUND_KIND],
   ["workspace.scrum_pattern_log", "scrumPatternLogs", SCRUM_PATTERN_LOG, SCRUM_PATTERN_LOG_KIND],
   ["workspace.quiz_run", "quizRuns", QUIZ_RUN, QUIZ_RUN_KIND],
   ["workspace.sm_audit", "smAudits", SM_AUDIT, SM_AUDIT_KIND],
@@ -328,6 +373,7 @@ describe("Phase 44 CRUD schemas keep every field", () => {
 
   it("mint each collection's own id prefix", async () => {
     const prefixes: [toolId: string, doc: Doc, prefix: RegExp][] = [
+      ["workspace.assessment_round", ASSESSMENT_ROUND, /^asmt_/],
       ["workspace.quiz_run", QUIZ_RUN, /^qrun_/],
       ["workspace.sm_audit", SM_AUDIT, /^saud_/],
       ["workspace.sm_growth_step", SM_GROWTH_STEP, /^gstep_/],
@@ -364,6 +410,158 @@ describe("Phase 44 CRUD schemas keep every field", () => {
       takeaways: [{ id: "t", text: "T", sentTo: bad }],
     });
     rejects("workspace.reteaming", { ...RETEAMING, sentTo: bad });
+  });
+});
+
+describe("P3.0 assessment rounds", () => {
+  const T = "workspace.assessment_round";
+  const R = ASSESSMENT_ROUND;
+  /** A round about oneself: one person, answering alone. */
+  const SELF = {
+    ...R,
+    audience: "self",
+    responses: 1,
+    minN: 1,
+    source: "self",
+    counts: { "help-ask": [0, 0, 1, 0, 0] },
+  } as const;
+  const focus = { dimensionId: "help", text: "Ask for a hand sooner." };
+
+  it("hold every cap", () => {
+    for (const [key, max] of [
+      ["name", ASSESSMENT_ROUND_MAX.name],
+      ["subject", ASSESSMENT_ROUND_MAX.subject],
+      ["pairId", ASSESSMENT_ROUND_MAX.pairId],
+      ["sprintId", ASSESSMENT_ROUND_MAX.sprintId],
+      ["note", ASSESSMENT_ROUND_MAX.note],
+    ] as const) {
+      accepts(T, { ...R, [key]: "x".repeat(max) });
+      rejects(T, { ...R, [key]: "x".repeat(max + 1) });
+    }
+    expect(ASSESSMENT_ROUND_MAX.note).toBe(TOOL_TEXT_MAX.text);
+    rejects(T, { ...R, name: " " });
+    rejects(T, { ...R, instrumentId: "x".repeat(ASSESSMENT_ROUND_MAX.instrumentId + 1) });
+    const summary = R.summary!;
+    const withSummary = (s: object) => ({ ...R, summary: { ...summary, ...s } });
+    accepts(T, withSummary({ text: "x".repeat(ASSESSMENT_ROUND_MAX.summaryText) }));
+    rejects(T, withSummary({ text: "x".repeat(ASSESSMENT_ROUND_MAX.summaryText + 1) }));
+    rejects(T, withSummary({ text: " " }));
+    accepts(T, withSummary({ focus: many(ASSESSMENT_ROUND_MAX.focus, () => focus) }));
+    rejects(T, withSummary({ focus: many(ASSESSMENT_ROUND_MAX.focus + 1, () => focus) }));
+    rejects(
+      T,
+      withSummary({ focus: [{ ...focus, text: "x".repeat(ASSESSMENT_ROUND_MAX.focusText + 1) }] })
+    );
+    rejects(
+      T,
+      withSummary({
+        focus: [{ ...focus, dimensionId: "x".repeat(ASSESSMENT_ROUND_MAX.focusDimensionId + 1) }],
+      })
+    );
+    accepts(T, withSummary({ questions: many(ASSESSMENT_ROUND_MAX.questions, () => "Why?") }));
+    rejects(T, withSummary({ questions: many(ASSESSMENT_ROUND_MAX.questions + 1, () => "Why?") }));
+    rejects(T, withSummary({ questions: ["x".repeat(ASSESSMENT_ROUND_MAX.questionText + 1)] }));
+    expect(ASSESSMENT_ROUND_MAX.focus).toBe(TOOL_LIST_MAX.assessmentFocus);
+  });
+
+  it("use a check the catalog has, at a version it has had", () => {
+    rejects(T, { ...R, instrumentId: "team-load" });
+    rejects(T, { ...R, version: 3 });
+    accepts(T, { ...R, version: 1 });
+    rejects(T, { ...R, version: 0 });
+    rejects(T, { ...R, version: 1.5 });
+  });
+
+  it("count only the check's statements, current or retired, one whole count per scale point", () => {
+    accepts(T, { ...R, counts: { "focus-goal": [1, 1, 1, 1, 2], "pace-late": [0, 0, 0, 0, 6] } });
+    accepts(T, { ...R, counts: {} });
+    rejects(T, { ...R, counts: { "team-load": [1, 1, 1, 1, 2] } });
+    rejects(T, { ...R, counts: { "focus-goal": [1, 1, 1, 3] } });
+    rejects(T, { ...R, counts: { "focus-goal": [1, 1, 1, 1, 1, 1] } });
+    rejects(T, { ...R, counts: { "focus-goal": [1, 1, 1, 1, 1.5] } });
+    rejects(T, { ...R, counts: { "focus-goal": [1, 1, 1, 1, -1] } });
+  });
+
+  it("never count more answers to a statement than people answered", () => {
+    accepts(T, { ...R, responses: 6, counts: { "focus-goal": [2, 1, 1, 1, 1] } });
+    rejects(T, { ...R, responses: 6, counts: { "focus-goal": [2, 2, 1, 1, 1] } });
+  });
+
+  it('are "self" exactly when one person answered alone', () => {
+    accepts(T, SELF);
+    rejects(T, { ...SELF, responses: 2 });
+    rejects(T, { ...SELF, source: "count" });
+    rejects(T, { ...R, responses: 1, minN: 1, source: "self" });
+  });
+
+  it("hold back what fewer than the check's floor answered: responses ≥ minN ≥ its floor", () => {
+    // The sample's own floor is 3, as MIN_SAMPLE.anonymous is.
+    expect(MIN_SAMPLE.anonymous).toBe(3);
+    accepts(T, { ...R, responses: 3, minN: 3, counts: {} });
+    rejects(T, { ...R, minN: 2 });
+    rejects(T, { ...R, responses: 4, minN: 5, counts: {} });
+    accepts(T, { ...R, responses: 5, minN: 5, counts: {} });
+    // A sensitive check's floor of 5 holds whatever minN the round names.
+    const sensitive = { ...R, toolId: "feedback-studio", subject: undefined, counts: {} };
+    rejects(T, { ...sensitive, instrumentId: "_sensitive", version: 1, responses: 6, minN: 3 });
+    rejects(T, { ...sensitive, instrumentId: "_sensitive", version: 1, responses: 4, minN: 5 });
+    accepts(T, { ...sensitive, instrumentId: "_sensitive", version: 1, responses: 5, minN: 5 });
+  });
+
+  it("take only self rounds of a check answered alone", () => {
+    const own = {
+      ...SELF,
+      toolId: "sm-growth",
+      subject: undefined,
+      instrumentId: "_self-check",
+      version: 1,
+      counts: { "own-goal": [0, 0, 1, 0] },
+    };
+    accepts(T, own);
+    rejects(T, { ...own, audience: "team", responses: 6, minN: 3, source: "count" });
+  });
+
+  it("name a subject on Team Types' rounds only", () => {
+    rejects(T, { ...R, toolId: "team-assessments" });
+    accepts(T, { ...R, toolId: "team-assessments", subject: undefined });
+    rejects(T, { ...R, subject: " " });
+  });
+
+  it("refuse values outside their range or set", () => {
+    rejects(T, { ...R, toolId: "psych-safety" });
+    rejects(T, { ...R, audience: "everyone" });
+    rejects(T, { ...R, source: "paper" });
+    rejects(T, { ...R, date: "2026-02-30" });
+    rejects(T, { ...R, date: "2026-12-05" });
+    rejects(T, { ...R, responses: 0 });
+    rejects(T, { ...R, responses: 1000 });
+    rejects(T, { ...R, responses: 6.5 });
+    rejects(T, { ...R, minN: 0 });
+    rejects(T, { ...R, summary: { ...R.summary, source: "model" } });
+    rejects(T, { ...R, summary: { ...R.summary, at: "today" } });
+    rejects(T, { ...R, summary: { ...R.summary, focus: [{ ...focus, toolId: "nowhere" }] } });
+    // A focus line points only to the tools the engine names.
+    rejects(T, { ...R, summary: { ...R.summary, focus: [{ ...focus, toolId: "canvas" }] } });
+    accepts(T, { ...R, summary: { ...R.summary, focus: [{ ...focus, toolId: "retro" }] } });
+  });
+
+  it("refuse a round that breaks its check's rules on both transports, with nothing saved", async () => {
+    await refusedEverywhere(T, "assessmentRounds", R, { minN: 2 }, /minN of 3 or more/);
+    upsertEntity.mockClear();
+    await refusedEverywhere(
+      T,
+      "assessmentRounds",
+      R,
+      { instrumentId: "team-load" },
+      /isn't a check the catalog has/
+    );
+  });
+
+  it("refuse a round too big for one row, on both transports", async () => {
+    const sentTo = links(8000, "retro-topic");
+    expect(bytes({ ...R, sentTo })).toBeGreaterThan(ENTITY_ROW_MAX_BYTES);
+    await refusedEverywhere(T, "assessmentRounds", R, { sentTo }, TOO_BIG);
+    accepts(T, { ...R, sentTo: sentTo.slice(0, 10) });
   });
 });
 

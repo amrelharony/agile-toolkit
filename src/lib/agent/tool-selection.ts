@@ -121,6 +121,8 @@ export const PAGE_ACTION_GROUPS: Readonly<Record<string, readonly string[]>> = {
   // The cost ticker can count the team from the roster.
   "facilitator-timers": ["workspace.team_member"],
   "feature-flag-tracker": ["workspace.feature_flag"],
+  // Its rounds about a person are assessment rounds (counts only).
+  "feedback-studio": ["workspace.assessment_round"],
   "flaky-tests": ["workspace.flaky_test_board"],
   // Flow Insights' targets live on the Definition of Workflow.
   "flow-insights": ["workspace.workflow_definition"],
@@ -211,8 +213,8 @@ export const PAGE_ACTION_GROUPS: Readonly<Record<string, readonly string[]>> = {
   "scrum-of-scrums": ["workspace.sos_entry"],
   "six-hats": ["workspace.six_hats_thought", "workspace.six_hats_session"],
   "skills-matrix": ["workspace.team_member"],
-  // Its own check is an assessment round, which joins with that CRUD.
-  "sm-growth": ["workspace.sm_audit", "workspace.sm_growth_step"],
+  // Its own check is an assessment round.
+  "sm-growth": ["workspace.assessment_round", "workspace.sm_audit", "workspace.sm_growth_step"],
   "sm-notebook": ["workspace.notebook_entry"],
   // The goal check also reads impediments and the interrupt buffer.
   sprint: [
@@ -237,6 +239,8 @@ export const PAGE_ACTION_GROUPS: Readonly<Record<string, readonly string[]>> = {
   "story-mapper": ["workspace.story_map"],
   // A strategy tree's bets are tested in the Hypothesis Tracker.
   "strategy-tree": ["workspace.strategy_map", "workspace.hypothesis_tracker"],
+  // Its checks are assessment rounds (counts only), one collection for every tool on the engine.
+  "team-assessments": ["workspace.assessment_round"],
   // Groups are mixed from the team roster, by role or skill.
   "team-mixer": ["workspace.team_member"],
   "team-time": [
@@ -244,8 +248,12 @@ export const PAGE_ACTION_GROUPS: Readonly<Record<string, readonly string[]>> = {
     "workspace.team_time_poll",
     "workspace.team_time_rotation",
   ],
-  // The team map's teams and links; its load checks join with the assessment rounds' CRUD.
-  "team-topologies": ["workspace.org_team", "workspace.team_interaction"],
+  // The team map's teams and links, and its load checks (assessment rounds about a team).
+  "team-topologies": [
+    "workspace.org_team",
+    "workspace.team_interaction",
+    "workspace.assessment_round",
+  ],
   // The page's default group is workspace.test_sessions, so its own CRUD is listed.
   "test-sessions": ["workspace.test_session", "workspace.bug_report", "workspace.story"],
   "token-cost-tracker": ["workspace.token_spend"],
@@ -339,7 +347,8 @@ export const PAGE_READ_GROUPS: Readonly<Record<string, readonly string[]>> = {
   // Unsized stories to size; "Save sizes" writes through the page's own verb.
   "relative-sizing": ["workspace.story"],
   "release-readiness": ["workspace.story"],
-  reteaming: ["workspace.team_member"],
+  // How the teams settle reads Team Types' load checks.
+  reteaming: ["workspace.team_member", "workspace.assessment_round"],
   // An overall retro's teams come from the team map.
   retro: ["workspace.org_team"],
   standup: ["workspace.team_time_person"],

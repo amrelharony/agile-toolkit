@@ -435,12 +435,21 @@ describe("selectTurnToolIds on the real registry", () => {
       expect(PAGE_READ_GROUPS["coaching-studio"]).toBeUndefined();
     });
 
-    // P3-base §3 gives five pages the assessment rounds' group, which arrives with its CRUD
-    // in the base's final step (S.18); this test refuses a group that doesn't exist yet, so
-    // the entries join with it, and with them these cases, in place of this todo.
-    it.todo(
-      "gives team-assessments, feedback-studio, sm-growth and team-topologies workspace.assessment_round's create, and reteaming its list (PAGE_ACTION_GROUPS and PAGE_READ_GROUPS, with S.18's CRUD)"
-    );
+    it("gives the assessment pages the rounds' CRUD, and Reteaming its reads only", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      for (const page of ["team-assessments", "feedback-studio", "sm-growth", "team-topologies"]) {
+        expect(own(page), page).toEqual(
+          expect.arrayContaining([
+            "workspace.assessment_round.list",
+            "workspace.assessment_round.create",
+            "workspace.assessment_round.update",
+          ])
+        );
+      }
+      expect(own("reteaming")).toContain("workspace.assessment_round.list");
+      expect(own("reteaming")).not.toContain("workspace.assessment_round.create");
+      expect(own("reteaming")).not.toContain("workspace.assessment_round.update");
+    });
 
     it("gives Quick Vote the reads of its options' places, and none of their writes", () => {
       const own = pageActions("quick-vote", all).map((a) => a.id);
