@@ -727,6 +727,30 @@ describe("agreements", () => {
     );
   });
 
+  it("links a renamed person to a real team member only, never an example one", () => {
+    useWorkspaceStore.setState({
+      teamMembers: [
+        { id: exampleId("m1"), name: "Priya" },
+        { id: "member_noor", name: "Noor" },
+      ],
+      coachingAgreements: [agreement()],
+    });
+    renderPage();
+    openTab("Agreements");
+    fireEvent.click(screen.getByRole("button", { name: "Person coached: Sam. Change" }));
+    fireEvent.change(screen.getByLabelText(/^Person coached/), { target: { value: "Priya" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(agreementById("cagree_1").parties[1]).toEqual({ role: "coachee", name: "Priya" });
+    fireEvent.click(screen.getByRole("button", { name: "Person coached: Priya. Change" }));
+    fireEvent.change(screen.getByLabelText(/^Person coached/), { target: { value: "Noor" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(agreementById("cagree_1").parties[1]).toEqual({
+      role: "coachee",
+      name: "Noor",
+      memberId: "member_noor",
+    });
+  });
+
   it("fills its sections, a long purpose and lists", () => {
     useWorkspaceStore.setState({ coachingAgreements: [agreement()] });
     renderPage();

@@ -41,6 +41,7 @@ import {
 } from "@/lib/stores/workspace-types";
 import { findRosterMember, useTeamRoster } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
+import { isExampleId } from "@/lib/utils/example-id";
 import type { AgreementHandle } from "./coaching-handle";
 
 const ROLES: readonly AgreementPartyRole[] = ["coach", "coachee", "sponsor"];
@@ -54,7 +55,9 @@ function Parties({ handle }: { handle: AgreementHandle }) {
     write((cur, now) => withPartyAgreed(cur, role, agreed, now));
   };
   const rename = (role: AgreementPartyRole, name: string) => {
-    const memberId = findRosterMember(roster, name)?.id;
+    // A real team member only: examples aren't the team.
+    const m = findRosterMember(roster, name);
+    const memberId = m && !isExampleId(m.id) ? m.id : undefined;
     const w = write((cur, now) => withPartyName(cur, role, name, memberId, now));
     if (w.ok) setProblem(null);
     else {
