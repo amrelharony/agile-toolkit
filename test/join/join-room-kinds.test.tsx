@@ -7,14 +7,17 @@ import {
   VOTE_ROOM_CONSENT_TEXT,
   WALL_ROOM_CONSENT_TEXT,
 } from "@/lib/site/disclosures";
+import { QUIZ_ROOM_CONSENT_TEXT } from "@/lib/site/quiz-disclosure";
 
 /**
  * `/join/<tool>/<code>` routes every kind of room to its own view: Poker
  * and Retro their rooms, vote tools the vote kit, show tools the generic
- * show view, wall tools the generic wall view. Each shows its own consent
- * first, and a signed room's link (vote, show, wall) must carry the host
- * key before consent is offered. The room views are stubs here: this page
- * only routes.
+ * show view, wall tools the generic wall view. Quiz tools show their own
+ * consent, then wait on their room while it is being built (the tools
+ * plan's phase 3: `room: null` below). Each shows its own consent first, and
+ * a signed room's link (vote, show, wall, quiz) must carry the host key
+ * before consent is offered. The room views are stubs here: this page only
+ * routes.
  */
 
 const h = vi.hoisted(() => ({
@@ -100,7 +103,8 @@ afterEach(() => {
   window.history.replaceState(null, "", window.location.pathname);
 });
 
-const EXPECTED: Record<VisitorTool, { room: RegExp; consent: string; name: string }> = {
+/** `room: null`: the consent shows, and the room isn't built yet (it stays loading). */
+const EXPECTED: Record<VisitorTool, { room: RegExp | null; consent: string; name: string }> = {
   "planning-poker": { room: /^poker /, consent: VISITOR_ROOM_CONSENT_TEXT, name: "Planning Poker" },
   retro: { room: /^retro /, consent: VISITOR_ROOM_CONSENT_TEXT, name: "Retro" },
   "health-check": {
@@ -151,6 +155,30 @@ const EXPECTED: Record<VisitorTool, { room: RegExp; consent: string; name: strin
     consent: VOTE_ROOM_CONSENT_TEXT,
     name: "Relative Sizing",
   },
+  // The tools plan's phase 3: four vote tools and three quiz tools.
+  "team-assessments": {
+    room: /^vote team-assessments/,
+    consent: VOTE_ROOM_CONSENT_TEXT,
+    name: "Team Assessments",
+  },
+  "feedback-studio": {
+    room: /^vote feedback-studio/,
+    consent: VOTE_ROOM_CONSENT_TEXT,
+    name: "Feedback Studio",
+  },
+  "know-each-other": { room: null, consent: QUIZ_ROOM_CONSENT_TEXT, name: "Know Each Other" },
+  quiz: { room: null, consent: QUIZ_ROOM_CONSENT_TEXT, name: "Quiz" },
+  "management-kit": {
+    room: /^vote management-kit/,
+    consent: VOTE_ROOM_CONSENT_TEXT,
+    name: "Management Kit",
+  },
+  icebreaker: { room: null, consent: QUIZ_ROOM_CONSENT_TEXT, name: "Ice Breaker" },
+  "team-topologies": {
+    room: /^vote team-topologies/,
+    consent: VOTE_ROOM_CONSENT_TEXT,
+    name: "Team Types",
+  },
 };
 
 describe("join routing, for every kind of room", () => {
@@ -170,13 +198,19 @@ describe("join routing, for every kind of room", () => {
       expect(dialog).toHaveAccessibleDescription(EXPECTED[tool].consent);
       expect(screen.queryByTestId("room")).toBeNull();
       consent("Sam");
-      expect(await screen.findByTestId("room", {}, LAZY)).toHaveTextContent(EXPECTED[tool].room);
+      const room = EXPECTED[tool].room;
+      if (room) {
+        expect(await screen.findByTestId("room", {}, LAZY)).toHaveTextContent(room);
+      } else {
+        expect(await screen.findByRole("status")).toHaveTextContent("Opening the room…");
+        expect(screen.queryByTestId("room")).toBeNull();
+      }
       expect(h.client.channel).not.toHaveBeenCalled();
     },
     CASE_TIMEOUT
   );
 
-  it.each(["picker", "team-mixer", "card-decks", "audience-wall", "quick-vote"] as const)(
+  it.each(["picker", "team-mixer", "card-decks", "audience-wall", "quick-vote", "quiz"] as const)(
     "%s: a link without the host key is incomplete, with no consent at all",
     async (tool) => {
       window.history.replaceState(null, "", window.location.pathname);
@@ -195,5 +229,11 @@ describe("join routing, for every kind of room", () => {
     unmount();
     render(<JoinRoom tool="audience-wall" code={CODE} />);
     expect(await screen.findByText(/proves the wall comes from the host/)).toBeInTheDocument();
+  });
+
+  it("names a quiz room's key as the host's questions", async () => {
+    window.history.replaceState(null, "", window.location.pathname);
+    render(<JoinRoom tool="icebreaker" code={CODE} />);
+    expect(await screen.findByText(/proves the questions come from the host/)).toBeInTheDocument();
   });
 });

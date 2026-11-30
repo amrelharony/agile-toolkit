@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
+  ROOM_LENDERS,
   VISITOR_CODE_ALPHABET,
   VISITOR_LIMITS,
   VISITOR_ROOM_KIND,
@@ -12,12 +13,14 @@ import {
   newVisitorRoomCode,
   readVisitorIdentity,
   roomNeedsHostKey,
+  roomToolIds,
   saveVisitorIdentity,
   visitorChannelName,
   visitorRoomsEnabled,
 } from "@/lib/realtime/visitor-rooms";
 import { electNewHost, hostMissingLongEnough } from "@/lib/realtime/host-election";
 import { electNewHost as pokerElectNewHost } from "@/app/(tools)/planning-poker/merge";
+import { getToolById } from "@/lib/constants/tools";
 
 const CODE = "ABCDEFGHJKMN";
 
@@ -40,7 +43,7 @@ describe("visitorRoomsEnabled", () => {
 });
 
 describe("tools and codes", () => {
-  it("allows Planning Poker, Retro, the vote-round tools and the Phase 1 and 2 room tools", () => {
+  it("allows Planning Poker, Retro, the vote-round tools and the Phase 1, 2 and 3 room tools", () => {
     expect(VISITOR_TOOLS).toEqual([
       "planning-poker",
       "retro",
@@ -56,8 +59,22 @@ describe("tools and codes", () => {
       "team-mixer",
       "card-decks",
       "relative-sizing",
+      // The tools plan's phase 3 (0042): four vote tools, then three quiz tools
+      // among them, in the migration's order.
+      "team-assessments",
+      "feedback-studio",
+      "know-each-other",
+      "quiz",
+      "management-kit",
+      "icebreaker",
+      "team-topologies",
     ]);
     expect(isVisitorTool("retro")).toBe(true);
+    expect(isVisitorTool("quiz")).toBe(true);
+    expect(isVisitorTool("icebreaker")).toBe(true);
+    // Borrowers run the lender's room, so they never need a line of their own.
+    expect(isVisitorTool("open-space")).toBe(false);
+    expect(isVisitorTool("coaching-studio")).toBe(false);
     expect(isVisitorTool("relative-sizing")).toBe(true);
     expect(isVisitorTool("mood-tracker")).toBe(true);
     expect(isVisitorTool("kano-model")).toBe(true);
@@ -83,6 +100,13 @@ describe("tools and codes", () => {
       "team-mixer": "show",
       "card-decks": "show",
       "relative-sizing": "vote",
+      "team-assessments": "vote",
+      "feedback-studio": "vote",
+      "know-each-other": "quiz",
+      quiz: "quiz",
+      "management-kit": "vote",
+      icebreaker: "quiz",
+      "team-topologies": "vote",
     });
     expect(Object.keys(VISITOR_ROOM_KIND).sort()).toEqual([...VISITOR_TOOLS].sort());
   });
@@ -91,8 +115,83 @@ describe("tools and codes", () => {
     expect(roomNeedsHostKey("vote")).toBe(true);
     expect(roomNeedsHostKey("show")).toBe(true);
     expect(roomNeedsHostKey("wall")).toBe(true);
+    expect(roomNeedsHostKey("quiz")).toBe(true);
     expect(roomNeedsHostKey("poker")).toBe(false);
     expect(roomNeedsHostKey("retro")).toBe(false);
+  });
+
+  it("lists every tool that borrows another's room, by lender", () => {
+    expect(ROOM_LENDERS).toEqual({
+      "sprint-review": ["audience-wall"],
+      kickoff: ["audience-wall"],
+      "pi-planning": ["quick-vote"],
+      "coaching-studio": ["quick-vote"],
+      "training-planner": ["quick-vote"],
+      "community-of-practice": ["quick-vote"],
+      "open-space": ["audience-wall"],
+      "liberating-structures": ["audience-wall", "quick-vote"],
+      "buy-a-feature": ["audience-wall"],
+      adkar: ["quick-vote"],
+      meddlers: ["quick-vote"],
+    });
+  });
+
+  it("lends only owners' rooms, to real tools that don't own a room of that kind", () => {
+    for (const [borrower, lenders] of Object.entries(ROOM_LENDERS)) {
+      expect(getToolById(borrower), borrower).toBeDefined();
+      expect(lenders.length, borrower).toBeGreaterThan(0);
+      expect(new Set(lenders).size, borrower).toBe(lenders.length);
+      for (const lender of lenders) {
+        expect(isVisitorTool(lender), `${borrower} → ${lender}`).toBe(true);
+        expect(lender, borrower).not.toBe(borrower);
+        // Buy-a-Feature owns a vote room and borrows a wall room: never the same kind.
+        if (isVisitorTool(borrower)) {
+          expect(VISITOR_ROOM_KIND[borrower], `${borrower} → ${lender}`).not.toBe(
+            VISITOR_ROOM_KIND[lender]
+          );
+        }
+      }
+    }
+  });
+
+  it("names the tools that run each kind of room: owners first, then borrowers, each once", () => {
+    expect(roomToolIds("vote")).toEqual([
+      "health-check",
+      "psych-safety",
+      "mood-tracker",
+      "kano-model",
+      "buy-a-feature",
+      "hundred-dollar-test",
+      "quick-vote",
+      "relative-sizing",
+      "team-assessments",
+      "feedback-studio",
+      "management-kit",
+      "team-topologies",
+      "pi-planning",
+      "coaching-studio",
+      "training-planner",
+      "community-of-practice",
+      "liberating-structures",
+      "adkar",
+      "meddlers",
+    ]);
+    expect(roomToolIds("wall")).toEqual([
+      "audience-wall",
+      "sprint-review",
+      "kickoff",
+      "open-space",
+      "liberating-structures",
+      "buy-a-feature",
+    ]);
+    expect(roomToolIds("quiz")).toEqual(["know-each-other", "quiz", "icebreaker"]);
+    expect(roomToolIds("show")).toEqual(["picker", "team-mixer", "card-decks"]);
+    expect(roomToolIds("poker", "retro")).toEqual(["planning-poker", "retro"]);
+    // Liberating Structures borrows both rooms and is still named once.
+    const both = roomToolIds("vote", "wall");
+    expect(both.filter((id) => id === "liberating-structures")).toHaveLength(1);
+    expect(both.filter((id) => id === "buy-a-feature")).toHaveLength(1);
+    expect(new Set(both).size).toBe(both.length);
   });
 
   it("generates 12-character codes from the unambiguous alphabet", () => {

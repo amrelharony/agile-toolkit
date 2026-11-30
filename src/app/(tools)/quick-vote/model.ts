@@ -54,11 +54,15 @@ export interface ComposerSources {
   items: { id: string; name: string }[];
 }
 
-/** The kit's results Quick Vote runs (it never runs pair or allocation rounds). */
+/**
+ * The kit's results Quick Vote runs (it never runs pair or allocation
+ * rounds). A rank round is Quick Vote's own: the Management Kit runs rank
+ * rounds too, under its own id, and never through this page.
+ */
 export type QuickVoteKitResult =
   | VoteRoundResult
   | ChoiceRoundResult
-  | RankRoundResult
+  | (RankRoundResult & { tool: "quick-vote" })
   | NumberRoundResult;
 
 /** A saved result as the kit's own, for its views and Markdown. Checked by the compiler. */

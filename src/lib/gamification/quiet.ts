@@ -23,6 +23,11 @@ export const QUIET_ROUTE_PREFIXES: readonly string[] = [
   "/design-sprint",
   "/incident-commander",
   "/canvas",
+  // The tools plan's phase 3: a live quiz, the team games and an open space
+  // run in front of the team.
+  "/quiz",
+  "/flow-games",
+  "/open-space",
 ];
 
 export function isQuietRoute(pathname: string | null | undefined): boolean {

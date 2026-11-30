@@ -97,6 +97,7 @@ export const SECTIONS: ToolSection[] = [
       "root-cause",
       "card-decks",
       "improve",
+      "open-space",
     ],
   },
   {
@@ -118,6 +119,7 @@ export const SECTIONS: ToolSection[] = [
       "feature-flag-tracker",
       "hill-chart",
       "flow-insights",
+      "flow-games",
     ],
   },
   {
@@ -143,9 +145,21 @@ export const SECTIONS: ToolSection[] = [
       "tech-radar",
       "team-mixer",
       "sm-notebook",
+      "sm-growth",
       "meeting-audit",
       "kickoff",
       "team-time",
+      "team-assessments",
+      "coaching-studio",
+      "feedback-studio",
+      "know-each-other",
+      "training-planner",
+      "community-of-practice",
+      "hiring-kit",
+      "management-kit",
+      "team-topologies",
+      "reteaming",
+      "meddlers",
     ],
   },
   {
@@ -246,7 +260,7 @@ export const SECTIONS: ToolSection[] = [
     id: "library",
     label: "Library",
     icon: BookOpen,
-    toolIds: ["comics", "book"],
+    toolIds: ["comics", "book", "scrum-guide", "quiz"],
   },
   // Listed only when this browser holds the VIP hint (lib/tools/catalog). No
   // guides: they load for whoever is on the page, and a lock panel has no steps.

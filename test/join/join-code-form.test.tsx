@@ -71,21 +71,21 @@ describe("typing a code", () => {
     expect(nav.push).toHaveBeenCalledWith(`/join/retro/${CODE}`);
   });
 
-  it("explains why a vote, picker, team mix, wall or card deck needs the QR code or link", () => {
+  it("explains why a vote, quiz, picker, team mix, wall or card deck needs the QR code or link", () => {
     render(<JoinCodeForm />);
     type(CODE);
     join();
     expect(
       screen.getByText(
-        /^A vote, a picker, a team mix, a wall or a card deck needs its QR code or link: the code alone can't show that what you see comes from the host\./
+        /^A vote, a quiz, a picker, a team mix, a wall or a card deck needs its QR code or link: the code alone can't show that what you see comes from the host\./
       )
     ).toBeInTheDocument();
-    // Every room a typed code can't open is one of those: votes, show rooms and walls.
+    // Every room a typed code can't open is one of those: votes, quizzes, show rooms and walls.
     const typed = new Set(TYPED_CODE_ROOMS.map((r) => r.tool));
     const kinds = new Set(
       VISITOR_TOOLS.filter((t) => !typed.has(t)).map((t) => VISITOR_ROOM_KIND[t])
     );
-    expect(Array.from(kinds).sort()).toEqual(["show", "vote", "wall"]);
+    expect(Array.from(kinds).sort()).toEqual(["quiz", "show", "vote", "wall"]);
     expect(VISITOR_TOOLS.filter((t) => VISITOR_ROOM_KIND[t] === "show").sort()).toEqual([
       "card-decks",
       "picker",

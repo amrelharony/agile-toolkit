@@ -66,9 +66,24 @@ describe("robots", () => {
     expect(rule().disallow).toEqual(expect.arrayContaining(["/planning-poker/estimate"]));
   });
 
+  it("keeps the fill-in and play pages a facilitator's link opens out of the index", () => {
+    expect(rule().disallow).toEqual(
+      expect.arrayContaining(["/know-each-other/fill", "/icebreaker/play"])
+    );
+  });
+
   it("does not block any tool route", () => {
     const disallow = [rule().disallow ?? []].flat();
-    for (const path of ["/", "/planning-poker", "/retro", "/comics", "/book", "/history"]) {
+    for (const path of [
+      "/",
+      "/planning-poker",
+      "/retro",
+      "/comics",
+      "/book",
+      "/history",
+      "/know-each-other",
+      "/icebreaker",
+    ]) {
       expect(disallow.some((prefix) => path.startsWith(prefix))).toBe(false);
     }
   });
