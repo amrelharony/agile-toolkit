@@ -14,7 +14,8 @@
  * - Use the guide's replies keeps the whole practice away from the AI,
  *   the debrief included. So does a word in the setup or your line that
  *   may need support (the support line shows; while it's in your line,
- *   neither Say it nor the debrief sends), or Amr saying so. An example plan uses the guide's replies only.
+ *   neither Say it nor the debrief sends), or Amr saying so. An example
+ *   plan uses the guide's replies only.
  * - The practice counts (the plan's count and its history) once it has a
  *   line, at the debrief or at Practise again.
  */
