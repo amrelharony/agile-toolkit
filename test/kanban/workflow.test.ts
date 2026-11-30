@@ -5,7 +5,8 @@
  * versions snapshot the WIP limits and keep the latest 12, the compare
  * reads the described board's items either side of a save behind the
  * minimum sample (with each side's blocked share of cycle time, read as
- * Flow Insights reads it), and the SLE percentiles are Cycle Time's.
+ * Flow Insights reads it), and Cycle Time offers the definition's own list
+ * of SLE percentiles.
  */
 
 import { describe, expect, it } from "vitest";
@@ -240,8 +241,9 @@ describe("versions", () => {
 });
 
 describe("the SLE", () => {
-  it("uses Cycle Time's percentiles", () => {
-    expect([...WORKFLOW_SLE_PERCENTILES]).toEqual([...SLE_PERCENTILES]);
+  it("shares one list of percentiles with Cycle Time", () => {
+    // One source: Cycle Time offers the definition's own list, not a copy of it.
+    expect(SLE_PERCENTILES).toBe(WORKFLOW_SLE_PERCENTILES);
   });
 
   it("suggests the percentile of finished items' days from five items", () => {

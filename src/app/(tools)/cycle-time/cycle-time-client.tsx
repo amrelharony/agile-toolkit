@@ -33,6 +33,7 @@ import { removeWithUndo } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import { useCycleTimeStore } from "./use-cycle-time-store";
 import { SLE_PERCENTILES, type CycleSource, type SlePercentile, type WorkItem } from "./types";
+import { SLE_TARGET_DAYS, workflowSle } from "./workflow-sle";
 import {
   PERCENTILE_KEYS,
   SOURCE_LABEL,
@@ -65,6 +66,8 @@ const NO_STORIES: Story[] = [];
 const NO_CARDS: KanbanCard[] = [];
 const ALL_SOURCES: readonly CycleSource[] = ["story", "card", "typed"];
 const FINISHED = ["finished item", "finished items"] as const;
+const dayCount = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
+const BOARD_WORDS = { sprint: "the Sprint board", flow: "the Flow board" } as const;
 const WEEKS = ["week with a finish", "weeks with a finish"] as const;
 
 const INTERPRETATION: Record<(typeof PERCENTILE_KEYS)[number], string> = {
@@ -103,6 +106,9 @@ export function CycleTimeClient() {
   const stories = useWorkspaceStore((s) => s.stories) ?? NO_STORIES;
   const kanbanBoards = useWorkspaceStore((s) => s.kanbanBoards);
   const cards = (kanbanBoards ?? []).find((b) => b.id === KANBAN_BOARD_ID)?.cards ?? NO_CARDS;
+  // The SLE in Kanban's Definition of Workflow, which the SLE tab offers.
+  const workflowDefinitions = useWorkspaceStore((s) => s.workflowDefinitions);
+  const flowSle = useMemo(() => workflowSle(workflowDefinitions), [workflowDefinitions]);
   const {
     items,
     targetPct,
@@ -260,8 +266,10 @@ export function CycleTimeClient() {
     if (n === undefined) {
       setSleTargetDays(null);
       setTargetError(null);
-    } else if (!Number.isInteger(n) || n < 1 || n > 365) {
-      setTargetError("A target is a whole number of days, from 1 to 365.");
+    } else if (!Number.isInteger(n) || n < SLE_TARGET_DAYS.min || n > SLE_TARGET_DAYS.max) {
+      setTargetError(
+        `A target is a whole number of days, from ${SLE_TARGET_DAYS.min} to ${SLE_TARGET_DAYS.max}.`
+      );
       return;
     } else {
       setSleTargetDays(n);
@@ -269,6 +277,21 @@ export function CycleTimeClient() {
     }
     setTargetDraft(null);
   };
+  /** Stated at the Definition of Workflow's percentile, with its days as the target. */
+  const applyWorkflowSle = () => {
+    if (!flowSle) return;
+    setTargetPct(flowSle.pct);
+    setSleTargetDays(flowSle.days);
+    setTargetDraft(null);
+    setTargetError(null);
+    announce(
+      `Stated at the ${flowSle.pct}th percentile, with a target of ${dayCount(flowSle.days)}, as in your Definition of Workflow.`
+    );
+    // The button goes once the two match: focus moves on to the setting it changed.
+    requestAnimationFrame(() => document.getElementById(pctId)?.focus());
+  };
+  const matchesWorkflow =
+    flowSle !== null && targetPct === flowSle.pct && sleTargetDays === flowSle.days;
   const attained = sleTargetDays !== null ? withinTarget(rows, sleTargetDays) : null;
   const pastTarget =
     sleTargetDays !== null ? ageing.filter((a) => a.ageDays > sleTargetDays).length : 0;
@@ -514,7 +537,7 @@ export function CycleTimeClient() {
                               onChange={(e) =>
                                 setTargetPct(Number(e.target.value) as SlePercentile)
                               }
-                              className="flex h-9 rounded-md border border-input bg-background px-3 text-sm text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              className="flex h-9 rounded-md border border-input bg-background px-3 text-sm text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
                             >
                               {SLE_PERCENTILES.map((p) => (
                                 <option key={p} value={p}>
@@ -549,6 +572,31 @@ export function CycleTimeClient() {
                             )}
                           </Field>
                         </div>
+                        {/* The team's own SLE on Kanban, offered here; never with the example open. */}
+                        {flowSle && !preview && (
+                          <div
+                            className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-3"
+                            data-workflow-sle=""
+                          >
+                            <p className="min-w-0 flex-1 basis-56 text-sm text-text">
+                              {matchesWorkflow
+                                ? "Stated as in your Definition of Workflow"
+                                : "Your Definition of Workflow states"}
+                              {flowSle.board ? ` for ${BOARD_WORDS[flowSle.board]}` : ""}:{" "}
+                              {flowSle.pct}% of items finish within {dayCount(flowSle.days)}.
+                            </p>
+                            {!matchesWorkflow && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={applyWorkflowSle}
+                              >
+                                Use the workflow&apos;s SLE
+                              </Button>
+                            )}
+                          </div>
+                        )}
                         {attained && sleTargetDays !== null && (
                           <p className="text-sm text-text">
                             {attained.within} of {attained.total} finished items (

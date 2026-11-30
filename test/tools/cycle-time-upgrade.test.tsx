@@ -5,7 +5,14 @@ import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { isExampleId } from "@/components/tool-frame/example-data";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { KANBAN_BOARD_ID, type KanbanCard, type Story } from "@/lib/stores/workspace-types";
+import {
+  KANBAN_BOARD_ID,
+  WORKFLOW_DEFINITION_ID,
+  type KanbanCard,
+  type Story,
+  type WorkflowDefinition,
+} from "@/lib/stores/workspace-types";
+import { normalizeWorkflowDefinition } from "@/lib/kanban/workflow";
 import { registry } from "@/lib/actions/registry";
 import { addDays } from "@/lib/flow";
 import { todayIso } from "@/lib/sprints/series";
@@ -73,6 +80,7 @@ import { editDateError, validateItem } from "@/app/(tools)/cycle-time/form";
 import { scatterText } from "@/app/(tools)/cycle-time/chart-text";
 import { blockedTitle } from "@/app/(tools)/cycle-time/components/ageing-table";
 import type { CycleRow, CycleSource } from "@/app/(tools)/cycle-time/types";
+import { workflowSle } from "@/app/(tools)/cycle-time/workflow-sle";
 import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
 
 // Send to…'s items load the first time a menu shows them: load them once, so
@@ -627,5 +635,116 @@ describe("Cycle Time page", () => {
         /3 of 5 finished items \(60%\) made it within 4 days; 1 item in progress is already older than that\./
       )
     ).toBeInTheDocument();
+  });
+});
+
+/* ── The Definition of Workflow's SLE (Phase 2 follow-up 2) ─────────── */
+
+describe("the workflow's SLE", () => {
+  const def = (sle: unknown, board?: "sprint" | "flow") =>
+    ({
+      id: WORKFLOW_DEFINITION_ID,
+      ...(board ? { board } : {}),
+      sle,
+    }) as WorkflowDefinition;
+  const finished = () => [
+    doneStory("a", 2, 1),
+    doneStory("b", 3, 1),
+    doneStory("c", 4, 1),
+    doneStory("d", 5, 1),
+    doneStory("e", 9, 1),
+  ];
+  const openSle = () => {
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "SLE" }));
+    fireEvent.click(screen.getByRole("tab", { name: "SLE" }));
+  };
+
+  beforeEach(() => {
+    useWorkspaceStore.setState({ workflowDefinitions: [] });
+  });
+
+  it("reads the SLE as Kanban's reader keeps it, and nothing else", () => {
+    const cases: unknown[] = [
+      { days: 8, pct: 85 },
+      { days: 1, pct: 50 },
+      { days: 365, pct: 95 },
+      { days: 0, pct: 85 },
+      { days: 366, pct: 85 },
+      { days: 2.5, pct: 85 },
+      { days: "8", pct: 85 },
+      { days: 8, pct: 80 },
+      { days: 8 },
+      null,
+      "85% in 8 days",
+    ];
+    for (const sle of cases) {
+      const kept = normalizeWorkflowDefinition(def(sle)).sle ?? null;
+      const read = workflowSle([def(sle)]);
+      expect(read && { days: read.days, pct: read.pct }).toEqual(kept);
+    }
+    expect(workflowSle([def({ days: 6, pct: 90 }, "flow")])).toEqual({
+      days: 6,
+      pct: 90,
+      board: "flow",
+    });
+    // Only the team's one definition, and a list that isn't one reads as none.
+    expect(workflowSle([{ ...def({ days: 6, pct: 90 }), id: "other" }])).toBeNull();
+    expect(workflowSle(null)).toBeNull();
+    expect(workflowSle("junk" as unknown as WorkflowDefinition[])).toBeNull();
+    expect(workflowSle([null as unknown as WorkflowDefinition])).toBeNull();
+  });
+
+  it("offers the definition's SLE on the SLE tab, and uses it as the page's setting", async () => {
+    useWorkspaceStore.setState({
+      stories: finished(),
+      workflowDefinitions: [def({ days: 6, pct: 90 }, "flow")],
+    });
+    renderPage();
+    openSle();
+    const offer = document.querySelector<HTMLElement>("[data-workflow-sle]")!;
+    expect(offer).toHaveTextContent(
+      "Your Definition of Workflow states for the Flow board: 90% of items finish within 6 days."
+    );
+    fireEvent.click(within(offer).getByRole("button", { name: "Use the workflow's SLE" }));
+    expect(useCycleTimeStore.getState()).toMatchObject({ targetPct: 90, sleTargetDays: 6 });
+    expect(screen.getByLabelText("Stated at")).toHaveValue("90");
+    expect(screen.getByLabelText(/^Target \(days\)/)).toHaveValue(6);
+    await waitFor(() =>
+      expect(screen.getByTestId("live-polite")).toHaveTextContent(
+        "Stated at the 90th percentile, with a target of 6 days, as in your Definition of Workflow."
+      )
+    );
+    // The two match now: the line says so, and the button has gone.
+    expect(offer).toHaveTextContent(
+      "Stated as in your Definition of Workflow for the Flow board: 90% of items finish within 6 days."
+    );
+    expect(within(offer).queryByRole("button")).toBeNull();
+    // Focus moves on to the setting it changed.
+    await waitFor(() => expect(screen.getByLabelText("Stated at")).toHaveFocus());
+    // A change here is the page's own: the offer comes back.
+    fireEvent.change(screen.getByLabelText("Stated at"), { target: { value: "85" } });
+    expect(within(offer).getByRole("button", { name: "Use the workflow's SLE" })).toBeVisible();
+  });
+
+  it("offers nothing without a definition's SLE, or while the example shows", () => {
+    useWorkspaceStore.setState({
+      stories: finished(),
+      workflowDefinitions: [def(undefined, "flow")],
+    });
+    const { unmount } = renderPage();
+    openSle();
+    expect(document.querySelector("[data-workflow-sle]")).toBeNull();
+    unmount();
+
+    useWorkspaceStore.setState({
+      stories: [],
+      workflowDefinitions: [def({ days: 6, pct: 90 })],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    openSle();
+    // The example's SLE shows, with nothing of the team's own beside it.
+    expect(screen.getByText("Service level expectation")).toBeInTheDocument();
+    expect(document.querySelector("[data-workflow-sle]")).toBeNull();
   });
 });
