@@ -139,6 +139,77 @@ describe("PeoplePicker", () => {
   });
 });
 
+describe("hideExamples: the Team page's example members aren't offered", () => {
+  beforeEach(() => {
+    useWorkspaceStore.setState({
+      teamMembers: [
+        { id: "m1", name: "Priya" },
+        { id: "example-m2", name: "Sam" },
+        { id: "m3", name: "Lee" },
+      ],
+    });
+  });
+
+  const optionValues = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll<HTMLOptionElement>("datalist option")).map(
+      (o) => o.value
+    );
+
+  it("PersonPicker leaves them out of the suggestions, and offers them without it", () => {
+    const { container, unmount } = render(
+      <PersonPicker label="Owner" value="" onChange={() => {}} hideExamples />
+    );
+    expect(optionValues(container)).toEqual(["Priya", "Lee"]);
+    unmount();
+    const plain = render(<PersonPicker label="Owner" value="" onChange={() => {}} />);
+    expect(optionValues(plain.container)).toEqual(["Priya", "Sam", "Lee"]);
+  });
+
+  it("PersonPicker points at the Team page when only example members are left", () => {
+    useWorkspaceStore.setState({ teamMembers: [{ id: "example-m2", name: "Sam" }] });
+    render(<PersonPicker label="Owner" value="" onChange={() => {}} hideExamples />);
+    expect(screen.getByRole("link", { name: "Team page" })).toHaveAttribute("href", "/team");
+  });
+
+  it("PeoplePicker leaves them out of the suggestions and of Add everyone", () => {
+    function Hidden() {
+      const [names, setNames] = useState<string[]>([]);
+      return (
+        <>
+          <PeoplePicker
+            label="Approvers"
+            values={names}
+            onChange={setNames}
+            offerEveryone
+            hideExamples
+          />
+          <output data-testid="names">{names.join("|")}</output>
+        </>
+      );
+    }
+    const { container } = render(<Hidden />);
+    expect(optionValues(container)).toEqual(["Priya", "Lee"]);
+    fireEvent.click(screen.getByRole("button", { name: "Add everyone on the team (2)" }));
+    expect(screen.getByTestId("names")).toHaveTextContent("Priya|Lee");
+    expect(screen.queryByRole("button", { name: /Add everyone/ })).not.toBeInTheDocument();
+    // A typed example name is still spelt as the team has it, and isn't new.
+    // An input with a datalist is a combobox.
+    const input = screen.getByRole("combobox", { name: "Approvers" });
+    fireEvent.change(input, { target: { value: "sam" } });
+    expect(screen.queryByText(/isn’t on the team/)).not.toBeInTheDocument();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByTestId("names")).toHaveTextContent("Priya|Lee|Sam");
+    expect(roster()).toHaveLength(3);
+  });
+
+  it("PeoplePicker offers everyone, examples included, without it", () => {
+    render(<Many everyone />);
+    expect(
+      screen.getByRole("button", { name: "Add everyone on the team (3)" })
+    ).toBeInTheDocument();
+  });
+});
+
 describe("roster helpers", () => {
   it("finds members case-insensitively and doesn't add a duplicate", () => {
     expect(findRosterMember(roster(), " PRIYA ")?.id).toBe("m1");
