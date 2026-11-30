@@ -707,6 +707,17 @@ describe("the agreement form and writes", () => {
     expect(a.reviews.at(-1)?.note).toHaveLength(COACHING_MAX.note);
     expect(withReview(agreement(), "  ", AT).reviews).toEqual([{ at: AT }]);
   });
+
+  it("clears the review day once its review is logged, and keeps it for an early one", () => {
+    const a = agreement({ status: "agreed", reviewOn: "2026-12-10" });
+    // On the day, or after it: that day's review, so the day is done with.
+    expect(withReview(a, "", LATER, "2026-12-10")).not.toHaveProperty("reviewOn");
+    expect(withReview(a, "", LATER, "2026-12-12")).not.toHaveProperty("reviewOn");
+    // Before it, or with today not known: the day still stands.
+    expect(withReview(a, "", LATER, "2026-12-09").reviewOn).toBe("2026-12-10");
+    expect(withReview(a, "", LATER).reviewOn).toBe("2026-12-10");
+    expect(withReview(agreement(), "", LATER, "2026-12-10")).not.toHaveProperty("reviewOn");
+  });
 });
 
 describe("labels and days", () => {

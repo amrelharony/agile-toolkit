@@ -774,8 +774,40 @@ describe("agreements", () => {
       { action: "agreement_reviewed", payload: { agreementId: "cagree_1" } },
     ]);
     expect(screen.queryByText("Review due")).toBeNull();
-    fireEvent.change(screen.getByLabelText("Next review"), { target: { value: "2027-01-15" } });
+    // That was the review day's review: the past day goes, and the page asks for the next.
+    expect(a).not.toHaveProperty("reviewOn");
+    expect(screen.queryByText(/Next review 28 Nov 2026/)).toBeNull();
+    const day = screen.getByLabelText("Next review");
+    expect(day).toHaveValue("");
+    expect(day).toHaveFocus();
+    expect(day).toHaveAccessibleDescription("Set the next review day.");
+    fireEvent.change(day, { target: { value: "2027-01-15" } });
     expect(agreementById("cagree_1").reviewOn).toBe("2027-01-15");
+    expect(screen.queryByText("Set the next review day.")).toBeNull();
+    expect(screen.getByText(/Next review 15 Jan 2027/)).toBeInTheDocument();
+  });
+
+  it("keeps the review day when a review is logged before it", () => {
+    useWorkspaceStore.setState({
+      coachingAgreements: [
+        agreement({
+          status: "agreed",
+          agreedAt: AT,
+          parties: [
+            { role: "coach", name: "Me", agreedAt: AT },
+            { role: "coachee", name: "Sam", agreedAt: AT },
+          ],
+          reviewOn: "2026-12-10",
+        }),
+      ],
+    });
+    renderPage();
+    openTab("Agreements");
+    fireEvent.click(screen.getByRole("button", { name: "Log a review" }));
+    expect(agreementById("cagree_1").reviewOn).toBe("2026-12-10");
+    expect(agreementById("cagree_1").reviews).toHaveLength(1);
+    expect(screen.getByLabelText("Next review")).toHaveValue("2026-12-10");
+    expect(screen.queryByText("Set the next review day.")).toBeNull();
   });
 
   it("deletes an agreement with Undo, logged", () => {

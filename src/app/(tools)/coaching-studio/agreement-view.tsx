@@ -10,7 +10,7 @@
  * agreement reads only.
  */
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { CalendarClock, CheckCircle2, CircleDot, Trash2, Users } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { SectionItemsCard } from "@/components/sectioned/section-items-card";
@@ -222,16 +222,23 @@ function Reviews({ handle, today }: { handle: AgreementHandle; today: string }) 
   const announce = useAnnounce();
   const [note, setNote] = useState("");
   const dayId = useId();
+  const askId = useId();
   const noteId = useId();
+  const dayRef = useRef<HTMLInputElement>(null);
   const due = reviewDue(a, today);
   const ended = a.status === "ended";
+  // A review on or after its day clears the day: ask for the next one.
+  const askNext = a.status === "agreed" && !a.reviewOn && a.reviews.length > 0;
 
   const logReview = () => {
-    const w = write((cur, now) => withReview(cur, note, now));
+    const before = a.reviewOn;
+    const w = write((cur, now) => withReview(cur, note, now, today));
     if (!w.ok) return;
     log(COACHING_STUDIO_ACTIONS.AGREEMENT_REVIEWED, { agreementId: a.id });
     setNote("");
     announce("Logged the review.");
+    // The review day is done with: carry on to the next one.
+    if (before && !w.record.reviewOn) dayRef.current?.focus();
   };
 
   return (
@@ -242,18 +249,25 @@ function Reviews({ handle, today }: { handle: AgreementHandle; today: string }) 
       contentClassName="space-y-3"
     >
       <div className="flex min-w-0 flex-wrap items-end gap-3">
-        <div className="flex flex-col gap-1.5">
+        <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={dayId} className="text-sm text-text">
             Next review
           </label>
           <Input
+            ref={dayRef}
             id={dayId}
             type="date"
             value={a.reviewOn ?? ""}
             disabled={ended}
+            aria-describedby={askNext ? askId : undefined}
             onChange={(e) => write((cur, now) => withReviewOn(cur, e.target.value || null, now))}
             className="w-auto"
           />
+          {askNext && (
+            <p id={askId} className="text-xs text-sub">
+              Set the next review day.
+            </p>
+          )}
         </div>
         {due && (
           <span

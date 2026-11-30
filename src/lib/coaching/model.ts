@@ -686,13 +686,26 @@ export function withAgreementStatus(
   return null;
 }
 
-/** A review logged now, with an optional note; the oldest goes past COACHING_MAX.reviews. */
-export function withReview(a: CoachingAgreement, note: string, now: string): CoachingAgreement {
+/**
+ * A review logged now, with an optional note; the oldest goes past
+ * COACHING_MAX.reviews. Logged on or after the review day (`today`, the
+ * person's own YYYY-MM-DD), it is that day's review: the day is cleared, so
+ * the page asks for the next one rather than keep a past day as "Next
+ * review". An early review, or "" for today, leaves the day as it is.
+ */
+export function withReview(
+  a: CoachingAgreement,
+  note: string,
+  now: string,
+  today = ""
+): CoachingAgreement {
   const text = cutText(note.trim(), COACHING_MAX.note);
   const reviews = [...a.reviews, { at: now, ...(text ? { note: text } : {}) }].slice(
     -COACHING_MAX.reviews
   );
-  return { ...a, reviews, updatedAt: now };
+  const { reviewOn, ...rest } = a;
+  const held = reviewOn && !(today && reviewOn <= today) ? { reviewOn } : {};
+  return { ...rest, ...held, reviews, updatedAt: now };
 }
 
 /** The next review day set (a day) or cleared (null). */
