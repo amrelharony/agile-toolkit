@@ -514,6 +514,46 @@ describe("Feedback Studio: the Write tab", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps what was typed when the model changes, and saves only the picked model's parts", async () => {
+    renderPage();
+    fireEvent.change(await screen.findByRole("textbox", { name: /^Situation/ }), {
+      target: { value: "In standup" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: /^What they did/ }), {
+      target: { value: "you spoke first" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: /^Impact/ }), {
+      target: { value: "we heard you" },
+    });
+    fireEvent.click(screen.getByRole("radio", { name: /COIN/ }));
+    expect(screen.queryByRole("textbox", { name: /^Situation/ })).toBeNull();
+    expect(screen.getByRole("textbox", { name: /^Impact/ })).toHaveValue("we heard you");
+    // Only the picked model's parts are previewed.
+    expect(screen.getByText("We heard you.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: /Situation, behaviour, impact/ }));
+    expect(screen.getByRole("textbox", { name: /^Situation/ })).toHaveValue("In standup");
+    expect(screen.getByRole("textbox", { name: /^What they did/ })).toHaveValue("you spoke first");
+
+    fireEvent.click(screen.getByRole("radio", { name: /COIN/ }));
+    for (const [label, value] of [
+      ["Context", "before the release"],
+      ["Observation", "the notes went out late"],
+      ["Next steps", "could we send them first"],
+    ]) {
+      fireEvent.change(screen.getByRole("textbox", { name: new RegExp(`^${label}`) }), {
+        target: { value },
+      });
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    expect(fs().notes[0].model).toBe("coin");
+    expect(Object.keys(fs().notes[0].parts).sort()).toEqual([
+      "context",
+      "impact",
+      "next",
+      "observation",
+    ]);
+  });
+
   it("keeps the note being written while the Ask tab shows", async () => {
     renderPage();
     fireEvent.change(await screen.findByRole("textbox", { name: /^Situation/ }), {

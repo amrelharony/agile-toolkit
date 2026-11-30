@@ -76,6 +76,7 @@ export interface Composer {
   model: FeedbackModel;
   kind: FeedbackKind;
   forText: string;
+  /** Every part typed, by part id: the other models' too, until the note is saved. */
   parts: Record<string, string>;
 }
 
@@ -164,19 +165,29 @@ export function WriteTab({
 
   const realRoster = useMemo(() => roster.filter((m) => !isExampleId(m.id)), [roster]);
   const def = FEEDBACK_MODEL_DEFS[c.model];
-  const filled = Object.values(c.parts).some((t) => t.trim());
+  // The parts of the model picked now: the composer keeps the others' too,
+  // so switching back brings them back, and only these are checked, sent
+  // to Ask Amr and saved.
+  const modelParts = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const p of FEEDBACK_MODEL_DEFS[c.model].parts) {
+      if (c.parts[p.id]) out[p.id] = c.parts[p.id];
+    }
+    return out;
+  }, [c.model, c.parts]);
+  const filled = Object.values(modelParts).some((t) => t.trim());
   const checks = useMemo(
     () =>
       filled
         ? // A part whose own error shows under its box isn't asked for twice.
-          feedbackChecks(c.model, c.kind, c.parts).filter(
+          feedbackChecks(c.model, c.kind, modelParts).filter(
             (x) => !(x.partId && errors[x.partId] && x.text.startsWith("Fill in "))
           )
         : [],
-    [filled, c.model, c.kind, c.parts, errors]
+    [filled, c.model, c.kind, modelParts, errors]
   );
-  const composed = composeFeedback({ model: c.model, parts: c.parts });
-  const words = noteWords(c.model, c.parts);
+  const composed = composeFeedback({ model: c.model, parts: modelParts });
+  const words = noteWords(c.model, modelParts);
   const names = useMemo(() => noteNames(notes), [notes]);
   const editing = c.editingId ? notes.find((n) => n.id === c.editingId) : undefined;
   const forMember = findRosterMember(realRoster, c.forText);
@@ -220,14 +231,11 @@ export function WriteTab({
     }
   }, [c.editingId, notes]);
 
+  // Every part typed is kept, the other models' included: a switch (a
+  // click on a card is enough) never drops words, and saving keeps only the
+  // picked model's parts.
   const setModel = (model: FeedbackModel) => {
-    setC((prev) => {
-      const keep: Record<string, string> = {};
-      for (const p of FEEDBACK_MODEL_DEFS[model].parts) {
-        if (prev.parts[p.id]) keep[p.id] = prev.parts[p.id];
-      }
-      return { ...prev, model, parts: keep };
-    });
+    setC((prev) => ({ ...prev, model }));
     setErrors({});
   };
 
@@ -244,7 +252,7 @@ export function WriteTab({
       kind: c.kind,
       for: c.forText,
       forMemberId: forMember?.id,
-      parts: c.parts,
+      parts: modelParts,
     };
     const v = validateNote(draft);
     const ids = Object.keys(v).filter((k) => v[k]);
@@ -546,7 +554,7 @@ export function WriteTab({
           model={c.model}
           kind={c.kind}
           forText={c.forText}
-          parts={c.parts}
+          parts={modelParts}
           roster={forMember ? Array.from(new Set([...rosterNames, forMember.name])) : rosterNames}
           onUse={takeOne}
           onUseAll={takeAll}
