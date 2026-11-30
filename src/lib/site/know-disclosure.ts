@@ -77,4 +77,15 @@ export const KNOW_REMOVE_ALL_TEXT_VISITOR =
 export const KNOW_REMOVE_ALL_TEXT_OWNER =
   "Removed everything saved here about {people}: their manuals, maps, game facts and Johari words, from this browser and, when it next syncs, from your account. Rules already proposed to the Working Agreement stay there, and backup files you downloaded keep their copy.";
 
+/**
+ * Beside "Show {name}'s window" (W7, C10; worded to open on a capital, as
+ * the base's sentence rule for these lines asks).
+ */
+export const KNOW_JOHARI_WINDOW_NOTE =
+  "The window shows {name}'s own words. Share your screen only if they're happy to.";
+
+/** Before a game on this screen (W8, one screen, C10). */
+export const KNOW_GAME_SCREEN_NOTE =
+  "Each fact shows on this screen. Facts stay hidden everywhere else until you play them.";
+
 // Chains append their own constants below this line.
