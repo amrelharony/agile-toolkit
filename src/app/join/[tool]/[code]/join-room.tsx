@@ -10,9 +10,8 @@
  * fall into another tool's room: Poker and Retro their own rooms, vote
  * tools the vote kit's `VoteJoinRoom`, show tools `ShowJoinRoom` (which
  * draws frames through the renderers in `lib/realtime/show-room/renderers`,
- * never tool page code) and wall tools `WallJoinRoom`. Quiz tools (Know Each
- * Other, Quiz, Ice Breaker) show their own consent and then wait on their
- * room while it is being built (the tools plan's phase 3). A signed room's
+ * never tool page code), wall tools `WallJoinRoom` and quiz tools (Know Each
+ * Other, Quiz, Ice Breaker) `QuizJoinRoom`. A signed room's
  * link (vote, show, wall, quiz) must also carry the host's key fingerprint
  * (`#k=`, a fragment the server never sees): without it the page says the
  * link is incomplete and offers no consent at all. Each kind shows its own
@@ -55,14 +54,17 @@ import {
 } from "@/lib/realtime/visitor-rooms";
 import { isVoteRoomTool } from "@/lib/realtime/vote-room/protocol";
 import { readVoteLinkFragment } from "@/lib/realtime/vote-room/crypto";
-// Types only: the show and wall protocols load with their rooms, after consent.
+// Types only: the show, wall and quiz protocols load with their rooms, after consent.
 import type { ShowRoomTool } from "@/lib/realtime/show-room/protocol";
 import type { WallRoomTool } from "@/lib/realtime/wall-room/protocol";
+import type { QuizRoomTool } from "@/lib/realtime/quiz-room/protocol";
 
 /** A show tool, by the registry (`SHOW_ROOM_TOOLS` lists the same ones). */
 const isShowTool = (t: VisitorTool): t is ShowRoomTool => VISITOR_ROOM_KIND[t] === "show";
 /** A wall tool, by the registry (`WALL_ROOM_TOOLS` lists the same ones). */
 const isWallTool = (t: VisitorTool): t is WallRoomTool => VISITOR_ROOM_KIND[t] === "wall";
+/** A quiz tool, by the registry (`QUIZ_ROOM_TOOLS` lists the same ones). */
+const isQuizTool = (t: VisitorTool): t is QuizRoomTool => VISITOR_ROOM_KIND[t] === "quiz";
 
 const VisitorPokerRoom = dynamic(
   () => import("@/app/(tools)/planning-poker/visitor-poker-room").then((m) => m.VisitorPokerRoom),
@@ -82,6 +84,11 @@ const ShowJoinRoom = dynamic(
 );
 const WallJoinRoom = dynamic(
   () => import("@/components/collab/wall-room/wall-join-room").then((m) => m.WallJoinRoom),
+  { ssr: false, loading: RoomLoading }
+);
+// From its own file, never the quiz-room barrel, which exports only the host.
+const QuizJoinRoom = dynamic(
+  () => import("@/components/collab/quiz-room/quiz-join-room").then((m) => m.QuizJoinRoom),
   { ssr: false, loading: RoomLoading }
 );
 
@@ -234,6 +241,17 @@ function JoinRoomFlow({ tool, code }: JoinRoomProps) {
     if (isWallTool(tool)) {
       return (
         <WallJoinRoom
+          tool={tool}
+          toolName={toolName}
+          code={code}
+          identity={stage.identity}
+          onLeave={onLeave}
+        />
+      );
+    }
+    if (isQuizTool(tool)) {
+      return (
+        <QuizJoinRoom
           tool={tool}
           toolName={toolName}
           code={code}

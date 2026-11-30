@@ -12,11 +12,10 @@ import { QUIZ_ROOM_CONSENT_TEXT } from "@/lib/site/quiz-disclosure";
 /**
  * `/join/<tool>/<code>` routes every kind of room to its own view: Poker
  * and Retro their rooms, vote tools the vote kit, show tools the generic
- * show view, wall tools the generic wall view. Quiz tools show their own
- * consent, then wait on their room while it is being built (the tools
- * plan's phase 3: `room: null` below). Each shows its own consent first, and
- * a signed room's link (vote, show, wall, quiz) must carry the host key
- * before consent is offered. The room views are stubs here: this page only
+ * show view, wall tools the generic wall view and quiz tools the quiz
+ * room's `QuizJoinRoom`. Each shows its own consent first, and a signed
+ * room's link (vote, show, wall, quiz) must carry the host key before
+ * consent is offered. The room views are stubs here: this page only
  * routes.
  */
 
@@ -52,6 +51,13 @@ vi.mock("@/components/collab/wall-room/wall-join-room", () => ({
   WallJoinRoom: (p: { tool: string; toolName: string; identity: { name: string } }) => (
     <div data-testid="room">
       wall {p.tool} {p.toolName} {p.identity.name}
+    </div>
+  ),
+}));
+vi.mock("@/components/collab/quiz-room/quiz-join-room", () => ({
+  QuizJoinRoom: (p: { tool: string; toolName: string; identity: { name: string } }) => (
+    <div data-testid="room">
+      quiz {p.tool} {p.toolName} {p.identity.name}
     </div>
   ),
 }));
@@ -103,7 +109,7 @@ afterEach(() => {
   window.history.replaceState(null, "", window.location.pathname);
 });
 
-/** `room: null`: the consent shows, and the room isn't built yet (it stays loading). */
+/** `room: null` would be a tool whose consent shows while its room isn't built yet (it stays loading). */
 const EXPECTED: Record<VisitorTool, { room: RegExp | null; consent: string; name: string }> = {
   "planning-poker": { room: /^poker /, consent: VISITOR_ROOM_CONSENT_TEXT, name: "Planning Poker" },
   retro: { room: /^retro /, consent: VISITOR_ROOM_CONSENT_TEXT, name: "Retro" },
@@ -166,14 +172,22 @@ const EXPECTED: Record<VisitorTool, { room: RegExp | null; consent: string; name
     consent: VOTE_ROOM_CONSENT_TEXT,
     name: "Feedback Studio",
   },
-  "know-each-other": { room: null, consent: QUIZ_ROOM_CONSENT_TEXT, name: "Know Each Other" },
-  quiz: { room: null, consent: QUIZ_ROOM_CONSENT_TEXT, name: "Quiz" },
+  "know-each-other": {
+    room: /^quiz know-each-other Know Each Other Sam/,
+    consent: QUIZ_ROOM_CONSENT_TEXT,
+    name: "Know Each Other",
+  },
+  quiz: { room: /^quiz quiz Quiz Sam/, consent: QUIZ_ROOM_CONSENT_TEXT, name: "Quiz" },
   "management-kit": {
     room: /^vote management-kit/,
     consent: VOTE_ROOM_CONSENT_TEXT,
     name: "Management Kit",
   },
-  icebreaker: { room: null, consent: QUIZ_ROOM_CONSENT_TEXT, name: "Ice Breaker" },
+  icebreaker: {
+    room: /^quiz icebreaker Ice Breaker Sam/,
+    consent: QUIZ_ROOM_CONSENT_TEXT,
+    name: "Ice Breaker",
+  },
   "team-topologies": {
     room: /^vote team-topologies/,
     consent: VOTE_ROOM_CONSENT_TEXT,
