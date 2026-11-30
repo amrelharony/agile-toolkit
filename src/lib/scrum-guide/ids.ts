@@ -175,7 +175,7 @@ export function guidePlainText(guide: GuideText): string {
   for (const section of guide.sections) {
     lines.push(section.title);
     for (const block of section.blocks) {
-      if (block.kind === "ul" || block.kind === "ol") {
+      if ("items" in block) {
         for (const item of block.items) lines.push(runsText(item));
       } else {
         lines.push(runsText(block.runs));

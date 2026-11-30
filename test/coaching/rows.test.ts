@@ -165,7 +165,7 @@ describe("readCoachingAgreements", () => {
       {
         ...COACHING_AGREEMENT,
         status: "signed",
-        reviews: [...reviews].reverse().concat([{ at: "x" }]),
+        reviews: [...[...reviews].reverse(), { at: "x" }],
       },
     ]);
     expect(read.status).toBe("draft");

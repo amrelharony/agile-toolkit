@@ -39,21 +39,21 @@ export function movesBetween(before: Placement, after: Placement): TeamMove[] {
     const to = after.get(person) ?? null;
     if (teamKey(from) !== teamKey(to)) moves.push({ person, from, to });
   };
-  for (const person of before.keys()) add(person);
-  for (const person of after.keys()) add(person);
+  Array.from(before.keys()).forEach(add);
+  Array.from(after.keys()).forEach(add);
   return moves;
 }
 
 /** Each team's people in a placement, by team key, with the team's spelling. */
 function teamsOf(p: Placement): Map<string, { name: string; people: Set<string> }> {
   const out = new Map<string, { name: string; people: Set<string> }>();
-  for (const [person, team] of p) {
+  p.forEach((team, person) => {
     const k = teamKey(team);
-    if (!k || team === null) continue;
+    if (!k || team === null) return;
     const entry = out.get(k) ?? { name: team.trim(), people: new Set<string>() };
     entry.people.add(person);
     out.set(k, entry);
-  }
+  });
   return out;
 }
 
@@ -79,14 +79,17 @@ export function suggestPattern(before: Placement, after: Placement): ReteamingPa
   const now = teamsOf(after);
   const teamAfter = (person: string) => teamKey(after.get(person) ?? null);
 
-  for (const [k, team] of now) {
-    const absorbed = Array.from(was.values()).filter(
+  const oldTeams = Array.from(was.values());
+  const newTeams = Array.from(now.entries());
+
+  for (const [k, team] of newTeams) {
+    const absorbed = oldTeams.filter(
       (old) => old.people.size > 0 && Array.from(old.people).every((p) => teamAfter(p) === k)
     );
     if (absorbed.length >= 2 && team.people.size > 0) return "merge";
   }
 
-  for (const old of was.values()) {
+  for (const old of oldTeams) {
     const landed = new Set(
       Array.from(old.people)
         .map(teamAfter)
@@ -99,7 +102,7 @@ export function suggestPattern(before: Placement, after: Placement): ReteamingPa
     if (onlyTheirs) return "grow-and-split";
   }
 
-  for (const [k, team] of now) {
+  for (const [k, team] of newTeams) {
     if (!was.has(k) && team.people.size > 0 && team.people.size <= ISOLATION_MAX) {
       return "isolation";
     }

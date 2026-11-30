@@ -442,12 +442,12 @@ export function teamValueSetProblems(
   }
   const perValue = new Map<string, number>();
   for (const l of next.lines ?? []) perValue.set(l.valueId, (perValue.get(l.valueId) ?? 0) + 1);
-  for (const [valueId, count] of perValue) {
+  perValue.forEach((count, valueId) => {
     if (count > MANAGEMENT_KIT_MAX.linesPerValue) {
       problems.push(
         `${valueId} has ${count} lines; a value keeps ${MANAGEMENT_KIT_MAX.linesPerValue} at most.`
       );
     }
-  }
+  });
   return problems;
 }
