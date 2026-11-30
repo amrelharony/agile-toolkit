@@ -727,6 +727,45 @@ describe("AssessmentRunPanel: the self check", () => {
     expect(onSave.mock.calls[0][1]).toEqual({ subjectKey: "pair_1" });
   });
 
+  it("keeps the answers when the tool refuses the save, with no Undo, beside the tool's reason", async () => {
+    const REASON = "This round is too big to save. Nothing was saved.";
+    const onSave = vi.fn(() => false as const);
+    function Harness() {
+      const [reason, setReason] = useState<string | null>(null);
+      return (
+        <>
+          {reason && <p role="alert">{reason}</p>}
+          <AssessmentRunPanel
+            toolName="Scrum Master Growth"
+            instrument={{ ...sampleCopy(), respondent: "self", minResponses: 1 }}
+            audience="self"
+            ways={["self"]}
+            onSave={() => {
+              setReason(REASON);
+              return onSave();
+            }}
+          />
+        </>
+      );
+    }
+    render(<Harness />);
+    answerAll("Mostly");
+    fireEvent.click(screen.getByRole("button", { name: "Save my answers" }));
+    expect(await screen.findByText(REASON)).toBeInTheDocument();
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(h.undos).toEqual([]);
+    // The answers stay picked, to change or save again.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Save my answers" })).toBeEnabled()
+    );
+    for (const group of screen.getAllByRole("radiogroup")) {
+      expect(within(group).getByRole("radio", { name: "Mostly" })).toHaveAttribute(
+        "aria-checked",
+        "true"
+      );
+    }
+  });
+
   it("says a visitor's answers stay in this browser", () => {
     renderSelf();
     expect(screen.getByText(SELF_CHECK_SAVED_VISITOR)).toBeInTheDocument();

@@ -75,7 +75,9 @@ export function SelfCheckForm({
 }: SelfCheckFormProps) {
   const submit = async (answers: AnswerDraft): Promise<VoteSubmitResult> => {
     const undo = onSave(selfDraftOf(instrument, answers));
-    // Refused: the tool said why, and the answers stay on the form.
+    // Refused: the tool says why, and the answers stay on the form. The vote
+    // form has no quiet refusal yet, so "failed" also shows its own "Couldn't
+    // send your answers" line: the vote kit is to gain one for this.
     if (undo === false) return "failed";
     // The tool has written the round; the toast only offers its Undo.
     undoable({
