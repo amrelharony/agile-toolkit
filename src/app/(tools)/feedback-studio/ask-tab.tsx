@@ -7,12 +7,14 @@
  * one passed phone, paper counted by someone else, and an own view) and
  * read through its results, compare, trend and summary views.
  *
- * A round is asked once: the ask is stamped `askedAt` the first time its
- * results show (by the room or a passed phone) or its counts are saved,
- * and from then on only an own view can be added. While a room is open or
- * a phone round holds answers, the panel keeps its round on screen, and
- * showing another round or deleting this one asks first, then ends the
- * room with the signed end so phones hear the host ended it.
+ * A round is asked once: the ask is stamped `askedAt` the first time a live
+ * room or a passed phone shows its results, or when its totals are saved
+ * (count entry's totals mark it only once saved, so Save round is still
+ * there after Show totals), and from then on only an own view can be
+ * added. While a room is open or a phone round holds answers, the panel
+ * keeps its round on screen with only the way that asked it (and the own
+ * view), and showing another round or deleting this one asks first, then
+ * ends the room with the signed end so phones hear the host ended it.
  *
  * Rows are the engine's `AssessmentRound`, totals only, named neutrally
  * from the role; who a round is about and what you'll try stay in the
@@ -198,6 +200,12 @@ export function AskTab({
   const [busy, setBusy] = useState<AskBusy | null>(null);
   const roomRef = useRef<AskBusy | null>(null);
   const deviceRef = useRef<AskBusy | null>(null);
+  /**
+   * The way that asked the round held on screen (its live room's or phone
+   * round's results showed, or its totals were saved): while held, only
+   * that way and the own view stay, so the other can't reveal it again.
+   */
+  const [askedBy, setAskedBy] = useState<{ askId: string; way: "room" | "device" } | null>(null);
   const report = useCallback(() => {
     const next = roomRef.current ?? deviceRef.current;
     setBusy(next);
@@ -292,7 +300,8 @@ export function AskTab({
 
   const day = () => today || todayLocalISO();
 
-  const markAsked = (askId: string) => {
+  /** Stamp the round asked (once), and note the way that asked it. */
+  const markAsked = (askId: string, way: "room" | "device") => {
     updateFeedbackStudio((s) => {
       const a = s.asks.find((x) => x.id === askId);
       if (!a || a.askedAt) return null;
@@ -302,6 +311,17 @@ export function AskTab({
         asks: s.asks.map((x) => (x.id === askId ? { ...x, askedAt: now, updatedAt: now } : x)),
       };
     });
+    setAskedBy((cur) => (cur?.askId === askId ? cur : { askId, way }));
+  };
+
+  /**
+   * Results showed in the run panel. Only a live room's or a phone round's
+   * reveal marks the round asked: count entry's "Show totals" shows what
+   * the host typed and marks it only once saved, so its Save round stays.
+   */
+  const resultsShown = (askId: string, way: "room" | "device") => {
+    const holder = way === "room" ? roomRef.current : deviceRef.current;
+    if (holder?.askId === askId) markAsked(askId, way);
   };
 
   const saveDraft = (
@@ -347,11 +367,12 @@ export function AskTab({
       : undefined;
     if (rawReplaced) ws().removeAssessmentRound(rawReplaced.id);
     ws().upsertAssessmentRound(row);
-    // Counts typed in mark the round asked; their Undo takes the mark back
-    // (re-entering the same slips shows nothing new). A room or a passed
-    // phone was marked when its results showed, and stays marked.
+    // Saved totals mark the round asked, if nothing did yet (counts typed
+    // in are marked only now); the save's Undo takes back only a mark this
+    // save made (re-entering the same slips shows nothing new). A room or a
+    // passed phone was marked when its results showed, and stays marked.
     const stamped = part === "others" && !ask.askedAt;
-    if (part === "others") markAsked(ask.id);
+    if (part === "others") markAsked(ask.id, draft.source === "device" ? "device" : "room");
     const withheld =
       part === "others"
         ? (instruments.get(draft.instrumentId)?.items.filter((i) => !draft.counts[i.id]).length ??
@@ -365,7 +386,7 @@ export function AskTab({
     return () => {
       ws().removeAssessmentRound(row.id);
       if (rawReplaced) ws().upsertAssessmentRound(rawReplaced);
-      if (part === "others" && (stamped || draft.source === "count")) {
+      if (stamped) {
         updateFeedbackStudio((s) => ({
           ...s,
           asks: s.asks.map((x) => {
@@ -375,6 +396,7 @@ export function AskTab({
             return { ...rest, updatedAt: new Date().toISOString() };
           }),
         }));
+        setAskedBy((cur) => (cur?.askId === ask.id ? null : cur));
       }
     };
   };
@@ -556,13 +578,17 @@ export function AskTab({
           rows={rowsOf(panelAsk)}
           rounds={rounds}
           held={busy?.askId === panelAsk.id}
+          askedBy={askedBy?.askId === panelAsk.id ? askedBy.way : null}
           endRoomRef={endRoomRef}
           crypto={crypto}
           onSave={saveDraft}
-          onResultsShown={() => markAsked(panelAsk.id)}
+          onResultsShown={(way) => resultsShown(panelAsk.id, way)}
           onLive={(askId, live) => {
             if (panelIdRef.current !== askId) return;
             roomRef.current = live ? { askId, kind: "room", unsaved: live.unsaved } : null;
+            // Revealed results in the room ask the round, even when count
+            // entry's totals were shown first on this panel.
+            if (live?.unsaved) markAsked(askId, "room");
             report();
           }}
           onDevice={(askId, device) => {
@@ -592,10 +618,15 @@ interface AskViewProps {
    * first show) never takes the room or the phone away before Save.
    */
   held: boolean;
+  /**
+   * The way that asked this round while it is held: once asked, only that
+   * way stays (with the own view), so the other way can't reveal it again.
+   */
+  askedBy: "room" | "device" | null;
   endRoomRef: EndLiveRoomRef;
   crypto?: VoteCrypto | null;
   onSave: (draft: AssessmentRoundDraft, meta: AssessmentSaveMeta) => (() => void) | false;
-  onResultsShown: () => void;
+  onResultsShown: (way: "room" | "device") => void;
   onLive: (askId: string, live: { minN: number; unsaved: boolean } | null) => void;
   onDevice: (askId: string, device: { unsaved: boolean } | null) => void;
   onSummary: (
@@ -616,6 +647,7 @@ function AskView({
   rows,
   rounds,
   held,
+  askedBy,
   endRoomRef,
   crypto,
   onSave,
@@ -628,8 +660,12 @@ function AskView({
 }: AskViewProps) {
   const uid = useId();
   const example = isExampleId(ask.id);
+  // Held: the ways it started with, until it is asked; then the way that
+  // asked it (its panel slot stays, so it stays mounted) and the own view.
   const ways: ("room" | "device" | "self")[] = held
-    ? ["room", "device", "self"]
+    ? ask.askedAt && askedBy
+      ? [askedBy, "self"]
+      : ["room", "device", "self"]
     : waysFor(ask, Boolean(rows.own));
   const me = ask.about === "me";
   const title = roundTitle(ask);

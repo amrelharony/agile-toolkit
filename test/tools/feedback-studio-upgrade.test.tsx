@@ -75,6 +75,10 @@ vi.mock("@/components/collab/vote-room/vote-round-panel", async () => {
         >
           Fake open
         </button>
+        {/* The live room's revealed results, not saved yet (the kit's own signal). */}
+        <button type="button" onClick={() => live({ minN: 5, unsaved: true })}>
+          Fake unsaved
+        </button>
         <button type="button" onClick={() => setResult(h.result)}>
           Fake reveal
         </button>
@@ -91,6 +95,8 @@ vi.mock("@/components/collab/vote-room/vote-round-panel", async () => {
         <button type="button" onClick={() => live(null)}>
           Fake close
         </button>
+        {/* The run panel's other one-screen way ("Pass one phone round"). */}
+        {(props.alsoOneScreen as { action?: ReactNode } | undefined)?.action}
         {result !== null && (props.renderResults as (r: unknown) => ReactNode)(result)}
       </div>
     );
@@ -596,6 +602,88 @@ describe("Feedback Studio: the Ask tab", () => {
     act(() => h.saveUndo?.());
     expect(ws().assessmentRounds).toEqual([]);
     expect(fs().asks[0].askedAt).toBeUndefined();
+  });
+
+  it("keeps count entry's Save round after Show totals, and marks the round asked only on save", async () => {
+    seed({ asks: [ask()] });
+    h.result = result("facilitator");
+    h.params = new URLSearchParams("ask=fbask_me");
+    renderPage();
+    await screen.findByTestId("vote-round-panel", {}, LOADED);
+    // The kit always shows the typed totals before Save round.
+    fireEvent.click(screen.getByRole("button", { name: "Fake reveal" }));
+    expect(await screen.findByTestId("assessment-results")).toBeInTheDocument();
+    expect(fs().asks[0].askedAt).toBeUndefined();
+    expect(screen.getByTestId("vote-round-panel")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Fake save" }));
+    expect(ws().assessmentRounds).toHaveLength(1);
+    expect(ws().assessmentRounds![0]).toMatchObject({ source: "count", pairId: "fbask_me" });
+    expect(fs().asks[0].askedAt).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId("vote-round-panel")).toBeNull());
+  });
+
+  it("marks the round asked when the live room reveals, even after count entry's totals showed", async () => {
+    seed({ asks: [ask()] });
+    h.result = result("facilitator");
+    h.params = new URLSearchParams("ask=fbask_me");
+    renderPage();
+    await screen.findByTestId("vote-round-panel", {}, LOADED);
+    fireEvent.click(screen.getByRole("button", { name: "Fake reveal" }));
+    await screen.findByTestId("assessment-results");
+    expect(fs().asks[0].askedAt).toBeUndefined();
+    fireEvent.click(screen.getByRole("button", { name: "Fake open" }));
+    expect(fs().asks[0].askedAt).toBeUndefined();
+    fireEvent.click(screen.getByRole("button", { name: "Fake unsaved" }));
+    await waitFor(() => expect(fs().asks[0].askedAt).toBeTruthy());
+    // The room asked it: its panel stays, and the passed phone goes.
+    expect(screen.getByTestId("vote-round-panel")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pass one phone round" })).toBeNull();
+  });
+
+  it("leaves a room's mark when a later count save is undone", async () => {
+    seed({ asks: [ask()] });
+    h.params = new URLSearchParams("ask=fbask_me");
+    renderPage();
+    await screen.findByTestId("vote-round-panel", {}, LOADED);
+    fireEvent.click(screen.getByRole("button", { name: "Fake open" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fake reveal" }));
+    await waitFor(() => expect(fs().asks[0].askedAt).toBeTruthy());
+    const asked = fs().asks[0].askedAt;
+    h.result = result("facilitator");
+    fireEvent.click(screen.getByRole("button", { name: "Fake save" }));
+    expect(ws().assessmentRounds![0].source).toBe("count");
+    act(() => h.saveUndo?.());
+    expect(ws().assessmentRounds).toEqual([]);
+    // Results already showed in the room: the round stays asked.
+    expect(fs().asks[0].askedAt).toBe(asked);
+  });
+
+  it("drops the live room once a phone round's results show, and saves the phone round", async () => {
+    seed({ asks: [ask()] });
+    h.params = new URLSearchParams("ask=fbask_me");
+    renderPage();
+    await screen.findByTestId("vote-round-panel", {}, LOADED);
+    fireEvent.click(screen.getByRole("button", { name: "Pass one phone round" }));
+    const round = await screen.findByTestId("pass-device-round");
+    for (let n = 1; n <= 5; n++) {
+      for (const group of within(round).getAllByRole("radiogroup")) {
+        fireEvent.click(within(group).getByRole("radio", { name: "Mostly true" }));
+      }
+      fireEvent.click(within(round).getByRole("button", { name: "Done, hide my answers" }));
+      await within(round).findByText(new RegExp(`^${n} (person has|people have) answered`));
+    }
+    expect(fs().asks[0].askedAt).toBeUndefined();
+    fireEvent.click(within(round).getByRole("button", { name: "Show results" }));
+    await waitFor(() => expect(fs().asks[0].askedAt).toBeTruthy());
+    // Asked by the phone: no live round or count entry beside it any more.
+    await waitFor(() => expect(screen.queryByTestId("vote-round-panel")).toBeNull());
+    const still = screen.getByTestId("pass-device-round");
+    fireEvent.click(within(still).getByRole("button", { name: "Save round" }));
+    expect(ws().assessmentRounds![0]).toMatchObject({ source: "device", responses: 5 });
+    fireEvent.click(screen.getByRole("button", { name: "Hide the phone round" }));
+    await waitFor(() => expect(screen.queryByTestId("pass-device-round")).toBeNull());
+    expect(screen.queryByTestId("vote-round-panel")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Pass one phone round" })).toBeNull();
   });
 
   it("holds the live round on screen and asks before showing another, ending the room", async () => {
