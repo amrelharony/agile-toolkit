@@ -1,5 +1,5 @@
 {
-  "//": "next build's type check (next.config.mjs typescript.tsconfigPath): the app without its tests and scripts, which CI's tsc --noEmit still checks against tsconfig.json.",
+  "//": "next build's type check (next.config.mjs typescript.tsconfigPath): the app without its tests and scripts, which tsconfig.test.json checks (npm run typecheck and CI run both, one after the other).",
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "plugins": [

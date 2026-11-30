@@ -1,0 +1,6 @@
+{
+  "//": "tsc for the tests and scripts (the app is tsconfig.build.json); npm run typecheck runs both, one after the other.",
+  "extends": "./tsconfig.json",
+  "include": ["next-env.d.ts", "test/**/*.ts", "test/**/*.tsx", "scripts/**/*.ts"],
+  "exclude": ["node_modules", "design-system", "mcp-server"]
+}
