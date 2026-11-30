@@ -80,7 +80,11 @@ export function FromCoaching({
         From coaching
       </h4>
       {items.length === 0 ? (
-        <p ref={doneRef} tabIndex={-1} className="rounded-sm text-xs text-sub focus:outline-none">
+        <p
+          ref={doneRef}
+          tabIndex={-1}
+          className="rounded-sm text-xs text-sub focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
           Every open action from your coaching sessions with {meeting.report} is on this agenda.
         </p>
       ) : (

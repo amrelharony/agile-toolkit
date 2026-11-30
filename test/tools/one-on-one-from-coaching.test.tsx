@@ -143,6 +143,8 @@ describe("From coaching", () => {
       "Every open action from your coaching sessions with Raj is on this agenda."
     );
     await waitFor(() => expect(done).toHaveFocus());
+    // A keyboard user sees where focus went: the house focus ring.
+    expect(done).toHaveClass("focus-visible:ring-2", "focus-visible:ring-ring");
     expect(stored()[0].agenda.map((a) => a.text)).toEqual([
       "Run one refinement with the PO",
       "Ask the team what helps",
