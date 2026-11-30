@@ -4,8 +4,8 @@
  * "Suggest without AI" from the bands, keeping the paragraph and focus
  * lines with Undo (each toast its own id), focus lines refused without a
  * summary or past three, Send to by tool (none for Feedback Studio, none
- * for an example round) under a sourceRef the back-link scan reads, and
- * removing what was kept.
+ * for an example round, saying why once) under a sourceRef the back-link
+ * scan reads, and removing what was kept.
  */
 
 import { readFileSync } from "node:fs";
@@ -314,6 +314,23 @@ describe("AssessmentSummaryPanel: what was kept", () => {
     expect(send).toBeDisabled();
     // The reason sits beside the off trigger, as its description, and only there.
     expect(send).toHaveAccessibleDescription(EXAMPLE_NOT_SENT);
+    expect(screen.getAllByText(EXAMPLE_NOT_SENT)).toHaveLength(1);
+  });
+
+  it("says why an example round's focus lines can't be sent once, however many there are", () => {
+    const two: AssessmentSummary = {
+      ...kept,
+      focus: [
+        { dimensionId: "focus", text: "Agree one Sprint Goal." },
+        { dimensionId: "pace", text: "Leave slack in the sprint." },
+      ],
+    };
+    renderPanel({ initial: lowFocusRound({ id: "example-asmt-1", summary: two }) });
+    const first = screen.getByRole("button", { name: "Send to… Agree one Sprint Goal." });
+    const second = screen.getByRole("button", { name: "Send to… Leave slack in the sprint." });
+    expect(first).toBeDisabled();
+    expect(second).toBeDisabled();
+    expect(first).toHaveAccessibleDescription(EXAMPLE_NOT_SENT);
     expect(screen.getAllByText(EXAMPLE_NOT_SENT)).toHaveLength(1);
   });
 
