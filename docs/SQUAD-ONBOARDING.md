@@ -103,7 +103,7 @@ For pure-compute tools (calculators), omit `mcpHandler` — the `handler` runs a
 ```bash
 # Type-check + lint
 npm run lint
-npx tsc --noEmit
+npm run typecheck
 
 # Smoke test (calls every action with stub args via /api/mcp)
 npm run mcp:smoke -- --tool {tool-id}
