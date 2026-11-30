@@ -10,7 +10,7 @@
 
 import { cardWords, stem } from "@/app/(tools)/retro/themes";
 import type { KnowProfile } from "@/lib/stores/workspace-types";
-import { headItems } from "./model";
+import { headItems, listedNames } from "./model";
 
 /** At most this many words or things are shown. */
 export const COMMON_MAX = 10;
@@ -80,6 +80,7 @@ export function commonWords(answers: readonly { name: string; text: string }[]):
 export function thingsInCommon(profiles: readonly KnowProfile[]): CommonThing[] {
   const byStem = new Map<string, { name: string; branch: string }[]>();
   const texts: string[] = [];
+  const names = listedNames(profiles);
   for (const p of profiles) {
     const mine = new Map<string, string>();
     for (const head of p.map?.heads ?? []) {
@@ -92,7 +93,7 @@ export function thingsInCommon(profiles: readonly KnowProfile[]): CommonThing[] 
       }
     }
     for (const [s, branch] of Array.from(mine)) {
-      byStem.set(s, [...(byStem.get(s) ?? []), { name: p.name, branch }]);
+      byStem.set(s, [...(byStem.get(s) ?? []), { name: names.get(p.id) ?? p.name, branch }]);
     }
   }
   const spelled = spellings(texts);

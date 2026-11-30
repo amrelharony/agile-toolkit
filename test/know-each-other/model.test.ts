@@ -23,7 +23,9 @@ import { newKnowHeadId, newKnowProfileId } from "@/lib/know-each-other/ids";
 import {
   KNOW_EPOCH,
   checkPerson,
+  controlName,
   isOnTeam,
+  listedNames,
   manualProgress,
   mapProgress,
   notStarted,
@@ -492,6 +494,25 @@ describe("what people share", () => {
     expect(hiking && thingLine(hiking)).toBe(
       "hiking: Maya (What I do for fun), Lena (What I do for fun)"
     );
+  });
+
+  it("names an example row apart only beside a real row of the same name", () => {
+    const [maya, , lena] = buildExample(new Date(AT));
+    const realMaya = person({
+      id: "know_real",
+      map: {
+        heads: [{ id: "fun", label: "Fun" }],
+        items: { fun: [{ id: "r1", text: "Hiking trips" }] },
+      },
+    });
+    expect(controlName(maya)).toBe("Maya (example)");
+    expect(controlName(realMaya)).toBe("Maya");
+    const names = listedNames([maya, lena, realMaya]);
+    expect(names.get(maya.id)).toBe("Maya (example)");
+    expect(names.get(lena.id)).toBe("Lena");
+    expect(names.get("know_real")).toBe("Maya");
+    const hiking = thingsInCommon([maya, realMaya]).find((t) => t.word.startsWith("hik"));
+    expect(hiking?.people.map((p) => p.name)).toEqual(["Maya (example)", "Maya"]);
   });
 });
 

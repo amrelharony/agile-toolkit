@@ -355,6 +355,30 @@ export function newKnowProfile(values: PersonValues, id: string, now: string): K
   };
 }
 
+/**
+ * A person's name in a control's name: "Maya (example)" for an example row,
+ * as the pickers show it, so a real Maya added beside the example's (the
+ * add check lets her in) never shares a button's name with her.
+ */
+export function controlName(p: KnowProfile): string {
+  return isExampleId(p.id) ? `${p.name} (example)` : p.name;
+}
+
+/**
+ * Names as lists of people show them (answers side by side, things in
+ * common), by row id: an example row reads "Maya (example)" only when a
+ * real row has the same name, so an example on its own reads plainly.
+ */
+export function listedNames(profiles: readonly KnowProfile[]): Map<string, string> {
+  const real = new Set(profiles.filter((p) => !isExampleId(p.id)).map((p) => nameKey(p.name)));
+  return new Map(
+    profiles.map((p) => [
+      p.id,
+      isExampleId(p.id) && real.has(nameKey(p.name)) ? controlName(p) : p.name,
+    ])
+  );
+}
+
 /** Whether a person is on the Team page: by their member id, or else by name (examples left out). */
 export function isOnTeam(p: KnowProfile, members: readonly TeamMember[] | undefined): boolean {
   const real = realMembers(members);

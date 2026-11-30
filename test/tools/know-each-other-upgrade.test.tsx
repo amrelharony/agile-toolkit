@@ -13,7 +13,7 @@ import {
   type WorkingAgreement,
 } from "@/lib/stores/workspace-types";
 import { KNOW_EACH_OTHER_ACTIONS } from "@/lib/history/event-actions";
-import { exampleId } from "@/lib/utils/example-id";
+import { exampleId, isExampleId } from "@/lib/utils/example-id";
 import { KNOW_SETTINGS_INITIAL } from "@/lib/know-each-other/state";
 import { knowSettings, useKnowSettings } from "@/lib/know-each-other/store";
 import { enterLiveVisitorRoom } from "@/lib/realtime/live-visitor-room";
@@ -325,6 +325,50 @@ describe("people", () => {
         .knowProfiles!.map((p) => p.id)
         .sort()
     ).toEqual(["k1", "k2"]);
+  });
+
+  it("names an example row apart from a real one of the same name", async () => {
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    addPerson("Maya");
+    expect(screen.getByRole("button", { name: "Options for Maya" })).toBeInTheDocument();
+    const example = screen.getByRole("button", { name: "Options for Maya (example)" });
+    fireEvent.pointerDown(example, { button: 0, pointerType: "mouse" });
+    expect(
+      await screen.findByRole("menuitem", { name: "Open Maya's manual (example)" })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Open Maya's map (example)" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: "Remove Maya's entries (example)" })
+    ).toBeInTheDocument();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await manualsLoaded();
+    // Side by side: the real Maya's answer beside the example's, each named apart.
+    const real = ws().knowProfiles!.find((p) => p.name === "Maya" && !isExampleId(p.id))!;
+    act(() =>
+      useWorkspaceStore.setState({
+        knowProfiles: ws().knowProfiles!.map((p) =>
+          p.id === real.id
+            ? {
+                ...p,
+                manual: {
+                  heads: [{ id: "reach-me", label: "Best ways to reach me" }],
+                  answers: { "reach-me": [{ id: "r1", text: "A note first" }] },
+                },
+              }
+            : p
+        ),
+      })
+    );
+    const side = screen
+      .getByRole("heading", { name: "Side by side" })
+      .closest(".panel") as HTMLElement;
+    const list = within(side).getByRole("list", { name: /^Everyone's answers to/ });
+    const names = within(list)
+      .getAllByRole("listitem")
+      .map((li) => li.querySelector("p")?.textContent);
+    expect(names).toContain("Maya");
+    expect(names).toContain("Maya (example)");
   });
 
   it("removes everyone after asking, with Undo, focus on the add field", async () => {

@@ -23,6 +23,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
+  controlName,
   isOnTeam,
   peopleWhoLeft,
   profileLine,
@@ -111,6 +112,10 @@ export function PeoplePanel({
             const example = isExampleId(p.id);
             const held = inGame.has(p.id);
             const gone = left.has(p.id);
+            // Controls name an example row "Maya (example)", so a real Maya
+            // beside her never shares a button's name.
+            const who = controlName(p);
+            const tag = example ? " (example)" : "";
             const facts = [
               isOnTeam(p, roster) ? "On the team" : "Not on the team list",
               gone ? "No longer on the Team page" : "",
@@ -138,7 +143,7 @@ export function PeoplePanel({
                       size="sm"
                       className="min-touch-coarse"
                       disabled={held}
-                      aria-label={`Remove their entries: ${p.name}`}
+                      aria-label={`Remove their entries: ${who}`}
                       onClick={() => onRemove(p)}
                     >
                       Remove their entries
@@ -151,7 +156,7 @@ export function PeoplePanel({
                         variant="ghost"
                         size="sm"
                         data-person-options={p.id}
-                        aria-label={`Options for ${p.name}`}
+                        aria-label={`Options for ${who}`}
                         className="min-touch-coarse h-8 w-8 p-0"
                       >
                         <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
@@ -159,13 +164,13 @@ export function PeoplePanel({
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuLabel className="text-xs font-medium text-sub">
-                        {p.name}
+                        {who}
                       </DropdownMenuLabel>
                       <DropdownMenuItem onSelect={() => onOpen(p, "manuals")}>
-                        Open {p.name}&apos;s manual
+                        Open {p.name}&apos;s manual{tag}
                       </DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => onOpen(p, "maps")}>
-                        Open {p.name}&apos;s map
+                        Open {p.name}&apos;s map{tag}
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         disabled={held}
@@ -173,7 +178,7 @@ export function PeoplePanel({
                         className="text-danger"
                       >
                         <Trash2 aria-hidden="true" />
-                        Remove {p.name}&apos;s entries
+                        Remove {p.name}&apos;s entries{tag}
                       </DropdownMenuItem>
                       {held && <p className="px-2 pb-1.5 text-xs text-sub">{END_GAME_FIRST}</p>}
                     </DropdownMenuContent>

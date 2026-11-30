@@ -14,7 +14,13 @@ import { SectionItemsCard } from "@/components/sectioned/section-items-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { commonWords } from "@/lib/know-each-other/common";
-import { headItems, notStarted, withHeadItems, withItemLinks } from "@/lib/know-each-other/model";
+import {
+  headItems,
+  listedNames,
+  notStarted,
+  withHeadItems,
+  withItemLinks,
+} from "@/lib/know-each-other/model";
 import type { KnowSettings } from "@/lib/know-each-other/state";
 import {
   KNOW_MAX,
@@ -58,16 +64,15 @@ export function ManualsTab({
   const compareHead = prompts.find((q) => q.id === compare) ?? prompts[0] ?? null;
   const waiting = notStarted(profiles, roster);
 
-  const answers = useMemo(
-    () =>
-      compareHead
-        ? profiles.flatMap((p) => {
-            const text = headItems(p, "manual", compareHead.id)[0]?.text.trim() ?? "";
-            return text ? [{ id: p.id, name: p.name, text }] : [];
-          })
-        : [],
-    [profiles, compareHead]
-  );
+  const answers = useMemo(() => {
+    if (!compareHead) return [];
+    // An example row beside a real one of the same name reads "Maya (example)".
+    const names = listedNames(profiles);
+    return profiles.flatMap((p) => {
+      const text = headItems(p, "manual", compareHead.id)[0]?.text.trim() ?? "";
+      return text ? [{ id: p.id, name: names.get(p.id) ?? p.name, text }] : [];
+    });
+  }, [profiles, compareHead]);
   const common = useMemo(() => commonWords(answers), [answers]);
 
   const card = (
