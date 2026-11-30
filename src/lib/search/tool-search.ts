@@ -420,6 +420,10 @@ export const TOOL_KEYWORDS: Record<string, string[]> = {
     "manifesto self-check",
     "agile values check",
     "agile principles check",
+    "levels of conflict",
+    "conflict level",
+    "speed leas",
+    "conflict escalation",
   ],
   "coaching-studio": [
     "grow model",

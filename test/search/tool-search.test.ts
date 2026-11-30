@@ -89,6 +89,7 @@ describe("searchTools", () => {
     ["westrum", "team-assessments"],
     ["zombie scrum", "team-assessments"],
     ["manifesto self-check", "team-assessments"],
+    ["levels of conflict", "team-assessments"],
     ["psychological safety", "psych-safety"],
     ["deployment frequency", "dora-scorecard"],
     ["grow model", "coaching-studio"],
