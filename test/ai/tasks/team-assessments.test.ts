@@ -20,6 +20,10 @@ import {
   teamAssessmentsSummaryFallback,
   teamAssessmentsSummaryTask as ref,
 } from "@/lib/ai/tasks/team-assessments.lite";
+import { scaleRange } from "@/lib/assessments/bands";
+import type { AssessmentInstrument } from "@/lib/assessments/types";
+import { readTeamRounds, summaryInputFor } from "@/lib/team-assessments/rounds";
+import { allChecks, every, teamRound } from "../../team-assessments/fixtures";
 
 const task = teamAssessmentsSummaryTask;
 
@@ -157,5 +161,72 @@ describe("team-assessments.summary", () => {
     expect(
       task.input.safeParse({ ...task.sample, dimensions: [{ ...dims[0], label: w(61) }] }).success
     ).toBe(false);
+  });
+});
+
+/* ── Team Assessments' own checks (the tools plan's P3.1) ─────────────── */
+
+describe("team-assessments.summary on the tool's ten checks", () => {
+  /** A round of `inst` with dimensions spread low to high, as a real round reads. */
+  const spread = (inst: AssessmentInstrument) =>
+    Object.fromEntries(
+      inst.dimensions.map((d, i) => [d.id, Math.min(scaleRange(inst.scale).max, 2 + (i % 3) * 0.7)])
+    );
+
+  it("builds an input the schema takes from every check, and a valid answer without AI", async () => {
+    for (const inst of await allChecks()) {
+      const before = teamRound(inst, every(inst, 2), { id: "asmt_before", date: "2026-10-01" });
+      const now = teamRound(inst, spread(inst), { id: "asmt_now" });
+      const rounds = readTeamRounds([before, now]);
+      const { input } = summaryInputFor(inst, rounds[1], rounds);
+      expect(task.input.safeParse(input).success, inst.id).toBe(true);
+      expect(input.compare).toBe("previous");
+      expect(task.output.safeParse(task.fallback(input)).success, inst.id).toBe(true);
+
+      const alone = summaryInputFor(inst, rounds[0], rounds.slice(0, 1)).input;
+      expect(alone.compare, inst.id).toBeUndefined();
+      expect(task.output.safeParse(task.fallback(alone)).success, inst.id).toBe(true);
+    }
+  });
+
+  it("answers without AI when every dimension but one is held back", async () => {
+    for (const inst of await allChecks()) {
+      const targets = { ...every(inst, null), [inst.dimensions[0].id]: 2.5 };
+      const r = readTeamRounds([teamRound(inst, targets)]);
+      const { input } = summaryInputFor(inst, r[0], r);
+      expect(task.input.safeParse(input).success, inst.id).toBe(true);
+      const out = task.fallback(input);
+      expect(task.output.safeParse(out).success, inst.id).toBe(true);
+      expect(out.focus.map((f) => f.dimensionId)).toEqual([inst.dimensions[0].id]);
+    }
+  });
+
+  it("fits the body budget for every check at its largest, in 3-byte text", async () => {
+    const w = (s: string | undefined) => (s === undefined ? s : "界".repeat(s.length));
+    for (const inst of await allChecks()) {
+      const r = readTeamRounds([teamRound(inst, spread(inst))]);
+      const { input } = summaryInputFor(inst, r[0], r);
+      const wide = {
+        ...input,
+        instrumentId: "i".repeat(32),
+        dimensions: input.dimensions.map((d) => ({
+          ...d,
+          id: d.id.padEnd(32, "d"),
+          label: w(d.label) as string,
+          band: w(d.band),
+          next: w(d.next),
+        })),
+        items: input.items.map((it) => ({
+          ...it,
+          id: it.id.padEnd(32, "s"),
+          dimensionId: it.dimensionId.padEnd(32, "d"),
+        })),
+        leading: input.leading?.map((id) => id.padEnd(32, "d")),
+      };
+      expect(task.input.safeParse(wide).success, inst.id).toBe(true);
+      expect(jsonBytes({ task: task.id, input: wide }), inst.id).toBeLessThanOrEqual(
+        TOOL_AI_BODY_BUDGET
+      );
+    }
   });
 });
