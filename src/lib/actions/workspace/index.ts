@@ -6380,6 +6380,13 @@ const AssessmentRoundSchema = z
       problem(["instrumentId"], `"${r.instrumentId}" isn't a check the catalog has.`);
       return;
     }
+    // A round is its tool's: another tool's check would show on a page that never offers it.
+    if (meta.toolId !== r.toolId) {
+      problem(
+        ["instrumentId"],
+        `${meta.name} belongs to another tool, so this tool can't save a round of it.`
+      );
+    }
     if (r.version > meta.version) {
       problem(["version"], `${meta.name} is at version ${meta.version}.`);
     }
