@@ -1782,13 +1782,13 @@ export const KNOW_EACH_OTHER_ACTIONS = {
   REPLY_IMPORTED: "reply_imported",
   /** Payload: the part, how many prompts and the source (ai, starter or typed). */
   PROMPTS_CHANGED: "prompts_changed",
-  /** Payload: the word set, how many people and the way (pass or paper). */
+  /** Payload: set (the word set's id), people (how many picked) and how ("pass" or "paper"). */
   WINDOW_SAVED: "window_saved",
-  /** Payload: how many facts, players and right answers. */
+  /** Payload: facts (how many the game on one screen reached), players (how many people's facts the deck held) and right (how many the group got right). */
   GAME_PLAYED: "game_played",
-  /** Payload: how many facts and players. */
+  /** Payload: facts (how many questions the room opened) and players (the most people who joined, the host left out). */
   GAME_ROOM_CLOSED: "game_room_closed",
-  /** Payload: how many facts were deleted. */
+  /** Payload: facts (how many were deleted). */
   FACTS_DELETED: "facts_deleted",
 } as const;
 
