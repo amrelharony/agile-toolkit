@@ -71,8 +71,8 @@ describe("isVisitorAction", () => {
   /**
    * Besides the canvas, the verbs that run a live room on the page (they
    * reach the people in it), each named here so a new one is a decision:
-   * Audience Wall's room controls, and the round an open Quick Vote room
-   * asks next.
+   * Audience Wall's room controls, the round an open Quick Vote room
+   * asks next, and the live quiz room's controls.
    */
   const LIVE_ROOM_VERBS = [
     "tool.audience_wall.room_status",
@@ -82,6 +82,12 @@ describe("isVisitorAction", () => {
     "tool.audience_wall.lower_hands",
     "tool.audience_wall.scoring",
     "tool.quick_vote.start_round",
+    "tool.quiz.room_status",
+    "tool.quiz.next",
+    "tool.quiz.reveal",
+    "tool.quiz.open_board",
+    "tool.quiz.close_question",
+    "tool.quiz.add_time",
   ];
 
   it("leaves only the canvas actions and the live-room verbs closed to visitors", () => {
