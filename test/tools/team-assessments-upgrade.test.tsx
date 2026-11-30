@@ -512,6 +512,29 @@ describe("Team Assessments: results", () => {
     expect(screen.queryByLabelText("Compare with")).toBeNull();
   });
 
+  it("names each round's check in the picker, so two checks' Round 1 read apart", async () => {
+    seed(
+      five("asmt_a", "2026-10-01", low, { name: "Round 1" }),
+      teamRound(c("zombie-scrum"), every(c("zombie-scrum"), 3), {
+        id: "asmt_z",
+        name: "Round 1",
+        date: "2026-10-01",
+        createdAt: "2026-10-01T11:00:00.000Z",
+        updatedAt: "2026-10-01T11:00:00.000Z",
+      })
+    );
+    renderPage();
+    const picker = await screen.findByLabelText("Round");
+    expect(
+      within(picker)
+        .getAllByRole("option")
+        .map((o) => o.textContent)
+    ).toEqual([
+      "Zombie Scrum check · Round 1 · 1 Oct 2026",
+      "Five layers of teamwork · Round 1 · 1 Oct 2026",
+    ]);
+  });
+
   it("opens a round from ?round=, exports it, and shows the trend's start", async () => {
     seed(
       five("asmt_a", "2026-08-01", low),
@@ -717,7 +740,7 @@ describe("Team Assessments: results", () => {
       payload: { roundId: "asmt_c", instrument: "five-layers" },
     });
     expect(lastUndo()).toMatchObject({
-      label: "Deleted Round of 2026-10-01",
+      label: "Deleted Round of 2026-10-01 (Five layers of teamwork)",
       id: "team-assessments-round-deleted",
     });
     await waitFor(() => expect(screen.getByLabelText("Round")).toHaveFocus());

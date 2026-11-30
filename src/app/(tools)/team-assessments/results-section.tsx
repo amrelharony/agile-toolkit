@@ -26,6 +26,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { teamAssessmentsSummaryTask } from "@/lib/ai/tasks/team-assessments.lite";
+import { instrumentMeta } from "@/lib/assessments/catalog";
 import { roundDateProblem } from "@/lib/assessments/rounds";
 import { scoreRound } from "@/lib/assessments/score";
 import type { AssessmentInstrument } from "@/lib/assessments/types";
@@ -81,6 +82,18 @@ export function dayText(day: string): string {
     year: "numeric",
     timeZone: "UTC",
   });
+}
+
+/**
+ * A round in the Results picker: its check, name and day, so two checks'
+ * "Round 1" on the same day read apart (the check's name from the catalog's
+ * light meta).
+ */
+export function roundOptionText(
+  r: Pick<AssessmentRound, "instrumentId" | "name" | "date">
+): string {
+  const check = instrumentMeta(r.instrumentId)?.name;
+  return `${check ? `${check} · ` : ""}${r.name} · ${dayText(r.date)}`;
 }
 
 const ws = () => useWorkspaceStore.getState();
@@ -261,7 +274,7 @@ export function ResultsSection({
     if (!before) return;
     const left = rounds.length - 1;
     undoable({
-      label: `Deleted ${shown.name}`,
+      label: `Deleted ${shown.name} (${instrument.name})`,
       id: ROUND_TOAST_IDS.deleted,
       apply: () => ws().removeAssessmentRound(before.id),
       revert: () => {
@@ -299,7 +312,7 @@ export function ResultsSection({
         >
           {newestFirst.map((r) => (
             <option key={r.id} value={r.id}>
-              {r.name} · {dayText(r.date)}
+              {roundOptionText(r)}
             </option>
           ))}
         </select>
