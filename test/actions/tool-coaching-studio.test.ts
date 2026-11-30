@@ -41,6 +41,7 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 import * as serverStore from "@/lib/actions/server-store";
 import { registry } from "@/lib/actions/registry";
 import { readSessions } from "@/lib/coaching/model";
+import { todayIso } from "@/lib/sprints/series";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   COACHING_AGREEMENT_KIND,
@@ -519,6 +520,36 @@ describe("log_stances", () => {
       reason: "unknown_stance",
     });
     expect(ws().stanceReadings).toEqual([]);
+  });
+
+  it("refuses a day still to come, in the browser and over MCP", async () => {
+    const points = { coach: 20 };
+    const local = (days: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + days);
+      return todayIso(d);
+    };
+    // The browser's own today, and the earliest zone's today on the server.
+    const earliest = (days: number) =>
+      new Date(Date.now() + 14 * 60 * 60 * 1000 + days * 24 * 60 * 60 * 1000)
+        .toISOString()
+        .slice(0, 10);
+    const refused = { logged: false, reason: "bad_date" };
+    expect(await run(verb("log_stances"), { points, date: local(1) })).toEqual(refused);
+    expect(await run(verb("log_stances"), { points, date: "2999-01-01" })).toEqual(refused);
+    expect(await runMcp(verb("log_stances"), { points, date: earliest(1) })).toEqual(refused);
+    expect(serverStore.serverUpsertEntity).not.toHaveBeenCalled();
+    expect(ws().stanceReadings).toEqual([]);
+    expect(await run(verb("log_stances"), { points, date: local(0) })).toMatchObject({
+      logged: true,
+    });
+    expect(await run(verb("log_stances"), { points, date: "2026-11-01" })).toMatchObject({
+      logged: true,
+    });
+    expect(await runMcp(verb("log_stances"), { points, date: earliest(0) })).toMatchObject({
+      logged: true,
+    });
+    expect(ws().stanceReadings?.map((r) => r.date)).toEqual([local(0), "2026-11-01"]);
   });
 });
 

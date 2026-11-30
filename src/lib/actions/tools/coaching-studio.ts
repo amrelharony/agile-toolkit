@@ -465,12 +465,27 @@ const LogStancesParams = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional()
-    .describe("The reading's day, YYYY-MM-DD; today when left out."),
+    .describe(
+      "The reading's day, YYYY-MM-DD: today or before (it records time already spent); today when left out."
+    ),
 });
+
+/**
+ * The latest day a reading may carry. In the browser, today; on the server,
+ * whose day isn't the user's, today where the day starts first (UTC+14), as
+ * the workspace CRUDs' past days, so a user ahead of UTC can still log on
+ * their own today.
+ */
+const latestReadingDay = (onServer: boolean): string =>
+  onServer ? new Date(Date.now() + 14 * 60 * 60 * 1000).toISOString().slice(0, 10) : todayIso();
 
 const isStance = (id: string): id is StanceId => (STANCE_IDS as readonly string[]).includes(id);
 
-async function logStances(store: Store, params: z.infer<typeof LogStancesParams>) {
+async function logStances(
+  store: Store,
+  params: z.infer<typeof LogStancesParams>,
+  onServer: boolean
+) {
   const keys = Object.keys(params.points);
   if (keys.some((k) => !isStance(k))) {
     return { logged: false as const, reason: "unknown_stance" as const };
@@ -480,7 +495,9 @@ async function logStances(store: Store, params: z.infer<typeof LogStancesParams>
   const checked = validateReading(points);
   if (!checked.ok)
     return { logged: false as const, reason: "bad_total" as const, left: checked.left };
-  if (params.date && !isDay(params.date))
+  // A reading records time already spent. A day still to come would stay the
+  // latest reading, and quiet the stances next step, until that day came.
+  if (params.date && (!isDay(params.date) || params.date > latestReadingDay(onServer)))
     return { logged: false as const, reason: "bad_date" as const };
   const note = params.note ? cutText(params.note.trim(), COACHING_MAX.note) : "";
   const reading: StanceReading = {
@@ -502,8 +519,8 @@ registry.register({
   name: "log_stances",
   category: "write",
   requiresConfirmation: false,
-  description: `Log where your own time went as a Scrum Master: ${COACHING_MAX.readingPoints} whole points spread over the stances (the eight, then the four easy to slip into: note-taker, process-police, team-boss, go-between). Returns {logged: true, readingId, misreadShare (the four's whole percent)}, or {logged: false, reason: 'bad_total' (the points don't add up to ${COACHING_MAX.readingPoints}; left says how many are still to spread) | 'unknown_stance' | 'bad_date'}.`,
+  description: `Log where your own time went as a Scrum Master: ${COACHING_MAX.readingPoints} whole points spread over the stances (the eight, then the four easy to slip into: note-taker, process-police, team-boss, go-between). Returns {logged: true, readingId, misreadShare (the four's whole percent)}, or {logged: false, reason: 'bad_total' (the points don't add up to ${COACHING_MAX.readingPoints}; left says how many are still to spread) | 'unknown_stance' | 'bad_date' (not a day, or one still to come)}.`,
   paramsSchema: LogStancesParams,
-  handler: (params) => logStances(browserStore, params),
-  mcpHandler: (params, ctx) => logStances(serverStore(ctx.userId), params),
+  handler: (params) => logStances(browserStore, params, false),
+  mcpHandler: (params, ctx) => logStances(serverStore(ctx.userId), params, true),
 });
