@@ -402,6 +402,14 @@ describe("what it leaves behind", () => {
     setItem.mockRestore();
   });
 
+  it("keeps its description to what the page is for: the notice alone says what's kept and sent", async () => {
+    const { metadata } = await import("@/app/(tools)/know-each-other/fill/page");
+    expect(metadata.description).toBe(
+      "Write how you like to work, then send your reply to the facilitator."
+    );
+    expect(metadata.robots).toEqual({ index: false, follow: false });
+  });
+
   it("never loads the tool's page, its store or raw localStorage", () => {
     const dir = path.join(__dirname, "../../src/app/(tools)/know-each-other/fill");
     for (const file of ["fill-view.tsx", "page.tsx", "markdown.ts"]) {
