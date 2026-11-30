@@ -637,6 +637,12 @@ export const TOOL_SCENES: readonly ToolScenes[] = [
     open: ["chat"],
     actions: { session_started: ["chat.note"], lines_added: ["sticky.think"] },
   },
+  // A team check's totals saved is the team cared for, as in Health Check; its room's reveal plays the health reveal.
+  {
+    toolId: "team-assessments",
+    open: ["health"],
+    actions: { round_saved: ["health.care"], round_revealed: ["health.reveal"] },
+  },
 ];
 
 const BY_TOOL = new Map(TOOL_SCENES.map((t) => [t.toolId, t]));
