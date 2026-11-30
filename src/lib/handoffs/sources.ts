@@ -98,6 +98,23 @@ export const SOURCE_TOOLS: Readonly<Record<string, { name: string; href: string 
   kickoff: { name: "kickoff", href: "/kickoff" },
   // A blocked card or story logged as an impediment (P2.6b).
   kanban: { name: "Kanban board", href: "/kanban" },
+  // Phase 44, the tools plan's phase 3: listed ahead of their senders, which
+  // each tool's builder adds. Feedback Studio, Quiz, the Hiring Kit and the
+  // Team Structure Game send nothing on; Liberating Structures sends its
+  // workshop runs' items, and Buy-a-Feature (above) its product games'.
+  "team-assessments": { name: "team assessment", href: "/team-assessments" },
+  "coaching-studio": { name: "coaching session", href: "/coaching-studio" },
+  "know-each-other": { name: "user manual", href: "/know-each-other" },
+  "scrum-guide": { name: "Scrum patterns", href: "/scrum-guide" },
+  "sm-growth": { name: "Scrum Master Growth", href: "/sm-growth" },
+  "training-planner": { name: "training plan", href: "/training-planner" },
+  "community-of-practice": { name: "community of practice", href: "/community-of-practice" },
+  "management-kit": { name: "management kit", href: "/management-kit" },
+  "liberating-structures": { name: "workshop run", href: "/liberating-structures" },
+  "open-space": { name: "open space", href: "/open-space" },
+  "flow-games": { name: "flow game", href: "/flow-games" },
+  "team-topologies": { name: "Team Types", href: "/team-topologies" },
+  reteaming: { name: "reteaming", href: "/reteaming" },
 };
 
 /**
@@ -107,7 +124,7 @@ export const SOURCE_TOOLS: Readonly<Record<string, { name: string; href: string 
  */
 export const KANBAN_FLOW_DOC = "flow";
 
-/** Phase 43's tools that open the document an item came from, and the query key each reads. */
+/** Phase 43's and 44's tools that open the document an item came from, and the query key each reads. */
 const DOC_PARAMS: Readonly<Record<string, string>> = {
   "example-mapping": "map",
   "relative-sizing": "board",
@@ -118,6 +135,21 @@ const DOC_PARAMS: Readonly<Record<string, string>> = {
   "impact-map": "map",
   "strategy-tree": "tree",
   kickoff: "kickoff",
+  // Phase 44. Refinement's and Buy-a-Feature's sends from before carry no
+  // doc, so their back-links still open the page itself.
+  "team-assessments": "round",
+  "coaching-studio": "session",
+  "know-each-other": "person",
+  "sm-growth": "round",
+  "training-planner": "plan",
+  "management-kit": "doc",
+  "liberating-structures": "run",
+  "open-space": "event",
+  "buy-a-feature": "game",
+  "flow-games": "run",
+  "team-topologies": "round",
+  reteaming: "reteaming",
+  refinement: "session",
 };
 
 /** The sending tool, or undefined for one not listed (never an inherited key like "constructor"). */
@@ -164,6 +196,17 @@ export function sourceHref(ref: HandoffRef | undefined): string | null {
     return ref.doc === KANBAN_FLOW_DOC
       ? `${tool.href}?board=flow`
       : `${tool.href}?sprint=${encodeURIComponent(ref.doc)}`;
+  }
+  // Phase 44: a pattern tried at the retro opens that pattern; a session's
+  // takeaway opens its session (doc), and a plan started from a topic, with
+  // no doc, opens that topic.
+  if (ref?.tool === "scrum-guide" && ref.id) {
+    return `${tool.href}?pattern=${encodeURIComponent(ref.id)}`;
+  }
+  if (ref?.tool === "community-of-practice") {
+    return ref.doc
+      ? `${tool.href}?session=${encodeURIComponent(ref.doc)}`
+      : `${tool.href}?topic=${encodeURIComponent(ref.id)}`;
   }
   const docParam =
     ref && Object.prototype.hasOwnProperty.call(DOC_PARAMS, ref.tool)

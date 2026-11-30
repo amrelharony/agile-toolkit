@@ -192,3 +192,65 @@ describe("the tools plan's phase 2 back-links", () => {
     );
   });
 });
+
+describe("the tools plan's phase 3 back-links", () => {
+  it("are listed ahead of their senders, each opening the document its item came from", () => {
+    // [tool, label, href with a doc "d1" and id "x1", href with no doc]
+    const cases: [string, string, string, string][] = [
+      [
+        "team-assessments",
+        "From team assessment",
+        "/team-assessments?round=d1",
+        "/team-assessments",
+      ],
+      [
+        "coaching-studio",
+        "From coaching session",
+        "/coaching-studio?session=d1",
+        "/coaching-studio",
+      ],
+      ["know-each-other", "From user manual", "/know-each-other?person=d1", "/know-each-other"],
+      // A pattern tried at the retro opens that pattern, by its id.
+      ["scrum-guide", "From Scrum patterns", "/scrum-guide?pattern=x1", "/scrum-guide?pattern=x1"],
+      ["sm-growth", "From Scrum Master Growth", "/sm-growth?round=d1", "/sm-growth"],
+      ["training-planner", "From training plan", "/training-planner?plan=d1", "/training-planner"],
+      // A session's takeaway opens its session; a plan started from a topic opens the topic.
+      [
+        "community-of-practice",
+        "From community of practice",
+        "/community-of-practice?session=d1",
+        "/community-of-practice?topic=x1",
+      ],
+      ["management-kit", "From management kit", "/management-kit?doc=d1", "/management-kit"],
+      [
+        "liberating-structures",
+        "From workshop run",
+        "/liberating-structures?run=d1",
+        "/liberating-structures",
+      ],
+      ["open-space", "From open space", "/open-space?event=d1", "/open-space"],
+      ["flow-games", "From flow game", "/flow-games?run=d1", "/flow-games"],
+      ["team-topologies", "From Team Types", "/team-topologies?round=d1", "/team-topologies"],
+      ["reteaming", "From reteaming", "/reteaming?reteaming=d1", "/reteaming"],
+      // Existing senders whose new documents name a doc; their old sends carry none.
+      ["buy-a-feature", "From Buy a Feature", "/buy-a-feature?game=d1", "/buy-a-feature"],
+      ["refinement", "From refinement", "/refinement?session=d1", "/refinement"],
+    ];
+    for (const [tool, label, withDoc, plain] of cases) {
+      expect(SOURCE_TOOLS[tool], tool).toBeDefined();
+      expect(sourceLabel({ tool, id: "x1", doc: "d1" }), tool).toBe(label);
+      expect(sourceHref({ tool, id: "x1", doc: "d1" }), tool).toBe(withDoc);
+      expect(sourceHref({ tool, id: "x1" }), tool).toBe(plain);
+    }
+    expect(sourceHref({ tool: "scrum-guide", id: "yesterdays weather" })).toBe(
+      "/scrum-guide?pattern=yesterdays%20weather"
+    );
+    expect(sourceHref({ tool: "community-of-practice", id: "t 1" })).toBe(
+      "/community-of-practice?topic=t%201"
+    );
+    // Tools that send nothing on have no back-link.
+    for (const tool of ["feedback-studio", "quiz", "hiring-kit", "meddlers"]) {
+      expect(sourceLabel({ tool, id: "x1" }), tool).toBeNull();
+    }
+  });
+});
