@@ -12,6 +12,7 @@
 import type { EndLiveRoomRef } from "@/components/collab/vote-room/host-vote-room";
 import type { KnowProfile } from "@/lib/stores/workspace-types";
 import type { KnowSettings } from "@/lib/know-each-other/state";
+import { KNOW_GAME_NAME } from "@/lib/know-each-other/credit";
 import type { KnowPageHandle } from "./know-handle";
 
 export interface GameTabProps {
@@ -34,5 +35,5 @@ export interface GameTabProps {
 
 export function GameTab(props: GameTabProps) {
   void props;
-  return <p className="text-sm text-sub">Guess the teammate is being built.</p>;
+  return <p className="text-sm text-sub">{KNOW_GAME_NAME} is being built.</p>;
 }

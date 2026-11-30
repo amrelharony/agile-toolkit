@@ -14,6 +14,7 @@ import { SectionItemsCard } from "@/components/sectioned/section-items-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { commonWords } from "@/lib/know-each-other/common";
+import { KNOW_PART_HEADINGS, partInSentence } from "@/lib/know-each-other/credit";
 import {
   headItems,
   listedNames,
@@ -163,7 +164,7 @@ export function ManualsTab({
           {person && (
             <section aria-labelledby={`${whoId}-heading`} className="min-w-0 space-y-3">
               <h3 id={`${whoId}-heading`} className="break-words text-base font-semibold text-text">
-                {person.name}&apos;s user manual
+                {person.name}&apos;s {partInSentence(KNOW_PART_HEADINGS.manual)}
               </h3>
               {prompts.length === 0 && earlier.length === 0 && (
                 <p className="text-sm text-sub">The prompt list is empty. Add prompts below.</p>

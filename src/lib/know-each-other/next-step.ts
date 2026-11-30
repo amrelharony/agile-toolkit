@@ -17,6 +17,7 @@ import type { Workspace } from "@/lib/stores/workspace-types";
 import type { NextStep } from "@/lib/tools/next-steps";
 import { isExampleId } from "@/lib/utils/example-id";
 import { unitAfter } from "@/lib/utils/unit-after";
+import { KNOW_GAME_NAME } from "./credit";
 import { notStarted, partsHeld, peopleWhoLeft, readKnowProfiles, realMembers } from "./model";
 
 /** What the rule reads from the workspace. */
@@ -74,7 +75,7 @@ export function knowEachOtherNextSteps(s: KnowEachOtherStepsInput): NextStep[] {
   if (toPlay >= 3) {
     steps.push({
       id: "know-each-other-game",
-      label: "Play Guess the teammate",
+      label: `Play ${KNOW_GAME_NAME}`,
       detail: `${toPlay} people have facts not in a game yet.`,
       href: `${HREF}?tab=game`,
     });

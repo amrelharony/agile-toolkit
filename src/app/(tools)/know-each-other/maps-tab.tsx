@@ -19,7 +19,11 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { thingLine, thingsInCommon } from "@/lib/know-each-other/common";
-import { PERSONAL_MAPS_CREDIT } from "@/lib/know-each-other/credit";
+import {
+  KNOW_PART_HEADINGS,
+  PERSONAL_MAPS_CREDIT,
+  partInSentence,
+} from "@/lib/know-each-other/credit";
 import { newKnowHeadId } from "@/lib/know-each-other/ids";
 import {
   headItems,
@@ -187,7 +191,7 @@ export function MapsTab({
           {person && (
             <section aria-labelledby={`${whoId}-heading`} className="min-w-0 space-y-3">
               <h3 id={`${whoId}-heading`} className="break-words text-base font-semibold text-text">
-                {person.name}&apos;s personal map
+                {person.name}&apos;s {partInSentence(KNOW_PART_HEADINGS.map)}
               </h3>
               <MapView
                 name={person.name}

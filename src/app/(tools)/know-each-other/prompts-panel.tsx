@@ -33,6 +33,7 @@ import {
 import type { AiSource } from "@/lib/ai/task-types";
 import { useToolAi } from "@/lib/ai/use-tool-ai";
 import { KNOW_EACH_OTHER_ACTIONS } from "@/lib/history/event-actions";
+import { KNOW_PART_HEADINGS, partInSentence } from "@/lib/know-each-other/credit";
 import { newKnowHeadId } from "@/lib/know-each-other/ids";
 import {
   promptLine,
@@ -65,8 +66,8 @@ const TITLE: Record<KnowPromptPart, string> = {
 };
 
 const INTRO: Record<KnowPromptPart, string> = {
-  manual: "What everyone's user manual asks. Every prompt is optional to answer.",
-  map: "The branches every personal map starts with. People can add their own.",
+  manual: `What everyone's ${partInSentence(KNOW_PART_HEADINGS.manual)} asks. Every prompt is optional to answer.`,
+  map: `The branches every ${partInSentence(KNOW_PART_HEADINGS.map)} starts with. People can add their own.`,
   facts: "What a fact for the game can be about.",
 };
 

@@ -28,6 +28,15 @@ export const KNOW_PART_HEADINGS = {
   facts: "Game facts",
 } as const;
 
+/**
+ * A part's name inside a sentence: "the personal maps", "Maya's user
+ * manual". Only for the manual's and the map's names (Johari keeps its
+ * capital), so every place that says them reads the fields above.
+ */
+export function partInSentence(name: string): string {
+  return name.charAt(0).toLowerCase() + name.slice(1);
+}
+
 /** The guessing game's name (D4, D7). */
 export const KNOW_GAME_NAME = "Guess the teammate";
 

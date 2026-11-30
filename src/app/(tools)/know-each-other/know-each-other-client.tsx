@@ -47,6 +47,12 @@ import { generateKnowEachOtherPrompts } from "@/lib/ai-prompts/know-each-other";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
 import { KNOW_EACH_OTHER_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import {
+  KNOW_GAME_NAME,
+  KNOW_PART_HEADINGS,
+  KNOW_PART_NAMES,
+  partInSentence,
+} from "@/lib/know-each-other/credit";
 import { newKnowProfileId } from "@/lib/know-each-other/ids";
 import { registerKnowLive } from "@/lib/know-each-other/live";
 import {
@@ -88,6 +94,10 @@ const NONE: readonly unknown[] = [];
 export const KNOW_TABS = ["manuals", "maps", "johari", "game"] as const;
 export type KnowTab = (typeof KNOW_TABS)[number];
 
+// Every name of a part comes from credit.ts, so a rename (D4: "Life maps")
+// or the game's (D7) is one field there.
+const PAGE_DESCRIPTION = `${KNOW_PART_NAMES.manual}, ${partInSentence(KNOW_PART_NAMES.map)}, a ${KNOW_PART_HEADINGS.words} and a game: ${KNOW_GAME_NAME}.`;
+
 const loadingLine = (what: string) =>
   function Loading() {
     return (
@@ -99,19 +109,19 @@ const loadingLine = (what: string) =>
 
 const ManualsTab = dynamic(() => import("./manuals-tab").then((m) => m.ManualsTab), {
   ssr: false,
-  loading: loadingLine("the user manuals"),
+  loading: loadingLine(`the ${partInSentence(KNOW_PART_NAMES.manual)}`),
 });
 const MapsTab = dynamic(() => import("./maps-tab").then((m) => m.MapsTab), {
   ssr: false,
-  loading: loadingLine("the personal maps"),
+  loading: loadingLine(`the ${partInSentence(KNOW_PART_NAMES.map)}`),
 });
 const JohariTab = dynamic(() => import("./johari-tab").then((m) => m.JohariTab), {
   ssr: false,
-  loading: loadingLine("the Johari window"),
+  loading: loadingLine(`the ${KNOW_PART_HEADINGS.words}`),
 });
 const GameTab = dynamic(() => import("./game-tab").then((m) => m.GameTab), {
   ssr: false,
-  loading: loadingLine("the game"),
+  loading: loadingLine(`the ${partInSentence(KNOW_PART_NAMES.facts)}`),
 });
 const FillLinkPanel = dynamic(() => import("./fill-link").then((m) => m.FillLinkPanel), {
   ssr: false,
@@ -426,7 +436,7 @@ export function KnowEachOtherClient() {
     <ToolPageWrapper
       toolId="know-each-other"
       title="Know Each Other"
-      description="User manuals, personal maps, a Johari window and a guess-the-teammate game."
+      description={PAGE_DESCRIPTION}
     >
       <OnSearchParams onChange={fromUrl} />
       {!hydrated ? (
@@ -490,19 +500,19 @@ export function KnowEachOtherClient() {
             <TabsList className="grid h-auto w-full grid-cols-4 gap-1 border border-border bg-surface-deep">
               <TabsTrigger value="manuals" className={KNOW_TAB}>
                 <BookUser className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
-                User manuals
+                {KNOW_PART_NAMES.manual}
               </TabsTrigger>
               <TabsTrigger value="maps" className={KNOW_TAB}>
                 <Network className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
-                Personal maps
+                {KNOW_PART_NAMES.map}
               </TabsTrigger>
               <TabsTrigger value="johari" className={KNOW_TAB}>
                 <Eye className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
-                Johari
+                {KNOW_PART_NAMES.words}
               </TabsTrigger>
               <TabsTrigger value="game" className={KNOW_TAB}>
                 <Dices className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
-                {live ? "Game · live" : "Game"}
+                {live ? `${KNOW_PART_NAMES.facts} · live` : KNOW_PART_NAMES.facts}
               </TabsTrigger>
             </TabsList>
 
