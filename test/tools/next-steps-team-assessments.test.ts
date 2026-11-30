@@ -150,6 +150,29 @@ describe("Team Assessments' next steps", () => {
     expect(ids(onKanban)).toEqual([]);
   });
 
+  it("reads an action done when a copy carried onto a later retro is, down the chain", () => {
+    const r = withFocus(round("asmt_a", "2026-11-20"), [link("retro-action", "c1")]);
+    const archived = (cards: RetroCard[]): RetroBoard =>
+      ({
+        ...board(cards),
+        id: "retro-archived",
+        archivedAt: "2026-11-21T10:00:00.000Z",
+      }) as RetroBoard;
+    const chain = (lastDone: boolean) =>
+      steps({
+        assessmentRounds: [r],
+        retroBoards: [
+          board([card("c3", { isActionItem: true, carriedFrom: "c2", done: lastDone })]),
+          archived([
+            card("c1", { isActionItem: true }),
+            card("c2", { isActionItem: true, carriedFrom: "c1" }),
+          ]),
+        ],
+      });
+    expect(ids(chain(false))).toEqual(["team-assessments-follow-up"]);
+    expect(ids(chain(true))).toEqual([]);
+  });
+
   it("leaves out a line whose card or impediment is gone, and sends to impediments on their own", () => {
     const gone = withFocus(round("asmt_a", "2026-11-20"), [
       link("retro-action", "gone"),
