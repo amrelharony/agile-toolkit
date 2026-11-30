@@ -123,6 +123,27 @@ export const retroFormats: RetroFormat[] = [
     ],
   },
   {
+    // lib/retro/celebration-grid reads a board in it as the grid; its credit
+    // (lib/management-kit/credit) is rendered and exported, never stored.
+    id: "celebration-grid",
+    name: "Celebration Grid",
+    description:
+      "Sort what happened into mistakes, experiments and everyday practices, and by whether each worked. Celebrate what you learned, not only what went well.",
+    columns: [
+      { key: "mistake-failed", label: "Mistake that hurt", color: "#ef4444", icon: "⚠" },
+      {
+        key: "mistake-worked",
+        label: "Mistake that turned out fine",
+        color: "#f59e0b",
+        icon: "🍀",
+      },
+      { key: "experiment-failed", label: "Experiment that failed", color: "#a855f7", icon: "🧪" },
+      { key: "experiment-worked", label: "Experiment that worked", color: "#00f0ff", icon: "💡" },
+      { key: "practice-failed", label: "Practice that let us down", color: "#60a5fa", icon: "🔧" },
+      { key: "practice-worked", label: "Practice that worked", color: "#00ff88", icon: "✓" },
+    ],
+  },
+  {
     id: "seismograph",
     name: "Emotional Seismograph",
     description:

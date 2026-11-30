@@ -98,6 +98,7 @@ import { hideCards } from "../room/hidden";
 import type { RetroThumbsHost } from "../room/use-retro-room";
 import { isLeanCoffee } from "@/lib/retro/lean-coffee";
 import { isSeismograph, seismographDays, teamMoodLine } from "@/lib/retro/seismograph";
+import { isCelebrationGrid } from "@/lib/retro/celebration-grid";
 
 // Only a Lean Coffee board runs it: it loads with that board, not the page,
 // and its Ask Amr brings the AI kit and the task's schemas along.
@@ -110,6 +111,12 @@ const LeanCoffeeRunner = dynamic(
 const SeismographView = dynamic(() => import("./seismograph-view").then((m) => m.SeismographView), {
   ssr: false,
 });
+
+// Only a Celebration Grid board shows its learning zones.
+const CelebrationGridSummary = dynamic(
+  () => import("@/components/retro/celebration-grid-summary").then((m) => m.CelebrationGridSummary),
+  { ssr: false }
+);
 
 /** A fresh card in `columnKey`. */
 function newCard(columnKey: string, text: string): RetroCard {
@@ -207,6 +214,12 @@ export function Board({
   const [roomThumbs, setRoomThumbs] = useState<RetroThumbsHost | null>(null);
   const leanCoffee = isLeanCoffee(state);
   const seismograph = isSeismograph(state);
+  // The grid reads only the cards this screen shows, as the seismograph does.
+  const format = state.format;
+  const grid = useMemo(
+    () => (isCelebrationGrid({ format }) ? { format, cards: shownCards } : null),
+    [format, shownCards]
+  );
 
   // Team names for "Voting as" (Vote phase).
   const teamNames = useWorkspaceStore(
@@ -992,6 +1005,9 @@ export function Board({
             log={log}
           />
         )}
+
+        {/* ── Celebration Grid: where the cards landed ──────── */}
+        {grid && <CelebrationGridSummary board={grid} />}
 
         {/* ── Voting as (facilitator mode, Vote phase) ─────── */}
         {state.phase === "vote" && (
