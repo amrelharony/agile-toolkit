@@ -57,6 +57,7 @@ export const coachNextQuestionPrompt = defineAiPrompt(coachNextQuestionTask, {
     "Give no advice, opinions or options of your own.",
     "Never ask two questions at once, or one already asked.",
     "Stay on a step until it has a clear answer, then move to the next step and set step to its id.",
+    `A talk has at most ${COACH_TALK_MAX.questions} questions in all (count the Coach lines so far), so pace the steps to reach the last one by then.`,
     "With Clean Language, build the question only from the person's own words, quoted exactly, and add no ideas or images of your own; when the data names words to ask about, ask about those.",
     "People appear as Teammate A, Teammate B and so on: never guess who they are, and never name anyone.",
     "If they mention harm, harassment, abuse, or a health or safety crisis, set concern to true and ask nothing more about it.",

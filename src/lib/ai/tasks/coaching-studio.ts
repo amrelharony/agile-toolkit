@@ -36,6 +36,7 @@ export {
   firstStep,
   isModelStep,
   nextQuestionFallback,
+  stepQuotas,
   sumUpFallback,
 } from "./coaching-studio.lite";
 

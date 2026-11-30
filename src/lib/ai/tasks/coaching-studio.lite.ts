@@ -6,8 +6,10 @@
  * (`coaching-practice`), so the talk never loads the practice's scripts.
  *
  * Without AI, the talk asks the guide's own questions in order (two a step,
- * up to four in Clean Language's exploring step, each only once) and sums
- * up by putting each answer under the step its question was on.
+ * up to four in Clean Language's exploring step, fewer where a model's
+ * steps would pass the 8-question cap, each only once), always leaving room
+ * to reach the commitment step, and sums up by putting each answer under
+ * the step its question was on.
  */
 
 import { lazyAiTask } from "../task-ref";
@@ -121,9 +123,29 @@ export function firstStep(model: CoachModel): string {
 
 /* ── coaching-studio.next_question ──────────────────────────────────── */
 
-/** Questions a step gets without AI before the talk moves on. */
-function stepQuota(model: CoachModel, stepId: string): number {
-  return model === "clean" && stepId === "explore" ? 4 : 2;
+/**
+ * Questions each step gets without AI before the talk moves on, fitted to
+ * the talk's COACH_TALK_MAX.questions: two a step (four in Clean Language's
+ * exploring step); where that comes to more than the cap (OSKAR's six steps
+ * make 12), the steps other than the commitment step drop to one, last
+ * first, so a talk the guide asks reaches every step. GROW (4 × 2) and
+ * Clean Language (2 + 4 + 2) fit as they are.
+ */
+export function stepQuotas(model: CoachModel): ReadonlyMap<string, number> {
+  const steps = stepsOf(model);
+  const quota = steps.map((s) => (model === "clean" && s.id === "explore" ? 4 : 2));
+  let total = quota.reduce((a, b) => a + b, 0);
+  let cut = true;
+  while (cut && total > COACH_TALK_MAX.questions) {
+    cut = false;
+    for (let i = steps.length - 1; i >= 0 && total > COACH_TALK_MAX.questions; i--) {
+      if (steps[i].commitment || quota[i] <= 1) continue;
+      quota[i] -= 1;
+      total -= 1;
+      cut = true;
+    }
+  }
+  return new Map(steps.map((s, i) => [s.id, quota[i]]));
 }
 
 /** Whether a question from `frame` was asked already, whatever words filled its "{X}". */
@@ -157,22 +179,33 @@ export function cleanFocus(focus: string | undefined, said: string): string {
   return cut(chunk, COACH_TALK_MAX.focus);
 }
 
-/** The next question without AI: the guide's own, in order, each once. */
+/**
+ * The next question without AI: the guide's own, in order, each once, at
+ * most `stepQuotas` a step. Before the commitment step, a step asks only
+ * while the questions left after it still give one to each step up to the
+ * commitment step, so a talk that has used many questions (Amr's, before
+ * the AI paused) still reaches its actions within COACH_TALK_MAX.questions.
+ */
 export function nextQuestionFallback(input: NextQuestionInput): NextQuestionOutput {
   talkProblem(input);
   const { model, turns } = input;
   if (!isModelStep(model, input.step)) throw new Error("The step isn't one of the model's.");
   const steps = stepsOf(model);
+  const quotas = stepQuotas(model);
   const coach = turns.filter((t) => t.role === "coach");
   const asked = coach.map((t) => t.text);
   const lastSaid = [...turns].reverse().find((t) => t.role === "me")?.text ?? input.about;
   const words = model === "clean" ? cleanFocus(input.focus, lastSaid) : "";
   const concern = mayNeedSupport(lastSaid);
   const from = steps.findIndex((s) => s.id === input.step);
+  const commit = steps.findIndex((s) => s.commitment);
+  /** Questions the talk has left, this one included. */
+  const left = COACH_TALK_MAX.questions - coach.length;
   for (let i = from; i < steps.length; i++) {
     const def = steps[i];
     const onStep = coach.filter((t) => t.step === def.id).length;
-    if (onStep >= stepQuota(model, def.id)) continue;
+    if (onStep >= (quotas.get(def.id) ?? 1)) continue;
+    if (i < commit && left - 1 < commit - i) continue;
     const frame = def.questions.find((q) => !askedAlready(q, asked));
     if (!frame) continue;
     return {

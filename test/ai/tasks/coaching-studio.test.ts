@@ -21,6 +21,7 @@ import {
   cutAtSentence,
   firstStep,
   nextQuestionFallback,
+  stepQuotas,
   sumUpFallback,
   type NextQuestionInput,
   type SumUpInput,
@@ -59,6 +60,10 @@ describe("coaching-studio.next_question", () => {
     expect(system).toContain("Ask exactly one open question");
     expect(system).toContain("Teammate A");
     expect(system).toContain("set concern to true");
+    // The AI knows the talk's budget, so it reaches the last step within it.
+    expect(system).toContain(
+      `at most ${COACH_TALK_MAX.questions} questions in all (count the Coach lines so far)`
+    );
     const user = buildTaskUser(
       coachNextQuestionPrompt,
       coachNextQuestionTask.input.parse(coachNextQuestionTask.sample)
@@ -139,6 +144,81 @@ describe("coaching-studio.next_question", () => {
       step: "reality",
       question: COACH_FORMATS.grow.sections[1].questions[0],
     });
+  });
+
+  /** A talk the guide asks alone, from the first step to the cap: the steps it asked on. */
+  const guideOnlyTalk = (
+    model: CoachModel,
+    before: NextQuestionInput["turns"] = [],
+    step = firstStep(model)
+  ): string[] => {
+    const turns = [...before];
+    let at = step;
+    const steps: string[] = [];
+    while (turns.filter((t) => t.role === "coach").length < COACH_TALK_MAX.questions) {
+      const out = nextQuestionFallback(talk({ model, step: at, turns }));
+      if (out.finish) break;
+      steps.push(out.step);
+      turns.push(
+        { role: "coach", text: out.question, step: out.step },
+        { role: "me", text: "An answer.", step: out.step }
+      );
+      at = out.step;
+    }
+    return steps;
+  };
+
+  it("fits the guide's questions a step to the 8-question cap, so every step is reached", () => {
+    for (const model of COACH_MODELS) {
+      const quotas = stepQuotas(model);
+      const total = Array.from(quotas.values()).reduce((a, b) => a + b, 0);
+      expect(total, model).toBeLessThanOrEqual(COACH_TALK_MAX.questions);
+      const asked = guideOnlyTalk(model);
+      expect(asked.length, model).toBeLessThanOrEqual(COACH_TALK_MAX.questions);
+      for (const s of COACH_FORMATS[model].sections) {
+        expect(asked, `${model} ${s.id}`).toContain(s.id);
+      }
+    }
+    // OSKAR's six steps: one question each, two on the outcome and two on the action.
+    expect(guideOnlyTalk("oskar")).toEqual([
+      "outcome",
+      "outcome",
+      "scaling",
+      "know-how",
+      "affirm",
+      "action",
+      "action",
+      "review",
+    ]);
+    // GROW and Clean Language keep two a step (four on Clean's exploring step).
+    expect(guideOnlyTalk("grow")).toEqual([
+      "goal",
+      "goal",
+      "reality",
+      "reality",
+      "options",
+      "options",
+      "will",
+      "will",
+    ]);
+    expect(stepQuotas("clean").get("explore")).toBe(4);
+  });
+
+  it("still reaches the action step when Amr used most of the questions first", () => {
+    const earlier = (step: string, n: number) =>
+      Array.from({ length: n }, (_, i) => [
+        { role: "coach" as const, text: `Amr's question ${step} ${i}?`, step },
+        { role: "me" as const, text: "An answer.", step },
+      ]).flat();
+    // Six of OSKAR's 8 asked by Amr on the first two steps, then the AI paused.
+    const rest = guideOnlyTalk(
+      "oskar",
+      [...earlier("outcome", 3), ...earlier("scaling", 3)],
+      "scaling"
+    );
+    expect(rest).toEqual(["affirm", "action"]);
+    // One question left on GROW's first step: the guide goes straight to Will.
+    expect(guideOnlyTalk("grow", earlier("goal", 7), "goal")).toEqual(["will"]);
   });
 
   it("finishes past the last step with the take-away question", () => {
