@@ -276,11 +276,13 @@ describe("team-assessments.summary on the stakeholders' set (P3.1b)", () => {
 
   it("never sends the stakeholders' compare while the AI line doesn't name it", async () => {
     const { zombie, outside, rounds } = await pairOfRounds();
-    expect(ASSESSMENT_AI_SENDS).not.toMatch(/stakeholder/i);
+    // The line and the input go together: until the line names the
+    // stakeholders' round (Decision D2), no input compares with it.
+    const named = /stakeholder/i.test(ASSESSMENT_AI_SENDS);
     for (const r of rounds) {
       const inst = r.instrumentId === "zombie-scrum" ? zombie : outside;
       const { input } = summaryInputFor(inst, r, rounds);
-      expect(input.compare, r.id).not.toBe("stakeholders");
+      if (!named) expect(input.compare, r.id).not.toBe("stakeholders");
       // Nothing of the pair travels: no pair id, round name or date.
       const text = JSON.stringify(input);
       expect(text).not.toContain("pair_1");
