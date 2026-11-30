@@ -46,7 +46,11 @@ vi.mock("@/lib/utils/toast", () => ({
   toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
 }));
 
-import { HostQuizRoom, gameWithSettings } from "@/components/collab/quiz-room/host-quiz-room";
+import {
+  HostQuizRoom,
+  QUIZ_HOST_SEEN_LINE,
+  gameWithSettings,
+} from "@/components/collab/quiz-room/host-quiz-room";
 import { QuizBigScreenView } from "@/components/collab/quiz-room/quiz-big-screen-view";
 import { QuizBoard } from "@/components/collab/quiz-room/quiz-board";
 import { QuizRevealBars, revealAnswerSentence } from "@/components/collab/quiz-room/quiz-reveal";
@@ -234,6 +238,15 @@ describe("before the game", () => {
     expect(gameWithSettings(game(), { board: "end", speed: true, seconds: "own" }).speed).toBe(
       true
     );
+  });
+
+  it("tells the host what everyone sees, the counts after each question included", () => {
+    draw(room());
+    expect(screen.getByText(/Share it with Copy link/)).toHaveTextContent(QUIZ_HOST_SEEN_LINE);
+    expect(QUIZ_HOST_SEEN_LINE).toBe(
+      "Everyone sees names and whether each person answered; after each question, how many picked each answer."
+    );
+    expect(document.body.textContent).not.toMatch(/never what they picked/);
   });
 
   it("says why Start is off while the tool holds the quiz back", () => {

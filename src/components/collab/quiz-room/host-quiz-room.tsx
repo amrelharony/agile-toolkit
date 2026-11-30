@@ -99,6 +99,10 @@ export interface HostQuizRoomProps {
 /** "+10 s": the time one press adds. */
 export const QUIZ_ADD_SECONDS = 10;
 
+/** Under the room's chip: what everyone in the room sees (the counts can give a small room's picks away). */
+export const QUIZ_HOST_SEEN_LINE =
+  "Everyone sees names and whether each person answered; after each question, how many picked each answer.";
+
 /** The speed switch's words, and why it's off without a time limit. */
 export const QUIZ_SPEED_LABEL = "Faster answers score more";
 export const QUIZ_SPEED_NEEDS_LIMIT = "Needs a time limit";
@@ -784,8 +788,7 @@ export function HostQuizRoom({
           />
           <p className="text-xs text-sub">
             Share it with Copy link or Show QR code: both carry the key that shows the questions
-            come from you. Everyone sees names and whether each person answered, never what they
-            picked.
+            come from you. {QUIZ_HOST_SEEN_LINE}
           </p>
         </div>
       )}

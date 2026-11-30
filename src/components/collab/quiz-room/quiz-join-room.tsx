@@ -70,6 +70,14 @@ export const QUIZ_TIME_UP = "Time's up";
 /** Said once when the host closes a question this tab hadn't answered, unless its countdown said time's up. */
 export const QUIZ_ANSWERS_CLOSED = "Answers are closed.";
 
+/**
+ * What the others in the room see of this person, under the heading. The
+ * counts after each question can give a pick away in a small room, as the
+ * consent says, so it never promises the picks stay hidden.
+ */
+export const QUIZ_SEEN_LINE =
+  "Others see your name and whether you've answered. After each question everyone sees how many picked each answer, which in a small room can show who picked what.";
+
 /** The end panel's line on what this browser kept (`useQuizRoom` clears the picks). */
 export const QUIZ_NOTHING_KEPT = "Nothing you answered was kept in this browser.";
 
@@ -288,7 +296,7 @@ function ParticipantQuizRoom({
             {hostName
               ? `Hosted by ${hostName}. You are ${identity.name}.`
               : `You are ${identity.name}.`}{" "}
-            Others see your name and whether you&apos;ve answered, not what you picked.
+            {QUIZ_SEEN_LINE}
           </p>
         </div>
         {!closed && (

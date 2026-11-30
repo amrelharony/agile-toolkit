@@ -39,6 +39,7 @@ import {
   QUIZ_ANSWERS_CLOSED,
   QUIZ_IMPERSONATED_TEXT,
   QUIZ_NOTHING_KEPT,
+  QUIZ_SEEN_LINE,
   QuizJoinRoom,
   myRevealLine,
   ordinal,
@@ -173,9 +174,12 @@ describe("before the room", () => {
     expect(
       screen.getByText(/Waiting for the host to start the quiz\. 1 player here\./)
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Others see your name and whether you've answered, not what you picked/)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/You are Alex\./)).toHaveTextContent(QUIZ_SEEN_LINE);
+    // The counts can give a small room's picks away, as the consent says: no promise they stay hidden.
+    expect(QUIZ_SEEN_LINE).toBe(
+      "Others see your name and whether you've answered. After each question everyone sees how many picked each answer, which in a small room can show who picked what."
+    );
+    expect(document.body.textContent).not.toMatch(/not what you picked/);
   });
 });
 
