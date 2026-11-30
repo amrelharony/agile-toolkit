@@ -156,6 +156,7 @@ const SHELVED_UPGRADED_TOOLS = [
   "ab-calculator",
   // Tools plan, phase 3 (shelved, Decision D12).
   "team-assessments",
+  "know-each-other",
 ];
 
 /**
