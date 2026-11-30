@@ -161,6 +161,9 @@ export const TOOL_KEYWORDS: Record<string, string[]> = {
     "warm up",
     "energizer",
     "check-in",
+    // "check-in" is only "check" to the tokenizer, a word the phase 3
+    // checks share; the joined spelling keeps Ice Breaker in the top 3.
+    "checkin",
     // The tools plan's phase 3: the games it plays here.
     "bingo",
     "buzzword bingo",

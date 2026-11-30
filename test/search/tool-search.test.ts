@@ -145,6 +145,7 @@ describe("searchTools", () => {
     ["buzzword bingo", "icebreaker"],
     ["escape room", "icebreaker"],
     ["would you rather", "icebreaker"],
+    ["check-in", "icebreaker"],
     ["lightning decision jam", "liberating-structures"],
     ["force field analysis", "liberating-structures"],
     ["futurespective", "buy-a-feature"],
