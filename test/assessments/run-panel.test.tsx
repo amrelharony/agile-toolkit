@@ -764,6 +764,9 @@ describe("AssessmentRunPanel: the self check", () => {
         "true"
       );
     }
+    // Only the tool's reason: the form adds no "Couldn't send" of its own.
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([REASON]);
+    expect(screen.queryByText(/Couldn't send/)).toBeNull();
   });
 
   it("says a visitor's answers stay in this browser", () => {
