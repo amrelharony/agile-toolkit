@@ -12,7 +12,9 @@
  * says so), and who it matches: a person here by name, else someone
  * on the Team page, else a new person. "Use this reply for Maya" replaces
  * only the parts the reply holds, with an Undo of its own; "Add Maya" adds
- * them as the add form does. Nothing goes in until one is pressed.
+ * them as the add form does. Nothing goes in until one is pressed. Two
+ * replies from one name (a new one made after a change) are numbered in
+ * their rows and buttons, under a line asking for the one made last.
  *
  * A reply link's fragment is taken out of the address as soon as it's read
  * (history.replaceState), readable or not, so a refresh or a shared address
@@ -49,6 +51,7 @@ import {
 import type { KnowSettings } from "@/lib/know-each-other/state";
 import { wordSet } from "@/lib/know-each-other/words";
 import type { KnowPart, KnowProfile, TeamMember } from "@/lib/stores/workspace-types";
+import { nameKey } from "@/lib/team/names";
 import { undoable } from "@/lib/utils/undoable";
 import type { KnowPageHandle } from "./know-handle";
 
@@ -104,6 +107,36 @@ const listed = (items: readonly string[]) =>
 /** "1 code of this reply is missing." / "2 codes of this reply are missing." */
 export function missingLine(n: number): string {
   return n === 1 ? "1 code of this reply is missing." : `${n} codes of this reply are missing.`;
+}
+
+/** A reply's place among the listed replies with one name: "reply 2 of 3". */
+interface ReplyNth {
+  n: number;
+  of: number;
+}
+
+/**
+ * Where each listed reply sits among those with its name (case and spaces
+ * ignored), by reply id, for names with more than one; and one line for
+ * each such name: "Maya sent 2 replies: use the one they made last."
+ */
+export function repeatedNames(groups: readonly KnowReplyGroup[]): {
+  nth: Map<string, ReplyNth>;
+  lines: string[];
+} {
+  const byName = new Map<string, KnowReplyGroup[]>();
+  for (const g of groups) {
+    const key = nameKey(g.reply.name);
+    byName.set(key, [...(byName.get(key) ?? []), g]);
+  }
+  const nth = new Map<string, ReplyNth>();
+  const lines: string[] = [];
+  for (const same of Array.from(byName.values())) {
+    if (same.length < 2) continue;
+    same.forEach((g, i) => nth.set(g.id, { n: i + 1, of: same.length }));
+    lines.push(`${same[0].reply.name} sent ${same.length} replies: use the one they made last.`);
+  }
+  return { nth, lines };
 }
 
 /** "1 code of this reply was brought in earlier." / "2 codes of this reply were …" */
@@ -280,6 +313,9 @@ export function ReplyImport({ profiles, roster, settings, handle, onAdd }: Reply
     done(g);
   };
 
+  // Two replies from one person (a new one made after a change) are numbered.
+  const repeated = repeatedNames(groups);
+
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -343,11 +379,17 @@ export function ReplyImport({ profiles, roster, settings, handle, onAdd }: Reply
             <Inbox className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
             {groups.length === 1 ? "1 reply to bring in" : `${groups.length} replies to bring in`}
           </p>
+          {repeated.lines.map((line, i) => (
+            <p key={i} className="break-words text-xs text-warning">
+              {line}
+            </p>
+          ))}
           <ul aria-labelledby={listLabelId} className="flex flex-col gap-2">
             {groups.map((g) => (
               <ReplyRow
                 key={g.id}
                 group={g}
+                nth={repeated.nth.get(g.id) ?? null}
                 profiles={profiles}
                 roster={roster}
                 why={refused[g.id] ?? null}
@@ -365,6 +407,7 @@ export function ReplyImport({ profiles, roster, settings, handle, onAdd }: Reply
 
 function ReplyRow({
   group,
+  nth,
   profiles,
   roster,
   why,
@@ -373,6 +416,8 @@ function ReplyRow({
   onIgnore,
 }: {
   group: KnowReplyGroup;
+  /** Its place among listed replies with its name, when there's more than one. */
+  nth: ReplyNth | null;
   profiles: readonly KnowProfile[];
   roster: readonly TeamMember[];
   why: string | null;
@@ -399,9 +444,22 @@ function ReplyRow({
       : match.kind === "member"
         ? `${who} is on the Team page. Adding them brings in their ${parts}.`
         : `New person. Adding them brings in their ${parts}.`;
+  // Numbered when one name sent more than one reply, so each button is told apart.
+  const useLabel = nth
+    ? match.kind === "profile"
+      ? `Use reply ${nth.n} for ${who}`
+      : `Add ${who} from reply ${nth.n}`
+    : match.kind === "profile"
+      ? `Use this reply for ${who}`
+      : `Add ${who}`;
+  const ignoreLabel = nth
+    ? `Ignore reply ${nth.n} from ${reply.name}`
+    : `Ignore ${reply.name}'s reply`;
   return (
     <li className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-surface p-2.5">
-      <p className="break-words text-sm font-medium text-text">{reply.name}</p>
+      <p className="break-words text-sm font-medium text-text">
+        {nth ? `${reply.name}: reply ${nth.n} of ${nth.of}` : reply.name}
+      </p>
       <p className="text-xs text-sub">{replyCountsLine(reply)}</p>
       {missing > 0 && (
         <p className="text-xs text-warning">
@@ -422,14 +480,14 @@ function ReplyRow({
           aria-describedby={why ? whyId : undefined}
           onClick={onUse}
         >
-          {match.kind === "profile" ? `Use this reply for ${who}` : `Add ${who}`}
+          {useLabel}
         </Button>
         <Button
           type="button"
           variant="ghost"
           size="sm"
           className="pointer-coarse:min-h-11"
-          aria-label={`Ignore ${reply.name}'s reply`}
+          aria-label={ignoreLabel}
           onClick={onIgnore}
         >
           Ignore

@@ -425,6 +425,46 @@ describe("Paste replies", () => {
     expect(ws().knowProfiles![0]).toEqual({ ...maya(), updatedAt: expect.any(String) });
   });
 
+  it("numbers replies from one name, says to use the one made last, and names each button apart", async () => {
+    useWorkspaceStore.setState({ knowProfiles: [maya()] });
+    await renderPage();
+    const newer: KnowReply = {
+      id: "maya0002",
+      name: "Maya",
+      manual: [{ headId: "reach-me", label: "Best ways to reach me", text: "Call me" }],
+    };
+    const lee2: KnowReply = { ...LEE_REPLY, id: "lee00002", facts: undefined, words: undefined };
+    paste([code(newer)[0], code(MAYA_REPLY)[0], code(LEE_REPLY)[0], code(lee2)[0]].join("\n"));
+    const list = await screen.findByRole("list", { name: /to bring in/ }, LOADED);
+    expect(
+      screen.getByText("Maya sent 2 replies: use the one they made last.")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Lee sent 2 replies: use the one they made last.")).toBeInTheDocument();
+    expect(within(list).getByText("Maya: reply 1 of 2")).toBeInTheDocument();
+    expect(within(list).getByText("maya: reply 2 of 2")).toBeInTheDocument();
+    const names = within(list)
+      .getAllByRole("button")
+      .map((b) => b.getAttribute("aria-label") ?? b.textContent);
+    expect(names).toEqual([
+      "Use reply 1 for Maya",
+      "Ignore reply 1 from Maya",
+      "Use reply 2 for Maya",
+      "Ignore reply 2 from maya",
+      "Add Lee from reply 1",
+      "Ignore reply 1 from Lee",
+      "Add Lee from reply 2",
+      "Ignore reply 2 from Lee",
+    ]);
+    expect(new Set(names).size).toBe(names.length);
+    // Using one leaves Maya one reply: no number, no line.
+    fireEvent.click(within(list).getByRole("button", { name: "Use reply 1 for Maya" }));
+    expect(ws().knowProfiles![0].manual?.answers["reach-me"]?.[0]?.text).toBe("Call me");
+    expect(screen.queryByText(/^Maya sent/)).toBeNull();
+    expect(
+      within(replies()).getByRole("button", { name: "Use this reply for Maya" })
+    ).toBeInTheDocument();
+  });
+
   it("counts a split reply's code used earlier as in, not missing, until its Undo", async () => {
     useWorkspaceStore.setState({ knowProfiles: [maya()] });
     await renderPage();
