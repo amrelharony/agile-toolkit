@@ -4,9 +4,12 @@
  * "Suggest without AI" from the bands, keeping the paragraph and focus
  * lines with Undo (each toast its own id), focus lines refused without a
  * summary or past three, Send to by tool (none for Feedback Studio, none
- * for an example round), and removing what was kept.
+ * for an example round) under a sourceRef the back-link scan reads, and
+ * removing what was kept.
  */
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
@@ -37,6 +40,7 @@ import {
   EXAMPLE_NOT_SENT,
   FOCUS_FULL,
   FOCUS_NEEDS_SUMMARY,
+  focusSourceRef,
   keepSuggestions,
   type SummaryAdded,
 } from "@/components/assessments/summary-panel";
@@ -276,6 +280,27 @@ describe("AssessmentSummaryPanel: what was kept", () => {
     renderPanel({ initial: lowFocusRound({ summary: kept }), toolId: "feedback-studio" });
     expect(screen.getByText("Shared focus: Agree one Sprint Goal.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Send to/ })).toBeNull();
+  });
+
+  it("sends a focus line under its tool's own literal id, with the round as its document", () => {
+    expect(focusSourceRef("team-assessments", "asmt_r1", "focus")).toEqual({
+      tool: "team-assessments",
+      id: "asmt_r1:focus",
+      doc: "asmt_r1",
+    });
+    expect(focusSourceRef("sm-growth", "asmt_r1", "focus")?.tool).toBe("sm-growth");
+    expect(focusSourceRef("team-topologies", "asmt_r1", "focus")?.tool).toBe("team-topologies");
+    expect(focusSourceRef("feedback-studio", "asmt_r1", "focus")).toBeNull();
+    // The hand-off scan (SENT_RE in test/handoffs/outcomes-sources.test.ts) reads only a
+    // literal or an UPPER_CASE constant after `tool:`, so it must find all three senders.
+    const src = readFileSync(
+      join(process.cwd(), "src/components/assessments/summary-panel.tsx"),
+      "utf8"
+    );
+    const SENT_RE =
+      /sourceRef(?::\s*HandoffRef)?\s*[:=]\s*\{\s*tool:\s*(?:"([^"]+)"|([A-Z][A-Z0-9_]*))\s*,\s*id:/g;
+    const sent = Array.from(src.matchAll(SENT_RE)).map((m) => m[1] ?? m[2]);
+    expect(sent.sort()).toEqual(["sm-growth", "team-assessments", "team-topologies"]);
   });
 
   it("never sends an example round's focus lines, saying why", () => {

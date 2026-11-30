@@ -48,6 +48,7 @@ import type {
   AssessmentSummary,
   AssessmentToolId,
   HandoffLink,
+  HandoffRef,
   HandoffRouteId,
 } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
@@ -64,6 +65,38 @@ export const FOCUS_ROUTES: Readonly<Record<AssessmentToolId, readonly HandoffRou
   "sm-growth": ["retro-action"],
   "team-topologies": ["retro-topic", "retro-action", "impediment"],
 };
+
+/**
+ * A kept focus line's sourceRef, the line's own id and its round as the
+ * document, or null for a tool that sends nothing on (Feedback Studio).
+ * Each tool's ref is written out with its id as a literal, so the hand-off
+ * scan (`test/handoffs/outcomes-sources.test.ts`, which reads only a
+ * literal or an UPPER_CASE constant after `tool:`) finds every sender and
+ * checks it has a "From …" back-link.
+ */
+export function focusSourceRef(
+  toolId: AssessmentToolId,
+  roundId: string,
+  dimensionId: string
+): HandoffRef | null {
+  const lineId = `${roundId}:${dimensionId}`;
+  switch (toolId) {
+    case "team-assessments": {
+      const sourceRef: HandoffRef = { tool: "team-assessments", id: lineId, doc: roundId };
+      return sourceRef;
+    }
+    case "sm-growth": {
+      const sourceRef: HandoffRef = { tool: "sm-growth", id: lineId, doc: roundId };
+      return sourceRef;
+    }
+    case "team-topologies": {
+      const sourceRef: HandoffRef = { tool: "team-topologies", id: lineId, doc: roundId };
+      return sourceRef;
+    }
+    case "feedback-studio":
+      return null;
+  }
+}
 
 /** The Undo toasts' ids, so keeping and removing never merge with another action's toast. */
 export const SUMMARY_TOAST_IDS = {
@@ -402,6 +435,7 @@ export function AssessmentSummaryPanel({
               <ul className="space-y-2">
                 {summary.focus.map((f) => {
                   const name = `${dimLabel(f.dimensionId)}: ${f.text}`;
+                  const sourceRef = focusSourceRef(toolId, round.id, f.dimensionId);
                   return (
                     <li
                       key={f.dimensionId}
@@ -411,18 +445,14 @@ export function AssessmentSummaryPanel({
                         {name}
                       </p>
                       <div className="flex flex-wrap items-center gap-1">
-                        {canSend && (
+                        {canSend && sourceRef && (
                           <SendToMenu
                             routes={routes}
                             disabled={example}
                             item={{
                               title: f.text,
                               description: `${dimLabel(f.dimensionId)}, from ${instrument.name}`,
-                              sourceRef: {
-                                tool: toolId,
-                                id: `${round.id}:${f.dimensionId}`,
-                                doc: round.id,
-                              },
+                              sourceRef,
                             }}
                             sentTo={f.sentTo}
                             getLinks={() => linksOf(f.dimensionId)}
