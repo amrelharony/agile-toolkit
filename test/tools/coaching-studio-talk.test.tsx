@@ -421,6 +421,11 @@ describe("Talk it through without AI", () => {
     renderPage();
     await talkPanel();
     answer("A calm sprint with room to think.");
+    // Even a one-letter word's chip is a 44 px target on touch.
+    expect(screen.getByRole("button", { name: "Ask about “A”, word 1" })).toHaveClass(
+      "pointer-coarse:min-h-11",
+      "pointer-coarse:min-w-11"
+    );
     fireEvent.click(screen.getByRole("button", { name: "Ask about “calm”, word 2" }));
     fireEvent.click(screen.getByRole("button", { name: "Ask about “sprint”, word 3" }));
     press("Next guide question");

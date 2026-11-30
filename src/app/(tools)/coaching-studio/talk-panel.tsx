@@ -445,7 +445,7 @@ export function TalkPanel({ handle }: TalkPanelProps) {
                           setPicked((p) => (p.includes(i) ? p.filter((x) => x !== i) : [...p, i]))
                         }
                         className={cn(
-                          "min-h-8 rounded-md border px-2 text-xs pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                          "inline-flex min-h-8 items-center justify-center rounded-md border px-2 text-xs pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                           picked.includes(i)
                             ? "border-accent bg-accent/15 text-text"
                             : "border-border bg-card text-sub hover:border-accent/40"
