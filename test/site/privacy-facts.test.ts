@@ -34,6 +34,7 @@ import {
   PATTERN_MATCH_AI_SENDS,
   PRACTICE_AI_LINE,
   QUIZ_DRAFT_AI_SENDS,
+  QUIZ_ROOM_CHECKBOX,
   QUIZ_ROOM_CONSENT_TEXT,
   STORY_COUNT_DISCLOSURE,
   VISITOR_AI_KEPT,
@@ -261,6 +262,24 @@ describe("each row, against the site", () => {
     expect(said(rooms)).toContain("up to 20 people and closes after 3 hours at most");
     expect(said(rooms)).toContain("nothing in it is written to a database");
     expect(read("RUNBOOK.md")).toContain("Nothing is written to a database");
+  });
+
+  it("the RUNBOOK quotes each room's consent word for word, and which rooms have their own", () => {
+    const runbook = read("RUNBOOK.md");
+    for (const text of [
+      VISITOR_ROOM_CONSENT_TEXT,
+      VOTE_ROOM_CONSENT_TEXT,
+      WALL_ROOM_CONSENT_TEXT,
+      QUIZ_ROOM_CONSENT_TEXT,
+      QUIZ_ROOM_CHECKBOX,
+    ]) {
+      expect(runbook).toContain(text);
+    }
+    // The live-room text promises an AI summary a quiz room never makes, so
+    // the visitor rooms' opening sends the other kinds to their own text.
+    expect(runbook).toContain(
+      "(vote rounds, wall rooms and quiz rooms have their own text, below)"
+    );
   });
 
   it("AI with your own key: the providers by the names AI settings gives them", () => {

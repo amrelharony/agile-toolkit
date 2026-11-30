@@ -75,6 +75,7 @@ import {
   serverPatchUserStateBlob,
   serverPatchWorkspaceBlob,
 } from "@/lib/actions/server-store";
+import { USER_STATE_BLOB_MAX_BYTES as STORE_BLOB_MAX_BYTES } from "@/lib/stores/workspace-types";
 import {
   CARD_DECKS_INITIAL,
   CARD_DECKS_STORE_KEY,
@@ -420,6 +421,23 @@ describe("serverPatchUserStateBlob: the allow list", () => {
     expect(CARD_DECKS_STORE_KEY).toBe(KEY);
     expect(SERVER_WRITABLE_BLOB_KEYS).toContain(CARD_DECKS_STORE_KEY);
     expect(SERVER_WRITABLE_BLOB_KEYS).toContain(RS_KEY);
+  });
+
+  it("lists the tools plan's phase 3 tool stores Amr writes, and never the Hiring Kit's candidates", () => {
+    for (const key of [
+      "agile-toolkit:feedback-studio",
+      "agile-toolkit:know-each-other",
+      "agile-toolkit:flow-games",
+      "agile-toolkit:icebreaker-games",
+    ]) {
+      expect(SERVER_WRITABLE_BLOB_KEYS).toContain(key);
+    }
+    expect(SERVER_WRITABLE_BLOB_KEYS).not.toContain("agile-toolkit:hiring-candidates");
+    expect(SERVER_WRITABLE_BLOB_KEYS).not.toContain("agile-toolkit:scrum-guide");
+  });
+
+  it("caps a blob with the constant a tool store's size check imports, not a copy", () => {
+    expect(USER_STATE_BLOB_MAX_BYTES).toBe(STORE_BLOB_MAX_BYTES);
   });
 
   it("leaves the workspace scalars writer off the list, as before", async () => {

@@ -105,4 +105,34 @@ describe("ROSTER_TOOLS", () => {
     expect(use).toMatch(/each person .* by name/);
     expect(use).toMatch(/team pulses only in the anonymous mode/);
   });
+
+  it("lists the tools plan's phase 3 tools that pick from the team list, before their pages land", () => {
+    const ids = ROSTER_TOOLS.map((t) => t.toolId);
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        "coaching-studio",
+        "feedback-studio",
+        "know-each-other",
+        "community-of-practice",
+        "hiring-kit",
+        "management-kit",
+        "open-space",
+        "flow-games",
+        "team-topologies",
+        "reteaming",
+        "meddlers",
+      ])
+    );
+    // These read the roster another way, or not at all.
+    for (const id of ["team-assessments", "scrum-guide", "quiz", "sm-growth", "training-planner"]) {
+      expect(ids, id).not.toContain(id);
+    }
+    const use = (id: string) => ROSTER_TOOLS.find((t) => t.toolId === id)?.use ?? "";
+    expect(use("hiring-kit")).toMatch(/Candidates are never picked from the team list/);
+    expect(use("coaching-studio")).toMatch(/swaps their names out of anything sent to Amr's AI/);
+    expect(use("icebreaker")).toBe(
+      "Offers teammates as players and tellers, and counts the team for how many will play."
+    );
+    expect(use("liberating-structures")).toMatch(/teammates as owners of a run's next steps/);
+  });
 });

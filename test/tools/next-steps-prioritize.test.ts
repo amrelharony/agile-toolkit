@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { getNextStepRule, type NextStep } from "@/lib/tools/next-steps";
+import { getNextStepRule, loadAllNextStepRules, type NextStep } from "@/lib/tools/next-steps";
 import type {
   AllocationRound,
   BacklogItem,
@@ -28,6 +28,9 @@ import { BUY_A_FEATURE_ID, DEFAULT_WEIGHTED_MATRIX_ID } from "@/lib/stores/works
  * somewhere real, ignores example rows, and stays quiet when nothing
  * applies.
  */
+
+// Buy-a-Feature's rule loads its product games' steps on demand (a lazy rule).
+beforeAll(loadAllNextStepRules);
 
 /** Every href a step gave in this file: the last test checks each one opens a page. */
 const seen = new Set<string>();

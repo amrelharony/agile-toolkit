@@ -36,6 +36,7 @@
  */
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { USER_STATE_BLOB_MAX_BYTES } from "@/lib/stores/workspace-types";
 import { jsonBytes } from "@/lib/utils/json-bytes";
 
 // Scalars (teamName, maturityLevel) cloud-sync as one flat blob. This key
@@ -314,18 +315,20 @@ export async function serverGetUserStateBlob(
 export const SERVER_WRITABLE_BLOB_KEYS: readonly string[] = [
   "agile-toolkit:card-decks", // CARD_DECKS_STORE_KEY: deal, shuffle and add_card (P2.0c)
   "agile-toolkit:relative-sizing", // RELATIVE_SIZING_STORE_KEY: create_board, place, set_bucket_points and apply_sizes (P2.1)
+  // Phase 44, the tools plan's phase 3
+  "agile-toolkit:feedback-studio", // FEEDBACK_STUDIO_STORE_KEY: save_note, set_up_round and log_counts (P3.3)
+  "agile-toolkit:know-each-other", // KNOW_STORE_KEY: set_prompts (P3.4)
+  "agile-toolkit:flow-games", // FLOW_GAMES_STORE_KEY: start_run and record_round (P3.9)
+  "agile-toolkit:icebreaker-games", // ICEBREAKER_GAMES_STORE_KEY: add_lines (P3.9)
 ];
 
 /**
- * The most a server blob write may grow a row to, as `jsonBytes` measures
- * it: half the database's 1 MB cap on `user_state.payload`
- * (0005_user_state.sql), which measures the stored jsonb text, a little
- * longer than compact JSON. The browser saves up to the database's cap, so a
- * row can already be bigger: a write over this cap is refused only when it is
- * also bigger than the row it replaces (never refuse a write only because it
- * came over MCP).
+ * The most a server blob write may grow a row to (half the database's 1 MB
+ * cap on `user_state.payload`). It lives in lib/stores/workspace-types.ts, so
+ * a tool store's size check never imports this file, which loads the
+ * Supabase client; re-exported here for the server's callers.
  */
-export const USER_STATE_BLOB_MAX_BYTES = 512 * 1024;
+export { USER_STATE_BLOB_MAX_BYTES };
 
 /** What `serverPatchUserStateBlob` did: wrote `payload`, or wrote nothing and why. */
 export type BlobPatchResult<T> =

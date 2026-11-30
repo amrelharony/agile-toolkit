@@ -80,8 +80,42 @@ export const ADKAR: AdkarDoc = {
           scores: { awareness: 4, desire: 2 },
           assessedAt: "2026-10-01",
           note: "Not sure why yet",
+          // The change curve (the tools plan's phase 3, P3.10): typed, then a room's totals.
+          curve: [
+            { id: "cv1", stage: "resisting", on: "2026-10-01", source: "typed" },
+            {
+              id: "cv2",
+              stage: "trying",
+              on: "2026-10-20",
+              source: "room",
+              counts: [0, 1, 1, 0, 3, 1, 0],
+              answers: 6,
+            },
+          ],
         },
       ],
+      // Kotter's steps and Lean Change (P3.10).
+      kotter: {
+        urgency: { status: "done", note: "Merge pain is on everyone's mind", on: "2026-09-10" },
+        coalition: { status: "partly" },
+      },
+      leanChange: {
+        insights: [{ id: "in1", text: "Reviews take a day on average", on: "2026-09-12" }],
+        options: [{ id: "op1", text: "Pair instead of review", value: 4, cost: 2 }],
+        experiments: [
+          {
+            id: "ex1",
+            text: "Merge daily for two weeks",
+            optionId: "op1",
+            expect: "Fewer conflicts",
+            stage: "review",
+            startedOn: "2026-09-15",
+            reviewOn: "2026-09-29",
+            learned: "Conflicts halved",
+            decision: "keep",
+          },
+        ],
+      },
     },
   ],
 };

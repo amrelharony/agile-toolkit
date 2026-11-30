@@ -277,6 +277,26 @@ describe("estimation, refinement and poker", () => {
     ).toEqual([]);
   });
 
+  it("refinement: a queued story an estimate without a meeting holds isn't waiting", () => {
+    const held = { id: "q", title: "A", sessionStoryId: "s1" };
+    expect(
+      ids("refinement", { pokerEstimationLogs: log([held]), pokerAsyncRounds: [asyncRound()] })
+    ).toEqual([]);
+    expect(
+      steps("refinement", {
+        pokerEstimationLogs: log([held, { id: "q2", title: "B" }]),
+        pokerAsyncRounds: [asyncRound()],
+      })[0].detail
+    ).toBe("1 story is waiting in Planning Poker.");
+    // A closed round holds nothing.
+    expect(
+      ids("refinement", {
+        pokerEstimationLogs: log([held]),
+        pokerAsyncRounds: [asyncRound({ status: "closed" })],
+      })
+    ).toEqual(["refinement-poker"]);
+  });
+
   it("refinement: size five or more unsized backlog stories together", () => {
     const unsized = Array.from({ length: 5 }, (_, i) => story({ id: `u${i}`, points: undefined }));
     const out = steps("refinement", { stories: unsized });

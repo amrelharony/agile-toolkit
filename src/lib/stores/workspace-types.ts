@@ -324,6 +324,9 @@ export const HANDOFF_ROUTE_IDS = [
   "interrupt",
   "epic",
   "agreement-rule",
+  // Phase 44, the tools plan's phase 3: a topic on a community of practice's
+  // backlog (Community of Practice Kit), P3.6.
+  "community-topic",
 ] as const;
 
 export type HandoffRouteId = (typeof HANDOFF_ROUTE_IDS)[number];
@@ -7233,6 +7236,55 @@ export interface Workspace {
   teamTimePeople?: TeamTimePerson[];
   teamTimePolls?: TeamTimePoll[];
   teamTimeRotations?: TeamTimeRotation[];
+  // Phase 44 — the tools plan's phase 3
+  // The engines (lib/assessments, lib/quiz)
+  /**
+   * Team Assessments', Feedback Studio's, Scrum Master Growth's and Team
+   * Types' rounds (totals only), filtered by `toolId`.
+   */
+  assessmentRounds?: AssessmentRound[];
+  /** Quiz's and Ice Breaker's quizzes, filtered by `toolId`. */
+  quizBanks?: QuizBank[];
+  // P3.2, Coaching Studio
+  /** Coaching Studio (store only, no CRUD: a coachee's words and other people's names). */
+  coachingSessions?: CoachingSession[];
+  coachingAgreements?: CoachingAgreement[];
+  stanceReadings?: StanceReading[];
+  practicePlans?: PracticePlan[];
+  // P3.4, Know Each Other
+  /** Know Each Other's people (store only, no CRUD: people's own words). */
+  knowProfiles?: KnowProfile[];
+  // P3.5, Scrum Guide & Patterns, Quiz and Scrum Master Growth
+  /** One ScrumPatternLog, id SCRUM_PATTERN_LOG_ID. */
+  scrumPatternLogs?: ScrumPatternLog[];
+  /** Quiz results: counts only, no names. */
+  quizRuns?: QuizRun[];
+  smAudits?: SmAudit[];
+  smGrowthSteps?: SmGrowthStep[];
+  // P3.6, Training Planner, the Community of Practice Kit and the Hiring Kit
+  trainingPlans?: TrainingPlan[];
+  practiceCommunities?: PracticeCommunity[];
+  communitySessions?: CommunitySession[];
+  /** Never candidates: they stay in the Hiring Kit's own store. */
+  hiringPlans?: HiringPlan[];
+  // P3.7, the Management Kit
+  delegationBoards?: DelegationBoard[];
+  /** One person's or the team's sort (store only, no CRUD). */
+  motivatorSorts?: MotivatorSort[];
+  /** One person's sort (store only, no CRUD). */
+  valuesSorts?: ValuesSort[];
+  teamValueSets?: TeamValueSet[];
+  // P3.8, workshop runs, Open Space and the product games
+  workshopRuns?: WorkshopRun[];
+  openSpaceEvents?: OpenSpaceEvent[];
+  productGames?: ProductGame[];
+  // P3.10, Team Types, Reteaming, the Team Structure Game and multi-team Refinement
+  /** Team Types' team map, which Reteaming, the game and Refinement read too. */
+  orgTeams?: OrgTeam[];
+  teamInteractions?: TeamInteraction[];
+  reteamings?: Reteaming[];
+  meddlersGames?: MeddlersGame[];
+  multiTeamRefinements?: MultiTeamRefinement[];
 }
 
 /**
@@ -7534,6 +7586,34 @@ export const emptyWorkspace = {
   teamTimePeople: [],
   teamTimePolls: [],
   teamTimeRotations: [],
+  // Phase 44 — the tools plan's phase 3
+  assessmentRounds: [],
+  quizBanks: [],
+  coachingSessions: [],
+  coachingAgreements: [],
+  stanceReadings: [],
+  practicePlans: [],
+  knowProfiles: [],
+  scrumPatternLogs: [],
+  quizRuns: [],
+  smAudits: [],
+  smGrowthSteps: [],
+  trainingPlans: [],
+  practiceCommunities: [],
+  communitySessions: [],
+  hiringPlans: [],
+  delegationBoards: [],
+  motivatorSorts: [],
+  valuesSorts: [],
+  teamValueSets: [],
+  workshopRuns: [],
+  openSpaceEvents: [],
+  productGames: [],
+  orgTeams: [],
+  teamInteractions: [],
+  reteamings: [],
+  meddlersGames: [],
+  multiTeamRefinements: [],
 } satisfies Workspace;
 
 /**

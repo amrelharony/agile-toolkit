@@ -4,7 +4,8 @@
  * toolkit, so nobody writes their own: AI input fitters against
  * `TOOL_AI_BODY_BUDGET`, a page's row check against `ENTITY_ROW_MAX_BYTES`
  * before a write that grows a row, and the server blob writer's
- * `USER_STATE_BLOB_MAX_BYTES` (`src/lib/actions/server-store.ts`).
+ * `USER_STATE_BLOB_MAX_BYTES` (`src/lib/stores/workspace-types.ts`, which
+ * `src/lib/actions/server-store.ts` re-exports).
  *
  * Plain and isomorphic (browser, Node and Edge): no React, no zod.
  *

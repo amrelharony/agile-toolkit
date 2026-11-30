@@ -395,6 +395,94 @@ describe("selectTurnToolIds on the real registry", () => {
       }
     });
 
+    it("gives the tools plan's phase 3 pages their own CRUDs, the reads they need and their room verbs", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      expect(own("scrum-guide")).toContain("workspace.scrum_pattern_log.update");
+      expect(own("open-space")).toContain("workspace.open_space_event.create");
+      expect(own("meddlers")).toEqual(
+        expect.arrayContaining([
+          "workspace.meddlers_game.create",
+          "workspace.reteaming.create",
+          "workspace.org_team.create",
+          "workspace.team_member.list",
+        ])
+      );
+      expect(own("management-kit")).toEqual(
+        expect.arrayContaining([
+          "workspace.delegation_board.update",
+          "workspace.team_value_set.update",
+          "workspace.working_agreement.list",
+          "tool.retro.start",
+        ])
+      );
+      expect(own("management-kit")).not.toContain("workspace.working_agreement.update");
+      for (const page of ["open-space", "liberating-structures", "buy-a-feature"]) {
+        for (const verb of ["room_status", "open_round", "set_open", "reveal", "lower_hands"]) {
+          expect(own(page), `${page} ${verb}`).toContain(`tool.audience_wall.${verb}`);
+        }
+      }
+      expect(own("buy-a-feature")).toContain("workspace.product_game.create");
+      expect(own("refinement")).toEqual(
+        expect.arrayContaining([
+          "workspace.multi_team_refinement.create",
+          "workspace.org_team.list",
+        ])
+      );
+      expect(own("retro")).toContain("workspace.org_team.list");
+      expect(own("retro")).not.toContain("workspace.org_team.create");
+      expect(own("know-each-other")).toContain("workspace.team_member.list");
+      // Coaching Studio lists no one: its reads would hand the team's names to the AI.
+      expect(PAGE_READ_GROUPS["coaching-studio"]).toBeUndefined();
+    });
+
+    it("gives the assessment pages the rounds' CRUD, and Reteaming its reads only", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      for (const page of ["team-assessments", "feedback-studio", "sm-growth", "team-topologies"]) {
+        expect(own(page), page).toEqual(
+          expect.arrayContaining([
+            "workspace.assessment_round.list",
+            "workspace.assessment_round.create",
+            "workspace.assessment_round.update",
+          ])
+        );
+      }
+      expect(own("reteaming")).toContain("workspace.assessment_round.list");
+      expect(own("reteaming")).not.toContain("workspace.assessment_round.create");
+      expect(own("reteaming")).not.toContain("workspace.assessment_round.update");
+    });
+
+    it("gives Quiz and Ice Breaker the quizzes' CRUD, and Know Each Other none", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      for (const page of ["quiz", "icebreaker"]) {
+        expect(own(page), page).toEqual(
+          expect.arrayContaining(["workspace.quiz_bank.list", "workspace.quiz_bank.create"])
+        );
+      }
+      expect(own("quiz")).toContain("workspace.quiz_run.create");
+      // Guess the teammate is built in memory from each person's facts.
+      expect(own("know-each-other").some((id) => id.startsWith("workspace.quiz_bank."))).toBe(
+        false
+      );
+    });
+
+    it("gives the pages that host a quiz room Amr's room verbs, and nothing else of Quiz's", () => {
+      const verbs = ["room_status", "next", "reveal", "open_board", "close_question", "add_time"];
+      for (const page of ["quiz", "icebreaker", "know-each-other"]) {
+        const own = pageActions(page, all).map((a) => a.id);
+        for (const verb of verbs) expect(own, `${page} ${verb}`).toContain(`tool.quiz.${verb}`);
+      }
+      for (const page of ["icebreaker", "know-each-other"]) {
+        expect(PAGE_ACTIONS[page], page).toEqual(verbs.map((v) => `tool.quiz.${v}`));
+        // Only the room verbs: every tool.quiz action they get is one of them.
+        const quiz = pageActions(page, all).filter((a) => a.id.startsWith("tool.quiz."));
+        expect(quiz.map((a) => a.id).sort(), page).toEqual(
+          verbs.map((v) => `tool.quiz.${v}`).sort()
+        );
+      }
+      // A vague ask on Ice Breaker still offers them.
+      expect(pick({ toolId: "icebreaker" })).toContain("tool.quiz.reveal");
+    });
+
     it("gives Quick Vote the reads of its options' places, and none of their writes", () => {
       const own = pageActions("quick-vote", all).map((a) => a.id);
       const sources = ["workspace.backlog_item", "workspace.story", "workspace.retro_board"];
