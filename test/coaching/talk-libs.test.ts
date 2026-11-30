@@ -79,6 +79,18 @@ describe("the name swap", () => {
     );
     expect(texts).toEqual(["Teammate A is late.", "Teammate B waits.", "Teammate A again."]);
   });
+
+  it("swaps a full name and its words, each spelling with its own stand-in, as names.ts says", () => {
+    const { texts, map } = swapTeamNames(
+      ["Priya Sharma reports to me.", "Priya said so. Sharma agreed. Priya Sharma left."],
+      ROSTER
+    );
+    expect(texts).toEqual([
+      "Teammate A reports to me.",
+      "Teammate B said so. Teammate C agreed. Teammate A left.",
+    ]);
+    expect(restoreNames(texts[1], map)).toBe("Priya said so. Sharma agreed. Priya Sharma left.");
+  });
 });
 
 describe("the practice's own notice (for the owner's approval, D14)", () => {

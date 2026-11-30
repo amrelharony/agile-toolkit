@@ -3,11 +3,13 @@
  * (lib/conversation/names). Before a talk or a practice goes to the AI, the
  * team list's real people (never an example member) are swapped out,
  * matched as the team list spells them, whole words only, each full name
- * and each of its words: "Priya Sharma", "Priya" and "Sharma" all become
- * the same "Teammate A" for the whole talk ("a teammate" past Z). So a
- * team member called Will leaves "I will ask the PO" alone. The map comes
- * back so the page can put the real names back in what it shows and keeps;
- * it lives only as long as that one request.
+ * and each of its words ("Priya Sharma", "Priya" and "Sharma"). Each
+ * distinct spelling gets its own stand-in, in order of first appearance,
+ * and keeps it for the whole talk: "Priya Sharma" is "Teammate A" wherever
+ * it appears, and a later "Priya" alone is "Teammate B" ("a teammate" past
+ * Z). A team member called Will leaves "I will ask the PO" alone. The map
+ * comes back so the page can put the real names back in what it shows and
+ * keeps; it lives only as long as that one request.
  *
  * Emails and phone numbers are taken out after this (lib/coaching/ai-input),
  * and names not on the team list aren't caught: the AI lines say so.
