@@ -556,7 +556,12 @@ export function useQuizRoom(opts: UseQuizRoomOptions): QuizRoom {
     [activeRef, broadcast, clearResend, settle]
   );
 
-  /** Seal `pick` for question `q` to the pinned host and send it. */
+  /**
+   * Seal `pick` for question `q` to the pinned host and send it. The pick
+   * goes into the tab's memo (so the page shows it as locked in) only once
+   * it is sealed and on its way: a seal that fails or finds the room gone
+   * leaves the answer form, and the reason it gets, where they were.
+   */
   const seal = useCallback(
     async (q: string, pick: number[]): Promise<"sent" | "failed" | "closed"> => {
       const pinned = pinnedRef.current;
@@ -574,14 +579,42 @@ export function useQuizRoom(opts: UseQuizRoomOptions): QuizRoom {
       const envelope: QuizAnswerEnvelope = { v: SIGNED_ROOM_VERSION, by: selfId, iid, ...sealed };
       const pending: PendingAnswer = { iid, q, envelope, resends: 0 };
       pendingRef.current.set(iid, pending);
+      saveMemo((m) =>
+        m[q] && samePick(m[q].pick, pick) ? m : { ...m, [q]: { pick: [...pick], acked: false } }
+      );
       broadcast(QUIZ_ROOM_EVENTS.answer, envelope);
       scheduleResend(pending);
       return "sent";
     },
-    [activeRef, broadcast, cryptoImpl, pinnedRef, role, scheduleResend, selfId, tabSecretNow]
+    [
+      activeRef,
+      broadcast,
+      cryptoImpl,
+      pinnedRef,
+      role,
+      saveMemo,
+      scheduleResend,
+      selfId,
+      tabSecretNow,
+    ]
+  );
+
+  /** A kept pick that couldn't go again after a refresh: the pick is open again, and the page says so. */
+  const dropKept = useCallback(
+    (q: string, pick: readonly number[]) => {
+      saveMemo((m) => {
+        if (!m[q] || m[q].acked || !samePick(m[q].pick, pick)) return m;
+        const rest = { ...m };
+        delete rest[q];
+        return rest;
+      });
+      setUnconfirmed(true);
+    },
+    [saveMemo]
   );
 
   const resentRef = useRef<Set<string>>(new Set());
+  const sealingRef = useRef<Set<string>>(new Set());
   const lastQuestionRef = useRef<string | null>(null);
 
   onStateRef.current = (msg) => {
@@ -604,7 +637,9 @@ export function useQuizRoom(opts: UseQuizRoomOptions): QuizRoom {
       const inFlight = Array.from(pendingRef.current.values()).some((p) => p.q === qid);
       if (kept && !kept.acked && !inFlight && !resentRef.current.has(qid)) {
         resentRef.current.add(qid);
-        void seal(qid, kept.pick);
+        void seal(qid, kept.pick).then((res) => {
+          if (res === "failed") dropKept(qid, kept.pick);
+        });
       }
     }
   };
@@ -637,7 +672,8 @@ export function useQuizRoom(opts: UseQuizRoomOptions): QuizRoom {
       const q = s?.question;
       if (role !== "participant" || !s || s.phase !== "question" || !q) return "closed";
       const kept = memoRef.current[q.id];
-      if (kept) return "already";
+      // One answer a question: a second send while the first is still sealing is refused too.
+      if (kept || sealingRef.current.has(q.id)) return "already";
       if (!isValidPick(q, pick)) return "bad-answer";
       if (s.timer && s.timer.endsAt !== null && state) {
         const endsAt = anchorRoomTimer(s.timer, s.at, state.receivedAt).endsAt ?? Infinity;
@@ -646,19 +682,16 @@ export function useQuizRoom(opts: UseQuizRoomOptions): QuizRoom {
       const shown = q.kind === "order" ? [...pick] : [...pick].sort((a, b) => a - b);
       setLastRefusal(null);
       setUnconfirmed(false);
-      saveMemo((m) => ({ ...m, [q.id]: { pick: shown, acked: false } }));
-      const res = await seal(q.id, shown);
-      if (res !== "sent") {
-        saveMemo((m) => {
-          if (!m[q.id] || !samePick(m[q.id].pick, shown)) return m;
-          const rest = { ...m };
-          delete rest[q.id];
-          return rest;
-        });
+      // The memo takes the pick once it's sealed and sent (`seal`), so until
+      // then the form stays, and a failed seal shows its reason there.
+      sealingRef.current.add(q.id);
+      try {
+        return await seal(q.id, shown);
+      } finally {
+        sealingRef.current.delete(q.id);
       }
-      return res;
     },
-    [role, saveMemo, seal, state]
+    [role, seal, state]
   );
 
   const currentQid = screen?.question?.id ?? null;

@@ -408,6 +408,63 @@ describe("useQuizRoom: participant", () => {
     expect(ch2.sent(QUIZ_ROOM_EVENTS.answer)).toHaveLength(1);
   });
 
+  it("shows nothing as locked in until the answer is sealed, and keeps nothing when sealing fails", async () => {
+    const { result } = join();
+    const ch = await connect();
+    await deliver(ch, QUIZ_ROOM_EVENTS.state, await hostState());
+    let fail: (e: Error) => void = () => {};
+    crypto.seal = vi.fn(
+      () =>
+        new Promise<{ epk: string; iv: string; ct: string }>((_, reject) => {
+          fail = reject;
+        })
+    );
+    let res = "";
+    let sending: Promise<void> = Promise.resolve();
+    act(() => {
+      sending = result.current.send([1]).then((r) => {
+        res = r;
+      });
+    });
+    await flush();
+    // Still sealing: the form keeps its place, and a second send is refused.
+    expect(result.current.mine).toBeNull();
+    let second = "";
+    await act(async () => {
+      second = await result.current.send([2]);
+    });
+    expect(second).toBe("already");
+    await act(async () => {
+      fail(new Error("WebCrypto failed"));
+      await sending;
+    });
+    expect(res).toBe("failed");
+    expect(result.current.mine).toBeNull();
+    expect(ch.sent(QUIZ_ROOM_EVENTS.answer)).toHaveLength(0);
+    expect(
+      window.sessionStorage.getItem(`agile-toolkit:quiz-room:picks:${CODE}:${A.id}`)
+    ).toBeNull();
+  });
+
+  it("opens a kept pick again, and says so, when it can't be sent again after a refresh", async () => {
+    const first = join();
+    const ch = await connect();
+    await deliver(ch, QUIZ_ROOM_EVENTS.state, await hostState());
+    await act(async () => {
+      await first.result.current.send([2]);
+    });
+    first.unmount();
+    crypto.seal = vi.fn(async () => {
+      throw new Error("WebCrypto failed");
+    });
+    const again = join();
+    const ch2 = await connect();
+    await deliver(ch2, QUIZ_ROOM_EVENTS.state, await hostState());
+    expect(again.result.current.mine).toBeNull();
+    expect(again.result.current.unconfirmed).toBe(true);
+    expect(ch2.sent(QUIZ_ROOM_EVENTS.answer)).toHaveLength(0);
+  });
+
   it("re-sends an unacknowledged answer, then says it wasn't confirmed and opens the pick again", async () => {
     const { result } = join();
     const ch = await connect();
