@@ -505,6 +505,10 @@ describe("a card", () => {
     renderPage();
     fireEvent.click(within(card("second")).getByRole("button", { name: "Delete second" }));
     expect(stored().map((h) => h.id)).toEqual(["a", "c"]);
+    // History holds the id only, never what we believed (typed text).
+    expect(logs.filter((l) => l.action === "hypothesis_removed").map((l) => l.payload)).toEqual([
+      { hypothesisId: "b" },
+    ]);
     undoLast();
     expect(stored().map((h) => h.id)).toEqual(["a", "b", "c"]);
   });

@@ -324,6 +324,7 @@ export const OPPORTUNITY_TREE_ACTIONS = {
 export const HYPOTHESIS_ACTIONS = {
   HYPOTHESIS_ADDED: "hypothesis_added",
   HYPOTHESIS_UPDATED: "hypothesis_updated",
+  /** A hypothesis was deleted. Payload: hypothesisId. */
   HYPOTHESIS_REMOVED: "hypothesis_removed",
   STATUS_CHANGED: "status_changed", // milestone
   HYPOTHESIS_RESET: "hypothesis_reset",

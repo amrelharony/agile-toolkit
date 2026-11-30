@@ -408,10 +408,8 @@ export function HypothesisTrackerClient() {
       update: updateList,
       match: (x) => x.id === h.id,
     });
-    record(h.id, HYPOTHESIS_ACTIONS.HYPOTHESIS_REMOVED, {
-      hypothesisId: h.id,
-      believe: h.believe,
-    });
+    // Ids only: what we believed is typed text, which history never holds.
+    record(h.id, HYPOTHESIS_ACTIONS.HYPOTHESIS_REMOVED, { hypothesisId: h.id });
     announce(`Deleted “${titleOf(h)}”`);
   }
 
