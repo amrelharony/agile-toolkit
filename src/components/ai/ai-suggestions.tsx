@@ -46,6 +46,12 @@ import type { AiSource } from "@/lib/ai/task-types";
 /** What one suggestion shows: a line, or a line with a detail under it. */
 export type AiSuggestionText = string | { title: string; detail?: string };
 
+/** `onAccept`'s answer: false keeps the item; nothing, true or a count adds it. */
+export type AcceptOneResult = boolean | number | void;
+
+/** `onAcceptAll`'s answer: the indexes it refused; nothing or a count adds them all. */
+export type AcceptAllResult = readonly number[] | number | void;
+
 export interface AiSuggestionsProps<T> {
   items: readonly T[];
   /** The text for one item. Default: the item itself when it is a string. */
@@ -57,18 +63,21 @@ export interface AiSuggestionsProps<T> {
    */
   itemKey?: (item: T) => string;
   /**
-   * Add one item (through the tool's store). Return false when it couldn't
-   * be added (the tool says why): the item stays, with focus on its button.
-   * Anything else (nothing, or the count a tool's add hands back) adds it.
+   * Add one item (through the tool's store), at once: the kit reads the
+   * answer as soon as this returns. Return false when it couldn't be added
+   * (the tool says why): the item stays, with focus on its button. Nothing,
+   * true or the count a tool's add hands back adds it. Typed so an async
+   * add (a Promise) doesn't compile: the kit could never see its refusal.
    */
-  onAccept: (item: T, index: number) => unknown;
+  onAccept: (item: T, index: number) => AcceptOneResult;
   /**
    * Add every item still in the list. Default: onAccept for each, in order,
-   * keeping the ones it refuses. May return the indexes (into `items`) it
-   * refused: those stay, with focus on the first one's button. Anything but
-   * an array (nothing, a count) means every one was added.
+   * keeping the ones it refuses. May return the indexes (into the array it
+   * was given) it refused: those stay, with focus on the first one's button.
+   * Nothing, or a count, means every one was added. Typed so a Promise or
+   * the refused items themselves don't compile.
    */
-  onAcceptAll?: (items: T[]) => unknown;
+  onAcceptAll?: (items: T[]) => AcceptAllResult;
   /** Close the list without adding the rest. */
   onDismiss: () => void;
   /**

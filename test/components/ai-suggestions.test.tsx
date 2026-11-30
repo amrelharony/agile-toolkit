@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useRef, useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { AiSuggestions } from "@/components/ai";
-import { doneLine } from "@/components/ai/ai-suggestions";
+import { doneLine, type AiSuggestionsProps } from "@/components/ai/ai-suggestions";
 
 afterEach(() => cleanup());
 
@@ -520,6 +520,37 @@ describe("AiSuggestions: a tool that refuses an item", () => {
     expect(screen.getByText("Thursday")).toBeInTheDocument();
     expect(document.activeElement).toBe(add("Monday"));
     expect(screen.getByRole("button", { name: "Add all 2" })).toBeInTheDocument();
+  });
+
+  it("types its answers so a refusal can't get lost: no Promise, no refused items", () => {
+    // Checked by npm run typecheck, which reads the tests: each marked line
+    // below must fail to compile, or the type check fails.
+    const props = (p: AiSuggestionsProps<string>) => p;
+    const base = { items: ITEMS, onDismiss: () => {}, source: "ai" as const };
+    props({
+      ...base,
+      // @ts-expect-error an async add: the kit reads a Promise, never its false
+      onAccept: async (item: string) => item !== "Tuesday",
+    });
+    props({
+      ...base,
+      onAccept: () => {},
+      // @ts-expect-error the refused items themselves, not their indexes
+      onAcceptAll: (items: string[]) => items.slice(1),
+    });
+    props({
+      ...base,
+      onAccept: () => {},
+      // @ts-expect-error an async Add all: the kit reads a Promise, never its indexes
+      onAcceptAll: async () => [1],
+    });
+    // What compiles: nothing, true or false, a count, the refused indexes.
+    const ok: AiSuggestionsProps<string>[] = [
+      props({ ...base, onAccept: () => {}, onAcceptAll: () => {} }),
+      props({ ...base, onAccept: (item) => item !== "Tuesday", onAcceptAll: () => [1] as const }),
+      props({ ...base, onAccept: () => 1, onAcceptAll: (items) => items.length }),
+    ];
+    expect(ok).toHaveLength(3);
   });
 
   it("goes to the heading when every one is in after a refused one is added later", () => {
