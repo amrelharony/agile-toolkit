@@ -119,6 +119,14 @@ describe("hand-off back-links", () => {
       ])
     );
   });
+
+  it("find the assessment summary's senders, each under its own tool", () => {
+    for (const tool of ["team-assessments", "sm-growth", "team-topologies"]) {
+      expect(sent.get(tool), tool).toContain("components/assessments/summary-panel.tsx");
+    }
+    // Feedback about one person is never sent on.
+    expect(sent.has("feedback-studio")).toBe(false);
+  });
 });
 
 describe("Outcomes & quality back-links", () => {
