@@ -122,6 +122,7 @@ import {
   teamAssessmentRoomNote,
 } from "@/lib/site/assessment-disclosure";
 import {
+  EXAMPLE_GATE,
   HIDDEN_WHILE_PRESENTING,
   JUST_YOU_LINE,
 } from "@/app/(tools)/team-assessments/team-assessments-client";
@@ -1161,6 +1162,29 @@ describe("Team Assessments: Levels of conflict, just you (P3.1b)", () => {
     const save = screen.getByRole("button", { name: "Save my answers" });
     expect(save).toBeDisabled();
     expect(screen.getByText("Name the situation first.")).toBeInTheDocument();
+  });
+
+  it("keeps its form while the example is loaded, as it never opens a room, and saves a view of your own", async () => {
+    seed(...buildExample(new Date()));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Use Levels of conflict" }, LOADED));
+    expect(screen.queryByText(EXAMPLE_GATE)).toBeNull();
+    fireEvent.change(await screen.findByLabelText(/^The situation/), {
+      target: { value: "Office move" },
+    });
+    // The note shows once, beside the form, not again under Just you.
+    expect(screen.getAllByText(CONFLICT_CHECK_NOTE)).toHaveLength(1);
+    answerAll("Not seen");
+    fireEvent.click(screen.getByRole("button", { name: "Save my answers" }));
+    await waitFor(() =>
+      expect(rows().filter((r) => !r.id.startsWith("example-"))).toEqual([
+        expect.objectContaining({ instrumentId: "conflict-level", name: "Office move" }),
+      ])
+    );
+    // A team check still waits for the example to be cleared.
+    fireEvent.click(screen.getByRole("button", { name: "Use Six team conditions" }));
+    expect(screen.getByText(EXAMPLE_GATE)).toBeInTheDocument();
+    expect(screen.queryByTestId("vote-round-panel")).toBeNull();
   });
 
   it("saves a view under Just you, logged but no milestone, with its verdict and For you, and Undo removes it", async () => {

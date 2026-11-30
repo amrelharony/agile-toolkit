@@ -93,7 +93,7 @@ const DESCRIPTION =
 export const LIVE_EXAMPLE_REASON = "End the live round first.";
 /** Said while a link's check waits for the room to end. */
 export const OPENS_AFTER_LIVE = "Opens after the live round.";
-/** In place of the run panel while the example is loaded. */
+/** In place of a team check's run panel while the example is loaded (never Levels of conflict's form). */
 export const EXAMPLE_GATE = "Clear the example to run a round with your team.";
 /** In place of a coach's own view (its form, or an open view) while presenting. */
 export const HIDDEN_WHILE_PRESENTING = "Hidden while you present.";
@@ -539,7 +539,10 @@ export function TeamAssessmentsClient() {
   const conflictCheck = byId.get(CONFLICT_CHECK) ?? null;
   const situationProblem = situation.name.trim() ? null : "Name the situation first.";
   // Levels of conflict's own form shows its note; otherwise "Just you" says it.
-  const conflictFormShown = conflict && check !== null && !(example && !busy) && !presenting;
+  const conflictFormShown = conflict && check !== null && !presenting;
+  // The example holds back a round with the team (so it never unmounts an open
+  // room); Levels of conflict is answered alone, with no room, so its form stays.
+  const exampleGate = example && !busy && !conflict;
 
   return (
     <ToolPageWrapper toolId="team-assessments" title={TITLE} description={DESCRIPTION}>
@@ -625,7 +628,7 @@ export function TeamAssessmentsClient() {
           icon={Radio}
           contentClassName="space-y-4"
         >
-          {example && !busy ? (
+          {exampleGate ? (
             <p className="text-sm text-sub">{EXAMPLE_GATE}</p>
           ) : !check ? (
             <p className="text-sm text-sub">Choose a check above to run a round of it.</p>
