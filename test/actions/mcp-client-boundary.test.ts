@@ -184,6 +184,7 @@ describe("what the MCP handlers call", () => {
         "src/lib/team-assessments/checks.ts",
         "src/lib/team-assessments/conflict.ts",
         "src/lib/team-assessments/day.ts",
+        "src/lib/team-assessments/private-views.ts",
         "src/lib/team-assessments/rounds.ts",
         "src/lib/team-assessments/verdict.ts",
         "src/lib/team-time/model.ts",
