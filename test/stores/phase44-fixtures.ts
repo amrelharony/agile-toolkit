@@ -4,6 +4,7 @@
  * import them read-only; extra cases go in their own phase44-<chain> files.
  * The ADKAR document with its lenses is `ADKAR` in test/team/phase6-fixtures.
  */
+import type { InstrumentMeta } from "@/lib/assessments/types";
 import {
   ALL_TEAMS,
   SCRUM_PATTERN_LOG_ID,
@@ -44,9 +45,12 @@ export const LATER = "2026-11-30T10:30:00.000Z";
 
 /**
  * A Team Types round, the one tool whose rounds carry a subject, on the
- * engine's sample check (the one instrument in the catalog at the pin), so
- * the CRUD and the reader both take it. A current statement and a retired
- * one hold counts.
+ * engine's sample check (the one instrument in the catalog at the pin). A
+ * current statement and a retired one hold counts. The store's reader takes
+ * it as it is. The CRUD doesn't: the sample is Team Assessments' check, and
+ * a round may use only its own tool's checks. A test that writes a round
+ * through `workspace.assessment_round` sends `TEAM_TYPES_ROUND` instead,
+ * with `teamTypesCheck` in its catalog mock (below).
  */
 export const ASSESSMENT_ROUND: AssessmentRound = {
   id: "asmt_1",
@@ -81,6 +85,41 @@ export const ASSESSMENT_ROUND: AssessmentRound = {
   sentTo: [{ route: "retro-topic", targetId: "card_8", at: LATER }],
   createdAt: AT,
   updatedAt: LATER,
+};
+
+/** The id of the sample check's Team Types twin (`teamTypesCheck`). */
+export const TEAM_TYPES_CHECK_ID = "_team-types";
+
+/**
+ * The sample check's twin under Team Types, for a test's catalog mock: the
+ * catalog holds no Team Types check at the pin, and the CRUD refuses a round
+ * on another tool's check. A vi.mock factory can't read this module's
+ * imports, so it loads it and passes in the real sample's meta:
+ *
+ *   vi.mock("@/lib/assessments/catalog", async (importOriginal) => {
+ *     const actual = await importOriginal<typeof import("@/lib/assessments/catalog")>();
+ *     const { teamTypesCheck } = await import("../stores/phase44-fixtures");
+ *     const twin = teamTypesCheck(actual.instrumentMeta("_sample")!);
+ *     return {
+ *       ...actual,
+ *       instrumentMeta: (id: string | null | undefined) =>
+ *         id === twin.id ? twin : actual.instrumentMeta(id),
+ *     };
+ *   });
+ */
+export function teamTypesCheck(sample: InstrumentMeta): InstrumentMeta {
+  return {
+    ...sample,
+    id: TEAM_TYPES_CHECK_ID,
+    toolId: "team-topologies",
+    name: "Team types check",
+  };
+}
+
+/** `ASSESSMENT_ROUND` on the Team Types twin, so the CRUD takes it (with the mock above). */
+export const TEAM_TYPES_ROUND: AssessmentRound = {
+  ...ASSESSMENT_ROUND,
+  instrumentId: TEAM_TYPES_CHECK_ID,
 };
 
 export const QUIZ_BANK: QuizBank = {

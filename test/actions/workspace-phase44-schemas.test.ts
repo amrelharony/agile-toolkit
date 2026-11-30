@@ -27,13 +27,14 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 
 /* Three checks beside the catalog's sample, for the rules the sample can't show:
  * one answered alone (a self check), a sensitive one with a floor of 5, and
- * the sample's twin under Team Types (a round uses only its own tool's
- * checks, and the catalog holds no Team Types check at the pin). */
+ * the sample's twin under Team Types, the fixtures' `teamTypesCheck` (a round
+ * uses only its own tool's checks, and the catalog holds no Team Types check
+ * at the pin). */
 vi.mock("@/lib/assessments/catalog", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/assessments/catalog")>();
-  const sample = actual.instrumentMeta("_sample")!;
+  const { teamTypesCheck } = await import("../stores/phase44-fixtures");
   const extra = [
-    { ...sample, id: "_team-types", toolId: "team-topologies", name: "Team types check" },
+    teamTypesCheck(actual.instrumentMeta("_sample")!),
     {
       id: "_self-check",
       version: 1,
@@ -140,6 +141,7 @@ import {
   SM_AUDIT,
   SM_GROWTH_STEP,
   TEAM_INTERACTION,
+  TEAM_TYPES_ROUND,
   TEAM_VALUE_SET,
   TRAINING_PLAN,
   WORKSHOP_RUN,
@@ -152,9 +154,6 @@ const getEntity = vi.mocked(serverStore.serverGetEntity);
 const deleteEntity = vi.mocked(serverStore.serverDeleteEntity);
 
 type Doc = { id: string };
-
-/** The fixture's Team Types round, on the Team Types twin of the sample check (the mock above). */
-const TEAM_TYPES_ROUND = { ...ASSESSMENT_ROUND, instrumentId: "_team-types" };
 
 const NOW = "2026-12-01T08:00:00.000Z";
 
@@ -544,8 +543,10 @@ describe("P3.0 assessment rounds", () => {
   });
 
   it("use only a check of their own tool, on both transports", async () => {
-    // The sample is Team Assessments'; this round is Team Types'.
+    // The sample is Team Assessments'; this round is Team Types'. The shared
+    // fixture sits on the sample, so it is the reader's, not the CRUD's.
     rejects(T, { ...R, instrumentId: "_sample" });
+    rejects(T, ASSESSMENT_ROUND);
     rejects(T, { ...R, toolId: "sm-growth", subject: undefined });
     accepts(T, { ...R, toolId: "team-assessments", instrumentId: "_sample", subject: undefined });
     await refusedEverywhere(
