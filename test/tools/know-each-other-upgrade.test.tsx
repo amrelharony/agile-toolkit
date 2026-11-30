@@ -24,6 +24,8 @@ import {
   KNOW_KEPT_TEXT_OWNER,
   KNOW_KEPT_TEXT_VISITOR,
   KNOW_PROMPTS_AI_SENDS,
+  KNOW_REMOVE_ALL_TEXT_OWNER,
+  KNOW_REMOVE_ALL_TEXT_VISITOR,
   KNOW_REMOVE_TEXT_VISITOR,
 } from "@/lib/site/know-disclosure";
 import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
@@ -378,10 +380,23 @@ describe("people", () => {
     const dialog = await screen.findByRole("alertdialog", { name: "Remove everyone's entries?" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove everyone" }));
     expect(ws().knowProfiles).toEqual([]);
+    const [, opts] = toastSpy.mock.calls.at(-1) as [string, { description?: string }];
+    expect(opts.description).toBe(KNOW_REMOVE_ALL_TEXT_VISITOR.replace("{people}", "2 people"));
     expect(logged(KNOW_EACH_OTHER_ACTIONS.ENTRIES_CLEARED)[0].payload).toEqual({ people: 2 });
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Add a person")));
     undoLast();
     expect(ws().knowProfiles).toHaveLength(2);
+  });
+
+  it("tells the owner Remove everyone also leaves their account when it syncs", async () => {
+    auth.value = { status: "authenticated", user: { id: "u1" } };
+    useWorkspaceStore.setState({ knowProfiles: [person("k1", "Maya")] });
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Remove everyone" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Remove everyone's entries?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove everyone" }));
+    const [, opts] = toastSpy.mock.calls.at(-1) as [string, { description?: string }];
+    expect(opts.description).toBe(KNOW_REMOVE_ALL_TEXT_OWNER.replace("{people}", "1 person"));
   });
 
   it("flags the entries of people who left the team, with Remove their entries", async () => {

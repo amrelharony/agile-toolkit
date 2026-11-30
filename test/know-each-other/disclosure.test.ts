@@ -1,13 +1,22 @@
 // @vitest-environment node
 /**
- * The two lines this part appended to Know Each Other's notice leaf, pinned
+ * The lines this part appended to Know Each Other's notice leaf, pinned
  * word for word (listed for owner approval, Decision D14): the add form's
- * hint (W2), and the AI line beside Ask Amr for prompts (W9), which says
- * what it sends, names the AI service and that no answers or names go.
+ * hint (W2), the AI line beside Ask Amr for prompts (W9), which says what
+ * it sends, names the AI service and that no answers or names go, and
+ * Remove everyone's Undo lines (W3 for everyone, a visitor's and the
+ * owner's).
  */
 
 import { describe, expect, it } from "vitest";
-import { KNOW_ADD_HINT, KNOW_PROMPTS_AI_SENDS } from "@/lib/site/know-disclosure";
+import {
+  KNOW_ADD_HINT,
+  KNOW_PROMPTS_AI_SENDS,
+  KNOW_REMOVE_ALL_TEXT_OWNER,
+  KNOW_REMOVE_ALL_TEXT_VISITOR,
+  KNOW_REMOVE_TEXT_OWNER,
+  KNOW_REMOVE_TEXT_VISITOR,
+} from "@/lib/site/know-disclosure";
 
 describe("Know Each Other's appended notice lines", () => {
   it("pins the add form's hint", () => {
@@ -22,5 +31,18 @@ describe("Know Each Other's appended notice lines", () => {
     );
     expect(KNOW_PROMPTS_AI_SENDS).toMatch(/^Sends /);
     expect(KNOW_PROMPTS_AI_SENDS).toContain("the AI service");
+  });
+
+  it("pins Remove everyone's Undo lines, W3 worded for everyone", () => {
+    expect(KNOW_REMOVE_ALL_TEXT_VISITOR).toBe(
+      "Removed everything saved here about {people}: their manuals, maps, game facts and Johari words, from this browser. Rules already proposed to the Working Agreement stay there, and backup files you downloaded keep their copy."
+    );
+    expect(KNOW_REMOVE_ALL_TEXT_OWNER).toBe(
+      "Removed everything saved here about {people}: their manuals, maps, game facts and Johari words, from this browser and, when it next syncs, from your account. Rules already proposed to the Working Agreement stay there, and backup files you downloaded keep their copy."
+    );
+    // The same promises as one person's Remove (W3): the account when it syncs, and backups.
+    const tail = (s: string) => s.slice(s.indexOf(", from this browser"));
+    expect(tail(KNOW_REMOVE_ALL_TEXT_VISITOR)).toBe(tail(KNOW_REMOVE_TEXT_VISITOR));
+    expect(tail(KNOW_REMOVE_ALL_TEXT_OWNER)).toBe(tail(KNOW_REMOVE_TEXT_OWNER));
   });
 });

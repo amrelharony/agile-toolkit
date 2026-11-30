@@ -69,4 +69,12 @@ export const KNOW_ADD_HINT =
 export const KNOW_PROMPTS_AI_SENDS =
   "Sends the theme you type and the prompts already in this list to the AI service. Nobody's answers or names are sent.";
 
+/** Remove everyone's Undo description, for a visitor (W3 for everyone, C08). `{people}` is "3 people". */
+export const KNOW_REMOVE_ALL_TEXT_VISITOR =
+  "Removed everything saved here about {people}: their manuals, maps, game facts and Johari words, from this browser. Rules already proposed to the Working Agreement stay there, and backup files you downloaded keep their copy.";
+
+/** The same, for the signed-in owner. */
+export const KNOW_REMOVE_ALL_TEXT_OWNER =
+  "Removed everything saved here about {people}: their manuals, maps, game facts and Johari words, from this browser and, when it next syncs, from your account. Rules already proposed to the Working Agreement stay there, and backup files you downloaded keep their copy.";
+
 // Chains append their own constants below this line.

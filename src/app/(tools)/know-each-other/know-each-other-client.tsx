@@ -74,6 +74,8 @@ import {
   KNOW_EXPORT_NOTE,
   KNOW_KEPT_TEXT_OWNER,
   KNOW_KEPT_TEXT_VISITOR,
+  KNOW_REMOVE_ALL_TEXT_OWNER,
+  KNOW_REMOVE_ALL_TEXT_VISITOR,
   KNOW_REMOVE_TEXT_OWNER,
   KNOW_REMOVE_TEXT_VISITOR,
 } from "@/lib/site/know-disclosure";
@@ -369,7 +371,10 @@ export function KnowEachOtherClient() {
       label: `Removed everyone's entries`,
       description:
         removed > 0
-          ? `Everything saved here about ${removed} ${unitAfter(removed, "people")}. Rules already proposed to the Working Agreement stay there.`
+          ? (owner.visitor ? KNOW_REMOVE_ALL_TEXT_VISITOR : KNOW_REMOVE_ALL_TEXT_OWNER).replace(
+              /\{people\}/g,
+              `${removed} ${unitAfter(removed, "people")}`
+            )
           : undefined,
       apply: () => {
         for (const p of before) if (p?.id) ws().removeKnowProfile(p.id);
