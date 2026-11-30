@@ -122,6 +122,15 @@ export function JohariTab({
   const [round, setRound] = useState<{ profileId: string; setId: KnowWordSetId } | null>(null);
   const [askSet, setAskSet] = useState<KnowWordSetId | null>(null);
   const reported = useRef(false);
+  const whoRef = useRef<HTMLSelectElement>(null);
+  /** Focus "Whose window" once it shows the next person. */
+  const focusWho = useRef(false);
+
+  useEffect(() => {
+    if (!focusWho.current || !whoRef.current) return;
+    focusWho.current = false;
+    whoRef.current.focus();
+  });
 
   const setId = round?.setId ?? chosenSet ?? settings.wordSetId;
   const found = personId ? (profiles.find((p) => p.id === personId) ?? null) : null;
@@ -175,6 +184,7 @@ export function JohariTab({
             Whose window
           </label>
           <select
+            ref={whoRef}
             id={whoId}
             value={subjectId ?? ""}
             onChange={(e) => onPersonChange(e.target.value)}
@@ -222,6 +232,9 @@ export function JohariTab({
           handle={handle}
           onBusy={onBusy}
           stopTallyRef={stopTallyRef}
+          onGoneStopped={() => {
+            focusWho.current = true;
+          }}
         />
       )}
 
@@ -261,6 +274,7 @@ function JohariFor({
   handle,
   onBusy,
   stopTallyRef,
+  onGoneStopped,
 }: {
   /** Null when the round's subject was removed meanwhile. */
   subject: KnowProfile | null;
@@ -269,6 +283,8 @@ function JohariFor({
   handle: KnowPageHandle;
   onBusy: (busy: boolean, of: { profileId: string; setId: KnowWordSetId } | null) => void;
   stopTallyRef: KnowStopRef;
+  /** A removed subject's round was stopped: the tab moves on to someone else. */
+  onGoneStopped: () => void;
 }) {
   const ownId = useId();
   const teamId = useId();
@@ -292,7 +308,11 @@ function JohariFor({
   const selfRef = useRef<HTMLParagraphElement>(null);
   const handRef = useRef<HTMLButtonElement>(null);
   const resultsRef = useRef<HTMLHeadingElement>(null);
-  const focusNext = useRef<"saved" | "self" | "hand" | "results" | null>(null);
+  /** The pass round's status line, after Start a new round. */
+  const passStatusRef = useRef<HTMLParagraphElement>(null);
+  /** "Pass the phone", after Stop the round (the button that opened it). */
+  const passWayRef = useRef<HTMLButtonElement>(null);
+  const focusNext = useRef<"saved" | "self" | "hand" | "results" | "status" | "way" | null>(null);
   // The name stays known if the subject is removed mid-round.
   const nameRef = useRef(subject?.name ?? "");
   if (subject) nameRef.current = subject.name;
@@ -342,14 +362,15 @@ function JohariFor({
   useEffect(() => {
     const want = focusNext.current;
     if (!want) return;
-    const target =
-      want === "saved"
-        ? savedRef.current
-        : want === "self"
-          ? selfRef.current
-          : want === "hand"
-            ? handRef.current
-            : resultsRef.current;
+    const targets = {
+      saved: savedRef,
+      self: selfRef,
+      hand: handRef,
+      results: resultsRef,
+      status: passStatusRef,
+      way: passWayRef,
+    } as const;
+    const target = targets[want].current;
     if (!target) return;
     focusNext.current = null;
     target.focus();
@@ -380,6 +401,8 @@ function JohariFor({
           onClick={() => {
             reset();
             setWay(null);
+            // The tab shows someone else next: focus goes to its picker.
+            onGoneStopped();
           }}
         >
           Stop the round
@@ -564,6 +587,7 @@ function JohariFor({
           ).map(([value, label, Icon]) => (
             <Button
               key={value}
+              ref={value === "pass" ? passWayRef : undefined}
               type="button"
               variant="outline"
               className={cn(
@@ -610,10 +634,19 @@ function JohariFor({
                 go: () => {
                   reset();
                   setClosed(false);
+                  // The button that asked is gone: focus the new round's status line.
+                  focusNext.current = "status";
                 },
               })
             }
-            onStop={() => guard(() => setWay(null))}
+            onStop={() =>
+              guard(() => {
+                setWay(null);
+                // Stop the round is gone with the round: back to the button that opened it.
+                focusNext.current = "way";
+              })
+            }
+            statusRef={passStatusRef}
           />
         )}
         {way === "paper" && (

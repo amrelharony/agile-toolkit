@@ -17,7 +17,7 @@
  * first once anyone has picked) leaves it and brings them back.
  */
 
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, type RefObject } from "react";
 import { Eye, RotateCcw, Square } from "lucide-react";
 import { ChoiceAnswerForm } from "@/components/collab/vote-room/choice-answer-form";
 import { Button } from "@/components/ui/button";
@@ -59,6 +59,7 @@ export function JohariPass({
   onShow,
   onNewRound,
   onStop,
+  statusRef,
 }: {
   name: string;
   /** The set's words, in the person's seeded order. */
@@ -78,16 +79,20 @@ export function JohariPass({
   onNewRound: () => void;
   /** Ask once anyone has picked, then drop the picks so far and leave the round. */
   onStop: () => void;
+  /**
+   * The status line, which takes focus after each sheet; the tab focuses it
+   * too when a new round starts.
+   */
+  statusRef: RefObject<HTMLParagraphElement>;
 }) {
   const noteId = useId();
-  const statusRef = useRef<HTMLParagraphElement>(null);
   const lastPeople = useRef(people);
 
   // After each sheet, focus the status line (read once, as focus lands).
   useEffect(() => {
     if (people > lastPeople.current) statusRef.current?.focus();
     lastPeople.current = people;
-  }, [people]);
+  }, [people, statusRef]);
 
   const full = people >= KNOW_MAX.people;
   const ready = people >= KNOW_JOHARI_MIN;

@@ -224,6 +224,10 @@ describe("pass the phone", () => {
     await act(async () => {
       fireEvent.click(within(dialog).getByRole("button", { name: "Start a new round" }));
     });
+    // The button that asked is gone: focus lands on the new round's status line.
+    await waitFor(() =>
+      expect(screen.getByText("Hand the phone to the first person.")).toHaveFocus()
+    );
     expect(screen.getByText(/Replaces the picks of 3 people from/)).toBeInTheDocument();
     for (let i = 0; i < 4; i++) await passSheet("Honest");
     await act(async () => {
@@ -276,10 +280,10 @@ describe("pass the phone", () => {
     expect(
       screen.getByRole("button", { name: "Hand the screen to Maya again" })
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Pass the phone" })).toHaveAttribute(
-      "aria-pressed",
-      "false"
-    );
+    const passWay = screen.getByRole("button", { name: "Pass the phone" });
+    expect(passWay).toHaveAttribute("aria-pressed", "false");
+    // Stop the round went with the round: focus is back on the button that opened it.
+    await waitFor(() => expect(passWay).toHaveFocus());
     expect(windowOf("know_maya")?.peers?.counts).toEqual({ honest: 3 });
 
     // Before anyone picks it stops at once.
@@ -288,6 +292,7 @@ describe("pass the phone", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stop the round" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(results()).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pass the phone" })).toHaveFocus();
 
     // A closed round shows its own window.
     choose("Pass the phone");
@@ -349,6 +354,9 @@ describe("pass the phone", () => {
       fireEvent.click(screen.getByRole("button", { name: "Stop the round" }));
     });
     expect(screen.getByRole("heading", { name: "Omar's own words" })).toBeInTheDocument();
+    // The tab moved on to Omar: focus is on the picker that shows him.
+    await waitFor(() => expect(screen.getByLabelText("Whose window")).toHaveFocus());
+    expect(screen.getByLabelText("Whose window")).toHaveValue("know_omar");
     expect(row("know_omar")?.windows).toBeUndefined();
     expect(logged(KNOW_EACH_OTHER_ACTIONS.WINDOW_SAVED)).toEqual([]);
   });
