@@ -19,6 +19,7 @@ import {
   AARRR_STAGES,
   AB_DECISIONS,
   AB_TEST_STATUSES,
+  ADKAR_ADD_MAX,
   ADKAR_DOC_ID,
   ADKAR_ELEMENTS,
   AI_USE_NEVER_IN,
@@ -33,6 +34,7 @@ import {
   BUG_STATUSES,
   BUY_A_FEATURE_ID,
   CEREMONY_CADENCE_ID,
+  CHANGE_CURVE_STAGES,
   CHARTER_TEMPLATE_IDS,
   CHARTER_TEMPLATE_MAX,
   CORE_HOURS_PURPOSES,
@@ -62,7 +64,11 @@ import {
   KICKOFF_ITEM_MAX,
   KICKOFF_SLIDER_LABEL_MAX,
   KICKOFF_STATUSES,
+  KOTTER_STATUSES,
+  KOTTER_STEPS,
   KR_CHECK_IN_CAP,
+  LEAN_CHANGE_DECISIONS,
+  LEAN_CHANGE_STAGES,
   LOOP_POLARITIES,
   LOOP_TEXT_MAX,
   MEASURED_BY_KINDS,
@@ -2652,6 +2658,71 @@ const RaciMatrixSchema = z.object({
 const AdkarElementSchema = z.enum(ADKAR_ELEMENTS);
 const AdkarScoreSchema = z.number().int().min(1).max(5);
 
+// ADKAR's lenses (the tools plan's phase 3, P3.10): Kotter's steps, Lean
+// Change and the change curve. Every field is optional, so older documents
+// parse as they are. IsoTime, Filled and fitsRow are defined further down
+// (the Phase 42 and 43 blocks), so these use IsoDay and plain strings.
+const AdkarItemId = z.string().min(1).max(64);
+
+const AdkarKotterStepSchema = z.object({
+  status: z.enum(KOTTER_STATUSES).describe("not-yet, partly or done."),
+  note: z.string().max(ADKAR_ADD_MAX.note).optional(),
+  on: IsoDay.optional().describe("The day it was last checked."),
+});
+
+const AdkarLeanChangeSchema = z.object({
+  insights: z
+    .array(
+      z.object({
+        id: AdkarItemId,
+        text: z.string().max(ADKAR_ADD_MAX.insight),
+        on: IsoDay.optional(),
+      })
+    )
+    .max(ADKAR_ADD_MAX.insights)
+    .describe("What was learned about how the change lands."),
+  options: z
+    .array(
+      z.object({
+        id: AdkarItemId,
+        text: z.string().max(ADKAR_ADD_MAX.line),
+        value: AdkarScoreSchema.optional().describe("Its value, 1–5."),
+        cost: AdkarScoreSchema.optional().describe("Its cost, 1–5."),
+      })
+    )
+    .max(ADKAR_ADD_MAX.options)
+    .describe("Ways the change could go."),
+  experiments: z
+    .array(
+      z.object({
+        id: AdkarItemId,
+        text: z.string().max(ADKAR_ADD_MAX.line),
+        optionId: AdkarItemId.optional().describe("The option it tries."),
+        expect: z.string().max(ADKAR_ADD_MAX.line).optional().describe("What we expect."),
+        stage: z.enum(LEAN_CHANGE_STAGES).describe("prepare, introduce, review or done."),
+        startedOn: IsoDay.optional(),
+        reviewOn: IsoDay.optional().describe("The day to look back on it."),
+        learned: z.string().max(ADKAR_ADD_MAX.note).optional(),
+        decision: z.enum(LEAN_CHANGE_DECISIONS).optional().describe("keep, adapt or drop."),
+      })
+    )
+    .max(ADKAR_ADD_MAX.experiments)
+    .describe("Small experiments to try the change."),
+});
+
+const ChangeCurveReadingSchema = z.object({
+  id: AdkarItemId,
+  stage: z.enum(CHANGE_CURVE_STAGES),
+  on: IsoDay,
+  source: z.enum(["typed", "room"]),
+  counts: z
+    .array(z.number().int().min(0))
+    .length(CHANGE_CURVE_STAGES.length)
+    .optional()
+    .describe("A room's counts, one per stage, surprised first."),
+  answers: z.number().int().min(0).optional(),
+});
+
 const AdkarInitiativeSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -2676,15 +2747,31 @@ const AdkarInitiativeSchema = z.object({
           .describe("Element → score 1-5; a missing element is not scored."),
         assessedAt: IsoDay.optional(),
         note: z.string().optional(),
+        curve: z
+          .array(ChangeCurveReadingSchema)
+          .max(ADKAR_ADD_MAX.curve)
+          .optional()
+          .describe("Where the group is on the change curve, oldest first."),
       })
     )
     .optional(),
+  kotter: z
+    .partialRecord(z.enum(KOTTER_STEPS), AdkarKotterStepSchema)
+    .optional()
+    .describe("Its check against Kotter's 8 steps, by step; a missing step is not checked yet."),
+  leanChange: AdkarLeanChangeSchema.optional(),
 });
 
-const AdkarDocSchema = z.object({
-  id: SingletonId(ADKAR_DOC_ID),
-  initiatives: z.array(AdkarInitiativeSchema),
-}) as unknown as z.ZodType<AdkarDoc>;
+const AdkarDocSchema = z
+  .object({
+    id: SingletonId(ADKAR_DOC_ID),
+    initiatives: z.array(AdkarInitiativeSchema),
+  })
+  // fitsRow's check, written out: it is defined further down.
+  .refine((d) => new TextEncoder().encode(JSON.stringify(d)).length <= ENTITY_ROW_MAX_BYTES, {
+    message:
+      "This ADKAR document is too big to save. Shorten or remove some lines. Nothing was saved.",
+  }) as unknown as z.ZodType<AdkarDoc>;
 
 const PokerEstimationLogSchema = z.object({
   id: z.string(),
@@ -3498,6 +3585,25 @@ const RetroBoardSchema = z.object({
   // "Votes each": absent means 3 (lib/retro/board retroVotes).
   votesPerPerson: z.union([z.literal(3), z.literal(5), z.literal(8)]).optional(),
   sprintId: z.string().optional(),
+  // An overall retro's teams (the tools plan's phase 3, P3.10). A card's
+  // `team` rides `cards` as it is. IsoTime and Filled are defined further down.
+  teams: z
+    .array(
+      z
+        .string()
+        .min(1)
+        .max(60)
+        .regex(new RegExp("[\\p{L}\\p{N}]", "u"), "a team name with a letter or a digit")
+    )
+    .min(2)
+    .max(12)
+    .refine((teams) => new Set(teams.map((t) => t.trim().toLowerCase())).size === teams.length, {
+      message: "each team once, ignoring case",
+    })
+    .optional()
+    .describe(
+      "An overall retro's teams, 2 to 12, each once; a card's team is one of them, or * on an action all of them take."
+    ),
 }) as unknown as z.ZodType<RetroBoard>;
 
 const SprintGoalSchema = z.object({
