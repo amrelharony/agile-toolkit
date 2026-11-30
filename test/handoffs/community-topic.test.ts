@@ -267,6 +267,38 @@ describe("the community-topic route", () => {
     expect(route.exists("t-example")).toBe(false);
   });
 
+  it("counts only the communities and topics the kit shows, and writes the stored row back whole", () => {
+    // A synced or imported row with an id and no name: the kit's reader drops it.
+    const nameless = { ...community("cop_nameless"), name: "" };
+    useWorkspaceStore.setState({ practiceCommunities: [GUILD, nameless] });
+    expect(route.problem?.(src())).toBeNull();
+    expect(route.problem?.(src({ community: nameless.id }))).toBe(COMMUNITY_TOPIC_GONE);
+    const link = sendHandoff("community-topic", src(), linkStore())!;
+    expect(stored(GUILD.id)?.topics?.map((t) => t.id)).toEqual([link.targetId]);
+    expect(stored(nameless.id)).toEqual(nameless);
+    // With only that row, there is no community to send to.
+    useWorkspaceStore.setState({ practiceCommunities: [nameless] });
+    expect(route.problem?.(src())).toBe(COMMUNITY_TOPIC_NO_COMMUNITY);
+
+    // A done topic with no title isn't shown, so a link to it is neither live nor done.
+    const blank = {
+      ...buildCommunityTopic(src(), "t-blank", AT),
+      title: "",
+      status: "done" as const,
+    };
+    const unread = { ...GUILD, topics: [blank], extra: "kept" } as PracticeCommunity;
+    useWorkspaceStore.setState({ practiceCommunities: [unread] });
+    expect(route.exists("t-blank")).toBe(false);
+    expect(route.isDone?.("t-blank")).toBe(false);
+    // A field or topic the reader doesn't know survives a send.
+    const sent = sendHandoff("community-topic", src(), linkStore())!;
+    expect(stored(GUILD.id)).toEqual({
+      ...unread,
+      topics: [blank, expect.objectContaining({ id: sent.targetId })],
+      updatedAt: expect.any(String),
+    });
+  });
+
   it("Undo takes the topic out, leaving the community's other topics, odd ones too, as they were", () => {
     const odd = { title: "An entry with no id" } as never;
     const kept = buildCommunityTopic(src({ title: "Kept" }), "t-kept", AT);

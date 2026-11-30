@@ -5,11 +5,14 @@
  * A send appends an open topic with no votes to the community the source
  * names (`HandoffSource.community`), or to the only one there is, keeping
  * where it came from (`sourceRef`: a training plan's open question), and
- * stamps the community's `updatedAt`. Only real communities count: example
- * rows are never sent to. A topic the community already has (case and
- * spacing don't count) isn't sent again, and a full topic list takes no
- * more. It is done once the community marks the topic done. The Community of
- * Practice Kit's chain refines this file after the base, keeping its exports.
+ * stamps the community's `updatedAt`. Communities and their topics are
+ * chosen, matched and found as the kit reads them (lib/community/read), so a
+ * row the kit doesn't show is never counted or sent to, and example rows
+ * never are; a write keeps the stored row's other fields and entries as they
+ * are. A topic the community already has (case and spacing don't count)
+ * isn't sent again, and a full topic list takes no more. It is done once the
+ * community marks the topic done. The Community of Practice Kit's chain
+ * refines this file after the base, keeping its exports.
  */
 
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -19,8 +22,8 @@ import {
   type CommunityTopic,
   type PracticeCommunity,
 } from "@/lib/stores/workspace-types";
+import { findTopic, readCommunities, realCommunities } from "@/lib/community/read";
 import { cutText } from "@/lib/utils/cut-text";
-import { isExampleId } from "@/lib/utils/example-id";
 import type { HandoffRoute, HandoffSource } from "../types";
 
 /** Why a send can't go: there is no community yet. */
@@ -55,45 +58,58 @@ const topicTitle = (title: string) =>
 const storedTopics = (c: PracticeCommunity): CommunityTopic[] =>
   Array.isArray(c.topics) ? c.topics : [];
 
-/** A stored community's topics that have an id, whatever else the row holds. */
-const topicsOf = (c: PracticeCommunity): CommunityTopic[] =>
-  storedTopics(c).filter((t) => t && typeof t.id === "string");
+/** A community as the kit reads it, beside its row as stored. */
+interface Held {
+  /** The row as stored: a write keeps every field and entry it doesn't change. */
+  row: PracticeCommunity;
+  /** The row as lib/community/read reads it: what is chosen, matched and found. */
+  read: PracticeCommunity;
+}
 
-/** The real communities (never an example row), as stored. */
-const communities = (): PracticeCommunity[] =>
-  (useWorkspaceStore.getState().practiceCommunities ?? []).filter(
-    (c) => c && typeof c.id === "string" && !isExampleId(c.id)
-  );
+/**
+ * The communities the kit shows, in order: read through `readCommunities`
+ * (a row with no id or no name is dropped) and `realCommunities` (never an
+ * example row).
+ */
+function communities(): Held[] {
+  const held: Held[] = [];
+  for (const row of useWorkspaceStore.getState().practiceCommunities ?? []) {
+    const [read] = realCommunities(readCommunities([row]));
+    if (read) held.push({ row, read });
+  }
+  return held;
+}
 
 /** The community a send goes to: the one it names, or the only one there is. */
-function communityFor(
-  src: HandoffSource,
-  all: readonly PracticeCommunity[]
-): PracticeCommunity | string {
+function communityFor(src: HandoffSource, all: readonly Held[]): Held | string {
   if (all.length === 0) return COMMUNITY_TOPIC_NO_COMMUNITY;
   if (src.community !== undefined) {
-    return all.find((c) => c.id === src.community) ?? COMMUNITY_TOPIC_GONE;
+    return all.find((c) => c.read.id === src.community) ?? COMMUNITY_TOPIC_GONE;
   }
   return all.length === 1 ? all[0] : COMMUNITY_TOPIC_PICK;
 }
 
-/** The community holding topic `id`, and the topic. */
+/** The stored community holding topic `id`, and the topic as the kit reads it. */
 function find(id: string): { community: PracticeCommunity; topic: CommunityTopic } | undefined {
-  for (const community of communities()) {
-    const topic = topicsOf(community).find((t) => t.id === id);
-    if (topic) return { community, topic };
-  }
-  return undefined;
+  const all = communities();
+  const found = findTopic(
+    all.map((c) => c.read),
+    id
+  );
+  const held = found && all.find((c) => c.read === found.community);
+  return found && held ? { community: held.row, topic: found.topic } : undefined;
 }
 
 /** Why `src` can't go to a community now, or null. */
 function problem(src: HandoffSource): string | null {
   const community = communityFor(src, communities());
   if (typeof community === "string") return community;
-  const topics = topicsOf(community);
-  if (topics.length >= TOOL_LIST_MAX.communityTopics) return COMMUNITY_TOPIC_FULL;
+  // The send appends to the stored list, which the community's CRUD caps.
+  if (storedTopics(community.row).length >= TOOL_LIST_MAX.communityTopics) {
+    return COMMUNITY_TOPIC_FULL;
+  }
   const key = topicKey(topicTitle(src.title));
-  return topics.some((t) => typeof t.title === "string" && topicKey(t.title) === key)
+  return (community.read.topics ?? []).some((t) => topicKey(t.title) === key)
     ? COMMUNITY_TOPIC_THERE
     : null;
 }
@@ -128,12 +144,12 @@ export const communityTopicRoute: HandoffRoute = {
   send: (src) => {
     const why = problem(src);
     if (why) throw new Error(why);
-    const community = communityFor(src, communities()) as PracticeCommunity;
+    const { row } = communityFor(src, communities()) as Held;
     const now = new Date().toISOString();
     const topic = buildCommunityTopic(src, crypto.randomUUID(), now);
     useWorkspaceStore.getState().upsertPracticeCommunity({
-      ...community,
-      topics: [...storedTopics(community), topic],
+      ...row,
+      topics: [...storedTopics(row), topic],
       updatedAt: now,
     });
     return topic.id;
