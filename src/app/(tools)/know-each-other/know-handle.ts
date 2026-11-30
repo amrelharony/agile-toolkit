@@ -5,8 +5,20 @@
  * fill-in parts build on it as the manuals and maps do.
  */
 
+import type { MutableRefObject } from "react";
 import type { KnowPart, KnowProfile } from "@/lib/stores/workspace-types";
 import type { KnowWrite } from "@/lib/know-each-other/model";
+
+/**
+ * How the page stops something a tab runs (a Johari round, a game on this
+ * screen) when the person confirms an action that ends it. The tab sets it
+ * to a function while that runs and back to null when it ends; the
+ * function stops it and drops what it held, and the tab then reports that
+ * it stopped through its own callback (`onTallyChange(false)`,
+ * `onPlayingChange(false)`), as when the person ends it themselves. The
+ * page never writes the tab's flag for it.
+ */
+export type KnowStopRef = MutableRefObject<(() => void) | null>;
 
 export interface KnowPageHandle {
   /** The person as stored now, read clean; null when they're gone. */

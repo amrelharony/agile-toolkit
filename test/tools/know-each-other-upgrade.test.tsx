@@ -46,8 +46,11 @@ import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
  * one and all with Undo, a full list keeps the rest, the AI line only while
  * it will send, only "Suggest without AI" with a live room open); `?tab=`
  * and `?person=`; the export (no game facts, no share state); a game on
- * everyone's phones holding people (the Game tab stood in for); and
- * `entries_saved` logged once per person and part.
+ * everyone's phones holding people (the Game tab stood in for); a Johari
+ * round and a game on this screen (both tabs stood in for): every switch,
+ * link, removal, example change and Remove everyone that would end one
+ * asks first and stops it on yes; and `entries_saved` logged once per
+ * person and part.
  */
 
 const toastSpy = vi.hoisted(() =>
@@ -56,7 +59,8 @@ const toastSpy = vi.hoisted(() =>
 const logs = vi.hoisted(() => [] as { action: string; payload?: Record<string, unknown> }[]);
 const auth = vi.hoisted(() => ({ value: null as unknown }));
 const exported = vi.hoisted(() => ({ props: null as Record<string, unknown> | null }));
-const game = vi.hoisted(() => ({ ends: 0 }));
+const game = vi.hoisted(() => ({ ends: 0, stops: 0 }));
+const johari = vi.hoisted(() => ({ stops: 0 }));
 vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/know-each-other",
@@ -84,29 +88,86 @@ vi.mock("@/components/shared/export-button", () => ({
     return <pre data-testid="export-markdown">{props.markdown}</pre>;
   },
 }));
-// The Game tab is its own part's: a stand-in that opens and ends a game on everyone's phones.
+// The Game tab is its own part's: a stand-in that opens and ends a game on
+// everyone's phones, and plays one on this screen that the page can stop.
 vi.mock("@/app/(tools)/know-each-other/game-tab", () => ({
   GameTab: ({
     profiles,
     onLiveChange,
     endRoomRef,
+    onPlayingChange,
+    stopPlayRef,
   }: {
     profiles: { id: string }[];
     onLiveChange: (live: { profileIds: readonly string[] } | null) => void;
     endRoomRef: { current: (() => Promise<void>) | null };
+    onPlayingChange: (playing: boolean) => void;
+    stopPlayRef: { current: (() => void) | null };
   }) => (
-    <button
-      type="button"
-      onClick={() => {
-        endRoomRef.current = async () => {
-          game.ends++;
-          onLiveChange(null);
-        };
-        onLiveChange({ profileIds: profiles.map((p) => p.id) });
-      }}
-    >
-      Go live
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          endRoomRef.current = async () => {
+            game.ends++;
+            onLiveChange(null);
+          };
+          onLiveChange({ profileIds: profiles.map((p) => p.id) });
+        }}
+      >
+        Go live
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          stopPlayRef.current = () => {
+            game.stops++;
+            stopPlayRef.current = null;
+            onPlayingChange(false);
+          };
+          onPlayingChange(true);
+        }}
+      >
+        Play here
+      </button>
+    </>
+  ),
+}));
+// The Johari tab is its own part's too: a stand-in that shows its subject,
+// runs a round the page can stop, and has a picker of its own.
+vi.mock("@/app/(tools)/know-each-other/johari-tab", () => ({
+  JohariTab: ({
+    profiles,
+    personId,
+    onPersonChange,
+    onTallyChange,
+    stopTallyRef,
+  }: {
+    profiles: { id: string }[];
+    personId: string | null;
+    onPersonChange: (id: string) => void;
+    onTallyChange: (busy: boolean) => void;
+    stopTallyRef: { current: (() => void) | null };
+  }) => (
+    <>
+      <p data-testid="johari-subject">{personId ?? "none"}</p>
+      <button
+        type="button"
+        onClick={() => {
+          stopTallyRef.current = () => {
+            johari.stops++;
+            stopTallyRef.current = null;
+            onTallyChange(false);
+          };
+          onTallyChange(true);
+        }}
+      >
+        Start a round
+      </button>
+      <button type="button" onClick={() => onPersonChange(profiles[profiles.length - 1].id)}>
+        Pick the last person
+      </button>
+    </>
   ),
 }));
 
@@ -192,6 +253,8 @@ beforeEach(() => {
   auth.value = null;
   exported.props = null;
   game.ends = 0;
+  game.stops = 0;
+  johari.stops = 0;
   localStorage.clear();
   window.history.replaceState(null, "", "/know-each-other");
   vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "");
@@ -862,5 +925,133 @@ describe("links, the export and a live game", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "End the game" }));
     await waitFor(() => expect(ws().knowProfiles).toEqual([]));
     expect(game.ends).toBe(1);
+  });
+});
+
+/* ── A Johari round and a game on this screen ─────────────────────── */
+
+describe("a Johari round and a game on this screen", () => {
+  const subject = () => screen.getByTestId("johari-subject").textContent;
+  const startRound = async () => {
+    tab("Johari");
+    fireEvent.click(await screen.findByRole("button", { name: "Start a round" }, LOADED));
+  };
+  const openMenu = async (name: string, item: string) => {
+    fireEvent.pointerDown(screen.getByRole("button", { name: `Options for ${name}` }), {
+      button: 0,
+      pointerType: "mouse",
+    });
+    fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+  };
+  const answerAsk = async (title: string, button: string) => {
+    const dialog = await screen.findByRole("dialog", { name: title });
+    fireEvent.click(within(dialog).getByRole("button", { name: button }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: title })).toBeNull());
+  };
+  /** A link to this page, as a next step or Amr opens one while it's open. */
+  const followLink = (search: string) =>
+    act(() => {
+      window.history.replaceState(null, "", `/know-each-other${search}`);
+      useWorkspaceStore.setState({ workingAgreements: [] });
+    });
+
+  it("keeps the round's subject, and asks before another person or removing them", async () => {
+    useWorkspaceStore.setState({
+      knowProfiles: [person("k1", "Maya"), person("k2", "Omar"), person("k3", "Lena")],
+    });
+    await renderPage();
+    await startRound();
+    // Nobody was chosen: the round holds the person it shows, the first here.
+    expect(subject()).toBe("k1");
+    // Someone added mid-round is added, not shown.
+    addPerson("Ravi");
+    expect(ws().knowProfiles!.map((p) => p.name)).toContain("Ravi");
+    expect(subject()).toBe("k1");
+    // Removing someone else asks nothing.
+    await openMenu("Lena", "Remove Lena's entries");
+    expect(ws().knowProfiles!.map((p) => p.id)).not.toContain("k3");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // Another person from the People panel asks; Keep going changes nothing.
+    await openMenu("Omar", "Open Omar's map");
+    await answerAsk("Stop this round?", "Keep going");
+    expect(subject()).toBe("k1");
+    expect(screen.getByRole("tab", { name: "Johari" })).toHaveAttribute("aria-selected", "true");
+    expect(johari.stops).toBe(0);
+    // Removing the subject asks too.
+    await openMenu("Maya", "Remove Maya's entries");
+    await answerAsk("Stop this round?", "Keep going");
+    expect(ws().knowProfiles!.map((p) => p.id)).toContain("k1");
+    // The tab's own picker asks; on yes the round stops, then the person changes.
+    fireEvent.click(screen.getByRole("button", { name: "Pick the last person" }));
+    await answerAsk("Stop this round?", "Stop the round");
+    expect(johari.stops).toBe(1);
+    const ravi = ws().knowProfiles!.find((p) => p.name === "Ravi")!;
+    expect(subject()).toBe(ravi.id);
+  });
+
+  it("asks before a ?tab= or ?person= link would end the round", async () => {
+    useWorkspaceStore.setState({ knowProfiles: [person("k1", "Maya"), person("k2", "Omar")] });
+    await renderPage();
+    await startRound();
+    followLink("?tab=maps");
+    await answerAsk("Stop this round?", "Keep going");
+    expect(screen.getByRole("tab", { name: "Johari" })).toHaveAttribute("aria-selected", "true");
+    expect(window.location.search).toBe("");
+    followLink("?person=k2");
+    await answerAsk("Stop this round?", "Stop the round");
+    expect(johari.stops).toBe(1);
+    expect(
+      await screen.findByRole("heading", { name: "Omar's user manual" }, LOADED)
+    ).toBeInTheDocument();
+  });
+
+  it("stops the round when Clear example's ask is confirmed, so the ask is true", async () => {
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    await startRound();
+    fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
+    await answerAsk("Stop this round?", "Stop the round");
+    expect(johari.stops).toBe(1);
+    expect(ws().knowProfiles).toEqual([]);
+    // The round reported that it ended: leaving the tab asks nothing now.
+    tab("User manuals");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("tab", { name: "User manuals" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+  });
+
+  it("names a game on this screen and a round in one ask, and stops both on yes", async () => {
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    tab("Game");
+    fireEvent.click(await screen.findByRole("button", { name: "Play here" }, LOADED));
+    await startRound();
+    fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
+    const dialog = await screen.findByRole("dialog", { name: "Stop the game?" });
+    expect(
+      within(dialog).getByText(
+        "The score so far is lost. The Johari round stops too, and its picks so far are dropped."
+      )
+    ).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Stop the game" }));
+    expect(game.stops).toBe(1);
+    expect(johari.stops).toBe(1);
+    await waitFor(() => expect(ws().knowProfiles).toEqual([]));
+  });
+
+  it("says in Remove everyone's ask that the round stops too, and stops it", async () => {
+    useWorkspaceStore.setState({ knowProfiles: [person("k1", "Maya"), person("k2", "Omar")] });
+    await renderPage();
+    await startRound();
+    fireEvent.click(screen.getByRole("button", { name: "Remove everyone" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Remove everyone's entries?" });
+    expect(dialog).toHaveTextContent(
+      "The Johari round stops too, and its picks so far are dropped."
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove everyone" }));
+    expect(johari.stops).toBe(1);
+    expect(ws().knowProfiles).toEqual([]);
   });
 });

@@ -54,6 +54,11 @@ export interface PeoplePanelProps {
   onAdd: (values: PersonValues) => void;
   onRemove: (p: KnowProfile) => void;
   onRemoveEveryone: () => void;
+  /**
+   * What else Remove everyone stops, said in its dialog (a Johari round in
+   * progress: its picks go too); null when nothing.
+   */
+  removeEveryoneAlso?: string | null;
   onOpen: (p: KnowProfile, tab: "manuals" | "maps") => void;
   /** Wraps the Add a person field, so focus can come back to it. */
   addRef: RefObject<HTMLDivElement>;
@@ -75,6 +80,7 @@ export function PeoplePanel({
   onAdd,
   onRemove,
   onRemoveEveryone,
+  removeEveryoneAlso = null,
   onOpen,
   addRef,
   children,
@@ -220,7 +226,12 @@ export function PeoplePanel({
             open={confirming}
             onOpenChange={setConfirming}
             title="Remove everyone's entries?"
-            description={`Everything saved here about ${everyone} ${unitAfter(everyone, "people")} goes: manuals, maps, game facts and Johari words. Undo brings it back for a few seconds.`}
+            description={[
+              `Everything saved here about ${everyone} ${unitAfter(everyone, "people")} goes: manuals, maps, game facts and Johari words. Undo brings it back for a few seconds.`,
+              removeEveryoneAlso,
+            ]
+              .filter(Boolean)
+              .join(" ")}
             confirmLabel="Remove everyone"
             destructive
             onConfirm={onRemoveEveryone}

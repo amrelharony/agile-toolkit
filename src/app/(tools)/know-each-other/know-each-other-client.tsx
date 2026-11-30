@@ -86,7 +86,7 @@ import { undoable } from "@/lib/utils/undoable";
 import { unitAfter } from "@/lib/utils/unit-after";
 import { buildExample } from "./example";
 import { KNOW_TAB } from "./fields";
-import type { KnowPageHandle } from "./know-handle";
+import type { KnowPageHandle, KnowStopRef } from "./know-handle";
 import { knowToMarkdown } from "./markdown";
 import { PeoplePanel, addField } from "./people-panel";
 
@@ -139,23 +139,43 @@ const isTab = (v: string | null): v is KnowTab => (KNOW_TABS as readonly unknown
 /** What would end: a game on everyone's phones, one on this screen, or a Johari tally. */
 type Busy = "game" | "play" | "tally";
 
-const BUSY_ASK: Record<Busy, { title: string; description: string; confirm: string }> = {
+/** In this order: the first running one asks, and the others are named after it (`also`). */
+const BUSY_ORDER: readonly Busy[] = ["game", "play", "tally"];
+
+const BUSY_ASK: Record<
+  Busy,
+  { title: string; description: string; confirm: string; also: string }
+> = {
   game: {
     title: "End the game for everyone?",
     description: "The game on everyone's phones ends now, and every phone hears that it ended.",
     confirm: "End the game",
+    also: "The game on everyone's phones ends too.",
   },
   play: {
     title: "Stop the game?",
     description: "The score so far is lost.",
     confirm: "Stop the game",
+    also: "The game on this screen stops too, and its score is lost.",
   },
   tally: {
     title: "Stop this round?",
     description: "The picks so far are dropped.",
     confirm: "Stop the round",
+    also: "The Johari round stops too, and its picks so far are dropped.",
   },
 };
+
+/** The ask for what's running: the first one's question, then what else stops. */
+function busyAsk(busy: readonly Busy[]) {
+  const [lead, ...rest] = busy;
+  const ask = BUSY_ASK[lead];
+  return {
+    title: ask.title,
+    description: [ask.description, ...rest.map((b) => BUSY_ASK[b].also)].join(" "),
+    confirm: ask.confirm,
+  };
+}
 
 export function KnowEachOtherClient() {
   const hydrated = useWorkspaceHydrated();
@@ -188,14 +208,26 @@ export function KnowEachOtherClient() {
   const [tab, setTab] = useState<KnowTab>("manuals");
   const [gameOpened, setGameOpened] = useState(false);
   const [personId, setPersonId] = useState<string | null>(null);
-  /** A `?person=` that waits for the workspace, and whether it named someone removed. */
-  const [askedPerson, setAskedPerson] = useState<{ id: string; tab: boolean } | null>(null);
+  /**
+   * A `?tab=` / `?person=` link waiting for the workspace: the tab it asks
+   * for, the person, and whether a found person opens their manual (no
+   * `?tab=` given).
+   */
+  const [linked, setLinked] = useState<{
+    tab: KnowTab | null;
+    person: string | null;
+    manuals: boolean;
+  } | null>(null);
   const [gone, setGone] = useState(false);
+  // What the tabs run, as they report it; the page never writes these for them.
   const [live, setLive] = useState<{ profileIds: readonly string[] } | null>(null);
   const [playing, setPlaying] = useState(false);
   const [tally, setTally] = useState(false);
+  // How the page ends each of them on a confirmed ask.
   const endRoomRef = useRef<(() => Promise<void>) | null>(null);
-  const [pending, setPending] = useState<{ busy: Busy; go: () => void } | null>(null);
+  const stopPlayRef: KnowStopRef = useRef<(() => void) | null>(null);
+  const stopTallyRef: KnowStopRef = useRef<(() => void) | null>(null);
+  const [pending, setPending] = useState<{ busy: readonly Busy[]; go: () => void } | null>(null);
   const addRef = useRef<HTMLDivElement>(null);
   /** `profileId:part` already logged as `entries_saved` in this visit. */
   const savedParts = useRef(new Set<string>());
@@ -203,6 +235,12 @@ export function KnowEachOtherClient() {
   const realCount = profiles.filter((p) => !isExampleId(p.id)).length;
   const example = hasExampleItems(profiles);
   const inGame = useMemo(() => new Set(live?.profileIds ?? []), [live]);
+  /** The person the tabs show: the chosen one, or else the first here. */
+  const shownId = profiles.some((p) => p.id === personId) ? personId : (profiles[0]?.id ?? null);
+  const shownRef = useRef(shownId);
+  useEffect(() => {
+    shownRef.current = shownId;
+  }, [shownId]);
 
   // Amr's remove_person reads the live game from here.
   useEffect(() => {
@@ -241,68 +279,99 @@ export function KnowEachOtherClient() {
     [log]
   );
 
-  /** Run `go`, or ask first when it would end a game or a tally. */
-  const guard = useCallback(
-    (go: () => void) => {
-      const busy: Busy | null = live ? "game" : playing ? "play" : tally ? "tally" : null;
-      if (busy) setPending({ busy, go });
-      else go();
-    },
-    [live, playing, tally]
-  );
+  /**
+   * Run `go`, or ask first when it would end something running: by default
+   * any of a game on everyone's phones, one on this screen and a Johari
+   * round; `only` narrows that (a person switch ends only the round). On
+   * yes, each is stopped through its own handle (the tab reports it ended),
+   * then `go` runs.
+   */
+  const guard = (go: () => void, only?: readonly Busy[]) => {
+    const running = { game: live !== null, play: playing, tally };
+    const busy = BUSY_ORDER.filter((b) => running[b] && (!only || only.includes(b)));
+    if (busy.length > 0) setPending({ busy, go });
+    else go();
+  };
+  /** Run `go`, asking first while a Johari round runs (it would end the round). */
+  const guardRound = (go: () => void) => guard(go, ["tally"]);
 
   const openTab = useCallback((next: KnowTab) => {
     setTab(next);
     if (next === "game") setGameOpened(true);
   }, []);
 
-  const changeTab = (next: KnowTab) => {
-    // Leaving the Johari tab mid-tally drops its picks: ask first.
-    if (tab === "johari" && tally && next !== "johari")
-      setPending({ busy: "tally", go: () => openTab(next) });
-    else openTab(next);
-  };
-
-  const fromUrl = useCallback(
-    (params: URLSearchParams) => {
-      const asked = params.get("tab");
-      if (asked !== null) {
-        dropSearchParam("tab");
-        if (isTab(asked)) openTab(asked);
-      }
-      const person = params.get("person");
-      if (person !== null) {
-        dropSearchParam("person");
-        setAskedPerson({ id: person, tab: asked === null });
-      }
-    },
-    [openTab]
-  );
-
-  // `?person=` once the workspace has loaded: their manual, or "Those entries were removed."
-  useEffect(() => {
-    if (!hydrated || !askedPerson) return;
-    const p = profiles.find((x) => x.id === askedPerson.id);
-    if (p) {
-      setPersonId(p.id);
-      setGone(false);
-      if (askedPerson.tab) openTab("manuals");
-    } else {
-      setGone(true);
-    }
-    setAskedPerson(null);
-  }, [hydrated, askedPerson, profiles, openTab]);
-
   const choosePerson = useCallback((id: string) => {
     setPersonId(id);
     setGone(false);
   }, []);
 
+  // Leaving the Johari tab mid-round drops its picks: ask first.
+  const changeTab = (next: KnowTab) => {
+    if (next === "johari") openTab(next);
+    else guardRound(() => openTab(next));
+  };
+
+  /** Show another person in the tabs; mid-round that ends the round, so ask first. */
+  const switchPerson = (id: string) => {
+    if (id === personId) choosePerson(id);
+    else guardRound(() => choosePerson(id));
+  };
+
+  /**
+   * A round's subject is the person shown when it starts: hold it in
+   * `personId` (the shown person may only be the first here), so a removal
+   * meanwhile reads as one, not as a switch to whoever is first now.
+   */
+  const onTallyChange = useCallback((busy: boolean) => {
+    setTally(busy);
+    if (busy) setPersonId(shownRef.current);
+  }, []);
+
+  // A link only records what it asks for; the effect below applies it.
+  const fromUrl = useCallback((params: URLSearchParams) => {
+    const asked = params.get("tab");
+    const person = params.get("person");
+    if (asked !== null) dropSearchParam("tab");
+    if (person !== null) dropSearchParam("person");
+    if (asked === null && person === null) return;
+    setLinked({ tab: isTab(asked) ? asked : null, person, manuals: asked === null });
+  }, []);
+
+  // A `?tab=` / `?person=` link once the workspace has loaded: the tab, the
+  // person (their manual when no tab was asked for), or "Those entries were
+  // removed." One that would end a Johari round (another tab or another
+  // person) asks first, like a click.
+  useEffect(() => {
+    if (!hydrated || !linked) return;
+    setLinked(null);
+    let nextTab = linked.tab;
+    let nextPerson: string | null = null;
+    if (linked.person !== null) {
+      if (profiles.some((p) => p.id === linked.person)) {
+        nextPerson = linked.person;
+        if (linked.manuals) nextTab = "manuals";
+      } else {
+        setGone(true);
+      }
+    }
+    const go = () => {
+      if (nextPerson !== null) choosePerson(nextPerson);
+      if (nextTab !== null) openTab(nextTab);
+    };
+    const endsRound =
+      tally &&
+      ((nextTab !== null && nextTab !== "johari") ||
+        (nextPerson !== null && nextPerson !== personId));
+    if (endsRound) setPending({ busy: ["tally"], go });
+    else go();
+  }, [hydrated, linked, profiles, tally, personId, choosePerson, openTab]);
+
   const addPerson = (values: PersonValues) => {
     const p = newKnowProfile(values, newKnowProfileId(), nowIso());
     ws().upsertKnowProfile(p);
     log(KNOW_EACH_OTHER_ACTIONS.PERSON_ADDED, { people: realCount + 1 });
-    choosePerson(p.id);
+    // Mid-round the round keeps its subject: the new person is added, not shown.
+    if (!tally) choosePerson(p.id);
     announce(`Added ${p.name}.`);
   };
 
@@ -336,8 +405,14 @@ export function KnowEachOtherClient() {
       (row ?? addField(addRef))?.focus();
     }, 0);
 
+  // Removing a Johari round's subject ends the round: ask first.
   const remove = (p: KnowProfile) => {
     if (inGame.has(p.id)) return;
+    if (p.id === personId) guardRound(() => removeNow(p));
+    else removeNow(p);
+  };
+
+  const removeNow = (p: KnowProfile) => {
     const at = profiles.findIndex((x) => x.id === p.id);
     const next = profiles[at + 1] ?? profiles[at - 1] ?? null;
     const saved = (ws().knowProfiles ?? []).find((x) => x?.id === p.id) ?? p;
@@ -362,8 +437,10 @@ export function KnowEachOtherClient() {
     focusAfter(next?.id ?? null);
   };
 
+  /** After the People panel's own ask, which says a Johari round stops too (`removeEveryoneAlso`). */
   const removeEveryone = () => {
     if (live) return;
+    if (tally) stopTallyRef.current?.();
     const before = [...(ws().knowProfiles ?? [])];
     const removed = realCount;
     undoable({
@@ -437,6 +514,8 @@ export function KnowEachOtherClient() {
     [log]
   );
 
+  const ask = pending ? busyAsk(pending.busy) : null;
+
   return (
     <ToolPageWrapper
       toolId="know-each-other"
@@ -482,9 +561,14 @@ export function KnowEachOtherClient() {
             onAdd={addPerson}
             onRemove={remove}
             onRemoveEveryone={removeEveryone}
+            removeEveryoneAlso={tally ? BUSY_ASK.tally.also : null}
             onOpen={(p, next) => {
-              choosePerson(p.id);
-              changeTab(next);
+              // Another person and another tab: mid-round, nothing changes until the yes.
+              const go = () => {
+                choosePerson(p.id);
+                openTab(next);
+              };
+              guardRound(go);
             }}
             addRef={addRef}
           >
@@ -527,7 +611,7 @@ export function KnowEachOtherClient() {
                 roster={roster}
                 settings={settings}
                 personId={personId}
-                onPersonChange={choosePerson}
+                onPersonChange={switchPerson}
                 handle={handle}
                 onAddMember={addMember}
                 onLog={onTabLog}
@@ -538,7 +622,7 @@ export function KnowEachOtherClient() {
                 profiles={profiles}
                 settings={settings}
                 personId={personId}
-                onPersonChange={choosePerson}
+                onPersonChange={switchPerson}
                 handle={handle}
                 onLog={onTabLog}
               />
@@ -547,10 +631,11 @@ export function KnowEachOtherClient() {
               <JohariTab
                 profiles={profiles}
                 personId={personId}
-                onPersonChange={choosePerson}
+                onPersonChange={switchPerson}
                 settings={settings}
                 handle={handle}
-                onTallyChange={setTally}
+                onTallyChange={onTallyChange}
+                stopTallyRef={stopTallyRef}
               />
             </TabsContent>
             {/* Mounted from its first opening on, so a game runs on whatever tab is shown. */}
@@ -568,6 +653,7 @@ export function KnowEachOtherClient() {
                   onLiveChange={setLive}
                   endRoomRef={endRoomRef}
                   onPlayingChange={setPlaying}
+                  stopPlayRef={stopPlayRef}
                 />
               )}
             </TabsContent>
@@ -578,16 +664,18 @@ export function KnowEachOtherClient() {
             onOpenChange={(open) => {
               if (!open) setPending(null);
             }}
-            title={pending ? BUSY_ASK[pending.busy].title : ""}
-            description={pending ? BUSY_ASK[pending.busy].description : undefined}
-            confirmLabel={pending ? BUSY_ASK[pending.busy].confirm : "End it"}
+            title={ask?.title ?? ""}
+            description={ask?.description}
+            confirmLabel={ask?.confirm ?? "End it"}
             cancelLabel="Keep going"
             onConfirm={() => {
-              const go = pending?.go;
-              if (!go) return;
-              const end = pending?.busy === "game" ? endRoomRef.current : null;
-              if (pending?.busy === "play") setPlaying(false);
-              if (pending?.busy === "tally") setTally(false);
+              if (!pending) return;
+              const { busy, go } = pending;
+              // Stop what the ask named, through each tab's own handle: the
+              // tab then reports that it ended. Then go on.
+              if (busy.includes("play")) stopPlayRef.current?.();
+              if (busy.includes("tally")) stopTallyRef.current?.();
+              const end = busy.includes("game") ? endRoomRef.current : null;
               if (!end) {
                 go();
                 return;
