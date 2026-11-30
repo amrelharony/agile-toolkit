@@ -1,5 +1,5 @@
 import type { AssessmentRound } from "@/lib/stores/workspace-types";
-import type { FeedbackAsk, FeedbackNote } from "@/lib/feedback-studio/state";
+import { FEEDBACK_LIMITS, type FeedbackAsk, type FeedbackNote } from "@/lib/feedback-studio/state";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { exampleId } from "@/lib/utils/example-id";
 
@@ -180,4 +180,28 @@ export function buildExample(now: Date): FeedbackExample {
   ];
 
   return { notes, asks, rounds };
+}
+
+/**
+ * Said when the example's notes or rounds were left out because they would
+ * pass what the tool keeps (someone's own rows are never pushed out to make
+ * room): "added" when loading it, "brought back" for Clear example's Undo.
+ */
+export function exampleLeftOutLine(
+  left: { notes: boolean; asks: boolean },
+  verb: "added" | "brought back"
+): string | null {
+  if (!left.notes && !left.asks) return null;
+  const what = !left.asks
+    ? "The example notes weren't"
+    : !left.notes
+      ? "The example rounds weren't"
+      : "The example wasn't";
+  const keeps = [
+    left.notes ? `${FEEDBACK_LIMITS.notes} notes` : "",
+    left.asks ? `${FEEDBACK_LIMITS.asks} rounds` : "",
+  ]
+    .filter(Boolean)
+    .join(" and ");
+  return `${what} ${verb}: this keeps ${keeps} at most. Remove some of yours to make room.`;
 }

@@ -436,6 +436,84 @@ describe("Feedback Studio: the Write tab", () => {
     expect(fs().notes).toHaveLength(40);
   });
 
+  it("never pushes a note out: a delete's Undo once the list has filled again says so", async () => {
+    const notes = Array.from({ length: 40 }, (_, i) =>
+      note({
+        id: `n${i}`,
+        for: `P${i}`,
+        createdAt: new Date(Date.UTC(2026, 8, 1 + i)).toISOString(),
+      })
+    );
+    seed({ notes });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Delete the note for P5" }));
+    expect(fs().notes).toHaveLength(39);
+    fireEvent.change(screen.getByRole("textbox", { name: /^Situation/ }), {
+      target: { value: "In standup" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: /^What they did/ }), {
+      target: { value: "you spoke first" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: /^Impact/ }), {
+      target: { value: "we heard you" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    expect(fs().notes).toHaveLength(40);
+    const kept = fs().notes.map((n) => n.id);
+    undo("Deleted the note for P5");
+    expect(fs().notes.map((n) => n.id)).toEqual(kept);
+    expect(
+      screen.getByText(
+        "Couldn't bring back the note for P5. You have 40 notes, the most this keeps. Remove one you've given to make room."
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("loads only the example rounds while the notes are full, and keeps every note", async () => {
+    const notes = Array.from({ length: 40 }, (_, i) =>
+      note({ id: `n${i}`, createdAt: new Date(Date.UTC(2026, 8, 1 + i)).toISOString() })
+    );
+    seed({ notes });
+    renderPage();
+    await openAskTab();
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    expect(
+      fs()
+        .notes.map((n) => n.id)
+        .sort()
+    ).toEqual(notes.map((n) => n.id).sort());
+    expect(fs().asks).toHaveLength(2);
+    expect(ws().assessmentRounds?.map((r) => r.id)).toContain(EXAMPLE_ROUND_TEAM);
+    expect(
+      screen.getByText(
+        "The example notes weren't added: this keeps 40 notes at most. Remove some of yours to make room."
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("brings back only what fits with Clear example's Undo", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Load an example" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
+    const mine = Array.from({ length: 40 }, (_, i) =>
+      note({ id: `n${i}`, createdAt: new Date(Date.UTC(2026, 8, 1 + i)).toISOString() })
+    );
+    act(() => useFeedbackStudio.setState({ notes: mine }));
+    undo("Cleared the example");
+    expect(
+      fs()
+        .notes.map((n) => n.id)
+        .sort()
+    ).toEqual(mine.map((n) => n.id).sort());
+    expect(fs().asks).toHaveLength(2);
+    expect(ws().assessmentRounds).toHaveLength(2);
+    expect(
+      screen.getByText(
+        "The example notes weren't brought back: this keeps 40 notes at most. Remove some of yours to make room."
+      )
+    ).toBeInTheDocument();
+  });
+
   it("hides the boxes and notes while the page is presented", async () => {
     seed({ notes: [note()] });
     renderPage();
@@ -795,6 +873,30 @@ describe("Feedback Studio: the Ask tab", () => {
     undo(/^Deleted the round about Alex/);
     expect(fs().asks).toHaveLength(1);
     expect(ws().assessmentRounds).toHaveLength(1);
+  });
+
+  it("never pushes a round out: a delete's Undo once the list has filled again says so", async () => {
+    seed({ asks: [ask({ askedAt: AT })] });
+    useWorkspaceStore.setState({ assessmentRounds: [row()] });
+    renderPage();
+    await openAskTab();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Delete the round about Alex (Scrum Master) (Scrum Master)",
+      })
+    );
+    const mine = Array.from({ length: 30 }, (_, i) =>
+      ask({ id: `fbask_${i}`, subject: `S${i}`, createdAt: AT, updatedAt: AT })
+    );
+    act(() => useFeedbackStudio.setState({ asks: mine }));
+    undo(/^Deleted the round about Alex/);
+    expect(fs().asks.map((a) => a.id)).toEqual(mine.map((a) => a.id));
+    expect(ws().assessmentRounds).toEqual([]);
+    expect(
+      screen.getByText(
+        "Couldn't bring back the round about Alex (Scrum Master) (Scrum Master). You have 30 rounds, the most this keeps. Remove an old one to make room."
+      )
+    ).toBeInTheDocument();
   });
 
   it("shows the example's round with its results, never a way to run it, and exports the rounds", async () => {

@@ -271,12 +271,8 @@ function newestFirst<T extends { createdAt: string }>(rows: T[]): T[] {
     .map(({ r }) => r);
 }
 
-/** Rows read by `read`, each id once (the first), newest first, the newest `max` kept. */
-function readList<T extends { id: string; createdAt: string }>(
-  raw: unknown,
-  read: (v: unknown) => T | null,
-  max: number
-): T[] {
+/** Rows read by `read`, each id once (the first), in the stored order. */
+function readRows<T extends { id: string }>(raw: unknown, read: (v: unknown) => T | null): T[] {
   if (!Array.isArray(raw)) return [];
   const seen = new Set<string>();
   const out: T[] = [];
@@ -286,7 +282,16 @@ function readList<T extends { id: string; createdAt: string }>(
     seen.add(row.id);
     out.push(row);
   }
-  return newestFirst(out).slice(0, max);
+  return out;
+}
+
+/** Rows read by `read`, each id once (the first), newest first, the newest `max` kept. */
+function readList<T extends { id: string; createdAt: string }>(
+  raw: unknown,
+  read: (v: unknown) => T | null,
+  max: number
+): T[] {
+  return newestFirst(readRows(raw, read)).slice(0, max);
 }
 
 /**
@@ -302,6 +307,36 @@ export function normalizeFeedbackStudioState(raw: unknown): FeedbackStudioState 
     notes: readList(r.notes, readFeedbackNote, FEEDBACK_LIMITS.notes),
     asks: readList(r.asks, readFeedbackAsk, FEEDBACK_LIMITS.asks),
   };
+}
+
+/**
+ * Whether `raw` holds more notes or asks than the store keeps (each
+ * readable row, each id once). The reader would keep only the newest, so a
+ * write that grows a list past its cap (an example loaded, an Undo) would
+ * drop older rows without a word: the store refuses it instead.
+ */
+export function feedbackStudioOverCap(raw: unknown): boolean {
+  const r = isRecord(raw) ? raw : {};
+  return (
+    readRows(r.notes, readFeedbackNote).length > FEEDBACK_LIMITS.notes ||
+    readRows(r.asks, readFeedbackAsk).length > FEEDBACK_LIMITS.asks
+  );
+}
+
+/**
+ * `rows` put in front of `list` (those not in it already), or null when
+ * that would hold more than `max`: an example or an Undo never pushes
+ * someone's own rows out.
+ */
+export function prependWithin<T extends { id: string }>(
+  list: readonly T[],
+  rows: readonly T[],
+  max: number
+): T[] | null {
+  const have = new Set(list.map((r) => r.id));
+  const add = rows.filter((r) => !have.has(r.id));
+  if (list.length + add.length > max) return null;
+  return [...add, ...list];
 }
 
 /** Whether the data fits the synced row's cap (USER_STATE_BLOB_MAX_BYTES). */

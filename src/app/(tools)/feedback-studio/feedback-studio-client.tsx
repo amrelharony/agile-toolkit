@@ -13,7 +13,10 @@ import { ExampleNotice, isExampleId } from "@/components/tool-frame/example-data
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useClientToday } from "@/hooks/use-client-today";
 import {
+  FEEDBACK_LIMITS,
+  FEEDBACK_TOO_BIG,
   normalizeFeedbackStudioState,
+  prependWithin,
   type FeedbackStudioState,
 } from "@/lib/feedback-studio/state";
 import {
@@ -30,7 +33,7 @@ import type { AssessmentRound } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
 import type { AskBusy, AskGuard } from "./ask-tab";
-import { EXAMPLE_ASK_UPWARD, buildExample } from "./example";
+import { EXAMPLE_ASK_UPWARD, buildExample, exampleLeftOutLine } from "./example";
 import { feedbackNotesMarkdown } from "./markdown";
 import { WriteTab } from "./write-tab";
 
@@ -153,25 +156,48 @@ export function FeedbackStudioClient({ crypto }: { crypto?: VoteCrypto | null } 
 
   /* ── The example ────────────────────────────────────────────────────── */
 
+  // Said when the example's notes or rounds were left out (the lists' caps).
+  const [exampleNote, setExampleNote] = useState<string | null>(null);
+
   const loadExample = () =>
     guard("example", () => {
       releaseRef.current?.();
       const ex = buildExample(new Date());
-      updateFeedbackStudio((s) => ({
-        notes: [...ex.notes, ...s.notes.filter((n) => !isExampleId(n.id))],
-        asks: [...ex.asks, ...s.asks.filter((a) => !isExampleId(a.id))],
-      }));
-      const w = useWorkspaceStore.getState();
-      for (const r of w.assessmentRounds ?? []) {
-        if (isExampleId(r.id)) w.removeAssessmentRound(r.id);
+      // Each list takes the example only while it fits: someone's own
+      // notes and rounds are never pushed out by the newest-first cut.
+      const left = { notes: false, asks: false };
+      const w = updateFeedbackStudio((s) => {
+        const notes = prependWithin(
+          s.notes.filter((n) => !isExampleId(n.id)),
+          ex.notes,
+          FEEDBACK_LIMITS.notes
+        );
+        const asks = prependWithin(
+          s.asks.filter((a) => !isExampleId(a.id)),
+          ex.asks,
+          FEEDBACK_LIMITS.asks
+        );
+        left.notes = notes === null;
+        left.asks = asks === null;
+        if (!notes && !asks) return null;
+        return { notes: notes ?? s.notes, asks: asks ?? s.asks };
+      });
+      setExampleNote(
+        !w.ok && w.reason === "too_large" ? FEEDBACK_TOO_BIG : exampleLeftOutLine(left, "added")
+      );
+      if (!w.ok || left.asks) return;
+      const ws = useWorkspaceStore.getState();
+      for (const r of ws.assessmentRounds ?? []) {
+        if (isExampleId(r.id)) ws.removeAssessmentRound(r.id);
       }
-      for (const r of ex.rounds) w.upsertAssessmentRound(r);
+      for (const r of ex.rounds) ws.upsertAssessmentRound(r);
       setShownAskId(EXAMPLE_ASK_UPWARD);
     });
 
   const clearExample = () => {
     let before: FeedbackStudioState | null = null;
     let gone: AssessmentRound[] = [];
+    setExampleNote(null);
     undoable({
       label: "Cleared the example",
       id: CLEAR_EXAMPLE_TOAST_ID,
@@ -188,12 +214,30 @@ export function FeedbackStudioClient({ crypto }: { crypto?: VoteCrypto | null } 
       },
       revert: () => {
         const prev = before;
+        // What was added since the clear stays: a list the example no
+        // longer fits in doesn't get it back, and that is said.
+        const left = { notes: false, asks: false };
         if (prev) {
-          updateFeedbackStudio((s) => ({
-            notes: [...prev.notes.filter((n) => isExampleId(n.id)), ...s.notes],
-            asks: [...prev.asks.filter((a) => isExampleId(a.id)), ...s.asks],
-          }));
+          updateFeedbackStudio((s) => {
+            const notes = prependWithin(
+              s.notes,
+              prev.notes.filter((n) => isExampleId(n.id)),
+              FEEDBACK_LIMITS.notes
+            );
+            const asks = prependWithin(
+              s.asks,
+              prev.asks.filter((a) => isExampleId(a.id)),
+              FEEDBACK_LIMITS.asks
+            );
+            left.notes = notes === null;
+            left.asks = asks === null;
+            if (!notes && !asks) return null;
+            return { notes: notes ?? s.notes, asks: asks ?? s.asks };
+          });
         }
+        setExampleNote(exampleLeftOutLine(left, "brought back"));
+        // The example's rounds come back only with its asks.
+        if (left.asks) return;
         const w = useWorkspaceStore.getState();
         const have = new Set((w.assessmentRounds ?? []).map((r) => r.id));
         for (const r of gone) if (!have.has(r.id)) w.upsertAssessmentRound(r);
@@ -227,6 +271,9 @@ export function FeedbackStudioClient({ crypto }: { crypto?: VoteCrypto | null } 
     <div className="space-y-4">
       <OnSearchParams onChange={onQuery} />
       {hasExample && <ExampleNotice onClear={clearExample} />}
+      <p role="status" className={exampleNote ? "text-sm text-text" : "sr-only"}>
+        {exampleNote ?? ""}
+      </p>
 
       <Tabs value={tab} onValueChange={(v) => showTab(v as Tab)}>
         <div className="flex flex-wrap items-center justify-between gap-2">

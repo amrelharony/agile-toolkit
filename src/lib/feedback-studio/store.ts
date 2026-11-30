@@ -8,7 +8,8 @@
  * never lands on the empty starting state and overwrites what was saved.
  * Writes go through `updateFeedbackStudio`, which starts from the clean
  * data (./state.ts), stores it clean and refuses a write past the synced
- * row's cap.
+ * row's cap, or one that would leave more notes or asks than the store
+ * keeps (the reader would silently drop the oldest).
  *
  * No "use client": the verbs import it, and on the server the store is an
  * empty, unpersisted stand-in the MCP handlers never use (they patch the
@@ -21,6 +22,7 @@ import {
   FEEDBACK_STUDIO_INITIAL,
   FEEDBACK_STUDIO_STORE,
   feedbackStateFits,
+  feedbackStudioOverCap,
   normalizeFeedbackStudioState,
   type FeedbackStudioState,
 } from "./state";
@@ -54,16 +56,21 @@ export function feedbackStudioState(): FeedbackStudioState {
   return normalizeFeedbackStudioState({ notes: s.notes, asks: s.asks });
 }
 
-/** Why a write didn't happen: not read back yet, nothing to write, or too big to save. */
+/**
+ * Why a write didn't happen: not read back yet, nothing to write, too big
+ * to save, or more notes or asks than the store keeps.
+ */
 export type FeedbackWrite =
   | { ok: true }
-  | { ok: false; reason: "not_ready" | "unchanged" | "too_large" };
+  | { ok: false; reason: "not_ready" | "unchanged" | "too_large" | "full" };
 
 /**
  * Change the data, starting from the clean copy. Every write waits for
  * `hydrateFeedbackStudio`: before it the store holds only the empty
  * starting state, and persisting that would overwrite what was saved. A
- * write that would pass the synced row's cap is refused.
+ * write that would pass the synced row's cap is refused, and so is one
+ * that holds more notes or asks than the store keeps: the reader keeps the
+ * newest, so the oldest would go without a word.
  */
 export function updateFeedbackStudio(
   fn: (state: FeedbackStudioState) => FeedbackStudioState | null
@@ -72,6 +79,7 @@ export function updateFeedbackStudio(
   const before = feedbackStudioState();
   const next = fn(before);
   if (!next) return { ok: false, reason: "unchanged" };
+  if (feedbackStudioOverCap(next)) return { ok: false, reason: "full" };
   const clean = normalizeFeedbackStudioState(next);
   // A write that doesn't grow the data is always taken (a delete, a clear).
   if (!feedbackStateFits(clean) && jsonBytes(clean) > jsonBytes(before)) {

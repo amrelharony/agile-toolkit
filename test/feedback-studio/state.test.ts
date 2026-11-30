@@ -22,7 +22,9 @@ import {
   FEEDBACK_ROLE_INSTRUMENT,
   FEEDBACK_STUDIO_STORE_KEY,
   feedbackStateFits,
+  feedbackStudioOverCap,
   normalizeFeedbackStudioState,
+  prependWithin,
   readFeedbackAsk,
   readFeedbackNote,
   roleOfInstrument,
@@ -196,5 +198,31 @@ describe("normalizeFeedbackStudioState", () => {
     expect(s.asks).toHaveLength(30);
     expect(jsonBytes(s)).toBeLessThanOrEqual(USER_STATE_BLOB_MAX_BYTES);
     expect(feedbackStateFits(s)).toBe(true);
+  });
+});
+
+describe("the lists' caps on a write", () => {
+  it("says when a value holds more readable notes or asks than the store keeps", () => {
+    const notes = (n: number) => Array.from({ length: n }, (_, i) => note({ id: `n${i}` }));
+    const asks = (n: number) => Array.from({ length: n }, (_, i) => ask({ id: `a${i}` }));
+    expect(feedbackStudioOverCap({ notes: notes(40), asks: asks(30) })).toBe(false);
+    expect(feedbackStudioOverCap({ notes: notes(41), asks: [] })).toBe(true);
+    expect(feedbackStudioOverCap({ notes: [], asks: asks(31) })).toBe(true);
+    // Repeated ids and unreadable rows aren't counted.
+    expect(
+      feedbackStudioOverCap({ notes: [...notes(40), note({ id: "n0" }), { id: "x" }], asks: [] })
+    ).toBe(false);
+    expect(feedbackStudioOverCap(null)).toBe(false);
+  });
+
+  it("puts rows in front only while they fit, each id once", () => {
+    const list = [{ id: "a" }, { id: "b" }];
+    expect(prependWithin(list, [{ id: "x" }, { id: "a" }], 3)).toEqual([
+      { id: "x" },
+      { id: "a" },
+      { id: "b" },
+    ]);
+    expect(prependWithin(list, [{ id: "x" }, { id: "y" }], 3)).toBeNull();
+    expect(prependWithin(list, [], 2)).toEqual(list);
   });
 });

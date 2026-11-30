@@ -44,6 +44,7 @@ import { newAssessmentRoundId, roundsFor } from "@/lib/assessments/rounds";
 import type { AssessmentInstrument } from "@/lib/assessments/types";
 import { cheer } from "@/lib/celebrate/cheer";
 import {
+  ASKS_FULL,
   ASK_STATUS_LABELS,
   askStatus,
   audienceFor,
@@ -55,6 +56,7 @@ import {
   type AskDraft,
 } from "@/lib/feedback-studio/asks";
 import {
+  FEEDBACK_LIMITS,
   FEEDBACK_ROLES,
   FEEDBACK_ROLE_INSTRUMENT,
   FEEDBACK_ROLE_LABELS,
@@ -274,9 +276,21 @@ export function AskTab({
           log(FEEDBACK_STUDIO_ACTIONS.ASK_REMOVED, { askId: ask.id, rows: rawGone.length }, ask.id);
         },
         revert: () => {
-          updateFeedbackStudio((s) =>
-            s.asks.some((a) => a.id === ask.id) ? null : { ...s, asks: [ask, ...s.asks] }
-          );
+          let full = false;
+          updateFeedbackStudio((s) => {
+            if (s.asks.some((a) => a.id === ask.id)) return null;
+            // A round set up since then filled the list: never push another out.
+            if (s.asks.length >= FEEDBACK_LIMITS.asks) {
+              full = true;
+              return null;
+            }
+            return { ...s, asks: [ask, ...s.asks] };
+          });
+          if (full) {
+            // Its rows stay gone too, rather than saved with no round to read them.
+            setProblem(`Couldn't bring back ${names.get(ask.id) ?? "the round"}. ${ASKS_FULL}`);
+            return;
+          }
           const have = new Set((ws().assessmentRounds ?? []).map((r) => r.id));
           for (const r of rawGone) if (!have.has(r.id)) ws().upsertAssessmentRound(r);
         },

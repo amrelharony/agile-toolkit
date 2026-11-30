@@ -30,7 +30,7 @@ import { PersonPicker } from "@/components/team/person-picker";
 import type { AiSource } from "@/lib/ai/task-types";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
 import { getToolById } from "@/lib/constants/tools";
-import { newNoteId, planNote, validateNote } from "@/lib/feedback-studio/asks";
+import { NOTES_FULL, newNoteId, planNote, validateNote } from "@/lib/feedback-studio/asks";
 import { composeFeedback, feedbackChecks, noteWords } from "@/lib/feedback-studio/checks";
 import {
   FEEDBACK_KINDS,
@@ -42,7 +42,7 @@ import {
   type FeedbackKind,
   type FeedbackModel,
 } from "@/lib/feedback-studio/models";
-import { FEEDBACK_TOO_BIG, type FeedbackNote } from "@/lib/feedback-studio/state";
+import { FEEDBACK_LIMITS, FEEDBACK_TOO_BIG, type FeedbackNote } from "@/lib/feedback-studio/state";
 import { updateFeedbackStudio } from "@/lib/feedback-studio/store";
 import { FEEDBACK_STUDIO_ACTIONS } from "@/lib/history/event-actions";
 import {
@@ -305,11 +305,18 @@ export function WriteTab({
         log(FEEDBACK_STUDIO_ACTIONS.NOTE_REMOVED, { noteId: n.id }, n.id);
       },
       revert: () => {
+        let full = false;
         updateFeedbackStudio((s) => {
           if (s.notes.some((x) => x.id === n.id)) return null;
+          // A note saved since then filled the list: never push another out.
+          if (s.notes.length >= FEEDBACK_LIMITS.notes) {
+            full = true;
+            return null;
+          }
           const at = Math.min(Math.max(0, index), s.notes.length);
           return { ...s, notes: [...s.notes.slice(0, at), n, ...s.notes.slice(at)] };
         });
+        if (full) say(`Couldn't bring back ${names.get(n.id) ?? "the note"}. ${NOTES_FULL}`);
       },
     });
     announce(`${label}.`);
