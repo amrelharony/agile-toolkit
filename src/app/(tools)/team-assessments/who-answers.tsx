@@ -10,8 +10,10 @@
  *
  * Both wait while a round is live or a phone round is open ("End the live
  * round to change this."): the room keeps the set and the pair it opened
- * with. The chosen option is underlined and bold as well as tinted, so it
- * stands out in high contrast too.
+ * with, and the select keeps showing that pair even once it is paired or
+ * deleted meanwhile (the page passes it in `candidates`, or it reads
+ * PAIR_GONE_OPTION). The chosen option is underlined and bold as well as
+ * tinted, so it stands out in high contrast too.
  */
 
 import { useId } from "react";
@@ -27,6 +29,12 @@ export type WhoAnswers = "team" | "stakeholders";
 
 /** The pair pick's value for "Don't pair". */
 export const NO_PAIR = "";
+
+/**
+ * The pair select's option for the team round an open round holds after
+ * that round was deleted: the round still saves, without a pair.
+ */
+export const PAIR_GONE_OPTION = "A team round that was deleted";
 
 /** The subject key a stakeholders' round starts with: which team round it pairs with. */
 export function pairKey(teamRoundId: string): string {
@@ -108,6 +116,9 @@ export function WhoAnswersField({
             className={SELECT_CLASS}
           >
             <option value={NO_PAIR}>Don&apos;t pair</option>
+            {pair !== NO_PAIR && !candidates.some((r) => r.id === pair) && (
+              <option value={pair}>{PAIR_GONE_OPTION}</option>
+            )}
             {candidates.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name} · {dayText(r.date)}

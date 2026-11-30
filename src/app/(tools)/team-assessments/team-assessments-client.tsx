@@ -210,10 +210,37 @@ export function TeamAssessmentsClient() {
   const [pairPick, setPairPick] = useState<string | null>(null);
   const pairOptions = useMemo(() => pairCandidates(STAKEHOLDER_CHECK, rounds), [rounds]);
   const pairDefault = useMemo(() => defaultPartner(rounds, today)?.id ?? NO_PAIR, [rounds, today]);
-  const pairValue =
+  const pairNow =
     pairPick !== null && (pairPick === NO_PAIR || pairOptions.some((r) => r.id === pairPick))
       ? pairPick
       : pairDefault;
+  // While a round is open its pair holds still, as the run panel holds its subject: once
+  // the round is saved (and Undo unpairs it again), or once that team round is paired
+  // elsewhere or deleted, the pair it opened with is still the one it saves with, never
+  // the next default, so the round never turns unsaveable. Released when it closes.
+  const [heldPair, setHeldPair] = useState<string | null>(null);
+  const pairNowRef = useRef(pairNow);
+  pairNowRef.current = pairNow;
+  const wasBusy = useRef(false);
+  useEffect(() => {
+    if (busy) {
+      if (!wasBusy.current) setHeldPair(pairNowRef.current);
+      wasBusy.current = true;
+      return;
+    }
+    if (!wasBusy.current) return;
+    wasBusy.current = false;
+    // The round is over: the next one pairs by default again.
+    setHeldPair(null);
+    setPairPick(null);
+  }, [busy]);
+  const pairValue = busy && heldPair !== null ? heldPair : pairNow;
+  // The held team round stays in the list (disabled while busy) after it is paired.
+  const pairChoices = useMemo(() => {
+    if (!busy || !heldPair || pairOptions.some((r) => r.id === heldPair)) return pairOptions;
+    const held = rounds.find((r) => r.id === heldPair);
+    return held ? [held, ...pairOptions] : pairOptions;
+  }, [busy, heldPair, pairOptions, rounds]);
 
   const [shownId, setShownId] = useState<string | null>(null);
   const shown = rounds.find((r) => r.id === shownId) ?? rounds[rounds.length - 1] ?? null;
@@ -368,8 +395,8 @@ export function TeamAssessmentsClient() {
     cheer(TEAM_ASSESSMENTS_TOOL, "result");
     setShownId(row.id);
     // The next round is likely another sprint's: its name and sprint start blank again.
+    // The pair stays held until the round closes, so Undo then Save pairs the same round.
     setDetails((x) => ({ name: "", date: x.date }));
-    setPairPick(null);
     return () => {
       ws().removeAssessmentRound(row.id);
       // The partner gets its pair back as it was before, keeping anything written since.
@@ -635,7 +662,7 @@ export function TeamAssessmentsClient() {
                   value={who}
                   onChange={setWho}
                   busy={busy}
-                  candidates={pairOptions}
+                  candidates={pairChoices}
                   pair={pairValue}
                   onPair={setPairPick}
                 />

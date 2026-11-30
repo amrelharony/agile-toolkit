@@ -126,6 +126,7 @@ import {
   JUST_YOU_LINE,
 } from "@/app/(tools)/team-assessments/team-assessments-client";
 import { buildExample } from "@/app/(tools)/team-assessments/example";
+import { PAIR_GONE_OPTION } from "@/app/(tools)/team-assessments/who-answers";
 import { TEAM_ASSESSMENTS_ACTIONS as B_ACTIONS } from "@/lib/team-assessments/history";
 import { dayText } from "@/lib/team-assessments/day";
 import {
@@ -838,6 +839,19 @@ const zombieOut = (id: string, date: string, o: Partial<AssessmentRound> = {}) =
     }
   );
 
+/** Open one phone passed round and pass it to `n` people, each answering every statement with `label`. */
+async function passPhone(n: number, label: string) {
+  fireEvent.click(screen.getByRole("button", { name: "Pass one phone round" }));
+  const round = await screen.findByTestId("pass-device-round");
+  for (let i = 0; i < n; i++) {
+    for (const group of within(round).getAllByRole("radiogroup")) {
+      fireEvent.click(within(group).getByRole("radio", { name: label }));
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Done, hide my answers" }));
+    await screen.findByText(new RegExp(`^${i + 1} ${i === 0 ? "person has" : "people have"}`));
+  }
+}
+
 /** Answer every statement of the self form with `label`. */
 function answerAll(label: string) {
   const form = screen.getByTestId("self-check-form");
@@ -1031,6 +1045,93 @@ describe("Team Assessments: the stakeholders' Zombie Scrum set (P3.1b)", () => {
     // Older than 60 days, so not the default: the button picked it.
     expect(screen.getByLabelText("Pair with the team's round")).toHaveValue("asmt_team");
     await waitFor(() => expect(screen.getByText("Run it")).toHaveFocus());
+  });
+
+  it("holds a phone round's pair through Save and Undo, so Save pairs the same team round again", async () => {
+    seed(zombieTeam("asmt_old", daysAgo(20)), zombieTeam("asmt_team", daysAgo(10)));
+    renderPage();
+    await use("Zombie Scrum check");
+    fireEvent.click(screen.getByRole("radio", { name: "Stakeholders" }));
+    // Not the default (the newest): the older team round.
+    fireEvent.change(screen.getByLabelText("Pair with the team's round"), {
+      target: { value: "asmt_old" },
+    });
+    await waitFor(() =>
+      expect((kit.props?.questionnaire as { id: string }).id).toBe("zombie-scrum-outside:v1")
+    );
+    await passPhone(3, "Mostly true");
+    fireEvent.click(screen.getByRole("button", { name: "Show results" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save round" }));
+    const first = rows().find((r) => r.instrumentId === "zombie-scrum-outside")!;
+    expect(first.pairId).toMatch(/^pair_/);
+    expect(rows().find((r) => r.id === "asmt_old")!.pairId).toBe(first.pairId);
+    // Paired now, so no longer a candidate: the open round still shows the one it holds.
+    const pair = screen.getByLabelText("Pair with the team's round");
+    expect(pair).toBeDisabled();
+    expect(pair).toHaveValue("asmt_old");
+
+    expect(lastUndo()).toMatchObject({ label: "Saved the round" });
+    act(() => lastUndo().revert());
+    expect(rows().some((r) => r.id === first.id)).toBe(false);
+    expect(rows().find((r) => r.id === "asmt_old")!.pairId).toBeUndefined();
+    expect(screen.queryByText(/Show that again to save it/)).toBeNull();
+    const save = screen.getByRole("button", { name: "Save round" });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    const again = rows().find((r) => r.instrumentId === "zombie-scrum-outside")!;
+    expect(again.pairId).toMatch(/^pair_/);
+    expect(rows().find((r) => r.id === "asmt_old")!.pairId).toBe(again.pairId);
+    expect(rows().find((r) => r.id === "asmt_team")!.pairId).toBeUndefined();
+    expect(toastSpy.error).not.toHaveBeenCalled();
+
+    // Once the round closes, the next one pairs by default again.
+    fireEvent.click(screen.getByRole("button", { name: "Hide the phone round" }));
+    await waitFor(() => expect(screen.getByLabelText("Pair with the team's round")).toBeEnabled());
+    expect(screen.getByLabelText("Pair with the team's round")).toHaveValue("asmt_team");
+  });
+
+  it("still saves a phone round, unpaired, once its team round is paired elsewhere or deleted", async () => {
+    seed(zombieTeam("asmt_team", daysAgo(10)), zombieOut("asmt_out", daysAgo(9)));
+    renderPage();
+    await use("Zombie Scrum check");
+    fireEvent.click(screen.getByRole("radio", { name: "Stakeholders" }));
+    expect(screen.getByLabelText("Pair with the team's round")).toHaveValue("asmt_team");
+    await waitFor(() =>
+      expect((kit.props?.questionnaire as { id: string }).id).toBe("zombie-scrum-outside:v1")
+    );
+    await passPhone(3, "Mostly true");
+    // Meanwhile Results pairs the default team round with the older stakeholders' round.
+    const pairView = await screen.findByRole("region", { name: "Team and stakeholders" });
+    fireEvent.click(within(pairView).getByRole("button", { name: "Pair" }));
+    expect(rows().find((r) => r.id === "asmt_team")!.pairId).toMatch(/^pair_/);
+    expect(screen.getByLabelText("Pair with the team's round")).toHaveValue("asmt_team");
+    expect(screen.queryByText(/Show that again to save it/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show results" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save round" }));
+    const saved = rows().find(
+      (r) => r.instrumentId === "zombie-scrum-outside" && r.id !== "asmt_out"
+    )!;
+    expect(saved).toMatchObject({ audience: "stakeholders", source: "device", responses: 3 });
+    expect(saved.pairId).toBeUndefined();
+    expect(toastSpy.error).toHaveBeenCalledWith(
+      "That round is already paired with another. The round was saved without a pair."
+    );
+    const pairedLogs = logs.filter((l) => l.action === B_ACTIONS.ROUND_PAIRED);
+    expect(pairedLogs.some((l) => l.payload?.roundId === saved.id)).toBe(false);
+
+    // A held team round that's deleted reads as such, and the round saves without it.
+    act(() => lastUndo().revert());
+    act(() => ws().removeAssessmentRound("asmt_team"));
+    const pair = screen.getByLabelText("Pair with the team's round");
+    expect(pair).toHaveValue("asmt_team");
+    expect(within(pair).getByRole("option", { name: PAIR_GONE_OPTION })).toBeInTheDocument();
+    toastSpy.error.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    expect(toastSpy.error).toHaveBeenCalledWith(
+      "That round isn't there any more. The round was saved without a pair."
+    );
+    expect(rows().filter((r) => r.instrumentId === "zombie-scrum-outside")).toHaveLength(2);
   });
 
   it("never pairs an example round, but shows the example's pair", async () => {
