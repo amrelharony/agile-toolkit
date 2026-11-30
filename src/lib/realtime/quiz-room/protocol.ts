@@ -90,6 +90,7 @@ import {
   type QuizItemKind,
   type QuizPhase,
 } from "@/lib/quiz/limits";
+import type { QuizShownQuestion } from "@/lib/quiz/game";
 
 // ── Tools, events, limits ────────────────────────────────────────────
 
@@ -145,20 +146,13 @@ export const QUIZ_MAX_POINTS = QUIZ_CAPS.gameItems * 1_500;
 
 // ── Shapes ───────────────────────────────────────────────────────────
 
-/** A question as the room shows it: its options in display order, never its answer. */
-export interface QuizQuestionWire {
-  /** nanoid(12), made by the host for this game's question (not the quiz's own id). */
-  id: string;
-  /** 1-based. */
-  n: number;
-  of: number;
-  kind: QuizItemKind;
-  prompt: string;
-  /** Display order. */
-  options: string[];
-  /** Multi only: the most options a player may pick. */
-  pickMax?: number;
-}
+/**
+ * A question as the room shows it: its options in display order, never its
+ * answer. The game's own shape (`shownQuestion`), so the answer form and
+ * the question view take it as it comes; its id is nanoid(12), made by the
+ * host for this game's question (not the quiz's own id).
+ */
+export type QuizQuestionWire = QuizShownQuestion;
 
 /** A question's answer and totals, once the host reveals it. */
 export interface QuizRevealWire {

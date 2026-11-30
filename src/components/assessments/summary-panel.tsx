@@ -462,7 +462,7 @@ export function AssessmentSummaryPanel({
             <div className="space-y-1">
               <p className="text-xs font-medium text-sub">Focus</p>
               <ul className="space-y-2">
-                {summary.focus.map((f) => {
+                {summary.focus.map((f, i) => {
                   const name = `${dimLabel(f.dimensionId)}: ${f.text}`;
                   const sourceRef = focusSourceRef(toolId, round.id, f.dimensionId);
                   return (
@@ -477,7 +477,10 @@ export function AssessmentSummaryPanel({
                         {canSend && sourceRef && (
                           <SendToMenu
                             routes={routes}
+                            // An example round's lines are all off, but the
+                            // reason shows once: beside the first line's trigger.
                             disabled={example}
+                            disabledReason={example && i === 0 ? EXAMPLE_NOT_SENT : undefined}
                             item={{
                               title: f.text,
                               description: `${dimLabel(f.dimensionId)}, from ${instrument.name}`,
@@ -509,7 +512,6 @@ export function AssessmentSummaryPanel({
                   );
                 })}
               </ul>
-              {canSend && example && <p className="text-xs text-sub">{EXAMPLE_NOT_SENT}</p>}
             </div>
           )}
           {onRemove && (

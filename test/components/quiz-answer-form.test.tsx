@@ -9,12 +9,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import {
+  QUIZ_SEND_CLOSED,
   QUIZ_SUBMIT_LABEL,
   QuizAnswerForm,
   pickFromChoice,
   pickFromRank,
   quizChoiceSheet,
   quizRankSheet,
+  quizSubmitError,
 } from "@/components/quiz/quiz-answer-form";
 import { QuizQuestionView } from "@/components/quiz/quiz-question-view";
 import type { QuizShownQuestion } from "@/lib/quiz/game";
@@ -185,6 +187,35 @@ describe("QuizAnswerForm", () => {
     await click(screen.getAllByRole("radio")[0]);
     await click(screen.getByRole("button", { name: "Lock in" }));
     expect(screen.getByRole("alert")).toHaveTextContent("You've already answered");
+  });
+
+  it("says a refused send in a quiz's words: a question, never a round", async () => {
+    expect(quizSubmitError("closed")).toBe(QUIZ_SEND_CLOSED);
+    expect(QUIZ_SEND_CLOSED).toBe("Time's up: this question has closed.");
+    expect(quizSubmitError("already-answered")).toBe("You've already answered this question.");
+    expect(quizSubmitError("failed")).toBe("Couldn't send your answer. Try again.");
+    expect(quizSubmitError("sent")).toBeNull();
+    expect(quizSubmitError("kept")).toBeNull();
+
+    wrap(<QuizAnswerForm question={shown()} onSubmit={async () => "closed"} />);
+    await click(screen.getAllByRole("radio")[0]);
+    await click(screen.getByRole("button", { name: "Lock in" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(QUIZ_SEND_CLOSED);
+    expect(screen.queryByText(/round/)).toBeNull();
+    cleanup();
+
+    // An order question answers on the rank form: the same words.
+    wrap(
+      <QuizAnswerForm
+        question={shown({ kind: "order", prompt: "Order these", options: ["Plan", "Do"] })}
+        onSubmit={async () => "closed"}
+      />
+    );
+    const group = screen.getByRole("group", { name: "Order these" });
+    await click(within(group).getByRole("button", { name: /A\. Plan/ }));
+    await click(within(group).getByRole("button", { name: /B\. Do/ }));
+    await click(screen.getByRole("button", { name: "Lock in" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(QUIZ_SEND_CLOSED);
   });
 });
 

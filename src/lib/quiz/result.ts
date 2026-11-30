@@ -11,13 +11,11 @@
  * Pure: no React, no realtime code, no AI.
  */
 
+import type { QuizRoomTool } from "@/lib/realtime/quiz-room/protocol";
 import { QUIZ_POLL_MIN_ANSWERS, type QuizItemKind } from "./limits";
 
-/**
- * The tools that run a quiz room, or a practice game on one screen. The
- * room's `QUIZ_ROOM_TOOLS` (quiz-room/protocol.ts) holds the first three.
- */
-export type QuizResultTool = "know-each-other" | "quiz" | "icebreaker" | "practice";
+/** The tools that run a quiz room (`QUIZ_ROOM_TOOLS`), or a practice game on one screen. */
+export type QuizResultTool = QuizRoomTool | "practice";
 
 export interface QuizResultQuestion {
   prompt: string;

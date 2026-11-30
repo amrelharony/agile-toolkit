@@ -223,7 +223,7 @@ export function AssessmentRunPanel(props: AssessmentRunPanelProps) {
       snapRef.current = null;
       setSnap(null);
     }
-    onLiveChangeRef.current?.(live ? { minN: live.minN, unsaved: live.unsaved === true } : null);
+    onLiveChangeRef.current?.(live ? { minN: live.minN, unsaved: live.unsaved } : null);
   }, []);
 
   const saveRoom = useCallback((result: VoteRoundResult): false | (() => void) => {

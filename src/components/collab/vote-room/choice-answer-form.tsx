@@ -34,6 +34,8 @@ export interface ChoiceAnswerFormProps {
   /** Why answering is off right now (shown, and the button is disabled). */
   disabledReason?: string | null;
   submitLabel?: string;
+  /** A refused send in the caller's words (a quiz says "question", not "round"); null shows nothing. Defaults to `submitError`. */
+  errorText?: (result: VoteSubmitResult) => string | null;
 }
 
 function blank(sheet: ChoiceSheet): Record<string, number> {
@@ -66,6 +68,7 @@ export function ChoiceAnswerForm({
   onSubmit,
   disabledReason = null,
   submitLabel = "Send answer",
+  errorText = submitError,
 }: ChoiceAnswerFormProps) {
   const [counts, setCounts] = useState<Record<string, number>>(() => blank(sheet));
   const [formError, setFormError] = useState<string | null>(null);
@@ -116,7 +119,7 @@ export function ChoiceAnswerForm({
       setFormError(null);
       return;
     }
-    setFormError(submitError(result));
+    setFormError(errorText(result));
   };
 
   const onFormSubmit = (e: FormEvent<HTMLFormElement>) => {

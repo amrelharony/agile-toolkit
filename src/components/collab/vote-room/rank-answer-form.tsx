@@ -25,6 +25,8 @@ export interface RankAnswerFormProps {
   /** Why answering is off right now (shown, and the button is disabled). */
   disabledReason?: string | null;
   submitLabel?: string;
+  /** A refused send in the caller's words (a quiz says "question", not "round"); null shows nothing. Defaults to `submitError`. */
+  errorText?: (result: VoteSubmitResult) => string | null;
 }
 
 /** "1st", "2nd", "3rd", "4th" … up to 10. */
@@ -40,6 +42,7 @@ export function RankAnswerForm({
   onSubmit,
   disabledReason = null,
   submitLabel = "Send my order",
+  errorText = submitError,
 }: RankAnswerFormProps) {
   const [order, setOrder] = useState<string[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
@@ -110,7 +113,7 @@ export function RankAnswerForm({
       setFormError(null);
       return;
     }
-    setFormError(submitError(result));
+    setFormError(errorText(result));
   };
 
   const onFormSubmit = (e: FormEvent<HTMLFormElement>) => {

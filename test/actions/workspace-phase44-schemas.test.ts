@@ -25,11 +25,16 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
   };
 });
 
-/* Two checks beside the catalog's sample, for the rules the sample can't show:
- * one answered alone (a self check), and a sensitive one with a floor of 5. */
+/* Three checks beside the catalog's sample, for the rules the sample can't show:
+ * one answered alone (a self check), a sensitive one with a floor of 5, and
+ * the sample's twin under Team Types, the fixtures' `teamTypesCheck` (a round
+ * uses only its own tool's checks, and the catalog holds no Team Types check
+ * at the pin). */
 vi.mock("@/lib/assessments/catalog", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/assessments/catalog")>();
+  const { teamTypesCheck } = await import("../stores/phase44-fixtures");
   const extra = [
+    teamTypesCheck(actual.instrumentMeta("_sample")!),
     {
       id: "_self-check",
       version: 1,
@@ -114,6 +119,7 @@ import { ASSESSMENT_ROUND_MAX } from "@/lib/assessments/counts";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { SCRUM_PATTERN_IDS } from "@/lib/scrum-patterns/ids";
 import { HIRING_LOCKED_TEXT } from "@/lib/hiring/lock";
+import { WALL_LIMITS } from "@/lib/realtime/wall-room/protocol";
 import "@/lib/actions/workspace";
 import {
   ASSESSMENT_ROUND,
@@ -135,6 +141,7 @@ import {
   SM_AUDIT,
   SM_GROWTH_STEP,
   TEAM_INTERACTION,
+  TEAM_TYPES_ROUND,
   TEAM_VALUE_SET,
   TRAINING_PLAN,
   WORKSHOP_RUN,
@@ -223,7 +230,7 @@ const SEEDS: Partial<Record<string, () => void>> = {
 };
 
 const COLLECTIONS: [toolId: string, slice: keyof Workspace, doc: Doc, kind: string][] = [
-  ["workspace.assessment_round", "assessmentRounds", ASSESSMENT_ROUND, ASSESSMENT_ROUND_KIND],
+  ["workspace.assessment_round", "assessmentRounds", TEAM_TYPES_ROUND, ASSESSMENT_ROUND_KIND],
   ["workspace.quiz_bank", "quizBanks", QUIZ_BANK, QUIZ_BANK_KIND],
   ["workspace.scrum_pattern_log", "scrumPatternLogs", SCRUM_PATTERN_LOG, SCRUM_PATTERN_LOG_KIND],
   ["workspace.quiz_run", "quizRuns", QUIZ_RUN, QUIZ_RUN_KIND],
@@ -378,7 +385,7 @@ describe("Phase 44 CRUD schemas keep every field", () => {
 
   it("mint each collection's own id prefix", async () => {
     const prefixes: [toolId: string, doc: Doc, prefix: RegExp][] = [
-      ["workspace.assessment_round", ASSESSMENT_ROUND, /^asmt_/],
+      ["workspace.assessment_round", TEAM_TYPES_ROUND, /^asmt_/],
       ["workspace.quiz_bank", QUIZ_BANK, /^quiz_/],
       ["workspace.quiz_run", QUIZ_RUN, /^qrun_/],
       ["workspace.sm_audit", SM_AUDIT, /^saud_/],
@@ -421,7 +428,7 @@ describe("Phase 44 CRUD schemas keep every field", () => {
 
 describe("P3.0 assessment rounds", () => {
   const T = "workspace.assessment_round";
-  const R = ASSESSMENT_ROUND;
+  const R = TEAM_TYPES_ROUND;
   /** A round about oneself: one person, answering alone. */
   const SELF = {
     ...R,
@@ -528,9 +535,27 @@ describe("P3.0 assessment rounds", () => {
   });
 
   it("name a subject on Team Types' rounds only", () => {
-    rejects(T, { ...R, toolId: "team-assessments" });
-    accepts(T, { ...R, toolId: "team-assessments", subject: undefined });
+    // The sample is Team Assessments' own check.
+    const teamAssessments = { ...R, toolId: "team-assessments", instrumentId: "_sample" };
+    rejects(T, teamAssessments);
+    accepts(T, { ...teamAssessments, subject: undefined });
     rejects(T, { ...R, subject: " " });
+  });
+
+  it("use only a check of their own tool, on both transports", async () => {
+    // The sample is Team Assessments'; this round is Team Types'. The shared
+    // fixture sits on the sample, so it is the reader's, not the CRUD's.
+    rejects(T, { ...R, instrumentId: "_sample" });
+    rejects(T, ASSESSMENT_ROUND);
+    rejects(T, { ...R, toolId: "sm-growth", subject: undefined });
+    accepts(T, { ...R, toolId: "team-assessments", instrumentId: "_sample", subject: undefined });
+    await refusedEverywhere(
+      T,
+      "assessmentRounds",
+      R,
+      { instrumentId: "_sample" },
+      /Sample check belongs to another tool, so this tool can't save a round of it\./
+    );
   });
 
   it("refuse values outside their range or set", () => {
@@ -1411,6 +1436,8 @@ describe("P3.8 workshop runs", () => {
     rejects(T, withItem({ colourVotes: [1, 2] }));
     rejects(T, withItem({ colourVotes: [1, 2, 1000] }));
     rejects(T, withItem({ text: "x".repeat(WORKSHOP_ITEM_MAX + 1) }));
+    // An item can come from a wall post, so it holds one whole post.
+    expect(WORKSHOP_ITEM_MAX).toBe(WALL_LIMITS.maxPostChars);
   });
 
   it("hold every cap", () => {
