@@ -312,9 +312,15 @@ describe("Team Assessments: choosing a check", () => {
       "Use Fluency zones",
       "Use AI capabilities",
     ]);
+    // The ways, named as the run panel's buttons are.
     expect(
       screen.getAllByText(
-        "A live round, counts from paper or one phone passed round. Results wait for 5 answers."
+        "Run a live round, Enter counts from paper, or Pass one phone round. Results wait for 5 answers."
+      )
+    ).toHaveLength(5);
+    expect(
+      screen.getAllByText(
+        "Run a live round, Enter counts, or Pass one phone round. Results wait for 3 answers."
       )
     ).toHaveLength(5);
   });

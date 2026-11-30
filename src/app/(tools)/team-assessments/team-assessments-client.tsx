@@ -76,11 +76,14 @@ export const EXAMPLE_GATE = "Clear the example to run a round with your team.";
 
 const ws = () => useWorkspaceStore.getState();
 
-/** How a check runs, on its card: the ways and when results show. */
+/**
+ * How a check runs, on its card: the ways, named as the run panel's buttons
+ * are, and when results show.
+ */
 function waysLine(inst: AssessmentInstrument): string {
   const minN = minNFor(inst, TEAM_ASSESSMENTS_TOOL);
-  const counts = inst.sensitive ? "counts from paper" : "counts";
-  return `A live round, ${counts} or one phone passed round. Results wait for ${minN} answers.`;
+  const counts = inst.sensitive ? "Enter counts from paper" : "Enter counts";
+  return `Run a live round, ${counts}, or Pass one phone round. Results wait for ${minN} answers.`;
 }
 
 /**
