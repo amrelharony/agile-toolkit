@@ -110,15 +110,21 @@ export function PracticeRun({
   const mapRef = useRef<NameMap>({});
   const lineRef = useRef<HTMLTextAreaElement>(null);
   const buttonsRef = useRef<HTMLDivElement>(null);
+  const debriefRef = useRef<HTMLDivElement>(null);
   const focusNext = useRef<"line" | "say" | null>(null);
   const say = useToolAi(practiceReplyTask);
+
+  /** The first button in a row, or in the debrief row while the line box is gone (at the cap). */
+  const firstButton = (row: HTMLElement | null) =>
+    (row ?? debriefRef.current)?.querySelector<HTMLButtonElement>("button") ?? null;
 
   useEffect(() => {
     const want = focusNext.current;
     if (!want) return;
     focusNext.current = null;
+    // At the 12-line cap the line box and Say it go: focus the debrief.
     if (want === "line" && lineRef.current) lineRef.current.focus();
-    else buttonsRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    else firstButton(want === "line" ? null : buttonsRef.current)?.focus();
   });
 
   const turns = useMemo<PracticeTurn[]>(
@@ -426,7 +432,10 @@ export function PracticeRun({
             </Button>
           )}
 
-          <div className="flex flex-wrap items-start gap-2 border-t border-border pt-3">
+          <div
+            ref={debriefRef}
+            className="flex flex-wrap items-start gap-2 border-t border-border pt-3"
+          >
             {guideOnly === null ? (
               <AiButton
                 task={practiceDebriefTask}
@@ -495,7 +504,7 @@ export function PracticeRun({
           onAccept={(t) => onKeep([t], offer.source).length === 0}
           onAcceptAll={(items) => onKeep(items, offer.source)}
           onDismiss={() => setOffer(null)}
-          returnFocus={() => buttonsRef.current?.querySelector<HTMLButtonElement>("button") ?? null}
+          returnFocus={() => firstButton(buttonsRef.current)}
         />
       )}
 

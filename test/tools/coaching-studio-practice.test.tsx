@@ -242,6 +242,25 @@ describe("the practice talk without AI", () => {
     expect(screen.queryByLabelText("Your line")).toBeNull();
   });
 
+  it("moves focus to the debrief when the 12th line's reply ends the practice", async () => {
+    const turns = Array.from({ length: 11 }, (_, i) => [
+      { role: "me" as const, text: `Line ${i}` },
+      { role: "them" as const, text: `Reply ${i}`, mood: "calm", source: "fallback" as const },
+    ]).flat();
+    useTalkStore.setState({ practice: run({ turns }) });
+    await renderPractise();
+    sayLine("One last thing.");
+    press("Say it");
+    expect(
+      screen.getByText(
+        "That's 12 lines, the most in one practice. Ask for a debrief, or practise again."
+      )
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Debrief without AI" })).toHaveFocus()
+    );
+  });
+
   it("debriefs without AI, keeps a point with Add and Undo, and counts the practice once", async () => {
     useTalkStore.setState({ practice: run() });
     await renderPractise();
