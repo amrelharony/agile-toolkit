@@ -233,6 +233,20 @@ describe("tool.team_assessments.get_instrument", () => {
     expect(out.items.find((i) => i.id === "trust-3")?.reversed).toBe(true);
     expect(out.scoring).toMatch(/first one under 3.5/);
   });
+
+  it("says a sensitive check is counted from paper only, as log_round does", async () => {
+    const sensitive = await run<{ sensitive: boolean }>("get_instrument", {
+      instrument: "five-layers",
+    });
+    expect(sensitive.sensitive).toBe(true);
+    const open = await run<{ sensitive: boolean }>("get_instrument", {
+      instrument: "fluency-zones",
+    });
+    expect(open.sensitive).toBe(false);
+    const log = registry.get("tool.team_assessments.log_round")!.description;
+    expect(log).toContain("by a show of hands only on a check that isn't sensitive");
+    expect(log).toContain("counted from paper slips only");
+  });
 });
 
 describe("tool.team_assessments.log_round", () => {

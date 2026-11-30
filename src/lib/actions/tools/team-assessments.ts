@@ -247,6 +247,7 @@ async function getInstrument(params: z.infer<typeof GetParams>) {
     scale: inst.scale.points.map((p) => ({ value: p.value, label: p.label })),
     scoring: scoringText(inst),
     minN: minNFor(inst, "team-assessments"),
+    sensitive: inst.sensitive === true,
     items: inst.items.map((i) => ({
       id: i.id,
       dimension: i.dimension,
@@ -262,7 +263,7 @@ registry.register({
   name: "get_instrument",
   category: "read",
   description:
-    "One team check's scale and statements, in the order phones show them, to help type in counts from paper. Returns {id, name, credit|null, scale: {value, label}[] (the counts' order), scoring (how it is read, one sentence), minN, items: {id, dimension, text, reversed (worded the other way: scored turned round)}[]}.",
+    "One team check's scale and statements, in the order phones show them, to help type in counts from paper. Returns {id, name, credit|null, scale: {value, label}[] (the counts' order), scoring (how it is read, one sentence), minN, sensitive (true: count it from paper slips only, never a show of hands), items: {id, dimension, text, reversed (worded the other way: scored turned round)}[]}.",
   paramsSchema: GetParams,
   handler: (params) => getInstrument(params),
   mcpHandler: (params) => getInstrument(params),
@@ -356,7 +357,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Save a round of a team check as totals only (answers counted on paper or by a show of hands), as the page's Enter counts does. Params: {instrument, name? (≤80; blank: 'Round N'), date?: YYYY-MM-DD (not in the future; default today; pass the user's local date: over MCP the default is the server's (UTC) day, and the day after it is still accepted), sprintId? (an existing sprint), counts: {statementId: [n per scale point]} (get_instrument lists them), responses (people who answered)}. Needs at least the check's minN people (5 on sensitive checks, else 3) and no statement with more answers than people; a statement with fewer than minN answers is held back. Returns {logged: true, roundId, verdict, dimensions: {id, label, score|null, band|null}[]} or {logged: false, reason}.",
+    "Save a round of a team check as totals only, as the page's Enter counts does: answers counted on paper, or by a show of hands only on a check that isn't sensitive (sensitive in list_state and get_instrument: Five layers of teamwork, Team dynamics, Team stage, Team journey and the Culture check are counted from paper slips only, so nobody's answer is seen). Params: {instrument, name? (≤80; blank: 'Round N'), date?: YYYY-MM-DD (not in the future; default today; pass the user's local date: over MCP the default is the server's (UTC) day, and the day after it is still accepted), sprintId? (an existing sprint), counts: {statementId: [n per scale point]} (get_instrument lists them), responses (people who answered)}. Needs at least the check's minN people (5 on sensitive checks, else 3) and no statement with more answers than people; a statement with fewer than minN answers is held back. Returns {logged: true, roundId, verdict, dimensions: {id, label, score|null, band|null}[]} or {logged: false, reason}.",
   paramsSchema: LogParams,
   handler: (params) => logRound(browserStore, params, false),
   mcpHandler: (params, ctx) => logRound(serverStore(ctx.userId), params, true),
