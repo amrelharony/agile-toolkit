@@ -451,6 +451,20 @@ describe("selectTurnToolIds on the real registry", () => {
       expect(own("reteaming")).not.toContain("workspace.assessment_round.update");
     });
 
+    it("gives Quiz and Ice Breaker the quizzes' CRUD, and Know Each Other none", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      for (const page of ["quiz", "icebreaker"]) {
+        expect(own(page), page).toEqual(
+          expect.arrayContaining(["workspace.quiz_bank.list", "workspace.quiz_bank.create"])
+        );
+      }
+      expect(own("quiz")).toContain("workspace.quiz_run.create");
+      // Guess the teammate is built in memory from each person's facts.
+      expect(own("know-each-other").some((id) => id.startsWith("workspace.quiz_bank."))).toBe(
+        false
+      );
+    });
+
     it("gives Quick Vote the reads of its options' places, and none of their writes", () => {
       const own = pageActions("quick-vote", all).map((a) => a.id);
       const sources = ["workspace.backlog_item", "workspace.story", "workspace.retro_board"];

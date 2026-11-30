@@ -133,6 +133,8 @@ export const PAGE_ACTION_GROUPS: Readonly<Record<string, readonly string[]>> = {
   "hitl-quality": ["workspace.hitl_review"],
   "hundred-dollar-test": ["workspace.allocation_round", "workspace.prioritization"],
   "ice-score": ["workspace.prioritization"],
+  // Its live games' quizzes (Know Each Other's game keeps none).
+  icebreaker: ["workspace.quiz_bank"],
   "impact-map": ["workspace.strategy_map"],
   impediments: ["workspace.impediment"],
   // An A3 links a Root Cause analysis, and plans one carried on from it.
@@ -183,8 +185,8 @@ export const PAGE_ACTION_GROUPS: Readonly<Record<string, readonly string[]>> = {
   "product-metrics": ["workspace.product_metric"],
   "prompt-registry": ["workspace.prompt"],
   "psych-safety": ["workspace.psych_safety_log"],
-  // Its results; the quizzes themselves join with their CRUD.
-  quiz: ["workspace.quiz_run"],
+  // Its quizzes and their results.
+  quiz: ["workspace.quiz_bank", "workspace.quiz_run"],
   raci: ["workspace.raci_matrix"],
   "rapid-decision": ["workspace.decision"],
   refinement: [

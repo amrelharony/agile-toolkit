@@ -125,6 +125,7 @@ import {
   PRODUCT_GOAL_STATUSES,
   PRODUCT_IDEA_SOURCES,
   PRODUCT_IDEA_STATUSES,
+  QUIZ_BANK_TOOL_IDS,
   QUIZ_RUN_MODES,
   RACI_ID,
   REACH_PERIODS,
@@ -212,7 +213,13 @@ import { BoardLaneIdSchema, boardCardSchema } from "./board-schema";
 import { instrumentMeta } from "@/lib/assessments/catalog";
 import { ASSESSMENT_ROUND_MAX, countsTotal } from "@/lib/assessments/counts";
 import { ASSESSMENT_NEXT_TOOLS } from "@/lib/assessments/next-tools";
-import { QUIZ_CAPS } from "@/lib/quiz/limits";
+import { QUIZ_ID_RE, QUIZ_REF_MAX, questionProblemText, questionProblems } from "@/lib/quiz/bank";
+import {
+  QUIZ_BOARD_MODES,
+  QUIZ_CAPS,
+  QUIZ_ITEM_KINDS,
+  QUIZ_SECONDS_CHOICES,
+} from "@/lib/quiz/limits";
 import { strategyMapProblems } from "@/lib/strategy-map/rules";
 import { SCRUM_PATTERN_IDS } from "@/lib/scrum-patterns/ids";
 import { hiringPlanLockProblem } from "@/lib/hiring/lock";
@@ -380,6 +387,8 @@ import type {
   TeamTimeRotation,
   // Phase 44 — the tools plan's phase 3
   AssessmentRound,
+  QuizBank,
+  QuizItem,
   ScrumPatternLog,
   QuizRun,
   SmAudit,
@@ -6412,6 +6421,137 @@ defineCrudActions<AssessmentRound>({
   remove: (id) => ws().removeAssessmentRound(id),
   generateId: () => `asmt_${nanoid(8)}`,
   prepare: (next, current) => stampedTimes(next, current),
+});
+
+/** A question's time limit in seconds, one of QUIZ_SECONDS_CHOICES (0: no time limit). */
+const QuizSeconds = z.literal([...QUIZ_SECONDS_CHOICES]);
+
+const QuizItemSchema = z
+  .object({
+    id: z
+      .string()
+      .regex(QUIZ_ID_RE, "up to 64 letters, digits, ':', '_' or '-'")
+      .describe("The question's id, such as qq_ab12cd34."),
+    kind: z
+      .enum(QUIZ_ITEM_KINDS)
+      .describe(
+        "single (one right option), multi (some right), truefalse, order (the options' right order) or poll (no right answer)."
+      ),
+    prompt: z.string().max(QUIZ_CAPS.prompt),
+    options: z
+      .array(z.string().max(QUIZ_CAPS.option))
+      .min(QUIZ_CAPS.minOptions)
+      .max(QUIZ_CAPS.maxOptions)
+      .describe(
+        'The options, all different. A truefalse question has exactly ["True", "False"]; an order question lists them in the right order.'
+      ),
+    answer: z
+      .array(z.number().int().min(0))
+      .max(QUIZ_CAPS.maxOptions)
+      .describe(
+        "The right options by index: one for single and truefalse, some but not all for multi, every index in order for order, none for a poll."
+      ),
+    explain: z.string().max(QUIZ_CAPS.explain).optional(),
+    tags: z.array(z.string().max(QUIZ_CAPS.tag)).max(QUIZ_CAPS.tags).optional(),
+    seconds: QuizSeconds.optional().describe(
+      "Its time limit in seconds (0: none); absent: the quiz's default."
+    ),
+    checked: z
+      .boolean()
+      .optional()
+      .describe(
+        "Only the page's Mark as checked sets it: a question a write adds or changes is stored unchecked, and an unchecked question is never played."
+      ),
+    source: z.enum(["ai", "bank", "typed"]).optional(),
+    ref: z
+      .string()
+      .min(1)
+      .max(QUIZ_REF_MAX)
+      .optional()
+      .describe("The built-in question it was copied from."),
+    sourceRef: HandoffRefSchema.optional(),
+  })
+  .superRefine((q, ctx) => {
+    // The quiz's own rules (lib/quiz/bank), worded as the page words them.
+    const problems = questionProblems(q);
+    if (problems.length > 0) {
+      ctx.addIssue({ code: "custom", message: questionProblemText(problems[0]) });
+    }
+  });
+
+const QuizBankSchema = z
+  .object({
+    id: z.string(),
+    toolId: z
+      .enum(QUIZ_BANK_TOOL_IDS)
+      .describe("quiz or icebreaker: the tool the quiz belongs to. It never changes."),
+    title: Filled(QUIZ_CAPS.title),
+    about: z.string().max(QUIZ_CAPS.about).optional(),
+    questions: z
+      .array(QuizItemSchema)
+      .max(QUIZ_CAPS.bankItems)
+      .refine((qs) => allDifferent(qs, (q) => q.id), { message: "each question has its own id" })
+      .describe("Its questions, in order."),
+    defaultSeconds: QuizSeconds.optional().describe(
+      "A question's time limit when it sets none (0: none)."
+    ),
+    speed: z.boolean().optional().describe("Faster answers score more."),
+    board: z
+      .enum(QUIZ_BOARD_MODES)
+      .optional()
+      .describe(
+        "When a live quiz shows its leaderboard: each (after each question), end or never."
+      ),
+    createdAt: StampedAt,
+    updatedAt: StampedAt,
+  })
+  // A minted id always fits; a quiz under another id is one no reader keeps (readQuizBank).
+  .refine((b: { id?: string }) => b.id === undefined || QUIZ_ID_RE.test(b.id), {
+    path: ["id"],
+    message: "a quiz's id is up to 64 letters, digits, ':', '_' or '-'",
+  })
+  .refine(fitsRow, tooBigToSave("quiz")) as unknown as z.ZodType<QuizBank>;
+
+/** Whether a question's words or answer differ from the stored one's: what makes it need checking again. */
+const quizQuestionChanged = (q: QuizItem, was: QuizItem) =>
+  q.prompt !== was.prompt ||
+  JSON.stringify(q.options) !== JSON.stringify(was.options) ||
+  JSON.stringify(q.answer) !== JSON.stringify(was.answer);
+
+/**
+ * `next` with each question's `checked` as a write may store it: a question
+ * that is new, or whose prompt, options or answer changed, is unchecked;
+ * every other keeps the stored question's flag (absent stays absent),
+ * whatever the write sent. Only the page's "Mark as checked", a store write,
+ * checks a question, so nothing an agent writes is played unchecked.
+ */
+function withQuizChecks(next: QuizBank, current: QuizBank | undefined): QuizBank {
+  const stored = Array.isArray(current?.questions) ? current.questions : [];
+  const before = new Map(stored.map((q) => [q.id, q]));
+  const questions = next.questions.map((q): QuizItem => {
+    const was = before.get(q.id);
+    const out: QuizItem = { ...q };
+    delete out.checked;
+    if (!was || quizQuestionChanged(q, was)) return { ...out, checked: false };
+    return was.checked === undefined ? out : { ...out, checked: was.checked };
+  });
+  return { ...next, questions };
+}
+
+defineCrudActions<QuizBank>({
+  toolId: "workspace.quiz_bank",
+  entityName: "quiz (its questions; drafts stay unchecked until someone checks them on the page)",
+  schema: QuizBankSchema,
+  selectAll: () => ws().quizBanks ?? [],
+  upsert: (x) => ws().upsertQuizBank(x),
+  remove: (id) => ws().removeQuizBank(id),
+  generateId: () => `quiz_${nanoid(8)}`,
+  prepare: (next, current) => stampedTimes(withQuizChecks(next, current), current),
+  beforeWrite: async (next, current) => {
+    if (current && current.toolId !== next.toolId) {
+      throw new Error("A quiz keeps the tool it was made in. Nothing was saved.");
+    }
+  },
 });
 
 /* P3.5 — Scrum Guide & Patterns (the patterns the team uses), Quiz (results,

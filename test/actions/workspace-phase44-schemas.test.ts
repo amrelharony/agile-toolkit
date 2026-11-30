@@ -85,6 +85,7 @@ import {
   OPEN_SPACE_NOTE_MAX,
   ORG_TEAM_KIND,
   PRODUCT_GAME_KIND,
+  QUIZ_BANK_KIND,
   QUIZ_RUN_KIND,
   RETEAMING_KIND,
   RETEAMING_MAX,
@@ -102,6 +103,8 @@ import {
   WORKSHOP_ITEM_MAX,
   WORKSHOP_RUN_KIND,
   type OrgTeam,
+  type QuizBank,
+  type QuizItem,
   type SmGrowthStep,
   type TrainingPlan,
   type Workspace,
@@ -124,6 +127,7 @@ import {
   OTHER_ORG_TEAM,
   PRACTICE_COMMUNITY,
   PRODUCT_GAME,
+  QUIZ_BANK,
   QUIZ_RUN,
   RETEAMING,
   RETRO_OVERALL,
@@ -220,6 +224,7 @@ const SEEDS: Partial<Record<string, () => void>> = {
 
 const COLLECTIONS: [toolId: string, slice: keyof Workspace, doc: Doc, kind: string][] = [
   ["workspace.assessment_round", "assessmentRounds", ASSESSMENT_ROUND, ASSESSMENT_ROUND_KIND],
+  ["workspace.quiz_bank", "quizBanks", QUIZ_BANK, QUIZ_BANK_KIND],
   ["workspace.scrum_pattern_log", "scrumPatternLogs", SCRUM_PATTERN_LOG, SCRUM_PATTERN_LOG_KIND],
   ["workspace.quiz_run", "quizRuns", QUIZ_RUN, QUIZ_RUN_KIND],
   ["workspace.sm_audit", "smAudits", SM_AUDIT, SM_AUDIT_KIND],
@@ -374,6 +379,7 @@ describe("Phase 44 CRUD schemas keep every field", () => {
   it("mint each collection's own id prefix", async () => {
     const prefixes: [toolId: string, doc: Doc, prefix: RegExp][] = [
       ["workspace.assessment_round", ASSESSMENT_ROUND, /^asmt_/],
+      ["workspace.quiz_bank", QUIZ_BANK, /^quiz_/],
       ["workspace.quiz_run", QUIZ_RUN, /^qrun_/],
       ["workspace.sm_audit", SM_AUDIT, /^saud_/],
       ["workspace.sm_growth_step", SM_GROWTH_STEP, /^gstep_/],
@@ -562,6 +568,148 @@ describe("P3.0 assessment rounds", () => {
     expect(bytes({ ...R, sentTo })).toBeGreaterThan(ENTITY_ROW_MAX_BYTES);
     await refusedEverywhere(T, "assessmentRounds", R, { sentTo }, TOO_BIG);
     accepts(T, { ...R, sentTo: sentTo.slice(0, 10) });
+  });
+});
+
+describe("P3.0 quizzes", () => {
+  const T = "workspace.quiz_bank";
+  const B = QUIZ_BANK;
+  const [Q1, Q2] = B.questions;
+  /** A question typed by hand on the page: its checked flag is absent. */
+  const TYPED: QuizItem = {
+    id: "qq_3",
+    kind: "poll",
+    prompt: "Which event do you enjoy most?",
+    options: ["Planning", "Review"],
+    answer: [],
+  };
+  const withQ = (...qs: object[]) => ({ ...B, questions: qs });
+  const stored = () => useWorkspaceStore.getState().quizBanks![0];
+  const flags = (bank: QuizBank) => bank.questions.map((q) => q.checked);
+
+  it("hold every cap", () => {
+    rejects(T, { ...B, title: "x".repeat(QUIZ_CAPS.title + 1) });
+    rejects(T, { ...B, title: " " });
+    rejects(T, { ...B, about: "x".repeat(QUIZ_CAPS.about + 1) });
+    const q = (i: number) => ({ ...Q2, id: `qq_${i}` });
+    accepts(T, withQ(...many(QUIZ_CAPS.bankItems, q)));
+    rejects(T, withQ(...many(QUIZ_CAPS.bankItems + 1, q)));
+    rejects(T, withQ({ ...Q1, prompt: "x".repeat(QUIZ_CAPS.prompt + 1) }));
+    rejects(T, withQ({ ...Q1, options: ["A", "x".repeat(QUIZ_CAPS.option + 1)] }));
+    rejects(T, withQ({ ...Q1, options: ["A"] }));
+    rejects(T, withQ({ ...Q1, options: many(QUIZ_CAPS.maxOptions + 1, (i) => `Option ${i}`) }));
+    accepts(T, withQ({ ...Q1, options: many(QUIZ_CAPS.maxOptions, (i) => `Option ${i}`) }));
+    rejects(T, withQ({ ...Q1, explain: "x".repeat(QUIZ_CAPS.explain + 1) }));
+    rejects(T, withQ({ ...Q1, tags: many(QUIZ_CAPS.tags + 1, (i) => `t${i}`) }));
+    rejects(T, withQ({ ...Q1, tags: ["x".repeat(QUIZ_CAPS.tag + 1)] }));
+    rejects(T, withQ({ ...Q1, ref: "x".repeat(81) }));
+    rejects(T, withQ({ ...Q1, ref: "" }));
+  });
+
+  it("take only well-formed questions, worded as the page words them", () => {
+    const refusal = (q: object) => JSON.stringify(parseCreate(T, withQ(q)).error?.issues);
+    expect(refusal({ ...Q1, prompt: " " })).toContain("Write the question.");
+    expect(refusal({ ...Q1, options: ["Yes", "yes "] })).toContain("Two options are the same.");
+    expect(refusal({ ...Q2, options: ["Yes", "No"] })).toContain('\\"True\\" and \\"False\\"');
+    expect(refusal({ ...Q1, answer: [0, 1] })).toContain("Pick only one right answer.");
+    expect(refusal({ ...Q1, answer: [] })).toContain("Pick the right answer.");
+    expect(refusal({ ...Q1, answer: [3] })).toContain("The right answer isn't one of the options.");
+    expect(refusal({ ...Q1, kind: "multi", answer: [0, 1, 2] })).toContain(
+      "Leave at least one option wrong."
+    );
+    expect(refusal({ ...Q1, kind: "order", answer: [0, 1] })).toContain(
+      "Put every option in its right place once."
+    );
+    expect(refusal({ ...TYPED, answer: [0] })).toContain("A poll has no right answer.");
+    accepts(T, withQ({ ...Q1, kind: "multi", answer: [0, 2] }));
+    accepts(T, withQ({ ...Q1, kind: "order", answer: [2, 0, 1] }));
+    accepts(T, withQ(TYPED));
+  });
+
+  it("give each question an id of its own, of the shape the reader keeps", () => {
+    rejects(T, withQ(Q1, { ...Q2, id: Q1.id }));
+    rejects(T, withQ({ ...Q1, id: "qq 1" }));
+    rejects(T, withQ({ ...Q1, id: "x".repeat(65) }));
+    rejects(T, withQ({ ...Q1, id: undefined }));
+  });
+
+  it("refuse values outside their range or set", () => {
+    // Know Each Other's game keeps no quiz (Guess the teammate is built in memory).
+    rejects(T, { ...B, toolId: "know-each-other" });
+    rejects(T, { ...B, toolId: "kudos" });
+    accepts(T, { ...B, toolId: "icebreaker" });
+    rejects(T, withQ({ ...Q1, seconds: 15 }));
+    accepts(T, withQ({ ...Q1, seconds: 0 }));
+    rejects(T, { ...B, defaultSeconds: 45 });
+    rejects(T, { ...B, board: "always" });
+    rejects(T, withQ({ ...Q1, kind: "essay" }));
+    rejects(T, withQ({ ...Q1, source: "agent" }));
+  });
+
+  it("refuse a quiz under an id no reader keeps", async () => {
+    await expect(create(T, { ...B, id: "my quiz!" })).rejects.toThrow(/rejected/);
+    await expect(create(T, { ...B, id: "x".repeat(65) }, true)).rejects.toThrow(/rejected/);
+    expect(upsertEntity).not.toHaveBeenCalled();
+  });
+
+  it("store every question a create writes unchecked, whatever it sent", async () => {
+    await create(T, withQ({ ...Q1, checked: true }, TYPED, { ...Q2, id: "qq_9" }));
+    expect(flags(stored())).toEqual([false, false, false]);
+    await create(T, { ...withQ({ ...Q1, checked: true }, TYPED), id: undefined }, true);
+    expect(flags(upsertEntity.mock.calls.at(-1)?.[2] as QuizBank)).toEqual([false, false]);
+  });
+
+  it("keep a question's checked flag while its words and answer stay, absent staying absent", async () => {
+    const bank = withQ(Q1, Q2, TYPED) as QuizBank;
+    // The write sends the opposite of each stored flag.
+    const flipped = [
+      { ...Q1, checked: false, explain: "Reworded." },
+      { ...Q2, checked: true, tags: ["events"] },
+      { ...TYPED, checked: true },
+    ];
+    expect(flags((await update(T, "quizBanks", bank, { questions: flipped })) as QuizBank)).toEqual(
+      [true, false, undefined]
+    );
+    const overMcp = await updateOverMcp(T, bank, { questions: flipped });
+    expect(flags(overMcp as QuizBank)).toEqual([true, false, undefined]);
+    expect("checked" in (overMcp as QuizBank).questions[2]).toBe(false);
+  });
+
+  it("uncheck a question that is new or whose prompt, options or answer changed", async () => {
+    const bank = withQ(Q1, TYPED) as QuizBank;
+    const changed: [string, object][] = [
+      ["prompt", { ...Q1, prompt: "Who attends the Sprint Review?" }],
+      ["options", { ...Q1, options: ["The Scrum Team", "Only the Developers", "Customers"] }],
+      ["answer", { ...Q1, answer: [1] }],
+    ];
+    for (const [what, q] of changed) {
+      const written = (await update(T, "quizBanks", bank, {
+        questions: [{ ...q, checked: true }, TYPED, { ...Q2, id: "qq_9", checked: true }],
+      })) as QuizBank;
+      expect(flags(written), what).toEqual([false, undefined, false]);
+    }
+    const overMcp = (await updateOverMcp(T, bank, {
+      questions: [
+        { ...Q1, answer: [2], checked: true },
+        { ...TYPED, prompt: "Which event?" },
+      ],
+    })) as QuizBank;
+    expect(flags(overMcp)).toEqual([false, false]);
+  });
+
+  it("refuse moving a quiz to another tool, on both transports, with nothing saved", async () => {
+    const message = /A quiz keeps the tool it was made in\. Nothing was saved\./;
+    await expect(update(T, "quizBanks", B, { toolId: "icebreaker" })).rejects.toThrow(message);
+    expect(useWorkspaceStore.getState().quizBanks).toEqual([B]);
+    await expect(updateOverMcp(T, B, { toolId: "icebreaker" })).rejects.toThrow(message);
+    expect(upsertEntity).not.toHaveBeenCalled();
+  });
+
+  it("refuse a quiz too big for one row, on both transports", async () => {
+    // Its caps keep it near 380 KB; only a long hand-off reference could pass the limit.
+    const questions = [{ ...Q1, sourceRef: { tool: "scrum-guide", id: wide(170_000) } }];
+    expect(bytes({ ...B, questions })).toBeGreaterThan(ENTITY_ROW_MAX_BYTES);
+    await refusedEverywhere(T, "quizBanks", B, { questions }, TOO_BIG);
   });
 });
 
