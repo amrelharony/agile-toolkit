@@ -29,6 +29,7 @@ const ENTRIES = [
   "src/lib/assessments/summary.ts",
   "src/lib/conversation/line-checks.ts",
   "src/lib/conversation/names.ts",
+  "src/lib/know-each-other/prompts.ts",
   "src/lib/utils/csv.ts",
   "src/lib/sprints/calendar.ts",
   "src/lib/roadmap/quarters.ts",
