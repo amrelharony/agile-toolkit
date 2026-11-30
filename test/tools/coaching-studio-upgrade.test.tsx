@@ -327,6 +327,21 @@ describe("starting a session", () => {
     expect(screen.getByRole("tab", { name: "Agreements" })).toHaveAttribute("data-state", "active");
   });
 
+  it("wraps a long agreement title in Runs under rather than run off a phone", () => {
+    const title = "Coaching Sam through the move from developer to Product Owner ".repeat(2).trim();
+    const long = `${title} for payments`.slice(0, 120);
+    expect(long).toHaveLength(120);
+    useWorkspaceStore.setState({
+      coachingAgreements: [agreement({ title: long })],
+      coachingSessions: [session({ self: false, who: "Sam", agreementId: "cagree_1" })],
+    });
+    renderPage();
+    const link = screen.getByRole("button", { name: `Runs under: ${long}` });
+    expect(link).toHaveClass("whitespace-normal", "h-auto", "md-fine:h-auto", "max-w-full");
+    expect(link).not.toHaveClass("whitespace-nowrap");
+    expect(link).not.toHaveClass("md-fine:h-8");
+  });
+
   it("points a process problem to Improve's Coach me", () => {
     renderPage();
     expect(screen.getByRole("link", { name: "Improve" })).toHaveAttribute("href", "/improve");

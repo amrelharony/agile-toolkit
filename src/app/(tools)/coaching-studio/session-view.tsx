@@ -227,16 +227,19 @@ export function SessionView({
           </span>
         )}
       </p>
+      {/* A title runs to 120 characters: it wraps rather than run off a phone. */}
       {agreementTitle !== undefined && onOpenAgreement && (
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          className="gap-1.5 px-2 text-xs text-sub hover:text-accent"
+          className="h-auto max-w-full justify-start gap-1.5 whitespace-normal px-2 py-1.5 text-left text-xs text-sub hover:text-accent md-fine:h-auto"
           onClick={onOpenAgreement}
         >
           <Link2 className="h-4 w-4" aria-hidden="true" />
-          Runs under: {agreementTitle || "Coaching agreement"}
+          <span className="min-w-0 break-words">
+            Runs under: {agreementTitle || "Coaching agreement"}
+          </span>
         </Button>
       )}
 
