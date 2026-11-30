@@ -5,7 +5,8 @@
  * what's been said (Enter adds a line, a line is edited in place, a delete
  * comes with Undo), the questions to ask, and More from Card Decks. An
  * action (the model's commitment step) takes a due day, shown as "by 12 Dec
- * 2026", with "Past its date" once that day has gone. On a session about
+ * 2026", with "Past its date" once that day has gone while the session is
+ * open (a done one isn't chased, as dueActions). On a session about
  * your own situation, its Reality, Options and Will lines (GROW) or
  * Know-how and Action lines (OSKAR) can go on to an impediment or a retro
  * topic; an example's never do, and a session with someone you coach never
@@ -62,7 +63,8 @@ function DueField({
   onSet: (day: string | null) => void;
 }) {
   const id = useId();
-  const past = isPastDue(item, today);
+  // A done session's actions aren't chased, as its header and next steps don't.
+  const past = !disabled && isPastDue(item, today);
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-sub">
       {!disabled && (

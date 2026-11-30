@@ -424,7 +424,7 @@ describe("a session's steps", () => {
     expect(byId("csession_1").words).toEqual(["a brick wall"]);
   });
 
-  it("gives an action a due day, and says Past its date only once today is known", () => {
+  it("gives an action a due day, and says Past its date only once today is known, while open", () => {
     useWorkspaceStore.setState({
       coachingSessions: [
         session({
@@ -448,6 +448,13 @@ describe("a session's steps", () => {
     expect(byId("csession_1").sections.will[0].due).toBe("2026-12-03");
     expect(screen.getByText("by 3 Dec 2026")).toBeInTheDocument();
     expect(screen.getByText(/1 action past its date/)).toBeInTheDocument();
+    // A done session isn't chased: no chip, as its header and next steps.
+    fireEvent.click(screen.getByRole("button", { name: "Mark done" }));
+    expect(screen.getByText("by 25 Nov 2026")).toBeInTheDocument();
+    expect(screen.queryByText("Past its date")).toBeNull();
+    expect(screen.queryByText(/past its date/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open again" }));
+    expect(screen.getAllByText("Past its date")).toHaveLength(1);
   });
 
   it("marks a session done (logged, with Amr's cheer), reads only, then opens again", () => {
