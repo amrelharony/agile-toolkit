@@ -88,6 +88,11 @@ export interface HandoffSource {
   area?: string;
   /** What an interrupt is (the "interrupt" route). Absent kind: read from the title. */
   interrupt?: { kind?: InterruptKind; emergency?: boolean };
+  /*
+   * The tools plan's phase 3 (Phase 44).
+   */
+  /** The community of practice a topic goes to (the community-topic route), by id. Absent: the only one there is. */
+  community?: string;
   /** Where the item lives, so the target can link back to it. */
   sourceRef: HandoffRef;
 }

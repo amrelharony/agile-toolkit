@@ -324,6 +324,9 @@ export const HANDOFF_ROUTE_IDS = [
   "interrupt",
   "epic",
   "agreement-rule",
+  // Phase 44, the tools plan's phase 3: a topic on a community of practice's
+  // backlog (Community of Practice Kit), P3.6.
+  "community-topic",
 ] as const;
 
 export type HandoffRouteId = (typeof HANDOFF_ROUTE_IDS)[number];

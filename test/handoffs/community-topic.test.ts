@@ -1,0 +1,241 @@
+/**
+ * The community-topic route (the tools plan's phase 3, P3.6): an item becomes
+ * an open topic on a community of practice's backlog. It goes to the
+ * community the source names, or to the only one; never to an example; not
+ * twice, and not past the topic list's cap, each refusal with its own
+ * sentence before anything is made. Undo takes the topic back out.
+ */
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import {
+  HANDOFF_ROUTE_IDS,
+  TOOL_LIST_MAX,
+  TOOL_TEXT_MAX,
+  type HandoffLink,
+  type PracticeCommunity,
+} from "@/lib/stores/workspace-types";
+import { exampleId } from "@/lib/utils/example-id";
+
+const undo = vi.hoisted(() => ({
+  last: null as null | { label: string; apply: () => void; revert: () => void },
+}));
+vi.mock("@/lib/utils/undoable", () => ({
+  undoable: (a: { label: string; apply: () => void; revert: () => void }) => {
+    undo.last = a;
+    a.apply();
+  },
+}));
+
+import { HANDOFF_ROUTES, getHandoffRoute, liveLink } from "@/lib/handoffs/registry";
+import { sendHandoff } from "@/lib/handoffs/send";
+import type { HandoffSource } from "@/lib/handoffs/types";
+import {
+  COMMUNITY_TOPIC_FULL,
+  COMMUNITY_TOPIC_GONE,
+  COMMUNITY_TOPIC_NO_COMMUNITY,
+  COMMUNITY_TOPIC_PICK,
+  COMMUNITY_TOPIC_THERE,
+  buildCommunityTopic,
+  communityTopicHref,
+  communityTopicRoute,
+} from "@/lib/handoffs/targets/community-topic";
+
+const AT = "2026-11-30T09:00:00.000Z";
+
+const community = (id: string, over: Partial<PracticeCommunity> = {}): PracticeCommunity => ({
+  id,
+  name: `Community ${id}`,
+  kind: "community",
+  status: "active",
+  sections: {},
+  createdAt: AT,
+  updatedAt: AT,
+  ...over,
+});
+
+const GUILD = community("cop_guild", { name: "Testing guild" });
+const CHAPTER = community("cop_chapter", { kind: "chapter" });
+
+const src = (over: Partial<HandoffSource> = {}): HandoffSource => ({
+  title: "How do we write criteria for a spike?",
+  description: "Came up in the acceptance criteria training.",
+  raisedBy: "Ana",
+  sourceRef: { tool: "training-planner", id: "tq1", doc: "tplan_1" },
+  ...over,
+});
+
+function linkStore() {
+  let links: HandoffLink[] = [];
+  return {
+    get links() {
+      return links;
+    },
+    getLinks: () => links,
+    setLinks: (update: (cur: readonly HandoffLink[] | undefined) => HandoffLink[]) => {
+      links = update(links);
+    },
+  };
+}
+
+const ws = () => useWorkspaceStore.getState();
+const stored = (id: string) => ws().practiceCommunities?.find((c) => c.id === id);
+const route = communityTopicRoute;
+
+beforeEach(() => {
+  undo.last = null;
+  useWorkspaceStore.setState({ practiceCommunities: [GUILD] });
+});
+
+describe("the community-topic route", () => {
+  it("is registered for its route id, named for the menu and the toast", () => {
+    expect(HANDOFF_ROUTE_IDS).toContain("community-topic");
+    expect(HANDOFF_ROUTES["community-topic"]).toBe(route);
+    expect(getHandoffRoute("community-topic").id).toBe("community-topic");
+    expect(route.label).toBe("Community topic");
+    expect(route.doneLabel).toBe("Added to the community's topics");
+    expect(route.targetToolId).toBe("community-of-practice");
+    expect(communityTopicHref("t 1")).toBe("/community-of-practice?topic=t%201");
+    expect(route.targetHref("t1")).toBe("/community-of-practice?topic=t1");
+  });
+
+  it("adds an open topic with no votes to the only community, keeping where it came from", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-01T08:00:00.000Z"));
+    try {
+      const store = linkStore();
+      const link = sendHandoff("community-topic", src(), store)!;
+      expect(link.route).toBe("community-topic");
+      const guild = stored(GUILD.id)!;
+      expect(guild.topics).toEqual([
+        {
+          id: link.targetId,
+          title: "How do we write criteria for a spike?",
+          detail: "Came up in the acceptance criteria training.",
+          proposedBy: "Ana",
+          votes: 0,
+          status: "open",
+          createdAt: "2026-12-01T08:00:00.000Z",
+          sourceRef: { tool: "training-planner", id: "tq1", doc: "tplan_1" },
+        },
+      ]);
+      // The community's updatedAt is stamped; the rest of it is as it was.
+      expect(guild.updatedAt).toBe("2026-12-01T08:00:00.000Z");
+      expect({ ...guild, topics: undefined, updatedAt: AT }).toEqual({
+        ...GUILD,
+        topics: undefined,
+      });
+      expect(route.exists(link.targetId)).toBe(true);
+      expect(route.isDone?.(link.targetId)).toBe(false);
+      expect(liveLink(store.links, "community-topic")).toEqual(link);
+      expect(undo.last!.label).toBe(route.doneLabel);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("cuts the title and detail to their caps, and leaves out what the source hasn't", () => {
+    const topic = buildCommunityTopic(
+      src({ title: `  Long   ${"x".repeat(300)}`, description: "y".repeat(900), raisedBy: " " }),
+      "t1",
+      AT
+    );
+    expect(topic.title).toHaveLength(TOOL_TEXT_MAX.short);
+    expect(topic.title.startsWith("Long x")).toBe(true);
+    expect(topic.detail).toHaveLength(TOOL_TEXT_MAX.capture);
+    expect("proposedBy" in topic).toBe(false);
+    expect("detail" in buildCommunityTopic(src({ description: undefined }), "t2", AT)).toBe(false);
+  });
+
+  it("goes to the community the source names, among several", () => {
+    useWorkspaceStore.setState({ practiceCommunities: [GUILD, CHAPTER] });
+    const link = sendHandoff("community-topic", src({ community: CHAPTER.id }), linkStore())!;
+    expect(stored(CHAPTER.id)?.topics?.map((t) => t.id)).toEqual([link.targetId]);
+    expect(stored(GUILD.id)?.topics).toBeUndefined();
+  });
+
+  it("says why it can't go, and sends nothing", () => {
+    // No community yet, or only an example one.
+    useWorkspaceStore.setState({ practiceCommunities: [] });
+    expect(route.problem?.(src())).toBe(COMMUNITY_TOPIC_NO_COMMUNITY);
+    expect(COMMUNITY_TOPIC_NO_COMMUNITY).toBe(
+      "Start a community in the Community of Practice Kit first."
+    );
+    useWorkspaceStore.setState({ practiceCommunities: [community(exampleId("cop"))] });
+    expect(route.problem?.(src())).toBe(COMMUNITY_TOPIC_NO_COMMUNITY);
+    // Several, and the source names none, or one that is gone.
+    useWorkspaceStore.setState({ practiceCommunities: [GUILD, CHAPTER] });
+    expect(route.problem?.(src())).toBe(COMMUNITY_TOPIC_PICK);
+    expect(COMMUNITY_TOPIC_PICK).toBe("Pick which community this is for.");
+    expect(route.problem?.(src({ community: "cop_gone" }))).toBe(COMMUNITY_TOPIC_GONE);
+    expect(COMMUNITY_TOPIC_GONE).toBe("That community isn't there any more. Pick another.");
+    expect(route.problem?.(src({ community: GUILD.id }))).toBeNull();
+    const store = linkStore();
+    expect(sendHandoff("community-topic", src(), store)).toBeNull();
+    expect(store.links).toEqual([]);
+    expect(undo.last).toBeNull();
+    // Called directly, the route still refuses rather than guess a community.
+    expect(() => route.send(src())).toThrow(COMMUNITY_TOPIC_PICK);
+  });
+
+  it("refuses a topic the community already has, ignoring case and spacing", () => {
+    const topic = { ...buildCommunityTopic(src(), "t1", AT) };
+    useWorkspaceStore.setState({ practiceCommunities: [{ ...GUILD, topics: [topic] }] });
+    expect(route.problem?.(src({ title: "  how do we WRITE criteria  for a spike? " }))).toBe(
+      COMMUNITY_TOPIC_THERE
+    );
+    expect(COMMUNITY_TOPIC_THERE).toBe("That community already has this topic.");
+    expect(route.problem?.(src({ title: "Something else" }))).toBeNull();
+  });
+
+  it("refuses one more topic past the list's cap", () => {
+    const topics = Array.from({ length: TOOL_LIST_MAX.communityTopics }, (_, i) =>
+      buildCommunityTopic(src({ title: `Topic ${i}` }), `t${i}`, AT)
+    );
+    useWorkspaceStore.setState({ practiceCommunities: [{ ...GUILD, topics }] });
+    expect(route.problem?.(src())).toBe(COMMUNITY_TOPIC_FULL);
+    expect(COMMUNITY_TOPIC_FULL).toBe("That community's topic list is full.");
+    useWorkspaceStore.setState({
+      practiceCommunities: [{ ...GUILD, topics: topics.slice(1) }],
+    });
+    expect(route.problem?.(src())).toBeNull();
+  });
+
+  it("is done once the community marks the topic done, and gone once it is removed", () => {
+    const link = sendHandoff("community-topic", src(), linkStore())!;
+    const guild = stored(GUILD.id)!;
+    useWorkspaceStore.setState({
+      practiceCommunities: [
+        { ...guild, topics: guild.topics!.map((t) => ({ ...t, status: "done" as const })) },
+      ],
+    });
+    expect(route.isDone?.(link.targetId)).toBe(true);
+    useWorkspaceStore.setState({ practiceCommunities: [{ ...guild, topics: [] }] });
+    expect(route.exists(link.targetId)).toBe(false);
+    expect(route.isDone?.(link.targetId)).toBe(false);
+  });
+
+  it("never finds a topic on an example community", () => {
+    const example = community(exampleId("cop"), {
+      topics: [buildCommunityTopic(src(), "t-example", AT)],
+    });
+    useWorkspaceStore.setState({ practiceCommunities: [GUILD, example] });
+    expect(route.exists("t-example")).toBe(false);
+  });
+
+  it("Undo takes the topic out, leaving the community's other topics, odd ones too, as they were", () => {
+    const odd = { title: "An entry with no id" } as never;
+    const kept = buildCommunityTopic(src({ title: "Kept" }), "t-kept", AT);
+    useWorkspaceStore.setState({ practiceCommunities: [{ ...GUILD, topics: [kept, odd] }] });
+    const store = linkStore();
+    const link = sendHandoff("community-topic", src(), store)!;
+    expect(stored(GUILD.id)?.topics).toHaveLength(3);
+    undo.last!.revert();
+    expect(stored(GUILD.id)?.topics).toEqual([kept, odd]);
+    expect(route.exists(link.targetId)).toBe(false);
+    expect(store.links).toEqual([]);
+    // Removing a topic that isn't there changes nothing.
+    route.remove("t-none");
+    expect(stored(GUILD.id)?.topics).toEqual([kept, odd]);
+  });
+});
