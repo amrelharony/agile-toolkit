@@ -15,7 +15,9 @@ import {
   STANCES,
   STANCES_CREDIT,
   changeSince,
+  comparedReadings,
   latestReading,
+  readingBefore,
   sharesOf,
 } from "@/lib/coaching/stances";
 import { sectionsMarkdown } from "@/lib/sectioned/model";
@@ -138,20 +140,18 @@ const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 /** Your stance readings and the team's: the latest of each side by side, then every reading, then the credit. */
 export function stancesToMarkdown(readings: readonly StanceReading[]): string {
   if (readings.length === 0) return "";
-  const self = latestReading(readings, "self");
-  const team = latestReading(readings, "team");
-  const previous = self
-    ? latestReading(
-        readings.filter((r) => r.id !== self.id && r.date <= self.date),
-        "self"
-      )
-    : null;
+  // The table compares as the page does: once a reading is the person's own,
+  // example readings stay out of it. The list below keeps every reading.
+  const compared = comparedReadings(readings);
+  const self = latestReading(compared, "self");
+  const team = latestReading(compared, "team");
+  const previous = self ? readingBefore(compared, self) : null;
   const you = self ? sharesOf(self.points) : null;
   const them = team ? sharesOf(team.points) : null;
   const change = self && previous ? changeSince(self, previous) : null;
   const rows = STANCES.map(
     (s) =>
-      `| ${cell(s.misread ? `${s.name} (easy to slip into)` : s.name)} | ${you ? pct(you[s.id]) : "–"} | ${them ? pct(them[s.id]) : "–"} | ${change ? signed(change[s.id]) : "–"} |`
+      `| ${cell(s.misread ? `${s.name} (easy to slip into)` : s.name)} | ${you ? pct(you[s.id]) : "–"} | ${them ? pct(them[s.id]) : "–"} | ${change ? `${signed(change[s.id])}%` : "–"} |`
   );
   const list = [...readings]
     .sort((a, b) => b.date.localeCompare(a.date))
