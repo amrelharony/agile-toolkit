@@ -193,3 +193,72 @@ export function stanceSheet(): ChoiceSheet {
     options: STANCES.map((s) => ({ id: s.id, text: s.name, hint: s.meaning })),
   };
 }
+
+/* ── The Stances tab's reading of them (P3.2's stances chain) ──────── */
+
+/** The team round's sheet id, as its saved result names it. */
+export const STANCE_SHEET_ID = "coaching-stances";
+
+/**
+ * The most a team reading keeps on one stance, and the most answers it
+ * counts: the stored rows' reader keeps nothing above it.
+ */
+export const TEAM_READING_MAX = 9999;
+
+/** Above this misread share (a whole percent), the tab asks which stance the team could take back. */
+export const MISREAD_NUDGE_ABOVE = 25;
+
+/** Each stance's whole percent of a reading's points (all 0 when there are none). */
+export function percentsOf(points: StancePoints): Record<StanceId, number> {
+  const shares = sharesOf(points);
+  const out = {} as Record<StanceId, number>;
+  for (const id of STANCE_IDS) out[id] = Math.round(shares[id] * 100);
+  return out;
+}
+
+/**
+ * The reading of the same source logged before `latest`: an earlier day,
+ * or the same day made earlier (as the Markdown export compares them).
+ */
+export function readingBefore(
+  readings: readonly StanceReading[],
+  latest: StanceReading
+): StanceReading | null {
+  return latestReading(
+    readings.filter((r) => r.id !== latest.id && r.date <= latest.date),
+    latest.source
+  );
+}
+
+/** The stances with the most points, most first (ties in STANCE_IDS order), at most `n`, none with 0. */
+export function topStances(points: StancePoints, n = 2): StanceId[] {
+  return STANCE_IDS.filter((id) => (points[id] ?? 0) > 0)
+    .map((id, i) => ({ id, i, p: points[id] ?? 0 }))
+    .sort((a, b) => b.p - a.p || a.i - b.i)
+    .slice(0, Math.max(0, n))
+    .map((x) => x.id);
+}
+
+/** Whether a reading's misread share brings the nudge. */
+export const needsNudge = (reading: Pick<StanceReading, "points">): boolean =>
+  misreadShare(reading) > MISREAD_NUDGE_ABOVE;
+
+/**
+ * A team round's points by stance, from its options' totals: null when an
+ * option isn't a stance or comes twice, a total isn't a whole number from
+ * 0 to TEAM_READING_MAX, or no stance got a dot. Stances with no dots are
+ * left out, as a self reading leaves out its zeros.
+ */
+export function teamPointsFrom(
+  options: readonly { id: string; total: number }[]
+): StancePoints | null {
+  const points: StancePoints = {};
+  const seen = new Set<string>();
+  for (const o of options) {
+    if (!(STANCE_IDS as readonly string[]).includes(o.id) || seen.has(o.id)) return null;
+    seen.add(o.id);
+    if (!Number.isInteger(o.total) || o.total < 0 || o.total > TEAM_READING_MAX) return null;
+    if (o.total > 0) points[o.id as StanceId] = o.total;
+  }
+  return total(points) > 0 ? points : null;
+}
