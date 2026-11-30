@@ -793,7 +793,7 @@ export const GUIDES: ToolGuide[] = [
       "Set the stages, with their interviewers and questions. The first submitted scorecard locks the competencies and questions, so every candidate gets the same; Save a copy to change them.",
       "Candidates: add each one by initials or a code. Each interviewer fills in a scorecard alone, with evidence for every score, and presses Submit.",
       "The debrief opens once everyone has scored, or with Open the debrief anyway. Start where the panel is furthest apart, then record the decision and why.",
-      "When the role is filled, close it and remove its candidates. Candidates are also removed 90 days after their last change.",
+      "When the role is filled, close it and remove its candidates. Each candidate is also removed the first time the Hiring Kit opens more than 90 days after their last change.",
     ],
     tips: [
       "Score the answer, not the person: write what they said or did.",
