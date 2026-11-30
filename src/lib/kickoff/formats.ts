@@ -268,6 +268,7 @@ const TEAM_CANVAS: KickoffFormatDef = {
       required: false,
       owner: true,
       starter: "I need [what] from the team",
+      links: ["know-each-other"],
     },
     {
       id: "rules",
