@@ -723,7 +723,7 @@ export const tools: ToolDefinition[] = [
     code: "C1",
     name: "Retro Board",
     description:
-      "Run the sprint's retrospective in 9 formats or your own columns, starting from that sprint's facts: write, dot-vote, discuss and agree actions with owners",
+      "Run the sprint's retrospective in 10 formats or your own columns, or an overall retro across teams, starting from that sprint's facts: write, dot-vote, discuss and agree actions with owners",
     category: "Ceremonies",
     path: "/retro",
     icon: MessageSquare,
@@ -814,7 +814,7 @@ export const tools: ToolDefinition[] = [
     code: "C5",
     name: "Refinement Checklist",
     description:
-      "Walk the backlog against your Definition of Ready, queue unsized stories for Planning Poker and mark the rest ready",
+      "Walk the backlog against your Definition of Ready, alone or with several teams, queue unsized stories for Planning Poker and mark the rest ready",
     category: "Ceremonies",
     path: "/refinement",
     icon: CheckSquare,
@@ -833,12 +833,12 @@ export const tools: ToolDefinition[] = [
     code: "C6",
     name: "Ice Breaker Generator",
     description:
-      "Icebreaker picker with 50+ activities: filter by people, time, energy and category, skip recent ones, and run it on the docked timer",
+      "Icebreaker picker with 50+ activities: filter by people, time and energy, skip recent ones, time it, or play six of them here",
     category: "Ceremonies",
     path: "/icebreaker",
     icon: Sparkles,
     requiresAuth: false,
-    isRealtime: false,
+    isRealtime: true,
     phase: 1,
     analyticsTier: 3,
   },
@@ -1311,7 +1311,7 @@ export const tools: ToolDefinition[] = [
     code: "D17",
     name: "Kudos Wall",
     description:
-      "Kudos wall: send Agile at Work kudos cards, see who hasn't been thanked yet, and bring them to the retro as appreciations",
+      "Kudos wall: send Agile at Work kudos cards, see who hasn't been thanked yet, put the ones you pick on a screen, and bring them to the retro",
     category: "Outcomes & Pulse",
     path: "/kudos",
     icon: Award,
@@ -1700,9 +1700,9 @@ export const tools: ToolDefinition[] = [
   {
     id: "liberating-structures",
     code: "N2",
-    name: "Liberating Structures Picker",
+    name: "Liberating Structures & Workshops",
     description:
-      "Filterable catalog of 12 Liberating Structures: match by people, purpose, Scrum event and timing, then run a structure's steps on a step timer",
+      "22 Liberating Structures and 4 more workshop formats, such as the Lightning Decision Jam: filter, time each step, capture results",
     category: "Workshops & Facilitation",
     path: "/liberating-structures",
     icon: Sparkles,
@@ -1904,7 +1904,7 @@ export const tools: ToolDefinition[] = [
     code: "I5",
     name: "ADKAR Change Tracker",
     description:
-      "Move each change through Awareness, Desire, Knowledge, Ability and Reinforcement on dated moves, with each affected group's barrier point",
+      "Move each change through the five ADKAR stages, check it against Kotter's 8 steps, try Lean Change experiments and see where each group is on the change curve",
     category: "Outcomes & Pulse",
     path: "/adkar",
     icon: ArrowRight,
@@ -2321,7 +2321,7 @@ export const tools: ToolDefinition[] = [
     code: "PR8",
     name: "Buy-a-Feature Game",
     description:
-      "Innovation game where stakeholders spend a limited budget of play money to 'buy' priced features, at the table or in anonymous rounds — surfaces tradeoffs",
+      "Spend play money on priced features, at the table or in anonymous rounds, then grow a feature tree, design the box or look back from the future",
     category: "Prioritization Frameworks",
     path: "/buy-a-feature",
     icon: CircleDollarSign,
@@ -2576,7 +2576,7 @@ export const tools: ToolDefinition[] = [
     code: "T2",
     name: "Quick Vote",
     description:
-      "Quick polls for any meeting: fist of five, ROTI, confidence, dot votes and ranking, live in a room or on hold-up phone cards",
+      "Quick polls for any meeting: fist of five, ROTI, confidence, dot votes, ranking, 2×2 plots and pins on a picture, live or on hold-up cards",
     category: "Workshops & Facilitation",
     path: "/quick-vote",
     icon: Hand,
