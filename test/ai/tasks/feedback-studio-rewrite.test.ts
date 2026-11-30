@@ -116,6 +116,24 @@ describe("feedback-studio.rewrite", () => {
     expect(sample.notes.length).toBeLessThanOrEqual(FEEDBACK_REWRITE_MAX.notes);
   });
 
+  it("tidies only the closing ask into a question", () => {
+    const out = feedbackRewriteFallback({
+      model: "sbi",
+      kind: "change",
+      tone: "plain",
+      parts: [
+        { id: "situation", text: "when we demoed to the stakeholders" },
+        { id: "behaviour", text: "Will spoke over Priya twice" },
+        { id: "next", text: "how did that feel from your side" },
+      ],
+    });
+    expect(out.parts.map((p) => p.text)).toEqual([
+      "When we demoed to the stakeholders.",
+      "Will spoke over Priya twice.",
+      "How did that feel from your side?",
+    ]);
+  });
+
   it("throws on input the schema refuses, rather than answer", () => {
     expect(() =>
       feedbackRewriteFallback({ model: "praise", kind: "keep", tone: "plain", parts: [] } as never)

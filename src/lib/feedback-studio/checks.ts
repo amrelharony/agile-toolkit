@@ -46,10 +46,13 @@ const QUESTION_START =
 
 /**
  * One part as a tidy sentence: spaces collapsed, trimmed, its first letter
- * a capital, a lone "i" made "I", and a closing mark added when it has none
- * (a question mark when it opens like a question). "" stays "".
+ * a capital, a lone "i" made "I", and a closing mark added when it has none:
+ * a full stop, or a question mark for a part meant as a question (`question`,
+ * the model's closing ask) that opens like one. Only those parts: a
+ * Situation of "when we demoed…" or "Will spoke over…" is no question.
+ * "" stays "".
  */
-export function tidyPart(text: string): string {
+export function tidyPart(text: string, opts: { question?: boolean } = {}): string {
   const t = (typeof text === "string" ? text : "")
     .replace(/\s+/g, " ")
     .trim()
@@ -57,13 +60,13 @@ export function tidyPart(text: string): string {
   if (!t) return "";
   const first = t.charAt(0).toUpperCase() + t.slice(1);
   if (/[.!?…:;]["'”’)]*$/.test(first)) return first;
-  return `${first}${QUESTION_START.test(first) ? "?" : "."}`;
+  return `${first}${opts.question && QUESTION_START.test(first) ? "?" : "."}`;
 }
 
 /** The note as the person will say or send it: its filled parts in order, each a tidy sentence. */
 export function composeFeedback(note: { model: FeedbackModel; parts: FeedbackParts }): string {
   return FEEDBACK_MODEL_DEFS[note.model].parts
-    .map((p) => tidyPart(note.parts[p.id] ?? ""))
+    .map((p) => tidyPart(note.parts[p.id] ?? "", { question: p.question }))
     .filter(Boolean)
     .join(" ");
 }

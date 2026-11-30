@@ -25,9 +25,42 @@ describe("tidyPart", () => {
     expect(tidyPart("i felt unsure and i'm still unsure")).toBe(
       "I felt unsure and I'm still unsure."
     );
-    expect(tidyPart("how did that land for you")).toBe("How did that land for you?");
+    expect(tidyPart("how did that land for you", { question: true })).toBe(
+      "How did that land for you?"
+    );
     expect(tidyPart("Done already!")).toBe("Done already!");
     expect(tidyPart("   ")).toBe("");
+  });
+
+  it("asks a question only in a part meant as one", () => {
+    // A Situation's own prompt is "When and where it happened".
+    expect(tidyPart("when we demoed to the stakeholders")).toBe(
+      "When we demoed to the stakeholders."
+    );
+    // Someone named Will.
+    expect(tidyPart("Will spoke over Priya twice")).toBe("Will spoke over Priya twice.");
+    expect(tidyPart("how did that land for you")).toBe("How did that land for you.");
+    expect(tidyPart("let's try it next sprint", { question: true })).toBe(
+      "Let's try it next sprint."
+    );
+  });
+});
+
+describe("composeFeedback and questions", () => {
+  it("ends the situation with a full stop and the closing ask with a question mark", () => {
+    expect(
+      composeFeedback({
+        model: "sbi",
+        parts: {
+          situation: "when we demoed to the stakeholders",
+          behaviour: "Will spoke over Priya twice",
+          impact: "she stopped her update",
+          next: "how did that feel from your side",
+        },
+      })
+    ).toBe(
+      "When we demoed to the stakeholders. Will spoke over Priya twice. She stopped her update. How did that feel from your side?"
+    );
   });
 });
 

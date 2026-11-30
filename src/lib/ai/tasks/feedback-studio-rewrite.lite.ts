@@ -18,6 +18,7 @@ import {
   FEEDBACK_PART_ID_MAX,
   FEEDBACK_PART_MAX,
   FEEDBACK_PARTS_MAX,
+  feedbackPart,
   isFeedbackKind,
   isFeedbackModel,
   isFeedbackTone,
@@ -118,7 +119,10 @@ export function feedbackRewriteFallback(i: FeedbackRewriteInput): FeedbackRewrit
   if (problem) throw new Error(problem);
   const parts = i.parts.map((p) => ({
     id: p.id.trim(),
-    text: cutText(tidyPart(p.text), FEEDBACK_REWRITE_MAX.text),
+    text: cutText(
+      tidyPart(p.text, { question: feedbackPart(i.model, p.id.trim())?.question }),
+      FEEDBACK_REWRITE_MAX.text
+    ),
   }));
   const byId: Record<string, string> = {};
   for (const p of i.parts) byId[p.id.trim()] = p.text;

@@ -62,6 +62,12 @@ export interface FeedbackPartDef {
   hints: Readonly<Record<FeedbackKind, string>>;
   /** "behaviour": what was seen, checked for judgements; "impact": checked for who it touched. */
   check: FeedbackPartCheck;
+  /**
+   * The part may be a question (the closing ask): tidied with a "?" when it
+   * opens like one. Every other part ends with a full stop, so "when we
+   * demoed…" or "Will spoke over…" never turns into a question.
+   */
+  question?: true;
 }
 
 export interface FeedbackModelDef {
@@ -136,6 +142,7 @@ export const FEEDBACK_MODEL_DEFS: Readonly<Record<FeedbackModel, FeedbackModelDe
           change: "e.g. How did that meeting feel from your side?",
         },
         check: null,
+        question: true,
       },
     ],
   },
@@ -188,6 +195,7 @@ export const FEEDBACK_MODEL_DEFS: Readonly<Record<FeedbackModel, FeedbackModelDe
           change: "e.g. Could we agree the notes go out before the release?",
         },
         check: null,
+        question: true,
       },
     ],
   },
@@ -252,6 +260,7 @@ export const FEEDBACK_MODEL_DEFS: Readonly<Record<FeedbackModel, FeedbackModelDe
           change: "e.g. Could each review name one thing you checked?",
         },
         check: null,
+        question: true,
       },
     ],
   },
