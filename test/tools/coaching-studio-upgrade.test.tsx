@@ -613,7 +613,10 @@ describe("agreements", () => {
     openTab("Agreements");
     const mark = screen.getByRole("button", { name: "Mark agreed" });
     expect(mark).toHaveAttribute("aria-disabled", "true");
+    // What to do shows once, beside the button, not in the status line too.
     expect(screen.getByText("Each person ticks Agreed first.")).toBeInTheDocument();
+    expect(screen.getByText("A draft.")).toBeInTheDocument();
+    expect(screen.queryByText(/then mark it agreed/)).toBeNull();
     fireEvent.click(mark);
     expect(agreementById("cagree_1").status).toBe("draft");
     fireEvent.click(screen.getByRole("button", { name: "Agreed: Coach" }));
@@ -622,6 +625,8 @@ describe("agreements", () => {
       "aria-pressed",
       "true"
     );
+    expect(screen.getByText("A draft. Everyone has ticked Agreed.")).toBeInTheDocument();
+    expect(screen.queryByText("Each person ticks Agreed first.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Mark agreed" }));
     expect(agreementById("cagree_1").status).toBe("agreed");
     expect(logged(COACHING_STUDIO_ACTIONS.AGREEMENT_AGREED)).toEqual([

@@ -158,7 +158,10 @@ function StatusBar({ handle }: { handle: AgreementHandle }) {
       ? `Agreed${a.agreedAt ? ` on ${dayLabel(stampDay(a.agreedAt))}` : ""}. Back to draft to change it. Everyone ticks Agreed again.`
       : a.status === "ended"
         ? `Ended${a.endedAt ? ` on ${dayLabel(stampDay(a.endedAt))}` : ""}. Reopen it to change it.`
-        : "A draft. Each person ticks Agreed, then mark it agreed.";
+        : // While someone hasn't ticked, the reason beside Mark agreed says what to do.
+          ready
+          ? "A draft. Everyone has ticked Agreed."
+          : "A draft.";
 
   return (
     <div
