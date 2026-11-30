@@ -11,7 +11,8 @@
  * spread show only from that many (Reveal closes the round, so revealing
  * sooner loses them). After it come the totals, "Save round" (the tool's
  * `onSave`, once per round, aggregates only; it stays available when the tool
- * refuses the round) and "New round". Ending the room keeps
+ * refuses the round) and "New round" (none for a round asked once,
+ * `askOnce`, which never offers "Start over" either). Ending the room keeps
  * revealed results on screen until they are saved or dismissed (Close asks
  * first when they aren't saved); nothing is stored unless the host saves.
  *
@@ -109,6 +110,18 @@ export interface HostVoteRoomProps {
    * host left" when the channel times out.
    */
   endRoomRef?: EndLiveRoomRef;
+  /**
+   * The round may be asked only once: after the reveal there is no New
+   * round, there is never "Start over with a new round", and the warnings
+   * say not to save the totals instead of starting again.
+   */
+  askOnce?: boolean;
+  /**
+   * Told whether revealed results are waiting to be saved (`Boolean(result)
+   * && !saved`), now and whenever that changes, while the room is open and
+   * after it has ended, until the host closes it.
+   */
+  onUnsavedChange?: (unsaved: boolean) => void;
 }
 
 /** See `HostVoteRoomProps.endRoomRef`. */
@@ -152,6 +165,8 @@ export function HostVoteRoom({
   onClosed,
   crypto,
   endRoomRef,
+  askOnce = false,
+  onUnsavedChange,
 }: HostVoteRoomProps) {
   // The round goes in named by its kind; the hook checks the tool runs it.
   const kindAsked = kindProp ?? roundKindOf(tool);
@@ -183,6 +198,14 @@ export function HostVoteRoom({
   const result = roomResult(room);
   const live = LIVE.has(status);
   const saved = isSaved(result?.roundId);
+  const unsaved = Boolean(result) && !saved;
+
+  // Tell the panel whenever revealed results turn unsaved or saved.
+  const onUnsavedRef = useRef(onUnsavedChange);
+  onUnsavedRef.current = onUnsavedChange;
+  useEffect(() => {
+    onUnsavedRef.current?.(unsaved);
+  }, [unsaved]);
 
   // The tool's own way to end the room before it takes it away (endRoomRef).
   const endNow = useRef(room.end);
@@ -339,7 +362,10 @@ export function HostVoteRoom({
       {room.stuffingSuspected && (
         <Warning>
           More answers than different names in the room: someone may have answered twice from
-          another tab. If the totals look wrong, start a new round.
+          another tab. If the totals look wrong,{" "}
+          {askOnce
+            ? "don't save these totals: end the room and set up a new round."
+            : "start a new round."}
         </Warning>
       )}
       {room.duplicateBallots > 0 && (
@@ -348,7 +374,9 @@ export function HostVoteRoom({
             ? "An answer came under a name that had already answered."
             : `${room.duplicateBallots} answers came under names that had already answered.`}{" "}
           Someone may be answering for other people, which can single out one person&apos;s answers.
-          To be safe, end the room and share a new link.
+          {askOnce
+            ? " To be safe, don't save these totals: end the room and set up a new round."
+            : " To be safe, end the room and share a new link."}
         </Warning>
       )}
 
@@ -443,20 +471,27 @@ export function HostVoteRoom({
               <Check className="h-4 w-4" aria-hidden="true" />
               {saved ? "Round saved" : "Save round"}
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="gap-1.5"
-              onClick={() => (saved ? startNewRound() : setConfirmNew(true))}
-            >
-              <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              New round
-            </Button>
+            {!askOnce && (
+              <Button
+                type="button"
+                variant="outline"
+                className="gap-1.5"
+                onClick={() => (saved ? startNewRound() : setConfirmNew(true))}
+              >
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                New round
+              </Button>
+            )}
           </div>
+          {askOnce && (
+            <p className="text-xs text-sub">
+              This round can be asked once. End the room when you&apos;re done.
+            </p>
+          )}
         </div>
       )}
 
-      {phase === "open" && room.ballots > 0 ? (
+      {phase === "open" && room.ballots > 0 && !askOnce ? (
         <Button
           type="button"
           variant="ghost"

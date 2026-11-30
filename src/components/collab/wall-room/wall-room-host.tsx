@@ -17,6 +17,8 @@
  * the count shows (`useWallRoom`'s view has no posts then). Nothing is kept
  * unless the host presses Save round, and then only the prompt and each
  * post's text and votes go to the tool's `onSave`: no ids, no names.
+ * `onSessionChange` tells the tool whether a session is open, whether its
+ * round is unsaved, and how to end it, so it can ask before taking it away.
  *
  *   <WallRoomHost tool="audience-wall" toolName="Audience Wall" onSave={saveWall} />
  */
@@ -74,8 +76,25 @@ export interface WallRoomHostProps {
    * until reveal), as New round's question to the host says.
    */
   children?: (room: WallRoom, round: { unsaved: boolean }) => ReactNode;
+  /**
+   * Told about the open session from its start until the host presses
+   * Close, then told null (also when the panel goes): `live` while the
+   * room is open, `unsaved` while its round holds posts that aren't saved
+   * (Save round's own test), and `end`, which ends the room for every
+   * phone (signed, as End room does) and resolves once it has, for a tool
+   * about to take the room away. A tool asks before leaving while
+   * `unsaved`, and ends with `end` so phones hear "The host ended the room".
+   */
+  onSessionChange?: (session: WallSessionState | null) => void;
   /** Tests inject a fake (undefined: WebCrypto). */
   crypto?: VoteCrypto | null;
+}
+
+/** See `WallRoomHostProps.onSessionChange`. */
+export interface WallSessionState {
+  live: boolean;
+  unsaved: boolean;
+  end: () => Promise<void>;
 }
 
 /** The open room (./host-wall-room): it loads once the host has agreed to open one. */

@@ -15,6 +15,7 @@ import { cardForMoodTask, generateCardsTask } from "./card-decks";
 import { ebmMeasuresTask } from "./ebm-dashboard";
 import { mapExamplesTask, mapQuestionsTask, mapRulesTask } from "./example-mapping";
 import { agendaTask } from "./facilitator-timers";
+import { feedbackStudioSummaryTask } from "./feedback-studio";
 import { flowInsightsClassifyTask } from "./flow-insights";
 import { hillChartUpdateNoteTask } from "./hill-chart";
 import { impactMapDraftTask } from "./impact-map";
@@ -38,9 +39,11 @@ import { releaseReadinessNotesTask } from "./release-readiness";
 import { groupTopicsTask, surprisePlanTask } from "./retro";
 import { retroActionsThemesTask } from "./retro-actions";
 import { categoriesTask, countermeasureTask, loopLinksTask, nextWhyTask } from "./root-cause";
+import { smGrowthSummaryTask } from "./sm-growth";
 import { notebookTagTask, notebookWeeklySummaryTask } from "./sm-notebook";
 import { sprintRiskNoteTask } from "./sprint";
 import { strategyTreeDraftTask } from "./strategy-tree";
+import { teamAssessmentsSummaryTask } from "./team-assessments";
 import { teamTimeScheduleNoteTask } from "./team-time";
 import { testSessionsChartersTask } from "./test-sessions";
 
@@ -63,6 +66,7 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   mapExamplesTask,
   mapQuestionsTask,
   agendaTask,
+  feedbackStudioSummaryTask,
   flowInsightsClassifyTask,
   hillChartUpdateNoteTask,
   impactMapDraftTask,
@@ -92,10 +96,12 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   categoriesTask,
   countermeasureTask,
   loopLinksTask,
+  smGrowthSummaryTask,
   notebookWeeklySummaryTask,
   notebookTagTask,
   sprintRiskNoteTask,
   strategyTreeDraftTask,
+  teamAssessmentsSummaryTask,
   teamTimeScheduleNoteTask,
   testSessionsChartersTask,
 ];

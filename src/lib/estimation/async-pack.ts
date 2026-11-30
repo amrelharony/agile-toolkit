@@ -37,6 +37,7 @@
 import { fromBase64Url, toBase64Url } from "@/lib/realtime/vote-room/crypto";
 import { cleanName, cleanText, shareableText } from "@/lib/realtime/sanitize";
 import { nameKey } from "@/lib/team/names";
+import { wellFormed } from "@/lib/utils/well-formed";
 import {
   POKER_ASYNC_MAX,
   type PokerAsyncReply,
@@ -87,24 +88,8 @@ export const NOT_IN_BROWSER =
 
 // ── Text ──────────────────────────────────────────────────────────────
 
-/** `s` without lone surrogates, which JSON would escape to 6 bytes each. */
-export function wellFormed(s: string): string {
-  let out = "";
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    if (c >= 0xd800 && c <= 0xdbff) {
-      const next = s.charCodeAt(i + 1);
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        out += s[i] + s[i + 1];
-        i++;
-      }
-      continue;
-    }
-    if (c >= 0xdc00 && c <= 0xdfff) continue;
-    out += s[i];
-  }
-  return out;
-}
+/** `s` without lone surrogates (moved to `@/lib/utils/well-formed`; re-exported here). */
+export { wellFormed };
 
 /** One line of text cleaned for a pack or a round, cut to `max`. Null when nothing is left. */
 export function cleanLine(raw: unknown, max: number): string | null {

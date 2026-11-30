@@ -15,6 +15,7 @@ import { cardForMoodPrompt, generateCardsPrompt } from "./card-decks.server";
 import { ebmMeasuresPrompt } from "./ebm-dashboard.server";
 import { mapExamplesPrompt, mapQuestionsPrompt, mapRulesPrompt } from "./example-mapping.server";
 import { agendaPrompt } from "./facilitator-timers.server";
+import { feedbackStudioSummaryPrompt } from "./feedback-studio.server";
 import { flowInsightsClassifyPrompt } from "./flow-insights.server";
 import { hillChartUpdateNotePrompt } from "./hill-chart.server";
 import { impactMapDraftPrompt } from "./impact-map.server";
@@ -43,9 +44,11 @@ import {
   loopLinksPrompt,
   nextWhyPrompt,
 } from "./root-cause.server";
+import { smGrowthSummaryPrompt } from "./sm-growth.server";
 import { notebookTagPrompt, notebookWeeklySummaryPrompt } from "./sm-notebook.server";
 import { sprintRiskNotePrompt } from "./sprint.server";
 import { strategyTreeDraftPrompt } from "./strategy-tree.server";
+import { teamAssessmentsSummaryPrompt } from "./team-assessments.server";
 import { teamTimeScheduleNotePrompt } from "./team-time.server";
 import { testSessionsChartersPrompt } from "./test-sessions.server";
 
@@ -67,6 +70,7 @@ export const AI_PROMPTS: readonly (AiTaskPrompt<any> & { taskId: string })[] = [
   mapExamplesPrompt,
   mapQuestionsPrompt,
   agendaPrompt,
+  feedbackStudioSummaryPrompt,
   flowInsightsClassifyPrompt,
   hillChartUpdateNotePrompt,
   impactMapDraftPrompt,
@@ -96,10 +100,12 @@ export const AI_PROMPTS: readonly (AiTaskPrompt<any> & { taskId: string })[] = [
   categoriesPrompt,
   countermeasurePrompt,
   loopLinksPrompt,
+  smGrowthSummaryPrompt,
   notebookWeeklySummaryPrompt,
   notebookTagPrompt,
   sprintRiskNotePrompt,
   strategyTreeDraftPrompt,
+  teamAssessmentsSummaryPrompt,
   teamTimeScheduleNotePrompt,
   testSessionsChartersPrompt,
 ];

@@ -1,0 +1,161 @@
+// @vitest-environment node
+/**
+ * The golden test for team-assessments.summary (the assessment engine's
+ * summary task): a canned model answer gives the expected summary, a bad
+ * answer is salvaged or refused, the fallback answers the sample, the
+ * prompt reads statement text from the server's catalog (never the
+ * browser) and names no one, and the largest input fits the body budget in
+ * 3-byte text.
+ */
+
+import { describe, expect, it } from "vitest";
+import { parseAnswer } from "@/lib/ai/parse-answer";
+import { buildTaskSystem, buildTaskUser } from "@/lib/ai/run-task.server";
+import { TOOL_AI_BODY_BUDGET } from "@/lib/ai/contract";
+import { jsonBytes } from "@/lib/utils/json-bytes";
+import { assessmentSummaryFallback } from "@/lib/assessments/summary";
+import { teamAssessmentsSummaryTask } from "@/lib/ai/tasks/team-assessments";
+import { teamAssessmentsSummaryPrompt } from "@/lib/ai/tasks/team-assessments.server";
+import {
+  teamAssessmentsSummaryFallback,
+  teamAssessmentsSummaryTask as ref,
+} from "@/lib/ai/tasks/team-assessments.lite";
+
+const task = teamAssessmentsSummaryTask;
+
+describe("team-assessments.summary", () => {
+  it("is a small task for the owner and visitors alike, on the engine's fallback", () => {
+    expect(task).toMatchObject({
+      id: "team-assessments.summary",
+      toolId: "team-assessments",
+      tier: "flash",
+      effort: "low",
+      maxTokens: 4096,
+    });
+    expect(task.ownerOnly).toBeUndefined();
+    expect(ref.fallback).toBe(task.fallback);
+    expect(teamAssessmentsSummaryFallback).toBe(assessmentSummaryFallback);
+    expect(task.input.safeParse(task.sample).success).toBe(true);
+  });
+
+  it("reads a typical model answer", () => {
+    const parsed = parseAnswer(
+      '```json\n{"summary": "Helping each other is strong; focus is scattered.", "focus": [{"dimensionId": "focus", "text": "Agree one Sprint Goal.", "toolId": "sprint-goal"}], "questions": ["What pulls us apart?"]}\n```',
+      task.output
+    );
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.data).toEqual({
+        summary: "Helping each other is strong; focus is scattered.",
+        focus: [{ dimensionId: "focus", text: "Agree one Sprint Goal.", toolId: "sprint-goal" }],
+        questions: ["What pulls us apart?"],
+      });
+    }
+  });
+
+  it("salvages a crowded answer and refuses one with no summary", () => {
+    const crowded = JSON.stringify({
+      summary: "S.",
+      focus: [
+        ...Array.from({ length: 4 }, (_, k) => ({ dimensionId: "focus", text: `Try ${k}.` })),
+        { dimensionId: "help", text: "Bad tool.", toolId: "nowhere" },
+      ],
+      questions: ["a?", "b?", "c?", "d?"],
+    });
+    const parsed = parseAnswer(crowded, task.output);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.data.focus).toHaveLength(3);
+      expect(parsed.data.questions).toHaveLength(3);
+    }
+    expect(parseAnswer('{"focus": [], "questions": []}', task.output).ok).toBe(false);
+  });
+
+  it("falls back to the engine's summary of the sample", () => {
+    const out = task.fallback(task.input.parse(task.sample));
+    expect(task.output.safeParse(out).success).toBe(true);
+    expect(out.summary).toMatch(/^The strongest area is Helping each other/);
+    expect(out.focus.map((f) => f.dimensionId)).toEqual(["focus", "pace"]);
+  });
+
+  it("builds the prompt on the server: the check and its statements from the catalog, no names", () => {
+    const system = buildTaskSystem(task, teamAssessmentsSummaryPrompt);
+    expect(system).toContain("Who answered: a team.");
+    expect(system).toContain("never name anyone");
+    expect(system).toContain("JSON");
+    const user = buildTaskUser(teamAssessmentsSummaryPrompt, task.input.parse(task.sample));
+    expect(user).toContain("<user_content>");
+    expect(user).toContain("Check: Sample check");
+    expect(user).toContain("Answered by 6 people; only the totals are known.");
+    expect(user).toContain("Changes are against the round before this one.");
+    expect(user).toContain(
+      "- focus: Shared focus (Whether the team knows what matters now and works on it together.): 2.42 of 5. Band: Scattered. Change: down 0.5."
+    );
+    // Statement text and dimension words come from the server's copy, by id.
+    expect(user).toContain(
+      "Our work pulls us in too many directions at once. (Shared focus): 2.17 of 5 (worded the other way"
+    );
+    expect(user).toContain("sprint-goal (Sprint Goal");
+  });
+
+  it("ignores statement ids the server doesn't know, and an unknown check", () => {
+    const user = buildTaskUser(
+      teamAssessmentsSummaryPrompt,
+      task.input.parse({
+        ...task.sample,
+        instrumentId: "not-a-check",
+        items: [{ id: "x-planted", dimensionId: "focus", mean: 3 }],
+      })
+    );
+    expect(user).toContain("Check: not-a-check");
+    expect(user).not.toContain("x-planted");
+    expect(user).not.toContain("The lowest and highest statements");
+    // Without the check on the server, the input's own label stands.
+    expect(user).toContain("- focus: Shared focus: 2.42 of 5.");
+  });
+
+  it("uses the server's dimension labels over the browser's for a check it knows", () => {
+    const user = buildTaskUser(
+      teamAssessmentsSummaryPrompt,
+      task.input.parse({
+        ...task.sample,
+        dimensions: task.sample.dimensions.map((d) =>
+          d.id === "help" ? { ...d, label: "Planted label" } : d
+        ),
+      })
+    );
+    expect(user).not.toContain("Planted label");
+    expect(user).toContain("- help: Helping each other (");
+  });
+
+  it("caps its input, and its largest input fits the body budget in 3-byte text", () => {
+    const w = (n: number) => "界".repeat(n);
+    const dims = Array.from({ length: 12 }, (_, k) => ({
+      id: `${String(k).padStart(2, "0")}${"d".repeat(38)}`,
+      label: w(60),
+      score: 3,
+      band: w(40),
+      next: w(200),
+      toolId: "retro" as const,
+      delta: 1.25,
+    }));
+    const largest = task.input.parse({
+      ...task.sample,
+      instrumentId: "i".repeat(40),
+      dimensions: dims,
+      items: Array.from({ length: 8 }, (_, k) => ({
+        id: `${k}${"s".repeat(39)}`,
+        dimensionId: dims[k].id,
+        mean: 3,
+      })),
+      leading: dims.map((d) => d.id),
+    });
+    expect(jsonBytes({ task: task.id, input: largest })).toBeLessThanOrEqual(TOOL_AI_BODY_BUDGET);
+    expect(task.input.safeParse({ ...task.sample, dimensions: [...dims, dims[0]] }).success).toBe(
+      false
+    );
+    expect(
+      task.input.safeParse({ ...task.sample, dimensions: [{ ...dims[0], label: w(61) }] }).success
+    ).toBe(false);
+  });
+});
