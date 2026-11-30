@@ -30,7 +30,11 @@ describe("generateTeamAssessmentPrompts", () => {
     ]);
     const text = prompts[0].prompt;
     expect(text).toContain('Check: "Zombie Scrum check"');
-    expect(text).toContain("10 people answered anonymously");
+    // A show of hands isn't anonymous: the prompt never claims it was.
+    expect(text).toContain(
+      "10 people answered; only the totals per statement are kept, never anyone's own answers."
+    );
+    expect(text).not.toMatch(/anonymous/i);
     expect(text).toContain("| Meeting real needs | 2 | Needs attention |");
     expect(text).toContain("| Getting work to users | 4 | Strong |");
     expect(text).toContain("| Running our own work | too few answers | — |");
