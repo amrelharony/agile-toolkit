@@ -47,7 +47,6 @@ import { VisitorRoomChip } from "@/components/collab/visitor-room-chip";
 import { IdlePromptDialog, RoomMemberList } from "@/components/collab/room-controls";
 import { RoomBigScreen, useBigScreen } from "@/components/collab/room-big-screen";
 import { RoomReactions } from "@/components/collab/room-reactions";
-import { useSaveRound } from "@/components/collab/vote-room/save-round";
 import type { EndLiveRoomRef } from "@/components/collab/vote-room/host-vote-room";
 import { QuizQuestionView } from "@/components/quiz/quiz-question-view";
 import { cheer } from "@/lib/celebrate/cheer";
@@ -60,7 +59,6 @@ import {
   type QuizSeconds,
 } from "@/lib/quiz/limits";
 import { liveQuizStatus, registerLiveQuiz } from "@/lib/quiz/live";
-import type { QuizRoundResult } from "@/lib/quiz/result";
 import { roomTimerLeft, spokenDuration } from "@/lib/realtime/room-timer";
 import { useRoomExtras } from "@/lib/realtime/use-room-extras";
 import { isSignedRoomClosed } from "@/lib/realtime/use-signed-room";
@@ -74,6 +72,7 @@ import { QuizBoard } from "./quiz-board";
 import { QuizRevealBars } from "./quiz-reveal";
 import { QuizTimer } from "./quiz-timer";
 import type { SaveQuizResult } from "./quiz-room-host";
+import { useSaveQuizResult } from "./save-quiz-result";
 
 export interface QuizSession {
   code: string;
@@ -189,11 +188,7 @@ export function HostQuizRoom({
   const extras = useRoomExtras(room.extras, { timer: false });
   const big = useBigScreen();
   const announce = useAnnounce();
-  const saveAny = useCallback(
-    (x: { roundId: string; result: QuizRoundResult }) => (onSave ? onSave(x.result) : false),
-    [onSave]
-  );
-  const { save, isSaved } = useSaveRound<{ roundId: string; result: QuizRoundResult }>(saveAny);
+  const { save, isSaved } = useSaveQuizResult(onSave);
 
   const [board, setBoard] = useState<QuizBoardMode>(game?.board ?? QUIZ_DEFAULT_BOARD);
   const [speed, setSpeed] = useState(game?.speed ?? false);
@@ -394,9 +389,7 @@ export function HostQuizRoom({
 
   // ── The closed room ───────────────────────────────────────────────
 
-  const saveNow = () => {
-    if (result && runId) save({ roundId: runId, result });
-  };
+  const saveNow = () => save(runId, result);
 
   if (closed) {
     return (

@@ -56,6 +56,8 @@ import { QuizBigScreenView } from "@/components/collab/quiz-room/quiz-big-screen
 import { QuizBoard } from "@/components/collab/quiz-room/quiz-board";
 import { QuizRevealBars, revealAnswerSentence } from "@/components/collab/quiz-room/quiz-reveal";
 import { liveQuiz } from "@/lib/quiz/live";
+import { toast } from "@/lib/utils/toast";
+import { QUIZ_SAVED_TOAST } from "@/components/collab/quiz-room/save-quiz-result";
 
 const HOST = "host_00000000000";
 const A = "alice_0000000000";
@@ -382,6 +384,57 @@ describe("during the game", () => {
     expect(onSave).toHaveBeenCalledTimes(1);
     expect(onSave).toHaveBeenCalledWith(result);
     view.unmount();
+  });
+
+  it("names the saved results in its Undo toast, with an id of its own, and saves again after Undo", () => {
+    const result: QuizRoundResult = {
+      gameId: "tool-game",
+      tool: "quiz",
+      title: "Scrum basics",
+      closedAt: "2026-11-30T10:00:00.000Z",
+      players: 2,
+      questions: [],
+    };
+    const undo = vi.fn();
+    const onSave = vi.fn(() => undo);
+    vi.mocked(toast).mockClear();
+    draw(room({ screen: screenOf({ phase: "done", question: null }), result: () => result }), {
+      onSave,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save results" }));
+    expect(onSave).toHaveBeenCalledWith(result);
+    expect(QUIZ_SAVED_TOAST).toBe("Saved the results");
+    const call = vi.mocked(toast).mock.calls.find(([label]) => label === QUIZ_SAVED_TOAST)!;
+    expect(call).toBeDefined();
+    expect(vi.mocked(toast).mock.calls.some(([label]) => label === "Saved the round")).toBe(false);
+    const opts = call[1] as unknown as { id: string; action: { onClick: () => void } };
+    expect(opts.id).toBe("quiz-save-game_0000001");
+    expect(screen.getByRole("button", { name: "Results saved" })).toBeDisabled();
+    act(() => opts.action.onClick());
+    expect(undo).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Save results" }));
+    expect(onSave).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps Save results when the tool stores nothing", () => {
+    const result: QuizRoundResult = {
+      gameId: "tool-game",
+      tool: "quiz",
+      title: "Scrum basics",
+      closedAt: "2026-11-30T10:00:00.000Z",
+      players: 1,
+      questions: [],
+    };
+    const onSave = vi.fn(() => false as const);
+    vi.mocked(toast).mockClear();
+    draw(room({ screen: screenOf({ phase: "done", question: null }), result: () => result }), {
+      onSave,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save results" }));
+    expect(screen.getByRole("button", { name: "Save results" })).toBeEnabled();
+    expect(vi.mocked(toast)).not.toHaveBeenCalled();
   });
 
   it("reports unsaved results, and offers no Save results without onSave", () => {
