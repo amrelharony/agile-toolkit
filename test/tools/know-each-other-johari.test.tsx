@@ -234,6 +234,73 @@ describe("pass the phone", () => {
     expect(windowOf("know_maya")?.peers).toMatchObject({ people: 3, counts: { fair: 3 } });
   });
 
+  it("keeps the earlier window and the own words off the passed phone until the round ends", async () => {
+    useWorkspaceStore.setState({
+      knowProfiles: [
+        person("know_maya", "Maya", {
+          windows: [
+            {
+              setId: "with-people",
+              self: ["fair"],
+              peers: { counts: { honest: 3 }, people: 3, how: "pass", at: AT },
+            },
+          ],
+        }),
+      ],
+    });
+    await renderJohari();
+    const results = () => screen.queryByRole("heading", { name: "Words the team picked for Maya" });
+    expect(results()).toBeInTheDocument();
+    const offScreen = () => {
+      expect(results()).toBeNull();
+      expect(screen.queryByText("3 of 3 people")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Show Maya's window" })).toBeNull();
+      expect(screen.queryByRole("button", { name: /^Hand the screen to Maya/ })).toBeNull();
+      expect(
+        screen.getByText("Maya's own words wait until this round is over.")
+      ).toBeInTheDocument();
+    };
+    choose("Pass the phone");
+    offScreen();
+    await passSheet("Fair");
+    offScreen();
+
+    // Stop the round asks once anyone has picked, then brings them back.
+    fireEvent.click(screen.getByRole("button", { name: "Stop the round" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Stop this round?");
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "Stop the round" }));
+    });
+    expect(results()).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Hand the screen to Maya again" })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pass the phone" })).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+    expect(windowOf("know_maya")?.peers?.counts).toEqual({ honest: 3 });
+
+    // Before anyone picks it stops at once.
+    choose("Pass the phone");
+    offScreen();
+    fireEvent.click(screen.getByRole("button", { name: "Stop the round" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(results()).toBeInTheDocument();
+
+    // A closed round shows its own window.
+    choose("Pass the phone");
+    for (let i = 0; i < 3; i++) await passSheet("Fair");
+    offScreen();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Show the window" }));
+    });
+    expect(results()).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Show Maya's window" })).toBeInTheDocument();
+    expect(windowOf("know_maya")?.peers?.counts).toEqual({ fair: 3 });
+  });
+
   it("asks before another person, tab or set ends a round, and drops the picks on yes", async () => {
     await renderJohari();
     choose("Pass the phone");

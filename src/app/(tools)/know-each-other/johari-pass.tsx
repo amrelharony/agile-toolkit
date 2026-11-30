@@ -11,6 +11,10 @@
  * closes the round: the form goes, no more sheets can join, and the totals
  * are saved with Undo. "Start a new round" (after asking) is the only way
  * on, and its window replaces these totals when it is saved.
+ *
+ * While the round is open the Johari tab keeps the earlier window and the
+ * person's own-words controls off the screen; "Stop the round" (asking
+ * first once anyone has picked) leaves it and brings them back.
  */
 
 import { useEffect, useId, useRef } from "react";
@@ -72,7 +76,7 @@ export function JohariPass({
   onShow: () => void;
   /** Ask, then start again with an empty round. */
   onNewRound: () => void;
-  /** Ask, then drop the picks so far. */
+  /** Ask once anyone has picked, then drop the picks so far and leave the round. */
   onStop: () => void;
 }) {
   const noteId = useId();
@@ -155,17 +159,10 @@ export function JohariPass({
           <Eye aria-hidden="true" />
           Show the window
         </Button>
-        {people > 0 && (
-          <Button
-            type="button"
-            variant="ghost"
-            className="min-touch-coarse gap-1.5"
-            onClick={onStop}
-          >
-            <Square aria-hidden="true" />
-            Stop the round
-          </Button>
-        )}
+        <Button type="button" variant="ghost" className="min-touch-coarse gap-1.5" onClick={onStop}>
+          <Square aria-hidden="true" />
+          Stop the round
+        </Button>
       </div>
     </div>
   );

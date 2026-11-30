@@ -7,7 +7,8 @@
  * someone other than the person; then the words the team picked, and the
  * window's four panes on "Show Maya's window". A window exists per person
  * per set. Johari picks are never kept per person: only totals are saved,
- * with Undo.
+ * with Undo. While the phone goes round, the earlier window and the
+ * person's own-words controls stay off the screen.
  *
  * A round in progress (sheets passed but no window yet, or counts typed
  * but not saved) is reported to the page, which asks "Stop this round?"
@@ -299,6 +300,14 @@ function JohariFor({
 
   const busy =
     (way === "pass" && tally.people > 0 && !closed) || (way === "paper" && countsTyped(draft));
+  /**
+   * Sheets go round (from the first, before anyone picks): the earlier
+   * window's counts and the person's own-words controls stay off the
+   * passed phone, so nothing anchors a pick and no passer reads or saves
+   * over the person's own words. They show again once the round is closed
+   * or stopped.
+   */
+  const passing = way === "pass" && !closed;
   const win = subject ? windowOf(subject, setId) : undefined;
   const words = seededWords(subjectId, setId);
 
@@ -320,6 +329,7 @@ function JohariFor({
     if (!busy) return;
     const stop = () => {
       reset();
+      setWay(null);
       onBusy(false, null);
     };
     stopTallyRef.current = stop;
@@ -511,6 +521,8 @@ function JohariFor({
               Cancel
             </Button>
           </div>
+        ) : passing ? (
+          <p className="text-sm text-sub">{name}&apos;s own words wait until this round is over.</p>
         ) : (
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             {self.length > 0 && (
@@ -601,7 +613,7 @@ function JohariFor({
                 },
               })
             }
-            onStop={() => guard(() => undefined)}
+            onStop={() => guard(() => setWay(null))}
           />
         )}
         {way === "paper" && (
@@ -620,7 +632,7 @@ function JohariFor({
         )}
       </section>
 
-      {!selfOpen && <JohariWindowView ref={resultsRef} window={win} name={name} />}
+      {!selfOpen && !passing && <JohariWindowView ref={resultsRef} window={win} name={name} />}
 
       <ConfirmDialog
         open={ask !== null}
