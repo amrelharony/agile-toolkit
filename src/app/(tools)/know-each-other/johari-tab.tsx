@@ -331,9 +331,22 @@ function JohariFor({
   const win = subject ? windowOf(subject, setId) : undefined;
   const words = seededWords(subjectId, setId);
 
+  /** What this part last told the tab, for its unmount. */
+  const toldBusy = useRef(false);
   useEffect(() => {
+    toldBusy.current = busy;
     onBusy(busy, busy ? { profileId: subjectId, setId } : null);
   }, [busy, subjectId, setId, onBusy]);
+  // Going away mid-round ends the round: say so, or the page keeps asking
+  // about it (the tab's own "nobody here" screen unmounts this part when
+  // the last person is removed by a sync or by Amr).
+  useEffect(
+    () => () => {
+      if (toldBusy.current) onBusy(false, null);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
 
   /** Drop the round's picks or typed counts. */
   const reset = useCallback(() => {

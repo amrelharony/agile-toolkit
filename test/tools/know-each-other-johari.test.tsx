@@ -8,6 +8,7 @@ import type { KnowProfile, KnowWindow } from "@/lib/stores/workspace-types";
 import { KNOW_EACH_OTHER_ACTIONS } from "@/lib/history/event-actions";
 import { KNOW_SETTINGS_INITIAL } from "@/lib/know-each-other/state";
 import { knowSettings, useKnowSettings } from "@/lib/know-each-other/store";
+import { exampleId } from "@/lib/utils/example-id";
 import {
   KNOW_JOHARI_PAPER_NOTE,
   KNOW_JOHARI_PASS_NOTE,
@@ -359,6 +360,26 @@ describe("pass the phone", () => {
     expect(screen.getByLabelText("Whose window")).toHaveValue("know_omar");
     expect(row("know_omar")?.windows).toBeUndefined();
     expect(logged(KNOW_EACH_OTHER_ACTIONS.WINDOW_SAVED)).toEqual([]);
+  });
+
+  it("ends the round when its only person is removed, so the page stops asking about it", async () => {
+    useWorkspaceStore.setState({ knowProfiles: [person("know_maya", "Maya")] });
+    await renderJohari();
+    choose("Pass the phone");
+    await passSheet("Fair");
+    // A sync (or Amr) removes Maya, the only person here.
+    act(() => ws().removeKnowProfile("know_maya"));
+    expect(
+      await screen.findByText("Add a person above, then pick their words here.")
+    ).toBeInTheDocument();
+    // No round is left to stop: Load an example goes straight through, and shows its person.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(await screen.findByLabelText("Whose window", undefined, LOADED)).toHaveValue(
+      exampleId("know-maya")
+    );
   });
 });
 
