@@ -9,7 +9,8 @@
  *  - order: tap the options in their order, then move one up or down.
  * Options carry their letters ("A. …") so a phone matches the big screen.
  * The button reads "Lock in"; nothing is picked to start with, and the
- * draft lives only in the form until it is sent.
+ * draft lives only in the form until it is sent. A refused send is said in
+ * a quiz's words (one answer to a question, never a round's).
  *
  * `onSubmit` gets the pick as display indexes (for an order question, in
  * the player's order). Callers key the form by question id.
@@ -17,6 +18,7 @@
 
 import { ChoiceAnswerForm } from "@/components/collab/vote-room/choice-answer-form";
 import { RankAnswerForm } from "@/components/collab/vote-room/rank-answer-form";
+import { submitError } from "@/components/collab/vote-room/vote-answer-form";
 import type { ChoiceDraft, ChoiceSheet } from "@/lib/realtime/vote-room/choice";
 import type { RankDraft, RankSheet } from "@/lib/realtime/vote-room/rank";
 import type { VoteSubmitResult } from "@/lib/realtime/vote-room/use-vote-room";
@@ -24,6 +26,23 @@ import { optionLetter, type QuizShownQuestion } from "@/lib/quiz/game";
 
 /** The answer button's label. */
 export const QUIZ_SUBMIT_LABEL = "Lock in";
+
+/** Said when an answer is sent after its question closed (a live quiz's "closed" or "late"). */
+export const QUIZ_SEND_CLOSED = "Time's up: this question has closed.";
+
+/** A refused send in a quiz's words; anything else as the vote kit says it. */
+export function quizSubmitError(result: VoteSubmitResult): string | null {
+  switch (result) {
+    case "closed":
+      return QUIZ_SEND_CLOSED;
+    case "already-answered":
+      return "You've already answered this question.";
+    case "failed":
+      return "Couldn't send your answer. Try again.";
+    default:
+      return submitError(result);
+  }
+}
 
 export interface QuizAnswerFormProps {
   question: QuizShownQuestion;
@@ -80,6 +99,7 @@ export function QuizAnswerForm({ question, onSubmit, disabledReason = null }: Qu
           onSubmit={(draft) => onSubmit(pickFromRank(draft, n))}
           disabledReason={disabledReason}
           submitLabel={QUIZ_SUBMIT_LABEL}
+          errorText={quizSubmitError}
         />
       </div>
     );
@@ -91,6 +111,7 @@ export function QuizAnswerForm({ question, onSubmit, disabledReason = null }: Qu
         onSubmit={(draft) => onSubmit(pickFromChoice(draft, n))}
         disabledReason={disabledReason}
         submitLabel={QUIZ_SUBMIT_LABEL}
+        errorText={quizSubmitError}
       />
     </div>
   );
