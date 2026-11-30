@@ -6,22 +6,30 @@ import ts from "typescript";
 import { PROJECTS, nodeOptionsFor } from "../../scripts/typecheck.mjs";
 
 /**
- * The type check runs as two programs, one after the other (`npm run
- * typecheck`, and two steps in CI's static job): tsconfig.build.json for the
- * app and tsconfig.test.json for the tests and scripts. One program over
- * everything (tsconfig.json) needed about 4.9 GB of heap after the tools
- * plan's phase 2. These checks keep the two covering every file the full
- * project covers, so no file goes unchecked, and keep CI and the npm script
- * on the same programs. Nothing here runs tsc: the include and exclude
- * patterns are matched with TypeScript's own config parser.
+ * The type check runs as three programs, one after the other (`npm run
+ * typecheck`, and three steps in CI's static job): tsconfig.build.json for the
+ * app, and the tests and scripts in two halves, tsconfig.test-ui.json and
+ * tsconfig.test-lib.json. One program over everything (tsconfig.json) needed
+ * about 4.9 GB of heap after the tools plan's phase 2, and the tests alone
+ * about 5.3 GB. These checks keep the programs covering every file the full
+ * project covers, so no file goes unchecked, keep each test file in one half
+ * only, and keep CI and the npm script on the same programs. Nothing here
+ * runs tsc: the include and exclude patterns are matched with TypeScript's
+ * own config parser.
  */
 
 const ROOT = process.cwd();
 const FULL = "tsconfig.json";
 const BUILD = "tsconfig.build.json";
-const TEST = "tsconfig.test.json";
-/** In both programs on purpose: it only references Next's global types. */
-const SHARED_ROOTS = new Set(["next-env.d.ts"]);
+const TEST_UI = "tsconfig.test-ui.json";
+const TEST_LIB = "tsconfig.test-lib.json";
+const TEST_PROJECTS = [TEST_UI, TEST_LIB];
+/**
+ * Roots of more than one program on purpose: next-env.d.ts only references
+ * Next's global types, and test/setup.ts gives every test file the jest-dom
+ * matchers' types.
+ */
+const SHARED_ROOTS = new Set(["next-env.d.ts", "test/setup.ts"]);
 
 interface RawConfig {
   extends?: string;
@@ -56,9 +64,14 @@ function rootFiles(file: string): string[] {
   return parsed.fileNames.map((f) => path.relative(ROOT, f).split(path.sep).join("/"));
 }
 
+/** The test/ folders a UI-half pattern such as "test/tools/**\/*.tsx" names. */
+function testFolder(pattern: string): string | null {
+  return pattern.match(/^test\/([^/*]+)(\/|$)/)?.[1] ?? null;
+}
+
 describe("type-check projects", () => {
-  it("runs the app program first, then the tests and scripts", () => {
-    expect(PROJECTS).toEqual([BUILD, TEST]);
+  it("runs the app program first, then the two halves of the tests", () => {
+    expect(PROJECTS).toEqual([BUILD, ...TEST_PROJECTS]);
   });
 
   it("leaves only the tests and scripts out of the app program", () => {
@@ -71,19 +84,35 @@ describe("type-check projects", () => {
     );
   });
 
-  it("gives the tests and scripts a program of their own", () => {
+  it("gives the tests and scripts programs of their own", () => {
     const full = raw(FULL);
-    const test = raw(TEST);
-    expect(test.extends).toBe("./tsconfig.json");
-    expect(test.include).toEqual(
-      expect.arrayContaining(["next-env.d.ts", "test/**/*.ts", "test/**/*.tsx", "scripts/**/*.ts"])
-    );
-    expect(test.exclude).toEqual(expect.arrayContaining(full.exclude ?? []));
-    // The app files the tests import come in through their imports; the app
-    // itself and next build's route types (.next/types) are the app program's.
-    for (const pattern of test.include ?? []) {
-      expect(pattern).not.toMatch(/^(src|\.next|\*\*)/);
+    for (const project of TEST_PROJECTS) {
+      const config = raw(project);
+      expect(config.extends, project).toBe("./tsconfig.json");
+      expect(config.exclude, project).toEqual(expect.arrayContaining(full.exclude ?? []));
+      expect(config.include, project).toEqual(
+        expect.arrayContaining(["next-env.d.ts", ...(project === TEST_UI ? ["test/setup.ts"] : [])])
+      );
+      // The app files the tests import come in through their imports; the app
+      // itself and next build's route types (.next/types) are the app program's.
+      for (const pattern of config.include ?? []) {
+        expect(pattern, project).not.toMatch(/^(src|\.next|\*\*)/);
+      }
     }
+    expect(raw(TEST_LIB).include).toEqual(
+      expect.arrayContaining(["test/**/*.ts", "test/**/*.tsx", "scripts/**/*.ts"])
+    );
+  });
+
+  it("splits the tests at the same folders in both halves", () => {
+    const ui = new Set(
+      (raw(TEST_UI).include ?? []).filter((p) => p !== "test/setup.ts").map(testFolder)
+    );
+    ui.delete(null);
+    const lib = new Set((raw(TEST_LIB).exclude ?? []).map(testFolder));
+    lib.delete(null);
+    expect(Array.from(ui).sort()).toEqual(Array.from(lib).sort());
+    expect(ui.size).toBeGreaterThan(0);
   });
 
   it("checks every file the full project covers in one of the programs", () => {
@@ -105,10 +134,12 @@ describe("type-check projects", () => {
       }
     }
     expect(twice).toEqual([]);
-    const outside = rootFiles(TEST).filter(
-      (f) => !SHARED_ROOTS.has(f) && !f.startsWith("test/") && !f.startsWith("scripts/")
-    );
-    expect(outside).toEqual([]);
+    for (const project of TEST_PROJECTS) {
+      const outside = rootFiles(project).filter(
+        (f) => !SHARED_ROOTS.has(f) && !f.startsWith("test/") && !f.startsWith("scripts/")
+      );
+      expect(outside, project).toEqual([]);
+    }
   });
 
   it("names one of the programs in every tsc run in CI, and runs each of them", () => {

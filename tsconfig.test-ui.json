@@ -1,0 +1,23 @@
+{
+  "//": "tsc for the UI tests (test/{collab,components,home,join,layout,tools,ui}); tsconfig.test-lib.json has the other tests and the scripts. npm run typecheck runs the app and both halves, one after the other.",
+  "extends": "./tsconfig.json",
+  "include": [
+    "next-env.d.ts",
+    "test/setup.ts",
+    "test/collab/**/*.ts",
+    "test/collab/**/*.tsx",
+    "test/components/**/*.ts",
+    "test/components/**/*.tsx",
+    "test/home/**/*.ts",
+    "test/home/**/*.tsx",
+    "test/join/**/*.ts",
+    "test/join/**/*.tsx",
+    "test/layout/**/*.ts",
+    "test/layout/**/*.tsx",
+    "test/tools/**/*.ts",
+    "test/tools/**/*.tsx",
+    "test/ui/**/*.ts",
+    "test/ui/**/*.tsx"
+  ],
+  "exclude": ["node_modules", "design-system", "mcp-server"]
+}
