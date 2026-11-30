@@ -6,9 +6,11 @@
  * Undo), or with the Your data dialog's clear, which sweeps sessionStorage
  * too (src/lib/utils/clear-local-data.ts).
  *
- * The store keeps one draft, under the key of the link it answers
- * (`hashSeed` of the address's fragment), so a new link starts a new draft.
- * It skips hydration at load; the page calls `hydrateFillDraft()` first.
+ * The store keeps a draft per link, under the key of the link it answers
+ * (`hashSeed` of the address's fragment), so a new link starts a new draft
+ * and opening one never touches another's: going back to the first link
+ * finds its draft as it was. It skips hydration at load; the page calls
+ * `hydrateFillDraft()` first.
  *
  * Also the draft's rules: what each field may hold (`fillProblems`, in the
  * writer's words) and the reply it makes (`makeFillReply`).
@@ -194,29 +196,58 @@ export function makeFillReply(ask: FillAsk, draft: FillDraft, id: string): FillR
 
 /* ── The store ──────────────────────────────────────────────────────── */
 
-interface FillDraftState {
-  /** The link this draft answers (`hashSeed` of its fragment), or null before any. */
-  packKey: number | null;
+/**
+ * How many links' drafts one tab keeps. Far more than anyone answers in one
+ * tab; past it, the draft changed longest ago goes, so storage stays small.
+ */
+export const FILL_DRAFTS_MAX = 10;
+
+/** One link's draft: the link it answers (`hashSeed` of its fragment) and what's written. */
+export interface FillDraftEntry {
+  packKey: number;
   draft: FillDraft;
 }
 
+interface FillDraftState {
+  /** A draft per link, the one changed last at the end; at most FILL_DRAFTS_MAX. */
+  drafts: FillDraftEntry[];
+}
+
+const isPackKey = (v: unknown): v is number =>
+  typeof v === "number" && Number.isInteger(v) && v >= 0;
+
+/** Drafts read back from this tab's storage: each rebuilt, each link once (its last), at most FILL_DRAFTS_MAX. */
+export function normalizeFillDrafts(raw: unknown): FillDraftEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const out: FillDraftEntry[] = [];
+  for (const e of raw.slice(-FILL_DRAFTS_MAX * 2)) {
+    if (!isRecord(e) || !isPackKey(e.packKey)) continue;
+    const packKey = e.packKey;
+    const at = out.findIndex((x) => x.packKey === packKey);
+    if (at >= 0) out.splice(at, 1);
+    out.push({ packKey, draft: normalizeFillDraft(e.draft) });
+  }
+  return out.slice(-FILL_DRAFTS_MAX);
+}
+
+/** The draft kept for the link `packKey`, or null when there's none. */
+export function fillDraftFor(drafts: readonly FillDraftEntry[], packKey: number): FillDraft | null {
+  return drafts.find((e) => e.packKey === packKey)?.draft ?? null;
+}
+
 export const useFillDraft = create<FillDraftState>()(
-  persist((): FillDraftState => ({ packKey: null, draft: { ...EMPTY_FILL_DRAFT } }), {
+  persist((): FillDraftState => ({ drafts: [] }), {
     name: FILL_DRAFT_KEY,
     storage: createJSONStorage(() => sessionStorage),
     skipHydration: true,
-    merge: (persisted, current) => {
-      const p = isRecord(persisted) ? persisted : {};
-      return {
-        ...current,
-        packKey: typeof p.packKey === "number" && Number.isFinite(p.packKey) ? p.packKey : null,
-        draft: normalizeFillDraft(p.draft),
-      };
-    },
+    merge: (persisted, current) => ({
+      ...current,
+      drafts: normalizeFillDrafts(isRecord(persisted) ? persisted.drafts : undefined),
+    }),
   })
 );
 
-/** Read back this tab's draft, once. */
+/** Read back this tab's drafts, once. */
 export async function hydrateFillDraft(): Promise<void> {
   const p = useFillDraft.persist;
   if (!p || p.hasHydrated()) return;
@@ -227,15 +258,23 @@ export async function hydrateFillDraft(): Promise<void> {
   }
 }
 
-/** Start answering the link `packKey`: a draft kept for another link is dropped. */
-export function claimFillDraft(packKey: number): void {
-  if (useFillDraft.getState().packKey === packKey) return;
-  useFillDraft.setState({ packKey, draft: { ...EMPTY_FILL_DRAFT } });
-}
+/** Whether a draft holds not even a space: what Clear my draft leaves. */
+const isEmptyDraft = (d: FillDraft) =>
+  d.name === "" &&
+  Object.values(d.manual).every((t) => t === "") &&
+  Object.values(d.map).every((t) => t === "") &&
+  d.facts.every((t) => t === "") &&
+  d.words.length === 0;
 
-/** Change the draft for the link `packKey` (a draft for another link is replaced). */
+/**
+ * Change the draft for the link `packKey`; drafts for other links stay as
+ * they are. A draft left empty (Clear my draft) is taken out of storage.
+ */
 export function setFillDraft(packKey: number, fn: (d: FillDraft) => FillDraft): void {
-  const s = useFillDraft.getState();
-  const current = s.packKey === packKey ? s.draft : EMPTY_FILL_DRAFT;
-  useFillDraft.setState({ packKey, draft: normalizeFillDraft(fn(current)) });
+  const { drafts } = useFillDraft.getState();
+  const draft = normalizeFillDraft(fn(fillDraftFor(drafts, packKey) ?? EMPTY_FILL_DRAFT));
+  const others = drafts.filter((e) => e.packKey !== packKey);
+  useFillDraft.setState({
+    drafts: isEmptyDraft(draft) ? others : [...others, { packKey, draft }].slice(-FILL_DRAFTS_MAX),
+  });
 }

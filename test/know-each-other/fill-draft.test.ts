@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   EMPTY_FILL_DRAFT,
+  FILL_DRAFTS_MAX,
   FILL_DRAFT_KEY,
-  claimFillDraft,
+  fillDraftFor,
   fillProblems,
   hasFillDraft,
   hydrateFillDraft,
   makeFillReply,
   normalizeFillDraft,
+  normalizeFillDrafts,
   setFillDraft,
   useFillDraft,
   type FillDraft,
@@ -18,8 +20,9 @@ import { KNOW_MAX } from "@/lib/stores/workspace-types";
 /**
  * The fill-in page's draft: its rules (a name, each field within its cap
  * and refused over it, never cut; facts without "[brackets]"; at least one
- * thing filled in), the reply it makes, and the store that keeps one draft
- * per link in this tab's sessionStorage only.
+ * thing filled in), the reply it makes, and the store that keeps a draft
+ * per link in this tab's sessionStorage only, opening one link never
+ * touching another's.
  */
 
 const ASK: FillAsk = { ...defaultFillAsk(), host: "Priya" };
@@ -106,7 +109,7 @@ describe("the draft as stored", () => {
   beforeEach(() => {
     sessionStorage.clear();
     localStorage.clear();
-    useFillDraft.setState({ packKey: null, draft: { ...EMPTY_FILL_DRAFT } });
+    useFillDraft.setState({ drafts: [] });
   });
 
   it("rebuilds whatever was stored", () => {
@@ -130,31 +133,70 @@ describe("the draft as stored", () => {
     expect(hasFillDraft(draft({ words: ["fair"] }))).toBe(true);
   });
 
-  it("keeps one draft per link, in this tab's sessionStorage only", async () => {
+  it("keeps a draft per link, in this tab's sessionStorage only", async () => {
     await hydrateFillDraft();
-    claimFillDraft(1);
     setFillDraft(1, (d) => ({ ...d, name: "Maya" }));
-    expect(useFillDraft.getState()).toMatchObject({ packKey: 1, draft: { name: "Maya" } });
+    expect(fillDraftFor(useFillDraft.getState().drafts, 1)).toMatchObject({ name: "Maya" });
     expect(sessionStorage.getItem(FILL_DRAFT_KEY)).toContain("Maya");
     expect(localStorage.length).toBe(0);
-    // The same link keeps it; another link starts afresh.
-    claimFillDraft(1);
-    expect(useFillDraft.getState().draft.name).toBe("Maya");
-    claimFillDraft(2);
-    expect(useFillDraft.getState()).toMatchObject({ packKey: 2, draft: { name: "" } });
+    // Another link starts afresh, and never touches the first link's draft.
+    expect(fillDraftFor(useFillDraft.getState().drafts, 2)).toBeNull();
+    setFillDraft(2, (d) => ({ ...d, name: "Omar" }));
+    expect(fillDraftFor(useFillDraft.getState().drafts, 1)?.name).toBe("Maya");
+    expect(fillDraftFor(useFillDraft.getState().drafts, 2)?.name).toBe("Omar");
+    // A draft cleared to nothing is taken out of storage; the other stays.
+    setFillDraft(1, () => EMPTY_FILL_DRAFT);
+    expect(fillDraftFor(useFillDraft.getState().drafts, 1)).toBeNull();
+    expect(sessionStorage.getItem(FILL_DRAFT_KEY)).not.toContain("Maya");
+    expect(sessionStorage.getItem(FILL_DRAFT_KEY)).toContain("Omar");
+    // A space typed into an empty draft is kept, not eaten.
+    setFillDraft(3, (d) => ({ ...d, name: " " }));
+    expect(fillDraftFor(useFillDraft.getState().drafts, 3)?.name).toBe(" ");
   });
 
-  it("reads a stored draft back clean", async () => {
+  it("keeps the drafts changed last, at most FILL_DRAFTS_MAX", async () => {
+    await hydrateFillDraft();
+    for (let key = 1; key <= FILL_DRAFTS_MAX + 2; key++) {
+      setFillDraft(key, (d) => ({ ...d, name: `Writer ${key}` }));
+    }
+    // Changing an older one moves it to the end.
+    setFillDraft(3, (d) => ({ ...d, name: "Writer 3 again" }));
+    const keys = useFillDraft.getState().drafts.map((e) => e.packKey);
+    expect(keys).toHaveLength(FILL_DRAFTS_MAX);
+    expect(keys.at(-1)).toBe(3);
+    expect(keys).not.toContain(1);
+    expect(keys).not.toContain(2);
+    expect(keys).toContain(FILL_DRAFTS_MAX + 2);
+  });
+
+  it("reads stored drafts back clean", async () => {
     sessionStorage.setItem(
       FILL_DRAFT_KEY,
-      JSON.stringify({ state: { packKey: 7, draft: { name: "Lee", facts: [1] } }, version: 0 })
-    );
-    await useFillDraft.persist.rehydrate();
-    expect(useFillDraft.getState()).toEqual(
-      expect.objectContaining({
-        packKey: 7,
-        draft: { ...EMPTY_FILL_DRAFT, name: "Lee", facts: [""] },
+      JSON.stringify({
+        state: {
+          drafts: [
+            { packKey: 7, draft: { name: "Lee", facts: [1] } },
+            { packKey: -1, draft: { name: "Bad key" } },
+            { packKey: "8", draft: { name: "Bad key" } },
+            "nope",
+            { packKey: 9, draft: { name: "Ann" } },
+            { packKey: 7, draft: { name: "Lee again", facts: [1] } },
+          ],
+        },
+        version: 0,
       })
     );
+    await useFillDraft.persist.rehydrate();
+    // Each link once, its last draft, rebuilt.
+    expect(useFillDraft.getState().drafts).toEqual([
+      { packKey: 9, draft: { ...EMPTY_FILL_DRAFT, name: "Ann" } },
+      { packKey: 7, draft: { ...EMPTY_FILL_DRAFT, name: "Lee again", facts: [""] } },
+    ]);
+    expect(normalizeFillDrafts({ packKey: 7, draft: {} })).toEqual([]);
+    expect(
+      normalizeFillDrafts(
+        Array.from({ length: FILL_DRAFTS_MAX + 5 }, (_, i) => ({ packKey: i, draft: {} }))
+      ).map((e) => e.packKey)
+    ).toEqual(Array.from({ length: FILL_DRAFTS_MAX }, (_, i) => i + 5));
   });
 });

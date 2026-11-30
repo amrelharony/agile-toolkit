@@ -55,12 +55,7 @@ import {
   newReplyLine,
   replyWarning,
 } from "@/app/(tools)/know-each-other/fill/fill-view";
-import {
-  EMPTY_FILL_DRAFT,
-  FILL_DRAFT_KEY,
-  hydrateFillDraft,
-  useFillDraft,
-} from "@/lib/know-each-other/fill-draft";
+import { FILL_DRAFT_KEY, hydrateFillDraft, useFillDraft } from "@/lib/know-each-other/fill-draft";
 import { makeFillLink, readReplyCode } from "@/lib/know-each-other/pack";
 import { KNOW_SETTINGS_INITIAL } from "@/lib/know-each-other/state";
 import { useHistoryStore } from "@/lib/history/history-store";
@@ -117,7 +112,7 @@ beforeEach(() => {
   window.sessionStorage.clear();
   h.toast.mockReset();
   h.exported = null;
-  useFillDraft.setState({ packKey: null, draft: { ...EMPTY_FILL_DRAFT } });
+  useFillDraft.setState({ drafts: [] });
   Object.defineProperty(navigator, "clipboard", {
     configurable: true,
     value: { writeText: h.writeText },
@@ -219,7 +214,7 @@ describe("the draft", () => {
     first.unmount();
     // Back from this tab's storage, as after a reload.
     const saved = window.sessionStorage.getItem(FILL_DRAFT_KEY)!;
-    useFillDraft.setState({ packKey: null, draft: { ...EMPTY_FILL_DRAFT } });
+    useFillDraft.setState({ drafts: [] });
     window.sessionStorage.setItem(FILL_DRAFT_KEY, saved);
     await useFillDraft.persist.rehydrate();
     const again = await renderPage();
@@ -232,6 +227,48 @@ describe("the draft", () => {
     openLink({}, "Omar");
     await renderPage();
     expect(screen.getByRole("textbox", { name: /Your name/ })).toHaveValue("");
+  });
+
+  it("keeps a link's draft when another link opens in the tab, for going back to it", async () => {
+    const a = openLink({}, "Priya");
+    await renderPage();
+    type(/Your name/, "Maya");
+    type("Best ways to reach me", "Chat first");
+    const go = async (path: string) => {
+      window.history.replaceState(null, "", path);
+      act(() => {
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      });
+      await screen.findByRole("textbox", { name: /Your name/ }, LOADED);
+    };
+    // A corrected link, with one more prompt: it starts empty, and erases nothing.
+    const b = makeFillLink(
+      {
+        ...KNOW_SETTINGS_INITIAL,
+        manualPrompts: [
+          ...KNOW_SETTINGS_INITIAL.manualPrompts,
+          { id: "kmore0000", label: "Mornings", text: "How do you start?" },
+        ],
+      },
+      { host: "Priya" }
+    );
+    if (!b.ok) throw new Error(b.reason);
+    await go(b.path);
+    expect(screen.getByRole("textbox", { name: "Mornings" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /Your name/ })).toHaveValue("");
+    expect(window.sessionStorage.getItem(FILL_DRAFT_KEY)).toContain("Chat first");
+    type(/Your name/, "Maya");
+    type("Mornings", "Slowly");
+    // Back to the first link: its draft is as it was.
+    await go(a.path);
+    expect(screen.queryByRole("textbox", { name: "Mornings" })).toBeNull();
+    expect(screen.getByRole("textbox", { name: /Your name/ })).toHaveValue("Maya");
+    expect(screen.getByRole("textbox", { name: "Best ways to reach me" })).toHaveValue(
+      "Chat first"
+    );
+    // And the corrected link's too.
+    await go(b.path);
+    expect(screen.getByRole("textbox", { name: "Mornings" })).toHaveValue("Slowly");
   });
 
   it("clears it at once with Undo, and puts focus on the name", async () => {
@@ -386,7 +423,7 @@ describe("the reply", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByText("Your words: Funny.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Remove my words" }));
-    expect(useFillDraft.getState().draft.words).toEqual([]);
+    expect(useFillDraft.getState().drafts.flatMap((e) => e.draft.words)).toEqual([]);
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Your own words" }))
     );

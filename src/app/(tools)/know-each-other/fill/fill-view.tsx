@@ -37,7 +37,7 @@ import {
 } from "@/lib/know-each-other/credit";
 import {
   EMPTY_FILL_DRAFT,
-  claimFillDraft,
+  fillDraftFor,
   fillProblems,
   hasFillDraft,
   hydrateFillDraft,
@@ -146,16 +146,15 @@ function FillForm({ ask, packKey }: { ask: FillAsk; packKey: number }) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     let live = true;
+    // Opening a link only reads: another link's draft stays, for going back to it.
     void hydrateFillDraft().then(() => {
-      if (!live) return;
-      claimFillDraft(packKey);
-      setReady(true);
+      if (live) setReady(true);
     });
     return () => {
       live = false;
     };
   }, [packKey]);
-  const stored = useFillDraft((s) => (s.packKey === packKey ? s.draft : null));
+  const stored = useFillDraft((s) => fillDraftFor(s.drafts, packKey));
   const draft = stored ?? EMPTY_FILL_DRAFT;
 
   const [attempted, setAttempted] = useState(false);
@@ -201,8 +200,7 @@ function FillForm({ ask, packKey }: { ask: FillAsk; packKey: number }) {
   };
 
   const clear = () => {
-    const s = useFillDraft.getState();
-    const saved = s.packKey === packKey ? s.draft : null;
+    const saved = fillDraftFor(useFillDraft.getState().drafts, packKey);
     nameRef.current?.focus();
     if (!saved || !hasFillDraft(saved)) return;
     undoable({
