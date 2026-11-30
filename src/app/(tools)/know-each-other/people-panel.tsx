@@ -8,7 +8,7 @@
  * for a visitor and for the signed-in owner, once that's known.
  */
 
-import { useState, type ReactNode, type RefObject } from "react";
+import { useId, useState, type ReactNode, type RefObject } from "react";
 import { MoreHorizontal, Trash2, UserPlus, Users } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { SectionCard } from "@/components/shared/section-card";
@@ -80,6 +80,8 @@ export function PeoplePanel({
   children,
 }: PeoplePanelProps) {
   const [confirming, setConfirming] = useState(false);
+  /** Ties a held row's greyed "Remove their entries" to its reason. */
+  const whyId = useId();
   const form = useItemForm<PersonDraft, PersonValues, "name">({
     initial: { name: "" },
     validate: (d) => validatePerson(d, profiles, roster),
@@ -108,7 +110,7 @@ export function PeoplePanel({
       {children}
       {profiles.length > 0 && (
         <ul aria-label="People with entries" className="space-y-2">
-          {profiles.map((p) => {
+          {profiles.map((p, index) => {
             const example = isExampleId(p.id);
             const held = inGame.has(p.id);
             const gone = left.has(p.id);
@@ -135,7 +137,7 @@ export function PeoplePanel({
                   <p className="text-xs text-sub">{facts.join(" · ")}</p>
                   <p className="break-words text-xs text-sub">{profileLine(p, manualPrompts)}</p>
                 </div>
-                <div className="flex flex-wrap items-center gap-1">
+                <div className="flex min-w-0 flex-wrap items-center gap-1">
                   {gone && (
                     <Button
                       type="button"
@@ -144,10 +146,17 @@ export function PeoplePanel({
                       className="min-touch-coarse"
                       disabled={held}
                       aria-label={`Remove their entries: ${who}`}
+                      aria-describedby={held ? `${whyId}-${index}` : undefined}
                       onClick={() => onRemove(p)}
                     >
                       Remove their entries
                     </Button>
+                  )}
+                  {/* Never greyed out without saying why. */}
+                  {gone && held && (
+                    <span id={`${whyId}-${index}`} className="min-w-0 text-xs text-sub">
+                      {END_GAME_FIRST}
+                    </span>
                   )}
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>

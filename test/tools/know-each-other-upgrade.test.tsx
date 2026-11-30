@@ -397,6 +397,22 @@ describe("people", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove their entries: Sam" }));
     expect(ws().knowProfiles!.map((p) => p.id)).toEqual(["k1"]);
   });
+
+  it("says why Remove their entries is off while a live game holds them", async () => {
+    useWorkspaceStore.setState({
+      teamMembers: [member("m1", "Maya")],
+      knowProfiles: [
+        person("k1", "Maya", { memberId: "m1" }),
+        person("k2", "Sam", { memberId: "m9" }),
+      ],
+    });
+    await renderPage();
+    tab("Game");
+    fireEvent.click(await screen.findByRole("button", { name: "Go live" }, LOADED));
+    const button = screen.getByRole("button", { name: "Remove their entries: Sam" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription("End the game first.");
+  });
 });
 
 /* ── User manuals ─────────────────────────────────────────────────── */
