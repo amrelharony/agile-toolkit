@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { VoteRoundPanel, type EndLiveRoomRef } from "@/components/collab/vote-room";
 import type { SaveVoteRound } from "@/components/collab/vote-room/save-round";
 import { CONSENSUS_LABELS } from "@/lib/estimation/consensus";
@@ -49,6 +49,9 @@ export function LiveRound({
   // card dragged on the board) leaves no story to ask about: the panel
   // keeps the round the room opened with.
   const [hosting, setHosting] = useState(false);
+  // One room brings several onLiveChange calls (opened, results shown,
+  // saved): only the first after null is it opening, logged once.
+  const wasOpen = useRef(false);
   const chosen = (picked ?? liveBatch(board)).filter((id) => candidates.some((c) => c.id === id));
   const questionnaire = useMemo(
     () => (chosen.length > 0 ? sizingQuestionnaire(board, chosen, optional) : null),
@@ -113,9 +116,11 @@ export function LiveRound({
         questionnaire={questionnaire}
         onSave={onSave}
         onLiveChange={(room) => {
+          const opened = room !== null && !wasOpen.current;
+          wasOpen.current = room !== null;
           setHosting(room !== null);
           onLiveChange?.(room !== null);
-          if (room) onStart?.(questionnaire?.questions.length ?? 0);
+          if (opened) onStart?.(questionnaire?.questions.length ?? 0);
         }}
         renderResults={(result) => <SizingResults result={result} board={board} />}
         endRoomRef={endRoomRef}
