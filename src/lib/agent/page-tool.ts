@@ -7,12 +7,26 @@
 import { getToolById, getToolByPath, type ToolDefinition } from "@/lib/constants/tools";
 
 /**
+ * Pages someone opens from a link a tool made, which aren't that tool's page
+ * for Amr: a writer filling in their Know Each Other entries, a player of an
+ * Ice Breaker game, an estimator of Planning Poker's estimate without a
+ * meeting. On them Amr offers none of the tool's verbs.
+ */
+const NOT_TOOL_PAGES: ReadonlySet<string> = new Set([
+  "/know-each-other/fill",
+  "/icebreaker/play",
+  "/planning-poker/estimate",
+]);
+
+/**
  * The id of the tool the page belongs to (not the raw URL slug, which isn't
  * always the id). A tool's sub-page (/retro/abc) and a trailing slash count as
- * the tool. null on pages that aren't a tool (/, /settings).
+ * the tool. null on pages that aren't a tool (/, /settings) and on the pages
+ * opened from a tool's link (NOT_TOOL_PAGES), trailing slash or not.
  */
 export function toolIdForPath(pathname: string | null | undefined): string | null {
   if (!pathname) return null;
+  if (NOT_TOOL_PAGES.has(pathname.replace(/\/+$/, ""))) return null;
   const exact = getToolByPath(pathname);
   if (exact) return exact.id;
   const m = pathname.match(/^\/([a-z0-9-]+)\//);

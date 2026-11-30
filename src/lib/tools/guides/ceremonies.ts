@@ -114,7 +114,7 @@ export const GUIDES: ToolGuide[] = [
   {
     toolId: "icebreaker",
     summary:
-      "An icebreaker is a short activity at the start of a meeting that gets everyone talking. The generator picks one of more than 50 activities to fit your group, time and energy, can skip what the team did lately, and times it for you.",
+      "An icebreaker is a short activity at the start of a meeting that gets everyone talking. The generator picks one of more than 50 activities to fit your group, time and energy, can skip what the team did lately, and times it for you. Six of them you can play right here.",
     whenToUse: [
       "Opening a retro, workshop or planning session, especially with new or remote members.",
       "When a meeting needs an energy lift or the room is quiet.",
@@ -122,24 +122,25 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       'Check People: with a team roster it starts at your team\'s size ("7 people, from your team"). Click Change to type another number, or leave it blank for any size.',
-      "Set Time (up to 2, 5, 10 or 15 min), Energy Level and Category. Show adds Favorites only once you have favorites, and Hide used in the last 2 weeks once you have recent uses. The sentence by Random Pick says how many fit.",
+      "Set Time, Energy Level and Category. The sentence by Random Pick says how many fit.",
       "Click Random Pick, or click a card under Browse All. The activity opens above Browse All with its Instructions.",
-      "Click Start N-min timer (Start 5-min timer, say). It keeps counting in the docked timer at the bottom left while you open the retro board, and the activity is recorded as used, with Undo. If another page's timer is running, such as the Ceremony Timer's, the card says so and leaves it alone.",
-      "Ran it without the timer? Click Mark as used, set Used on and click Record use. History lists every use: change a date with the pencil, or remove one with Undo.",
-      "Tap the heart on activities that worked. Click Export, then Copy as Markdown, for a facilitation card with your favorites and history. When an event in your active sprint starts within the hour, Next step under the tool links to it.",
+      "Click Start N-min timer: it keeps counting in the docked timer while you open the retro board, and records the activity as used, with Undo. Ran it without the timer? Click Mark as used, set Used on and click Record use.",
+      "Two Truths and a Lie, Would You Rather, Team Spectrum, Guess the Drawing, Agile Jargon Bingo and Escape the Release show Play it here. Play on this screen, or on everyone's phones for Two Truths, Would You Rather and Escape the Release. Bingo cards and escape clues can also go out as a link.",
+      "Ask Amr suggests pairs, line-ups and words on a theme, and Suggest without AI picks from the built-in lists. Nothing is added until you click Add.",
+      "Tap the heart on activities that worked. Click Export, then Copy as Markdown, for a facilitation card with your favorites and history, and the game's rounds.",
     ],
     tips: [
       "Let people pass, and never make sharing personal details mandatory.",
       "Match the energy to the moment: Low before a reflective retro, High to wake up a long workshop.",
-      "Random Pick never repeats the activity just shown. With Hide used on, it skips the last two weeks too; if that leaves nothing, click Include the recent ones.",
+      "Names, statements and scores you type for a game stay in this tab, and go when you close it.",
       "New here? Load an example, below Browse All, adds a team's past warm-ups, two of them recent. Clear example removes them.",
     ],
-    timebox: "2–15 minutes",
+    timebox: "2–20 minutes",
   },
   {
     toolId: "liberating-structures",
     summary:
-      "Liberating Structures are simple meeting formats that get everyone contributing, not just the loudest voices. This picker holds 12 of the 33 structures, with their purpose, people, timing and steps, and runs the steps on a timer.",
+      "Liberating Structures are simple meeting formats that get everyone contributing, not just the loudest voices. This picker holds 22 of them and four other workshop formats, such as the Lightning Decision Jam, with their purpose, people, timing and steps, runs the steps on a timer and keeps what the room said.",
     whenToUse: [
       "Planning a workshop, retro or all-hands where you want input from everyone.",
       "When the same few people dominate discussions.",
@@ -147,18 +148,17 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Start from Purpose: what should the group leave with? Ideas, Prioritize, Get help, Make sense, Stop doing, Plan, Connect or Self-organize.",
-      "Type the number of People (or click Use team size), then pick the Ceremony (Planning, Refinement, Review or Retro) and the Timing. The sentence under the filters says how many fit and which is quickest.",
-      "Click a card to see its steps and minutes. Click Save (or the heart) on the ones you want. They appear under Your favorites, where you can open one or remove it with Undo.",
-      "Click Start step timer. The step timer at the top of the page counts down each step on the docked timer, so it keeps going while you're on the retro board. It waits at Time's up: click Next step (Finish on the last), or use Pause and Stop.",
-      "For a longer session, chain two or three, for example Impromptu Networking to open, 1-2-4-All for ideas and 25/10 Crowd Sourcing to prioritize. With no favorites yet, Load an example retro plan saves these three and sets Ceremony to Retro.",
-      "Click Export, then Copy as Markdown, for the open structure's timed plan and your favorites, ready for the invite. Export CSV lists the favorites.",
+      "Type the number of People (or click Use team size), then pick the Ceremony, the Timing and From: Liberating Structures or Other formats. The sentence under the filters says how many fit and which is quickest.",
+      "Click a card for the question to ask, what to bring and its steps. Type What's it for?, then press Ask Amr for the question or Use the card's question, and Copy the question. Save (or the heart) keeps it under Your favorites.",
+      "Click Start step timer. It counts down each step on the docked timer, so it keeps going while you're on another page. It waits at Time's up: click Next step (Finish on the last), or use Pause and Stop.",
+      "On a card that keeps results, press Start a run and write the room's lines in its sections, or Collect from the room and Vote in the room on everyone's phones. Mark the run Done at the end.",
+      "Send a line on with Send to…, with Undo. Click Export, then Copy as Markdown, for the timed plan, your favorites and the run's results.",
     ],
     tips: [
       "Stick to the timings and the exact question. The tight structure is what makes them work.",
       "Start with 1-2-4-All. It fits almost any meeting and needs no preparation. Its card can also Open in the Ceremony Timer.",
       "The step timer never replaces a timer another page is running. Stop that one first; the card links to it.",
       "Discovery & Action Dialogue and Open Space Technology run at the group's pace, so they have no step timer.",
-      "With a sprint running, save a structure that suits your next Scrum event: in the two days before it, Next step under the tool suggests using it there.",
     ],
   },
   {
@@ -327,7 +327,7 @@ export const GUIDES: ToolGuide[] = [
   {
     toolId: "quick-vote",
     summary:
-      "Quick Vote runs a fast vote in any meeting: fist of five, Roman vote, confidence, ROTI, a custom scale, a poll, a ranking, gradients of agreement, ELMO, dot voting, ESVP, a safety check, guess the number, the feelings wheel, the perfection game or value poker. Run it in a live room, where people see only the totals, count hands on one screen, or use hold-up cards on phones.",
+      "Quick Vote runs a fast vote in any meeting: fist of five, Roman vote, confidence, ROTI, a custom scale, a poll, a ranking, gradients of agreement, ELMO, dot voting, ESVP, a safety check, guess the number, the feelings wheel, the perfection game, value poker, a 2×2 or XY plot or pins on a picture. Run it in a live room, where people see only the totals, count hands on one screen, or use hold-up cards on phones.",
     whenToUse: [
       "To check agreement before moving on: is everyone at least a three on this plan?",
       "At the end of a meeting, to ask whether it was worth the time (ROTI).",
@@ -338,6 +338,7 @@ export const GUIDES: ToolGuide[] = [
       "Type the question and, for a poll, a ranking or dot voting, its options: paste a list, take it from the backlog or the retro board, or let Amr suggest some. You keep, change or drop each one.",
       "Run it: open a live room and share its code, count hands and type the totals, or have everyone set up the same format on their phone and open the hold-up cards, face down until you say show.",
       "Reveal the result. People see the totals, never who voted what. ESVP and the safety check show from 5 answers and run live or on paper slips, never on cards or by a show of hands.",
+      "2×2 and XY plot puts up to 12 items on two scales, such as value and effort, and Pin on a picture has everyone tap a spot on a picture. Both run live, or you type the counts, and show where the room put each one.",
       "Talk about the spread, not just the average: ask the lowest and the highest votes what they see.",
       "Save the round. Add the real answer to a guess, save value poker's agreed value to its backlog item, or send the result to the Decision Log or the retro.",
     ],
@@ -532,5 +533,29 @@ export const GUIDES: ToolGuide[] = [
       "The Kata and its coaching talk come from Mike Rother's Toyota Kata; the words here are our own.",
     ],
     timebox: "Fifteen minutes per coaching talk; an hour or two to write an A3.",
+  },
+  // ── Phase 44: Open Space (Retrospect & improve) ──
+  {
+    toolId: "open-space",
+    summary:
+      "Open Space lets a large group set its own agenda. Anyone can propose a session, from their phone or out loud; people upvote the ones they'll go to; you place the sessions in rooms and times, and show the agenda on the shared screen.",
+    whenToUse: [
+      "A big group with a shared question and no fixed agenda, such as an unconference or a guild day.",
+      "When the people closest to a problem know best what to talk about.",
+      "An event of half a day or more, where people move between sessions.",
+    ],
+    steps: [
+      "Set up: give the event a title and its theme as a question, then name the spaces and the time slots.",
+      "Marketplace: add each session with its convener and how many are going, or Open a live board so people propose and upvote sessions on their phones, then Add N new posts to the marketplace.",
+      "Place the sessions on the agenda with Move to… on each card, or press Suggest a layout, then Use this layout. Undo takes it back.",
+      "On the day, Now and next shows what's on, and Present puts the agenda on the shared screen.",
+      "Add notes and actions to each session, and send an action to Retro Actions or the backlog, with Undo.",
+      "Press Ask Amr to draft the proceedings, or Draft without AI, then Close the event and export it.",
+    ],
+    tips: [
+      "Start with whoever turns up, and let anyone move to another session when they're not learning or adding anything.",
+      "A board holds eight time slots, so a two-day event runs as two events.",
+    ],
+    timebox: "Half a day to two days; 20–40 minutes for the marketplace",
   },
 ];

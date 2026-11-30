@@ -11,7 +11,8 @@
  * entity doesn't exist yet writes to today's closest slice: `dependency` to
  * the Dependency Map's graph (until the one dependency model lands).
  * `opportunity` adds a node to the Opportunity Tree (an interview quote
- * raised as an opportunity).
+ * raised as an opportunity). `community-topic` adds a topic to a community of
+ * practice's backlog (a training plan's open question).
  */
 
 import type { HandoffLink, HandoffRoute, HandoffRouteId } from "./types";
@@ -32,6 +33,7 @@ import { bugRoute } from "./targets/bug";
 import { interruptRoute } from "./targets/interrupt";
 import { epicRoute } from "./targets/epic";
 import { agreementRuleRoute } from "./targets/agreement-rule";
+import { communityTopicRoute } from "./targets/community-topic";
 
 /** One route per id in HANDOFF_ROUTE_IDS: a stored link on any of them reads through its route. */
 export const HANDOFF_ROUTES: Readonly<Record<HandoffRouteId, HandoffRoute>> = {
@@ -52,6 +54,8 @@ export const HANDOFF_ROUTES: Readonly<Record<HandoffRouteId, HandoffRoute>> = {
   interrupt: interruptRoute,
   epic: epicRoute,
   "agreement-rule": agreementRuleRoute,
+  // Phase 44, the tools plan's phase 3.
+  "community-topic": communityTopicRoute,
 };
 
 export function getHandoffRoute(id: HandoffRouteId): HandoffRoute {

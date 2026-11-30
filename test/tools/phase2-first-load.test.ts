@@ -175,14 +175,15 @@ describe("what a tool page's first load leaves out", () => {
     expect(firstLoad("src/lib/hypotheses/model.ts")).toContain("src/lib/utils/unit-after.ts");
   });
 
-  it("Kickoff's Send to… loads its items and the sender when the menu is near; the reasons keep the registry", () => {
+  it("Kickoff's Send to… loads its items, the sender and the registry when the menu is near", () => {
     const reached = firstLoad("src/app/(tools)/kickoff/kickoff-client.tsx");
     expect(reached).toContain("src/app/(tools)/kickoff/send-menu.tsx");
-    // A line's reason for an off route reads the route's own check as the page draws.
-    expect(reached).toContain("src/lib/handoffs/registry.ts");
+    // An off route says why inside the open menu, under its name, so the
+    // page no longer reads the routes' own checks as it draws.
     for (const lazy of [
       "src/components/handoff/send-to-menu-items.tsx",
       "src/lib/handoffs/send.ts",
+      "src/lib/handoffs/registry.ts",
     ]) {
       expect(reached, lazy).not.toContain(lazy);
     }

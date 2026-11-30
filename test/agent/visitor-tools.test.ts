@@ -30,6 +30,7 @@ import {
   enterLiveVisitorRoom,
   inLiveVisitorRoom,
 } from "@/lib/realtime/live-visitor-room";
+import { pageActions } from "@/lib/agent/tool-selection";
 import { VISITOR_LIMITS } from "@/lib/visitor-ai/contract";
 import type { ChatMessage } from "@/lib/agent/types";
 
@@ -71,8 +72,8 @@ describe("isVisitorAction", () => {
   /**
    * Besides the canvas, the verbs that run a live room on the page (they
    * reach the people in it), each named here so a new one is a decision:
-   * Audience Wall's room controls, and the round an open Quick Vote room
-   * asks next.
+   * Audience Wall's room controls, the round an open Quick Vote room
+   * asks next, and the live quiz room's controls.
    */
   const LIVE_ROOM_VERBS = [
     "tool.audience_wall.room_status",
@@ -82,6 +83,12 @@ describe("isVisitorAction", () => {
     "tool.audience_wall.lower_hands",
     "tool.audience_wall.scoring",
     "tool.quick_vote.start_round",
+    "tool.quiz.room_status",
+    "tool.quiz.next",
+    "tool.quiz.reveal",
+    "tool.quiz.open_board",
+    "tool.quiz.close_question",
+    "tool.quiz.add_time",
   ];
 
   it("leaves only the canvas actions and the live-room verbs closed to visitors", () => {
@@ -154,7 +161,10 @@ describe("buildVisitorTurnTools on the real registry", () => {
   it("falls back to the page's actions when the words rank nothing", () => {
     const offered = names("zzqx", "retro");
     expect(offered).toContain("tool_retro_add_card");
-    expect(offered.every((n) => /retro/.test(n))).toBe(true);
+    // Only the page's own actions and the reads it needs (an overall retro reads the team map).
+    const own = new Set(pageActions("retro", registry.list()).map((a) => claudeNameFromId(a.id)));
+    expect(offered.filter((n) => !own.has(n))).toEqual([]);
+    expect(offered.filter((n) => !/retro/.test(n))).toEqual(["workspace_org_team_list"]);
     // Off a tool page, nothing to fall back on: no tools.
     expect(names("zzqx", null)).toEqual([]);
   });

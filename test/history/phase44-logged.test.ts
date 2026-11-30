@@ -1,0 +1,65 @@
+// @vitest-environment node
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import * as CATALOGS from "@/lib/history/event-actions";
+
+/**
+ * Every history name of the tools plan's phase 3 is logged somewhere in src
+ * once its tool has landed: a name no page logs is a history event the tool
+ * can never produce, which history filters, the mascot and insights would
+ * then carry as dead weight (Phase 2's lesson). The base's stub pages log
+ * nothing, so both lists start empty; the lead appends each new tool's
+ * catalog, or an addition's keys, at that tool's landing.
+ */
+
+/** The new tools' catalogs, every name of each to be logged (appended at each landing). */
+const NEW_TOOL_CATALOGS: readonly string[] = [];
+
+/** The names phase 3 adds to existing tools' catalogs, by catalog and key (appended at each landing). */
+const ADDED_NAMES: readonly [catalog: string, key: string][] = [];
+
+const SRC = join(process.cwd(), "src");
+const CATALOG_FILE = join(SRC, "lib/history/event-actions.ts");
+
+/** Every source file's text, the catalog itself and the generated registry left out. */
+function sources(dir: string, out: string[] = []): string[] {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) {
+      if (e.name !== "_generated") sources(p, out);
+    } else if (/\.tsx?$/.test(e.name) && p !== CATALOG_FILE) {
+      out.push(readFileSync(p, "utf8"));
+    }
+  }
+  return out;
+}
+
+const catalog = (name: string) =>
+  (CATALOGS as unknown as Record<string, Record<string, string> | undefined>)[name];
+
+/** Whether `catalog.key` is used somewhere in src. */
+const logs = (all: string, name: string, key: string) =>
+  new RegExp(`\\b${name}\\s*\\.\\s*${key}\\b`).test(all);
+
+describe("the phase 3 history names", () => {
+  const all = sources(SRC).join("\n");
+
+  it("every name of each landed new tool's catalog is logged somewhere in src", () => {
+    for (const name of NEW_TOOL_CATALOGS) {
+      const actions = catalog(name);
+      expect(actions, name).toBeDefined();
+      const keys = Object.keys(actions ?? {});
+      expect(keys.length, name).toBeGreaterThan(0);
+      const unlogged = keys.filter((k) => !logs(all, name, k));
+      expect(unlogged, name).toEqual([]);
+    }
+  });
+
+  it("every landed addition to an existing tool's catalog is logged somewhere in src", () => {
+    for (const [name, key] of ADDED_NAMES) {
+      expect(catalog(name)?.[key], `${name}.${key}`).toBeDefined();
+      expect(logs(all, name, key), `${name}.${key}`).toBe(true);
+    }
+  });
+});

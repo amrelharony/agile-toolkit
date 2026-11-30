@@ -344,4 +344,27 @@ export const GUIDES: ToolGuide[] = [
     ],
     timebox: "Ten minutes a sprint.",
   },
+  // ── Phase 44: Flow Games (Track delivery) ──
+  {
+    toolId: "flow-games",
+    summary:
+      "Flow Games are short team games that show how work flows: why small batches deliver sooner, why limiting work in progress finishes more, how shortcuts pile up debt, and how a team gets better round by round. Play with coins, sticky notes, dice or balls, or let the page work it out, then compare the rounds on a chart.",
+    whenToUse: [
+      "Showing a team why small batches and WIP limits help, by letting people feel it.",
+      "A retro or a training where the team should see how its work flows.",
+    ],
+    steps: [
+      "Click a game, add the players, and press Start game.",
+      "Penny game: Simulate shows how the batch size changes when the first coins come out, or Play with real coins and press First coins out and All done for each batch size.",
+      "Dot game and Ball pass: Start round runs each round on the timer; then type what got done and what you'll change.",
+      "Coin-flip kanban: press Heads or Tails for each player each day, or Flip for everyone, then play a round with WIP limits and compare.",
+      "Debt dice: each sprint, choose what to spend on tidying up, then Roll, or type the total the team really rolled.",
+      "Finish game, then Ask Amr for debrief questions or Suggest without AI, and send a takeaway to Retro Actions or the Working Agreement.",
+    ],
+    tips: [
+      "Play first and explain after: people learn more from what they felt than from the rules.",
+      "Present shows a game large on the shared screen, and Load example shows finished games.",
+    ],
+    timebox: "20–45 minutes a game",
+  },
 ];

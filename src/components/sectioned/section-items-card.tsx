@@ -10,8 +10,9 @@
  *   Delete (with Undo). Below `sm` the actions sit under the text, so a
  *   phone never scrolls sideways. A field at the end adds a line on Enter
  *   (or Add), up to the section's `max`; a full section says so.
- * - A single or long answer: one field (a growing box for long), saved when
- *   the field is left. Clearing it removes the answer, with Undo.
+ * - A single or long answer: one field, saved when the field is left (a
+ *   single answer is one line that wraps, and Enter saves it; a long one a
+ *   growing box). Clearing it removes the answer, with Undo.
  *
  * The card holds no document state: `items` in, `onChange(next)` out. The
  * tool's store write may refuse a change by returning a sentence (say, the
@@ -39,7 +40,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import { nanoid } from "nanoid";
 import { Plus, Trash2 } from "lucide-react";
 import { SectionCard } from "@/components/shared/section-card";
-import { BlurInput, BlurTextarea } from "@/components/shared/blur-fields";
+import { BlurTextarea } from "@/components/shared/blur-fields";
 import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item-editor";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -566,7 +567,9 @@ function AnswerBody<I extends SectionItem>({
               aria-label={def.label}
             />
           ) : (
-            <BlurInput
+            // One line that wraps, so a long answer shows whole on a phone.
+            <BlurTextarea
+              oneLine
               id={fieldId}
               value={first?.text ?? ""}
               onCommit={onCommit}

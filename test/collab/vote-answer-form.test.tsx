@@ -103,6 +103,23 @@ describe("VoteAnswerForm", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("This round has closed.");
   });
 
+  it("keeps the answers with no line of its own when the caller says why itself", async () => {
+    const { onSubmit, pick, send, group } = setup("kept");
+    pick(/Fun/, "Green");
+    pick(/Speed/, "Yellow");
+    await act(async () => send());
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(within(group(/Fun/)).getByRole("radio", { name: "Green" })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+    expect(within(group(/Speed/)).getByRole("radio", { name: "Yellow" })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+  });
+
   it("shows a disabled reason and doesn't send", async () => {
     const { onSubmit, pick } = setup("sent", "The room is full, so you can watch only.");
     pick(/Fun/, "Green");

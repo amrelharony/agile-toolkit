@@ -560,14 +560,14 @@ describe("sending lines on", () => {
       })
     );
     renderPage();
-    expect(
-      screen.getByText("Rate its impact before it goes to the Risk Register.")
-    ).toBeInTheDocument();
+    const rateImpact = "Rate its impact before it goes to the Risk Register.";
+    // The menu says why the route is greyed, so the line doesn't say it too.
+    expect(screen.queryByText(rateImpact)).toBeNull();
     openSend(/^Send to… Certification is slow/);
-    expect(screen.getByRole("menuitem", { name: "Risk Register" })).toHaveAttribute(
-      "aria-disabled",
-      "true"
-    );
+    const risk = screen.getByRole("menuitem", { name: "Risk Register" });
+    expect(risk).toHaveAttribute("aria-disabled", "true");
+    expect(risk).toHaveAccessibleDescription(rateImpact);
+    expect(screen.getAllByText(rateImpact)).toHaveLength(1);
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     const bad = screen.getByRole("radiogroup", {
       name: "How bad would “Certification is slow” be?",
@@ -678,7 +678,11 @@ describe("sending lines on", () => {
       }),
     ]);
     expect(byId("k3").sections.rules[0].sentTo?.[0].route).toBe("agreement-rule");
-    // Once sent, the rule is there because of the send: no reason shows.
+    // Once sent, the rule is there because of the send: the menu opens it, no reason shows.
+    openSend(/^Send to… We pair on payments \(sent\)/);
+    expect(
+      screen.getByRole("menuitem", { name: /Working Agreement rule.*Sent · Open/ })
+    ).toBeInTheDocument();
     expect(screen.queryByText("The Working Agreement already has this rule.")).toBeNull();
   });
 
@@ -708,16 +712,18 @@ describe("sending lines on", () => {
       })
     );
     renderPage();
-    expect(screen.getByText("The Working Agreement already has this rule.")).toBeInTheDocument();
+    const hasRule = "The Working Agreement already has this rule.";
+    // The menu says why the route is greyed, so the line doesn't say it too.
+    expect(screen.queryByText(hasRule)).toBeNull();
     openSend(/^Send to… We start on time\./);
-    expect(screen.getByRole("menuitem", { name: "Working Agreement rule" })).toHaveAttribute(
-      "aria-disabled",
-      "true"
-    );
-    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-    // The rule leaves the agreement: the reason goes with it.
+    const rule = () => screen.getByRole("menuitem", { name: "Working Agreement rule" });
+    expect(rule()).toHaveAttribute("aria-disabled", "true");
+    expect(rule()).toHaveAccessibleDescription(hasRule);
+    expect(screen.getAllByText(hasRule)).toHaveLength(1);
+    // The rule leaves the agreement while the menu is open: the reason goes with it.
     act(() => useWorkspaceStore.setState({ workingAgreements: [] }));
-    expect(screen.queryByText("The Working Agreement already has this rule.")).toBeNull();
+    expect(screen.queryByText(hasRule)).toBeNull();
+    expect(rule()).not.toHaveAttribute("aria-disabled");
   });
 
   it("sends the problem statement as an opportunity or a root-cause analysis", () => {

@@ -1,0 +1,203 @@
+"use client";
+
+/**
+ * A check's rounds over time: one line per dimension through the lazy
+ * `Chart` (Recharts loads only when it draws), from 2 rounds. It claims a
+ * direction only from MIN_SAMPLE.trend (6) rounds a dimension scored in,
+ * comparing its last three with its first three; below that it says "Too
+ * few rounds to call a direction." With one round, `NotEnoughData` says
+ * how many more to save. The summary and the table carry every number, so
+ * the drawing is hidden from screen readers.
+ *
+ * Pass rounds already read through `roundsFor` (one tool, check and
+ * audience); rounds of another check are skipped.
+ */
+
+import { Chart } from "@/components/charts/lazy-chart";
+import { CHART_COLORS, chartTheme } from "@/components/charts/chart-theme";
+import { ChartFigure } from "@/components/shared/chart-card";
+import { NotEnoughData } from "@/components/shared/not-enough-data";
+import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
+import { NO_VALUE, type ChartTable } from "@/lib/charts/chart-text";
+import { changeText, scoreText } from "@/lib/assessments/format";
+import { CHANGE_NOTABLE, trendOf, type TrendPoint } from "@/lib/assessments/score";
+import { scaleRange } from "@/lib/assessments/bands";
+import type { AssessmentInstrument } from "@/lib/assessments/types";
+import type { AssessmentRound } from "@/lib/stores/workspace-types";
+
+/** Rounds before the trend draws at all. */
+export const TREND_MIN_ROUNDS = 2;
+/** Rounds at either end compared for a direction. */
+const ENDS = 3;
+
+export const TOO_FEW_FOR_DIRECTION = "Too few rounds to call a direction.";
+
+/** "3 Nov 2026": British, read in UTC so a day never shifts. */
+function dayText(day: string): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return day;
+  return d.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+const mean = (xs: readonly number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
+
+export interface TrendDirection {
+  id: string;
+  label: string;
+  /** Null below MIN_SAMPLE.trend scored rounds. */
+  direction: "rising" | "falling" | "steady" | null;
+  /** The last three rounds' mean less the first three's, from MIN_SAMPLE.trend rounds. */
+  delta: number | null;
+}
+
+/** Each dimension's direction over `points`, claimed only from MIN_SAMPLE.trend scored rounds. */
+export function trendDirections(
+  inst: AssessmentInstrument,
+  points: readonly TrendPoint[]
+): TrendDirection[] {
+  const { min, max } = scaleRange(inst.scale);
+  const notable = CHANGE_NOTABLE * (max - min);
+  return inst.dimensions.map((d) => {
+    const scores = points
+      .map((p) => p.dims[d.id])
+      .filter((s): s is number => typeof s === "number");
+    if (scores.length < MIN_SAMPLE.trend) {
+      return { id: d.id, label: d.label, direction: null, delta: null };
+    }
+    const delta = mean(scores.slice(-ENDS)) - mean(scores.slice(0, ENDS));
+    const direction =
+      Math.abs(delta) >= notable - 1e-9 ? (delta > 0 ? "rising" : "falling") : "steady";
+    return { id: d.id, label: d.label, direction, delta };
+  });
+}
+
+/** The trend's one sentence. */
+export function trendSummary(inst: AssessmentInstrument, points: readonly TrendPoint[]): string {
+  const n = points.length;
+  const dirs = trendDirections(inst, points).filter((d) => d.direction !== null);
+  if (dirs.length === 0) return `${n} rounds so far. ${TOO_FEW_FOR_DIRECTION}`;
+  const parts = dirs.map((d) =>
+    d.direction === "steady"
+      ? `${d.label} steady`
+      : `${d.label} ${d.direction} (${changeText(d.delta as number)})`
+  );
+  return `Over ${n} rounds: ${parts.join(", ")}.`;
+}
+
+/** The rounds as table rows: a row per round, a column per dimension. */
+export function trendTableOf(
+  inst: AssessmentInstrument,
+  points: readonly TrendPoint[]
+): ChartTable {
+  return {
+    columns: ["Round", ...inst.dimensions.map((d) => d.label)],
+    caption: "Each round's scores by dimension",
+    rows: points.map((p) => [
+      dayText(p.date),
+      ...inst.dimensions.map((d) => {
+        const s = p.dims[d.id];
+        return typeof s === "number" ? scoreText(s) : NO_VALUE;
+      }),
+    ]),
+  };
+}
+
+export function AssessmentTrend({
+  instrument,
+  rounds,
+  label = "Scores over time",
+  className,
+}: {
+  instrument: AssessmentInstrument;
+  rounds: readonly AssessmentRound[];
+  label?: string;
+  className?: string;
+}) {
+  const points = trendOf(instrument, rounds);
+  if (points.length < TREND_MIN_ROUNDS) {
+    return (
+      <NotEnoughData
+        have={points.length}
+        need={TREND_MIN_ROUNDS}
+        unit={["round", "rounds"]}
+        action="Save"
+        what="it over time"
+        className={className}
+      />
+    );
+  }
+  const { min, max } = scaleRange(instrument.scale);
+  // "__round" can't be a dimension id (DIMENSION_ID_RE starts with a letter).
+  const data = points.map((p) => ({ ...p.dims, __round: dayText(p.date) }));
+  return (
+    <div className={className} data-testid="assessment-trend">
+      <ChartFigure
+        label={label}
+        summary={trendSummary(instrument, points)}
+        table={trendTableOf(instrument, points)}
+      >
+        <Chart height={220}>
+          {({
+            CartesianGrid,
+            Legend,
+            Line,
+            LineChart,
+            ResponsiveContainer,
+            Tooltip,
+            XAxis,
+            YAxis,
+          }) => (
+            <ResponsiveContainer width="100%" height="100%">
+              {/* ChartFigure hides the plot behind its summary and table, so the
+                  SVG mustn't be a tab stop. */}
+              <LineChart
+                data={data}
+                margin={{ top: 8, right: 12, left: -16, bottom: 0 }}
+                accessibilityLayer={false}
+              >
+                <CartesianGrid
+                  stroke={chartTheme.gridColor}
+                  strokeDasharray="3 3"
+                  vertical={false}
+                />
+                <XAxis
+                  dataKey="__round"
+                  tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  domain={[min, max]}
+                  allowDecimals={false}
+                  tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip contentStyle={chartTheme.tooltipStyle} />
+                <Legend wrapperStyle={chartTheme.legendStyle} />
+                {instrument.dimensions.map((d, i) => (
+                  <Line
+                    key={d.id}
+                    type="monotone"
+                    dataKey={d.id}
+                    name={d.label}
+                    stroke={CHART_COLORS[i % CHART_COLORS.length]}
+                    strokeWidth={2}
+                    dot={{ r: 3, fill: CHART_COLORS[i % CHART_COLORS.length] }}
+                    connectNulls={false}
+                    isAnimationActive={false}
+                  />
+                ))}
+              </LineChart>
+            </ResponsiveContainer>
+          )}
+        </Chart>
+      </ChartFigure>
+    </div>
+  );
+}

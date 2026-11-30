@@ -15,12 +15,13 @@ const CHUNKS = {
   outcomes: () => import("./outcomes"),
   quality: () => import("./quality"),
   ai: () => import("./ai"),
+  library: () => import("./library"),
 } satisfies Record<string, () => Promise<GuideModule>>;
 
 /**
  * Which chunk holds each navigation section's guides. "Run the sprint" and
- * "Retrospect & improve" share the ceremonies chunk. A section missing here
- * (the Library) has no guides.
+ * "Retrospect & improve" share the ceremonies chunk. The Library's chunk holds
+ * its tools' guides; its reading has none.
  */
 const SECTION_CHUNK: Record<string, keyof typeof CHUNKS> = {
   plan: "plan",
@@ -32,6 +33,7 @@ const SECTION_CHUNK: Record<string, keyof typeof CHUNKS> = {
   outcomes: "outcomes",
   quality: "quality",
   ai: "ai",
+  library: "library",
 };
 
 /**

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import {
   act,
   cleanup,
@@ -47,6 +47,10 @@ vi.mock("@/lib/utils/toast", () => ({ toast: toastMock }));
 
 import { useWallRoom } from "@/lib/realtime/wall-room/use-wall-room";
 import { WallJoinRoom } from "@/components/collab/wall-room/wall-join-room";
+import { WallRoomHost, type WallSessionState } from "@/components/collab/wall-room/wall-room-host";
+
+type SessionSpy = Mock<(s: WallSessionState | null) => void>;
+const sessionSpy = (): SessionSpy => vi.fn<(s: WallSessionState | null) => void>();
 
 const HOST: FakeMember = { id: "host_00000000000", name: "Hana", joinedAt: "2026-10-26T09:00:00Z" };
 const A: FakeMember = { id: "alice_0000000000", name: "Alex", joinedAt: "2026-10-26T09:01:00Z" };
@@ -595,5 +599,140 @@ describe("the participant's views", () => {
     expect(screen.getAllByRole("button", { name: "Raise my hand" })).toHaveLength(1);
     expect(screen.queryByRole("region", { name: "The wall" })).toBeNull();
     expect(screen.getByText("Raise your hand to join the queue to speak.")).toBeInTheDocument();
+  });
+});
+
+describe("WallRoomHost: the session signal (onSessionChange)", () => {
+  /** The open room loads only once it opens (next/dynamic): wait in real time for it. */
+  async function settle(done: () => boolean) {
+    await vi.waitFor(
+      async () => {
+        await act(async () => {
+          vi.advanceTimersByTime(20);
+        });
+        expect(done()).toBe(true);
+      },
+      { timeout: 10_000, interval: 20 }
+    );
+  }
+
+  async function openWall(onSessionChange: SessionSpy) {
+    const crypto = fakeVoteCrypto();
+    render(
+      <TooltipProvider>
+        <LiveAnnouncerProvider>
+          <WallRoomHost
+            tool="audience-wall"
+            toolName="Audience Wall"
+            onSave={() => undefined}
+            defaultMode="live"
+            crypto={crypto}
+            onSessionChange={onSessionChange}
+          />
+        </LiveAnnouncerProvider>
+      </TooltipProvider>
+    );
+    await flush();
+    expect(onSessionChange).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Open a live wall" }));
+    });
+    const dialog = screen.getByRole("dialog");
+    const name = dialog.querySelector("input:not([type=checkbox])") as HTMLInputElement;
+    await act(async () => {
+      fireEvent.change(name, { target: { value: "Hana Ito" } });
+      fireEvent.click(dialog.querySelector("input[type=checkbox]")!);
+      fireEvent.click(screen.getByRole("button", { name: "Start room" }));
+    });
+    await settle(() => fakeRealtime.channels.length > 0);
+    const ch = fakeRealtime.last();
+    act(() => ch.connect());
+    await flush();
+    const hostId = (ch.track.mock.calls.at(-1) as unknown as [{ id: string }])[0].id;
+    act(() => ch.setPresence([{ ...HOST, id: hostId }, A]));
+    await flush();
+    await tick(600);
+    return { ch, crypto };
+  }
+
+  async function postOne(ch: FakeChannel, crypto: FakeVoteCrypto) {
+    fireEvent.change(screen.getByLabelText(/Prompt/), { target: { value: "What worries you?" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Open the wall" }));
+    });
+    await tick(600);
+    const s = states(ch).at(-1)!;
+    await deliver(
+      ch,
+      WALL_ROOM_EVENTS.intent,
+      await request(crypto, s, A.id, {
+        t: "post",
+        r: s.round!.id,
+        pid: "pid_session1",
+        text: "The release date",
+        lock: lockOf("keyS_0123456789abcdef"),
+      })
+    );
+    await tick(600);
+  }
+
+  const last = (fn: SessionSpy) => fn.mock.calls.at(-1)?.[0];
+
+  it("reports the session live from its start, unsaved once a post shows, saved after Save round", async () => {
+    const onSessionChange = sessionSpy();
+    const { ch, crypto } = await openWall(onSessionChange);
+    expect(last(onSessionChange)).toEqual({
+      live: true,
+      unsaved: false,
+      end: expect.any(Function),
+    });
+    await postOne(ch, crypto);
+    expect(screen.getByText("The release date")).toBeInTheDocument();
+    expect(last(onSessionChange)).toMatchObject({ live: true, unsaved: true });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(last(onSessionChange)).toMatchObject({ live: true, unsaved: false });
+    // One end function for the whole session.
+    const ends = new Set(onSessionChange.mock.calls.map(([s]) => s?.end));
+    expect(ends.size).toBe(1);
+  });
+
+  it("hands the tool an end that ends the room for every phone and resolves, then null at Close", async () => {
+    const onSessionChange = sessionSpy();
+    const { ch, crypto } = await openWall(onSessionChange);
+    await postOne(ch, crypto);
+    const { end } = last(onSessionChange) as { end: () => Promise<void> };
+    let ended = false;
+    act(() => {
+      void end().then(() => {
+        ended = true;
+      });
+    });
+    await flush();
+    await tick(600);
+    expect(ended).toBe(true);
+    expect(ch.sent(WALL_ROOM_EVENTS.end)).toHaveLength(1);
+    // Ended, but the posts are still on screen and unsaved until the host closes them.
+    expect(last(onSessionChange)).toMatchObject({ live: false, unsaved: true });
+    expect(screen.getByRole("heading", { name: "You ended the live wall" })).toBeInTheDocument();
+    // Once over, end resolves at once and sends nothing more.
+    let again = false;
+    act(() => {
+      void end().then(() => {
+        again = true;
+      });
+    });
+    await flush();
+    expect(again).toBe(true);
+    expect(ch.sent(WALL_ROOM_EVENTS.end)).toHaveLength(1);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Close without saving" }));
+    });
+    expect(screen.getByRole("button", { name: "Open a live wall" })).toBeInTheDocument();
+    expect(last(onSessionChange)).toBeNull();
   });
 });

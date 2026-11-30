@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useRef, useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { AiSuggestions } from "@/components/ai";
-import { doneLine } from "@/components/ai/ai-suggestions";
+import { doneLine, type AiSuggestionsProps } from "@/components/ai/ai-suggestions";
 
 afterEach(() => cleanup());
 
@@ -425,5 +425,144 @@ describe("AiSuggestions: a caller that changes the list", () => {
     fireEvent.click(first);
     expect(onAccept).toHaveBeenCalledWith("Retro", 0);
     expect(screen.getAllByRole("button", { name: "Add: Retro" })).toHaveLength(1);
+  });
+});
+
+describe("AiSuggestions: a tool that refuses an item", () => {
+  const add = (name: string) => screen.getByRole("button", { name: `Add: ${name}` });
+  const heading = () => screen.getByRole("heading", { name: "Amr's suggestions" });
+
+  it("keeps an item onAccept refuses (false), with focus on its own Add button", () => {
+    const onAccept = vi.fn((item: string) => item !== "Tuesday");
+    render(<AiSuggestions items={ITEMS} onAccept={onAccept} onDismiss={() => {}} source="ai" />);
+    add("Tuesday").focus();
+    fireEvent.click(add("Tuesday"));
+    expect(onAccept).toHaveBeenCalledWith("Tuesday", 1);
+    expect(screen.getByText("Tuesday")).toBeInTheDocument();
+    expect(document.activeElement).toBe(add("Tuesday"));
+    expect(screen.getByRole("button", { name: "Add all 3" })).toBeInTheDocument();
+    // One it takes still leaves, as before.
+    fireEvent.click(add("Monday"));
+    expect(screen.queryByText("Monday")).toBeNull();
+  });
+
+  it("adds an item whose onAccept returns anything but false (nothing, true, a count)", () => {
+    const { rerender } = render(
+      <AiSuggestions items={ITEMS} onAccept={() => true} onDismiss={() => {}} source="ai" />
+    );
+    fireEvent.click(add("Monday"));
+    expect(screen.queryByText("Monday")).toBeNull();
+    rerender(<AiSuggestions items={ITEMS} onAccept={() => 1} onDismiss={() => {}} source="ai" />);
+    fireEvent.click(add("Tuesday"));
+    expect(screen.queryByText("Tuesday")).toBeNull();
+  });
+
+  it("keeps the indexes onAcceptAll refuses, with focus on the first one's Add button", () => {
+    const onAcceptAll = vi.fn((items: string[]) => [items.indexOf("Thursday"), 1]);
+    render(
+      <AiSuggestions
+        items={ITEMS}
+        onAccept={() => {}}
+        onAcceptAll={onAcceptAll}
+        onDismiss={() => {}}
+        source="ai"
+      />
+    );
+    const all = screen.getByRole("button", { name: "Add all 3" });
+    all.focus();
+    fireEvent.click(all);
+    expect(onAcceptAll).toHaveBeenCalledWith(ITEMS);
+    expect(screen.queryByText("Monday")).toBeNull();
+    expect(screen.getByText("Tuesday")).toBeInTheDocument();
+    expect(screen.getByText("Thursday")).toBeInTheDocument();
+    // The first refused one in the list, not the first index returned.
+    expect(document.activeElement).toBe(add("Tuesday"));
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("ignores indexes onAcceptAll returns outside the items, and a count", () => {
+    const { rerender } = render(
+      <AiSuggestions
+        items={ITEMS}
+        onAccept={() => {}}
+        onAcceptAll={() => [-1, 3, 1.5]}
+        onDismiss={() => {}}
+        source="ai"
+      />
+    );
+    const all = screen.getByRole("button", { name: "Add all 3" });
+    all.focus();
+    fireEvent.click(all);
+    expect(screen.getByRole("status")).toHaveTextContent("All added.");
+    expect(document.activeElement).toBe(heading());
+    rerender(
+      <AiSuggestions
+        items={["Friday", "Saturday"]}
+        onAccept={() => {}}
+        onAcceptAll={(items) => items.length}
+        onDismiss={() => {}}
+        source="ai"
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add all 2" }));
+    expect(screen.getByRole("status")).toHaveTextContent("All added.");
+  });
+
+  it("keeps the ones onAccept refuses when Add all has no onAcceptAll", () => {
+    const onAccept = vi.fn((item: string) => item === "Tuesday");
+    render(<AiSuggestions items={ITEMS} onAccept={onAccept} onDismiss={() => {}} source="ai" />);
+    const all = screen.getByRole("button", { name: "Add all 3" });
+    all.focus();
+    fireEvent.click(all);
+    expect(onAccept).toHaveBeenCalledTimes(3);
+    expect(screen.getByText("Monday")).toBeInTheDocument();
+    expect(screen.queryByText("Tuesday")).toBeNull();
+    expect(screen.getByText("Thursday")).toBeInTheDocument();
+    expect(document.activeElement).toBe(add("Monday"));
+    expect(screen.getByRole("button", { name: "Add all 2" })).toBeInTheDocument();
+  });
+
+  it("types its answers so a refusal can't get lost: no Promise, no refused items", () => {
+    // Checked by npm run typecheck, which reads the tests: each marked line
+    // below must fail to compile, or the type check fails.
+    const props = (p: AiSuggestionsProps<string>) => p;
+    const base = { items: ITEMS, onDismiss: () => {}, source: "ai" as const };
+    props({
+      ...base,
+      // @ts-expect-error an async add: the kit reads a Promise, never its false
+      onAccept: async (item: string) => item !== "Tuesday",
+    });
+    props({
+      ...base,
+      onAccept: () => {},
+      // @ts-expect-error the refused items themselves, not their indexes
+      onAcceptAll: (items: string[]) => items.slice(1),
+    });
+    props({
+      ...base,
+      onAccept: () => {},
+      // @ts-expect-error an async Add all: the kit reads a Promise, never its indexes
+      onAcceptAll: async () => [1],
+    });
+    // What compiles: nothing, true or false, a count, the refused indexes.
+    const ok: AiSuggestionsProps<string>[] = [
+      props({ ...base, onAccept: () => {}, onAcceptAll: () => {} }),
+      props({ ...base, onAccept: (item) => item !== "Tuesday", onAcceptAll: () => [1] as const }),
+      props({ ...base, onAccept: () => 1, onAcceptAll: (items) => items.length }),
+    ];
+    expect(ok).toHaveLength(3);
+  });
+
+  it("goes to the heading when every one is in after a refused one is added later", () => {
+    let full = true;
+    render(
+      <AiSuggestions items={["Monday"]} onAccept={() => !full} onDismiss={() => {}} source="ai" />
+    );
+    fireEvent.click(add("Monday"));
+    expect(document.activeElement).toBe(add("Monday"));
+    full = false;
+    fireEvent.click(add("Monday"));
+    expect(screen.getByRole("status")).toHaveTextContent("Added.");
+    expect(document.activeElement).toBe(heading());
   });
 });

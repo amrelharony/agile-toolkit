@@ -19,6 +19,19 @@ describe("toolIdForPath", () => {
     expect(toolIdForPath("/retro/")).toBe("retro");
   });
 
+  it("is null on the pages opened from a tool's link, so they offer no tool verbs", () => {
+    for (const page of ["/know-each-other/fill", "/icebreaker/play", "/planning-poker/estimate"]) {
+      expect(toolIdForPath(page), page).toBeNull();
+      expect(toolIdForPath(`${page}/`), page).toBeNull();
+    }
+    // The tools' own pages and their other sub-pages still count.
+    expect(toolIdForPath("/planning-poker")).toBe("planning-poker");
+    expect(toolIdForPath("/planning-poker/")).toBe("planning-poker");
+    expect(toolIdForPath("/icebreaker")).toBe("icebreaker");
+    expect(toolIdForPath("/know-each-other")).toBe("know-each-other");
+    expect(toolIdForPath("/know-each-other/abc")).toBe("know-each-other");
+  });
+
   it("is null on pages that aren't a tool", () => {
     expect(toolIdForPath("/")).toBeNull();
     expect(toolIdForPath("/settings")).toBeNull();

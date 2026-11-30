@@ -19,8 +19,10 @@ import canvas from "./canvas";
 import capacityPlanner from "./capacity-planner";
 import cardDecks from "./card-decks";
 import ceremonyTimer from "./ceremony-timer";
+import coachingStudio from "./coaching-studio";
 import codeReviewMetrics from "./code-review-metrics";
 import comics from "./comics";
+import communityOfPractice from "./community-of-practice";
 import controlMap from "./control-map";
 import costOfDelay from "./cost-of-delay";
 import cumulativeFlow from "./cumulative-flow";
@@ -40,12 +42,15 @@ import estimationGuide from "./estimation-guide";
 import exampleMapping from "./example-mapping";
 import facilitatorTimers from "./facilitator-timers";
 import featureFlagTracker from "./feature-flag-tracker";
+import feedbackStudio from "./feedback-studio";
 import flakyTests from "./flaky-tests";
+import flowGames from "./flow-games";
 import flowInsights from "./flow-insights";
 import hallucinationLog from "./hallucination-log";
 import healthCheck from "./health-check";
 import healthDashboard from "./health-dashboard";
 import hillChart from "./hill-chart";
+import hiringKit from "./hiring-kit";
 import hitlQuality from "./hitl-quality";
 import hundredDollarTest from "./hundred-dollar-test";
 import hypothesisTracker from "./hypothesis-tracker";
@@ -60,10 +65,13 @@ import jtbdMapper from "./jtbd-mapper";
 import kanban from "./kanban";
 import kanoModel from "./kano-model";
 import kickoff from "./kickoff";
+import knowEachOther from "./know-each-other";
 import kudos from "./kudos";
 import liberatingStructures from "./liberating-structures";
 import llmEvalTracker from "./llm-eval-tracker";
+import managementKit from "./management-kit";
 import maturity from "./maturity";
+import meddlers from "./meddlers";
 import meetTheCast from "./meet-the-cast";
 import meetingAudit from "./meeting-audit";
 import modelCard from "./model-card";
@@ -78,6 +86,7 @@ import onboardingTracker from "./onboarding-tracker";
 import oncallRoster from "./oncall-roster";
 import oneOnOne from "./one-on-one";
 import oodaLoop from "./ooda-loop";
+import openSpace from "./open-space";
 import opportunityTree from "./opportunity-tree";
 import parkingLot from "./parking-lot";
 import personaLibrary from "./persona-library";
@@ -96,12 +105,14 @@ import promptRegistry from "./prompt-registry";
 import psychSafety from "./psych-safety";
 import qualityCost from "./quality-cost";
 import quickVote from "./quick-vote";
+import quiz from "./quiz";
 import raci from "./raci";
 import rapidDecision from "./rapid-decision";
 import refinement from "./refinement";
 import relativeSizing from "./relative-sizing";
 import releasePlanner from "./release-planner";
 import releaseReadiness from "./release-readiness";
+import reteaming from "./reteaming";
 import retro from "./retro";
 import retroActions from "./retro-actions";
 import rfcTracker from "./rfc-tracker";
@@ -111,10 +122,12 @@ import riskiestAssumption from "./riskiest-assumption";
 import rlhfLog from "./rlhf-log";
 import rootCause from "./root-cause";
 import runbookScorer from "./runbook-scorer";
+import scrumGuide from "./scrum-guide";
 import scrumOfScrums from "./scrum-of-scrums";
 import sixHats from "./six-hats";
 import skillsMatrix from "./skills-matrix";
 import sloBuilder from "./slo-builder";
+import smGrowth from "./sm-growth";
 import smNotebook from "./sm-notebook";
 import spacePulse from "./space-pulse";
 import sprint from "./sprint";
@@ -129,14 +142,17 @@ import stakeholderMap from "./stakeholder-map";
 import standup from "./standup";
 import storyMapper from "./story-mapper";
 import strategyTree from "./strategy-tree";
+import teamAssessments from "./team-assessments";
 import teamMixer from "./team-mixer";
 import teamTime from "./team-time";
+import teamTopologies from "./team-topologies";
 import techDebt from "./tech-debt";
 import techRadar from "./tech-radar";
 import testPyramid from "./test-pyramid";
 import testSessions from "./test-sessions";
 import threatModel from "./threat-model";
 import tokenCostTracker from "./token-cost-tracker";
+import trainingPlanner from "./training-planner";
 import userInterviews from "./user-interviews";
 import valueEffortMatrix from "./value-effort-matrix";
 import valueStream from "./value-stream";
@@ -175,8 +191,10 @@ export const TOOL_ART: Record<string, InkDrawing> = {
   "capacity-planner": capacityPlanner,
   "card-decks": cardDecks,
   "ceremony-timer": ceremonyTimer,
+  "coaching-studio": coachingStudio,
   "code-review-metrics": codeReviewMetrics,
   comics: comics,
+  "community-of-practice": communityOfPractice,
   "control-map": controlMap,
   "cost-of-delay": costOfDelay,
   "cumulative-flow": cumulativeFlow,
@@ -196,12 +214,15 @@ export const TOOL_ART: Record<string, InkDrawing> = {
   "example-mapping": exampleMapping,
   "facilitator-timers": facilitatorTimers,
   "feature-flag-tracker": featureFlagTracker,
+  "feedback-studio": feedbackStudio,
   "flaky-tests": flakyTests,
+  "flow-games": flowGames,
   "flow-insights": flowInsights,
   "hallucination-log": hallucinationLog,
   "health-check": healthCheck,
   "health-dashboard": healthDashboard,
   "hill-chart": hillChart,
+  "hiring-kit": hiringKit,
   "hitl-quality": hitlQuality,
   "hundred-dollar-test": hundredDollarTest,
   "hypothesis-tracker": hypothesisTracker,
@@ -216,10 +237,13 @@ export const TOOL_ART: Record<string, InkDrawing> = {
   kanban: kanban,
   "kano-model": kanoModel,
   kickoff: kickoff,
+  "know-each-other": knowEachOther,
   kudos: kudos,
   "liberating-structures": liberatingStructures,
   "llm-eval-tracker": llmEvalTracker,
+  "management-kit": managementKit,
   maturity: maturity,
+  meddlers: meddlers,
   "meet-the-cast": meetTheCast,
   "meeting-audit": meetingAudit,
   "model-card": modelCard,
@@ -234,6 +258,7 @@ export const TOOL_ART: Record<string, InkDrawing> = {
   "oncall-roster": oncallRoster,
   "one-on-one": oneOnOne,
   "ooda-loop": oodaLoop,
+  "open-space": openSpace,
   "opportunity-tree": opportunityTree,
   "parking-lot": parkingLot,
   "persona-library": personaLibrary,
@@ -252,12 +277,14 @@ export const TOOL_ART: Record<string, InkDrawing> = {
   "psych-safety": psychSafety,
   "quality-cost": qualityCost,
   "quick-vote": quickVote,
+  quiz: quiz,
   raci: raci,
   "rapid-decision": rapidDecision,
   refinement: refinement,
   "relative-sizing": relativeSizing,
   "release-planner": releasePlanner,
   "release-readiness": releaseReadiness,
+  reteaming: reteaming,
   retro: retro,
   "retro-actions": retroActions,
   "rfc-tracker": rfcTracker,
@@ -267,10 +294,12 @@ export const TOOL_ART: Record<string, InkDrawing> = {
   "rlhf-log": rlhfLog,
   "root-cause": rootCause,
   "runbook-scorer": runbookScorer,
+  "scrum-guide": scrumGuide,
   "scrum-of-scrums": scrumOfScrums,
   "six-hats": sixHats,
   "skills-matrix": skillsMatrix,
   "slo-builder": sloBuilder,
+  "sm-growth": smGrowth,
   "sm-notebook": smNotebook,
   "space-pulse": spacePulse,
   sprint: sprint,
@@ -285,14 +314,17 @@ export const TOOL_ART: Record<string, InkDrawing> = {
   standup: standup,
   "story-mapper": storyMapper,
   "strategy-tree": strategyTree,
+  "team-assessments": teamAssessments,
   "team-mixer": teamMixer,
   "team-time": teamTime,
+  "team-topologies": teamTopologies,
   "tech-debt": techDebt,
   "tech-radar": techRadar,
   "test-pyramid": testPyramid,
   "test-sessions": testSessions,
   "threat-model": threatModel,
   "token-cost-tracker": tokenCostTracker,
+  "training-planner": trainingPlanner,
   "user-interviews": userInterviews,
   "value-effort-matrix": valueEffortMatrix,
   "value-stream": valueStream,

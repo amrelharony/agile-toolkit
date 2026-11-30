@@ -9,7 +9,7 @@
  * pasted in. A pasted link already names its room (its `/join/<tool>/<code>`
  * channel) and carries the host's key, so it goes straight there. A bare
  * code names no tool, and only Planning Poker and Retro rooms can be joined
- * with the code alone: the vote, show and wall rooms trust only the host
+ * with the code alone: the vote, show, wall and quiz rooms trust only the host
  * key in their link (`roomNeedsHostKey`), so for those the box says to scan
  * the QR code or ask for the link, rather than open a room it can't prove.
  *
@@ -110,8 +110,8 @@ export function JoinCodeForm({ initialCode = "" }: JoinCodeFormProps) {
           ))}
         </div>
         <p className="text-sm text-sub">
-          A vote, a picker, a team mix, a wall or a card deck needs its QR code or link: the code
-          alone can&apos;t show that what you see comes from the host. Scan the code on the
+          A vote, a quiz, a picker, a team mix, a wall or a card deck needs its QR code or link: the
+          code alone can&apos;t show that what you see comes from the host. Scan the code on the
           host&apos;s screen, or ask for the link.
         </p>
         <Button

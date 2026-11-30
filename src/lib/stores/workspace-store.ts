@@ -157,6 +157,34 @@ import type {
   TeamTimePerson,
   TeamTimePoll,
   TeamTimeRotation,
+  // Phase 44 — the tools plan's phase 3
+  AssessmentRound,
+  QuizBank,
+  CoachingSession,
+  CoachingAgreement,
+  StanceReading,
+  PracticePlan,
+  KnowProfile,
+  ScrumPatternLog,
+  QuizRun,
+  SmAudit,
+  SmGrowthStep,
+  TrainingPlan,
+  PracticeCommunity,
+  CommunitySession,
+  HiringPlan,
+  DelegationBoard,
+  MotivatorSort,
+  ValuesSort,
+  TeamValueSet,
+  WorkshopRun,
+  OpenSpaceEvent,
+  ProductGame,
+  OrgTeam,
+  TeamInteraction,
+  Reteaming,
+  MeddlersGame,
+  MultiTeamRefinement,
 } from "./workspace-types";
 import { emptyWorkspace, weightedMatrixRemoval } from "./workspace-types";
 import { parseKudos } from "@/lib/kudos/parse";
@@ -447,6 +475,61 @@ interface WorkspaceActions {
   removeTeamTimePoll: (id: string) => void;
   upsertTeamTimeRotation: (x: TeamTimeRotation) => void;
   removeTeamTimeRotation: (id: string) => void;
+  // Phase 44 — the tools plan's phase 3
+  upsertAssessmentRound: (x: AssessmentRound) => void;
+  removeAssessmentRound: (id: string) => void;
+  upsertQuizBank: (x: QuizBank) => void;
+  removeQuizBank: (id: string) => void;
+  upsertCoachingSession: (x: CoachingSession) => void;
+  removeCoachingSession: (id: string) => void;
+  upsertCoachingAgreement: (x: CoachingAgreement) => void;
+  removeCoachingAgreement: (id: string) => void;
+  upsertStanceReading: (x: StanceReading) => void;
+  removeStanceReading: (id: string) => void;
+  upsertPracticePlan: (x: PracticePlan) => void;
+  removePracticePlan: (id: string) => void;
+  upsertKnowProfile: (x: KnowProfile) => void;
+  removeKnowProfile: (id: string) => void;
+  upsertScrumPatternLog: (x: ScrumPatternLog) => void;
+  removeScrumPatternLog: (id: string) => void;
+  upsertQuizRun: (x: QuizRun) => void;
+  removeQuizRun: (id: string) => void;
+  upsertSmAudit: (x: SmAudit) => void;
+  removeSmAudit: (id: string) => void;
+  upsertSmGrowthStep: (x: SmGrowthStep) => void;
+  removeSmGrowthStep: (id: string) => void;
+  upsertTrainingPlan: (x: TrainingPlan) => void;
+  removeTrainingPlan: (id: string) => void;
+  upsertPracticeCommunity: (x: PracticeCommunity) => void;
+  removePracticeCommunity: (id: string) => void;
+  upsertCommunitySession: (x: CommunitySession) => void;
+  removeCommunitySession: (id: string) => void;
+  upsertHiringPlan: (x: HiringPlan) => void;
+  removeHiringPlan: (id: string) => void;
+  upsertDelegationBoard: (x: DelegationBoard) => void;
+  removeDelegationBoard: (id: string) => void;
+  upsertMotivatorSort: (x: MotivatorSort) => void;
+  removeMotivatorSort: (id: string) => void;
+  upsertValuesSort: (x: ValuesSort) => void;
+  removeValuesSort: (id: string) => void;
+  upsertTeamValueSet: (x: TeamValueSet) => void;
+  removeTeamValueSet: (id: string) => void;
+  upsertWorkshopRun: (x: WorkshopRun) => void;
+  removeWorkshopRun: (id: string) => void;
+  upsertOpenSpaceEvent: (x: OpenSpaceEvent) => void;
+  removeOpenSpaceEvent: (id: string) => void;
+  upsertProductGame: (x: ProductGame) => void;
+  removeProductGame: (id: string) => void;
+  upsertOrgTeam: (x: OrgTeam) => void;
+  removeOrgTeam: (id: string) => void;
+  upsertTeamInteraction: (x: TeamInteraction) => void;
+  removeTeamInteraction: (id: string) => void;
+  upsertReteaming: (x: Reteaming) => void;
+  removeReteaming: (id: string) => void;
+  upsertMeddlersGame: (x: MeddlersGame) => void;
+  removeMeddlersGame: (id: string) => void;
+  upsertMultiTeamRefinement: (x: MultiTeamRefinement) => void;
+  removeMultiTeamRefinement: (id: string) => void;
   replaceWorkspace: (w: Partial<Workspace>) => void;
   resetWorkspace: () => void;
   /** Batch upsert, stamped and cleaned as `upsertStory` does each one. Use
@@ -1754,6 +1837,116 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
         set((_st) => ({ teamTimeRotations: replaceById(_st.teamTimeRotations ?? [], x) })),
       removeTeamTimeRotation: (id) =>
         set((s) => ({ teamTimeRotations: (s.teamTimeRotations ?? []).filter((y) => y.id !== id) })),
+      // Phase 44 — the tools plan's phase 3. Store writes stamp nothing: pages stamp their times.
+      upsertAssessmentRound: (x) =>
+        set((_st) => ({ assessmentRounds: replaceById(_st.assessmentRounds ?? [], x) })),
+      removeAssessmentRound: (id) =>
+        set((s) => ({ assessmentRounds: (s.assessmentRounds ?? []).filter((y) => y.id !== id) })),
+      upsertQuizBank: (x) => set((_st) => ({ quizBanks: replaceById(_st.quizBanks ?? [], x) })),
+      removeQuizBank: (id) =>
+        set((s) => ({ quizBanks: (s.quizBanks ?? []).filter((y) => y.id !== id) })),
+      upsertCoachingSession: (x) =>
+        set((_st) => ({ coachingSessions: replaceById(_st.coachingSessions ?? [], x) })),
+      removeCoachingSession: (id) =>
+        set((s) => ({ coachingSessions: (s.coachingSessions ?? []).filter((y) => y.id !== id) })),
+      upsertCoachingAgreement: (x) =>
+        set((_st) => ({ coachingAgreements: replaceById(_st.coachingAgreements ?? [], x) })),
+      removeCoachingAgreement: (id) =>
+        set((s) => ({
+          coachingAgreements: (s.coachingAgreements ?? []).filter((y) => y.id !== id),
+        })),
+      upsertStanceReading: (x) =>
+        set((_st) => ({ stanceReadings: replaceById(_st.stanceReadings ?? [], x) })),
+      removeStanceReading: (id) =>
+        set((s) => ({ stanceReadings: (s.stanceReadings ?? []).filter((y) => y.id !== id) })),
+      upsertPracticePlan: (x) =>
+        set((_st) => ({ practicePlans: replaceById(_st.practicePlans ?? [], x) })),
+      removePracticePlan: (id) =>
+        set((s) => ({ practicePlans: (s.practicePlans ?? []).filter((y) => y.id !== id) })),
+      upsertKnowProfile: (x) =>
+        set((_st) => ({ knowProfiles: replaceById(_st.knowProfiles ?? [], x) })),
+      removeKnowProfile: (id) =>
+        set((s) => ({ knowProfiles: (s.knowProfiles ?? []).filter((y) => y.id !== id) })),
+      upsertScrumPatternLog: (x) =>
+        set((_st) => ({ scrumPatternLogs: replaceById(_st.scrumPatternLogs ?? [], x) })),
+      removeScrumPatternLog: (id) =>
+        set((s) => ({ scrumPatternLogs: (s.scrumPatternLogs ?? []).filter((y) => y.id !== id) })),
+      upsertQuizRun: (x) => set((_st) => ({ quizRuns: replaceById(_st.quizRuns ?? [], x) })),
+      removeQuizRun: (id) =>
+        set((s) => ({ quizRuns: (s.quizRuns ?? []).filter((y) => y.id !== id) })),
+      upsertSmAudit: (x) => set((_st) => ({ smAudits: replaceById(_st.smAudits ?? [], x) })),
+      removeSmAudit: (id) =>
+        set((s) => ({ smAudits: (s.smAudits ?? []).filter((y) => y.id !== id) })),
+      upsertSmGrowthStep: (x) =>
+        set((_st) => ({ smGrowthSteps: replaceById(_st.smGrowthSteps ?? [], x) })),
+      removeSmGrowthStep: (id) =>
+        set((s) => ({ smGrowthSteps: (s.smGrowthSteps ?? []).filter((y) => y.id !== id) })),
+      upsertTrainingPlan: (x) =>
+        set((_st) => ({ trainingPlans: replaceById(_st.trainingPlans ?? [], x) })),
+      removeTrainingPlan: (id) =>
+        set((s) => ({ trainingPlans: (s.trainingPlans ?? []).filter((y) => y.id !== id) })),
+      upsertPracticeCommunity: (x) =>
+        set((_st) => ({ practiceCommunities: replaceById(_st.practiceCommunities ?? [], x) })),
+      removePracticeCommunity: (id) =>
+        set((s) => ({
+          practiceCommunities: (s.practiceCommunities ?? []).filter((y) => y.id !== id),
+        })),
+      upsertCommunitySession: (x) =>
+        set((_st) => ({ communitySessions: replaceById(_st.communitySessions ?? [], x) })),
+      removeCommunitySession: (id) =>
+        set((s) => ({ communitySessions: (s.communitySessions ?? []).filter((y) => y.id !== id) })),
+      upsertHiringPlan: (x) =>
+        set((_st) => ({ hiringPlans: replaceById(_st.hiringPlans ?? [], x) })),
+      removeHiringPlan: (id) =>
+        set((s) => ({ hiringPlans: (s.hiringPlans ?? []).filter((y) => y.id !== id) })),
+      upsertDelegationBoard: (x) =>
+        set((_st) => ({ delegationBoards: replaceById(_st.delegationBoards ?? [], x) })),
+      removeDelegationBoard: (id) =>
+        set((s) => ({ delegationBoards: (s.delegationBoards ?? []).filter((y) => y.id !== id) })),
+      upsertMotivatorSort: (x) =>
+        set((_st) => ({ motivatorSorts: replaceById(_st.motivatorSorts ?? [], x) })),
+      removeMotivatorSort: (id) =>
+        set((s) => ({ motivatorSorts: (s.motivatorSorts ?? []).filter((y) => y.id !== id) })),
+      upsertValuesSort: (x) =>
+        set((_st) => ({ valuesSorts: replaceById(_st.valuesSorts ?? [], x) })),
+      removeValuesSort: (id) =>
+        set((s) => ({ valuesSorts: (s.valuesSorts ?? []).filter((y) => y.id !== id) })),
+      upsertTeamValueSet: (x) =>
+        set((_st) => ({ teamValueSets: replaceById(_st.teamValueSets ?? [], x) })),
+      removeTeamValueSet: (id) =>
+        set((s) => ({ teamValueSets: (s.teamValueSets ?? []).filter((y) => y.id !== id) })),
+      upsertWorkshopRun: (x) =>
+        set((_st) => ({ workshopRuns: replaceById(_st.workshopRuns ?? [], x) })),
+      removeWorkshopRun: (id) =>
+        set((s) => ({ workshopRuns: (s.workshopRuns ?? []).filter((y) => y.id !== id) })),
+      upsertOpenSpaceEvent: (x) =>
+        set((_st) => ({ openSpaceEvents: replaceById(_st.openSpaceEvents ?? [], x) })),
+      removeOpenSpaceEvent: (id) =>
+        set((s) => ({ openSpaceEvents: (s.openSpaceEvents ?? []).filter((y) => y.id !== id) })),
+      upsertProductGame: (x) =>
+        set((_st) => ({ productGames: replaceById(_st.productGames ?? [], x) })),
+      removeProductGame: (id) =>
+        set((s) => ({ productGames: (s.productGames ?? []).filter((y) => y.id !== id) })),
+      upsertOrgTeam: (x) => set((_st) => ({ orgTeams: replaceById(_st.orgTeams ?? [], x) })),
+      removeOrgTeam: (id) =>
+        set((s) => ({ orgTeams: (s.orgTeams ?? []).filter((y) => y.id !== id) })),
+      upsertTeamInteraction: (x) =>
+        set((_st) => ({ teamInteractions: replaceById(_st.teamInteractions ?? [], x) })),
+      removeTeamInteraction: (id) =>
+        set((s) => ({ teamInteractions: (s.teamInteractions ?? []).filter((y) => y.id !== id) })),
+      upsertReteaming: (x) => set((_st) => ({ reteamings: replaceById(_st.reteamings ?? [], x) })),
+      removeReteaming: (id) =>
+        set((s) => ({ reteamings: (s.reteamings ?? []).filter((y) => y.id !== id) })),
+      upsertMeddlersGame: (x) =>
+        set((_st) => ({ meddlersGames: replaceById(_st.meddlersGames ?? [], x) })),
+      removeMeddlersGame: (id) =>
+        set((s) => ({ meddlersGames: (s.meddlersGames ?? []).filter((y) => y.id !== id) })),
+      upsertMultiTeamRefinement: (x) =>
+        set((_st) => ({ multiTeamRefinements: replaceById(_st.multiTeamRefinements ?? [], x) })),
+      removeMultiTeamRefinement: (id) =>
+        set((s) => ({
+          multiTeamRefinements: (s.multiTeamRefinements ?? []).filter((y) => y.id !== id),
+        })),
       // Merge with emptyWorkspace first so "replace" truly replaces — unset
       // keys revert to their default rather than silently keeping prior state.
       replaceWorkspace: (w) => set({ ...emptyWorkspace, ...w }),
@@ -1888,6 +2081,34 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
           teamTimePeople: s.teamTimePeople,
           teamTimePolls: s.teamTimePolls,
           teamTimeRotations: s.teamTimeRotations,
+          // Phase 44 — the tools plan's phase 3
+          assessmentRounds: s.assessmentRounds,
+          quizBanks: s.quizBanks,
+          coachingSessions: s.coachingSessions,
+          coachingAgreements: s.coachingAgreements,
+          stanceReadings: s.stanceReadings,
+          practicePlans: s.practicePlans,
+          knowProfiles: s.knowProfiles,
+          scrumPatternLogs: s.scrumPatternLogs,
+          quizRuns: s.quizRuns,
+          smAudits: s.smAudits,
+          smGrowthSteps: s.smGrowthSteps,
+          trainingPlans: s.trainingPlans,
+          practiceCommunities: s.practiceCommunities,
+          communitySessions: s.communitySessions,
+          hiringPlans: s.hiringPlans,
+          delegationBoards: s.delegationBoards,
+          motivatorSorts: s.motivatorSorts,
+          valuesSorts: s.valuesSorts,
+          teamValueSets: s.teamValueSets,
+          workshopRuns: s.workshopRuns,
+          openSpaceEvents: s.openSpaceEvents,
+          productGames: s.productGames,
+          orgTeams: s.orgTeams,
+          teamInteractions: s.teamInteractions,
+          reteamings: s.reteamings,
+          meddlersGames: s.meddlersGames,
+          multiTeamRefinements: s.multiTeamRefinements,
           // Phase 22
           whiteboards: s.whiteboards,
           whiteboardObjects: s.whiteboardObjects,
@@ -2060,6 +2281,36 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
           teamTimePeople: arr("teamTimePeople"),
           teamTimePolls: arr("teamTimePolls"),
           teamTimeRotations: arr("teamTimeRotations"),
+          // Phase 44 — the tools plan's phase 3: each read as it is (plain arr,
+          // never through a tool's reader here, which would put the readers on /).
+          // Every page, verb and next step reads them through its reader.
+          assessmentRounds: arr("assessmentRounds"),
+          quizBanks: arr("quizBanks"),
+          coachingSessions: arr("coachingSessions"),
+          coachingAgreements: arr("coachingAgreements"),
+          stanceReadings: arr("stanceReadings"),
+          practicePlans: arr("practicePlans"),
+          knowProfiles: arr("knowProfiles"),
+          scrumPatternLogs: arr("scrumPatternLogs"),
+          quizRuns: arr("quizRuns"),
+          smAudits: arr("smAudits"),
+          smGrowthSteps: arr("smGrowthSteps"),
+          trainingPlans: arr("trainingPlans"),
+          practiceCommunities: arr("practiceCommunities"),
+          communitySessions: arr("communitySessions"),
+          hiringPlans: arr("hiringPlans"),
+          delegationBoards: arr("delegationBoards"),
+          motivatorSorts: arr("motivatorSorts"),
+          valuesSorts: arr("valuesSorts"),
+          teamValueSets: arr("teamValueSets"),
+          workshopRuns: arr("workshopRuns"),
+          openSpaceEvents: arr("openSpaceEvents"),
+          productGames: arr("productGames"),
+          orgTeams: arr("orgTeams"),
+          teamInteractions: arr("teamInteractions"),
+          reteamings: arr("reteamings"),
+          meddlersGames: arr("meddlersGames"),
+          multiTeamRefinements: arr("multiTeamRefinements"),
           // Phase 22 — Canvas
           whiteboards: arr("whiteboards"),
           whiteboardObjects: arr("whiteboardObjects"),
@@ -2462,6 +2713,37 @@ if (typeof window !== "undefined") {
     registerCollection("teamTimePerson", "teamTimePeople");
     registerCollection("teamTimePoll", "teamTimePolls");
     registerCollection("teamTimeRotation", "teamTimeRotations");
+    // Phase 44 — the tools plan's phase 3, the same way: each kind is what
+    // its workspace.* CRUD derives and what its *_KIND constant names. The
+    // collections with no CRUD (Coaching Studio's four, knowProfile,
+    // motivatorSort and valuesSort) name their constants directly.
+    registerCollection("assessmentRound", "assessmentRounds");
+    registerCollection("quizBank", "quizBanks");
+    registerCollection("coachingSession", "coachingSessions");
+    registerCollection("coachingAgreement", "coachingAgreements");
+    registerCollection("stanceReading", "stanceReadings");
+    registerCollection("practicePlan", "practicePlans");
+    registerCollection("knowProfile", "knowProfiles");
+    registerCollection("scrumPatternLog", "scrumPatternLogs");
+    registerCollection("quizRun", "quizRuns");
+    registerCollection("smAudit", "smAudits");
+    registerCollection("smGrowthStep", "smGrowthSteps");
+    registerCollection("trainingPlan", "trainingPlans");
+    registerCollection("practiceCommunity", "practiceCommunities");
+    registerCollection("communitySession", "communitySessions");
+    registerCollection("hiringPlan", "hiringPlans");
+    registerCollection("delegationBoard", "delegationBoards");
+    registerCollection("motivatorSort", "motivatorSorts");
+    registerCollection("valuesSort", "valuesSorts");
+    registerCollection("teamValueSet", "teamValueSets");
+    registerCollection("workshopRun", "workshopRuns");
+    registerCollection("openSpaceEvent", "openSpaceEvents");
+    registerCollection("productGame", "productGames");
+    registerCollection("orgTeam", "orgTeams");
+    registerCollection("teamInteraction", "teamInteractions");
+    registerCollection("reteaming", "reteamings");
+    registerCollection("meddlersGame", "meddlersGames");
+    registerCollection("multiTeamRefinement", "multiTeamRefinements");
     // Kudos wall — was localStorage-only + ephemeral realtime broadcast; now
     // also a per-entity synced collection so the agent (tool.kudos.*) can read
     // + post and the wall cloud-persists cross-device. The realtime broadcast
@@ -2658,6 +2940,33 @@ export function getWorkspaceSnapshot(): Workspace {
     teamTimePeople: state.teamTimePeople,
     teamTimePolls: state.teamTimePolls,
     teamTimeRotations: state.teamTimeRotations,
+    assessmentRounds: state.assessmentRounds,
+    quizBanks: state.quizBanks,
+    coachingSessions: state.coachingSessions,
+    coachingAgreements: state.coachingAgreements,
+    stanceReadings: state.stanceReadings,
+    practicePlans: state.practicePlans,
+    knowProfiles: state.knowProfiles,
+    scrumPatternLogs: state.scrumPatternLogs,
+    quizRuns: state.quizRuns,
+    smAudits: state.smAudits,
+    smGrowthSteps: state.smGrowthSteps,
+    trainingPlans: state.trainingPlans,
+    practiceCommunities: state.practiceCommunities,
+    communitySessions: state.communitySessions,
+    hiringPlans: state.hiringPlans,
+    delegationBoards: state.delegationBoards,
+    motivatorSorts: state.motivatorSorts,
+    valuesSorts: state.valuesSorts,
+    teamValueSets: state.teamValueSets,
+    workshopRuns: state.workshopRuns,
+    openSpaceEvents: state.openSpaceEvents,
+    productGames: state.productGames,
+    orgTeams: state.orgTeams,
+    teamInteractions: state.teamInteractions,
+    reteamings: state.reteamings,
+    meddlersGames: state.meddlersGames,
+    multiTeamRefinements: state.multiTeamRefinements,
   };
 }
 

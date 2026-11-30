@@ -212,7 +212,9 @@ export type VoteSubmitResult =
   | "already-answered"
   | "closed"
   | "not-admitted"
-  | "failed";
+  | "failed"
+  /** Nothing sent and nothing stored, and the caller has said why itself: the answers stay, with no line of the form's own. */
+  | "kept";
 
 interface VoteRoomBaseOptions {
   tool: VoteRoomTool;

@@ -28,7 +28,8 @@ describe("CommandPalette", () => {
     render(<CommandPalette open onOpenChange={() => {}} />);
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).queryByText("Experimentation & A/B")).toBeNull();
-    expect(within(dialog).queryByText("Change Management")).toBeNull();
+    // Reteaming makes "Change Management" visible; no tool uses this one yet.
+    expect(within(dialog).queryByText("GTM, Marketing & Sales")).toBeNull();
     expect(within(dialog).getByText("Ceremonies")).toBeInTheDocument();
   });
 

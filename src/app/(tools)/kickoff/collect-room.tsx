@@ -26,17 +26,12 @@ import { useAnnounce } from "@/components/a11y/live-announcer";
 import { registerLiveWall } from "@/lib/audience-wall/live";
 import { KICKOFF_ACTIONS } from "@/lib/history/event-actions";
 import type { KickoffFormatDef, KickoffSectionDef } from "@/lib/kickoff/formats";
-import {
-  cutLine,
-  formatOf,
-  itemsOf,
-  newKickoffItemId,
-  withSectionItems,
-} from "@/lib/kickoff/model";
+import { formatOf, itemsOf, newKickoffItemId, withSectionItems } from "@/lib/kickoff/model";
 import type { VoteCrypto } from "@/lib/realtime/vote-room/crypto";
+import { lineFromPost as collectLine, linesFromPosts } from "@/lib/realtime/wall-room/collect";
 import type { WallRoundResult } from "@/lib/realtime/wall-room/protocol";
 import type { WallRoom } from "@/lib/realtime/wall-room/use-wall-room";
-import { lineKey, roomLeft } from "@/lib/sectioned/model";
+import { roomLeft } from "@/lib/sectioned/model";
 import { KICKOFF_ITEM_MAX, type KickoffItem } from "@/lib/stores/workspace-types";
 import type { KickoffHandle } from "./kickoff-handle";
 
@@ -50,8 +45,7 @@ export function roomTargets(format: KickoffFormatDef): KickoffSectionDef[] {
 
 /** A room post as a kickoff line: its text, then the duplicates merged into it. */
 export function lineFromPost(p: WallRoundResult["posts"][number]): string {
-  const also = p.merged.length > 0 ? ` (also: ${p.merged.join("; ")})` : "";
-  return cutLine(`${p.text}${also}`, KICKOFF_ITEM_MAX);
+  return collectLine(p, KICKOFF_ITEM_MAX);
 }
 
 /**
@@ -65,20 +59,13 @@ export function linesFromRound(
   current: readonly KickoffItem[],
   newId: () => string = newKickoffItemId
 ): { items: KickoffItem[]; left: number } {
-  const seen = new Set(current.map((i) => lineKey(i.text)));
-  const texts: string[] = [];
-  for (const p of result.posts) {
-    const text = lineFromPost(p);
-    const key = lineKey(text);
-    if (!text || seen.has(key)) continue;
-    seen.add(key);
-    texts.push(text);
-  }
-  const room = roomLeft(def, current);
-  return {
-    items: texts.slice(0, room).map((text) => ({ id: newId(), text })),
-    left: Math.max(0, texts.length - room),
-  };
+  const { texts, left } = linesFromPosts(
+    result.posts,
+    current.map((i) => i.text),
+    roomLeft(def, current),
+    KICKOFF_ITEM_MAX
+  );
+  return { items: texts.map((text) => ({ id: newId(), text })), left };
 }
 
 /**

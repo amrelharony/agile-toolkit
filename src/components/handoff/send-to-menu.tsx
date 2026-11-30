@@ -10,13 +10,18 @@
  * target, while that target still exists. Sending is undoable: Undo removes
  * the new item and the link.
  *
+ * Nothing is greyed out without saying why: a send that can't happen at all
+ * (an example row) passes `disabledReason`, shown beside the off trigger,
+ * and a route the item can't take yet shows its own reason under its name
+ * inside the menu (./send-to-menu-items).
+ *
  * The items need the hand-off registry, every target and the sender, which
  * no page needs to draw the trigger. They load (./send-to-menu-items) the
  * first time a pointer or focus reaches a trigger, so they are usually in by
  * the time the menu opens; until then the menu says it is loading.
  */
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { Check, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -96,43 +101,63 @@ export function SendToMenuItems(props: SendToProps) {
 export function SendToMenu({
   className,
   disabled,
+  disabledReason,
   ...props
 }: SendToProps & {
   className?: string;
   disabled?: boolean;
+  /**
+   * Why this item can't be sent at all ("Example rounds can't be sent."):
+   * turns the trigger off and shows the reason beside it, as the trigger's
+   * description, so nobody is left wondering why it's grey. Pass it only
+   * while it stops the send: an off trigger hides "Sent · Open" too. A route
+   * the item can't take yet says why inside the menu by itself.
+   */
+  disabledReason?: string | null;
 }) {
+  const reasonId = useId();
   const title = props.item.title.trim();
   const sent = (props.sentTo ?? []).length > 0;
+  const reason = disabledReason?.trim() || null;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={disabled || !title}
-          // Rows repeat this button, so its name says which item (and starts
-          // with the visible text).
-          aria-label={`Send to… ${title}${sent ? " (sent)" : ""}`.trim()}
-          className={cn(
-            "min-touch-coarse h-7 gap-1.5 px-2 text-xs text-sub hover:text-accent",
-            className
-          )}
-          onPointerEnter={preloadSendToMenuItems}
-          onFocus={preloadSendToMenuItems}
-        >
-          {sent ? (
-            <Check className="text-success" aria-hidden="true" />
-          ) : (
-            <Send aria-hidden="true" />
-          )}
-          Send to…
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuLabel className="text-xs font-medium text-sub">Send to</DropdownMenuLabel>
-        <SendToMenuItems {...props} />
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={disabled || reason !== null || !title}
+            // Rows repeat this button, so its name says which item (and starts
+            // with the visible text).
+            aria-label={`Send to… ${title}${sent ? " (sent)" : ""}`.trim()}
+            aria-describedby={reason ? reasonId : undefined}
+            className={cn(
+              "min-touch-coarse h-7 gap-1.5 px-2 text-xs text-sub hover:text-accent",
+              className
+            )}
+            onPointerEnter={preloadSendToMenuItems}
+            onFocus={preloadSendToMenuItems}
+          >
+            {sent ? (
+              <Check className="text-success" aria-hidden="true" />
+            ) : (
+              <Send aria-hidden="true" />
+            )}
+            Send to…
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuLabel className="text-xs font-medium text-sub">Send to</DropdownMenuLabel>
+          <SendToMenuItems {...props} />
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {/* Beside the trigger, in the caller's row; nothing at all without a reason. */}
+      {reason && (
+        <span id={reasonId} className="min-w-0 text-xs text-sub">
+          {reason}
+        </span>
+      )}
+    </>
   );
 }

@@ -34,10 +34,11 @@ function emptyDraft(q: Questionnaire): AnswerDraft {
   return Object.fromEntries(q.questions.map((x) => [x.id, null]));
 }
 
-/** What a refused send means for the person, or null when it went. */
+/** What a refused send means for the person, or null when it went (or the caller said why itself). */
 export function submitError(result: VoteSubmitResult): string | null {
   switch (result) {
     case "sent":
+    case "kept":
       return null;
     case "incomplete":
       return "Answer every question that isn't optional.";

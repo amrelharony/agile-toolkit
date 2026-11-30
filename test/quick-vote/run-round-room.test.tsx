@@ -57,7 +57,7 @@ function view(id: PresetId) {
 
 const last = () => panels[panels.length - 1] as VoteRoundPanelProps & { sheet?: unknown };
 const open = (minN: number | null) =>
-  act(() => last().onLiveChange?.(minN === null ? null : { minN }));
+  act(() => last().onLiveChange?.(minN === null ? null : { minN, unsaved: false }));
 
 afterEach(() => {
   panels.length = 0;
