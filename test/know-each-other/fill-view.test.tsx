@@ -49,7 +49,12 @@ vi.mock("@/components/shared/export-button", () => ({
   },
 }));
 
-import { FillView, fillNotice, replyWarning } from "@/app/(tools)/know-each-other/fill/fill-view";
+import {
+  FillView,
+  fillNotice,
+  newReplyLine,
+  replyWarning,
+} from "@/app/(tools)/know-each-other/fill/fill-view";
 import {
   EMPTY_FILL_DRAFT,
   FILL_DRAFT_KEY,
@@ -59,7 +64,11 @@ import {
 import { makeFillLink, readReplyCode } from "@/lib/know-each-other/pack";
 import { KNOW_SETTINGS_INITIAL } from "@/lib/know-each-other/state";
 import { useHistoryStore } from "@/lib/history/history-store";
-import { KNOW_FILL_NOTICE, KNOW_REPLY_WARNING } from "@/lib/site/know-disclosure";
+import {
+  KNOW_FILL_NOTICE,
+  KNOW_NEW_REPLY_LINE,
+  KNOW_REPLY_WARNING,
+} from "@/lib/site/know-disclosure";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 
 const LOADED = { timeout: 5000 };
@@ -118,6 +127,18 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   window.history.replaceState(null, "", "/");
+});
+
+describe("the line this part appended to the notice leaf (listed for owner approval, D14)", () => {
+  it("pins what a new reply does, word for word, with the facilitator's name put in", () => {
+    expect(KNOW_NEW_REPLY_LINE).toBe(
+      "Changed something? Make a new reply and send it: it replaces only the parts it holds. To take something out, ask {name} to remove it."
+    );
+    expect(newReplyLine("Priya")).toBe(
+      "Changed something? Make a new reply and send it: it replaces only the parts it holds. To take something out, ask Priya to remove it."
+    );
+    expect(newReplyLine(null)).toContain("ask the facilitator to remove it.");
+  });
 });
 
 describe("what the page shows", () => {
@@ -275,6 +296,9 @@ describe("the reply", () => {
       words: { setId: "with-people", picks: ["fair", "honest"] },
     });
     expect(within(panel).getByText(replyWarning("Priya"))).toBeInTheDocument();
+    // What a new reply does, from the leaf: it replaces only the parts it holds.
+    expect(within(panel).getByText(newReplyLine("Priya"))).toBeInTheDocument();
+    expect(panel.textContent).not.toContain("in place of the earlier one");
     fireEvent.click(within(panel).getByRole("button", { name: "Copy reply" }));
     await waitFor(() => expect(h.writeText).toHaveBeenLastCalledWith(code));
     fireEvent.click(within(panel).getByRole("button", { name: "Copy link" }));

@@ -77,4 +77,12 @@ export const KNOW_REMOVE_ALL_TEXT_VISITOR =
 export const KNOW_REMOVE_ALL_TEXT_OWNER =
   "Removed everything saved here about {people}: their manuals, maps, game facts and Johari words, from this browser and, when it next syncs, from your account. Rules already proposed to the Working Agreement stay there, and backup files you downloaded keep their copy.";
 
+/**
+ * Under the fill-in page's reply: what a new reply does (C11). Using a reply
+ * replaces only the parts it holds, so a part left empty keeps what was
+ * there before; W4's "until you ask {name} to remove it" covers the rest.
+ */
+export const KNOW_NEW_REPLY_LINE =
+  "Changed something? Make a new reply and send it: it replaces only the parts it holds. To take something out, ask {name} to remove it.";
+
 // Chains append their own constants below this line.

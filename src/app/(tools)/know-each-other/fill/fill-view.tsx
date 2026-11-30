@@ -57,7 +57,11 @@ import {
 } from "@/lib/know-each-other/pack";
 import { wordLabel, wordSet } from "@/lib/know-each-other/words";
 import type { ChoiceDraft, ChoiceSheet } from "@/lib/realtime/vote-room/choice";
-import { KNOW_FILL_NOTICE, KNOW_REPLY_WARNING } from "@/lib/site/know-disclosure";
+import {
+  KNOW_FILL_NOTICE,
+  KNOW_NEW_REPLY_LINE,
+  KNOW_REPLY_WARNING,
+} from "@/lib/site/know-disclosure";
 import { KNOW_MAX } from "@/lib/stores/workspace-types";
 import type { FormErrors } from "@/lib/utils/form";
 import { focusFirstInvalid } from "@/lib/utils/form";
@@ -93,6 +97,11 @@ export function fillNotice(host: string | null): string {
 /** The line beside Copy reply and Share (W5). */
 export function replyWarning(host: string | null): string {
   return KNOW_REPLY_WARNING.split("{name}").join(host ?? "the facilitator");
+}
+
+/** The line under the reply: a new reply replaces only the parts it holds. */
+export function newReplyLine(host: string | null): string {
+  return KNOW_NEW_REPLY_LINE.split("{name}").join(host ?? "the facilitator");
 }
 
 export function FillView() {
@@ -637,10 +646,7 @@ function ReplyPanel({
           context="your answers"
         />
       </div>
-      <p className="text-xs text-sub">
-        Changed something? Make a new reply: {hostOf({ host })} can use it in place of the earlier
-        one.
-      </p>
+      <p className="text-xs text-sub">{newReplyLine(host)}</p>
     </section>
   );
 }
