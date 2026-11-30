@@ -193,13 +193,8 @@ interface VoteRoundPanelBase {
 /** See `onLiveChange`: the open room's minN and whether its results are unsaved. */
 export interface LiveVoteRoom {
   minN: number;
-  /**
-   * Revealed results not saved yet. The panel always sets it; it is typed
-   * optional so code written for the minN-only shape (Quick Vote's room
-   * test calls the callback with `{ minN }`) still type-checks. Read a
-   * missing one as false.
-   */
-  unsaved?: boolean;
+  /** Revealed results not saved yet. */
+  unsaved: boolean;
 }
 
 /**
