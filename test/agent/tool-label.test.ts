@@ -107,6 +107,8 @@ describe("toolLabel", () => {
     expect(toolLabel("tool.audience_wall.scoring").verb).toBe("Run the scoring");
     // No params on a step row: a verb that says both ways, never "Set open".
     expect(toolLabel("tool.audience_wall.set_open").verb).toBe("Open or close the wall");
+    // The tools plan's phase 3.
+    expect(toolLabel("tool.know_each_other.get_fill_link").verb).toBe("Get the fill-in link");
   });
 
   it("keeps the plainer verbs for verbs: an argument's words are said as written", () => {
@@ -208,5 +210,14 @@ describe("readsOnly", () => {
     expect(readsOnly(toolLabel("workspace_team_member_delete"))).toBe(false);
     // A name with no words is no read: the chat treats what it can't tell as a change.
     expect(readsOnly(toolLabel(""))).toBe(false);
+  });
+
+  it("counts Feedback Studio's compose as a read: the note is the person's to send", () => {
+    expect(toolLabel("tool.feedback_studio.compose")).toMatchObject({
+      tool: "Feedback Studio",
+      verb: "Compose",
+    });
+    expect(readsOnly(toolLabel("tool_feedback_studio_compose"))).toBe(true);
+    expect(readsOnly(toolLabel("tool_feedback_studio_save_note"))).toBe(false);
   });
 });
