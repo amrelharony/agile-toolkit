@@ -44,7 +44,14 @@ import {
 } from "@/lib/stores/workspace-types";
 import { exampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
-import { check, countsAt, every, teamRound } from "../team-assessments/fixtures";
+import {
+  check,
+  conflictView,
+  countsAt,
+  every,
+  stakeholdersRound,
+  teamRound,
+} from "../team-assessments/fixtures";
 
 import "@/lib/actions/tools/team-assessments";
 
@@ -131,9 +138,10 @@ describe("tool.team_assessments: registration", () => {
 });
 
 describe("tool.team_assessments.list_state", () => {
-  it("lists the ten checks with their floors", async () => {
+  it("lists the checks with their floors", async () => {
     const out = await run<ListResult>("list_state");
-    expect(out.instruments).toHaveLength(10);
+    // The ten team checks, the stakeholders' Zombie Scrum set and Levels of conflict (P3.1b).
+    expect(out.instruments).toHaveLength(12);
     expect(out.instruments[0]).toMatchObject({
       id: "five-layers",
       minN: 5,
@@ -400,6 +408,22 @@ describe("tool.team_assessments over MCP", () => {
     );
   });
 
+  it("saves a coach's own conflict view to the user's rows", async () => {
+    const answers = Object.fromEntries(
+      (await check("conflict-level")).items.map((i) => [i.id, i.dimension === "l2" ? 2 : 1])
+    );
+    const out = await runMcp<{ logged: boolean; level: number | null }>("log_conflict_view", {
+      name: "Office move",
+      answers,
+    });
+    expect(out).toMatchObject({ logged: true, level: 2 });
+    expect(serverStore.serverUpsertEntity).toHaveBeenCalledWith(
+      "test-user",
+      ASSESSMENT_ROUND_KIND,
+      expect.objectContaining({ instrumentId: "conflict-level", audience: "self", responses: 1 })
+    );
+  });
+
   it("accepts the day after the server's, as the user's own day may be", async () => {
     const inst = await check("team-conditions");
     const out = await runMcp<{ logged: boolean }>("log_round", {
@@ -414,5 +438,206 @@ describe("tool.team_assessments over MCP", () => {
       ASSESSMENT_ROUND_KIND,
       expect.objectContaining({ instrumentId: "team-conditions", responses: 3 })
     );
+  });
+});
+
+/* ── P3.1b: stakeholders, pairs and a coach's own conflict views ──────── */
+
+describe("tool.team_assessments, P3.1b", () => {
+  const conflictAnswers = async (level: string) =>
+    Object.fromEntries(
+      (await check("conflict-level")).items.map((i) => [i.id, i.dimension === level ? 3 : 1])
+    );
+  const zombieTeam = async (o: Partial<AssessmentRound> = {}) => {
+    const inst = await check("zombie-scrum");
+    return teamRound(inst, every(inst, 3.5), { id: "asmt_team0001", date: "2026-11-01", ...o });
+  };
+  const zombieOut = async (o: Partial<AssessmentRound> = {}) => {
+    const inst = await check("zombie-scrum-outside");
+    return stakeholdersRound(inst, every(inst, 2.5), { date: "2026-11-02", ...o });
+  };
+
+  it("registers log_conflict_view as a write any visitor may make, refusing with 'logged'", () => {
+    const action = registry.get("tool.team_assessments.log_conflict_view")!;
+    expect(action.category).toBe("write");
+    expect(action.requiresConfirmation).toBe(false);
+    expect(action.mcpHandler).toBeTypeOf("function");
+    expect(action.visitor).not.toBe(false);
+    expect(action.description).toContain("you see only its date and level");
+  });
+
+  it("lists who answers each check and its ways", async () => {
+    const out = await run<{
+      instruments: { id: string; audience: string; ways: string[]; minN: number }[];
+    }>("list_state");
+    const byId = new Map(out.instruments.map((i) => [i.id, i]));
+    expect(byId.get("zombie-scrum-outside")).toMatchObject({
+      audience: "stakeholders",
+      ways: ["room", "device"],
+      minN: 3,
+    });
+    expect(byId.get("conflict-level")).toMatchObject({ audience: "self", ways: ["self"], minN: 1 });
+    expect(byId.get("five-layers")).toMatchObject({ audience: "team", ways: ["room", "device"] });
+  });
+
+  it("gives a coach's own views as their date and level only, never counted with the team's rounds", async () => {
+    const conflict = await check("conflict-level");
+    ws().upsertAssessmentRound(
+      conflictView(conflict, { l3: [2, 2, 2] }, { note: "Ask both leads first." })
+    );
+    ws().upsertAssessmentRound(
+      conflictView(conflict, {}, { id: exampleId("view"), date: "2026-11-01" })
+    );
+    ws().upsertAssessmentRound(await five());
+    const out = await run<ListResult & { conflictViews: unknown[] }>("list_state");
+    expect(out.total).toBe(1);
+    expect(out.byInstrument).not.toHaveProperty("conflict-level");
+    expect(out.rounds.map((r) => r.id)).toEqual(["asmt_five0001"]);
+    expect(out.conflictViews).toEqual([
+      { id: "asmt_view001", example: false, date: "2026-11-02", level: 3 },
+      { id: exampleId("view"), example: true, date: "2026-11-01", level: null },
+    ]);
+    const text = JSON.stringify(out);
+    expect(text).not.toContain("Release-date");
+    expect(text).not.toContain("Ask both leads");
+    // Asking for another check leaves the views out.
+    const only = await run<{ conflictViews: unknown[] }>("list_state", {
+      instrument: "five-layers",
+    });
+    expect(only.conflictViews).toEqual([]);
+  });
+
+  it("logs a coach's own view, every statement answered on its scale", async () => {
+    const out = await run<{ logged: boolean; roundId: string; level: number | null }>(
+      "log_conflict_view",
+      { name: "  Release-date  disagreement ", answers: await conflictAnswers("l4") }
+    );
+    expect(out).toMatchObject({ logged: true, level: 4 });
+    const row = ws().assessmentRounds!.find((r) => r.id === out.roundId)!;
+    expect(row).toMatchObject({
+      toolId: "team-assessments",
+      instrumentId: "conflict-level",
+      name: "Release-date  disagreement",
+      audience: "self",
+      source: "self",
+      responses: 1,
+      minN: 1,
+      date: todayLocalISO(),
+    });
+    expect(row.counts["l4-1"]).toEqual([0, 0, 1]);
+    expect(row.counts["l1-1"]).toEqual([1, 0, 0]);
+  });
+
+  it("refuses a view with a statement missing, unknown or off the scale, without a name, or in the future", async () => {
+    const answers = await conflictAnswers("l2");
+    const { ["l5-3"]: dropped, ...missing } = answers;
+    void dropped;
+    expect(await run("log_conflict_view", { name: "x", answers: missing })).toEqual({
+      logged: false,
+      reason: "Answer every statement: 1 is missing.",
+    });
+    expect(
+      await run("log_conflict_view", { name: "x", answers: { ...answers, "nope-1": 1 } })
+    ).toEqual({ logged: false, reason: '"nope-1" isn\'t a statement of Levels of conflict.' });
+    expect(
+      await run("log_conflict_view", { name: "x", answers: { ...answers, "l1-1": 4 } })
+    ).toEqual({ logged: false, reason: "l1-1 needs a value from 1 to 3." });
+    expect(await run("log_conflict_view", { name: "  ", answers })).toEqual({
+      logged: false,
+      reason: "Name the situation first.",
+    });
+    expect(
+      await run("log_conflict_view", { name: "x", answers, date: addDays(todayLocalISO(), 2) })
+    ).toEqual({ logged: false, reason: "A round can't be dated in the future." });
+    expect(ws().assessmentRounds).toEqual([]);
+  });
+
+  it("sends Levels of conflict to log_conflict_view, and logs a stakeholders' round of the outside set", async () => {
+    expect(
+      await run("log_round", {
+        instrument: "conflict-level",
+        counts: { "l1-1": [1, 0, 0] },
+        responses: 1,
+      })
+    ).toEqual({ logged: false, reason: "Use log_conflict_view: this check is for one person." });
+    const outside = await check("zombie-scrum-outside");
+    const out = await run<{ logged: boolean; roundId: string; verdict: string }>("log_round", {
+      instrument: "zombie-scrum-outside",
+      counts: { ...countsAt(outside, every(outside, 3), 4), "release-s1": [0, 2, 2, 0, 0] },
+      responses: 4,
+    });
+    expect(out).toMatchObject({ logged: true });
+    expect(out.verdict).toMatch(/^Weakest from outside: /);
+    expect(ws().assessmentRounds!.find((r) => r.id === out.roundId)).toMatchObject({
+      instrumentId: "zombie-scrum-outside",
+      audience: "stakeholders",
+      source: "count",
+    });
+  });
+
+  it("pairs a team round with a stakeholders' round on both rows, and unpairs one", async () => {
+    ws().upsertAssessmentRound(await zombieTeam());
+    ws().upsertAssessmentRound(await zombieOut());
+    const out = await run<{ updated: boolean; round: { paired: string | null }; fields: string[] }>(
+      "set_round",
+      { roundId: "asmt_out0001", pairWith: "asmt_team0001" }
+    );
+    expect(out).toMatchObject({
+      updated: true,
+      round: { paired: "asmt_team0001" },
+      fields: ["pairId"],
+    });
+    const rows = ws().assessmentRounds!;
+    const pairId = rows.find((r) => r.id === "asmt_out0001")!.pairId;
+    expect(pairId).toMatch(/^pair_/);
+    expect(rows.find((r) => r.id === "asmt_team0001")!.pairId).toBe(pairId);
+    const listed = await run<{ rounds: { id: string; paired: string | null }[] }>("list_state");
+    expect(listed.rounds).toEqual([
+      expect.objectContaining({ id: "asmt_out0001", paired: "asmt_team0001" }),
+      expect.objectContaining({ id: "asmt_team0001", paired: "asmt_out0001" }),
+    ]);
+
+    const off = await run<{ updated: boolean; round: { paired: string | null } }>("set_round", {
+      roundId: "asmt_team0001",
+      pairWith: null,
+    });
+    expect(off).toMatchObject({ updated: true, round: { paired: null } });
+    expect(ws().assessmentRounds!.find((r) => r.id === "asmt_team0001")!.pairId).toBeUndefined();
+    // The partner keeps its pairId, and reads as unpaired.
+    const after = await run<{ rounds: { id: string; paired: string | null }[] }>("list_state");
+    expect(after.rounds.every((r) => r.paired === null)).toBe(true);
+  });
+
+  it("refuses a pair the page refuses", async () => {
+    ws().upsertAssessmentRound(await zombieTeam());
+    ws().upsertAssessmentRound(await five());
+    expect(await run("set_round", { roundId: "asmt_team0001", pairWith: "asmt_five0001" })).toEqual(
+      {
+        updated: false,
+        reason:
+          "Only a team round and a stakeholders' round of the Zombie Scrum check can be paired.",
+      }
+    );
+    expect(await run("set_round", { roundId: "asmt_team0001", pairWith: "asmt_gone" })).toEqual({
+      updated: false,
+      reason: "That round isn't there any more.",
+    });
+  });
+
+  it("changes a coach's own view and answers with its date and level only", async () => {
+    const conflict = await check("conflict-level");
+    ws().upsertAssessmentRound(conflictView(conflict, { l2: [2, 2, 2] }));
+    const out = await run<{ updated: boolean; round: Record<string, unknown> }>("set_round", {
+      roundId: "asmt_view001",
+      name: "Office move",
+      note: "Private",
+    });
+    expect(out).toEqual({
+      updated: true,
+      round: { id: "asmt_view001", date: "2026-11-02", level: 2 },
+      fields: ["name", "note"],
+    });
+    expect(ws().assessmentRounds![0]).toMatchObject({ name: "Office move", note: "Private" });
+    expect(await run("remove_round", { roundId: "asmt_view001" })).toEqual({ removed: true });
   });
 });
