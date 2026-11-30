@@ -42,6 +42,20 @@ const UNTITLED = "Untitled card";
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
+/**
+ * A layer a card's own buttons can open over the page (a confirm dialog, a
+ * menu, a popover or a select's list). Radix portals each one to the end of
+ * the body, outside the board's section.
+ */
+const LAYER =
+  '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper]';
+
+/** Whether `el` is in a layer outside the board (a board drawn inside a dialog doesn't count that dialog). */
+const inLayerOutside = (el: Element, root: HTMLElement | null) => {
+  const layer = el.closest(LAYER);
+  return layer !== null && !(root && layer.contains(root));
+};
+
 export interface CellBoardProps<C extends BoardCard = BoardCard> {
   /** The board's lanes, tray and rules (`layoutProblems` passes for it). */
   layout: BoardLayout;
@@ -86,7 +100,8 @@ export interface CellBoardProps<C extends BoardCard = BoardCard> {
  *   grid. The tray comes first.
  * - Focus stays on the control that moved a card (its "Move to…" button, or
  *   its Move up or Move down), and goes to the next card when the page
- *   removes the one that had focus.
+ *   removes the one that had focus, also when the page asked first in a
+ *   confirm dialog or put Delete in a menu (focus moves once that closes).
  */
 export function CellBoard<C extends BoardCard = BoardCard>({
   layout,
@@ -192,6 +207,54 @@ export function CellBoard<C extends BoardCard = BoardCard>({
   const focused = useRef<string | null>(null);
   const shownOrder = useRef<string[]>(readingOrder);
   const cardEls = useRef(new Map<string, HTMLLIElement>());
+  /** Set while a removed card's dialog or menu still holds focus: stops waiting for it to close. */
+  const stopWaiting = useRef<(() => void) | null>(null);
+
+  /** Focus the first card after `lost` in `before` that is still shown, else the one before it, else the board. */
+  const focusAfter = useCallback((before: readonly string[], lost: string) => {
+    const now = shownOrder.current;
+    const at = before.indexOf(lost);
+    const next =
+      before.slice(at + 1).find((id) => now.includes(id)) ??
+      before
+        .slice(0, Math.max(at, 0))
+        .reverse()
+        .find((id) => now.includes(id));
+    const el = next ? cardEls.current.get(next) : null;
+    if (el) (el.querySelector<HTMLElement>("[data-board-focus]") ?? el).focus();
+    else rootRef.current?.focus();
+  }, []);
+
+  /**
+   * The card went while focus was in a layer it opened (Delete behind a
+   * confirm dialog or in a menu). The layer is still closing, and focus
+   * drops to the page body once it has gone (its opener went with the card),
+   * so wait for that: every layer leaves the DOM when it closes. Focus that
+   * moves anywhere else first (the page placed it) ends the wait.
+   */
+  const waitForLayer = useCallback(
+    (before: readonly string[], lost: string) => {
+      stopWaiting.current?.();
+      const observer = new MutationObserver(() => {
+        const root = rootRef.current;
+        const active = document.activeElement;
+        if (active && active !== document.body && active.isConnected) {
+          if (!root?.contains(active) && inLayerOutside(active, root)) return;
+          stop();
+          return;
+        }
+        stop();
+        focusAfter(before, lost);
+      });
+      const stop = () => {
+        observer.disconnect();
+        if (stopWaiting.current === stop) stopWaiting.current = null;
+      };
+      observer.observe(document.body, { childList: true, subtree: true });
+      stopWaiting.current = stop;
+    },
+    [focusAfter]
+  );
 
   useEffect(() => {
     const before = shownOrder.current;
@@ -199,43 +262,41 @@ export function CellBoard<C extends BoardCard = BoardCard>({
     const lost = focused.current;
     if (!lost || readingOrder.includes(lost)) return;
     focused.current = null;
-    // Only when the card took focus with it: a page that placed focus itself keeps it.
-    const active = document.activeElement;
-    if (active && active !== document.body && active.isConnected) return;
-    const at = before.indexOf(lost);
-    const next =
-      before.slice(at + 1).find((id) => readingOrder.includes(id)) ??
-      before
-        .slice(0, Math.max(at, 0))
-        .reverse()
-        .find((id) => readingOrder.includes(id));
-    const el = next ? cardEls.current.get(next) : null;
-    if (el) (el.querySelector<HTMLElement>("[data-board-focus]") ?? el).focus();
-    else rootRef.current?.focus();
-  }, [readingOrder]);
-
-  // Which card holds focus. Focus that leaves for somewhere else on the page
-  // forgets it; focus lost with a removed card (no next element) keeps it
-  // for the effect above.
-  useEffect(() => {
+    // Only when the card took focus with it, or a layer it opened still holds
+    // focus while closing: a page that placed focus itself keeps it.
     const root = rootRef.current;
-    if (!root) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) {
+      if (!root?.contains(active) && inLayerOutside(active, root)) waitForLayer(before, lost);
+      return;
+    }
+    focusAfter(before, lost);
+  }, [readingOrder, focusAfter, waitForLayer]);
+
+  // Which card holds focus. Focus that goes somewhere else on the page
+  // forgets it. Focus that goes into a layer outside the board (a dialog or
+  // menu the card opened, portalled to the body) keeps it, and so does focus
+  // lost with a removed card (no next element), for the effect above.
+  useEffect(() => {
     const onIn = (e: FocusEvent) => {
-      const li = e.target instanceof Element ? e.target.closest("[data-card-id]") : null;
-      focused.current = li?.getAttribute("data-card-id") ?? null;
+      const root = rootRef.current;
+      const target = e.target;
+      if (!root || !(target instanceof Element)) return;
+      if (root.contains(target)) {
+        stopWaiting.current?.();
+        focused.current = target.closest("[data-card-id]")?.getAttribute("data-card-id") ?? null;
+      } else if (!inLayerOutside(target, root)) {
+        stopWaiting.current?.();
+        focused.current = null;
+      }
     };
-    const onOut = (e: FocusEvent) => {
-      const next = e.relatedTarget;
-      if (next instanceof Node && !root.contains(next)) focused.current = null;
-    };
-    root.addEventListener("focusin", onIn);
-    root.addEventListener("focusout", onOut);
+    // On the document: a portalled layer's focus events never reach the board's section.
+    document.addEventListener("focusin", onIn);
     return () => {
-      root.removeEventListener("focusin", onIn);
-      root.removeEventListener("focusout", onOut);
+      document.removeEventListener("focusin", onIn);
+      stopWaiting.current?.();
     };
-    // The board's section remounts when drag turns on or off (BoardDnd wraps it).
-  }, [draggable]);
+  }, []);
 
   /* ── Drawing ───────────────────────────────────────────────────── */
 

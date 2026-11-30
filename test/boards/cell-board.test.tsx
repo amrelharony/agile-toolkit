@@ -31,6 +31,13 @@ vi.mock("@/lib/sonification/sonified-dnd-context", async (importOriginal) => {
 vi.mock("@/lib/sonification/emit", () => ({ emit: () => {} }));
 
 import { CellBoard, type CellBoardProps } from "@/components/boards/cell-board";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { BOARD_REFUSALS, type BoardCard, type BoardLayout } from "@/lib/boards/model";
 
 const PILES: BoardLayout = {
@@ -121,6 +128,63 @@ function show<C extends BoardCard>(
     wrapper: ({ children }) => <TooltipProvider>{children}</TooltipProvider>,
   });
 }
+
+/**
+ * A page whose Delete goes through a layer the card opens, portalled outside
+ * the board: a confirm dialog (Team Types while its round is live) or a menu.
+ * It also has a button of its own that removes Openness.
+ */
+function LayeredPage({ initial, inMenu = false }: { initial: BoardCard[]; inMenu?: boolean }) {
+  const [cards, setCards] = useState(initial);
+  const [asking, setAsking] = useState<BoardCard | null>(null);
+  const remove = (id: string) => setCards((all) => all.filter((x) => x.id !== id));
+  return (
+    <TooltipProvider>
+      <button type="button" onClick={() => remove("o")}>
+        Remove Openness from the page
+      </button>
+      <CellBoard
+        layout={PILES}
+        label="My values"
+        cards={cards}
+        onChange={setCards}
+        renderActions={(c) =>
+          inMenu ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button type="button">More: {c.text}</button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                <DropdownMenuItem onSelect={() => remove(c.id)}>Delete</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <button type="button" onClick={() => setAsking(c)}>
+              Delete {c.text}
+            </button>
+          )
+        }
+      />
+      <ConfirmDialog
+        open={asking !== null}
+        onOpenChange={(open) => {
+          if (!open) setAsking(null);
+        }}
+        title="Delete this card?"
+        confirmLabel="Delete card"
+        onConfirm={() => {
+          if (asking) remove(asking.id);
+        }}
+      />
+    </TooltipProvider>
+  );
+}
+
+const THREE_VALUES = [
+  card("h", "Honesty", "most", 0),
+  card("o", "Openness", "most", 1),
+  card("s", "Speed", "less", 0),
+];
 
 const openMenu = (name: string) =>
   fireEvent.keyDown(screen.getByRole("button", { name }), { key: "Enter" });
@@ -378,6 +442,47 @@ describe("the cell board", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete Honesty" }));
     await tick();
     expect(screen.getByRole("region", { name: "My values" })).toHaveFocus();
+  });
+
+  it("moves focus to the next card once a confirm dialog the card opened has removed it", async () => {
+    render(<LayeredPage initial={THREE_VALUES} />);
+    const del = screen.getByRole("button", { name: "Delete Openness" });
+    del.focus();
+    fireEvent.click(del);
+    // Focus goes into the dialog, portalled outside the board.
+    const confirm = await screen.findByRole("button", { name: "Delete card" });
+    confirm.focus();
+    fireEvent.click(confirm);
+    await tick();
+    await tick();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByText("Openness")).toBeNull();
+    expect(screen.getByRole("button", { name: "Move to…: Speed" })).toHaveFocus();
+  });
+
+  it("moves focus to the next card after a Delete in a menu the card opened", async () => {
+    render(<LayeredPage initial={THREE_VALUES} inMenu />);
+    screen.getByRole("button", { name: "More: Openness" }).focus();
+    openMenu("More: Openness");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    await tick();
+    await tick();
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.queryByText("Openness")).toBeNull();
+    expect(screen.getByRole("button", { name: "Move to…: Speed" })).toHaveFocus();
+  });
+
+  it("forgets the card once focus goes elsewhere on the page, so a later removal takes no focus", async () => {
+    render(<LayeredPage initial={THREE_VALUES} />);
+    screen.getByRole("button", { name: "Move to…: Openness" }).focus();
+    const pageButton = screen.getByRole("button", { name: "Remove Openness from the page" });
+    pageButton.focus();
+    pageButton.blur();
+    expect(document.body).toHaveFocus();
+    fireEvent.click(pageButton);
+    await tick();
+    expect(screen.queryByText("Openness")).toBeNull();
+    expect(document.body).toHaveFocus();
   });
 
   it("drops a dragged card on a cell, refusing a full one, with focus left where it was", () => {
