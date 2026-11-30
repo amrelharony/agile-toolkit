@@ -10,7 +10,7 @@
  * download any of it.
  */
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Check, Eye, Hand, Lock, MessagesSquare, RefreshCw, Unlock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -70,6 +70,7 @@ export function HostWallRoom({
   promptSuggestions = [],
   children,
   crypto,
+  onSessionChange,
   onClosed,
 }: Omit<WallRoomHostProps, "startLabel" | "description"> & {
   session: WallSession;
@@ -106,6 +107,39 @@ export function HostWallRoom({
   const result = round ? room.result() : null;
   const saved = isSaved(round?.id);
   const unsaved = Boolean(result) && !saved;
+
+  // The session as the tool sees it (onSessionChange), from this mount
+  // until the host presses Close (the unmount): `end` ends the room for
+  // every phone and resolves once it has closed here.
+  const sessionRef = useRef(onSessionChange);
+  sessionRef.current = onSessionChange;
+  const endNow = useRef(room.end);
+  endNow.current = room.end;
+  const closedNow = useRef(closed);
+  closedNow.current = closed;
+  const waitingForEnd = useRef<(() => void)[]>([]);
+  useEffect(() => {
+    if (closed) waitingForEnd.current.splice(0).forEach((done) => done());
+  }, [closed]);
+  const end = useCallback(
+    () =>
+      new Promise<void>((resolve) => {
+        if (closedNow.current) return resolve();
+        waitingForEnd.current.push(resolve);
+        endNow.current();
+      }),
+    []
+  );
+  useEffect(() => {
+    sessionRef.current?.({ live: !closed, unsaved, end });
+  }, [closed, unsaved, end]);
+  useEffect(() => {
+    const waiting = waitingForEnd.current;
+    return () => {
+      sessionRef.current?.(null);
+      waiting.splice(0).forEach((done) => done());
+    };
+  }, []);
 
   const lastStatus = useRef(status);
   useEffect(() => {
