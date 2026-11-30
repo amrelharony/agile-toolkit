@@ -13,6 +13,16 @@ describe("gamification quiet rules", () => {
     expect(isQuietRoute(null)).toBe(false);
   });
 
+  it("treats the tools plan's phase 3 live tools as quiet", () => {
+    expect(isQuietRoute("/quiz")).toBe(true);
+    expect(isQuietRoute("/flow-games")).toBe(true);
+    expect(isQuietRoute("/open-space")).toBe(true);
+    // A play page under Ice Breaker is already quiet through its prefix.
+    expect(isQuietRoute("/icebreaker/play")).toBe(true);
+    expect(isQuietRoute("/quiz-something-else")).toBe(false);
+    expect(isQuietRoute("/know-each-other")).toBe(false);
+  });
+
   it("has no celebration throttle any more (celebrations go to the inbox, never dropped)", () => {
     expect("mayCelebrate" in quiet).toBe(false);
     expect("CELEBRATION_TOAST_GAP_MS" in quiet).toBe(false);
