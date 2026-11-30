@@ -118,6 +118,7 @@ import { ASSESSMENT_ROUND_MAX } from "@/lib/assessments/counts";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { SCRUM_PATTERN_IDS } from "@/lib/scrum-patterns/ids";
 import { HIRING_LOCKED_TEXT } from "@/lib/hiring/lock";
+import { WALL_LIMITS } from "@/lib/realtime/wall-room/protocol";
 import "@/lib/actions/workspace";
 import {
   ASSESSMENT_ROUND,
@@ -1434,6 +1435,8 @@ describe("P3.8 workshop runs", () => {
     rejects(T, withItem({ colourVotes: [1, 2] }));
     rejects(T, withItem({ colourVotes: [1, 2, 1000] }));
     rejects(T, withItem({ text: "x".repeat(WORKSHOP_ITEM_MAX + 1) }));
+    // An item can come from a wall post, so it holds one whole post.
+    expect(WORKSHOP_ITEM_MAX).toBe(WALL_LIMITS.maxPostChars);
   });
 
   it("hold every cap", () => {
