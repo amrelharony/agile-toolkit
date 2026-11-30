@@ -62,6 +62,7 @@ import {
 } from "@/lib/know-each-other/game";
 import type { KnowSettings } from "@/lib/know-each-other/state";
 import { plural } from "@/lib/know-each-other/words";
+import { QUIZ_CAPS } from "@/lib/quiz/limits";
 import { liveQuiz } from "@/lib/quiz/live";
 import type { PracticeState, PracticeSummary } from "@/lib/quiz/practice";
 import { KNOW_GAME_LIVE_NOTE, KNOW_GAME_SCREEN_NOTE } from "@/lib/site/know-disclosure";
@@ -427,11 +428,14 @@ export function GameTab({
       const n = factCounts([p]);
       return n.fresh + n.played > 0;
     }).length;
+    // Facts not in a game yet win only where the deck picks: one fact a
+    // person, or more facts than one game holds. Every fact otherwise plays.
+    const picks = played > 0 && (way === "one" || fresh + played > QUIZ_CAPS.gameItems);
     return {
       problem: null,
-      line: `${people} people have facts: ${fresh} not in a game yet${played > 0 ? `, ${played} played before` : ""}. Facts not in a game yet come first.`,
+      line: `${people} people have facts: ${fresh} not in a game yet${played > 0 ? `, ${played} played before` : ""}.${picks ? " Facts not in a game yet are picked first." : ""}`,
     };
-  }, [profiles]);
+  }, [profiles, way]);
 
   return (
     <div className="space-y-5">

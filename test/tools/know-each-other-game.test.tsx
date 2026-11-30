@@ -292,6 +292,29 @@ describe("game facts", () => {
   });
 });
 
+describe("the set-up line", () => {
+  it("says facts not in a game yet are picked first only where the deck picks", async () => {
+    const played = (id: string, text: string): KnowFact => ({ id, text, playedAt: AT });
+    useWorkspaceStore.setState({
+      knowProfiles: [
+        person("know_maya", "Maya", [
+          played("m0", "I sang on a radio show once."),
+          fact("m1", "I once rowed across a lake at night."),
+        ]),
+        ...team().slice(1),
+      ],
+    });
+    await renderGame();
+    // One fact each: Maya's fact not in a game yet is picked over her played one.
+    const line = screen.getByText(/^3 people have facts: 3 not in a game yet, 1 played before\./);
+    expect(line).toHaveTextContent(/\. Facts not in a game yet are picked first\.$/);
+    // Every fact, all within one game: every fact plays, so nothing is picked first.
+    fireEvent.click(screen.getByRole("radio", { name: "Every fact" }));
+    expect(line).toHaveTextContent(/^3 people have facts: 3 not in a game yet, 1 played before\.$/);
+    expect(screen.queryByText(/come first/)).toBeNull();
+  });
+});
+
 describe("a game on this screen", () => {
   it("plays through the runner, cheers as it logs, and marks the facts played", async () => {
     await renderGame();
