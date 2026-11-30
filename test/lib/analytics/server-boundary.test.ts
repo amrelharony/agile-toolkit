@@ -36,6 +36,7 @@ const ENTRIES = [
   "src/lib/feedback-studio/checks.ts",
   "src/lib/feedback-studio/models.ts",
   "src/lib/feedback-studio/names.ts",
+  "src/lib/know-each-other/prompts.ts",
   "src/lib/utils/csv.ts",
   "src/lib/sprints/calendar.ts",
   "src/lib/roadmap/quarters.ts",
