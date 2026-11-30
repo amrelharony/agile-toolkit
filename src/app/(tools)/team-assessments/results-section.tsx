@@ -19,7 +19,7 @@ import { Trash2 } from "lucide-react";
 import { AssessmentResults } from "@/components/assessments/results";
 import { AssessmentTrend } from "@/components/assessments/assessment-trend";
 import { RoundCompare } from "@/components/assessments/round-compare";
-import type { SummaryAdded, SummaryRemoved } from "@/components/assessments/summary-panel";
+import type { SummaryRemoved } from "@/components/assessments/summary-panel";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -230,13 +230,14 @@ export function ResultsSection({
     };
   };
 
-  const onAccept = (next: AssessmentSummary, added: SummaryAdded[]) => {
+  const onAccept = (next: AssessmentSummary) => {
     const undo = setSummary(next);
     if (undo === false) return false;
     log(TEAM_ASSESSMENTS_ACTIONS.SUMMARY_SET, {
       roundId: shown.id,
       source: next.source,
-      focus: added.filter((a) => a.kind === "focus").length,
+      // How many focus lines the kept summary holds now.
+      focus: next.focus.length,
     });
     return undo;
   };
