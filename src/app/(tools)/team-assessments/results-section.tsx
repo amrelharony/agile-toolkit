@@ -168,6 +168,10 @@ export function ResultsSection({
   useEffect(() => {
     if (!presenting) setSummaryOpen(false);
   }, [presenting]);
+  const summaryShown = scored && (!presenting || summaryOpen);
+  // An example round says why it can't be sent once on the page: beside the
+  // first kept focus line's trigger when the summary shows one, else here.
+  const reasonInSummary = example && summaryShown && (shown.summary?.focus.length ?? 0) > 0;
 
   /* ── Writes ───────────────────────────────────────────────────────── */
 
@@ -362,7 +366,8 @@ export function ResultsSection({
           }}
           sentTo={shown.sentTo}
           getLinks={() => storedRound(shown.id)?.sentTo}
-          disabledReason={example ? EXAMPLE_ROUND_NOT_SENT : null}
+          disabled={example}
+          disabledReason={example && !reasonInSummary ? EXAMPLE_ROUND_NOT_SENT : null}
           onLinksChange={onRoundLinks}
         />
       </div>
@@ -370,7 +375,7 @@ export function ResultsSection({
       {scored && (
         <section aria-label="Summary" className="min-w-0 space-y-2">
           <h3 className="text-sm font-semibold text-text">Summary</h3>
-          {presenting && !summaryOpen ? (
+          {!summaryShown ? (
             <Button
               type="button"
               variant="outline"

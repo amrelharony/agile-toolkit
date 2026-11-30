@@ -252,10 +252,17 @@ describe("Team Assessments: empty state and the example", () => {
         "Start with Open debate (3.19 of 5): it's the first layer from the base below 3.5."
       )
     );
-    // Nothing from the example is sent: the round's own send, and its kept focus lines (said once).
+    // Nothing from the example is sent: the round's own send and its kept focus
+    // lines are all off, and the reason shows once on the page.
     await waitFor(() =>
-      expect(screen.getAllByText("Example rounds can't be sent.")).toHaveLength(2)
+      expect(screen.getAllByText("Example rounds can't be sent.")).toHaveLength(1)
     );
+    expect(
+      within(screen.getAllByRole("region", { name: "Summary" })[0]).getByText(
+        "Example rounds can't be sent."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Send to… Talk about/ })).toBeDisabled();
     fireEvent.click(await screen.findByRole("button", { name: "Use Six team conditions" }, LOADED));
     expect(
       screen.getByText("Clear the example to run a round with your team.")
