@@ -271,6 +271,22 @@ describe("Team Assessments: empty state and the example", () => {
     act(() => lastUndo().revert());
     expect(rows()).toHaveLength(3);
   });
+
+  it("clears only its own example rounds, never another tool's in the shared collection", async () => {
+    // Team Types keeps its example load rounds in the same collection.
+    const other = teamRound(c("zombie-scrum"), every(c("zombie-scrum"), 3), {
+      id: exampleId("team-types-load"),
+      toolId: "team-topologies",
+    });
+    seed(other);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    fireEvent.click(await screen.findByRole("button", { name: "Clear example" }));
+    expect(rows()).toEqual([other]);
+    act(() => lastUndo().revert());
+    expect(rows()).toHaveLength(4);
+  });
 });
 
 describe("Team Assessments: choosing a check", () => {

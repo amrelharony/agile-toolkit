@@ -276,7 +276,10 @@ export function TeamAssessmentsClient() {
       label: "Cleared the example",
       id: "team-assessments-example-cleared",
       apply: () => {
-        removed = (ws().assessmentRounds ?? []).filter((r) => isExampleId(r.id));
+        // The engine's collection is shared: only this tool's example rounds go.
+        removed = (ws().assessmentRounds ?? []).filter(
+          (r) => isExampleId(r.id) && r.toolId === TEAM_ASSESSMENTS_TOOL
+        );
         for (const r of removed) ws().removeAssessmentRound(r.id);
       },
       revert: () => {
