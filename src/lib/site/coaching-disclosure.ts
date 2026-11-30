@@ -45,4 +45,8 @@ export const STANCE_ROUND_LINE =
 export const COACHING_AI_PAUSED_LINE =
   "Amr's AI is paused for this talk. The guide's questions carry on.";
 
+/** When a practice's AI pauses (C05, for owner approval): its scripted replies carry on. */
+export const PRACTICE_AI_PAUSED_LINE =
+  "Amr's AI is paused for this practice. The guide's replies carry on.";
+
 // Chains append their own constants below this line.
