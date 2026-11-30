@@ -116,12 +116,26 @@ import type { AssessmentInstrument } from "@/lib/assessments/types";
 import { TEAM_ASSESSMENTS_ACTIONS } from "@/lib/history/event-actions";
 import {
   ASSESSMENT_SENSITIVE_HOST_NOTE,
+  CONFLICT_CHECK_NOTE,
   TEAM_ASSESSMENT_HONESTY_LINE,
+  TEAM_ASSESSMENT_STAKEHOLDER_NOTE,
   teamAssessmentRoomNote,
 } from "@/lib/site/assessment-disclosure";
+import {
+  HIDDEN_WHILE_PRESENTING,
+  JUST_YOU_LINE,
+} from "@/app/(tools)/team-assessments/team-assessments-client";
+import { buildExample } from "@/app/(tools)/team-assessments/example";
+import { TEAM_ASSESSMENTS_ACTIONS as B_ACTIONS } from "@/lib/team-assessments/history";
+import { dayText } from "@/lib/team-assessments/day";
+import {
+  PSYCH_SAFETY_ID,
+  type PsychSafetyCounts,
+  type PsychSafetyRound,
+} from "@/lib/stores/workspace-types";
 import { exampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
-import { every, teamRound } from "../team-assessments/fixtures";
+import { conflictView, every, stakeholdersRound, teamRound } from "../team-assessments/fixtures";
 
 const ws = () => useWorkspaceStore.getState();
 const rows = () => ws().assessmentRounds ?? [];
@@ -130,7 +144,16 @@ const LOADED = { timeout: 5000 };
 const checks = new Map<string, AssessmentInstrument>();
 beforeAll(async () => {
   await loadSendToMenuItems();
-  for (const id of ["five-layers", "team-conditions", "fluency-zones", "westrum", "zombie-scrum"]) {
+  for (const id of [
+    "five-layers",
+    "team-conditions",
+    "fluency-zones",
+    "westrum",
+    "zombie-scrum",
+    "zombie-scrum-outside",
+    "team-dynamics",
+    "conflict-level",
+  ]) {
     checks.set(id, (await loadInstrument(id))!);
   }
   await import("@/components/collab/vote-room/vote-round-panel");
@@ -220,6 +243,7 @@ beforeEach(() => {
     retroBoards: [],
     impediments: [],
     sprints: [],
+    psychSafetyLogs: [],
   });
 });
 
@@ -243,7 +267,7 @@ describe("Team Assessments: empty state and the example", () => {
   it("loads the example, holds the run panel back, and clears it with Undo", async () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
-    await waitFor(() => expect(rows()).toHaveLength(3));
+    await waitFor(() => expect(rows()).toHaveLength(7));
     expect(rows().every((r) => r.id.startsWith("example-"))).toBe(true);
     expect(await screen.findByText(/Example data\./)).toBeInTheDocument();
     // The newest example round shows, with its verdict.
@@ -276,7 +300,7 @@ describe("Team Assessments: empty state and the example", () => {
       id: "team-assessments-example-cleared",
     });
     act(() => lastUndo().revert());
-    expect(rows()).toHaveLength(3);
+    expect(rows()).toHaveLength(7);
   });
 
   it("clears only its own example rounds, never another tool's in the shared collection", async () => {
@@ -288,16 +312,16 @@ describe("Team Assessments: empty state and the example", () => {
     seed(other);
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
-    await waitFor(() => expect(rows()).toHaveLength(4));
+    await waitFor(() => expect(rows()).toHaveLength(8));
     fireEvent.click(await screen.findByRole("button", { name: "Clear example" }));
     expect(rows()).toEqual([other]);
     act(() => lastUndo().revert());
-    expect(rows()).toHaveLength(4);
+    expect(rows()).toHaveLength(8);
   });
 });
 
 describe("Team Assessments: choosing a check", () => {
-  it("lists the ten checks in family order, each with a unique Use button", async () => {
+  it("lists the eleven checks in family order, each with a unique Use button", async () => {
     renderPage();
     const buttons = await screen.findAllByRole("button", { name: /^Use / }, LOADED);
     expect(buttons.map((b) => b.textContent)).toEqual([
@@ -311,6 +335,7 @@ describe("Team Assessments: choosing a check", () => {
       "Use Manifesto check",
       "Use Fluency zones",
       "Use AI capabilities",
+      "Use Levels of conflict",
     ]);
     // The ways, named as the run panel's buttons are.
     expect(
@@ -778,5 +803,480 @@ describe("Team Assessments: results", () => {
     expect(toastSpy).not.toHaveBeenCalled();
     expect(toastSpy.success).not.toHaveBeenCalled();
     expect(toastSpy.info).not.toHaveBeenCalled();
+  });
+});
+
+/* ── P3.1b ─────────────────────────────────────────────────────────────── */
+
+/** Local YYYY-MM-DD, `n` days before today. */
+function daysAgo(n: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return todayLocalISO(d);
+}
+
+const zombieTeam = (id: string, date: string, o: Partial<AssessmentRound> = {}) =>
+  teamRound(c("zombie-scrum"), every(c("zombie-scrum"), 4), {
+    id,
+    name: `Team round ${id}`,
+    date,
+    createdAt: `${date}T10:00:00.000Z`,
+    updatedAt: `${date}T10:00:00.000Z`,
+    ...o,
+  });
+const zombieOut = (id: string, date: string, o: Partial<AssessmentRound> = {}) =>
+  stakeholdersRound(
+    c("zombie-scrum-outside"),
+    { needs: 3.8, release: 2.5, learning: 4, autonomy: 4 },
+    {
+      id,
+      name: `Stakeholders ${id}`,
+      date,
+      createdAt: `${date}T11:00:00.000Z`,
+      updatedAt: `${date}T11:00:00.000Z`,
+      ...o,
+    }
+  );
+
+/** Answer every statement of the self form with `label`. */
+function answerAll(label: string) {
+  const form = screen.getByTestId("self-check-form");
+  for (const group of within(form).getAllByRole("radiogroup")) {
+    fireEvent.click(within(group).getByRole("radio", { name: label }));
+  }
+}
+
+describe("Team Assessments: the stakeholders' Zombie Scrum set (P3.1b)", () => {
+  it("asks who answers on Zombie Scrum only, and runs the stakeholders' set with its note", async () => {
+    renderPage();
+    await use("Six team conditions");
+    expect(screen.queryByRole("radiogroup", { name: "Who answers" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Use Zombie Scrum check" }));
+    const who = await screen.findByRole("radiogroup", { name: "Who answers" });
+    expect(within(who).getByRole("radio", { name: "The team" })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+    expect(screen.getByText(TEAM_ASSESSMENT_STAKEHOLDER_NOTE)).toBeInTheDocument();
+    await waitFor(() =>
+      expect((kit.props?.questionnaire as { id: string }).id).toBe("zombie-scrum:v1")
+    );
+    fireEvent.click(within(who).getByRole("radio", { name: "Stakeholders" }));
+    await waitFor(() =>
+      expect((kit.props?.questionnaire as { id: string }).id).toBe("zombie-scrum-outside:v1")
+    );
+    expect(kit.props).toMatchObject({ minN: 3, paperOnly: false });
+    // Another check starts back at the team.
+    fireEvent.click(screen.getByRole("button", { name: "Use Culture check" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Use Zombie Scrum check" }));
+    expect(
+      within(await screen.findByRole("radiogroup", { name: "Who answers" })).getByRole("radio", {
+        name: "The team",
+      })
+    ).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("holds who answers and the pair while a round is live", async () => {
+    renderPage();
+    await use("Zombie Scrum check");
+    fireEvent.click(screen.getByRole("radio", { name: "Stakeholders" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fake open" }));
+    expect(screen.getByRole("radio", { name: "The team" })).toBeDisabled();
+    expect(screen.getByLabelText("Pair with the team's round")).toBeDisabled();
+    expect(screen.getAllByText("End the live round to change this.")).toHaveLength(2);
+    expect(logs.at(-1)).toEqual({
+      action: TEAM_ASSESSMENTS_ACTIONS.ROUND_STARTED,
+      payload: { instrument: "zombie-scrum-outside", audience: "stakeholders", items: 8 },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Fake close" }));
+    expect(screen.getByRole("radio", { name: "The team" })).toBeEnabled();
+  });
+
+  it("saves a stakeholders' round paired with the newest team round, and Undo puts both back", async () => {
+    seed(zombieTeam("asmt_old", daysAgo(90)), zombieTeam("asmt_team", daysAgo(10)));
+    renderPage();
+    await use("Zombie Scrum check");
+    fireEvent.click(screen.getByRole("radio", { name: "Stakeholders" }));
+    const pair = screen.getByLabelText("Pair with the team's round");
+    expect(pair).toHaveValue("asmt_team");
+    expect(
+      within(pair)
+        .getAllByRole("option")
+        .map((o) => o.textContent)
+    ).toEqual([
+      "Don't pair",
+      `Team round asmt_team · ${dayText(daysAgo(10))}`,
+      `Team round asmt_old · ${dayText(daysAgo(90))}`,
+    ]);
+    await waitFor(() =>
+      expect((kit.props?.questionnaire as { id: string }).id).toBe("zombie-scrum-outside:v1")
+    );
+    kit.result = resultOf(c("zombie-scrum-outside"), 4, 2);
+    fireEvent.click(screen.getByRole("button", { name: "Fake save" }));
+    const saved = rows().find((r) => r.instrumentId === "zombie-scrum-outside")!;
+    expect(saved).toMatchObject({ audience: "stakeholders", source: "room", responses: 4 });
+    expect(saved.pairId).toMatch(/^pair_/);
+    expect(rows().find((r) => r.id === "asmt_team")!.pairId).toBe(saved.pairId);
+    expect(logs.slice(-2)).toEqual([
+      {
+        action: TEAM_ASSESSMENTS_ACTIONS.ROUND_SAVED,
+        payload: {
+          roundId: saved.id,
+          instrument: "zombie-scrum-outside",
+          audience: "stakeholders",
+          source: "room",
+          responses: 4,
+        },
+      },
+      {
+        action: B_ACTIONS.ROUND_PAIRED,
+        payload: { roundId: saved.id, partnerId: "asmt_team" },
+      },
+    ]);
+    // Results show the pair, the views side by side.
+    const pairView = await screen.findByRole("region", { name: "Team and stakeholders" });
+    expect(within(pairView).getByTestId("round-compare")).toHaveTextContent("Views differ");
+
+    act(() => (kit.undo as () => void)());
+    expect(rows().some((r) => r.id === saved.id)).toBe(false);
+    expect(rows().find((r) => r.id === "asmt_team")!.pairId).toBeUndefined();
+  });
+
+  it("saves unpaired on Don't pair", async () => {
+    seed(zombieTeam("asmt_team", daysAgo(10)));
+    renderPage();
+    await use("Zombie Scrum check");
+    fireEvent.click(screen.getByRole("radio", { name: "Stakeholders" }));
+    fireEvent.change(screen.getByLabelText("Pair with the team's round"), {
+      target: { value: "" },
+    });
+    await waitFor(() =>
+      expect((kit.props?.questionnaire as { id: string }).id).toBe("zombie-scrum-outside:v1")
+    );
+    kit.result = resultOf(c("zombie-scrum-outside"), 4, 2);
+    fireEvent.click(screen.getByRole("button", { name: "Fake save" }));
+    expect(rows().every((r) => r.pairId === undefined)).toBe(true);
+    expect(logs.some((l) => l.action === B_ACTIONS.ROUND_PAIRED)).toBe(false);
+  });
+
+  it("reads a pair side by side, and Unpair clears this round's with Undo", async () => {
+    seed(
+      zombieTeam("asmt_team", "2026-10-01", { pairId: "pair_1" }),
+      zombieOut("asmt_out", "2026-10-02", { pairId: "pair_1" })
+    );
+    renderPage();
+    const pairView = await screen.findByRole("region", { name: "Team and stakeholders" });
+    expect(
+      within(pairView).getByText("Paired with Team round asmt_team, 1 Oct 2026.")
+    ).toBeInTheDocument();
+    const compare = within(pairView).getByTestId("round-compare");
+    expect(compare).toHaveTextContent("1 notable change against the team.");
+    expect(compare).toHaveTextContent("down 1.5. Views differ");
+    expect(exported.markdown).toContain("## Team and stakeholders");
+    expect(exported.markdown).toContain(
+      "| Getting work to users | 4 of 5 | 2.5 of 5 | down 1.5, the views differ |"
+    );
+
+    fireEvent.click(within(pairView).getByRole("button", { name: "Unpair" }));
+    expect(rows().find((r) => r.id === "asmt_out")!.pairId).toBeUndefined();
+    expect(rows().find((r) => r.id === "asmt_team")!.pairId).toBe("pair_1");
+    expect(logs.at(-1)).toEqual({
+      action: TEAM_ASSESSMENTS_ACTIONS.ROUND_UPDATED,
+      payload: { roundId: "asmt_out", fields: ["pairId"] },
+    });
+    expect(lastUndo()).toMatchObject({ id: "team-assessments-round-unpaired" });
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Team and stakeholders" })).toHaveFocus()
+    );
+    expect(screen.getByText("No team round is paired with this one.")).toBeInTheDocument();
+    act(() => lastUndo().revert());
+    expect(rows().find((r) => r.id === "asmt_out")!.pairId).toBe("pair_1");
+  });
+
+  it("pairs a shown round from Results, both rows in one step with Undo", async () => {
+    seed(zombieTeam("asmt_team", "2026-10-01"), zombieOut("asmt_out", "2026-10-02"));
+    renderPage();
+    const pairView = await screen.findByRole("region", { name: "Team and stakeholders" });
+    expect(within(pairView).getByLabelText("Pair with")).toHaveValue("asmt_team");
+    fireEvent.click(within(pairView).getByRole("button", { name: "Pair" }));
+    const id = rows().find((r) => r.id === "asmt_out")!.pairId;
+    expect(id).toMatch(/^pair_/);
+    expect(rows().find((r) => r.id === "asmt_team")!.pairId).toBe(id);
+    expect(logs.at(-1)).toEqual({
+      action: B_ACTIONS.ROUND_PAIRED,
+      payload: { roundId: "asmt_out", partnerId: "asmt_team" },
+    });
+    expect(lastUndo()).toMatchObject({ id: "team-assessments-round-paired" });
+    act(() => lastUndo().revert());
+    expect(rows().every((r) => r.pairId === undefined)).toBe(true);
+  });
+
+  it("sets up the stakeholders' round from an unpaired team round with Ask the stakeholders", async () => {
+    seed(zombieTeam("asmt_team", daysAgo(100)));
+    renderPage();
+    const pairView = await screen.findByRole("region", { name: "Team and stakeholders" });
+    expect(
+      within(pairView).getByText("No stakeholders' round is paired with this one.")
+    ).toBeInTheDocument();
+    fireEvent.click(
+      await within(pairView).findByRole("button", { name: "Ask the stakeholders" }, LOADED)
+    );
+    await waitFor(() =>
+      expect((kit.props?.questionnaire as { id: string }).id).toBe("zombie-scrum-outside:v1")
+    );
+    expect(screen.getByRole("radio", { name: "Stakeholders" })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+    // Older than 60 days, so not the default: the button picked it.
+    expect(screen.getByLabelText("Pair with the team's round")).toHaveValue("asmt_team");
+    await waitFor(() => expect(screen.getByText("Run it")).toHaveFocus());
+  });
+
+  it("never pairs an example round, but shows the example's pair", async () => {
+    seed(...buildExample(new Date()));
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Round"), {
+      target: { value: exampleId("ta-zombie-scrum-outside-1") },
+    });
+    const pairView = await screen.findByRole("region", { name: "Team and stakeholders" });
+    expect(within(pairView).getByTestId("round-compare")).toHaveTextContent("Views differ");
+    expect(within(pairView).queryByRole("button", { name: "Unpair" })).toBeNull();
+    expect(verdict()).toBe("Weakest from outside: Getting work to users (2.6 of 5).");
+  });
+});
+
+describe("Team Assessments: Levels of conflict, just you (P3.1b)", () => {
+  it("offers its card as Just you, answered alone with Save my answers and never a room", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Use Levels of conflict" }, LOADED));
+    expect(screen.getByText(JUST_YOU_LINE)).toBeInTheDocument();
+    const situation = await screen.findByLabelText(/^The situation/);
+    expect(situation).toHaveAttribute("placeholder", "e.g. Release-date disagreement");
+    expect(screen.getByText(CONFLICT_CHECK_NOTE)).toBeInTheDocument();
+    expect(screen.queryByTestId("vote-round-panel")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Pass one phone round" })).toBeNull();
+    expect(screen.queryByLabelText(/Sprint/)).toBeNull();
+    const save = screen.getByRole("button", { name: "Save my answers" });
+    expect(save).toBeDisabled();
+    expect(screen.getByText("Name the situation first.")).toBeInTheDocument();
+  });
+
+  it("saves a view under Just you, logged but no milestone, with its verdict and For you, and Undo removes it", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Use Levels of conflict" }, LOADED));
+    fireEvent.change(await screen.findByLabelText(/^The situation/), {
+      target: { value: "Office move" },
+    });
+    answerAll("Not seen");
+    // Level 2's three signals seen often: it is the highest level that shows.
+    const form = screen.getByTestId("self-check-form");
+    const level2 = within(form).getAllByRole("radiogroup", {
+      name: /careful with what they share|Talk turns vague|check with allies/,
+    });
+    expect(level2).toHaveLength(3);
+    for (const g of level2) fireEvent.click(within(g).getByRole("radio", { name: "Often" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save my answers" }));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    const row = rows()[0];
+    expect(row).toMatchObject({
+      instrumentId: "conflict-level",
+      name: "Office move",
+      audience: "self",
+      source: "self",
+      responses: 1,
+      minN: 1,
+    });
+    expect(logs.at(-1)).toEqual({
+      action: B_ACTIONS.CONFLICT_VIEW_SAVED,
+      payload: { roundId: row.id },
+    });
+    expect(cheers).toEqual([]);
+    const view = await screen.findByTestId("conflict-view");
+    expect(within(view).getByTestId("conflict-verdict")).toHaveTextContent(
+      "Signals reach level 2: Protecting ourselves."
+    );
+    const forYou = within(view).getByRole("region", { name: "For you" });
+    expect(forYou).toHaveTextContent("People hold back, talk vaguely and check with allies first.");
+    expect(forYou).toHaveTextContent("A question for you: What is each person afraid of losing?");
+    // One person's view: no Send to, no summary, and never in Results.
+    expect(within(view).queryByRole("button", { name: /^Send to/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Suggest without AI" })).toBeNull();
+    expect(screen.queryByLabelText("Round")).toBeNull();
+    expect(lastUndo()).toMatchObject({ id: "assessment-self-saved" });
+    act(() => lastUndo().revert());
+    expect(rows()).toEqual([]);
+  });
+
+  it("lists views newest first apart from Results, reads the trend, and never shows the view in the round picker", async () => {
+    seed(...buildExample(new Date()));
+    renderPage();
+    const picker = await screen.findByLabelText("Round");
+    expect(
+      within(picker)
+        .getAllByRole("option")
+        .map((o) => o.textContent)
+        .some((t) => /conflict/i.test(t ?? ""))
+    ).toBe(false);
+    expect(screen.getByText("Just you")).toBeInTheDocument();
+    expect(screen.getByText(CONFLICT_CHECK_NOTE)).toBeInTheDocument();
+    const newer = dayText(daysAgo(7));
+    const older = dayText(daysAgo(21));
+    const opens = screen.getAllByRole("button", { name: /^Open Release-date disagreement/ });
+    expect(opens.map((b) => b.getAttribute("aria-label"))).toEqual([
+      `Open Release-date disagreement, ${newer}`,
+      `Open Release-date disagreement, ${older}`,
+    ]);
+    fireEvent.click(opens[0]);
+    expect(opens[0]).toHaveAttribute("aria-pressed", "true");
+    const view = await screen.findByTestId("conflict-view");
+    expect(within(view).getByTestId("conflict-verdict")).toHaveTextContent(
+      "Signals reach level 2: Protecting ourselves."
+    );
+    expect(view).toHaveTextContent(`Calming: from level 3 to 2 since ${older}.`);
+    expect(
+      screen.getAllByText((_, el) => el?.textContent === `${newer} · Level 2 · example`)
+    ).toHaveLength(1);
+  });
+
+  it("hides the views and the form while presenting", async () => {
+    seed(...buildExample(new Date()));
+    usePresentation.setState({ presenting: true });
+    renderPage();
+    await screen.findByLabelText("Round");
+    expect(screen.queryByText("Just you")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Open Release-date/ })).toBeNull();
+    act(() => usePresentation.setState({ presenting: false }));
+    fireEvent.click(screen.getAllByRole("button", { name: /^Open Release-date/ })[0]);
+    expect(await screen.findByTestId("conflict-view")).toBeInTheDocument();
+    act(() => usePresentation.setState({ presenting: true }));
+    expect(screen.queryByTestId("conflict-view")).toBeNull();
+    expect(screen.getByText(HIDDEN_WHILE_PRESENTING)).toBeInTheDocument();
+  });
+
+  it("hides the conflict form while presenting", async () => {
+    usePresentation.setState({ presenting: true });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Use Levels of conflict" }, LOADED));
+    expect(screen.getByText(HIDDEN_WHILE_PRESENTING)).toBeInTheDocument();
+    expect(screen.queryByTestId("self-check-form")).toBeNull();
+  });
+
+  it("opens a view from ?round= under Just you, and never while presenting", async () => {
+    seed(...buildExample(new Date()));
+    window.history.replaceState(null, "", `/team-assessments?round=${exampleId("ta-conflict-1")}`);
+    renderPage();
+    const view = await screen.findByTestId("conflict-view");
+    expect(within(view).getByTestId("conflict-verdict")).toHaveTextContent(
+      "Signals reach level 3: Trying to win."
+    );
+    // The team rounds keep their newest in Results.
+    expect(verdict()).toMatch(/^Start with Open debate/);
+    cleanup();
+
+    usePresentation.setState({ presenting: true });
+    window.history.replaceState(null, "", `/team-assessments?round=${exampleId("ta-conflict-1")}`);
+    renderPage();
+    await screen.findByLabelText("Round");
+    act(() => usePresentation.setState({ presenting: false }));
+    expect(screen.queryByTestId("conflict-view")).toBeNull();
+  });
+
+  it("deletes a view with Undo, then focuses Just you", async () => {
+    const conflict = c("conflict-level");
+    seed(
+      conflictView(conflict, { l2: [2, 2, 2] }, { id: "asmt_v1", date: "2026-10-01" }),
+      conflictView(conflict, { l3: [2, 2, 2] }, { id: "asmt_v2", date: "2026-11-01" })
+    );
+    renderPage();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Open Release-date disagreement, 1 Nov 2026" })
+    );
+    const view = await screen.findByTestId("conflict-view");
+    expect(exported.filename).toBe("team-assessment-conflict-level-2026-11-01");
+    expect(exported.markdown).toContain("One person's view.");
+    expect(exported.markdown).toContain("Escalating: from level 2 to 3 since 1 Oct 2026.");
+    fireEvent.click(within(view).getByRole("button", { name: "Delete this view" }));
+    expect(rows().map((r) => r.id)).toEqual(["asmt_v1"]);
+    expect(logs.at(-1)).toEqual({
+      action: TEAM_ASSESSMENTS_ACTIONS.ROUND_REMOVED,
+      payload: { roundId: "asmt_v2", instrument: "conflict-level" },
+    });
+    expect(lastUndo()).toMatchObject({ id: "team-assessments-view-deleted" });
+    await waitFor(() => expect(screen.getByText("Just you")).toHaveFocus());
+    act(() => lastUndo().revert());
+    expect(rows()).toHaveLength(2);
+  });
+});
+
+describe("Team Assessments: Psych Safety beside Team dynamics (P3.1b)", () => {
+  const psRound = (id: string, date: string): PsychSafetyRound => {
+    const row = (): PsychSafetyCounts => [0, 0, 0, 6, 0];
+    return {
+      id,
+      name: "PS round",
+      date,
+      source: "facilitator",
+      responses: 6,
+      counts: { q1: row(), q2: row(), q3: row(), q4: row(), q5: row(), q6: row(), q7: row() },
+      createdAt: `${date}T09:00:00.000Z`,
+    };
+  };
+  const dynamics = (date: string) =>
+    teamRound(c("team-dynamics"), every(c("team-dynamics"), 4), {
+      id: "asmt_dyn",
+      date,
+    });
+
+  it("shows Psych Safety's team score from a round near the day, as a note in the export", async () => {
+    useWorkspaceStore.setState({
+      psychSafetyLogs: [
+        { id: PSYCH_SAFETY_ID, responses: [], rounds: [psRound("ps1", "2026-10-20")] },
+      ],
+    });
+    seed(dynamics("2026-11-02"));
+    renderPage();
+    const row = await screen.findByTestId("psych-safety-row", {}, LOADED);
+    expect(row.textContent).toMatch(
+      /^Psychological safety, from Psych Safety: [\d.]+ of 5 \(PS round, 20 Oct 2026\)$/
+    );
+    expect(within(row).getByRole("link", { name: "Psych Safety" })).toHaveAttribute(
+      "href",
+      "/psych-safety"
+    );
+    await waitFor(() =>
+      expect(exported.markdown).toContain("Note: Psychological safety, from Psych Safety: ")
+    );
+    // Display only: the verdict reads Team dynamics' own dimensions.
+    expect(verdict()).toMatch(/^Start with Dependability: it scored lowest/);
+  });
+
+  it("says there's none when the only round is too old or there's no log, with a link to run one", async () => {
+    useWorkspaceStore.setState({
+      psychSafetyLogs: [
+        { id: PSYCH_SAFETY_ID, responses: [], rounds: [psRound("ps1", "2026-06-01")] },
+      ],
+    });
+    seed(dynamics("2026-11-02"));
+    renderPage();
+    const row = await screen.findByTestId("psych-safety-row", {}, LOADED);
+    expect(row).toHaveTextContent("No Psych Safety round near this date. Run one in Psych Safety.");
+    expect(within(row).getByRole("link", { name: "Run one in Psych Safety" })).toHaveAttribute(
+      "href",
+      "/psych-safety"
+    );
+    cleanup();
+    useWorkspaceStore.setState({ psychSafetyLogs: [] });
+    renderPage();
+    expect(await screen.findByTestId("psych-safety-row", {}, LOADED)).toHaveTextContent(
+      "No Psych Safety round near this date."
+    );
+  });
+
+  it("shows no row beside any other check", async () => {
+    seed(teamRound(c("five-layers"), every(c("five-layers"), 4), { id: "asmt_five" }));
+    renderPage();
+    await screen.findByTestId("team-verdict");
+    expect(screen.queryByTestId("psych-safety-row")).toBeNull();
   });
 });

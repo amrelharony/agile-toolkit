@@ -57,7 +57,9 @@ export function validateRoundDetails(
 
 /**
  * The round's details above the run panel: Round name, Taken on (never in
- * the future) and an optional sprint.
+ * the future) and an optional sprint. With `situation` (Levels of
+ * conflict, P3.1b) the name is the situation's, needed before saving, and
+ * there is no sprint.
  */
 export function RoundDetailsForm({
   value,
@@ -65,6 +67,7 @@ export function RoundDetailsForm({
   today,
   defaultName,
   sprints,
+  situation = false,
 }: {
   value: RoundDetails;
   onChange: (next: RoundDetails) => void;
@@ -72,13 +75,16 @@ export function RoundDetailsForm({
   today: string;
   defaultName: string;
   sprints: readonly Sprint[];
+  /** A coach's own view of a conflict: "The situation", required, and no sprint. */
+  situation?: boolean;
 }) {
   const sprintId = useId();
   return (
     <div className="flex min-w-0 flex-wrap items-end gap-4">
       <Field
-        label="Round name"
-        hint={`Leave blank to call it ${defaultName}.`}
+        label={situation ? "The situation" : "Round name"}
+        hint={situation ? undefined : `Leave blank to call it ${defaultName}.`}
+        required={situation}
         className="min-w-0 max-w-xs flex-1 basis-48"
       >
         {(props) => (
@@ -86,7 +92,7 @@ export function RoundDetailsForm({
             {...props}
             value={value.name}
             maxLength={ROUND_NAME_MAX}
-            placeholder="e.g. Q3 check"
+            placeholder={situation ? "e.g. Release-date disagreement" : "e.g. Q3 check"}
             onChange={(e) => onChange({ ...value, name: e.target.value })}
           />
         )}
@@ -100,7 +106,7 @@ export function RoundDetailsForm({
           onChange={(day) => onChange({ ...value, date: day })}
         />
       )}
-      {sprints.length > 0 && (
+      {!situation && sprints.length > 0 && (
         <div className="flex min-w-0 flex-1 basis-48 flex-col gap-1">
           <label htmlFor={sprintId} className="text-xs font-medium text-sub">
             Sprint (optional)
