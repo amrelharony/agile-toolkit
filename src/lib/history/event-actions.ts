@@ -1696,6 +1696,10 @@ export const TEAM_ASSESSMENTS_ACTIONS = {
   SUMMARY_SET: "summary_set",
   /** Payload: roundId and the route. */
   ROUND_SENT: "round_sent",
+  /** A Zombie Scrum team round and a stakeholders' round paired (on save or from Results). Payload: roundId and partnerId. */
+  ROUND_PAIRED: "round_paired",
+  /** A coach's own view of a conflict saved (Levels of conflict; not a milestone, so one person's view earns nothing). Payload: roundId. */
+  CONFLICT_VIEW_SAVED: "conflict_view_saved",
 } as const;
 
 /** Coaching Studio. Ids, models, steps, counts, sources and routes, never what was said or who. */

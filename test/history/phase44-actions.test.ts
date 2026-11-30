@@ -46,7 +46,16 @@ const NEW_TOOLS: [
   [
     "team-assessments",
     TEAM_ASSESSMENTS_ACTIONS,
-    ["ROUND_STARTED", "ROUND_SAVED", "ROUND_UPDATED", "ROUND_REMOVED", "SUMMARY_SET", "ROUND_SENT"],
+    [
+      "ROUND_STARTED",
+      "ROUND_SAVED",
+      "ROUND_UPDATED",
+      "ROUND_REMOVED",
+      "SUMMARY_SET",
+      "ROUND_SENT",
+      "ROUND_PAIRED",
+      "CONFLICT_VIEW_SAVED",
+    ],
     ["round_saved"],
   ],
   [

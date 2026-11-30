@@ -128,7 +128,6 @@ import {
 } from "@/app/(tools)/team-assessments/team-assessments-client";
 import { buildExample } from "@/app/(tools)/team-assessments/example";
 import { PAIR_GONE_OPTION } from "@/app/(tools)/team-assessments/who-answers";
-import { TEAM_ASSESSMENTS_ACTIONS as B_ACTIONS } from "@/lib/team-assessments/history";
 import { dayText } from "@/lib/team-assessments/day";
 import {
   PSYCH_SAFETY_ID,
@@ -944,7 +943,7 @@ describe("Team Assessments: the stakeholders' Zombie Scrum set (P3.1b)", () => {
         },
       },
       {
-        action: B_ACTIONS.ROUND_PAIRED,
+        action: TEAM_ASSESSMENTS_ACTIONS.ROUND_PAIRED,
         payload: { roundId: saved.id, partnerId: "asmt_team" },
       },
     ]);
@@ -971,7 +970,7 @@ describe("Team Assessments: the stakeholders' Zombie Scrum set (P3.1b)", () => {
     kit.result = resultOf(c("zombie-scrum-outside"), 4, 2);
     fireEvent.click(screen.getByRole("button", { name: "Fake save" }));
     expect(rows().every((r) => r.pairId === undefined)).toBe(true);
-    expect(logs.some((l) => l.action === B_ACTIONS.ROUND_PAIRED)).toBe(false);
+    expect(logs.some((l) => l.action === TEAM_ASSESSMENTS_ACTIONS.ROUND_PAIRED)).toBe(false);
   });
 
   it("reads a pair side by side, and Unpair clears this round's with Undo", async () => {
@@ -1018,7 +1017,7 @@ describe("Team Assessments: the stakeholders' Zombie Scrum set (P3.1b)", () => {
     expect(id).toMatch(/^pair_/);
     expect(rows().find((r) => r.id === "asmt_team")!.pairId).toBe(id);
     expect(logs.at(-1)).toEqual({
-      action: B_ACTIONS.ROUND_PAIRED,
+      action: TEAM_ASSESSMENTS_ACTIONS.ROUND_PAIRED,
       payload: { roundId: "asmt_out", partnerId: "asmt_team" },
     });
     expect(lastUndo()).toMatchObject({ id: "team-assessments-round-paired" });
@@ -1118,7 +1117,7 @@ describe("Team Assessments: the stakeholders' Zombie Scrum set (P3.1b)", () => {
     expect(toastSpy.error).toHaveBeenCalledWith(
       "That round is already paired with another. The round was saved without a pair."
     );
-    const pairedLogs = logs.filter((l) => l.action === B_ACTIONS.ROUND_PAIRED);
+    const pairedLogs = logs.filter((l) => l.action === TEAM_ASSESSMENTS_ACTIONS.ROUND_PAIRED);
     expect(pairedLogs.some((l) => l.payload?.roundId === saved.id)).toBe(false);
 
     // A held team round that's deleted reads as such, and the round saves without it.
@@ -1213,7 +1212,7 @@ describe("Team Assessments: Levels of conflict, just you (P3.1b)", () => {
       minN: 1,
     });
     expect(logs.at(-1)).toEqual({
-      action: B_ACTIONS.CONFLICT_VIEW_SAVED,
+      action: TEAM_ASSESSMENTS_ACTIONS.CONFLICT_VIEW_SAVED,
       payload: { roundId: row.id },
     });
     expect(cheers).toEqual([]);

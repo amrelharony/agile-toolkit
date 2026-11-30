@@ -22,7 +22,7 @@ import { scoreRound } from "@/lib/assessments/score";
 import type { AssessmentInstrument } from "@/lib/assessments/types";
 import type { AssessmentRound } from "@/lib/stores/workspace-types";
 import { PAIRED_CHECKS, STAKEHOLDER_CHECK, ZOMBIE_CHECK } from "@/lib/team-assessments/checks";
-import { TEAM_ASSESSMENTS_ACTIONS } from "@/lib/team-assessments/history";
+import { TEAM_ASSESSMENTS_ACTIONS } from "@/lib/history/event-actions";
 import {
   isConflictView,
   pairCandidates,

@@ -50,7 +50,7 @@ import {
   isTeamCheck,
   type TeamCheckId,
 } from "@/lib/team-assessments/checks";
-import { TEAM_ASSESSMENTS_ACTIONS } from "@/lib/team-assessments/history";
+import { TEAM_ASSESSMENTS_ACTIONS } from "@/lib/history/event-actions";
 import {
   defaultPartner,
   isConflictView,
