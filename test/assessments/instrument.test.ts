@@ -13,6 +13,7 @@ import { ID_RE } from "@/lib/realtime/vote-room/wire";
 import { TOOL_LIST_MAX } from "@/lib/stores/workspace-types";
 import {
   ASSESSMENT_WIRE_MAX,
+  QUESTIONNAIRE_TITLE_MAX,
   adjustedValue,
   bandOf,
   bandsFor,
@@ -299,6 +300,8 @@ describe("questionnaireOf", () => {
     const long = questionnaireOf(SAMPLE, { title: "t".repeat(200) }).title;
     expect(long).toHaveLength(VOTE_LIMITS.maxTitleChars);
     expect(questionnaireOf(SAMPLE, { title: "   " }).title).toBe("Sample check");
+    // questionnaire.ts keeps the cap as a plain number, off the protocol.
+    expect(QUESTIONNAIRE_TITLE_MAX).toBe(VOTE_LIMITS.maxTitleChars);
   });
 
   it("fits the vote room's id rule at the longest instrument id and version", () => {

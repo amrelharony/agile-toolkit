@@ -10,17 +10,12 @@
  */
 
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
-import {
-  VOTE_LIMITS,
-  questionnaireProblem,
-  type Questionnaire,
-} from "@/lib/realtime/vote-room/protocol";
+import { questionnaireProblem } from "@/lib/realtime/vote-room/protocol";
 import { creditUrl, hasPlaceholder } from "@/lib/sectioned/model";
 import { ASSESSMENT_TOOL_IDS } from "@/lib/stores/workspace-types";
-import { cutText } from "@/lib/utils/cut-text";
 import { scaleRange } from "./bands";
-import { questionnaireIdOf } from "./counts";
 import { ASSESSMENT_NEXT_TOOLS } from "./next-tools";
+import { questionnaireOf } from "./questionnaire";
 import {
   ASSESSMENT_LIMITS as L,
   DIMENSION_ID_RE,
@@ -33,6 +28,7 @@ import {
 } from "./types";
 
 export { adjustedValue, bandOf, bandsFor, defaultBands, scaleRange } from "./bands";
+export { QUESTIONNAIRE_TITLE_MAX, questionnaireOf } from "./questionnaire";
 
 /**
  * The most a check's questionnaire may weigh on the wire, in JSON
@@ -46,34 +42,6 @@ const RESPONDENTS = ["team", "self", "rater"] as const;
 
 /** Two numbers equal up to float noise (band edges written as decimals). */
 const same = (a: number, b: number) => Math.abs(a - b) < 1e-9;
-
-/**
- * The questionnaire a live round, the count entry and the pass-the-phone
- * form ask: the instrument's items in order, on its scale, with the id
- * `questionnaireIdOf(inst)` ("team-stage:v2"), which fits the vote room's
- * id rule. `title` (Feedback Studio's "Feedback for …") replaces the name
- * and is cut to VOTE_LIMITS.maxTitleChars.
- */
-export function questionnaireOf(
-  inst: AssessmentInstrument,
-  opts: { title?: string } = {}
-): Questionnaire {
-  const title = (opts.title ?? "").trim() || inst.name;
-  return {
-    id: questionnaireIdOf(inst),
-    title: cutText(title, VOTE_LIMITS.maxTitleChars),
-    scale: {
-      id: inst.scale.id,
-      points: inst.scale.points.map((p) => ({ value: p.value, label: p.label })),
-    },
-    questions: inst.items.map((item) => ({
-      id: item.id,
-      text: item.text,
-      ...(item.hint ? { hint: item.hint } : {}),
-      ...(item.optional ? { optional: true } : {}),
-    })),
-  };
-}
 
 /** What the catalog holds for `inst` (`ASSESSMENT_CATALOG`, pinned to this by its test). */
 export function metaOf(inst: AssessmentInstrument): InstrumentMeta {

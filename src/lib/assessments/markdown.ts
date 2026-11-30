@@ -9,20 +9,11 @@
 import { mdCell } from "@/lib/realtime/vote-room/wire";
 import { creditLine, creditUrl } from "@/lib/sectioned/model";
 import type { AssessmentSummary } from "@/lib/stores/workspace-types";
+import { answeredText, changeText, scoreText } from "./format";
 import { compareScores, type RoundScore } from "./score";
 import type { AssessmentInstrument } from "./types";
 
-/** A score for display: at most 2 decimal places, no trailing zeros. */
-export function scoreText(n: number): string {
-  return String(Math.round(n * 100) / 100);
-}
-
-/** "up 0.4", "down 0.6", "no change". */
-export function changeText(delta: number): string {
-  const r = Math.round(delta * 100) / 100;
-  if (r === 0) return "no change";
-  return `${r > 0 ? "up" : "down"} ${scoreText(Math.abs(r))}`;
-}
+export { changeText, scoreText } from "./format";
 
 /** "3 November 2026" (British style; a day is read in UTC so it never shifts). */
 function dayText(day: string): string {
@@ -34,11 +25,6 @@ function dayText(day: string): string {
     year: "numeric",
     timeZone: "UTC",
   });
-}
-
-/** "4 people answered" / "1 person answered". */
-function answeredText(n: number): string {
-  return `${n} ${n === 1 ? "person" : "people"} answered`;
 }
 
 export function assessmentMarkdown(
