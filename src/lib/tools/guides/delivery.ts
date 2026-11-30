@@ -64,14 +64,14 @@ export const GUIDES: ToolGuide[] = [
       "Finding work open longer than usual, before it's late.",
     ],
     steps: [
-      "Move work to Done on the Sprint or Flow board: each story or card with a start shows here. With nothing yet, click Load an example; it is not saved.",
+      "Move work to Done on the Sprint or Flow board: each story or card with a start shows here. With nothing yet, click Load an example (not saved).",
       "For work tracked elsewhere, fill in Item, Started and Finished under Type an item and click Add item; edit or delete it in Finished items.",
-      "Pick what counts with the Include chips, then read the sentence at the top: your SLE and how many items in progress are already older than it.",
+      "Pick what counts with the Include chips, then read the sentence at the top: your SLE and how many items in progress are older than it.",
       "Read the tiles: Average from 3 finished items; Median (50th %ile), 85th percentile and Spread (std dev) from 5.",
-      "In Analysis, Histogram shows the spread and By completion date plots each finish. On the SLE tab, pick a percentile under Stated at and type a Target (days) to see how many made it.",
+      "In Analysis, Histogram shows the spread and By completion date plots each finish. On the SLE tab, set Stated at and Target (days) to see how many made it, or click Use the workflow's SLE to copy Kanban's.",
       "Check Ageing work in progress: items in progress or in review, oldest first, tinted once older than the 85th percentile. On a Blocked one, Send to… then Impediment raises it.",
       "Time in each status gives each status's Median, P85 and Share, and a bar per item. Flow efficiency is the share spent in active statuses; mark the rest under Statuses where work waits (Review and Done start marked).",
-      "Export gives a Markdown report, a CSV or JSON.",
+      "Export gives Markdown, CSV or JSON.",
     ],
     tips: [
       "Days count the start and the finish, so a same-day item took 1 day.",
