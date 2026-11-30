@@ -12,12 +12,22 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# A full type check of the app needs about 4.9 GB of heap (tsc
-# --extendedDiagnostics, 2026-11-23, after the tools plan's phase 2), over
-# Node's default of about 2 GB, so tsc ran out of memory. next build checks
-# the app without its tests (tsconfig.build.json, about 3.6 GB). The repo is
-# private, so ubuntu-latest is the 2-vCPU, 7 GB runner; the flag is a
-# ceiling, not a reservation.
+# One type check over everything (tsconfig.json) needs about 4.9 GB of heap
+# since the tools plan's phase 2, over Node's default of about 2 GB, and
+# phase 3 adds about as much again. So the static job checks two programs, one
+# after the other, each in its own process (npm run typecheck runs the same
+# two): the app (tsconfig.build.json, the program next build checks) and the
+# tests and scripts (tsconfig.test.json, with the app files they import).
+# Measured 2026-11-30 on 9088966b (tsc --extendedDiagnostics, TypeScript 5.9,
+# cold, 8 GB ceiling; heap used at the end, which varies by about 0.3 GB from
+# run to run):
+#   everything            7,086 files  4.9 GB  72 s
+#   the app               5,553 files  3.7 GB  52 s
+#   the tests and scripts 6,587 files  5.3 GB  71 s (4.9 GB under the 6 GB
+#                                      ceiling below; passes at 5 GB; peak
+#                                      resident 5.4 GB)
+# When the repo is private, ubuntu-latest is the 2-vCPU, 7 GB runner; the flag
+# is a ceiling, not a reservation.
 env:
   NODE_OPTIONS: --max-old-space-size=6144
 
@@ -29,7 +39,9 @@ jobs:
   static:
     name: Typecheck + lint
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Two type-check runs on 2 vCPUs, plus install and lint. Lower it again
+    # once a private-runner run has been timed.
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -47,8 +59,11 @@ jobs:
         # in CI because it skips the dependency-tree solve.
         run: npm ci --no-audit --no-fund
 
-      - name: Type check
-        run: npx tsc --noEmit
+      - name: Type check (app)
+        run: npx tsc --noEmit -p tsconfig.build.json
+
+      - name: Type check (tests and scripts)
+        run: npx tsc --noEmit -p tsconfig.test.json
 
       - name: Lint
         # ESLint warnings are tolerated; failures (errors) break the
