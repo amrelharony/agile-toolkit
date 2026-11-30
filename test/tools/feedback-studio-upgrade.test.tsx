@@ -514,6 +514,26 @@ describe("Feedback Studio: the Write tab", () => {
     ).toBeInTheDocument();
   });
 
+  it("never offers parts reworded for one note on another", async () => {
+    seed({ notes: [note()] });
+    renderPage();
+    fireEvent.change(await screen.findByRole("textbox", { name: /^Situation/ }), {
+      target: { value: "in review" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Tidy without AI" }, LOADED));
+    expect(await screen.findByRole("region", { name: "Reworded parts" })).toBeInTheDocument();
+    // Another note opened in the composer: the offer was for the one before.
+    fireEvent.click(screen.getByRole("button", { name: "Edit the note for Lee" }));
+    expect(screen.getByRole("textbox", { name: /^Situation/ })).toHaveValue("In standup");
+    expect(screen.queryByRole("region", { name: "Reworded parts" })).toBeNull();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Tidy without AI" }, LOADED));
+    expect(await screen.findByRole("region", { name: "Reworded parts" })).toBeInTheDocument();
+    // Saved: the empty composer starts with no offer either.
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(screen.queryByRole("region", { name: "Reworded parts" })).toBeNull();
+  });
+
   it("keeps what was typed when the model changes, and saves only the picked model's parts", async () => {
     renderPage();
     fireEvent.change(await screen.findByRole("textbox", { name: /^Situation/ }), {

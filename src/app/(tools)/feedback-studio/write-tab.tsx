@@ -155,6 +155,10 @@ export function WriteTab({
   const uid = useId();
   const announce = useAnnounce();
   const [c, setC] = useState<Composer>(EMPTY_COMPOSER);
+  // Counted up each time the composer takes another note (Edit, Save, Stop
+  // editing): the rewrite panel starts afresh, so parts reworded for one
+  // note are never offered for another.
+  const [composing, setComposing] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<string | null>(null);
   const boxRefs = useRef(new Map<string, HTMLTextAreaElement>());
@@ -211,6 +215,7 @@ export function WriteTab({
       forText: n.for ?? "",
       parts: { ...n.parts },
     });
+    setComposing((k) => k + 1);
     setErrors({});
     setStatus(null);
     focusBox(FEEDBACK_MODEL_DEFS[n.model].parts[0].id);
@@ -280,6 +285,7 @@ export function WriteTab({
     );
     const who = c.forText.trim() ? ` for ${short(c.forText.trim())}` : "";
     setC({ ...EMPTY_COMPOSER, model: c.model, kind: c.kind });
+    setComposing((k) => k + 1);
     setErrors({});
     say(create ? `Saved the note${who}.` : `Saved the changes to the note${who}.`);
   };
@@ -550,7 +556,7 @@ export function WriteTab({
         )}
 
         <RewritePanel
-          key={c.model}
+          key={`${composing}:${c.model}`}
           model={c.model}
           kind={c.kind}
           forText={c.forText}
@@ -571,6 +577,7 @@ export function WriteTab({
               variant="outline"
               onClick={() => {
                 setC({ ...EMPTY_COMPOSER, model: c.model, kind: c.kind });
+                setComposing((k) => k + 1);
                 setErrors({});
               }}
             >
