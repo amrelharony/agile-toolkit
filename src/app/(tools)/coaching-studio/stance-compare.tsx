@@ -8,7 +8,8 @@
  * from your reading before) and, when the stances that are easy to slip
  * into took more than a quarter of your latest points, the nudge with a
  * tool for each of them you gave points to. No radar: twelve labels don't
- * fit a phone.
+ * fit a phone. Example readings show only while there are no real ones:
+ * never beside, or as the reading before, a real one.
  */
 
 import { useId } from "react";
@@ -21,6 +22,7 @@ import {
   MISREAD_IDS,
   STANCES,
   changeSince,
+  comparedReadings,
   latestReading,
   misreadShare,
   needsNudge,
@@ -90,8 +92,9 @@ function Bar({ who, percent, tone }: { who: string; percent: number; tone: strin
   );
 }
 
-export function StanceCompare({ readings }: { readings: readonly StanceReading[] }) {
+export function StanceCompare({ readings: all }: { readings: readonly StanceReading[] }) {
   const titleId = useId();
+  const readings = comparedReadings(all);
   const self = latestReading(readings, "self");
   const team = latestReading(readings, "team");
   if (!self && !team) return null;

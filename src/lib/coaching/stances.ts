@@ -19,6 +19,7 @@ import {
   type StanceId,
   type StanceReading,
 } from "@/lib/stores/workspace-types";
+import { isExampleId } from "@/lib/utils/example-id";
 
 export interface StanceInfo {
   id: StanceId;
@@ -228,6 +229,17 @@ export function readingBefore(
     readings.filter((r) => r.id !== latest.id && r.date <= latest.date),
     latest.source
   );
+}
+
+/**
+ * The readings a comparison reads: once any reading is the person's own,
+ * only their own, so an example reading never stands in for their reading,
+ * the team's round or the reading before beside a real one. With only the
+ * example's, the example's, as the example shows.
+ */
+export function comparedReadings(readings: readonly StanceReading[]): readonly StanceReading[] {
+  const real = readings.filter((r) => !isExampleId(r.id));
+  return real.length > 0 ? real : readings;
 }
 
 /** The stances with the most points, most first (ties in STANCE_IDS order), at most `n`, none with 0. */

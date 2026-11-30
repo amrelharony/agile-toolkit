@@ -224,6 +224,36 @@ describe("where the time goes", () => {
     ).toBeInTheDocument();
   });
 
+  it("never compares a real reading with the example's", () => {
+    // Load the example, then log a reading of your own.
+    useWorkspaceStore.setState({ stanceReadings: buildExample().readings });
+    const view = renderTab();
+    press("Add a point to Coach", 20);
+    fireEvent.click(screen.getByRole("button", { name: "Log reading" }));
+    const mine = readings().find((r) => r.id.startsWith("stance_"))!;
+    expect(mine.points).toEqual({ coach: 20 });
+    const figure = screen.getByRole("figure", { name: "Where the time goes" });
+    // Your reading alone: no example team bars, no Since your reading of the example's.
+    expect(within(figure).getAllByText("You")).toHaveLength(12);
+    expect(within(figure).queryAllByText("Team")).toHaveLength(0);
+    expect(screen.queryByText(/^Since your reading of/)).toBeNull();
+    expect(figure).toHaveAccessibleDescription(compareSummary(mine, null));
+    expect(
+      within(screen.getByRole("list", { name: "Readings shown" })).getAllByRole("listitem")
+    ).toHaveLength(1);
+    view.unmount();
+
+    // A real team round with only the example's own reading: the team's alone.
+    const ours = reading({ id: "stance_ours", source: "team", points: { coach: 8 }, answers: 5 });
+    useWorkspaceStore.setState({ stanceReadings: [...buildExample().readings, ours] });
+    renderTab();
+    const again = screen.getByRole("figure", { name: "Where the time goes" });
+    expect(within(again).queryAllByText("You")).toHaveLength(0);
+    expect(within(again).getAllByText("Team")).toHaveLength(12);
+    expect(again).toHaveAccessibleDescription(compareSummary(null, ours));
+    expect(screen.queryByText(/^Since your reading of/)).toBeNull();
+  });
+
   it("says Since last time in the points the person moved, one as 1 point", () => {
     const before = reading({ id: "old", date: "2026-10-01" });
     expect(sinceText(reading({ points: { coach: 11, facilitator: 9 } }), before)).toBe(

@@ -1,6 +1,7 @@
 /**
  * lib/coaching/stances.ts, the Stances tab's helpers (P3.2's stances
- * chain): whole percents, the reading before the latest, the top stances,
+ * chain): whole percents, the reading before the latest, the readings a
+ * comparison reads (the example's only while none is real), the top stances,
  * the nudge's threshold, and a team round's totals turned into points
  * (only the twelve stances, each once, whole numbers the reader keeps, at
  * least one dot).
@@ -11,6 +12,7 @@ import {
   MISREAD_NUDGE_ABOVE,
   STANCE_SHEET_ID,
   TEAM_READING_MAX,
+  comparedReadings,
   needsNudge,
   percentsOf,
   readingBefore,
@@ -20,6 +22,7 @@ import {
 } from "@/lib/coaching/stances";
 import { readStanceReadings } from "@/lib/coaching/rows";
 import { STANCE_IDS, type StanceReading } from "@/lib/stores/workspace-types";
+import { exampleId } from "@/lib/utils/example-id";
 
 const reading = (over: Partial<StanceReading>): StanceReading => ({
   id: "stance_1",
@@ -59,6 +62,21 @@ describe("readingBefore", () => {
     expect(readingBefore(rows, c)?.id).toBe("b");
     expect(readingBefore(rows, rows[0])).toBeNull();
     expect(readingBefore(rows, rows[3])).toBeNull();
+  });
+});
+
+describe("comparedReadings", () => {
+  it("keeps only the person's own readings once there is one, else the example's", () => {
+    const exSelf = reading({ id: exampleId("stances-latest") });
+    const exTeam = reading({ id: exampleId("stances-team"), source: "team" });
+    const exampleOnly = [exSelf, exTeam];
+    expect(comparedReadings(exampleOnly)).toEqual(exampleOnly);
+    // A real reading of either side: the example's leave the comparison.
+    const mine = reading({ id: "stance_mine", date: "2026-11-30" });
+    expect(comparedReadings([...exampleOnly, mine])).toEqual([mine]);
+    const ours = reading({ id: "stance_team", source: "team" });
+    expect(comparedReadings([ours, ...exampleOnly])).toEqual([ours]);
+    expect(comparedReadings([])).toEqual([]);
   });
 });
 
