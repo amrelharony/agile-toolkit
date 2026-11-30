@@ -49,6 +49,7 @@ vi.mock("@/lib/utils/toast", () => ({
 import {
   HostQuizRoom,
   QUIZ_HOST_SEEN_LINE,
+  QUIZ_IDLE_NOTE,
   gameWithSettings,
 } from "@/components/collab/quiz-room/host-quiz-room";
 import { QuizBigScreenView } from "@/components/collab/quiz-room/quiz-big-screen-view";
@@ -423,6 +424,18 @@ describe("during the game", () => {
   it("warns the host when someone answered under another person's name", () => {
     started({}, { impersonated: true });
     expect(screen.getByRole("alert")).toHaveTextContent(/under another person's name/);
+  });
+});
+
+describe("the idle prompt", () => {
+  it("says unsaved results stay after the end, and says nothing of results when none are saved", () => {
+    const { unmount } = draw(room({ idlePrompt: true }), { onSave: vi.fn(() => undefined) });
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent(QUIZ_IDLE_NOTE);
+    expect(dialog).not.toHaveTextContent(/lost when it ends/);
+    unmount();
+    draw(room({ idlePrompt: true }), { tool: "know-each-other" });
+    expect(screen.getByRole("dialog")).not.toHaveTextContent(/Results/);
   });
 });
 

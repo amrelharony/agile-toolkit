@@ -103,6 +103,13 @@ export const QUIZ_ADD_SECONDS = 10;
 export const QUIZ_HOST_SEEN_LINE =
   "Everyone sees names and whether each person answered; after each question, how many picked each answer.";
 
+/**
+ * The idle prompt's line, for a tool that saves results: an ended room
+ * keeps them on this screen until the host saves or closes them.
+ */
+export const QUIZ_IDLE_NOTE =
+  "Results not yet saved stay here after it ends, until you save or close them.";
+
 /** The speed switch's words, and why it's off without a time limit. */
 export const QUIZ_SPEED_LABEL = "Faster answers score more";
 export const QUIZ_SPEED_NEEDS_LIMIT = "Needs a time limit";
@@ -874,7 +881,7 @@ export function HostQuizRoom({
         open={room.idlePrompt}
         onKeepOpen={room.keepOpen}
         onEnd={() => room.end()}
-        note="Results not yet saved are lost when it ends."
+        note={onSave ? QUIZ_IDLE_NOTE : undefined}
       />
     </section>
   );
