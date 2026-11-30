@@ -501,6 +501,18 @@ describe("the results", () => {
     expect(screen.queryByRole("button", { name: "Show Omar's window" })).toBeNull();
   });
 
+  it("wraps the buttons that carry a long name, so a phone never scrolls sideways", async () => {
+    const long = "Maria-Fernanda Gonzalez de la Fuente Rodriguez";
+    const o = omar();
+    useWorkspaceStore.setState({ knowProfiles: [{ ...o, name: long }] });
+    await renderJohari();
+    for (const label of [`Hand the screen to ${long} again`, `Show ${long}'s window`]) {
+      const button = screen.getByRole("button", { name: label });
+      expect(button).toHaveClass("whitespace-normal", "break-words", "max-w-full", "h-auto");
+      expect(button).not.toHaveClass("shrink-0");
+    }
+  });
+
   it("shows the credit line", async () => {
     await renderJohari();
     expect(screen.getByText(/Joseph Luft and Harrington Ingham's model/)).toBeInTheDocument();

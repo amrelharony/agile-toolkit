@@ -721,7 +721,8 @@ function GameFacts({
             variant="outline"
             size="sm"
             className={cn(
-              "min-touch-coarse shrink-0 gap-1.5",
+              // A name runs to 80 characters: the label wraps rather than push the page sideways.
+              "min-touch-coarse h-auto max-w-full gap-1.5 whitespace-normal break-words text-left md-fine:h-auto",
               shown && "border-accent font-semibold"
             )}
             aria-pressed={shown}

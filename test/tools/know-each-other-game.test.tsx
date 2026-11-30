@@ -284,6 +284,17 @@ describe("game facts", () => {
     ]);
   });
 
+  it("wraps Show facts for a long name, so a phone never scrolls sideways", async () => {
+    const long = "Maria-Fernanda Gonzalez de la Fuente Rodriguez";
+    useWorkspaceStore.setState({
+      knowProfiles: [person("know_maya", long, [fact("m1", "I once rowed across a lake.")])],
+    });
+    await renderGame();
+    const button = screen.getByRole("button", { name: `Show facts for ${long}` });
+    expect(button).toHaveClass("whitespace-normal", "break-words", "max-w-full", "h-auto");
+    expect(button).not.toHaveClass("shrink-0");
+  });
+
   it("asks for facts from 3 people before a game", async () => {
     useWorkspaceStore.setState({ knowProfiles: team().slice(0, 2) });
     await renderGame();
