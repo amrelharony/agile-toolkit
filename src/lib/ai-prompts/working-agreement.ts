@@ -72,15 +72,17 @@ export function generateWorkingAgreementPrompts(
     .map(([c, n]) => `${c} ${n}`)
     .join(", ");
 
-  // Published as the page's verdict reads it (agreementVerdict): a version
+  // Published as the page's verdict says it (agreementVerdict): a version
   // with a date. Version 0, or no date, is a draft nobody has published.
+  // With changes since, the count is the draft's, not the version's, so it
+  // says "last published as v3", never "N rules in v3" (v3 may hold fewer).
   const { meta } = data;
   const rules = `${data.rules.length} ${data.rules.length === 1 ? "rule" : "rules"}`;
   const charter =
     meta.version > 0 && meta.publishedAt
-      ? `${rules} in v${meta.version} (published ${dayLabel(meta.publishedAt)})${
-          data.unpublishedChanges ? ", with changes not yet published" : ""
-        }`
+      ? data.unpublishedChanges
+        ? `${rules}, last published as v${meta.version} (${dayLabel(meta.publishedAt)}), with changes not yet published`
+        : `${rules} in v${meta.version} (published ${dayLabel(meta.publishedAt)})`
       : `${rules}, not published yet`;
 
   const last = data.lastCheckIn;

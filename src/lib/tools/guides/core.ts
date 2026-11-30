@@ -82,7 +82,7 @@ export const CORE_GUIDES: ToolGuide[] = [
       "Type WIP limits in the column headers. A column over its limit shows a warning but never blocks a move.",
       "On the Flow board, type a New card title and click Add; paste several lines to add one card per line. Pick each card's type (it reads No type until set) for Flow Insights.",
       "Under How we work, write the Definition of Workflow: what one item is, when work enters and leaves each column, the pull and blocker policies and an SLE. Draft policies asks Amr, and Start from a template works without AI. Its policies fold under the columns of the board it describes.",
-      "Design it (STATIK) walks seven steps; Versions saves the workflow and compares cycle time and throughput before and after.",
+      "Design it (STATIK) walks seven steps; Versions saves the workflow and compares cycle time, throughput, WIP and the blocked share before and after.",
     ],
     tips: [
       "The two boards share their WIP limits: the Sprint board's To do uses the Flow board's Ready limit.",

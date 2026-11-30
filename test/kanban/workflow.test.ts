@@ -4,7 +4,9 @@
  * read defensively at the CRUD's caps, a change merges with null clearing,
  * versions snapshot the WIP limits and keep the latest 12, the compare
  * reads the described board's items either side of a save behind the
- * minimum sample, and the SLE percentiles are Cycle Time's.
+ * minimum sample (with each side's blocked share of cycle time, read as
+ * Flow Insights reads it), and Cycle Time offers the definition's own list
+ * of SLE percentiles.
  */
 
 import { describe, expect, it } from "vitest";
@@ -16,6 +18,7 @@ import {
   type WorkflowDefinition,
 } from "@/lib/stores/workspace-types";
 import { SLE_PERCENTILES } from "@/app/(tools)/cycle-time/types";
+import { blockedShareIn } from "@/app/(tools)/kanban/workflow/blocked-share";
 import {
   STAGE_POLICIES_MAX,
   WORKFLOW_TEXT_MAX,
@@ -238,8 +241,9 @@ describe("versions", () => {
 });
 
 describe("the SLE", () => {
-  it("uses Cycle Time's percentiles", () => {
-    expect([...WORKFLOW_SLE_PERCENTILES]).toEqual([...SLE_PERCENTILES]);
+  it("shares one list of percentiles with Cycle Time", () => {
+    // One source: Cycle Time offers the definition's own list, not a copy of it.
+    expect(SLE_PERCENTILES).toBe(WORKFLOW_SLE_PERCENTILES);
   });
 
   it("suggests the percentile of finished items' days from five items", () => {
@@ -344,6 +348,83 @@ describe("compareVersion", () => {
   it("is null for a version the definition doesn't have", () => {
     expect(compareVersion(saved, [], { version: 7 })).toBeNull();
     expect(compareVersion(null, [])).toBeNull();
+  });
+});
+
+describe("the blocked share in a version's compare", () => {
+  // Saved on 10 Dec, after blocks were first tracked; two weeks either side:
+  // 26 Nov–9 Dec and 10–23 Dec.
+  const saved = withSavedVersion(
+    mergeWorkflow(null, { board: "flow" }, AT),
+    {},
+    LIMITS,
+    "2026-12-10T12:00:00.000Z"
+  ).def;
+  const HOUR = 3_600_000;
+  /** Done at 09:00 UTC on `end`, blocked for `hours` from its start. */
+  const tracked = (id: string, start: string, end: string, hours = 0): KanbanCard => {
+    const from = `${start}T09:00:00.000Z`;
+    return {
+      ...done(id, start, end),
+      completedAt: `${end}T09:00:00.000Z`,
+      ...(hours > 0
+        ? { blockLog: [{ from, to: new Date(Date.parse(from) + hours * HOUR).toISOString() }] }
+        : {}),
+    };
+  };
+  // Four days each, one of them blocked: a quarter. After the save, none.
+  const before = [0, 1, 2, 3, 4].map((i) => tracked(`b${i}`, "2026-11-27", "2026-12-01", 24));
+  const after = [0, 1, 2, 3, 4].map((i) => tracked(`a${i}`, "2026-12-12", "2026-12-16"));
+  const NOW = Date.parse("2027-01-10T12:00:00.000Z");
+  const sides = (cards: KanbanCard[], rows: KanbanCard[] = cards) => {
+    const out = compareVersion(saved, items(cards), { weeks: 2, today: "2027-01-10" })!;
+    expect(out.before).toMatchObject({ from: "2026-11-26", to: "2026-12-09" });
+    return {
+      before: blockedShareIn(items(cards), { stories: [], cards: rows }, out.before, NOW),
+      after: blockedShareIn(items(cards), { stories: [], cards: rows }, out.after, NOW),
+    };
+  };
+
+  it("reads the blocked time inside each side's finished cycles", () => {
+    expect(sides([...before, ...after])).toEqual({
+      before: { items: 5, pct: 25 },
+      after: { items: 5, pct: 0 },
+    });
+  });
+
+  it("holds the share back below five read items", () => {
+    // An item started before tracking began isn't read, nor one whose row is gone.
+    const early = tracked("old", "2026-11-20", "2026-11-28", 24);
+    const cards = [...before.slice(0, 4), early, before[4]];
+    expect(sides(cards, cards.slice(0, 5)).before).toEqual({ items: 4, pct: null });
+  });
+
+  it("reads a story from the Sprint board's stories", () => {
+    const story = (id: string) => ({
+      id,
+      title: id,
+      status: "done" as const,
+      startedAt: "2026-11-27T09:00:00.000Z",
+      doneAt: "2026-12-01T09:00:00.000Z",
+      blockLog: [{ from: "2026-11-27T09:00:00.000Z", to: "2026-11-29T09:00:00.000Z" }],
+    });
+    const stories = [0, 1, 2, 3, 4].map((i) => story(`s${i}`));
+    const read = blockedShareIn(
+      workflowItems("sprint", { stories }),
+      { stories, cards: [] },
+      { from: "2026-11-26", to: "2026-12-09" },
+      NOW
+    );
+    expect(read).toEqual({ items: 5, pct: 50 });
+    // A card's row never stands in for a story with the same id.
+    expect(
+      blockedShareIn(
+        workflowItems("sprint", { stories }),
+        { stories: [], cards: before.map((c, i) => ({ ...c, id: `s${i}` })) },
+        { from: "2026-11-26", to: "2026-12-09" },
+        NOW
+      )
+    ).toEqual({ items: 0, pct: null });
   });
 });
 

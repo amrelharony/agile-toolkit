@@ -14,6 +14,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import type { Hypothesis, HypothesisMeasuredBy } from "@/lib/stores/workspace-types";
 import {
+  TRACKER_FULL,
   emptyHypothesisDraft,
   hypothesisDraftFrom,
   validateHypothesis,
@@ -38,7 +39,8 @@ export function NewHypothesisForm({
   seed,
 }: {
   today: string;
-  onAdd: (values: HypothesisValues, measuredBy?: HypothesisMeasuredBy) => void;
+  /** Adds it; false when the tracker has no room for it (nothing was saved). */
+  onAdd: (values: HypothesisValues, measuredBy?: HypothesisMeasuredBy) => boolean;
   seed?: HypothesisSeed | null;
 }) {
   const [open, setOpen] = useState(false);
@@ -47,13 +49,20 @@ export function NewHypothesisForm({
   const [measured, setMeasured] = useState<Pick<HypothesisSeed, "measuredBy" | "measuredLabel">>(
     {}
   );
+  // The tracker refused the last Add: the form stays open with what was typed, and says why.
+  const [full, setFull] = useState(false);
   const form = useItemForm<HypothesisDraft, HypothesisValues, HypothesisField>({
     initial: () => emptyHypothesisDraft(today),
     validate: (d) => validateHypothesis(d, today),
     onSave: (values) => {
-      onAdd(values, measured.measuredBy);
+      if (!onAdd(values, measured.measuredBy)) {
+        setFull(true);
+        return;
+      }
       close();
     },
+    // A save closes the form (and starts it again); one the tracker refuses keeps what was typed.
+    resetOnSave: false,
   });
   const { formRef, reset } = form;
 
@@ -61,6 +70,7 @@ export function NewHypothesisForm({
     setOpen(false);
     reset();
     setMeasured({});
+    setFull(false);
     reopenFocus.current = true;
   }
 
@@ -111,6 +121,11 @@ export function NewHypothesisForm({
         )}
         <HypothesisFields form={form} today={today} />
       </ItemForm>
+      {full && (
+        <p role="alert" className="mt-2 break-words text-sm text-danger">
+          {TRACKER_FULL}
+        </p>
+      )}
     </SectionCard>
   );
 }

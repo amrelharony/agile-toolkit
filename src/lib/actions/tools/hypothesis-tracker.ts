@@ -347,7 +347,11 @@ async function addHypothesis(store: TrackerStore, p: AddParams) {
   const checked = validateHypothesis(draftOf(p, today), latestDay(today, store.onServer));
   if (!checked.ok) return { added: false, reason: "invalid", errors: paramErrors(checked.errors) };
   const h = applyHypothesisValues({ id: nanoid(8) }, checked.values);
-  await store.put(withHypothesis(await store.get(), h));
+  // The tracker is one synced row: a hypothesis that would take it past its
+  // limit is refused here, as the page's New hypothesis form refuses it.
+  const next = withHypothesis(await store.get(), h);
+  if (!trackerFits(next)) return { added: false, reason: "too_large", message: TRACKER_FULL };
+  await store.put(next);
   return { added: true, id: h.id, suggestedVerdict: suggestVerdict(h) };
 }
 
@@ -358,7 +362,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Add a hypothesis (We believe ___ / will do ___ / to learn ___ / success = ___), first in the list as on the page. status defaults to 'drafted'; raisedAt to today (YYYY-MM-DD, the user's local day; backdating is fine, the future isn't: over MCP the day after the server's is taken, as the server's day may be behind the user's). A status with a result stamps resolvedAt (default today; not before raisedAt). Optional target {direction: increase | decrease, value, unit?, baseline? (below value for increase, above it for decrease)} and actual (needs a target). Text up to 2000 characters. Creates the tracker if absent. Returns {added: true, id, suggestedVerdict} or {added: false, reason: 'invalid', errors: {field: message}}.",
+    "Add a hypothesis (We believe ___ / will do ___ / to learn ___ / success = ___), first in the list as on the page. status defaults to 'drafted'; raisedAt to today (YYYY-MM-DD, the user's local day; backdating is fine, the future isn't: over MCP the day after the server's is taken, as the server's day may be behind the user's). A status with a result stamps resolvedAt (default today; not before raisedAt). Optional target {direction: increase | decrease, value, unit?, baseline? (below value for increase, above it for decrease)} and actual (needs a target). Text up to 2000 characters. Creates the tracker if absent. Returns {added: true, id, suggestedVerdict} or {added: false, reason: 'invalid' (with errors: {field: message}) | 'too_large' (the tracker's one synced row has no room: the user deletes old value checks or hypotheses first; with a message)}.",
   paramsSchema: AddSchema,
   handler: async (params) => addHypothesis(browserStore, params),
   mcpHandler: async (params, ctx) => addHypothesis(serverStore(ctx.userId), params),

@@ -37,7 +37,12 @@ import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { CharterRule, WorkingAgreement } from "@/lib/stores/workspace-types";
-import { dayLabel, emptyAgreement, published } from "@/lib/working-agreement/model";
+import {
+  agreementVerdict,
+  dayLabel,
+  emptyAgreement,
+  published,
+} from "@/lib/working-agreement/model";
 import { WorkingAgreementClient } from "@/app/(tools)/working-agreement/working-agreement-client";
 
 const rule = (id: string, text: string, extra: Partial<CharterRule> = {}): CharterRule => ({
@@ -157,9 +162,13 @@ describe("generateWorkingAgreementPrompts", () => {
         expect(p).not.toMatch(/\bv\d|version \d/);
       }
     }
-    // Published, with the draft changed since.
+    // Published, with the draft changed since: the count is the draft's, so
+    // it never reads as if v3 held two rules.
     for (const p of draft({ version: 3, publishedAt: PUBLISHED_AT }, true)) {
-      expect(p).toContain(`2 rules in v3 (${ON}), with changes not yet published.`);
+      expect(p).toContain(
+        `2 rules, last published as v3 (${dayLabel(PUBLISHED_AT)}), with changes not yet published.`
+      );
+      expect(p).not.toContain("2 rules in v3");
     }
   });
 });
@@ -248,11 +257,31 @@ describe("the page's prompt", () => {
       { ...emptyAgreement(), rules: [rule("r1", "One")], meta: { version: 0 } },
       PUBLISHED_AT
     );
-    seed({ ...doc, rules: [...doc.rules, rule("r2", "Two")] });
+    const changed = { ...doc, rules: [...doc.rules, rule("r2", "Two")] };
+    seed(changed);
     renderPage();
+    // The page's own words, from the verdict above the charter (its part before the consent).
+    const head = agreementVerdict(changed, []).split(";")[0];
+    expect(head).toBe(
+      `2 rules, last published as v1 (${dayLabel(PUBLISHED_AT)}), with changes not yet published`
+    );
+    expect(prompts()).toHaveLength(2);
     for (const p of prompts()) {
-      expect(p).toContain(`2 rules in v1 (${ON}), with changes not yet published.`);
+      expect(p).toContain(`${head}.`);
+      expect(p).not.toContain("2 rules in v1");
     }
+  });
+
+  it("says a published charter with no changes since as the verdict does", () => {
+    const doc = published(
+      { ...emptyAgreement(), rules: [rule("r1", "One"), rule("r2", "Two")], meta: { version: 0 } },
+      PUBLISHED_AT
+    );
+    seed(doc);
+    renderPage();
+    const head = agreementVerdict(doc, []).split(";")[0];
+    expect(head).toBe(`2 rules in v1 (${ON})`);
+    for (const p of prompts()) expect(p).toContain(`${head}.`);
   });
 
   it("says not published and no check-in yet before the first round", () => {

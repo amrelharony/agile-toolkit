@@ -223,9 +223,15 @@ export function HypothesisTrackerClient() {
     if (!matchesKind(h, kind)) setKind("all");
   };
 
-  function add(values: HypothesisValues, measuredBy?: HypothesisMeasuredBy) {
+  /**
+   * "New hypothesis". False, with nothing saved, when it would take the
+   * tracker past its one synced row: the form then says so and keeps what
+   * was typed, as add_hypothesis refuses it with TRACKER_FULL.
+   */
+  function add(values: HypothesisValues, measuredBy?: HypothesisMeasuredBy): boolean {
     const plain = applyHypothesisValues({ id: nanoid(8) }, values);
     const h = measuredBy ? withMeasuredBy(plain, measuredBy) : plain;
+    if (!trackerFits(withHypothesis(current(), h))) return false;
     put(h);
     record(h.id, HYPOTHESIS_ACTIONS.HYPOTHESIS_ADDED, { hypothesisId: h.id, status: h.status });
     if (measuredBy) {
@@ -237,6 +243,7 @@ export function HypothesisTrackerClient() {
     // A new hypothesis the filter would hide is shown: the filter goes back to All.
     reveal(h);
     announce(`Added “${titleOf(h)}”`);
+    return true;
   }
 
   /**
@@ -401,10 +408,8 @@ export function HypothesisTrackerClient() {
       update: updateList,
       match: (x) => x.id === h.id,
     });
-    record(h.id, HYPOTHESIS_ACTIONS.HYPOTHESIS_REMOVED, {
-      hypothesisId: h.id,
-      believe: h.believe,
-    });
+    // Ids only: what we believed is typed text, which history never holds.
+    record(h.id, HYPOTHESIS_ACTIONS.HYPOTHESIS_REMOVED, { hypothesisId: h.id });
     announce(`Deleted “${titleOf(h)}”`);
   }
 

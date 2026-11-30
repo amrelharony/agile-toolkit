@@ -8,6 +8,7 @@
  */
 
 import type { StageId } from "@/lib/flow";
+import { WORKFLOW_SLE_PERCENTILES, type WorkflowSlePercentile } from "@/lib/stores/workspace-types";
 
 /** An item typed by hand: what it was, and the days it started and finished. */
 export interface WorkItem {
@@ -20,9 +21,13 @@ export interface WorkItem {
   endDate: string;
 }
 
-/** The SLE percentiles the page offers. */
-export const SLE_PERCENTILES = [50, 75, 85, 90, 95] as const;
-export type SlePercentile = (typeof SLE_PERCENTILES)[number];
+/**
+ * The SLE percentiles the page offers: the Definition of Workflow's list
+ * itself (Kanban), so an SLE stated on one tool can always be stated on
+ * the other.
+ */
+export const SLE_PERCENTILES = WORKFLOW_SLE_PERCENTILES;
+export type SlePercentile = WorkflowSlePercentile;
 
 export interface CycleTimeStore {
   items: WorkItem[];
