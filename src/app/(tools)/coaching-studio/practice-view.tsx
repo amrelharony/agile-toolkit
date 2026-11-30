@@ -122,7 +122,8 @@ export function PracticeView({
     }
     const next = plan;
     undoable({
-      id: `coaching-practice-takeaways-${p.id}`,
+      // A note and a debrief keep are two actions: their toasts never merge.
+      id: `coaching-practice-${source === "typed" ? "note" : "debrief"}-${p.id}`,
       label: source === "typed" ? "Added the note" : `Kept ${countOf(added.length, "takeaway")}`,
       kind: "success",
       apply: () => {

@@ -298,6 +298,25 @@ describe("the practice talk without AI", () => {
     expect(plans()[0].takeaways).toHaveLength(1);
   });
 
+  it("gives a note and a debrief keep their own Undo, so one never takes back the other", async () => {
+    useTalkStore.setState({ practice: run() });
+    await renderPractise();
+    fireEvent.change(await screen.findByLabelText("A note of your own"), {
+      target: { value: "Start with the Sprint Goal." },
+    });
+    press("Add note");
+    press("Debrief without AI");
+    const list = screen.getByRole("region", { name: "Debrief" });
+    fireEvent.click(within(list).getByRole("button", { name: /^Add: “you should” tells them/ }));
+    expect(plans()[0].takeaways.map((t) => t.kind)).toEqual(["note", "try-next"]);
+    const ids = toastSpy.mock.calls.map((c) => (c[1] as { id?: string } | undefined)?.id);
+    expect(new Set(ids).size).toBe(2);
+    undo("Kept 1 takeaway");
+    expect(plans()[0].takeaways).toEqual([
+      expect.objectContaining({ kind: "note", text: "Start with the Sprint Goal." }),
+    ]);
+  });
+
   it("asks before Practise again, counts the practice and clears the talk", async () => {
     useTalkStore.setState({ practice: run() });
     await renderPractise();
