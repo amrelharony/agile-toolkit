@@ -647,6 +647,23 @@ describe("user manuals", () => {
     ]);
   });
 
+  it("says on the card why a teammate from Not yet in can't be added", async () => {
+    useWorkspaceStore.setState({
+      teamMembers: [member("m1", "Zed")],
+      knowProfiles: Array.from({ length: 50 }, (_, i) => person(`k${i}`, `P${i}`)),
+    });
+    await renderPage();
+    await manualsLoaded();
+    fireEvent.click(screen.getByRole("button", { name: "Add Zed" }));
+    const card = screen
+      .getByRole("heading", { name: "Not yet in" })
+      .closest(".panel") as HTMLElement;
+    expect(within(card).getByRole("alert")).toHaveTextContent(
+      "There are 50 people here, the most it holds. Remove someone first."
+    );
+    expect(ws().knowProfiles).toHaveLength(50);
+  });
+
   it("sends an answer as a Working Agreement rule, sent only while the rule is there", async () => {
     await loadSendToMenuItems();
     const sent = answered("k1", "Maya", "Ask before a call", {

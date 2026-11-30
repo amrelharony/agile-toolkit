@@ -375,13 +375,12 @@ export function KnowEachOtherClient() {
     announce(`Added ${p.name}.`);
   };
 
-  const addMember = (m: TeamMember) => {
+  /** "Not yet in"'s Add: why they can't be added (the card shows it), or null once added. */
+  const addMember = (m: TeamMember): string | null => {
     const checked = checkPerson(m.name, profiles, roster);
-    if (!checked.ok) {
-      announce(checked.text);
-      return;
-    }
+    if (!checked.ok) return checked.text;
     addPerson(checked.values);
+    return null;
   };
 
   /**

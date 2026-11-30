@@ -54,11 +54,13 @@ export function ManualsTab({
   personId: string | null;
   onPersonChange: (profileId: string) => void;
   handle: KnowPageHandle;
-  onAddMember: (m: TeamMember) => void;
+  /** Add someone from "Not yet in": why they couldn't be, or null once added. */
+  onAddMember: (m: TeamMember) => string | null;
   onLog: (action: string, payload: Record<string, unknown>) => void;
 }) {
   const whoId = useId();
   const compareId = useId();
+  const [addProblem, setAddProblem] = useState<string | null>(null);
   const prompts = settings.manualPrompts;
   const person = profiles.find((p) => p.id === personId) ?? profiles[0] ?? null;
   const [compare, setCompare] = useState<string>("");
@@ -288,7 +290,7 @@ export function ManualsTab({
                   variant="outline"
                   size="sm"
                   aria-label={`Add ${m.name}`}
-                  onClick={() => onAddMember(m)}
+                  onClick={() => setAddProblem(onAddMember(m))}
                   className="h-auto max-w-full whitespace-normal break-words text-left"
                 >
                   <UserPlus aria-hidden="true" />
@@ -297,6 +299,13 @@ export function ManualsTab({
               </li>
             ))}
           </ul>
+          {/* Why the last Add didn't go (the list is full, a hidden character
+              in the Team page's spelling): on screen, not only announced. */}
+          {addProblem && (
+            <p role="alert" className="text-sm text-danger">
+              {addProblem}
+            </p>
+          )}
         </SectionCard>
       )}
 
