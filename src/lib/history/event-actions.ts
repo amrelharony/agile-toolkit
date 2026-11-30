@@ -32,6 +32,15 @@ export const RETRO_ACTIONS = {
   TOPIC_DONE: "topic_done",
   /** Lean Coffee: duplicate topics were merged under one. */
   TOPICS_MERGED: "topics_merged",
+  // The tools plan's phase 3 (P3.10): an overall retro across teams.
+  /** An overall retro's teams were set. Payload: how many teams. */
+  TEAMS_SET: "teams_set",
+  /** A team's top items were added. Payload: how many cards and whether they were our last retro's. */
+  TEAM_ITEMS_ADDED: "team_items_added",
+  /** A card's team was set. Payload: whether it is an action item and whether all teams take it. */
+  CARD_TEAM_SET: "card_team_set",
+  /** Themes raised by more than one team were added. Payload: how many themes and the source (ai or fallback). */
+  THEMES_ADDED: "themes_added",
 } as const;
 
 export const VELOCITY_ACTIONS = {
@@ -84,6 +93,8 @@ export const KUDOS_ACTIONS = {
   KUDOS_RECEIVED: "kudos_received", // viewer-side counterpart; XP attribution lives here
   KUDOS_REACTED: "kudos_reacted",
   KUDOS_REPLIED: "kudos_replied",
+  /** The tools plan's phase 3 (P3.10): the owner put kudos on a screen. Payload: how many and whether senders show. */
+  SCREEN_SHOWN: "screen_shown",
 } as const;
 
 // ── Time-series accumulators ─────────────────────────────────────────
@@ -444,6 +455,19 @@ export const REFINEMENT_ACTIONS = {
   STORY_REMOVED: "story_removed",
   STORY_UPDATED: "story_updated",
   REFINEMENT_RESET: "refinement_reset", // milestone
+  // The tools plan's phase 3 (P3.10): a refinement session with several teams.
+  /** Payload: how many teams. */
+  SESSION_STARTED: "session_started",
+  /** A story's likely team was set. Payload: how many other teams it also needs, and whether it has a question. */
+  TEAM_PICKED: "team_picked",
+  /** Suggested teams were accepted. Payload: the source (ai or fallback) and how many stories. */
+  TEAMS_SUGGESTED: "teams_suggested",
+  /** Payload: the route. */
+  DEPENDENCY_SENT: "dependency_sent",
+  /** Payload: how many teams and how many stories were picked. */
+  SESSION_ENDED: "session_ended",
+  /** Payload: how many teams. */
+  SESSION_REMOVED: "session_removed",
 } as const;
 
 export const STORY_MAPPER_ACTIONS = {
@@ -470,8 +494,24 @@ export const ICEBREAKER_ACTIONS = {
   PROMPT_FAVORITED: "prompt_favorited",
   CATEGORY_CHANGED: "category_changed",
   TIMER_STARTED: "timer_started",
+  /** Payload: promptId, usedAt and how it was used (timer, marked, or played: a game run here). */
   USE_RECORDED: "use_recorded",
   USE_REMOVED: "use_removed",
+  // The tools plan's phase 3 (P3.9): games played here. Never a line's text or a player's name.
+  /** Payload: the game and the mode. */
+  GAME_STARTED: "game_started",
+  /** Payload: the game and the round. */
+  ROUND_SAVED: "round_saved",
+  /** Payload: the game and how many rounds. */
+  GAME_ENDED: "game_ended",
+  /** Payload: the list, how many lines and how (via: ai, fallback or typed). */
+  DECK_LINES_ADDED: "deck_lines_added",
+  /** Payload: the list and how many lines. */
+  DECK_LINES_REMOVED: "deck_lines_removed",
+  /** Payload: the game. */
+  PLAY_LINK_SHARED: "play_link_shared",
+  /** Payload: the seconds, how many hints, how many locks were opened and how many played. */
+  ESCAPE_FINISHED: "escape_finished", // milestone
 } as const;
 
 export const ESTIMATION_GUIDE_ACTIONS = {
@@ -681,6 +721,22 @@ export const LIBERATING_STRUCTURES_ACTIONS = {
   FILTER_CHANGED: "filter_changed",
   STEP_TIMER_STARTED: "step_timer_started",
   STEP_ADVANCED: "step_advanced",
+  // The tools plan's phase 3 (P3.8): drafted invitations and workshop runs.
+  // Ids, sections, counts and routes, never an item's text.
+  /** Payload: structureId and the source (ai or fallback). */
+  INVITE_ACCEPTED: "invite_accepted",
+  /** Payload: structureId. */
+  RUN_STARTED: "run_started",
+  /** Payload: structureId. */
+  RUN_REMOVED: "run_removed",
+  /** Items from the room's phones were added. Payload: structureId, the section and how many. */
+  ITEMS_COLLECTED: "items_collected",
+  /** Payload: structureId, the section and how many ballots. */
+  VOTES_SAVED: "votes_saved",
+  /** Payload: structureId, the section and the route. */
+  ITEM_SENT: "item_sent",
+  /** Payload: structureId and how many items the run holds. */
+  RUN_DONE: "run_done", // milestone
 } as const;
 
 export const DESIGN_SPRINT_ACTIONS = {
@@ -799,6 +855,21 @@ export const ADKAR_ACTIONS = {
   STAGE_ADVANCED: "stage_advanced", // milestone
   STAGE_STEPPED_BACK: "stage_stepped_back",
   ADKAR_RESET: "adkar_reset",
+  // The tools plan's phase 3 (P3.10): Kotter's steps, Lean Change and the change curve.
+  /** Payload: the step and its status. */
+  KOTTER_STEP_SET: "kotter_step_set",
+  /** Payload: the kind (insight, option or experiment). */
+  LEAN_ITEM_ADDED: "lean_item_added",
+  /** Payload: the kind. */
+  LEAN_ITEM_REMOVED: "lean_item_removed",
+  /** Payload: the source (ai or fallback) and how many items. */
+  LEAN_ITEMS_DRAFTED: "lean_items_drafted",
+  /** Payload: the stage it moved to. */
+  EXPERIMENT_MOVED: "experiment_moved",
+  /** Payload: the stage. */
+  CURVE_SET: "curve_set",
+  /** A room's picks were saved as a reading. Payload: the stage and how many answers. */
+  CURVE_COLLECTED: "curve_collected",
 } as const;
 
 export const FEATURE_FLAG_ACTIONS = {
@@ -973,6 +1044,23 @@ export const BUY_FEATURE_ACTIONS = {
    */
   ROUND_SAVED: "round_saved",
   GAME_RESET: "game_reset", // milestone
+  // The tools plan's phase 3 (P3.8): the product games beside it (a feature
+  // tree, product boxes, a look back from the future). "Product" keeps them
+  // apart from the Buy a feature game's names. Kinds, counts, rings and routes.
+  /** Payload: the kind (tree, box or future). */
+  PRODUCT_GAME_STARTED: "product_game_started",
+  /** Payload: the kind. */
+  PRODUCT_GAME_REMOVED: "product_game_removed",
+  /** Posts from the room's phones were added. Payload: the kind and how many. */
+  PRODUCT_ITEMS_COLLECTED: "product_items_collected",
+  /** Payload: the ring it moved to. */
+  LEAF_MOVED: "leaf_moved",
+  /** Payload: the source (ai or fallback) and how many themes. */
+  THEMES_ACCEPTED: "themes_accepted",
+  /** Payload: the kind, the route and how many items. */
+  PRODUCT_ITEM_SENT: "product_item_sent",
+  /** Payload: the kind and how many items it holds. */
+  PRODUCT_GAME_FINISHED: "product_game_finished", // milestone
 } as const;
 
 export const HUNDRED_DOLLAR_ACTIONS = {
@@ -1589,6 +1677,432 @@ export const TEAM_TIME_ACTIONS = {
   TEAM_TIME_RESET: "team_time_reset",
 } as const;
 
+/* ── Phase 44: the tools plan's phase 3 ───────────────────────────────
+ * Each new tool's catalog, in PR order. Payloads hold ids, counts, kinds,
+ * sources and routes, never typed text or anyone's name. */
+
+/** Team Assessments. Totals and ids only, never anyone's answers. */
+export const TEAM_ASSESSMENTS_ACTIONS = {
+  /** A live room opened. Payload: the instrument, the audience and how many statements. */
+  ROUND_STARTED: "round_started",
+  /** Payload: roundId, the instrument, the audience, the source and the responses. */
+  ROUND_SAVED: "round_saved", // milestone
+  /** Payload: roundId and the names of the fields that changed. */
+  ROUND_UPDATED: "round_updated",
+  /** Payload: roundId and the instrument. */
+  ROUND_REMOVED: "round_removed",
+  /** Payload: roundId, the source (ai or fallback) and how many focus lines. */
+  SUMMARY_SET: "summary_set",
+  /** Payload: roundId and the route. */
+  ROUND_SENT: "round_sent",
+} as const;
+
+/** Coaching Studio. Ids, models, steps, counts, sources and routes, never what was said or who. */
+export const COACHING_STUDIO_ACTIONS = {
+  /** Payload: sessionId, the model and whether it is about your own situation (self). */
+  SESSION_STARTED: "session_started",
+  /** Payload: sessionId, the step and how many lines. */
+  LINES_ADDED: "lines_added",
+  /** Payload: sessionId and the route. */
+  LINE_SENT: "line_sent",
+  /** Payload: sessionId and the model. */
+  SESSION_DONE: "session_done", // milestone
+  /** Payload: sessionId. */
+  SESSION_REOPENED: "session_reopened",
+  /** Payload: sessionId. */
+  SESSION_REMOVED: "session_removed",
+  /** Payload: agreementId and whether it is three-way (threeWay). */
+  AGREEMENT_CREATED: "agreement_created",
+  /** Payload: agreementId. */
+  AGREEMENT_AGREED: "agreement_agreed",
+  /** Payload: agreementId. */
+  AGREEMENT_REVIEWED: "agreement_reviewed",
+  /** Payload: agreementId. */
+  AGREEMENT_ENDED: "agreement_ended",
+  /** Payload: agreementId and the status it went back to (to: draft or agreed). */
+  AGREEMENT_REOPENED: "agreement_reopened",
+  /** Payload: agreementId. */
+  AGREEMENT_REMOVED: "agreement_removed",
+  /** Payload: sessionId, the model, how many questions, how many lines kept and the source. */
+  TALK_SUMMED_UP: "talk_summed_up",
+  /** Payload: planId, the scene, the stance and the push. */
+  PRACTICE_SAVED: "practice_saved",
+  /** Payload: planId, how many lines and the source (ai, fallback or mixed). */
+  PRACTICE_RUN: "practice_run",
+  /** Payload: planId, how many takeaways and the source. */
+  DEBRIEF_KEPT: "debrief_kept",
+  /** Payload: planId. */
+  PRACTICE_REMOVED: "practice_removed",
+  /** Payload: readingId, the source (self or team) and, for a team reading, the answers. */
+  STANCES_LOGGED: "stances_logged",
+  /** Payload: readingId. */
+  READING_REMOVED: "reading_removed",
+} as const;
+
+/** Feedback Studio. Ids, counts, models, kinds, parts and sources, never a note's words, who it is for or about. */
+export const FEEDBACK_STUDIO_ACTIONS = {
+  /** Payload: noteId, the model, the kind and whether it is new. */
+  NOTE_SAVED: "note_saved",
+  /** Payload: noteId. */
+  NOTE_REMOVED: "note_removed",
+  /** Payload: the source (ai or fallback) and which parts changed. */
+  NOTE_REWORDED: "note_reworded",
+  /** Payload: noteId and the model. */
+  NOTE_GIVEN: "note_given",
+  /** Payload: askId, what kind of round it is (about) and the role asked. */
+  ASK_CREATED: "ask_created",
+  /** Payload: askId and how many rounds went with it. */
+  ASK_REMOVED: "ask_removed",
+  /** Payload: askId, the part (others or own), the source, the responses and how many statements were withheld. */
+  ROUND_SAVED: "round_saved",
+  /** Payload: askId, the source and how many items were kept. */
+  SUMMARY_KEPT: "summary_kept",
+  /** Payload: askId. */
+  ROUND_SHARED: "round_shared", // milestone
+} as const;
+
+/** Know Each Other. Counts, parts, word sets and ways, never a name, a profile id or anyone's words. */
+export const KNOW_EACH_OTHER_ACTIONS = {
+  /** Payload: how many people there are now. */
+  PERSON_ADDED: "person_added",
+  /** Payload: how many people there are now, and which parts the row held, as booleans. */
+  PERSON_REMOVED: "person_removed",
+  /** Payload: how many people were removed. */
+  ENTRIES_CLEARED: "entries_cleared",
+  /** The first change to one part of one person in a visit. Payload: the part and its size after it. */
+  ENTRIES_SAVED: "entries_saved",
+  /** Payload: the parts a fill-in link asks for. */
+  LINK_MADE: "link_made",
+  /** Payload: the count in each part and whether the reply replaced the entries. */
+  REPLY_IMPORTED: "reply_imported",
+  /** Payload: the part, how many prompts and the source (ai, starter or typed). */
+  PROMPTS_CHANGED: "prompts_changed",
+  /** Payload: the word set, how many people and the way (pass or paper). */
+  WINDOW_SAVED: "window_saved",
+  /** Payload: how many facts, players and right answers. */
+  GAME_PLAYED: "game_played",
+  /** Payload: how many facts and players. */
+  GAME_ROOM_CLOSED: "game_room_closed",
+  /** Payload: how many facts were deleted. */
+  FACTS_DELETED: "facts_deleted",
+} as const;
+
+/** Scrum Guide & Patterns. Pattern ids, counts and routes only. */
+export const SCRUM_GUIDE_ACTIONS = {
+  /** Payload: patternId and the status. */
+  PATTERN_MARKED: "pattern_marked",
+  /** Payload: patternId. */
+  PATTERN_ADOPTED: "pattern_adopted", // milestone
+  /** Payload: patternId. */
+  PATTERN_REVIEWED: "pattern_reviewed",
+  /** Payload: patternId. */
+  PATTERN_NOTE_SAVED: "pattern_note_saved",
+  /** Payload: patternId. */
+  PATTERN_REMOVED: "pattern_removed",
+  /** Payload: patternId and the route. */
+  PATTERN_SENT: "pattern_sent",
+  /** Payload: the source (ai, words, symptom or data) and how many patterns matched. */
+  PATTERNS_MATCHED: "patterns_matched",
+} as const;
+
+/** Quiz. Ids and counts only, never a question's words or a player's name. */
+export const QUIZ_ACTIONS = {
+  /** Payload: quizId. */
+  QUIZ_CREATED: "quiz_created",
+  /** Payload: quizId. */
+  QUIZ_UPDATED: "quiz_updated",
+  /** Payload: quizId. */
+  QUIZ_REMOVED: "quiz_removed",
+  /** Payload: quizId and the source. */
+  QUESTION_ADDED: "question_added",
+  /** Payload: quizId, the built-in set's id and how many questions. */
+  QUESTIONS_COPIED: "questions_copied",
+  /** Logged on Add. Payload: quizId, the source (ai or fallback) and how many questions. */
+  QUESTIONS_DRAFTED: "questions_drafted",
+  /** Payload: quizId and how many questions were marked as checked. */
+  QUESTION_CHECKED: "question_checked",
+  /** Payload: quizId. */
+  QUESTION_REMOVED: "question_removed",
+  /** Payload: runId (or null when not saved), how many questions and how many right. */
+  PRACTICE_FINISHED: "practice_finished",
+  /** Payload: quizId or the built-in set's id, and how many questions. */
+  LIVE_STARTED: "live_started",
+  /** Payload: runId, how many players and how many questions. */
+  RESULTS_SAVED: "results_saved",
+  /** Payload: runId, how many teams and how many questions. */
+  SCREEN_FINISHED: "screen_finished",
+  /** Payload: runId. */
+  RUN_REMOVED: "run_removed",
+} as const;
+
+/** Scrum Master Growth. Ids, counts, areas, sources and routes, never answers, notes or evidence. */
+export const SM_GROWTH_ACTIONS = {
+  /** Payload: roundId and how many statements were answered. */
+  CHECK_SAVED: "check_saved",
+  /** Payload: roundId. */
+  CHECK_REMOVED: "check_removed",
+  /** Payload: auditId, how many lines and how many were answered no. */
+  AUDIT_SAVED: "audit_saved",
+  /** Payload: auditId. */
+  AUDIT_REMOVED: "audit_removed",
+  /** Payload: auditId and the route. */
+  AUDIT_LINE_SENT: "audit_line_sent",
+  /** Payload: stepId, the area and the source. */
+  STEP_ADDED: "step_added",
+  /** Payload: stepId and the status. */
+  STEP_UPDATED: "step_updated",
+  /** Payload: stepId and the area. */
+  STEP_DONE: "step_done", // milestone
+  /** Payload: stepId. */
+  STEP_REMOVED: "step_removed",
+  /** Payload: stepId. */
+  EVIDENCE_ADDED: "evidence_added",
+} as const;
+
+/** Training Planner. Ids, counts, parts, sources and routes, never typed text. */
+export const TRAINING_PLANNER_ACTIONS = {
+  /** Payload: planId, how many objectives and where it started from (blank, topic or skill). */
+  PLAN_CREATED: "plan_created",
+  /** Payload: planId. */
+  PLAN_UPDATED: "plan_updated",
+  /** Payload: planId. */
+  PLAN_REMOVED: "plan_removed",
+  /** Payload: planId and moduleId. */
+  MODULE_ADDED: "module_added",
+  /** Payload: planId and moduleId. */
+  MODULE_REMOVED: "module_removed",
+  /** Payload: the source (ai or starter) and how many modules. */
+  OUTLINE_DRAFTED: "outline_drafted",
+  /** Payload: moduleId, the source and how many parts. */
+  PARTS_DRAFTED: "parts_drafted",
+  /** Payload: moduleId, how many parts and the minutes. */
+  MODULE_RUN: "module_run",
+  /** Payload: how many came, the ROTI's responses and the source (room, count or typed). */
+  DELIVERY_LOGGED: "delivery_logged", // milestone
+  /** Payload: the route. */
+  QUESTION_SENT: "question_sent",
+} as const;
+
+/** The Community of Practice Kit. Ids, counts, formats, sources and routes, never typed text or names. */
+export const COMMUNITY_OF_PRACTICE_ACTIONS = {
+  /** Payload: communityId and the kind. */
+  COMMUNITY_CREATED: "community_created",
+  /** Payload: communityId. */
+  COMMUNITY_UPDATED: "community_updated",
+  /** Payload: communityId. */
+  COMMUNITY_REMOVED: "community_removed",
+  /** Payload: the source and how many items. */
+  CHARTER_DRAFTED: "charter_drafted",
+  /** Payload: how many members there are now. */
+  MEMBER_ADDED: "member_added",
+  /** Payload: the source (typed, ai or starter) and how many topics. */
+  TOPIC_ADDED: "topic_added",
+  /** Payload: how many topics and the votes in all. */
+  VOTES_SET: "votes_set",
+  /** Payload: the format, how many topics it covered and how many came. */
+  SESSION_LOGGED: "session_logged", // milestone
+  /** Payload: the source (room or count) and the responses. */
+  PULSE_SAVED: "pulse_saved",
+  /** Payload: the route. */
+  TAKEAWAY_SENT: "takeaway_sent",
+} as const;
+
+/** The Hiring Kit. Never a candidate's label, evidence, score, outcome or reason. */
+export const HIRING_KIT_ACTIONS = {
+  /** Payload: planId and the role template. */
+  PLAN_CREATED: "plan_created",
+  /** Payload: planId. */
+  PLAN_UPDATED: "plan_updated",
+  /** Payload: planId. */
+  PLAN_REMOVED: "plan_removed",
+  /** Payload: planId and the plan it was copied from. */
+  PLAN_COPIED: "plan_copied",
+  /** Payload: the source (bank, ai or typed) and how many questions. */
+  QUESTIONS_ADDED: "questions_added",
+  /** Payload: the source (ai or rules) and how many questions were flagged. */
+  QUESTIONS_REVIEWED: "questions_reviewed",
+  /** Payload: planId. */
+  PLAN_LOCKED: "plan_locked",
+  /** Payload: planId. */
+  CANDIDATE_ADDED: "candidate_added",
+  /** Payload: planId, stageId and how many questions were scored. */
+  SCORECARD_SUBMITTED: "scorecard_submitted",
+  /** Payload: planId only, never the outcome (history keeps no expiry, and few candidates would tie it to a person). */
+  DECISION_RECORDED: "decision_recorded",
+  /** Payload: planId and how many candidates it had. A milestone with no cheer. */
+  ROLE_CLOSED: "role_closed", // milestone
+  /** Payload: how many and why (manual, expired or plan-removed). */
+  CANDIDATES_REMOVED: "candidates_removed",
+} as const;
+
+/** The Management Kit. Ids, counts, kinds, levels, sources and routes, never names or typed text. */
+export const MANAGEMENT_KIT_ACTIONS = {
+  /** Payload: boardId. */
+  BOARD_CREATED: "board_created",
+  /** Payload: boardId. */
+  BOARD_REMOVED: "board_removed",
+  /** Payload: boardId and how many areas. */
+  AREA_ADDED: "area_added",
+  /** Payload: boardId, the source (ai or starter) and how many areas. */
+  AREAS_DRAFTED: "areas_drafted",
+  /** Payload: the practice (delegation, motivators, change or values) and how many items. */
+  ROUND_STARTED: "round_started",
+  /** Payload: the practice, how many ballots and the source (room, facilitator, sorts or hands). */
+  ROUND_SAVED: "round_saved",
+  /** Payload: boardId and the level. */
+  LEVEL_AGREED: "level_agreed",
+  /** Payload: boardId and how many areas are agreed. */
+  BOARD_AGREED: "board_agreed", // milestone
+  /** Payload: boardId and the route. */
+  AREA_SENT: "area_sent",
+  /** Payload: the practice (motivators or values), the kind and how many moves. */
+  SORT_SAVED: "sort_saved",
+  /** Payload: the practice. */
+  SORT_REMOVED: "sort_removed",
+  /** Payload: setId and how many values are on the shortlist. */
+  TEAM_VALUES_SAVED: "team_values_saved",
+  /** Payload: setId and how many values were agreed. */
+  VALUES_AGREED: "values_agreed", // milestone
+  /** Payload: setId. */
+  TEAM_VALUES_REMOVED: "team_values_removed",
+  /** Payload: setId, the source and how many lines. */
+  BEHAVIOURS_DRAFTED: "behaviours_drafted",
+  /** Payload: setId and the route. */
+  BEHAVIOUR_SENT: "behaviour_sent",
+  /** Merit Money, counted on one screen. Payload: how many recipients and slips. */
+  MERIT_COUNTED: "merit_counted",
+} as const;
+
+/** Open Space. Ids, counts, sources and routes only. */
+export const OPEN_SPACE_ACTIONS = {
+  /** Payload: eventId and how many spaces and slots. */
+  EVENT_CREATED: "event_created",
+  /** Payload: eventId. */
+  EVENT_UPDATED: "event_updated",
+  /** Payload: eventId. */
+  EVENT_REMOVED: "event_removed",
+  /** Payload: eventId and how many sessions there are now. */
+  SESSION_ADDED: "session_added",
+  /** Sessions proposed from phones were added. Payload: eventId and how many. */
+  SESSIONS_COLLECTED: "sessions_collected",
+  /** Payload: eventId and whether the session is placed in a space and a slot. */
+  SESSION_MOVED: "session_moved",
+  /** A suggested layout was applied. Payload: eventId and how many sessions it placed. */
+  LAYOUT_APPLIED: "layout_applied",
+  /** Payload: eventId and how many notes. */
+  NOTES_ADDED: "notes_added",
+  /** Payload: eventId and the source (ai or fallback). */
+  PROCEEDINGS_ACCEPTED: "proceedings_accepted",
+  /** Payload: eventId and the route. */
+  ACTION_SENT: "action_sent",
+  /** Payload: eventId and how many sessions it had. */
+  EVENT_CLOSED: "event_closed", // milestone
+} as const;
+
+/** Flow Games. Games, counts, sources and routes only. */
+export const FLOW_GAMES_ACTIONS = {
+  /** Payload: the game and how many players. */
+  RUN_CREATED: "run_created",
+  /** Payload: the game. */
+  RUN_REMOVED: "run_removed",
+  /** Payload: the game and the round. */
+  ROUND_STARTED: "round_started",
+  /** Payload: the game and the round. */
+  ROUND_RECORDED: "round_recorded",
+  /** Payload: the game and how many runs it simulated. */
+  SIMULATION_RUN: "simulation_run",
+  /** Payload: the game and how many rounds. */
+  RUN_FINISHED: "run_finished", // milestone
+  /** Payload: how many lines and how (via: ai or fallback). */
+  DEBRIEF_ADDED: "debrief_added",
+  /** Payload: the route. */
+  TAKEAWAY_SENT: "takeaway_sent",
+} as const;
+
+/** Team Types. Counts, types, modes and sources, never a team's name or anyone's. */
+export const TEAM_TOPOLOGIES_ACTIONS = {
+  /** Payload: the type (or none). */
+  TEAM_ADDED: "team_added",
+  /** Payload: the type (or none). */
+  TEAM_UPDATED: "team_updated",
+  /** Payload: how many links and load checks went with it. */
+  TEAM_REMOVED: "team_removed",
+  /** Teams added from other tools. Payload: how many. */
+  TEAMS_IMPORTED: "teams_imported",
+  /** Payload: the type. */
+  TYPE_SET: "type_set",
+  /** Payload: the mode and whether the link is new. */
+  INTERACTION_SET: "interaction_set",
+  /** Payload: the mode. */
+  INTERACTION_ENDED: "interaction_ended",
+  /** Payload: the mode. */
+  INTERACTION_REMOVED: "interaction_removed",
+  /** Payload: the source and the responses. */
+  LOAD_RECORDED: "load_recorded", // milestone
+  /** Payload: the source. */
+  LOAD_REMOVED: "load_removed",
+  /** Payload: the source (ai or fallback) and how many focus lines. */
+  SUMMARY_ACCEPTED: "summary_accepted",
+  /** Notes to look at, accepted onto teams. Payload: the source and how many. */
+  NOTES_ACCEPTED: "notes_accepted",
+} as const;
+
+/** Reteaming. Patterns, statuses, counts and routes, never names. */
+export const RETEAMING_ACTIONS = {
+  /** Payload: the pattern. */
+  RETEAMING_CREATED: "reteaming_created",
+  /** Payload: the pattern. */
+  RETEAMING_UPDATED: "reteaming_updated",
+  /** Payload: the pattern. */
+  RETEAMING_REMOVED: "reteaming_removed",
+  /** Payload: how many people and how many of them move. */
+  PEOPLE_SET: "people_set",
+  /** A suggested split was applied. Payload: how many people. */
+  SPLIT_SUGGESTED: "split_suggested",
+  /** Payload: the source (ai or pattern) and how many lines. */
+  CHECKLIST_DRAFTED: "checklist_drafted",
+  /** Payload: whether the line is now done. */
+  CHECK_TOGGLED: "check_toggled",
+  /** Payload: the status. */
+  STATUS_SET: "status_set",
+  /** Payload: the pattern and how many people moved. */
+  RETEAMING_DONE: "reteaming_done", // milestone
+  /** Payload: how many teams on the map changed. */
+  MAP_APPLIED: "map_applied",
+  /** Payload: the route. */
+  DECISION_SENT: "decision_sent",
+} as const;
+
+/** The Team Structure Game. Counts and sources, never names or roles. */
+export const MEDDLERS_ACTIONS = {
+  /** Payload: where its people came from (names, roles, typed or placeholders) and how many. */
+  GAME_CREATED: "game_created",
+  /** Payload: how many structures it had. */
+  GAME_REMOVED: "game_removed",
+  /** Payload: how many structures there are now. */
+  STRUCTURE_ADDED: "structure_added",
+  /** Payload: how many structures are left. */
+  STRUCTURE_REMOVED: "structure_removed",
+  /** Payload: how many teams and people the structure holds. */
+  PEOPLE_PLACED: "people_placed",
+  /** Payload: the source (deck or typed). */
+  CHALLENGE_ADDED: "challenge_added",
+  /** Payload: how many challenges are left. */
+  CHALLENGE_REMOVED: "challenge_removed",
+  /** Payload: the source (ai or fallback) and how many challenges. */
+  CHALLENGES_DRAFTED: "challenges_drafted",
+  /** Payload: the source (typed or room). */
+  STRUCTURE_RATED: "structure_rated",
+  /** A room's ratings were saved. Payload: how many answers. */
+  RATINGS_COLLECTED: "ratings_collected",
+  /** Payload: how many teams the chosen structure has. */
+  STRUCTURE_CHOSEN: "structure_chosen", // milestone
+  /** A reteaming was made from the chosen structure. Payload: how many people move. */
+  PLAN_CREATED: "plan_created",
+  /** The chosen structure's teams went on the team map. Payload: how many teams. */
+  MAP_CREATED: "map_created",
+} as const;
+
 /**
  * Set of (toolId, action) pairs that should be marked as milestones —
  * used by the logger to auto-flag without each call site having to know.
@@ -1728,6 +2242,26 @@ const MILESTONE_PAIRS: ReadonlySet<string> = new Set([
   `team-time:${TEAM_TIME_ACTIONS.SLOT_CHOSEN}`,
   `kanban:${KANBAN_ACTIONS.WORKFLOW_VERSION_SAVED}`,
   `pi-planning:${PI_PLANNING_ACTIONS.PI_CLOSED}`,
+  // Phase 44 — the tools plan's phase 3 (Know Each Other and Quiz have none:
+  // a game isn't a team milestone, and the quiz host cheers at a game's end).
+  `team-assessments:${TEAM_ASSESSMENTS_ACTIONS.ROUND_SAVED}`,
+  `coaching-studio:${COACHING_STUDIO_ACTIONS.SESSION_DONE}`,
+  `feedback-studio:${FEEDBACK_STUDIO_ACTIONS.ROUND_SHARED}`,
+  `scrum-guide:${SCRUM_GUIDE_ACTIONS.PATTERN_ADOPTED}`,
+  `sm-growth:${SM_GROWTH_ACTIONS.STEP_DONE}`,
+  `training-planner:${TRAINING_PLANNER_ACTIONS.DELIVERY_LOGGED}`,
+  `community-of-practice:${COMMUNITY_OF_PRACTICE_ACTIONS.SESSION_LOGGED}`,
+  `hiring-kit:${HIRING_KIT_ACTIONS.ROLE_CLOSED}`,
+  `management-kit:${MANAGEMENT_KIT_ACTIONS.BOARD_AGREED}`,
+  `management-kit:${MANAGEMENT_KIT_ACTIONS.VALUES_AGREED}`,
+  `open-space:${OPEN_SPACE_ACTIONS.EVENT_CLOSED}`,
+  `flow-games:${FLOW_GAMES_ACTIONS.RUN_FINISHED}`,
+  `team-topologies:${TEAM_TOPOLOGIES_ACTIONS.LOAD_RECORDED}`,
+  `reteaming:${RETEAMING_ACTIONS.RETEAMING_DONE}`,
+  `meddlers:${MEDDLERS_ACTIONS.STRUCTURE_CHOSEN}`,
+  `icebreaker:${ICEBREAKER_ACTIONS.ESCAPE_FINISHED}`,
+  `liberating-structures:${LIBERATING_STRUCTURES_ACTIONS.RUN_DONE}`,
+  `buy-a-feature:${BUY_FEATURE_ACTIONS.PRODUCT_GAME_FINISHED}`,
 ]);
 
 export function isMilestoneAction(toolId: string, action: string): boolean {
