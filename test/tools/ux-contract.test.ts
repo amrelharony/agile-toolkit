@@ -154,6 +154,8 @@ const SHELVED_UPGRADED_TOOLS = [
   "relative-sizing",
   "strategy-tree",
   "ab-calculator",
+  // Tools plan, phase 3 (shelved, Decision D12).
+  "team-assessments",
 ];
 
 /**

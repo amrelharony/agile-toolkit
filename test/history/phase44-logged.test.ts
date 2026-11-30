@@ -17,6 +17,7 @@ import * as CATALOGS from "@/lib/history/event-actions";
 const NEW_TOOL_CATALOGS: readonly string[] = [
   "FEEDBACK_STUDIO_ACTIONS", // P3.3
   "COACHING_STUDIO_ACTIONS", // P3.2
+  "TEAM_ASSESSMENTS_ACTIONS", // P3.1
 ];
 
 /** The names phase 3 adds to existing tools' catalogs, by catalog and key (appended at each landing). */
