@@ -1,14 +1,16 @@
 /**
- * "Send to…" never greys a route out without saying why (Phase 2 follow-up
- * 6, the Phase 3 base's package R): a route the item can't take yet shows
- * the route's own reason (`HandoffRoute.problem`) under its greyed name. The
- * item keeps its name (aria-labelledby: the label alone), the reason is its
- * description, it stays reachable with the arrow keys, and choosing it sends
- * nothing.
+ * "Send to…" never greys anything out without saying why (Phase 2
+ * follow-up 6, the Phase 3 base's package R):
+ * - a route the item can't take yet shows the route's own reason
+ *   (`HandoffRoute.problem`) under its greyed name. The item keeps its name
+ *   (aria-labelledby: the label alone), the reason is its description, it
+ *   stays reachable with the arrow keys, and choosing it sends nothing;
+ * - `SendToMenu`'s `disabledReason` turns the trigger off and says why
+ *   beside it, as the trigger's description. Without one, nothing changes.
  */
 
 import { useState } from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   loadSendToMenuItems,
@@ -45,6 +47,7 @@ beforeEach(() => {
 const RATE_BOTH = "Rate how likely it is and its impact before it goes to the Risk Register.";
 const RATE_IMPACT = "Rate its impact before it goes to the Risk Register.";
 const RATE_LIKELIHOOD = "Rate how likely it is before it goes to the Risk Register.";
+const EXAMPLE = "Example rounds can't be sent.";
 
 const worry = (extra: Partial<HandoffSource> = {}): HandoffSource => ({
   title: "Certification is slow",
@@ -221,5 +224,95 @@ describe("a route the item can't take yet says why", () => {
       expect(item(name)).not.toHaveAccessibleDescription();
     }
     expect(screen.queryByText(RATE_BOTH)).toBeNull();
+  });
+});
+
+describe("SendToMenu's disabledReason", () => {
+  const story: HandoffSource = {
+    title: "Fix the flaky deploy",
+    sourceRef: { tool: "retro", id: "c1" },
+  };
+  const menu = (props: { disabledReason?: string | null; disabled?: boolean } = {}) => (
+    <div>
+      <SendToMenu
+        routes={["backlog-story"]}
+        item={story}
+        sentTo={[]}
+        onLinksChange={() => {}}
+        {...props}
+      />
+    </div>
+  );
+  const button = () => screen.getByRole("button", { name: "Send to… Fix the flaky deploy" });
+
+  it("turns the trigger off and says why beside it, keeping the trigger's name", () => {
+    const { container } = render(menu({ disabledReason: EXAMPLE }));
+    expect(button()).toBeDisabled();
+    expect(button()).toHaveAccessibleDescription(EXAMPLE);
+    const reason = screen.getByText(EXAMPLE);
+    expect(reason).toBeVisible();
+    // Beside the trigger, in the caller's row: the next element after it.
+    expect(container.firstElementChild!.children).toHaveLength(2);
+    expect(button().nextElementSibling).toBe(reason);
+  });
+
+  it("says why when the caller turns the trigger off too", () => {
+    render(menu({ disabled: true, disabledReason: EXAMPLE }));
+    expect(button()).toBeDisabled();
+    expect(button()).toHaveAccessibleDescription(EXAMPLE);
+  });
+
+  it("gives each trigger on a page its own reason", () => {
+    render(
+      <>
+        <SendToMenu
+          routes={["backlog-story"]}
+          item={{ ...story, title: "One" }}
+          sentTo={[]}
+          onLinksChange={() => {}}
+          disabledReason="Example rounds can't be sent."
+        />
+        <SendToMenu
+          routes={["backlog-story"]}
+          item={{ ...story, title: "Two" }}
+          sentTo={[]}
+          onLinksChange={() => {}}
+          disabledReason="Write the summary first."
+        />
+      </>
+    );
+    expect(screen.getByRole("button", { name: "Send to… One" })).toHaveAccessibleDescription(
+      EXAMPLE
+    );
+    expect(screen.getByRole("button", { name: "Send to… Two" })).toHaveAccessibleDescription(
+      "Write the summary first."
+    );
+  });
+
+  it("changes nothing without a reason: the same trigger, nothing beside it", () => {
+    // React's ids differ from render to render; everything else must match.
+    const html = (el: HTMLElement) => el.innerHTML.replace(/:r[0-9a-z]+:/g, ":id:");
+    const first = render(menu());
+    const plain = html(first.container);
+    first.unmount();
+    for (const disabledReason of [undefined, null, "", "   "]) {
+      const { container, unmount } = render(menu({ disabledReason }));
+      expect(html(container)).toBe(plain);
+      expect(button()).toBeEnabled();
+      expect(button()).not.toHaveAccessibleDescription();
+      unmount();
+    }
+  });
+
+  it("drops the reason, and turns the trigger back on, once the send can happen", async () => {
+    const { rerender } = render(menu({ disabledReason: EXAMPLE }));
+    expect(button()).toBeDisabled();
+    rerender(menu({ disabledReason: null }));
+    expect(button()).toBeEnabled();
+    expect(screen.queryByText(EXAMPLE)).toBeNull();
+    fireEvent.keyDown(button(), { key: "Enter" });
+    fireEvent.click(item("Backlog story"));
+    await act(() => Promise.resolve());
+    expect(useWorkspaceStore.getState().stories).toHaveLength(1);
   });
 });
