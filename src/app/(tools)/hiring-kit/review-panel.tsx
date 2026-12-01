@@ -114,7 +114,9 @@ export function ReviewPanel({
             );
           }}
         />
-        {(ai.available || ai.reason === "loading") && (
+        {/* Said only while the button will send: not while it is off (a locked
+            plan, no questions yet), and not without AI. */}
+        {!disabledReason && (ai.available || ai.reason === "loading") && (
           <p className="text-xs text-sub">{HIRING_REVIEW_AI_LINE}</p>
         )}
       </div>

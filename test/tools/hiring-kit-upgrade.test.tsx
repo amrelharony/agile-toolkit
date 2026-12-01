@@ -719,6 +719,19 @@ describe("Ask Amr", () => {
     expect(screen.getByText(HIRING_REVIEW_AI_LINE)).toBeInTheDocument();
   });
 
+  it("says nothing about sending while the buttons can't send: a locked plan", async () => {
+    vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "1");
+    localStorage.setItem(VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION);
+    useWorkspaceStore.setState({ hiringPlans: [plan({ lockedAt: AT })] });
+    await renderPage();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Check the questions" })).toBeInTheDocument()
+    );
+    expect(screen.queryByRole("button", { name: "Ask Amr for questions" })).toBeNull();
+    expect(screen.queryByText(HIRING_QUESTIONS_AI_LINE)).toBeNull();
+    expect(screen.queryByText(HIRING_REVIEW_AI_LINE)).toBeNull();
+  });
+
   it("pins the Practice line for owner approval", () => {
     expect(HIRING_PRACTICE_LINE).toBe(
       "Practise answering, one question at a time, with a timer. Nothing you do here is saved."
