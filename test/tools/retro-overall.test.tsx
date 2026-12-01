@@ -1,0 +1,448 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { OVERALL_RETRO_FORMAT, retroFormats } from "@/lib/constants/retro-formats";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { RetroBoard, RetroCard } from "@/lib/stores/workspace-types";
+
+/**
+ * The overall retro across teams on the Retro page (P3.10): starting it
+ * from its card with "Which team is yours?", the teams panel (a team's top
+ * items, our last retro's top 3 with its ticks and the room line in a
+ * stubbed live room), team tags and "All teams" on cards, the filter, what
+ * more than one team raised with the AI fallback (a preview, nothing on the
+ * board before Add), the example, and the Markdown and JSON exports.
+ */
+
+vi.mock("@/lib/utils/toast", () => ({
+  toast: Object.assign(vi.fn(), { dismiss: vi.fn(), success: vi.fn(), error: vi.fn() }),
+}));
+vi.mock("@/lib/utils/undoable", () => ({
+  undoable: (a: { apply: () => void }) => a.apply(),
+}));
+const logs = vi.hoisted(() => {
+  const calls: Array<[string, unknown]> = [];
+  return { calls, log: (action: string, payload: unknown) => void calls.push([action, payload]) };
+});
+vi.mock("@/lib/history/use-history-logger", () => ({
+  useHistoryLogger: () => ({ log: logs.log, toolRunId: "test-run" }),
+}));
+vi.mock("@/lib/auth/auth-provider", () => ({ useAuthOptional: () => null }));
+vi.mock("@/components/layout/tool-page-wrapper", () => ({
+  ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
+const exported = vi.hoisted(() => ({ markdown: "", json: null as unknown }));
+vi.mock("@/components/shared/export-button", () => ({
+  ExportButton: ({ markdown, jsonData }: { markdown?: string; jsonData?: unknown }) => {
+    exported.markdown = markdown ?? "";
+    exported.json = jsonData ?? null;
+    return null;
+  },
+}));
+vi.mock("@/lib/sonification/emit", () => ({ emit: () => {} }));
+// A live room in place of the real one (no visitor rooms in tests): with
+// `room.live` it hands the Board its thumbs, as the open room does.
+const room = vi.hoisted(() => ({ live: false }));
+vi.mock("@/app/(tools)/retro/room/host-live-room", async () => {
+  const { useEffect } = await import("react");
+  return {
+    RetroGoLive: ({ onThumbsChange }: { onThumbsChange?: (t: unknown) => void }) => {
+      useEffect(() => {
+        if (room.live) {
+          onThumbsChange?.({ poll: null, open: () => {}, close: () => {}, clear: () => {} });
+        }
+      }, [onThumbsChange]);
+      return null;
+    },
+  };
+});
+vi.mock("@/lib/celebrate/chime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/celebrate/chime")>()),
+  timesUp: vi.fn(),
+}));
+vi.mock("framer-motion", async () => {
+  const React = await import("react");
+  const motionProps = new Set(["initial", "animate", "exit", "transition", "layout"]);
+  const strip = (props: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(props).filter(([key]) => !motionProps.has(key)));
+  const Div = React.forwardRef<HTMLDivElement, Record<string, unknown>>((props, ref) =>
+    React.createElement("div", { ...strip(props), ref })
+  );
+  Div.displayName = "MotionDiv";
+  return {
+    AnimatePresence: ({ children }: { children: ReactNode }) => children,
+    motion: new Proxy({}, { get: () => Div }),
+  };
+});
+
+import { RetroClient } from "@/app/(tools)/retro/retro-client";
+import { blankRetroBoard } from "@/lib/retro/board";
+import { RETRO_ACTIONS } from "@/lib/history/event-actions";
+import {
+  OVERALL_RETRO_AI_SENDS,
+  OVERALL_RETRO_ROOM_NOTE,
+  TOP_ITEMS_ROOM_NOTE,
+} from "@/lib/site/org-disclosure";
+
+const TEAMS = ["Checkout", "Payments", "Data"];
+
+let n = 0;
+function card(over: Partial<RetroCard> = {}): RetroCard {
+  n += 1;
+  return {
+    id: `c${n}`,
+    columnKey: "between-us",
+    text: `Card ${n}`,
+    votes: 0,
+    groupedWith: null,
+    isActionItem: false,
+    assignee: "",
+    discussing: false,
+    ...over,
+  };
+}
+
+const overall = (cards: RetroCard[], over: Partial<RetroBoard> = {}): RetroBoard => ({
+  ...blankRetroBoard(OVERALL_RETRO_FORMAT, { teams: TEAMS }),
+  cards,
+  ...over,
+});
+
+const wrap = (ui: ReactNode) =>
+  render(
+    <TooltipProvider>
+      <LiveAnnouncerProvider>{ui}</LiveAnnouncerProvider>
+    </TooltipProvider>
+  );
+
+const current = () =>
+  (useWorkspaceStore.getState().retroBoards ?? []).find((b) => b.id === "retro:current");
+const panel = async () =>
+  (await screen.findByRole("heading", { name: "Teams" }, { timeout: 3000 })).closest(
+    "section"
+  ) as HTMLElement;
+const logged = (action: string) => logs.calls.filter(([a]) => a === action).map(([, p]) => p);
+
+beforeEach(() => {
+  exported.markdown = "";
+  exported.json = null;
+  room.live = false;
+  logs.calls.length = 0;
+  vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "");
+  vi.spyOn(useWorkspaceStore.persist, "hasHydrated").mockReturnValue(true);
+  useWorkspaceStore.setState({
+    retroBoards: [],
+    sprints: [],
+    moodEntries: [],
+    moodPulses: [],
+    kudos: [],
+    orgTeams: [],
+    sosEntries: [],
+    dependencyMaps: [],
+    teamName: undefined,
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+describe("starting an overall retro", () => {
+  it("picks the teams from the workspace or typed, defaults ours to our team's name, and starts", async () => {
+    useWorkspaceStore.setState({
+      teamName: "payments",
+      orgTeams: [{ id: "t1", name: "Checkout" }] as never,
+      sosEntries: [{ id: "sos1", team: "Payments" }] as never,
+    });
+    wrap(<RetroClient />);
+    const open = screen.getByRole("button", { name: "Overall retro" });
+    expect(open).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(open);
+    const form = (
+      await screen.findByRole("heading", { name: "Start an overall retro" }, { timeout: 3000 })
+    ).closest("section") as HTMLElement;
+    const ui = within(form);
+    fireEvent.click(ui.getByRole("button", { name: "Checkout" }));
+    fireEvent.click(ui.getByRole("button", { name: "Payments" }));
+    expect(ui.getByRole("button", { name: "Checkout" })).toHaveAttribute("aria-pressed", "true");
+    expect((ui.getByLabelText("Which team is yours?") as HTMLSelectElement).value).toBe("Payments");
+    fireEvent.change(ui.getByLabelText("Add a team"), { target: { value: "Data" } });
+    fireEvent.click(ui.getByRole("button", { name: "Add team" }));
+    expect(ui.getByRole("button", { name: "Data" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(ui.getByRole("button", { name: "Start the overall retro" }));
+
+    const board = current()!;
+    expect(board.format.id).toBe("overall");
+    expect(board.teams).toEqual(TEAMS);
+    expect("sprintId" in board).toBe(false);
+    expect(logged(RETRO_ACTIONS.TEAMS_SET)).toEqual([{ teams: 3 }]);
+    const teams = within(await panel());
+    // Ours lives on in the page for the board's life.
+    expect((teams.getByLabelText("Which team is yours?") as HTMLSelectElement).value).toBe(
+      "Payments"
+    );
+    expect(screen.queryByText("Retro for")).toBeNull();
+  });
+
+  it("asks for at least two teams, and refuses a repeat", async () => {
+    useWorkspaceStore.setState({ orgTeams: [{ id: "t1", name: "Checkout" }] as never });
+    wrap(<RetroClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Overall retro" }));
+    const form = (
+      await screen.findByRole("heading", { name: "Start an overall retro" }, { timeout: 3000 })
+    ).closest("section") as HTMLElement;
+    const ui = within(form);
+    fireEvent.click(ui.getByRole("button", { name: "Checkout" }));
+    fireEvent.change(ui.getByLabelText("Add a team"), { target: { value: " checkout " } });
+    fireEvent.click(ui.getByRole("button", { name: "Add team" }));
+    expect(ui.getByText("“Checkout” is taking part already.")).toBeInTheDocument();
+    fireEvent.click(ui.getByRole("button", { name: "Start the overall retro" }));
+    expect(ui.getByText("Add at least 2 teams.")).toHaveAttribute("role", "alert");
+    expect(current()).toBeUndefined();
+  });
+
+  it("loads the example from the form: three teams, ours off, never our last retro's cards", async () => {
+    wrap(<RetroClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Overall retro" }));
+    fireEvent.click(
+      await screen.findByRole(
+        "button",
+        { name: "Load an overall retro example" },
+        { timeout: 3000 }
+      )
+    );
+    expect(current()?.teams).toEqual(TEAMS);
+    expect(screen.getByText("Example data.")).toBeInTheDocument();
+    const teams = within(await panel());
+    expect(teams.getByLabelText("Which team is yours?")).toBeDisabled();
+    expect(teams.queryByRole("button", { name: "Add our last retro's top 3" })).toBeNull();
+    expect(logged(RETRO_ACTIONS.TEAMS_SET)).toEqual([]);
+  });
+});
+
+describe("the teams panel", () => {
+  it("adds a team's top items, one per line, tagged with the team", async () => {
+    useWorkspaceStore.setState({ retroBoards: [overall([])] });
+    wrap(<RetroClient />);
+    const ui = within(await panel());
+    fireEvent.change(ui.getByLabelText("Team"), { target: { value: "Data" } });
+    const box = ui.getByLabelText("Data's top items, one per line");
+    fireEvent.change(box, { target: { value: "1\n2\n3\n4\n5\n6" } });
+    fireEvent.click(ui.getByRole("button", { name: "Add Data's top items" }));
+    expect(ui.getByText("Add at most 5 items at a time.")).toBeInTheDocument();
+    fireEvent.change(box, { target: { value: "Schema changes land late\n\nNo shared test data" } });
+    fireEvent.click(ui.getByRole("button", { name: "Add Data's top items" }));
+    const cards = current()!.cards;
+    expect(cards.map((c) => [c.text, c.team, c.columnKey])).toEqual([
+      ["Schema changes land late", "Data", "between-us"],
+      ["No shared test data", "Data", "between-us"],
+    ]);
+    expect(logged(RETRO_ACTIONS.TEAM_ITEMS_ADDED)).toEqual([{ count: 2, ours: false }]);
+  });
+
+  it("previews our last retro's top 3, all ticked, and adds the ticked ones as ours", async () => {
+    const last: RetroBoard = {
+      ...blankRetroBoard(retroFormats[0]),
+      id: "retro:2026-11-20T10:00:00.000Z",
+      archivedAt: "2026-11-20T10:00:00.000Z",
+      cards: [
+        card({ id: "l1", columnKey: "stop", text: "Long reviews", votes: 4 }),
+        card({ id: "l2", columnKey: "stop", text: "Late merges", votes: 3 }),
+        card({ id: "l3", columnKey: "start", text: "Pair more", votes: 2 }),
+        card({
+          id: "l4",
+          columnKey: "start",
+          text: "Fix flaky tests",
+          votes: 9,
+          isActionItem: true,
+        }),
+        card({ id: "l5", columnKey: "start", text: "Quiet", votes: 0 }),
+      ],
+    };
+    useWorkspaceStore.setState({ retroBoards: [last, overall([])] });
+    wrap(<RetroClient />);
+    const ui = within(await panel());
+    expect(ui.queryByRole("button", { name: "Add our last retro's top 3" })).toBeNull();
+    fireEvent.change(ui.getByLabelText("Which team is yours?"), { target: { value: "Checkout" } });
+    const toggle = ui.getByRole("button", { name: "Add our last retro's top 3" });
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const boxes = ui.getAllByRole("checkbox");
+    expect(boxes.map((b) => (b as HTMLInputElement).checked)).toEqual([true, true, true]);
+    expect(ui.getByLabelText(/Long reviews/)).toBeChecked();
+    expect(ui.queryByText(/Fix flaky tests/)).toBeNull();
+    expect(ui.queryByText(TOP_ITEMS_ROOM_NOTE)).toBeNull();
+    fireEvent.click(ui.getByLabelText(/Late merges/));
+    fireEvent.click(ui.getByRole("button", { name: "Add the ticked cards" }));
+    expect(current()!.cards.map((c) => [c.text, c.team])).toEqual([
+      ["Long reviews", "Checkout"],
+      ["Pair more", "Checkout"],
+    ]);
+    expect(logged(RETRO_ACTIONS.TEAM_ITEMS_ADDED)).toEqual([{ count: 2, ours: true }]);
+    // Focus goes back to the toggle, and the cards now on the board can't be added twice.
+    expect(document.activeElement).toBe(toggle);
+    fireEvent.click(toggle);
+    expect(ui.getByLabelText(/Long reviews/)).toBeDisabled();
+  });
+
+  it("in a live room, says the top 3 will show to everyone and that tags stay on the board", async () => {
+    room.live = true;
+    const last: RetroBoard = {
+      ...blankRetroBoard(retroFormats[0]),
+      id: "retro:x",
+      archivedAt: "2026-11-20T10:00:00.000Z",
+      cards: [card({ columnKey: "stop", text: "Long reviews", votes: 4 })],
+    };
+    useWorkspaceStore.setState({ retroBoards: [last, overall([])] });
+    wrap(<RetroClient />);
+    const ui = within(await panel());
+    expect(ui.getByText(OVERALL_RETRO_ROOM_NOTE)).toBeInTheDocument();
+    fireEvent.change(ui.getByLabelText("Which team is yours?"), { target: { value: "Data" } });
+    fireEvent.click(ui.getByRole("button", { name: "Add our last retro's top 3" }));
+    expect(ui.getByText(TOP_ITEMS_ROOM_NOTE)).toBeInTheDocument();
+  });
+
+  it("tags a card with its team, and an action with the team that takes it or all teams", async () => {
+    useWorkspaceStore.setState({
+      retroBoards: [
+        overall(
+          [
+            card({ id: "raised", text: "Shared envs" }),
+            card({ id: "act", text: "One calendar", isActionItem: true }),
+          ],
+          { phase: "actions" }
+        ),
+      ],
+    });
+    wrap(<RetroClient />);
+    await panel();
+    const team = screen.getByRole("combobox", { name: "Team of “Shared envs”" });
+    expect(within(team).queryByRole("option", { name: "All teams" })).toBeNull();
+    fireEvent.change(team, { target: { value: "Payments" } });
+    const takes = screen.getByRole("combobox", { name: "Which team takes “One calendar”?" });
+    fireEvent.change(takes, { target: { value: "*" } });
+    const cards = current()!.cards;
+    expect(cards.find((c) => c.id === "raised")?.team).toBe("Payments");
+    expect(cards.find((c) => c.id === "act")?.team).toBe("*");
+    expect(
+      (
+        screen.getByRole("combobox", {
+          name: "Which team takes “One calendar”?",
+        }) as HTMLSelectElement
+      ).selectedOptions[0].textContent
+    ).toBe("All teams");
+    expect(logged(RETRO_ACTIONS.CARD_TEAM_SET)).toEqual([
+      { action: false, allTeams: false },
+      { action: true, allTeams: true },
+    ]);
+    fireEvent.change(screen.getByRole("combobox", { name: "Team of “Shared envs”" }), {
+      target: { value: "" },
+    });
+    expect("team" in current()!.cards.find((c) => c.id === "raised")!).toBe(false);
+  });
+
+  it("filters the columns by team", async () => {
+    useWorkspaceStore.setState({
+      retroBoards: [
+        overall([
+          card({ text: "Alpha line", team: "Checkout" }),
+          card({ text: "Beta line", team: "Payments" }),
+          card({ text: "Gamma line" }),
+        ]),
+      ],
+    });
+    wrap(<RetroClient />);
+    const ui = within(await panel());
+    fireEvent.change(ui.getByLabelText("Show cards from"), { target: { value: "Checkout" } });
+    expect(screen.getByRole("button", { name: "Alpha line" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Beta line" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Gamma line" })).toBeNull();
+    expect(ui.getByText("Showing 1 of 3 cards.")).toBeInTheDocument();
+    fireEvent.change(ui.getByLabelText("Show cards from"), { target: { value: "" } });
+    expect(screen.getByRole("button", { name: "Gamma line" })).toBeInTheDocument();
+  });
+
+  it("hides the sprint, its facts and its kudos", async () => {
+    useWorkspaceStore.setState({ retroBoards: [overall([card({ team: "Data" })])] });
+    wrap(<RetroClient />);
+    await panel();
+    expect(screen.queryByText("Retro for")).toBeNull();
+    expect(screen.queryByText(/Facts from/)).toBeNull();
+    expect(screen.queryByText(/Kudos from/)).toBeNull();
+  });
+});
+
+describe("raised by more than one team", () => {
+  const shared = () =>
+    overall([
+      card({ id: "a", team: "Checkout", text: "Test environments are booked out" }),
+      card({ id: "b", team: "Payments", text: "We queue for test environments" }),
+    ]);
+
+  it("lists the words two teams share, and adds a theme from the fallback only on Add", async () => {
+    useWorkspaceStore.setState({ retroBoards: [shared()] });
+    wrap(<RetroClient />);
+    const ui = within(await panel());
+    expect(ui.getByRole("heading", { name: "Raised by more than one team" })).toBeInTheDocument();
+    expect(ui.getByText(/^Raised by 2 teams: /)).toBeInTheDocument();
+    // AI is off here: no line about what Ask Amr sends.
+    expect(ui.queryByText(OVERALL_RETRO_AI_SENDS)).toBeNull();
+    fireEvent.click(ui.getByRole("button", { name: "Find shared themes without AI" }));
+    await ui.findByRole("heading", { name: "Themes more than one team raised" });
+    expect(ui.getByText(/Suggested without AI/)).toBeInTheDocument();
+    // A preview: nothing reached the board yet.
+    expect(current()!.cards).toHaveLength(2);
+    await act(async () => {
+      fireEvent.click(
+        ui.getByRole("button", { name: /^Add: .*\(raised by Checkout and Payments\)/ })
+      );
+    });
+    const added = current()!.cards.find((c) => c.columnKey === "system");
+    expect(added?.text).toMatch(/\(raised by Checkout and Payments\)$/);
+    expect(added?.team).toBeUndefined();
+    expect(logged(RETRO_ACTIONS.THEMES_ADDED)).toEqual([{ count: 1, source: "fallback" }]);
+  });
+
+  it("names what Ask Amr sends, only while the button will send", async () => {
+    vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "1");
+    useWorkspaceStore.setState({ retroBoards: [shared()] });
+    wrap(<RetroClient />);
+    const ui = within(await panel());
+    expect(
+      await ui.findByRole("button", { name: "Ask Amr to name shared themes" }, { timeout: 3000 })
+    ).toBeInTheDocument();
+    expect(ui.getByText(OVERALL_RETRO_AI_SENDS)).toBeInTheDocument();
+  });
+
+  it("asks for tags from two teams before Amr can look", async () => {
+    useWorkspaceStore.setState({
+      retroBoards: [overall([card({ team: "Checkout" }), card({ team: "Checkout" })])],
+    });
+    wrap(<RetroClient />);
+    const ui = within(await panel());
+    expect(
+      ui.getByText("Nothing yet. When cards from two or more teams share a word, it shows here.")
+    ).toBeInTheDocument();
+    fireEvent.click(ui.getByRole("button", { name: "Find shared themes without AI" }));
+    expect(ui.getAllByText("Tag cards from at least two teams first.").length).toBeGreaterThan(0);
+  });
+});
+
+describe("the exports", () => {
+  it("carry the teams in the Markdown and the JSON", async () => {
+    useWorkspaceStore.setState({
+      retroBoards: [overall([card({ team: "Data", text: "Schema changes", isActionItem: true })])],
+    });
+    wrap(<RetroClient />);
+    await panel();
+    expect(exported.markdown).toContain("## Teams");
+    expect(exported.markdown).toContain("## Raised by more than one team");
+    expect(exported.markdown).toContain("— Team: Data");
+    expect((exported.json as { teams?: string[] }).teams).toEqual(TEAMS);
+  });
+});

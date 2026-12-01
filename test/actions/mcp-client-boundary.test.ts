@@ -207,6 +207,8 @@ describe("what the MCP handlers call", () => {
         "src/lib/releases/notes-steps.ts",
         "src/lib/releases/notes.ts",
         "src/lib/retro/celebration-grid.ts",
+        "src/lib/retro/overall-format.ts",
+        "src/lib/retro/overall.ts",
         "src/lib/retro/seismograph.ts",
         "src/lib/roadmap/epic-source.ts",
         "src/lib/roadmap/horizons.ts",
