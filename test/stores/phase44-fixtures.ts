@@ -415,7 +415,7 @@ export const PRACTICE_COMMUNITY: PracticeCommunity = {
   kind: "guild",
   status: "active",
   brief: "Testers and developers who care about quality, across the four teams.",
-  sections: { purpose: [{ id: "p1", text: "Share what we learn about testing", owner: "Ana" }] },
+  sections: { domain: [{ id: "p1", text: "Share what we learn about testing", owner: "Ana" }] },
   coordinators: ["Ana"],
   members: [
     { id: "mem1", name: "Ana", team: "Payments", role: "core", joinedAt: "2026-09-01" },

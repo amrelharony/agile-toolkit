@@ -107,6 +107,7 @@ describe("native selects styled to match <Input>", () => {
     "src/app/(tools)/bug-triage/fields.tsx",
     "src/app/(tools)/coaching-studio/practice-setup.tsx",
     "src/app/(tools)/coaching-studio/session-form.tsx",
+    "src/app/(tools)/community-of-practice/fields.tsx",
     "src/app/(tools)/dependency-map/fields.tsx",
     "src/app/(tools)/feature-flag-tracker/flag-fields.tsx",
     "src/app/(tools)/feedback-studio/fields.tsx",
@@ -135,6 +136,7 @@ describe("native selects styled to match <Input>", () => {
     "src/app/(tools)/team-assessments/details-form.tsx",
     "src/app/(tools)/team-time/fields.tsx",
     "src/app/(tools)/test-sessions/fields.tsx",
+    "src/app/(tools)/training-planner/fields.ts",
     "src/components/shared/quarter-picker.tsx",
   ];
 

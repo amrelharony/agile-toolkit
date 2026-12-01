@@ -14,6 +14,7 @@ import { bugTriageSeverityPrompt } from "./bug-triage.server";
 import { cardForMoodPrompt, generateCardsPrompt } from "./card-decks.server";
 import { practiceDebriefPrompt, practiceReplyPrompt } from "./coaching-practice.server";
 import { coachNextQuestionPrompt, coachSumUpPrompt } from "./coaching-studio.server";
+import { communityCharterPrompt, communityTopicsPrompt } from "./community-of-practice.server";
 import { ebmMeasuresPrompt } from "./ebm-dashboard.server";
 import { mapExamplesPrompt, mapQuestionsPrompt, mapRulesPrompt } from "./example-mapping.server";
 import { agendaPrompt } from "./facilitator-timers.server";
@@ -55,6 +56,7 @@ import { strategyTreeDraftPrompt } from "./strategy-tree.server";
 import { teamAssessmentsSummaryPrompt } from "./team-assessments.server";
 import { teamTimeScheduleNotePrompt } from "./team-time.server";
 import { testSessionsChartersPrompt } from "./test-sessions.server";
+import { trainingDraftModulePrompt, trainingOutlinePrompt } from "./training-planner.server";
 
 // See index.ts on `any`: each prompt's input is checked by its task's schema first.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -73,6 +75,8 @@ export const AI_PROMPTS: readonly (AiTaskPrompt<any> & { taskId: string })[] = [
   practiceDebriefPrompt,
   coachNextQuestionPrompt,
   coachSumUpPrompt,
+  communityCharterPrompt,
+  communityTopicsPrompt,
   ebmMeasuresPrompt,
   mapRulesPrompt,
   mapExamplesPrompt,
@@ -118,4 +122,6 @@ export const AI_PROMPTS: readonly (AiTaskPrompt<any> & { taskId: string })[] = [
   teamAssessmentsSummaryPrompt,
   teamTimeScheduleNotePrompt,
   testSessionsChartersPrompt,
+  trainingOutlinePrompt,
+  trainingDraftModulePrompt,
 ];

@@ -157,6 +157,8 @@ const SHELVED_UPGRADED_TOOLS = [
   // Tools plan, phase 3 (shelved, Decision D12).
   "team-assessments",
   "know-each-other",
+  "training-planner",
+  "community-of-practice",
 ];
 
 /**

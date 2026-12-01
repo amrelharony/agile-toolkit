@@ -166,6 +166,24 @@ describe("tools and codes", () => {
     expect(src).toMatch(/tool="quick-vote"/);
   });
 
+  it("Training Planner opens Quick Vote's room for its ROTI round", () => {
+    const src = readFileSync(
+      join(process.cwd(), "src/app/(tools)/training-planner/roti-round.tsx"),
+      "utf8"
+    );
+    expect(ROOM_LENDERS["training-planner"]).toEqual(["quick-vote"]);
+    expect(src).toMatch(/tool="quick-vote"/);
+  });
+
+  it("the Community of Practice Kit opens Quick Vote's room for its pulse", () => {
+    const src = readFileSync(
+      join(process.cwd(), "src/app/(tools)/community-of-practice/pulse-room.tsx"),
+      "utf8"
+    );
+    expect(ROOM_LENDERS["community-of-practice"]).toEqual(["quick-vote"]);
+    expect(src).toMatch(/tool="quick-vote"/);
+  });
+
   it("names the tools that run each kind of room: owners first, then borrowers, each once", () => {
     expect(roomToolIds("vote")).toEqual([
       "health-check",

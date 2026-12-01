@@ -1130,6 +1130,30 @@ describe("P3.6 communities of practice and their sessions", () => {
     await refusedEverywhere(T, "practiceCommunities", c, { sections }, TOO_BIG);
   });
 
+  it("refuse a charter section the kit doesn't have, or a list past its size, on both transports", async () => {
+    await refusedEverywhere(
+      T,
+      "practiceCommunities",
+      c,
+      { sections: { purpose: [{ id: "p1", text: "Share" }] } },
+      /The charter has no section "purpose"\. Nothing was saved\./
+    );
+    await refusedEverywhere(
+      T,
+      "practiceCommunities",
+      c,
+      {
+        sections: {
+          domain: [
+            { id: "d1", text: "One" },
+            { id: "d2", text: "Two" },
+          ],
+        },
+      },
+      /"What we care about" holds one answer\. Nothing was saved\./
+    );
+  });
+
   it("a session holds its caps, and its delete says the topics it covered stay done", async () => {
     const S = "workspace.community_session";
     const s = COMMUNITY_SESSION;

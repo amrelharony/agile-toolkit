@@ -31,6 +31,13 @@ const ENTRIES = [
   "src/lib/coaching/scene-lines.ts",
   "src/lib/coaching/situations.ts",
   "src/lib/coaching/support.ts",
+  "src/lib/community/cadence.ts",
+  "src/lib/community/charter.ts",
+  "src/lib/community/health.ts",
+  "src/lib/community/model.ts",
+  "src/lib/community/pulse.ts",
+  "src/lib/community/starters.ts",
+  "src/lib/community/topics.ts",
   "src/lib/conversation/line-checks.ts",
   "src/lib/conversation/names.ts",
   "src/lib/feedback-studio/checks.ts",
@@ -52,6 +59,9 @@ const ENTRIES = [
   "src/lib/strategy-map/path.ts",
   "src/lib/strategy-map/rules.ts",
   "src/lib/strategy-map/send.ts",
+  "src/lib/training/model.ts",
+  "src/lib/training/next-step.ts",
+  "src/lib/training/parts.ts",
   "src/lib/trees/parent-tree.ts",
 ].map((f) => path.join(ROOT, f));
 const BANNED_PACKAGES = ["react", "react-dom", "zustand", "lucide-react"];

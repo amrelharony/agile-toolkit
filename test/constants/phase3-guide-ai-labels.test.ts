@@ -121,6 +121,18 @@ const TOOLS: {
     buttons: ["know-each-other/prompts-panel.tsx"],
     accept: ["Add"],
   },
+  // P3.6a: the outline's modules are taken with "Add", a module's drafted parts with "Use".
+  {
+    id: "training-planner",
+    buttons: ["training-planner/outline.tsx", "training-planner/module-card.tsx"],
+    accept: ["Add", "Use"],
+  },
+  // P3.6a: the charter's draft lines and the topic ideas are taken with the kit's "Add".
+  {
+    id: "community-of-practice",
+    buttons: ["community-of-practice/charter-tab.tsx", "community-of-practice/topics-tab.tsx"],
+    accept: ["Add", "Add"],
+  },
 ];
 
 describe("the phase 3 guides name the AI buttons as the pages label them", () => {
@@ -174,6 +186,33 @@ describe("the phase 3 guides name the AI buttons as the pages label them", () =>
     // The guide names the Add that takes a prompt idea in the same step as the buttons.
     const step = GUIDES.find((g) => g.toolId === "know-each-other")?.steps.find((x) =>
       x.includes("Ask Amr for prompts")
+    );
+    expect(step).toMatch(/\bpress Add\b/);
+  });
+
+  it("pins Training Planner's own AI labels", () => {
+    expect(aiLabels("training-planner/outline.tsx")).toEqual([
+      { label: "Ask Amr for an outline", fallbackLabel: "Outline without AI" },
+    ]);
+    expect(aiLabels("training-planner/module-card.tsx")).toEqual([
+      { label: "Ask Amr to draft the parts", fallbackLabel: "Draft without AI" },
+    ]);
+    // The guide names each accept word in the same step as its buttons.
+    const steps = GUIDES.find((g) => g.toolId === "training-planner")?.steps ?? [];
+    expect(steps.find((x) => x.includes("Ask Amr for an outline"))).toMatch(/\bpress Add\b/);
+    expect(steps.find((x) => x.includes("Ask Amr to draft the parts"))).toMatch(/\bUse\b/);
+  });
+
+  it("pins the Community of Practice Kit's own AI labels", () => {
+    expect(aiLabels("community-of-practice/charter-tab.tsx")).toEqual([
+      { label: "Ask Amr to draft the charter", fallbackLabel: "Draft without AI" },
+    ]);
+    expect(aiLabels("community-of-practice/topics-tab.tsx")).toEqual([
+      { label: "Ask Amr for topic ideas", fallbackLabel: "Ideas without AI" },
+    ]);
+    // The guide names the Add that takes a charter line in the same step as the buttons.
+    const step = GUIDES.find((g) => g.toolId === "community-of-practice")?.steps.find((x) =>
+      x.includes("Ask Amr to draft the charter")
     );
     expect(step).toMatch(/\bpress Add\b/);
   });

@@ -14,6 +14,7 @@ import { bugTriageSeverityTask } from "./bug-triage";
 import { cardForMoodTask, generateCardsTask } from "./card-decks";
 import { practiceDebriefTask, practiceReplyTask } from "./coaching-practice";
 import { coachNextQuestionTask, coachSumUpTask } from "./coaching-studio";
+import { communityCharterTask, communityTopicsTask } from "./community-of-practice";
 import { ebmMeasuresTask } from "./ebm-dashboard";
 import { mapExamplesTask, mapQuestionsTask, mapRulesTask } from "./example-mapping";
 import { agendaTask } from "./facilitator-timers";
@@ -50,6 +51,7 @@ import { strategyTreeDraftTask } from "./strategy-tree";
 import { teamAssessmentsSummaryTask } from "./team-assessments";
 import { teamTimeScheduleNoteTask } from "./team-time";
 import { testSessionsChartersTask } from "./test-sessions";
+import { trainingDraftModuleTask, trainingOutlineTask } from "./training-planner";
 
 // `any` here only erases each task's own input/output types for the list; the
 // routes check every input and output against the task's schemas at run time.
@@ -69,6 +71,8 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   practiceDebriefTask,
   coachNextQuestionTask,
   coachSumUpTask,
+  communityCharterTask,
+  communityTopicsTask,
   ebmMeasuresTask,
   mapRulesTask,
   mapExamplesTask,
@@ -114,4 +118,6 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   teamAssessmentsSummaryTask,
   teamTimeScheduleNoteTask,
   testSessionsChartersTask,
+  trainingOutlineTask,
+  trainingDraftModuleTask,
 ];

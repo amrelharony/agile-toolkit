@@ -12,22 +12,30 @@
  * are. A topic the community already has (case and spacing don't count)
  * isn't sent again, a full topic list takes no more, and neither does a
  * community whose one row can't hold another topic (ENTITY_ROW_MAX_BYTES,
- * as the CRUD's fitsRow). It is done once the
- * community marks the topic done. The Community of Practice Kit's chain
- * refines this file after the base, keeping its exports.
+ * as the CRUD's fitsRow). It is done once the community marks the topic
+ * done.
+ *
+ * Those last three rules are the kit's one topic rule (lib/community/topics),
+ * which the kit's own form and Amr's `add_topic` verb apply too; the route's
+ * whole check runs over any list of stored rows (`communityTopicProblemIn`),
+ * so a verb on the server's rows refuses what the route would.
  */
 
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
-  ENTITY_ROW_MAX_BYTES,
-  TOOL_LIST_MAX,
   TOOL_TEXT_MAX,
   type CommunityTopic,
   type PracticeCommunity,
 } from "@/lib/stores/workspace-types";
 import { findTopic, readCommunities, realCommunities } from "@/lib/community/read";
+import {
+  appendTopic,
+  storedTopicTitle,
+  storedTopics,
+  topicRefusal,
+  type TopicRefusal,
+} from "@/lib/community/topics";
 import { cutText } from "@/lib/utils/cut-text";
-import { jsonBytes } from "@/lib/utils/json-bytes";
 import type { HandoffRoute, HandoffSource } from "../types";
 
 /** Why a send can't go: there is no community yet. */
@@ -50,27 +58,12 @@ export function communityTopicHref(id: string): string {
   return `/community-of-practice?topic=${encodeURIComponent(id)}`;
 }
 
-/** A topic's title as a key: case and spacing don't count (lib/sectioned's lineKey, copied). */
-const topicKey = (text: string) => text.replace(/\s+/g, " ").trim().toLowerCase();
-
-/**
- * The title a send stores: spacing collapsed, cut to the topic's cap without
- * splitting a character (cutText). The duplicate check keys this cut title,
- * as stored, so a long question sent twice is still caught.
- */
-const topicTitle = (title: string) =>
-  cutText(title.replace(/\s+/g, " ").trim(), TOOL_TEXT_MAX.short).trimEnd();
-
-/** A stored community's topic list as it is (a write keeps every entry it doesn't change). */
-const storedTopics = (c: PracticeCommunity): CommunityTopic[] =>
-  Array.isArray(c.topics) ? c.topics : [];
-
-/** What a send writes: the stored row with `topic` appended and `updatedAt` stamped. */
-const withTopic = (
-  row: PracticeCommunity,
-  topic: CommunityTopic,
-  now: string
-): PracticeCommunity => ({ ...row, topics: [...storedTopics(row), topic], updatedAt: now });
+/** The route's sentence for each refusal of the kit's topic rule. */
+const REFUSAL_TEXT: Record<TopicRefusal, string> = {
+  full: COMMUNITY_TOPIC_FULL,
+  duplicate: COMMUNITY_TOPIC_THERE,
+  too_big: COMMUNITY_TOPIC_TOO_BIG,
+};
 
 /** A stand-in id as long as the one a send mints (crypto.randomUUID), so the probe measures true. */
 const PROBE_ID = "00000000-0000-4000-8000-000000000000";
@@ -84,18 +77,21 @@ interface Held {
 }
 
 /**
- * The communities the kit shows, in order: read through `readCommunities`
- * (a row with no id or no name is dropped) and `realCommunities` (never an
- * example row).
+ * The communities the kit shows among `rows`, in order: read through
+ * `readCommunities` (a row with no id or no name is dropped) and
+ * `realCommunities` (never an example row).
  */
-function communities(): Held[] {
+function heldIn(rows: readonly unknown[]): Held[] {
   const held: Held[] = [];
-  for (const row of useWorkspaceStore.getState().practiceCommunities ?? []) {
+  for (const row of rows) {
     const [read] = realCommunities(readCommunities([row]));
-    if (read) held.push({ row, read });
+    if (read) held.push({ row: row as PracticeCommunity, read });
   }
   return held;
 }
+
+/** The communities the kit shows in this browser's store. */
+const communities = (): Held[] => heldIn(useWorkspaceStore.getState().practiceCommunities ?? []);
 
 /** The community a send goes to: the one it names, or the only one there is. */
 function communityFor(src: HandoffSource, all: readonly Held[]): Held | string {
@@ -117,25 +113,30 @@ function find(id: string): { community: PracticeCommunity; topic: CommunityTopic
   return found && held ? { community: held.row, topic: found.topic } : undefined;
 }
 
-/** Why `src` can't go to a community now, or null. */
-function problem(src: HandoffSource): string | null {
-  const community = communityFor(src, communities());
+/**
+ * Why `src` can't go to a community among `rows` (this browser's store, or
+ * the user's rows on the server), or null: the route's whole check, so Amr's
+ * verbs refuse what the route would. The community is chosen through
+ * `readCommunities` and `realCommunities`; then the kit's topic rule
+ * (lib/community/topics): the stored list's cap, the cut title's key and the
+ * row's size.
+ */
+export function communityTopicProblemIn(
+  rows: readonly unknown[],
+  src: HandoffSource,
+  now: string = new Date().toISOString()
+): string | null {
+  const community = communityFor(src, heldIn(rows));
   if (typeof community === "string") return community;
-  // The send appends to the stored list, which the community's CRUD caps.
-  if (storedTopics(community.row).length >= TOOL_LIST_MAX.communityTopics) {
-    return COMMUNITY_TOPIC_FULL;
-  }
-  const key = topicKey(topicTitle(src.title));
-  if ((community.read.topics ?? []).some((t) => topicKey(t.title) === key)) {
-    return COMMUNITY_TOPIC_THERE;
-  }
   // The whole community is one synced row: a send it can't hold makes nothing.
-  const now = new Date().toISOString();
   const probe = buildCommunityTopic(src, PROBE_ID, now);
-  return jsonBytes(withTopic(community.row, probe, now)) > ENTITY_ROW_MAX_BYTES
-    ? COMMUNITY_TOPIC_TOO_BIG
-    : null;
+  const refused = topicRefusal(community.row, community.read, probe, now);
+  return refused ? REFUSAL_TEXT[refused] : null;
 }
+
+/** Why `src` can't go to a community now, or null. */
+const problem = (src: HandoffSource): string | null =>
+  communityTopicProblemIn(useWorkspaceStore.getState().practiceCommunities ?? [], src);
 
 /** The topic a send adds: open, with no votes yet. */
 export function buildCommunityTopic(
@@ -147,7 +148,7 @@ export function buildCommunityTopic(
   const proposedBy = cutText((src.raisedBy ?? "").trim(), TOOL_TEXT_MAX.short).trimEnd();
   return {
     id,
-    title: topicTitle(src.title),
+    title: storedTopicTitle(src.title),
     ...(detail ? { detail } : {}),
     ...(proposedBy ? { proposedBy } : {}),
     votes: 0,
@@ -170,7 +171,7 @@ export const communityTopicRoute: HandoffRoute = {
     const { row } = communityFor(src, communities()) as Held;
     const now = new Date().toISOString();
     const topic = buildCommunityTopic(src, crypto.randomUUID(), now);
-    useWorkspaceStore.getState().upsertPracticeCommunity(withTopic(row, topic, now));
+    useWorkspaceStore.getState().upsertPracticeCommunity(appendTopic(row, topic, now));
     return topic.id;
   },
   remove: (id) => {

@@ -239,6 +239,7 @@ import { targetClashes } from "@/lib/opportunity-tree/model";
 import { isDay } from "@/lib/notebook/model";
 import { CATEGORY_MAX, CAUSE_COUNT_MAX } from "@/lib/root-cause/model";
 import { kickoffCatalogProblem } from "@/lib/kickoff/model";
+import { communityCatalogProblem } from "@/lib/community/charter";
 import { productCanvasWriteProblems } from "@/lib/product-canvas/model";
 import { sourceProblem } from "@/lib/ebm/model";
 import {
@@ -6967,7 +6968,13 @@ defineCrudActions<PracticeCommunity>({
   upsert: (x) => ws().upsertPracticeCommunity(x),
   remove: (id) => ws().removePracticeCommunity(id),
   generateId: () => `cop_${nanoid(8)}`,
-  prepare: (next, current) => stampedTimes(next, current),
+  prepare: (next, current) => {
+    // A charter section the kit's format doesn't have, or a list past its size, the
+    // page's reader drops, and the next page or verb write would delete it: refused.
+    const problem = communityCatalogProblem(next);
+    if (problem) throw new Error(`${problem} Nothing was saved.`);
+    return stampedTimes(next, current);
+  },
 });
 
 const CommunitySessionSchema = z.object({
