@@ -44,7 +44,9 @@ export interface ScorecardFormHandle {
  * for every question and evidence for every score. A submitted card saves
  * with "Save changes" (when a score or a note changed, the debrief marks it
  * changed after submitting).
- * `onSave` returns null once saved, or why not, which shows here.
+ * On a stage with no question, Submit (or Save changes) is off and points
+ * to the one line that says so. `onSave` returns null once saved, or why
+ * not, which shows here.
  */
 export const ScorecardForm = forwardRef<
   ScorecardFormHandle,
@@ -103,8 +105,15 @@ export const ScorecardForm = forwardRef<
   const setNote = (id: string, value: string) =>
     update({ evidence: { ...draft.evidence, [id]: value } });
 
+  // A stage with no question (or one gone from the plan) can't be
+  // submitted: Submit and Save changes are off, and the line above the
+  // questions, which they point to, already says why.
+  const noQuestions = questions.length === 0;
+  const noQuestionsId = `hiring-scorecard-none-${candidate.id}`;
+
   const save = (submit: boolean) => {
     const asked = submit || submitted ? "submit" : "draft";
+    if (asked === "submit" && noQuestions) return;
     const found = scorecardProblems(draft, questions, others, stage?.name ?? "this stage", asked);
     setMode(asked);
     if (hasScorecardErrors(found)) {
@@ -211,8 +220,8 @@ export const ScorecardForm = forwardRef<
         </ul>
       </div>
 
-      {questions.length === 0 && (
-        <p className="text-sm text-sub">
+      {noQuestions && (
+        <p id={noQuestionsId} className="text-sm text-sub">
           {stage
             ? "This stage asks no question yet. Add its questions on the Plan tab."
             : "This scorecard's stage is no longer in the plan."}
@@ -308,7 +317,7 @@ export const ScorecardForm = forwardRef<
         })}
       </ol>
 
-      {errors.form && (
+      {errors.form && !noQuestions && (
         <p ref={formErrorRef} tabIndex={-1} className="text-sm text-danger outline-none">
           {errors.form}
         </p>
@@ -321,10 +330,21 @@ export const ScorecardForm = forwardRef<
 
       <div className="flex flex-wrap items-center gap-2">
         {submitted ? (
-          <Button type="submit">Save changes</Button>
+          <Button
+            type="submit"
+            aria-disabled={noQuestions ? true : undefined}
+            aria-describedby={noQuestions ? noQuestionsId : undefined}
+          >
+            Save changes
+          </Button>
         ) : (
           <>
-            <Button type="button" onClick={() => save(true)}>
+            <Button
+              type="button"
+              aria-disabled={noQuestions ? true : undefined}
+              aria-describedby={noQuestions ? noQuestionsId : undefined}
+              onClick={() => save(true)}
+            >
               Submit
             </Button>
             <Button type="submit" variant="outline">

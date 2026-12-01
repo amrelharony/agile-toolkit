@@ -322,6 +322,27 @@ describe("scorecards", () => {
     expect(stored()[0].scorecards).toEqual([]);
   });
 
+  it("says once that a stage asks no question, with Submit off and pointing to it", async () => {
+    const empty = plan({
+      stages: [
+        ...plan().stages,
+        { id: "s2", name: "Team chat", minutes: 30, questionIds: [], interviewers: [] },
+      ],
+    });
+    seed([empty], [candidate()]);
+    await openCandidate("C-01");
+    newCard("Cy");
+    fireEvent.change(screen.getByLabelText(/^Stage/), { target: { value: "s2" } });
+    const line = "This stage asks no question yet. Add its questions on the Plan tab.";
+    expect(screen.getAllByText(line)).toHaveLength(1);
+    const submit = screen.getByRole("button", { name: "Submit" });
+    expect(submit).toHaveAttribute("aria-disabled", "true");
+    expect(submit).toHaveAccessibleDescription(line);
+    fireEvent.click(submit);
+    expect(screen.getAllByText(line)).toHaveLength(1);
+    expect(stored()[0].scorecards).toEqual([]);
+  });
+
   it("hides the other scorecards while one is open", async () => {
     seed([plan()], [candidate({ scorecards: [card()] })]);
     await openCandidate("C-01");
