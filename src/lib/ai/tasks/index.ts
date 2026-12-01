@@ -24,6 +24,7 @@ import { improveNextExperimentTask } from "./improve";
 import { interruptClassifyTask } from "./interrupt-buffer";
 import { kanbanPoliciesTask } from "./kanban";
 import { kickoffDraftTask } from "./kickoff";
+import { meddlersChallengesTask } from "./meddlers";
 import { meetingAuditSuggestTask } from "./meeting-audit";
 import { notesToActionsExtractTask } from "./notes-to-actions";
 import { parkingRouteTask } from "./parking-lot";
@@ -36,6 +37,7 @@ import { productGoalDraftTask } from "./product-goal";
 import { productMetricsSuggestTask } from "./product-metrics";
 import { sizingDiscussTask, sizingSplitTask } from "./relative-sizing";
 import { releaseReadinessNotesTask } from "./release-readiness";
+import { reteamingChecklistTask } from "./reteaming";
 import { groupTopicsTask, surprisePlanTask } from "./retro";
 import { retroActionsThemesTask } from "./retro-actions";
 import { categoriesTask, countermeasureTask, loopLinksTask, nextWhyTask } from "./root-cause";
@@ -75,6 +77,7 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   interruptClassifyTask,
   kanbanPoliciesTask,
   kickoffDraftTask,
+  meddlersChallengesTask,
   meetingAuditSuggestTask,
   notesToActionsExtractTask,
   parkingRouteTask,
@@ -89,6 +92,7 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   sizingDiscussTask,
   sizingSplitTask,
   releaseReadinessNotesTask,
+  reteamingChecklistTask,
   surprisePlanTask,
   groupTopicsTask,
   retroActionsThemesTask,

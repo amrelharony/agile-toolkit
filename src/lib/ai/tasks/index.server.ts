@@ -24,6 +24,7 @@ import { improveNextExperimentPrompt } from "./improve.server";
 import { interruptClassifyPrompt } from "./interrupt-buffer.server";
 import { kanbanPoliciesPrompt } from "./kanban.server";
 import { kickoffDraftPrompt } from "./kickoff.server";
+import { meddlersChallengesPrompt } from "./meddlers.server";
 import { meetingAuditSuggestPrompt } from "./meeting-audit.server";
 import { notesToActionsExtractPrompt } from "./notes-to-actions.server";
 import { parkingRoutePrompt } from "./parking-lot.server";
@@ -36,6 +37,7 @@ import { productGoalDraftPrompt } from "./product-goal.server";
 import { productMetricsSuggestPrompt } from "./product-metrics.server";
 import { sizingDiscussPrompt, sizingSplitPrompt } from "./relative-sizing.server";
 import { releaseReadinessNotesPrompt } from "./release-readiness.server";
+import { reteamingChecklistPrompt } from "./reteaming.server";
 import { groupTopicsPrompt, surprisePlanPrompt } from "./retro.server";
 import { retroActionsThemesPrompt } from "./retro-actions.server";
 import {
@@ -79,6 +81,7 @@ export const AI_PROMPTS: readonly (AiTaskPrompt<any> & { taskId: string })[] = [
   interruptClassifyPrompt,
   kanbanPoliciesPrompt,
   kickoffDraftPrompt,
+  meddlersChallengesPrompt,
   meetingAuditSuggestPrompt,
   notesToActionsExtractPrompt,
   parkingRoutePrompt,
@@ -93,6 +96,7 @@ export const AI_PROMPTS: readonly (AiTaskPrompt<any> & { taskId: string })[] = [
   sizingDiscussPrompt,
   sizingSplitPrompt,
   releaseReadinessNotesPrompt,
+  reteamingChecklistPrompt,
   surprisePlanPrompt,
   groupTopicsPrompt,
   retroActionsThemesPrompt,
