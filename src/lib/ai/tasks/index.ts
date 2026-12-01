@@ -14,6 +14,7 @@ import { bugTriageSeverityTask } from "./bug-triage";
 import { cardForMoodTask, generateCardsTask } from "./card-decks";
 import { practiceDebriefTask, practiceReplyTask } from "./coaching-practice";
 import { coachNextQuestionTask, coachSumUpTask } from "./coaching-studio";
+import { communityCharterTask, communityTopicsTask } from "./community-of-practice";
 import { ebmMeasuresTask } from "./ebm-dashboard";
 import { mapExamplesTask, mapQuestionsTask, mapRulesTask } from "./example-mapping";
 import { agendaTask } from "./facilitator-timers";
@@ -70,6 +71,8 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   practiceDebriefTask,
   coachNextQuestionTask,
   coachSumUpTask,
+  communityCharterTask,
+  communityTopicsTask,
   ebmMeasuresTask,
   mapRulesTask,
   mapExamplesTask,

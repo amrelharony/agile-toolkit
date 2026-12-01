@@ -46,6 +46,7 @@ import {
   COMMUNITY_TOPIC_TOO_BIG,
   buildCommunityTopic,
   communityTopicHref,
+  communityTopicProblemIn,
   communityTopicRoute,
 } from "@/lib/handoffs/targets/community-topic";
 
@@ -393,5 +394,41 @@ describe("the community-topic route", () => {
     // Removing a topic that isn't there changes nothing.
     route.remove("t-none");
     expect(stored(GUILD.id)?.topics).toEqual([kept, odd]);
+  });
+});
+
+describe("the route's check over any rows (communityTopicProblemIn)", () => {
+  it("refuses what the route refuses, on rows that aren't the browser's store", () => {
+    // The browser's store holds nothing: the rows given are what's read.
+    useWorkspaceStore.setState({ practiceCommunities: [] });
+    expect(communityTopicProblemIn([], src())).toBe(COMMUNITY_TOPIC_NO_COMMUNITY);
+    expect(communityTopicProblemIn([GUILD], src())).toBeNull();
+    expect(communityTopicProblemIn([GUILD, CHAPTER], src())).toBe(COMMUNITY_TOPIC_PICK);
+    expect(communityTopicProblemIn([GUILD, CHAPTER], src({ community: CHAPTER.id }))).toBeNull();
+    expect(communityTopicProblemIn([GUILD], src({ community: "cop_gone" }))).toBe(
+      COMMUNITY_TOPIC_GONE
+    );
+    // An example is never a target, by name or as the only one.
+    const example = { ...GUILD, id: exampleId("cop") };
+    expect(communityTopicProblemIn([example], src())).toBe(COMMUNITY_TOPIC_NO_COMMUNITY);
+    const there = {
+      ...GUILD,
+      topics: [
+        buildCommunityTopic(src({ title: "  HOW do we write criteria   for a spike? " }), "t1", AT),
+      ],
+    };
+    expect(communityTopicProblemIn([there], src())).toBe(COMMUNITY_TOPIC_THERE);
+    const full = {
+      ...GUILD,
+      topics: Array.from({ length: TOOL_LIST_MAX.communityTopics }, (_, i) =>
+        buildCommunityTopic(src({ title: `Topic ${i}` }), `t${i}`, AT)
+      ),
+    };
+    expect(communityTopicProblemIn([full], src())).toBe(COMMUNITY_TOPIC_FULL);
+    const big = communityOfSize(ENTITY_ROW_MAX_BYTES - 50);
+    expect(communityTopicProblemIn([big], src())).toBe(COMMUNITY_TOPIC_TOO_BIG);
+    // The route itself reads the store through the same check.
+    useWorkspaceStore.setState({ practiceCommunities: [there] });
+    expect(route.problem?.(src())).toBe(COMMUNITY_TOPIC_THERE);
   });
 });

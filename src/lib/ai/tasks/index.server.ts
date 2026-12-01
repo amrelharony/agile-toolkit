@@ -14,6 +14,7 @@ import { bugTriageSeverityPrompt } from "./bug-triage.server";
 import { cardForMoodPrompt, generateCardsPrompt } from "./card-decks.server";
 import { practiceDebriefPrompt, practiceReplyPrompt } from "./coaching-practice.server";
 import { coachNextQuestionPrompt, coachSumUpPrompt } from "./coaching-studio.server";
+import { communityCharterPrompt, communityTopicsPrompt } from "./community-of-practice.server";
 import { ebmMeasuresPrompt } from "./ebm-dashboard.server";
 import { mapExamplesPrompt, mapQuestionsPrompt, mapRulesPrompt } from "./example-mapping.server";
 import { agendaPrompt } from "./facilitator-timers.server";
@@ -74,6 +75,8 @@ export const AI_PROMPTS: readonly (AiTaskPrompt<any> & { taskId: string })[] = [
   practiceDebriefPrompt,
   coachNextQuestionPrompt,
   coachSumUpPrompt,
+  communityCharterPrompt,
+  communityTopicsPrompt,
   ebmMeasuresPrompt,
   mapRulesPrompt,
   mapExamplesPrompt,
