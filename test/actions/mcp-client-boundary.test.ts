@@ -206,6 +206,7 @@ describe("the action files", () => {
     "product-canvas",
     "product-metrics",
     "quiz",
+    "refinement",
     "relative-sizing",
     "release-readiness",
     "retro",
