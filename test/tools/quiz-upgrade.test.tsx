@@ -52,6 +52,24 @@ const auth = vi.hoisted(() => ({
   value: null as null | { status: string; user: { id: string } | null },
 }));
 vi.mock("@/lib/auth/auth-provider", () => ({ useAuthOptional: () => auth.value }));
+/**
+ * With `late`, the query listener mounts a commit after the page, as on a
+ * full load of a prerendered page (its Suspense boundary renders on the
+ * client only), so the page's own effects run before it hears the query.
+ */
+const params = vi.hoisted(() => ({ late: false }));
+vi.mock("@/components/shared/on-search-params", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/shared/on-search-params")>();
+  const { useEffect, useState } = await import("react");
+  function OnSearchParams(props: Parameters<typeof actual.OnSearchParams>[0]) {
+    const [ready, setReady] = useState(!params.late);
+    useEffect(() => {
+      if (!ready) setReady(true);
+    }, [ready]);
+    return ready ? <actual.OnSearchParams {...props} /> : null;
+  }
+  return { ...actual, OnSearchParams };
+});
 
 import { QuizClient } from "@/app/(tools)/quiz/quiz-client";
 import { EXAMPLE_QUIZ_ID } from "@/app/(tools)/quiz/example";
@@ -161,6 +179,7 @@ beforeEach(() => {
   exported.length = 0;
   toastSpy.mockClear();
   auth.value = null;
+  params.late = false;
   window.history.replaceState(null, "", "/quiz");
   vi.stubGlobal(
     "ResizeObserver",
@@ -702,6 +721,34 @@ describe("links and the saving line", () => {
     );
     expect((screen.getByLabelText("Topic") as HTMLSelectElement).value).toBe("Work in progress");
     expect(window.location.search).toBe("");
+    expect(window.location.hash).toBe("");
+  });
+
+  it("keeps the topic after the # on a full load, where the query listener mounts after the page", async () => {
+    params.late = true;
+    window.history.replaceState(null, "", "/quiz?practice=flow#topic=Work%20in%20progress");
+    renderPage();
+    await waitFor(() =>
+      expect((screen.getByLabelText("Questions from") as HTMLSelectElement).value).toBe("flow")
+    );
+    expect((screen.getByLabelText("Topic") as HTMLSelectElement).value).toBe("Work in progress");
+    expect(window.location.search).toBe("");
+    expect(window.location.hash).toBe("");
+  });
+
+  it("still reads a topic after the # alone, on load and when the hash changes", async () => {
+    window.history.replaceState(null, "", "/quiz#topic=Work%20in%20progress");
+    renderPage();
+    fireEvent.change(screen.getByLabelText("Questions from"), { target: { value: "flow" } });
+    expect((screen.getByLabelText("Topic") as HTMLSelectElement).value).toBe("");
+    act(() => {
+      window.history.replaceState(null, "", "/quiz#topic=Forecasting");
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    await waitFor(() =>
+      expect((screen.getByLabelText("Topic") as HTMLSelectElement).value).toBe("Forecasting")
+    );
+    expect((screen.getByLabelText("Questions from") as HTMLSelectElement).value).toBe("flow");
     expect(window.location.hash).toBe("");
   });
 

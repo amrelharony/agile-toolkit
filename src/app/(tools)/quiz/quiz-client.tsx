@@ -14,7 +14,8 @@
  * Links: `?quiz=<id>` opens a quiz, `?run=<id>` a result, and
  * `?practice=<set or quiz id>` the practice picker; a topic (typed text)
  * travels after the "#" (`#topic=…`) and is read on load and on
- * `hashchange`, then cleared. Example rows carry example ids: "Clear
+ * `hashchange`, then cleared (beside `?practice=`, the query listener
+ * reads it). Example rows carry example ids: "Clear
  * example" removes them with Undo, and changes to them aren't logged.
  */
 
@@ -153,9 +154,14 @@ export function QuizClient() {
     [askPractice]
   );
 
-  // A topic after the "#", on load and when the hash changes.
+  // A topic after the "#", on load and when the hash changes. With a
+  // `?practice=` in the address, onParams owns the hash: on a full load the
+  // query listener renders a commit after this effect (its Suspense
+  // boundary skips prerendering), and reading the hash here first would
+  // leave it nothing, so the set would open on "All topics".
   useEffect(() => {
     const read = () => {
+      if (new URLSearchParams(window.location.search).has("practice")) return;
       const topic = topicFromHash(window.location.hash);
       if (!topic) return;
       dropHash();
