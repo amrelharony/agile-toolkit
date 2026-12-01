@@ -200,6 +200,18 @@ export function PatternsPanel({
   const marked = useMemo(() => realMarks(log).map((m) => m.patternId), [log]);
   const dayNow = () => today || todayLocalISO();
 
+  /** Whether the Status filter keeps a card whose mark is `next` (undefined: no mark). */
+  const keptByStatus = (next: ScrumPatternStatus | undefined) =>
+    status === "all" || (status === "unmarked" ? next === undefined : next === status);
+
+  /** The catalog's cards the filters keep, in the catalog's order. */
+  const shown = SCRUM_PATTERN_CATALOG.filter((card) => {
+    const entry = ENTRY.get(card.id);
+    if (!entry) return false;
+    if (language !== "all" && entry.language !== language) return false;
+    return keptByStatus(markFor(log, card.id)?.status);
+  });
+
   useEffect(() => {
     if (!focusReq) return;
     const card = focusReq.id ? document.getElementById(patternCardId(focusReq.id)) : null;
@@ -313,6 +325,28 @@ export function PatternsPanel({
   };
 
   /**
+   * Where focus goes once a card's mark is `next` (undefined: removed).
+   * When the Status filter now hides the card (with the focused button in
+   * it), the next card's status buttons, or the one before, else the
+   * catalog's heading, so focus never falls to the page. When it stays,
+   * its own status buttons if `stay` (the pressed button went), else
+   * nothing (focus is still on it).
+   */
+  const focusAfterMarkChange = (
+    id: PatternId,
+    next: ScrumPatternStatus | undefined,
+    { stay }: { stay: boolean }
+  ) => {
+    if (keptByStatus(next)) {
+      if (stay) setFocusReq({ id, on: "status" });
+      return;
+    }
+    const at = shown.findIndex((c) => c.id === id);
+    const neighbour = at < 0 ? undefined : (shown[at + 1] ?? shown[at - 1]);
+    setFocusReq({ id: neighbour?.id ?? "", on: "status" });
+  };
+
+  /**
    * A card's status button. A real mark's change starts a new since day
    * (dropping the old one and its look back), so it comes with Undo, whose
    * toast says it; a first mark, or one over an example, is announced.
@@ -321,6 +355,7 @@ export function PatternsPanel({
     const before = currentMark(id);
     const saved = before && !isExampleId(before.id) ? before : undefined;
     if (!applyStatus(id, next, { quiet: Boolean(saved) })) return;
+    focusAfterMarkChange(id, next, { stay: false });
     if (!saved) return;
     undoable({
       id: `scrum-pattern-status-${id}`,
@@ -350,7 +385,7 @@ export function PatternsPanel({
         if (!currentMark(id)) restoreMark(id, saved);
       },
     });
-    setFocusReq({ id, on: "status" });
+    focusAfterMarkChange(id, undefined, { stay: true });
   };
 
   const saveNote = (id: PatternId, text: string): string | null => {
@@ -459,16 +494,6 @@ export function PatternsPanel({
   const troublePicked = PATTERN_TROUBLES.find((t) => t.id === trouble);
 
   /* ── The catalog ───────────────────────────────────────────────── */
-
-  const shown = SCRUM_PATTERN_CATALOG.filter((card) => {
-    const entry = ENTRY.get(card.id);
-    if (!entry) return false;
-    if (language !== "all" && entry.language !== language) return false;
-    const mark = markFor(log, card.id);
-    if (status === "unmarked") return !mark;
-    if (status !== "all") return mark?.status === status;
-    return true;
-  });
 
   const prompts = useMemo(() => {
     const pair: [PatternId, PatternId] = troublePicked

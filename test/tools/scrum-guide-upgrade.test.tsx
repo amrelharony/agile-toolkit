@@ -616,6 +616,33 @@ describe("Patterns", () => {
     expect(markOf("yesterdays-weather")).toEqual(using);
   });
 
+  it("moves focus to the next card when a status change drops one from the filtered list", async () => {
+    seed(
+      mark({ id: "smark_kp", patternId: "kaizen-pulse" }),
+      mark({ id: "smark_v", patternId: "vision" })
+    );
+    renderPage();
+    await openPatterns();
+    const filter = screen.getByRole("group", { name: "Status" });
+    fireEvent.click(within(filter).getByRole("button", { name: "Trying" }));
+    expect(screen.getByText(/^2 of \d+ patterns\./)).toBeInTheDocument();
+    const first = screen.getByRole("button", { name: "Mark Kaizen Pulse as using" });
+    first.focus();
+    fireEvent.click(first);
+    // The card went with the focused button: focus is on the other card's.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Mark Vision as using" })
+      )
+    );
+    // The last one going leaves the catalog's heading focused.
+    fireEvent.click(screen.getByRole("button", { name: "Mark Vision as not now" }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Scrum patterns" }))
+    );
+    expect(screen.getByText("No pattern has that mark yet.")).toBeInTheDocument();
+  });
+
   it("loads the example, and a real mark replaces an example one", async () => {
     renderPage();
     await openPatterns();
