@@ -48,4 +48,8 @@ export const OPEN_SPACE_GOING_NOTE =
 /** Liberating Structures, STAR's rating room. */
 export const STAR_ROOM_NOTE = "Ratings show from 5 answers, so nobody's rating stands out.";
 
+/** Buy-a-Feature's feature tree and future look-back, beside Collect from the room (C26). */
+export const PRODUCT_GAME_ROOM_NOTE =
+  "People post from their phones without names. A round starts hidden until you reveal it, and nothing reaches the game until you press Save round.";
+
 // Chains append their own constants below this line.
