@@ -11,8 +11,12 @@
  *   1. list_state   — every delegation board with its decision areas, each
  *                     one's agreed level, check-again day (and whether it is
  *                     overdue), last round's totals and where it was sent;
- *                     and, for the sorts, counts only. Example boards are
- *                     listed and marked, and left out of every count.
+ *                     the motivators' team views and, from 3 personal sorts,
+ *                     their merged order; the team value sets with their
+ *                     shortlists, agreed values and lines and, from 3
+ *                     values sorts, how many top fives hold each value.
+ *                     Example rows are listed and marked, and left out of
+ *                     every count.
  *   2. create_board — a new board, with up to 20 decision areas.
  *   3. add_areas    — more decision areas on a board, within its 40.
  *   4. set_level    — agree an area's level (or clear it), and its
@@ -20,7 +24,10 @@
  *
  * Personal motivator and values sorts say what matters to one person, and
  * Amr is a model: they have no CRUD, and no verb returns a name, a
- * teammate's id or one person's order or piles, only how many there are.
+ * teammate's id or one person's order or piles, only how many there are
+ * and, from 3 sorts, the team's merged view (as the page shows it). Team
+ * views and value sets are team data. Merit Money saves nothing, so there
+ * is nothing of it to read.
  *
  * Every write reads the board through lib/management-kit's reader, stamps
  * updatedAt as the page does, checks the row's size before it grows, and
@@ -45,9 +52,21 @@ import {
   type DelegationArea,
   type DelegationBoard,
   type DelegationLevel,
+  type HandoffLink,
   type HandoffRouteId,
+  type MotivatorSort,
+  type TeamValueSet,
 } from "@/lib/stores/workspace-types";
-import { levelDef } from "@/lib/management-kit/decks";
+import { levelDef, motivatorDef } from "@/lib/management-kit/decks";
+import {
+  mergeMotivatorSorts,
+  rankedShortlist,
+  splitSorts,
+  teamOrder,
+  topFiveCounts,
+  valueMeaning,
+  valueName,
+} from "@/lib/management-kit/sorts";
 import {
   BOARD_DEFAULTS,
   addAreas,
@@ -187,12 +206,102 @@ async function listState(store: Store) {
       areas: b.areas.map((a) => areaSummary(a, day, rules)),
       updatedAt: b.updatedAt,
     })),
-    // Counts only: a sort says what matters to one person.
-    motivators: { personalSorts: real(readMotivatorSorts(rawMot)).length },
-    values: {
-      personalSorts: real(readValuesSorts(rawVals)).length,
-      teamValueSets: real(readTeamValueSets(rawSets)).length,
-    },
+    motivators: motivatorsState(readMotivatorSorts(rawMot)),
+    values: valuesState(readValuesSorts(rawVals), readTeamValueSets(rawSets), rules),
+  };
+}
+
+/** A card's title by id ("Mastery"). */
+const motivatorTitle = (id: MotivatorSort["order"][number]) => motivatorDef(id).title;
+
+/**
+ * The motivators: how many personal sorts there are (never one of them),
+ * the merged view from 3 up, and the team views (team data).
+ */
+function motivatorsState(sorts: MotivatorSort[]) {
+  const { personal, team } = splitSorts(sorts);
+  const merged = mergeMotivatorSorts(personal);
+  return {
+    personalSorts: real(personal).length,
+    merged: merged
+      ? {
+          sorts: merged.sorts,
+          order: merged.order.map((id) => ({
+            id,
+            title: motivatorTitle(id),
+            averagePlace: merged.averagePlace[id],
+          })),
+        }
+      : null,
+    teamViews: team.map((s) => ({
+      id: s.id,
+      example: isExampleId(s.id),
+      date: s.date,
+      source: s.source ?? null,
+      ballots: s.ballots ?? null,
+      order: teamOrder(s).map((x) => ({
+        id: x.id,
+        title: motivatorTitle(x.id),
+        averagePlace: x.averagePlace,
+      })),
+      change: s.change ?? null,
+      changeBallots: s.changeBallots ?? null,
+      changeCounts: s.changeCounts
+        ? Object.fromEntries(
+            Object.entries(s.changeCounts).map(([id, c]) => [
+              id,
+              { less: c[0], same: c[1], more: c[2] },
+            ])
+          )
+        : null,
+    })),
+  };
+}
+
+/** Whether a line's rule is still in the Working Agreement. */
+const sentLive = (links: readonly HandoffLink[] | undefined, rules: ReadonlySet<string>) =>
+  (links ?? []).some((l) => l.route === "agreement-rule" && rules.has(l.targetId));
+
+/**
+ * The values: how many personal sorts there are, how many top fives hold
+ * each deck value from 3 sorts up, and the team value sets (team data).
+ */
+function valuesState(
+  sorts: ReturnType<typeof readValuesSorts>,
+  sets: TeamValueSet[],
+  rules: ReadonlySet<string>
+) {
+  const tally = topFiveCounts(sorts);
+  return {
+    personalSorts: real(sorts).length,
+    topFiveCounts: tally ? { sorts: tally.sorts, counts: tally.counts } : null,
+    sets: [...sets]
+      .sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""))
+      .map((s) => ({
+        id: s.id,
+        example: isExampleId(s.id),
+        title: s.title,
+        note: s.note ?? null,
+        date: s.date,
+        source: s.source ?? null,
+        ballots: s.ballots ?? null,
+        shortlist: rankedShortlist(s).map((x) => ({
+          id: x.id,
+          name: valueName(x.id, s.custom),
+          meaning: valueMeaning(x.id, s.custom) || null,
+          points: s.points?.[x.id] ?? null,
+          count: s.counts?.[x.id] ?? null,
+        })),
+        agreed: s.agreed.map((id) => ({ id, name: valueName(id, s.custom) })),
+        agreedAt: s.agreedAt ?? null,
+        lines: (s.lines ?? []).map((l) => ({
+          id: l.id,
+          valueId: l.valueId,
+          value: valueName(l.valueId, s.custom),
+          text: l.text,
+          sent: sentLive(l.sentTo, rules),
+        })),
+      })),
   };
 }
 
@@ -214,7 +323,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise the Management Kit, newest change first. Delegation boards list who decides what: each decision area's agreed level of say, 1 (the leader decides alone) to 7 (entirely the team's call). Returns {totals: {boards, areas, agreed, overdue} (examples left out), boards: {id, example (true for an example from Load example), title, note|null, leader, team (role labels), total, agreed, areas: {id, text, situation|null, level (1–7)|null, levelName|null, levelMeaning|null, agreedAt|null, reviewBy (YYYY-MM-DD, the day to check it again by)|null, overdue, note|null, lastRound: {responses, counts (7, how many picked each level, 1 first), spread: {low, high}|null, talkAbout (the picks spanned three levels or more), at, source ('room'|'facilitator')}|null, sentTo (the routes it was sent on whose target is still there; an area whose rule was deleted can be sent again)}[], updatedAt}[], motivators: {personalSorts}, values: {personalSorts, teamValueSets}}. Personal sorts are counts only: never a name or one person's order. Edit or delete a board with workspace.delegation_board.*, team value sets with workspace.team_value_set.*.",
+    "Summarise the Management Kit, newest change first. Delegation boards list who decides what: each decision area's agreed level of say, 1 (the leader decides alone) to 7 (entirely the team's call). Returns {totals: {boards, areas, agreed, overdue} (examples left out), boards: {id, example (true for an example from Load example), title, note|null, leader, team (role labels), total, agreed, areas: {id, text, situation|null, level (1–7)|null, levelName|null, levelMeaning|null, agreedAt|null, reviewBy (YYYY-MM-DD, the day to check it again by)|null, overdue, note|null, lastRound: {responses, counts (7, how many picked each level, 1 first), spread: {low, high}|null, talkAbout (the picks spanned three levels or more), at, source ('room'|'facilitator')}|null, sentTo (the routes it was sent on whose target is still there; an area whose rule was deleted can be sent again)}[], updatedAt}[], motivators: {personalSorts (how many), merged: {sorts, order: {id, title, averagePlace}[] (most important first)}|null (only from 3 personal sorts, without names), teamViews: {id, example, date, source ('room'|'facilitator'|'sorts'), ballots, order: {id, title, averagePlace}[], change|null, changeBallots|null, changeCounts: {<motivator id>: {less, same, more}}|null}[]}, values: {personalSorts (how many), topFiveCounts: {sorts, counts: {<value id>: how many top fives hold it}}|null (only from 3 sorts), sets: {id, example, title, note|null, date, source ('room'|'facilitator'|'sorts'|'hands')|null, ballots|null, shortlist: {id, name, meaning|null, points|null, count|null}[] (most first), agreed: {id, name}[], agreedAt|null, lines: {id, valueId, value, text, sent (its rule is still in the Working Agreement)}[]}[]}}. Personal sorts are counts only: never a name or one person's order. Edit or delete a board with workspace.delegation_board.*, team value sets with workspace.team_value_set.*.",
   paramsSchema: z.object({}),
   handler: async () => listState(browserStore),
   mcpHandler: async (_params, ctx) => listState(serverStore(ctx.userId)),

@@ -167,6 +167,7 @@ describe("what the MCP handlers call", () => {
         "src/lib/management-kit/model.ts",
         "src/lib/management-kit/next-step.ts",
         "src/lib/management-kit/rows.ts",
+        "src/lib/management-kit/sorts.ts",
         "src/lib/notes-to-actions/due.ts",
         "src/lib/notes-to-actions/extract.ts",
         "src/lib/notes-to-actions/model.ts",
