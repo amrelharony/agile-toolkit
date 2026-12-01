@@ -18,8 +18,8 @@
 import { nanoid } from "nanoid";
 import { USER_STATE_BLOB_MAX_BYTES } from "@/lib/stores/workspace-types";
 import { lineKey } from "@/lib/quiz/bank";
-import { shareableText } from "@/lib/realtime/sanitize";
 import { jsonBytes } from "@/lib/utils/json-bytes";
+import { cleanGameLine } from "./text";
 
 /** The store's name (`createPersistedStore`) and its key. */
 export const ICEBREAKER_GAMES_STORE = "icebreaker-games";
@@ -126,10 +126,7 @@ export function newGameLineId(kind: keyof typeof ID_PREFIX): string {
   return `${ID_PREFIX[kind]}${nanoid(8).replace(/[^A-Za-z0-9_-]/g, "_")}`;
 }
 
-/** One line of the host's own text, made safe to show and share: one line, no hidden characters, cut to `max`. */
-export function cleanGameLine(text: unknown, max: number): string {
-  return typeof text === "string" ? shareableText(text, max) : "";
-}
+export { cleanGameLine };
 
 const obj = (v: unknown): Record<string, unknown> | null =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;

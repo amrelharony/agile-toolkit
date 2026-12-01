@@ -98,7 +98,11 @@ export function PairLists() {
 
   /** Add pairs to the target list (made when there is none); returns what went in. */
   const addPairs = (pairs: PairDraft[], via: AiSource | "typed"): PairAddResult => {
-    const bank = target ? (bankNow(target.id) ?? target) : newBank();
+    // Read fresh: a second add in the same moment goes to the list the first made.
+    const bank =
+      (target && bankNow(target.id)) ??
+      readQuizBanks(useWorkspaceStore.getState().quizBanks ?? [], "icebreaker")[0] ??
+      newBank();
     const questions = [...bank.questions];
     const refused: number[] = [];
     let reason: string | undefined;

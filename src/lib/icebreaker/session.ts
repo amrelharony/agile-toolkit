@@ -15,7 +15,7 @@
 import { cutText } from "@/lib/utils/cut-text";
 import { isIcebreakerId } from "./settings";
 import { PLAYABLE, isIcebreakerGame, type IcebreakerGame } from "./games";
-import { cleanGameLine } from "./games-state";
+import { cleanGameLine } from "./text";
 
 /** Where the session is kept: this tab only. */
 export const GAME_SESSION_KEY = "agile-toolkit:icebreaker:game";

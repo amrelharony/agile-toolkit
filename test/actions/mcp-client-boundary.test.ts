@@ -120,6 +120,7 @@ describe("what the MCP handlers call", () => {
         "src/lib/icebreaker/rounds.ts",
         "src/lib/icebreaker/session.ts",
         "src/lib/icebreaker/settings.ts",
+        "src/lib/icebreaker/text.ts",
         "src/lib/impediments/blockers.ts",
         "src/lib/impediments/clusters.ts",
         "src/lib/improve/coaching.ts",
