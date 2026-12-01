@@ -430,6 +430,10 @@ export function newCandidate(
   };
 }
 
+/** How many candidates aren't the example's. */
+const realCount = (list: readonly Pick<HiringCandidate, "id">[]) =>
+  list.filter((c) => !isExampleId(c.id)).length;
+
 /**
  * The list with one more candidate, or why not: 20 real candidates at most
  * (the example's two never count; the byte guard still covers them).
@@ -438,8 +442,7 @@ export function withCandidate(
   list: readonly HiringCandidate[],
   candidate: HiringCandidate
 ): HiringCandidate[] | string {
-  const real = list.filter((c) => !isExampleId(c.id)).length;
-  if (real >= CANDIDATE_MAX.candidates) return CANDIDATES_FULL;
+  if (realCount(list) >= CANDIDATE_MAX.candidates) return CANDIDATES_FULL;
   return [...list, candidate];
 }
 
@@ -462,16 +465,22 @@ export function withoutCandidates(
   return { list: kept, removed: { items } };
 }
 
-/** Undo of a removal: each candidate back in its place, unless it's already there. */
+/**
+ * Undo of a removal: each candidate back in its place, unless it's already
+ * there; or CANDIDATES_FULL when that would pass 20 real candidates (the
+ * list may have grown since). All or nothing.
+ */
 export function restoreCandidates(
   list: readonly HiringCandidate[],
   removed: RemovedCandidates
-): HiringCandidate[] {
+): HiringCandidate[] | string {
   const out = [...list];
   for (const { candidate, index } of removed.items) {
     if (out.some((c) => c.id === candidate.id)) continue;
     out.splice(Math.min(index, out.length), 0, candidate);
   }
+  const real = realCount(out);
+  if (real > CANDIDATE_MAX.candidates && real > realCount(list)) return CANDIDATES_FULL;
   return out;
 }
 
@@ -685,6 +694,32 @@ export function withScorecard(c: HiringCandidate, card: HiringScorecard): Hiring
 /** Why a candidate can't take another scorecard, or null. */
 export const scorecardRoomProblem = (c: Pick<HiringCandidate, "scorecards">) =>
   c.scorecards.length >= CANDIDATE_MAX.scorecards ? SCORECARDS_FULL : null;
+
+/**
+ * Undo of a scorecard's removal: the candidate with `card` back at `index`
+ * (as it is when it's back already), or why not, with the same checks as
+ * adding one, since the candidate may have changed since: 6 at most, and
+ * one scorecard per interviewer and stage. `stageName` names the stage.
+ */
+export function withScorecardRestored(
+  c: HiringCandidate,
+  card: HiringScorecard,
+  index: number,
+  stageName: string
+): HiringCandidate | string {
+  if (c.scorecards.some((s) => s.id === card.id)) return c;
+  const room = scorecardRoomProblem(c);
+  if (room) return room;
+  const key = interviewerKey(card.interviewer);
+  if (
+    c.scorecards.some((s) => s.stageId === card.stageId && interviewerKey(s.interviewer) === key)
+  ) {
+    return `${card.interviewer} already has a scorecard for ${stageName}.`;
+  }
+  const scorecards = [...c.scorecards];
+  scorecards.splice(Math.min(index, scorecards.length), 0, card);
+  return { ...c, scorecards };
+}
 
 /* ── The decision ──────────────────────────────────────────────────── */
 

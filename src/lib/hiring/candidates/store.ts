@@ -15,7 +15,7 @@
  * Every write goes through `writeCandidates`: it waits for hydration (a
  * write before it would overwrite what was saved with the empty start),
  * starts from the clean list, refuses a write that would make the store
- * too big to save, and stores the result.
+ * too big to save (an Undo's restore included), and stores the result.
  */
 
 import { createPersistedStore } from "@/lib/stores/create-persisted-store";
@@ -60,22 +60,20 @@ export const CANDIDATES_LOADING = "The candidates are still loading. Try again i
 /**
  * Change the stored candidates: `change` gets the clean list and returns
  * the new one, null for nothing to do, or a sentence saying why not. Returns
- * null once written (or when nothing changed), else why not. `restore`
- * skips the byte guard, for an Undo that puts back what was stored before.
+ * null once written (or when nothing changed), else why not. An Undo that
+ * puts back what was removed goes through the byte guard too: the store
+ * may have grown since.
  */
 export function writeCandidates(
-  change: (list: HiringCandidate[]) => HiringCandidate[] | string | null,
-  opts: { restore?: boolean } = {}
+  change: (list: HiringCandidate[]) => HiringCandidate[] | string | null
 ): string | null {
   if (!hiringCandidatesReady()) return CANDIDATES_LOADING;
   const raw = useHiringCandidates.getState().candidates;
   const out = change(readCandidates(raw));
   if (out === null) return null;
   if (typeof out === "string") return out;
-  if (!opts.restore) {
-    const problem = candidateStoreProblem(out, raw);
-    if (problem) return problem;
-  }
+  const problem = candidateStoreProblem(out, raw);
+  if (problem) return problem;
   useHiringCandidates.setState({ candidates: out });
   return null;
 }
@@ -97,8 +95,12 @@ export function takeCandidates(pick: (c: HiringCandidate) => boolean): {
   return { problem, removed: problem ? { items: [] } : removed };
 }
 
-/** Undo of `takeCandidates`: each back in its place (it was stored before, so no byte guard). */
-export function putBackCandidates(removed: RemovedCandidates): void {
-  if (removed.items.length === 0) return;
-  writeCandidates((list) => restoreCandidates(list, removed), { restore: true });
+/**
+ * Undo of `takeCandidates`: each back in its place, with the checks an add
+ * has (20 real candidates, the byte guard), all or nothing. Null once back
+ * (or with nothing to put back), else why not.
+ */
+export function putBackCandidates(removed: RemovedCandidates): string | null {
+  if (removed.items.length === 0) return null;
+  return writeCandidates((list) => restoreCandidates(list, removed));
 }

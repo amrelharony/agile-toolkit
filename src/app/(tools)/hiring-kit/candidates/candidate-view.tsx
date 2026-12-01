@@ -20,6 +20,7 @@ import {
   stageQuestions,
   withCandidateChanged,
   withScorecard,
+  withScorecardRestored,
   type CandidateOutcome,
   type CandidateStatus,
   type HiringCandidate,
@@ -36,6 +37,7 @@ import { SELECT_CLASS } from "../fields";
 import type { HiringHandle } from "../hiring-handle";
 import { DebriefPanel } from "./debrief-panel";
 import { ScorecardForm, type ScorecardFormHandle } from "./scorecard-form";
+import { undoRefused } from "./undo-refused";
 
 const nowIso = () => new Date().toISOString();
 const focusSoon = (find: () => HTMLElement | null | undefined) =>
@@ -183,21 +185,17 @@ export const CandidateView = forwardRef<
       label: `Removed ${name}`,
       apply: () => {},
       revert: () => {
-        writeCandidates(
-          (list) =>
-            withCandidateChanged(
-              list,
-              candidate.id,
-              (c) => {
-                if (c.scorecards.some((s) => s.id === card.id)) return c;
-                const scorecards = [...c.scorecards];
-                scorecards.splice(Math.min(index, scorecards.length), 0, card);
-                return { ...c, scorecards };
-              },
-              nowIso()
-            ),
-          { restore: true }
+        // The same checks as adding a scorecard: the candidate may have
+        // changed since (6 at most, one per interviewer and stage, the byte guard).
+        const back = writeCandidates((list) =>
+          withCandidateChanged(
+            list,
+            candidate.id,
+            (c) => withScorecardRestored(c, card, index, stageName(card.stageId)),
+            nowIso()
+          )
         );
+        if (back) undoRefused(name, back);
       },
     });
     const rest = candidate.scorecards.filter((s) => s.id !== card.id);

@@ -8,6 +8,7 @@ import type { HiringPlan, TeamMember } from "@/lib/stores/workspace-types";
 import { HIRING_KIT_ACTIONS } from "@/lib/history/event-actions";
 import {
   CANDIDATES_TOO_BIG,
+  SCORECARDS_FULL,
   type HiringCandidate,
   type HiringScorecard,
 } from "@/lib/hiring/candidates/model";
@@ -388,6 +389,27 @@ describe("scorecards", () => {
     expect(stored()[0].scorecards).toEqual([]);
     undoLast();
     expect(stored()[0].scorecards.map((s) => s.id)).toEqual(["hsc_ana"]);
+  });
+
+  it("refuses an Undo that would give a candidate a seventh scorecard, and says so", async () => {
+    const six = Array.from({ length: 6 }, (_, i) =>
+      card({ id: `hsc_${i}`, interviewer: `I${i}`, submittedAt: undefined })
+    );
+    seed([plan()], [candidate({ scorecards: six })]);
+    await openCandidate("C-01");
+    fireEvent.click(screen.getByRole("button", { name: "Remove I2's scorecard for Panel" }));
+    const undo = toastSpy.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+    newCard("Zed");
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(stored()[0].scorecards).toHaveLength(6);
+    act(() => undo.action.onClick());
+    expect(toastSpy.error).toHaveBeenLastCalledWith("Couldn't put back I2's scorecard for Panel", {
+      description: SCORECARDS_FULL,
+    });
+    const interviewers = stored()[0].scorecards.map((s) => s.interviewer);
+    expect(interviewers).toHaveLength(6);
+    expect(interviewers).toContain("Zed");
+    expect(interviewers).not.toContain("I2");
   });
 });
 

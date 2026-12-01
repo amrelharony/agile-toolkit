@@ -25,6 +25,7 @@ import {
   withCandidate,
   withCandidateChanged,
   withScorecard,
+  withScorecardRestored,
   withoutCandidates,
   type HiringCandidate,
   type HiringScorecard,
@@ -283,8 +284,30 @@ describe("adding and removing candidates", () => {
     const list = [candidate({ id: "a" }), candidate({ id: "b" }), candidate({ id: "c" })];
     const { list: kept, removed } = withoutCandidates(list, (c) => c.id !== "b");
     expect(kept.map((c) => c.id)).toEqual(["b"]);
-    expect(restoreCandidates(kept, removed).map((c) => c.id)).toEqual(["a", "b", "c"]);
+    expect((restoreCandidates(kept, removed) as HiringCandidate[]).map((c) => c.id)).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
     expect(restoreCandidates(list, removed)).toHaveLength(3);
+  });
+
+  it("refuses an Undo that would pass 20 real candidates, all or nothing, the example's never counted", () => {
+    const twenty = Array.from({ length: CANDIDATE_MAX.candidates }, (_, i) =>
+      candidate({ id: `c${i}` })
+    );
+    // One removed, another added meanwhile: putting the first back makes 21.
+    const { list: nineteen, removed } = withoutCandidates(twenty, (c) => c.id === "c3");
+    const refilled = [...nineteen, candidate({ id: "c-new" })];
+    expect(restoreCandidates(refilled, removed)).toBe(CANDIDATES_FULL);
+    expect(restoreCandidates(nineteen, removed)).toHaveLength(CANDIDATE_MAX.candidates);
+    const examples = withoutCandidates(
+      [...twenty, candidate({ id: "example-a" })],
+      (c) => c.id === "example-a"
+    );
+    expect(restoreCandidates(examples.list, examples.removed)).toHaveLength(
+      CANDIDATE_MAX.candidates + 1
+    );
   });
 
   it("changes one candidate and stamps it, or says it's gone", () => {
@@ -470,6 +493,26 @@ describe("scorecards", () => {
     expect(saved.dropped).toBe(2);
     expect(saved.card.scores).toEqual({ q1: 2 });
     expect(saved.card.submittedAt).toBeUndefined();
+  });
+
+  it("puts a removed scorecard back in its place, unless the candidate is full or the interviewer has another for that stage", () => {
+    const three = candidate({
+      scorecards: [card({ id: "s0" }), card({ id: "s2", interviewer: "Ben" })],
+    });
+    const back = withScorecardRestored(three, card({ id: "s1", interviewer: "Cy" }), 1, "Panel");
+    expect((back as HiringCandidate).scorecards.map((s) => s.id)).toEqual(["s0", "s1", "s2"]);
+    expect(withScorecardRestored(back as HiringCandidate, card({ id: "s1" }), 1, "Panel")).toBe(
+      back
+    );
+    const six = candidate({
+      scorecards: Array.from({ length: 6 }, (_, i) => card({ id: `s${i}`, interviewer: `I${i}` })),
+    });
+    expect(withScorecardRestored(six, card({ id: "old", interviewer: "Zed" }), 2, "Panel")).toBe(
+      SCORECARDS_FULL
+    );
+    expect(withScorecardRestored(three, card({ id: "old", interviewer: "ana" }), 0, "Panel")).toBe(
+      "ana already has a scorecard for Panel."
+    );
   });
 
   it("adds a scorecard up to 6 and replaces one by id", () => {

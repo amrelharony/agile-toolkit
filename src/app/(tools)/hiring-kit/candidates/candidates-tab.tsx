@@ -33,6 +33,7 @@ import type { HiringHandle } from "../hiring-handle";
 import { CandidateView } from "./candidate-view";
 import { CompareTable } from "./compare-table";
 import { RemovedRoles } from "./removed-roles";
+import { undoRefused } from "./undo-refused";
 import { useCandidates, useCandidatesReady } from "./use-candidates";
 
 const nowIso = () => new Date().toISOString();
@@ -94,7 +95,10 @@ export function CandidatesTab({
       id: `hiring-candidate-${c.id}-${Date.now()}`,
       label: `Removed ${c.label}`,
       apply: () => {},
-      revert: () => putBackCandidates(removed),
+      revert: () => {
+        const back = putBackCandidates(removed);
+        if (back) undoRefused(c.label, back);
+      },
     });
     handle.log(c.planId, HIRING_KIT_ACTIONS.CANDIDATES_REMOVED, { count: 1, reason: "manual" });
     focusSoon(focus);

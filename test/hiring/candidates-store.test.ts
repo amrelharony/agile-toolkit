@@ -82,7 +82,7 @@ describe("the candidate store", () => {
       expect(useHiringCandidates.getState().candidates).toBe(before);
     });
 
-    it("refuses a write that makes the store too big to save, but not an Undo's restore", () => {
+    it("refuses a write that makes the store too big to save, an Undo's restore included", () => {
       const heavy = (id: string) =>
         candidate(id, {
           scorecards: [
@@ -101,8 +101,12 @@ describe("the candidate store", () => {
       const many = Array.from({ length: 18 }, (_, i) => heavy(`c${i}`));
       expect(writeCandidates(() => many)).toBe(CANDIDATES_TOO_BIG);
       expect(useHiringCandidates.getState().candidates).toEqual([]);
-      expect(writeCandidates(() => many, { restore: true })).toBeNull();
-      expect(useHiringCandidates.getState().candidates).toHaveLength(18);
+      // A removal, then the store grows back meanwhile: its Undo can't pass the cap.
+      useHiringCandidates.setState({ candidates: many.slice(0, 17) });
+      const { removed } = takeCandidates((c) => c.id === "c0");
+      expect(writeCandidates((list) => [...list, heavy("c17")])).toBeNull();
+      expect(putBackCandidates(removed)).toBe(CANDIDATES_TOO_BIG);
+      expect(useHiringCandidates.getState().candidates.map((c) => c.id)).not.toContain("c0");
     });
 
     it("takes candidates out and puts them back in their places", () => {
@@ -113,7 +117,7 @@ describe("the candidate store", () => {
       expect(problem).toBeNull();
       expect(removed.items.map((i) => i.candidate.id)).toEqual(["a", "c"]);
       expect(useHiringCandidates.getState().candidates.map((c) => c.id)).toEqual(["b"]);
-      putBackCandidates(removed);
+      expect(putBackCandidates(removed)).toBeNull();
       expect(useHiringCandidates.getState().candidates.map((c) => c.id)).toEqual(["a", "b", "c"]);
       expect(takeCandidates(() => false).removed.items).toEqual([]);
     });

@@ -75,6 +75,7 @@ import type { HiringPlan } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
 import { buildExampleCandidates } from "./candidates/example";
+import { undoRefused } from "./candidates/undo-refused";
 import { useCandidates, useCandidatesReady } from "./candidates/use-candidates";
 import { EXAMPLE_PLAN_ID, buildExample } from "./example";
 import { HIRING_TAB, PLAN_GONE, PLAN_LINK_GONE, SELECT_CLASS } from "./fields";
@@ -303,7 +304,10 @@ export function HiringKitClient() {
         if (!(ws().hiringPlans ?? []).some((p) => p?.id === removed.id)) {
           ws().upsertHiringPlan(saved);
         }
-        putBackCandidates(taken);
+        const back = putBackCandidates(taken);
+        if (back) {
+          undoRefused(`${countText(taken.items.length, "candidate")} for ${removed.role}`, back);
+        }
       },
     });
     setPlanId(after?.id ?? null);
@@ -319,7 +323,10 @@ export function HiringKitClient() {
       id: `hiring-role-candidates-${plan.id}-${Date.now()}`,
       label: `Removed ${countText(n, "candidate")} for ${plan.role}`,
       apply: () => {},
-      revert: () => putBackCandidates(removed),
+      revert: () => {
+        const back = putBackCandidates(removed);
+        if (back) undoRefused(`${countText(n, "candidate")} for ${plan.role}`, back);
+      },
     });
     handle.log(plan.id, HIRING_KIT_ACTIONS.CANDIDATES_REMOVED, { count: n, reason: "manual" });
   };
@@ -351,7 +358,8 @@ export function HiringKitClient() {
       revert: () => {
         const kept = ws().hiringPlans ?? [];
         for (const p of removed) if (!kept.some((x) => x?.id === p.id)) ws().upsertHiringPlan(p);
-        putBackCandidates(taken);
+        const back = putBackCandidates(taken);
+        if (back) undoRefused("the example's candidates", back);
       },
     });
     focusAfterClearingExample();
