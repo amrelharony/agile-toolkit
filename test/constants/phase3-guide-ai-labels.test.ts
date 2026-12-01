@@ -158,6 +158,14 @@ const TOOLS: {
     buttons: ["management-kit/delegation-tab.tsx", "management-kit/values-tab.tsx"],
     accept: ["Add", "Add"],
   },
+  // P3.5b: no AI button of its own; the summary panel's, taken with the panel's "Keep".
+  {
+    id: "sm-growth",
+    buttons: [],
+    accept: [],
+    summary: true,
+    summaryAccept: true,
+  },
 ];
 
 describe("the phase 3 guides name the AI buttons as the pages label them", () => {
@@ -292,6 +300,16 @@ describe("the phase 3 guides name the AI buttons as the pages label them", () =>
     const steps = GUIDES.find((g) => g.toolId === "management-kit")?.steps ?? [];
     expect(steps.find((x) => x.includes("Ask Amr for decision areas"))).toMatch(/\bpress Add\b/);
     expect(steps.find((x) => x.includes("Ask Amr what it looks like"))).toMatch(/\bpress Add\b/);
+  });
+
+  it("pins Scrum Master Growth's summary step: Keep puts a focus line on the plan", () => {
+    // The page shows the engine's summary panel and no AI button of its own.
+    expect(aiLabels("sm-growth/check-tab.tsx")).toEqual([]);
+    const step = GUIDES.find((g) => g.toolId === "sm-growth")?.steps.find((x) =>
+      x.includes("Ask Amr for a summary")
+    );
+    expect(step).toContain("Suggest without AI");
+    expect(step).toMatch(/\bKeep\b/);
   });
 
   it("pins Coaching Studio's own AI labels", () => {
