@@ -15,9 +15,10 @@
  *                      many results are saved and the latest one.
  *   2. list_presets  — every format: its kind, answers and what it's for.
  *   3. start_round   — set up a round of a format (the question, options,
- *                      a range): the page shows it ready to run, and an
- *                      open live room asks it next. Not for visitors: in a
- *                      live room it changes what everyone is asked.
+ *                      a range, a 2×2's questions and items, a picture):
+ *                      the page shows it ready to run, and an open live
+ *                      room asks it next. Not for visitors: in a live room
+ *                      it changes what everyone is asked.
  *   4. list_results  — saved rounds, newest first, each in one line.
  *
  * Every read and check is the page's own code (lib/quick-vote), so the
@@ -39,6 +40,8 @@ import {
   type QuickVotePreset,
 } from "@/lib/quick-vote/presets";
 import {
+  AXIS_MAX,
+  ITEM_MAX,
   LABEL_MAX,
   OPTION_MAX,
   currentDraft,
@@ -50,6 +53,7 @@ import {
   type RoundDraft,
   type RoundSetup,
 } from "@/lib/quick-vote/draft";
+import { PIN_BACKDROP_IDS, backdropName } from "@/lib/quick-vote/backdrop-ids";
 import {
   normalizeQuickVoteState,
   type CustomPreset,
@@ -95,7 +99,19 @@ function presetOut(p: QuickVotePreset) {
               ? "backlog item"
               : p.editable === "feelings"
                 ? "feelings step"
-                : null,
+                : p.editable === "axes"
+                  ? "axes"
+                  : p.editable === "picture"
+                    ? "picture"
+                    : null,
+    ...(p.grid
+      ? {
+          items: [...p.grid.items],
+          mostItems: p.grid.maxItems,
+          ...(p.editable === "axes" ? { axes: { across: p.grid.across, up: p.grid.up } } : {}),
+          ...(p.editable === "picture" ? { pictures: [...PIN_BACKDROP_IDS] } : {}),
+        }
+      : {}),
     ...(p.mode ? { mode: p.mode } : {}),
     showsFrom: presetMinN(p),
     holdUpCards: p.cards,
@@ -119,15 +135,25 @@ function draftOut(draft: RoundDraft) {
     question: draft.question.trim(),
     ready: check.ok,
     ...(check.ok
-      ? { answers: setupAnswers(check.values) }
+      ? { answers: setupAnswers(check.values), ...setupGrid(check.values) }
       : { missing: Object.values(check.errors) }),
   };
 }
 
+/** A round's answers in plain text (a picture's are spots, so none). */
 function setupAnswers(s: RoundSetup): string[] {
   if (s.kind === "scale") return s.points.map((p) => p.label);
   if (s.kind === "number") return [`${s.min} to ${s.max}${s.unit ? ` ${s.unit}` : ""}`];
+  if (s.kind === "pair") return s.backdrop ? [] : s.answers.slice();
   return s.options.map((o) => o.text);
+}
+
+/** A grid round's own parts: its items, its two questions or its picture. */
+function setupGrid(s: RoundSetup) {
+  if (s.kind !== "pair") return {};
+  return s.backdrop
+    ? { items: s.items.slice(), picture: backdropName(s.backdrop) ?? s.backdrop }
+    : { items: s.items.slice(), axes: { across: s.prompts.first, up: s.prompts.second } };
 }
 
 function resultOut(s: SavedResult) {
@@ -166,7 +192,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Quick Vote as the page shows it. Returns {formats (how many built-in), yourFormats: {id, name, format, question}[] (the host's saved formats), settingUp: {format, formatName, kind, question, ready, answers? | missing?} (the round set up on the page, a fist of five until another is set up; `missing` lists what's still needed), results (saved rounds), latest: the newest saved round in one line | null}. Totals only: nobody's answers.",
+    "Quick Vote as the page shows it. Returns {formats (how many built-in), yourFormats: {id, name, format, question}[] (the host's saved formats), settingUp: {format, formatName, kind, question, ready, answers?, items?, axes?: {across, up}, picture? | missing?} (the round set up on the page, a fist of five until another is set up; a 2×2 or XY plot adds its items and two questions, a pin on a picture its questions and picture; `missing` lists what's still needed), results (saved rounds), latest: the newest saved round in one line | null}. Totals only: nobody's answers.",
   paramsSchema: z.object({}),
   handler: async () => listState(await browserState()),
   mcpHandler: async (_p, ctx) => listState(await serverState(ctx.userId)),
@@ -188,7 +214,7 @@ registry.register({
   name: "list_presets",
   category: "read",
   description:
-    "Every Quick Vote format, to pick one for start_round. Returns {formats: {id, name, kind: scale|choice|rank|number, about, answers (its own answers: a scale's labels or a choice's options; [] where the host gives them), yourOwn (what start_round can set: options | scale labels | range and unit | backlog item | feelings step | null), mode?, showsFrom (answers needed before results show: 3, or 5 for ESVP and the safety check), holdUpCards, standing?, tip}[], yourFormats: the host's saved formats {id, name, format, question}[], feelings: the feelings wheel's core feelings and their finer words}.",
+    "Every Quick Vote format, to pick one for start_round. Returns {formats: {id, name, kind: scale|choice|rank|number|pair, about, answers (its own answers: a scale's labels, a choice's options, a 2×2's answers on each scale; [] where the host gives them or people tap a spot), yourOwn (what start_round can set: options | scale labels | range and unit | backlog item | feelings step | axes (xy: its two questions, the answers on each and the items) | picture (pin: the picture and the questions) | null), mode?, items? and mostItems? (xy and pin: the items or questions it starts with, and the most a round takes), axes? (xy: the questions it starts with), pictures? (pin: the drawings it can use), showsFrom (answers needed before results show: 3, or 5 for ESVP and the safety check), holdUpCards, standing?, tip}[], yourFormats: the host's saved formats {id, name, format, question}[], feelings: the feelings wheel's core feelings and their finer words}.",
   paramsSchema: z.object({}),
   handler: async () => listPresets(await browserState()),
   mcpHandler: async (_p, ctx) => listPresets(await serverState(ctx.userId)),
@@ -236,6 +262,26 @@ const startParams = z.object({
     .max(40)
     .optional()
     .describe("feelings only: a core feeling, to ask its finer words (absent: the core feelings)."),
+  axes: z
+    .object({ across: z.string().max(AXIS_MAX), up: z.string().max(AXIS_MAX) })
+    .optional()
+    .describe("xy only: the question across and the question up."),
+  points: z
+    .array(z.string().max(LABEL_MAX))
+    .min(2)
+    .max(5)
+    .optional()
+    .describe("xy only: the answers on each scale, 2 to 5, lowest first (2 make a 2×2)."),
+  items: z
+    .array(z.string().max(ITEM_MAX))
+    .min(1)
+    .max(12)
+    .optional()
+    .describe("xy: the items to place, 1 to 12. pin: the questions to pin an answer to, 1 to 4."),
+  picture: z
+    .enum(PIN_BACKDROP_IDS)
+    .optional()
+    .describe("pin only: the drawing to pin on. Your own picture can only be picked on the page."),
 });
 type StartParams = z.infer<typeof startParams>;
 
@@ -246,6 +292,12 @@ type StartResult =
       kind: string;
       question: string;
       answers: string[];
+      /** xy and pin: the items placed, or the questions pinned. */
+      items?: string[];
+      /** xy: the question across and the question up. */
+      axes?: { across: string; up: string };
+      /** pin: the picture's name. */
+      picture?: string;
       showsFrom: number;
       /** The live room the page has open, if any, and whether its next round asks this one. */
       liveRoom: string | null;
@@ -325,6 +377,31 @@ function draftFor(
     draft.feelingsCore = core.core;
     if (params.question === undefined) draft.question = feelingsQuestion(core.core);
   }
+  if (params.axes !== undefined || params.points !== undefined) {
+    if (preset.editable !== "axes") {
+      return { ok: false, reason: "axes and points are for the 2×2 and XY plot (xy) only." };
+    }
+    if (params.axes !== undefined) {
+      draft.acrossText = params.axes.across;
+      draft.upText = params.axes.up;
+    }
+    if (params.points !== undefined) draft.pointsText = params.points.join("\n");
+  }
+  if (params.items !== undefined) {
+    if (!preset.grid) {
+      return {
+        ok: false,
+        reason: "items are for the 2×2 and XY plot (xy) and pin on a picture (pin) only.",
+      };
+    }
+    draft.itemsText = params.items.join("\n");
+  }
+  if (params.picture !== undefined) {
+    if (preset.editable !== "picture") {
+      return { ok: false, reason: "picture is for pin on a picture (pin) only." };
+    }
+    draft.backdrop = params.picture;
+  }
   return { ok: true, draft };
 }
 
@@ -336,7 +413,7 @@ registry.register({
   // An open live room asks the round set up here next: it reaches everyone in the room.
   visitor: false,
   description:
-    "Set up a Quick Vote round so the host can run it: the page shows it ready, live (anonymous, totals only), by a hand count or on hold-up cards. A live room the page has open asks it on its next round, unless the round needs more answers than that room shows results from. Params: {format (an id from list_presets, or a saved format's id), question?, options? (poll, ranking, dots: 2-12, ranking up to 10), multi? (poll: most picks each), dots? (dot voting: dots each, 1-10), labels? (custom-scale: 2-11, lowest first), min?/max?/decimals?/unit? (guess-number), feeling? (feelings: a core feeling for step 2)}. Checked like the page's form: returns {started: true, format, kind, question, answers, showsFrom, liveRoom (what the page's open live room does with it | null when none is open)} or {started: false, reason, missing?}. It never runs or reveals a round, and it replaces the round being set up on the page. Browser only: over MCP it refuses.",
+    "Set up a Quick Vote round so the host can run it: the page shows it ready, live (anonymous, totals only), by a hand count or on hold-up cards. A live room the page has open asks it on its next round, unless the round needs more answers than that room shows results from. Params: {format (an id from list_presets, or a saved format's id), question?, options? (poll, ranking, dots: 2-12, ranking up to 10), multi? (poll: most picks each), dots? (dot voting: dots each, 1-10), labels? (custom-scale: 2-11, lowest first), min?/max?/decimals?/unit? (guess-number), feeling? (feelings: a core feeling for step 2), axes?: {across, up} and points? (xy: the two questions, and 2-5 answers on each scale, lowest first), items? (xy: 1-12 items to place; pin: 1-4 questions to pin), picture? (pin: grid, target, road, mountain, weather or sea; your own picture can only be picked on the page)}. Checked like the page's form: returns {started: true, format, kind, question, answers, items?, axes?, picture?, showsFrom, liveRoom (what the page's open live room does with it | null when none is open)} or {started: false, reason, missing?}. It never runs or reveals a round, and it replaces the round being set up on the page. Browser only: over MCP it refuses.",
   paramsSchema: startParams,
   handler: async (params): Promise<StartResult> => {
     const state = await browserState();
@@ -358,6 +435,7 @@ registry.register({
       kind: preset.kind,
       question: check.values.title,
       answers: setupAnswers(check.values),
+      ...setupGrid(check.values),
       showsFrom: check.values.minN,
       liveRoom: liveRoomNote(preset.id, check.values.minN),
     };
@@ -391,7 +469,7 @@ registry.register({
   name: "list_results",
   category: "read",
   description:
-    "Saved Quick Vote rounds, newest first. Params: {limit?: 1-50 (default 10)}. Returns {total, results: {id, format, formatName, kind, question, savedAt, people, how: live room | counted by hand, summary (one line: average, top option, first place or median), realAnswer? (guess-number), valueSaved? (value-poker: the value saved to its backlog item), sentTo: routes it was sent on (decision, retro-topic)}[]}. Totals only: never who answered what.",
+    "Saved Quick Vote rounds, newest first. Params: {limit?: 1-50 (default 10)}. Returns {total, results: {id, format, formatName, kind, question, savedAt, people, how: live room | counted by hand, summary (one line: average, top option, first place, median, where a 2×2 or XY plot put its items, or where most taps landed on a picture), realAnswer? (guess-number), valueSaved? (value-poker: the value saved to its backlog item), sentTo: routes it was sent on (decision, retro-topic)}[]}. Totals only: never who answered what.",
   paramsSchema: resultsParams,
   handler: async (params) => listResults(await browserState(), params.limit ?? 10),
   mcpHandler: async (params, ctx) => listResults(await serverState(ctx.userId), params.limit ?? 10),

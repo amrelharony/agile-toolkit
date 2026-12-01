@@ -81,7 +81,7 @@ describe("list_presets", () => {
       yourFormats: { id: string; name: string; format: string }[];
       feelings: { core: string }[];
     };
-    expect(out.formats).toHaveLength(16);
+    expect(out.formats).toHaveLength(18);
     expect(out.formats.find((f) => f.id === "roman")).toMatchObject({
       kind: "choice",
       answers: ["Thumbs up", "Sideways", "Thumbs down"],
@@ -185,6 +185,142 @@ describe("start_round", () => {
     const out = await run("start_round", { format: "roti" }, true);
     expect(out.started).toBe(false);
     expect(out.reason).toMatch(/in the browser/);
+  });
+
+  it("sets up a 2×2 with its two questions, answers and items", async () => {
+    const out = await run("start_round", {
+      format: "xy",
+      question: "Where do these sit?",
+      axes: { across: "How much would it help?", up: "How hard is it?" },
+      points: ["Low", "Medium", "High"],
+      items: ["Search filters", "Dark mode"],
+    });
+    expect(out).toEqual({
+      started: true,
+      format: "xy",
+      kind: "pair",
+      question: "Where do these sit?",
+      answers: ["Low", "Medium", "High"],
+      items: ["Search filters", "Dark mode"],
+      axes: { across: "How much would it help?", up: "How hard is it?" },
+      showsFrom: 3,
+      liveRoom: null,
+    });
+    expect(useQuickVote.getState().draft).toMatchObject({
+      presetId: "xy",
+      acrossText: "How much would it help?",
+      upText: "How hard is it?",
+      pointsText: "Low\nMedium\nHigh",
+      itemsText: "Search filters\nDark mode",
+    });
+  });
+
+  it("sets up a pin on one of the drawings, never the host's own picture", async () => {
+    const out = await run("start_round", {
+      format: "pin",
+      items: ["Where are we now?", "Where do we want to be?"],
+      picture: "mountain",
+    });
+    expect(out).toMatchObject({
+      started: true,
+      kind: "pair",
+      answers: [],
+      items: ["Where are we now?", "Where do we want to be?"],
+      picture: "Mountain",
+    });
+    expect(useQuickVote.getState().draft).toMatchObject({ presetId: "pin", backdrop: "mountain" });
+    const action = registry.get("tool.quick_vote.start_round")!;
+    expect(action.paramsSchema.safeParse({ format: "pin", picture: "own" }).success).toBe(false);
+    expect(action.description).toContain("your own picture can only be picked on the page");
+  });
+
+  it("refuses grid fields on other formats, and a grid that wouldn't run", async () => {
+    expect(await run("start_round", { format: "poll", picture: "road" })).toEqual({
+      started: false,
+      reason: "picture is for pin on a picture (pin) only.",
+    });
+    expect(await run("start_round", { format: "pin", axes: { across: "A?", up: "B?" } })).toEqual({
+      started: false,
+      reason: "axes and points are for the 2×2 and XY plot (xy) only.",
+    });
+    expect(await run("start_round", { format: "roti", items: ["One"] })).toEqual({
+      started: false,
+      reason: "items are for the 2×2 and XY plot (xy) and pin on a picture (pin) only.",
+    });
+    expect(await run("start_round", { format: "xy", items: ["One", "one"] })).toMatchObject({
+      started: false,
+      missing: ["“one” is in the list twice."],
+    });
+    expect(
+      await run("start_round", { format: "pin", items: ["a", "b", "c", "d", "e"] })
+    ).toMatchObject({ started: false, missing: ["A round asks at most 4 questions: you have 5."] });
+    expect(useQuickVote.getState().draft).toBeNull();
+  });
+});
+
+describe("the grid formats in the lists", () => {
+  it("lists the 2×2 and the pin with what start_round can set", async () => {
+    const out = (await run("list_presets")) as { formats: Record<string, unknown>[] };
+    expect(out.formats.find((f) => f.id === "xy")).toMatchObject({
+      kind: "pair",
+      yourOwn: "axes",
+      answers: ["Low", "High"],
+      items: ["First item", "Second item", "Third item"],
+      mostItems: 12,
+      axes: {
+        across: "How much value would it bring?",
+        up: "How much effort would it take?",
+      },
+      holdUpCards: false,
+    });
+    expect(out.formats.find((f) => f.id === "pin")).toMatchObject({
+      kind: "pair",
+      yourOwn: "picture",
+      answers: [],
+      mostItems: 4,
+      pictures: ["grid", "target", "road", "mountain", "weather", "sea"],
+    });
+  });
+
+  it("says what a pin set up on the page is, and sums up a saved grid round", async () => {
+    useQuickVote.setState({
+      draft: { ...draftFromPreset(presetById("pin")!), backdrop: "own" },
+      results: [
+        {
+          id: "qvr-grid",
+          presetId: "xy",
+          savedAt: "2026-11-30T10:05:00.000Z",
+          result: {
+            kind: "pair",
+            roundId: "round_1",
+            tool: "quick-vote",
+            sheetId: "qv:xy",
+            title: "Where does each item sit?",
+            prompts: { first: "Value?", second: "Effort?" },
+            answers: ["Low", "High"],
+            closedAt: "2026-11-30T10:00:00.000Z",
+            minN: 3,
+            ballots: 6,
+            source: "live",
+            items: [{ id: "i1", text: "Search filters", responses: 6, joint: [0, 1, 4, 1] }],
+          },
+        },
+      ],
+    });
+    const state = (await run("list_state")) as {
+      settingUp: Record<string, unknown>;
+      latest: Record<string, unknown>;
+    };
+    expect(state.settingUp).toMatchObject({
+      format: "pin",
+      ready: true,
+      items: ["Where are we now?"],
+      picture: "Your own picture",
+    });
+    expect(state.latest).toMatchObject({
+      kind: "pair",
+      summary: "6 people answered. Most put “Search filters” at High across and Low up (4 of 6).",
+    });
   });
 });
 
