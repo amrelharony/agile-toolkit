@@ -195,7 +195,9 @@ export const CandidateView = forwardRef<
             nowIso()
           )
         );
+        // A submitted scorecard came back: the plan may have been unlocked meanwhile.
         if (back) undoRefused(name, back);
+        else handle.relock([candidate.planId]);
       },
     });
     const rest = candidate.scorecards.filter((s) => s.id !== card.id);

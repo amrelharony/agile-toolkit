@@ -50,8 +50,13 @@ import { Field } from "@/components/ui/field";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { generateHiringKitPrompts } from "@/lib/ai-prompts/hiring-kit";
 import { newCompetencyId, newHiringPlanId } from "@/lib/hiring/ids";
-import { watchCandidateExpiry } from "@/lib/hiring/candidates/expiry";
-import { candidatesOf, countText, type RemovedCandidates } from "@/lib/hiring/candidates/model";
+import { currentCandidates, watchCandidateExpiry } from "@/lib/hiring/candidates/expiry";
+import {
+  candidatesOf,
+  countText,
+  hasSubmittedScores,
+  type RemovedCandidates,
+} from "@/lib/hiring/candidates/model";
 import {
   putBackCandidates,
   takeCandidates,
@@ -176,13 +181,17 @@ export function HiringKitClient() {
       if (lock) return { problem: lock };
       return { plan: { ...out, updatedAt: nowIso() } };
     };
+    const write: HiringHandle["write"] = (planId, change) => {
+      const r = next(planId, change);
+      if ("problem" in r) return r.problem ?? null;
+      if (r.plan) ws().upsertHiringPlan(r.plan);
+      return null;
+    };
+    const logFor: HiringHandle["log"] = (planId, action, payload) => {
+      if (!isExampleId(planId)) log(action, payload);
+    };
     return {
-      write: (planId, change) => {
-        const r = next(planId, change);
-        if ("problem" in r) return r.problem ?? null;
-        if (r.plan) ws().upsertHiringPlan(r.plan);
-        return null;
-      },
+      write,
       undoable: ({ planId, id, label, description, change, revert }) => {
         const r = next(planId, change);
         if ("problem" in r) return r.problem ?? null;
@@ -200,17 +209,27 @@ export function HiringKitClient() {
         });
         return null;
       },
-      log: (planId, action, payload) => {
-        if (!isExampleId(planId)) log(action, payload);
-      },
-      unlock: (planId, hasSubmittedScores) => {
+      log: logFor,
+      unlock: (planId, scored) => {
         const current = findHiringPlan(ws().hiringPlans, planId);
         if (!current) return PLAN_GONE;
         if (!isLocked(current)) return null;
-        const out = unlockedPlan(current, hasSubmittedScores);
+        const out = unlockedPlan(current, scored);
         if (!out) return STILL_SCORED;
         ws().upsertHiringPlan({ ...out, updatedAt: nowIso() });
         return null;
+      },
+      relock: (planIds) => {
+        const list = currentCandidates(useHiringCandidates.getState().candidates);
+        for (const id of new Set(planIds)) {
+          let locking = false;
+          const out = write(id, (p) => {
+            if (isLocked(p) || !hasSubmittedScores(list, p)) return null;
+            locking = true;
+            return { ...p, lockedAt: nowIso() };
+          });
+          if (!out && locking) logFor(id, HIRING_KIT_ACTIONS.PLAN_LOCKED, { planId: id });
+        }
       },
     };
   }, [log]);
@@ -307,6 +326,8 @@ export function HiringKitClient() {
         const back = putBackCandidates(taken);
         if (back) {
           undoRefused(`${countText(taken.items.length, "candidate")} for ${removed.role}`, back);
+        } else {
+          handle.relock([removed.id]);
         }
       },
     });
@@ -326,6 +347,7 @@ export function HiringKitClient() {
       revert: () => {
         const back = putBackCandidates(removed);
         if (back) undoRefused(`${countText(n, "candidate")} for ${plan.role}`, back);
+        else handle.relock([plan.id]);
       },
     });
     handle.log(plan.id, HIRING_KIT_ACTIONS.CANDIDATES_REMOVED, { count: n, reason: "manual" });
@@ -360,6 +382,7 @@ export function HiringKitClient() {
         for (const p of removed) if (!kept.some((x) => x?.id === p.id)) ws().upsertHiringPlan(p);
         const back = putBackCandidates(taken);
         if (back) undoRefused("the example's candidates", back);
+        else handle.relock(taken.items.map((i) => i.candidate.planId));
       },
     });
     focusAfterClearingExample();

@@ -431,6 +431,57 @@ describe("unlocking", () => {
     undoLast();
     expect(storedPlan().lockedAt).toBe(AT);
   });
+
+  const undoNamed = (label: string) => {
+    const call = toastSpy.mock.calls.find((c) => c[0] === label);
+    expect(call).toBeTruthy();
+    act(() => (call?.[1] as { action: { onClick: () => void } }).action.onClick());
+  };
+
+  it("locks the plan again when Undo brings back a removed candidate's submitted scorecard after Unlock", async () => {
+    seed([plan({ lockedAt: AT })], [candidate({ scorecards: [card()] })]);
+    await openCandidate("C-01");
+    fireEvent.click(screen.getByRole("button", { name: "Remove candidate" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Unlock the plan" }));
+    expect(storedPlan().lockedAt).toBeUndefined();
+    logs.length = 0;
+    undoNamed("Removed C-01");
+    expect(stored().map((c) => c.id)).toEqual(["hcand_1"]);
+    expect(storedPlan().lockedAt).toBeTruthy();
+    expect(logged(HIRING_KIT_ACTIONS.PLAN_LOCKED).map((l) => l.payload)).toEqual([
+      { planId: "hire_a" },
+    ]);
+    expect(screen.queryByRole("button", { name: "Unlock the plan" })).toBeNull();
+  });
+
+  it("locks the plan again when Undo brings back a removed submitted scorecard after Unlock", async () => {
+    seed([plan({ lockedAt: AT })], [candidate({ scorecards: [card()] })]);
+    await openCandidate("C-01");
+    fireEvent.click(screen.getByRole("button", { name: "Remove Ana's scorecard for Panel" }));
+    fireEvent.click(screen.getByRole("button", { name: "All candidates" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Unlock the plan" }));
+    expect(storedPlan().lockedAt).toBeUndefined();
+    undoNamed("Removed Ana's scorecard for Panel");
+    expect(stored()[0].scorecards.map((s) => s.id)).toEqual(["hsc_ana"]);
+    expect(storedPlan().lockedAt).toBeTruthy();
+  });
+
+  it("locks the plan again when Undo brings back a closed role's candidates after Unlock", async () => {
+    seed([plan({ lockedAt: AT })], [candidate({ scorecards: [card()] })]);
+    await renderPage();
+    fireEvent.click(
+      within(await screen.findByRole("radiogroup", { name: "Status" })).getByRole("radio", {
+        name: "Closed",
+      })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove its 1 candidate now" }));
+    tab("Candidates");
+    fireEvent.click(await screen.findByRole("button", { name: "Unlock the plan" }, LOADED));
+    expect(storedPlan().lockedAt).toBeUndefined();
+    undoNamed("Removed 1 candidate for Product Owner");
+    expect(stored()).toHaveLength(1);
+    expect(storedPlan().lockedAt).toBeTruthy();
+  });
 });
 
 describe("the debrief", () => {

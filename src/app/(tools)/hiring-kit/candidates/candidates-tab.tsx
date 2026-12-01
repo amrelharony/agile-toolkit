@@ -97,7 +97,9 @@ export function CandidatesTab({
       apply: () => {},
       revert: () => {
         const back = putBackCandidates(removed);
+        // A submitted scorecard came back: the plan may have been unlocked meanwhile.
         if (back) undoRefused(c.label, back);
+        else handle.relock([c.planId]);
       },
     });
     handle.log(c.planId, HIRING_KIT_ACTIONS.CANDIDATES_REMOVED, { count: 1, reason: "manual" });

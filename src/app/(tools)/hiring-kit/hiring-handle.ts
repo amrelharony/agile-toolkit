@@ -39,4 +39,11 @@ export interface HiringHandle {
    * scorecard). Null once unlocked (or when it wasn't locked), else why not.
    */
   unlock: (planId: string, hasSubmittedScores: boolean) => string | null;
+  /**
+   * After an Undo put candidates or a scorecard back: lock each of these
+   * plans again when it isn't locked and a candidate of it has a submitted
+   * scorecard now (it was unlocked while they were removed), as the first
+   * Submit does, with plan_locked logged for a real plan.
+   */
+  relock: (planIds: readonly string[]) => void;
 }
