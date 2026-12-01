@@ -42,6 +42,7 @@ import {
   withoutQuestionIds,
   withoutStage,
 } from "@/lib/hiring/model";
+import { hiringPlanLockProblem } from "@/lib/hiring/lock";
 import { templateCompetencies } from "@/lib/hiring/templates";
 import type { HiringPlan } from "@/lib/stores/workspace-types";
 import { AT, HIRING_PLAN, LATER } from "../stores/phase44-fixtures";
@@ -567,6 +568,72 @@ describe("the changes", () => {
     expect(
       withQuestionChanged(p, "nope", { text: "x", kind: "past", lookFor: ["x"], followUps: [] })
     ).toBe("That question isn't in the plan any more.");
+    const recased = withQuestionChanged(p, "q1", {
+      text: "Tell me about an Order you changed.",
+      kind: "past",
+      lookFor: ["Value"],
+      followUps: ["Old"],
+    }) as HiringPlan;
+    expect(recased.questions[0]).toMatchObject({
+      text: "Tell me about an Order you changed.",
+      bankId: "po-ordering-2",
+    });
+  });
+
+  it("keeps what a locked plan scores against as stored, so why and follow-ups still change", () => {
+    // Stored through the CRUD, which never trims: spaces the forms would trim.
+    const locked = plan({
+      lockedAt: AT,
+      competencies: [
+        {
+          id: "c1",
+          name: "Ordering  the backlog ",
+          weight: 3,
+          low: "Keeps to the agenda. ",
+          high: " Orders by value.",
+          bankId: "po-ordering",
+        },
+        { id: "c2", name: "Working with stakeholders", weight: 2 },
+      ],
+      questions: [
+        {
+          id: "q1",
+          competencyId: "c1",
+          text: "Tell me about an  order you changed. ",
+          kind: "past",
+          lookFor: [" Value ", "Asks why"],
+        },
+      ],
+      stages: [],
+    });
+    const c = locked.competencies[0];
+    const why = withCompetencyChanged(locked, "c1", {
+      name: "Ordering the backlog",
+      weight: 3,
+      why: "Every sprint starts from it.",
+      low: "Keeps to the agenda.",
+      high: "Orders by value.",
+    }) as HiringPlan;
+    expect(why.competencies[0]).toEqual({ ...c, why: "Every sprint starts from it." });
+    expect(hiringPlanLockProblem(why, locked)).toEqual([]);
+    const q = locked.questions[0];
+    const followUps = withQuestionChanged(locked, "q1", {
+      text: "Tell me about an order you changed.",
+      kind: "past",
+      lookFor: ["Value", "Asks why"],
+      followUps: ["What did the team say?"],
+    }) as HiringPlan;
+    expect(followUps.questions[0]).toEqual({ ...q, followUps: ["What did the team say?"] });
+    expect(hiringPlanLockProblem(followUps, locked)).toEqual([]);
+    // A real change to a frozen field is still a change, which the lock refuses.
+    const anchor = withCompetencyChanged(locked, "c1", {
+      name: "Ordering the backlog",
+      weight: 3,
+      low: "Keeps to a different agenda.",
+      high: "Orders by value.",
+    }) as HiringPlan;
+    expect(anchor.competencies[0].low).toBe("Keeps to a different agenda.");
+    expect(hiringPlanLockProblem(anchor, locked)).not.toEqual([]);
   });
 
   it("removes a question from the plan and its stages, and puts it back", () => {

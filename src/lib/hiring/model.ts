@@ -659,7 +659,13 @@ export function withCompetency(
   };
 }
 
-/** The plan with one competency changed (a name taken is refused). */
+/**
+ * The plan with one competency changed (a name taken is refused). A field
+ * the form gives back as it shows the stored one (the name on one line, an
+ * anchor trimmed) keeps the stored text, so a locked plan, whose name,
+ * weight and anchors can't change, still takes a change of why it matters
+ * when a row was stored with spaces the form trims.
+ */
 export function withCompetencyChanged(
   plan: HiringPlan,
   id: string,
@@ -678,14 +684,24 @@ export function withCompetencyChanged(
     plan.competencies.filter((c) => c.id !== id)
   );
   if (!checked.ok) return Object.values(checked.errors)[0] ?? "That change can't be saved.";
+  const v = checked.values;
   const { why: _w, low: _l, high: _h, ...kept } = current;
   void _w;
   void _l;
   void _h;
-  return {
-    ...plan,
-    competencies: plan.competencies.map((c) => (c.id === id ? { ...kept, ...checked.values } : c)),
+  const anchor = (stored: string | undefined, given: string | undefined) =>
+    (stored ?? "").trim() === (given ?? "") ? stored : given;
+  const low = anchor(current.low, v.low);
+  const high = anchor(current.high, v.high);
+  const next: HiringCompetency = {
+    ...kept,
+    name: oneLine(current.name) === v.name ? current.name : v.name,
+    ...(v.why ? { why: v.why } : {}),
+    weight: v.weight,
+    ...(low ? { low } : {}),
+    ...(high ? { high } : {}),
   };
+  return { ...plan, competencies: plan.competencies.map((c) => (c.id === id ? next : c)) };
 }
 
 /** What removing a competency took, so Undo can put it back where it was. */
@@ -850,7 +866,12 @@ export function withoutQuestionIds(plan: HiringPlan, ids: readonly string[]): Hi
   };
 }
 
-/** The plan with one question changed; new words drop its bank id (it is no longer the bank's). */
+/**
+ * The plan with one question changed; new words drop its bank id (it is no
+ * longer the bank's; a change of case or spacing keeps it). Words and
+ * look-fors the form gives back as it shows the stored ones (spaces aside)
+ * keep the stored text, so a locked plan still takes a change of follow-ups.
+ */
 export function withQuestionChanged(
   plan: HiringPlan,
   id: string,
@@ -875,11 +896,14 @@ export function withQuestionChanged(
   }
   const { followUps: _f, bankId, ...kept } = current;
   void _f;
+  const stored = splitLines(current.lookFor.join("\n"));
+  const sameLookFor =
+    stored.length === v.lookFor.length && stored.every((l, i) => l === v.lookFor[i]);
   const next: HiringQuestion = {
     ...kept,
-    text: sameWords ? current.text : v.text,
+    text: oneLine(current.text) === v.text ? current.text : v.text,
     kind: v.kind,
-    lookFor: v.lookFor,
+    lookFor: sameLookFor ? current.lookFor : v.lookFor,
     ...(v.followUps.length > 0 ? { followUps: v.followUps } : {}),
     ...(sameWords && bankId ? { bankId } : {}),
   };
