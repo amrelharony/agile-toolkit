@@ -664,7 +664,7 @@ export const TOOL_SCENES: readonly ToolScenes[] = [
   },
   // A note on a pattern makes him think along; a pattern sent to the next retro is a to-do
   // taken, as in the Parking Lot. Trying to Using cheers ("scrum-guide", "milestone") in the
-  // same tick as pattern_adopted: no scene. Quiz waits for its live and one-screen play (P3.5b).
+  // same tick as pattern_adopted: no scene.
   {
     toolId: "scrum-guide",
     open: [],
@@ -681,6 +681,30 @@ export const TOOL_SCENES: readonly ToolScenes[] = [
       round_saved: ["poker.reveal"],
       level_agreed: ["poker.agree"],
       sort_saved: ["chat.note"],
+    },
+  },
+  // A live quiz opening is Amr presenting, as at a Sprint Review; a game finished alone or
+  // on one screen is a goal hit, as in the Sprint Goal. The room's own end cheers from the
+  // base's room host, not this page, so it gets no scene. Nothing reads a name or an answer.
+  {
+    toolId: "quiz",
+    open: [],
+    actions: {
+      live_started: ["demo.present"],
+      practice_finished: ["goal.hit"],
+      screen_finished: ["goal.hit"],
+    },
+  },
+  // An audit line sent to the next retro is a to-do taken, as in the Parking Lot; evidence
+  // added is a note written, as in the 1:1 chair. A step done cheers ("sm-growth", "done")
+  // in the same tick as step_done, so the scene keys on the cheer: the plan grows.
+  {
+    toolId: "sm-growth",
+    open: [],
+    actions: {
+      audit_line_sent: ["todo.take"],
+      evidence_added: ["chat.note"],
+      amr_cheer: ["tree.grow"],
     },
   },
 ];

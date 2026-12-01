@@ -48,4 +48,8 @@ export const SM_GROWTH_SAVED_LINE: SavedLine = Object.freeze({
     "Your audits, steps and evidence are saved in this browser and synced to your own account. They never go to a live room.",
 });
 
+/** Under Quiz's team names, when a game on one screen keeps team scores (C16, for owner approval, D14). */
+export const QUIZ_SCREEN_TEAMS_LINE =
+  "Team names stay on this screen while you play. Saved results keep how many teams played and how many got each question right, never their names.";
+
 // Chains append their own constants below this line.

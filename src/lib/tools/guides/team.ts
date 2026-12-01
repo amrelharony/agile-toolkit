@@ -630,10 +630,10 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "My check: rate the 32 statements, then Save my answers. The radar shows your areas beside your last check.",
-      "Ask Amr for a summary, or Suggest without AI. Add puts a suggested step on your growth plan.",
-      "Scrum audit: answer Yes, Partly, No or Not sure for each line. Send a line on with Fix at the next retro or Talk about it at the retro.",
-      "Growth plan: add your own steps or pick an idea for an area, move them to Doing and Done, and add evidence.",
-      "Export your checks, audit and plan.",
+      "Ask Amr for a summary, or Suggest without AI. Each focus line you Keep goes on your growth plan as a step.",
+      "Scrum audit: answer Yes, Partly, No or Not sure for each line, then Save the audit. Send a line that needs work on with Fix at the next retro or Talk about it at the retro.",
+      "Growth plan: Add step, or Show the ideas for an area and Add one. Then Start it, mark it Done, and Add evidence of what you tried.",
+      "Export your latest check, your latest audit and your plan.",
     ],
     tips: [
       "Rate what you do, not what you know.",

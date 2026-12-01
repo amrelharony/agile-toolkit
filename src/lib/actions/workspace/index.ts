@@ -6740,9 +6740,12 @@ defineCrudActions<SmGrowthStep, number>({
   upsert: (x) => ws().upsertSmGrowthStep(x),
   remove: (id) => ws().removeSmGrowthStep(id),
   generateId: () => `gstep_${nanoid(8)}`,
-  // The open steps (to do or doing) besides this one.
+  // The real open steps (to do or doing) besides this one: example steps are
+  // never counted, as on the page and in Amr's add_step and set_step.
   load: async (current, env) =>
-    (await env.all()).filter((s) => s.id !== current?.id && SM_STEP_OPEN.includes(s.status)).length,
+    (await env.all()).filter(
+      (s) => s.id !== current?.id && SM_STEP_OPEN.includes(s.status) && !isExampleId(s.id)
+    ).length,
   prepare: (next, current) => stampedTimes(next, current),
   // A plan keeps at most TOOL_LIST_MAX.growthOpenSteps open: a create or a
   // status change that opens one more is refused; an open step stays editable.

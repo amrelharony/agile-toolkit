@@ -625,13 +625,19 @@ describe("what the page loads with it", () => {
       )
     ).map((m) => m[1]);
 
-  it("loads no built-in set, Guide text, id list, AI task, runner or panel until they're used", () => {
+  it("loads no built-in set, Guide text, id list, AI task, runner, room or panel until they're used", () => {
     for (const file of PAGE) {
       for (const spec of statics(file)) {
         expect(spec, `${file}: ${spec}`).not.toMatch(
-          /lib\/quiz\/banks\/(?!index$)|scrum-guide\/(guide-2020|ids)|scrum-patterns\/ids|lib\/ai\/tasks|components\/quiz\/practice-runner|quiz-tool\/links|^\.\/(practice-run|copy-panel|draft-panel)$/
+          /lib\/quiz\/banks\/(?!index$)|scrum-guide\/(guide-2020|ids)|scrum-patterns\/ids|lib\/ai\/tasks|components\/quiz\/practice-runner|components\/collab\/quiz-room|quiz-tool\/links|^\.\/(practice-run|copy-panel|draft-panel|live-tab|screen-run)$/
         );
       }
+    }
+    // The Live quiz tab loads on first use, and the room and the runner only when used.
+    for (const spec of statics("live-tab.tsx")) {
+      expect(spec, `live-tab.tsx: ${spec}`).not.toMatch(
+        /lib\/quiz\/banks\/(?!index$)|lib\/ai|components\/ai|components\/quiz\/practice-runner|components\/collab\/quiz-room|^\.\/(practice-run|screen-run)$/
+      );
     }
     const lib = readFileSync(
       path.resolve(__dirname, "../../src/lib/quiz-tool/closeness.ts"),

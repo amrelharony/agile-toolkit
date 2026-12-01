@@ -772,6 +772,19 @@ Delegation boards (`workspace.delegation_board`, ids `dlg_…`) hold the decisio
 
 Team value sets are edited and deleted with `workspace.team_value_set.*`, boards with `workspace.delegation_board.*`. No write asks first. Over MCP everything works on the user's rows on the server.
 
+#### Scrum Master Growth — `tool.sm_growth.*`
+
+The Scrum Master's own growth: a self-check (the assessment engine's `sm-competency`, 32 statements in eight areas, saved as a self round with toolId `sm-growth`), a Scrum audit (`workspace:smAudit`, ids `saud_…`, 28 lines in 8 sections) and a growth plan (`workspace:smGrowthStep`, ids `gstep_…`). Every verb is open to visitors, because it is the person's own data. The page, the verbs and the next steps read rows through `lib/sm-growth/model` (`readAudits`, `readSteps`) and the engine's `roundsFor`. Example rows are left out of the reads, refused on writes (`example`) and never counted toward the plan's 30 open steps, here or in the `workspace.sm_growth_step` CRUD.
+
+- **`list_state`** (read) `{}` — the check's areas (`{id, label}`, for `add_step`), the latest check (overall and each area's mean and band: Starting out, Growing or Strong) and the one before it, how many checks, the latest audit's sections (per cent of points possible: Yes 2, Partly 1, No 0, with Not sure left out and counted) and up to 10 of its No or Partly lines, each `sentToRetro` only while its retro card is still there, and up to 15 open steps (Doing first) with counts for the rest.
+- **`get_step`** (read) `{stepId}` — one step in full: area, text, why, status, due, `doneAt`, `source` (`own` typed on the page, `idea` picked from an area's ideas, `ai` added by Amr or kept from Ask Amr's summary, `fallback` kept from the summary suggested without AI) and its evidence (`{day, text}`, long texts cut). `{found: false}` for an unknown or example step.
+- **`record_check`** (write) `{answers: {statementId: 1–5}, day?}` — saves the user's own ratings, every statement answered (the verb's description lists the ids), as the page's Save my answers does. Returns `{recorded: true, roundId}` or `{recorded: false, reason: "missing" | "unknown_item" | "future_day"}`, with the ids beside `missing` (`missing`, at most 10) and `unknown_item` (`items`).
+- **`record_audit`** (write) `{answers: {lineId: "yes" | "partly" | "no" | "not-sure"}, day?}` — every one of the 28 lines (Not sure is an answer), with the same refusals. Returns `{recorded: true, auditId}`.
+- **`add_step`** (write) `{area, text, why?, due?}` — a step in To do. Returns `{added: true, stepId}` or `{added: false, reason: "unknown_area" | "duplicate" | "full"}` (`full`: 30 steps are open).
+- **`set_step`** (write) `{stepId, status?, due? (null clears it), evidence?}` — moves a step (Done dates it today), sets or clears its due day, or adds today's evidence. Returns `{updated: true}` or `{updated: false, reason: "not_found" | "example" | "evidence_full" | "full"}` (`evidence_full` at 10 pieces; `full` on a reopen past 30 open steps).
+
+Ask the user for ratings and answers; never guess them. No verb writes a summary or sends a line: the summary's Keep and the audit's Send to stay on the page. Every result stays under 6,000 characters. Over MCP the rows are the user's on the server, and a day up to the server's UTC day after today is accepted.
+
 ### Prioritize & decide
 
 The Prioritize & decide tools read and write the same data as their pages, through the same pure code (the method registry `lib/prioritization/methods` with `lib/prioritization/rank`, `lib/buy-a-feature/game`, `lib/hundred-dollar/allocation`, `lib/decisions`, `lib/weighted/model`, `lib/cynefin/model`), so an agent's numbers match the screen.
@@ -1254,7 +1267,9 @@ The live quiz room's verbs, on Quiz's page and, through its page actions, on Kno
 - **`add_questions`** (write) `{quizId, questions}` — 1 to 10 of Amr's own questions; **`copy_questions`** (write) `{quizId, builtInId, questionIds?}` — up to 20 from a built-in set (left out: the first 20 the quiz doesn't hold yet). Their questions arrive unchecked, as drafts the person marks as checked on the page (no verb does); a repeat, a question that isn't well formed and any past the quiz's 80 are skipped. Each answers `{added: n, skipped, ids}`.
 - **`remove_question`** (write) `{quizId, questionId}` — `{removed: true}`.
 
-Writes to an example quiz are refused (`example`), and so are a full quiz (`full`), an unknown quiz or question (`not_found`), nothing usable (`invalid`) and a quiz past the row cap (`too_large`), each as `{added: false, skipped, reason, message}` or `{removed: false, reason, message}`. Every answer stays under 6,000 characters. The Live quiz tab and one-screen play land with Quiz's next chain.
+Writes to an example quiz are refused (`example`), and so are a full quiz (`full`), an unknown quiz or question (`not_found`), nothing usable (`invalid`) and a quiz past the row cap (`too_large`), each as `{added: false, skipped, reason, message}` or `{removed: false, reason, message}`. Every answer stays under 6,000 characters.
+
+The Live quiz tab plays one of the user's quizzes or a built-in set with at least 3 checked questions, on everyone's phones (the room above) or on one screen. A live game's Save results keeps a result (mode `live`) with how many played and, per question, how many answered and got it right, never a name, an option or a pick. A game on one screen saves a result (mode `screen`) when it ends: with team scores, how many teams played and how many got each question right, never the team names. Nothing is saved for an example quiz. Both show in `list_state`'s recent results. Only the page opens a room, plays a game on one screen or saves results: Quiz's own verbs never do, and the room verbs only move an open room on.
 
 ### Run a retro for a sprint (composed intent)
 
