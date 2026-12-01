@@ -5,9 +5,9 @@
  * well-formed, playable quiz question with a topic, inside P3.5's tighter
  * caps (4 options, 200-character prompts, always an explanation), linked
  * only to real Guide parts and patterns, and naming no certification, exam
- * or vendor. Whether a question shares an 8-word run with the Guide is
- * checked once the generated guide-2020.ts and Quiz's `guideWords` land
- * (C14); the own-words check itself is reviewer (b)'s and the owner's.
+ * or vendor, and none shares a run of 8 words with the 2020 Scrum Guide
+ * (through Quiz's one normaliser, `guideWords`). The own-words check itself
+ * is reviewer (b)'s and the owner's.
  */
 
 import { readFileSync } from "node:fs";
@@ -24,8 +24,15 @@ import {
 } from "@/lib/quiz/banks";
 import { QUIZ_ID_RE, isPlayable, lineKey, questionProblems } from "@/lib/quiz/bank";
 import { QUIZ_CAPS } from "@/lib/quiz/limits";
-import { isGuideSectionId } from "@/lib/scrum-guide/ids";
+import { GUIDE_2020 } from "@/lib/scrum-guide/guide-2020";
+import { guidePlainText, isGuideSectionId } from "@/lib/scrum-guide/ids";
 import { isPatternId } from "@/lib/scrum-patterns/ids";
+import {
+  GUIDE_RUN_WORDS,
+  guideShingles,
+  guideWords,
+  sharesGuideRun,
+} from "@/lib/quiz-tool/closeness";
 
 const COUNTS: Record<string, number> = {
   "scrum-guide": 20,
@@ -253,6 +260,21 @@ describe("every built-in question", () => {
       expect(set.title.length, set.id).toBeLessThanOrEqual(QUIZ_CAPS.title);
       expect(set.about.length, set.id).toBeLessThanOrEqual(QUIZ_CAPS.about);
       expect(set.about, set.id).toMatch(/\.$/);
+    }
+  });
+
+  it("shares no run of 8 words with the 2020 Scrum Guide, in any of its words", async () => {
+    const shingles = guideShingles(guidePlainText(GUIDE_2020));
+    // The check really reads the Guide: thousands of runs, and one of its own lines is found.
+    expect(shingles.size).toBeGreaterThan(2000);
+    const line = guidePlainText(GUIDE_2020)
+      .split("\n")
+      .find((l) => guideWords(l).length >= GUIDE_RUN_WORDS + 2) as string;
+    expect(sharesGuideRun(line, shingles)).toBe(true);
+    for (const set of await loadAll()) {
+      for (const text of textsOf(set)) {
+        expect(sharesGuideRun(text, shingles), `${set.id}: ${text}`).toBe(false);
+      }
     }
   });
 });
