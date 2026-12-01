@@ -44,6 +44,7 @@ import {
   loopLinksPrompt,
   nextWhyPrompt,
 } from "./root-cause.server";
+import { matchPatternsPrompt } from "./scrum-guide.server";
 import { smGrowthSummaryPrompt } from "./sm-growth.server";
 import { notebookTagPrompt, notebookWeeklySummaryPrompt } from "./sm-notebook.server";
 import { sprintRiskNotePrompt } from "./sprint.server";
@@ -100,6 +101,7 @@ export const AI_PROMPTS: readonly (AiTaskPrompt<any> & { taskId: string })[] = [
   categoriesPrompt,
   countermeasurePrompt,
   loopLinksPrompt,
+  matchPatternsPrompt,
   smGrowthSummaryPrompt,
   notebookWeeklySummaryPrompt,
   notebookTagPrompt,
