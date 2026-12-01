@@ -8,9 +8,9 @@
  * `ChoiceRoundResult`, `RankRoundResult`, `NumberRoundResult`,
  * `PairRoundResult`) field for field, so the page passes them straight
  * through; the tool's model.ts checks at compile time that both ways still
- * fit. They are written out here, from the kit's protocol types only (and
- * its pure grid reader, `pair-layout.ts`), so Amr's actions can read saved
- * results without loading the kit's counting code.
+ * fit. They are written out here, from the kit's protocol types only, so
+ * Amr's actions can read saved results without loading the kit's counting
+ * code; a grid round reads through Quick Vote's own `./grid.ts`.
  *
  * Everything read back from storage is rebuilt field by field and capped
  * (`normalizeResults`): a synced or hand-edited value can hold anything.
@@ -18,11 +18,12 @@
  */
 
 import type { VoteRoomTool, VoteScale } from "@/lib/realtime/vote-room/protocol";
-import { gridRoundSummary, pairLayoutOf } from "@/lib/realtime/vote-room/pair-layout";
 import type { HandoffLink, HandoffRouteId } from "@/lib/stores/workspace-types";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { cleanLine } from "./draft";
+import { gridRoundSummary, type GridLayout } from "./grid";
 import { isPresetId, presetById, type PresetId, type QuickVoteKind } from "./presets";
+import { readSheetId } from "./sheets";
 
 // ── Shapes (the kit's, totals only) ──────────────────────────────────
 
@@ -407,9 +408,9 @@ export function presetForKind(kind: QuickVoteKind): PresetId {
           : "poll";
 }
 
-/** How a saved grid round is drawn: on a picture, or as a 2×2 or XY plot. */
-export function gridLayoutOf(r: StoredPairResult): "grid" | "picture" {
-  return pairLayoutOf({ id: r.sheetId }).kind === "picture" ? "picture" : "grid";
+/** How a saved grid round is drawn: on a picture (a pin), or as a 2×2 or XY plot. */
+export function gridLayoutOf(r: StoredPairResult): GridLayout {
+  return readSheetId(r.sheetId).presetId === "pin" ? "picture" : "grid";
 }
 
 /** A grid round's one line after who answered, or null when no item showed. */

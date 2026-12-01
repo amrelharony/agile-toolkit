@@ -8,7 +8,7 @@
 import type { PromptDefinition } from "./types";
 import { buildPreamble, formatTable, sanitizePromptCell, wrapUserContent } from "./prompt-utils";
 import { presetById } from "@/lib/quick-vote/presets";
-import { averageText, gridItemSummary, gridMeans } from "@/lib/realtime/vote-room/pair-layout";
+import { averageText, gridItemSummary, gridMeans } from "@/lib/quick-vote/grid";
 import {
   gridLayoutOf,
   presetName,

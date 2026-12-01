@@ -20,7 +20,7 @@ import {
 } from "@/lib/realtime/vote-room/choice";
 import { numberRoundMarkdown, type NumberRoundResult } from "@/lib/realtime/vote-room/number";
 import type { PairRoundResult } from "@/lib/realtime/vote-room/pair";
-import { pairGridMarkdown } from "@/lib/realtime/vote-room/pair-layout";
+import { pairGridMarkdown } from "@/lib/quick-vote/grid";
 import { rankRoundMarkdown, type RankRoundResult } from "@/lib/realtime/vote-room/rank";
 import type { VoteRoundResult } from "@/lib/realtime/vote-room/aggregate";
 import type { RoundResult } from "@/lib/realtime/vote-room/kinds";

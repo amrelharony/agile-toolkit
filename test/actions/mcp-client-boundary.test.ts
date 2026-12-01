@@ -136,6 +136,7 @@ describe("what the MCP handlers call", () => {
         "src/lib/product-metrics/model.ts",
         "src/lib/product-metrics/templates.ts",
         "src/lib/quick-vote/backdrop-ids.ts",
+        "src/lib/quick-vote/grid.ts",
         "src/lib/quick-vote/results.ts",
         "src/lib/quiz/bank.ts",
         "src/lib/quiz/drafts.ts",

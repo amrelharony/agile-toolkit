@@ -21,15 +21,14 @@ import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { cn } from "@/lib/utils";
 import type { PairSheet, RevealedPair } from "@/lib/realtime/vote-room/pair";
+import { OWN_PICTURE, pairLayoutOf } from "@/lib/realtime/vote-room/pair-layout";
 import {
-  OWN_PICTURE,
   averageText,
   gridItemSummary,
   gridMeans,
   gridRoundSummary,
-  pairLayoutOf,
   spotCount,
-} from "@/lib/realtime/vote-room/pair-layout";
+} from "@/lib/quick-vote/grid";
 import { QV_OWN_PICTURE_PHONE } from "@/lib/site/workshop-disclosure";
 import { PairGridBackdrop, backdropDescription } from "./pair-grid-board";
 import { usePairGridPicture } from "./pair-grid-picture";

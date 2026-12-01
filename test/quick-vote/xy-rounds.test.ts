@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { toPairResult, type PairSheet, type RevealedPair } from "@/lib/realtime/vote-room/pair";
 import { wireSpec } from "@/lib/realtime/vote-room/kinds";
+import { pairLayoutOf } from "@/lib/realtime/vote-room/pair-layout";
 import {
   averageText,
   gridItemSummary,
@@ -8,11 +9,10 @@ import {
   gridRoundSummary,
   gridTop,
   pairGridMarkdown,
-  pairLayoutOf,
   pictureSpot,
   spotName,
   spotText,
-} from "@/lib/realtime/vote-room/pair-layout";
+} from "@/lib/quick-vote/grid";
 import { PRESET_IDS, XY_AXES, presetAnswers, presetById, xyAxesOf } from "@/lib/quick-vote/presets";
 import {
   currentDraft,
