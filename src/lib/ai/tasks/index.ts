@@ -26,6 +26,7 @@ import { kanbanPoliciesTask } from "./kanban";
 import { kickoffDraftTask } from "./kickoff";
 import { meetingAuditSuggestTask } from "./meeting-audit";
 import { notesToActionsExtractTask } from "./notes-to-actions";
+import { openSpaceProceedingsTask } from "./open-space";
 import { parkingRouteTask } from "./parking-lot";
 import { personaFromNotesTask } from "./persona-library";
 import { roamTask } from "./pi-planning";
@@ -77,6 +78,7 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   kickoffDraftTask,
   meetingAuditSuggestTask,
   notesToActionsExtractTask,
+  openSpaceProceedingsTask,
   parkingRouteTask,
   personaFromNotesTask,
   roamTask,

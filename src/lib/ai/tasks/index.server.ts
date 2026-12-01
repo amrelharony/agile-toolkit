@@ -26,6 +26,7 @@ import { kanbanPoliciesPrompt } from "./kanban.server";
 import { kickoffDraftPrompt } from "./kickoff.server";
 import { meetingAuditSuggestPrompt } from "./meeting-audit.server";
 import { notesToActionsExtractPrompt } from "./notes-to-actions.server";
+import { openSpaceProceedingsPrompt } from "./open-space.server";
 import { parkingRoutePrompt } from "./parking-lot.server";
 import { personaFromNotesPrompt } from "./persona-library.server";
 import { roamPrompt } from "./pi-planning.server";
@@ -81,6 +82,7 @@ export const AI_PROMPTS: readonly (AiTaskPrompt<any> & { taskId: string })[] = [
   kickoffDraftPrompt,
   meetingAuditSuggestPrompt,
   notesToActionsExtractPrompt,
+  openSpaceProceedingsPrompt,
   parkingRoutePrompt,
   personaFromNotesPrompt,
   roamPrompt,
