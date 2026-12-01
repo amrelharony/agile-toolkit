@@ -18,7 +18,8 @@
  *
  * On one screen (`ScreenRun`, loaded on first use): the group answers
  * together, and with "Keep team scores" the host marks the teams that got
- * each question right (2 to 8 teams, 100 points each). Team names stay in
+ * each question right (2 to 8 teams, 1,000 points each, the runner's own
+ * scale). Team names stay in
  * this tab's memory and are never saved: the run keeps the team count and
  * the counts. One screen waits while a room is open (one at a time).
  *

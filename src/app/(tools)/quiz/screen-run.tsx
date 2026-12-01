@@ -8,7 +8,8 @@
  * The group agrees on an answer and locks it in. Under the feedback, a
  * built-in question links to where to read more, and with team scores the
  * host marks the teams that got it right ("Which teams got it right?",
- * 100 points each), with the board below, between questions. On finish the
+ * 1,000 points each, as the runner scores a right answer), with the board
+ * below, between questions. On finish the
  * runner's own end is swapped for this one: the final board (or "7 of 10
  * right" without teams), whether it was saved, "Play again" and "Done".
  *
@@ -90,7 +91,7 @@ function Board({
   );
 }
 
-/** Who leads the final board: "Team 2 won with 400 points." or a tie. */
+/** Who leads the final board: "Team 2 won with 4,000 points." or a tie. */
 export function winnerLine(rows: readonly TeamRow[]): string {
   const top = rows[0];
   if (!top || top.points === 0) return "No team scored this time.";
@@ -185,7 +186,9 @@ export function ScreenRun({
                         );
                       })}
                     </div>
-                    <p className="text-xs text-sub">{TEAM_POINTS} points for each team marked.</p>
+                    <p className="text-xs text-sub">
+                      {pointsText(TEAM_POINTS)} for each team marked.
+                    </p>
                   </fieldset>
                   <Board rows={teamBoard(teams, marks)} caption="Scores so far" />
                 </>

@@ -15,6 +15,7 @@ import { describe, expect, it } from "vitest";
 import type { QuizItem } from "@/lib/stores/workspace-types";
 import { displayAnswer, gameFromQuestions } from "@/lib/quiz/game";
 import { QUIZ_CAPS } from "@/lib/quiz/limits";
+import { QUIZ_POINTS } from "@/lib/quiz/score";
 import { practiceInit, practiceReducer, type PracticeState } from "@/lib/quiz/practice";
 import type { QuizResultQuestion, QuizRoundResult } from "@/lib/quiz/result";
 import { readQuizRun, teamMisses } from "@/lib/quiz-tool/runs";
@@ -320,7 +321,10 @@ describe("teams on one screen", () => {
     expect(freeTeamName(["Team 1", "Team 3", "Team 2"], 2)).toBe("Team 4");
   });
 
-  it("scores 100 points a right question, most points first, ties in the order typed", () => {
+  it("scores a right question as the runner does, most points first, ties in the order typed", () => {
+    // One scale on the screen: the runner's "Right. Plus 1,000 points." and the board.
+    expect(TEAM_POINTS).toBe(QUIZ_POINTS.base);
+    expect(TEAM_POINTS).toBe(1000);
     const marks = new Map<string, Set<number>>([
       ["a", new Set([1, 2])],
       ["b", new Set([2, 9])],

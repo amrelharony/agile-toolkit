@@ -536,8 +536,11 @@ describe("one screen", () => {
       "aria-pressed",
       "true"
     );
+    // The board counts on the runner's scale: a right answer is 1,000 points in both.
+    expect(screen.getByText("Right. Plus 1,000 points.")).toBeInTheDocument();
+    expect(screen.getByText("1,000 points for each team marked.")).toBeInTheDocument();
     const board = screen.getByRole("table", { name: "Scores so far" });
-    expect(within(board).getAllByRole("row")[1]).toHaveTextContent("Owls1100");
+    expect(within(board).getAllByRole("row")[1]).toHaveTextContent("Owls11,000");
     await next();
     await answer([r1, r2], () => true);
     const group2 = await screen.findByRole("group", { name: "Which teams got it right?" });
@@ -545,7 +548,7 @@ describe("one screen", () => {
     await click(within(group2).getByRole("button", { name: "Foxes" }));
     await next();
     expect(await screen.findByRole("heading", { name: "Final scores" })).toHaveFocus();
-    expect(screen.getByText("Owls won with 200 points.")).toBeInTheDocument();
+    expect(screen.getByText("Owls won with 2,000 points.")).toBeInTheDocument();
     const run = runs()[0];
     expect(run).toMatchObject({ mode: "screen", players: 2 });
     expect(run.questions.map((x) => [x.answered, x.right]).sort()).toEqual([

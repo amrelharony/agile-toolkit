@@ -18,6 +18,7 @@ import { lineKey } from "@/lib/quiz/bank";
 import { QUIZ_CAPS } from "@/lib/quiz/limits";
 import type { PracticeState } from "@/lib/quiz/practice";
 import type { QuizRoundResult } from "@/lib/quiz/result";
+import { QUIZ_POINTS } from "@/lib/quiz/score";
 import { cleanName } from "@/lib/realtime/sanitize";
 import { cutText } from "@/lib/utils/cut-text";
 import {
@@ -36,8 +37,12 @@ export const LIVE_TOO_FEW = "A live quiz needs at least 3 checked questions.";
 /** Why nothing was saved when only polls were played. */
 export const ONLY_POLLS_PLAYED = "Only polls were played, so there are no scores to save.";
 
-/** The points a team gets for each question it got right on one screen. */
-export const TEAM_POINTS = 100;
+/**
+ * The points a team gets for each question it got right on one screen: the
+ * engine's own for a right answer (`QUIZ_POINTS.base`), so the board counts
+ * on the same scale as the runner's "Right. Plus 1,000 points." above it.
+ */
+export const TEAM_POINTS = QUIZ_POINTS.base;
 
 /** How many teams a one-screen game keeps score for. */
 export const SCREEN_TEAMS = { min: 2, max: 8 } as const;
