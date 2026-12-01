@@ -1,5 +1,6 @@
 import { isExampleId } from "@/components/tool-frame/example-data";
-import type { Story } from "@/lib/stores/workspace-types";
+import { multiTeamLines } from "@/lib/refinement/multi-team";
+import type { MultiTeamRefinement, Story } from "@/lib/stores/workspace-types";
 import { criteriaMarkdownLines, gwtLines } from "@/lib/stories/fields";
 import { metCriteria, readinessState, type RefinementSession } from "./session";
 import type { Criterion, StorySave } from "./store";
@@ -122,14 +123,17 @@ function storyTable(stories: readonly Story[], criteria: readonly Criterion[]): 
 /**
  * The session as Markdown, for the refinement notes or the planning thread:
  * the verdict, the Definition of Ready, what's left to refine, what's
- * ready, those stories' acceptance criteria (as many as there is room
- * for), and the checks saved by name.
+ * ready, the session with several teams when one is open (per team its
+ * stories, the questions, the stories not decided), those stories'
+ * acceptance criteria (as many as there is room for), and the checks saved
+ * by name.
  */
 export function toMarkdown(
   session: RefinementSession,
   criteria: readonly Criterion[],
   history: readonly StorySave[],
-  now: Date = new Date()
+  now: Date = new Date(),
+  multiTeam?: MultiTeamRefinement | null
 ): string {
   const lines = [`# Backlog refinement — ${mdDate(now)}`, "", `**${refinementVerdict(session)}**`];
   // An example left loaded beside the team's own stories mustn't read as their notes.
@@ -159,6 +163,14 @@ export function toMarkdown(
       "",
       ...storyTable(session.ready, criteria)
     );
+  }
+  if (multiTeam) {
+    const example = isExampleId(multiTeam.id);
+    // The session's own kind of stories: an example session's picks are on the example's.
+    const stories = [...session.toRefine, ...session.ready].filter(
+      (s) => isExampleId(s.id) === example
+    );
+    lines.push("", ...multiTeamLines(multiTeam, stories, { own: false, undecided: true, example }));
   }
   lines.push(...criteriaSection([...session.toRefine, ...session.ready]));
   if (history.length > 0) {

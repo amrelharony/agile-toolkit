@@ -14,7 +14,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { safeJSONStorage } from "@/lib/stores/safe-storage";
-import type { HandoffLink, Story } from "@/lib/stores/workspace-types";
+import type { HandoffLink, MultiTeamRefinement, Story } from "@/lib/stores/workspace-types";
 import { todayLocalISO } from "@/lib/utils/formatters";
 
 /* -------------------------------------------------------------------------- */
@@ -73,6 +73,12 @@ export interface RefinementStore {
    * and agents never see them.
    */
   exampleStories: Story[];
+  /**
+   * The example's session with several teams ("example-" id, picks on the
+   * example stories), beside them, so no example row reaches the
+   * workspace. The page reads it through readMultiTeamRefinement.
+   */
+  exampleSession: MultiTeamRefinement | null;
 
   setCriterion: (id: string, label: string) => void;
   setCriterionDescription: (id: string, description: string) => void;
@@ -105,6 +111,7 @@ export interface RefinementStore {
   setExampleStories: (stories: Story[]) => void;
   /** Replace one example story (a check or "Mark ready" on the example). */
   putExampleStory: (story: Story) => void;
+  setExampleSession: (session: MultiTeamRefinement | null) => void;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -134,6 +141,12 @@ export function checkCounts(
   return { metCount, totalCriteria, passRate };
 }
 
+/** A stored example session: a row with an "example-" id (the page's reader checks the rest). */
+function isExampleSession(v: unknown): boolean {
+  const id = v && typeof v === "object" ? (v as { id?: unknown }).id : undefined;
+  return typeof id === "string" && id.startsWith("example-");
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Store                                                                     */
 /* -------------------------------------------------------------------------- */
@@ -147,6 +160,7 @@ export const useRefinementStore = create<RefinementStore>()(
       currentChecks: {},
       history: [],
       exampleStories: [],
+      exampleSession: null,
 
       setCriterion: (id, label) =>
         set((s) => ({
@@ -238,6 +252,8 @@ export const useRefinementStore = create<RefinementStore>()(
         set((s) => ({
           exampleStories: s.exampleStories.map((x) => (x.id === story.id ? story : x)),
         })),
+
+      setExampleSession: (session) => set({ exampleSession: session }),
     }),
     {
       name: "agile-toolkit:refinement",
@@ -267,6 +283,10 @@ export const useRefinementStore = create<RefinementStore>()(
             : {}),
           ...(Array.isArray(p.exampleStories)
             ? { exampleStories: p.exampleStories as Story[] }
+            : {}),
+          // Only an example's session: the page reads it through the reader.
+          ...(isExampleSession(p.exampleSession)
+            ? { exampleSession: p.exampleSession as MultiTeamRefinement }
             : {}),
         };
       },
