@@ -6,7 +6,8 @@
  * - `expireCandidates` is the pure part: the stored list without the expired
  *   candidates, or null when nothing changes. It also drops rows the reader
  *   can't read (no id or plan) or repeats, which no page could show or
- *   remove, and dates a candidate with no time at all now, once, so it too
+ *   remove, and dates a candidate with no time at all, or one dated past
+ *   this device's clock (model's CLOCK_SLACK_MS), now, once, so it too
  *   expires 90 days later.
  * - `currentCandidates` is what every reader of the store shows: the clean
  *   list without the expired, so nothing past its 90 days shows even before
@@ -24,7 +25,13 @@
  */
 
 import { isExampleId } from "@/lib/utils/example-id";
-import { candidateTime, readCandidate, readCandidates, type HiringCandidate } from "./model";
+import {
+  candidateTime,
+  isAheadOf,
+  readCandidate,
+  readCandidates,
+  type HiringCandidate,
+} from "./model";
 
 /** How long a candidate is kept after their last change. */
 export const CANDIDATE_KEEP_DAYS = 90;
@@ -68,7 +75,10 @@ export function expireCandidates(
       removed++;
       continue;
     }
-    if (candidateTime(raw) === null) {
+    // No time at all, or one past this device's clock (beyond the slack):
+    // write the reader's date (now) back once, so the 90 days run from it.
+    const time = candidateTime(raw);
+    if (time === null || isAheadOf(time, now)) {
       changed = true;
       out.push(c);
       continue;

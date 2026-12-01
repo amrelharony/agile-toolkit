@@ -97,6 +97,25 @@ describe("the 90 days", () => {
     expect(out?.candidates[1].updatedAt).toBe(NOW.toISOString());
     expect(expireCandidates(out!.candidates, NOW)).toBeNull();
   });
+
+  it("dates a candidate from a clock a year ahead now, once, so it still goes 90 days later", () => {
+    const yearAhead = new Date(NOW.getTime() + 365 * DAY).toISOString();
+    const skewed = candidate("ahead", yearAhead);
+    const slightly = candidate("slight", new Date(NOW.getTime() + 60 * 60 * 1000).toISOString());
+    const out = expireCandidates([skewed, slightly], NOW);
+    expect(out?.removed).toBe(0);
+    expect(out?.candidates.map((c) => [c.id, c.updatedAt, c.createdAt])).toEqual([
+      ["ahead", NOW.toISOString(), NOW.toISOString()],
+      // An hour ahead is a clock a little apart: kept as stored.
+      ["slight", slightly.updatedAt, slightly.createdAt],
+    ]);
+    expect(out?.candidates[1]).toBe(slightly);
+    expect(expireCandidates(out!.candidates, NOW)).toBeNull();
+    const later = new Date(NOW.getTime() + 91 * DAY);
+    expect(expireCandidates(out!.candidates, later)?.candidates.map((c) => c.id)).toEqual([]);
+    // Every reader shows it dated now, before the watcher has written.
+    expect(currentCandidates([skewed], NOW)[0].updatedAt).toBe(NOW.toISOString());
+  });
 });
 
 describe("watchCandidateExpiry", () => {

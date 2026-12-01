@@ -251,10 +251,27 @@ export function candidateTime(raw: unknown): string | null {
   return times.length > 0 ? times.reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a)) : null;
 }
 
-/** One stored candidate, read clean, or null when it has no id or plan. */
+/**
+ * How far past this device's clock a stored time may be and still be
+ * taken as it is: clocks a little apart are normal between devices. A time
+ * later than that (a clock a year ahead, an edited backup) would keep a
+ * candidate past their 90 days, so the reader dates it now instead.
+ */
+export const CLOCK_SLACK_MS = 24 * 60 * 60 * 1000;
+
+/** Whether a stored time is later than `now` plus CLOCK_SLACK_MS. */
+export const isAheadOf = (time: string, now: Date): boolean =>
+  Date.parse(time) > now.getTime() + CLOCK_SLACK_MS;
+
+/**
+ * One stored candidate, read clean, or null when it has no id or plan. A
+ * last change (or creation) dated past `now` beyond CLOCK_SLACK_MS reads
+ * as `now`, so the 90 days still run.
+ */
 export function readCandidate(raw: unknown, now: Date = new Date()): HiringCandidate | null {
   if (!isRecord(raw) || !isId(raw.id) || !isId(raw.planId)) return null;
-  const updatedAt = candidateTime(raw) ?? now.toISOString();
+  const stored = candidateTime(raw);
+  const updatedAt = stored && !isAheadOf(stored, now) ? stored : now.toISOString();
   const seen = new Set<string>();
   const scorecards = (Array.isArray(raw.scorecards) ? raw.scorecards : [])
     .map((s) => readScorecard(s, updatedAt))
@@ -273,7 +290,10 @@ export function readCandidate(raw: unknown, now: Date = new Date()): HiringCandi
     scorecards,
     ...(isTime(raw.debriefOpenedAt) ? { debriefOpenedAt: raw.debriefOpenedAt } : {}),
     ...(decision ? { decision } : {}),
-    createdAt: isTime(raw.createdAt) ? raw.createdAt : updatedAt,
+    createdAt:
+      isTime(raw.createdAt) && Date.parse(raw.createdAt) <= Date.parse(updatedAt)
+        ? raw.createdAt
+        : updatedAt,
     updatedAt,
   };
 }

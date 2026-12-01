@@ -5,6 +5,7 @@ import {
   CANDIDATES_TOO_BIG,
   CANDIDATE_GONE,
   CANDIDATE_MAX,
+  CLOCK_SLACK_MS,
   SCORECARDS_FULL,
   candidateStoreProblem,
   candidatesOf,
@@ -195,6 +196,28 @@ describe("readCandidates", () => {
     expect(fromCard.updatedAt).toBe(AT);
     const timeless = readCandidate({ id: "b", planId: "p", label: "B" }, NOW)!;
     expect(timeless.updatedAt).toBe(NOW.toISOString());
+  });
+
+  it("dates a time past this device's clock now, beyond a day's slack", () => {
+    const at = (ms: number) => new Date(NOW.getTime() + ms).toISOString();
+    const ahead = readCandidate(
+      {
+        id: "a",
+        planId: "p",
+        label: "A",
+        createdAt: at(400 * 86_400_000),
+        updatedAt: at(400 * 86_400_000),
+      },
+      NOW
+    )!;
+    expect(ahead.updatedAt).toBe(NOW.toISOString());
+    expect(ahead.createdAt).toBe(NOW.toISOString());
+    const within = readCandidate(
+      { id: "b", planId: "p", label: "B", createdAt: AT, updatedAt: at(CLOCK_SLACK_MS) },
+      NOW
+    )!;
+    expect(within.updatedAt).toBe(at(CLOCK_SLACK_MS));
+    expect(within.createdAt).toBe(AT);
   });
 });
 
