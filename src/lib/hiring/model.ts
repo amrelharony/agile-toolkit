@@ -743,10 +743,17 @@ export function withoutCompetency(
  * Undo of `withoutCompetency`: the competency and its questions back at
  * their places in the plan as it is now, and each stage that still exists
  * asking them again (edits made meanwhile are kept). Nothing changes when
- * it is already back.
+ * it is already back, or when the plan has since filled up (with it, the
+ * competencies or the questions would pass their caps): nothing added
+ * meanwhile is ever dropped to make room.
  */
 export function restoreCompetency(plan: HiringPlan, removed: RemovedCompetency): HiringPlan {
   if (plan.competencies.some((c) => c.id === removed.competency.id)) return plan;
+  if (plan.competencies.length >= HIRING_MAX.competencies) return plan;
+  const missing = removed.questions.filter(
+    ({ question }) => !plan.questions.some((q) => q.id === question.id)
+  ).length;
+  if (plan.questions.length + missing > HIRING_MAX.questions) return plan;
   const competencies = [...plan.competencies];
   competencies.splice(Math.min(removed.index, competencies.length), 0, removed.competency);
   const questions = [...plan.questions];
@@ -759,16 +766,16 @@ export function restoreCompetency(plan: HiringPlan, removed: RemovedCompetency):
   const stages = plan.stages.map((s) => {
     const before = removed.stageQuestions[s.id];
     if (!before) return s;
-    const ids = before.filter((id) => s.questionIds.includes(id) || back.has(id));
+    // Its questions come back only while the stage has room for them.
+    const room = Math.max(0, HIRING_MAX.stageQuestions - s.questionIds.length);
+    const returning = new Set(
+      before.filter((id) => back.has(id) && !s.questionIds.includes(id)).slice(0, room)
+    );
+    const ids = before.filter((id) => s.questionIds.includes(id) || returning.has(id));
     const extra = s.questionIds.filter((id) => !ids.includes(id));
-    return { ...s, questionIds: [...ids, ...extra].slice(0, HIRING_MAX.stageQuestions) };
+    return { ...s, questionIds: [...ids, ...extra] };
   });
-  return {
-    ...plan,
-    competencies: competencies.slice(0, HIRING_MAX.competencies),
-    questions: questions.slice(0, HIRING_MAX.questions),
-    stages,
-  };
+  return { ...plan, competencies, questions, stages };
 }
 
 /** A question to add, as typed, drafted or taken from the bank. */

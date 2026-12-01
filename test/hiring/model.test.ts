@@ -468,6 +468,59 @@ describe("the changes", () => {
     expect(withoutCompetency(p, "nope")).toBeNull();
   });
 
+  it("never drops what was added meanwhile to put a removed competency back", () => {
+    const eight = plan({
+      competencies: Array.from({ length: 8 }, (_, i) => ({
+        id: `c${i}`,
+        name: `C${i}`,
+        weight: 2 as const,
+      })),
+      questions: [
+        { id: "q0", competencyId: "c0", text: "Tell me about c0.", kind: "past", lookFor: ["x"] },
+      ],
+      stages: [],
+    });
+    const out = withoutCompetency(eight, "c0")!;
+    const refilled = withCompetency(
+      out.plan,
+      { name: "Kubernetes", weight: 2 },
+      "c9"
+    ) as HiringPlan;
+    expect(refilled.competencies).toHaveLength(8);
+    // Full again: Undo changes nothing, rather than drop Kubernetes and orphan q0.
+    expect(restoreCompetency(refilled, out.removed)).toBe(refilled);
+    // The questions would pass their cap: the same.
+    const p = plan();
+    const gone = withoutCompetency(p, "c1")!;
+    const many = Array.from({ length: HIRING_MAX.questions - 1 }, (_, i) => ({
+      text: `Tell me about piece of work number ${i}.`,
+      kind: "past" as const,
+      lookFor: ["x"],
+    }));
+    const crowded = withQuestions(gone.plan, "c2", many, counter());
+    if (typeof crowded === "string") throw new Error(crowded);
+    expect(crowded.plan.questions).toHaveLength(HIRING_MAX.questions);
+    expect(restoreCompetency(crowded.plan, gone.removed)).toBe(crowded.plan);
+    // A stage filled meanwhile keeps its questions, and takes back only what fits.
+    const staged = { ...gone.plan };
+    const extra = Array.from({ length: 11 }, (_, i) => `x${i}`);
+    staged.stages = [{ ...gone.plan.stages[0], questionIds: ["q3", ...extra] }];
+    staged.questions = [
+      ...gone.plan.questions,
+      ...extra.map((id) => ({
+        id,
+        competencyId: "c2",
+        text: `Tell me about ${id}.`,
+        kind: "past" as const,
+        lookFor: ["x"],
+      })),
+    ];
+    const back = restoreCompetency(staged, gone.removed);
+    expect(back.questions.filter((q) => q.competencyId === "c1")).toHaveLength(2);
+    expect(back.stages[0].questionIds).toHaveLength(HIRING_MAX.stageQuestions);
+    expect(back.stages[0].questionIds).toEqual(expect.arrayContaining(["q3", ...extra]));
+  });
+
   it("adds questions as many as fit, skipping repeats of words or bank question", () => {
     const p = plan();
     const out = withQuestions(
