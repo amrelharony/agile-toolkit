@@ -52,6 +52,21 @@ vi.mock("@/lib/realtime/vote-room/use-vote-room", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/realtime/vote-room/use-vote-room")>()),
   useVoteRoomsAvailable: () => rooms.value,
 }));
+// How many built-in set loads fail next (0: they all load).
+const setLoads = vi.hoisted(() => ({ fail: 0 }));
+vi.mock("@/lib/quiz/banks", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/quiz/banks")>();
+  return {
+    ...actual,
+    loadBuiltInSet: (id: string | null | undefined) => {
+      if (setLoads.fail > 0) {
+        setLoads.fail--;
+        return Promise.reject(new Error("offline"));
+      }
+      return actual.loadBuiltInSet(id);
+    },
+  };
+});
 const host = vi.hoisted(() => ({
   mounts: 0,
   ends: 0,
@@ -65,7 +80,12 @@ vi.mock("@/components/collab/quiz-room/host-quiz-room", () => ({
 
 import { QuizClient } from "@/app/(tools)/quiz/quiz-client";
 import { EXAMPLE_QUIZ_ID } from "@/app/(tools)/quiz/example";
-import { LIVE_PICKER_REASON, LIVE_WAY_NAMES, SCREEN_WHILE_LIVE } from "@/app/(tools)/quiz/live-tab";
+import {
+  LIVE_PICKER_REASON,
+  LIVE_WAY_NAMES,
+  SCREEN_WHILE_LIVE,
+  SET_LOAD_FAILED,
+} from "@/app/(tools)/quiz/live-tab";
 import { RUN_MODES } from "@/components/collab/run-modes";
 import type { SaveQuizResult } from "@/components/collab/quiz-room/quiz-room-host";
 import { useSaveQuizResult } from "@/components/collab/quiz-room/save-quiz-result";
@@ -298,6 +318,7 @@ beforeEach(() => {
   host.ends = 0;
   host.props = null;
   host.latest = null;
+  setLoads.fail = 0;
   rooms.value = { available: true, reason: null };
   localStorage.clear();
   sessionStorage.clear();
@@ -339,6 +360,20 @@ describe("the live quiz", () => {
     expect(logged(QUIZ_ACTIONS.LIVE_STARTED).map((l) => l.payload)).toEqual([
       { quizId: "quiz_a", questions: 4 },
     ]);
+  });
+
+  it("keeps focus on the picker when a set that didn't load is loaded again", async () => {
+    setLoads.fail = 1;
+    await openLive();
+    const again = await within(live()).findByRole("button", { name: "Load the set again" }, LOADED);
+    expect(within(live()).getAllByText(SET_LOAD_FAILED).length).toBeGreaterThan(0);
+    again.focus();
+    await click(again);
+    expect(within(live()).queryByRole("button", { name: "Load the set again" })).toBeNull();
+    expect(within(live()).getByLabelText("Questions from")).toHaveFocus();
+    expect(
+      await within(live()).findByRole("button", { name: "Run a live quiz" }, LOADED)
+    ).toBeInTheDocument();
   });
 
   it("needs at least 3 checked questions", async () => {

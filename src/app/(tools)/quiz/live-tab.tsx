@@ -210,7 +210,8 @@ export function LiveTab({
   const [screenLine, setScreenLine] = useState<string | null>(null);
   const screenButton = useRef<HTMLButtonElement>(null);
   const teamsRef = useRef<HTMLDivElement>(null);
-  const focusNext = useRef<"screen" | { team: number } | null>(null);
+  const pickerRef = useRef<HTMLSelectElement>(null);
+  const focusNext = useRef<"screen" | "picker" | { team: number } | null>(null);
 
   const quiz = quizzes.find((b) => b.id === sourceId) ?? null;
   const builtIn = builtInSetInfo(sourceId);
@@ -332,10 +333,11 @@ export function LiveTab({
   useEffect(() => {
     const want = focusNext.current;
     if (!want) return;
-    if (want === "screen") {
-      if (!screenButton.current) return;
+    if (want === "screen" || want === "picker") {
+      const el = want === "screen" ? screenButton.current : pickerRef.current;
+      if (!el) return;
       focusNext.current = null;
-      screenButton.current.focus();
+      el.focus();
       return;
     }
     focusNext.current = null;
@@ -531,6 +533,7 @@ export function LiveTab({
           {(control) => (
             <select
               {...control}
+              ref={pickerRef}
               aria-describedby={
                 [control["aria-describedby"], held ? `${id}-held` : null]
                   .filter(Boolean)
@@ -580,13 +583,15 @@ export function LiveTab({
             type="button"
             variant="outline"
             size="sm"
-            onClick={() =>
+            onClick={() => {
+              // This button goes with the failure: focus stays near, on the picker.
+              focusNext.current = "picker";
               setSets((prev) => {
                 const next = { ...prev };
                 delete next[setId];
                 return next;
-              })
-            }
+              });
+            }}
           >
             Load the set again
           </Button>
