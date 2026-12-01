@@ -308,6 +308,20 @@ describe("scorecards", () => {
     });
   });
 
+  it("moves focus to the refusal when Submit is refused with nothing scored", async () => {
+    seed([plan()], [candidate()]);
+    await openCandidate("C-01");
+    newCard("Ana");
+    // The form takes focus once it opens; the person then scores.
+    await waitFor(() => expect(screen.getByLabelText(/^Stage/)).toHaveFocus());
+    score(1, "Not asked");
+    score(2, "Not asked");
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    const refusal = await screen.findByText("Score at least one question before you submit.");
+    await waitFor(() => expect(refusal).toHaveFocus());
+    expect(stored()[0].scorecards).toEqual([]);
+  });
+
   it("hides the other scorecards while one is open", async () => {
     seed([plan()], [candidate({ scorecards: [card()] })]);
     await openCandidate("C-01");

@@ -65,6 +65,7 @@ export const ScorecardForm = forwardRef<
   const [tick, setTick] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const formErrorRef = useRef<HTMLParagraphElement>(null);
   const firstRef = useRef<HTMLElement | null>(null);
   useImperativeHandle(ref, () => ({ focus: () => firstRef.current?.focus() }), []);
 
@@ -82,7 +83,15 @@ export const ScorecardForm = forwardRef<
     : NO_ERRORS;
 
   useEffect(() => {
-    if (tick > 0) focusFirstInvalid(formRef.current);
+    if (tick === 0) return;
+    const root = formRef.current;
+    // A field to fix takes focus; a refusal of the whole card (nothing
+    // scored) has no field, so its line takes focus and is read out.
+    if (root?.querySelector('[aria-invalid="true"], [data-scale-invalid="true"]')) {
+      focusFirstInvalid(root);
+    } else {
+      formErrorRef.current?.focus();
+    }
   }, [tick]);
 
   const update = (patch: Partial<ScorecardDraft>) => {
@@ -299,7 +308,11 @@ export const ScorecardForm = forwardRef<
         })}
       </ol>
 
-      {errors.form && <p className="text-sm text-danger">{errors.form}</p>}
+      {errors.form && (
+        <p ref={formErrorRef} tabIndex={-1} className="text-sm text-danger outline-none">
+          {errors.form}
+        </p>
+      )}
       {problem && (
         <p role="status" className="text-sm text-warning">
           {problem}
