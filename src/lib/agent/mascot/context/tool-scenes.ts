@@ -655,6 +655,13 @@ export const TOOL_SCENES: readonly ToolScenes[] = [
     open: ["shield"],
     actions: { amr_cheer: ["shield.together"] },
   },
+  // A scorecard submitted is an interview's notes taken, as in User Interviews. The page
+  // cheers nothing, so the scene keys on the logged name; it reads no candidate or score.
+  {
+    toolId: "hiring-kit",
+    open: ["interview"],
+    actions: { scorecard_submitted: ["interview.note"] },
+  },
   // A note on a pattern makes him think along; a pattern sent to the next retro is a to-do
   // taken, as in the Parking Lot. Trying to Using cheers ("scrum-guide", "milestone") in the
   // same tick as pattern_adopted: no scene. Quiz waits for its live and one-screen play (P3.5b).

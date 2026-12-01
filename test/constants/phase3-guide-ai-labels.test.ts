@@ -146,6 +146,12 @@ const TOOLS: {
     buttons: ["quiz/draft-panel.tsx"],
     accept: ["Add"],
   },
+  // P3.6b: drafted questions are taken with the kit's "Add", a suggested rewrite with "Use".
+  {
+    id: "hiring-kit",
+    buttons: ["hiring-kit/add-questions.tsx", "hiring-kit/review-panel.tsx"],
+    accept: ["Add", "Use"],
+  },
 ];
 
 describe("the phase 3 guides name the AI buttons as the pages label them", () => {
@@ -251,6 +257,22 @@ describe("the phase 3 guides name the AI buttons as the pages label them", () =>
       x.includes("Ask Amr to draft")
     );
     expect(step).toMatch(/\bAdd\b/);
+  });
+
+  it("pins the Hiring Kit's own AI labels", () => {
+    expect(aiLabels("hiring-kit/add-questions.tsx")).toEqual([
+      { label: "Ask Amr for questions", fallbackLabel: "Questions from the bank" },
+    ]);
+    // Check the questions reads the same with AI or without, so the guide holds either way.
+    expect(aiLabels("hiring-kit/review-panel.tsx")).toEqual([
+      { label: "Check the questions", fallbackLabel: "Check the questions" },
+    ]);
+    // The guide names each accept word in the same step as its buttons.
+    const step = GUIDES.find((g) => g.toolId === "hiring-kit")?.steps.find((x) =>
+      x.includes("Ask Amr for questions")
+    );
+    expect(step).toMatch(/\bthen Add the ones you want\b/);
+    expect(step).toMatch(/\bUse takes a rewrite\b/);
   });
 
   it("pins Coaching Studio's own AI labels", () => {
