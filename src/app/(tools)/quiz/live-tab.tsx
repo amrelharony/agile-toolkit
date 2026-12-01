@@ -50,6 +50,7 @@ import { gameFromQuestions, type QuizGame } from "@/lib/quiz/game";
 import type { QuizRoundResult } from "@/lib/quiz/result";
 import { plural } from "@/lib/quiz-tool/format";
 import { practicePool, readyLine, topicOf, type PracticeQuestion } from "@/lib/quiz-tool/pick";
+import { builtInQuestionsFor } from "@/lib/quiz-tool/refs";
 import { newQuizRunId, type RunQuestionMeta } from "@/lib/quiz-tool/runs";
 import {
   LIVE_MIN_QUESTIONS,
@@ -239,6 +240,35 @@ export function LiveTab({
     };
   }, [setId, setLoad]);
 
+  // A quiz's copies of built-in questions (each with its `ref`) link to where to read
+  // more and keep their Scrum Guide part in a run, as in Practise: the sets they
+  // name load once the quiz is picked.
+  const refsKey = quiz
+    ? quiz.questions
+        .map((q) => q.ref ?? "")
+        .filter(Boolean)
+        .join("\n")
+    : "";
+  const [copies, setCopies] = useState<{
+    key: string;
+    built: ReadonlyMap<string, BuiltInQuestion>;
+  } | null>(null);
+  useEffect(() => {
+    if (!refsKey) return;
+    let alive = true;
+    builtInQuestionsFor(refsKey.split("\n"))
+      .then((built) => {
+        if (alive) setCopies({ key: refsKey, built });
+      })
+      .catch(() => {
+        /* no links for the copies, as for a question of one's own */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [refsKey]);
+  const copiedFrom = copies && copies.key === refsKey ? copies.built : null;
+
   const subject = useMemo<Subject | null>(() => {
     if (quiz) {
       return {
@@ -247,7 +277,12 @@ export function LiveTab({
         builtIn: false,
         example: isExampleId(quiz.id),
         questions: quiz.questions,
-        meta: new Map(quiz.questions.map((q) => [q.id, { topic: topicOf(q) }])),
+        meta: new Map<string, PracticeMeta>(
+          quiz.questions.map((q) => {
+            const built = q.ref ? copiedFrom?.get(q.ref) : undefined;
+            return [q.id, { topic: topicOf(q), ...(built ? { built } : {}) }];
+          })
+        ),
       };
     }
     if (builtIn && setLoad && setLoad !== "failed") {
@@ -261,7 +296,7 @@ export function LiveTab({
       };
     }
     return null;
-  }, [quiz, builtIn, setLoad]);
+  }, [quiz, builtIn, setLoad, copiedFrom]);
 
   const playable = useMemo(
     () => (subject ? playableQuestions({ questions: [...subject.questions] }) : []),

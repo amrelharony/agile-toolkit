@@ -70,6 +70,7 @@ import { RUN_MODES } from "@/components/collab/run-modes";
 import type { SaveQuizResult } from "@/components/collab/quiz-room/quiz-room-host";
 import { useSaveQuizResult } from "@/components/collab/quiz-room/save-quiz-result";
 import { QUIZ_ACTIONS } from "@/lib/history/event-actions";
+import { builtInQuestionsFor } from "@/lib/quiz-tool/refs";
 import { LIVE_TOO_FEW, TEAMS_SAME_NAME } from "@/lib/quiz-tool/team-runs";
 import {
   QUIZ_LIVE_NAMES_LINE,
@@ -271,6 +272,12 @@ async function answer(questions: QuizItem[], right: (x: QuizItem) => boolean) {
   return shown;
 }
 const next = () => click(screen.getByRole("button", { name: /^(Next question|See your score)$/ }));
+/** The built-in set a quiz's copies name has loaded (the page asked for it first). */
+async function copiesLoaded() {
+  await act(async () => {
+    await builtInQuestionsFor(["scrum-guide-01"]);
+  });
+}
 
 beforeAll(async () => {
   await Promise.all([
@@ -407,6 +414,22 @@ describe("the live quiz", () => {
     expect(screen.getByRole("heading", { name: r1.prompt })).toBeInTheDocument();
     // The room is still there.
     expect(host.mounts).toBe(1);
+  });
+
+  it("keeps the Guide part of a built-in question's copy in a live run, as practice does", async () => {
+    const copy = q("qq_copy", { ref: "scrum-guide-01", source: "bank" });
+    useWorkspaceStore.setState({
+      quizBanks: [quiz({ id: "quiz_e", title: "Copies", questions: [copy, r1, r2] })],
+    });
+    await openLive("quiz_e");
+    await copiesLoaded();
+    await startRoom();
+    await click(screen.getByRole("button", { name: "Save the stand-in results" }));
+    expect(runs()[0].questions.map((x) => [x.prompt, x.guideRef])).toEqual([
+      [copy.prompt, "definition"],
+      [r1.prompt, undefined],
+      [r2.prompt, undefined],
+    ]);
   });
 
   it("stops naming the saved game once its run has gone from Results", async () => {
@@ -589,6 +612,31 @@ describe("one screen", () => {
     await click(within(live()).getByRole("button", { name: "Play on one screen" }));
     expect(within(live()).getByRole("alert")).toHaveTextContent(TEAMS_SAME_NAME);
     expect(screen.queryByText(/Question 1 of/)).toBeNull();
+  });
+
+  it("links a copy of a built-in question to where to read more, and keeps its Guide part", async () => {
+    const copy = q("qq_copy", { ref: "scrum-guide-01", source: "bank" });
+    useWorkspaceStore.setState({
+      quizBanks: [quiz({ id: "quiz_e", title: "Copies", questions: [copy, r1] })],
+    });
+    await openLive("quiz_e");
+    await copiesLoaded();
+    await click(within(live()).getByRole("button", { name: "Play on one screen" }));
+    const shown = await answer([copy, r1], () => true);
+    const link = screen.queryByRole("link", { name: /^Read it in the Scrum Guide/ });
+    if (shown.id === copy.id) {
+      expect(link).toHaveTextContent("Read it in the Scrum Guide: Scrum Definition");
+    } else expect(link).toBeNull();
+    await next();
+    const second = await answer([copy, r1], () => true);
+    expect(second.id).not.toBe(shown.id);
+    const link2 = screen.queryByRole("link", { name: /^Read it in the Scrum Guide/ });
+    if (second.id === copy.id) expect(link2).toBeInTheDocument();
+    else expect(link2).toBeNull();
+    await next();
+    await screen.findByRole("heading", { name: "2 of 2 right" }, LOADED);
+    const saved = runs()[0].questions.find((x) => x.prompt === copy.prompt);
+    expect(saved).toMatchObject({ guideRef: "definition", answered: 1, right: 1 });
   });
 
   it("gives a team added after a removal a name of its own, so the game starts", async () => {
