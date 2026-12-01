@@ -1851,7 +1851,10 @@ describe("merit money", () => {
     expect(screen.getByText("1 slip added.")).toBeInTheDocument();
     slip({ Zoë: "50", ada: "0", Bilal: "50" });
     fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
-    expect(screen.getByText(/The totals show from 3 slips/)).toBeInTheDocument();
+    // No promise that a slip can't be worked out: with 3 people, it can.
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /^The totals show from 3 slips\. You've added 2\.$/
+    );
     slip({ Zoë: "30", ada: "70", Bilal: "0" });
     fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
     const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
@@ -1877,6 +1880,11 @@ describe("merit money", () => {
     fireEvent.click(screen.getByRole("button", { name: "Totals only" }));
     fireEvent.change(screen.getByLabelText("Ada"), { target: { value: "200" } });
     fireEvent.change(screen.getByLabelText("Bo"), { target: { value: "100" } });
+    fireEvent.change(screen.getByLabelText("How many slips"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /^The totals show from 3 slips\. You've entered 2\.$/
+    );
     fireEvent.change(screen.getByLabelText("How many slips"), { target: { value: "3" } });
     fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
     expect(screen.getByRole("table")).toBeInTheDocument();

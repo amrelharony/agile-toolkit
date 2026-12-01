@@ -147,7 +147,7 @@ export function MeritSlips({
     if (mode === "slips") {
       if (tally.ballots < MERIT_MIN_SLIPS) {
         setFormError(
-          `The totals show from ${MERIT_MIN_SLIPS} slips, so nobody's slip can be read back. You've added ${tally.ballots}.`
+          `The totals show from ${MERIT_MIN_SLIPS} slips. You've added ${tally.ballots}.`
         );
         return;
       }
@@ -164,9 +164,7 @@ export function MeritSlips({
       return;
     }
     if (n < MERIT_MIN_SLIPS) {
-      setFormError(
-        `The totals show from ${MERIT_MIN_SLIPS} slips, so nobody's slip can be read back. You've entered ${n}.`
-      );
+      setFormError(`The totals show from ${MERIT_MIN_SLIPS} slips. You've entered ${n}.`);
       return;
     }
     const sum = totals.reduce((a, b) => a + b, 0);
