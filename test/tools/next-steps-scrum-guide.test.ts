@@ -28,8 +28,10 @@ const mark = (over: Partial<ScrumPatternMark> = {}): ScrumPatternMark => ({
 const logs = (...marks: ScrumPatternMark[]): ScrumPatternLog[] => [
   { id: SCRUM_PATTERN_LOG_ID, marks, createdAt: AT, updatedAt: AT },
 ];
-const board = (cards: { id: string; done?: boolean }[]): RetroBoard =>
-  ({ id: "retro:current", cards }) as unknown as RetroBoard;
+const board = (
+  cards: { id: string; done?: boolean; carriedFrom?: string }[],
+  id = "retro:current"
+): RetroBoard => ({ id, cards }) as unknown as RetroBoard;
 
 describe("scrumGuideNextSteps", () => {
   it("gives nothing without a log", () => {
@@ -76,6 +78,42 @@ describe("scrumGuideNextSteps", () => {
       label: "Mark Kaizen Pulse as one you use",
       href: "/scrum-guide?pattern=kaizen-pulse",
     });
+  });
+
+  it("follows a retro action carried to later retros, and stops at a loop", () => {
+    const sent = mark({
+      since: "2026-11-20",
+      sentTo: [{ route: "retro-action", targetId: "c1", at: AT }],
+    });
+    // The original stays open on its archived board; the carried copy gets done.
+    const archived = board([{ id: "c1" }], "retro:archived-1");
+    expect(
+      scrumGuideNextSteps(
+        { logs: logs(sent), boards: [board([{ id: "c2", carriedFrom: "c1" }]), archived] },
+        TODAY
+      )
+    ).toEqual([]);
+    const [step] = scrumGuideNextSteps(
+      {
+        logs: logs(sent),
+        boards: [board([{ id: "c2", carriedFrom: "c1", done: true }]), archived],
+      },
+      TODAY
+    );
+    expect(step).toMatchObject({ id: "scrum-guide-adopt" });
+    // Carried twice: the second copy's done counts too.
+    const twice = [
+      board([{ id: "c3", carriedFrom: "c2", done: true }]),
+      board([{ id: "c2", carriedFrom: "c1" }], "retro:archived-2"),
+      archived,
+    ];
+    expect(scrumGuideNextSteps({ logs: logs(sent), boards: twice }, TODAY)).toHaveLength(1);
+    // A chain that loops back on itself ends, not done.
+    const loop = [
+      board([{ id: "c2", carriedFrom: "c1" }]),
+      board([{ id: "c1", carriedFrom: "c2" }], "retro:archived-1"),
+    ];
+    expect(scrumGuideNextSteps({ logs: logs(sent), boards: loop }, TODAY)).toEqual([]);
   });
 
   it("never counts an example mark or a pattern that isn't trying", () => {

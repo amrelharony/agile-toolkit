@@ -5,12 +5,14 @@
  *
  *   1. scrum-guide-look-back: a pattern "trying" for LOOK_BACK_DAYS (28) days
  *      or more, with no look back on or after its 28th day.
- *   2. scrum-guide-adopt: a "trying" pattern whose Retro Actions card is done.
+ *   2. scrum-guide-adopt: a "trying" pattern whose Retro Actions card is done,
+ *      or a copy of it carried onto a later retro is (as Retro Actions'
+ *      follow-through counts a carried action).
  *
  * At most one step of each kind, the longest-tried pattern first.
  */
 
-import type { Workspace } from "@/lib/stores/workspace-types";
+import type { RetroBoard, RetroCard, Workspace } from "@/lib/stores/workspace-types";
 import type { NextStep } from "@/lib/tools/next-steps";
 import { isActionDone } from "@/lib/retro/actions";
 import {
@@ -19,7 +21,6 @@ import {
   findPatternLog,
   patternName,
   realMarks,
-  retroCardOf,
   retroLinkOf,
 } from "./model";
 
@@ -30,6 +31,36 @@ export interface ScrumGuideStepsInput {
 }
 
 const href = (patternId: string) => `/scrum-guide?pattern=${encodeURIComponent(patternId)}`;
+
+/**
+ * Whether the retro action with this card id is done: the card itself, on
+ * any board, or a copy carried onto a later retro, followed down the chain
+ * (the original stays open on its archived board when the copy gets done).
+ */
+export function retroActionDoneIn(
+  boards: readonly RetroBoard[] | undefined
+): (cardId: string) => boolean {
+  const cards = new Map<string, RetroCard[]>();
+  const copies = new Map<string, string[]>();
+  for (const board of boards ?? []) {
+    for (const card of board.cards ?? []) {
+      cards.set(card.id, [...(cards.get(card.id) ?? []), card]);
+      if (card.carriedFrom) {
+        copies.set(card.carriedFrom, [...(copies.get(card.carriedFrom) ?? []), card.id]);
+      }
+    }
+  }
+  return (cardId) => {
+    const seen = new Set<string>();
+    const done = (id: string): boolean => {
+      if (seen.has(id)) return false;
+      seen.add(id);
+      if ((cards.get(id) ?? []).some((c) => isActionDone(c))) return true;
+      return (copies.get(id) ?? []).some(done);
+    };
+    return done(cardId);
+  };
+}
 
 /** Its next steps, given today (YYYY-MM-DD). */
 export function scrumGuideNextSteps(s: ScrumGuideStepsInput, today: string): NextStep[] {
@@ -53,9 +84,10 @@ export function scrumGuideNextSteps(s: ScrumGuideStepsInput, today: string): Nex
     });
   }
 
+  const actionDone = retroActionDoneIn(s.boards);
   const done = trying.find((m) => {
-    const card = retroCardOf(retroLinkOf(m), s.boards);
-    return card ? isActionDone(card) : false;
+    const link = retroLinkOf(m);
+    return link ? actionDone(link.targetId) : false;
   });
   if (done) {
     steps.push({
