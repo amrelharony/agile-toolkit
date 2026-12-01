@@ -43,6 +43,8 @@ import {
   EMPTY_PLAN_DRAFT,
 } from "@/lib/training/model";
 import { planFromRoundId, rotiCountsFrom, rotiRound } from "@/lib/training/roti";
+import { ROTI_POINT_LABELS } from "@/lib/training/parts";
+import { presetById } from "@/lib/quick-vote/presets";
 import { exampleId } from "@/lib/utils/example-id";
 
 const AT = "2026-11-20T09:00:00.000Z";
@@ -401,6 +403,10 @@ describe("the ROTI", () => {
     expect(planFromRoundId("qv:roti")).toBeNull();
     expect(rotiRound("x".repeat(60))).toBeNull();
     expect(rotiRound(exampleId("plan-1"))?.questionnaire.id).toBe("qv:roti:tp-example-plan-1");
+  });
+
+  it("words Log a session's counts as Quick Vote's ROTI format does", () => {
+    expect(presetById("roti")?.points?.map((p) => p.label)).toEqual([...ROTI_POINT_LABELS]);
   });
 
   it("keeps the five counts, or nothing when held back", () => {

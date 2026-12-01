@@ -81,6 +81,19 @@ export const TRAINING_TOOL_USES: Readonly<Record<TrainingToolId, string>> = {
   "team-mixer": "mixing people into new small groups",
 };
 
+/**
+ * The ROTI's five answers, 0 first, as Quick Vote's ROTI format words them
+ * (test/training/model.test.ts pins the two equal), for Log a session's
+ * counts without loading Quick Vote's formats.
+ */
+export const ROTI_POINT_LABELS: readonly string[] = [
+  "0: A waste of my time",
+  "1: Less than I gave",
+  "2: About what I gave",
+  "3: More than I gave",
+  "4: Far more than I gave",
+];
+
 /** The 4Cs' credit line (Decision D5), shown under the plan and in the export. */
 export const TRAINING_CREDIT = {
   text: "The 4Cs come from Sharon Bowman's Training from the Back of the Room. The ideas and words here are our own.",
