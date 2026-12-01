@@ -119,7 +119,7 @@ export const ROSTER_TOOLS: readonly { toolId: string; use: string }[] = [
   },
   {
     toolId: "know-each-other",
-    use: "Offers teammates to start a user manual, map and game facts for, and flags the entries of people no longer on the team.",
+    use: "Offers teammates to start a user manual, map and game facts for, gives a pasted reply from someone on the team their Team page name, and flags the entries of people no longer on the team.",
   },
   {
     toolId: "community-of-practice",

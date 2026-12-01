@@ -257,6 +257,8 @@ const LEAVES: Record<string, { module: Record<string, unknown>; names: readonly 
       "KNOW_KEPT_TEXT_OWNER",
       "KNOW_REMOVE_TEXT_VISITOR",
       "KNOW_REMOVE_TEXT_OWNER",
+      "KNOW_REMOVE_ALL_TEXT_VISITOR",
+      "KNOW_REMOVE_ALL_TEXT_OWNER",
       "KNOW_FILL_NOTICE",
       "KNOW_REPLY_WARNING",
       "KNOW_JOHARI_PASS_NOTE",
@@ -265,6 +267,8 @@ const LEAVES: Record<string, { module: Record<string, unknown>; names: readonly 
       "KNOW_EXPORT_NOTE",
       "KNOW_FILL_LINK_LINE",
       "KNOW_FILL_KEPT_LINE",
+      "KNOW_ADD_HINT",
+      "KNOW_PROMPTS_AI_SENDS",
     ],
   },
   learning: {

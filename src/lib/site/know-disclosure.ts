@@ -61,4 +61,39 @@ export const KNOW_FILL_LINK_LINE =
 export const KNOW_FILL_KEPT_LINE =
   "Nothing on our side. Your reply goes wherever you send it; the facilitator's toolkit keeps it, as the notice says.";
 
+/** Under Add a person (W2, C08). */
+export const KNOW_ADD_HINT =
+  "Add only what people chose to share. They can ask you to remove it at any time.";
+
+/** Beside Ask Amr for prompts, shown only while it will send (W9, C08). */
+export const KNOW_PROMPTS_AI_SENDS =
+  "Sends the theme you type and the prompts already in this list to the AI service. Nobody's answers or names are sent.";
+
+/** Remove everyone's Undo description, for a visitor (W3 for everyone, C08). `{people}` is "3 people". */
+export const KNOW_REMOVE_ALL_TEXT_VISITOR =
+  "Removed everything saved here about {people}: their manuals, maps, game facts and Johari words, from this browser. Rules already proposed to the Working Agreement stay there, and backup files you downloaded keep their copy.";
+
+/** The same, for the signed-in owner. */
+export const KNOW_REMOVE_ALL_TEXT_OWNER =
+  "Removed everything saved here about {people}: their manuals, maps, game facts and Johari words, from this browser and, when it next syncs, from your account. Rules already proposed to the Working Agreement stay there, and backup files you downloaded keep their copy.";
+
+/**
+ * Beside "Show {name}'s window" (W7, C10; worded to open on a capital, as
+ * the base's sentence rule for these lines asks).
+ */
+export const KNOW_JOHARI_WINDOW_NOTE =
+  "The window shows {name}'s own words. Share your screen only if they're happy to.";
+
+/** Before a game on this screen (W8, one screen, C10). */
+export const KNOW_GAME_SCREEN_NOTE =
+  "Each fact shows on this screen. Facts stay hidden everywhere else until you play them.";
+
+/**
+ * Under the fill-in page's reply: what a new reply does (C11). Using a reply
+ * replaces only the parts it holds, so a part left empty keeps what was
+ * there before; W4's "until you ask {name} to remove it" covers the rest.
+ */
+export const KNOW_NEW_REPLY_LINE =
+  "Changed something? Make a new reply and send it: it replaces only the parts it holds. To take something out, ask {name} to remove it.";
+
 // Chains append their own constants below this line.

@@ -115,6 +115,12 @@ const TOOLS: {
     summary: true,
     summaryAccept: true,
   },
+  // P3.4: the prompt ideas are taken with the kit's "Add".
+  {
+    id: "know-each-other",
+    buttons: ["know-each-other/prompts-panel.tsx"],
+    accept: ["Add"],
+  },
 ];
 
 describe("the phase 3 guides name the AI buttons as the pages label them", () => {
@@ -159,6 +165,17 @@ describe("the phase 3 guides name the AI buttons as the pages label them", () =>
     expect(aiLabels("feedback-studio/rewrite-panel.tsx")).toEqual([
       { label: "Ask Amr to reword", fallbackLabel: "Tidy without AI" },
     ]);
+  });
+
+  it("pins Know Each Other's own AI labels", () => {
+    expect(aiLabels("know-each-other/prompts-panel.tsx")).toEqual([
+      { label: "Ask Amr for prompts", fallbackLabel: "Suggest without AI" },
+    ]);
+    // The guide names the Add that takes a prompt idea in the same step as the buttons.
+    const step = GUIDES.find((g) => g.toolId === "know-each-other")?.steps.find((x) =>
+      x.includes("Ask Amr for prompts")
+    );
+    expect(step).toMatch(/\bpress Add\b/);
   });
 
   it("pins Coaching Studio's own AI labels", () => {
