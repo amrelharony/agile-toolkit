@@ -58,6 +58,7 @@ import {
   retroCardIds,
   sentToRetro,
   withStatus,
+  withoutExamples,
   type SmAuditContent,
 } from "@/lib/sm-growth/model";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -346,7 +347,8 @@ async function recordCheck(
     toolId: SM_GROWTH_TOOL,
     instrumentId: inst.id,
     version: inst.version,
-    name: defaultRoundName(await store.rounds(), SM_GROWTH_TOOL, inst.id),
+    // As the page names it: the example's checks aren't counted.
+    name: defaultRoundName(withoutExamples(await store.rounds()), SM_GROWTH_TOOL, inst.id),
     date: day,
     audience: "self",
     source: "self",

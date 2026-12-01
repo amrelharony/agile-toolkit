@@ -10,7 +10,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { smGrowthToMarkdown } from "@/app/(tools)/sm-growth/markdown";
 import { buildExample } from "@/app/(tools)/sm-growth/example";
 import { loadInstrument } from "@/lib/assessments/catalog";
-import { roundsFor } from "@/lib/assessments/rounds";
+import { defaultRoundName, roundsFor } from "@/lib/assessments/rounds";
 import type { AssessmentInstrument } from "@/lib/assessments/types";
 import * as audit from "@/lib/sm-growth/audit";
 import {
@@ -33,6 +33,7 @@ import {
   validateEvidence,
   validateGrowthStep,
   withStatus,
+  withoutExamples,
 } from "@/lib/sm-growth/model";
 import type { SmAudit, SmAuditAnswer, SmGrowthStep } from "@/lib/stores/workspace-types";
 import { exampleId } from "@/lib/utils/example-id";
@@ -282,6 +283,16 @@ describe("the plan", () => {
       ideas[1]
     );
     expect(ideaOf(inst, { area: "product", text: "Something else" })).toBeUndefined();
+  });
+
+  it("names a new check by the person's own checks only, never the example's", () => {
+    const own = { id: "asmt_1", toolId: "sm-growth", instrumentId: "sm-competency" };
+    const ex = { ...own, id: exampleId("smg-check-1") };
+    const rows: unknown[] = [ex, { ...ex, id: exampleId("smg-check-2") }, own, null, "junk"];
+    expect(withoutExamples(rows)).toEqual([own, null, "junk"]);
+    expect(withoutExamples(undefined)).toEqual([]);
+    expect(defaultRoundName(withoutExamples(rows), "sm-growth", "sm-competency")).toBe("Round 2");
+    expect(defaultRoundName(withoutExamples([ex]), "sm-growth", "sm-competency")).toBe("Round 1");
   });
 
   it("counts a send only while its retro card is still on a board", () => {

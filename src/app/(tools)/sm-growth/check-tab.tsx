@@ -47,6 +47,7 @@ import {
   openStepCount,
   pastDayProblem,
   readSteps,
+  withoutExamples,
 } from "@/lib/sm-growth/model";
 import type {
   AssessmentRound,
@@ -151,7 +152,12 @@ export function CheckTab({
       ...draft,
       id: newAssessmentRoundId(),
       toolId: SM_GROWTH_TOOL,
-      name: defaultRoundName(ws().assessmentRounds, SM_GROWTH_TOOL, draft.instrumentId),
+      // The example's checks aren't counted: the first own check is Round 1.
+      name: defaultRoundName(
+        withoutExamples(ws().assessmentRounds),
+        SM_GROWTH_TOOL,
+        draft.instrumentId
+      ),
       date,
       createdAt: at,
       updatedAt: at,

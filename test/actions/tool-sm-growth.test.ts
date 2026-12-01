@@ -10,8 +10,9 @@
  *      sections and open lines (sent only while the card is there), the
  *      open steps; examples left out; under 5,500 characters at its caps
  *   3. get_step: the step in full, an example's not found, under 5,500
- *   4. record_check: the same self round Save my answers writes; missing,
- *      unknown and future refused
+ *   4. record_check: the same self round Save my answers writes, named by
+ *      the user's own checks (never the example's); missing, unknown and
+ *      future refused
  *   5. record_audit, add_step and set_step: their writes and refusals
  *   6. the MCP path reads and writes the user's rows
  */
@@ -386,6 +387,25 @@ describe("tool.sm_growth.record_check", () => {
     });
     expect(row.counts["evt-quiet"]).toEqual([0, 0, 1, 0, 0]);
     expect(Object.keys(row.counts)).toHaveLength(32);
+  });
+
+  it("names the check by the user's own checks, never counting the example's", async () => {
+    useWorkspaceStore.setState({
+      assessmentRounds: [
+        check("2026-08-01", 3, exampleId("smg-check-1")),
+        check("2026-11-01", 3, exampleId("smg-check-2")),
+      ],
+    });
+    const first = await run<{ recorded: true; roundId: string }>("record_check", {
+      answers: ratings(3),
+      day: "2026-11-15",
+    });
+    expect(ws().assessmentRounds!.find((r) => r.id === first.roundId)?.name).toBe("Round 1");
+    const second = await run<{ recorded: true; roundId: string }>("record_check", {
+      answers: ratings(4),
+      day: "2026-11-16",
+    });
+    expect(ws().assessmentRounds!.find((r) => r.id === second.roundId)?.name).toBe("Round 2");
   });
 
   it("refuses missing statements, an unknown one, and a day in the future", async () => {

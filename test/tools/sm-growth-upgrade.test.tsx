@@ -370,6 +370,19 @@ describe("Scrum Master Growth: My check", () => {
     expect(rounds()).toEqual([]);
   });
 
+  it("names the first own check Round 1 while the example is loaded, and it stays so once cleared", async () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    await waitFor(() => expect(rounds()).toHaveLength(2));
+    await screen.findByTestId("run-panel", {}, LOADED);
+    fireEvent.click(screen.getByRole("button", { name: "Fake save" }));
+    const own = rounds().find((r) => !r.id.startsWith("example-"))!;
+    expect(own.name).toBe("Round 1");
+    fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
+    expect(rounds()).toEqual([own]);
+    expect(screen.getByText(/^Round 1, /)).toBeInTheDocument();
+  });
+
   it("dates a check by its day field, and holds the save while the day is in the future", async () => {
     renderPage();
     await screen.findByTestId("run-panel", {}, LOADED);

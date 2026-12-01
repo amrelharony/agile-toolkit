@@ -164,6 +164,15 @@ export function pastDayProblem(day: string | null | undefined, today: string): s
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
+/**
+ * `rows` without the example's, so a new check's name ("Round N") counts
+ * only the person's own checks: never "Round 3" because the example is
+ * loaded, and never kept once it is cleared.
+ */
+export function withoutExamples<T>(rows: readonly T[] | null | undefined): T[] {
+  return (rows ?? []).filter((r) => !(isRecord(r) && isExampleId(r.id as string | undefined)));
+}
+
 /** A trimmed, cut string, or undefined when there is none. */
 function str(v: unknown, max: number): string | undefined {
   if (typeof v !== "string") return undefined;
