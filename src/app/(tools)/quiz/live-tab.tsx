@@ -67,7 +67,7 @@ import {
 } from "@/lib/quiz-tool/team-runs";
 import { QUIZ_SCREEN_TEAMS_LINE } from "@/lib/site/learning-disclosure";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { QuizBank } from "@/lib/stores/workspace-types";
+import type { QuizBank, QuizRun } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import type { PracticeMeta } from "./practice-run";
@@ -169,6 +169,7 @@ const sourceOf = (s: Subject) => (s.builtIn ? { builtInId: s.sourceId } : { quiz
 
 export function LiveTab({
   quizzes,
+  runs,
   endRoomRef,
   onLiveChange,
   onKeep,
@@ -176,6 +177,8 @@ export function LiveTab({
   onPractiseMissed,
 }: {
   quizzes: readonly QuizBank[];
+  /** The stored results (`readQuizRuns`): a saved game's line shows only while its run is here. */
+  runs: readonly QuizRun[];
   /** Set while a room is open to a function that ends it for every phone (signed). */
   endRoomRef: EndLiveRoomRef;
   /** The room's subject and whether its results are unsaved while it's open; null once it's gone. */
@@ -476,9 +479,12 @@ export function LiveTab({
   const ready = quiz && !held ? readyLine(quiz) : "";
   const left = held ? "" : leftOutLine(playable.length);
   const hint = [ready ? `${ready}.` : "", left].filter(Boolean).join(" ");
+  // Only while the saved run is still stored (Results, Amr or a sync can remove it)
+  // and its quiz or set is still there to practise.
   const missedSource =
     saved &&
     saved.prompts.length > 0 &&
+    runs.some((r) => r.id === saved.runId) &&
     (isBuiltInSetId(saved.sourceId) || quizzes.some((b) => b.id === saved.sourceId))
       ? saved
       : null;

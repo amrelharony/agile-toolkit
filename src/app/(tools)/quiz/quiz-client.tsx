@@ -359,6 +359,7 @@ export function QuizClient() {
             >
               <LiveTab
                 quizzes={quizzes}
+                runs={runs}
                 endRoomRef={endRoomRef}
                 onLiveChange={setLive}
                 onKeep={keepLiveTab}

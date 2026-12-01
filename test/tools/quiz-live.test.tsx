@@ -409,6 +409,22 @@ describe("the live quiz", () => {
     expect(host.mounts).toBe(1);
   });
 
+  it("stops naming the saved game once its run has gone from Results", async () => {
+    await openLive("quiz_a");
+    await startRoom();
+    await click(screen.getByRole("button", { name: "Save the stand-in results" }));
+    const run = runs()[0] as QuizRun;
+    const line = "Most of the team missed 1 question in the saved game.";
+    expect(within(live()).getByText(line)).toBeInTheDocument();
+    // Deleted in Results (or by Amr, or a sync): nothing left to point at.
+    act(() => ws().removeQuizRun(run.id));
+    expect(within(live()).queryByText(line)).toBeNull();
+    expect(within(live()).queryByRole("button", { name: "Practise the missed ones" })).toBeNull();
+    // Back again (Results' Undo), and so is the line.
+    act(() => ws().upsertQuizRun(run));
+    expect(within(live()).getByText(line)).toBeInTheDocument();
+  });
+
   it("asks before deleting the quiz a room plays, then ends the room and deletes it", async () => {
     await openLive("quiz_a");
     await startRoom();
