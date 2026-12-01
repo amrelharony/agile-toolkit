@@ -51,6 +51,20 @@ import { writeWithUndo, type GameHandle } from "./game-handle";
 import { StructurePanel } from "./structure-panel";
 
 const short = (s: string, max = 40) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
+
+/**
+ * After a row's remove: focus the next row's remove button (the last one
+ * when it was last), or the list's own field when the list emptied.
+ */
+function focusAfter(list: HTMLElement | null, index: number) {
+  window.setTimeout(() => {
+    const removes = Array.from(list?.querySelectorAll<HTMLElement>("[data-remove]") ?? []);
+    const target =
+      removes[Math.min(Math.max(index, 0), removes.length - 1)] ??
+      list?.closest("[data-focus-home]")?.querySelector<HTMLElement>("input");
+    target?.focus();
+  }, 0);
+}
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 type Suggestion = MeddlersChallengesOutput["challenges"][number];
@@ -80,6 +94,9 @@ export function GameSetup({
   const [typed, setTyped] = useState("");
   const [offer, setOffer] = useState<{ items: Suggestion[]; source: AiSource } | null>(null);
   const askRef = useRef<HTMLDivElement>(null);
+  const peopleRef = useRef<HTMLUListElement>(null);
+  const challengesRef = useRef<HTMLDivElement>(null);
+  const structuresRef = useRef<HTMLDivElement>(null);
   const shownTab = game.structures.some((s) => s.id === tab) ? tab : (game.structures[0]?.id ?? "");
   const challengesFull = game.challenges.length >= MEDDLERS_MAX.challenges;
 
@@ -105,13 +122,14 @@ export function GameSetup({
   const removePerson = (id: string) => {
     const p = game.people.find((x) => x.id === id);
     if (!p) return;
-    report(
-      writeWithUndo(handle, {
-        label: `Took ${short(p.label)} out of the game`,
-        id: `meddlers-remove-person-${game.id}`,
-        change: (g) => withoutPerson(g, id),
-      })
-    );
+    const at = game.people.findIndex((x) => x.id === id);
+    const w = writeWithUndo(handle, {
+      label: `Took ${short(p.label)} out of the game`,
+      id: `meddlers-remove-person-${game.id}`,
+      change: (g) => withoutPerson(g, id),
+    });
+    report(w);
+    if (w.ok) focusAfter(peopleRef.current, at);
   };
 
   /* ── Structures ────────────────────────────────────────────────── */
@@ -156,6 +174,14 @@ export function GameSetup({
       if (w.ok) {
         const neighbour = w.game.structures[at] ?? w.game.structures[at - 1];
         setTab(neighbour?.id ?? "");
+        // Focus goes to the tab shown now, or Add a structure when none is left.
+        window.setTimeout(() => {
+          const target =
+            structuresRef.current?.querySelector<HTMLElement>(
+              '[role="tab"][data-state="active"]'
+            ) ?? structuresRef.current?.querySelector<HTMLElement>("[data-add-structure]");
+          target?.focus();
+        }, 0);
       }
     });
   };
@@ -193,10 +219,10 @@ export function GameSetup({
           label: `Removed “${short(c.text)}”`,
           id: `meddlers-remove-challenge-${game.id}`,
           change: (g) => withoutChallenge(g, c.id),
-          after: (next) =>
-            log(MEDDLERS_ACTIONS.CHALLENGE_REMOVED, {
-              challenges: next.challenges.length,
-            }),
+          after: (next) => {
+            log(MEDDLERS_ACTIONS.CHALLENGE_REMOVED, { challenges: next.challenges.length });
+            focusAfter(challengesRef.current, game.challenges.indexOf(c));
+          },
         })
       )
     );
@@ -249,12 +275,12 @@ export function GameSetup({
   return (
     <div className="space-y-4">
       <SectionCard title="People" icon={Users}>
-        <div className="space-y-3">
+        <div className="space-y-3" data-focus-home="">
           <p className="text-sm text-sub">
             {peopleCount(game.people.length)}
             {game.peopleFrom ? `, ${SOURCE_LABELS[game.peopleFrom].toLowerCase()}` : ""}.
           </p>
-          <ul className="flex min-w-0 flex-wrap gap-2">
+          <ul ref={peopleRef} className="flex min-w-0 flex-wrap gap-2">
             {game.people.map((p) => (
               <li
                 key={p.id}
@@ -267,6 +293,7 @@ export function GameSetup({
                   variant="ghost"
                   className="min-touch-coarse h-7 rounded-full px-2"
                   aria-label={`Take ${p.label} out of the game`}
+                  data-remove=""
                   onClick={() => removePerson(p.id)}
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -308,7 +335,7 @@ export function GameSetup({
       </SectionCard>
 
       <SectionCard title="Structures" icon={Layers}>
-        <div className="space-y-3">
+        <div ref={structuresRef} className="space-y-3">
           {game.structures.length > 0 ? (
             <Tabs value={shownTab} onValueChange={setTab}>
               <TabsList aria-label="Structures">
@@ -387,6 +414,7 @@ export function GameSetup({
                 variant="outline"
                 size="sm"
                 className="min-touch-coarse gap-1"
+                data-add-structure=""
                 disabled={structureRoomProblem(game) !== null}
                 onClick={() =>
                   setNewStructure({
@@ -407,7 +435,7 @@ export function GameSetup({
       </SectionCard>
 
       <SectionCard title="Challenges" icon={Swords}>
-        <div className="space-y-3">
+        <div ref={challengesRef} className="space-y-3" data-focus-home="">
           {game.challenges.length === 0 ? (
             <p className="text-sm text-sub">
               No challenges yet. Draw one, write your own, or ask Amr.
@@ -424,6 +452,7 @@ export function GameSetup({
                     variant="ghost"
                     className="min-touch-coarse h-7 px-2"
                     aria-label={`Remove the challenge “${short(c.text)}”`}
+                    data-remove=""
                     onClick={() => removeChallenge(c)}
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />

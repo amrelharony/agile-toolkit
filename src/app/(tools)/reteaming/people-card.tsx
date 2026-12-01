@@ -15,7 +15,7 @@
  * one write with Undo.
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Pencil, Plus, Shuffle, Trash2, UserPlus, Users } from "lucide-react";
 import { CellBoard } from "@/components/boards/cell-board";
 import { SectionCard } from "@/components/shared/section-card";
@@ -67,6 +67,7 @@ export function PeopleCard({
   const [note, setNote] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<{ index: number; name: string } | null>(null);
   const [newTeam, setNewTeam] = useState("");
+  const teamsRef = useRef<HTMLUListElement>(null);
   const [person, setPerson] = useState({ label: "", role: "", from: "" });
   const [personError, setPersonError] = useState<string | null>(null);
 
@@ -140,12 +141,19 @@ export function PeopleCard({
       setNote("A change needs at least one team. Add another before removing this one.");
       return;
     }
-    undoably(
+    const done = undoably(
       `Removed the team “${short(name ?? "")}”`,
       `reteaming-remove-team-${r.id}`,
       (cur) => withTeamRemoved(cur, index),
       () => log(RETEAMING_ACTIONS.RETEAMING_UPDATED, { pattern: r.pattern })
     );
+    if (!done) return;
+    // Focus goes to the next team's Rename, or the last one's when it was last.
+    window.setTimeout(() => {
+      const renames = teamsRef.current?.querySelectorAll<HTMLButtonElement>("[data-rename]");
+      const list = renames ? Array.from(renames) : [];
+      list[Math.min(index, list.length - 1)]?.focus();
+    }, 0);
   };
 
   /* ── People ────────────────────────────────────────────────────── */
@@ -238,7 +246,7 @@ export function PeopleCard({
       <div className="space-y-4">
         <div className="space-y-2">
           <h3 className="text-sm font-medium text-text">Teams</h3>
-          <ul className="space-y-1.5">
+          <ul ref={teamsRef} className="space-y-1.5">
             {r.teams.map((team, i) => (
               <li
                 key={`${i}-${teamKey(team)}`}
@@ -289,6 +297,7 @@ export function PeopleCard({
                       variant="ghost"
                       className="min-touch-coarse gap-1"
                       aria-label={`Rename ${team}`}
+                      data-rename=""
                       onClick={() => setRenaming({ index: i, name: team })}
                     >
                       <Pencil className="h-3.5 w-3.5" aria-hidden="true" />

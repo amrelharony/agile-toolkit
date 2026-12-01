@@ -9,7 +9,7 @@
  * it. Every remove and spread has Undo.
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Copy, Plus, Shuffle, Trash2 } from "lucide-react";
 import { CellBoard } from "@/components/boards/cell-board";
 import { Button } from "@/components/ui/button";
@@ -71,6 +71,7 @@ export function StructurePanel({
 }) {
   const { game, write, log } = handle;
   const [note, setNote] = useState<string | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const [name, setName] = useState(s.name);
   const [newTeam, setNewTeam] = useState<{ name: string; type: OrgTeamType | "" }>({
     name: "",
@@ -112,13 +113,24 @@ export function StructurePanel({
   const removeTeam = (teamId: string) => {
     const team = s.teams.find((t) => t.id === teamId);
     if (!team) return;
-    report(
-      writeWithUndo(handle, {
-        label: `Removed the team “${short(team.name)}”`,
-        id: `meddlers-remove-team-${game.id}`,
-        change: (g) => withoutTeam(g, s.id, teamId),
-      })
-    );
+    const at = s.teams.indexOf(team);
+    const w = writeWithUndo(handle, {
+      label: `Removed the team “${short(team.name)}”`,
+      id: `meddlers-remove-team-${game.id}`,
+      change: (g) => withoutTeam(g, s.id, teamId),
+    });
+    report(w);
+    if (!w.ok) return;
+    // Focus goes to the next team's Remove (the last one's when it was last), or New team.
+    window.setTimeout(() => {
+      const removes = Array.from(
+        panelRef.current?.querySelectorAll<HTMLElement>("[data-remove-team]") ?? []
+      );
+      const target =
+        removes[Math.min(at, removes.length - 1)] ??
+        panelRef.current?.querySelector<HTMLElement>("[data-new-team] input");
+      target?.focus();
+    }, 0);
   };
 
   const spread = async () => {
@@ -190,7 +202,7 @@ export function StructurePanel({
   };
 
   return (
-    <div className="min-w-0 space-y-4">
+    <div ref={panelRef} className="min-w-0 space-y-4">
       <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
         <Field label="Structure name">
           {(props) => (
@@ -267,6 +279,7 @@ export function StructurePanel({
                 variant="ghost"
                 className="min-touch-coarse gap-1"
                 aria-label={`Remove the team ${t.name}`}
+                data-remove-team=""
                 onClick={() => removeTeam(t.id)}
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -276,7 +289,10 @@ export function StructurePanel({
           ))}
         </ul>
         {s.teams.length < MEDDLERS_MAX.teams && (
-          <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end">
+          <div
+            data-new-team=""
+            className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end"
+          >
             <Field label="New team">
               {(props) => (
                 <Input

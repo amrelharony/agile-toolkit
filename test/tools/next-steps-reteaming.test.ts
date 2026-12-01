@@ -56,7 +56,7 @@ const round = (subject: string, date: string): AssessmentRound =>
     date,
     audience: "team",
     subject,
-    source: "live",
+    source: "room",
     responses: 4,
     minN: 3,
     counts: {},

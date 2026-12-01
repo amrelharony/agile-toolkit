@@ -345,7 +345,7 @@ describe("structures", () => {
 });
 
 describe("challenges and ratings", () => {
-  it("draws a challenge without repeats, adds a typed one, and removes one with Undo", () => {
+  it("draws a challenge without repeats, adds a typed one, and removes one with Undo", async () => {
     seed(game({ challenges: [] }));
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Draw a challenge" }));
@@ -371,6 +371,12 @@ describe("challenges and ratings", () => {
       })
     );
     expect(byId().challenges).toHaveLength(2);
+    // It was last: focus goes to the remove button of the one now last.
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole("button", { name: /^Remove the challenge “/ }).at(-1)
+      ).toHaveFocus()
+    );
     undo("Removed “A big client wants its own version.”");
     expect(byId().challenges).toHaveLength(3);
   });
