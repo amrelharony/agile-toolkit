@@ -46,6 +46,7 @@ import { strategyTreeDraftTask } from "./strategy-tree";
 import { teamAssessmentsSummaryTask } from "./team-assessments";
 import { teamTimeScheduleNoteTask } from "./team-time";
 import { testSessionsChartersTask } from "./test-sessions";
+import { trainingDraftModuleTask, trainingOutlineTask } from "./training-planner";
 
 // `any` here only erases each task's own input/output types for the list; the
 // routes check every input and output against the task's schemas at run time.
@@ -104,4 +105,6 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   teamAssessmentsSummaryTask,
   teamTimeScheduleNoteTask,
   testSessionsChartersTask,
+  trainingOutlineTask,
+  trainingDraftModuleTask,
 ];
