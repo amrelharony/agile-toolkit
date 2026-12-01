@@ -1,0 +1,633 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useEffect, useState, type ReactNode } from "react";
+import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { QuizBank, QuizItem, QuizRun } from "@/lib/stores/workspace-types";
+import type { QuizGame } from "@/lib/quiz/game";
+import type { QuizRoundResult } from "@/lib/quiz/result";
+import { liveQuizStatus, registerLiveQuiz } from "@/lib/quiz/live";
+
+/**
+ * Quiz's Live quiz tab (P3.5b, chain b2), on the page, with the base's open
+ * room stood in for (the real `QuizRoomHost` and its consent run; only its
+ * frozen open room, host-quiz-room, is replaced): the game built from
+ * playable questions only; "A live quiz needs at least 3 checked
+ * questions."; the room kept mounted across tabs, its game held, and the
+ * picker and one screen off while it's open; Save results storing counts
+ * only with Undo, then "Practise the missed ones"; deleting the quiz a room
+ * plays, and clearing the example it plays, asking first and ending the
+ * room; an example quiz saving nothing; live rooms off, and one screen
+ * still playing; team scores on one screen saving the team count and never
+ * the names; Results practising what most of a team missed.
+ */
+
+const toastSpy = vi.hoisted(() =>
+  Object.assign(vi.fn(), { dismiss: vi.fn(), success: vi.fn(), info: vi.fn(), error: vi.fn() })
+);
+vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
+const logs = vi.hoisted(() => [] as { action: string; payload?: Record<string, unknown> }[]);
+vi.mock("@/lib/history/use-history-logger", () => ({
+  useHistoryLogger: () => ({
+    log: (action: string, payload?: Record<string, unknown>) => logs.push({ action, payload }),
+    toolRunId: "t",
+  }),
+}));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/quiz",
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
+  useSearchParams: () => null,
+}));
+vi.mock("@/components/layout/tool-page-wrapper", () => ({
+  ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
+vi.mock("@/components/shared/export-button", () => ({ ExportButton: () => null }));
+vi.mock("@/lib/auth/auth-provider", () => ({ useAuthOptional: () => null }));
+const rooms = vi.hoisted(() => ({
+  value: { available: true, reason: null } as { available: boolean; reason: string | null },
+}));
+vi.mock("@/lib/realtime/vote-room/use-vote-room", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/realtime/vote-room/use-vote-room")>()),
+  useVoteRoomsAvailable: () => rooms.value,
+}));
+const host = vi.hoisted(() => ({
+  mounts: 0,
+  ends: 0,
+  props: null as Record<string, unknown> | null,
+  latest: null as Record<string, unknown> | null,
+}));
+// The open room (the quiz kit's, frozen) stood in for: StandInRoom, below.
+vi.mock("@/components/collab/quiz-room/host-quiz-room", () => ({
+  HostQuizRoom: (props: StandInProps) => <StandInRoom {...props} />,
+}));
+
+import { QuizClient } from "@/app/(tools)/quiz/quiz-client";
+import { EXAMPLE_QUIZ_ID } from "@/app/(tools)/quiz/example";
+import { LIVE_PICKER_REASON, LIVE_WAY_NAMES, SCREEN_WHILE_LIVE } from "@/app/(tools)/quiz/live-tab";
+import { RUN_MODES } from "@/components/collab/run-modes";
+import type { SaveQuizResult } from "@/components/collab/quiz-room/quiz-room-host";
+import { useSaveQuizResult } from "@/components/collab/quiz-room/save-quiz-result";
+import { QUIZ_ACTIONS } from "@/lib/history/event-actions";
+import { LIVE_TOO_FEW, TEAMS_SAME_NAME } from "@/lib/quiz-tool/team-runs";
+import {
+  QUIZ_LIVE_NAMES_LINE,
+  QUIZ_SAVED_LINE,
+  QUIZ_SCREEN_TEAMS_LINE,
+} from "@/lib/site/learning-disclosure";
+
+interface StandInProps {
+  tool: string;
+  game: QuizGame | null;
+  onSave?: SaveQuizResult;
+  endRoomRef?: { current: (() => Promise<void>) | null };
+  onUnsavedChange: (unsaved: boolean) => void;
+  onClosed: () => void;
+}
+
+const RUN_ID = "run-1";
+
+/**
+ * The open room: it records what it was given, registers its live quiz
+ * while open, saves through the kit's real save hook (its Undo toast
+ * included) a game every player answered, the first question missed by 3
+ * of 4, and ends through the page's endRoomRef as the real one does (the
+ * results stay until the host closes it).
+ */
+function StandInRoom(props: StandInProps) {
+  const { save, isSaved } = useSaveQuizResult(props.onSave);
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    host.mounts++;
+    host.props = props as unknown as Record<string, unknown>;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    host.latest = props as unknown as Record<string, unknown>;
+  });
+  useEffect(() => {
+    if (closed) return;
+    return registerLiveQuiz({
+      kind: props.tool,
+      status: () =>
+        liveQuizStatus({
+          title: props.game?.title,
+          phase: "lobby",
+          question: 0,
+          of: props.game?.questions.length ?? 0,
+          answered: 0,
+          people: 5,
+          secondsLeft: null,
+          board: "end",
+          unsaved: false,
+        }),
+      next: () => null,
+      reveal: () => null,
+      openBoard: () => null,
+      closeQuestion: () => null,
+      addSeconds: () => null,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [closed]);
+  useEffect(() => {
+    const ref = props.endRoomRef;
+    if (!ref) return;
+    ref.current = async () => {
+      host.ends++;
+      setClosed(true);
+    };
+    return () => {
+      ref.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const unsaved = Boolean(props.onSave) && !isSaved(RUN_ID);
+  useEffect(() => {
+    props.onUnsavedChange(unsaved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unsaved]);
+  const result = (): QuizRoundResult => ({
+    gameId: props.game!.id,
+    tool: "quiz",
+    title: props.game!.title,
+    closedAt: AT,
+    players: 4,
+    questions: props.game!.questions.map((q, i) => ({
+      prompt: q.prompt,
+      kind: q.kind,
+      options: [...q.options],
+      answer: [...q.answer],
+      answered: 4,
+      right: q.kind === "poll" ? 0 : i === 0 ? 1 : 3,
+      counts: null,
+    })),
+  });
+  return (
+    <div>
+      <p>{closed ? "The stand-in room has ended." : "The stand-in room is open."}</p>
+      <button type="button" onClick={() => save(RUN_ID, result())}>
+        Save the stand-in results
+      </button>
+      <button type="button" onClick={props.onClosed}>
+        Close the stand-in room
+      </button>
+    </div>
+  );
+}
+
+const AT = "2026-11-30T15:00:00.000Z";
+const LOADED = { timeout: 5000 };
+vi.setConfig({ testTimeout: 30_000 });
+
+const ws = () => useWorkspaceStore.getState();
+const banks = () => ws().quizBanks ?? [];
+const runs = () => ws().quizRuns ?? [];
+
+const q = (id: string, over: Partial<QuizItem> = {}): QuizItem => ({
+  id,
+  kind: "single",
+  prompt: `Question ${id}?`,
+  options: [`Right ${id}`, `Wrong ${id}`],
+  answer: [0],
+  source: "typed",
+  ...over,
+});
+const quiz = (over: Partial<QuizBank> & Pick<QuizBank, "id">): QuizBank => ({
+  toolId: "quiz",
+  title: "Team quiz",
+  questions: [],
+  createdAt: AT,
+  updatedAt: AT,
+  ...over,
+});
+const r1 = q("qq_r1", { tags: ["Roles"] });
+const r2 = q("qq_r2", { tags: ["Events"] });
+const r3 = q("qq_r3");
+const draft = q("qq_draft", { checked: false, source: "ai" });
+const poll = q("qq_poll", { kind: "poll", answer: [], prompt: "Which snack?" });
+const READY = quiz({ id: "quiz_a", questions: [r1, r2, draft, poll, r3] });
+
+const renderPage = () =>
+  render(
+    <TooltipProvider>
+      <LiveAnnouncerProvider>
+        <QuizClient />
+      </LiveAnnouncerProvider>
+    </TooltipProvider>
+  );
+const tab = (name: string) => fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
+async function click(el: HTMLElement) {
+  await act(async () => {
+    fireEvent.click(el);
+  });
+}
+const panel = (name: string) => screen.getByRole("tabpanel", { name });
+const live = () => panel("Live quiz");
+const logged = (action: string) => logs.filter((l) => l.action === action);
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** The Undo of the newest toast with this label. */
+function undo(label: string) {
+  const call = [...toastSpy.mock.calls].reverse().find((c) => c[0] === label);
+  const opts = call?.[1] as { action?: { onClick: () => void } } | undefined;
+  if (!opts?.action) throw new Error(`no Undo toast "${label}"`);
+  act(() => opts.action!.onClick());
+}
+
+/** Open the Live quiz tab, with these quizzes, on this source. */
+async function openLive(source?: string) {
+  renderPage();
+  tab("Live quiz");
+  // The tab loads on first use.
+  const picker = await within(live()).findByLabelText("Questions from", undefined, LOADED);
+  if (source) fireEvent.change(picker, { target: { value: source } });
+}
+
+/** "Run a live quiz", the consent, then the stood-in open room. */
+async function startRoom() {
+  const start = await within(live()).findByRole("button", { name: "Run a live quiz" }, LOADED);
+  fireEvent.click(start);
+  const dialog = await screen.findByRole("dialog", { name: /Start a live Quiz room/ });
+  fireEvent.change(within(dialog).getByLabelText(/Your name/), { target: { value: "Pat" } });
+  fireEvent.click(within(dialog).getByRole("checkbox"));
+  await act(async () => {
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start room" }));
+  });
+  await screen.findByRole("button", { name: "Close the stand-in room" }, LOADED);
+}
+
+/** Answer the question showing: right when `right(q)`. */
+async function answer(questions: QuizItem[], right: (x: QuizItem) => boolean) {
+  const shown = await waitFor(() => {
+    const found = questions.find((x) => screen.queryByRole("heading", { name: x.prompt }));
+    if (!found) throw new Error("no question showing");
+    return found;
+  }, LOADED);
+  const target = right(shown)
+    ? shown.options[shown.answer[0]]
+    : shown.options.find((_, j) => j !== shown.answer[0])!;
+  await click(screen.getByRole("radio", { name: new RegExp(`${escape(target)}$`) }));
+  await click(screen.getByRole("button", { name: "Lock in" }));
+  return shown;
+}
+const next = () => click(screen.getByRole("button", { name: /^(Next question|See your score)$/ }));
+
+beforeAll(async () => {
+  await Promise.all([
+    import("@/app/(tools)/quiz/live-tab"),
+    import("@/app/(tools)/quiz/screen-run"),
+    import("@/app/(tools)/quiz/practice-run"),
+    import("@/components/quiz/practice-runner"),
+    import("@/components/collab/quiz-room/quiz-room-host"),
+    import("@/components/collab/quiz-room/host-quiz-room"),
+  ]);
+});
+
+beforeEach(() => {
+  useWorkspaceStore.setState({ quizBanks: [READY], quizRuns: [] });
+  logs.length = 0;
+  toastSpy.mockClear();
+  host.mounts = 0;
+  host.ends = 0;
+  host.props = null;
+  host.latest = null;
+  rooms.value = { available: true, reason: null };
+  localStorage.clear();
+  sessionStorage.clear();
+  window.history.replaceState(null, "", "/quiz");
+  vi.stubEnv("NEXT_PUBLIC_VISITOR_ROOMS", "1");
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe("the live quiz", () => {
+  it("names its two ways as the room kits do, and says what a live quiz shows", async () => {
+    await openLive();
+    expect(LIVE_WAY_NAMES).toEqual(RUN_MODES);
+    expect(within(live()).getByRole("heading", { name: RUN_MODES.ownDevice })).toBeInTheDocument();
+    expect(within(live()).getByRole("heading", { name: RUN_MODES.oneScreen })).toBeInTheDocument();
+    expect(screen.getByText(QUIZ_SAVED_LINE.visitor)).toBeInTheDocument();
+    expect(screen.getByText(QUIZ_LIVE_NAMES_LINE)).toBeInTheDocument();
+  });
+
+  it("builds the game from ready questions only, polls included, in the quiz's own order", async () => {
+    await openLive("quiz_a");
+    await startRoom();
+    const game = host.props?.game as QuizGame;
+    expect(game.questions.map((x) => x.id)).toEqual(["qq_r1", "qq_r2", "qq_poll", "qq_r3"]);
+    expect(host.props?.tool).toBe("quiz");
+    expect(typeof host.props?.onSave).toBe("function");
+    expect(logged(QUIZ_ACTIONS.LIVE_STARTED).map((l) => l.payload)).toEqual([
+      { quizId: "quiz_a", questions: 4 },
+    ]);
+  });
+
+  it("needs at least 3 checked questions", async () => {
+    useWorkspaceStore.setState({ quizBanks: [quiz({ id: "quiz_b", questions: [r1, r2, draft] })] });
+    await openLive("quiz_b");
+    expect(within(live()).getByText(LIVE_TOO_FEW)).toBeInTheDocument();
+    expect(within(live()).queryByRole("button", { name: "Run a live quiz" })).toBeNull();
+    expect(within(live()).getByText("2 of 3 questions are ready.")).toBeInTheDocument();
+  });
+
+  it("keeps the room across tabs, holds its game, and turns the picker and one screen off", async () => {
+    await openLive("quiz_a");
+    await startRoom();
+    const held = host.props?.game as QuizGame;
+    tab("Results");
+    tab("Live quiz");
+    expect(host.mounts).toBe(1);
+    // An edit (here, or by Amr or a sync) waits for the next room.
+    act(() => {
+      ws().upsertQuizBank({ ...READY, questions: [...READY.questions, q("qq_new")] });
+    });
+    expect(host.latest?.game).toBe(held);
+    const picker = within(live()).getByLabelText("Questions from") as HTMLSelectElement;
+    expect(picker).toBeDisabled();
+    expect(picker.value).toBe("quiz_a");
+    expect(within(live()).getByText(LIVE_PICKER_REASON)).toBeInTheDocument();
+    expect(within(live()).getByRole("button", { name: "Play on one screen" })).toBeDisabled();
+    expect(within(live()).getByText(SCREEN_WHILE_LIVE)).toBeInTheDocument();
+    // Closed, the picker comes back.
+    await click(screen.getByRole("button", { name: "Close the stand-in room" }));
+    expect(within(live()).getByLabelText("Questions from")).not.toBeDisabled();
+  });
+
+  it("saves counts only, with Undo, then practises what most of the team missed", async () => {
+    await openLive("quiz_a");
+    await startRoom();
+    await click(screen.getByRole("button", { name: "Save the stand-in results" }));
+    expect(runs()).toHaveLength(1);
+    const run = runs()[0] as QuizRun;
+    expect(run).toMatchObject({ mode: "live", players: 4, source: { quizId: "quiz_a" } });
+    expect(run.questions).toEqual([
+      { prompt: r1.prompt, topic: "Roles", answered: 4, right: 1 },
+      { prompt: r2.prompt, topic: "Events", answered: 4, right: 3 },
+      { prompt: r3.prompt, answered: 4, right: 3 },
+    ]);
+    // No options, picks, poll or names.
+    expect(JSON.stringify(run)).not.toMatch(/Right qq|Wrong qq|Which snack|Pat/);
+    expect(logged(QUIZ_ACTIONS.RESULTS_SAVED).map((l) => l.payload)).toEqual([
+      { runId: run.id, players: 4, questions: 3 },
+    ]);
+    undo("Saved the results");
+    expect(runs()).toEqual([]);
+    expect(within(live()).queryByRole("button", { name: "Practise the missed ones" })).toBeNull();
+
+    await click(screen.getByRole("button", { name: "Save the stand-in results" }));
+    expect(runs()).toHaveLength(1);
+    expect(
+      within(live()).getByText("Most of the team missed 1 question in the saved game.")
+    ).toBeInTheDocument();
+    await click(within(live()).getByRole("button", { name: "Practise the missed ones" }));
+    expect(screen.getByRole("tab", { name: "Practise" })).toHaveAttribute("data-state", "active");
+    expect(await screen.findByText("Question 1 of 1", undefined, LOADED)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: r1.prompt })).toBeInTheDocument();
+    // The room is still there.
+    expect(host.mounts).toBe(1);
+  });
+
+  it("asks before deleting the quiz a room plays, then ends the room and deletes it", async () => {
+    await openLive("quiz_a");
+    await startRoom();
+    tab("My quizzes");
+    await click(screen.getByRole("button", { name: "Delete quiz" }));
+    let dialog = screen.getByRole("dialog", { name: "End the live quiz?" });
+    expect(dialog).toHaveTextContent(
+      "The live quiz on “Team quiz” is still open. Deleting the quiz ends it for everyone in it. Its results aren't saved yet"
+    );
+    await click(within(dialog).getByRole("button", { name: "Keep the room" }));
+    expect(banks()).toHaveLength(1);
+    expect(host.ends).toBe(0);
+
+    await click(screen.getByRole("button", { name: "Delete quiz" }));
+    dialog = screen.getByRole("dialog", { name: "End the live quiz?" });
+    await click(within(dialog).getByRole("button", { name: "End it and delete" }));
+    await waitFor(() => expect(banks()).toEqual([]));
+    expect(host.ends).toBe(1);
+    expect(logged(QUIZ_ACTIONS.QUIZ_REMOVED)).toHaveLength(1);
+    // The ended room keeps its results on the Live quiz tab.
+    tab("Live quiz");
+    expect(screen.getByText("The stand-in room has ended.")).toBeInTheDocument();
+  });
+
+  it("deletes a quiz no room plays without asking", async () => {
+    useWorkspaceStore.setState({
+      quizBanks: [READY, quiz({ id: "quiz_c", title: "Other", questions: [r1, r2, r3] })],
+    });
+    await openLive("quiz_a");
+    await startRoom();
+    tab("My quizzes");
+    await click(screen.getByRole("button", { name: /Other/ }));
+    await click(screen.getByRole("button", { name: "Delete quiz" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(banks().map((b) => b.id)).toEqual(["quiz_a"]);
+  });
+
+  it("plays an example quiz live, saving nothing, and asks before clearing the example", async () => {
+    useWorkspaceStore.setState({ quizBanks: [] });
+    renderPage();
+    tab("My quizzes");
+    await click(screen.getByRole("button", { name: "Load an example" }));
+    tab("Live quiz");
+    fireEvent.change(await within(live()).findByLabelText("Questions from", undefined, LOADED), {
+      target: { value: EXAMPLE_QUIZ_ID },
+    });
+    expect(
+      within(live()).getByText("Example quizzes aren't saved to Results.")
+    ).toBeInTheDocument();
+    await startRoom();
+    expect(host.props?.onSave).toBeUndefined();
+    expect(logged(QUIZ_ACTIONS.LIVE_STARTED)).toHaveLength(0);
+
+    await click(screen.getByRole("button", { name: "Clear example" }));
+    const dialog = screen.getByRole("dialog", { name: "End the live quiz?" });
+    expect(dialog).toHaveTextContent("Clearing the example ends it for everyone in it.");
+    expect(dialog).not.toHaveTextContent("aren't saved yet");
+    await click(within(dialog).getByRole("button", { name: "End it and clear" }));
+    await waitFor(() => expect(banks()).toEqual([]));
+    expect(host.ends).toBe(1);
+  });
+});
+
+describe("one screen", () => {
+  const two = quiz({ id: "quiz_d", title: "Two", questions: [r1, r2] });
+
+  it("says why when live rooms are off, and plays on one screen instead, saving the run", async () => {
+    rooms.value = { available: false, reason: "flag-off" };
+    await openLive("quiz_a");
+    expect(
+      await within(live()).findByText(
+        "Live rooms are off on this site, so this can't run on people's phones.",
+        undefined,
+        LOADED
+      )
+    ).toBeInTheDocument();
+    await click(within(live()).getByRole("button", { name: "Play on one screen" }));
+    // Polls play only live, and drafts never.
+    expect(await screen.findByText("Question 1 of 3", undefined, LOADED)).toBeInTheDocument();
+    for (let i = 0; i < 3; i++) {
+      await answer([r1, r2, r3], (x) => x.id === r1.id);
+      await next();
+    }
+    expect(await screen.findByRole("heading", { name: "1 of 3 right" })).toHaveFocus();
+    expect(screen.getByText("Saved to Results.")).toBeInTheDocument();
+    const run = runs()[0];
+    expect(run).toMatchObject({ mode: "screen", source: { quizId: "quiz_a" } });
+    expect(run.players).toBeUndefined();
+    expect(run.questions.map((x) => [x.prompt, x.topic, x.answered, x.right])).toEqual([
+      [r1.prompt, "Roles", 1, 1],
+      [r2.prompt, "Events", 1, 0],
+      [r3.prompt, undefined, 1, 0],
+    ]);
+    expect(logged(QUIZ_ACTIONS.SCREEN_FINISHED).map((l) => l.payload)).toEqual([
+      { runId: run.id, teams: 0, questions: 3 },
+    ]);
+    await click(screen.getByRole("button", { name: "Done" }));
+    expect(within(live()).getByRole("button", { name: "Play on one screen" })).toHaveFocus();
+  });
+
+  it("keeps team scores, with the board between questions, and saves the team count, never the names", async () => {
+    useWorkspaceStore.setState({ quizBanks: [two] });
+    await openLive("quiz_d");
+    fireEvent.click(within(live()).getByRole("switch", { name: "Keep team scores" }));
+    expect(within(live()).getByText(QUIZ_SCREEN_TEAMS_LINE)).toBeInTheDocument();
+    fireEvent.change(within(live()).getByLabelText("Name of team 1"), {
+      target: { value: "Owls" },
+    });
+    fireEvent.change(within(live()).getByLabelText("Name of team 2"), {
+      target: { value: "Foxes" },
+    });
+    await click(within(live()).getByRole("button", { name: "Add a team" }));
+    expect(within(live()).getByLabelText("Name of team 3")).toHaveFocus();
+    await click(within(live()).getByRole("button", { name: "Remove team 3" }));
+    expect(within(live()).getByLabelText("Name of team 2")).toHaveFocus();
+    expect(within(live()).queryByLabelText("Name of team 3")).toBeNull();
+
+    await click(within(live()).getByRole("button", { name: "Play on one screen" }));
+    await answer([r1, r2], () => true);
+    const group = await screen.findByRole("group", { name: "Which teams got it right?" });
+    const owls = within(group).getByRole("button", { name: "Owls" });
+    expect(owls).toHaveAttribute("aria-pressed", "false");
+    await click(owls);
+    expect(within(group).getByRole("button", { name: "Owls" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    const board = screen.getByRole("table", { name: "Scores so far" });
+    expect(within(board).getAllByRole("row")[1]).toHaveTextContent("Owls1100");
+    await next();
+    await answer([r1, r2], () => true);
+    const group2 = await screen.findByRole("group", { name: "Which teams got it right?" });
+    await click(within(group2).getByRole("button", { name: "Owls" }));
+    await click(within(group2).getByRole("button", { name: "Foxes" }));
+    await next();
+    expect(await screen.findByRole("heading", { name: "Final scores" })).toHaveFocus();
+    expect(screen.getByText("Owls won with 200 points.")).toBeInTheDocument();
+    const run = runs()[0];
+    expect(run).toMatchObject({ mode: "screen", players: 2 });
+    expect(run.questions.map((x) => [x.answered, x.right]).sort()).toEqual([
+      [2, 1],
+      [2, 2],
+    ]);
+    expect(JSON.stringify(runs())).not.toMatch(/Owls|Foxes/);
+    expect(logged(QUIZ_ACTIONS.SCREEN_FINISHED)[0].payload).toEqual({
+      runId: run.id,
+      teams: 2,
+      questions: 2,
+    });
+  });
+
+  it("asks for a name of its own for each team", async () => {
+    useWorkspaceStore.setState({ quizBanks: [two] });
+    await openLive("quiz_d");
+    fireEvent.click(within(live()).getByRole("switch", { name: "Keep team scores" }));
+    fireEvent.change(within(live()).getByLabelText("Name of team 2"), {
+      target: { value: " team 1 " },
+    });
+    await click(within(live()).getByRole("button", { name: "Play on one screen" }));
+    expect(within(live()).getByRole("alert")).toHaveTextContent(TEAMS_SAME_NAME);
+    expect(screen.queryByText(/Question 1 of/)).toBeNull();
+  });
+
+  it("keeps a game on one screen when you switch tabs, and saves nothing on an example quiz", async () => {
+    useWorkspaceStore.setState({ quizBanks: [quiz({ id: EXAMPLE_QUIZ_ID, questions: [r1] })] });
+    await openLive(EXAMPLE_QUIZ_ID);
+    await click(within(live()).getByRole("button", { name: "Play on one screen" }));
+    expect(await screen.findByText("Question 1 of 1", undefined, LOADED)).toBeInTheDocument();
+    tab("Results");
+    tab("Live quiz");
+    expect(screen.getByText("Question 1 of 1")).toBeInTheDocument();
+    await answer([r1], () => true);
+    await next();
+    expect(await screen.findByText("Example quizzes aren't saved to Results.")).toBeInTheDocument();
+    expect(runs()).toEqual([]);
+    expect(logged(QUIZ_ACTIONS.SCREEN_FINISHED)).toHaveLength(0);
+  });
+});
+
+describe("results of a team game", () => {
+  it("practises the questions most of the team missed", async () => {
+    const run: QuizRun = {
+      id: "qrun_team0001",
+      source: { quizId: "quiz_a" },
+      title: "Team quiz",
+      mode: "live",
+      day: "2026-11-30",
+      finishedAt: AT,
+      players: 4,
+      questions: [
+        { prompt: r1.prompt, answered: 4, right: 1 },
+        { prompt: r2.prompt, answered: 4, right: 4 },
+      ],
+      createdAt: AT,
+      updatedAt: AT,
+    };
+    useWorkspaceStore.setState({ quizRuns: [run] });
+    renderPage();
+    tab("Results");
+    fireEvent.click(screen.getByText("Team quiz", { selector: "summary span" }));
+    await click(
+      screen.getByRole("button", {
+        name: "Practise the missed ones from result 1: Team quiz, 30 Nov 2026",
+      })
+    );
+    expect(await screen.findByText("Question 1 of 1", undefined, LOADED)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: r1.prompt })).toBeInTheDocument();
+  });
+
+  it("offers nothing to practise once the quiz has gone", () => {
+    useWorkspaceStore.setState({
+      quizBanks: [],
+      quizRuns: [
+        {
+          id: "qrun_team0002",
+          source: { quizId: "quiz_gone" },
+          title: "Gone quiz",
+          mode: "screen",
+          day: "2026-11-30",
+          finishedAt: AT,
+          players: 3,
+          questions: [{ prompt: "a", answered: 3, right: 0 }],
+          createdAt: AT,
+          updatedAt: AT,
+        },
+      ],
+    });
+    renderPage();
+    tab("Results");
+    expect(screen.queryByRole("button", { name: /Practise the missed ones/ })).toBeNull();
+  });
+});

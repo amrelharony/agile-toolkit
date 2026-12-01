@@ -3,7 +3,9 @@
 /**
  * Results: every run, newest first (its day, quiz, mode and score, and how
  * each question went), each deletable with Undo, and the weak topics from
- * recent practice, each with "Practise … again". Counts only: never a name.
+ * recent practice, each with "Practise … again". A live or one-screen run
+ * whose quiz or set is still here offers "Practise the missed ones": the
+ * questions under half the team got right. Counts only: never a name.
  * Example runs count towards weak topics only while there are no others.
  */
 
@@ -14,7 +16,8 @@ import { ExportButton } from "@/components/shared/export-button";
 import { Button } from "@/components/ui/button";
 import { QUIZ_ACTIONS } from "@/lib/history/event-actions";
 import { dayText, percentText } from "@/lib/quiz-tool/format";
-import { QUIZ_RUN_MODE_LABEL, isExampleRun, weakTopics } from "@/lib/quiz-tool/runs";
+import { QUIZ_RUN_MODE_LABEL, isExampleRun, runSourceId, weakTopics } from "@/lib/quiz-tool/runs";
+import { missedPrompts } from "@/lib/quiz-tool/team-runs";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { QuizRun } from "@/lib/stores/workspace-types";
 import { removeWithUndo } from "@/lib/utils/undoable";
@@ -34,6 +37,8 @@ export function ResultsTab({
   onOpened,
   today,
   onPractise,
+  onPractiseMissed,
+  canPractise,
   log,
 }: {
   runs: readonly QuizRun[];
@@ -43,6 +48,10 @@ export function ResultsTab({
   onOpened: (n: number) => void;
   today: string;
   onPractise: (source: string, topic: string) => void;
+  /** Practise these questions of a quiz or set (the ones most of the team missed). */
+  onPractiseMissed: (source: string, prompts: string[]) => void;
+  /** Whether a run's quiz or set is still here to practise. */
+  canPractise: (source: string) => boolean;
   log: (runId: string) => (action: string, payload: Record<string, unknown>) => void;
 }) {
   const refs = useRef(new Map<string, HTMLDetailsElement | null>());
@@ -94,7 +103,8 @@ export function ResultsTab({
         className="min-w-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <EmptyState icon={BarChart3}>
-          No results yet. Practise a set or one of your quizzes, and your score lands here.
+          No results yet. Practise, save a live quiz&apos;s results or play on one screen, and they
+          land here.
         </EmptyState>
       </div>
     );
@@ -152,6 +162,8 @@ export function ResultsTab({
             // Its place in the list keeps the name unique: the same set practised twice
             // in a day can share the title, the day and the score.
             const deleteLabel = `Delete result ${at + 1}: ${run.title}, ${day}, ${runScoreText(run)}`;
+            const missed =
+              run.mode !== "practice" && canPractise(runSourceId(run)) ? missedPrompts(run) : [];
             return (
               <li key={run.id} className="min-w-0 rounded-lg border border-border bg-card">
                 <details
@@ -184,17 +196,32 @@ export function ResultsTab({
                         </li>
                       ))}
                     </ol>
-                    <Button
-                      type="button"
-                      variant="danger-ghost"
-                      size="sm"
-                      className="gap-1.5"
-                      aria-label={deleteLabel}
-                      onClick={() => remove(run)}
-                    >
-                      <Trash2 aria-hidden="true" />
-                      Delete
-                    </Button>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      {missed.length > 0 && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="gap-1.5"
+                          aria-label={`Practise the missed ones from result ${at + 1}: ${run.title}, ${day}`}
+                          onClick={() => onPractiseMissed(runSourceId(run), missed)}
+                        >
+                          <Target aria-hidden="true" />
+                          Practise the missed ones
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="danger-ghost"
+                        size="sm"
+                        className="gap-1.5"
+                        aria-label={deleteLabel}
+                        onClick={() => remove(run)}
+                      >
+                        <Trash2 aria-hidden="true" />
+                        Delete
+                      </Button>
+                    </div>
                   </div>
                 </details>
               </li>

@@ -3,7 +3,8 @@
 /**
  * My quizzes: the person's quizzes (Quiz's own; another tool's never show),
  * "New quiz", and the one shown with its title, about text, "Edit quiz",
- * "Delete quiz" (with Undo), its export and its questions. With none yet,
+ * "Delete quiz" (with Undo; the page asks first while a live quiz plays
+ * it), its export and its questions. With none yet,
  * the empty state offers a new quiz or the example.
  */
 
@@ -52,6 +53,7 @@ export function QuizzesTab({
   onSelect,
   onLoadExample,
   logFor,
+  confirmRemove = (_id, go) => go(),
 }: {
   quizzes: readonly QuizBank[];
   selectedId: string | null;
@@ -59,6 +61,11 @@ export function QuizzesTab({
   onLoadExample: () => void;
   /** A logger for one quiz: it skips the example's changes. */
   logFor: (quizId: string) => (action: string, payload: Record<string, unknown>) => void;
+  /**
+   * Before a quiz is deleted: `go` deletes it. The page asks first when a
+   * live quiz room plays it, and ends the room before going on.
+   */
+  confirmRemove?: (quizId: string, go: () => void) => void;
 }) {
   const announce = useAnnounce();
   const [creating, setCreating] = useState(false);
@@ -115,7 +122,9 @@ export function QuizzesTab({
     logFor(bank.id)(QUIZ_ACTIONS.QUIZ_UPDATED, { quizId: bank.id });
   };
 
-  const remove = (bank: QuizBank) => {
+  const remove = (bank: QuizBank) => confirmRemove(bank.id, () => removeNow(bank));
+
+  const removeNow = (bank: QuizBank) => {
     const at = quizzes.findIndex((b) => b.id === bank.id);
     const neighbour = quizzes[at + 1] ?? quizzes[at - 1] ?? null;
     const saved = bank;
