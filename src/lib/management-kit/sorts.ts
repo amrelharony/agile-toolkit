@@ -223,7 +223,8 @@ export interface MergedSorts {
  * The team's view merged from the saved personal sorts (examples left out,
  * and each person's newest sort only): each card's points, average place
  * and the order they give. Null under SORTS_MIN sorts, so nobody's own sort
- * can be read back from it. Never a name.
+ * can be read back from it alone (beside a saved team view, see
+ * mergedBesideTeamViews). Never a name.
  */
 export function mergeMotivatorSorts(sorts: readonly MotivatorSort[]): MergedSorts | null {
   const personal = onePerPerson(sorts.filter((s) => s.kind === "personal"));
@@ -235,6 +236,43 @@ export function mergeMotivatorSorts(sorts: readonly MotivatorSort[]): MergedSort
     avg[id] = Math.round((averagePlace(points[i], personal.length) ?? 0) * 10) / 10;
   });
   return { sorts: personal.length, order: orderByPoints(points), points, averagePlace: avg };
+}
+
+/**
+ * Whether a view of `n` saved sorts, read beside a saved team row made from
+ * sorts (examples left out), would give one person's sort away: the row was
+ * made from a few sorts more or fewer (under SORTS_MIN apart), so the two
+ * differ by one or two people's sorts; or from as many sorts but with other
+ * numbers (`same` says), so someone's sort was swapped or redone since.
+ */
+function nearSavedView<R extends { id: string; source?: string; ballots?: number }>(
+  n: number,
+  rows: readonly R[],
+  same: (row: R) => boolean
+): boolean {
+  return real(rows).some((r) => {
+    if (r.source !== "sorts" || !r.ballots) return false;
+    const gap = Math.abs(n - r.ballots);
+    return gap < SORTS_MIN && !(gap === 0 && same(r));
+  });
+}
+
+/**
+ * The merged view as a reader beside the team views may have it (Amr's
+ * list_state): null when a team view saved from the sorts is close enough
+ * that the two together give one person's order away (each card's points
+ * from 4 sorts less its points from 3 are the 4th person's).
+ */
+export function mergedBesideTeamViews(
+  merged: MergedSorts | null,
+  sorts: readonly MotivatorSort[]
+): MergedSorts | null {
+  if (!merged) return null;
+  const team = sorts.filter((s) => s.kind === "team");
+  const same = (s: MotivatorSort) =>
+    (s.points ?? []).length === merged.points.length &&
+    merged.points.every((p, i) => s.points?.[i] === p);
+  return nearSavedView(merged.sorts, team, same) ? null : merged;
 }
 
 /** The merged view saved as a team sort ("sorts": made from saved sorts). */
@@ -515,6 +553,21 @@ export function shortlistFromSorts(sorts: readonly ValuesSort[]): {
   const counts: Record<string, number> = {};
   for (const id of shortlist) counts[id] = tally.counts[id];
   return { sorts: tally.sorts, shortlist, counts };
+}
+
+/**
+ * The top-five counts as a reader beside the value sets may have them
+ * (Amr's list_state): null when a set's counts, made from the sorts, are
+ * close enough that the two together give one person's top five away.
+ */
+export function topFiveCountsBesideSets(
+  tally: { sorts: number; counts: Record<string, number> } | null,
+  sets: readonly TeamValueSet[]
+): { sorts: number; counts: Record<string, number> } | null {
+  if (!tally) return null;
+  const same = (s: TeamValueSet) =>
+    s.shortlist.every((id) => (s.counts?.[id] ?? 0) === (tally.counts[id] ?? 0));
+  return nearSavedView(tally.sorts, sets, same) ? null : tally;
 }
 
 /* ── Team value sets ──────────────────────────────────────────────── */

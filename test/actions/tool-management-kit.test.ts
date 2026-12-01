@@ -41,6 +41,13 @@ import {
   type ValuesSort,
   type WorkingAgreement,
 } from "@/lib/stores/workspace-types";
+import { readMotivatorSorts, readValuesSorts } from "@/lib/management-kit/model";
+import {
+  mergeMotivatorSorts,
+  newValueSet,
+  shortlistFromSorts,
+  teamSortFromSorts,
+} from "@/lib/management-kit/sorts";
 import { exampleId } from "@/lib/utils/example-id";
 import { WA_KIND } from "@/lib/working-agreement/model";
 
@@ -385,6 +392,94 @@ describe("tool.management_kit.list_state: motivators and values", () => {
       ["l1", "Focus", true],
       ["l2", "Patience", false],
     ]);
+  });
+
+  it("leaves out the merged view and the counts beside a view saved a sort or two away", async () => {
+    const DANA = ["Dana Kowalski", "member_dk", "Eli Moreau", "member_em", "Fen Ito", "member_fi"];
+    const motThree = [
+      motivatorRow("mot_1", PLANTED[0], PLANTED[1], "mastery"),
+      motivatorRow("mot_2", MORE[0], MORE[1], "goal"),
+      motivatorRow("mot_3", MORE[2], MORE[3], "curiosity"),
+    ];
+    const valsThree = [
+      valuesRow("vals_1", PLANTED[2], PLANTED[3], ["openness", "focus"]),
+      valuesRow("vals_2", MORE[0], MORE[1], ["openness"]),
+      valuesRow("vals_3", MORE[2], MORE[3], ["openness", "fun"]),
+    ];
+    // What Merge saved sorts and Make the shortlist stored from those three.
+    const view = teamSortFromSorts(
+      mergeMotivatorSorts(readMotivatorSorts(motThree))!,
+      "mot_view",
+      AT,
+      "2026-11-21"
+    );
+    const fromSorts = shortlistFromSorts(readValuesSorts(valsThree))!;
+    const set = newValueSet(
+      { title: "Ours", note: "", shortlist: fromSorts.shortlist, custom: [] },
+      "tvs_sorts",
+      AT,
+      "2026-11-21",
+      fromSorts
+    );
+    const read = async (mot: MotivatorSort[], vals: ValuesSort[]) => {
+      useWorkspaceStore.setState({
+        motivatorSorts: [...mot, view],
+        valuesSorts: vals,
+        teamValueSets: [set],
+      });
+      return run<{
+        motivators: {
+          personalSorts: number;
+          merged: { sorts: number } | null;
+          teamViews: unknown[];
+        };
+        values: { personalSorts: number; topFiveCounts: { sorts: number } | null; sets: unknown[] };
+      }>("tool.management_kit.list_state");
+    };
+
+    // The same three sorts: the merge is the saved view, nothing more to read.
+    let out = await read(motThree, valsThree);
+    expect(out.motivators.merged?.sorts).toBe(3);
+    expect(out.values.topFiveCounts?.sorts).toBe(3);
+
+    // A 4th person's sort: the merge from 4 less the view from 3 would be theirs.
+    const fourth = {
+      mot: motivatorRow("mot_4", DANA[0], DANA[1], "status"),
+      vals: valuesRow("vals_4", DANA[0], DANA[1], ["fun", "trust"]),
+    };
+    out = await read([...motThree, fourth.mot], [...valsThree, fourth.vals]);
+    expect(out.motivators).toMatchObject({ personalSorts: 4, merged: null });
+    expect(out.motivators.teamViews).toHaveLength(1);
+    expect(out.values).toMatchObject({ personalSorts: 4, topFiveCounts: null });
+    expect(out.values.sets).toHaveLength(1);
+
+    // Three sorts on from the view: the merge shows again.
+    const more = [
+      motivatorRow("mot_5", DANA[2], DANA[3], "power"),
+      motivatorRow("mot_6", DANA[4], DANA[5], "order"),
+    ];
+    const moreVals = [
+      valuesRow("vals_5", DANA[2], DANA[3], ["calm"]),
+      valuesRow("vals_6", DANA[4], DANA[5], ["focus"]),
+    ];
+    out = await read([...motThree, fourth.mot, ...more], [...valsThree, fourth.vals, ...moreVals]);
+    expect(out.motivators.merged?.sorts).toBe(6);
+    expect(out.values.topFiveCounts?.sorts).toBe(6);
+
+    // As many sorts as the view, but someone redid theirs: the change would be theirs.
+    const redone = {
+      mot: { ...motivatorRow("mot_1b", PLANTED[0], PLANTED[1], "goal"), date: "2026-11-22" },
+      vals: {
+        ...valuesRow("vals_1b", PLANTED[2], PLANTED[3], ["openness", "trust"]),
+        date: "2026-11-22",
+      },
+    };
+    out = await read([...motThree, redone.mot], [...valsThree, redone.vals]);
+    expect(out.motivators).toMatchObject({ personalSorts: 4, merged: null });
+    expect(out.values).toMatchObject({ personalSorts: 4, topFiveCounts: null });
+
+    const json = JSON.stringify(out);
+    for (const p of [...PLANTED, ...MORE, ...DANA]) expect(json).not.toContain(p);
   });
 
   it("reads the user's sets over MCP", async () => {

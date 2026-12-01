@@ -25,6 +25,7 @@ import {
   lineSendProblem,
   lineTextProblem,
   mergeMotivatorSorts,
+  mergedBesideTeamViews,
   onePerPerson,
   motivatorCards,
   movedDown,
@@ -42,6 +43,7 @@ import {
   teamSortFromSorts,
   topCards,
   topFiveCounts,
+  topFiveCountsBesideSets,
   topFiveSorts,
   topFromCards,
   validateHandCounts,
@@ -171,6 +173,32 @@ describe("motivator sorts", () => {
     expect(team).toMatchObject({ kind: "team", source: "sorts", ballots: 3, order: merged.order });
     expect(JSON.stringify(team)).not.toContain("person");
     expect(teamOrder(team)[0]).toEqual({ id: "mastery", averagePlace: 1.3 });
+  });
+
+  it("keeps the merged view from readers beside a team view saved a sort or two away", () => {
+    const three = [
+      personal("mot_a", ["mastery"]),
+      personal("mot_b", ["goal"]),
+      personal("mot_c", ["curiosity"]),
+    ];
+    const four = [...three, personal("mot_d", ["status"])];
+    const view = teamSortFromSorts(mergeMotivatorSorts(three)!, "mot_v", AT, "2026-11-21");
+    const merged4 = mergeMotivatorSorts(four);
+    expect(mergedBesideTeamViews(mergeMotivatorSorts(three), [view])).not.toBeNull();
+    expect(mergedBesideTeamViews(merged4, [view])).toBeNull();
+    // A view from the room, or an example's, says nothing about the saved sorts.
+    expect(mergedBesideTeamViews(merged4, [{ ...view, source: "room" }])).toBe(merged4);
+    expect(mergedBesideTeamViews(merged4, [{ ...view, id: exampleId("mot-v") }])).toBe(merged4);
+    expect(mergedBesideTeamViews(null, [view])).toBeNull();
+
+    const sets = [
+      set({ shortlist: ["openness", "fun"], counts: { openness: 3 }, ballots: 3, source: "sorts" }),
+    ];
+    const tally = (n: number) => ({ sorts: n, counts: { openness: 3, fun: 0 } });
+    expect(topFiveCountsBesideSets(tally(3), sets)).toEqual(tally(3));
+    expect(topFiveCountsBesideSets(tally(5), sets)).toBeNull();
+    expect(topFiveCountsBesideSets({ sorts: 3, counts: { openness: 2, fun: 1 } }, sets)).toBeNull();
+    expect(topFiveCountsBesideSets(tally(6), sets)).toEqual(tally(6));
   });
 
   it("counts each person once, by their newest sort, so one person's sorts never make a team view", () => {
