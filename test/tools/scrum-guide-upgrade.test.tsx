@@ -587,6 +587,35 @@ describe("Patterns", () => {
     expect(markOf("kaizen-pulse")).toMatchObject({ status: "trying" });
   });
 
+  it("changes a real mark's status with Undo, which brings back its since day", async () => {
+    const using = mark({
+      id: "smark_yw",
+      patternId: "yesterdays-weather",
+      status: "using",
+      since: "2026-09-08",
+      reviewedAt: "2026-09-20",
+      note: "Plan to last sprint",
+    });
+    seed(using);
+    renderPage();
+    await openPatterns();
+    fireEvent.click(screen.getByRole("button", { name: "Mark Yesterday's Weather as trying" }));
+    expect(markOf("yesterdays-weather")).toMatchObject({ status: "trying", since: "2026-12-01" });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 80));
+    });
+    // The Undo toast says it; the live region doesn't say it again.
+    expect(screen.getByTestId("live-polite")).not.toHaveTextContent("Marked Yesterday's Weather");
+    undo("Marked Yesterday's Weather as trying");
+    expect(markOf("yesterdays-weather")).toEqual(using);
+    // Two quick changes share the toast: its Undo takes back both.
+    fireEvent.click(screen.getByRole("button", { name: "Mark Yesterday's Weather as trying" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark Yesterday's Weather as not now" }));
+    expect(markOf("yesterdays-weather")).toMatchObject({ status: "not-now" });
+    undo("Marked Yesterday's Weather as not now");
+    expect(markOf("yesterdays-weather")).toEqual(using);
+  });
+
   it("loads the example, and a real mark replaces an example one", async () => {
     renderPage();
     await openPatterns();

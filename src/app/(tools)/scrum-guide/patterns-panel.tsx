@@ -312,6 +312,29 @@ export function PatternsPanel({
     });
   };
 
+  /**
+   * A card's status button. A real mark's change starts a new since day
+   * (dropping the old one and its look back), so it comes with Undo, whose
+   * toast says it; a first mark, or one over an example, is announced.
+   */
+  const onCardStatus = (id: PatternId, next: ScrumPatternStatus) => {
+    const before = currentMark(id);
+    const saved = before && !isExampleId(before.id) ? before : undefined;
+    if (!applyStatus(id, next, { quiet: Boolean(saved) })) return;
+    if (!saved) return;
+    undoable({
+      id: `scrum-pattern-status-${id}`,
+      label: markedLine(id, next),
+      apply: () => {},
+      revert: () => {
+        // Only while the mark is as this change left it (a quick second
+        // change shares the toast, and its Undo runs first).
+        const now = currentMark(id);
+        if (now?.id === saved.id && now.status === next) restoreMark(id, saved);
+      },
+    });
+  };
+
   const removeMark = (id: PatternId) => {
     const saved = currentMark(id);
     if (!saved) return;
@@ -664,9 +687,7 @@ export function PatternsPanel({
                   entry={entry}
                   card={card}
                   mark={markFor(log, card.id)}
-                  onStatus={(s) => {
-                    applyStatus(card.id, s);
-                  }}
+                  onStatus={(s) => onCardStatus(card.id, s)}
                   onSaveNote={(text) => saveNote(card.id, text)}
                   onLookBack={() => lookBack(card.id)}
                   onRemove={() => removeMark(card.id)}
