@@ -151,7 +151,8 @@ export function MotivatorsTab({
   const [status, setStatus] = useState<string | null>(null);
   const tabRef = useRef<HTMLDivElement>(null);
   const opened = draft.id ? sorts.find((s) => s.id === draft.id) : undefined;
-  const readOnly = Boolean(draft.id && isExampleId(draft.id));
+  // Read only while an example sort is open and still here.
+  const readOnly = Boolean(opened && isExampleId(opened.id));
   const withChange = draft.change.trim().length > 0;
   const layout = withChange ? MOTIVATOR_LAYOUT : MOTIVATOR_ORDER_LAYOUT;
   const cards = useMemo(
@@ -171,6 +172,11 @@ export function MotivatorsTab({
   );
   const markdown = useMemo(() => motivatorsMarkdown(shownSort), [shownSort]);
   const oneOnOne = getToolById("one-on-one");
+
+  // An example sort open when Clear example takes it away: back to a new sort.
+  useEffect(() => {
+    if (draft.id && isExampleId(draft.id) && !opened) setDraft(blankDraft());
+  }, [draft.id, opened]);
 
   // A `?doc=` link opens that sort: a person's in the board, a team view in its list.
   useEffect(() => {

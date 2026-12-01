@@ -269,7 +269,8 @@ function MySort({
   const [draft, setDraft] = useState<Draft>(blankDraft);
   const [status, setStatus] = useState<string | null>(null);
   const opened = draft.id ? sorts.find((s) => s.id === draft.id) : undefined;
-  const readOnly = Boolean(draft.id && isExampleId(draft.id));
+  // Read only while an example sort is open and still here.
+  const readOnly = Boolean(opened && isExampleId(opened.id));
   const pileCards = useMemo(
     () => valuesPileCards({ piles: draft.piles, custom: draft.custom }),
     [draft.piles, draft.custom]
@@ -300,6 +301,11 @@ function MySort({
     const s = readValuesSorts(ws().valuesSorts).find((x) => x.id === open.id);
     if (s) setDraft(draftOf(s));
   }, [open]);
+
+  // An example sort open when Clear example takes it away: back to a new sort.
+  useEffect(() => {
+    if (draft.id && isExampleId(draft.id) && !opened) setDraft(blankDraft());
+  }, [draft.id, opened]);
 
   const onPiles = (next: BoardCard[]) => {
     const piles = pilesFromCards(next);

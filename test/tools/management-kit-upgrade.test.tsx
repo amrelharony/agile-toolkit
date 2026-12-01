@@ -1208,6 +1208,21 @@ describe("motivators", () => {
     expect(screen.queryByRole("button", { name: "Move Honour up" })).toBeNull();
   });
 
+  it("goes back to a new sort when Clear example takes away the example sort it shows", async () => {
+    const readOnlyLine = "An example sort, shown read only. Use New sort to make your own.";
+    await renderPage({ boards: false });
+    await openTab("Motivators", /^My sort/);
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Open: Rania \(example\)/ }));
+    expect(screen.getByText(readOnlyLine)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
+    await waitFor(() => expect(screen.queryByText(readOnlyLine)).toBeNull());
+    expect(screen.getByRole("heading", { name: "My sort" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save sort" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Move Honour up" })).toBeEnabled();
+    expect(screen.getByLabelText("A change to sort against (optional)")).toHaveValue("");
+  });
+
   it("compares two saved sorts side by side, each card's change in place", async () => {
     useWorkspaceStore.setState({
       motivatorSorts: [
@@ -1350,6 +1365,24 @@ describe("values", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Matters less" }));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(ws().valuesSorts?.[0].top).toEqual([]);
+  });
+
+  it("goes back to a new sort when Clear example takes away the example sort it shows", async () => {
+    const readOnlyLine = "An example sort, shown read only. Use New sort to make your own.";
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Open values sort: No name/ }));
+    expect(screen.getByText(readOnlyLine)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
+    await waitFor(() => expect(screen.queryByText(readOnlyLine)).toBeNull());
+    expect(
+      screen.getByText("Put each value in a pile. A value left in Not sorted yet isn't counted.")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save sort" })).toBeInTheDocument();
+    expect(
+      screen.getByText("Put values in Matters most first, then pick five.")
+    ).toBeInTheDocument();
   });
 
   it("makes the shortlist from saved sorts only from 3, else by hand, and saves the set", async () => {
