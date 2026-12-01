@@ -234,15 +234,17 @@ function CompetencyCard({
             size="sm"
             options={WEIGHT_OPTIONS}
             value={c.weight}
-            onValueChange={(weight) =>
+            onValueChange={(weight) => {
+              // The weight already chosen: nothing to write or log.
+              if (weight === c.weight) return;
               change({
                 name: c.name,
                 weight,
                 ...(c.why ? { why: c.why } : {}),
                 ...(c.low ? { low: c.low } : {}),
                 ...(c.high ? { high: c.high } : {}),
-              })
-            }
+              });
+            }}
           />
         )}
         <span className="flex items-center">

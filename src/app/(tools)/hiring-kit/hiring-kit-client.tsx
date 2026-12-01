@@ -108,7 +108,9 @@ export function HiringKitClient() {
       const current = findHiringPlan(ws().hiringPlans, planId);
       if (!current) return { problem: PLAN_GONE };
       const out = change(current);
-      if (out === null) return { plan: null };
+      // Nothing to do, or a change that kept the plan as it was: no write,
+      // so updatedAt (and the next steps' order) stays.
+      if (out === null || out === current) return { plan: null };
       if (typeof out === "string") return { problem: out };
       const [lock] = hiringPlanLockProblem(out, current);
       if (lock) return { problem: lock };

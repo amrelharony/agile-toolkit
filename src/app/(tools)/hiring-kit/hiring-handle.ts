@@ -8,9 +8,10 @@ import type { HiringPlan } from "@/lib/stores/workspace-types";
  */
 export interface HiringHandle {
   /**
-   * Change a plan now: null once written (or when `change` returns null,
-   * nothing to do), else why not (the plan is gone, the change refused it,
-   * or the lock did).
+   * Change a plan now: null once written (or when `change` returns null or
+   * the very plan it was given, nothing to do, so nothing is written), else
+   * why not (the plan is gone, the change refused it, or the lock did).
+   * Callers skip their history log when the control's value didn't change.
    */
   write: (
     planId: string,

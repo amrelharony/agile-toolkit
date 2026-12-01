@@ -686,6 +686,19 @@ describe("the plan", () => {
     expect(storedPlan().closedAt).toBeUndefined();
   });
 
+  it("writes, logs and announces nothing when the status or weight already chosen is pressed", async () => {
+    const closed = plan({ status: "closed", closedAt: AT });
+    useWorkspaceStore.setState({ hiringPlans: [closed] });
+    await renderPage();
+    const status = screen.getByRole("radiogroup", { name: "Status" });
+    fireEvent.click(within(status).getByRole("radio", { name: "Closed" }));
+    const weight = screen.getByRole("radiogroup", { name: "Weight for Ordering the backlog" });
+    fireEvent.click(within(weight).getByRole("radio", { name: "2" }));
+    expect(storedPlan()).toEqual(closed);
+    expect(logs).toEqual([]);
+    expect(screen.queryByText("Product Owner is now closed.")).toBeNull();
+  });
+
   it("removes the plan with Undo", async () => {
     useWorkspaceStore.setState({ hiringPlans: [plan()] });
     await renderPage();

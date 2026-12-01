@@ -60,6 +60,9 @@ export const PlanTab = forwardRef<
   const addQuestionsRef = useRef<AddQuestionsHandle>(null);
 
   const setStatus = (status: HiringPlanStatus) => {
+    // Pressing the status already chosen changes nothing, so nothing is
+    // written, logged (role_closed is a milestone) or announced.
+    if (status === plan.status) return;
     const out = handle.write(plan.id, (p) => withStatus(p, status, new Date().toISOString()));
     setProblem(out);
     if (out) return;
