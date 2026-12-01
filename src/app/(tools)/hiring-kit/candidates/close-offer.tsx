@@ -4,10 +4,10 @@ import { forwardRef } from "react";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { countText } from "@/lib/hiring/candidates/model";
+import { HIRING_CLOSE_OFFER_LINE } from "@/lib/site/hiring-disclosure";
 
 /** What closing a role with candidates asks. */
-export const CLOSE_OFFER_LINE =
-  "Closing the role keeps its candidates until 90 days after their last change. Remove them now?";
+export const CLOSE_OFFER_LINE = `${HIRING_CLOSE_OFFER_LINE} Remove them now?`;
 
 /**
  * Shown on the Plan tab right after a role with candidates is closed:

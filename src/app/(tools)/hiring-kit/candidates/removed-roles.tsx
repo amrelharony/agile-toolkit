@@ -3,6 +3,7 @@
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { countText, type HiringCandidate } from "@/lib/hiring/candidates/model";
+import { HIRING_REMOVED_ROLE_LINE } from "@/lib/site/hiring-disclosure";
 
 /**
  * "Candidates of a removed role": candidates whose plan was deleted (by
@@ -26,10 +27,7 @@ export function RemovedRoles({
       >
         Candidates of a removed role
       </h3>
-      <p className="text-sm text-sub">
-        Their plan was deleted. They stay here until you remove them, or until 90 days after their
-        last change.
-      </p>
+      <p className="text-sm text-sub">{HIRING_REMOVED_ROLE_LINE}</p>
       <ul className="space-y-2">
         {candidates.map((c) => (
           <li

@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { countText } from "@/lib/hiring/candidates/model";
+import { HIRING_REMOVE_PLAN_LINE } from "@/lib/site/hiring-disclosure";
 
 /**
  * Removing a plan that has candidates: remove the plan only (its
@@ -51,9 +52,7 @@ export function RemovePlanDialog({
         <DialogHeader>
           <DialogTitle>Remove the plan for {role}?</DialogTitle>
           <DialogDescription>
-            It has {countText(count, "candidate")}. Removing only the plan keeps them under
-            Candidates of a removed role, until you remove them there or 90 days after their last
-            change.
+            It has {countText(count, "candidate")}. {HIRING_REMOVE_PLAN_LINE}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="flex-wrap gap-2 sm:gap-2">

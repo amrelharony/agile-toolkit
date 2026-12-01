@@ -35,4 +35,16 @@ export const HIRING_REVIEW_AI_LINE =
 export const HIRING_PRACTICE_LINE =
   "Practise answering, one question at a time, with a timer. Nothing you do here is saved.";
 
+/** On the Plan tab right after a role with candidates is closed, before "Remove them now?" (chain C22; for owner approval, D14). */
+export const HIRING_CLOSE_OFFER_LINE =
+  "Closing the role keeps its candidates until 90 days after their last change.";
+
+/** Under "Candidates of a removed role" (chain C22; for owner approval, D14). */
+export const HIRING_REMOVED_ROLE_LINE =
+  "Their plan was deleted. They stay here until you remove them, or until 90 days after their last change.";
+
+/** In the dialog when a plan with candidates is removed (chain C22; for owner approval, D14). */
+export const HIRING_REMOVE_PLAN_LINE =
+  "Removing only the plan keeps its candidates under Candidates of a removed role, until you remove them there or 90 days after their last change.";
+
 // Chains append their own constants below this line.

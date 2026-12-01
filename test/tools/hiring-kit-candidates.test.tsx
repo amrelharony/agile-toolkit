@@ -13,7 +13,12 @@ import {
 } from "@/lib/hiring/candidates/model";
 import { useHiringCandidates } from "@/lib/hiring/candidates/store";
 import { EVIDENCE_FLAG_TEXT } from "@/lib/hiring/flags";
-import { HIRING_CANDIDATES_NOTICE } from "@/lib/site/hiring-disclosure";
+import {
+  HIRING_CANDIDATES_NOTICE,
+  HIRING_CLOSE_OFFER_LINE,
+  HIRING_REMOVED_ROLE_LINE,
+  HIRING_REMOVE_PLAN_LINE,
+} from "@/lib/site/hiring-disclosure";
 
 /**
  * The Hiring Kit's candidate side (chain C2): the notice; a candidate's code
@@ -612,5 +617,25 @@ describe("the 90 days", () => {
     expect(
       await screen.findByText("Removed 1 candidate whose last change was more than 90 days ago.")
     ).toBeInTheDocument();
+  });
+
+  it("pins the lines about keeping candidates for owner approval, each a whole sentence", () => {
+    expect(HIRING_CLOSE_OFFER_LINE).toBe(
+      "Closing the role keeps its candidates until 90 days after their last change."
+    );
+    expect(HIRING_REMOVED_ROLE_LINE).toBe(
+      "Their plan was deleted. They stay here until you remove them, or until 90 days after their last change."
+    );
+    expect(HIRING_REMOVE_PLAN_LINE).toBe(
+      "Removing only the plan keeps its candidates under Candidates of a removed role, until you remove them there or 90 days after their last change."
+    );
+    for (const line of [
+      HIRING_CLOSE_OFFER_LINE,
+      HIRING_REMOVED_ROLE_LINE,
+      HIRING_REMOVE_PLAN_LINE,
+    ]) {
+      expect(line).toMatch(/^[A-Z].*\.$/);
+      expect(line).not.toMatch(/[—–]| - /);
+    }
   });
 });
