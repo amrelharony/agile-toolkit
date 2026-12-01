@@ -16,13 +16,12 @@ import { presetById } from "@/lib/quick-vote/presets";
 import { roundFor } from "@/lib/quick-vote/sheets";
 import type { Questionnaire } from "@/lib/realtime/vote-room/protocol";
 import { ID_RE } from "@/lib/realtime/vote-room/wire";
-import { ROTI_POINTS } from "./model";
+import { ROTI_PLAN_MARK } from "./model";
+
+export { planFromRoundId, rotiCountsFrom } from "./model";
 
 /** The question the room answers. */
 export const ROTI_QUESTION = "How much was this session worth the time you gave it?";
-
-/** Marks the plan in a round's questionnaire id: "qv:roti:tp-tplan_ab12cd34". */
-const PLAN_MARK = ":tp-";
 
 /**
  * The round for plan `planId`: Quick Vote's ROTI format (points 0 to 4) with
@@ -36,24 +35,7 @@ export function rotiRound(planId: string): { questionnaire: Questionnaire; minN:
   const v = validateRoundDraft({ ...draftFromPreset(preset), question: ROTI_QUESTION });
   const round = v.ok ? roundFor(v.values) : null;
   if (round?.kind !== "scale") return null;
-  const id = `${round.questionnaire.id}${PLAN_MARK}${planId}`;
+  const id = `${round.questionnaire.id}${ROTI_PLAN_MARK}${planId}`;
   if (!ID_RE.test(id)) return null;
   return { questionnaire: { ...round.questionnaire, id }, minN: round.minN };
-}
-
-/** The plan a saved round's questionnaire id names, or null when it names none. */
-export function planFromRoundId(id: string): string | null {
-  const at = id.indexOf(PLAN_MARK);
-  return at < 0 ? null : id.slice(at + PLAN_MARK.length) || null;
-}
-
-/** The round's five counts (0 first), or null when the kit held them back or nobody answered. */
-export function rotiCountsFrom(result: {
-  questions: readonly { distribution: readonly number[] | null }[];
-}): number[] | null {
-  const dist = result.questions[0]?.distribution;
-  if (!dist || dist.length !== ROTI_POINTS) return null;
-  if (dist.some((c) => !Number.isInteger(c) || c < 0)) return null;
-  if (dist.reduce((a, c) => a + c, 0) === 0) return null;
-  return [...dist];
 }

@@ -76,13 +76,14 @@ import {
   newTrainingItemId,
   newTrainingPlanId,
   normalizeTrainingPlan,
+  planFromRoundId,
   readPlans,
+  rotiCountsFrom,
   skillObjective,
   slugOf,
   type TrainingPlanDraft,
   type TrainingPlanValues,
 } from "@/lib/training/model";
-import { planFromRoundId, rotiCountsFrom } from "@/lib/training/roti";
 import { cutText } from "@/lib/utils/cut-text";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";

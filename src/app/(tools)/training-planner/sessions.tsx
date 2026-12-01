@@ -185,50 +185,57 @@ export function Sessions({
         <p className="text-sm text-sub">No session logged yet.</p>
       ) : (
         <ul className="space-y-2">
-          {deliveries.map((d) => (
-            <li key={d.id} className="min-w-0 rounded-md border border-border bg-bg p-3">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <p className="min-w-0 flex-1 basis-48 break-words text-sm text-text">
-                  {deliveryLine(d)}
-                </p>
-                <div className="flex items-center gap-1">
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    data-session-edit={plan.id}
-                    aria-label={`Edit the session on ${dayLabel(d.date)}`}
-                    onClick={() => setEditing(d.id)}
-                  >
-                    <Pencil aria-hidden="true" />
-                  </Button>
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    aria-label={`Delete the session on ${dayLabel(d.date)}`}
-                    onClick={() => remove(d)}
-                  >
-                    <Trash2 aria-hidden="true" />
-                  </Button>
+          {deliveries.map((d) => {
+            const sameDay = deliveries.filter((x) => x.date === d.date);
+            const name =
+              sameDay.length > 1
+                ? `the session on ${dayLabel(d.date)} (${sameDay.indexOf(d) + 1} of ${sameDay.length})`
+                : `the session on ${dayLabel(d.date)}`;
+            return (
+              <li key={d.id} className="min-w-0 rounded-md border border-border bg-bg p-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <p className="min-w-0 flex-1 basis-48 break-words text-sm text-text">
+                    {deliveryLine(d)}
+                  </p>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      data-session-edit={plan.id}
+                      aria-label={`Edit ${name}`}
+                      onClick={() => setEditing(d.id)}
+                    >
+                      <Pencil aria-hidden="true" />
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`Delete ${name}`}
+                      onClick={() => remove(d)}
+                    >
+                      <Trash2 aria-hidden="true" />
+                    </Button>
+                  </div>
                 </div>
-              </div>
-              {d.change && (
-                <p className="mt-1 break-words text-sm text-sub">To change: {d.change}</p>
-              )}
-              {editing === d.id && (
-                <DeliveryForm
-                  key={d.id}
-                  handle={handle}
-                  initial={draftOf(d, today)}
-                  today={today}
-                  submitLabel="Save session"
-                  onSave={save}
-                  onCancel={() => setEditing(null)}
-                />
-              )}
-            </li>
-          ))}
+                {d.change && (
+                  <p className="mt-1 break-words text-sm text-sub">To change: {d.change}</p>
+                )}
+                {editing === d.id && (
+                  <DeliveryForm
+                    key={d.id}
+                    handle={handle}
+                    initial={draftOf(d, today)}
+                    today={today}
+                    submitLabel="Save session"
+                    onSave={save}
+                    onCancel={() => setEditing(null)}
+                  />
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       {editing === "new" ? (

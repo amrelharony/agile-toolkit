@@ -756,6 +756,26 @@ export function rotiAverage(roti: readonly number[] | undefined): number | null 
   return Math.round((sum / n) * 10) / 10;
 }
 
+/** Marks the plan in a ROTI round's questionnaire id: "qv:roti:tp-tplan_ab12cd34" (lib/training/roti). */
+export const ROTI_PLAN_MARK = ":tp-";
+
+/** The plan a saved ROTI round's questionnaire id names, or null when it names none. */
+export function planFromRoundId(id: string): string | null {
+  const at = id.indexOf(ROTI_PLAN_MARK);
+  return at < 0 ? null : id.slice(at + ROTI_PLAN_MARK.length) || null;
+}
+
+/** A ROTI round's five counts (0 first), or null when the kit held them back or nobody answered. */
+export function rotiCountsFrom(result: {
+  questions: readonly { distribution: readonly number[] | null }[];
+}): number[] | null {
+  const dist = result.questions[0]?.distribution;
+  if (!dist || dist.length !== ROTI_POINTS) return null;
+  if (dist.some((c) => !Number.isInteger(c) || c < 0)) return null;
+  if (dist.reduce((a, c) => a + c, 0) === 0) return null;
+  return [...dist];
+}
+
 /** The newest delivery on or after `day`, or undefined. */
 export const deliveredSince = (plan: TrainingPlan, day: string): TrainingDelivery | undefined =>
   (plan.deliveries ?? [])
