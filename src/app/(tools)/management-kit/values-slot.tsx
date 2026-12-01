@@ -13,7 +13,8 @@
  * open room holds its subject: the set as it was when the room opened, so
  * the set picker, Amr or a sync never change the open round. A set deleted
  * from outside the page while its room is open keeps the room here until
- * the host ends it, and Save round then says so and saves nothing. The
+ * the host ends it, and Save round then says so and saves nothing; so does
+ * Save round on a set whose shortlist was changed meanwhile. The
  * page hears the room open, change and close (`onLiveChange`) and ends it
  * through `endRoomRef` before taking it away.
  *
@@ -60,6 +61,10 @@ const nowIso = () => new Date().toISOString();
 export const SET_GONE_LINE =
   "This round's value set isn't here any more, so its results can't be saved. Use End room when you're done.";
 
+/** Said when Save round finds the set's shortlist changed while the room was open. */
+export const SHORTLIST_CHANGED =
+  "The shortlist changed during the round. Nothing was saved. Use End room, then vote on the new shortlist.";
+
 /** Why the vote is off on an agreed set. */
 export const SET_AGREED_REASON = "These values are agreed. Use Back to draft to vote again.";
 
@@ -94,7 +99,9 @@ export function ValuesSlot({
   const wasOpen = useRef(false);
 
   const setGone = held !== null && !(set && set.id === held.id);
-  const subject: TeamValueSet | null = held ? (setGone ? held : set) : set;
+  // While the room is open it asks the set as it was when it opened, so an edit
+  // by Amr or a sync never changes the open round (New round included).
+  const subject: TeamValueSet | null = held ?? set;
   const describe = useMemo(
     () => (id: string) => ({
       name: valueName(id, subject?.custom),
@@ -129,9 +136,10 @@ export function ValuesSlot({
       setNote("That value set isn't here any more. Nothing was saved.");
       return false;
     }
+    // Null when the set's shortlist isn't the round's any more (Amr or a sync changed it).
     const next = applyValuesRank(cur, result, nowIso());
     if (!next) {
-      setNote("This round's values aren't on the set's shortlist any more. Nothing was saved.");
+      setNote(SHORTLIST_CHANGED);
       return false;
     }
     if (!fitsSetRow(next)) {

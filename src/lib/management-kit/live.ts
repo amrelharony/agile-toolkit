@@ -358,7 +358,9 @@ export function valuesRankSheet(
  * A revealed values round written to its set: Borda points per value on the
  * shortlist and how many put them in order (counts from hands or sorts are
  * dropped: the room's points replace them). Null when the result is another
- * set's.
+ * set's, or when the set's shortlist isn't the one the round asked (Amr or a
+ * sync changed it while the room was open): a value nobody ranked would
+ * otherwise read as voted last.
  */
 export function applyValuesRank(
   set: TeamValueSet,
@@ -366,6 +368,10 @@ export function applyValuesRank(
   now: string
 ): TeamValueSet | null {
   if (result.sheetId !== valuesSheetId(set.id) || result.ballots < 1) return null;
+  const asked = new Set(result.options.map((o) => o.id));
+  if (asked.size !== set.shortlist.length || !set.shortlist.every((id) => asked.has(id))) {
+    return null;
+  }
   const byId = new Map(result.options.map((o) => [o.id, o.points]));
   const points: Record<string, number> = {};
   for (const id of set.shortlist) {

@@ -135,6 +135,13 @@ vi.mock("@/components/collab/vote-room/vote-round-panel", async (importOriginal)
     useEffect(() => {
       panel.mounts++;
     }, []);
+    // A rank round's sheet, and its Save round with the points it asked.
+    const rank = props as unknown as {
+      kind?: string;
+      sheet?: { id: string; title: string; options: { id: string; text: string }[] } | null;
+      onSave?: (result: unknown) => unknown;
+    };
+    const ranked = rank.kind === "rank" ? rank.sheet : null;
     return (
       <div>
         {props.blockedReason ? <p>{props.blockedReason}</p> : null}
@@ -143,6 +150,36 @@ vi.mock("@/components/collab/vote-room/vote-round-panel", async (importOriginal)
             <li key={q.id}>{q.text}</li>
           ))}
         </ul>
+        <ul aria-label="Ranked in the round">
+          {ranked?.options.map((o) => (
+            <li key={o.id}>{o.text}</li>
+          ))}
+        </ul>
+        {ranked && (
+          <button
+            type="button"
+            onClick={() =>
+              rank.onSave?.({
+                kind: "rank",
+                roundId: "round_stand_in",
+                tool: "management-kit",
+                sheetId: ranked.id,
+                title: ranked.title,
+                closedAt: "2026-11-16T10:30:00.000Z",
+                minN: 3,
+                ballots: 3,
+                source: "live",
+                options: ranked.options.map((o, i) => ({
+                  id: o.id,
+                  text: o.text,
+                  points: ranked.options.length - 1 - i,
+                })),
+              })
+            }
+          >
+            Save the ranked round
+          </button>
+        )}
         <button
           type="button"
           onClick={() => {
@@ -1581,6 +1618,38 @@ describe("values", () => {
     await answerAsk("End the round");
     await waitFor(() => expect(panel.ends).toBe(1));
     expect(await screen.findByRole("button", { name: "Create set" })).toBeInTheDocument();
+  });
+
+  it("asks the shortlist it opened on, and saves nothing once Amr has changed it", async () => {
+    panel.stub = true;
+    useWorkspaceStore.setState({ teamValueSets: [valueSet()] });
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    const slot = screen
+      .getByRole("heading", { name: /^Vote on the shortlist/ })
+      .closest("[data-live-slot]") as HTMLElement;
+    fireEvent.click(within(slot).getByRole("button", { name: "Go live" }));
+    const asked = () =>
+      within(within(slot).getByRole("list", { name: "Ranked in the round" }))
+        .getAllByRole("listitem")
+        .map((li) => li.textContent);
+    expect(asked()).toEqual(["Openness", "Focus", "Courage", "Fun"]);
+    // Amr (or a sync) swaps a value while the room is open: the round keeps its own.
+    act(() =>
+      ws().upsertTeamValueSet({
+        ...storedSet()!,
+        shortlist: ["openness", "focus", "courage", "trust"],
+      })
+    );
+    expect(asked()).toEqual(["Openness", "Focus", "Courage", "Fun"]);
+    fireEvent.click(within(slot).getByRole("button", { name: "Save the ranked round" }));
+    expect(
+      within(slot).getByText(
+        "The shortlist changed during the round. Nothing was saved. Use End room, then vote on the new shortlist."
+      )
+    ).toBeInTheDocument();
+    expect(storedSet()).not.toHaveProperty("points");
+    expect(logged(MANAGEMENT_KIT_ACTIONS.ROUND_SAVED)).toEqual([]);
   });
 
   it("opens a person's sort from ?doc=", async () => {

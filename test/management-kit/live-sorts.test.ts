@@ -163,10 +163,9 @@ describe("the values' round", () => {
       sheetId: valuesSheetId(s.id),
       ballots: 3,
       options: [
+        { id: "fun", text: "Fun", points: 1 },
         { id: "openness", text: "Openness", points: 5 },
         { id: "focus", text: "Focus", points: 3 },
-        { id: "fun", text: "Fun", points: 1 },
-        { id: "ghost", text: "Ghost", points: 0 },
       ],
     });
     const out = applyValuesRank(s, result, AT)!;
@@ -177,5 +176,24 @@ describe("the values' round", () => {
     });
     expect(out).not.toHaveProperty("counts");
     expect(applyValuesRank({ ...s, id: "tvs_other" }, result, AT)).toBeNull();
+  });
+
+  it("saves nothing when the shortlist changed while the room was open", () => {
+    const asked = set(["openness", "focus", "trust"]);
+    const result = rank({
+      sheetId: valuesSheetId(asked.id),
+      ballots: 4,
+      options: [
+        { id: "openness", text: "Openness", points: 7 },
+        { id: "focus", text: "Focus", points: 4 },
+        { id: "trust", text: "Trust", points: 1 },
+      ],
+    });
+    expect(applyValuesRank(asked, result, AT)).not.toBeNull();
+    // Amr swapped trust for fun: fun, which nobody ranked, would read as voted last.
+    expect(applyValuesRank(set(["openness", "focus", "fun"]), result, AT)).toBeNull();
+    // A value added, or one taken off.
+    expect(applyValuesRank(set(["openness", "focus", "trust", "fun"]), result, AT)).toBeNull();
+    expect(applyValuesRank(set(["openness", "focus"]), result, AT)).toBeNull();
   });
 });
