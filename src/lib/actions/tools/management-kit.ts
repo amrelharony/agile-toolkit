@@ -14,9 +14,9 @@
  *                     the motivators' team views and, from 3 personal sorts,
  *                     their merged order; the team value sets with their
  *                     shortlists, agreed values and lines and, from 3
- *                     values sorts, how many top fives hold each value.
- *                     Example rows are listed and marked, and left out of
- *                     every count.
+ *                     values sorts with a top five, how many top fives
+ *                     hold each value. Example rows are listed and marked,
+ *                     and left out of every count.
  *   2. create_board — a new board, with up to 20 decision areas.
  *   3. add_areas    — more decision areas on a board, within its 40.
  *   4. set_level    — agree an area's level (or clear it), and its
@@ -25,9 +25,11 @@
  * Personal motivator and values sorts say what matters to one person, and
  * Amr is a model: they have no CRUD, and no verb returns a name, a
  * teammate's id or one person's order or piles, only how many there are
- * and, from 3 sorts, the team's merged view (as the page shows it). Team
- * views and value sets are team data. Merit Money saves nothing, so there
- * is nothing of it to read.
+ * and, from 3 sorts, the team's merged view (as the page shows it). The
+ * merged view and the counts are left out while a team view or set saved
+ * from the sorts is close enough that the two would give one person's sort
+ * away. Team views and value sets are team data. Merit Money saves
+ * nothing, so there is nothing of it to read.
  *
  * Every write reads the board through lib/management-kit's reader, stamps
  * updatedAt as the page does, checks the row's size before it grows, and
