@@ -377,6 +377,19 @@ describe("starting a plan", () => {
   });
 });
 
+describe("editing a plan", () => {
+  it("drops a community removed since, so the plan saves none", async () => {
+    seed(plan({ communityId: "cop_gone" }));
+    useWorkspaceStore.setState({ practiceCommunities: [community()] });
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit plan" }));
+    expect(screen.getByLabelText(/^Community of practice/)).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Save the plan" }));
+    expect(stored().communityId).toBeUndefined();
+  });
+});
+
 describe("modules and parts", () => {
   it("adds a module with the default split, and logs it", async () => {
     seed(plan());

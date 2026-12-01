@@ -44,9 +44,17 @@ export function PlanForm({
   /** Keeps two forms' field ids apart. */
   idPrefix: string;
 }) {
+  /**
+   * A community removed since counts as none, in the draft and in what's
+   * saved, so the plan never keeps a dead id the select can't show or clear.
+   */
+  const live = (d: TrainingPlanDraft): TrainingPlanDraft =>
+    d.communityId && !communities.some((c) => c.id === d.communityId)
+      ? { ...d, communityId: "" }
+      : d;
   const form = useItemForm<TrainingPlanDraft, TrainingPlanValues, TrainingPlanField>({
-    initial: () => ({ ...initial, objectives: initial.objectives.map((o) => ({ ...o })) }),
-    validate: validateTrainingPlan,
+    initial: () => live({ ...initial, objectives: initial.objectives.map((o) => ({ ...o })) }),
+    validate: (d) => validateTrainingPlan(live(d)),
     onSave,
   });
   const { draft, update, errors } = form;
@@ -70,8 +78,6 @@ export function PlanForm({
     update({ objectives: draft.objectives.filter((_, i) => i !== index) });
     focusObjective(index);
   };
-  // A community removed since: the form says none rather than keep a dead id.
-  const communityId = communities.some((c) => c.id === draft.communityId) ? draft.communityId : "";
 
   return (
     <ItemForm form={form} submitLabel={submitLabel} onCancel={onCancel} className="space-y-4">
@@ -197,7 +203,7 @@ export function PlanForm({
             <select
               {...props}
               className={SELECT_CLASS}
-              value={communityId}
+              value={live(draft).communityId}
               onChange={(e) => update({ communityId: e.target.value })}
             >
               <option value="">None</option>
