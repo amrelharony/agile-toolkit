@@ -1,0 +1,405 @@
+/**
+ * Management Kit — tool-local actions.
+ *
+ * Category: Performance & Career (tools plan, phase 3)
+ *
+ * Agent surface: tool.management_kit.*
+ * Backing CRUD : workspace.delegation_board.* and workspace.team_value_set.*
+ *                (create, list, update, delete). Delegation boards are
+ *                "dlg_…", kind DELEGATION_BOARD_KIND.
+ *
+ *   1. list_state   — every delegation board with its decision areas, each
+ *                     one's agreed level, check-again day (and whether it is
+ *                     overdue), last round's totals and where it was sent;
+ *                     and, for the sorts, counts only. Example boards are
+ *                     listed and marked, and left out of every count.
+ *   2. create_board — a new board, with up to 20 decision areas.
+ *   3. add_areas    — more decision areas on a board, within its 40.
+ *   4. set_level    — agree an area's level (or clear it), and its
+ *                     check-again day.
+ *
+ * Personal motivator and values sorts say what matters to one person, and
+ * Amr is a model: they have no CRUD, and no verb returns a name, a
+ * teammate's id or one person's order or piles, only how many there are.
+ *
+ * Every write reads the board through lib/management-kit's reader, stamps
+ * updatedAt as the page does, checks the row's size before it grows, and
+ * refuses example boards ("example"). Sending to the Working Agreement and
+ * live rounds stay on the page. An area's sentTo lists only routes whose
+ * target is still there (the rule still in the agreement), as the page's
+ * menu reads it. Nothing here reaches other people: every verb is the
+ * visitor's own data. The page logs history, not these verbs.
+ */
+
+import { z } from "zod";
+import { registry } from "../registry";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
+import {
+  DELEGATION_BOARD_KIND,
+  MANAGEMENT_KIT_MAX,
+  MOTIVATOR_SORT_KIND,
+  TEAM_VALUE_SET_KIND,
+  TOOL_TEXT_MAX,
+  VALUES_SORT_KIND,
+  type DelegationArea,
+  type DelegationBoard,
+  type DelegationLevel,
+  type HandoffRouteId,
+} from "@/lib/stores/workspace-types";
+import { levelDef } from "@/lib/management-kit/decks";
+import {
+  BOARD_DEFAULTS,
+  addAreas,
+  agreedCount,
+  isCalendarDay,
+  isOverdue,
+  newAreaId,
+  newBoard,
+  newBoardId,
+  fitsBoardRow,
+  readDelegationBoards,
+  readMotivatorSorts,
+  readTeamValueSets,
+  readValuesSorts,
+  spreadOf,
+  talkAbout,
+  validateBoard,
+  withLevel,
+} from "@/lib/management-kit/model";
+import { WA_ID, WA_KIND, normalizeAgreement } from "@/lib/working-agreement/model";
+import { isExampleId } from "@/lib/utils/example-id";
+
+const ws = () => useWorkspaceStore.getState();
+const nowIso = () => new Date().toISOString();
+
+/** Today in this runtime's own day (the browser's; the server's clock on MCP). */
+function today(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Where the verbs read and write: the browser's store, or the user's rows on the server. */
+interface Store {
+  boards: () => Promise<unknown[]>;
+  board: (id: string) => Promise<unknown | null>;
+  put: (b: DelegationBoard) => Promise<void>;
+  motivatorSorts: () => Promise<unknown[]>;
+  valuesSorts: () => Promise<unknown[]>;
+  valueSets: () => Promise<unknown[]>;
+  /** The Working Agreement's rule ids, as its hand-off route finds them. */
+  ruleIds: () => Promise<string[]>;
+}
+
+/** The agreement's rule ids, read as its route reads them (none when there is none). */
+const ruleIdsOf = (raw: unknown): string[] =>
+  raw ? normalizeAgreement(raw).rules.map((r) => r.id) : [];
+
+const browserStore: Store = {
+  boards: async () => ws().delegationBoards ?? [],
+  board: async (id) => (ws().delegationBoards ?? []).find((b) => b?.id === id) ?? null,
+  put: async (b) => ws().upsertDelegationBoard(b),
+  motivatorSorts: async () => ws().motivatorSorts ?? [],
+  valuesSorts: async () => ws().valuesSorts ?? [],
+  valueSets: async () => ws().teamValueSets ?? [],
+  ruleIds: async () => ruleIdsOf((ws().workingAgreements ?? []).find((d) => d.id === WA_ID)),
+};
+
+const serverStore = (userId: string): Store => ({
+  boards: () => serverListEntities<DelegationBoard>(userId, DELEGATION_BOARD_KIND),
+  board: (id) => serverGetEntity<DelegationBoard>(userId, DELEGATION_BOARD_KIND, id),
+  put: async (b) => {
+    await serverUpsertEntity<DelegationBoard>(userId, DELEGATION_BOARD_KIND, b);
+  },
+  motivatorSorts: () => serverListEntities(userId, MOTIVATOR_SORT_KIND),
+  valuesSorts: () => serverListEntities(userId, VALUES_SORT_KIND),
+  valueSets: () => serverListEntities(userId, TEAM_VALUE_SET_KIND),
+  ruleIds: async () => ruleIdsOf(await serverGetEntity(userId, WA_KIND, WA_ID)),
+});
+
+const real = <T extends { id: string }>(rows: readonly T[]) =>
+  rows.filter((r) => !isExampleId(r.id));
+
+/** The routes an area was sent on whose target is still there: a rule deleted since can be sent again. */
+const liveRoutes = (a: DelegationArea, rules: ReadonlySet<string>): HandoffRouteId[] =>
+  (a.sentTo ?? [])
+    .filter((l) => l.route === "agreement-rule" && rules.has(l.targetId))
+    .map((l) => l.route);
+
+function areaSummary(a: DelegationArea, day: string, rules: ReadonlySet<string>) {
+  const def = a.level ? levelDef(a.level) : null;
+  const round = a.lastRound;
+  return {
+    id: a.id,
+    text: a.text,
+    situation: a.situation ?? null,
+    level: a.level ?? null,
+    levelName: def?.label ?? null,
+    levelMeaning: def?.meaning ?? null,
+    agreedAt: a.agreedAt ?? null,
+    reviewBy: a.reviewBy ?? null,
+    overdue: isOverdue(a, day),
+    note: a.note ?? null,
+    lastRound: round
+      ? {
+          responses: round.responses,
+          counts: round.counts,
+          spread: spreadOf(round.counts),
+          talkAbout: talkAbout(round.counts),
+          at: round.at,
+          source: round.source,
+        }
+      : null,
+    sentTo: liveRoutes(a, rules),
+  };
+}
+
+async function listState(store: Store) {
+  const [rawBoards, rawMot, rawVals, rawSets, ruleIds] = await Promise.all([
+    store.boards(),
+    store.motivatorSorts(),
+    store.valuesSorts(),
+    store.valueSets(),
+    store.ruleIds(),
+  ]);
+  const rules = new Set(ruleIds);
+  const day = today();
+  const boards = readDelegationBoards(rawBoards).sort((a, b) =>
+    (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "")
+  );
+  const realBoards = real(boards);
+  return {
+    totals: {
+      boards: realBoards.length,
+      areas: realBoards.reduce((n, b) => n + b.areas.length, 0),
+      agreed: realBoards.reduce((n, b) => n + agreedCount(b), 0),
+      overdue: realBoards.reduce((n, b) => n + b.areas.filter((a) => isOverdue(a, day)).length, 0),
+    },
+    boards: boards.map((b) => ({
+      id: b.id,
+      example: isExampleId(b.id),
+      title: b.title,
+      note: b.note ?? null,
+      leader: b.leader,
+      team: b.team,
+      total: b.areas.length,
+      agreed: agreedCount(b),
+      areas: b.areas.map((a) => areaSummary(a, day, rules)),
+      updatedAt: b.updatedAt,
+    })),
+    // Counts only: a sort says what matters to one person.
+    motivators: { personalSorts: real(readMotivatorSorts(rawMot)).length },
+    values: {
+      personalSorts: real(readValuesSorts(rawVals)).length,
+      teamValueSets: real(readTeamValueSets(rawSets)).length,
+    },
+  };
+}
+
+/** The board to write, or why not. */
+async function writable(
+  store: Store,
+  id: string
+): Promise<{ board: DelegationBoard } | { reason: "not_found" | "example" }> {
+  const [b] = readDelegationBoards([await store.board(id)]);
+  if (!b) return { reason: "not_found" };
+  if (isExampleId(b.id)) return { reason: "example" };
+  return { board: b };
+}
+
+// ──────── tool.management_kit.list_state ────────
+registry.register({
+  id: "tool.management_kit.list_state",
+  toolId: "tool.management_kit",
+  name: "list_state",
+  category: "read",
+  description:
+    "Summarise the Management Kit, newest change first. Delegation boards list who decides what: each decision area's agreed level of say, 1 (the leader decides alone) to 7 (entirely the team's call). Returns {totals: {boards, areas, agreed, overdue} (examples left out), boards: {id, example (true for an example from Load example), title, note|null, leader, team (role labels), total, agreed, areas: {id, text, situation|null, level (1–7)|null, levelName|null, levelMeaning|null, agreedAt|null, reviewBy (YYYY-MM-DD, the day to check it again by)|null, overdue, note|null, lastRound: {responses, counts (7, how many picked each level, 1 first), spread: {low, high}|null, talkAbout (the picks spanned three levels or more), at, source ('room'|'facilitator')}|null, sentTo (the routes it was sent on whose target is still there; an area whose rule was deleted can be sent again)}[], updatedAt}[], motivators: {personalSorts}, values: {personalSorts, teamValueSets}}. Personal sorts are counts only: never a name or one person's order. Edit or delete a board with workspace.delegation_board.*, team value sets with workspace.team_value_set.*.",
+  paramsSchema: z.object({}),
+  handler: async () => listState(browserStore),
+  mcpHandler: async (_params, ctx) => listState(serverStore(ctx.userId)),
+});
+
+const CreateBoardParams = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(1)
+    .max(TOOL_TEXT_MAX.short)
+    .describe("What the board is called, such as 'Checkout squad and its manager'."),
+  note: z
+    .string()
+    .trim()
+    .max(MANAGEMENT_KIT_MAX.boardNote)
+    .optional()
+    .describe("What the board is for."),
+  leader: z
+    .string()
+    .trim()
+    .max(MANAGEMENT_KIT_MAX.party)
+    .optional()
+    .describe("The leader's role, such as 'Product Owner' (default 'Manager')."),
+  team: z
+    .string()
+    .trim()
+    .max(MANAGEMENT_KIT_MAX.party)
+    .optional()
+    .describe("The team's role label (default 'Team')."),
+  areas: z
+    .array(z.string().trim().min(1).max(TOOL_TEXT_MAX.short))
+    .max(20)
+    .optional()
+    .describe("Decision areas to start with, each a short phrase such as 'The release date'."),
+});
+
+async function createBoard(store: Store, params: z.infer<typeof CreateBoardParams>) {
+  const checked = validateBoard({
+    title: params.title,
+    note: params.note ?? "",
+    leader: params.leader || BOARD_DEFAULTS.leader,
+    team: params.team || BOARD_DEFAULTS.team,
+  });
+  if (!checked.ok) {
+    return { created: false as const, reason: Object.values(checked.errors).join(" ") };
+  }
+  const now = nowIso();
+  const blank = newBoard(checked.values, newBoardId(), now);
+  const { board, added } = addAreas(
+    blank,
+    (params.areas ?? []).map((text) => ({ text })),
+    newAreaId,
+    now
+  );
+  await store.put(board);
+  return { created: true as const, boardId: board.id, areas: added.length };
+}
+
+// ──────── tool.management_kit.create_board ────────
+registry.register({
+  id: "tool.management_kit.create_board",
+  toolId: "tool.management_kit",
+  name: "create_board",
+  category: "write",
+  requiresConfirmation: false,
+  description:
+    "Start a delegation board: who decides what between a leader and a team, with up to 20 decision areas to begin (a repeated one is skipped). Leader and team are role labels, never people's names. Returns {created: true, boardId, areas (how many were added)} or {created: false, reason}. Add more with add_areas; the team picks each level on the page.",
+  paramsSchema: CreateBoardParams,
+  handler: (params) => createBoard(browserStore, params),
+  mcpHandler: (params, ctx) => createBoard(serverStore(ctx.userId), params),
+});
+
+const AddAreasParams = z.object({
+  boardId: z.string().min(1).describe("The board's id (see list_state)."),
+  areas: z
+    .array(
+      z.object({
+        text: z
+          .string()
+          .trim()
+          .min(1)
+          .max(TOOL_TEXT_MAX.short)
+          .describe("The decision area, a short phrase."),
+        situation: z
+          .string()
+          .trim()
+          .max(MANAGEMENT_KIT_MAX.situation)
+          .optional()
+          .describe("A concrete case to play the round on."),
+      })
+    )
+    .min(1)
+    .max(20),
+});
+
+type AddReason = "not_found" | "example" | "full" | "too_big" | "nothing_new";
+
+async function addAreasVerb(store: Store, params: z.infer<typeof AddAreasParams>) {
+  const found = await writable(store, params.boardId);
+  if (!("board" in found)) return { added: false as const, reason: found.reason as AddReason };
+  const b = found.board;
+  if (b.areas.length >= MANAGEMENT_KIT_MAX.areas) {
+    return { added: false as const, reason: "full" as AddReason };
+  }
+  const result = addAreas(b, params.areas, newAreaId, nowIso());
+  if (result.added.length === 0) {
+    return {
+      added: false as const,
+      reason: (result.full > 0 ? "full" : "nothing_new") as AddReason,
+    };
+  }
+  if (!fitsBoardRow(result.board)) return { added: false as const, reason: "too_big" as AddReason };
+  await store.put(result.board);
+  return {
+    added: true as const,
+    count: result.added.length,
+    skipped: params.areas.length - result.added.length,
+  };
+}
+
+// ──────── tool.management_kit.add_areas ────────
+registry.register({
+  id: "tool.management_kit.add_areas",
+  toolId: "tool.management_kit",
+  name: "add_areas",
+  category: "write",
+  requiresConfirmation: false,
+  description:
+    "Add decision areas to a delegation board, up to its 40; an area it already has is skipped. Never sets a level: the team picks those. Returns {added: true, count, skipped}, or {added: false, reason: 'not_found' | 'example' (example boards aren't changed) | 'full' | 'too_big' | 'nothing_new' (every area was already there)}.",
+  paramsSchema: AddAreasParams,
+  handler: (params) => addAreasVerb(browserStore, params),
+  mcpHandler: (params, ctx) => addAreasVerb(serverStore(ctx.userId), params),
+});
+
+const SetLevelParams = z.object({
+  boardId: z.string().min(1).describe("The board's id (see list_state)."),
+  areaId: z.string().min(1).describe("The decision area's id (see list_state)."),
+  level: z
+    .union([z.literal([1, 2, 3, 4, 5, 6, 7]), z.null()])
+    .describe(
+      "The agreed level, 1 (the leader decides alone) to 7 (entirely the team's call), or null to clear it."
+    ),
+  reviewBy: z
+    .string()
+    .nullable()
+    .optional()
+    .describe("The day to check it again by, YYYY-MM-DD, or null to remove it."),
+});
+
+type SetReason = "not_found" | "example" | "bad_date" | "too_big";
+
+async function setLevel(store: Store, params: z.infer<typeof SetLevelParams>) {
+  const found = await writable(store, params.boardId);
+  if (!("board" in found)) return { set: false as const, reason: found.reason as SetReason };
+  const b = found.board;
+  if (!b.areas.some((a) => a.id === params.areaId)) {
+    return { set: false as const, reason: "not_found" as SetReason };
+  }
+  if (typeof params.reviewBy === "string" && !isCalendarDay(params.reviewBy)) {
+    return { set: false as const, reason: "bad_date" as SetReason };
+  }
+  const level = params.level as DelegationLevel | null;
+  const next = withLevel(b, params.areaId, level, nowIso(), params.reviewBy);
+  if (!fitsBoardRow(next)) return { set: false as const, reason: "too_big" as SetReason };
+  await store.put(next);
+  const area = next.areas.find((a) => a.id === params.areaId);
+  return {
+    set: true as const,
+    level: area?.level ?? null,
+    levelName: area?.level ? levelDef(area.level).label : null,
+    reviewBy: area?.reviewBy ?? null,
+  };
+}
+
+// ──────── tool.management_kit.set_level ────────
+registry.register({
+  id: "tool.management_kit.set_level",
+  toolId: "tool.management_kit",
+  name: "set_level",
+  category: "write",
+  requiresConfirmation: false,
+  description:
+    "Agree a decision area's level of say once the team has (1 the leader decides alone … 7 entirely the team's call), with the day to check it again by; level null clears it. The level before goes into the area's history, as the page keeps it. Returns {set: true, level, levelName, reviewBy}, or {set: false, reason: 'not_found' | 'example' (example boards aren't changed) | 'bad_date' (reviewBy isn't a day on the calendar) | 'too_big'}.",
+  paramsSchema: SetLevelParams,
+  handler: (params) => setLevel(browserStore, params),
+  mcpHandler: (params, ctx) => setLevel(serverStore(ctx.userId), params),
+});
