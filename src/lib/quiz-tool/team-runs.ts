@@ -15,7 +15,7 @@
 
 import type { QuizRun, QuizRunQuestion } from "@/lib/stores/workspace-types";
 import { lineKey } from "@/lib/quiz/bank";
-import { QUIZ_CAPS } from "@/lib/quiz/limits";
+import { QUIZ_CAPS, type QuizItemKind } from "@/lib/quiz/limits";
 import type { PracticeState } from "@/lib/quiz/practice";
 import type { QuizRoundResult } from "@/lib/quiz/result";
 import { QUIZ_POINTS } from "@/lib/quiz/score";
@@ -140,13 +140,25 @@ function withMeta(row: QuizRunQuestion, meta: RunQuestionMeta | undefined): Quiz
   return row;
 }
 
+/** One of a live game's questions, as the page knows it: what `runFromRoom` reads besides the result. */
+export interface PlayedQuestion {
+  prompt: string;
+  /** Polls never go into a run; without a kind, the question counts as graded. */
+  kind?: QuizItemKind;
+  meta?: RunQuestionMeta;
+}
+
 /**
  * A live game's result as a run (mode "live"): per graded question its
  * prompt, how many answered and how many got it fully right, a skipped one
  * marked skipped with no scores, polls left out; `players` from the
  * result. Each question's topic comes from `meta`, matched by its prompt
  * among the questions the game played (the room plays them in order, but
- * may leave one out). Null when no graded question was played.
+ * may leave one out). A graded question of the game the room never
+ * reached (the host ended it early) follows, marked skipped, as on one
+ * screen: so a game with a graded question always gives a run, even when
+ * only a poll was played before it ended. Null when the game had no
+ * graded question at all.
  */
 export function runFromRoom(
   r: Pick<QuizRoundResult, "players" | "questions">,
@@ -161,21 +173,24 @@ export function runFromRoom(
     /** Now (ISO): the run's createdAt and updatedAt. */
     at: string;
     /** The game's questions in play order, with what the page knows of each. */
-    played?: readonly { prompt: string; meta?: RunQuestionMeta }[];
+    played?: readonly PlayedQuestion[];
   }
 ): QuizRun | null {
-  const byPrompt = new Map<string, (RunQuestionMeta | undefined)[]>();
-  for (const p of opts.played ?? []) {
+  const played = opts.played ?? [];
+  // Per prompt, the places in `played` not yet matched to a result's question.
+  const byPrompt = new Map<string, number[]>();
+  played.forEach((p, i) => {
     const key = lineKey(p.prompt);
-    byPrompt.set(key, [...(byPrompt.get(key) ?? []), p.meta]);
-  }
+    byPrompt.set(key, [...(byPrompt.get(key) ?? []), i]);
+  });
+  const reached = new Set<number>();
   const questions: QuizRunQuestion[] = [];
   for (const q of r.questions) {
+    const at = byPrompt.get(lineKey(q.prompt))?.shift();
+    if (at !== undefined) reached.add(at);
     if (q.kind === "poll" || questions.length >= QUIZ_CAPS.gameItems) continue;
     const prompt = cutText(q.prompt, QUIZ_CAPS.prompt);
     if (!prompt.trim()) continue;
-    const metas = byPrompt.get(lineKey(q.prompt));
-    const meta = metas?.shift();
     const answered = q.skipped ? 0 : whole(q.answered, QUIZ_RUN_COUNT_MAX);
     const row: QuizRunQuestion = {
       prompt,
@@ -183,8 +198,14 @@ export function runFromRoom(
       right: q.skipped ? 0 : Math.min(answered, whole(q.right, QUIZ_RUN_COUNT_MAX)),
     };
     if (q.skipped) row.skipped = true;
-    questions.push(withMeta(row, meta));
+    questions.push(withMeta(row, at !== undefined ? played[at].meta : undefined));
   }
+  played.forEach((p, i) => {
+    if (reached.has(i) || p.kind === "poll" || questions.length >= QUIZ_CAPS.gameItems) return;
+    const prompt = cutText(p.prompt, QUIZ_CAPS.prompt);
+    if (!prompt.trim()) return;
+    questions.push(withMeta({ prompt, answered: 0, right: 0, skipped: true }, p.meta));
+  });
   if (questions.length === 0) return null;
   const run: QuizRun = {
     id: opts.id,

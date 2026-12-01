@@ -136,15 +136,50 @@ describe("runFromRoom", () => {
     expect(run.questions).toEqual([
       { prompt: "b", topic: "Second", answered: 0, right: 0, skipped: true },
       { prompt: "a", topic: "First", answered: 5, right: 5 },
+      // Never reached: skipped, after the ones played.
+      { prompt: "c", topic: "Never", answered: 0, right: 0, skipped: true },
     ]);
     expect(run.players).toBe(99);
   });
 
-  it("leaves players out when nobody joined, and gives nothing when only polls were played", () => {
+  it("leaves players out when nobody joined, and gives nothing for a game of polls only", () => {
     expect(runFromRoom(room([result({ prompt: "a" })], 0), base)!.players).toBeUndefined();
+    const poll = result({ prompt: "p", kind: "poll", answer: [], right: 0 });
+    expect(runFromRoom(room([poll]), base)).toBeNull();
     expect(
-      runFromRoom(room([result({ prompt: "p", kind: "poll", answer: [], right: 0 })]), base)
+      runFromRoom(room([poll]), {
+        ...base,
+        played: [
+          { prompt: "p", kind: "poll" },
+          { prompt: "q", kind: "poll" },
+        ],
+      })
     ).toBeNull();
+  });
+
+  it("saves a game ended after a poll, its graded questions never reached marked skipped", () => {
+    const run = runFromRoom(room([result({ prompt: "p", kind: "poll", answer: [], right: 0 })]), {
+      ...base,
+      played: [
+        { prompt: "p", kind: "poll" },
+        { prompt: "Who orders the Product Backlog?", kind: "single", meta: { topic: "Roles" } },
+        { prompt: "Rank these", kind: "order" },
+        { prompt: "q", kind: "poll" },
+      ],
+    })!;
+    expect(run.questions).toEqual([
+      {
+        prompt: "Who orders the Product Backlog?",
+        topic: "Roles",
+        answered: 0,
+        right: 0,
+        skipped: true,
+      },
+      { prompt: "Rank these", answered: 0, right: 0, skipped: true },
+    ]);
+    expect(readQuizRun(run)).toEqual(run);
+    // Nothing was put to the team, so nothing to practise from it.
+    expect(missedPrompts(run)).toEqual([]);
   });
 
   it("cuts a result to a game's cap, and a run with the most questions still reads", () => {

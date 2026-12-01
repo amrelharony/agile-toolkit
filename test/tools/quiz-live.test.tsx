@@ -1,13 +1,13 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { QuizBank, QuizItem, QuizRun } from "@/lib/stores/workspace-types";
 import type { QuizGame } from "@/lib/quiz/game";
 import type { QuizRoundResult } from "@/lib/quiz/result";
-import { liveQuizStatus, registerLiveQuiz } from "@/lib/quiz/live";
+import { liveQuiz, liveQuizStatus, registerLiveQuiz } from "@/lib/quiz/live";
 
 /**
  * Quiz's Live quiz tab (P3.5b, chain b2), on the page, with the base's open
@@ -111,7 +111,7 @@ import type { SaveQuizResult } from "@/components/collab/quiz-room/quiz-room-hos
 import { useSaveQuizResult } from "@/components/collab/quiz-room/save-quiz-result";
 import { QUIZ_ACTIONS } from "@/lib/history/event-actions";
 import { builtInQuestionsFor } from "@/lib/quiz-tool/refs";
-import { LIVE_TOO_FEW, TEAMS_SAME_NAME } from "@/lib/quiz-tool/team-runs";
+import { LIVE_TOO_FEW, ONLY_POLLS_PLAYED, TEAMS_SAME_NAME } from "@/lib/quiz-tool/team-runs";
 import {
   QUIZ_LIVE_NAMES_LINE,
   QUIZ_SAVED_LINE,
@@ -129,16 +129,26 @@ interface StandInProps {
 
 const RUN_ID = "run-1";
 
+/** What the real room's `next` answers after a finished game whose results aren't saved. */
+const NEXT_UNSAVED =
+  "This game's results aren't saved yet. Save them on the page, or start another game there.";
+
 /**
- * The open room: it records what it was given, registers its live quiz
- * while open, saves through the kit's real save hook (its Undo toast
+ * The open room, its game finished: it records what it was given,
+ * registers its live quiz while open (and, as the real one, its `next`
+ * starts the game again unless results are unsaved, which they can be only
+ * with `onSave`), saves through the kit's real save hook (its Undo toast
  * included) a game every player answered, the first question missed by 3
- * of 4, and ends through the page's endRoomRef as the real one does (the
- * results stay until the host closes it).
+ * of 4, or a game ended after its first question, and ends through the
+ * page's endRoomRef as the real one does (the results stay until the host
+ * closes it).
  */
 function StandInRoom(props: StandInProps) {
   const { save, isSaved } = useSaveQuizResult(props.onSave);
   const [closed, setClosed] = useState(false);
+  const unsaved = Boolean(props.onSave) && !isSaved(RUN_ID);
+  const unsavedNow = useRef(unsaved);
+  unsavedNow.current = unsaved;
   useEffect(() => {
     host.mounts++;
     host.props = props as unknown as Record<string, unknown>;
@@ -154,16 +164,16 @@ function StandInRoom(props: StandInProps) {
       status: () =>
         liveQuizStatus({
           title: props.game?.title,
-          phase: "lobby",
-          question: 0,
+          phase: "done",
+          question: props.game?.questions.length ?? 0,
           of: props.game?.questions.length ?? 0,
           answered: 0,
           people: 5,
           secondsLeft: null,
           board: "end",
-          unsaved: false,
+          unsaved: unsavedNow.current,
         }),
-      next: () => null,
+      next: () => (unsavedNow.current ? NEXT_UNSAVED : null),
       reveal: () => null,
       openBoard: () => null,
       closeQuestion: () => null,
@@ -183,18 +193,17 @@ function StandInRoom(props: StandInProps) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const unsaved = Boolean(props.onSave) && !isSaved(RUN_ID);
   useEffect(() => {
     props.onUnsavedChange(unsaved);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unsaved]);
-  const result = (): QuizRoundResult => ({
+  const result = (reached = Infinity): QuizRoundResult => ({
     gameId: props.game!.id,
     tool: "quiz",
     title: props.game!.title,
     closedAt: AT,
     players: 4,
-    questions: props.game!.questions.map((q, i) => ({
+    questions: props.game!.questions.slice(0, reached).map((q, i) => ({
       prompt: q.prompt,
       kind: q.kind,
       options: [...q.options],
@@ -209,6 +218,9 @@ function StandInRoom(props: StandInProps) {
       <p>{closed ? "The stand-in room has ended." : "The stand-in room is open."}</p>
       <button type="button" onClick={() => save(RUN_ID, result())}>
         Save the stand-in results
+      </button>
+      <button type="button" onClick={() => save(RUN_ID, result(1))}>
+        Save the stand-in results after one question
       </button>
       <button type="button" onClick={props.onClosed}>
         Close the stand-in room
@@ -486,6 +498,52 @@ describe("the live quiz", () => {
       [r1.prompt, undefined],
       [r2.prompt, undefined],
     ]);
+  });
+
+  it("offers no Save results for a game of polls only: never unsaved, and Amr can start it again", async () => {
+    const polls = [1, 2, 3].map((n) =>
+      q(`qq_poll${n}`, { kind: "poll", answer: [], prompt: `Poll ${n}?` })
+    );
+    useWorkspaceStore.setState({
+      quizBanks: [quiz({ id: "quiz_p", title: "Polls", questions: polls })],
+    });
+    await openLive("quiz_p");
+    await startRoom();
+    expect((host.props?.game as QuizGame).questions).toHaveLength(3);
+    // Without onSave the room shows no Save results, and its results are never unsaved.
+    expect(host.props?.onSave).toBeUndefined();
+    expect(liveQuiz()!.status().unsaved).toBe(false);
+    expect(liveQuiz()!.next()).toBeNull();
+    // Deleting the quiz asks only about the room, not about results.
+    tab("My quizzes");
+    await click(screen.getByRole("button", { name: "Delete quiz" }));
+    const dialog = screen.getByRole("dialog", { name: "End the live quiz?" });
+    expect(dialog).not.toHaveTextContent("aren't saved yet");
+  });
+
+  it("saves a game ended after a poll, its graded questions marked skipped", async () => {
+    const first = q("qq_poll0", { kind: "poll", answer: [], prompt: "Poll first?" });
+    useWorkspaceStore.setState({
+      quizBanks: [quiz({ id: "quiz_m", title: "Mixed", questions: [first, r1, r2] })],
+    });
+    await openLive("quiz_m");
+    await startRoom();
+    expect(typeof host.props?.onSave).toBe("function");
+    // A graded game ended unsaved: Amr's next waits for the save, as the room says.
+    expect(liveQuiz()!.next()).toBe(NEXT_UNSAVED);
+    await click(
+      screen.getByRole("button", { name: "Save the stand-in results after one question" })
+    );
+    expect(screen.queryByText(ONLY_POLLS_PLAYED)).toBeNull();
+    const run = runs()[0] as QuizRun;
+    expect(run.questions).toEqual([
+      { prompt: r1.prompt, topic: "Roles", answered: 0, right: 0, skipped: true },
+      { prompt: r2.prompt, topic: "Events", answered: 0, right: 0, skipped: true },
+    ]);
+    expect(logged(QUIZ_ACTIONS.RESULTS_SAVED).map((l) => l.payload)).toEqual([
+      { runId: run.id, players: 4, questions: 0 },
+    ]);
+    expect(liveQuiz()!.next()).toBeNull();
   });
 
   it("stops naming the saved game once its run has gone from Results", async () => {

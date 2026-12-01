@@ -13,15 +13,16 @@
  * or Amr's writes never reach it, and the picker is off until the room has
  * gone. Save results keeps a `QuizRun` with how many played and, per
  * question, how many answered and got it right: no names, no options, no
- * picks, with Undo. A game on an example quiz saves nothing. After a save,
- * "Practise the missed ones" plays the questions most of the team missed.
+ * picks, with Undo. A game on an example quiz, or of polls only, saves
+ * nothing (no Save results). After a save, "Practise the missed ones"
+ * plays the questions most of the team missed, while that run is stored.
  *
  * On one screen (`ScreenRun`, loaded on first use): the group answers
  * together, and with "Keep team scores" the host marks the teams that got
  * each question right (2 to 8 teams, 1,000 points each, the runner's own
- * scale). Team names stay in
- * this tab's memory and are never saved: the run keeps the team count and
- * the counts. One screen waits while a room is open (one at a time).
+ * scale). Team names stay in this tab's memory and are never saved: the
+ * run keeps the team count and the counts. One screen waits until a room
+ * is closed (one at a time).
  *
  * The page keeps this tab mounted once a room has opened or a game on one
  * screen has started, so changing tabs never ends either. No file here
@@ -325,6 +326,9 @@ export function LiveTab({
     ? null
     : (loadProblem ?? (playable.length < LIVE_MIN_QUESTIONS ? LIVE_TOO_FEW : null));
   const shown = held?.subject ?? subject;
+  // A game of polls only has no scores to save, so it offers no Save results and is
+  // never unsaved (the room's contract without `onSave`). Fixed while the room holds it.
+  const graded = (held?.game ?? game)?.questions.some((q) => q.kind !== "poll") ?? false;
   const screenPool = useMemo(() => (subject ? practicePool(subject.questions) : []), [subject]);
   const screenBlocked = held
     ? SCREEN_WHILE_LIVE
@@ -383,7 +387,12 @@ export function LiveTab({
     [log, onKeep]
   );
 
-  /** Save results: counts only, with Undo; false (with a line) when nothing graded was played. */
+  /**
+   * Save results: counts only, with Undo. Only a game with a graded question
+   * offers it (below), and its run then always holds one, a graded question
+   * the game never reached counting as skipped; the false (with a line) is
+   * only a guard.
+   */
   const saveResult = useCallback(
     (result: QuizRoundResult) => {
       const h = heldRef.current;
@@ -400,6 +409,7 @@ export function LiveTab({
         at: at.toISOString(),
         played: h.game.questions.map((q) => ({
           prompt: q.prompt,
+          kind: q.kind,
           meta: runMeta(h.subject.meta.get(q.id)),
         })),
       });
@@ -607,7 +617,7 @@ export function LiveTab({
           toolName="Quiz"
           game={held?.game ?? game}
           blockedReason={blocked}
-          onSave={shown?.example ? undefined : saveResult}
+          onSave={shown?.example || !graded ? undefined : saveResult}
           onLiveChange={onRoom}
           endRoomRef={endRoomRef}
           description="People join by link or QR code with a name they choose, and answer on their own phone."
