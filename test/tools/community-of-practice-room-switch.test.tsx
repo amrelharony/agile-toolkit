@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useEffect, useState, type MutableRefObject, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -53,17 +53,25 @@ interface FakeProps {
 
 function FakePanel({ tool, questionnaire, onSave, onLiveChange, endRoomRef }: FakeProps) {
   const [live, setLive] = useState(false);
+  const [over, setOver] = useState(false);
+  // As the real kit: an ended room stays reported (non-null) until its host
+  // closes it, and the panel going reports null.
+  const onLiveChangeRef = useRef(onLiveChange);
+  onLiveChangeRef.current = onLiveChange;
+  useEffect(() => {
+    if (!live) return;
+    return () => onLiveChangeRef.current?.(null);
+  }, [live]);
   useEffect(() => {
     if (!live || !endRoomRef) return;
     endRoomRef.current = async () => {
       ended.count++;
-      setLive(false);
-      onLiveChange?.(null);
+      setOver(true);
     };
     return () => {
       endRoomRef.current = null;
     };
-  }, [live, endRoomRef, onLiveChange]);
+  }, [live, endRoomRef]);
   const result = (): VoteRoundResult => ({
     roundId: "r1",
     tool: "quick-vote",
@@ -88,7 +96,20 @@ function FakePanel({ tool, questionnaire, onSave, onLiveChange, endRoomRef }: Fa
       data-round={questionnaire?.id}
       data-title={questionnaire?.title}
     >
-      {live ? (
+      {live && over ? (
+        <>
+          <span>The host ended the room</span>
+          <button
+            type="button"
+            onClick={() => {
+              setLive(false);
+              setOver(false);
+            }}
+          >
+            Close the room
+          </button>
+        </>
+      ) : live ? (
         <>
           <span>The room is live</span>
           <button type="button" onClick={() => onLiveChange?.({ minN: 3, unsaved: true })}>
@@ -123,6 +144,7 @@ vi.mock("@/components/collab/vote-room", () => ({
 }));
 
 import { CommunityOfPracticeClient } from "@/app/(tools)/community-of-practice/community-of-practice-client";
+import { buildExample } from "@/app/(tools)/community-of-practice/example";
 import { PULSE_COMMUNITY_GONE } from "@/app/(tools)/community-of-practice/handle";
 import { COMMUNITY_TOO_BIG } from "@/lib/community/model";
 import { nearCap } from "../community/near-cap";
@@ -255,6 +277,30 @@ describe("the pulse room on Quick Vote's room", () => {
       screen.getByText("That community isn't here any more, so nothing was saved.")
     ).toBeInTheDocument();
     expect(byId("cop_b")?.pulses).toBeUndefined();
+  });
+
+  it("moves off the cleared example while its room ends, to the community left", async () => {
+    const { community: ex, sessions: exs } = buildExample();
+    useWorkspaceStore.setState({
+      practiceCommunities: [community("cop_a", "Alpha"), community("cop_b", "Beta"), ex],
+      communitySessions: exs,
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${ex.name}`) }));
+    await goLive();
+    fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
+    fireEvent.click(await screen.findByRole("button", { name: "End it and go on" }));
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 2, name: /Alpha/ })).toBeInTheDocument()
+    );
+    expect(ended.count).toBe(1);
+    expect(byId(ex.id)).toBeUndefined();
+    expect(screen.queryByTestId("room")).toBeNull();
+    expect(screen.getByRole("button", { name: /^Alpha/ })).toHaveAttribute("aria-current", "true");
+    // The room went with its panel: showing Beta asks nothing.
+    fireEvent.click(screen.getByRole("button", { name: /^Beta/ }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("heading", { level: 2, name: /Beta/ })).toBeInTheDocument();
   });
 
   it("says the community is too big to save another pulse, not that it's gone", async () => {

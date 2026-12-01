@@ -249,6 +249,9 @@ export function CommunityOfPracticeClient() {
   // sync) never moves the page, nor a live room on the one shown.
   if (hydrated && selected && selected.id !== selectedId) setSelectedId(selected.id);
   const example = hasExampleItems(communities);
+  /** The community shown, for a change that goes on after the host's answer. */
+  const shownRef = useRef<string | null>(null);
+  shownRef.current = selected?.id ?? null;
 
   /** Log a change unless it's to the example. */
   const logFor = useCallback(
@@ -360,6 +363,13 @@ export function CommunityOfPracticeClient() {
             }
           },
         });
+        // The example was shown (a room on it would hold it on screen even once
+        // it's gone, until its host closed it): show the first real community,
+        // or none, as a delete shows its neighbour, so the room's panel goes.
+        const shown = shownRef.current;
+        if (shown && isExampleId(shown)) {
+          setSelectedId(readCommunities(ws().practiceCommunities ?? [])[0]?.id ?? null);
+        }
         focusAfterClearingExample();
       }
     );
