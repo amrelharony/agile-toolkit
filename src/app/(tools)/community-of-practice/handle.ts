@@ -1,5 +1,17 @@
 import type { PracticeCommunity } from "@/lib/stores/workspace-types";
 
+/** The sentence a write to a community that's gone from the store gets. */
+export const COMMUNITY_GONE = "This community isn't here any more.";
+
+/** The sentence a Save round to a community that's gone gets. */
+export const PULSE_COMMUNITY_GONE = "That community isn't here any more, so nothing was saved.";
+
+/**
+ * Save round's answer: an Undo, or the sentence saying why nothing was
+ * saved (the community is gone, or too big to save another pulse).
+ */
+export type PulseSave = (() => void) | string;
+
 /** A write's outcome: the row written, or why nothing was (null when nothing changed). */
 export type CommunityWrite =
   | { ok: true; community: PracticeCommunity }

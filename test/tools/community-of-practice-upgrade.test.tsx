@@ -623,6 +623,49 @@ describe("a refused add keeps what was typed", () => {
   });
 });
 
+describe("a write too big to save says so", () => {
+  it("keeps a drafted line offered, with no Added toast, when the charter can't take it", async () => {
+    seed([nearCap(community({ brief: "Testers who share what works. And more." }), 20)]);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Draft without AI" }));
+    const list = await screen.findByTestId("ai-suggestions");
+    const add = /^Add: Testers who share what works\./;
+    fireEvent.click(within(list).getByRole("button", { name: add }));
+    expect(screen.getByText(COMMUNITY_TOO_BIG)).toBeInTheDocument();
+    expect(toastSpy.mock.calls.some((c) => /^Added/.test(String(c[0])))).toBe(false);
+    expect(within(list).getByRole("button", { name: add })).toBeInTheDocument();
+    expect(byId("cop_1").sections.domain).toBeUndefined();
+    expect(logs.some((l) => l.action === A.CHARTER_DRAFTED)).toBe(false);
+    // Add all keeps every line too.
+    const offered = within(list).getAllByRole("button", { name: /^Add: / }).length;
+    fireEvent.click(within(list).getByRole("button", { name: /^Add all/ }));
+    expect(within(list).getAllByRole("button", { name: /^Add: / })).toHaveLength(offered);
+    expect(toastSpy.mock.calls.some((c) => /^Added/.test(String(c[0])))).toBe(false);
+  });
+
+  it("says why a coordinator wasn't added", () => {
+    seed([nearCap(community({ coordinators: ["A"] }), 2)]);
+    renderPage();
+    tab("People and rhythm");
+    fireEvent.change(screen.getByRole("combobox", { name: "Coordinators" }), {
+      target: { value: "D" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add to Coordinators" }));
+    expect(screen.getByText(COMMUNITY_TOO_BIG)).toBeInTheDocument();
+    expect(byId("cop_1").coordinators).toEqual(["A"]);
+  });
+
+  it("says why a vote wasn't counted", () => {
+    seed([nearCap(community({ topics: [topic("t1", { votes: 9 })] }), 0)]);
+    renderPage();
+    tab("Topics");
+    fireEvent.click(screen.getByRole("button", { name: "Add a vote to Topic t1" }));
+    expect(screen.getByText(COMMUNITY_TOO_BIG)).toBeInTheDocument();
+    expect(byId("cop_1").topics![0].votes).toBe(9);
+    expect(logs).toEqual([]);
+  });
+});
+
 describe("the pulse", () => {
   it("counts hands into a round, saves totals with Undo, and logs it", async () => {
     seed([community()]);

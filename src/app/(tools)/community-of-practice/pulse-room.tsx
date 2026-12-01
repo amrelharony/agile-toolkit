@@ -11,8 +11,8 @@
  * The round's questionnaire id names the community it was opened on
  * (`pulseRound`), and the round is held from the moment the room opens, so a
  * rename, a sync or one of Amr's verbs never changes what the phones are
- * asked; Save round writes to the community the id names, and says so when
- * it's gone. The page doesn't tell Quick Vote about this room (no
+ * asked; Save round writes to the community the id names, and says why when
+ * nothing was saved (that community is gone, or too big to save). The page doesn't tell Quick Vote about this room (no
  * `setQuickVoteRoom`), so Quick Vote's Amr verbs never drive it.
  *
  * Loaded with next/dynamic by the Pulse tab, so the vote kit comes down only
@@ -28,9 +28,9 @@ import type { VoteRoundResult } from "@/lib/realtime/vote-room/aggregate";
 import type { VoteCrypto } from "@/lib/realtime/vote-room/crypto";
 import type { CommunityPulse, PracticeCommunity } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import type { PulseSave } from "./handle";
 
-/** The sentence a Save round to a community that's gone gets. */
-export const PULSE_COMMUNITY_GONE = "That community isn't here any more, so nothing was saved.";
+export { PULSE_COMMUNITY_GONE } from "./handle";
 
 /** A time's local day, "YYYY-MM-DD"; today's for a time that doesn't read. */
 function localDay(at: string): string {
@@ -42,10 +42,11 @@ function localDay(at: string): string {
 export interface PulseRoomProps {
   community: PracticeCommunity;
   /**
-   * Save a pulse to the community `communityId` names: an Undo, or false
-   * when that community is gone (the room then says so and keeps Save round).
+   * Save a pulse to the community `communityId` names: an Undo, or why
+   * nothing was saved (that community is gone, or too big to save another
+   * pulse; the room then says so and keeps Save round).
    */
-  savePulse: (communityId: string, pulse: CommunityPulse) => (() => void) | false;
+  savePulse: (communityId: string, pulse: CommunityPulse) => PulseSave;
   onLiveChange: (room: LiveVoteRoom | null) => void;
   endRoomRef: EndLiveRoomRef;
   /** Tests inject a fake (undefined: WebCrypto). */
@@ -79,8 +80,8 @@ export function PulseRoom({
       return false;
     }
     const undo = savePulse(communityId, pulse);
-    if (!undo) {
-      setNote(PULSE_COMMUNITY_GONE);
+    if (typeof undo === "string") {
+      setNote(undo);
       return false;
     }
     setNote("");

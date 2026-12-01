@@ -117,6 +117,7 @@ function Members({ handle, today }: { handle: CommunityHandle; today: string }) 
       members: (cur.members ?? []).map((x) => (x.id === m.id ? { ...x, role } : x)),
       updatedAt: now,
     }));
+    setProblem(w.ok ? null : w.message);
     if (w.ok) log(COMMUNITY_OF_PRACTICE_ACTIONS.COMMUNITY_UPDATED, { communityId: c.id });
   };
   const heading = useRef<HTMLHeadingElement>(null);
@@ -236,12 +237,12 @@ function Coordinators({ handle }: { handle: CommunityHandle }) {
             setProblem(`A community has ${max} coordinators at most. Remove one to add another.`);
             return;
           }
-          setProblem(null);
           const w = write((cur, now) => ({
             ...cur,
             coordinators: names.map((n) => n.slice(0, TOOL_TEXT_MAX.short)),
             updatedAt: now,
           }));
+          setProblem(w.ok ? null : w.message);
           if (w.ok) log(COMMUNITY_OF_PRACTICE_ACTIONS.COMMUNITY_UPDATED, { communityId: c.id });
         }}
       />

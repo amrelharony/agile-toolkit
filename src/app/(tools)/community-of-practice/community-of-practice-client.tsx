@@ -78,7 +78,13 @@ import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import { CommunityView, type CommunityTab } from "./community-view";
 import { buildExample } from "./example";
-import type { CommunityHandle, CommunityWrite } from "./handle";
+import {
+  COMMUNITY_GONE,
+  PULSE_COMMUNITY_GONE,
+  type CommunityHandle,
+  type CommunityWrite,
+  type PulseSave,
+} from "./handle";
 import { communityToMarkdown } from "./markdown";
 import { StartCommunity } from "./start-form";
 
@@ -109,7 +115,7 @@ export function writeCommunity(
   fn: (cur: PracticeCommunity, now: string) => PracticeCommunity | null
 ): CommunityWrite {
   const cur = fresh(id);
-  if (!cur) return { ok: false, message: "This community isn't here any more." };
+  if (!cur) return { ok: false, message: COMMUNITY_GONE };
   const next = fn(cur, nowIso());
   if (!next || next === cur) return { ok: false, message: null };
   if (!fitsRow(next)) return { ok: false, message: COMMUNITY_TOO_BIG };
@@ -358,16 +364,19 @@ export function CommunityOfPracticeClient() {
       }
     );
 
-  /** Save round: a pulse on the community the round's id names, with Undo; false when it's gone. */
+  /**
+   * Save round: a pulse on the community the round's id names, with Undo;
+   * or why nothing was saved (it's gone, or too big to save another pulse).
+   */
   const savePulse = useCallback(
-    (communityId: string, pulse: CommunityPulse): (() => void) | false => {
+    (communityId: string, pulse: CommunityPulse): PulseSave => {
       let dropped: CommunityPulse[] = [];
       const w = writeCommunity(communityId, (cur, now) => {
         const r = withPulse(cur, pulse, TOOL_LIST_MAX.communityPulses, now);
         dropped = r.dropped;
         return r.community;
       });
-      if (!w.ok) return false;
+      if (!w.ok) return w.message === COMMUNITY_TOO_BIG ? COMMUNITY_TOO_BIG : PULSE_COMMUNITY_GONE;
       if (!isExampleId(communityId)) {
         log(COMMUNITY_OF_PRACTICE_ACTIONS.PULSE_SAVED, {
           source: pulse.source,

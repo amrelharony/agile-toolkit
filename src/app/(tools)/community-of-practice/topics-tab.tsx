@@ -151,17 +151,21 @@ function TopicRow({
   const words = shortText(topic.title, 60);
   const state = topicState(topic, sessionIds);
   const planned = example ? [] : plansFromTopic(plans, topic.id);
+  /** Why the last change to this topic wasn't saved (gone, or too big to save). */
+  const [problem, setProblem] = useState<string | null>(null);
 
   const setVotes = (votes: number) => {
     const n = clampVotes(votes);
     if (n === topic.votes) return;
     const w = write((cur, now) => withTopicPatch(cur, topic.id, (t) => ({ ...t, votes: n }), now));
+    setProblem(w.ok ? null : w.message);
     if (!w.ok) return;
     const total = (w.community.topics ?? []).reduce((a, t) => a + t.votes, 0);
     log(COMMUNITY_OF_PRACTICE_ACTIONS.VOTES_SET, { topics: 1, votes: total });
   };
   const setStatus = (status: CommunityTopicStatus) => {
     const w = write((cur, now) => withTopicStatus(cur, topic.id, status, now));
+    setProblem(w.ok ? null : w.message);
     if (w.ok) log(COMMUNITY_OF_PRACTICE_ACTIONS.COMMUNITY_UPDATED, { communityId: c.id });
   };
   const remove = () => {
@@ -251,6 +255,11 @@ function TopicRow({
           className="ml-auto"
         />
       </div>
+      {problem && (
+        <p role="alert" className="text-xs text-danger">
+          {problem}
+        </p>
+      )}
     </li>
   );
 }

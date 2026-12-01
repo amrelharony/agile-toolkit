@@ -6,8 +6,9 @@
  * lacks, one card per section on the sectioned kit's card, and the credit.
  *
  * Drafted lines come in one list (add one, all or none); a section that's
- * full gets none, and a line says how many didn't fit. Every accept has
- * Undo, and so does every delete.
+ * full gets none, and a line says how many didn't fit. An accept that adds
+ * nothing (no room, or a write refused) keeps its lines offered. Every
+ * accept has Undo, and so does every delete.
  */
 
 import { useRef, useState } from "react";
@@ -55,7 +56,7 @@ import { cutText } from "@/lib/utils/cut-text";
 import { nanoid } from "nanoid";
 import { undoable } from "@/lib/utils/undoable";
 import { SelectField } from "./fields";
-import type { CommunityHandle } from "./handle";
+import { COMMUNITY_GONE, type CommunityHandle } from "./handle";
 
 const KIND_OPTIONS = COMMUNITY_KINDS.map((k) => ({ value: k, label: KIND_LABELS[k] }));
 const STATUS_OPTIONS = COMMUNITY_STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] }));
@@ -157,32 +158,48 @@ function DraftPanel({ handle }: { handle: CommunityHandle }) {
   const buttonWrap = useRef<HTMLDivElement>(null);
   const sections = charterOf(c);
 
-  const accept = (picked: readonly DraftLine[]) => {
-    if (!offer || picked.length === 0) return;
+  /**
+   * Add the picked lines in one write, with Undo. Returns the indexes of
+   * the picked lines that stay offered: all of them when nothing was added
+   * (no room, the community gone or too big to save), so a refused line is
+   * never lost.
+   */
+  const accept = (picked: readonly DraftLine[]): number[] => {
+    if (!offer || picked.length === 0) return [];
+    const all = picked.map((_, i) => i);
     const cur = read();
-    if (!cur) return;
+    if (!cur) {
+      setNote(COMMUNITY_GONE);
+      return all;
+    }
     const result = addDraftLines<SectionItem>(
       charterOf(cur),
       picked,
       () => nanoid(8),
       CHARTER_DRAFT_FORMAT
     );
-    setNote(result.skipped > 0 ? `${plural(result.skipped, "line")} didn't fit.` : null);
+    const didntFit = result.skipped > 0 ? `${plural(result.skipped, "line")} didn't fit.` : null;
     const added: AddedLine[] = result.added;
-    if (added.length === 0) return;
-    const source = offer.source === "ai" ? "ai" : "starter";
+    if (added.length === 0) {
+      setNote(didntFit);
+      return didntFit ? all : [];
+    }
+    const w = write((row, at) => ({ ...row, sections: result.sections, updatedAt: at }));
+    if (!w.ok) {
+      setNote(w.message);
+      return all;
+    }
+    setNote(didntFit);
+    log(COMMUNITY_OF_PRACTICE_ACTIONS.CHARTER_DRAFTED, {
+      source: offer.source === "ai" ? "ai" : "starter",
+      count: added.length,
+    });
+    // Already written: the toast offers Undo of exactly these lines.
     undoable({
       label: `Added ${plural(added.length, "drafted line")}`,
       kind: "success",
       id: "cop-charter-draft",
-      apply: () => {
-        const w = write((row, at) => ({ ...row, sections: result.sections, updatedAt: at }));
-        if (!w.ok) {
-          setNote(w.message);
-          return;
-        }
-        log(COMMUNITY_OF_PRACTICE_ACTIONS.CHARTER_DRAFTED, { source, count: added.length });
-      },
+      apply: () => {},
       revert: () => {
         write((row, at) => ({
           ...row,
@@ -191,6 +208,7 @@ function DraftPanel({ handle }: { handle: CommunityHandle }) {
         }));
       },
     });
+    return [];
   };
 
   return (
@@ -245,7 +263,7 @@ function DraftPanel({ handle }: { handle: CommunityHandle }) {
             detail: charterSection(line.sectionId)?.label ?? line.sectionId,
           })}
           itemKey={(line) => `${line.sectionId}\u0000${line.text}`}
-          onAccept={(line) => accept([line])}
+          onAccept={(line) => accept([line]).length === 0}
           onAcceptAll={(lines) => accept(lines)}
           onDismiss={() => setOffer(null)}
           returnFocus={() => buttonWrap.current?.querySelector<HTMLButtonElement>("button") ?? null}

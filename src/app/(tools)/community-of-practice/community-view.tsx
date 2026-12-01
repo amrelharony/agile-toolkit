@@ -15,7 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { communityHealth } from "@/lib/community/health";
 import type { CommunityPulse, CommunitySession, TrainingPlan } from "@/lib/stores/workspace-types";
 import { CharterTab } from "./charter-tab";
-import type { CommunityHandle } from "./handle";
+import type { CommunityHandle, PulseSave } from "./handle";
 import { PeopleTab } from "./people-tab";
 import { PulsePanel } from "./pulse-panel";
 import { SessionsTab } from "./sessions-tab";
@@ -61,7 +61,7 @@ export function CommunityView({
   today: string;
   focusTopic: string | null;
   focusSession: string | null;
-  savePulse: (communityId: string, pulse: CommunityPulse) => (() => void) | false;
+  savePulse: (communityId: string, pulse: CommunityPulse) => PulseSave;
   onLiveChange: (room: LiveVoteRoom | null) => void;
   endRoomRef: EndLiveRoomRef;
   onRemove: () => void;

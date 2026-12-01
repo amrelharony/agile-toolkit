@@ -35,7 +35,7 @@ import {
   type PracticeCommunity,
 } from "@/lib/stores/workspace-types";
 import { removeWithUndo } from "@/lib/utils/undoable";
-import type { CommunityHandle } from "./handle";
+import type { CommunityHandle, PulseSave } from "./handle";
 
 const PulseRoom = dynamic(() => import("./pulse-room").then((m) => m.PulseRoom), {
   ssr: false,
@@ -98,7 +98,7 @@ export function PulsePanel({
   endRoomRef,
 }: {
   handle: CommunityHandle;
-  savePulse: (communityId: string, pulse: CommunityPulse) => (() => void) | false;
+  savePulse: (communityId: string, pulse: CommunityPulse) => PulseSave;
   onLiveChange: (room: LiveVoteRoom | null) => void;
   endRoomRef: EndLiveRoomRef;
 }) {

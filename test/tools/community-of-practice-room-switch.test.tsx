@@ -123,6 +123,9 @@ vi.mock("@/components/collab/vote-room", () => ({
 }));
 
 import { CommunityOfPracticeClient } from "@/app/(tools)/community-of-practice/community-of-practice-client";
+import { PULSE_COMMUNITY_GONE } from "@/app/(tools)/community-of-practice/handle";
+import { COMMUNITY_TOO_BIG } from "@/lib/community/model";
+import { nearCap } from "../community/near-cap";
 
 beforeAll(async () => {
   await import("@/app/(tools)/community-of-practice/pulse-room");
@@ -252,5 +255,20 @@ describe("the pulse room on Quick Vote's room", () => {
       screen.getByText("That community isn't here any more, so nothing was saved.")
     ).toBeInTheDocument();
     expect(byId("cop_b")?.pulses).toBeUndefined();
+  });
+
+  it("says the community is too big to save another pulse, not that it's gone", async () => {
+    useWorkspaceStore.setState({
+      practiceCommunities: [nearCap(community("cop_a", "Alpha"), 20), community("cop_b", "Beta")],
+    });
+    renderPage();
+    await goLive();
+    fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    expect(saved.result).toBe(false);
+    expect(screen.getByText(COMMUNITY_TOO_BIG)).toBeInTheDocument();
+    expect(screen.queryByText(PULSE_COMMUNITY_GONE)).toBeNull();
+    expect(byId("cop_a")?.pulses).toBeUndefined();
+    // The room stays, with Save round, for when there's room again.
+    expect(screen.getByRole("button", { name: "Save round" })).toBeInTheDocument();
   });
 });
