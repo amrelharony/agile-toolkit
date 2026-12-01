@@ -146,6 +146,29 @@ describe("changing marks", () => {
     expect(markFor(later, "vision")).toMatchObject({ status: "using", since: "2026-12-20" });
   });
 
+  it("drops the look-back day when the status changes, keeping the note and links", () => {
+    const sentTo = [{ route: "retro-action" as const, targetId: "c1", at: AT }];
+    const start = log([mark({ reviewedAt: "2026-11-03", note: "Plan to last sprint", sentTo })]);
+    // Trying, looked back on 3 Nov, set aside, then tried again on 1 Dec.
+    const aside = withStatus(start, "yesterdays-weather", "not-now", {
+      ...at,
+      today: "2026-11-10",
+    });
+    expect(markFor(aside, "yesterdays-weather")).not.toHaveProperty("reviewedAt");
+    const again = withStatus(aside, "yesterdays-weather", "trying", at);
+    const m = markFor(again, "yesterdays-weather")!;
+    expect(m).toMatchObject({
+      id: "smark_a",
+      status: "trying",
+      since: "2026-12-01",
+      note: "Plan to last sprint",
+      sentTo,
+    });
+    expect(m).not.toHaveProperty("reviewedAt");
+    // The same status again keeps it.
+    expect(withStatus(start, "yesterdays-weather", "trying", at)).toBe(start);
+  });
+
   it("replaces an example mark with a real one", () => {
     const start = log([mark({ id: exampleId("kp"), patternId: "kaizen-pulse", note: "Example" })]);
     const next = withStatus(start, "kaizen-pulse", "trying", at);

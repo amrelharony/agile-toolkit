@@ -202,9 +202,10 @@ const stamped = (log: ScrumPatternLog, marks: ScrumPatternMark[], now: string) =
 
 /**
  * The log with the pattern at `status`. A real mark keeps its id, note and
- * links, and starts a new `since` only when its status changes; an example
- * mark gives way to a new real one. The same status again changes nothing
- * (the same log back).
+ * links; when its status changes it starts a new `since` and drops its
+ * look-back day (that look back belonged to the status before, so a new
+ * trial never reads as looked back). An example mark gives way to a new
+ * real one. The same status again changes nothing (the same log back).
  */
 export function withStatus(
   log: ScrumPatternLog,
@@ -216,6 +217,7 @@ export function withStatus(
   if (current && !isExampleId(current.id)) {
     if (current.status === status) return log;
     const next: ScrumPatternMark = { ...current, status, since: at.today, updatedAt: at.now };
+    delete next.reviewedAt;
     return stamped(
       log,
       log.marks.map((m) => (m.patternId === patternId ? next : m)),

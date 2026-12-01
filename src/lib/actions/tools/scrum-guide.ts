@@ -386,7 +386,7 @@ registry.register({
     p.status === "none"
       ? `Clear the mark on ${patternName(p.patternId)}`
       : `Mark ${patternName(p.patternId)} as ${p.status === "not-now" ? "not now" : p.status}`,
-  description: `Mark a Scrum pattern as one the team is using, trying or has set aside for now (not-now), or clear its mark with none. A new status starts its since day today; the same status again changes nothing but the note. A real mark replaces an example mark of that pattern. Returns {set: false, reason: 'unknown_pattern' | 'too_large'} or {set: true, status, changed}. patternId is one of: ${PATTERN_LIST}.`,
+  description: `Mark a Scrum pattern as one the team is using, trying or has set aside for now (not-now), or clear its mark with none. A new status starts its since day today and clears its look-back day (reviewedAt); the same status again changes nothing but the note. A real mark replaces an example mark of that pattern. Returns {set: false, reason: 'unknown_pattern' | 'too_large'} or {set: true, status, changed}. patternId is one of: ${PATTERN_LIST}.`,
   paramsSchema: MarkParams,
   handler: async (params) => markPattern(browserStore, params),
   mcpHandler: async (params, ctx) => markPattern(serverStore(ctx.userId), params),
