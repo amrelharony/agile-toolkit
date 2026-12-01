@@ -20,7 +20,9 @@
  *     (runVisitorLoop), so naming an action is never a way to be offered it.
  *
  * A plain question ("what is WSJF?", "how do I run a retro?") gets no tools at
- * all (only the history's, when it has any), so Amr just answers.
+ * all (only the history's, when it has any), so Amr just answers. One that
+ * names the Scrum Guide still gets the Guide's two reads (SCRUM_GUIDE_READS),
+ * so Amr answers from the Guide's text and its credit, not from memory.
  *
  * Two rules come before all of that:
  *
@@ -59,6 +61,16 @@ const QUESTION_LEAD =
  */
 const ACTS_ON_DATA =
   /\b(my|mine|our|ours|us|here|this|these|current|add|create|make|rename|delete|remove|move|update|edit|change|set|mark|vote|list|show|log|record|save|fill|assign|archive|clear|start|plan|draft|generate|import|summari[sz]e)\b/i;
+
+/**
+ * A plain question that names the Scrum Guide still gets the Guide's two
+ * reads, so Amr answers from the text and its credit, not from memory.
+ */
+const NAMES_SCRUM_GUIDE = /\bscrum guide\b/i;
+export const SCRUM_GUIDE_READS = [
+  "tool.scrum_guide.search_guide",
+  "tool.scrum_guide.read_section",
+] as const;
 
 /**
  * True for a plain question about agile or the toolkit: it reads as a question
@@ -108,6 +120,8 @@ export function selectVisitorToolIds(opts: {
   historyIds?: readonly string[];
   /** Offer nothing new (a plain question). */
   plainQuestion?: boolean;
+  /** A plain question that names the Scrum Guide (still offered its two reads). */
+  guideReads?: boolean;
   max?: number;
 }): string[] {
   const max = Math.min(opts.max ?? VISITOR_LIMITS.maxTools, VISITOR_LIMITS.maxTools);
@@ -121,7 +135,12 @@ export function selectVisitorToolIds(opts: {
   const history = Array.from(new Set(opts.historyIds ?? []))
     .filter(offerable)
     .slice(0, max);
-  if (opts.plainQuestion) return history;
+  if (opts.plainQuestion) {
+    const reads = opts.guideReads
+      ? SCRUM_GUIDE_READS.filter((id) => offerable(id) && !history.includes(id))
+      : [];
+    return [...reads.slice(0, Math.max(0, max - history.length)), ...history];
+  }
 
   const room = max - history.length;
   const seen = new Set(history);
@@ -190,7 +209,8 @@ export function buildVisitorTurnTools(
 ): VisitorWireTool[] {
   if (inLiveVisitorRoom()) return [];
   const actions = registry.list();
-  const plainQuestion = isPlainQuestion(latestUserText(messages));
+  const latest = latestUserText(messages);
+  const plainQuestion = isPlainQuestion(latest);
   const historyIds = toolNamesInHistory(messages).map((name) => registry.resolve(name)?.id ?? name);
   const rankedIds = !plainQuestion && rankText ? rankedActionIds(rankText) : [];
   const ids = selectVisitorToolIds({
@@ -199,6 +219,7 @@ export function buildVisitorTurnTools(
     toolId: resolvePageTool(toolId)?.id ?? toolId ?? null,
     historyIds,
     plainQuestion,
+    guideReads: NAMES_SCRUM_GUIDE.test(latest),
   });
   return ids.flatMap((id) => {
     const a = registry.get(id);
