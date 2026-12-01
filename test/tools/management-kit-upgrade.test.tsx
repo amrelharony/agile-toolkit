@@ -1746,6 +1746,27 @@ describe("merit money", () => {
     ).toEqual(["Sam", "Kit"]);
   });
 
+  it("keeps a round being counted when Load example runs on another tab, and through Clear example", async () => {
+    await start(["Ada", "Bo", "Cy"]);
+    slip({ Ada: "0", Bo: "60", Cy: "40" });
+    expect(screen.getByText("1 slip added.")).toBeInTheDocument();
+    await openTab("Motivators", /^My sort/);
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    await waitFor(() => expect((ws().motivatorSorts ?? []).length).toBeGreaterThan(0));
+    // Let the example's lazily loaded counting code settle before looking.
+    await act(async () => {
+      await import("@/lib/management-kit/merit");
+    });
+    tab(PRACTICE_NAMES.merit);
+    expect(screen.getByText("Among: Ada, Bo, Cy")).toBeInTheDocument();
+    expect(screen.getByText("1 slip added.")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
+    expect(ws().motivatorSorts).toEqual([]);
+    expect(screen.getByText("Among: Ada, Bo, Cy")).toBeInTheDocument();
+    expect(screen.getByText("1 slip added.")).toBeInTheDocument();
+  });
+
   it("loads the example's round on one screen, never logged, and Clear example empties it", async () => {
     await renderPage({ boards: false });
     await openTab(PRACTICE_NAMES.merit, PRACTICE_NAMES.merit);

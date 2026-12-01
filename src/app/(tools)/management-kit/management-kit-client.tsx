@@ -24,8 +24,9 @@
  * opens the board, sort or value set with that id on its tab (example ids
  * included); one that isn't here says so. Merit Money's round lives in page
  * state here, above the tabs: changing tabs keeps it, a reload clears it,
- * and nothing of it is saved. The page foot says once that the kit is
- * independent of Management 3.0.
+ * and nothing of it is saved, so Load example never replaces a round of the
+ * person's own (the other tabs' examples still load). The page foot says
+ * once that the kit is independent of Management 3.0.
  */
 
 import dynamic from "next/dynamic";
@@ -294,9 +295,10 @@ export function ManagementKitClient() {
       setBoardId(ex.delegationBoards[0]?.id ?? null);
       setSetId(ex.teamValueSets[0]?.id ?? null);
       // Merit Money's example is page state, counted with the vote kit's own functions,
-      // which load on first use, never with the page.
+      // which load on first use, never with the page. A real round being set up or
+      // counted stays: nothing of it is saved, so replacing it would lose it for good.
       void import("@/lib/management-kit/merit").then((m) =>
-        setMerit(m.meritExampleState(ex.merit))
+        setMerit((cur) => (hasRealMerit(cur) ? cur : m.meritExampleState(ex.merit)))
       );
     });
 
@@ -345,7 +347,7 @@ export function ManagementKitClient() {
             if (!has(ws().teamValueSets, s.id)) ws().upsertTeamValueSet(s);
           }
           const before = meritBefore;
-          if (before) setMerit((m) => (m.round || m.recipients.length > 0 ? m : before));
+          if (before) setMerit((m) => (hasRealMerit(m) ? m : before));
         },
       });
       focusInOpenTab();
@@ -596,6 +598,9 @@ function focusInOpenTab() {
     heading.focus();
   }, 0);
 }
+
+/** A Merit Money round of the person's own, set up or being counted (not the example's). */
+const hasRealMerit = (m: MeritState) => !m.example && (m.round !== null || m.recipients.length > 0);
 
 /** The newest value set: the latest day, then the latest made. */
 function newestSet(sets: readonly TeamValueSet[]): TeamValueSet | undefined {
