@@ -162,6 +162,9 @@ describe("what the MCP handlers call", () => {
         "src/lib/team-time/validate.ts",
         "src/lib/test-sessions/model.ts",
         "src/lib/timer/split.ts",
+        "src/lib/training/model.ts",
+        "src/lib/training/next-step.ts",
+        "src/lib/training/parts.ts",
         "src/lib/trees/parent-tree.ts",
         "src/lib/utils/well-formed.ts",
         "src/lib/working-agreement/model.ts",
@@ -211,6 +214,7 @@ describe("the action files", () => {
     "strategy-tree",
     "team-time",
     "test-sessions",
+    "training-planner",
     "working-agreement",
   ])("%s reaches no client module but the workspace store", (tool) => {
     const { seen, clients } = walk([abs(`src/lib/actions/tools/${tool}.ts`)]);
