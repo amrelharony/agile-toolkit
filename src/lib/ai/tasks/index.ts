@@ -39,6 +39,7 @@ import { pokerSimilarTask } from "./planning-poker";
 import { productCanvasDraftTask, productCanvasGapsTask } from "./product-canvas";
 import { productGoalDraftTask } from "./product-goal";
 import { productMetricsSuggestTask } from "./product-metrics";
+import { quizDraftTask } from "./quiz";
 import { sizingDiscussTask, sizingSplitTask } from "./relative-sizing";
 import { releaseReadinessNotesTask } from "./release-readiness";
 import { groupTopicsTask, surprisePlanTask } from "./retro";
@@ -101,6 +102,7 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   productCanvasGapsTask,
   productGoalDraftTask,
   productMetricsSuggestTask,
+  quizDraftTask,
   sizingDiscussTask,
   sizingSplitTask,
   releaseReadinessNotesTask,
