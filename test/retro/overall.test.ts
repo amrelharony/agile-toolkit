@@ -362,7 +362,7 @@ describe("what Amr reads, and how his themes come back", () => {
       card({ id: "c", team: "Checkout", text: "Three" }),
     ]);
     const { refs } = overallThemesInput(board)!;
-    const back = [...refs.entries()];
+    const back = Array.from(refs.entries());
     const ref = (id: string) => back.find(([, cid]) => cid === id)![0];
     const found = themesFromOverallAi(board, refs, [
       { name: " Shared  thing ", cardRefs: [ref("a"), ref("b"), "c99"], why: "Both wait." },
