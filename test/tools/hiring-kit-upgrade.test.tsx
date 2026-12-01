@@ -331,12 +331,21 @@ describe("competencies", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Testing:/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Example skill/ })).toBeNull();
+    gap.focus();
     fireEvent.click(gap);
     expect(storedPlan().competencies.at(-1)).toMatchObject({
       name: "Kubernetes",
       why: "Nobody on the team can do this yet.",
       weight: 2,
     });
+    // The pressed chip goes: focus moves to the competency it became.
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Kubernetes" })).toHaveFocus());
+    // The last chip takes the whole list with it: focus still lands on the new competency.
+    const last = screen.getByRole("button", { name: "Pairing: only one person can do this" });
+    last.focus();
+    fireEvent.click(last);
+    expect(screen.queryByRole("group", { name: "Hire for a gap" })).toBeNull();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Pairing" })).toHaveFocus());
   });
 });
 

@@ -58,16 +58,20 @@ export function CompetenciesSection({
   const room = competencyRoomProblem(plan);
   const numbers = new Map(plan.questions.map((q, i) => [q.id, i + 1]));
 
-  const add = (values: CompetencyValues & { bankId?: string }, done?: () => void) => {
+  /** Add a competency; `done` gets its id once it is in the plan. */
+  const add = (values: CompetencyValues & { bankId?: string }, done?: (id: string) => void) => {
     const id = newCompetencyId();
     const out = handle.write(plan.id, (p) => withCompetency(p, values, id));
     setProblem(out);
     if (out) return false;
     handle.log(plan.id, HIRING_KIT_ACTIONS.PLAN_UPDATED, { planId: plan.id });
     announce(`Added ${values.name}.`);
-    done?.();
+    done?.(id);
     return true;
   };
+  /** The new competency's heading: where focus goes once a chip has become it. */
+  const focusHeading = (id: string) =>
+    focusSoon(() => document.querySelector<HTMLElement>(`[data-competency-heading="${id}"]`));
 
   return (
     <section aria-labelledby="hiring-competencies" className="space-y-3">
@@ -148,7 +152,9 @@ export function CompetenciesSection({
           {!room && (
             <GapChips
               taken={plan.competencies.map((c) => c.name)}
-              onAdd={(name, why) => add({ name, why, weight: 2 })}
+              // The pressed chip goes (and the whole list with the last one),
+              // so focus moves to the competency it became.
+              onAdd={(name, why) => add({ name, why, weight: 2 }, focusHeading)}
             />
           )}
         </div>
