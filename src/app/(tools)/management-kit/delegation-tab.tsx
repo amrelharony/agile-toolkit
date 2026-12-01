@@ -15,7 +15,9 @@
  *     without AI, offers more: nothing is added until it's accepted, each
  *     accept with Undo. Its line shows only while the button will send.
  *   - Agree a level: Agreed level (with Undo; the level before goes into the
- *     area's history), Check again by, Clear the level (with Undo), and Send
+ *     area's history; changes in quick succession, as arrow keys make, are
+ *     one agreement, logged once at the level it settles on), Check again
+ *     by, Clear the level (with Undo), and Send
  *     to… Working Agreement rule. The first time every area has a level,
  *     the page logs the board agreed and Amr cheers.
  *
@@ -71,6 +73,7 @@ import {
   withAreaEdit,
   withBoardDetails,
   withLevel,
+  withLevelFrom,
   withoutArea,
   type BoardDraft,
 } from "@/lib/management-kit/model";
@@ -94,6 +97,19 @@ import { delegationMarkdown, slug } from "./markdown";
 
 const KIT_TOOL = "management-kit";
 const NO_AREAS: readonly string[] = [];
+
+/** How long, after the last change, changes to one area's level still count as one agreement: the Undo toast's time. */
+const LEVEL_RUN_MS = 8000;
+
+/** One area's level changes, in quick succession, that count as one agreement. */
+interface LevelRun {
+  areaId: string;
+  /** The area as it was before the first change: what its history keeps and Undo puts back. */
+  old: DelegationArea;
+  /** The level it is at now. */
+  level: DelegationLevel;
+  timer: ReturnType<typeof setTimeout>;
+}
 
 const ws = () => useWorkspaceStore.getState();
 const nowIso = () => new Date().toISOString();
@@ -453,24 +469,66 @@ function BoardView({
       )
     : [];
 
+  // Changes to one area's level in quick succession are one agreement: the
+  // picker's arrow keys pick every level they pass on the way. The level
+  // from before the first change is the one the history keeps and Undo puts
+  // back, and the agreement is logged once, at the level it settled on,
+  // when the run ends: the level panel closes or moves on, the Undo window
+  // passes with no change, the level is cleared, or the board goes.
+  const levelRun = useRef<LevelRun | null>(null);
+
+  /** End the open run of changes, logging its agreement unless `log` is false (Undo took it back). */
+  const endRun = (log: boolean) => {
+    const run = levelRun.current;
+    if (!run) return;
+    levelRun.current = null;
+    clearTimeout(run.timer);
+    if (log && run.level !== run.old.level) {
+      logFor(board.id, MANAGEMENT_KIT_ACTIONS.LEVEL_AGREED, {
+        boardId: board.id,
+        level: run.level,
+      });
+    }
+  };
+  // Timers, effects and the unmount reach the latest endRun through here.
+  const endRunRef = useRef(endRun);
+  endRunRef.current = endRun;
+
+  useEffect(() => {
+    if (levelRun.current && levelRun.current.areaId !== openId) endRunRef.current(true);
+  }, [openId]);
+  useEffect(() => () => endRunRef.current(true), []);
+
   /** Agree a level, with Undo; the board agreed (once every area has a level) is logged with a cheer. */
   const agree = (a: DelegationArea, level: DelegationLevel) => {
-    if (a.level === level) return;
     const before = readBoard(board.id);
-    const old = before?.areas.find((x) => x.id === a.id);
-    if (!before || !old) return;
-    const after = withLevel(before, a.id, level, nowIso());
+    const now = before?.areas.find((x) => x.id === a.id);
+    if (!before || !now || now.level === level) return;
+    if (levelRun.current && levelRun.current.areaId !== a.id) endRun(true);
+    const run = levelRun.current;
+    // The area as it was before this run of changes began.
+    const old = run?.old ?? now;
+    const after = withLevel(withLevelFrom(before, old), a.id, level, nowIso());
     if (!fitsBoardRow(after)) {
       onProblem(BOARD_TOO_BIG);
       return;
     }
+    if (run) clearTimeout(run.timer);
+    levelRun.current = {
+      areaId: a.id,
+      old,
+      level,
+      timer: setTimeout(() => endRunRef.current(true), LEVEL_RUN_MS),
+    };
     undoable({
       id: `mk-level-${a.id}`,
       label: `Agreed “${a.text}” at ${levelDef(level).short}`,
-      apply: () => write(board.id, (b, now) => withLevel(b, a.id, level, now)),
-      revert: () => restoreArea(old),
+      apply: () => write(board.id, (b, t) => withLevel(withLevelFrom(b, old), a.id, level, t)),
+      revert: () => {
+        if (levelRun.current?.areaId === a.id) endRun(false);
+        restoreArea(old);
+      },
     });
-    logFor(board.id, MANAGEMENT_KIT_ACTIONS.LEVEL_AGREED, { boardId: board.id, level });
     // The first time every area has a level: the milestone, and Amr's cheer in the same tick.
     if (!allAgreed(before) && allAgreed(after) && !isExampleId(board.id)) {
       onLogMilestone(after);
@@ -494,6 +552,8 @@ function BoardView({
     );
 
   const clearLevel = (a: DelegationArea) => {
+    // A run of changes on this area settles first: its level was agreed.
+    if (levelRun.current?.areaId === a.id) endRun(true);
     const old = readBoard(board.id)?.areas.find((x) => x.id === a.id);
     if (!old || old.level === undefined) return;
     undoable({

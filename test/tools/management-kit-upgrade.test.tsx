@@ -780,15 +780,77 @@ describe("delegation", () => {
       within(screen.getByRole("radiogroup", { name: "Agreed level: Hours" })).getAllByRole("radio")
     ).toHaveLength(7);
     pick("Hours", "5 Advise");
-    expect(logged(MANAGEMENT_KIT_ACTIONS.LEVEL_AGREED).map((l) => l.payload)).toEqual([
-      { boardId: "dlg_a", level: 6 },
-      { boardId: "dlg_a", level: 5 },
-    ]);
     expect(logged(MANAGEMENT_KIT_ACTIONS.BOARD_AGREED)).toEqual([
       { action: "board_agreed", payload: { boardId: "dlg_a", areas: 2 } },
     ]);
     expect(cheers).toEqual([["management-kit", "agreed"]]);
     expect(screen.getByRole("img", { name: "Level 5 of 7" })).toBeInTheDocument();
+    // An agreement is logged once it settles (here, the panel closing); the undone one never is.
+    expect(logged(MANAGEMENT_KIT_ACTIONS.LEVEL_AGREED)).toEqual([]);
+    openLevel("Hours");
+    expect(logged(MANAGEMENT_KIT_ACTIONS.LEVEL_AGREED).map((l) => l.payload)).toEqual([
+      { boardId: "dlg_a", level: 5 },
+    ]);
+  });
+
+  it("takes arrow keys through the levels as one agreement: one history entry, one log, one Undo", async () => {
+    useWorkspaceStore.setState({
+      delegationBoards: [
+        board("dlg_a", [area("a1", "Tools", { level: 3, agreedAt: AT }), area("a2", "Hours")]),
+      ],
+    });
+    await renderPage();
+    openLevel("Tools");
+    const radio = (name: string) =>
+      within(screen.getByRole("radiogroup", { name: "Agreed level: Tools" })).getByRole("radio", {
+        name,
+      });
+    radio("3 Consult").focus();
+    for (let i = 0; i < 3; i++) fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    expect(radio("6 Inquire")).toHaveFocus();
+    // Only the level agreed before goes into the history, not 4 and 5 on the way.
+    expect(stored("dlg_a")!.areas[0]).toMatchObject({ level: 6, history: [{ at: AT, level: 3 }] });
+    expect(logged(MANAGEMENT_KIT_ACTIONS.LEVEL_AGREED)).toEqual([]);
+    // Closing the panel settles it: logged once, at the level it settled on.
+    openLevel("Tools");
+    expect(logged(MANAGEMENT_KIT_ACTIONS.LEVEL_AGREED).map((l) => l.payload)).toEqual([
+      { boardId: "dlg_a", level: 6 },
+    ]);
+    // One Undo puts back the level agreed before.
+    undoLast();
+    expect(stored("dlg_a")!.areas[0]).toMatchObject({ level: 3, agreedAt: AT });
+    expect(stored("dlg_a")!.areas[0].history).toBeUndefined();
+  });
+
+  it("settles an agreement once the Undo window passes with no change, so a later change is its own", async () => {
+    useWorkspaceStore.setState({
+      delegationBoards: [board("dlg_a", [area("a1", "Tools"), area("a2", "Hours")])],
+    });
+    await renderPage();
+    openLevel("Hours");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      pick("Hours", "5 Advise");
+      pick("Hours", "4 Agree");
+      // One agreement, at 4: 5 was never agreed, so the history stays empty.
+      expect(stored("dlg_a")!.areas[1]).toMatchObject({ level: 4 });
+      expect(stored("dlg_a")!.areas[1].history).toBeUndefined();
+      expect(logged(MANAGEMENT_KIT_ACTIONS.LEVEL_AGREED)).toEqual([]);
+      act(() => vi.advanceTimersByTime(8000));
+      expect(logged(MANAGEMENT_KIT_ACTIONS.LEVEL_AGREED).map((l) => l.payload)).toEqual([
+        { boardId: "dlg_a", level: 4 },
+      ]);
+      // A change after the window is a new agreement: 4 goes into the history.
+      pick("Hours", "6 Inquire");
+      expect(stored("dlg_a")!.areas[1]).toMatchObject({ level: 6, history: [{ level: 4 }] });
+      act(() => vi.advanceTimersByTime(8000));
+      expect(logged(MANAGEMENT_KIT_ACTIONS.LEVEL_AGREED).map((l) => l.payload)).toEqual([
+        { boardId: "dlg_a", level: 4 },
+        { boardId: "dlg_a", level: 6 },
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("sets a check-again day, marks it due once passed, in British dates, and clears the level", async () => {

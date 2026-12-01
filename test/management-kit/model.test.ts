@@ -37,6 +37,7 @@ import {
   withAreaEdit,
   withBoardDetails,
   withLevel,
+  withLevelFrom,
   withoutArea,
 } from "@/lib/management-kit/model";
 import {
@@ -197,6 +198,36 @@ describe("agreeing a level", () => {
       );
     }
     expect(b.areas[0].history).toHaveLength(MANAGEMENT_KIT_MAX.areaHistory);
+  });
+
+  it("agrees several quick changes from the level before them, so only that one is kept", () => {
+    const start = board([
+      area("a1", "Tools", { level: 3, agreedAt: AT, history: [{ at: AT, level: 2 }] }),
+      area("a2", "Hours"),
+    ]);
+    const old = start.areas[0];
+    let b = start;
+    for (const level of [4, 5, 6] as const) {
+      b = withLevel(withLevelFrom(b, old), "a1", level, LATER);
+    }
+    expect(b.areas[0]).toEqual({
+      id: "a1",
+      text: "Tools",
+      level: 6,
+      agreedAt: LATER,
+      history: [
+        { at: AT, level: 2 },
+        { at: AT, level: 3 },
+      ],
+    });
+    // Back to the level it started at: as it was.
+    expect(withLevel(withLevelFrom(b, old), "a1", 3, LATER).areas[0]).toEqual(old);
+    // Other fields stay as they are now; an area with no level before goes back to none.
+    const noted = { ...b, areas: [{ ...b.areas[0], note: "Kept" }, b.areas[1]] };
+    expect(withLevelFrom(noted, old).areas[0]).toMatchObject({ level: 3, note: "Kept" });
+    const agreed = withLevel(b, "a2", 5, LATER);
+    expect(withLevelFrom(agreed, start.areas[1]).areas[1]).toEqual({ id: "a2", text: "Hours" });
+    expect(withLevelFrom(b, area("gone", "Gone"))).toBe(b);
   });
 
   it("clears a level into the history, with its check-again day", () => {

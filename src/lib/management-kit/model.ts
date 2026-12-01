@@ -291,6 +291,33 @@ export function withLevel(
   );
 }
 
+/**
+ * The board with one area's level, agreed time and history put back as
+ * `from` had them, its other fields as they are now (the board as it was
+ * when `from`'s area isn't on it). Several quick changes count as one
+ * agreement by agreeing each from here, so only `from`'s level goes into
+ * the history. Stamps nothing: the agreement that follows does.
+ */
+export function withLevelFrom(b: DelegationBoard, from: DelegationArea): DelegationBoard {
+  if (!b.areas.some((a) => a.id === from.id)) return b;
+  return {
+    ...b,
+    areas: b.areas.map((a) => {
+      if (a.id !== from.id) return a;
+      const { level: _l, agreedAt: _at, history: _h, ...rest } = a;
+      void _l;
+      void _at;
+      void _h;
+      return {
+        ...rest,
+        ...(from.level !== undefined ? { level: from.level } : {}),
+        ...(from.agreedAt ? { agreedAt: from.agreedAt } : {}),
+        ...(from.history ? { history: from.history } : {}),
+      };
+    }),
+  };
+}
+
 /** `day` plus `months` calendar months (the 31st of a short month falls on its last day). */
 export function reviewIn(day: string, months: number): string {
   if (!isCalendarDay(day)) return "";
