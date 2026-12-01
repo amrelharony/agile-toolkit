@@ -747,8 +747,8 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Start a plan with its title, who it's for, the time you have and up to six objectives. Or start from a skill nobody on your Team Skills Matrix can do yet, or from a community of practice topic.",
-      "Press Ask Amr for an outline, or Outline without AI, for a list of modules. Nothing is added until you accept it.",
-      "Fill each module's four parts: Pick an idea, or press Ask Amr to draft the parts, or Draft without AI. Change the minutes as you like; a module runs 240 minutes at most.",
+      "Press Ask Amr for an outline, or Outline without AI, for a list of modules. Nothing is added until you press Add.",
+      "Fill each module's four parts: Pick an idea, or press Ask Amr to draft the parts, or Draft without AI, then Use the parts you want. Change the minutes as you like; a module runs 240 minutes at most.",
       "Read What to check: an objective no module serves, an empty part, practice shorter than concepts, no break in a long plan, or more minutes than you have.",
       "Run a module on the step timer. At the end, Ask the room for a ROTI: Run a live round on everyone's phones, or Enter counts, then Save round. Results show from 3 answers.",
       "Log a session with how many came, the ROTI and what to change next time, and send its open questions to a community of practice. Export gives the plan as Markdown.",
@@ -768,7 +768,7 @@ export const GUIDES: ToolGuide[] = [
       "A community that meets, but nobody remembers why it exists or what it decided.",
     ],
     steps: [
-      "Charter: write what the community cares about, why it matters now, who it's for, what it shares and how it runs. Ask Amr to draft the charter, or Draft without AI; nothing is added until you accept it.",
+      "Charter: write what the community cares about, why it matters now, who it's for, what it shares and how it runs. Ask Amr to draft the charter, or Draft without AI; nothing is added until you press Add.",
       "People and rhythm: add coordinators and members with their team and role, set how often you meet, and Add the next six sessions to your calendar.",
       "Topics: add them and count their votes, or Vote in Quick Vote. Ask Amr for topic ideas, or Ideas without AI. Open questions from Training Planner arrive here too, and Plan a session on this opens Training Planner.",
       "Sessions: log each one with the topics it covered, how many came and its takeaways. Send a takeaway on as a decision, a Working Agreement rule or an impediment.",
