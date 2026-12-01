@@ -342,7 +342,7 @@ export function LiberatingStructuresClient() {
   );
   const promptConfig = useMemo(
     () => ({
-      toolName: "Liberating Structures Picker",
+      toolName: "Liberating Structures & Workshops",
       prompts: generateLiberatingStructuresPrompts(
         {
           catalog: LS_CATALOG.map((s) => ({
@@ -367,8 +367,8 @@ export function LiberatingStructuresClient() {
   return (
     <ToolPageWrapper
       toolId="liberating-structures"
-      title="Liberating Structures Picker"
-      description="Twelve Liberating Structures that get everyone contributing. Filter by people, purpose, Scrum event and timing, open a card to see its steps, and run them on the step timer."
+      title="Liberating Structures & Workshops"
+      description="Liberating Structures and four other workshop formats. Filter by people, purpose, Scrum event, timing and source, open a card for the question to ask and its steps, and run them on the step timer."
       category="Workshops & Facilitation"
     >
       <ActionRow>
