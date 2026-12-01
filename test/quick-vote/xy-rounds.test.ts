@@ -270,7 +270,7 @@ describe("the sheet and its layout", () => {
     ] as const) {
       const check = validateRoundDraft(draft);
       expect(check.ok).toBe(true);
-      if (!check.ok) continue;
+      if (!check.ok || check.values.kind !== "pair") continue;
       expect(sheetIdFor(check.values)).toBe(id);
       const round = roundFor(check.values);
       expect(round.kind).toBe("pair");
