@@ -50,6 +50,7 @@ import { sprintRiskNotePrompt } from "./sprint.server";
 import { strategyTreeDraftPrompt } from "./strategy-tree.server";
 import { teamAssessmentsSummaryPrompt } from "./team-assessments.server";
 import { teamTimeScheduleNotePrompt } from "./team-time.server";
+import { teamTopologiesLoadPrompt, teamTopologiesReviewPrompt } from "./team-topologies.server";
 import { testSessionsChartersPrompt } from "./test-sessions.server";
 
 // See index.ts on `any`: each prompt's input is checked by its task's schema first.
@@ -107,5 +108,7 @@ export const AI_PROMPTS: readonly (AiTaskPrompt<any> & { taskId: string })[] = [
   strategyTreeDraftPrompt,
   teamAssessmentsSummaryPrompt,
   teamTimeScheduleNotePrompt,
+  teamTopologiesLoadPrompt,
+  teamTopologiesReviewPrompt,
   testSessionsChartersPrompt,
 ];

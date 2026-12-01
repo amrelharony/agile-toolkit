@@ -45,6 +45,7 @@ import { sprintRiskNoteTask } from "./sprint";
 import { strategyTreeDraftTask } from "./strategy-tree";
 import { teamAssessmentsSummaryTask } from "./team-assessments";
 import { teamTimeScheduleNoteTask } from "./team-time";
+import { teamTopologiesLoadTask, teamTopologiesReviewTask } from "./team-topologies";
 import { testSessionsChartersTask } from "./test-sessions";
 
 // `any` here only erases each task's own input/output types for the list; the
@@ -103,5 +104,7 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   strategyTreeDraftTask,
   teamAssessmentsSummaryTask,
   teamTimeScheduleNoteTask,
+  teamTopologiesLoadTask,
+  teamTopologiesReviewTask,
   testSessionsChartersTask,
 ];
