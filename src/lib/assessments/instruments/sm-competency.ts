@@ -261,7 +261,7 @@ export const instrument: AssessmentInstrument = {
     },
     {
       id: "evt-timebox",
-      text: "The events I facilitate end on time, or the team openly chooses to extend them.",
+      text: "The events I facilitate finish within their timebox, without a rush in the last few minutes.",
       dimension: "events",
     },
     {

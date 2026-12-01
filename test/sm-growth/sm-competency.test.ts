@@ -109,6 +109,18 @@ describe("the Scrum Master self-check", () => {
     expect(texts).toContain("Quiet people get heard in the sessions I run.");
   });
 
+  it("never rewards running an event past its timebox, which the 2020 Guide makes a maximum", async () => {
+    const inst = await load();
+    const events = inst.dimensions.find((d) => d.id === "events");
+    const texts = [
+      ...inst.items.filter((i) => i.dimension === "events").map((i) => i.text),
+      ...(events?.bands ?? []).flatMap((b) => [b.meaning, b.next ?? ""]),
+    ];
+    expect(texts.length).toBeGreaterThan(4);
+    for (const text of texts) expect(text).not.toMatch(/\bextend|\boverrun|\brun over\b/i);
+    expect(inst.items.find((i) => i.id === "evt-timebox")?.text).toMatch(/within their timebox/);
+  });
+
   it("gives every area three bands, each with a meaning, an idea and a tool to try it with", async () => {
     const inst = await load();
     expect(inst.bands).toBeUndefined();
