@@ -500,6 +500,24 @@ describe("topics", () => {
     expect(byId("cop_1").topics).toEqual([]);
   });
 
+  it("never offers an idea the community already has, a dropped topic included", async () => {
+    seed([
+      community({
+        topics: [
+          topic("t1", { title: "What we'd tell a new joiner on day one", status: "dropped" }),
+          topic("t2", { title: "show and tell: one thing each of us tried this month" }),
+        ],
+      }),
+    ]);
+    renderPage();
+    tab("Topics");
+    fireEvent.click(screen.getByRole("button", { name: "Ideas without AI" }));
+    const list = await screen.findByTestId("ai-suggestions");
+    expect(within(list).getAllByRole("button", { name: /^Add: / }).length).toBeGreaterThan(0);
+    expect(within(list).queryByRole("button", { name: /^Add: What we'd tell/ })).toBeNull();
+    expect(within(list).queryByRole("button", { name: /^Add: Show and tell/ })).toBeNull();
+  });
+
   it("plans a session in Training Planner, then says where it was planned", () => {
     const plan = {
       id: "tplan_1",

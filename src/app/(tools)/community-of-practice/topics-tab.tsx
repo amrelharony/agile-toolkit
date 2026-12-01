@@ -57,7 +57,7 @@ import {
 import { plansFromTopic } from "@/lib/training/read";
 import type { Validation } from "@/lib/utils/form";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
-import type { TopicRefusal } from "@/lib/community/topics";
+import { storedTopicTitle, topicKey, type TopicRefusal } from "@/lib/community/topics";
 import { SelectField } from "./fields";
 import type { CommunityHandle } from "./handle";
 
@@ -432,8 +432,15 @@ export function TopicsTab({
             );
           }}
           onResult={(data, meta) => {
+            // Keep refuses a title the community already has, whatever its status;
+            // the input leaves out dropped topics and all but the newest, so the
+            // answer (AI or not) is checked against every topic here.
+            const have = new Set(((read() ?? c).topics ?? []).map((t) => topicKey(t.title)));
             setNote(null);
-            setOffer({ ideas: data.topics, source: meta.source });
+            setOffer({
+              ideas: data.topics.filter((i) => !have.has(topicKey(storedTopicTitle(i.title)))),
+              source: meta.source,
+            });
           }}
         />
         {(ai.available || ai.reason === "loading") && (
