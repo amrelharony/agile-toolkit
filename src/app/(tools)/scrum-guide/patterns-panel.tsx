@@ -279,8 +279,19 @@ export function PatternsPanel({
 
   const currentMark = (id: string) => markFor(findPatternLog(ws().scrumPatternLogs), id);
 
-  /** Set a status; true when it changed. Logs, and cheers a Trying → Using. */
-  const applyStatus = (id: PatternId, next: ScrumPatternStatus): boolean => {
+  /** "Marked Kaizen Pulse as trying": said once, by the live region or an Undo toast. */
+  const markedLine = (id: string, next: ScrumPatternStatus) =>
+    `Marked ${patternName(id)} as ${PATTERN_STATUS_LABEL[next].toLowerCase()}`;
+
+  /**
+   * Set a status; true when it changed. Logs, and cheers a Trying → Using.
+   * Announces the change unless `quiet` (the caller's Undo toast says it).
+   */
+  const applyStatus = (
+    id: PatternId,
+    next: ScrumPatternStatus,
+    { quiet = false }: { quiet?: boolean } = {}
+  ): boolean => {
     const before = currentMark(id);
     const done = write((l, now) => withStatus(l, id, next, { today: dayNow(), now }));
     if (!done) return false;
@@ -289,7 +300,7 @@ export function PatternsPanel({
       logEvent(SCRUM_GUIDE_ACTIONS.PATTERN_ADOPTED, { patternId: id });
       cheer("scrum-guide", "milestone");
     }
-    announce(`Marked ${patternName(id)} as ${PATTERN_STATUS_LABEL[next].toLowerCase()}.`);
+    if (!quiet) announce(`${markedLine(id, next)}.`);
     return true;
   };
 
@@ -384,14 +395,23 @@ export function PatternsPanel({
     showFound(cleanMatches(matchPatternsFallback(describeInput()).matches, marked), "fallback");
   };
 
-  /** Mark a suggestion as trying, with Undo; false (the suggestion stays) when it couldn't be. */
+  /**
+   * Mark a suggestion as trying, with Undo, whose toast says it (nothing else
+   * is announced). A pattern already marked Trying (on its card, or by Amr,
+   * since the list showed) leaves the list with a word saying so. False (the
+   * suggestion stays) only when the log is too big, said in the catalog's alert.
+   */
   const acceptSuggestion = (m: PatternMatch): boolean => {
     const saved = currentMark(m.patternId);
-    if (!applyStatus(m.patternId, "trying")) return false;
+    if (saved && !isExampleId(saved.id) && saved.status === "trying") {
+      announce(`${patternName(m.patternId)} is already marked as trying.`);
+      return true;
+    }
+    if (!applyStatus(m.patternId, "trying", { quiet: true })) return false;
     undoable({
       id: `scrum-pattern-tried-${m.patternId}`,
       kind: "success",
-      label: `Marked ${patternName(m.patternId)} as trying`,
+      label: markedLine(m.patternId, "trying"),
       // Already marked above, so a refusal could keep the suggestion.
       apply: () => {},
       revert: () => restoreMark(m.patternId, saved),

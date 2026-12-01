@@ -465,6 +465,42 @@ describe("Patterns", () => {
     expect(markOf("yesterdays-weather")).toBeUndefined();
   });
 
+  it("says a marked suggestion once (its Undo toast), and why one already marked leaves", async () => {
+    const polite = () => screen.getByTestId("live-polite");
+    const settle = () =>
+      act(async () => {
+        await new Promise((r) => setTimeout(r, 80));
+      });
+    renderPage();
+    await openPatterns();
+    fireEvent.change(screen.getByLabelText("What keeps happening?"), {
+      target: { value: "We plan more than we finish" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Find without AI" }));
+    const found = await screen.findByRole("region", { name: "Patterns that may fit" });
+    fireEvent.click(
+      within(found).getByRole("button", { name: "Mark as trying: Yesterday's Weather" })
+    );
+    await settle();
+    expect(polite()).not.toHaveTextContent("Marked Yesterday's Weather as trying");
+    expect(
+      [...toastSpy.mock.calls, ...toastSpy.success.mock.calls].filter(
+        (c) => c[0] === "Marked Yesterday's Weather as trying"
+      )
+    ).toHaveLength(1);
+    // Marked Trying on its card after the list showed: accepting it says so, and leaves.
+    const other = within(found)
+      .getAllByRole("button", { name: /^Mark as trying: / })
+      .map((b) => b.getAttribute("aria-label")!.replace("Mark as trying: ", ""))[0];
+    fireEvent.click(screen.getByRole("button", { name: `Mark ${other} as trying` }));
+    const marked = logged(SCRUM_GUIDE_ACTIONS.PATTERN_MARKED).length;
+    fireEvent.click(within(found).getByRole("button", { name: `Mark as trying: ${other}` }));
+    await settle();
+    expect(polite()).toHaveTextContent(`${other} is already marked as trying.`);
+    expect(within(found).queryByRole("button", { name: `Mark as trying: ${other}` })).toBeNull();
+    expect(logged(SCRUM_GUIDE_ACTIONS.PATTERN_MARKED)).toHaveLength(marked);
+  });
+
   it("says when no pattern matches the words", async () => {
     renderPage();
     await openPatterns();
