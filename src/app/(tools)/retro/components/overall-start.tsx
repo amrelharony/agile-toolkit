@@ -151,8 +151,8 @@ export function OverallStart({
           Start an overall retro
         </h3>
         <p className="text-sm text-sub">
-          Hold it after each team&apos;s own retro. Pick the teams taking part: each brings its top
-          items.
+          Hold it after each team&apos;s own retro: it isn&apos;t linked to a sprint. Pick the teams
+          taking part; each brings its top items.
         </p>
       </div>
       <form ref={formRef} onSubmit={submit} noValidate className="space-y-4">

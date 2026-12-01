@@ -206,6 +206,24 @@ describe("starting an overall retro", () => {
     expect(current()).toBeUndefined();
   });
 
+  it("marks an overall retro under Past retros, and a team's never", () => {
+    useWorkspaceStore.setState({
+      retroBoards: [
+        { ...overall([card()]), id: "retro:o", archivedAt: "2026-11-20T10:00:00.000Z" },
+        {
+          ...blankRetroBoard(retroFormats[0]),
+          id: "retro:t",
+          archivedAt: "2026-11-10T10:00:00.000Z",
+          cards: [card({ columnKey: "start" })],
+        },
+      ],
+    });
+    wrap(<RetroClient />);
+    const past = screen.getByRole("heading", { name: "Past retros" }).closest("section")!;
+    expect(within(past as HTMLElement).getAllByText("Overall")).toHaveLength(1);
+    expect(within(past as HTMLElement).getByText(/· Overall retro ·/)).toBeInTheDocument();
+  });
+
   it("loads the example from the form: three teams, ours off, never our last retro's cards", async () => {
     wrap(<RetroClient />);
     fireEvent.click(screen.getByRole("button", { name: "Overall retro" }));
