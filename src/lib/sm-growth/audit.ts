@@ -96,9 +96,9 @@ export const SM_AUDIT_ITEMS: readonly SmAuditItem[] = [
     toolId: "capacity-planner",
   },
   {
-    id: "plan-first-days",
+    id: "plan-how",
     section: "planning",
-    text: "By the end of planning, the first few days of work are split into pieces of a day or less.",
+    text: "By the end of planning, the Developers have their own plan for how to start on the chosen work.",
     guideRef: "planning-how",
     toolId: "sprint-planning",
   },

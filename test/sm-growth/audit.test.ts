@@ -92,6 +92,17 @@ describe("the Scrum audit's lines", () => {
     expect(SM_AUDIT_ITEMS.filter((l) => l.guideRef).length).toBeGreaterThanOrEqual(20);
   });
 
+  it("leaves how the work gets done to the Developers, as the 2020 Guide's third planning topic does", () => {
+    const how = SM_AUDIT_ITEMS.filter((l) => l.guideRef === "planning-how");
+    expect(how.map((l) => l.id)).toEqual(["plan-how"]);
+    for (const l of how) {
+      expect(l.text, l.id).toMatch(/\bDevelopers\b/);
+      // The day-sized split of the first days was an earlier edition's rule, not 2020's.
+      expect(l.text, l.id).not.toMatch(/a day or less|first (?:few )?days/i);
+    }
+    expect(SM_AUDIT_ITEMS.map((l) => l.id)).not.toContain("plan-first-days");
+  });
+
   it("words the Scrum Master's own section in the first person", () => {
     const own = SM_AUDIT_ITEMS.filter((l) => l.section === "role");
     expect(own.length).toBeGreaterThan(0);
