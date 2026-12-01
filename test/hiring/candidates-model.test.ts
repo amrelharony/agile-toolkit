@@ -244,12 +244,16 @@ describe("adding and removing candidates", () => {
     });
   });
 
-  it("holds 20 candidates at most", () => {
+  it("holds 20 real candidates at most, the example's never counted", () => {
     const full = Array.from({ length: CANDIDATE_MAX.candidates }, (_, i) =>
       candidate({ id: `c${i}` })
     );
     expect(withCandidate(full, newCandidate("C-99", "hire_a", "x", AT))).toBe(CANDIDATES_FULL);
     expect(withCandidate([], newCandidate("C-99", "hire_a", "x", AT))).toHaveLength(1);
+    const examples = [candidate({ id: "example-a" }), candidate({ id: "example-b" })];
+    expect(
+      withCandidate([...full.slice(1), ...examples], newCandidate("C-99", "hire_a", "x", AT))
+    ).toHaveLength(CANDIDATE_MAX.candidates + 2);
   });
 
   it("removes candidates and puts them back in their places", () => {

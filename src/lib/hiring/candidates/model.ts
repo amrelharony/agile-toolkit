@@ -410,12 +410,16 @@ export function newCandidate(
   };
 }
 
-/** The list with one more candidate, or why not (the cap of 20). */
+/**
+ * The list with one more candidate, or why not: 20 real candidates at most
+ * (the example's two never count; the byte guard still covers them).
+ */
 export function withCandidate(
   list: readonly HiringCandidate[],
   candidate: HiringCandidate
 ): HiringCandidate[] | string {
-  if (list.length >= CANDIDATE_MAX.candidates) return CANDIDATES_FULL;
+  const real = list.filter((c) => !isExampleId(c.id)).length;
+  if (real >= CANDIDATE_MAX.candidates) return CANDIDATES_FULL;
   return [...list, candidate];
 }
 
