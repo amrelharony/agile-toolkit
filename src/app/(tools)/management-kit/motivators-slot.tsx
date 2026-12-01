@@ -7,7 +7,8 @@
  * as a team view. Then, in the same room, "How the change moves them" is a
  * scale round of the ten cards on three points (less of it, no change, more
  * of it), titled with the team's change; New round asks it, and it adds
- * each card's counts to the team view. On one screen, the rank round's way
+ * each card's counts to the team view (a real one, never the example's,
+ * which Clear example takes away). On one screen, the rank round's way
  * is "Merge saved sorts" (each card's average place over 3 or more saved
  * personal sorts, without names), and the change round's is the vote kit's
  * own Enter counts.
@@ -119,7 +120,10 @@ export function MotivatorsSlot({
   const merged = useMemo(() => mergeMotivatorSorts(personal), [personal]);
   // One sort a person counts: their newest.
   const realPersonal = onePerPerson(personal).length;
-  const target = team.find((s) => s.id === targetId) ?? team[0] ?? null;
+  // The change round adds to a real team view only: an example's is cleared with
+  // the example, and the team's answers would go with it.
+  const realTeam = team.filter((s) => !isExampleId(s.id));
+  const target = realTeam.find((s) => s.id === targetId) ?? realTeam[0] ?? null;
   const sheet = useMemo(() => motivatorRankSheet(), []);
   const questionnaire = useMemo(() => motivatorChangeQuestionnaire(change), [change]);
   const problem = round === "change" ? changeProblem(change, target) : null;
@@ -186,7 +190,7 @@ export function MotivatorsSlot({
   const saveChange = (result: VoteRoundResult): false | (() => void) => {
     if (result.questionnaireId !== MOTIVATOR_CHANGE_ID) return false;
     const all = readMotivatorSorts(ws().motivatorSorts);
-    const cur = all.find((s) => s.id === target?.id && s.kind === "team");
+    const cur = all.find((s) => s.id === target?.id && s.kind === "team" && !isExampleId(s.id));
     if (!cur) {
       setNote("That team's view isn't here any more. Nothing was saved.");
       return false;

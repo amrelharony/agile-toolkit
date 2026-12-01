@@ -1317,6 +1317,40 @@ describe("motivators", () => {
     ).toBeInTheDocument();
   });
 
+  it("never adds the change round to the example's team view", async () => {
+    useWorkspaceStore.setState({
+      motivatorSorts: [
+        mot(exampleId("mot-team"), {
+          kind: "team",
+          points: [9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
+          ballots: 5,
+          source: "room",
+        }),
+      ],
+    });
+    await renderPage({ boards: false });
+    await openTab("Motivators", /^My sort/);
+    fireEvent.change(screen.getByLabelText("The change (optional)"), {
+      target: { value: "New office" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "How the change moves them" }));
+    expect(
+      screen.getByText(
+        "Save a team's view first: order the cards together, or merge the saved sorts."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Adds how the change moves each card/)).toBeNull();
+    // A real team view: the round adds to it.
+    act(() =>
+      ws().upsertMotivatorSort(
+        mot("mot_team", { kind: "team", date: "2026-11-10", ballots: 4, source: "room" })
+      )
+    );
+    expect(
+      screen.getByText("Adds how the change moves each card to the team's view of 10 Nov 2026.")
+    ).toBeInTheDocument();
+  });
+
   it("exports the sort with its credit, and shows the practice's credit at the foot", async () => {
     await renderPage({ boards: false });
     await openTab("Motivators", /^My sort/);
