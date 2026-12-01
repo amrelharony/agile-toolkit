@@ -22,6 +22,7 @@ import { instrument as feedbackTeammate } from "./instruments/feedback-teammate"
 import { instrument as fiveLayers } from "./instruments/five-layers";
 import { instrument as fluencyZones } from "./instruments/fluency-zones";
 import { instrument as manifesto } from "./instruments/manifesto";
+import { instrument as smCompetency } from "./instruments/sm-competency";
 import { instrument as teamConditions } from "./instruments/team-conditions";
 import { instrument as teamDynamics } from "./instruments/team-dynamics";
 import { instrument as teamJourney } from "./instruments/team-journey";
@@ -43,6 +44,7 @@ export const INSTRUMENTS: Readonly<Record<string, AssessmentInstrument>> = Objec
   "five-layers": fiveLayers,
   "fluency-zones": fluencyZones,
   manifesto: manifesto,
+  "sm-competency": smCompetency,
   "team-conditions": teamConditions,
   "team-dynamics": teamDynamics,
   "team-journey": teamJourney,
