@@ -192,7 +192,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Quick Vote as the page shows it. Returns {formats (how many built-in), yourFormats: {id, name, format, question}[] (the host's saved formats), settingUp: {format, formatName, kind, question, ready, answers?, items?, axes?: {across, up}, picture? | missing?} (the round set up on the page, a fist of five until another is set up; a 2×2 or XY plot adds its items and two questions, a pin on a picture its questions and picture; `missing` lists what's still needed), results (saved rounds), latest: the newest saved round in one line | null}. Totals only: nobody's answers.",
+    "Quick Vote as the page shows it. Returns {formats (how many built-in), yourFormats: {id, name, format, question}[] (the host's saved formats), settingUp: {format, formatName, kind, question, ready, answers?, items?, axes?: {across, up}, picture? | missing?} (the round set up on the page, a fist of five until another is set up; a 2×2 or XY plot adds its items and two questions, a pin on a picture its questions and picture, and a pin on the host's own picture runs only once the host picks the file on the page, which is never stored; `missing` lists what's still needed), results (saved rounds), latest: the newest saved round in one line | null}. Totals only: nobody's answers.",
   paramsSchema: z.object({}),
   handler: async () => listState(await browserState()),
   mcpHandler: async (_p, ctx) => listState(await serverState(ctx.userId)),
