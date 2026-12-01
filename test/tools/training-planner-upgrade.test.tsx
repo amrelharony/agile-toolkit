@@ -396,6 +396,23 @@ describe("modules and parts", () => {
     });
   });
 
+  it("checks a new module's minutes itself, with its own words", async () => {
+    seed(plan());
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    // No browser bubble: the page's line always says why.
+    expect(addForm()).toHaveAttribute("novalidate");
+    fireEvent.change(within(addForm()).getByLabelText("New module"), {
+      target: { value: "Long one" },
+    });
+    fireEvent.change(within(addForm()).getByLabelText("Minutes"), { target: { value: "300" } });
+    fireEvent.click(within(addForm()).getByRole("button", { name: "Add module" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "A module runs 5 to 240 minutes. Split a longer one in two."
+    );
+    expect(stored().modules).toEqual([]);
+  });
+
   it("moves modules with buttons named after them", async () => {
     seed(plan({ modules: [mod("a", [5, 5, 10, 5]), mod("b", [5, 5, 10, 5])] }));
     renderPage();

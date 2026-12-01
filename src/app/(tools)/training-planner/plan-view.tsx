@@ -345,7 +345,9 @@ export function PlanView({
               runBlocked={runBlocked}
             />
           ))}
+          {/* noValidate: the browser's own bubble would stand in for the minutes line below. */}
           <form
+            noValidate
             className="flex min-w-0 flex-wrap items-end gap-2 border-t border-border pt-3"
             onSubmit={(e) => {
               e.preventDefault();
