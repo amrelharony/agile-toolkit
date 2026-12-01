@@ -422,6 +422,24 @@ describe("questions", () => {
     undoLast();
     expect(storedPlan().questions).toHaveLength(1);
   });
+
+  it("never carries one plan's suggestions over to another with the same competency ids", async () => {
+    useWorkspaceStore.setState({
+      hiringPlans: [plan(), plan({ id: "hire_b", role: "Product Owner (copy)" })],
+    });
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Questions from the bank" }));
+    expect(
+      await screen.findByRole("region", { name: "Questions for Ordering the backlog" })
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", { name: "Plan" }), {
+      target: { value: "hire_b" },
+    });
+    expect(
+      await screen.findByRole("heading", { name: "Product Owner (copy)" })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Questions for Ordering the backlog" })).toBeNull();
+  });
 });
 
 describe("checking the questions", () => {

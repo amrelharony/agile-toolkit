@@ -347,6 +347,9 @@ export function HiringKitClient() {
             <TabsContent value="plan" className="mt-4">
               {shown ? (
                 <PlanTab
+                  // One plan's open forms, drafts and review never carry over to
+                  // another (a copy keeps the same competency ids).
+                  key={shown.id}
                   ref={headingRef}
                   plan={shown}
                   locked={locked}
