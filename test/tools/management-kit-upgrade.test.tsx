@@ -1472,6 +1472,39 @@ describe("values", () => {
     expect(storedSet()?.lines).toBeUndefined();
   });
 
+  it("starts each set's lines afresh: suggestions asked for one set never show on another", async () => {
+    useWorkspaceStore.setState({
+      teamValueSets: [
+        valueSet({
+          id: "tvs_a",
+          title: "Set A",
+          date: "2026-11-22",
+          agreed: ["openness", "focus"],
+        }),
+        valueSet({
+          id: "tvs_b",
+          title: "Set B",
+          date: "2026-11-21",
+          shortlist: ["openness", "trust", "fun"],
+          agreed: ["openness", "trust"],
+        }),
+      ],
+    });
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    fireEvent.click(screen.getByRole("button", { name: "Use the cards' lines" }));
+    expect(await screen.findByText("Suggested lines")).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", { name: "Value set" }), {
+      target: { value: "tvs_b" },
+    });
+    expect(screen.getByRole("heading", { name: "Set B" })).toBeInTheDocument();
+    expect(screen.queryByText("Suggested lines")).toBeNull();
+    expect(
+      screen.queryByText("Nothing new to suggest: the set already has these lines.")
+    ).toBeNull();
+    expect(storedSet("tvs_b")?.lines).toBeUndefined();
+  });
+
   it("asks Amr only once a value is agreed, with its line while AI will send", async () => {
     vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "1");
     localStorage.setItem(VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION);

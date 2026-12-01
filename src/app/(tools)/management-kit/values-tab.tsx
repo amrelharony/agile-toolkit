@@ -848,7 +848,8 @@ function TeamValues({
             onLog={onLog}
             focusLater={focusLater}
           />
-          <Lines set={shown} write={write} onLog={onLog} focusLater={focusLater} />
+          {/* Keyed by set: suggestions, a note or a line being edited belong to one set. */}
+          <Lines key={shown.id} set={shown} write={write} onLog={onLog} focusLater={focusLater} />
         </>
       )}
     </SectionCard>

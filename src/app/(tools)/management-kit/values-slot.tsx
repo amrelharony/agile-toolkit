@@ -106,6 +106,14 @@ export function ValuesSlot({
     () => (subject ? valuesRankSheet(subject, describe) : null),
     [subject, describe]
   );
+  // A note is about one set: another set shown starts without it.
+  const subjectId = subject?.id ?? null;
+  const noteFor = useRef(subjectId);
+  useEffect(() => {
+    if (noteFor.current === subjectId) return;
+    noteFor.current = subjectId;
+    setNote(null);
+  }, [subjectId]);
 
   if (!subject) return null;
   const hosting = held !== null;
