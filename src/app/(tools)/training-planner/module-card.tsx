@@ -432,7 +432,9 @@ export function ModuleCard({
       )}
       {draft && draft.parts.length === 0 && (
         <p className="text-sm text-sub">
-          Nothing to suggest: every part already says what happens.
+          {module.parts.every((p) => p.activity.trim())
+            ? "Nothing to suggest: every part already says what happens."
+            : "Nothing to suggest this time. Try again, or pick an idea for each empty part."}
         </p>
       )}
     </article>

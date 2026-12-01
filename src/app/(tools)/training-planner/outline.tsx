@@ -108,7 +108,10 @@ export function OutlinePanel({ handle }: { handle: PlanHandle }) {
       </div>
       {ideas && ideas.items.length === 0 && (
         <p className="text-sm text-sub">
-          Nothing new to suggest: the plan already has a module for each of these.
+          {/* Without AI, an empty outline means every objective already has its module. */}
+          {ideas.source === "fallback"
+            ? "Nothing new to suggest: the plan already has a module for each of these."
+            : "Amr had nothing to suggest this time. Try again, or add a module under Modules."}
         </p>
       )}
       {ideas && ideas.items.length > 0 && (

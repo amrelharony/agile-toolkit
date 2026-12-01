@@ -30,6 +30,7 @@ const h = vi.hoisted(() => ({
   markdown: "",
   ics: [] as { ics: string; filename: string }[],
   tooBig: false,
+  emptyDraft: false,
 }));
 const toastSpy = vi.hoisted(() =>
   Object.assign(vi.fn(), { dismiss: vi.fn(), success: vi.fn(), info: vi.fn(), error: vi.fn() })
@@ -70,6 +71,20 @@ vi.mock("@/lib/sonification/emit", () => ({ emit: () => {}, emitRtEvent: () => {
 vi.mock("@/lib/training/model", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/training/model")>();
   return { ...actual, fitsRow: (p: TrainingPlan) => !h.tooBig && actual.fitsRow(p) };
+});
+// `h.emptyDraft`: the module draft answers with no parts at all (as a model may).
+vi.mock("@/lib/ai/tasks/training-planner.lite", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/ai/tasks/training-planner.lite")>();
+  const task = actual.trainingDraftModuleTask;
+  return {
+    ...actual,
+    trainingDraftModuleTask: {
+      ...task,
+      peek: () => (h.emptyDraft ? null : task.peek()),
+      fallback: (input: Parameters<typeof task.fallback>[0]) =>
+        h.emptyDraft ? { parts: [] } : task.fallback(input),
+    },
+  };
 });
 
 import { TrainingPlannerClient } from "@/app/(tools)/training-planner/training-planner-client";
@@ -176,6 +191,7 @@ beforeEach(() => {
   h.markdown = "";
   h.ics.length = 0;
   h.tooBig = false;
+  h.emptyDraft = false;
   toastSpy.mockClear();
   window.history.replaceState(null, "", "/training-planner");
   window.sessionStorage.clear();
@@ -634,6 +650,28 @@ describe("the outline and the module draft, without AI", () => {
     expect(toastSpy.mock.calls.filter((c) => /^Used /.test(String(c[0])))).toHaveLength(1);
     undo("Used 4 suggestions for “Module a”");
     expect(stored().modules[0].parts.map((p) => p.activity)).toEqual(["", "", "", ""]);
+  });
+
+  it("claims no reason it can't back when a draft brings no parts", async () => {
+    seed(
+      plan({
+        modules: [
+          mod("a", [5, 10, 20, 5], {
+            parts: FOUR_CS.map((c, i) => ({ c, minutes: [5, 10, 20, 5][i], activity: "" })),
+          }),
+        ],
+      })
+    );
+    h.emptyDraft = true;
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    fireEvent.click(screen.getByRole("button", { name: "Draft without AI" }));
+    expect(
+      await screen.findByText(
+        "Nothing to suggest this time. Try again, or pick an idea for each empty part."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/every part already says what happens/)).toBeNull();
   });
 
   it("holds the draft back under 5 minutes, saying why", async () => {
