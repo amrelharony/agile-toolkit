@@ -49,6 +49,16 @@ async function allQuestions(): Promise<{ set: BuiltInSet; q: BuiltInQuestion }[]
   return (await loadAll()).flatMap((set) => set.questions.map((q) => ({ set, q })));
 }
 
+/** Whether a single-answer question's right option alone has the length `edge` picks (the longest or the shortest). */
+function rightStandsOut(q: BuiltInQuestion, edge: (lengths: number[]) => number): boolean {
+  const lengths = q.options.map((o) => o.length);
+  const at = edge(lengths);
+  return lengths[q.answer[0]] === at && lengths.filter((n) => n === at).length === 1;
+}
+
+const longestOf = (lengths: number[]) => Math.max(...lengths);
+const shortestOf = (lengths: number[]) => Math.min(...lengths);
+
 /** Every piece of text a set shows: its title and about, and each question's words. */
 function textsOf(set: BuiltInSet): string[] {
   return [
@@ -170,6 +180,26 @@ describe("every built-in question", () => {
     const singles = (await allQuestions()).filter(({ q }) => q.kind === "single");
     const positions = new Set(singles.map(({ q }) => q.answer[0]));
     expect(positions.size).toBe(4);
+  });
+
+  it("keeps the right option from standing out by its length, so always tapping the longest scores no better than chance", async () => {
+    const singles = (await allQuestions()).filter(({ q }) => q.kind === "single");
+    const longest = singles.filter(({ q }) => rightStandsOut(q, longestOf));
+    const shortest = singles.filter(({ q }) => rightStandsOut(q, shortestOf));
+    // Chance is about a quarter; a third or less overall leaves room for the odd one.
+    expect(longest.length, longest.map(({ q }) => q.id).join(", ")).toBeLessThanOrEqual(
+      Math.floor(singles.length / 3)
+    );
+    // Trimming every right answer would only turn the cue around.
+    expect(shortest.length, shortest.map(({ q }) => q.id).join(", ")).toBeLessThanOrEqual(
+      Math.floor(singles.length / 3)
+    );
+    for (const id of BUILT_IN_SET_IDS) {
+      const mine = singles.filter(({ set }) => set.id === id);
+      const n = longest.filter(({ set }) => set.id === id).length;
+      expect(n, id).toBeLessThan(mine.length);
+      expect(n, id).toBeLessThanOrEqual(Math.floor(mine.length / 2));
+    }
   });
 
   it("names no certification, exam or vendor", async () => {

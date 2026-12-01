@@ -30,10 +30,10 @@ export const set: BuiltInSet = {
       topic: "Measures",
       prompt: "What does cycle time measure?",
       options: [
-        "How many items finish each week",
-        "How many items are in progress",
+        "How many items the team finishes each week",
+        "How many items are in progress at the same time",
         "How long an item takes from starting work to finishing it",
-        "Time spent in meetings",
+        "How much of the team's week is spent in meetings and reviews",
       ],
       answer: [2],
       explain:
@@ -70,9 +70,9 @@ export const set: BuiltInSet = {
       topic: "Work in progress",
       prompt: "Why limit work in progress?",
       options: [
-        "To keep everyone busy all the time",
+        "To keep everyone busy on something all of the time",
         "To make estimates more precise",
-        "To have fewer meetings",
+        "To have fewer meetings and status updates",
         "To finish items sooner and expose bottlenecks",
       ],
       answer: [3],
@@ -112,7 +112,7 @@ export const set: BuiltInSet = {
       prompt:
         "An item has been blocked for a week. What is the best response for a team that manages flow?",
       options: [
-        "Start a new item so nobody is idle",
+        "Start a new item so that nobody on the team is idle",
         "Swarm on unblocking it before starting new work",
         "Move it back to the backlog and forget it",
         "Wait for the blocker to clear by itself",

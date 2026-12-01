@@ -21,7 +21,12 @@ export const set: BuiltInSet = {
       patternId: "yesterdays-weather",
       prompt:
         "Your team's forecast is often far too high. Which pattern suggests planning to what you really finished recently?",
-      options: ["Release Range", "Happiness Metric", "Yesterday's Weather", "Small Teams"],
+      options: [
+        "Release Range",
+        "Happiness Metric",
+        "Yesterday's Weather",
+        "Refined Product Backlog",
+      ],
       answer: [2],
       explain: "Yesterday's Weather sets the next forecast from recent results rather than hope.",
     },
@@ -32,7 +37,12 @@ export const set: BuiltInSet = {
       patternId: "illegitimus-non-interruptus",
       prompt:
         "Urgent requests keep breaking into the Sprint. Which pattern sets aside a fixed buffer for them?",
-      options: ["Illegitimus Non Interruptus", "Scrum Board", "Vision", "Stable Teams"],
+      options: [
+        "Illegitimus Non Interruptus",
+        "Emergency Procedure",
+        "Developer-Ordered Work Plan",
+        "Stable Teams",
+      ],
       answer: [0],
       explain:
         "It budgets time for interruptions and routes them through the Product Owner; once the buffer is spent, the team replans.",
@@ -58,7 +68,12 @@ export const set: BuiltInSet = {
       topic: "Quality",
       patternId: "whack-the-mole",
       prompt: "Which pattern says to fix defects as soon as they are found?",
-      options: ["Definition of Ready", "Whack the Mole", "Information Radiator", "Value Areas"],
+      options: [
+        "Definition of Ready",
+        "Whack the Mole",
+        "Information Radiator",
+        "Good Housekeeping",
+      ],
       answer: [1],
       explain: "Fixing defects at once keeps the bug list short and quality visible.",
     },

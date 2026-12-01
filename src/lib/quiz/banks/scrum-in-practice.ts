@@ -22,9 +22,9 @@ export const set: BuiltInSet = {
       prompt:
         "Mid-Sprint, the team finds one planned item is far bigger than expected. What is the best first step?",
       options: [
-        "Work overtime to finish everything as planned",
+        "Work late for the rest of the Sprint so every planned item still gets done",
         "Talk scope over with the Product Owner, keeping the Sprint Goal",
-        "Cancel the Sprint and start again",
+        "Ask the Scrum Master to cancel the Sprint and plan a new one",
         "Drop the item quietly",
       ],
       answer: [1],
@@ -57,9 +57,9 @@ export const set: BuiltInSet = {
         "The team leaves every Retrospective with ten actions and finishes none of them. What is a good change?",
       options: [
         "Pick one or two improvements and put them in the next Sprint",
-        "Hold the Retrospective less often",
+        "Hold the Retrospective less often so there are fewer actions to track",
         "Let the Scrum Master choose every action",
-        "Write longer descriptions for each action",
+        "Write a longer description for each action so nobody misreads it",
       ],
       answer: [0],
       explain:
@@ -85,10 +85,10 @@ export const set: BuiltInSet = {
       prompt:
         "Stakeholders have stopped coming to the Sprint Review. Which change is most likely to bring them back?",
       options: [
-        "Send them the slides afterwards instead",
-        "A hands-on session where they try the product and shape what's next",
-        "A shorter session with no time for questions",
-        "Inviting them only before a release",
+        "Send them the slides afterwards so they can skip the meeting",
+        "Let them try the product and help shape what comes next",
+        "Keep it short and scripted, with no time left for questions",
+        "Invite them only to the Review just before a release",
       ],
       answer: [1],
       explain:
@@ -102,10 +102,10 @@ export const set: BuiltInSet = {
       prompt:
         "Two Scrum Teams work on the same product. How should they handle the Definition of Done?",
       options: [
-        "Each team keeps its own, whatever the other does",
-        "Only the team that releases needs one",
+        "Each team keeps its own, whatever the other team decides",
+        "Only the team that releases the product needs one",
         "They agree one shared Definition of Done and both follow it",
-        "The Product Owner writes a new one each Sprint",
+        "The Product Owner writes a fresh one for both teams each Sprint",
       ],
       answer: [2],
       explain: "Teams building one product define and follow the same Definition of Done together.",
@@ -118,10 +118,10 @@ export const set: BuiltInSet = {
       prompt:
         "A Developer keeps getting blocked by slow approvals from another department. What should the Scrum Master do?",
       options: [
-        "Tell the Developer to wait patiently",
+        "Tell the Developer to wait patiently until the approvals arrive",
         "Do the Developer's work in the meantime",
         "Work with the other department to get the blocker removed",
-        "Report the Developer for being slow",
+        "Report the Developer to their manager for being slow",
       ],
       answer: [2],
       explain:
@@ -135,9 +135,9 @@ export const set: BuiltInSet = {
       prompt:
         "The team has missed its forecast for three Sprints in a row. What is a sensible way to plan the next one?",
       options: [
-        "Commit to more to catch up",
-        "Skip Sprint Planning to save time",
-        "Let a manager set the number",
+        "Commit to more work than usual to catch up on what was missed",
+        "Skip Sprint Planning this time and just carry on with the work",
+        "Let a manager set how many items the team takes on",
         "Forecast from what was really finished lately",
       ],
       answer: [3],

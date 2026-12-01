@@ -20,10 +20,10 @@ export const set: BuiltInSet = {
       guideRef: "product-goal",
       prompt: "What is a Product Goal?",
       options: [
-        "The features for the next release",
+        "The list of features promised for the next release",
         "A longer-term target for the product that the team works towards",
         "The goal of a single Sprint",
-        "A sales target set by management",
+        "A sales or revenue target that management sets for the product each year",
       ],
       answer: [1],
       explain:
@@ -35,9 +35,9 @@ export const set: BuiltInSet = {
       topic: "Backlog",
       prompt: "Which is the best reason to put an item at the top of the Product Backlog?",
       options: [
-        "It was asked for first",
+        "It was asked for first, so it has waited longest",
         "The most senior stakeholder wants it",
-        "It is the easiest to build",
+        "It is the quickest and easiest item to build",
         "It brings the most value for its cost right now",
       ],
       answer: [3],
@@ -62,9 +62,9 @@ export const set: BuiltInSet = {
       prompt:
         "Two stakeholders want opposite things from the next release. What should the Product Owner do?",
       options: [
-        "Weigh both against the Product Goal, decide the order and explain why",
-        "Build half of each",
-        "Let the Developers choose",
+        "Weigh both against the Product Goal, decide and explain why",
+        "Build half of each request so that both stakeholders get something",
+        "Let the Developers choose between the two in Sprint Planning",
         "Wait until the stakeholders agree",
       ],
       answer: [0],
@@ -93,10 +93,10 @@ export const set: BuiltInSet = {
       topic: "Value",
       prompt: "What is an outcome, as opposed to an output?",
       options: [
-        "A feature that shipped",
-        "A document the team wrote",
+        "A feature that shipped to customers on time",
+        "A document or report the team wrote for stakeholders",
         "A change in what customers do or achieve",
-        "The number of tasks completed",
+        "The number of tasks completed in a Sprint",
       ],
       answer: [2],
       explain:
@@ -109,7 +109,7 @@ export const set: BuiltInSet = {
       prompt:
         "The backlog has grown to 600 items, many of them years old. What is a good first step?",
       options: [
-        "Estimate every item in detail",
+        "Estimate every item in detail so the size of it all is clear",
         "Remove or archive items that no longer serve the Product Goal",
         "Split it into ten backlogs",
         "Mark every item high priority",
@@ -137,7 +137,7 @@ export const set: BuiltInSet = {
       prompt:
         "A stakeholder asks for a fixed date and full scope a year out. What is the most honest answer?",
       options: [
-        "Promise the exact date and scope",
+        "Promise the exact date and scope, then work overtime to hit it",
         "Refuse to give any forecast",
         "Add a year to the date to be safe",
         "Give a forecast as a range and update it every Sprint",

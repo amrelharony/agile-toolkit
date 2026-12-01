@@ -150,7 +150,7 @@ export const set: BuiltInSet = {
       guideRef: "sprint",
       prompt: "Who may cancel a Sprint?",
       options: [
-        "The Scrum Master",
+        "The Scrum Master, after asking the team",
         "The Developers, by a majority",
         "Only the Product Owner",
         "Any stakeholder who funds the work",
