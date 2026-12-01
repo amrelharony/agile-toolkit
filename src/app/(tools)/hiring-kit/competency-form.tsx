@@ -36,7 +36,8 @@ export const competencyDraft = (c: HiringCompetency): CompetencyDraft => ({
  * Add or change a competency: its name, why it matters, and what weak and
  * strong answers look like, with its weight when it is new (a saved one's
  * weight is the card's toggle). On a locked plan only why it matters can
- * change, so only that field shows.
+ * change, so only that field shows. A new competency's form empties once it
+ * is added; `onSave` returning false (the write was refused) keeps the draft.
  */
 export const CompetencyForm = forwardRef<
   HTMLInputElement | HTMLTextAreaElement,
@@ -47,15 +48,18 @@ export const CompetencyForm = forwardRef<
     others: readonly HiringCompetency[];
     locked: boolean;
     submitLabel: string;
-    onSave: (values: CompetencyValues) => void;
+    /** False when the save was refused: the form keeps the draft. */
+    onSave: (values: CompetencyValues) => boolean | void;
     onCancel?: () => void;
   }
 >(function CompetencyForm({ current, others, locked, submitLabel, onSave, onCancel }, ref) {
   const form = useItemForm<CompetencyDraft, CompetencyValues, keyof CompetencyDraft>({
     initial: current ? competencyDraft(current) : EMPTY,
     validate: (d) => validateCompetency(d, others),
-    onSave,
-    resetOnSave: !current,
+    onSave: (values) => {
+      if (onSave(values) !== false && !current) form.reset();
+    },
+    resetOnSave: false,
   });
   const { draft, update, errors } = form;
   return (

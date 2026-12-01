@@ -28,7 +28,9 @@ const draftOf = (q: HiringQuestion): QuestionDraft => ({
 /**
  * Write or change a question: its words (with the question checks shown as
  * they're typed), its kind, what to listen for and the follow-ups. On a
- * locked plan only the follow-ups can change, so only they show.
+ * locked plan only the follow-ups can change, so only they show. A new
+ * question's form empties once it is added; `onSave` returning false (the
+ * write was refused) keeps what was typed.
  */
 export const QuestionForm = forwardRef<
   HTMLTextAreaElement,
@@ -36,15 +38,18 @@ export const QuestionForm = forwardRef<
     current?: HiringQuestion;
     locked: boolean;
     submitLabel: string;
-    onSave: (values: QuestionValues) => void;
+    /** False when the save was refused: the form keeps the draft. */
+    onSave: (values: QuestionValues) => boolean | void;
     onCancel?: () => void;
   }
 >(function QuestionForm({ current, locked, submitLabel, onSave, onCancel }, ref) {
   const form = useItemForm<QuestionDraft, QuestionValues, keyof QuestionDraft>({
     initial: current ? draftOf(current) : EMPTY,
     validate: validateQuestion,
-    onSave,
-    resetOnSave: !current,
+    onSave: (values) => {
+      if (onSave(values) !== false && !current) form.reset();
+    },
+    resetOnSave: false,
   });
   const { draft, update, errors } = form;
   const flags = draft.text.trim() ? questionFlags(draft.text) : [];

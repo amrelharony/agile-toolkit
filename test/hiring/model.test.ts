@@ -513,6 +513,17 @@ describe("the changes", () => {
         [{ text: "Tell me about an order you changed.", kind: "past", lookFor: ["x"] }],
         counter()
       )
+    ).toBe("That question is already in the plan.");
+    expect(
+      withQuestions(
+        p,
+        "c1",
+        [
+          { text: "Tell me about an order you changed.", kind: "past", lookFor: ["x"] },
+          { text: " tell me about an ORDER you changed. ", kind: "past", lookFor: ["x"] },
+        ],
+        counter()
+      )
     ).toBe("Those questions are already in the plan.");
     const many = Array.from({ length: 45 }, (_, i) => ({
       text: `Tell me about piece of work number ${i}.`,

@@ -387,6 +387,30 @@ describe("questions", () => {
       source: "typed",
       count: 1,
     });
+    // Added: the form empties for the next one.
+    expect(within(panel).getByLabelText(/^Question/)).toHaveValue("");
+  });
+
+  it("keeps what was typed when Add question is refused", async () => {
+    useWorkspaceStore.setState({ hiringPlans: [plan()] });
+    await renderPage();
+    const panel = screen.getByRole("region", { name: "Add questions" });
+    fireEvent.click(within(panel).getByRole("button", { name: "Write a question" }));
+    const repeat = "  do you like ordering a backlog for a BUSY team?";
+    fireEvent.change(within(panel).getByLabelText(/^Question/), { target: { value: repeat } });
+    fireEvent.change(within(panel).getByLabelText(/^What to listen for/), {
+      target: { value: "Gives an example" },
+    });
+    fireEvent.change(within(panel).getByLabelText(/^Follow-ups/), {
+      target: { value: "What happened next?" },
+    });
+    fireEvent.click(within(panel).getByRole("button", { name: "Add question" }));
+    expect(within(panel).getByText("That question is already in the plan.")).toBeInTheDocument();
+    expect(within(panel).getByLabelText(/^Question/)).toHaveValue(repeat);
+    expect(within(panel).getByLabelText(/^What to listen for/)).toHaveValue("Gives an example");
+    expect(within(panel).getByLabelText(/^Follow-ups/)).toHaveValue("What happened next?");
+    expect(storedPlan().questions).toHaveLength(1);
+    expect(logged(HIRING_KIT_ACTIONS.QUESTIONS_ADDED)).toEqual([]);
   });
 
   it("drafts questions without AI, drops an unfair one, and adds one or all with Undo", async () => {

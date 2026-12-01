@@ -217,12 +217,15 @@ export const AddQuestions = forwardRef<
                   return typeof r === "string" ? r : r.plan;
                 });
                 setProblem(out);
-                if (out) return;
+                // Refused (already in the plan, or the plan changed meanwhile):
+                // the form keeps what was typed.
+                if (out) return false;
                 handle.log(plan.id, HIRING_KIT_ACTIONS.QUESTIONS_ADDED, {
                   source: "typed",
                   count: 1,
                 });
                 announce(`Added a question for ${competency.name}.`);
+                return true;
               }}
               onCancel={() => setWriting(false)}
             />

@@ -822,9 +822,12 @@ export function withQuestions(
     });
   }
   if (added.length === 0) {
-    return items.length > 0 && plan.questions.length < HIRING_MAX.questions
-      ? "Those questions are already in the plan."
-      : (questionRoomProblem(plan) ?? "Nothing to add.");
+    if (items.length === 0 || plan.questions.length >= HIRING_MAX.questions) {
+      return questionRoomProblem(plan) ?? "Nothing to add.";
+    }
+    return items.length === 1
+      ? "That question is already in the plan."
+      : "Those questions are already in the plan.";
   }
   return {
     plan: { ...plan, questions: [...plan.questions, ...added] },
