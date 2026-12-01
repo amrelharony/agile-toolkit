@@ -389,6 +389,28 @@ describe("modules and parts", () => {
     expect(stored().modules.map((m) => m.id)).toEqual(["b", "a"]);
   });
 
+  it("names each module's own controls after it", async () => {
+    seed(plan({ modules: [mod("a", [5, 5, 10, 5]), mod("b", [5, 5, 10, 5])] }));
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    for (const id of ["a", "b"]) {
+      expect(screen.getByRole("textbox", { name: `Module title for “Module ${id}”` })).toHaveValue(
+        `Module ${id}`
+      );
+      expect(screen.getByLabelText(`Break after “Module ${id}” (minutes)`)).toHaveValue(0);
+      expect(
+        screen.getByRole("button", { name: `Run this module, “Module ${id}”` })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("checkbox", { name: `Know the events, served by “Module ${id}”` })
+      ).not.toBeChecked();
+    }
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Know the events, served by “Module b”" })
+    );
+    expect(stored().modules.map((m) => m.serves)).toEqual([undefined, ["o1"]]);
+  });
+
   it("deletes a module with Undo, taking it out of the sessions that ran it", async () => {
     seed(
       plan({
@@ -641,7 +663,7 @@ describe("running a module", () => {
     seed(plan({ modules: [mod("a", [5, 0, 20, 5])] }));
     renderPage();
     await screen.findByRole("heading", { name: "Scrum basics" });
-    fireEvent.click(screen.getByRole("button", { name: "Run this module" }));
+    fireEvent.click(screen.getByRole("button", { name: "Run this module, “Module a”" }));
     expect(screen.getByText("Step 1 of 3")).toBeInTheDocument();
     expect(useDockTimer.getState().timer?.href).toBe("/training-planner");
     fireEvent.click(screen.getByRole("button", { name: "Next step" }));
@@ -660,7 +682,7 @@ describe("running a module", () => {
     seed(plan({ modules: [mod("a", [5, 5, 20, 5])] }));
     renderPage();
     await screen.findByRole("heading", { name: "Scrum basics" });
-    fireEvent.click(screen.getByRole("button", { name: "Run this module" }));
+    fireEvent.click(screen.getByRole("button", { name: "Run this module, “Module a”" }));
     expect(
       screen.getByText("The timer is in use by Retro timebox. Stop it there first.")
     ).toBeInTheDocument();
@@ -671,7 +693,7 @@ describe("running a module", () => {
     seed(plan({ modules: [mod("a", [5, 5, 20, 5])] }));
     renderPage();
     await screen.findByRole("heading", { name: "Scrum basics" });
-    fireEvent.click(screen.getByRole("button", { name: "Run this module" }));
+    fireEvent.click(screen.getByRole("button", { name: "Run this module, “Module a”" }));
     fireEvent.click(screen.getByRole("button", { name: "Delete “Module a”" }));
     expect(stored().modules).toEqual([]);
     expect(screen.getByText("Step 1 of 4")).toBeInTheDocument();

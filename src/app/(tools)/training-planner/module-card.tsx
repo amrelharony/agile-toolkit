@@ -264,6 +264,7 @@ export function ModuleCard({
         <label className="block min-w-0 space-y-1 text-sm text-text">
           <span className="font-medium">Module title</span>
           <Input
+            aria-label={`Module title for “${short(title)}”`}
             value={titleDraft}
             maxLength={TRAINING_TITLE_MAX}
             onChange={(e) => setTitleDraft(e.target.value)}
@@ -276,6 +277,7 @@ export function ModuleCard({
         <label className="block min-w-0 space-y-1 text-sm text-text">
           <span className="font-medium">Break after (minutes)</span>
           <Input
+            aria-label={`Break after “${short(title)}” (minutes)`}
             type="number"
             inputMode="numeric"
             min={0}
@@ -301,6 +303,7 @@ export function ModuleCard({
               >
                 <input
                   type="checkbox"
+                  aria-label={`${o.text}, served by “${short(title)}”`}
                   checked={(module.serves ?? []).includes(o.id)}
                   onChange={(e) => toggleServes(o.id, e.target.checked)}
                   className="h-4 w-4 shrink-0 accent-[var(--accent)]"
@@ -365,6 +368,7 @@ export function ModuleCard({
           className="gap-1"
           onClick={onRun}
           disabled={Boolean(runBlocked) || minutes === 0}
+          aria-label={`Run this module, “${short(title)}”`}
           aria-describedby={runBlocked ? `${module.id}-run-why` : undefined}
         >
           <Play aria-hidden="true" />
