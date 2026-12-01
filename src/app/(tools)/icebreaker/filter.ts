@@ -1,7 +1,7 @@
 import type { IceBreaker } from "@/lib/constants/icebreakers";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { fitsPeople } from "./sizes";
-import type { IcebreakerSettings, IcebreakerUse } from "./store";
+import type { IcebreakerSettings, IcebreakerUse } from "@/lib/icebreaker/settings";
 
 /**
  * Which activities to offer. Pure: the page passes the catalog, the
