@@ -1,15 +1,21 @@
 /**
- * The Management Kit's AI prompt (server half). The runner adds the
+ * The Management Kit's AI prompts (server half). The runner adds the
  * agile-only scope rule, the guardrail and the JSON-shape line, and wraps
- * `user()` in `<user_content>`: the board's note and its areas are the
- * team's own words, so they are data. The board's title, its leader and
- * team labels and any round's counts are never in the input, and the
- * answer never carries a level: the team votes on that.
+ * `user()` in `<user_content>`: a board's note and areas, and a value set's
+ * values, note and lines, are the team's own words, so they are data. The
+ * board's title, its leader and team labels and any round's counts are
+ * never in the input, and the areas answer never carries a level: the team
+ * votes on that. A value set's title, points and counts aren't sent either.
  */
 
 import "server-only";
 import { defineAiPrompt } from "../define-task";
-import { MANAGEMENT_KIT_AREAS_CAPS, managementKitAreasTask } from "./management-kit";
+import {
+  MANAGEMENT_KIT_AREAS_CAPS,
+  MANAGEMENT_KIT_BEHAVIOURS_CAPS,
+  managementKitAreasTask,
+  managementKitBehavioursTask,
+} from "./management-kit";
 
 export const managementKitAreasPrompt = defineAiPrompt(managementKitAreasTask, {
   system: [
@@ -28,5 +34,27 @@ export const managementKitAreasPrompt = defineAiPrompt(managementKitAreasTask, {
       "",
       "Decision areas already on the board:",
       ...(existing.length > 0 ? existing.map((a) => `- ${a}`) : ["(none yet)"]),
+    ].join("\n"),
+});
+
+export const managementKitBehavioursPrompt = defineAiPrompt(managementKitBehavioursTask, {
+  system: [
+    "You help a team say what its agreed values look like at work, so it can turn them into working agreements.",
+    "You get the values the team agreed (each name and meaning), what the values are for (it may be empty) and the lines the team already has.",
+    `For each value, suggest one to three things a team does when it lives that value: each one sentence of at most ${MANAGEMENT_KIT_BEHAVIOURS_CAPS.text} characters, starting with 'We', plain, specific and something you could see or check, such as 'We share bad news the day we learn it.'`,
+    `Suggest ${MANAGEMENT_KIT_BEHAVIOURS_CAPS.lines} lines at most in all. Give each line's value exactly as its name is written in the input.`,
+    "None of your lines may repeat or reword a line the team already has.",
+    "Use plain words and sentence case, with no names of people or companies and no dates or numbers you weren't given.",
+    "Never name a management method, framework, game or its author.",
+  ].join(" "),
+  user: ({ values, note, existing }) =>
+    [
+      `What the values are for: ${note.trim() || "(not written yet)"}`,
+      "",
+      "The values the team agreed:",
+      ...values.map((v) => `- ${v.name}${v.meaning ? `: ${v.meaning}` : ""}`),
+      "",
+      "Lines the team already has:",
+      ...(existing.length > 0 ? existing.map((l) => `- ${l}`) : ["(none yet)"]),
     ].join("\n"),
 });

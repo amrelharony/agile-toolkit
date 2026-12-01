@@ -16,3 +16,23 @@ export const MK_TAB =
 
 /** Why a picker is off while a live round runs (the subject stays the room's). */
 export const LIVE_PICKER_REASON = "End the live round to change this.";
+
+/**
+ * Each row's name, by id, with " (2)", " (3)"… after a name an earlier row
+ * already has (two sorts with no name on the same day), so the row's
+ * buttons never share an accessible name.
+ */
+export function uniqueNames<T extends { id: string }>(
+  rows: readonly T[],
+  name: (row: T) => string
+): Map<string, string> {
+  const seen = new Map<string, number>();
+  const out = new Map<string, string>();
+  for (const row of rows) {
+    const n = name(row);
+    const k = (seen.get(n) ?? 0) + 1;
+    seen.set(n, k);
+    out.set(row.id, k > 1 ? `${n} (${k})` : n);
+  }
+  return out;
+}

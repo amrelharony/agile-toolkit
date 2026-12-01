@@ -55,14 +55,32 @@ import { cn } from "@/lib/utils";
 import { isExampleId } from "@/lib/utils/example-id";
 import { LIVE_PICKER_REASON } from "./fields";
 
+/** The practices with a live round: one room at a time across them. */
+export type MkPractice = "delegation" | "motivators" | "values";
+
 /** The open room, as the page holds it: its practice, its subject, its minN and unsaved results. */
-export interface MkLiveRoom {
-  practice: "delegation";
-  boardId: string;
-  areaIds: readonly string[];
-  minN: number;
-  unsaved: boolean;
-}
+export type MkLiveRoom =
+  | {
+      practice: "delegation";
+      boardId: string;
+      areaIds: readonly string[];
+      minN: number;
+      unsaved: boolean;
+    }
+  | {
+      practice: "motivators";
+      /** The team view the change round adds to (null until there is one). */
+      sortId: string | null;
+      minN: number;
+      unsaved: boolean;
+    }
+  | {
+      practice: "values";
+      /** The value set whose shortlist the round puts in order. */
+      setId: string;
+      minN: number;
+      unsaved: boolean;
+    };
 
 /** Set while a room is open: ends it for every phone, before the page takes it away. */
 export type MkLiveRoomRef = EndLiveRoomRef;
@@ -88,6 +106,7 @@ export function LiveSlot({
   endRoomRef,
   onLog,
   crypto,
+  blockedReason = null,
 }: {
   /**
    * The board the round asks about (the page passes the open room's while
@@ -99,6 +118,8 @@ export function LiveSlot({
   onLog: (action: string, payload?: Record<string, unknown>) => void;
   /** Tests inject a fake (undefined: WebCrypto). */
   crypto?: VoteCrypto | null;
+  /** Why this round can't start: another practice's live room is open (null when it can). */
+  blockedReason?: string | null;
 }) {
   const toolName = getToolById("management-kit")?.name ?? "Management Kit";
   /** The areas picked for the round, per board (null: the default batch). */
@@ -277,6 +298,7 @@ export function LiveSlot({
           tool="management-kit"
           toolName={toolName}
           questionnaire={sheet?.questionnaire ?? null}
+          blockedReason={hosting ? null : blockedReason}
           onSave={save}
           onLiveChange={(room) => {
             const opened = room !== null && !wasOpen.current;

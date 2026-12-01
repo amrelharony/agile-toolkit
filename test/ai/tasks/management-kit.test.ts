@@ -8,6 +8,14 @@
  * throws; the largest input fits the body budget in 3-byte text; and the
  * input a board builds holds only its note and its areas: never its title,
  * leader or team, nor a round's counts.
+ *
+ * And for management-kit.behaviours: a typical answer reads into lines; an
+ * over-long or broken answer is salvaged or falls back, and a line for a
+ * value that isn't agreed is dropped by the page's matcher; the answer
+ * without AI gives each deck value's two lines and a line to fill in for a
+ * value of the team's own, leaving out lines the set has; the largest input
+ * fits in 3-byte text; and the input a set builds holds its agreed values,
+ * note and lines only: never its title, points, counts or anyone's sort.
  */
 
 import { describe, expect, it } from "vitest";
@@ -16,14 +24,26 @@ import { parseAnswer } from "@/lib/ai/parse-answer";
 import { buildTaskSystem, buildTaskUser } from "@/lib/ai/run-task.server";
 import {
   MANAGEMENT_KIT_AREAS_CAPS,
+  MANAGEMENT_KIT_BEHAVIOURS_CAPS,
+  behaviourLinesFor,
   managementKitAreasFallback,
   managementKitAreasInput,
   managementKitAreasTask,
+  managementKitBehavioursFallback,
+  managementKitBehavioursInput,
+  managementKitBehavioursTask,
   type ManagementKitAreasAiInput,
+  type ManagementKitBehavioursAiInput,
 } from "@/lib/ai/tasks/management-kit";
-import { managementKitAreasTask as areasRef } from "@/lib/ai/tasks/management-kit.lite";
-import { managementKitAreasPrompt } from "@/lib/ai/tasks/management-kit.server";
-import { DELEGATION_STARTERS } from "@/lib/management-kit/decks";
+import {
+  managementKitAreasTask as areasRef,
+  managementKitBehavioursTask as behavioursRef,
+} from "@/lib/ai/tasks/management-kit.lite";
+import {
+  managementKitAreasPrompt,
+  managementKitBehavioursPrompt,
+} from "@/lib/ai/tasks/management-kit.server";
+import { DELEGATION_STARTERS, VALUES_DECK } from "@/lib/management-kit/decks";
 import { jsonBytes } from "@/lib/utils/json-bytes";
 import { buildExample } from "@/app/(tools)/management-kit/example";
 
@@ -182,6 +202,165 @@ describe("management-kit.areas", () => {
     });
     expect(user).toBe(
       "<user_content>\nWhat the board is for: (not written yet)\n\nDecision areas already on the board:\n- The release date\n</user_content>"
+    );
+  });
+});
+
+describe("management-kit.behaviours", () => {
+  const B = MANAGEMENT_KIT_BEHAVIOURS_CAPS;
+
+  it("is a quick list task any visitor may use, with the lite ref's fallback", () => {
+    expect(managementKitBehavioursTask).toMatchObject({
+      id: "management-kit.behaviours",
+      toolId: "management-kit",
+      tier: "flash",
+      effort: "low",
+    });
+    expect(managementKitBehavioursTask.maxTokens).toBeGreaterThanOrEqual(4096);
+    expect(managementKitBehavioursTask.ownerOnly).toBeUndefined();
+    expect(behavioursRef.fallback).toBe(managementKitBehavioursTask.fallback);
+  });
+
+  it("caps its input and output", () => {
+    const ok: ManagementKitBehavioursAiInput = {
+      values: [{ name: "Openness", meaning: "" }],
+      note: "",
+      existing: [],
+    };
+    const input = managementKitBehavioursTask.input;
+    expect(input.safeParse(ok).success).toBe(true);
+    expect(input.safeParse({ ...ok, values: [] }).success).toBe(false);
+    expect(input.safeParse({ ...ok, values: Array(8).fill(ok.values[0]) }).success).toBe(false);
+    expect(input.safeParse({ ...ok, note: "x".repeat(1001) }).success).toBe(false);
+    expect(input.safeParse({ ...ok, existing: Array(22).fill("We do.") }).success).toBe(false);
+    const output = managementKitBehavioursTask.output;
+    expect(output.safeParse({ lines: [] }).success).toBe(true);
+    expect(
+      output.safeParse({ lines: Array(22).fill({ value: "Fun", text: "We play." }) }).success
+    ).toBe(false);
+  });
+
+  it("reads a typical answer, and salvages an over-long or broken one", () => {
+    const answer =
+      'Sure:\n```json\n{"lines": [{"value": "Openness", "text": " We say what we don\'t know. "}, {"value": "Fun", "text": "We play a game on Fridays."}]}\n```';
+    expect(parseAnswer(answer, managementKitBehavioursTask.output)).toEqual({
+      ok: true,
+      data: {
+        lines: [
+          { value: "Openness", text: "We say what we don't know." },
+          { value: "Fun", text: "We play a game on Fridays." },
+        ],
+      },
+    });
+    const lines: unknown[] = Array.from({ length: 25 }, (_, i) => ({
+      value: "Fun",
+      text: `We play ${i}.`,
+    }));
+    lines[1] = { value: "Fun", text: "x".repeat(260) };
+    lines[2] = { value: "", text: "We nothing." };
+    const parsed = parseAnswer(JSON.stringify({ lines }), managementKitBehavioursTask.output);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.data.lines.length).toBeLessThanOrEqual(B.lines);
+      for (const l of parsed.data.lines) {
+        expect(l.text.length).toBeLessThanOrEqual(B.text);
+        expect(l.value.length).toBeGreaterThan(0);
+      }
+    }
+    expect(parseAnswer("I can't help with that.", managementKitBehavioursTask.output)).toEqual({
+      ok: false,
+    });
+  });
+
+  it("keeps only lines for the set's agreed values, by name, case ignored", () => {
+    const set = {
+      agreed: ["openness", "own-1"],
+      custom: [{ id: "own-1", name: "Patience" }],
+    };
+    expect(
+      behaviourLinesFor(set, [
+        { value: "OPENNESS", text: " We share early. " },
+        { value: "patience", text: "We wait our turn." },
+        { value: "Speed", text: "We rush." },
+        { value: "Openness", text: "   " },
+      ])
+    ).toEqual([
+      { valueId: "openness", value: "Openness", text: "We share early." },
+      { valueId: "own-1", value: "Patience", text: "We wait our turn." },
+    ]);
+  });
+
+  it("falls back to each deck value's two lines and a line to fill in for the team's own", () => {
+    const openness = VALUES_DECK.find((v) => v.id === "openness")!;
+    const out = managementKitBehavioursFallback({
+      values: [
+        { name: "openness", meaning: "" },
+        { name: "Patience", meaning: "We give things time." },
+      ],
+      note: "",
+      existing: [openness.looksLike[0].toUpperCase()],
+    });
+    expect(out.lines).toEqual([
+      { value: "openness", text: openness.looksLike[1] },
+      { value: "Patience", text: "We show Patience when we [say what we do]." },
+    ]);
+    expect(managementKitBehavioursTask.output.safeParse(out).success).toBe(true);
+    const seven = managementKitBehavioursFallback({
+      values: VALUES_DECK.slice(0, 7).map((v) => ({ name: v.title, meaning: v.text })),
+      note: "",
+      existing: [],
+    });
+    expect(seven.lines).toHaveLength(14);
+  });
+
+  it("throws on input its schema refuses", () => {
+    expect(() => managementKitBehavioursFallback({ values: [], note: "", existing: [] })).toThrow();
+    expect(() =>
+      managementKitBehavioursFallback({
+        values: [{ name: "x".repeat(41), meaning: "" }],
+        note: "",
+        existing: [],
+      })
+    ).toThrow();
+    expect(() => managementKitBehavioursFallback(null as never)).toThrow();
+  });
+
+  it("builds the input from a set: agreed values, note and lines; never its title, points or counts", () => {
+    const [set] = buildExample(new Date("2026-11-20T09:00:00.000Z")).teamValueSets;
+    const input = managementKitBehavioursInput(set);
+    expect(input.values.map((v) => v.name)).toEqual(["Openness", "Focus", "Courage", "Fun"]);
+    expect(input.values[0].meaning).toBe("We say what we think, and what we don't know.");
+    expect(input.note).toBe(set.note);
+    expect(input.existing).toEqual((set.lines ?? []).map((l) => l.text));
+    const json = JSON.stringify(input);
+    expect(json).not.toContain(set.title);
+    expect(json).not.toMatch(/points|counts|ballots|Transparency|36/);
+    expect(managementKitBehavioursTask.input.safeParse(input).success).toBe(true);
+  });
+
+  it("fits the body budget at its caps in 3-byte text", () => {
+    const t = (n: number) => "語".repeat(n);
+    const largest: ManagementKitBehavioursAiInput = {
+      values: Array.from({ length: B.values }, () => ({ name: t(B.name), meaning: t(B.meaning) })),
+      note: t(B.note),
+      existing: Array.from({ length: B.existing }, () => t(B.text)),
+    };
+    expect(managementKitBehavioursTask.input.safeParse(largest).success).toBe(true);
+    const body = { task: managementKitBehavioursTask.id, input: largest };
+    expect(jsonBytes(body)).toBeLessThanOrEqual(TOOL_AI_BODY_BUDGET);
+  });
+
+  it("builds its prompt on the server: lines starting We, the values and lines as data", () => {
+    const system = buildTaskSystem(managementKitBehavioursTask, managementKitBehavioursPrompt);
+    expect(system).toContain("starting with 'We'");
+    expect(system).not.toMatch(/Management 3\.0|Moving Motivators|Merit Money/);
+    const user = buildTaskUser(managementKitBehavioursPrompt, {
+      values: [{ name: "Fun", meaning: "We enjoy the work." }],
+      note: "",
+      existing: [],
+    });
+    expect(user).toBe(
+      "<user_content>\nWhat the values are for: (not written yet)\n\nThe values the team agreed:\n- Fun: We enjoy the work.\n\nLines the team already has:\n(none yet)\n</user_content>"
     );
   });
 });

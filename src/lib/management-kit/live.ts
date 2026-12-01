@@ -15,15 +15,30 @@
  * many answered, when, and whether in the room or entered by hand). An area
  * fewer people answered keeps the round it had; one no longer on the board
  * is counted, so the page can say so. Nothing per person is ever
- * stored. Pure; the page and its tests load it (it reads the vote kit's
- * protocol, never the room itself).
+ * stored.
+ *
+ * The motivators and the values run rank rounds on the same room: everyone
+ * puts the cards in order, and the host keeps Borda points per card only.
+ * A motivator round becomes the team's view; then, in the same room, a
+ * scale round asks how a change moves each card (less, no change, more).
+ * A values round gives the shortlist its points. Pure; the page and its
+ * tests load it (it reads the vote kit's protocol, never the room itself).
  */
 
 import type { VoteRoundResult } from "@/lib/realtime/vote-room/aggregate";
 import { VOTE_LIMITS, type Questionnaire } from "@/lib/realtime/vote-room/protocol";
-import type { DelegationBoard, DelegationRound } from "@/lib/stores/workspace-types";
+import type { RankRoundResult, RankSheet } from "@/lib/realtime/vote-room/rank";
+import {
+  MANAGEMENT_KIT_MAX,
+  MOTIVATOR_IDS,
+  type DelegationBoard,
+  type DelegationRound,
+  type MotivatorId,
+  type MotivatorSort,
+  type TeamValueSet,
+} from "@/lib/stores/workspace-types";
 import { cutText } from "@/lib/utils/cut-text";
-import { DELEGATION_LEVELS } from "./decks";
+import { DELEGATION_LEVELS, MOTIVATORS, motivatorDef } from "./decks";
 
 /** Areas one round asks by default: a phone form of 20 stays short enough. */
 export const LIVE_BATCH_DEFAULT = 20;
@@ -172,5 +187,205 @@ export function applyDelegationResult(
     applied,
     withheld,
     gone: goneAreas(b, result),
+  };
+}
+
+/* ── Motivators: the team's order, then how a change moves it ─────── */
+
+/** The motivator rank round's sheet id (one sheet: the ten cards). */
+export const MOTIVATOR_SHEET_ID = "motivators";
+/** The change round's questionnaire id. */
+export const MOTIVATOR_CHANGE_ID = "motivators-change";
+/** The rank round's question on every phone. */
+export const MOTIVATOR_ROUND_TITLE =
+  "What matters most to you at work? Put the most important first.";
+
+/** Everyone puts the ten motivators in order, most important first; each card's meaning as its hint. */
+export function motivatorRankSheet(): RankSheet {
+  return {
+    id: MOTIVATOR_SHEET_ID,
+    title: MOTIVATOR_ROUND_TITLE,
+    options: MOTIVATORS.map((m) => ({
+      id: m.id,
+      text: cut(m.title, VOTE_LIMITS.maxOptionChars),
+      hint: cut(m.text, VOTE_LIMITS.maxHintChars),
+    })),
+  };
+}
+
+/** The change round's three answers: less of it, no change, more of it. */
+export const MOTIVATOR_CHANGE_POINTS = [
+  { value: -1, label: "Less of it" },
+  { value: 0, label: "No change" },
+  { value: 1, label: "More of it" },
+] as const;
+
+/**
+ * The change round: the ten cards as questions on three points, titled with
+ * the change (cut to the room's 120). Null without a change.
+ */
+export function motivatorChangeQuestionnaire(change: string): Questionnaire | null {
+  const title = cut(change, VOTE_LIMITS.maxTitleChars);
+  if (!title) return null;
+  return {
+    id: MOTIVATOR_CHANGE_ID,
+    title,
+    scale: { id: "shift", points: MOTIVATOR_CHANGE_POINTS.map((p) => ({ ...p })) },
+    questions: MOTIVATORS.map((m) => ({
+      id: m.id,
+      text: cut(m.title, VOTE_LIMITS.maxQuestionChars),
+      hint: cut(m.text, VOTE_LIMITS.maxHintChars),
+    })),
+  };
+}
+
+/** Motivator ids by points, most first; a tie keeps the deck's order. */
+function byPoints(points: readonly number[]): MotivatorId[] {
+  return MOTIVATOR_IDS.map((id, i) => ({ id, i, p: points[i] ?? 0 }))
+    .sort((a, b) => b.p - a.p || a.i - b.i)
+    .map((x) => x.id);
+}
+
+/**
+ * A revealed motivator round as the team's view: Borda points per card (in
+ * MOTIVATOR_IDS order), how many put them in order, and the order they
+ * give. Null when the result isn't the ten cards' round.
+ */
+export function teamSortFromRank(
+  result: RankRoundResult,
+  id: string,
+  now: string,
+  day: string
+): MotivatorSort | null {
+  if (result.sheetId !== MOTIVATOR_SHEET_ID || result.ballots < 1) return null;
+  const byId = new Map(result.options.map((o) => [o.id, o.points]));
+  if (!MOTIVATOR_IDS.every((m) => byId.has(m))) return null;
+  const points = MOTIVATOR_IDS.map((m) => Math.max(0, Math.floor(byId.get(m) ?? 0)));
+  return {
+    id,
+    kind: "team",
+    date: day,
+    order: byPoints(points),
+    points,
+    ballots: result.ballots,
+    source: result.source === "live" ? "room" : "facilitator",
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+/**
+ * A revealed or counted change round written to a team view: each card
+ * enough people answered gets its less, same and more counts; the change
+ * and how many answered go with them (`change`: the full text, the round's
+ * title being cut). Null when every card was withheld or the result isn't
+ * a change round.
+ */
+export function applyChangeResult(
+  sort: MotivatorSort,
+  result: VoteRoundResult,
+  change: string,
+  now: string
+): { sort: MotivatorSort; withheld: number } | null {
+  if (result.questionnaireId !== MOTIVATOR_CHANGE_ID) return null;
+  const values = result.scale.points.map((p) => p.value);
+  if (values.length !== 3 || values[0] !== -1 || values[1] !== 0 || values[2] !== 1) return null;
+  const changeCounts: Partial<Record<MotivatorId, [number, number, number]>> = {};
+  let withheld = 0;
+  for (const q of result.questions) {
+    if (!(MOTIVATOR_IDS as readonly string[]).includes(q.id)) continue;
+    if (!q.distribution || q.distribution.length !== 3) {
+      withheld++;
+      continue;
+    }
+    const [less, same, more] = q.distribution.map((n) => Math.max(0, Math.floor(n)));
+    changeCounts[q.id as MotivatorId] = [less, same, more];
+  }
+  if (Object.keys(changeCounts).length === 0) return null;
+  const text = cutText(change.replace(/\s+/g, " ").trim(), MANAGEMENT_KIT_MAX.change).trim();
+  return {
+    sort: {
+      ...sort,
+      ...(text ? { change: text } : {}),
+      changeCounts,
+      changeBallots: result.ballots,
+      updatedAt: now,
+    },
+    withheld,
+  };
+}
+
+/** A card's change counts as words: "1 less, 2 the same, 2 more". */
+export function changeCountsText(counts: readonly [number, number, number]): string {
+  return `${counts[0]} less, ${counts[1]} the same, ${counts[2]} more`;
+}
+
+/** A motivator's title for a result (the round's option text is cut). */
+export const motivatorTitle = (id: string) =>
+  (MOTIVATOR_IDS as readonly string[]).includes(id) ? motivatorDef(id as MotivatorId).title : id;
+
+/* ── Values: the shortlist in order ───────────────────────────────── */
+
+/** The values round's sheet id for a set: "tvs:<id>". */
+export const valuesSheetId = (setId: string) => `tvs:${setId}`.slice(0, VOTE_LIMITS.maxIdChars);
+
+/** The values round's question on every phone. */
+export const VALUES_ROUND_TITLE = "Which values should we work by? Put the most important first.";
+
+/**
+ * Everyone puts the set's shortlist in order (2 to 10 values), each one's
+ * meaning as its hint. Null with fewer than 2 values. `names`: each value's
+ * name and meaning (the deck's or the team's own).
+ */
+export function valuesRankSheet(
+  set: Pick<TeamValueSet, "id" | "shortlist">,
+  describe: (id: string) => { name: string; meaning: string }
+): RankSheet | null {
+  const ids = set.shortlist.slice(0, VOTE_LIMITS.maxRankOptions);
+  if (ids.length < VOTE_LIMITS.minRankOptions) return null;
+  return {
+    id: valuesSheetId(set.id),
+    title: VALUES_ROUND_TITLE,
+    options: ids.map((id) => {
+      const d = describe(id);
+      const hint = cut(d.meaning, VOTE_LIMITS.maxHintChars);
+      return { id, text: cut(d.name || id, VOTE_LIMITS.maxOptionChars), ...(hint ? { hint } : {}) };
+    }),
+  };
+}
+
+/**
+ * A revealed values round written to its set: Borda points per value on the
+ * shortlist and how many put them in order (counts from hands or sorts are
+ * dropped: the room's points replace them). Null when the result is another
+ * set's, or when the set's shortlist isn't the one the round asked (Amr or a
+ * sync changed it while the room was open): a value nobody ranked would
+ * otherwise read as voted last.
+ */
+export function applyValuesRank(
+  set: TeamValueSet,
+  result: RankRoundResult,
+  now: string
+): TeamValueSet | null {
+  if (result.sheetId !== valuesSheetId(set.id) || result.ballots < 1) return null;
+  const asked = new Set(result.options.map((o) => o.id));
+  if (asked.size !== set.shortlist.length || !set.shortlist.every((id) => asked.has(id))) {
+    return null;
+  }
+  const byId = new Map(result.options.map((o) => [o.id, o.points]));
+  const points: Record<string, number> = {};
+  for (const id of set.shortlist) {
+    const p = byId.get(id);
+    if (p !== undefined) points[id] = Math.max(0, Math.floor(p));
+  }
+  if (Object.keys(points).length === 0) return null;
+  const { counts: _c, ...rest } = set;
+  void _c;
+  return {
+    ...rest,
+    points,
+    ballots: result.ballots,
+    source: result.source === "live" ? "room" : "facilitator",
+    updatedAt: now,
   };
 }

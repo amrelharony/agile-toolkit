@@ -40,8 +40,6 @@ import {
   stillToTalk,
   type AreaEdit,
 } from "@/lib/management-kit/model";
-import { findLink } from "@/lib/handoffs/links";
-import { agreementRuleRoute } from "@/lib/handoffs/targets/agreement-rule";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import {
   MANAGEMENT_KIT_MAX,
@@ -53,11 +51,11 @@ import {
 import { cn } from "@/lib/utils";
 import { cutText } from "@/lib/utils/cut-text";
 import { RULE_TEXT_MAX } from "@/lib/working-agreement/model";
+import { AGREEMENT_RULE_LABEL, liveSentTo } from "./send-links";
+
+export { AGREEMENT_RULE_LABEL, liveSentTo } from "./send-links";
 
 const KIT_TOOL = "management-kit";
-
-/** What the route is called in this menu: Kickoff's name for it, so it reads the same everywhere. */
-export const AGREEMENT_RULE_LABEL = "Working Agreement rule";
 
 /**
  * The seven levels as the level picker's steps: "5 Advise" ("5" when the
@@ -67,12 +65,6 @@ export const LEVEL_STEPS: readonly ScaleStep[] = DELEGATION_LEVELS.map((l) => {
   const name = levelStepName(l);
   return { value: l.value, ...(name ? { name } : {}), meaning: l.meaning };
 });
-
-/** An area's links that still reach their rule: a rule deleted since can be proposed again. */
-export function liveSentTo(links: readonly HandoffLink[] | undefined): HandoffLink[] {
-  const link = findLink(links, "agreement-rule");
-  return link && agreementRuleRoute.exists(link.targetId) ? [link] : [];
-}
 
 /** The levels' numbers over the meters' dots, from md (where the dots line up in columns). */
 export function LevelHeader() {
