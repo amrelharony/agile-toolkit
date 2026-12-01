@@ -588,6 +588,63 @@ describe("checking the questions", () => {
     expect(storedPlan().questions[0].text).toBe("Do you like ordering a backlog for a busy team?");
   });
 
+  it("keeps each question's issues when the suggested rewrites are dismissed", async () => {
+    vi.spyOn(hiringLite.hiringReviewQuestionsTask, "fallback").mockReturnValue({
+      reviews: [
+        {
+          id: "q1",
+          issues: ["closed"],
+          rewrite: "Tell me about the last time you reordered a backlog.",
+        },
+        { id: "q2", issues: ["vague"] },
+      ],
+    });
+    useWorkspaceStore.setState({
+      hiringPlans: [
+        plan({
+          questions: [
+            ...plan().questions,
+            {
+              id: "q2",
+              competencyId: "c2",
+              text: "Stakeholders?",
+              kind: "past",
+              lookFor: ["Names one"],
+            },
+          ],
+        }),
+      ],
+    });
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Check the questions" }));
+    expect(
+      await screen.findByText("2 questions flagged by the question checks.")
+    ).toBeInTheDocument();
+    const rewrites = screen.getByRole("region", { name: "Suggested rewrites" });
+    fireEvent.click(within(rewrites).getByRole("button", { name: /^Dismiss/ }));
+    expect(screen.queryByRole("region", { name: "Suggested rewrites" })).toBeNull();
+    expect(screen.getByText("2 questions flagged by the question checks.")).toBeInTheDocument();
+    const flagged = screen.getByRole("list", { name: "Flagged questions" });
+    expect(
+      within(flagged)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent)
+    ).toEqual(["Question 1: Yes or no", "Question 2: Vague"]);
+    expect(storedPlan().questions[0].text).toBe("Do you like ordering a backlog for a busy team?");
+    // A used rewrite gave its question new words: dismissing drops what was said about the old.
+    fireEvent.click(screen.getByRole("button", { name: "Check the questions" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Use: / }));
+    expect(storedPlan().questions[0].text).toBe(
+      "Tell me about the last time you reordered a backlog."
+    );
+    const again = screen.getByRole("region", { name: "Suggested rewrites" });
+    fireEvent.click(within(again).getByRole("button", { name: /^Dismiss/ }));
+    expect(screen.getByText("1 question flagged by the question checks.")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("list", { name: "Flagged questions" })).getByRole("listitem")
+    ).toHaveTextContent("Question 2: Vague");
+  });
+
   it("lists the question checks' flags when there is no rewrite", async () => {
     useWorkspaceStore.setState({ hiringPlans: [plan()] });
     await renderPage();

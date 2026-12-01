@@ -47,6 +47,8 @@ export function ReviewPanel({
   );
   const [problem, setProblem] = useState<string | null>(null);
   const askRef = useRef<HTMLDivElement>(null);
+  /** The questions whose suggested rewrite was used, since the last check. */
+  const usedRef = useRef(new Set<string>());
   // On a locked plan the lock line above already says why and what to do
   // (HIRING_LOCKED_TEXT, with Save a copy), so the reason here only points to it.
   const disabledReason = locked
@@ -83,9 +85,27 @@ export function ReviewPanel({
     });
     setProblem(out);
     if (out) return false;
+    usedRef.current.add(r.id);
     handle.log(plan.id, HIRING_KIT_ACTIONS.PLAN_UPDATED, { planId: plan.id });
     return true;
   };
+
+  /**
+   * Dismiss on the rewrites turns them down, not the review: each question
+   * keeps its issues in the flagged list. A question whose rewrite was used
+   * has new words, so what was said about the old ones goes.
+   */
+  const dismissRewrites = () =>
+    setResult((cur) =>
+      cur
+        ? {
+            ...cur,
+            reviews: cur.reviews
+              .filter((r) => !usedRef.current.has(r.id))
+              .map((r): QuestionReview => ({ id: r.id, issues: r.issues })),
+          }
+        : cur
+    );
 
   return (
     <section aria-labelledby="hiring-check" className="space-y-3">
@@ -101,6 +121,7 @@ export function ReviewPanel({
           disabledReason={disabledReason}
           onResult={(data, meta) => {
             const shown = reviewsFor(reviewQuestionsInput(plan), data);
+            usedRef.current = new Set();
             setResult({ reviews: shown, source: meta.source });
             setProblem(null);
             handle.log(plan.id, HIRING_KIT_ACTIONS.QUESTIONS_REVIEWED, {
@@ -141,7 +162,7 @@ export function ReviewPanel({
                 detail: `Instead of question ${numbers.get(r.id)}: “${byId.get(r.id)?.text ?? ""}” (${issuesText(r)})`,
               })}
               onAccept={(r) => applyRewrite(r)}
-              onDismiss={() => setResult((cur) => (cur ? { ...cur, reviews: plain } : cur))}
+              onDismiss={dismissRewrites}
               returnFocus={() => askRef.current?.querySelector<HTMLElement>("button")}
             />
           )}
