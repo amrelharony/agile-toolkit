@@ -9,12 +9,17 @@
  * field, never a silent default: a blank question, one option, a range
  * the wrong way round are errors.
  *
+ * A 2×2 and XY plot (`xy`) and a pin on a picture (`pin`) are the kit's
+ * pair rounds: the same answers for a question across and a question up,
+ * asked about each item, so each person's answer is one spot on a grid.
+ *
  * Pure and server-safe (Amr's actions import it): the kit's protocol limits
  * only, no React, no store.
  */
 
 import { VOTE_LIMITS } from "@/lib/realtime/vote-room/protocol";
 import type { Validation } from "@/lib/utils/form";
+import { DEFAULT_BACKDROP, isPinBackdrop, type PinBackdrop } from "./backdrop-ids";
 import {
   QUICK_VOTE_MODES,
   feelingCore,
@@ -36,6 +41,12 @@ export const LABEL_MAX = VOTE_LIMITS.maxPointLabelChars;
 export const UNIT_MAX = VOTE_LIMITS.maxNumberUnitChars;
 /** The most characters an options or labels box keeps (12 options of 120, with line breaks). */
 export const LIST_TEXT_MAX = 2_000;
+/** A 2×2 or XY plot's question across or up. */
+export const AXIS_MAX = VOTE_LIMITS.maxPairPromptChars;
+/** An item placed on a grid (or a question pinned on a picture). */
+export const ITEM_MAX = VOTE_LIMITS.maxQuestionChars;
+/** The most characters the items box keeps (12 items of 200, with line breaks). */
+export const ITEMS_TEXT_MAX = 2_600;
 /** The id a backlog item may have to be carried on a round. */
 const ITEM_ID_MAX = 64;
 
@@ -61,10 +72,30 @@ export interface RoundDraft {
   backlogItemId: string | null;
   /** Feelings wheel: null for the core feelings, else the core whose finer words to ask. */
   feelingsCore: string | null;
+  /** 2×2 and XY plot: the question across, as typed. */
+  acrossText: string;
+  /** 2×2 and XY plot: the question up, as typed. */
+  upText: string;
+  /** 2×2 and XY plot: the answers on each scale, lowest first, one per line. */
+  pointsText: string;
+  /** 2×2 and XY plot: the items to place; pin: the questions to pin. One per line. */
+  itemsText: string;
+  /** Pin: the picture (a drawing's id, or "own"); "" for every other format. */
+  backdrop: PinBackdrop | "";
 }
 
 /** The fields a draft's check can fail on. */
-export type DraftField = "question" | "options" | "labels" | "limit" | "min" | "max" | "unit";
+export type DraftField =
+  | "question"
+  | "options"
+  | "labels"
+  | "limit"
+  | "min"
+  | "max"
+  | "unit"
+  | "axes"
+  | "points"
+  | "items";
 
 /** A checked round, ready for ./sheets.ts. */
 export type RoundSetup =
@@ -103,6 +134,20 @@ export type RoundSetup =
       decimals: 0 | 1 | 2;
       unit: string;
       minN: number;
+    }
+  | {
+      kind: "pair";
+      presetId: PresetId;
+      title: string;
+      /** The question across (`first`) and up (`second`). */
+      prompts: { first: string; second: string };
+      /** The answers on each scale, lowest first. */
+      answers: string[];
+      /** The items placed (pin: the questions pinned), in order. */
+      items: string[];
+      minN: number;
+      /** Pin: the picture. */
+      backdrop?: PinBackdrop;
     };
 
 // ── Text ─────────────────────────────────────────────────────────────
@@ -183,6 +228,11 @@ export function draftFromPreset(preset: QuickVotePreset): RoundDraft {
     unit: preset.range?.unit ?? "",
     backlogItemId: null,
     feelingsCore: null,
+    acrossText: preset.editable === "axes" ? (preset.grid?.across ?? "") : "",
+    upText: preset.editable === "axes" ? (preset.grid?.up ?? "") : "",
+    pointsText: preset.editable === "axes" ? (preset.grid?.points ?? []).join("\n") : "",
+    itemsText: (preset.grid?.items ?? []).join("\n"),
+    backdrop: preset.editable === "picture" ? DEFAULT_BACKDROP : "",
   };
 }
 
@@ -198,6 +248,11 @@ const EDITABLE_FIELDS = [
   "unit",
   "backlogItemId",
   "feelingsCore",
+  "acrossText",
+  "upText",
+  "pointsText",
+  "itemsText",
+  "backdrop",
 ] as const satisfies readonly (keyof RoundDraft)[];
 
 /**
@@ -226,6 +281,10 @@ export function normalizeDraft(raw: unknown): RoundDraft | null {
     typeof r.backlogItemId === "string" && r.backlogItemId.length <= ITEM_ID_MAX
       ? r.backlogItemId
       : null;
+  // Fields a draft stored before the grid formats came lack: the format's own.
+  const kept = (v: unknown, max: number, fallback: string) =>
+    typeof v === "string" ? keepText(v, max) : fallback;
+  const axes = preset.editable === "axes";
   return {
     presetId: preset.id,
     customId: typeof r.customId === "string" && r.customId.length <= 80 ? r.customId : null,
@@ -244,6 +303,12 @@ export function normalizeDraft(raw: unknown): RoundDraft | null {
       preset.id === "feelings" && typeof r.feelingsCore === "string"
         ? (feelingCore(r.feelingsCore)?.core ?? null)
         : null,
+    acrossText: axes ? kept(r.acrossText, AXIS_MAX * 2, base.acrossText) : "",
+    upText: axes ? kept(r.upText, AXIS_MAX * 2, base.upText) : "",
+    pointsText: axes ? kept(r.pointsText, LIST_TEXT_MAX, base.pointsText) : "",
+    itemsText: preset.grid ? kept(r.itemsText, ITEMS_TEXT_MAX, base.itemsText) : "",
+    backdrop:
+      preset.editable === "picture" ? (isPinBackdrop(r.backdrop) ? r.backdrop : base.backdrop) : "",
   };
 }
 
@@ -270,6 +335,17 @@ export function draftPoints(draft: RoundDraft, preset: QuickVotePreset): PresetP
     return parseLines(draft.labelsText, LABEL_MAX).map((label, i) => ({ value: i + 1, label }));
   }
   return (preset.points ?? []).map((p) => ({ ...p }));
+}
+
+/** The items a grid format's draft places (pin: the questions it pins), one per line. */
+export function draftItems(draft: RoundDraft): string[] {
+  return parseLines(draft.itemsText, ITEM_MAX);
+}
+
+/** The answers on each scale of a grid format's draft: the typed ones, or the picture's steps. */
+export function draftGridPoints(draft: RoundDraft, preset: QuickVotePreset): string[] {
+  if (preset.editable === "axes") return parseLines(draft.pointsText, LABEL_MAX);
+  return [...(preset.grid?.points ?? [])];
 }
 
 /** Answers needed before the format's results show. */
@@ -300,6 +376,8 @@ export function validateRoundDraft(draft: RoundDraft): Validation<RoundSetup, Dr
   const title = cleanLine(draft.question, QUESTION_MAX);
   if (!title) errors.question = "Type the question people answer.";
   const minN = presetMinN(preset);
+
+  if (preset.kind === "pair") return checkGrid(draft, preset, title, minN, errors);
 
   if (preset.kind === "scale") {
     const pts = draftPoints(draft, preset);
@@ -423,6 +501,80 @@ export function validateRoundDraft(draft: RoundDraft): Validation<RoundSetup, Dr
       options,
       minN,
       backlogItemId: item,
+    },
+  };
+}
+
+/**
+ * A 2×2 and XY plot's or a picture's round: the two questions (a
+ * picture's are its own, "Across" and "Up"), 2 to 5 answers on each scale
+ * (a picture's are its five steps) and the items, each checked.
+ */
+function checkGrid(
+  draft: RoundDraft,
+  preset: QuickVotePreset,
+  title: string,
+  minN: number,
+  errors: Partial<Record<DraftField, string>>
+): Validation<RoundSetup, DraftField> {
+  const grid = preset.grid;
+  if (!grid) return { ok: false, errors: { ...errors, items: "This format has no grid." } };
+  const picture = preset.editable === "picture";
+
+  let prompts = { first: grid.across, second: grid.up };
+  if (!picture) {
+    const first = cleanLine(draft.acrossText, AXIS_MAX);
+    const second = cleanLine(draft.upText, AXIS_MAX);
+    if (!first && !second) errors.axes = "Type the two questions: one across, one up.";
+    else if (!first) errors.axes = "Type the question across.";
+    else if (!second) errors.axes = "Type the question up.";
+    else if (first.toLowerCase() === second.toLowerCase()) {
+      errors.axes = "Ask two different questions, one across and one up.";
+    }
+    prompts = { first, second };
+  }
+
+  const answers = draftGridPoints(draft, preset);
+  if (!picture) {
+    if (answers.length < VOTE_LIMITS.minPairPoints) {
+      errors.points = `Give at least ${VOTE_LIMITS.minPairPoints} answers, one per line, lowest first.`;
+    } else if (answers.length > VOTE_LIMITS.maxPairPoints) {
+      errors.points = `Each scale can have at most ${VOTE_LIMITS.maxPairPoints} answers.`;
+    } else {
+      const same = duplicate(answers);
+      if (same) errors.points = `“${same}” is on the scale twice.`;
+    }
+  }
+
+  const items = draftItems(draft);
+  const most = Math.min(grid.maxItems, VOTE_LIMITS.maxPairItems);
+  if (items.length < 1) {
+    errors.items = picture
+      ? "Give at least 1 question to pin an answer to."
+      : "Give at least 1 item to place, one per line.";
+  } else if (items.length > most) {
+    errors.items = picture
+      ? `A round asks at most ${most} questions: you have ${items.length}.`
+      : `A round places at most ${most} items: you have ${items.length}.`;
+  } else {
+    const same = duplicate(items);
+    if (same) errors.items = `“${same}” is in the list twice.`;
+  }
+
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  return {
+    ok: true,
+    values: {
+      kind: "pair",
+      presetId: preset.id,
+      title,
+      prompts,
+      answers,
+      items,
+      minN,
+      ...(picture
+        ? { backdrop: isPinBackdrop(draft.backdrop) ? draft.backdrop : DEFAULT_BACKDROP }
+        : {}),
     },
   };
 }

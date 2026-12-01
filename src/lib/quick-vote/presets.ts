@@ -15,8 +15,12 @@
 
 import { FIBONACCI_STEPS } from "@/lib/prioritization/methods/fibonacci";
 
-/** The kinds of round Quick Vote runs (the kit's `scale`, `choice`, `rank` and `number`). */
-export type QuickVoteKind = "scale" | "choice" | "rank" | "number";
+/**
+ * The kinds of round Quick Vote runs (the kit's `scale`, `choice`, `rank`,
+ * `number` and `pair`: the 2×2 and XY plot, and pin on a picture, place
+ * one spot on a grid per item, kept as the kit's joint counts).
+ */
+export type QuickVoteKind = "scale" | "choice" | "rank" | "number" | "pair";
 
 /** How people answer a choice round: one option, several, or dots. */
 export type QuickVoteMode = "single" | "multi" | "dots";
@@ -56,6 +60,8 @@ export const PRESET_IDS = [
   "feelings",
   "perfection",
   "value-poker",
+  "xy",
+  "pin",
 ] as const;
 export type PresetId = (typeof PRESET_IDS)[number];
 
@@ -70,9 +76,38 @@ export function isPresetId(v: unknown): v is PresetId {
  *  - "labels": your own scale (custom scale);
  *  - "range": the lowest and highest answer and a unit (guess the number);
  *  - "item": the backlog item being valued (value poker);
- *  - "feelings": which step of the feelings wheel.
+ *  - "feelings": which step of the feelings wheel;
+ *  - "axes": the two questions, the answers on each and the items to place
+ *    (2×2 and XY plot);
+ *  - "picture": the picture and the questions to pin an answer to (pin on
+ *    a picture).
  */
-export type PresetEditable = "none" | "options" | "labels" | "range" | "item" | "feelings";
+export type PresetEditable =
+  | "none"
+  | "options"
+  | "labels"
+  | "range"
+  | "item"
+  | "feelings"
+  | "axes"
+  | "picture";
+
+/**
+ * A grid format's round (kind `pair`): the first question across, the
+ * second up, the same answers on both, and the items placed on the grid.
+ */
+export interface PresetGrid {
+  /** The question across (the kit's first prompt). */
+  across: string;
+  /** The question up (the kit's second prompt). */
+  up: string;
+  /** The answers on each scale, lowest first. */
+  points: readonly string[];
+  /** The items a new round starts with, so a fresh draft runs as it is. */
+  items: readonly string[];
+  /** The most items a round places: each one's grid has to fit a phone. */
+  maxItems: number;
+}
 
 export interface QuickVotePreset {
   id: PresetId;
@@ -97,6 +132,8 @@ export interface QuickVotePreset {
   standing?: boolean;
   /** Guess the number: the range a round starts with. */
   range?: { min: number; max: number; decimals: 0 | 1 | 2; unit: string };
+  /** 2×2 and XY plot, pin on a picture: the grid a round starts with. */
+  grid?: PresetGrid;
   /**
    * Whether hold-up cards can show its answers: scale and choice formats,
    * never one whose answers stay anonymous (ESVP, the safety check), as a
@@ -161,6 +198,58 @@ export const VALUE_POKER_OPTIONS: readonly PresetOption[] = FIBONACCI_STEPS.map(
   text: String(s.value),
   hint: s.meaning,
 }));
+
+/** One pair of questions for a 2×2 or XY plot, one tap away. */
+export interface XyAxes {
+  id: string;
+  name: string;
+  across: string;
+  up: string;
+}
+
+/** The 2×2 and XY plot's ready-made pairs of questions. Our own words. */
+export const XY_AXES: readonly XyAxes[] = [
+  {
+    id: "value-effort",
+    name: "Value and effort",
+    across: "How much value would it bring?",
+    up: "How much effort would it take?",
+  },
+  {
+    id: "impact-effort",
+    name: "Impact and effort",
+    across: "How much difference would it make?",
+    up: "How much effort would it take?",
+  },
+  {
+    id: "urgent-important",
+    name: "Urgent and important",
+    across: "How soon does it need doing?",
+    up: "How much does it matter?",
+  },
+  {
+    id: "known-unknown",
+    name: "Known and unknown",
+    across: "How well do we know what's needed?",
+    up: "How well do we know how to do it?",
+  },
+  {
+    id: "confidence-importance",
+    name: "Confidence and importance",
+    across: "How sure are we about it?",
+    up: "How much does it matter?",
+  },
+];
+
+/** The ready-made pair a draft's two questions match (spaces at the ends aside), or undefined. */
+export function xyAxesOf(across: string, up: string): XyAxes | undefined {
+  const a = across.trim();
+  const u = up.trim();
+  return XY_AXES.find((x) => x.across === a && x.up === u);
+}
+
+/** A picture's grid: five steps each way, its answers stored as numbers and never shown. */
+const PIN_POINTS = ["1", "2", "3", "4", "5"] as const;
 
 /** The built-in formats, in the order the picker shows them. */
 export const QUICK_VOTE_PRESETS: readonly QuickVotePreset[] = [
@@ -402,6 +491,40 @@ export const QUICK_VOTE_PRESETS: readonly QuickVotePreset[] = [
     cards: true,
     tip: "Values are relative to the other items, not money. Save the value to the item only once you agree.",
   },
+  {
+    id: "xy",
+    name: "2×2 and XY plot",
+    blurb: "Put each item on two scales, such as value and effort, and see where the room put it.",
+    kind: "pair",
+    question: "Where does each item sit?",
+    editable: "axes",
+    grid: {
+      across: XY_AXES[0].across,
+      up: XY_AXES[0].up,
+      points: ["Low", "High"],
+      items: ["First item", "Second item", "Third item"],
+      maxItems: 12,
+    },
+    cards: false,
+    tip: "Talk about the items people placed far apart.",
+  },
+  {
+    id: "pin",
+    name: "Pin on a picture",
+    blurb: "Everyone taps a spot on a picture, and the room sees where the taps landed.",
+    kind: "pair",
+    question: "Where are we?",
+    editable: "picture",
+    grid: {
+      across: "Across",
+      up: "Up",
+      points: PIN_POINTS,
+      items: ["Where are we now?"],
+      maxItems: 4,
+    },
+    cards: false,
+    tip: "Ask about the work, not about people.",
+  },
 ];
 
 /** The built-in format with this id, or undefined. */
@@ -409,9 +532,14 @@ export function presetById(id: unknown): QuickVotePreset | undefined {
   return isPresetId(id) ? QUICK_VOTE_PRESETS.find((p) => p.id === id) : undefined;
 }
 
-/** The answers a format offers as plain text, in order (feelings: the core feelings). */
+/**
+ * The answers a format offers as plain text, in order (feelings: the core
+ * feelings; a 2×2 and XY plot: the answers on each scale it starts with; a
+ * picture: none, as people tap a spot).
+ */
 export function presetAnswers(p: QuickVotePreset): string[] {
   if (p.points) return p.points.map((x) => x.label);
+  if (p.grid) return p.editable === "picture" ? [] : [...p.grid.points];
   if (p.id === "feelings") return feelingsOptions(null).map((x) => x.text);
   return (p.options ?? []).map((x) => x.text);
 }

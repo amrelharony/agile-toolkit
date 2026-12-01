@@ -5,11 +5,12 @@
  * written to a backlog item, where the result was sent.
  *
  * The result shapes below mirror the kit's (`VoteRoundResult`,
- * `ChoiceRoundResult`, `RankRoundResult`, `NumberRoundResult`) field for
- * field, so the page passes them straight through; the tool's model.ts
- * checks at compile time that both ways still fit. They are written out
- * here, from the kit's protocol types only, so Amr's actions can read
- * saved results without loading the kit's counting code.
+ * `ChoiceRoundResult`, `RankRoundResult`, `NumberRoundResult`,
+ * `PairRoundResult`) field for field, so the page passes them straight
+ * through; the tool's model.ts checks at compile time that both ways still
+ * fit. They are written out here, from the kit's protocol types only (and
+ * its pure grid reader, `pair-layout.ts`), so Amr's actions can read saved
+ * results without loading the kit's counting code.
  *
  * Everything read back from storage is rebuilt field by field and capped
  * (`normalizeResults`): a synced or hand-edited value can hold anything.
@@ -17,6 +18,7 @@
  */
 
 import type { VoteRoomTool, VoteScale } from "@/lib/realtime/vote-room/protocol";
+import { gridRoundSummary, pairLayoutOf } from "@/lib/realtime/vote-room/pair-layout";
 import type { HandoffLink, HandoffRouteId } from "@/lib/stores/workspace-types";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { cleanLine } from "./draft";
@@ -94,11 +96,33 @@ export interface StoredNumberResult {
   spread: { min: number; q1: number; q3: number; max: number; histogram: number[] } | null;
 }
 
+/**
+ * A 2×2 and XY plot or a pin on a picture (the kit's `PairRoundResult`):
+ * per item, the people at each spot of its grid (`joint[across × P + up]`,
+ * P answers a side), never anyone's own spot.
+ */
+export interface StoredPairResult {
+  kind: "pair";
+  roundId: string;
+  tool: "quick-vote";
+  sheetId: string;
+  title: string;
+  /** The question across (`first`) and up (`second`). */
+  prompts: { first: string; second: string };
+  answers: string[];
+  closedAt: string;
+  minN: number;
+  ballots: number;
+  source: Source;
+  items: { id: string; text: string; responses: number; joint: number[] | null }[];
+}
+
 export type StoredRoundResult =
   | StoredScaleResult
   | StoredChoiceResult
   | StoredRankResult
-  | StoredNumberResult;
+  | StoredNumberResult
+  | StoredPairResult;
 
 /** The routes a result can be sent on. */
 export const RESULT_ROUTES = [
@@ -303,7 +327,66 @@ export function normalizeRoundResult(raw: unknown): StoredRoundResult | null {
       spread,
     };
   }
+
+  if (r.kind === "pair") return readPairResult(r, head);
   return null;
+}
+
+/**
+ * A grid round read back: two questions, 2 to 5 answers each, 1 to 32
+ * items, and per item a joint of P² counts that add up to its answers, or
+ * null (withheld). Anything else, and the whole result is refused.
+ */
+function readPairResult(
+  r: Record<string, unknown>,
+  head: NonNullable<ReturnType<typeof readHead>>
+): StoredPairResult | null {
+  const prompts = obj(r.prompts);
+  const first = prompts ? text(prompts.first, 200) : null;
+  const second = prompts ? text(prompts.second, 200) : null;
+  if (!first || !second || !isId(r.sheetId)) return null;
+  if (!Array.isArray(r.answers) || r.answers.length < 2 || r.answers.length > 5) return null;
+  const answers: string[] = [];
+  for (const a of r.answers) {
+    const label = text(a, 40);
+    if (!label || answers.includes(label)) return null;
+    answers.push(label);
+  }
+  const width = answers.length * answers.length;
+  if (!Array.isArray(r.items) || r.items.length < 1 || r.items.length > 32) return null;
+  const items: StoredPairResult["items"] = [];
+  for (const x of r.items) {
+    const item = obj(x);
+    const itemText = item ? text(item.text, 200) : null;
+    if (!item || !isId(item.id) || !itemText || !isCount(item.responses, 9_999)) return null;
+    let joint: number[] | null = null;
+    if (item.joint !== null) {
+      if (
+        !Array.isArray(item.joint) ||
+        item.joint.length !== width ||
+        !item.joint.every((n) => isCount(n, 9_999))
+      ) {
+        return null;
+      }
+      joint = (item.joint as number[]).slice();
+      if (joint.reduce((a, b) => a + b, 0) !== item.responses) return null;
+    }
+    items.push({ id: item.id, text: itemText, responses: item.responses, joint });
+  }
+  return {
+    kind: "pair",
+    roundId: head.roundId,
+    tool: head.tool,
+    sheetId: r.sheetId,
+    title: head.title,
+    prompts: { first, second },
+    answers,
+    closedAt: head.closedAt,
+    minN: head.minN,
+    ballots: head.ballots,
+    source: head.source,
+    items,
+  };
 }
 
 /** The kind of round a result is ("scale" for the kit's result without a `kind`). */
@@ -312,14 +395,26 @@ export function resultKind(r: StoredRoundResult): QuickVoteKind {
 }
 
 /** The format a result with no stored one most likely came from. */
-function presetForKind(kind: QuickVoteKind): PresetId {
+export function presetForKind(kind: QuickVoteKind): PresetId {
   return kind === "scale"
     ? "custom-scale"
     : kind === "rank"
       ? "ranking"
       : kind === "number"
         ? "guess-number"
-        : "poll";
+        : kind === "pair"
+          ? "xy"
+          : "poll";
+}
+
+/** How a saved grid round is drawn: on a picture, or as a 2×2 or XY plot. */
+export function gridLayoutOf(r: StoredPairResult): "grid" | "picture" {
+  return pairLayoutOf({ id: r.sheetId }).kind === "picture" ? "picture" : "grid";
+}
+
+/** A grid round's one line after who answered, or null when no item showed. */
+export function pairRoundLine(r: StoredPairResult): string | null {
+  return gridRoundSummary(gridLayoutOf(r), r.answers, r.items);
 }
 
 function readLinks(raw: unknown): HandoffLink[] | undefined {
@@ -453,6 +548,14 @@ export function resultSummary(saved: SavedResult): string {
       const n = r as StoredNumberResult;
       const base = `${who}. Median guess ${withUnit(n.median, n.unit)}.`;
       return saved.realAnswer === undefined ? base : `${base} ${guessVerdict(n, saved.realAnswer)}`;
+    }
+    case "pair": {
+      const p = r as StoredPairResult;
+      const line = pairRoundLine(p);
+      if (line) return `${who}. ${line}`;
+      return gridLayoutOf(p) === "picture"
+        ? `${who}; too few to show any question.`
+        : `${who}; too few to show any item.`;
     }
   }
 }
