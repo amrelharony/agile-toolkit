@@ -134,6 +134,19 @@ export const icebreakers: IceBreaker[] = [
     energyLevel: "low",
     category: "question",
   },
+  {
+    id: "q-11",
+    name: "Team Spectrum",
+    description:
+      "Everyone places themselves between two ends, like early bird and night owl, then the team talks about the spread.",
+    instructions:
+      "Read out two ends or a statement. Everyone picks a point on the line: stand in a row, or hold up one to five fingers. Look at the spread, then ask if anyone wants to say why.",
+    timeMinutes: 10,
+    teamSize: "large",
+    minPeople: 3,
+    energyLevel: "medium",
+    category: "question",
+  },
 
   // ── Activity ──────────────────────────────────────────────
   {
@@ -277,7 +290,7 @@ export const icebreakers: IceBreaker[] = [
   {
     id: "g-3",
     name: "Guess the Drawing",
-    description: "One person draws, the rest guess what it is. Like Pictionary.",
+    description: "One person draws, the rest guess what it is.",
     instructions:
       "One person draws a concept on a shared whiteboard or paper held to camera. The rest of the group guesses in chat or by unmuting. First correct guess earns a point. Rotate the artist.",
     timeMinutes: 10,
@@ -354,7 +367,7 @@ export const icebreakers: IceBreaker[] = [
   },
   {
     id: "g-10",
-    name: "Heads Up Challenge",
+    name: "Forehead Word Guess",
     description: "One person guesses a word on their forehead from teammates' clues.",
     instructions:
       "One person holds a word (or sticky note) on their forehead so others can see it but they cannot. The team gives one-word clues. The guesser has 60 seconds. Rotate through a few players.",
