@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { CalendarDays, Clock, Star, Target, X } from "lucide-react";
+import { BookOpen, CalendarDays, Clock, Star, Target, X } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ActionRow } from "@/components/shared/action-row";
@@ -25,9 +25,12 @@ import { LIBERATING_STRUCTURES_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import {
   LS_CATALOG,
+  LS_FAMILIES,
+  LS_FAMILY_LABEL,
   LS_PURPOSE_LABEL,
   lsPeopleLabel,
   lsStructure,
+  type LsFamily,
   type LsPurpose,
   type LsStructure,
 } from "@/lib/liberating-structures/catalog";
@@ -106,12 +109,13 @@ export function LiberatingStructuresClient() {
   const [purpose, setPurpose] = useState<LsPurpose | null>(null);
   const [ceremony, setCeremony] = useState<CeremonyKind | null>(null);
   const [timing, setTiming] = useState<TimingBucket | null>(null);
+  const [family, setFamily] = useState<LsFamily | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const roster = useTeamRoster();
   const hydrated = useWorkspaceHydrated();
   const teamSize = hydrated && roster.length >= 2 ? roster.length : null;
   const headcount = validatePeople(peopleText);
-  const filters: LsFilters = { people: headcount.value, purpose, ceremony, timing };
+  const filters: LsFilters = { people: headcount.value, purpose, ceremony, timing, family };
   const matches = filterStructures(LS_CATALOG, filters);
   const relax = matches.length === 0 ? relaxLsFilter(LS_CATALOG, filters) : null;
   const verdict = lsVerdict({ matches, filters, relax });
@@ -121,6 +125,7 @@ export function LiberatingStructuresClient() {
     setPurpose(null);
     setCeremony(null);
     setTiming(null);
+    setFamily(null);
   };
 
   // `?structure=ls-troika` opens that card, `?ceremony=retro` picks the ceremony.
@@ -463,6 +468,18 @@ export function LiberatingStructuresClient() {
             onChange={(t) => {
               setTiming(t);
               logFilter({ timing: t ?? "all" });
+            }}
+          />
+          <ChipFilter
+            id="ls-filter-family"
+            icon={<BookOpen className="w-3.5 h-3.5" aria-hidden="true" />}
+            label="From"
+            choices={LS_FAMILIES}
+            labelOf={(f) => LS_FAMILY_LABEL[f]}
+            value={family}
+            onChange={(f) => {
+              setFamily(f);
+              logFilter({ family: f ?? "all" });
             }}
           />
         </CardContent>

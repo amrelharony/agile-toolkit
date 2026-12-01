@@ -1,4 +1,5 @@
 import {
+  LS_FAMILY_LABEL,
   LS_PURPOSE_LABEL,
   lsPeopleLabel,
   stepsMinutes,
@@ -21,13 +22,17 @@ function md(v: unknown): string {
     .trim();
 }
 
-/** "12 people, Ideas, Sprint Retrospective, Under 15 min" (the filters that are set). */
+/**
+ * "12 people, Ideas, Sprint Retrospective, Under 15 min, Other formats" (the
+ * filters that are set).
+ */
 function filtersText(f: LsFilters): string {
   return [
     f.people !== null ? `${f.people} people` : "",
     f.purpose ? LS_PURPOSE_LABEL[f.purpose] : "",
     f.ceremony ? CEREMONY_LABEL[f.ceremony] : "",
     f.timing ? TIMING_LABEL[f.timing] : "",
+    f.family ? LS_FAMILY_LABEL[f.family] : "",
   ]
     .filter(Boolean)
     .join(", ");
