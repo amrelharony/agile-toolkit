@@ -58,6 +58,7 @@ import {
   blankModule,
   coveredObjectives,
   fitsRow,
+  isDay,
   moduleMinutes,
   newTrainingItemId,
   normalizeTrainingPlan,
@@ -359,7 +360,9 @@ const LogDeliveryParams = z.object({
   date: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .describe("The day it ran, YYYY-MM-DD: today or before."),
+    // A day that isn't on the calendar ("2026-02-30") is refused here, not answered 'future'.
+    .refine(isDay, { message: "a day on the calendar" })
+    .describe("The day it ran, YYYY-MM-DD (a day on the calendar): today or before."),
   people: z.number().int().min(1).max(PEOPLE_MAX).optional().describe("How many came."),
   roti: z
     .array(z.number().int().min(0).max(ROTI_COUNT_MAX))
@@ -386,10 +389,6 @@ async function logDelivery(store: Store, params: z.infer<typeof LogDeliveryParam
   const found = await writable(store, params.planId);
   if (!("plan" in found)) return refuse(found.reason);
   const plan = found.plan;
-  const day = Date.parse(`${params.date}T00:00:00Z`);
-  if (Number.isNaN(day) || new Date(day).toISOString().slice(0, 10) !== params.date) {
-    return refuse("future");
-  }
   if (params.date > latestToday()) return refuse("future");
   if ((plan.deliveries ?? []).length >= TOOL_LIST_MAX.trainingDeliveries) return refuse("full");
   const moduleIds = new Set(plan.modules.map((m) => m.id));

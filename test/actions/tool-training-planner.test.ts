@@ -299,9 +299,15 @@ describe("log_delivery", () => {
     ]);
   });
 
+  it("takes only a day on the calendar, so 'future' means the future", () => {
+    const schema = registry.get("tool.training_planner.log_delivery")!.paramsSchema;
+    expect(schema.safeParse({ planId: "tplan_a", date: "2026-02-30" }).success).toBe(false);
+    expect(schema.safeParse({ planId: "tplan_a", date: "2026-13-01" }).success).toBe(false);
+    expect(schema.safeParse({ planId: "tplan_a", date: "2026-02-28" }).success).toBe(true);
+  });
+
   it("refuses a day in the future, an unknown module and a full list", async () => {
     expect(await log({ date: "2999-01-01" })).toEqual({ logged: false, reason: "future" });
-    expect(await log({ date: "2026-02-30" })).toEqual({ logged: false, reason: "future" });
     expect(await log({ moduleIds: ["m9"] })).toEqual({ logged: false, reason: "unknown_module" });
     useWorkspaceStore.setState({
       trainingPlans: [
