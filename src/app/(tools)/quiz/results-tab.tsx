@@ -47,7 +47,9 @@ export function ResultsTab({
 }) {
   const refs = useRef(new Map<string, HTMLDetailsElement | null>());
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const focusAfter = useRef<string | "heading" | null>(null);
+  const emptyRef = useRef<HTMLDivElement>(null);
+  /** Where focus goes after a delete: the next run's summary, or "list" (the list, or its empty state). */
+  const focusAfter = useRef<string | "list" | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -62,7 +64,8 @@ export function ResultsTab({
     const want = focusAfter.current;
     if (!want) return;
     focusAfter.current = null;
-    if (want === "heading") headingRef.current?.focus();
+    // The last result gone, the heading has gone with the list: the empty state takes focus.
+    if (want === "list") (headingRef.current ?? emptyRef.current)?.focus();
     else refs.current.get(want)?.querySelector<HTMLElement>("summary")?.focus();
   });
 
@@ -79,14 +82,21 @@ export function ResultsTab({
       match: (r) => r.id === run.id,
     });
     log(run.id)(QUIZ_ACTIONS.RUN_REMOVED, { runId: run.id });
-    focusAfter.current = next ? next.id : "heading";
+    focusAfter.current = next ? next.id : "list";
   };
 
   if (runs.length === 0) {
     return (
-      <EmptyState icon={BarChart3}>
-        No results yet. Practise a set or one of your quizzes, and your score lands here.
-      </EmptyState>
+      // Focusable, so focus has somewhere to land when the last result is deleted.
+      <div
+        ref={emptyRef}
+        tabIndex={-1}
+        className="min-w-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <EmptyState icon={BarChart3}>
+          No results yet. Practise a set or one of your quizzes, and your score lands here.
+        </EmptyState>
+      </div>
     );
   }
 

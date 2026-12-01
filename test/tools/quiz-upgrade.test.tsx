@@ -691,6 +691,17 @@ describe("results", () => {
     undo(/^Deleted the result of “Team round”/);
     expect(ws().quizRuns).toHaveLength(2);
   });
+
+  it("moves focus to the empty state when the last result is deleted", async () => {
+    useWorkspaceStore.setState({ quizRuns: [result({ id: "qrun_only", title: "Only run" })] });
+    renderPage();
+    tab("Results");
+    await click(button(/^Delete result: Only run/));
+    expect(ws().quizRuns).toEqual([]);
+    const empty = screen.getByText(/No results yet\./).closest<HTMLElement>("[tabindex='-1']");
+    expect(empty).not.toBeNull();
+    expect(empty).toHaveFocus();
+  });
 });
 
 describe("links and the saving line", () => {
