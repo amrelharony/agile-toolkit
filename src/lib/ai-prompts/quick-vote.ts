@@ -8,16 +8,55 @@
 import type { PromptDefinition } from "./types";
 import { buildPreamble, formatTable, sanitizePromptCell, wrapUserContent } from "./prompt-utils";
 import { presetById } from "@/lib/quick-vote/presets";
+import { averageText, gridItemSummary, gridMeans } from "@/lib/realtime/vote-room/pair-layout";
 import {
+  gridLayoutOf,
   presetName,
   resultKind,
   resultSummary,
   savedDay,
   type SavedResult,
   type StoredChoiceResult,
+  type StoredPairResult,
   type StoredRankResult,
   type StoredScaleResult,
 } from "@/lib/quick-vote/results";
+
+/**
+ * A grid round's totals: each item's averages on the two scales and its
+ * most common spot (a picture: where most taps landed), withheld items
+ * said as such. Totals only.
+ */
+function gridTable(r: StoredPairResult): string {
+  const layout = gridLayoutOf(r);
+  const points = r.answers.length;
+  if (layout === "picture") {
+    return formatTable(
+      ["Question", "Answers", "Where most taps landed"],
+      r.items.map((x) => [
+        sanitizePromptCell(x.text, 120),
+        x.responses,
+        x.joint ? gridItemSummary("picture", r.answers, x.joint, x.responses) : "Withheld: too few",
+      ])
+    );
+  }
+  const axes = `Across: ${sanitizePromptCell(r.prompts.first, 120)}\nUp: ${sanitizePromptCell(r.prompts.second, 120)}\nAnswers on each scale, lowest first: ${r.answers.map((a) => sanitizePromptCell(a, 40)).join(", ")}`;
+  const table = formatTable(
+    ["Item", "Across (average)", "Up (average)", "Most common"],
+    r.items.map((x) => {
+      const m = x.joint ? gridMeans(x.joint, points) : null;
+      return x.joint && m
+        ? [
+            sanitizePromptCell(x.text, 120),
+            `${averageText(m.across)} of ${points}`,
+            `${averageText(m.up)} of ${points}`,
+            sanitizePromptCell(gridItemSummary("grid", r.answers, x.joint, x.responses), 160),
+          ]
+        : [sanitizePromptCell(x.text, 120), "Withheld", "Withheld", "Too few answers"];
+    })
+  );
+  return `${axes}\n\n${table}`;
+}
 
 /** The latest round's totals as a table: one row per answer. */
 function totalsTable(saved: SavedResult): string {
@@ -48,6 +87,8 @@ function totalsTable(saved: SavedResult): string {
     }
     case "number":
       return sanitizePromptCell(resultSummary(saved), 300);
+    case "pair":
+      return gridTable(r as StoredPairResult);
   }
 }
 
