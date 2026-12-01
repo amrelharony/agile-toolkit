@@ -4,7 +4,9 @@ import { PairGridResults } from "@/components/collab/vote-room/pair-grid-results
 import { PairGridPictureProvider } from "@/components/collab/vote-room/pair-grid-picture";
 import {
   LiveRoundResults,
+  PairRoundResults,
   RoundAnswerForm,
+  RoundBoard,
   SavedRoundResults,
   roundMarkdown,
 } from "@/components/collab/vote-room/round-views";
@@ -221,5 +223,41 @@ describe("the kit's round views", () => {
       toPairResult(PAIR_SHEET, [{ responses: 0, joint: null }], { ...meta(0), tool: "kano-model" })
     );
     expect(kano).toContain("Rows: If it has this, how do you feel?");
+  });
+
+  it("picks the grid or Kano's pairs for a view that shows results itself", async () => {
+    const { unmount } = render(
+      <PairRoundResults sheet={XY} revealed={XY_REVEALED} minN={3} ballots={6} />
+    );
+    expect(await screen.findByRole("figure", { name: /on average/ })).toBeInTheDocument();
+    unmount();
+    const joint = new Array<number>(25).fill(0);
+    joint[4] = 4;
+    render(
+      <PairRoundResults
+        sheet={PAIR_SHEET}
+        revealed={[
+          { responses: 4, joint },
+          { responses: 4, joint },
+          { responses: 0, joint: null },
+        ]}
+        minN={3}
+        ballots={4}
+      />
+    );
+    expect(screen.getByText("Each question on its own")).toBeInTheDocument();
+  });
+
+  it("shows a pin round's picture to the room while it answers, and nothing for another round", async () => {
+    const { unmount } = render(
+      <PairGridPictureProvider url="blob:host-picture">
+        <RoundBoard room={room(PIN("own"))} />
+      </PairGridPictureProvider>
+    );
+    expect(await screen.findByRole("img", { name: "The host's own picture." })).toBeInTheDocument();
+    expect(screen.getByText("Columns count from the left, rows from the top.")).toBeInTheDocument();
+    unmount();
+    const { container } = render(<RoundBoard room={room(XY)} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

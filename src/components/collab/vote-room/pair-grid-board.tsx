@@ -71,21 +71,21 @@ export function PairGridBackdrop({
   );
 }
 
+export interface PairGridBoardProps {
+  /** A drawing's id, or `own`. */
+  backdrop: string;
+  /** Steps each way (a pin round's 5). */
+  points?: number;
+  /** The host's own picture, when not from the page's provider. */
+  pictureUrl?: string | null;
+  className?: string;
+}
+
 /**
  * The picture with its grid and the column and row numbers people name a
  * spot by ("row 2, column 4"), with nothing picked: what phones tap on.
  */
-export function PairGridBoard({
-  backdrop,
-  points = 5,
-  pictureUrl,
-  className,
-}: {
-  backdrop: string;
-  points?: number;
-  pictureUrl?: string | null;
-  className?: string;
-}) {
+export function PairGridBoard({ backdrop, points = 5, pictureUrl, className }: PairGridBoardProps) {
   const fromPage = usePairGridPicture();
   const ownShown = backdrop === OWN_PICTURE && Boolean(pictureUrl ?? fromPage);
   const description = backdropDescription(backdrop, ownShown) ?? "A grid with nothing drawn on it.";

@@ -80,7 +80,14 @@ export {
   type NumberAnswerFormProps,
 } from "./number-answer-form";
 export { NumberResults, numberSummary, type NumberResultsProps } from "./number-results";
-export { SavedRoundResults, kindSpreadNote, resultKeepable, roundMarkdown } from "./round-views";
+export {
+  PairRoundResults,
+  RoundBoard,
+  SavedRoundResults,
+  kindSpreadNote,
+  resultKeepable,
+  roundMarkdown,
+} from "./round-views";
 export {
   useSaveRound,
   type SaveRound,

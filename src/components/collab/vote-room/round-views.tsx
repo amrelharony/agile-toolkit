@@ -44,10 +44,11 @@ import { ChoiceResults } from "./choice-results";
 import { NumberAnswerForm } from "./number-answer-form";
 import { NumberResults } from "./number-results";
 import { PairAnswerForm } from "./pair-answer-form";
-import { PairResults } from "./pair-results";
+import { PairResults, type PairResultsProps } from "./pair-results";
 import { RankAnswerForm } from "./rank-answer-form";
 import { RankResults } from "./rank-results";
 import type { PairGridAnswerFormProps } from "./pair-grid-answer-form";
+import type { PairGridBoardProps } from "./pair-grid-board";
 import type { PairGridResultsProps } from "./pair-grid-results";
 import { VoteAnswerForm } from "./vote-answer-form";
 import { VoteResults } from "./vote-results";
@@ -66,9 +67,37 @@ const PairGridResults = dynamic<PairGridResultsProps>(
   { ssr: false, loading: loadingGrid }
 );
 
+/** A picture with its grid: loads the first time a pin round shows it. */
+const PairGridBoard = dynamic<PairGridBoardProps>(
+  () => import("./pair-grid-board").then((m) => m.PairGridBoard),
+  { ssr: false, loading: () => null }
+);
+
 /** Whether a pair sheet is drawn as a grid (Quick Vote's) rather than as two questions. */
 function onGrid(sheet: Pick<PairSheet, "id">): boolean {
   return pairLayoutOf(sheet).kind !== "questions";
+}
+
+/**
+ * A pair round's results as its layout draws them: Kano's answer pairs, or
+ * Quick Vote's grid. For a view that shows a pair round's results itself
+ * (the kit's count entry), so it draws them as the live room does.
+ */
+export function PairRoundResults(props: PairResultsProps) {
+  return onGrid(props.sheet) ? <PairGridResults {...props} /> : <PairResults {...props} />;
+}
+
+/**
+ * What the room looks at while it answers, beside the live count: a pin
+ * round's picture with its grid (the host's own picture on the host's
+ * screen only), or nothing for any other round. For the host's big screen.
+ */
+export function RoundBoard({ room }: { room: VoteRoom }) {
+  const spec = room.spec;
+  if (!spec || spec.kind !== "pair") return null;
+  const layout = pairLayoutOf(spec.sheet);
+  if (layout.kind !== "picture") return null;
+  return <PairGridBoard backdrop={layout.backdrop} points={spec.sheet.answers.length} />;
 }
 
 /**
@@ -216,9 +245,8 @@ export function LiveRoundResults({
     );
   }
   if (spec.kind === "pair" && revealed.kind === "pair") {
-    const Results = onGrid(spec.sheet) ? PairGridResults : PairResults;
     return (
-      <Results
+      <PairRoundResults
         sheet={spec.sheet}
         revealed={revealed.rows}
         minN={room.minN}
@@ -297,9 +325,8 @@ export function SavedRoundResults({ result }: { result: RoundResult }) {
     );
   }
   if (isPairResult(result)) {
-    const Results = onGrid({ id: result.sheetId }) ? PairGridResults : PairResults;
     return (
-      <Results
+      <PairRoundResults
         sheet={{
           id: result.sheetId,
           title: result.title,
