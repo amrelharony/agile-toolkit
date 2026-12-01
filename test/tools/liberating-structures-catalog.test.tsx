@@ -308,7 +308,7 @@ describe("the question to ask", () => {
     expect(h.inputs).toEqual([]);
   });
 
-  it("offers the card's question without AI, and Use replaces the shown one with Undo", async () => {
+  it("offers the card's question without AI, and Use keeps it following the goal", async () => {
     await mount();
     fireEvent.change(screen.getByLabelText(/People/), { target: { value: "8" } });
     const card = await open("1-2-4-All");
@@ -342,15 +342,17 @@ describe("the question to ask", () => {
       { structureId: "ls-1-2-4-all", source: "fallback" },
     ]);
 
-    // The picked question stays while the goal changes; Undo goes back to the card's.
+    // The card's own question isn't held: nothing was replaced, and the
+    // shown and copied question still follows "What's it for?".
+    expect(toastSpy).not.toHaveBeenCalled();
     fireEvent.change(within(card).getByLabelText("What's it for?"), {
       target: { value: "Calmer releases" },
     });
-    expect(shownQuestion(card)).toBe("What ideas do you have for fewer late releases?");
-    const { options, undo } = undoOf("Replaced the question to ask");
-    expect(options.id).toBe("ls-invite-ls-1-2-4-all");
-    undo();
     expect(shownQuestion(card)).toBe("What ideas do you have for calmer releases?");
+    await act(async () => {
+      fireEvent.click(within(card).getByRole("button", { name: "Copy the question" }));
+    });
+    expect(copySpy).toHaveBeenLastCalledWith("What ideas do you have for calmer releases?");
   });
 
   it("says what Ask Amr sends while it will send", async () => {
@@ -390,6 +392,54 @@ describe("the question to ask", () => {
     expect(within(card).queryByText(/^Tip:/)).toBeNull();
     // Nothing typed reaches the history.
     expect(JSON.stringify(logSpy.mock.calls)).not.toMatch(/trunk/i);
+
+    // A picked wording stays while the goal changes; Undo goes back to the card's.
+    const goal = within(card).getByLabelText("What's it for?");
+    fireEvent.change(goal, { target: { value: "More pairing" } });
+    expect(shownQuestion(card)).toBe("Which forces make trunk-based work hard for us today?");
+    const first = undoOf("Replaced the question to ask");
+    expect(first.options.id).toBe("ls-invite-ws-force-field");
+    first.undo();
+    expect(shownQuestion(card)).toBe(
+      "What helps and what holds back more pairing we want to make?"
+    );
+  });
+
+  it("goes back to following the goal when the card's question is picked after a wording", async () => {
+    h.canned = { invitations: ["Which forces make pairing hard for us today?"] };
+    await mount();
+    const card = await open("Force Field");
+    const goal = within(card).getByLabelText("What's it for?");
+    fireEvent.change(goal, { target: { value: "More pairing" } });
+    const ask = () => within(card).getByRole("button", { name: "Use the card's question" });
+    fireEvent.click(ask());
+    let list = await within(card).findByRole("region", { name: "Ways to ask it" });
+    fireEvent.click(
+      within(list).getByRole("button", {
+        name: "Use: Which forces make pairing hard for us today?",
+      })
+    );
+    expect(shownQuestion(card)).toBe("Which forces make pairing hard for us today?");
+
+    // Now without a canned answer: the card's own question, which replaces
+    // the wording (with Undo) and follows the goal again.
+    h.canned = null;
+    fireEvent.click(ask());
+    list = await within(card).findByRole("region", { name: "Ways to ask it" });
+    toastSpy.mockClear();
+    fireEvent.click(
+      within(list).getByRole("button", {
+        name: "Use: What helps and what holds back more pairing we want to make?",
+      })
+    );
+    expect(shownQuestion(card)).toBe(
+      "What helps and what holds back more pairing we want to make?"
+    );
+    expect(undoOf("Replaced the question to ask").options.id).toBe("ls-invite-ws-force-field");
+    fireEvent.change(goal, { target: { value: "Fewer handovers" } });
+    expect(shownQuestion(card)).toBe(
+      "What helps and what holds back fewer handovers we want to make?"
+    );
   });
 
   it("puts focus back on the button when the suggestions are dismissed", async () => {

@@ -3,10 +3,11 @@
 /**
  * "The question to ask" on an open card: the structure's question with its
  * [bracket] filled by what the session is for, Copy the question, and Ask Amr
- * for other ways to word it (or, with AI off, the card's own question). The
- * person picks one, which replaces the shown question with Undo; nothing in
- * this panel is saved. Loaded when a card opens, so the AI kit never rides
- * with the catalog.
+ * for other ways to word it (or, with AI off, the card's own question). A
+ * picked wording replaces the shown question with Undo; picking the card's
+ * own question keeps it following "What's it for?". Nothing in this panel is
+ * saved. Loaded when a card opens, so the AI kit never rides with the
+ * catalog.
  */
 
 import { useId, useRef, useState } from "react";
@@ -39,6 +40,8 @@ interface Drafts {
   invitations: string[];
   tip?: string;
   source: AiSource;
+  /** The card's own question, filled with the goal these were asked for. */
+  card: string;
 }
 
 export function InvitePanel({
@@ -55,7 +58,7 @@ export function InvitePanel({
   const headingId = useId();
   const [goal, setGoal] = useState("");
   const [context, setContext] = useState("");
-  /** The question picked from Amr's suggestions; null shows the card's own, filled live. */
+  /** A wording picked from Amr's suggestions; null shows the card's own, filled live. */
   const [picked, setPicked] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Drafts | null>(null);
   const askRef = useRef<HTMLDivElement>(null);
@@ -74,15 +77,22 @@ export function InvitePanel({
     ...(people !== null ? { people } : {}),
   });
 
-  /** Show the picked question, with Undo back to the one before. */
-  const take = (text: string, source: AiSource) => {
+  /**
+   * Show the picked question, with Undo back to the one before. The card's
+   * own question (all Ask Amr offers without AI) isn't held: it keeps
+   * following "What's it for?", so the field never stops working.
+   */
+  const take = (text: string, source: AiSource, card: string) => {
     const before = latest.current;
-    undoable({
-      label: "Replaced the question to ask",
-      id: `ls-invite-${s.id}`,
-      apply: () => setPicked(text),
-      revert: () => setPicked(before),
-    });
+    const next = text === card || text === inviteFrom(s, goal) ? null : text;
+    if (next !== before) {
+      undoable({
+        label: "Replaced the question to ask",
+        id: `ls-invite-${s.id}`,
+        apply: () => setPicked(next),
+        revert: () => setPicked(before),
+      });
+    }
     log(LIBERATING_STRUCTURES_ACTIONS.INVITE_ACCEPTED, { structureId: s.id, source });
     setDrafts(null);
     // The list goes: focus moves to the question's Copy button.
@@ -140,6 +150,7 @@ export function InvitePanel({
                 invitations: data.invitations,
                 ...(data.tip ? { tip: data.tip } : {}),
                 source: meta.source,
+                card: inviteFrom(s, goal),
               })
             }
           />
@@ -158,7 +169,7 @@ export function InvitePanel({
             acceptLabel="Use"
             // Alternatives to one another: one question at a time, no "Use all".
             pickOne
-            onAccept={(text) => take(text, drafts.source)}
+            onAccept={(text) => take(text, drafts.source, drafts.card)}
             onDismiss={() => setDrafts(null)}
             returnFocus={() => askRef.current?.querySelector<HTMLElement>("button")}
           />
