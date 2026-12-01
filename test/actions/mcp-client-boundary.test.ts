@@ -160,6 +160,9 @@ describe("what the MCP handlers call", () => {
         "src/lib/team-time/rotation.ts",
         "src/lib/team-time/sun.ts",
         "src/lib/team-time/validate.ts",
+        "src/lib/team-topologies/labels.ts",
+        "src/lib/team-topologies/model.ts",
+        "src/lib/team-topologies/next-step.ts",
         "src/lib/test-sessions/model.ts",
         "src/lib/timer/split.ts",
         "src/lib/trees/parent-tree.ts",
@@ -210,6 +213,7 @@ describe("the action files", () => {
     "root-cause",
     "strategy-tree",
     "team-time",
+    "team-topologies",
     "test-sessions",
     "working-agreement",
   ])("%s reaches no client module but the workspace store", (tool) => {
