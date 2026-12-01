@@ -9,6 +9,7 @@
 import { describe, expect, it } from "vitest";
 import {
   HIRING_BANK,
+  bankChoices,
   bankCompetencyFor,
   bankFor,
   bankForTemplate,
@@ -143,5 +144,27 @@ describe("bankCompetencyFor", () => {
     expect(bankCompetencyFor({ name: "Kubernetes upgrades" })).toBeNull();
     expect(bankCompetencyFor({ name: "   " })).toBeNull();
     expect(bankCompetencyFor({ name: "The and of" })).toBeNull();
+  });
+});
+
+describe("bankChoices", () => {
+  it("offers the competency's own bank questions the plan doesn't have, else the template's", () => {
+    const own = bankFor("po-ordering");
+    const competency = { name: "Ordering the backlog", bankId: "po-ordering" };
+    const byBankId = {
+      template: "product-owner",
+      questions: [{ text: "Other words", bankId: own[0].id }],
+    };
+    expect(bankChoices(byBankId, competency)).toEqual(own.slice(1));
+    const byWords = {
+      template: "product-owner",
+      questions: [{ text: ` ${own[1].text.toUpperCase()} ` }],
+    };
+    expect(bankChoices(byWords, competency)).toEqual([own[0]]);
+    const used = { template: "product-owner", questions: own.map((q) => ({ text: q.text })) };
+    const fallback = bankChoices(used, { name: "Ordering the backlog" });
+    expect(fallback.length).toBeGreaterThan(0);
+    expect(fallback.every((q) => q.competency !== "po-ordering")).toBe(true);
+    expect(bankChoices({ template: "other", questions: [] }, { name: "Kubernetes" })).toEqual([]);
   });
 });

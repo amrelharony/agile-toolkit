@@ -833,6 +833,20 @@ export function withQuestions(
   };
 }
 
+/** The plan without these questions, in the plan and in its stages (Undo of an add). */
+export function withoutQuestionIds(plan: HiringPlan, ids: readonly string[]): HiringPlan {
+  const gone = new Set(ids);
+  if (!plan.questions.some((q) => gone.has(q.id))) return plan;
+  return {
+    ...plan,
+    questions: plan.questions.filter((q) => !gone.has(q.id)),
+    stages: plan.stages.map((s) => ({
+      ...s,
+      questionIds: s.questionIds.filter((id) => !gone.has(id)),
+    })),
+  };
+}
+
 /** The plan with one question changed; new words drop its bank id (it is no longer the bank's). */
 export function withQuestionChanged(
   plan: HiringPlan,

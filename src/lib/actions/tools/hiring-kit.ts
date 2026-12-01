@@ -35,7 +35,7 @@ import {
   HIRING_QUESTION_KINDS,
   type HiringPlan,
 } from "@/lib/stores/workspace-types";
-import { bankCompetencyFor, bankFor, bankForTemplate, bankQuestion } from "@/lib/hiring/bank";
+import { bankChoices, bankQuestion } from "@/lib/hiring/bank";
 import { questionFlags } from "@/lib/hiring/flags";
 import { newCompetencyId, newQuestionId } from "@/lib/hiring/ids";
 import { hiringPlanLockProblem, isLocked } from "@/lib/hiring/lock";
@@ -78,10 +78,13 @@ const CompetencyId = z
   .describe("The competency's id inside the plan (see list_state).");
 
 /** The plan by id, read clean, or a refusal code. */
-async function planFor(store: Store, planId: string) {
+async function planFor(
+  store: Store,
+  planId: string
+): Promise<{ refused: "not_found" | "example" } | { plan: HiringPlan }> {
   const plan = readHiringPlans(await store.plans()).find((p) => p.id === planId);
-  if (!plan) return { refused: "not_found" as const };
-  if (isExampleId(plan.id)) return { refused: "example" as const };
+  if (!plan) return { refused: "not_found" };
+  if (isExampleId(plan.id)) return { refused: "example" };
   return { plan };
 }
 
@@ -164,20 +167,15 @@ const SuggestParams = z.object({
 function suggestionsFor(plan: HiringPlan, competencyId: string, count: number) {
   const competency = plan.competencies.find((c) => c.id === competencyId);
   if (!competency) return null;
-  const have = new Set(plan.questions.map((q) => q.text.replace(/\s+/g, " ").trim().toLowerCase()));
-  const banked = new Set(plan.questions.flatMap((q) => (q.bankId ? [q.bankId] : [])));
-  const fresh = (ids: ReturnType<typeof bankFor>) =>
-    ids.filter((q) => !banked.has(q.id) && !have.has(q.text.toLowerCase()));
-  const match = bankCompetencyFor(competency, plan.template);
-  let pool = match ? fresh(bankFor(match.bankId)) : [];
-  if (pool.length === 0) pool = fresh(bankForTemplate(plan.template));
-  return pool.slice(0, count).map((q) => ({
-    bankId: q.id,
-    text: q.text,
-    kind: q.kind,
-    lookFor: [...q.lookFor],
-    followUps: [...(q.followUps ?? [])],
-  }));
+  return bankChoices(plan, competency)
+    .slice(0, count)
+    .map((q) => ({
+      bankId: q.id,
+      text: q.text,
+      kind: q.kind,
+      lookFor: [...q.lookFor],
+      followUps: [...(q.followUps ?? [])],
+    }));
 }
 
 async function suggestQuestions(store: Store, p: z.infer<typeof SuggestParams>) {

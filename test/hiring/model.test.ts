@@ -39,6 +39,7 @@ import {
   withStatus,
   withoutCompetency,
   withoutQuestion,
+  withoutQuestionIds,
   withoutStage,
 } from "@/lib/hiring/model";
 import { templateCompetencies } from "@/lib/hiring/templates";
@@ -571,6 +572,14 @@ describe("the changes", () => {
       competencies: out.plan.competencies.filter((c) => c.id !== "c1"),
     };
     expect(restoreQuestion(noComp, out.removed)).toBe(noComp);
+  });
+
+  it("takes added questions out again (Undo of an add), leaving a plan without them as it is", () => {
+    const p = plan();
+    const out = withoutQuestionIds(p, ["q1", "q9"]);
+    expect(out.questions.map((q) => q.id)).toEqual(["q2", "q3"]);
+    expect(out.stages[0].questionIds).toEqual(["q3"]);
+    expect(withoutQuestionIds(p, ["q9"])).toBe(p);
   });
 
   it("adds a stage up to the cap, and removes one with Undo", () => {
