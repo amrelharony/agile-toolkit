@@ -8,15 +8,26 @@ import { MANAGEMENT_KIT_ACTIONS } from "@/lib/history/event-actions";
 import { MANAGEMENT30_INDEPENDENT, PRACTICE_NAMES } from "@/lib/management-kit/credit";
 import { reviewIn } from "@/lib/management-kit/model";
 import { enterLiveVisitorRoom } from "@/lib/realtime/live-visitor-room";
-import { AREAS_AI_LINE } from "@/lib/site/management-kit-disclosure";
+import { retroFormats } from "@/lib/constants/retro-formats";
+import { CELEBRATION_GRID_FORMAT_ID } from "@/lib/retro/celebration-grid";
+import {
+  AREAS_AI_LINE,
+  BEHAVIOURS_AI_LINE,
+  PERSON_SORT_NOTE,
+  TEAM_VALUES_KICKOFF_NOTE,
+} from "@/lib/site/management-kit-disclosure";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   MANAGEMENT_KIT_MAX,
+  MOTIVATOR_IDS,
   WORKING_AGREEMENT_ID,
   type DelegationArea,
   type DelegationBoard,
   type MotivatorSort,
+  type RetroBoard,
+  type TeamMember,
   type TeamValueSet,
+  type ValuesSort,
   type WorkingAgreement,
 } from "@/lib/stores/workspace-types";
 import { exampleId } from "@/lib/utils/example-id";
@@ -46,6 +57,24 @@ import { VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION } from "@/lib/visito
  * level; Send to… Working Agreement rule (its title and description, no
  * practice's name, "sent" only while the rule is there, the reasons when it
  * can't); the export with its credit line; the links by registry name.
+ *
+ * Motivators: the cell board's named Move buttons and one announcement, a
+ * change's shift radios, each moved-down card's 1:1 question and link,
+ * saving with and without a name (a real teammate linked, never an
+ * example), delete with Undo and focus, an example read only, compare,
+ * Merge saved sorts only from 3 and without names, the live round kept
+ * mounted with every other round off with the reason, the change round's
+ * reasons, and the export with its credit.
+ *
+ * Values: piles, a top five and values of one's own; the shortlist from
+ * sorts only from 3, a shortlist under 2 refused; Count hands checked and
+ * saved with Undo; agree (the top three checked, the milestone and cheer)
+ * and back to draft with Undo; lines from the cards without AI, a line to
+ * fill in blocked from sending; the AI button's reason and line; lines
+ * edited, deleted with Undo and focus, sent; the live round held when Amr
+ * deletes its set; `?doc=` for a person's sort.
+ *
+ * The grid tab with and without a grid retro, its credit said once.
  */
 
 const toastSpy = vi.hoisted(() =>
@@ -101,6 +130,7 @@ vi.mock("@/components/collab/vote-room/vote-round-panel", async (importOriginal)
     }, []);
     return (
       <div>
+        {props.blockedReason ? <p>{props.blockedReason}</p> : null}
         <ul aria-label="Asked in the round">
           {props.questionnaire?.questions.map((q) => (
             <li key={q.id}>{q.text}</li>
@@ -220,7 +250,9 @@ beforeAll(async () => {
     import("@/app/(tools)/management-kit/delegation-tab"),
     import("@/app/(tools)/management-kit/live-slot"),
     import("@/app/(tools)/management-kit/foot-credit"),
-    import("@/app/(tools)/management-kit/coming-tab"),
+    import("@/app/(tools)/management-kit/motivators-tab"),
+    import("@/app/(tools)/management-kit/values-tab"),
+    import("@/app/(tools)/management-kit/grid-tab"),
   ]);
 });
 
@@ -300,7 +332,7 @@ describe("shell", () => {
     expect(screen.getByRole("tab", { name: "Values" })).toHaveAttribute("data-state", "active");
     expect(
       await screen.findByText(
-        "This part of the kit is being built. The Delegation tab works today."
+        "No values sort or team values yet. Sort the cards below, or load an example."
       )
     ).toBeInTheDocument();
   });
@@ -985,5 +1017,570 @@ describe("delegation", () => {
       "h-11",
       "pointer-fine:md:h-9"
     );
+  });
+});
+
+/* ── Motivators, Values, the grid tab and Merit Money (chain 7b + 7d) ── */
+
+const mot = (id: string, over: Partial<MotivatorSort> = {}): MotivatorSort => ({
+  id,
+  kind: "personal",
+  date: "2026-11-20",
+  order: [...MOTIVATOR_IDS],
+  createdAt: AT,
+  updatedAt: AT,
+  ...over,
+});
+const vals = (id: string, top: string[], over: Partial<ValuesSort> = {}): ValuesSort => ({
+  id,
+  date: "2026-11-20",
+  piles: Object.fromEntries(top.map((v) => [v, "most" as const])),
+  top,
+  createdAt: AT,
+  updatedAt: AT,
+  ...over,
+});
+const valueSet = (over: Partial<TeamValueSet> = {}): TeamValueSet => ({
+  id: "tvs_a",
+  title: "What we work by",
+  date: "2026-11-20",
+  shortlist: ["openness", "focus", "courage", "fun"],
+  agreed: [],
+  createdAt: AT,
+  updatedAt: AT,
+  ...over,
+});
+const member = (id: string, name: string) => ({ id, name }) as unknown as TeamMember;
+const openTab = async (name: string, heading: RegExp | string) => {
+  tab(name);
+  return screen.findByRole("heading", { name: heading }, LOADED);
+};
+const storedSet = (id = "tvs_a") => (ws().teamValueSets ?? []).find((s) => s.id === id);
+const openMenu = (name: string) =>
+  fireEvent.keyDown(screen.getByRole("button", { name }), { key: "Enter" });
+
+describe("motivators", () => {
+  it("orders the cards with named Move buttons, announced once, and saves with and without a name", async () => {
+    await renderPage({ boards: false });
+    await openTab("Motivators", /^My sort/);
+    expect(
+      screen.getByText("Move the cards until the top one matters most to you.")
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Move Honour up" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("live-polite")).toHaveTextContent("Moved Honour up, 1 of 10.")
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save sort" }));
+    const [first] = ws().motivatorSorts ?? [];
+    expect(first.kind).toBe("personal");
+    expect(first.order.slice(0, 3)).toEqual(["honour", "curiosity", "acceptance"]);
+    expect(first).not.toHaveProperty("person");
+    expect(screen.getByText("Saved the sort.")).toBeInTheDocument();
+    expect(logged(MANAGEMENT_KIT_ACTIONS.SORT_SAVED)).toEqual([
+      { action: "sort_saved", payload: { practice: "motivators", kind: "personal", moves: 0 } },
+    ]);
+    // The person note says what Amr sees.
+    expect(screen.getByText(PERSON_SORT_NOTE)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "New sort" }));
+    fireEvent.change(screen.getByLabelText("Whose sort (optional)"), {
+      target: { value: "Sam" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save sort" }));
+    expect((ws().motivatorSorts ?? []).map((s) => s.person ?? "").sort()).toEqual(["", "Sam"]);
+    const list = screen.getByRole("list", { name: "Saved sorts" });
+    expect(within(list).getByText(/^No name, /)).toBeInTheDocument();
+    expect(within(list).getByText(/^Sam, /)).toBeInTheDocument();
+    expect(JSON.stringify(logs)).not.toContain("Sam");
+  });
+
+  it("asks how a change moves each card, and offers each moved-down card's question and the 1:1 link", async () => {
+    await renderPage({ boards: false });
+    await openTab("Motivators", /^My sort/);
+    expect(screen.queryByRole("group", { name: /How the change moves it/ })).toBeNull();
+    fireEvent.change(screen.getByLabelText("A change to sort against (optional)"), {
+      target: { value: "Moving to a new team" },
+    });
+    const curiosity = screen.getByRole("group", { name: "How the change moves it: Curiosity" });
+    fireEvent.click(within(curiosity).getByRole("radio", { name: "Less of it" }));
+    expect(screen.getByText("Talk about it")).toBeInTheDocument();
+    expect(screen.getByText("What would you love to dig into next?")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open the 1:1 Meeting Tracker" })).toHaveAttribute(
+      "href",
+      "/one-on-one"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save sort" }));
+    expect(ws().motivatorSorts?.[0]).toMatchObject({
+      change: "Moving to a new team",
+      moves: { curiosity: -1 },
+    });
+    expect(logged(MANAGEMENT_KIT_ACTIONS.SORT_SAVED).at(-1)?.payload).toMatchObject({ moves: 1 });
+  });
+
+  it("links a real teammate, never an example one", async () => {
+    useWorkspaceStore.setState({
+      teamMembers: [member("m1", "Sam"), member(exampleId("m2"), "Lee (example)")],
+    });
+    await renderPage({ boards: false });
+    await openTab("Motivators", /^My sort/);
+    const who = screen.getByLabelText("Whose sort (optional)");
+    fireEvent.change(who, { target: { value: "sam" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save sort" }));
+    expect(ws().motivatorSorts?.[0]).toMatchObject({ teamMemberId: "m1" });
+    fireEvent.click(screen.getByRole("button", { name: "New sort" }));
+    fireEvent.change(screen.getByLabelText("Whose sort (optional)"), {
+      target: { value: "Lee (example)" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save sort" }));
+    const ex = (ws().motivatorSorts ?? []).find((s) => s.person === "Lee (example)");
+    expect(ex).toBeDefined();
+    expect(ex).not.toHaveProperty("teamMemberId");
+  });
+
+  it("deletes a sort with Undo and focus on the next, and opens one again; an example reads only", async () => {
+    useWorkspaceStore.setState({
+      motivatorSorts: [
+        mot("mot_a", { person: "Ana", date: "2026-11-22" }),
+        mot("mot_b", { person: "Bo", date: "2026-11-21" }),
+        mot(exampleId("mot"), { person: "Rania (example)", date: "2026-11-01" }),
+      ],
+    });
+    await renderPage({ boards: false });
+    await openTab("Motivators", /^My sort/);
+    fireEvent.click(screen.getByRole("button", { name: /^Delete sort: Ana/ }));
+    expect((ws().motivatorSorts ?? []).map((s) => s.id)).toEqual(["mot_b", exampleId("mot")]);
+    expect(lastToastId()).toBe("mk-sort-remove-mot_a");
+    expect(logged(MANAGEMENT_KIT_ACTIONS.SORT_REMOVED)).toEqual([
+      { action: "sort_removed", payload: { practice: "motivators" } },
+    ]);
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Open: Bo/ })).toHaveFocus());
+    undoLast();
+    expect(ws().motivatorSorts).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: /^Open: Rania \(example\)/ }));
+    expect(
+      screen.getByText("An example sort, shown read only. Use New sort to make your own.")
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Move Honour up" })).toBeNull();
+  });
+
+  it("compares two saved sorts side by side, each card's change in place", async () => {
+    useWorkspaceStore.setState({
+      motivatorSorts: [
+        mot("mot_a", { person: "Ana", order: ["status", ...MOTIVATOR_IDS.slice(0, 9)] }),
+        mot("mot_b", { person: "Bo", change: "New team", moves: { curiosity: 1 } }),
+      ],
+    });
+    await renderPage({ boards: false });
+    await openTab("Motivators", /^My sort/);
+    expect(screen.getByRole("combobox", { name: "First sort" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Second sort" })).toBeInTheDocument();
+    expect(screen.getByText("1. Status")).toBeInTheDocument();
+    expect(screen.getByText("(more of it)")).toBeInTheDocument();
+  });
+
+  it("merges saved sorts only from 3, without names, into a team view", async () => {
+    useWorkspaceStore.setState({
+      motivatorSorts: [
+        mot("mot_a", { person: "Ana" }),
+        mot("mot_b", { person: "Bo" }),
+        mot(exampleId("mot"), { person: "Rania (example)" }),
+      ],
+    });
+    await renderPage({ boards: false });
+    await openTab("Motivators", /^My sort/);
+    const merge = screen.getByRole("button", { name: "Merge saved sorts" });
+    expect(merge).toBeDisabled();
+    expect(
+      screen.getAllByText(
+        /Made from 2 saved sorts, without names. It shows once there are at least 3./
+      ).length
+    ).toBeGreaterThan(0);
+    act(() => ws().upsertMotivatorSort(mot("mot_c", { person: "Cy" })));
+    fireEvent.click(screen.getByRole("button", { name: "Merge saved sorts" }));
+    const team = (ws().motivatorSorts ?? []).find((s) => s.kind === "team");
+    expect(team).toMatchObject({ source: "sorts", ballots: 3 });
+    expect(JSON.stringify(team)).not.toMatch(/Ana|Bo|Cy|person/);
+    expect(logged(MANAGEMENT_KIT_ACTIONS.ROUND_SAVED)).toEqual([
+      { action: "round_saved", payload: { practice: "motivators", ballots: 3, source: "sorts" } },
+    ]);
+    const views = screen.getByRole("list", { name: "Team views" });
+    expect(within(views).getByText("Made from 3 saved sorts, without names.")).toBeInTheDocument();
+    expect(lastToastId()).toBe(`mk-merge-${team!.id}`);
+  });
+
+  it("keeps its live round mounted on another tab, and turns every other live round off with the reason", async () => {
+    panel.stub = true;
+    useWorkspaceStore.setState({
+      delegationBoards: [board("dlg_a", [area("a1", "The release date")])],
+    });
+    await renderPage();
+    await openTab("Motivators", /^My sort/);
+    const before = panel.mounts;
+    const slot = screen
+      .getByRole("heading", { name: /^The team's view/ })
+      .closest("[data-live-slot]") as HTMLElement;
+    fireEvent.click(within(slot).getByRole("button", { name: "Go live" }));
+    expect(logged(MANAGEMENT_KIT_ACTIONS.ROUND_STARTED)).toEqual([
+      { action: "round_started", payload: { practice: "motivators", items: 10 } },
+    ]);
+    expect(screen.getByRole("tab", { name: "Motivators · live" })).toBeInTheDocument();
+    tab(/^Delegation/);
+    expect(panel.mounts).toBe(before);
+    expect(screen.getByText("A live Moving Motivators round is open.")).toBeInTheDocument();
+    expect(screen.getByText("End the live Moving Motivators round first.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back to the live round" }));
+    expect(screen.getByRole("tab", { name: "Motivators · live" })).toHaveAttribute(
+      "data-state",
+      "active"
+    );
+    expect(panel.mounts).toBe(before);
+  });
+
+  it("says why the change round can't run yet", async () => {
+    await renderPage({ boards: false });
+    await openTab("Motivators", /^My sort/);
+    fireEvent.click(screen.getByRole("button", { name: "How the change moves them" }));
+    expect(screen.getByText("Type the change first.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("The change (optional)"), {
+      target: { value: "New office" },
+    });
+    expect(
+      screen.getByText(
+        "Save a team's view first: order the cards together, or merge the saved sorts."
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("exports the sort with its credit, and shows the practice's credit at the foot", async () => {
+    await renderPage({ boards: false });
+    await openTab("Motivators", /^My sort/);
+    expect(
+      await screen.findByRole("link", { name: /Moving Motivators is a Management 3\.0 practice/ })
+    ).toHaveAttribute("href", "https://management30.com/");
+    const md = screen.getAllByTestId("export-markdown")[0];
+    expect(md.textContent).toContain("1. Curiosity");
+    expect(md.textContent).toContain("Moving Motivators is a Management 3.0 practice");
+  });
+});
+
+describe("values", () => {
+  it("sorts values into piles and a top five, adds values of one's own, and saves", async () => {
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    expect(
+      screen.getByText("Put values in Matters most first, then pick five.")
+    ).toBeInTheDocument();
+    openMenu("Move to…: Openness");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Matters most" }));
+    openMenu("Move to…: Fun");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Matters most" }));
+    openMenu("Move to…: Top five: Fun");
+    fireEvent.click(screen.getByRole("menuitem", { name: "My top five" }));
+    fireEvent.change(screen.getByLabelText("Value"), { target: { value: "Patience" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add value" }));
+    expect(screen.getByRole("button", { name: "Move to…: Patience" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Value"), { target: { value: "openness" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add value" }));
+    expect(screen.getByText("That value is in the deck already.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save sort" }));
+    const [saved] = ws().valuesSorts ?? [];
+    expect(saved).toMatchObject({
+      piles: { openness: "most", fun: "most" },
+      top: ["fun"],
+      custom: [{ id: "own-1", name: "Patience" }],
+    });
+    expect(logged(MANAGEMENT_KIT_ACTIONS.SORT_SAVED).at(-1)?.payload).toEqual({
+      practice: "values",
+      kind: "personal",
+      moves: 2,
+    });
+    // Back out of Matters most: out of the top five too.
+    openMenu("Move to…: Fun");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Matters less" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(ws().valuesSorts?.[0].top).toEqual([]);
+  });
+
+  it("makes the shortlist from saved sorts only from 3, else by hand, and saves the set", async () => {
+    useWorkspaceStore.setState({
+      valuesSorts: [vals("vals_a", ["openness", "focus"]), vals("vals_b", ["openness", "fun"])],
+    });
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    fireEvent.click(screen.getByRole("button", { name: "New value set" }));
+    const make = screen.getByRole("button", { name: "Make the shortlist" });
+    expect(make).toBeDisabled();
+    expect(
+      screen.getByText(
+        "It needs at least 3 saved sorts (there are 2). Pick the shortlist by hand below."
+      )
+    ).toBeInTheDocument();
+    act(() => ws().upsertValuesSort(vals("vals_c", ["focus", "openness"])));
+    fireEvent.click(screen.getByRole("button", { name: "Make the shortlist" }));
+    expect(screen.getByRole("checkbox", { name: /^Openness/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Fun" })).toBeChecked();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "What we work by" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create set" }));
+    const [set] = ws().teamValueSets ?? [];
+    expect(set).toMatchObject({
+      shortlist: ["openness", "focus", "fun"],
+      counts: { openness: 3, focus: 2, fun: 1 },
+      ballots: 3,
+      source: "sorts",
+    });
+    expect(logged(MANAGEMENT_KIT_ACTIONS.TEAM_VALUES_SAVED)).toEqual([
+      { action: "team_values_saved", payload: { setId: set.id, shortlist: 3 } },
+    ]);
+    expect(screen.getByText(TEAM_VALUES_KICKOFF_NOTE)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Kickoff" })).toHaveAttribute("href", "/kickoff");
+  });
+
+  it("refuses a shortlist under 2 values", async () => {
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    fireEvent.click(screen.getByRole("button", { name: "New value set" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Ours" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Fun" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create set" }));
+    expect(
+      await screen.findByText("Pick at least 2 values for the shortlist.")
+    ).toBeInTheDocument();
+    expect(ws().teamValueSets).toEqual([]);
+  });
+
+  it("counts hands on one screen: checked, saved with Undo", async () => {
+    useWorkspaceStore.setState({ teamValueSets: [valueSet()] });
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    const form = await screen.findByRole("form", { name: "Count hands" });
+    fireEvent.change(within(form).getByLabelText("Openness"), { target: { value: "3" } });
+    fireEvent.change(within(form).getByLabelText("People there"), { target: { value: "2" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save the hands" }));
+    expect(await within(form).findByText(/Results show from 3 people/)).toBeInTheDocument();
+    fireEvent.change(within(form).getByLabelText("People there"), { target: { value: "4" } });
+    fireEvent.change(within(form).getByLabelText("Focus"), { target: { value: "2" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save the hands" }));
+    expect(storedSet()).toMatchObject({
+      counts: { openness: 3, focus: 2, courage: 0, fun: 0 },
+      ballots: 4,
+      source: "hands",
+    });
+    expect(lastToastId()).toBe("mk-hands-tvs_a");
+    expect(logged(MANAGEMENT_KIT_ACTIONS.ROUND_SAVED).at(-1)?.payload).toEqual({
+      practice: "values",
+      ballots: 4,
+      source: "hands",
+    });
+    undoLast();
+    expect(storedSet()).not.toHaveProperty("counts");
+  });
+
+  it("agrees values with the top three checked, logs the milestone with a cheer, and goes back to draft with Undo", async () => {
+    useWorkspaceStore.setState({
+      teamValueSets: [
+        valueSet({ points: { openness: 2, focus: 9, courage: 6, fun: 1 }, ballots: 3 }),
+      ],
+    });
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    const agree = screen.getByRole("group", { name: "Values to agree" });
+    expect(within(agree).getByRole("checkbox", { name: "Focus" })).toBeChecked();
+    expect(within(agree).getByRole("checkbox", { name: "Courage" })).toBeChecked();
+    expect(within(agree).getByRole("checkbox", { name: "Openness" })).toBeChecked();
+    expect(within(agree).getByRole("checkbox", { name: "Fun" })).not.toBeChecked();
+    fireEvent.click(within(agree).getByRole("checkbox", { name: "Openness" }));
+    fireEvent.click(screen.getByRole("button", { name: "Agree these values" }));
+    expect(storedSet()?.agreed).toEqual(["focus", "courage"]);
+    expect(logged(MANAGEMENT_KIT_ACTIONS.VALUES_AGREED)).toEqual([
+      { action: "values_agreed", payload: { setId: "tvs_a", count: 2 } },
+    ]);
+    expect(cheers).toEqual([["management-kit", "agreed"]]);
+    // Agreed: no vote, no editing the shortlist.
+    expect(
+      screen.getByText("These values are agreed. Use Back to draft to vote again.")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit value set: What we work by" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Back to draft" }));
+    expect(storedSet()?.agreed).toEqual([]);
+    expect(lastToastId()).toBe("mk-values-agree-tvs_a");
+    undoLast();
+    expect(storedSet()?.agreed).toEqual(["focus", "courage"]);
+  });
+
+  it("drafts lines without AI, adding nothing until accepted, and a line to fill in can't be sent", async () => {
+    useWorkspaceStore.setState({
+      teamValueSets: [
+        valueSet({
+          shortlist: ["openness", "own-1"],
+          custom: [{ id: "own-1", name: "Patience" }],
+          agreed: ["openness", "own-1"],
+        }),
+      ],
+    });
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    // A visitor with AI off: the AI line stays hidden.
+    expect(screen.queryByText(BEHAVIOURS_AI_LINE)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Use the cards' lines" }));
+    const list = (await screen.findByText("Suggested lines")).closest("section") as HTMLElement;
+    expect(storedSet()?.lines).toBeUndefined();
+    fireEvent.click(within(list).getByRole("button", { name: /^Add all/ }));
+    expect(storedSet()?.lines?.map((l) => l.text)).toEqual([
+      "We share bad news the day we learn it.",
+      "We show unfinished work to get feedback early.",
+      "We show Patience when we [say what we do].",
+    ]);
+    expect(lastToastId()).toBe("mk-lines-accept-tvs_a");
+    expect(logged(MANAGEMENT_KIT_ACTIONS.BEHAVIOURS_DRAFTED)).toEqual([
+      { action: "behaviours_drafted", payload: { setId: "tvs_a", source: "cards", count: 3 } },
+    ]);
+    expect(screen.getByText("Fill in the brackets first.")).toBeInTheDocument();
+    undoLast();
+    expect(storedSet()?.lines).toBeUndefined();
+  });
+
+  it("asks Amr only once a value is agreed, with its line while AI will send", async () => {
+    vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "1");
+    localStorage.setItem(VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION);
+    useWorkspaceStore.setState({ teamValueSets: [valueSet()] });
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    const ask = await screen.findByRole("button", { name: "Ask Amr what it looks like" });
+    expect(ask).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByText(BEHAVIOURS_AI_LINE)).toBeInTheDocument();
+    fireEvent.click(ask);
+    expect((await screen.findAllByText("Agree at least one value first.")).length).toBeGreaterThan(
+      0
+    );
+  });
+
+  it("edits and deletes a line with Undo and focus, and sends one to the Working Agreement", async () => {
+    useWorkspaceStore.setState({
+      teamValueSets: [
+        valueSet({
+          agreed: ["openness"],
+          lines: [
+            { id: "l1", valueId: "openness", text: "We share early." },
+            { id: "l2", valueId: "openness", text: "We show drafts." },
+          ],
+        }),
+      ],
+    });
+    await loadSendToMenuItems();
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    fireEvent.click(screen.getByRole("button", { name: "Edit line: We share early." }));
+    const edit = screen.getByLabelText("Line: We share early.");
+    fireEvent.change(edit, { target: { value: "We share bad news early." } });
+    fireEvent.submit(edit.closest("form")!);
+    expect(storedSet()?.lines?.[0].text).toBe("We share bad news early.");
+    fireEvent.click(screen.getByRole("button", { name: "Delete line: We share bad news early." }));
+    expect(storedSet()?.lines?.map((l) => l.id)).toEqual(["l2"]);
+    expect(lastToastId()).toBe("mk-line-remove-l1");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Edit line: We show drafts." })).toHaveFocus()
+    );
+    undoLast();
+    expect(storedSet()?.lines).toHaveLength(2);
+    const sends = screen.getAllByRole("button", { name: /^Send to/ });
+    expect(sends.length).toBeGreaterThan(0);
+    expect(sends[0]).not.toBeDisabled();
+  });
+
+  it("holds its live round's set when Amr deletes it, and asks before a new set ends the room", async () => {
+    panel.stub = true;
+    useWorkspaceStore.setState({ teamValueSets: [valueSet()] });
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    const slot = screen
+      .getByRole("heading", { name: /^Vote on the shortlist/ })
+      .closest("[data-live-slot]") as HTMLElement;
+    fireEvent.click(within(slot).getByRole("button", { name: "Go live" }));
+    expect(logged(MANAGEMENT_KIT_ACTIONS.ROUND_STARTED)).toEqual([
+      { action: "round_started", payload: { practice: "values", items: 4 } },
+    ]);
+    expect(screen.getByRole("tab", { name: "Values · live" })).toBeInTheDocument();
+    const picker = screen.getByRole("combobox", { name: "Value set" });
+    expect(picker).toBeDisabled();
+    expect(picker).toHaveAccessibleDescription("End the live round to change this.");
+    // From outside the page: the room stays, and nobody's phone was told it ended.
+    act(() => ws().removeTeamValueSet("tvs_a"));
+    expect(
+      screen.getByText(
+        "This round's value set isn't here any more, so its results can't be saved. Use End room when you're done."
+      )
+    ).toBeInTheDocument();
+    expect(panel.ends).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "New value set" }));
+    await answerAsk("End the round");
+    await waitFor(() => expect(panel.ends).toBe(1));
+    expect(await screen.findByRole("button", { name: "Create set" })).toBeInTheDocument();
+  });
+
+  it("opens a person's sort from ?doc=", async () => {
+    useWorkspaceStore.setState({
+      valuesSorts: [vals("vals_a", ["calm"], { person: "Ana" })],
+    });
+    window.history.replaceState(null, "", "/management-kit?doc=vals_a");
+    await renderPage({ boards: false });
+    expect(
+      await screen.findByRole("heading", { name: /^My values: Ana/ }, LOADED)
+    ).toBeInTheDocument();
+  });
+});
+
+describe("celebration grid tab", () => {
+  const GRID = retroFormats.find((f) => f.id === CELEBRATION_GRID_FORMAT_ID)!;
+  const retro = (id: string, over: Partial<RetroBoard> = {}) =>
+    ({
+      id,
+      format: GRID,
+      phase: "write",
+      cards: [{ id: `${id}-c`, columnKey: "experiment-worked", text: "Pair on tests", votes: 1 }],
+      userVotes: 0,
+      timerSeconds: 0,
+      timerRunning: false,
+      discussingIndex: 0,
+      ...over,
+    }) as unknown as RetroBoard;
+
+  const openGrid = async () => {
+    tab(PRACTICE_NAMES.grid);
+    await screen.findByRole("link", { name: "Start one in the Retro Board" }, LOADED);
+  };
+
+  it("says where to start with no grid retro, and credits the practice once", async () => {
+    useWorkspaceStore.setState({ retroBoards: [] });
+    await renderPage({ boards: false });
+    await openGrid();
+    expect(
+      screen.getByText("No Celebration Grid retro yet. Start one in the Retro Board.")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Start one in the Retro Board" })).toHaveAttribute(
+      "href",
+      "/retro"
+    );
+    expect(screen.getByText("Pick Celebration Grid as the format.")).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("link", { name: /Celebration Grid is a Management 3\.0 practice/ })
+    ).toHaveLength(1);
+  });
+
+  it("shows the newest grid retro and lists the older ones by date", async () => {
+    useWorkspaceStore.setState({
+      retroBoards: [
+        retro("retro:2026-10-01T00:00:00.000Z", { archivedAt: "2026-10-01T00:00:00.000Z" }),
+        retro("retro:current"),
+      ],
+    });
+    await renderPage({ boards: false });
+    await openGrid();
+    expect(screen.getByText(/The newest: Current retro, 1 card/)).toBeInTheDocument();
+    expect(screen.getByText("Most to learn here")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Earlier grids" })).toBeInTheDocument();
+    expect(screen.getByText("Archived on 1 Oct 2026")).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("link", { name: /Celebration Grid is a Management 3\.0 practice/ })
+    ).toHaveLength(1);
   });
 });

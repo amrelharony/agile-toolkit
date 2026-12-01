@@ -2,16 +2,27 @@
  * The Management Kit's example, from Load example: a delegation board for a
  * squad and its manager, with six decision areas at different stages (agreed
  * with a check-again day, agreed after a round, agreed once before, and one
- * still open with a wide round to talk about). Every id is an example id:
- * never sent, counted, linked to a teammate or offered for the team, and
- * Clear example removes it with Undo.
+ * still open with a wide round to talk about); a person's motivator sort
+ * against a coming change and the team's view from a round of five; a
+ * values sort with no name and a team value set with its shortlist, points
+ * from six people, four agreed values and five lines. Every id is an
+ * example id: never sent, counted, linked to a teammate or offered for the
+ * team, and Clear example removes it with Undo.
  */
 
-import type { DelegationBoard } from "@/lib/stores/workspace-types";
+import type {
+  DelegationBoard,
+  MotivatorSort,
+  TeamValueSet,
+  ValuesSort,
+} from "@/lib/stores/workspace-types";
 import { exampleId } from "@/lib/utils/example-id";
 
 export interface ManagementKitExample {
   delegationBoards: DelegationBoard[];
+  motivatorSorts: MotivatorSort[];
+  valuesSorts: ValuesSort[];
+  teamValueSets: TeamValueSet[];
 }
 
 const DAY_MS = 86_400_000;
@@ -89,5 +100,146 @@ export function buildExample(now: Date = new Date()): ManagementKitExample {
     createdAt: ago(20),
     updatedAt: ago(13),
   };
-  return { delegationBoards: [board] };
+  const day = (days: number) => ago(days).slice(0, 10);
+  const personal: MotivatorSort = {
+    id: exampleId("mot-rania"),
+    kind: "personal",
+    person: "Rania (example)",
+    date: day(6),
+    order: [
+      "mastery",
+      "curiosity",
+      "goal",
+      "relatedness",
+      "freedom",
+      "acceptance",
+      "honour",
+      "order",
+      "status",
+      "power",
+    ],
+    change: "Moving to the payments team",
+    moves: { mastery: 1, relatedness: -1, order: -1 },
+    createdAt: ago(6),
+    updatedAt: ago(6),
+  };
+  const team: MotivatorSort = {
+    id: exampleId("mot-team"),
+    kind: "team",
+    date: day(5),
+    order: [
+      "mastery",
+      "curiosity",
+      "relatedness",
+      "goal",
+      "freedom",
+      "acceptance",
+      "honour",
+      "order",
+      "power",
+      "status",
+    ],
+    // Borda points in MOTIVATOR_IDS order, from five people (225 in all).
+    points: [35, 18, 22, 38, 9, 25, 30, 13, 28, 7],
+    ballots: 5,
+    source: "room",
+    change: "Joining the payments team next quarter",
+    changeCounts: {
+      curiosity: [0, 1, 4],
+      honour: [0, 5, 0],
+      acceptance: [2, 3, 0],
+      mastery: [0, 2, 3],
+      power: [0, 4, 1],
+      freedom: [1, 4, 0],
+      relatedness: [3, 2, 0],
+      order: [4, 1, 0],
+      goal: [1, 3, 1],
+      status: [0, 5, 0],
+    },
+    changeBallots: 5,
+    createdAt: ago(5),
+    updatedAt: ago(5),
+  };
+  const values: ValuesSort = {
+    id: exampleId("vals-1"),
+    date: day(8),
+    piles: {
+      openness: "most",
+      focus: "most",
+      fun: "most",
+      transparency: "most",
+      learning: "most",
+      trust: "most",
+      courage: "some",
+      quality: "some",
+      kindness: "some",
+      speed: "less",
+      calm: "less",
+    },
+    top: ["openness", "transparency", "focus", "fun", "trust"],
+    createdAt: ago(8),
+    updatedAt: ago(8),
+  };
+  const set: TeamValueSet = {
+    id: exampleId("tvs-team"),
+    title: "What we work by",
+    note: "Picked together at our team day, to guide how we treat each other.",
+    date: day(4),
+    shortlist: [
+      "openness",
+      "focus",
+      "courage",
+      "fun",
+      "transparency",
+      "trust",
+      "quality",
+      "learning",
+    ],
+    // Borda points from six people (168 in all: each order of eight hands out 28).
+    points: {
+      openness: 36,
+      focus: 33,
+      courage: 30,
+      fun: 25,
+      transparency: 18,
+      trust: 14,
+      quality: 8,
+      learning: 4,
+    },
+    ballots: 6,
+    source: "room",
+    agreed: ["openness", "focus", "courage", "fun"],
+    agreedAt: ago(4),
+    lines: [
+      {
+        id: exampleId("line-1"),
+        valueId: "openness",
+        text: "We share bad news the day we learn it.",
+      },
+      {
+        id: exampleId("line-2"),
+        valueId: "openness",
+        text: "We show unfinished work to get feedback early.",
+      },
+      {
+        id: exampleId("line-3"),
+        valueId: "focus",
+        text: "We keep only a few items in progress at once.",
+      },
+      {
+        id: exampleId("line-4"),
+        valueId: "courage",
+        text: "We raise a risk in the meeting, not only afterwards in private.",
+      },
+      { id: exampleId("line-5"), valueId: "fun", text: "We make time to celebrate small wins." },
+    ],
+    createdAt: ago(4),
+    updatedAt: ago(4),
+  };
+  return {
+    delegationBoards: [board],
+    motivatorSorts: [personal, team],
+    valuesSorts: [values],
+    teamValueSets: [set],
+  };
 }
