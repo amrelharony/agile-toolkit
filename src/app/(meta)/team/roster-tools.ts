@@ -123,7 +123,7 @@ export const ROSTER_TOOLS: readonly { toolId: string; use: string }[] = [
   },
   {
     toolId: "community-of-practice",
-    use: "Offers teammates as members and coordinators; people from other teams can be typed in.",
+    use: "Offers teammates as members and coordinators, as who proposed a topic and as a session's host; people from other teams can be typed in.",
   },
   {
     toolId: "hiring-kit",
