@@ -410,6 +410,39 @@ describe("topics", () => {
     expect(screen.getByText("This community already has that topic.")).toBeInTheDocument();
   });
 
+  it("names the buttons and Training Planner in the empty backlog", () => {
+    seed([community()]);
+    renderPage();
+    tab("Topics");
+    expect(
+      screen.getByText(
+        "No topics yet. Use Add topic or Ideas without AI above. Open questions sent from Training Planner land here too."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add topic" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ideas without AI" })).toBeInTheDocument();
+  });
+
+  it("says a full list needs a delete, since dropped topics still count", () => {
+    seed([
+      community({
+        topics: Array.from({ length: 80 }, (_, i) =>
+          topic(`f${i}`, i === 0 ? { status: "dropped" } : {})
+        ),
+      }),
+    ]);
+    renderPage();
+    tab("Topics");
+    fireEvent.change(screen.getByRole("textbox", { name: /^Topic/ }), {
+      target: { value: "One more" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add topic" }));
+    expect(
+      screen.getByText("This community's topic list is full (80). Delete one first.")
+    ).toBeInTheDocument();
+    expect(byId("cop_1").topics).toHaveLength(80);
+  });
+
   it("sets a status, and reads a topic done in a removed session", () => {
     seed([
       community({

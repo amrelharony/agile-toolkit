@@ -92,11 +92,16 @@ function usePollModule(): PollModule | null {
 
 /** What the page says when the kit's topic rule refuses a topic. */
 export const TOPIC_REFUSAL_TEXT: Record<TopicRefusal | "blank", string> = {
-  full: `This community's topic list is full (${TOOL_LIST_MAX.communityTopics}). Drop or delete one first.`,
+  // The cap counts every stored topic, dropped and done ones too: only a delete frees a place.
+  full: `This community's topic list is full (${TOOL_LIST_MAX.communityTopics}). Delete one first.`,
   duplicate: "This community already has that topic.",
   too_big: "This community is too big to save another topic. Shorten or remove some of its lines.",
   blank: "Write the topic first.",
 };
+
+/** The ideas button's two labels: with AI, and without (what it reads while AI is off or loading). */
+const IDEAS_LABEL = "Ask Amr for topic ideas";
+const IDEAS_FALLBACK_LABEL = "Ideas without AI";
 
 interface TopicDraft {
   title: string;
@@ -417,8 +422,8 @@ export function TopicsTab({
       <div ref={buttonWrap} className="space-y-2">
         <AiButton
           task={communityTopicsTask}
-          label="Ask Amr for topic ideas"
-          fallbackLabel="Ideas without AI"
+          label={IDEAS_LABEL}
+          fallbackLabel={IDEAS_FALLBACK_LABEL}
           input={() => {
             const cur = read() ?? c;
             return topicIdeasInputFor(
@@ -486,7 +491,10 @@ export function TopicsTab({
         Topic backlog
       </h3>
       {topics.length === 0 ? (
-        <p className="text-sm text-sub">No topics yet. Add one above, or ask for ideas.</p>
+        <p className="text-sm text-sub">
+          No topics yet. Use Add topic or {ai.available ? IDEAS_LABEL : IDEAS_FALLBACK_LABEL} above.
+          Open questions sent from Training Planner land here too.
+        </p>
       ) : (
         <ul
           aria-label={`Topics of ${c.name}`}
