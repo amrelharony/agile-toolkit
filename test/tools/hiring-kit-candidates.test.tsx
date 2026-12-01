@@ -754,6 +754,47 @@ describe("removing candidates", () => {
     expect(stored()).toHaveLength(1);
   });
 
+  it("tells apart removed roles' candidates with the same code, by the day each was added", async () => {
+    seed(
+      [plan()],
+      [
+        candidate({
+          id: "x1",
+          planId: "hire_gone",
+          label: "C-01",
+          createdAt: "2026-11-02T09:00:00.000Z",
+        }),
+        candidate({
+          id: "x2",
+          planId: "hire_old",
+          label: "C-01",
+          createdAt: "2026-11-05T09:00:00.000Z",
+        }),
+        candidate({
+          id: "x3",
+          planId: "hire_old2",
+          label: "c-01",
+          createdAt: "2026-11-05T10:00:00.000Z",
+        }),
+        candidate({ id: "x4", planId: "hire_gone", label: "Z-9" }),
+      ]
+    );
+    await openCandidatesTab();
+    const section = screen.getByRole("region", { name: "Candidates of a removed role" });
+    const buttons = within(section)
+      .getAllByRole("button")
+      .map((b) => b.getAttribute("aria-label"));
+    expect(buttons).toEqual([
+      "Remove C-01, added 2 Nov 2026",
+      "Remove C-01, added 5 Nov 2026 (1)",
+      "Remove c-01, added 5 Nov 2026 (2)",
+      "Remove Z-9",
+    ]);
+    expect(within(section).getByText("C-01, added 2 Nov 2026")).toBeInTheDocument();
+    fireEvent.click(within(section).getByRole("button", { name: "Remove C-01, added 2 Nov 2026" }));
+    expect(stored().map((c) => c.id)).toEqual(["x2", "x3", "x4"]);
+  });
+
   it("moves focus to the line saying to start a plan when the last removed role's candidate goes and no plan is left", async () => {
     seed([], [candidate({ planId: "hire_gone", label: "Z-9" })]);
     await openCandidatesTab();
