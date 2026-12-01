@@ -1411,6 +1411,46 @@ describe("values", () => {
     expect(screen.queryByText(/It needs at least 3 saved sorts/)).toBeNull();
   });
 
+  it("reads each score with its unit agreeing with the number", async () => {
+    useWorkspaceStore.setState({
+      teamValueSets: [
+        valueSet({
+          points: { openness: 1, focus: 9, courage: 0, fun: 2 },
+          ballots: 3,
+          source: "room",
+        }),
+      ],
+    });
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    const items = () =>
+      within(screen.getByRole("list", { name: "The shortlist" }))
+        .getAllByRole("listitem")
+        .map((li) => li.textContent);
+    expect(items()).toEqual([
+      "Focus · 9 points",
+      "Fun · 2 points",
+      "Openness · 1 point",
+      "Courage · 0 points",
+    ]);
+    act(() =>
+      ws().upsertTeamValueSet(
+        valueSet({
+          counts: { openness: 1, focus: 3, courage: 0, fun: 0 },
+          ballots: 4,
+          source: "hands",
+        })
+      )
+    );
+    expect(items().slice(0, 2)).toEqual(["Focus · 3 hands", "Openness · 1 hand"]);
+    act(() =>
+      ws().upsertTeamValueSet(
+        valueSet({ counts: { openness: 3, focus: 1 }, ballots: 3, source: "sorts" })
+      )
+    );
+    expect(items().slice(0, 2)).toEqual(["Openness · 3 top fives", "Focus · 1 top five"]);
+  });
+
   it("refuses a shortlist under 2 values", async () => {
     await renderPage({ boards: false });
     await openTab("Values", /^My values/);

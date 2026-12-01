@@ -1006,16 +1006,22 @@ function SetForm({
   );
 }
 
+/** A shortlist score's unit after 1, and after any other number. */
+const UNITS = {
+  points: ["point", "points"],
+  sorts: ["top five", "top fives"],
+  hands: ["hand", "hands"],
+} as const;
+
 /** The shortlist, most points (or hands) first. */
 function Shortlist({ set }: { set: TeamValueSet }) {
   const ranked = rankedShortlist(set);
-  const what = set.points
-    ? "points"
+  const unit = set.points
+    ? UNITS.points
     : set.counts
-      ? set.source === "sorts"
-        ? "top fives"
-        : "hands"
+      ? UNITS[set.source === "sorts" ? "sorts" : "hands"]
       : null;
+  const what = unit?.[1] ?? null;
   const markdown = useMemo(() => valueSetMarkdown(set), [set]);
   return (
     <div className="min-w-0 space-y-2">
@@ -1040,10 +1046,10 @@ function Shortlist({ set }: { set: TeamValueSet }) {
         {ranked.map((x) => (
           <li key={x.id} className="min-w-0 break-words">
             <span className="font-medium">{valueName(x.id, set.custom)}</span>
-            {x.score !== null && (
+            {x.score !== null && unit && (
               <span className="text-sub">
                 {" "}
-                · {x.score} {what}
+                · {x.score} {x.score === 1 ? unit[0] : unit[1]}
               </span>
             )}
             {set.agreed.includes(x.id) && <span className="text-sub"> · agreed</span>}
