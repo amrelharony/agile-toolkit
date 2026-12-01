@@ -136,9 +136,11 @@ export function SmGrowthClient() {
   const checkResultsRef = useRef<HTMLSpanElement>(null);
   const checkPickerRef = useRef<HTMLSelectElement>(null);
   const checkEmptyRef = useRef<HTMLDivElement>(null);
-  const [focusTo, setFocusTo] = useState<"check-results" | "check-picker" | "check-empty" | null>(
-    null
-  );
+  // Each tab's trigger: where focus goes when what held it leaves on Audit or Plan.
+  const tabRefs = useRef<Partial<Record<SmGrowthTab, HTMLButtonElement | null>>>({});
+  const [focusTo, setFocusTo] = useState<
+    "check-results" | "check-picker" | "check-empty" | "tab" | null
+  >(null);
   useEffect(() => {
     if (!focusTo) return;
     const el =
@@ -146,10 +148,12 @@ export function SmGrowthClient() {
         ? checkResultsRef.current
         : focusTo === "check-picker"
           ? (checkPickerRef.current ?? checkResultsRef.current)
-          : checkEmptyRef.current;
+          : focusTo === "check-empty"
+            ? checkEmptyRef.current
+            : tabRefs.current[tab];
     el?.focus();
     setFocusTo(null);
-  }, [focusTo, checks]);
+  }, [focusTo, checks, tab]);
 
   /* ── Links ────────────────────────────────────────────────────────── */
 
@@ -201,6 +205,8 @@ export function SmGrowthClient() {
     for (const s of ex.steps) ws().upsertSmGrowthStep(s);
     setCheckId(null);
     setAuditId(null);
+    // The Load an example button went with the empty state: focus the example's check.
+    setFocusTo("check-results");
   };
 
   const clearExample = () => {
@@ -237,8 +243,10 @@ export function SmGrowthClient() {
     });
     setCheckId(null);
     setAuditId(null);
+    // The notice that held focus is gone: focus what's left on this tab, or its trigger.
     const left = roundsFor(ws().assessmentRounds, SM_GROWTH_TOOL, SM_COMPETENCY_ID, "self");
     if (tab === "check") setFocusTo(left.length > 0 ? "check-picker" : "check-empty");
+    else setFocusTo("tab");
   };
 
   /* ── Export and prompts ───────────────────────────────────────────── */
@@ -291,15 +299,33 @@ export function SmGrowthClient() {
 
       <Tabs value={tab} onValueChange={(v) => isTab(v) && setTab(v)} className="min-w-0">
         <TabsList className="mb-4 h-auto border border-border bg-surface-deep">
-          <TabsTrigger value="check" className={TAB_CLASS}>
+          <TabsTrigger
+            value="check"
+            ref={(el) => {
+              tabRefs.current.check = el;
+            }}
+            className={TAB_CLASS}
+          >
             <Radar className="h-3.5 w-3.5" aria-hidden="true" />
             My check
           </TabsTrigger>
-          <TabsTrigger value="audit" className={TAB_CLASS}>
+          <TabsTrigger
+            value="audit"
+            ref={(el) => {
+              tabRefs.current.audit = el;
+            }}
+            className={TAB_CLASS}
+          >
             <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
             Scrum audit
           </TabsTrigger>
-          <TabsTrigger value="plan" className={TAB_CLASS}>
+          <TabsTrigger
+            value="plan"
+            ref={(el) => {
+              tabRefs.current.plan = el;
+            }}
+            className={TAB_CLASS}
+          >
             <ListTodo className="h-3.5 w-3.5" aria-hidden="true" />
             Growth plan
           </TabsTrigger>

@@ -336,6 +336,21 @@ describe("Scrum Master Growth: empty state and the example", () => {
     expect(steps()).toHaveLength(4);
     expect(audits()).toHaveLength(1);
   });
+
+  it("focuses the example's check on load, and the tab on Clear example from Audit or Plan", async () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    await waitFor(() => expect(screen.getByText("Your check")).toHaveFocus(), LOADED);
+
+    openTab("Scrum audit");
+    fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Scrum audit" })).toHaveFocus());
+    act(() => lastUndo().revert());
+
+    openTab("Growth plan");
+    fireEvent.click(await screen.findByRole("button", { name: "Clear example" }));
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Growth plan" })).toHaveFocus());
+  });
 });
 
 describe("Scrum Master Growth: My check", () => {
