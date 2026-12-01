@@ -1,0 +1,148 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import {
+  GAME_SESSION_CAPS as C,
+  GAME_SESSION_KEY,
+  newGameSession,
+  normalizeGameSession,
+  withRound,
+} from "@/lib/icebreaker/session";
+import {
+  PLAYABLE,
+  PLAYABLE_BUILT,
+  activityOfGame,
+  gameOfActivity,
+  playsLive,
+} from "@/lib/icebreaker/games";
+
+/**
+ * The tab's game: read back only as a game of its own activity, its lists
+ * cut to their caps and its texts cleaned; and the playable map.
+ */
+
+describe("the playable games", () => {
+  it("map six activities, three of them built here", () => {
+    expect(Object.keys(PLAYABLE)).toHaveLength(6);
+    expect(PLAYABLE_BUILT).toEqual(["two-truths", "rather", "spectrum"]);
+    expect(gameOfActivity("q-1")).toBe("two-truths");
+    expect(gameOfActivity("q-5")).toBe("rather");
+    expect(gameOfActivity("q-11")).toBe("spectrum");
+    expect(gameOfActivity("g-3")).toBeNull(); // not built yet
+    expect(gameOfActivity("q-2")).toBeNull();
+    expect(activityOfGame("rather")).toBe("q-5");
+    expect(activityOfGame("bingo")).toBeNull();
+    expect(activityOfGame("nope")).toBeNull();
+    expect(playsLive("rather")).toBe(true);
+    expect(playsLive("spectrum")).toBe(false);
+  });
+});
+
+describe("normalizeGameSession", () => {
+  it("is kept in this tab only", () => {
+    expect(GAME_SESSION_KEY).toBe("agile-toolkit:icebreaker:game");
+  });
+
+  it("reads only a game of its own activity", () => {
+    expect(normalizeGameSession(null)).toBeNull();
+    expect(normalizeGameSession({ game: "rather", activityId: "q-1" })).toBeNull();
+    expect(normalizeGameSession({ game: "darts", activityId: "q-5" })).toBeNull();
+    expect(normalizeGameSession({ game: "rather", activityId: "zz" })).toBeNull();
+    expect(normalizeGameSession(newGameSession("rather", "q-5"))).toEqual({
+      game: "rather",
+      activityId: "q-5",
+      players: [],
+      scores: [],
+      turn: 0,
+      log: [],
+      bag: [],
+    });
+  });
+
+  it("cuts lists to their caps, cleans texts and keeps scores in step", () => {
+    const s = normalizeGameSession({
+      game: "two-truths",
+      activityId: "q-1",
+      startedAt: "2026-11-30T10:00:00.000Z",
+      mode: "live",
+      players: ["Ana", "ana", "Bo‮", ...Array.from({ length: 30 }, (_, i) => `P${i}`)],
+      scores: [5, 2000],
+      turn: -1,
+      bag: ["ib_wyr_01", 4, "x".repeat(500)],
+      log: [
+        { prompt: "Would you rather tea or coffee?", totals: [3, 1, 5000, -2, 1, 1, 1, 1] },
+        { prompt: "" },
+      ],
+      truths: [
+        { teller: "Ana", statements: ["a", "b", "c"], lie: 1 },
+        { teller: "Eli", statements: ["a", "b"], lie: 0 },
+        { teller: "Bo", statements: ["a", "b", "c"], lie: 3 },
+      ],
+    })!;
+    expect(s.players.slice(0, 2)).toEqual(["Ana", "Bo"]);
+    expect(s.players).toHaveLength(C.players);
+    expect(s.scores).toEqual([5, 0, ...Array(C.players - 2).fill(0)]);
+    expect(s.turn).toBe(0);
+    expect(s.bag).toEqual(["ib_wyr_01"]);
+    expect(s.log).toEqual([
+      { n: 1, prompt: "Would you rather tea or coffee?", totals: [3, 1, 0, 0, 1, 1] },
+    ]);
+    expect(s.truths).toEqual([{ teller: "Ana", statements: ["a", "b", "c"], lie: 1 }]);
+    expect(s.mode).toBe("live");
+    // No mode before it starts.
+    expect(normalizeGameSession({ game: "rather", activityId: "q-5", mode: "live" })?.mode).toBe(
+      undefined
+    );
+  });
+
+  it("reads a bingo round and an escape run only whole", () => {
+    const base = { game: "rather", activityId: "q-5" };
+    const words = "abcdefghijklmnopqrstuvwxy".split("");
+    expect(
+      normalizeGameSession({
+        ...base,
+        bingo: {
+          roundId: "ABCD2345",
+          title: "Sprint",
+          words,
+          size: 5,
+          free: true,
+          called: [0, 0, 99],
+        },
+      })?.bingo
+    ).toEqual({ roundId: "ABCD2345", title: "Sprint", words, size: 5, free: true, called: [0] });
+    expect(
+      normalizeGameSession({ ...base, bingo: { roundId: "x", words, size: 5 } })?.bingo
+    ).toBeUndefined();
+    expect(
+      normalizeGameSession({
+        ...base,
+        escape: {
+          chainId: "stuck-release",
+          players: 4,
+          minutes: 15,
+          startedAt: "2026-11-30T10:00:00Z",
+          hints: { "lock-1": 1, "lock-2": 7 },
+        },
+      })?.escape
+    ).toEqual({
+      chainId: "stuck-release",
+      players: 4,
+      minutes: 15,
+      startedAt: "2026-11-30T10:00:00Z",
+      hints: { "lock-1": 1 },
+    });
+  });
+});
+
+describe("withRound", () => {
+  it("numbers rounds, cleans them and keeps the newest 30", () => {
+    let s = newGameSession("rather", "q-5");
+    s = withRound(s, { prompt: "Tea‮ or coffee?", totals: [2, 3.7], note: "" });
+    expect(s.log).toEqual([{ n: 1, prompt: "Tea or coffee?", totals: [2, 3] }]);
+    for (let i = 0; i < 40; i++) s = withRound(s, { prompt: `Round ${i}` });
+    expect(s.log).toHaveLength(C.log);
+    expect(s.log.at(-1)?.n).toBe(41);
+    expect(s.log[0].n).toBe(12);
+    expect(withRound(s, { prompt: "x".repeat(300) }).log.at(-1)?.prompt).toHaveLength(C.logPrompt);
+  });
+});
