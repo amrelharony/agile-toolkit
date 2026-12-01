@@ -35,6 +35,7 @@ import { STORY_MAP_ID } from "@/lib/stores/workspace-types";
 import { RETRO_COLUMN_PALETTE } from "@/lib/constants/retro-formats";
 import { isRetroVotes } from "@/lib/retro/board";
 import { isCardDay } from "@/lib/retro/seismograph-format";
+import { TEAM_NAME_MAX, readTeams } from "@/lib/retro/overall-format";
 import { themed } from "@/lib/utils/theme-color";
 import { latestCheckInDay, withCheckIn } from "@/lib/okrs/progress";
 import { isIsoDate } from "@/lib/sprints/calendar";
@@ -98,8 +99,12 @@ export function readRetro(state: unknown): RetroBoard | null {
       discussing: false,
       // An Emotional Seismograph card's sprint day: a whole number in range only.
       ...(isCardDay(c.day) ? { day: c.day } : {}),
+      // An overall retro's team tag: the board's readers check it against its teams.
+      ...(isStr(c.team, TEAM_NAME_MAX) && c.team ? { team: c.team } : {}),
     });
   }
+  // An overall retro's teams, only when they are valid teams (lib/retro/overall-format).
+  const teams = readTeams(s.teams);
   return {
     id: "retro:shared",
     format: {
@@ -120,6 +125,7 @@ export function readRetro(state: unknown): RetroBoard | null {
     timerRunning: false,
     discussingIndex: 0,
     ...(isRetroVotes(s.votesPerPerson) ? { votesPerPerson: s.votesPerPerson } : {}),
+    ...(teams ? { teams } : {}),
   };
 }
 
