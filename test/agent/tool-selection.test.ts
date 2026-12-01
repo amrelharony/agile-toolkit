@@ -491,6 +491,26 @@ describe("selectTurnToolIds on the real registry", () => {
       expect(own("one-on-one").filter((id) => id.startsWith("tool.coaching_studio."))).toEqual([]);
     });
 
+    // P3.5b: the six verbs on their own page; the audit's lines go to the
+    // retro, and the page links Coaching Studio's stances and Feedback
+    // Studio, but none of them offers Amr Scrum Master Growth's verbs.
+    it("gives Scrum Master Growth's page its own verbs, and the retro and the studios none of them", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      expect(own("sm-growth")).toEqual(
+        expect.arrayContaining(
+          ["list_state", "get_step", "record_check", "record_audit", "add_step", "set_step"].map(
+            (verb) => `tool.sm_growth.${verb}`
+          )
+        )
+      );
+      for (const page of ["retro", "retro-actions", "coaching-studio", "feedback-studio"]) {
+        expect(
+          own(page).filter((id) => id.startsWith("tool.sm_growth.")),
+          page
+        ).toEqual([]);
+      }
+    });
+
     // P3.7: the four verbs on their own page; the Retro Board runs the
     // Celebration Grid, and the Working Agreement takes its rules, but
     // neither offers Amr the kit's verbs.
