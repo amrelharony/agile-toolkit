@@ -349,14 +349,24 @@ export function talkAbout(counts: readonly number[]): boolean {
   return s !== null && s.high - s.low >= 2;
 }
 
-/** The areas whose last round says "Talk about this first", the widest spread first. */
+/**
+ * The area's last round spanned three levels or more and the team hasn't
+ * settled it since: no level, or a level agreed before that round (an
+ * agreement with no date counts as before).
+ */
+export function stillToTalk(a: DelegationArea): boolean {
+  if (!a.lastRound || !talkAbout(a.lastRound.counts)) return false;
+  return a.level === undefined || (a.agreedAt ?? "") < a.lastRound.at;
+}
+
+/** The areas whose last round says "Talk about this first" and that aren't settled since, the widest spread first. */
 export function talkFirst(b: DelegationBoard): DelegationArea[] {
   const width = (a: DelegationArea) => {
     const s = a.lastRound ? spreadOf(a.lastRound.counts) : null;
     return s ? s.high - s.low : -1;
   };
   return b.areas
-    .filter((a) => a.lastRound && talkAbout(a.lastRound.counts))
+    .filter(stillToTalk)
     .map((a, i) => ({ a, i, w: width(a) }))
     .sort((x, y) => y.w - x.w || x.i - y.i)
     .map((x) => x.a);

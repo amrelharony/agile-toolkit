@@ -6,8 +6,9 @@
  * image named "Level 5 of 7"); from md the meter's dots line up under the
  * board's 1–7 header. Under it: the last round (how many answered, the
  * spread, "Talk about this first" when the picks span three levels or
- * more), when it was agreed and the check-again day (marked due once
- * passed), and whether it went to the Working Agreement.
+ * more and no level was agreed since), when it was agreed and the
+ * check-again day (marked due once passed), and whether it went to the
+ * Working Agreement.
  *
  * Its buttons: Agree a level (opens the level panel: Agreed level, Check
  * again by, Clear the level and Send to…), Edit and Delete, each named by
@@ -36,7 +37,7 @@ import {
   reviewIn,
   roundCounts,
   spreadOf,
-  talkAbout,
+  stillToTalk,
   type AreaEdit,
 } from "@/lib/management-kit/model";
 import { findLink } from "@/lib/handoffs/links";
@@ -169,7 +170,7 @@ export function AreaRow({
         <p className="text-xs text-sub">
           Last round: {round.responses} answered
           {spread ? `, picks from ${spread.low} to ${spread.high}` : ""} ({roundCounts(round)})
-          {talkAbout(round.counts) && (
+          {stillToTalk(a) && (
             <span className="ml-1 font-semibold text-text">Talk about this first.</span>
           )}
         </p>

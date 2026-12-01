@@ -30,6 +30,7 @@ import {
   reviewIn,
   roundCounts,
   spreadOf,
+  stillToTalk,
   talkAbout,
   talkFirst,
   validateBoard,
@@ -267,6 +268,21 @@ describe("a round's totals", () => {
     ]);
     expect(talkFirst(b).map((a) => a.text)).toEqual(["Wide", "Narrow"]);
   });
+
+  it("leaves out an area agreed since its round, keeping one agreed before it or undated", () => {
+    const wide = { at: AT, source: "room" as const, responses: 5, counts: [1, 0, 0, 0, 0, 0, 4] };
+    const b = board([
+      area("a1", "Agreed since", { lastRound: wide, level: 6, agreedAt: LATER }),
+      area("a2", "Agreed before", { lastRound: { ...wide, at: LATER }, level: 3, agreedAt: AT }),
+      area("a3", "Agreed, no date", { lastRound: wide, level: 4 }),
+      area("a4", "Open", { lastRound: wide }),
+    ]);
+    expect(talkFirst(b).map((a) => a.text)).toEqual(["Agreed before", "Agreed, no date", "Open"]);
+    expect(b.areas.map(stillToTalk)).toEqual([false, true, true, true]);
+    // Agreeing it after the round settles it.
+    expect(stillToTalk(withLevel(b, "a4", 5, LATER).areas[3])).toBe(false);
+    expect(stillToTalk(area("a5", "No round"))).toBe(false);
+  });
 });
 
 describe("saving and sending", () => {
@@ -321,7 +337,8 @@ describe("the example", () => {
     expect(readDelegationBoards([b])).toEqual([b]);
     expect([b.id, ...b.areas.map((a) => a.id)].every((id) => id.startsWith("example-"))).toBe(true);
     expect(b.areas).toHaveLength(6);
-    expect(talkFirst(b).map((a) => a.text)).toContain("How we spend the training budget");
+    // Two agreed after their round: only the one still open is listed to talk about.
+    expect(talkFirst(b).map((a) => a.text)).toEqual(["How we spend the training budget"]);
     expect(fitsBoardRow(b)).toBe(true);
   });
 });

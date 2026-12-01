@@ -814,6 +814,21 @@ describe("delegation", () => {
     expect(screen.queryByText(/Sent to the Working Agreement/)).toBeNull();
   });
 
+  it("lists only areas not agreed since their round under Talk about this first", async () => {
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    const box = (await screen.findByText("Picks spanned three levels or more, the widest first."))
+      .parentElement as HTMLElement;
+    // Choosing the tools (5 to 7) and Who joins (3 to 5) were agreed after their round.
+    expect(
+      within(box)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent)
+    ).toEqual(["How we spend the training budget"]);
+    // Each row marks it the same way.
+    expect(screen.getAllByText("Talk about this first.")).toHaveLength(1);
+  });
+
   it("never sends from the example board, saying why", async () => {
     await renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
