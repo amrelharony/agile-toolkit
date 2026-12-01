@@ -152,6 +152,25 @@ export function dayText(day: string): string {
   });
 }
 
+/**
+ * Each audit's name, by id: its day ("1 Dec 2026"), numbered in the order
+ * saved when another audit shares that day ("1 Dec 2026 (1)", "1 Dec 2026
+ * (2)"), so the picker and the delete toast tell them apart. `audits` are
+ * oldest first, as `readAudits` gives them.
+ */
+export function auditNames(audits: readonly Pick<SmAudit, "id" | "day">[]): Map<string, string> {
+  const onDay = new Map<string, number>();
+  for (const a of audits) onDay.set(a.day, (onDay.get(a.day) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  const names = new Map<string, string>();
+  for (const a of audits) {
+    const n = (seen.get(a.day) ?? 0) + 1;
+    seen.set(a.day, n);
+    names.set(a.id, (onDay.get(a.day) ?? 0) > 1 ? `${dayText(a.day)} (${n})` : dayText(a.day));
+  }
+  return names;
+}
+
 /** Why `day` can't date an audit, a check or evidence, or null: not a day, or after `today`. */
 export function pastDayProblem(day: string | null | undefined, today: string): string | null {
   if (!isRealDay(day)) return "Pick a day.";

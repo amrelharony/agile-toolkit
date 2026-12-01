@@ -17,6 +17,7 @@ import {
   SM_OPEN_STEPS_MAX,
   addStepProblem,
   auditContentOf,
+  auditNames,
   auditScore,
   ideaOf,
   ideasFor,
@@ -171,6 +172,23 @@ describe("readSteps", () => {
     expect(s.why).toHaveLength(200);
     expect(s.evidence).toHaveLength(10);
     expect(s.evidence![0].text).toHaveLength(500);
+  });
+});
+
+describe("auditNames", () => {
+  it("names an audit by its day, numbering two on one day in the order saved", () => {
+    const names = auditNames([
+      { id: "a", day: "2026-11-01" },
+      { id: "b", day: "2026-12-01" },
+      { id: "c", day: "2026-12-01" },
+      { id: "d", day: "2026-12-01" },
+    ]);
+    expect(Object.fromEntries(names)).toEqual({
+      a: "1 Nov 2026",
+      b: "1 Dec 2026 (1)",
+      c: "1 Dec 2026 (2)",
+      d: "1 Dec 2026 (3)",
+    });
   });
 });
 

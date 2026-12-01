@@ -617,6 +617,27 @@ describe("Scrum Master Growth: Scrum audit", () => {
     act(() => lastUndo().revert());
     expect(audits()).toHaveLength(1);
   });
+
+  it("numbers two audits of one day in the picker and the delete toast", async () => {
+    useWorkspaceStore.setState({
+      smAudits: [
+        audit({}, { id: "saud_old", day: "2026-11-01" }),
+        audit({}, { id: "saud_a1", createdAt: "2026-11-20T09:00:00.000Z" }),
+        audit({ "sprint-length": "no" }, { id: "saud_a2", createdAt: "2026-11-20T15:00:00.000Z" }),
+      ],
+    });
+    renderPage();
+    openTab("Scrum audit");
+    const picker = (await screen.findByLabelText("Audit", {}, LOADED)) as HTMLSelectElement;
+    expect(Array.from(picker.options).map((o) => [o.value, o.text])).toEqual([
+      ["saud_a2", "20 Nov 2026 (2)"],
+      ["saud_a1", "20 Nov 2026 (1)"],
+      ["saud_old", "1 Nov 2026"],
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Delete this audit" }));
+    expect(lastUndo()).toMatchObject({ label: "Deleted the audit of 20 Nov 2026 (2)" });
+    expect(audits().map((a) => a.id)).toEqual(["saud_old", "saud_a1"]);
+  });
 });
 
 describe("Scrum Master Growth: Growth plan", () => {

@@ -24,6 +24,7 @@ import {
   EXAMPLE_LINES_NOT_SENT,
   SM_ANSWER_LABELS,
   SM_GROWTH_TOOL,
+  auditNames,
   auditScore,
   dayText,
   newAuditId,
@@ -89,6 +90,9 @@ export function AuditTab({
     audits[audits.length - 1] ??
     null;
   const showForm = audits.length === 0 || formOpen;
+  // Two audits on one day are numbered, in the picker and the delete toast.
+  const names = auditNames(audits);
+  const nameOf = (a: SmAudit) => names.get(a.id) ?? dayText(a.day);
   // Where focus goes next: the form's heading (opened, or the last audit gone) or the results (saved).
   const againRef = useRef<HTMLButtonElement>(null);
   const [focusTo, setFocusTo] = useState<"form" | "results" | "again" | null>(null);
@@ -145,7 +149,7 @@ export function AuditTab({
     if (!removed) return;
     const left = audits.length - 1;
     undoable({
-      label: `Deleted the audit of ${dayText(audit.day)}`,
+      label: `Deleted the audit of ${nameOf(audit)}`,
       id: SM_TOAST_IDS.auditDeleted,
       apply: () => ws().removeSmAudit(removed.id),
       revert: () => {
@@ -186,7 +190,7 @@ export function AuditTab({
               >
                 {[...audits].reverse().map((a) => (
                   <option key={a.id} value={a.id}>
-                    {dayText(a.day)}
+                    {nameOf(a)}
                     {isExampleId(a.id) ? " (example)" : ""}
                   </option>
                 ))}
