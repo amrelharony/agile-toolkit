@@ -63,12 +63,15 @@ export function CandidatesTab({
   plans,
   handle,
   expired,
+  onScoringChange,
 }: {
   plan: HiringPlan | null;
   plans: readonly HiringPlan[];
   handle: HiringHandle;
   /** How many candidates the 90 days removed since the page opened. */
   expired: number;
+  /** Whether an open scorecard holds unsaved work, so the page asks before leaving it. */
+  onScoringChange?: (unsaved: boolean) => void;
 }) {
   const ready = useCandidatesReady();
   const all = useCandidates();
@@ -149,6 +152,7 @@ export function CandidatesTab({
           plan={plan}
           candidate={open}
           handle={handle}
+          onScoringChange={onScoringChange}
           onBack={() => {
             setOpenId(null);
             focusSoon(() => openButton(open.id));

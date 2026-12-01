@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   CANDIDATE_MAX,
+  draftChanged,
   draftFromScorecard,
   hasScorecardErrors,
   questionNumbers,
@@ -56,13 +57,27 @@ export const ScorecardForm = forwardRef<
     card: HiringScorecard | null;
     onSave: (draft: ScorecardDraft, submit: boolean) => string | null;
     onCancel: () => void;
+    /**
+     * Whether the form holds unsaved work (draftChanged against how it
+     * opened); false again once it closes, so the page can ask before a
+     * tab, plan or New plan would throw it away.
+     */
+    onDirtyChange?: (dirty: boolean) => void;
   }
->(function ScorecardForm({ plan, candidate, card, onSave, onCancel }, ref) {
-  const [draft, setDraft] = useState<ScorecardDraft>(() =>
+>(function ScorecardForm({ plan, candidate, card, onSave, onCancel, onDirtyChange }, ref) {
+  const [initial] = useState<ScorecardDraft>(() =>
     card
       ? draftFromScorecard(card, stageQuestions(plan, card.stageId))
       : { stageId: plan.stages[0]?.id ?? "", interviewer: "", choices: {}, evidence: {} }
   );
+  const [draft, setDraft] = useState<ScorecardDraft>(initial);
+  const dirty = draftChanged(initial, draft);
+  const dirtyRef = useRef(onDirtyChange);
+  dirtyRef.current = onDirtyChange;
+  useEffect(() => {
+    dirtyRef.current?.(dirty);
+  }, [dirty]);
+  useEffect(() => () => dirtyRef.current?.(false), []);
   const [mode, setMode] = useState<"draft" | "submit" | null>(null);
   const [tick, setTick] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);

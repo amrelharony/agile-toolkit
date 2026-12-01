@@ -557,6 +557,27 @@ export function draftFromScorecard(
 }
 
 /**
+ * Whether the form holds something its starting draft didn't: an
+ * interviewer typed, a score chosen or changed, a note written or changed
+ * (spacing aside). The stage alone isn't work to lose.
+ */
+export function draftChanged(from: ScorecardDraft, to: ScorecardDraft): boolean {
+  const name = (d: ScorecardDraft) => d.interviewer.replace(/\s+/g, " ").trim();
+  if (name(from) !== name(to)) return true;
+  const ids = new Set([
+    ...Object.keys(from.choices),
+    ...Object.keys(to.choices),
+    ...Object.keys(from.evidence),
+    ...Object.keys(to.evidence),
+  ]);
+  for (const id of ids) {
+    if (from.choices[id] !== to.choices[id]) return true;
+    if ((from.evidence[id] ?? "").trim() !== (to.evidence[id] ?? "").trim()) return true;
+  }
+  return false;
+}
+
+/**
  * The checks on a scorecard, for "Save draft" (a stage and an interviewer
  * not already scoring that stage) or "Submit" (also: every question scored
  * or Not asked, evidence for every score from 1 to 4, at least one score).

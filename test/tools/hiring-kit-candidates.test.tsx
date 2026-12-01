@@ -150,6 +150,8 @@ const undoLast = () => {
   act(() => opts?.action?.onClick());
 };
 const tab = (name: string) => fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
+// `hidden`: an open dialog hides the page from the accessibility tree.
+const planSelect = () => screen.getByRole("combobox", { name: "Plan", hidden: true });
 const seed = (plans: HiringPlan[], candidates: HiringCandidate[]) => {
   useWorkspaceStore.setState({ hiringPlans: plans });
   useHiringCandidates.setState({ candidates });
@@ -195,6 +197,8 @@ beforeAll(async () => {
   await Promise.all([
     import("@/app/(tools)/hiring-kit/candidates/candidates-tab"),
     import("@/app/(tools)/hiring-kit/candidates/remove-plan-dialog"),
+    import("@/components/shared/confirm-dialog"),
+    import("@/app/(tools)/hiring-kit/practice-tab"),
   ]);
 });
 
@@ -341,6 +345,40 @@ describe("scorecards", () => {
     expect(submit).toHaveAccessibleDescription(line);
     fireEvent.click(submit);
     expect(screen.getAllByText(line)).toHaveLength(1);
+    expect(stored()[0].scorecards).toEqual([]);
+  });
+
+  it("asks before another tab or plan throws away a scorecard's unsaved work", async () => {
+    seed([plan(), plan({ id: "hire_b", role: "Scrum Master" })], [candidate()]);
+    await openCandidate("C-01");
+    // Nothing typed yet: nothing to lose, so no question.
+    fireEvent.click(screen.getByRole("button", { name: "Add a scorecard" }));
+    tab("Plan");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("tab", { name: "Plan" })).toHaveAttribute("aria-selected", "true");
+
+    tab("Candidates");
+    fireEvent.click(await screen.findByRole("button", { name: "Open C-01" }, LOADED));
+    newCard("Ana");
+    score(1, "3, Clear evidence");
+    tab("Plan");
+    const dialog = await screen.findByRole("dialog", { name: "Leave this scorecard?" }, LOADED);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Keep scoring" }));
+    expect(screen.getByRole("tab", { name: "Candidates" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+    expect(screen.getByLabelText(/^Interviewer(?!s)/)).toHaveValue("Ana");
+
+    fireEvent.change(planSelect(), { target: { value: "hire_b" } });
+    const again = await screen.findByRole("dialog", { name: "Leave this scorecard?" });
+    expect(planSelect()).toHaveValue("hire_a");
+    fireEvent.click(within(again).getByRole("button", { name: "Leave without saving" }));
+    expect(planSelect()).toHaveValue("hire_b");
+    expect(screen.queryByLabelText(/^Interviewer(?!s)/)).toBeNull();
+    // The form closed, so leaving asks no more.
+    tab("Practice");
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(stored()[0].scorecards).toEqual([]);
   });
 

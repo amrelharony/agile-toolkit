@@ -11,6 +11,7 @@ import {
   candidateStoreProblem,
   candidatesOf,
   candidatesOfRemovedRoles,
+  draftChanged,
   draftFromScorecard,
   hasScorecardErrors,
   hasSubmittedScores,
@@ -335,6 +336,17 @@ describe("scorecards", () => {
     choices: {},
     evidence: {},
     ...over,
+  });
+
+  it("tells unsaved work in the form from spacing and the stage alone", () => {
+    const start = draft({ interviewer: "", choices: { q1: "3" }, evidence: { q1: "Said why." } });
+    expect(draftChanged(start, { ...start, stageId: "s2" })).toBe(false);
+    expect(draftChanged(start, { ...start, interviewer: "  " })).toBe(false);
+    expect(draftChanged(start, { ...start, evidence: { q1: " Said why. ", q2: " " } })).toBe(false);
+    expect(draftChanged(start, { ...start, interviewer: "Ana" })).toBe(true);
+    expect(draftChanged(start, { ...start, choices: { q1: "3", q2: "na" } })).toBe(true);
+    expect(draftChanged(start, { ...start, choices: { q1: "2" } })).toBe(true);
+    expect(draftChanged(start, { ...start, evidence: { q1: "Said something else." } })).toBe(true);
   });
 
   it("saves a draft with a stage and an interviewer not already scoring it", () => {

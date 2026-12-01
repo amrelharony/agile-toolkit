@@ -69,8 +69,13 @@ export const CandidateView = forwardRef<
     handle: HiringHandle;
     onBack: () => void;
     onRemove: () => void;
+    /** Whether an open scorecard holds unsaved work (ScorecardForm's onDirtyChange). */
+    onScoringChange?: (unsaved: boolean) => void;
   }
->(function CandidateView({ plan, candidate, handle, onBack, onRemove }, headingRef) {
+>(function CandidateView(
+  { plan, candidate, handle, onBack, onRemove, onScoringChange },
+  headingRef
+) {
   const announce = useAnnounce();
   const [editing, setEditing] = useState<{ card: HiringScorecard | null } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -259,6 +264,7 @@ export const CandidateView = forwardRef<
           card={editing.card}
           onSave={saveCard}
           onCancel={() => closeForm(editing.card?.id ?? null)}
+          onDirtyChange={onScoringChange}
         />
       ) : (
         <>

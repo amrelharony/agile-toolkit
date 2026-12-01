@@ -24,7 +24,9 @@
  *
  * `?plan=<id>` opens a plan (a deleted one says so) and `?practice` opens
  * Practice. The Candidates and Practice tabs load with next/dynamic on
- * first opening.
+ * first opening. While a scorecard on the Candidates tab holds unsaved
+ * work, another tab, another plan, New plan or a link asks first ("Leave
+ * this scorecard?"), since each would close it.
  */
 
 import dynamic from "next/dynamic";
@@ -112,6 +114,11 @@ const RemovePlanDialog = dynamic(
   { ssr: false }
 );
 
+const ConfirmDialog = dynamic(
+  () => import("@/components/shared/confirm-dialog").then((m) => m.ConfirmDialog),
+  { ssr: false }
+);
+
 /** Why a plan with a submitted scorecard can't be unlocked. */
 const STILL_SCORED =
   "A candidate of this plan has a submitted scorecard, so it stays locked. Save a copy to change it.";
@@ -138,6 +145,17 @@ export function HiringKitClient() {
   const candidates = useCandidates();
   const [expired, setExpired] = useState(0);
   const [removing, setRemoving] = useState<HiringPlan | null>(null);
+  // An open scorecard with unsaved work (the Candidates tab reports it):
+  // a tab switch, another plan, New plan or a link asks before losing it.
+  const scoringRef = useRef(false);
+  const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
+  const unlessScoring = useCallback((go: () => void) => {
+    if (scoringRef.current) setLeaving({ go });
+    else go();
+  }, []);
+  const onScoringChange = useCallback((unsaved: boolean) => {
+    scoringRef.current = unsaved;
+  }, []);
 
   const [planId, setPlanId] = useState<string | null>(null);
   const [tab, setTab] = useState<HiringTab>("plan");
@@ -252,12 +270,15 @@ export function HiringKitClient() {
   useEffect(() => {
     if (!hydrated || !linked) return;
     setLinked(null);
-    if (linked.plan !== null) {
-      if (plans.some((p) => p.id === linked.plan)) choose(linked.plan);
-      else setGone(true);
-    }
-    if (linked.practice) setTab("practice");
-  }, [hydrated, linked, plans, choose]);
+    const { plan, practice } = linked;
+    unlessScoring(() => {
+      if (plan !== null) {
+        if (plans.some((p) => p.id === plan)) choose(plan);
+        else setGone(true);
+      }
+      if (practice) setTab("practice");
+    });
+  }, [hydrated, linked, plans, choose, unlessScoring]);
 
   const start = (values: PlanValues) => {
     const plan = newHiringPlan(
@@ -430,8 +451,11 @@ export function HiringKitClient() {
                     className={SELECT_CLASS}
                     value={shown?.id ?? ""}
                     onChange={(e) => {
-                      choose(e.target.value);
-                      setStarting(false);
+                      const id = e.target.value;
+                      unlessScoring(() => {
+                        choose(id);
+                        setStarting(false);
+                      });
                     }}
                   >
                     {plans.map((p) => (
@@ -450,11 +474,13 @@ export function HiringKitClient() {
               variant="toolkit"
               size="sm"
               aria-expanded={starting}
-              onClick={() => {
-                setStarting((v) => !v);
-                setTab("plan");
-                setTimeout(() => roleRef.current?.focus(), 0);
-              }}
+              onClick={() =>
+                unlessScoring(() => {
+                  setStarting((v) => !v);
+                  setTab("plan");
+                  setTimeout(() => roleRef.current?.focus(), 0);
+                })
+              }
             >
               <Plus aria-hidden="true" />
               New plan
@@ -472,7 +498,7 @@ export function HiringKitClient() {
             />
           )}
 
-          <Tabs value={tab} onValueChange={(v) => setTab(v as HiringTab)}>
+          <Tabs value={tab} onValueChange={(v) => unlessScoring(() => setTab(v as HiringTab))}>
             {/* The tabs wrap on a 375 px phone; the selected one is outlined in
                 the accent and bold, which a high-contrast theme still shows. */}
             <TabsList className="flex h-auto w-full flex-wrap gap-1 border border-border bg-surface-deep">
@@ -525,6 +551,7 @@ export function HiringKitClient() {
                   plans={plans}
                   handle={handle}
                   expired={expired}
+                  onScoringChange={onScoringChange}
                 />
               )}
             </TabsContent>
@@ -541,6 +568,19 @@ export function HiringKitClient() {
                 if (!open) setRemoving(null);
               }}
               onRemove={(withCandidates) => removePlan(removing, withCandidates)}
+            />
+          )}
+          {leaving && (
+            <ConfirmDialog
+              open
+              onOpenChange={(open) => {
+                if (!open) setLeaving(null);
+              }}
+              title="Leave this scorecard?"
+              description="Its changes aren't saved. Leaving now loses them."
+              confirmLabel="Leave without saving"
+              cancelLabel="Keep scoring"
+              onConfirm={leaving.go}
             />
           )}
         </div>
