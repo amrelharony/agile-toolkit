@@ -98,7 +98,7 @@ export interface CompetencyDebrief {
   interviewers: InterviewerMean[];
   /** The mean of the interviewers' means; null when nobody scored it. */
   panel: number | null;
-  /** The highest interviewer mean minus the lowest (0 with fewer than two). */
+  /** The highest interviewer mean minus the lowest, to millionths of a point (0 with fewer than two). */
   spread: number;
   talkFirst: boolean;
   notes: EvidenceNote[];
@@ -120,6 +120,13 @@ export interface Debrief {
 }
 
 const mean = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+
+/**
+ * A spread rounded to millionths of a point, so floating-point error never
+ * moves it across SPREAD_TO_TALK (11/3 − 5/3 is 1.9999999999999998 in
+ * JavaScript, though the page shows 3.7 and 1.7) or reorders two equal ones.
+ */
+const points = (n: number) => Math.round(n * 1e6) / 1e6;
 
 /** The submitted scorecards that count, oldest submission first. */
 function counted(c: HiringCandidate, plan: HiringPlan): HiringScorecard[] {
@@ -186,7 +193,7 @@ export function debriefOf(c: HiringCandidate, plan: HiringPlan): Debrief {
       ({ scores, ...row }) => ({ ...row, mean: mean(scores), scored: scores.length })
     );
     const means = interviewers.map((i) => i.mean);
-    const spread = means.length >= 2 ? Math.max(...means) - Math.min(...means) : 0;
+    const spread = means.length >= 2 ? points(Math.max(...means) - Math.min(...means)) : 0;
     return {
       order,
       row: {

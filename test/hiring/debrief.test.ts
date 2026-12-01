@@ -163,6 +163,36 @@ describe("debriefOf", () => {
     expect(meanText(d.weighted.value!)).toBe("2.6");
   });
 
+  it("flags means exactly 2 points apart that floating point puts a hair under 2", () => {
+    // 11/3 − 5/3 is 1.9999999999999998 in JavaScript; the page shows 3.7 and 1.7.
+    const three: HiringPlan = {
+      ...plan,
+      questions: [
+        ...plan.questions,
+        {
+          id: "q5",
+          competencyId: "c1",
+          text: "Q five about ordering.",
+          kind: "past",
+          lookFor: ["a"],
+        },
+      ],
+      stages: [{ ...plan.stages[0], questionIds: ["q1", "q2", "q5", "q3"] }, plan.stages[1]],
+    };
+    const high = card({ id: "h", scores: { q1: 4, q2: 4, q5: 3 }, submittedAt: AT });
+    const low = card({
+      id: "l",
+      interviewer: "Ben",
+      scores: { q1: 2, q2: 2, q5: 1 },
+      submittedAt: LATER,
+    });
+    const row = debriefOf(candidate([high, low]), three).competencies[0];
+    expect(row.competency.id).toBe("c1");
+    expect(row.interviewers.map((i) => meanText(i.mean))).toEqual(["3.7", "1.7"]);
+    expect(row.spread).toBe(2);
+    expect(row.talkFirst).toBe(true);
+  });
+
   it("counts only submitted scorecards on the plan's stages and questions", () => {
     const draft = card({ id: "dr", interviewer: "Ben", scores: { q1: 1 } });
     const removedQ = card({ id: "rq", interviewer: "Ben", scores: { gone: 1 }, submittedAt: AT });
