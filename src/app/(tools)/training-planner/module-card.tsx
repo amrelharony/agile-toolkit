@@ -41,6 +41,7 @@ import {
   MODULE_MINUTES_MIN,
   TRAINING_ACTIVITY_MAX,
   TRAINING_TITLE_MAX,
+  countOf,
   draftPartsFor,
   moduleMinutes,
   withDraftedPart,
@@ -144,32 +145,61 @@ export function ModuleCard({
   const askRef = useRef<HTMLDivElement>(null);
   const [drafted, setDrafted] = useState<{ out: DraftModuleOutput; source: AiSource } | null>(null);
   const draft = drafted ? draftPartsFor(module, drafted.out, knownTool) : null;
-  const acceptPart = (p: DraftedPart): boolean => {
-    const before = module.parts.find((x) => x.c === p.c) as TrainingPart;
-    const next = withDraftedPart(module, p);
-    if (!next.ok) {
-      setProblem(next.message);
-      return false;
+  /** The module as the store holds it now (null once it's gone). */
+  const storedModule = () => handle.read()?.modules.find((m) => m.id === module.id) ?? null;
+  /**
+   * Use drafted parts, in order, on the module as it's stored now: one
+   * write, one Undo and one log for them all. Returns the indexes left out
+   * because they'd take the module past 240 minutes (they stay in the list).
+   */
+  const acceptParts = (parts: readonly DraftedPart[]): number[] => {
+    const all = parts.map((_, i) => i);
+    const cur = storedModule();
+    if (!cur) return all;
+    let next = cur;
+    const refused: number[] = [];
+    const used: FourC[] = [];
+    let why: string | null = null;
+    parts.forEach((p, i) => {
+      const out = withDraftedPart(next, p);
+      if (out.ok) {
+        next = out.module;
+        used.push(p.c);
+      } else {
+        refused.push(i);
+        why = out.message;
+      }
+    });
+    if (used.length === 0) {
+      setProblem(why);
+      return all;
     }
-    if (!saveModule(next.module)) return false;
+    if (!saveModule(next)) return all;
+    const before = new Map(cur.parts.filter((x) => used.includes(x.c)).map((x) => [x.c, x]));
     undoable({
-      id: `training-part-${module.id}-${p.c}`,
-      label: `Used the ${FOUR_C_LABEL[p.c]} suggestion`,
+      id:
+        used.length === 1
+          ? `training-part-${module.id}-${used[0]}`
+          : `training-parts-${module.id}-${used.join("-")}`,
+      label:
+        used.length === 1
+          ? `Used the ${FOUR_C_LABEL[used[0]]} suggestion`
+          : `Used ${countOf(used.length, "suggestion")} for “${short(cur.title)}”`,
       // Written just above.
       apply: () => {},
       revert: () => {
-        const cur = handle.read()?.modules.find((m) => m.id === module.id);
-        if (!cur) return;
-        saveModule({ ...cur, parts: cur.parts.map((x) => (x.c === p.c ? before : x)) });
+        const now = storedModule();
+        if (!now) return;
+        saveModule({ ...now, parts: now.parts.map((x) => before.get(x.c) ?? x) });
       },
     });
-    setProblem(null);
+    setProblem(why);
     handle.log(TRAINING_PLANNER_ACTIONS.PARTS_DRAFTED, {
       moduleId: module.id,
       source: drafted?.source === "ai" ? "ai" : "starter",
-      count: 1,
+      count: used.length,
     });
-    return true;
+    return refused;
   };
 
   return (
@@ -371,7 +401,8 @@ export function ModuleCard({
                 ? { detail: `With ${getToolById(p.tool)?.name}` }
                 : {}),
             })}
-            onAccept={(p) => acceptPart(p)}
+            onAccept={(p) => acceptParts([p]).length === 0}
+            onAcceptAll={(items) => acceptParts(items)}
             onDismiss={() => setDrafted(null)}
             returnFocus={() =>
               askRef.current?.querySelector<HTMLElement>('[data-testid="ai-button"]')

@@ -561,6 +561,36 @@ describe("the outline and the module draft, without AI", () => {
     expect(stored().modules[0].parts[0].activity).toBe("");
   });
 
+  it("uses all the drafted parts in one write, with one Undo that empties them again", async () => {
+    seed(
+      plan({
+        modules: [
+          mod("a", [5, 10, 20, 5], {
+            parts: FOUR_CS.map((c, i) => ({ c, minutes: [5, 10, 20, 5][i], activity: "" })),
+          }),
+        ],
+      })
+    );
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    fireEvent.click(screen.getByRole("button", { name: "Draft without AI" }));
+    await screen.findByRole("heading", { name: "Parts for “Module a”" });
+    fireEvent.click(screen.getByRole("button", { name: "Use all 4" }));
+    const parts = stored().modules[0].parts;
+    expect(parts.map((p) => p.c)).toEqual(FOUR_CS);
+    expect(parts.every((p) => p.activity.trim() !== "")).toBe(true);
+    expect(parts[0].activity).toMatch(/^Pair talk: what do you already know/);
+    expect(h.logs.filter((l) => l.action === TRAINING_PLANNER_ACTIONS.PARTS_DRAFTED)).toEqual([
+      {
+        action: TRAINING_PLANNER_ACTIONS.PARTS_DRAFTED,
+        payload: { moduleId: "a", source: "starter", count: 4 },
+      },
+    ]);
+    expect(toastSpy.mock.calls.filter((c) => /^Used /.test(String(c[0])))).toHaveLength(1);
+    undo("Used 4 suggestions for “Module a”");
+    expect(stored().modules[0].parts.map((p) => p.activity)).toEqual(["", "", "", ""]);
+  });
+
   it("holds the draft back under 5 minutes, saying why", async () => {
     seed(
       plan({
