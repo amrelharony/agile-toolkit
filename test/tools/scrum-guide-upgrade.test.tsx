@@ -374,6 +374,39 @@ describe("Patterns", () => {
     expect(patternLog()).toBeNull();
   });
 
+  it("shows a pattern's card with the filters already at All, once, and again when asked again", async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    try {
+      renderPage();
+      await openPatterns();
+      fireEvent.click(screen.getByRole("button", { name: "We plan more than we finish" }));
+      const show = screen.getByRole("button", { name: "Show Yesterday's Weather" });
+      show.focus();
+      fireEvent.click(show);
+      const heading = screen.getByRole("heading", { name: "Yesterday's Weather" });
+      await waitFor(() => expect(document.activeElement).toBe(heading));
+      expect(scrolled).toHaveBeenCalledTimes(1);
+      // Typing afterwards leaves focus (and the page) where the person is.
+      const field = screen.getByLabelText("What keeps happening?");
+      field.focus();
+      fireEvent.change(field, { target: { value: "W" } });
+      fireEvent.click(screen.getByRole("button", { name: "Retros change nothing" }));
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      expect(document.activeElement).toBe(field);
+      expect(scrolled).toHaveBeenCalledTimes(1);
+      // The same card asked for again is shown again.
+      fireEvent.click(screen.getByRole("button", { name: "We plan more than we finish" }));
+      fireEvent.click(screen.getByRole("button", { name: "Show Yesterday's Weather" }));
+      await waitFor(() => expect(document.activeElement).toBe(heading));
+      expect(scrolled).toHaveBeenCalledTimes(2);
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
   it("finds patterns without AI, writing nothing until one is marked, with Undo", async () => {
     renderPage();
     await openPatterns();

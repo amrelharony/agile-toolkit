@@ -154,6 +154,13 @@ interface DataFit {
   patterns: PatternId[];
 }
 
+/** Where focus goes once rendered: a card's name or its first status button. */
+interface FocusRequest {
+  /** The card's pattern ("" for the catalog's heading). */
+  id: string;
+  on: "name" | "status";
+}
+
 export function PatternsPanel({
   log,
   today,
@@ -175,35 +182,38 @@ export function PatternsPanel({
   const [dataFits, setDataFits] = useState<DataFit[]>([]);
   const askRef = useRef<HTMLDivElement>(null);
   const catalogHeading = useRef<HTMLHeadingElement>(null);
-  /** A card to scroll to and focus after the next render ("" for the catalog's heading). */
-  const focusCard = useRef<{ id: string; on: "name" | "status" } | null>(null);
+  /**
+   * A card to scroll to and focus once rendered ("" for the catalog's
+   * heading). State, not a ref, so a request renders even when nothing else
+   * changes (the filters already at All), and runs once: a new object each
+   * time, so the same card asked for twice runs twice.
+   */
+  const [focusReq, setFocusReq] = useState<FocusRequest | null>(null);
 
   const realCount = realMarks(log).length;
   const marked = useMemo(() => realMarks(log).map((m) => m.patternId), [log]);
   const dayNow = () => today || todayLocalISO();
 
   useEffect(() => {
-    const want = focusCard.current;
-    if (!want) return;
-    focusCard.current = null;
-    const card = want.id ? document.getElementById(patternCardId(want.id)) : null;
+    if (!focusReq) return;
+    const card = focusReq.id ? document.getElementById(patternCardId(focusReq.id)) : null;
     if (!card) {
       catalogHeading.current?.focus();
       return;
     }
     card.scrollIntoView?.({ block: "start" });
     const target =
-      want.on === "status"
+      focusReq.on === "status"
         ? card.querySelector<HTMLElement>("[data-status-button]")
         : card.querySelector<HTMLElement>("h4");
     target?.focus({ preventScroll: true });
-  });
+  }, [focusReq]);
 
   /** Show a pattern's card: the filters cleared so it is there. */
   const showCard = useCallback((id: string) => {
     setLanguage("all");
     setStatus("all");
-    focusCard.current = { id, on: "name" };
+    setFocusReq({ id, on: "name" });
   }, []);
 
   useEffect(() => {
@@ -299,7 +309,7 @@ export function PatternsPanel({
         if (!currentMark(id)) restoreMark(id, saved);
       },
     });
-    focusCard.current = { id, on: "status" };
+    setFocusReq({ id, on: "status" });
   };
 
   const saveNote = (id: PatternId, text: string): string | null => {
@@ -345,7 +355,7 @@ export function PatternsPanel({
     if (!done) return;
     announce("Loaded the example.");
     // "Load an example" goes with the empty state: focus the catalog's heading.
-    focusCard.current = { id: "", on: "name" };
+    setFocusReq({ id: "", on: "name" });
   };
 
   /* ── Describe it ───────────────────────────────────────────────── */
