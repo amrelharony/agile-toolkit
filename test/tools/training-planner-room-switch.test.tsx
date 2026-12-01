@@ -80,11 +80,13 @@ function FakeRound({
   onSave,
   onLiveChange,
   endRoomRef,
+  blockedReason,
 }: {
   planId: string;
   onSave: (r: VoteRoundResult) => false | (() => void);
   onLiveChange: (room: LiveVoteRoom | null) => void;
   endRoomRef: { current: (() => Promise<void>) | null };
+  blockedReason?: string | null;
 }) {
   const [live, setLive] = useState(false);
   h.save = onSave;
@@ -96,6 +98,8 @@ function FakeRound({
     <div data-testid="roti" data-plan={planId}>
       {live ? (
         <FakeLive onLiveChange={onLiveChange} endRoomRef={endRoomRef} onEnd={end} />
+      ) : blockedReason ? (
+        <p>{blockedReason}</p>
       ) : (
         <button type="button" onClick={() => setLive(true)}>
           Go live
@@ -269,14 +273,28 @@ describe("the ROTI room and the plan shown", () => {
       useWorkspaceStore.setState({ trainingPlans: [plan("tplan_b", "Kanban basics")] });
     });
     expect(screen.getByText("The room is live")).toBeInTheDocument();
-    expect(screen.getAllByText(TRAINING_PLAN_GONE).length).toBeGreaterThan(0);
+    // The panel says the plan has gone, but claims nothing about a save not yet tried.
+    expect(screen.getByText("That plan isn't here any more.")).toBeInTheDocument();
+    expect(screen.queryByText(TRAINING_PLAN_GONE)).toBeNull();
     let out: false | (() => void) = () => {};
     act(() => {
       out = h.save!(result("tplan_a"));
     });
     expect(out).toBe(false);
-    // The panel's line and the save's own note both say it.
-    expect(screen.getAllByText(TRAINING_PLAN_GONE)).toHaveLength(2);
+    // The save's own note says it once.
+    expect(screen.getAllByText(TRAINING_PLAN_GONE)).toHaveLength(1);
     expect(stored("tplan_b")?.deliveries).toBeUndefined();
+  });
+
+  it("offers no new round for a plan that has gone", async () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Ask the room for a ROTI" }));
+    expect(await screen.findByRole("button", { name: "Go live" })).toBeInTheDocument();
+    act(() => {
+      useWorkspaceStore.setState({ trainingPlans: [plan("tplan_b", "Kanban basics")] });
+    });
+    expect(screen.getByText("That plan isn't here any more.")).toBeInTheDocument();
+    expect(screen.getByText("A round can't start for a plan that's gone.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Go live" })).toBeNull();
   });
 });

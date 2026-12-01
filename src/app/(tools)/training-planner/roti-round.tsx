@@ -28,11 +28,20 @@ export interface RotiRoundProps {
   onSave: (result: VoteRoundResult) => false | (() => void);
   onLiveChange: (room: LiveVoteRoom | null) => void;
   endRoomRef: EndLiveRoomRef;
+  /** Why no new round can start (the plan has gone); a live room carries on. */
+  blockedReason?: string | null;
   /** Tests inject a fake (undefined: WebCrypto). */
   crypto?: VoteCrypto | null;
 }
 
-export function RotiRound({ planId, onSave, onLiveChange, endRoomRef, crypto }: RotiRoundProps) {
+export function RotiRound({
+  planId,
+  onSave,
+  onLiveChange,
+  endRoomRef,
+  blockedReason,
+  crypto,
+}: RotiRoundProps) {
   const round = useMemo(() => rotiRound(planId), [planId]);
   return (
     <VoteRoundPanel
@@ -44,7 +53,7 @@ export function RotiRound({ planId, onSave, onLiveChange, endRoomRef, crypto }: 
       onSave={onSave}
       onLiveChange={onLiveChange}
       endRoomRef={endRoomRef}
-      blockedReason={round ? null : "This plan's id is too long for a round."}
+      blockedReason={blockedReason || (round ? null : "This plan's id is too long for a round.")}
       {...(crypto !== undefined ? { crypto } : {})}
     />
   );

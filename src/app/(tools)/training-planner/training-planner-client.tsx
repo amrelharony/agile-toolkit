@@ -100,6 +100,10 @@ const TOOL_ID = "training-planner";
 const NONE: readonly never[] = [];
 /** The tool a plan made from a community topic names as where it came from. */
 const COMMUNITY_TOOL = "community-of-practice";
+/** A plan that has gone (TRAINING_PLAN_GONE is for a save it refused). */
+const PLAN_GONE = "That plan isn't here any more.";
+/** Why the ROTI panel offers no new round for a plan that has gone. */
+const ROTI_PLAN_GONE = "A round can't start for a plan that's gone.";
 
 /** The ROTI panel, and the vote kit with it, load on "Ask the room for a ROTI". */
 const RotiRound = dynamic(() => import("./roti-round").then((m) => m.RotiRound), {
@@ -307,7 +311,7 @@ export function TrainingPlannerClient() {
     if (planId) {
       dropSearchParam("plan");
       if (plans.some((p) => p.id === planId)) show(planId);
-      else setStatus("That plan isn't here any more.");
+      else setStatus(PLAN_GONE);
       return;
     }
     if (topicId) {
@@ -758,9 +762,10 @@ export function TrainingPlannerClient() {
               }
             >
               <div className="space-y-3">
-                {!rotiPlan && <p className="text-sm text-warning">{TRAINING_PLAN_GONE}</p>}
+                {!rotiPlan && <p className="text-sm text-warning">{PLAN_GONE}</p>}
                 <RotiRound
                   planId={rotiPlanId}
+                  blockedReason={!rotiPlan && !liveRoom ? ROTI_PLAN_GONE : null}
                   onSave={saveRoti}
                   onLiveChange={onLiveChange}
                   endRoomRef={endRoomRef}
