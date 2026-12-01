@@ -19,7 +19,7 @@ import type { EndLiveRoomRef } from "@/components/collab/vote-room";
 import type { LiveVoteRoom } from "@/components/collab/vote-room/vote-round-panel";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
-import { dayLabel, plural } from "@/lib/community/model";
+import { dayLabel, plural, uniqueNames } from "@/lib/community/model";
 import { COMMUNITY_OF_PRACTICE_ACTIONS } from "@/lib/history/event-actions";
 import {
   COMMUNITY_PULSE_QUESTIONS,
@@ -48,26 +48,30 @@ const PulseRoom = dynamic(() => import("./pulse-room").then((m) => m.PulseRoom),
 
 const signed = (n: number) => (n > 0 ? `up ${n}` : n < 0 ? `down ${Math.abs(n)}` : "no change");
 
+/** A pulse's heading: its day, how many answered, and "counted" for count entry. */
+const pulseLabel = (p: CommunityPulse) =>
+  `${dayLabel(p.at)}, ${plural(p.responses, "answer")}${p.source === "count" ? ", counted" : ""}`;
+
 function PastPulse({
   pulse,
+  name,
   earlier,
   onDelete,
 }: {
   pulse: CommunityPulse;
+  /** The pulse in its delete's name, its own in the list (two may share a day). */
+  name: string;
   earlier: CommunityPulse | undefined;
   onDelete: () => void;
 }) {
   const lines = pulseLines(pulse);
   const moves = earlier ? pulseMoves(earlier, pulse) : null;
-  const label = `${dayLabel(pulse.at)}, ${plural(pulse.responses, "answer")}${
-    pulse.source === "count" ? ", counted" : ""
-  }`;
   return (
     <li className="space-y-2 p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h4 className="min-w-0 flex-1 text-sm font-semibold text-text">{label}</h4>
+        <h4 className="min-w-0 flex-1 text-sm font-semibold text-text">{pulseLabel(pulse)}</h4>
         <IconButton
-          label={`Delete the pulse of ${dayLabel(pulse.at)}`}
+          label={`Delete the pulse of ${name}`}
           icon={<Trash2 className="h-4 w-4" />}
           onClick={onDelete}
         />
@@ -105,6 +109,7 @@ export function PulsePanel({
   const { community: c, write, log } = handle;
   const [open, setOpen] = useState(false);
   const pulses = orderedPulses(c);
+  const names = uniqueNames(pulses.map(pulseLabel));
   const roundHeading = useRef<HTMLHeadingElement>(null);
   const focusRound = useRef(false);
   // The button goes once pressed: focus lands on the round's heading.
@@ -188,7 +193,13 @@ export function PulsePanel({
         ) : (
           <ul className="divide-y divide-border rounded-md border border-border">
             {pulses.map((p, i) => (
-              <PastPulse key={p.id} pulse={p} earlier={pulses[i + 1]} onDelete={() => remove(p)} />
+              <PastPulse
+                key={p.id}
+                pulse={p}
+                name={names[i]}
+                earlier={pulses[i + 1]}
+                onDelete={() => remove(p)}
+              />
             ))}
           </ul>
         )}

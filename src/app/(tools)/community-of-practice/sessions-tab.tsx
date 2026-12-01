@@ -36,6 +36,7 @@ import {
   plural,
   shortText,
   takeawaySendProblem,
+  uniqueNames,
   validateSession,
   withSessionLogged,
   withSessionRemoved,
@@ -331,12 +332,15 @@ function LogSession({
 
 function SessionCard({
   session: s,
+  name,
   handle,
   showReason,
   highlight,
   onDelete,
 }: {
   session: CommunitySession;
+  /** The session in its controls' names, its own among the cards: title and day. */
+  name: string;
   handle: CommunityHandle;
   /** This card's first takeaway carries the example's reason (once on the page). */
   showReason: boolean;
@@ -438,7 +442,7 @@ function SessionCard({
           </p>
         </div>
         <IconButton
-          label={`Delete the session ${shortText(s.title, 60)}`}
+          label={`Delete the session ${name}`}
           icon={<Trash2 className="h-4 w-4" />}
           onClick={() => onDelete(s)}
         />
@@ -448,7 +452,7 @@ function SessionCard({
       )}
       {s.notes && <p className="whitespace-pre-wrap break-words text-sm text-text">{s.notes}</p>}
       {takeaways.length > 0 && (
-        <ul aria-label={`Takeaways of ${s.title}`} className="space-y-1.5">
+        <ul aria-label={`Takeaways of ${name}`} className="space-y-1.5">
           {takeaways.map((t, i) => (
             <li key={t.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="min-w-0 flex-1 basis-48 break-words text-sm text-text">
@@ -486,7 +490,7 @@ function SessionCard({
       {takeaways.length < TOOL_LIST_MAX.communitySessionTakeaways && (
         <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
           <Input
-            aria-label={`New takeaway for ${shortText(s.title, 60)}`}
+            aria-label={`New takeaway for ${name}`}
             value={typed}
             maxLength={TOOL_TEXT_MAX.capture}
             placeholder="e.g. Pair across teams on tests"
@@ -499,7 +503,13 @@ function SessionCard({
             }}
             className="min-w-0 sm:flex-1"
           />
-          <Button type="button" variant="outline" className="shrink-0 gap-1" onClick={addTakeaway}>
+          <Button
+            type="button"
+            variant="outline"
+            className="shrink-0 gap-1"
+            aria-label={`Add takeaway to ${name}`}
+            onClick={addTakeaway}
+          >
             <Plus className="h-4 w-4" aria-hidden="true" />
             Add takeaway
           </Button>
@@ -532,6 +542,10 @@ export function SessionsTab({
   const { community: c, write, log, example } = handle;
   const announce = useAnnounce();
   const listHeading = useRef<HTMLHeadingElement>(null);
+  // A recurring title ("Monthly meetup") still gives each card's controls their own names.
+  const names = uniqueNames(
+    sessions.map((s) => `${shortText(s.title, 60)} on ${dayLabel(s.date)}`)
+  );
 
   const remove = (s: CommunitySession) => {
     const saved = freshSession(s.id) ?? s;
@@ -600,6 +614,7 @@ export function SessionsTab({
             <SessionCard
               key={s.id}
               session={s}
+              name={names[i]}
               handle={handle}
               showReason={
                 example && sessions.findIndex((x) => (x.takeaways ?? []).length > 0) === i

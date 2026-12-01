@@ -123,6 +123,23 @@ export function shortText(text: string, max = 40): string {
 export const plural = (n: number, one: string, many = `${one}s`): string =>
   `${n} ${n === 1 ? one : many}`;
 
+/**
+ * Names for repeated controls, each its own: a name more than one entry
+ * shares gets its place among them, "(1 of 2)", in the order given.
+ */
+export function uniqueNames(names: readonly string[]): string[] {
+  const total = new Map<string, number>();
+  for (const n of names) total.set(n, (total.get(n) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return names.map((n) => {
+    const of = total.get(n) ?? 1;
+    if (of < 2) return n;
+    const k = (seen.get(n) ?? 0) + 1;
+    seen.set(n, k);
+    return `${n} (${k} of ${of})`;
+  });
+}
+
 /** "16 Nov 2026" for a day ("YYYY-MM-DD"); "" for anything else. */
 export function dayLabel(day: string | undefined): string {
   if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return "";

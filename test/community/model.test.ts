@@ -19,6 +19,7 @@ import {
   sessionsOf,
   takeawaySendProblem,
   topicState,
+  uniqueNames,
   validateCommunity,
   validateSession,
   withMember,
@@ -319,5 +320,21 @@ describe("sessions", () => {
     );
     expect(daysBetween("2026-11-01", "2026-11-20")).toBe(19);
     expect(daysBetween("nope", "2026-11-20")).toBeNaN();
+  });
+});
+
+describe("names for repeated controls", () => {
+  it("leaves a name alone, and numbers the ones that repeat in order", () => {
+    expect(uniqueNames(["Meetup on 3 Nov 2026", "Clinic on 3 Nov 2026"])).toEqual([
+      "Meetup on 3 Nov 2026",
+      "Clinic on 3 Nov 2026",
+    ]);
+    expect(uniqueNames(["Meetup", "Clinic", "Meetup", "Meetup"])).toEqual([
+      "Meetup (1 of 3)",
+      "Clinic",
+      "Meetup (2 of 3)",
+      "Meetup (3 of 3)",
+    ]);
+    expect(uniqueNames([])).toEqual([]);
   });
 });

@@ -248,7 +248,7 @@ function TopicRow({
           <Link
             href={`/training-planner?topic=${encodeURIComponent(topic.id)}`}
             className="min-touch-coarse inline-flex items-center text-sm text-accent underline-offset-2 hover:underline"
-            aria-label={`Plan a session on ${words}`}
+            aria-label={`Plan a session on this: ${words}`}
           >
             Plan a session on this
           </Link>

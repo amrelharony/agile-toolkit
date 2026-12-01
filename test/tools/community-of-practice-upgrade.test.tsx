@@ -75,7 +75,7 @@ import {
   CommunityOfPracticeClient,
   writeCommunity,
 } from "@/app/(tools)/community-of-practice/community-of-practice-client";
-import { COMMUNITY_TOO_BIG } from "@/lib/community/model";
+import { COMMUNITY_TOO_BIG, dayLabel } from "@/lib/community/model";
 import { EXAMPLE_COMMUNITY_ID, buildExample } from "@/app/(tools)/community-of-practice/example";
 import { communityToMarkdown } from "@/app/(tools)/community-of-practice/markdown";
 import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
@@ -514,7 +514,8 @@ describe("topics", () => {
     useWorkspaceStore.setState({ trainingPlans: [plan] });
     renderPage();
     tab("Topics");
-    expect(screen.getByRole("link", { name: "Plan a session on Topic t1" })).toHaveAttribute(
+    // Its name starts with the words it shows, so a voice command finds it.
+    expect(screen.getByRole("link", { name: "Plan a session on this: Topic t1" })).toHaveAttribute(
       "href",
       "/training-planner?topic=t1"
     );
@@ -554,12 +555,44 @@ describe("sessions", () => {
       payload: { format: "talk", topics: 1, attendees: 7 },
     });
     expect(cheers).toEqual([["community-of-practice", "done"]]);
-    fireEvent.click(screen.getByRole("button", { name: "Delete the session Pairing on tests" }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: `Delete the session Pairing on tests on ${dayLabel(TODAY)}`,
+      })
+    );
     expect(sessions()).toEqual([]);
     expect(byId("cop_1").topics![0]).toEqual(topic("t1"));
     undo("Deleted “Pairing on tests”");
     expect(sessions()).toHaveLength(1);
     expect(byId("cop_1").topics![0]).toMatchObject({ status: "done", doneIn: s.id });
+  });
+
+  it("gives each card's controls their own names, a recurring title included", () => {
+    seed(
+      [community()],
+      [
+        session("cops_1", { title: "Monthly meetup", date: daysAgo(3), createdAt: AT }),
+        session("cops_2", { title: "Monthly meetup", date: daysAgo(3), createdAt: AT }),
+        session("cops_3", { title: "Monthly meetup", date: daysAgo(33) }),
+      ]
+    );
+    renderPage();
+    tab("Sessions");
+    const unique = (re: RegExp) => {
+      const names = screen
+        .getAllByRole("button", { name: re })
+        .map((b) => b.getAttribute("aria-label") ?? b.textContent);
+      expect(names).toHaveLength(3);
+      expect(new Set(names).size).toBe(3);
+      return names;
+    };
+    expect(unique(/^Add takeaway/)).toEqual([
+      `Add takeaway to Monthly meetup on ${dayLabel(daysAgo(3))} (1 of 2)`,
+      `Add takeaway to Monthly meetup on ${dayLabel(daysAgo(3))} (2 of 2)`,
+      `Add takeaway to Monthly meetup on ${dayLabel(daysAgo(33))}`,
+    ]);
+    unique(/^Delete the session/);
+    expect(screen.getAllByRole("textbox", { name: /^New takeaway for/ })).toHaveLength(3);
   });
 
   it("refuses a day still to come", () => {
@@ -752,6 +785,24 @@ describe("the pulse", () => {
     expect(screen.getAllByText("Held back: fewer than 3 answers")).toHaveLength(5);
     expect(screen.getAllByText("5 of 5")).toHaveLength(5);
     expect(screen.queryByText(/since the pulse before/)).toBeNull();
+  });
+
+  it("names each pulse's delete on its own, two from one day included", () => {
+    const room = (id: string): CommunityPulse => ({
+      id,
+      at: "2026-10-01",
+      source: "room",
+      responses: 5,
+      counts: pulseCounts([0, 0, 0, 0, 5]),
+    });
+    seed([community({ pulses: [room("p1"), room("p2"), { ...room("p3"), source: "count" }] })]);
+    renderPage();
+    tab("Pulse");
+    const names = screen
+      .getAllByRole("button", { name: /^Delete the pulse of/ })
+      .map((b) => b.getAttribute("aria-label") ?? b.textContent);
+    expect(new Set(names).size).toBe(3);
+    expect(names).toContain("Delete the pulse of 1 Oct 2026, 5 answers, counted");
   });
 });
 
