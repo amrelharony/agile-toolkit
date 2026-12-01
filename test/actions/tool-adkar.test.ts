@@ -361,3 +361,218 @@ describe("tool.adkar — the server handlers", () => {
     ]);
   });
 });
+
+/* ── The lenses (the tools plan's phase 3, P3.10) ─────────────────────── */
+
+describe("tool.adkar — Kotter, Lean Change and the change curve", () => {
+  const seedOne = async () => {
+    const { id } = await run<{ id: string }>("add_initiative", {
+      name: "Pairing",
+      startDate: ago(30),
+    });
+    await run("set_group_scores", { id, name: "Support", scores: { awareness: 4 } });
+    const groupId = (await list()).initiatives[0].groups[0].id;
+    return { id, groupId };
+  };
+
+  it("registers four writes that refuse with flags the chat reads", () => {
+    for (const verb of ["set_kotter_step", "add_lean_item", "move_experiment", "set_curve"]) {
+      const action = registry.get(`tool.adkar.${verb}`);
+      expect(action?.category, verb).toBe("write");
+      expect(action?.mcpHandler, verb).toBeTypeOf("function");
+      expect(action?.requiresConfirmation, verb).toBe(false);
+    }
+  });
+
+  it("sets a Kotter step, refusing an unknown change and a future day, and lists the summary", async () => {
+    const { id } = await seedOne();
+    expect(
+      await run("set_kotter_step", { initiativeId: "nope", step: "urgency", status: "done" })
+    ).toEqual({ set: false, reason: "not_found" });
+    expect(
+      await run("set_kotter_step", {
+        initiativeId: id,
+        step: "urgency",
+        status: "done",
+        on: addDays(TODAY, 1),
+      })
+    ).toMatchObject({ set: false, reason: "future_date" });
+    expect(
+      await run("set_kotter_step", {
+        initiativeId: id,
+        step: "urgency",
+        status: "done",
+        note: "Shown at the review",
+      })
+    ).toEqual({ set: true, kotter: { done: 1, partly: 0, firstGap: "coalition" } });
+    const row = (await list()).initiatives[0] as unknown as {
+      kotter: { done: number; firstGap: string; steps: Record<string, string> };
+    };
+    expect(row.kotter).toMatchObject({ done: 1, firstGap: "coalition" });
+    expect(row.kotter.steps.urgency).toBe("done");
+    expect(row.kotter.steps.anchor).toBe("not-yet");
+    expect(stored()?.initiatives[0].kotter?.urgency).toEqual({
+      status: "done",
+      note: "Shown at the review",
+      on: TODAY,
+    });
+  });
+
+  it("adds Lean Change items as the page does, refusing repeats, a full list and an unknown change", async () => {
+    const { id } = await seedOne();
+    const o = await run<{ added: boolean; id: string }>("add_lean_item", {
+      initiativeId: id,
+      kind: "option",
+      text: "Start with one service",
+      value: 4,
+      cost: 2,
+    });
+    expect(o.added).toBe(true);
+    expect(
+      await run("add_lean_item", {
+        initiativeId: id,
+        kind: "option",
+        text: "START with one service",
+      })
+    ).toMatchObject({
+      added: false,
+      reason: "duplicate",
+      message: "That option is already on the list.",
+    });
+    expect(
+      await run("add_lean_item", { initiativeId: id, kind: "option", text: "x".repeat(250) })
+    ).toMatchObject({ added: false, reason: "too_long" });
+    expect(
+      await run("add_lean_item", { initiativeId: "nope", kind: "insight", text: "Anything" })
+    ).toEqual({ added: false, reason: "not_found" });
+    const e = await run<{ id: string }>("add_lean_item", {
+      initiativeId: id,
+      kind: "experiment",
+      text: "Flags on billing",
+      expect: "Fast rollbacks",
+    });
+    for (let k = 0; k < 11; k++) {
+      await run("add_lean_item", { initiativeId: id, kind: "experiment", text: `Try ${k}` });
+    }
+    expect(
+      await run("add_lean_item", { initiativeId: id, kind: "experiment", text: "One more" })
+    ).toMatchObject({ added: false, reason: "full" });
+    const lean = stored()?.initiatives[0].leanChange;
+    expect(lean?.options).toEqual([
+      { id: o.id, text: "Start with one service", value: 4, cost: 2 },
+    ]);
+    expect(lean?.experiments[0]).toEqual({
+      id: e.id,
+      text: "Flags on billing",
+      expect: "Fast rollbacks",
+      stage: "prepare",
+    });
+  });
+
+  it("moves an experiment, dates its start, and lists it overdue past its look-back day", async () => {
+    const { id } = await seedOne();
+    const e = await run<{ id: string }>("add_lean_item", {
+      initiativeId: id,
+      kind: "experiment",
+      text: "Flags on billing",
+    });
+    expect(
+      await run("move_experiment", { initiativeId: id, experimentId: "nope", stage: "review" })
+    ).toEqual({ moved: false, reason: "unknown_experiment" });
+    expect(
+      await run("move_experiment", {
+        initiativeId: id,
+        experimentId: e.id,
+        stage: "introduce",
+        reviewOn: ago(1),
+      })
+    ).toEqual({ moved: true, stage: "introduce" });
+    const row = (await list()).initiatives[0] as unknown as {
+      leanChange: {
+        experiments: { id: string; stage: string; overdue: boolean; reviewOn: string }[];
+      };
+    };
+    expect(row.leanChange.experiments[0]).toMatchObject({
+      id: e.id,
+      stage: "introduce",
+      reviewOn: ago(1),
+      overdue: true,
+    });
+    expect(stored()?.initiatives[0].leanChange?.experiments[0].startedOn).toBe(TODAY);
+    await run("move_experiment", {
+      initiativeId: id,
+      experimentId: e.id,
+      stage: "done",
+      learned: "Rollbacks got faster",
+      decision: "keep",
+    });
+    expect(stored()?.initiatives[0].leanChange?.experiments[0]).toMatchObject({
+      stage: "done",
+      learned: "Rollbacks got faster",
+      decision: "keep",
+    });
+  });
+
+  it("records where a group is on the change curve, refusing an unknown group and the future", async () => {
+    const { id, groupId } = await seedOne();
+    expect(await run("set_curve", { initiativeId: id, groupId: "nope", stage: "low" })).toEqual({
+      set: false,
+      reason: "unknown_group",
+    });
+    expect(
+      await run("set_curve", { initiativeId: id, groupId, stage: "low", on: addDays(TODAY, 2) })
+    ).toMatchObject({ set: false, reason: "future_date" });
+    expect(
+      await run("set_curve", { initiativeId: id, groupId, stage: "resisting", on: ago(3) })
+    ).toMatchObject({ set: true });
+    await run("set_curve", { initiativeId: id, groupId, stage: "low" });
+    const row = (await list()).initiatives[0] as unknown as {
+      groups: { curve: { stage: string; on: string; source: string } | null }[];
+    };
+    expect(row.groups[0].curve).toEqual({ stage: "low", on: TODAY, source: "typed" });
+    expect(stored()?.initiatives[0].groups?.[0].curve?.map((r) => r.stage)).toEqual([
+      "resisting",
+      "low",
+    ]);
+  });
+
+  it("refuses a write that would grow the document past what a row holds", async () => {
+    const { id } = await seedOne();
+    // A document already near the cap: many long descriptions.
+    const big = Array.from({ length: 260 }, (_, k) => ({
+      id: `big${k}`,
+      name: `Change ${k}`,
+      startDate: ago(30),
+      currentStage: "awareness" as const,
+      stageHistory: [{ stage: "awareness" as const, enteredAt: ago(30) }],
+      description: "界".repeat(630),
+    }));
+    useWorkspaceStore.setState({
+      adkarDocs: [{ id: ADKAR_DOC_ID, initiatives: [...(stored()?.initiatives ?? []), ...big] }],
+    });
+    expect(
+      await run("add_lean_item", { initiativeId: id, kind: "insight", text: "界".repeat(300) })
+    ).toMatchObject({ added: false, reason: "too_big" });
+    expect(stored()?.initiatives[0].leanChange).toBeUndefined();
+  });
+
+  it("says the same over MCP, reading the user's rows", async () => {
+    const { id } = await seedOne();
+    await run("set_kotter_step", { initiativeId: id, step: "urgency", status: "partly" });
+    const doc = stored() as AdkarDoc;
+    rows.set(`${ADKAR_KIND}/${ADKAR_DOC_ID}`, doc);
+    expect(await list("mcpHandler")).toEqual(await list());
+    expect(
+      await run(
+        "add_lean_item",
+        { initiativeId: id, kind: "insight", text: "Support worries" },
+        "mcpHandler"
+      )
+    ).toMatchObject({ added: true });
+    const written = rows.get(`${ADKAR_KIND}/${ADKAR_DOC_ID}`) as AdkarDoc;
+    expect(written.initiatives[0].leanChange?.insights.map((x) => x.text)).toEqual([
+      "Support worries",
+    ]);
+    expect(written.initiatives[0].kotter?.urgency?.status).toBe("partly");
+  });
+});
