@@ -7,7 +7,9 @@
  * (polls play only live). A built-in set loads when practice starts.
  *
  * The game is shuffled with a stored seed, so "Try again" repeats its
- * order; "Practise the missed ones" plays only those. A finished practice
+ * order; "Practise the missed ones" plays only those. A request that names
+ * questions (what most of the team missed in a live or one-screen game)
+ * starts at once with just those, found by their prompts. A finished practice
  * is saved to Results as counts ("Saved to Results."), unless it was on an
  * example quiz ("Example quizzes aren't saved to Results.").
  */
@@ -73,8 +75,13 @@ const TIMER_LABEL: Record<PracticeTimer, string> = {
 export interface PracticeAsk {
   source: string | null;
   topic: string | null;
+  /** Practise only these questions of the source, by prompt, starting at once. */
+  prompts?: readonly string[];
   n: number;
 }
+
+/** When none of the questions a request names can be played any more. */
+export const MISSED_GONE = "Those questions can't be played here any more.";
 
 interface Playing {
   game: QuizGame;
@@ -131,16 +138,29 @@ export function PractiseTab({
     [builtIn, quiz]
   );
 
-  // A link or Results asks for a set or quiz and a topic.
+  // A link or Results asks for a set or quiz and a topic; the Live quiz tab
+  // or Results, for the questions most of the team missed.
   useEffect(() => {
     if (!ask) return;
-    if (ask.source && (isBuiltInSetId(ask.source) || quizzes.some((b) => b.id === ask.source))) {
+    const known =
+      ask.source !== null &&
+      (isBuiltInSetId(ask.source) || quizzes.some((b) => b.id === ask.source));
+    if (known && ask.source) {
       setSourceId(ask.source);
       setPlaying(null);
     }
     setTopic(ask.topic ?? "");
-    focusStart.current = true;
     onAskApplied(ask.n);
+    if (ask.prompts?.length) {
+      if (known && ask.source)
+        void begin(ask.source, { topic: null, prompts: ask.prompts, count: 0 });
+      else {
+        setNote(MISSED_GONE);
+        focusStart.current = true;
+      }
+      return;
+    }
+    focusStart.current = true;
     // Only a new ask applies; the quizzes changing doesn't re-apply it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ask?.n]);
@@ -186,41 +206,65 @@ export function PractiseTab({
     [quizzes, onStarted]
   );
 
-  const start = async () => {
+  /**
+   * Practise from a set or quiz (by id, so a request can start one the
+   * picker hasn't shown yet): its playable questions on the topic, or only
+   * the ones whose prompts a request names.
+   */
+  const begin = async (
+    from: string,
+    opts: { topic: string | null; prompts?: readonly string[]; count: PracticeCount }
+  ) => {
     setNote(null);
     setLoading(true);
     try {
+      const fromSet = builtInSetInfo(from);
+      const fromQuiz = fromSet ? null : (quizzes.find((b) => b.id === from) ?? null);
       let questions: PracticeQuestion[];
       const meta = new Map<string, PracticeMeta>();
-      if (builtIn) {
-        const set = await loadBuiltInSet(builtIn.id);
+      if (fromSet) {
+        const set = await loadBuiltInSet(fromSet.id);
         if (!set) throw new Error("no set");
         questions = set.questions;
         for (const q of set.questions) meta.set(q.id, { topic: q.topic, built: q });
-      } else if (quiz) {
-        questions = quiz.questions;
-        const built = await builtInQuestionsFor(quiz.questions.map((q) => q.ref));
-        for (const q of quiz.questions) {
+      } else if (fromQuiz) {
+        questions = fromQuiz.questions;
+        const built = await builtInQuestionsFor(fromQuiz.questions.map((q) => q.ref));
+        for (const q of fromQuiz.questions) {
           const b: BuiltInQuestion | undefined = q.ref ? built.get(q.ref) : undefined;
           meta.set(q.id, { topic: topicOf(q), ...(b ? { built: b } : {}) });
         }
       } else {
         return;
       }
-      const pool = practicePool(questions, topicValue || null);
+      let pool = practicePool(questions, opts.topic);
+      if (opts.prompts) {
+        const keys = new Set(opts.prompts.map(lineKey));
+        pool = pool.filter((q) => keys.has(lineKey(q.prompt)));
+      }
       if (pool.length === 0) {
+        focusStart.current = true;
         setNote(
-          topicValue
-            ? `No question on “${topicValue}” can be played yet.`
-            : "Nothing here can be played yet: check the drafts in My quizzes first."
+          opts.prompts
+            ? MISSED_GONE
+            : opts.topic
+              ? `No question on “${opts.topic}” can be played yet.`
+              : "Nothing here can be played yet: check the drafts in My quizzes first."
         );
         return;
       }
       play(
-        { sourceId, pool, meta, example: Boolean(quiz && isExampleId(quiz.id)), timer, count },
+        {
+          sourceId: from,
+          pool,
+          meta,
+          example: Boolean(fromQuiz && isExampleId(fromQuiz.id)),
+          timer,
+          count: opts.count,
+        },
         newSeed(),
         0,
-        count
+        opts.count
       );
     } catch {
       setNote("The questions didn't load. Try again.");
@@ -228,6 +272,8 @@ export function PractiseTab({
       setLoading(false);
     }
   };
+
+  const start = () => begin(sourceId, { topic: topicValue || null, count });
 
   const finish = ({ summary, state }: PracticeEnd) => {
     if (!playing) return;
