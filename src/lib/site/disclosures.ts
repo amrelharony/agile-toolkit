@@ -245,6 +245,7 @@ export {
   MERIT_SLIPS_NOTE,
   PERSON_SORT_NOTE,
   TEAM_VALUES_KICKOFF_NOTE,
+  VALUES_SORT_NOTE,
 } from "./management-kit-disclosure";
 export {
   LS_INVITE_AI_SENDS,
