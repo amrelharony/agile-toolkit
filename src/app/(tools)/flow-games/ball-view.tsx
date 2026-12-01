@@ -1,0 +1,314 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { CircleDot, ListChecks, Minus, Play, Plus, SkipForward } from "lucide-react";
+import { SectionCard } from "@/components/shared/section-card";
+import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  BALL_REMOTE,
+  BALL_RULES,
+  BALL_STEPS,
+  estimateError,
+  type BallRoundValues,
+} from "@/lib/flow-games/ball-point";
+import { runChartData, runTakeaway } from "@/lib/flow-games/model";
+import { FLOW_GAMES_LIMITS, type RunOf } from "@/lib/flow-games/state";
+import { currentStep, nextStep, startSteps, type StepRun } from "@/lib/timer/step-timer";
+import { FlowClock } from "./flow-clock";
+import { RunChartView } from "./run-chart";
+import { FLOW_GAMES_HREF, holderLine, type DockClaim } from "./timer";
+
+export interface BallActions {
+  /** Put a step on the dock (or say who holds it). */
+  claimStep: (run: StepRun) => DockClaim;
+  /** A round's Plan step began. */
+  started: (n: number) => void;
+  /** Save a round's numbers so far; `played` once its count is in. Returns the reason when it can't be. */
+  record: (n: number, values: BallRoundValues, played: boolean) => string | null;
+  /** The round ended: the dock is this page's to stop. */
+  stopClock: () => void;
+}
+
+interface Live {
+  n: number;
+  steps: StepRun;
+  estimate: string;
+  actual: number;
+  dropped: number;
+  change: string;
+}
+
+/**
+ * Ball pass: the rules (and the remote way), then each round on the step
+ * timer: Plan takes the estimate, Play counts the balls with a big "+1
+ * ball" and the drops, Improve takes what the team will change. Next step
+ * saves the step's numbers and moves the dock on. The rounds so far and a
+ * chart of the estimate against the count follow.
+ */
+export function BallView({
+  run,
+  readOnly,
+  actions,
+}: {
+  run: RunOf<"ball-point">;
+  readOnly: boolean;
+  actions: BallActions;
+}) {
+  const rounds = run.play.rounds;
+  const chart = runChartData(run);
+  const [live, setLive] = useState<Live | null>(null);
+  const [holder, setHolder] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const startRef = useRef<HTMLButtonElement>(null);
+  const nextN = rounds.length + 1;
+  const full = rounds.length >= FLOW_GAMES_LIMITS.ballRounds;
+
+  const start = () => {
+    const steps = startSteps(FLOW_GAMES_HREF, `Ball pass round ${nextN}`, BALL_STEPS);
+    const claim = actions.claimStep(steps);
+    if (!claim.ok) {
+      setHolder(holderLine(claim.holder));
+      return;
+    }
+    setHolder(null);
+    setProblem(null);
+    actions.started(nextN);
+    setLive({ n: nextN, steps, estimate: "", actual: 0, dropped: 0, change: "" });
+  };
+
+  /** Save this step's numbers, then move the dock on (or end the round after Improve). */
+  const next = () => {
+    if (!live) return;
+    const step = currentStep(live.steps)?.id;
+    let values: BallRoundValues = {};
+    if (step === "plan") {
+      const e = live.estimate.trim();
+      const n = Number(e);
+      if (e !== "" && (!Number.isInteger(n) || n < 0 || n > FLOW_GAMES_LIMITS.count)) {
+        setProblem(`The estimate is a whole number from 0 to ${FLOW_GAMES_LIMITS.count}.`);
+        return;
+      }
+      values = e === "" ? {} : { estimate: n };
+    } else if (step === "play") {
+      values = { actual: live.actual, dropped: live.dropped };
+    } else if (step === "improve") {
+      const change = live.change.replace(/\s+/g, " ").trim();
+      values = change ? { change } : {};
+    }
+    if (Object.keys(values).length > 0) {
+      const why = actions.record(live.n, values, step === "play");
+      if (why) {
+        setProblem(why);
+        return;
+      }
+    }
+    setProblem(null);
+    const moved = nextStep(live.steps);
+    if (moved.finished) {
+      actions.stopClock();
+      setLive(null);
+      requestAnimationFrame(() => startRef.current?.focus());
+      return;
+    }
+    const claim = actions.claimStep(moved);
+    setHolder(claim.ok ? null : holderLine(claim.holder));
+    setLive({ ...live, steps: moved });
+  };
+
+  const step = live ? currentStep(live.steps) : undefined;
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <ul className="list-disc space-y-1 pl-5 text-sm text-text">
+          {BALL_RULES.map((rule) => (
+            <li key={rule}>{rule}</li>
+          ))}
+        </ul>
+        <p className="text-sm text-sub">{BALL_REMOTE}</p>
+      </div>
+
+      {!readOnly && (
+        <SectionCard
+          title={live ? `Round ${live.n}` : full ? "Rounds" : `Round ${nextN}`}
+          icon={CircleDot}
+          contentClassName="space-y-3"
+        >
+          {!live && full && (
+            <p className="text-sm text-sub">
+              This game has its {FLOW_GAMES_LIMITS.ballRounds} rounds. Finish it to debrief.
+            </p>
+          )}
+          {!live && !full && (
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="min-w-0 flex-1 basis-56 text-sm text-sub">
+                Each round has three steps on the timer: Plan (2 minutes), Play (2 minutes) and
+                Improve (1 minute).
+              </p>
+              <Button ref={startRef} type="button" onClick={start}>
+                <Play aria-hidden="true" />
+                Start round
+              </Button>
+            </div>
+          )}
+          {live && step && (
+            <>
+              <p className="text-sm font-medium text-text">
+                Step {live.steps.index + 1} of {live.steps.steps.length}: {step.label}
+              </p>
+              <FlowClock />
+              {step.id === "plan" && (
+                <Field label="How many balls will you pass?" hint="The team's estimate.">
+                  {(props) => (
+                    <Input
+                      {...props}
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={FLOW_GAMES_LIMITS.count}
+                      className="max-w-40"
+                      value={live.estimate}
+                      onChange={(e) => setLive({ ...live, estimate: e.target.value })}
+                    />
+                  )}
+                </Field>
+              )}
+              {step.id === "play" && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Button
+                      type="button"
+                      className="min-h-16 min-w-40 text-lg"
+                      aria-label={`+1 ball (${live.actual} passed)`}
+                      onClick={() =>
+                        setLive({
+                          ...live,
+                          actual: Math.min(FLOW_GAMES_LIMITS.count, live.actual + 1),
+                        })
+                      }
+                    >
+                      <Plus aria-hidden="true" />
+                      +1 ball
+                    </Button>
+                    <p className="font-data text-3xl text-text">
+                      {live.actual} <span className="text-base text-sub">passed</span>
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      aria-label={`Take one off (${live.actual} passed)`}
+                      disabled={live.actual === 0}
+                      onClick={() => setLive({ ...live, actual: Math.max(0, live.actual - 1) })}
+                    >
+                      <Minus aria-hidden="true" />
+                      Take one off
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      aria-label={`Dropped (${live.dropped} so far)`}
+                      onClick={() =>
+                        setLive({
+                          ...live,
+                          dropped: Math.min(FLOW_GAMES_LIMITS.count, live.dropped + 1),
+                        })
+                      }
+                    >
+                      <Plus aria-hidden="true" />
+                      Dropped
+                    </Button>
+                    <span className="text-sm text-sub">{live.dropped} dropped</span>
+                  </div>
+                </div>
+              )}
+              {step.id === "improve" && (
+                <Field label="What will you change next round?">
+                  {(props) => (
+                    <Input
+                      {...props}
+                      autoComplete="off"
+                      maxLength={FLOW_GAMES_LIMITS.note}
+                      placeholder="e.g. Stand in a circle"
+                      value={live.change}
+                      onChange={(e) => setLive({ ...live, change: e.target.value })}
+                    />
+                  )}
+                </Field>
+              )}
+              <Button type="button" variant="outline" onClick={next}>
+                <SkipForward aria-hidden="true" />
+                {step.id === "improve" ? "Finish round" : "Next step"}
+              </Button>
+            </>
+          )}
+          {holder && (
+            <p role="status" className="text-sm text-warning">
+              {holder}
+            </p>
+          )}
+          {problem && <p className="text-sm text-danger">{problem}</p>}
+        </SectionCard>
+      )}
+
+      {rounds.length > 0 ? (
+        <SectionCard title="Rounds played" icon={ListChecks} contentClassName="space-y-4">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <caption className="pb-2 text-left text-xs text-sub">Balls, by round</caption>
+              <thead>
+                <tr className="text-xs text-sub">
+                  <th scope="col" className="px-2 py-1 text-left font-medium">
+                    Round
+                  </th>
+                  <th scope="col" className="px-2 py-1 text-right font-medium">
+                    Estimate
+                  </th>
+                  <th scope="col" className="px-2 py-1 text-right font-medium">
+                    Passed
+                  </th>
+                  <th scope="col" className="px-2 py-1 text-right font-medium">
+                    Off by
+                  </th>
+                  <th scope="col" className="px-2 py-1 text-right font-medium">
+                    Dropped
+                  </th>
+                  <th scope="col" className="px-2 py-1 text-left font-medium">
+                    What changed after
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rounds.map((r) => {
+                  const off = estimateError(r);
+                  return (
+                    <tr key={r.n} className="border-t border-border align-top">
+                      <th scope="row" className="px-2 py-1 text-left font-normal text-text">
+                        {r.n}
+                      </th>
+                      <td className="px-2 py-1 text-right font-data">{r.estimate ?? "–"}</td>
+                      <td className="px-2 py-1 text-right font-data">{r.actual ?? "–"}</td>
+                      <td className="px-2 py-1 text-right font-data">
+                        {off === null ? "–" : off > 0 ? `+${off}` : off}
+                      </td>
+                      <td className="px-2 py-1 text-right font-data">{r.dropped ?? "–"}</td>
+                      <td className="min-w-40 px-2 py-1 text-text">{r.change ?? "–"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {chart && (
+            <RunChartView chart={chart} summary={runTakeaway(run) || "One round so far."} />
+          )}
+        </SectionCard>
+      ) : (
+        readOnly && <p className="text-sm text-sub">No rounds were played in this game.</p>
+      )}
+    </div>
+  );
+}
