@@ -181,11 +181,13 @@ function CompetencyCard({
   const addQuestionsRef = useRef<HTMLButtonElement>(null);
   const questions = questionsOf(plan, c.id);
 
-  const change = (values: CompetencyValues) => {
+  /** Null once saved, else why not (shown under the card). */
+  const change = (values: CompetencyValues): string | null => {
     const out = handle.write(plan.id, (p) => withCompetencyChanged(p, c.id, values));
     setProblem(out);
-    if (out) return;
+    if (out) return out;
     handle.log(plan.id, HIRING_KIT_ACTIONS.PLAN_UPDATED, { planId: plan.id });
+    return null;
   };
 
   const remove = () => {
@@ -287,7 +289,9 @@ function CompetencyCard({
           locked={locked}
           submitLabel="Save"
           onSave={(values) => {
-            change({ ...values, weight: c.weight });
+            // Refused (the plan was locked or removed meanwhile): the form
+            // stays open with the warning under it, and nothing says Saved.
+            if (change({ ...values, weight: c.weight })) return false;
             setEditing(false);
             announce(`Saved ${values.name}.`);
             focusSoon(() => editRef.current);

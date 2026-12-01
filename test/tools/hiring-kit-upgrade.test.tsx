@@ -118,6 +118,11 @@ const undoLast = () => {
   act(() => opts?.action?.onClick());
 };
 const tab = (name: string) => fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
+/** What the polite live region says once the announcer's delay has passed. */
+const announced = async () => {
+  await act(() => new Promise((resolve) => setTimeout(resolve, 80)));
+  return screen.getByTestId("live-polite").textContent;
+};
 
 const renderPage = async () => {
   const view = render(
@@ -240,6 +245,32 @@ describe("competencies", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(storedPlan().competencies[1].why).toBe("Every release needs their support.");
+  });
+
+  it("keeps a refused competency edit open, with the warning and no Saved", async () => {
+    useWorkspaceStore.setState({ hiringPlans: [plan()] });
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Working with stakeholders" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /^Competency/ }), {
+      target: { value: "Stakeholder trust" },
+    });
+    fireEvent.change(screen.getByLabelText("Why it matters"), {
+      target: { value: "Every release needs their support." },
+    });
+    // Scored elsewhere meanwhile: the plan locks, and the rename can't be saved.
+    act(() => useWorkspaceStore.setState({ hiringPlans: [plan({ lockedAt: AT })] }));
+    const before = storedPlan();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(storedPlan()).toBe(before);
+    const card = screen
+      .getByRole("heading", { name: "Working with stakeholders" })
+      .closest("li") as HTMLElement;
+    expect(within(card).getByText(HIRING_LOCKED_TEXT)).toBeInTheDocument();
+    expect(within(card).getByLabelText("Why it matters")).toHaveValue(
+      "Every release needs their support."
+    );
+    expect(logged(HIRING_KIT_ACTIONS.PLAN_UPDATED)).toEqual([]);
+    expect(await announced()).toBe("");
   });
 
   it("adds a competency, refuses a name taken, and removes one with its questions, with Undo", async () => {
@@ -720,7 +751,7 @@ describe("the plan", () => {
     fireEvent.click(within(weight).getByRole("radio", { name: "2" }));
     expect(storedPlan()).toEqual(closed);
     expect(logs).toEqual([]);
-    expect(screen.queryByText("Product Owner is now closed.")).toBeNull();
+    expect(await announced()).toBe("");
   });
 
   it("removes the plan with Undo", async () => {
