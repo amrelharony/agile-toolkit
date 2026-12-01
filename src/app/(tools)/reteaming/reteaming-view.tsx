@@ -25,7 +25,7 @@ import { teamStability } from "@/lib/flow/stability";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { RETEAMING_ACTIONS } from "@/lib/history/event-actions";
 import { movesBetween } from "@/lib/org/moves";
-import { orgTeamProblems, teamByName, withPeopleMoved } from "@/lib/org/teams";
+import { orgTeamProblems, readOrgTeams, teamByName, withPeopleMoved } from "@/lib/org/teams";
 import {
   RETEAMING_TOOL,
   STATUS_LABELS,
@@ -148,7 +148,7 @@ export function ReteamingView({
 
   const apply = () => {
     if (applyReason) return;
-    const before = realTeams(ws().orgTeams ?? []);
+    const before = realTeams(readOrgTeams(ws().orgTeams));
     const { teams: after, added } = withPeopleMoved(before, moves);
     const changed = after.filter((t, i) => i < before.length && t !== before[i]);
     if (after.length > TEAM_TOPOLOGY_MAX.teams) {
@@ -165,7 +165,11 @@ export function ReteamingView({
       setNote(`${problems[0]} Nothing was changed.`);
       return;
     }
-    const was = changed.map((t) => before.find((b) => b.id === t.id) as OrgTeam);
+    // Undo puts back each stored row exactly as it was, not its read copy.
+    const stored = ws().orgTeams ?? [];
+    const was = changed.map(
+      (t) => stored.find((b) => b.id === t.id) ?? (before.find((b) => b.id === t.id) as OrgTeam)
+    );
     const saved = handle.read();
     if (!saved) return;
     const w = write((cur) => ({ ...cur, appliedAt: new Date().toISOString() }));
