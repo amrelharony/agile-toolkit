@@ -753,6 +753,14 @@ describe("removing candidates", () => {
     undoLast();
     expect(stored()).toHaveLength(1);
   });
+
+  it("moves focus to the line saying to start a plan when the last removed role's candidate goes and no plan is left", async () => {
+    seed([], [candidate({ planId: "hire_gone", label: "Z-9" })]);
+    await openCandidatesTab();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Z-9" }));
+    expect(stored()).toEqual([]);
+    await waitFor(() => expect(screen.getByText(/^Start a plan first/)).toHaveFocus());
+  });
 });
 
 describe("the example", () => {
@@ -776,6 +784,22 @@ describe("the example", () => {
     expect(ws().hiringPlans).toHaveLength(1);
     expect(stored()).toHaveLength(2);
     expect(logs).toEqual([]);
+  });
+
+  it("moves focus to the list's heading when the example plan's last candidate is removed", async () => {
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    tab("Candidates");
+    await screen.findByText(HIRING_CANDIDATES_NOTICE, undefined, LOADED);
+    for (const label of ["C-01", "C-02"]) {
+      fireEvent.click(screen.getByRole("button", { name: `Open ${label}` }));
+      await screen.findByRole("heading", { name: label, level: 3 });
+      fireEvent.click(screen.getByRole("button", { name: "Remove candidate" }));
+    }
+    expect(stored()).toEqual([]);
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: /^Candidates for /, level: 3 })).toHaveFocus()
+    );
   });
 });
 

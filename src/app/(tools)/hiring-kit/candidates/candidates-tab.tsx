@@ -78,6 +78,7 @@ export function CandidatesTab({
   const viewRef = useRef<HTMLHeadingElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const topRef = useRef<HTMLHeadingElement>(null);
+  const startRef = useRef<HTMLParagraphElement>(null);
 
   const mine = plan ? candidatesOf(all, plan.id) : [];
   const orphans = candidatesOfRemovedRoles(all, plans);
@@ -156,7 +157,11 @@ export function CandidatesTab({
             const at = mine.findIndex((c) => c.id === open.id);
             const next = mine[at + 1] ?? mine[at - 1];
             setOpenId(null);
-            removeOne(open, () => (next ? openButton(next.id) : inputRef.current));
+            // The last one: the code input, or on the example plan (which
+            // has none) the list's heading.
+            removeOne(open, () =>
+              next ? openButton(next.id) : (inputRef.current ?? topRef.current)
+            );
           }}
         />
       ) : (
@@ -219,7 +224,7 @@ export function CandidatesTab({
               <CompareTable plan={plan} candidates={mine} />
             </section>
           ) : (
-            <p className="text-sm text-sub">
+            <p ref={startRef} tabIndex={-1} className="text-sm text-sub outline-none">
               Start a plan first: candidates are scored against a plan&apos;s stages and questions.
             </p>
           )}
@@ -231,7 +236,9 @@ export function CandidatesTab({
               removeOne(c, () =>
                 next
                   ? document.querySelector<HTMLElement>(`[data-removed-role="${next.id}"]`)
-                  : (topRef.current ?? inputRef.current)
+                  : // The list empties: the plan's heading, or with no plan
+                    // left the line that says to start one.
+                    (topRef.current ?? startRef.current)
               );
             }}
           />
