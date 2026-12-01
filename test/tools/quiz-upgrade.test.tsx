@@ -713,6 +713,43 @@ describe("links and the saving line", () => {
     );
   });
 
+  it("opens a ?run= result once: leaving Results and coming back doesn't open it again", async () => {
+    window.history.replaceState(null, "", "/quiz?run=qrun_x");
+    useWorkspaceStore.setState({ quizRuns: [result({ id: "qrun_x", title: "Opened run" })] });
+    renderPage();
+    const details = () => screen.getByText("Opened run").closest("details")!;
+    await waitFor(() => expect(details()).toHaveAttribute("open"));
+    expect(details().querySelector("summary")).toHaveFocus();
+    act(() => {
+      details().open = false;
+    });
+    tab("Practise");
+    tab("Results");
+    expect(details()).not.toHaveAttribute("open");
+    expect(details().querySelector("summary")).not.toHaveFocus();
+  });
+
+  it("applies a practice request once: leaving Practise and coming back doesn't apply it again", async () => {
+    const weak = Array.from({ length: 4 }, (_, i) => ({
+      prompt: `Measure ${i}`,
+      topic: "Measures",
+      answered: 1,
+      right: 0,
+    }));
+    useWorkspaceStore.setState({ quizRuns: [result({ id: "qrun_weak", questions: weak })] });
+    renderPage();
+    tab("Results");
+    await click(button("Practise Measures again"));
+    expect((screen.getByLabelText("Topic") as HTMLSelectElement).value).toBe("Measures");
+    expect(button("Start practice")).toHaveFocus();
+    fireEvent.change(screen.getByLabelText("Topic"), { target: { value: "" } });
+    tab("Results");
+    tab("Practise");
+    expect((screen.getByLabelText("Questions from") as HTMLSelectElement).value).not.toBe("flow");
+    expect((screen.getByLabelText("Topic") as HTMLSelectElement).value).toBe("");
+    expect(button("Start practice")).not.toHaveFocus();
+  });
+
   it("opens the practice picker from ?practice= with the topic after the #, then clears both", async () => {
     window.history.replaceState(null, "", "/quiz?practice=flow#topic=Work%20in%20progress");
     renderPage();

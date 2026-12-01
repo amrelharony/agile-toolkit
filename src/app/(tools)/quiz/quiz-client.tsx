@@ -15,8 +15,10 @@
  * `?practice=<set or quiz id>` the practice picker; a topic (typed text)
  * travels after the "#" (`#topic=…`) and is read on load and on
  * `hashchange`, then cleared (beside `?practice=`, the query listener
- * reads it). Example rows carry example ids: "Clear
- * example" removes them with Undo, and changes to them aren't logged.
+ * reads it). Each link applies once: a tab that remounts later (Radix
+ * unmounts a hidden tab) doesn't apply it again. Example rows carry
+ * example ids: "Clear example" removes them with Undo, and changes to
+ * them aren't logged.
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -107,6 +109,9 @@ export function QuizClient() {
   const [quizId, setQuizId] = useState<string | null>(null);
   const [openRun, setOpenRun] = useState<{ id: string; n: number } | null>(null);
   const [ask, setAsk] = useState<PracticeAsk | null>(null);
+  // The newest link a tab has applied (`n` only grows), so a remount doesn't apply it again.
+  const [askApplied, setAskApplied] = useState(0);
+  const [runOpened, setRunOpened] = useState(0);
   const [keepPractice, setKeepPractice] = useState(false);
 
   const example = quizzes.some((b) => isExampleId(b.id)) || runs.some((r) => isExampleId(r.id));
@@ -237,7 +242,8 @@ export function QuizClient() {
             >
               <PractiseTab
                 quizzes={quizzes}
-                ask={ask}
+                ask={ask && ask.n > askApplied ? ask : null}
+                onAskApplied={setAskApplied}
                 log={logPractice}
                 onStarted={() => setKeepPractice(true)}
               />
@@ -254,7 +260,8 @@ export function QuizClient() {
             <TabsContent value="results" className="mt-4">
               <ResultsTab
                 runs={runs}
-                open={openRun}
+                open={openRun && openRun.n > runOpened ? openRun : null}
+                onOpened={setRunOpened}
                 today={today}
                 onPractise={(source, topic) => askPractice(source, topic)}
                 log={(runId) => {

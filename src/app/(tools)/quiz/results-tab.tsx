@@ -31,13 +31,16 @@ function questionResult(run: QuizRun, q: QuizRun["questions"][number]): string {
 export function ResultsTab({
   runs,
   open,
+  onOpened,
   today,
   onPractise,
   log,
 }: {
   runs: readonly QuizRun[];
-  /** A run a link asked to open, and when. */
+  /** A run a link asked to open, and when, until it has been opened. */
   open: { id: string; n: number } | null;
+  /** Called with the request's `n` once acted on, so a remount doesn't open it again. */
+  onOpened: (n: number) => void;
   today: string;
   onPractise: (source: string, topic: string) => void;
   log: (runId: string) => (action: string, payload: Record<string, unknown>) => void;
@@ -48,11 +51,12 @@ export function ResultsTab({
 
   useEffect(() => {
     if (!open) return;
+    onOpened(open.n);
     const el = refs.current.get(open.id);
     if (!el) return;
     el.open = true;
     el.querySelector<HTMLElement>("summary")?.focus();
-  }, [open]);
+  }, [open, onOpened]);
 
   useEffect(() => {
     const want = focusAfter.current;

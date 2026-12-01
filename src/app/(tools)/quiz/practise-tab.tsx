@@ -94,11 +94,15 @@ const newSeed = () => Math.floor(Math.random() * 2 ** 31);
 export function PractiseTab({
   quizzes,
   ask,
+  onAskApplied,
   log,
   onStarted,
 }: {
   quizzes: readonly QuizBank[];
+  /** A link's request not yet applied, or null. */
   ask: PracticeAsk | null;
+  /** Called with the request's `n` once applied, so a remount doesn't apply it again. */
+  onAskApplied: (n: number) => void;
   log: (action: string, payload: Record<string, unknown>) => void;
   /** The page keeps this tab mounted once a practice has started. */
   onStarted: () => void;
@@ -136,6 +140,7 @@ export function PractiseTab({
     }
     setTopic(ask.topic ?? "");
     focusStart.current = true;
+    onAskApplied(ask.n);
     // Only a new ask applies; the quizzes changing doesn't re-apply it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ask?.n]);
