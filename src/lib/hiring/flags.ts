@@ -309,6 +309,17 @@ export function questionFlags(text: string): HiringQuestionFlag[] {
 /** Whether a question asks about something that isn't the work. */
 export const isNotAboutWork = (text: string) => questionFlags(text).includes("not-about-work");
 
+/**
+ * Whether anything a question would add to the plan (its words, what to
+ * listen for, or a follow-up) asks about something that isn't the work:
+ * such a question is never added from a draft or by Amr.
+ */
+export const asksBeyondWork = (q: {
+  text: string;
+  lookFor?: readonly string[];
+  followUps?: readonly string[];
+}) => [q.text, ...(q.lookFor ?? []), ...(q.followUps ?? [])].some(isNotAboutWork);
+
 /** The words in an evidence note that describe the person, in the list's order. */
 export function evidenceFlags(text: string): string[] {
   const words = spaced(typeof text === "string" ? text : "");

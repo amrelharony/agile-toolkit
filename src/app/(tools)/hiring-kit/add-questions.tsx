@@ -251,9 +251,15 @@ export const AddQuestions = forwardRef<
           items={shown.items}
           source={shown.source}
           title={`Questions for ${competency.name}`}
+          // Everything Add saves shows here: the words, the kind, what to
+          // listen for and the follow-ups.
           render={(q) => ({
             title: q.text,
-            detail: `${HIRING_KIND_LABEL[q.kind]} · Listen for: ${q.lookFor.join("; ")}`,
+            detail: `${HIRING_KIND_LABEL[q.kind]} · Listen for: ${q.lookFor.join("; ")}${
+              q.followUps && q.followUps.length > 0
+                ? ` · Follow-ups: ${q.followUps.join("; ")}`
+                : ""
+            }`,
           })}
           onAccept={(q) => {
             const out = add([fromDraft(q)], draftSource(shown.source), shown.competencyId);

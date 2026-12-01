@@ -27,7 +27,12 @@ import {
   type HiringPlan,
   type HiringQuestionKind,
 } from "@/lib/stores/workspace-types";
-import { HIRING_QUESTION_FLAGS, questionFlags, type HiringQuestionFlag } from "@/lib/hiring/flags";
+import {
+  HIRING_QUESTION_FLAGS,
+  asksBeyondWork,
+  questionFlags,
+  type HiringQuestionFlag,
+} from "@/lib/hiring/flags";
 import { bankCompetencyFor, bankFor, bankForTemplate } from "@/lib/hiring/bank";
 import { HIRING_MAX } from "@/lib/hiring/model";
 import type {
@@ -166,9 +171,10 @@ export function fallbackDraftQuestions(
 export type DraftedQuestion = HiringDraftQuestionsOutput["questions"][number];
 
 /**
- * What the page offers from a draft: questions that ask about something
- * that isn't the work are dropped (`dropped` counts them, for the line that
- * says so), and so are repeats of the plan's own questions.
+ * What the page offers from a draft: a question that asks about something
+ * that isn't the work, in its words, what to listen for or a follow-up, is
+ * dropped (`dropped` counts them, for the line that says so), and so are
+ * repeats of the plan's own questions.
  */
 export function keptDrafts(
   output: HiringDraftQuestionsOutput,
@@ -178,7 +184,7 @@ export function keptDrafts(
   let dropped = 0;
   const questions: DraftedQuestion[] = [];
   for (const q of output.questions) {
-    if (questionFlags(q.text).includes("not-about-work")) {
+    if (asksBeyondWork(q)) {
       dropped++;
       continue;
     }

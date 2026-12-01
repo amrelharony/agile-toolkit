@@ -441,6 +441,40 @@ describe("questions", () => {
     ]);
   });
 
+  it("shows a suggestion's follow-ups, and leaves out one whose follow-up isn't about the work", async () => {
+    vi.spyOn(hiringLite.hiringDraftQuestionsTask, "fallback").mockReturnValue({
+      questions: [
+        {
+          text: "Tell me about a time you changed how a team planned its work.",
+          kind: "past",
+          lookFor: ["Names what changed"],
+          followUps: ["Will childcare affect the hours you can work?"],
+        },
+        {
+          text: "Tell me about a stakeholder who changed your plans.",
+          kind: "past",
+          lookFor: ["Listens"],
+          followUps: ["What did you tell the team?"],
+        },
+      ],
+    });
+    useWorkspaceStore.setState({ hiringPlans: [plan()] });
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Questions from the bank" }));
+    expect(
+      await screen.findByText(
+        "1 suggestion asked about something that isn't the work, so it was left out."
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Tell me about a time you changed how a team planned its work.")
+    ).toBeNull();
+    expect(screen.queryByText(/childcare/)).toBeNull();
+    expect(
+      screen.getByText("Past work · Listen for: Listens · Follow-ups: What did you tell the team?")
+    ).toBeInTheDocument();
+  });
+
   it("removes a question with Undo, and numbers its controls", async () => {
     useWorkspaceStore.setState({ hiringPlans: [plan()] });
     await renderPage();

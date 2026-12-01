@@ -16,7 +16,7 @@ import {
   bankQuestion,
   bankSuggestions,
 } from "@/lib/hiring/bank";
-import { questionFlags } from "@/lib/hiring/flags";
+import { asksBeyondWork, questionFlags } from "@/lib/hiring/flags";
 import { HIRING_MAX } from "@/lib/hiring/model";
 import {
   HIRING_FILLED_TEMPLATES,
@@ -100,6 +100,10 @@ describe("the bank", () => {
 
   it("asks one open thing about real work in every question: no check raises a flag", () => {
     for (const q of HIRING_BANK) expect(questionFlags(q.text), `${q.id}: ${q.text}`).toEqual([]);
+  });
+
+  it("never asks about something that isn't the work in a look-for or a follow-up either", () => {
+    for (const q of HIRING_BANK) expect(asksBeyondWork(q), q.id).toBe(false);
   });
 
   it("has at least two questions for every template competency, and one work sample per role", () => {

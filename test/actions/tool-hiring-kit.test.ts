@@ -315,6 +315,52 @@ describe("add_questions", () => {
     ).toEqual({ added: false, reason: "locked" });
     expect(rows.writes).toHaveLength(1);
   });
+
+  it("never adds a clean question whose follow-up or look-for asks about something else, over MCP", async () => {
+    rows.plans = [plan()];
+    const clean = "Tell me about a time you changed how a team planned its work.";
+    expect(
+      await runMcp(`${T}.add_questions`, {
+        planId: "hire_a",
+        competencyId: "c1",
+        questions: [
+          {
+            text: clean,
+            kind: "past",
+            lookFor: ["Names what changed"],
+            followUps: ["Will childcare affect the hours you can work?"],
+          },
+          {
+            text: "Tell me about a review you rescued for a stakeholder.",
+            kind: "past",
+            lookFor: ["Says whether they have children"],
+          },
+        ],
+      })
+    ).toEqual({ added: false, reason: "nothing_new" });
+    expect(rows.writes).toEqual([]);
+    const out = await runMcp<{ added: number; skipped: number }>(`${T}.add_questions`, {
+      planId: "hire_a",
+      competencyId: "c1",
+      questions: [
+        {
+          text: clean,
+          kind: "past",
+          lookFor: ["Names what changed"],
+          followUps: ["How did you know it helped?"],
+        },
+        {
+          text: "Tell me about a review you rescued for a stakeholder.",
+          kind: "past",
+          lookFor: ["Names who it was for"],
+          followUps: ["Do you plan to have children soon?"],
+        },
+      ],
+    });
+    expect(out).toMatchObject({ added: 1, skipped: 1 });
+    const written = rows.writes[0] as HiringPlan;
+    expect(written.questions.map((q) => q.text)).toEqual(["Do you like running meetings?", clean]);
+  });
 });
 
 describe("add_competency", () => {

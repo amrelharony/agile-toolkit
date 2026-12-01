@@ -36,7 +36,7 @@ import {
   type HiringPlan,
 } from "@/lib/stores/workspace-types";
 import { bankQuestion, bankSuggestions } from "@/lib/hiring/bank";
-import { questionFlags } from "@/lib/hiring/flags";
+import { asksBeyondWork, questionFlags } from "@/lib/hiring/flags";
 import { newCompetencyId, newQuestionId } from "@/lib/hiring/ids";
 import { hiringPlanLockProblem, isLocked } from "@/lib/hiring/lock";
 import {
@@ -270,9 +270,10 @@ async function addQuestions(
       : [];
   });
   const unknownBank = (p.bankIds ?? []).length - banked.length;
-  // A question about something that isn't the work is never added.
+  // A question about something that isn't the work (in its words, what to
+  // listen for or a follow-up) is never added.
   const items = [...typed, ...banked];
-  const fair = items.filter((q) => !questionFlags(q.text).includes("not-about-work"));
+  const fair = items.filter((q) => !asksBeyondWork(q));
   const out = withQuestions(plan, p.competencyId, fair, newQuestionId);
   if (typeof out === "string") return { added: false, reason: "nothing_new" };
   if (!(await save(store, plan, out.plan))) return { added: false, reason: "locked" };
@@ -294,7 +295,7 @@ registry.register({
   name: "add_questions",
   category: "write",
   requiresConfirmation: false,
-  description: `Add questions to one competency of a Hiring Kit plan: written ones (questions) and bank ones (bankIds from suggest_questions), ${HIRING_MAX.questions} questions a plan at most. A question the plan already has is skipped, and a question that asks about something that isn't the work (age, family, health, beliefs, origin and the like) is never added. Returns {added (how many), skipped, flags: {questionId, codes}[] (the question checks raised on what was added: closed, leading, two-in-one, vague)}, or {added: false, reason: 'not_found' | 'example' (example plans change on the page) | 'locked' (the plan has scores: Save a copy on the page to change it) | 'full' | 'unknown_competency' | 'nothing_new'}.`,
+  description: `Add questions to one competency of a Hiring Kit plan: written ones (questions) and bank ones (bankIds from suggest_questions), ${HIRING_MAX.questions} questions a plan at most. A question the plan already has is skipped, and a question whose words, lookFor or followUps ask about something that isn't the work (age, family, health, beliefs, origin and the like) is never added. Returns {added (how many), skipped, flags: {questionId, codes}[] (the question checks raised on what was added: closed, leading, two-in-one, vague)}, or {added: false, reason: 'not_found' | 'example' (example plans change on the page) | 'locked' (the plan has scores: Save a copy on the page to change it) | 'full' | 'unknown_competency' | 'nothing_new'}.`,
   paramsSchema: AddQuestionsParams,
   handler: (p) => addQuestions(browserStore, p),
   mcpHandler: (p, ctx) => addQuestions(serverStore(ctx.userId), p),

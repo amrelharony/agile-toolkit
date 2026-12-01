@@ -200,6 +200,36 @@ describe("hiring-kit.draft_questions", () => {
     expect(questions.map((q) => q.text)).toEqual(["Tell me about a sprint goal you set."]);
   });
 
+  it("drops a clean question whose follow-up or look-for asks about something else", () => {
+    const clean = "Tell me about a time you changed how a team planned its work.";
+    const { questions, dropped } = keptDrafts(
+      {
+        questions: [
+          {
+            text: clean,
+            kind: "past",
+            lookFor: ["Names what changed"],
+            followUps: ["Will childcare affect the hours you can work?"],
+          },
+          {
+            text: "Tell me about a review you rescued for a stakeholder.",
+            kind: "past",
+            lookFor: ["Says whether they have children"],
+          },
+          {
+            text: "Tell me about a sprint goal you set.",
+            kind: "past",
+            lookFor: ["Names the goal"],
+            followUps: ["How did the team know it was met?"],
+          },
+        ],
+      },
+      []
+    );
+    expect(dropped).toBe(2);
+    expect(questions.map((q) => q.text)).toEqual(["Tell me about a sprint goal you set."]);
+  });
+
   it("builds its input from the plan: never an interviewer", () => {
     const [plan] = buildExample(new Date("2026-11-30T09:00:00.000Z"));
     const input = draftQuestionsInput(plan, plan.competencies[0]);
