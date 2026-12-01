@@ -102,8 +102,12 @@ export const LIVE_WAY_NAMES = {
 /** Why the picker is off while a room is open (amendments §All 16). */
 export const LIVE_PICKER_REASON = "End the live round to change this.";
 
-/** Why one screen waits: one room at a time. */
-export const SCREEN_WHILE_LIVE = "End the live quiz to play on one screen.";
+/**
+ * Why one screen waits: one room at a time. It holds while the room is
+ * open, and once it has ended or was refused, when only the room's Close
+ * is left.
+ */
+export const SCREEN_WHILE_LIVE = "Play on one screen once the live quiz above is closed.";
 
 /** Why one screen can't start: nothing graded is ready (polls play only live). */
 export const SCREEN_NOTHING = "Nothing here can be played on one screen yet.";

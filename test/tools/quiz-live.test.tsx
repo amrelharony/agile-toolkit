@@ -360,9 +360,19 @@ describe("the live quiz", () => {
     expect(within(live()).getByText(LIVE_PICKER_REASON)).toBeInTheDocument();
     expect(within(live()).getByRole("button", { name: "Play on one screen" })).toBeDisabled();
     expect(within(live()).getByText(SCREEN_WHILE_LIVE)).toBeInTheDocument();
-    // Closed, the picker comes back.
+    // Ended (or refused), only the room's Close is left: the line still holds.
+    expect(SCREEN_WHILE_LIVE).toBe("Play on one screen once the live quiz above is closed.");
+    await act(async () => {
+      await (host.latest?.endRoomRef as { current: () => Promise<void> }).current();
+    });
+    expect(screen.getByText("The stand-in room has ended.")).toBeInTheDocument();
+    expect(within(live()).getByRole("button", { name: "Play on one screen" })).toBeDisabled();
+    expect(within(live()).getByText(SCREEN_WHILE_LIVE)).toBeInTheDocument();
+    // Closed, the picker and one screen come back.
     await click(screen.getByRole("button", { name: "Close the stand-in room" }));
     expect(within(live()).getByLabelText("Questions from")).not.toBeDisabled();
+    expect(within(live()).getByRole("button", { name: "Play on one screen" })).not.toBeDisabled();
+    expect(within(live()).queryByText(SCREEN_WHILE_LIVE)).toBeNull();
   });
 
   it("saves counts only, with Undo, then practises what most of the team missed", async () => {
