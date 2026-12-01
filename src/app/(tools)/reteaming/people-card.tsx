@@ -379,7 +379,7 @@ export function PeopleCard({
                 size="sm"
                 variant="ghost"
                 className="min-touch-coarse h-7 px-2 text-xs"
-                aria-label={`Take ${personLabel(c.id)} off the board`}
+                aria-label={`Take off the board: ${personLabel(c.id)}`}
                 onClick={() => removePerson(c.id)}
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />

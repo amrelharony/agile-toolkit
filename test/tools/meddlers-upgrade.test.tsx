@@ -534,7 +534,7 @@ describe("choosing and going on", () => {
     seed(rated());
     renderPage();
     expect(screen.getByText(/Mean 4 · lowest 4/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Choose By journey" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose this one: By journey" }));
     expect(byId().chosenId).toBe("structure-2");
     expect(actions(MEDDLERS_ACTIONS.STRUCTURE_CHOSEN)).toEqual([
       { action: "structure_chosen", payload: { teams: 2 } },

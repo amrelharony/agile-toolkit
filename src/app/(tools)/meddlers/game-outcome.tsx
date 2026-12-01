@@ -216,7 +216,7 @@ export function GameOutcome({
                       size="sm"
                       variant="outline"
                       className="min-touch-coarse"
-                      aria-label={`Choose ${s.name}`}
+                      aria-label={`Choose this one: ${s.name}`}
                       onClick={() => choose(s.id)}
                     >
                       Choose this one
