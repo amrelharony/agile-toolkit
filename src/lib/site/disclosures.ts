@@ -220,6 +220,7 @@ export {
   QUIZ_SAVED_LINE,
   QUIZ_LIVE_NAMES_LINE,
   SM_GROWTH_SAVED_LINE,
+  QUIZ_SCREEN_TEAMS_LINE,
   type SavedLine,
 } from "./learning-disclosure";
 export { TRAINING_OUTLINE_AI_LINE, TRAINING_MODULE_AI_LINE } from "./training-disclosure";

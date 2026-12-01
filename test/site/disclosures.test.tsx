@@ -279,6 +279,7 @@ const LEAVES: Record<string, { module: Record<string, unknown>; names: readonly 
       "QUIZ_SAVED_LINE",
       "QUIZ_LIVE_NAMES_LINE",
       "SM_GROWTH_SAVED_LINE",
+      "QUIZ_SCREEN_TEAMS_LINE",
     ],
   },
   training: {
