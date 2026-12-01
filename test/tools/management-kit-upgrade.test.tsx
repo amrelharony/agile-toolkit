@@ -1235,13 +1235,19 @@ describe("motivators", () => {
     await openTab("Motivators", /^My sort/);
     const merge = screen.getByRole("button", { name: "Merge saved sorts" });
     expect(merge).toBeDisabled();
-    expect(
-      screen.getAllByText(
-        /Made from 2 saved sorts, without names. It shows once there are at least 3./
-      ).length
-    ).toBeGreaterThan(0);
+    // Nothing is made yet, so the line never says it was.
+    expect(merge).toHaveAccessibleDescription(
+      "There are 2 sorts saved. A team view needs at least 3. Save more sorts, or order the cards together live."
+    );
+    expect(screen.queryByText(/Made from 2 saved sorts/)).toBeNull();
     act(() => ws().upsertMotivatorSort(mot("mot_c", { person: "Cy" })));
+    expect(screen.getByRole("button", { name: "Merge saved sorts" })).toHaveAccessibleDescription(
+      "Makes the team's view from the 3 sorts saved: each card's average place, without names."
+    );
     fireEvent.click(screen.getByRole("button", { name: "Merge saved sorts" }));
+    expect(
+      screen.getByText("Saved the team's view. Made from 3 saved sorts, without names.")
+    ).toBeInTheDocument();
     const team = (ws().motivatorSorts ?? []).find((s) => s.kind === "team");
     expect(team).toMatchObject({ source: "sorts", ballots: 3 });
     expect(JSON.stringify(team)).not.toMatch(/Ana|Bo|Cy|person/);

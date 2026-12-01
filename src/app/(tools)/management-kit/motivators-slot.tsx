@@ -47,6 +47,7 @@ import {
   mergeMotivatorSorts,
   newMotivatorSortId,
   onePerPerson,
+  sortsText,
   splitSorts,
   teamSortFromSorts,
 } from "@/lib/management-kit/sorts";
@@ -67,9 +68,15 @@ const nowIso = () => new Date().toISOString();
 
 type Round = "rank" | "change";
 
-/** "Made from 4 saved sorts, without names. It shows once there are at least 3." */
+/** Once a team view is made: "Made from 4 saved sorts, without names." */
 export const mergeLine = (n: number) =>
-  `Made from ${n} saved ${n === 1 ? "sort" : "sorts"}, without names. It shows once there are at least ${SORTS_MIN}.`;
+  `Made from ${n} saved ${n === 1 ? "sort" : "sorts"}, without names.`;
+
+/** Beside Merge saved sorts (`ready`: there are enough): what it makes, or why it can't yet. */
+export const mergeReadyLine = (n: number, ready: boolean) =>
+  ready
+    ? `Makes the team's view from the ${sortsText(n)} saved: each card's average place, without names.`
+    : `There ${n === 1 ? "is" : "are"} ${sortsText(n)} saved. A team view needs at least ${SORTS_MIN}. Save more sorts, or order the cards together live.`;
 
 /** Why the change round can't run yet, or null. */
 const changeProblem = (change: string, target: MotivatorSort | null) =>
@@ -249,13 +256,7 @@ export function MotivatorsSlot({
       Merge saved sorts
     </Button>
   );
-  const mergeText = (
-    <span id="mk-merge-line">
-      {merged
-        ? mergeLine(realPersonal)
-        : `${mergeLine(realPersonal)} Save more sorts, or order the cards together live.`}
-    </span>
-  );
+  const mergeText = <span id="mk-merge-line">{mergeReadyLine(realPersonal, Boolean(merged))}</span>;
 
   return (
     <div data-live-slot>
