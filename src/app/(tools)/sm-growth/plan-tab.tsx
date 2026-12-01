@@ -187,14 +187,16 @@ export function PlanTab({
     setProblem(null);
   };
 
-  const addIdea = (text: string, area: string) => {
+  /** Adds an idea as a step; true when it went on the plan. */
+  const addIdea = (text: string, area: string): boolean => {
     const refused = addStepProblem(steps, { area, text });
     if (refused === "full") {
       setProblem(GROWTH_PLAN_FULL);
-      return;
+      return false;
     }
-    if (refused === "duplicate") return;
+    if (refused === "duplicate") return false;
     add({ area, text }, "idea");
+    return true;
   };
 
   const move = (step: SmGrowthStep, to: SmGrowthStepStatus) => {
@@ -305,11 +307,7 @@ export function PlanTab({
         <StepForm areas={areas} steps={steps} onAdd={(v) => add(v, "own")} />
       </SectionCard>
 
-      <IdeasPanel
-        instrument={instrument}
-        steps={steps}
-        onAdd={(text, area) => addIdea(text, area)}
-      />
+      <IdeasPanel instrument={instrument} steps={steps} onAdd={addIdea} />
     </div>
   );
 }
@@ -397,13 +395,23 @@ function IdeasPanel({
 }: {
   instrument: AssessmentInstrument;
   steps: readonly SmGrowthStep[];
-  onAdd: (text: string, area: string) => void;
+  /** True when the idea went on the plan. */
+  onAdd: (text: string, area: string) => boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [area, setArea] = useState(instrument.dimensions[0]?.id ?? "");
   const pickId = useId();
   const panelId = useId();
   const ideas = ideasFor(instrument, area);
+  // An added idea's Add button gives way to "On your plan": focus goes there,
+  // not to the page's top.
+  const addedRefs = useRef(new Map<string, HTMLSpanElement>());
+  const [focusIdea, setFocusIdea] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusIdea) return;
+    addedRefs.current.get(focusIdea)?.focus();
+    setFocusIdea(null);
+  }, [focusIdea, steps]);
   const label = instrument.dimensions.find((d) => d.id === area)?.label ?? "";
   return (
     <SectionCard title="Ideas for an area" icon={Lightbulb} contentClassName="space-y-3">
@@ -458,7 +466,16 @@ function IdeasPanel({
                   )}
                 </div>
                 {added ? (
-                  <span className="text-xs text-success">On your plan</span>
+                  <span
+                    ref={(el) => {
+                      if (el) addedRefs.current.set(idea.text, el);
+                      else addedRefs.current.delete(idea.text);
+                    }}
+                    tabIndex={-1}
+                    className="text-xs text-success outline-none"
+                  >
+                    On your plan<span className="sr-only">: {idea.text}</span>
+                  </span>
                 ) : (
                   <Button
                     type="button"
@@ -466,7 +483,9 @@ function IdeasPanel({
                     variant="outline"
                     className="gap-1"
                     aria-label={`Add: ${idea.text}`}
-                    onClick={() => onAdd(idea.text, idea.area)}
+                    onClick={() => {
+                      if (onAdd(idea.text, idea.area)) setFocusIdea(idea.text);
+                    }}
                   >
                     <Plus aria-hidden="true" />
                     Add

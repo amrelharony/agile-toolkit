@@ -689,7 +689,10 @@ describe("Scrum Master Growth: Growth plan", () => {
     fireEvent.click(first);
     expect(steps()).toHaveLength(1);
     expect(steps()[0]).toMatchObject({ area: "product", source: "idea" });
-    expect(within(ideas).getByText("On your plan")).toBeInTheDocument();
+    const onPlan = within(ideas).getByText("On your plan");
+    expect(onPlan).toHaveTextContent(`On your plan: ${steps()[0].text}`);
+    // The Add button left with the add: focus moves to what took its place.
+    await waitFor(() => expect(onPlan).toHaveFocus());
     expect(within(ideas).getAllByRole("button", { name: /^Add: / })).toHaveLength(2);
   });
 
