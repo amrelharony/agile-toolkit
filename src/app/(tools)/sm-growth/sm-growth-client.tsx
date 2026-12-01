@@ -253,8 +253,10 @@ export function SmGrowthClient() {
     });
   }, [instrument, latest, before]);
   // Ready once the check and (when there are audits) the audit's lines have loaded.
+  // Nothing to export until something is saved.
   const markdown = useMemo(() => {
     if (!instrument || (hasAudits && !content)) return "";
+    if (checks.length + audits.length + steps.length === 0) return "";
     return smGrowthToMarkdown({ instrument, checks, content, audits, steps }, { today });
   }, [instrument, hasAudits, content, checks, audits, steps, today]);
 

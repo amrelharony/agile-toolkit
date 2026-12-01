@@ -234,7 +234,7 @@ export function CheckTab({
     const real = newSteps.filter((s) => !isExampleId(s.id)).length;
     if (real > 0 && openStepCount(fresh) + real > SM_OPEN_STEPS_MAX) {
       setSummaryProblem(
-        `${SM_OPEN_STEPS_MAX} steps are open on your plan, the most it keeps. ${GROWTH_PLAN_FULL}`
+        `Your plan keeps ${SM_OPEN_STEPS_MAX} open steps at most, so these focus lines weren't kept. ${GROWTH_PLAN_FULL}`
       );
       return false;
     }
