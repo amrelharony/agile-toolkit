@@ -251,7 +251,7 @@ describe("a new game", () => {
     expect(g).toMatchObject({ title: "Payments grows", peopleFrom: "roles" });
     expect(g.people.map((p) => p.label)).toEqual(["Developer 1", "Developer 2", "Tester"]);
     expect(actions(MEDDLERS_ACTIONS.GAME_CREATED)).toEqual([
-      { action: "game_created", payload: { gameId: g.id, source: "roles", people: 3 } },
+      { action: "game_created", payload: { source: "roles", people: 3 } },
     ]);
   });
 
@@ -299,7 +299,6 @@ describe("structures", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Buy" }));
     expect(byId().structures[1].teams.map((t) => t.people)).toEqual([[], ["person-1"]]);
     expect(actions(MEDDLERS_ACTIONS.PEOPLE_PLACED).at(-1)?.payload).toEqual({
-      gameId: "meddlers_1",
       teams: 2,
       people: 1,
     });
@@ -338,7 +337,6 @@ describe("structures", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove structure" }));
     expect(byId().structures.map((s) => s.name)).toEqual(["Today"]);
     expect(actions(MEDDLERS_ACTIONS.STRUCTURE_REMOVED).at(-1)?.payload).toEqual({
-      gameId: "meddlers_1",
       structures: 1,
     });
     undo("Removed “Today (copy)”");
@@ -391,7 +389,7 @@ describe("challenges and ratings", () => {
     expect(actions(MEDDLERS_ACTIONS.CHALLENGES_DRAFTED)).toEqual([
       {
         action: "challenges_drafted",
-        payload: { gameId: "meddlers_1", source: "fallback", count: 1 },
+        payload: { source: "fallback", count: 1 },
       },
     ]);
   });
@@ -407,7 +405,7 @@ describe("challenges and ratings", () => {
       { structureId: "structure-1", challengeId: "challenge-1", score: 4, source: "typed" },
     ]);
     expect(actions(MEDDLERS_ACTIONS.STRUCTURE_RATED)).toEqual([
-      { action: "structure_rated", payload: { gameId: "meddlers_1", source: "typed" } },
+      { action: "structure_rated", payload: { source: "typed" } },
     ]);
   });
 });
@@ -442,7 +440,7 @@ describe("rating on phones", () => {
       },
     ]);
     expect(actions(MEDDLERS_ACTIONS.RATINGS_COLLECTED)).toEqual([
-      { action: "ratings_collected", payload: { gameId: "meddlers_1", answers: 5 } },
+      { action: "ratings_collected", payload: { answers: 5 } },
     ]);
     act(() => (saved as () => void)());
     expect(byId().ratings).toEqual([]);
@@ -533,7 +531,7 @@ describe("choosing and going on", () => {
     fireEvent.click(screen.getByRole("button", { name: "Choose By journey" }));
     expect(byId().chosenId).toBe("structure-2");
     expect(actions(MEDDLERS_ACTIONS.STRUCTURE_CHOSEN)).toEqual([
-      { action: "structure_chosen", payload: { gameId: "meddlers_1", teams: 2 } },
+      { action: "structure_chosen", payload: { teams: 2 } },
     ]);
     expect(cheers).toEqual([["meddlers", "agreed"]]);
   });
@@ -559,7 +557,7 @@ describe("choosing and going on", () => {
       `/reteaming?reteaming=${plan.id}`
     );
     expect(actions(MEDDLERS_ACTIONS.PLAN_CREATED)).toEqual([
-      { action: "plan_created", payload: { gameId: "meddlers_1", moves: 4 } },
+      { action: "plan_created", payload: { moves: 4 } },
     ]);
     undo("Planned the move in Reteaming");
     expect(ws().reteamings).toEqual([]);
@@ -596,7 +594,7 @@ describe("choosing and going on", () => {
       ["Buy", undefined, undefined],
     ]);
     expect(actions(MEDDLERS_ACTIONS.MAP_CREATED)).toEqual([
-      { action: "map_created", payload: { gameId: "meddlers_1", teams: 2 } },
+      { action: "map_created", payload: { teams: 2 } },
     ]);
     undo("Put 2 teams on the team map");
     expect(ws().orgTeams).toEqual([]);
@@ -624,7 +622,7 @@ describe("links, delete and export", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete game" }));
     expect(rows().map((g) => g.id)).toEqual(["meddlers_2"]);
     expect(actions(MEDDLERS_ACTIONS.GAME_REMOVED)).toEqual([
-      { action: "game_removed", payload: { gameId: "meddlers_1", structures: 2 } },
+      { action: "game_removed", payload: { structures: 2 } },
     ]);
     await waitFor(() =>
       expect(

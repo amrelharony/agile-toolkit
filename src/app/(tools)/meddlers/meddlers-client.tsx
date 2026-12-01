@@ -72,13 +72,19 @@ import { SELECT_CLASS } from "./fields";
 import type { GameHandle, GameWrite } from "./game-handle";
 import { GameOutcome } from "./game-outcome";
 import { GameSetup } from "./game-setup";
-import { gameToMarkdown } from "./markdown";
+import { MEDDLERS_CREDIT, gameToMarkdown } from "./markdown";
 import { NewGameForm } from "./new-game-form";
 
 const TOOL_ID = "meddlers";
 const NONE: readonly never[] = [];
 /** Why the round's pickers are off while it's live (the kit's own words for it). */
 const LIVE_REASON = "End the live round to change this.";
+/**
+ * Once on the page, beside the practice's credit (Decision D5's "not
+ * endorsed" line, worded for a game rather than a kit).
+ */
+const GAME_INDEPENDENT =
+  "This game is independent and not endorsed by Management 3.0. Its cards and words are our own.";
 /** Said when the challenge a round asked about went while it ran. */
 const CHALLENGE_GONE = "That challenge was removed, so the result wasn't saved.";
 
@@ -256,7 +262,6 @@ export function MeddlersClient() {
     const g = blankGame({ id: newGameId(), values, now: nowIso() });
     ws().upsertMeddlersGame(g);
     log(MEDDLERS_ACTIONS.GAME_CREATED, {
-      gameId: g.id,
       source: values.source,
       people: values.people.length,
     });
@@ -277,7 +282,7 @@ export function MeddlersClient() {
       apply: () => {
         ws().removeMeddlersGame(g.id);
         if (!isExampleId(g.id)) {
-          log(MEDDLERS_ACTIONS.GAME_REMOVED, { gameId: g.id, structures: g.structures.length });
+          log(MEDDLERS_ACTIONS.GAME_REMOVED, { structures: g.structures.length });
         }
       },
       revert: () => {
@@ -397,7 +402,7 @@ export function MeddlersClient() {
     ws().upsertMeddlersGame(next);
     setRateNote("");
     if (!isExampleId(game.id)) {
-      log(MEDDLERS_ACTIONS.RATINGS_COLLECTED, { gameId: game.id, answers: result.ballots });
+      log(MEDDLERS_ACTIONS.RATINGS_COLLECTED, { answers: result.ballots });
     }
     return () => ws().upsertMeddlersGame(before);
   };
@@ -651,6 +656,18 @@ export function MeddlersClient() {
             <GameOutcome key={selected.id} handle={handleFor(selected)} roster={roster} />
           )}
 
+          <p className="text-xs text-sub">
+            {MEDDLERS_CREDIT.text.replace(/ management30\.com\.$/, "")}{" "}
+            <a
+              href={MEDDLERS_CREDIT.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline underline-offset-2"
+            >
+              management30.com
+            </a>
+            . {GAME_INDEPENDENT}
+          </p>
           <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3">
             <ExportButton
               filename={`team-structure-game-${slugOf(selected?.title ?? "")}`}

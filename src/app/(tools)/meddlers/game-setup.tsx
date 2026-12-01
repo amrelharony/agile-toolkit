@@ -133,7 +133,6 @@ export function GameSetup({
     }
     setNote(null);
     log(MEDDLERS_ACTIONS.STRUCTURE_ADDED, {
-      gameId: game.id,
       structures: w.game.structures.length,
     });
     setNewStructure(null);
@@ -150,7 +149,6 @@ export function GameSetup({
         change: (g) => withoutStructure(g, id),
         after: (next) =>
           log(MEDDLERS_ACTIONS.STRUCTURE_REMOVED, {
-            gameId: next.id,
             structures: next.structures.length,
           }),
       });
@@ -174,7 +172,7 @@ export function GameSetup({
       return "game" in again ? again.game : null;
     });
     report(w);
-    if (w.ok) log(MEDDLERS_ACTIONS.CHALLENGE_ADDED, { gameId: game.id, source });
+    if (w.ok) log(MEDDLERS_ACTIONS.CHALLENGE_ADDED, { source });
     return w.ok;
   };
   const draw = () => {
@@ -197,7 +195,6 @@ export function GameSetup({
           change: (g) => withoutChallenge(g, c.id),
           after: (next) =>
             log(MEDDLERS_ACTIONS.CHALLENGE_REMOVED, {
-              gameId: next.id,
               challenges: next.challenges.length,
             }),
         })
@@ -221,9 +218,8 @@ export function GameSetup({
         }
         return added > 0 ? next : null;
       },
-      after: (next) =>
+      after: () =>
         log(MEDDLERS_ACTIONS.CHALLENGES_DRAFTED, {
-          gameId: next.id,
           source: source === "ai" ? "ai" : "fallback",
           count: added,
         }),
@@ -247,7 +243,7 @@ export function GameSetup({
   const rate = (structureId: string, challengeId: string, score: number) => {
     const w = write((g) => withRating(g, { structureId, challengeId, score, source: "typed" }));
     report(w);
-    if (w.ok) log(MEDDLERS_ACTIONS.STRUCTURE_RATED, { gameId: game.id, source: "typed" });
+    if (w.ok) log(MEDDLERS_ACTIONS.STRUCTURE_RATED, { source: "typed" });
   };
 
   return (

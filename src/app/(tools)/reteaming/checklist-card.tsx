@@ -94,10 +94,9 @@ export function ChecklistCard({ handle }: { handle: ReteamingHandle }) {
       },
       after: (next) => {
         if (source === "typed") {
-          log(RETEAMING_ACTIONS.RETEAMING_UPDATED, { reteamingId: next.id, pattern: next.pattern });
+          log(RETEAMING_ACTIONS.RETEAMING_UPDATED, { pattern: next.pattern });
         } else {
           log(RETEAMING_ACTIONS.CHECKLIST_DRAFTED, {
-            reteamingId: next.id,
             source,
             count: added.length,
           });
@@ -139,13 +138,13 @@ export function ChecklistCard({ handle }: { handle: ReteamingHandle }) {
   const toggle = (c: ReteamingCheck) => {
     const w = write((cur) => withLine(cur, c.id, { done: c.done ? undefined : true }));
     if (w.ok) {
-      log(RETEAMING_ACTIONS.CHECK_TOGGLED, { reteamingId: r.id, done: !c.done });
+      log(RETEAMING_ACTIONS.CHECK_TOGGLED, { done: !c.done });
     }
   };
 
   const change = (c: ReteamingCheck, patch: Partial<Omit<ReteamingCheck, "id" | "done">>) => {
     const w = write((cur) => withLine(cur, c.id, patch));
-    if (w.ok) log(RETEAMING_ACTIONS.RETEAMING_UPDATED, { reteamingId: r.id, pattern: r.pattern });
+    if (w.ok) log(RETEAMING_ACTIONS.RETEAMING_UPDATED, { pattern: r.pattern });
     else if (w.message) setNote(w.message);
   };
 
@@ -156,8 +155,7 @@ export function ChecklistCard({ handle }: { handle: ReteamingHandle }) {
       label: `Removed “${short(c.text)}”`,
       id: `reteaming-remove-line-${r.id}`,
       change: (cur) => withoutLines(cur, [c.id]),
-      after: (next) =>
-        log(RETEAMING_ACTIONS.RETEAMING_UPDATED, { reteamingId: next.id, pattern: next.pattern }),
+      after: (next) => log(RETEAMING_ACTIONS.RETEAMING_UPDATED, { pattern: next.pattern }),
     });
     if (!w.ok) return;
     // Focus goes to the next line's tick, or the new line's field when the list empties.

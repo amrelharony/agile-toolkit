@@ -188,7 +188,7 @@ export function ReteamingClient() {
       now: nowIso(),
     });
     ws().upsertReteaming(r);
-    log(RETEAMING_ACTIONS.RETEAMING_CREATED, { reteamingId: r.id, pattern: r.pattern });
+    log(RETEAMING_ACTIONS.RETEAMING_CREATED, { pattern: r.pattern });
     setCreating(null);
     select(r.id);
     announce(`Started “${short(r.title)}”, ${patternOf(r.pattern).name}.`);
@@ -204,7 +204,7 @@ export function ReteamingClient() {
       apply: () => {
         ws().removeReteaming(r.id);
         if (!isExampleId(r.id)) {
-          log(RETEAMING_ACTIONS.RETEAMING_REMOVED, { reteamingId: r.id, pattern: r.pattern });
+          log(RETEAMING_ACTIONS.RETEAMING_REMOVED, { pattern: r.pattern });
         }
       },
       revert: () => {

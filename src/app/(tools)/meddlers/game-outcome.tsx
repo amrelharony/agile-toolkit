@@ -15,7 +15,6 @@ import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { cheer } from "@/lib/celebrate/cheer";
 import { MEDDLERS_ACTIONS } from "@/lib/history/event-actions";
-import { MANAGEMENT30_URL } from "@/lib/management-kit/credit";
 import { movesBetween } from "@/lib/org/moves";
 import { readOrgTeams } from "@/lib/org/teams";
 import {
@@ -29,8 +28,8 @@ import {
   structureGaps,
   structureOf,
   todayStructure,
-  withChosen,
   planFromChoice,
+  withChosen,
 } from "@/lib/meddlers/model";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { TEAM_TOPOLOGY_MAX, type TeamMember } from "@/lib/stores/workspace-types";
@@ -38,7 +37,6 @@ import { nanoid } from "nanoid";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import type { GameHandle } from "./game-handle";
-import { MEDDLERS_CREDIT } from "./markdown";
 
 const ws = () => useWorkspaceStore.getState();
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -71,7 +69,7 @@ export function GameOutcome({
     }
     setNote(null);
     const s = structureOf(w.game, structureId);
-    log(MEDDLERS_ACTIONS.STRUCTURE_CHOSEN, { gameId: game.id, teams: s?.teams.length ?? 0 });
+    log(MEDDLERS_ACTIONS.STRUCTURE_CHOSEN, { teams: s?.teams.length ?? 0 });
     if (!example) cheer(MEDDLERS_TOOL, "agreed");
   };
 
@@ -102,7 +100,7 @@ export function GameOutcome({
     ws().upsertReteaming(made.reteaming);
     setNote(null);
     const moves = made.reteaming.people.filter((p) => (p.from ?? "") !== (p.to ?? "")).length;
-    log(MEDDLERS_ACTIONS.PLAN_CREATED, { gameId: game.id, moves });
+    log(MEDDLERS_ACTIONS.PLAN_CREATED, { moves });
     undoable({
       label: "Planned the move in Reteaming",
       id: `meddlers-plan-${game.id}`,
@@ -141,7 +139,7 @@ export function GameOutcome({
     }
     for (const t of added) ws().upsertOrgTeam(t);
     setNote(null);
-    log(MEDDLERS_ACTIONS.MAP_CREATED, { gameId: game.id, teams: added.length });
+    log(MEDDLERS_ACTIONS.MAP_CREATED, { teams: added.length });
     undoable({
       label: `Put ${plural(added.length, "team")} on the team map`,
       id: `meddlers-map-${game.id}`,
@@ -305,18 +303,6 @@ export function GameOutcome({
           {note}
         </p>
       )}
-      <p className="text-xs text-sub">
-        {MEDDLERS_CREDIT.text.replace(/ management30\.com\.$/, "")}{" "}
-        <a
-          href={MANAGEMENT30_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="underline underline-offset-2"
-        >
-          management30.com
-        </a>
-        . The cards and words here are our own.
-      </p>
     </div>
   );
 }

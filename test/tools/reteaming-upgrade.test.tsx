@@ -237,7 +237,7 @@ describe("starting a change", () => {
       patternOf("grow-and-split").lines.map((l) => l.text)
     );
     expect(actions(RETEAMING_ACTIONS.RETEAMING_CREATED)).toEqual([
-      { action: "reteaming_created", payload: { reteamingId: r.id, pattern: "grow-and-split" } },
+      { action: "reteaming_created", payload: { pattern: "grow-and-split" } },
     ]);
   });
 
@@ -265,7 +265,6 @@ describe("the people board", () => {
     moveTo("Ana", "Cards");
     expect(byId("reteam_1").people[0]).toMatchObject({ from: "Payments", to: "Cards" });
     expect(actions(RETEAMING_ACTIONS.PEOPLE_SET).at(-1)?.payload).toEqual({
-      reteamingId: "reteam_1",
       people: 4,
       moves: 1,
     });
@@ -348,7 +347,7 @@ describe("the people board", () => {
     const to = byId("reteam_1").people.map((p) => p.to);
     expect(to.filter((t) => t === "Cards")).toHaveLength(2);
     expect(actions(RETEAMING_ACTIONS.SPLIT_SUGGESTED)).toEqual([
-      { action: "split_suggested", payload: { reteamingId: "reteam_1", people: 4 } },
+      { action: "split_suggested", payload: { people: 4 } },
     ]);
     undo("Split Payments into Cards and Refunds");
     expect(byId("reteam_1").people.every((p) => p.to === "Payments")).toBe(true);
@@ -394,7 +393,7 @@ describe("the checklist", () => {
     expect(actions(RETEAMING_ACTIONS.CHECKLIST_DRAFTED)).toEqual([
       {
         action: "checklist_drafted",
-        payload: { reteamingId: "reteam_1", source: "pattern", count: added },
+        payload: { source: "pattern", count: added },
       },
     ]);
     undo(`Added ${added} lines to the checklist`);
@@ -402,7 +401,6 @@ describe("the checklist", () => {
     fireEvent.click(screen.getByLabelText("Agree what each new team will own"));
     expect(byId("reteam_1").checklist[0].done).toBe(true);
     expect(actions(RETEAMING_ACTIONS.CHECK_TOGGLED).at(-1)?.payload).toEqual({
-      reteamingId: "reteam_1",
       done: true,
     });
   });
@@ -458,7 +456,6 @@ describe("the status, the map and the decision", () => {
     });
     expect(logs.map((l) => l.action)).toEqual(["status_set", "reteaming_done"]);
     expect(logs[1].payload).toEqual({
-      reteamingId: "reteam_1",
       pattern: "grow-and-split",
       moved: 0,
     });
@@ -488,7 +485,7 @@ describe("the status, the map and the decision", () => {
     ]);
     expect(byId("reteam_1").appliedAt).toBeDefined();
     expect(actions(RETEAMING_ACTIONS.MAP_APPLIED)).toEqual([
-      { action: "map_applied", payload: { reteamingId: "reteam_1", teams: 2 } },
+      { action: "map_applied", payload: { teams: 2 } },
     ]);
     undo("Applied the change to the team map");
     expect((ws().orgTeams ?? []).map((t) => [t.name, t.members])).toEqual([
@@ -519,7 +516,7 @@ describe("the status, the map and the decision", () => {
       expect.objectContaining({ route: "decision", targetId: record.id }),
     ]);
     expect(actions(RETEAMING_ACTIONS.DECISION_SENT)).toEqual([
-      { action: "decision_sent", payload: { reteamingId: "reteam_1", route: "decision" } },
+      { action: "decision_sent", payload: { route: "decision" } },
     ]);
   });
 
@@ -545,7 +542,7 @@ describe("delete and export", () => {
     expect(actions(RETEAMING_ACTIONS.RETEAMING_REMOVED)).toEqual([
       {
         action: "reteaming_removed",
-        payload: { reteamingId: "reteam_1", pattern: "grow-and-split" },
+        payload: { pattern: "grow-and-split" },
       },
     ]);
     await waitFor(() =>

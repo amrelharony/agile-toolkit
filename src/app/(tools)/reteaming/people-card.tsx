@@ -82,7 +82,6 @@ export function PeopleCard({
 
   const logPeople = (next: Reteaming) =>
     log(RETEAMING_ACTIONS.PEOPLE_SET, {
-      reteamingId: next.id,
       people: next.people.length,
       moves: next.people.filter(moves).length,
     });
@@ -117,7 +116,7 @@ export function PeopleCard({
     }
     setNote(null);
     setNewTeam("");
-    log(RETEAMING_ACTIONS.RETEAMING_UPDATED, { reteamingId: r.id, pattern: r.pattern });
+    log(RETEAMING_ACTIONS.RETEAMING_UPDATED, { pattern: r.pattern });
   };
   const rename = () => {
     if (!renaming) return;
@@ -131,7 +130,7 @@ export function PeopleCard({
       `Renamed “${short(old ?? "")}”`,
       `reteaming-rename-${r.id}`,
       (cur) => withTeamRenamed(cur, renaming.index, renaming.name),
-      () => log(RETEAMING_ACTIONS.RETEAMING_UPDATED, { reteamingId: r.id, pattern: r.pattern })
+      () => log(RETEAMING_ACTIONS.RETEAMING_UPDATED, { pattern: r.pattern })
     );
     if (done) setRenaming(null);
   };
@@ -145,7 +144,7 @@ export function PeopleCard({
       `Removed the team “${short(name ?? "")}”`,
       `reteaming-remove-team-${r.id}`,
       (cur) => withTeamRemoved(cur, index),
-      () => log(RETEAMING_ACTIONS.RETEAMING_UPDATED, { reteamingId: r.id, pattern: r.pattern })
+      () => log(RETEAMING_ACTIONS.RETEAMING_UPDATED, { pattern: r.pattern })
     );
   };
 
@@ -228,11 +227,7 @@ export function PeopleCard({
       `Split ${short(split.from)} into ${short(split.into[0])} and ${short(split.into[1])}`,
       `reteaming-split-${r.id}`,
       (cur) => withSplit(cur, outcome.groups, split.into),
-      (next) =>
-        log(RETEAMING_ACTIONS.SPLIT_SUGGESTED, {
-          reteamingId: next.id,
-          people: split.people.length,
-        })
+      () => log(RETEAMING_ACTIONS.SPLIT_SUGGESTED, { people: split.people.length })
     );
   };
 

@@ -106,10 +106,9 @@ export function ReteamingView({
       return;
     }
     setNote(null);
-    log(RETEAMING_ACTIONS.STATUS_SET, { reteamingId: r.id, status });
+    log(RETEAMING_ACTIONS.STATUS_SET, { status });
     if (status === "done") {
       log(RETEAMING_ACTIONS.RETEAMING_DONE, {
-        reteamingId: r.id,
         pattern: r.pattern,
         moved: movesBetween(placements(r).before, placements(r).after).length,
       });
@@ -132,7 +131,7 @@ export function ReteamingView({
     }
     setNote(null);
     setEditing(false);
-    log(RETEAMING_ACTIONS.RETEAMING_UPDATED, { reteamingId: r.id, pattern: r.pattern });
+    log(RETEAMING_ACTIONS.RETEAMING_UPDATED, { pattern: r.pattern });
   };
 
   /* ── Apply to the team map ─────────────────────────────────────── */
@@ -177,7 +176,6 @@ export function ReteamingView({
     for (const t of [...changed, ...added]) ws().upsertOrgTeam(t);
     setNote(null);
     log(RETEAMING_ACTIONS.MAP_APPLIED, {
-      reteamingId: r.id,
       teams: changed.length + added.length,
     });
     undoable({
@@ -206,8 +204,7 @@ export function ReteamingView({
       else delete next.sentTo;
       return next;
     });
-    if (w.ok && grew)
-      log(RETEAMING_ACTIONS.DECISION_SENT, { reteamingId: r.id, route: "decision" });
+    if (w.ok && grew) log(RETEAMING_ACTIONS.DECISION_SENT, { route: "decision" });
   };
 
   /* ── Settling ──────────────────────────────────────────────────── */

@@ -17,7 +17,7 @@ const range = (from: number, to: number) =>
 /** The example game, stamped at `today` (YYYY-MM-DD). */
 export function buildExample(today: string): MeddlersGame[] {
   const at = `${today}T09:00:00.000Z`;
-  const [leaves, rival] = [CHALLENGE_DECK[1], CHALLENGE_DECK[2]];
+  const [leaves, clash] = [CHALLENGE_DECK[1], CHALLENGE_DECK[2]];
   return [
     {
       id: exampleId("meddlers-game"),
@@ -68,7 +68,7 @@ export function buildExample(today: string): MeddlersGame[] {
       ],
       challenges: [
         { id: "challenge-1", text: leaves.text, deckId: leaves.id },
-        { id: "challenge-2", text: rival.text, deckId: rival.id },
+        { id: "challenge-2", text: clash.text, deckId: clash.id },
       ],
       ratings: [
         { structureId: "structure-1", challengeId: "challenge-1", score: 2, source: "typed" },

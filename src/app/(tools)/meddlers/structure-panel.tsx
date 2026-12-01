@@ -40,7 +40,6 @@ import {
 import {
   MEDDLERS_MAX,
   ORG_TEAM_TYPES,
-  type MeddlersGame,
   type MeddlersStructure,
   type OrgTeamType,
   type TeamMember,
@@ -51,9 +50,8 @@ import { writeWithUndo, type GameHandle } from "./game-handle";
 
 const short = (s: string, max = 40) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 
-/** The people placed: each team's count after `game` (for the history). */
-const placedPayload = (game: MeddlersGame, s: MeddlersStructure) => ({
-  gameId: game.id,
+/** The history's payload for a placing: how many teams and people the structure holds. */
+const placedPayload = (s: MeddlersStructure) => ({
   teams: s.teams.length,
   people: s.teams.reduce((n, t) => n + t.people.length, 0),
 });
@@ -164,7 +162,7 @@ export function StructurePanel({
       },
       after: (next) => {
         const after = next.structures.find((x) => x.id === s.id);
-        if (after) log(MEDDLERS_ACTIONS.PEOPLE_PLACED, placedPayload(next, after));
+        if (after) log(MEDDLERS_ACTIONS.PEOPLE_PLACED, placedPayload(after));
       },
     });
     report(w);
@@ -185,10 +183,7 @@ export function StructurePanel({
         return made.game;
       },
       after: (next) =>
-        log(MEDDLERS_ACTIONS.STRUCTURE_ADDED, {
-          gameId: next.id,
-          structures: next.structures.length,
-        }),
+        log(MEDDLERS_ACTIONS.STRUCTURE_ADDED, { structures: next.structures.length }),
     });
     report(w);
     if (w.ok && copiedId) onCopied(copiedId);
@@ -341,7 +336,7 @@ export function StructurePanel({
             report(w);
             if (w.ok) {
               const after = w.game.structures.find((x) => x.id === s.id);
-              if (after) log(MEDDLERS_ACTIONS.PEOPLE_PLACED, placedPayload(w.game, after));
+              if (after) log(MEDDLERS_ACTIONS.PEOPLE_PLACED, placedPayload(after));
             }
           }}
         />
