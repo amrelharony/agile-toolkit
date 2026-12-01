@@ -11,10 +11,12 @@ import { debriefGate } from "@/lib/hiring/candidates/debrief";
 import {
   CANDIDATE_STATUSES,
   CANDIDATE_STATUS_LABEL,
+  SUBMITTED_SCORECARD_KEPT,
   countText,
   dayText,
   newScorecardId,
   scorecardFromDraft,
+  scorecardRemoveProblem,
   scorecardRoomProblem,
   scoredCount,
   stageQuestions,
@@ -55,6 +57,9 @@ const cardName = (card: HiringScorecard, stage: string) =>
  * debrief with the decision. While a scorecard is open, only it shows, so
  * each interviewer scores alone. The first submitted scorecard of a real
  * candidate locks the plan (lib/hiring/lock), through the page's handle.
+ * Once the debrief has opened, a submitted scorecard has no Remove
+ * (scorecardRemoveProblem): it changes only through Edit, which the
+ * debrief marks.
  */
 export const CandidateView = forwardRef<
   HTMLHeadingElement,
@@ -174,7 +179,11 @@ export const CandidateView = forwardRef<
   const removeCard = (card: HiringScorecard) => {
     const index = candidate.scorecards.findIndex((s) => s.id === card.id);
     const name = cardName(card, stageName(card.stageId));
-    const out = change((c) => ({ ...c, scorecards: c.scorecards.filter((s) => s.id !== card.id) }));
+    const out = change((c) => {
+      // Checked on the stored candidate: the debrief may have opened in another tab.
+      const kept = scorecardRemoveProblem(c, card);
+      return kept ?? { ...c, scorecards: c.scorecards.filter((s) => s.id !== card.id) };
+    });
     if (out) {
       setProblem(out);
       return;
@@ -323,15 +332,20 @@ export const CandidateView = forwardRef<
                         <Pencil aria-hidden="true" />
                         {card.submittedAt ? "Edit" : "Continue"}
                       </Button>
-                      <IconButton
-                        label={`Remove ${name}`}
-                        icon={<Trash2 aria-hidden="true" />}
-                        onClick={() => removeCard(card)}
-                      />
+                      {!scorecardRemoveProblem(candidate, card) && (
+                        <IconButton
+                          label={`Remove ${name}`}
+                          icon={<Trash2 aria-hidden="true" />}
+                          onClick={() => removeCard(card)}
+                        />
+                      )}
                     </li>
                   );
                 })}
               </ul>
+            )}
+            {candidate.scorecards.some((card) => scorecardRemoveProblem(candidate, card)) && (
+              <p className="text-xs text-sub">{SUBMITTED_SCORECARD_KEPT}</p>
             )}
             <div className="flex flex-wrap items-center gap-2">
               <Button

@@ -7,6 +7,7 @@ import {
   CANDIDATE_MAX,
   CLOCK_SLACK_MS,
   SCORECARDS_FULL,
+  SUBMITTED_SCORECARD_KEPT,
   candidateStoreProblem,
   candidatesOf,
   candidatesOfRemovedRoles,
@@ -19,6 +20,7 @@ import {
   restoreCandidates,
   scorecardFromDraft,
   scorecardProblems,
+  scorecardRemoveProblem,
   stageQuestions,
   validateCandidate,
   validateDecision,
@@ -513,6 +515,21 @@ describe("scorecards", () => {
     expect(withScorecardRestored(three, card({ id: "old", interviewer: "ana" }), 0, "Panel")).toBe(
       "ana already has a scorecard for Panel."
     );
+  });
+
+  it("keeps a submitted scorecard once the debrief has opened or a decision is in, never a draft", () => {
+    const submitted = card({ submittedAt: AT });
+    expect(scorecardRemoveProblem(candidate(), submitted)).toBeNull();
+    expect(scorecardRemoveProblem(candidate({ debriefOpenedAt: AT }), submitted)).toBe(
+      SUBMITTED_SCORECARD_KEPT
+    );
+    expect(
+      scorecardRemoveProblem(
+        candidate({ decision: { outcome: "hire", reason: "Strong.", at: AT } }),
+        submitted
+      )
+    ).toBe(SUBMITTED_SCORECARD_KEPT);
+    expect(scorecardRemoveProblem(candidate({ debriefOpenedAt: AT }), card())).toBeNull();
   });
 
   it("adds a scorecard up to 6 and replaces one by id", () => {

@@ -9,6 +9,7 @@ import { HIRING_KIT_ACTIONS } from "@/lib/history/event-actions";
 import {
   CANDIDATES_TOO_BIG,
   SCORECARDS_FULL,
+  SUBMITTED_SCORECARD_KEPT,
   type HiringCandidate,
   type HiringScorecard,
 } from "@/lib/hiring/candidates/model";
@@ -389,6 +390,31 @@ describe("scorecards", () => {
     expect(stored()[0].scorecards).toEqual([]);
     undoLast();
     expect(stored()[0].scorecards.map((s) => s.id)).toEqual(["hsc_ana"]);
+  });
+
+  it("offers no Remove on a submitted scorecard once the debrief has opened, saying why once", async () => {
+    seed(
+      [plan()],
+      [
+        candidate({
+          debriefOpenedAt: AT,
+          scorecards: [
+            card(),
+            card({ id: "hsc_ben", interviewer: "Ben", submittedAt: AT }),
+            card({ id: "hsc_cy", interviewer: "Cy", submittedAt: undefined }),
+          ],
+        }),
+      ]
+    );
+    await openCandidate("C-01");
+    expect(screen.queryByRole("button", { name: "Remove Ana's scorecard for Panel" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove Ben's scorecard for Panel" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Edit Ana's scorecard for Panel" })
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(SUBMITTED_SCORECARD_KEPT)).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Remove Cy's scorecard for Panel" }));
+    expect(stored()[0].scorecards.map((s) => s.id)).toEqual(["hsc_ana", "hsc_ben"]);
   });
 
   it("refuses an Undo that would give a candidate a seventh scorecard, and says so", async () => {

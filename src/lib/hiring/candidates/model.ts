@@ -695,6 +695,22 @@ export function withScorecard(c: HiringCandidate, card: HiringScorecard): Hiring
 export const scorecardRoomProblem = (c: Pick<HiringCandidate, "scorecards">) =>
   c.scorecards.length >= CANDIDATE_MAX.scorecards ? SCORECARDS_FULL : null;
 
+/** Why a submitted scorecard has no Remove once the debrief has opened. */
+export const SUBMITTED_SCORECARD_KEPT =
+  "Once the debrief has opened, submitted scorecards can't be removed. Edit one to change it, and the debrief shows it was changed after submitting.";
+
+/**
+ * Why a scorecard can't be removed, or null: a submitted one stays once
+ * the debrief has opened (or a decision is recorded), so nobody can take
+ * back their scores and score again, unmarked, after seeing the others'.
+ */
+export function scorecardRemoveProblem(
+  c: Pick<HiringCandidate, "debriefOpenedAt" | "decision">,
+  card: Pick<HiringScorecard, "submittedAt">
+): string | null {
+  return card.submittedAt && (c.debriefOpenedAt || c.decision) ? SUBMITTED_SCORECARD_KEPT : null;
+}
+
 /**
  * Undo of a scorecard's removal: the candidate with `card` back at `index`
  * (as it is when it's back already), or why not, with the same checks as
