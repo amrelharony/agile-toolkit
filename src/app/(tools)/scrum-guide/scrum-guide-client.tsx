@@ -75,8 +75,12 @@ export function ScrumGuideClient({ reader }: { reader: ReactNode }) {
   const [tab, setTab] = useState<ScrumGuideTab>("reader");
   const [openPattern, setOpenPattern] = useState<string | null>(null);
   const readerRef = useRef<HTMLDivElement>(null);
-  /** A part to scroll to once the Reader shows (from the address's hash). */
-  const scrollTo = useRef<string | null>(null);
+  /**
+   * A part to scroll to once the Reader shows (from the address's hash).
+   * State, not a ref, so a hash followed while the Reader already shows
+   * renders too, and the jump runs then, once, never on a later render.
+   */
+  const [jump, setJump] = useState<{ id: string } | null>(null);
 
   // The reading place loads after mount: the server rendered the notes on.
   const [placeReady, setPlaceReady] = useState(false);
@@ -96,7 +100,8 @@ export function ScrumGuideClient({ reader }: { reader: ReactNode }) {
     const open = () => {
       const hash = decodeURIComponent(window.location.hash.replace(/^#/, ""));
       if (!hash.startsWith("sg-") || !isGuideSectionId(hash.slice(3))) return;
-      scrollTo.current = hash;
+      // A new object each time, so the same part followed again jumps again.
+      setJump({ id: hash });
       setTab("reader");
     };
     open();
@@ -104,12 +109,11 @@ export function ScrumGuideClient({ reader }: { reader: ReactNode }) {
     return () => window.removeEventListener("hashchange", open);
   }, []);
   useEffect(() => {
-    const id = scrollTo.current;
-    if (!id || tab !== "reader") return;
-    scrollTo.current = null;
-    document.getElementById(id)?.scrollIntoView?.({ block: "start" });
-    document.getElementById(`${id}-heading`)?.focus({ preventScroll: true });
-  });
+    if (!jump || tab !== "reader") return;
+    setJump(null);
+    document.getElementById(jump.id)?.scrollIntoView?.({ block: "start" });
+    document.getElementById(`${jump.id}-heading`)?.focus({ preventScroll: true });
+  }, [jump, tab]);
 
   const openFromUrl = useCallback((params: URLSearchParams) => {
     const names = ["tab", "pattern"].filter((n) => params.has(n));

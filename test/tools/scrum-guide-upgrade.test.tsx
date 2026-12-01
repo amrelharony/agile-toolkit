@@ -318,6 +318,35 @@ describe("the Reader", () => {
     expect(document.activeElement).toBe(document.getElementById("sg-values-heading"));
   });
 
+  it("jumps to a hash followed on the Reader at once, and never again on a later render", async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    try {
+      renderPage();
+      // One hashchange (setting location.hash would queue a second one).
+      act(() => {
+        window.history.replaceState(null, "", "/scrum-guide#sg-theory");
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      });
+      await waitFor(() =>
+        expect(document.activeElement).toBe(document.getElementById("sg-theory-heading"))
+      );
+      expect(scrolled).toHaveBeenCalledTimes(1);
+      // Reading on: marking a part read re-renders the page, and nothing jumps back.
+      const mark = screen.getByRole("button", { name: "Mark this part read: Scrum Team" });
+      mark.focus();
+      fireEvent.click(mark);
+      fireEvent.click(screen.getByRole("switch", { name: SHOW_NOTES_LABEL }));
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      expect(document.activeElement).not.toBe(document.getElementById("sg-theory-heading"));
+      expect(scrolled).toHaveBeenCalledTimes(1);
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
   it("marks parts read, counts them and picks up at the next", async () => {
     renderPage();
     expect(screen.getByTestId("sg-read-count")).toHaveTextContent("0 of 8 parts read");
