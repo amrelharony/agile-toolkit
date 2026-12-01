@@ -367,13 +367,16 @@ describe("the teams panel", () => {
     expect(screen.getByRole("button", { name: "Gamma line" })).toBeInTheDocument();
   });
 
-  it("hides the sprint, its facts and its kudos", async () => {
+  it("hides the sprint, its facts and its kudos, and credits where the format comes from", async () => {
     useWorkspaceStore.setState({ retroBoards: [overall([card({ team: "Data" })])] });
     wrap(<RetroClient />);
-    await panel();
+    const ui = within(await panel());
     expect(screen.queryByText("Retro for")).toBeNull();
     expect(screen.queryByText(/Facts from/)).toBeNull();
     expect(screen.queryByText(/Kudos from/)).toBeNull();
+    const credit = ui.getByRole("link", { name: /After the Overall Retrospective in LeSS/ });
+    expect(credit).toHaveAttribute("href", "https://less.works/");
+    expect(credit).toHaveAttribute("rel", "noopener noreferrer");
   });
 });
 

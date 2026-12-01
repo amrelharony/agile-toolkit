@@ -33,6 +33,7 @@ import {
   isOverallRetro,
   lastRetroTopItems,
   onBoardFor,
+  overallRetroCreditLine,
   overallSummary,
   overallTeamsProblem,
   overallThemesInput,
@@ -492,6 +493,9 @@ describe("the exports", () => {
     expect(md).toContain("Raised by 2 teams:");
     expect(md).toContain("- One calendar — Owner: Ana — Team: All teams");
     expect(md).toContain("- Ask platform — No owner yet — Team: No team yet");
+    // The credit closes the overall sections, once; no board stores it.
+    expect(md.split(overallRetroCreditLine())).toHaveLength(2);
+    expect(JSON.stringify(board)).not.toContain("LeSS");
   });
 
   it("leaves a team's retro's Markdown as it was", () => {

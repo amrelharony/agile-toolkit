@@ -36,7 +36,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { exampleId, isExampleId } from "@/components/tool-frame/example-data";
-import { listAnd } from "@/lib/charts/chart-text";
+import { listAnd, plural } from "@/lib/charts/chart-text";
 import { overallThemesTask } from "@/lib/ai/tasks/retro.lite";
 import type { AiSource } from "@/lib/ai/task-types";
 import { useToolAi } from "@/lib/ai/use-tool-ai";
@@ -47,6 +47,7 @@ import {
   ALL_TEAMS_LABEL,
   NO_TEAM_FILTER,
   OVERALL_AI_CARDS_MAX,
+  OVERALL_RETRO_CREDIT,
   TEAM_ITEMS_COLUMN,
   TEAM_ITEMS_MAX,
   THEMES_COLUMN,
@@ -164,13 +165,11 @@ export function OverallPanel({
     const cards = teamCards(read.lines, pickedTeam, column.key, makeId);
     addCards(cards, {
       ours: false,
-      label: `Added ${cards.length} ${cards.length === 1 ? "card" : "cards"} from ${pickedTeam}`,
+      label: `Added ${plural(cards.length, "card")} from ${pickedTeam}`,
     });
     setItemsText("");
     setItemsError(null);
-    announce(
-      `Added ${cards.length} ${cards.length === 1 ? "card" : "cards"} from ${pickedTeam} to ${column.label}.`
-    );
+    announce(`Added ${plural(cards.length, "card")} from ${pickedTeam} to ${column.label}.`);
     itemsRef.current?.focus();
   };
 
@@ -202,9 +201,11 @@ export function OverallPanel({
     );
     addCards(cards, {
       ours: true,
-      label: `Added ${cards.length} ${cards.length === 1 ? "card" : "cards"} from our last retro`,
+      label: `Added ${plural(cards.length, "card")} from our last retro`,
     });
-    announce(`Added ${cards.length} of our last retro's cards to ${column.label}.`);
+    announce(
+      `Added ${plural(cards.length, "card")} from our last retro to ${column.label}, as ${oursTeam}'s.`
+    );
     setUnticked(new Set());
     setTopOpen(false);
     topToggleRef.current?.focus();
@@ -322,7 +323,7 @@ export function OverallPanel({
               onFilterChange(e.target.value);
               announce(
                 e.target.value
-                  ? `Showing ${cardsForTeam(shownCards, teams, e.target.value).length} of ${shownCards.length} cards.`
+                  ? `Showing ${cardsForTeam(shownCards, teams, e.target.value).length} of ${plural(shownCards.length, "card")}.`
                   : "Showing every card."
               );
             }}
@@ -339,7 +340,7 @@ export function OverallPanel({
           </select>
           {filter && (
             <p className="text-xs text-sub">
-              Showing {shownCount} of {shownCards.length} cards.
+              Showing {shownCount} of {plural(shownCards.length, "card")}.
             </p>
           )}
         </div>
@@ -578,6 +579,24 @@ export function OverallPanel({
             </p>
           ))}
       </div>
+      <OverallRetroCredit />
     </section>
+  );
+}
+
+/** The overall retro's credit: plain text with a link, never stored. */
+export function OverallRetroCredit({ className }: { className?: string }) {
+  return (
+    <p className={cn("text-xs text-sub", className)}>
+      <a
+        href={OVERALL_RETRO_CREDIT.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="underline underline-offset-2 hover:text-text"
+      >
+        {OVERALL_RETRO_CREDIT.text}
+        <span className="sr-only"> (opens in a new tab)</span>
+      </a>
+    </p>
   );
 }

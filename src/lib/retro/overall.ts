@@ -59,6 +59,21 @@ export const OVERALL_AI_NAME_MAX = 60;
 export const OVERALL_AI_THEME_REFS_MAX = 40;
 export const OVERALL_AI_WHY_MAX = 200;
 
+/**
+ * Where the overall retro comes from (Decisions D4 and D5): plain text with
+ * a link, rendered by the page and appended to the Markdown, never stored
+ * in a board. Its own words: the columns, hints and lines are ours.
+ */
+export const OVERALL_RETRO_CREDIT = {
+  text: "After the Overall Retrospective in LeSS (Large-Scale Scrum).",
+  url: "https://less.works/",
+} as const;
+
+/** The credit as one Markdown line: "… · https://less.works/". */
+export function overallRetroCreditLine(): string {
+  return `${OVERALL_RETRO_CREDIT.text} · ${OVERALL_RETRO_CREDIT.url}`;
+}
+
 /** The board this module reads: a current or archived Retro board, or the page's own state. */
 export type OverallBoard = Pick<RetroBoard, "teams" | "format"> & {
   cards: readonly RetroCard[];
@@ -431,7 +446,7 @@ const withVotes = (card: RetroCard) =>
 /**
  * An overall board's own Markdown: "## Teams", with the cards each team
  * raised (and the actions each takes), and "## Raised by more than one
- * team". Empty for any other board.
+ * team", closed by the credit. Empty for any other board.
  */
 export function overallMarkdown(board: OverallBoard): string[] {
   const teams = boardTeams(board);
@@ -456,6 +471,7 @@ export function overallMarkdown(board: OverallBoard): string[] {
     const cards = theme.cardIds.map((id) => `“${oneLine(text.get(id) ?? "")}”`).join("; ");
     lines.push(`- ${oneLine(sharedThemeLine(theme))} (${listAnd(theme.teams)}): ${cards}`);
   }
+  lines.push("", overallRetroCreditLine());
   return lines;
 }
 
