@@ -692,7 +692,7 @@ export const LS_CATALOG: readonly LsStructure[] = [
     id: "ls-15-percent",
     name: "15% Solutions",
     family: "ls",
-    purpose: "Find what each person can do now, with the time and freedom they already have",
+    purpose: "Turn a big problem into small first steps each person can take on their own",
     purposes: ["plan", "get-help"],
     ceremonies: ["retro"],
     minPeople: 2,
