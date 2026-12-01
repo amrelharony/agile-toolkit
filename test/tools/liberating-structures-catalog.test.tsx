@@ -5,7 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { useDockTimer } from "@/lib/timer/dock-timer";
 import { LIBERATING_STRUCTURES_ACTIONS } from "@/lib/history/event-actions";
-import { LS_INVITE_AI_SENDS } from "@/lib/site/workshop-disclosure";
+import { LS_INVITE_AI_SENDS, LS_INVITE_NOT_SAVED } from "@/lib/site/workshop-disclosure";
 
 /**
  * The workshop catalog at 26 on the page (P3.8 a1): the From filter and its
@@ -282,6 +282,17 @@ describe("the run aids on an open card", () => {
 
 // ─────────────────────────────────────────────────────────────
 describe("the question to ask", () => {
+  it("says, from the workshop notices, that neither box is saved", async () => {
+    // Pinned here for the owner's approval of the wording (D14 b).
+    expect(LS_INVITE_NOT_SAVED).toBe("Optional. Neither box is saved.");
+    await mount();
+    const card = await open("1-2-4-All");
+    expect(within(card).getByLabelText("About the group")).toHaveAccessibleDescription(
+      LS_INVITE_NOT_SAVED
+    );
+    expect(within(card).getAllByText(LS_INVITE_NOT_SAVED)).toHaveLength(1);
+  });
+
   it("fills the card's question with what it's for, and copies it", async () => {
     await mount();
     const card = await open("1-2-4-All");

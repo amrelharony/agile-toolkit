@@ -48,4 +48,10 @@ export const OPEN_SPACE_GOING_NOTE =
 /** Liberating Structures, STAR's rating room. */
 export const STAR_ROOM_NOTE = "Ratings show from 5 answers, so nobody's rating stands out.";
 
+/**
+ * Liberating Structures, the hint under "About the group" in the question
+ * to ask: neither "What's it for?" nor "About the group" is stored (C21).
+ */
+export const LS_INVITE_NOT_SAVED = "Optional. Neither box is saved.";
+
 // Chains append their own constants below this line.

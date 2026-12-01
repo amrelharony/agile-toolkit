@@ -27,7 +27,7 @@ import { useToolAi } from "@/lib/ai/use-tool-ai";
 import { LIBERATING_STRUCTURES_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { inviteFrom, type LsStructure } from "@/lib/liberating-structures/catalog";
-import { LS_INVITE_AI_SENDS } from "@/lib/site/workshop-disclosure";
+import { LS_INVITE_AI_SENDS, LS_INVITE_NOT_SAVED } from "@/lib/site/workshop-disclosure";
 import { undoable } from "@/lib/utils/undoable";
 
 /** Ask Amr's label, and the one it takes when AI can't run here. */
@@ -115,7 +115,7 @@ export function InvitePanel({
           />
         )}
       </Field>
-      <Field label="About the group" hint="Optional. Neither box is saved.">
+      <Field label="About the group" hint={LS_INVITE_NOT_SAVED}>
         {(control) => (
           <Textarea
             {...control}
