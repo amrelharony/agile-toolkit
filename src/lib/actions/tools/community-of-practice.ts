@@ -21,7 +21,8 @@
  *                    topic rule (lib/community/topics: the stored list's
  *                    cap, the cut title's key, the row's size), as the
  *                    page's form and the community-topic route apply it.
- *   3. set_votes   — topics' vote counts.
+ *   3. set_votes   — topics' vote counts, refused when the row would no
+ *                    longer fit ENTITY_ROW_MAX_BYTES (fitsRow).
  *   4. log_session — a session that met, marking the open topics it covered
  *                    done in it, as the page's log does.
  *   5. add_member  — a member, with their team and role.
@@ -339,6 +340,10 @@ async function setVotes(store: Store, params: z.infer<typeof SetVotesParams>) {
   const now = nowIso();
   const result = withVotes(found.community, params.votes, now);
   if ("unknown" in result) return { set: false as const, reason: "unknown_topic" as const };
+  // A count with more digits grows the row: it must still fit one synced row.
+  if (result.updated > 0 && !fitsRow(result.community)) {
+    return { set: false as const, reason: "too_large" as const };
+  }
   if (result.updated > 0) await store.putCommunity(result.community);
   return { set: true as const, updated: result.updated };
 }
@@ -351,7 +356,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Set topics' vote counts in a community (0–999 each), as counted in the room or a poll. Returns {set: true, updated (how many changed)}, or {set: false, reason: 'not_found' | 'example' | 'unknown_topic' (nothing was changed)}.",
+    "Set topics' vote counts in a community (0–999 each), as counted in the room or a poll. Returns {set: true, updated (how many changed)}, or {set: false, reason: 'not_found' | 'example' | 'unknown_topic' | 'too_large' (the community is too big to save these counts); nothing is changed then}.",
   paramsSchema: SetVotesParams,
   handler: (params) => setVotes(browserCommunityStore, params),
   mcpHandler: (params, ctx) => setVotes(serverCommunityStore(ctx.userId), params),

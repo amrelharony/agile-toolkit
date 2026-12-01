@@ -45,6 +45,7 @@ import {
 import { exampleId } from "@/lib/utils/example-id";
 
 import "@/lib/actions/tools/community-of-practice";
+import { nearCap } from "../community/near-cap";
 
 const ctx = () => ({
   userId: "test-user",
@@ -309,6 +310,24 @@ describe("tool.community_of_practice.set_votes", () => {
     expect(
       await run(V("set_votes"), { communityId: "cop_1", votes: [{ topicId: "zz", votes: 1 }] })
     ).toEqual({ set: false, reason: "unknown_topic" });
+  });
+
+  it("refuses counts that would make the community too big to save, in the tab and over MCP", async () => {
+    // At the cap exactly: 9 → 10 adds one byte.
+    const full = nearCap(community({ topics: [topic("t1", { votes: 9 })] }), 0);
+    useWorkspaceStore.setState({ practiceCommunities: [full] });
+    const params = { communityId: "cop_1", votes: [{ topicId: "t1", votes: 10 }] };
+    expect(await run(V("set_votes"), params)).toEqual({ set: false, reason: "too_large" });
+    expect(stored("cop_1")?.topics?.[0].votes).toBe(9);
+    // The same digits still go in.
+    expect(
+      await run(V("set_votes"), { communityId: "cop_1", votes: [{ topicId: "t1", votes: 8 }] })
+    ).toEqual({ set: true, updated: 1 });
+    vi.mocked(serverStore.serverListEntities).mockImplementation(async (_u, kind) =>
+      kind === COMMUNITY_KIND ? [full] : []
+    );
+    expect(await runMcp(V("set_votes"), params)).toEqual({ set: false, reason: "too_large" });
+    expect(serverStore.serverUpsertEntity).not.toHaveBeenCalled();
   });
 });
 
