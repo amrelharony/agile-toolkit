@@ -161,6 +161,7 @@ const SHELVED_UPGRADED_TOOLS = [
   "training-planner",
   "community-of-practice",
   "quiz",
+  "hiring-kit",
 ];
 
 /**
