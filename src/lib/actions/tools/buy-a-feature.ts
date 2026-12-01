@@ -2,9 +2,11 @@
  * Buy-a-Feature — tool-local actions.
  *
  * Category: Prioritization Frameworks (squad S13)
- * Tool:     an innovation game: players get a budget of play money for
+ * Tool:     a prioritization game: players get a budget of play money for
  *           priced features, and the pool (budget × players) is below the
- *           sum of the prices, so they have to choose.
+ *           sum of the prices, so they have to choose. Three product games
+ *           sit beside it (a feature tree, design the box, a future
+ *           look-back), one ProductGame row each.
  *
  * Agent surface: tool.buy_a_feature.*
  * Backing CRUD : workspace.prioritization.* (rows with framework
@@ -23,6 +25,16 @@
  *   6. refund_unfunded  — every short feature's money back (end of game).
  *   7. record_round     — a round's totals typed in (paper splits counted
  *                         by hand): capped per feature, saved as a round.
+ *
+ * The product games (workspace.product_game.*, lib/buy-a-feature/
+ * product-games, the page's reader and rules):
+ *   8. list_product_games      — every game with its items, `sentTo` live.
+ *   9. start_product_game      — a new feature tree, box game or look-back.
+ *  10. add_product_game_items  — leaves, points on a box, or answers.
+ *  11. move_leaf               — a leaf to a ring (or the tray), on a branch.
+ *  12. set_box                 — a team's box: its team, name, tagline, picture.
+ * Example games are listed and marked, and refuse writes ("example").
+ * Sending stays on the page.
  *
  * Every number comes from lib/buy-a-feature/game, the code the page uses:
  * purchases are capped at what a feature still needs and refused above
@@ -45,11 +57,51 @@ import {
   ALLOCATION_ROUND_KIND,
   BUY_A_FEATURE_ID,
   BUY_A_FEATURE_KIND,
+  ENTITY_ROW_MAX_BYTES,
+  PRODUCT_GAME_KIND,
+  PRODUCT_GAME_KINDS,
+  TREE_RINGS,
   type AllocationRound,
   type BuyAFeatureGame,
+  type EpicRoadmap,
+  type HandoffLink,
+  type HandoffRouteId,
   type PrioritizationItem,
+  type ProductGame,
   type Story,
 } from "@/lib/stores/workspace-types";
+import { HYPOTHESIS_TRACKER_ID } from "@/lib/hypotheses/model";
+import { EPIC_ROADMAP_ID } from "@/lib/roadmap/epic-source";
+import { jsonBytes } from "@/lib/utils/json-bytes";
+import { isExampleId } from "@/lib/utils/example-id";
+import {
+  BOX_SECTIONS,
+  BOX_SECTION_MAX,
+  BOX_TEAM_MAX,
+  PRODUCT_ANSWER_MAX,
+  PRODUCT_GAME_NAMES,
+  PRODUCT_QUESTION_MAX,
+  PRODUCT_TITLE_MAX,
+  aYearOn,
+  addAnswers,
+  addLeaves,
+  boxName,
+  branchOf,
+  cutLine,
+  gameItems,
+  leafRing,
+  moveLeaf,
+  newPointId,
+  newProductGame,
+  readProductGame,
+  readProductGames,
+  setBox,
+  setBoxSection,
+  themeLinks,
+  type BoxSide,
+} from "@/lib/buy-a-feature/product-games";
+import { productGameStarted } from "@/lib/buy-a-feature/live";
+import { lineKey } from "@/lib/sectioned/model";
 import {
   emptyAllocationTally,
   foldAllocationTotals,
@@ -543,4 +595,450 @@ registry.register({
   paramsSchema: recordRoundParams,
   handler: (params) => recordRound(browserStore, params, false),
   mcpHandler: (params, ctx) => recordRound(serverStore(ctx.userId), params, true),
+});
+
+/* ── The product games ──────────────────────────────────────────────── */
+
+const KIND_HT = "workspace:hypothesisTracker";
+const KIND_ER = "workspace:epicRoadmap";
+
+/** Where the product games live, and the targets their sends reach. */
+interface GamesStore {
+  list(): Promise<unknown[]>;
+  get(id: string): Promise<unknown | null>;
+  put(game: ProductGame): Promise<void>;
+  /** The ids a route's targets have now, where its hand-off route finds them. */
+  targetIds(route: HandoffRouteId): Promise<string[]>;
+}
+
+const isRow = (r: unknown): r is { id: string } =>
+  typeof r === "object" && r !== null && typeof (r as { id?: unknown }).id === "string";
+const rowIds = (rows: unknown): string[] =>
+  Array.isArray(rows) ? rows.filter(isRow).map((r) => r.id) : [];
+const listOf = (doc: unknown, key: string): unknown =>
+  doc && typeof doc === "object" ? (doc as Record<string, unknown>)[key] : undefined;
+
+const browserGames: GamesStore = {
+  list: async () => ws().productGames ?? [],
+  get: async (id) => (ws().productGames ?? []).find((g) => g.id === id) ?? null,
+  put: async (game) => ws().upsertProductGame(game),
+  targetIds: async (route) => {
+    const w = ws();
+    switch (route) {
+      case "backlog-story":
+        return rowIds(w.stories);
+      case "epic":
+        return rowIds((w.epicRoadmaps ?? []).find((d) => d.id === EPIC_ROADMAP_ID)?.epics);
+      case "hypothesis":
+        return rowIds(
+          listOf(
+            (w.hypothesisTrackers ?? []).find((d) => d.id === HYPOTHESIS_TRACKER_ID),
+            "hypotheses"
+          )
+        );
+      default:
+        return [];
+    }
+  },
+};
+
+function serverGames(userId: string): GamesStore {
+  return {
+    list: () => serverListEntities<ProductGame>(userId, PRODUCT_GAME_KIND),
+    get: (id) => serverGetEntity<ProductGame>(userId, PRODUCT_GAME_KIND, id),
+    put: (game) => serverUpsertEntity(userId, PRODUCT_GAME_KIND, game),
+    targetIds: async (route) => {
+      switch (route) {
+        case "backlog-story":
+          return rowIds(await serverListEntities(userId, KIND_STORY));
+        case "epic":
+          return rowIds(
+            (await serverGetEntity<EpicRoadmap>(userId, KIND_ER, EPIC_ROADMAP_ID))?.epics
+          );
+        case "hypothesis":
+          return rowIds(
+            listOf(await serverGetEntity(userId, KIND_HT, HYPOTHESIS_TRACKER_ID), "hypotheses")
+          );
+        default:
+          return [];
+      }
+    },
+  };
+}
+
+/**
+ * Which of an item's links still reach their target, as the page reads
+ * them: one whose target was deleted can be sent again, so it doesn't count
+ * as sent. Each route's targets are read once, and only when something was
+ * sent on it.
+ */
+async function liveRoutes(
+  store: GamesStore,
+  games: readonly ProductGame[]
+): Promise<(links: readonly HandoffLink[] | undefined) => HandoffRouteId[]> {
+  const routes = new Set<HandoffRouteId>();
+  for (const g of games) {
+    for (const item of gameItems(g)) for (const l of item.sentTo) routes.add(l.route);
+    for (const t of g.themes ?? []) for (const l of themeLinks(t) ?? []) routes.add(l.route);
+  }
+  const ids = new Map(
+    await Promise.all(
+      Array.from(routes, async (r) => [r, new Set(await store.targetIds(r))] as const)
+    )
+  );
+  return (links) =>
+    (links ?? []).filter((l) => ids.get(l.route)?.has(l.targetId)).map((l) => l.route);
+}
+
+async function listProductGames(store: GamesStore) {
+  const games = readProductGames(await store.list());
+  const sentOn = await liveRoutes(store, games);
+  return {
+    total: games.filter((g) => !isExampleId(g.id)).length,
+    games: games.map((g) => ({
+      id: g.id,
+      example: isExampleId(g.id),
+      kind: g.kind,
+      kindName: PRODUCT_GAME_NAMES[g.kind],
+      title: g.title,
+      question: g.question ?? null,
+      date: g.date ?? null,
+      status: g.status,
+      finishedAt: g.finishedAt ?? null,
+      branches: (g.branches ?? []).map((b) => ({ id: b.id, label: b.label })),
+      boxes: (g.boxes ?? []).map((b, i) => ({
+        id: b.id,
+        number: i + 1,
+        team: b.team,
+        name: boxName(b),
+        tagline: b.sections.tagline?.[0]?.text ?? null,
+        picture: b.sections.picture?.[0]?.text ?? null,
+      })),
+      items: gameItems(g).map((item) => {
+        const leaf = g.kind === "tree" ? (g.leaves ?? []).find((l) => l.id === item.id) : undefined;
+        return {
+          id: item.id,
+          text: item.text,
+          ring: item.ring,
+          branch: leaf ? branchOf(g, leaf) : null,
+          box: item.box,
+          side: item.side,
+          votes: item.votes,
+          sentTo: sentOn(item.sentTo),
+        };
+      }),
+      themes: (g.themes ?? []).map((t) => ({
+        id: t.id,
+        name: t.name,
+        answerIds: t.answerIds,
+        sentTo: sentOn(themeLinks(t)),
+      })),
+      updatedAt: g.updatedAt,
+    })),
+  };
+}
+
+registry.register({
+  id: "tool.buy_a_feature.list_product_games",
+  toolId: "tool.buy_a_feature",
+  name: "list_product_games",
+  category: "read",
+  description:
+    "List the product games beside Buy-a-Feature (feature trees, box games and future look-backs), newest first. Returns {total (example games left out), games: {id, example, kind: tree|box|future, kindName, title (the product), question|null (a look-back's), date|null (a look-back's day in the future), status: open|finished, finishedAt|null, branches: {id, label}[] (a tree's rows), boxes: {id, number, team, name, tagline|null, picture|null}[], items: {id, text, ring: roots|trunk|near|later|someday|off|null (null: not placed yet), branch (its label)|null, box (its id)|null, side: front|back|null, votes, sentTo: the routes whose target still exists}[] (a tree's leaves, the points on each box, or a look-back's answers), themes: {id, name, answerIds, sentTo}[], updatedAt}[]}. Example games are listed and marked.",
+  paramsSchema: z.object({}),
+  handler: () => listProductGames(browserGames),
+  mcpHandler: (_params, ctx) => listProductGames(serverGames(ctx.userId)),
+});
+
+/* ── start_product_game ─────────────────────────────────────────────── */
+
+const startGameParams = z.object({
+  kind: z
+    .enum(PRODUCT_GAME_KINDS)
+    .describe(
+      "'tree' (a feature tree: ideas placed on rings from Roots to Someday), 'box' (design the box: each team designs and pitches a product box) or 'future' (a future look-back: what people imagine the product did for them)."
+    ),
+  title: z
+    .string()
+    .trim()
+    .min(1)
+    .max(PRODUCT_TITLE_MAX)
+    .describe("The product the game is about, e.g. 'Checkout app'."),
+  question: z
+    .string()
+    .trim()
+    .max(PRODUCT_QUESTION_MAX)
+    .optional()
+    .describe("A look-back's question. Default from the template, naming the product and the day."),
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .describe(
+      "A look-back's day in the future, YYYY-MM-DD. Default a year from today; pass the user's local date."
+    ),
+});
+
+async function startGame(
+  store: GamesStore,
+  params: z.infer<typeof startGameParams>,
+  inBrowser: boolean
+) {
+  const date = params.kind === "future" ? (params.date ?? aYearOn(todayLocalISO())) : undefined;
+  const game = newProductGame(params.kind, {
+    title: params.title,
+    ...(params.question ? { question: params.question } : {}),
+    ...(date ? { date } : {}),
+    now: new Date().toISOString(),
+  });
+  await store.put(game);
+  // The page opens it, or says so while a live room is open on another game.
+  if (inBrowser) productGameStarted(game.id);
+  return { started: true as const, gameId: game.id };
+}
+
+registry.register({
+  id: "tool.buy_a_feature.start_product_game",
+  toolId: "tool.buy_a_feature",
+  name: "start_product_game",
+  category: "write",
+  requiresConfirmation: false,
+  description:
+    "Start a product game beside Buy-a-Feature, open and empty: a feature tree, a box game or a future look-back. Params: {kind: tree|box|future, title (the product, ≤200), question? (a look-back's, ≤280), date? (a look-back's day in the future, YYYY-MM-DD)}. Returns {started: true, gameId}. Fill it with add_product_game_items (and set_box for a box game). On the page it opens, or, while a live room is open on another game, waits in the games list.",
+  paramsSchema: startGameParams,
+  handler: (params) => startGame(browserGames, params, true),
+  mcpHandler: (params, ctx) => startGame(serverGames(ctx.userId), params, false),
+});
+
+/* ── add_product_game_items ─────────────────────────────────────────── */
+
+type GameRefusal = "not_found" | "example" | "finished" | "wrong_kind" | "full" | "too_large";
+
+/** The game to write, or why not. */
+async function writableGame(
+  store: GamesStore,
+  id: string
+): Promise<{ game: ProductGame } | { reason: GameRefusal }> {
+  const game = readProductGame(await store.get(id));
+  if (!game) return { reason: "not_found" };
+  if (isExampleId(game.id)) return { reason: "example" };
+  if (game.status === "finished") return { reason: "finished" };
+  return { game };
+}
+
+/** Write a changed game, stamped, unless it would pass the row's size. */
+async function putGame(store: GamesStore, game: ProductGame): Promise<boolean> {
+  const next = { ...game, updatedAt: new Date().toISOString() };
+  if (jsonBytes(next) > ENTITY_ROW_MAX_BYTES) return false;
+  await store.put(next);
+  return true;
+}
+
+const ItemParam = z.object({
+  text: z.string().trim().min(1).max(PRODUCT_ANSWER_MAX),
+  ring: z
+    .enum(TREE_RINGS)
+    .nullable()
+    .optional()
+    .describe("A tree's leaf: the ring it goes on (omit or null: Not placed yet)."),
+  branch: z
+    .string()
+    .trim()
+    .max(40)
+    .optional()
+    .describe("A tree's leaf: its branch, by id or label (default the first branch)."),
+  box: z.string().min(1).max(64).optional().describe("A box game's point: the box's id."),
+  side: z
+    .enum(["front", "back"])
+    .optional()
+    .describe(
+      "A box game's point: the front (the big reasons) or the back (the details). Default front."
+    ),
+});
+
+const addItemsParams = z.object({
+  gameId: z.string().min(1).describe("The game's id (see list_product_games)."),
+  items: z.array(ItemParam).min(1).max(10),
+});
+
+/** Whether an item names a field the game's kind doesn't take. */
+function wrongKind(kind: ProductGame["kind"], i: z.infer<typeof ItemParam>): boolean {
+  const ringed = (i.ring !== undefined && i.ring !== null) || i.branch !== undefined;
+  const boxed = i.box !== undefined || i.side !== undefined;
+  if (kind === "tree") return boxed;
+  if (kind === "box") return ringed;
+  return ringed || boxed;
+}
+
+async function addItems(store: GamesStore, params: z.infer<typeof addItemsParams>) {
+  const all = params.items.length;
+  const found = await writableGame(store, params.gameId);
+  // A refusal reads as one in Amr's chat: `added: false` with its reason.
+  if (!("game" in found)) return { added: false, skipped: all, reason: found.reason };
+  let game = found.game;
+  if (params.items.some((i) => wrongKind(game.kind, i))) {
+    return { added: false, skipped: all, reason: "wrong_kind" as GameRefusal };
+  }
+  let added = 0;
+  let reason: GameRefusal | undefined;
+  if (game.kind === "tree") {
+    for (const item of params.items) {
+      const r = addLeaves(game, [item.text], { ring: item.ring ?? null, branch: item.branch });
+      if (r.added.length > 0) {
+        game = r.game;
+        added += 1;
+      } else if (r.refused) {
+        reason = r.refused.startsWith("There's no branch") ? "not_found" : "full";
+      }
+    }
+  } else if (game.kind === "box") {
+    for (const item of params.items) {
+      const boxes = game.boxes ?? [];
+      const box = item.box
+        ? boxes.find((b) => b.id === item.box)
+        : boxes.length === 1
+          ? boxes[0]
+          : undefined;
+      if (!box) {
+        reason = "not_found";
+        continue;
+      }
+      const side: BoxSide = item.side ?? "front";
+      const cur = box.sections[side] ?? [];
+      const text = cutLine(item.text, BOX_SECTION_MAX[side]);
+      if (!text || cur.some((p) => lineKey(p.text) === lineKey(text))) continue;
+      if (cur.length >= BOX_SECTIONS[side].max) {
+        reason = "full";
+        continue;
+      }
+      const r = setBoxSection(game, box.id, side, [...cur, { id: newPointId(), text }]);
+      if (r.refused) continue;
+      game = r.game;
+      added += 1;
+    }
+  } else {
+    const r = addAnswers(
+      game,
+      params.items.map((i) => i.text)
+    );
+    game = r.game;
+    added = r.added.length;
+    if (r.refused) reason = "full";
+  }
+  if (added > 0 && !(await putGame(store, game))) {
+    return { added: false, skipped: all, reason: "too_large" as GameRefusal };
+  }
+  // Nothing in, for a reason (no such box, a full side): a refusal too.
+  if (added === 0 && reason) return { added: false, skipped: all, reason };
+  return { added, skipped: all - added, ...(reason ? { reason } : {}) };
+}
+
+registry.register({
+  id: "tool.buy_a_feature.add_product_game_items",
+  toolId: "tool.buy_a_feature",
+  name: "add_product_game_items",
+  category: "write",
+  requiresConfirmation: false,
+  description:
+    "Add items to an open product game. Params: {gameId, items: {text (≤280), ring?, branch?, box?, side?}[] (1–10)}. A tree takes leaves: ring roots|trunk|near|later|someday|off, or none for Not placed yet; branch by id or label (default the first); text cut to 200. A box game takes points: box (its id; may be left out when there is one box) and side front (at most 5) or back (at most 8); text cut to 200. A look-back takes answers (text only). Blank and repeated lines are skipped. Returns {added (a count), skipped, reason?}, or {added: false, skipped, reason} when nothing could go in for a reason: not_found (no such game, box or branch), example (example games can't change), finished (reopen it on the page first), wrong_kind (a field the game's kind doesn't take), full (a tree holds 120 leaves, a look-back 60 answers, a side its points), too_large (the row would be too big to save).",
+  paramsSchema: addItemsParams,
+  handler: (params) => addItems(browserGames, params),
+  mcpHandler: (params, ctx) => addItems(serverGames(ctx.userId), params),
+});
+
+/* ── move_leaf ──────────────────────────────────────────────────────── */
+
+const moveLeafParams = z.object({
+  gameId: z.string().min(1).describe("The tree's id."),
+  leafId: z.string().min(1).describe("The leaf's id (list_product_games items)."),
+  ring: z
+    .enum(TREE_RINGS)
+    .nullable()
+    .describe(
+      "The ring it goes to; off takes it off the tree (it keeps the ring it was on); null: Not placed yet."
+    ),
+  branch: z
+    .string()
+    .trim()
+    .max(40)
+    .optional()
+    .describe("Its branch, by id or label (default the one it is on, else the first)."),
+});
+
+const placeOf = (game: ProductGame, leafId: string) => {
+  const leaf = (game.leaves ?? []).find((l) => l.id === leafId);
+  return leaf ? { ring: leafRing(leaf), branch: branchOf(game, leaf) } : null;
+};
+
+async function moveLeafAction(store: GamesStore, params: z.infer<typeof moveLeafParams>) {
+  const found = await writableGame(store, params.gameId);
+  if (!("game" in found)) return { moved: false, reason: found.reason };
+  const game = found.game;
+  if (game.kind !== "tree") return { moved: false, reason: "wrong_kind" as GameRefusal };
+  const from = placeOf(game, params.leafId);
+  if (!from) return { moved: false, reason: "not_found" as GameRefusal };
+  const r = moveLeaf(game, params.leafId, params.ring, params.branch);
+  if (r.refused) return { moved: false, reason: r.refused };
+  if (r.game !== game && !(await putGame(store, r.game))) {
+    return { moved: false, reason: "too_large" as GameRefusal };
+  }
+  return { moved: true, from, to: placeOf(r.game, params.leafId) };
+}
+
+registry.register({
+  id: "tool.buy_a_feature.move_leaf",
+  toolId: "tool.buy_a_feature",
+  name: "move_leaf",
+  category: "write",
+  requiresConfirmation: false,
+  description:
+    "Move a leaf on an open feature tree. Params: {gameId, leafId, ring: roots|trunk|near|later|someday|off|null (null: Not placed yet), branch? (id or label)}. A leaf moved off a ring keeps the ring it was on (the page shows 'Taken off, was Near'). Returns {moved: true, from: {ring, branch}, to: {ring, branch}} or {moved: false, reason} (not_found, example, finished, wrong_kind, too_large, or the board's reason in words).",
+  paramsSchema: moveLeafParams,
+  handler: (params) => moveLeafAction(browserGames, params),
+  mcpHandler: (params, ctx) => moveLeafAction(serverGames(ctx.userId), params),
+});
+
+/* ── set_box ────────────────────────────────────────────────────────── */
+
+const setBoxParams = z.object({
+  gameId: z.string().min(1).describe("The box game's id."),
+  box: z.object({
+    id: z.string().min(1).max(64).optional().describe("A box to change; omit to add a team's box."),
+    team: z.string().trim().min(1).max(BOX_TEAM_MAX).describe("The team that made the box."),
+    name: z
+      .string()
+      .trim()
+      .max(BOX_SECTION_MAX.name)
+      .describe("The product's name on the box (empty: none yet)."),
+    tagline: z.string().trim().max(BOX_SECTION_MAX.tagline).optional(),
+    picture: z
+      .string()
+      .trim()
+      .max(BOX_SECTION_MAX.picture)
+      .optional()
+      .describe("What's on the front, in words."),
+  }),
+});
+
+async function setBoxAction(store: GamesStore, params: z.infer<typeof setBoxParams>) {
+  const found = await writableGame(store, params.gameId);
+  if (!("game" in found)) return { set: false, reason: found.reason };
+  if (found.game.kind !== "box") return { set: false, reason: "wrong_kind" as GameRefusal };
+  const r = setBox(found.game, params.box);
+  if (r.refused || !r.boxId) return { set: false, reason: r.refused ?? "not_found" };
+  if (!(await putGame(store, r.game))) return { set: false, reason: "too_large" as GameRefusal };
+  return { set: true, boxId: r.boxId };
+}
+
+registry.register({
+  id: "tool.buy_a_feature.set_box",
+  toolId: "tool.buy_a_feature",
+  name: "set_box",
+  category: "write",
+  requiresConfirmation: false,
+  description:
+    "Add a team's box to an open box game, or change one. Params: {gameId, box: {id? (omit to add one), team (≤60, one box a team), name (≤80), tagline? (≤140), picture? (≤200, what's on the front)}}. An empty name, tagline or picture clears it; the points stay (add them with add_product_game_items). Returns {set: true, boxId} or {set: false, reason}: full (a game holds 8 boxes), not_found, example, finished, wrong_kind, too_large, or why the team's name can't be used.",
+  paramsSchema: setBoxParams,
+  handler: (params) => setBoxAction(browserGames, params),
+  mcpHandler: (params, ctx) => setBoxAction(serverGames(ctx.userId), params),
 });
