@@ -91,6 +91,8 @@ export function Sessions({
   const [editing, setEditing] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const logRef = useRef<HTMLButtonElement>(null);
+  /** Each session's Edit button, to go back to when its form closes. */
+  const editButtons = useRef(new Map<string, HTMLButtonElement>());
   const full = deliveries.length >= TOOL_LIST_MAX.trainingDeliveries;
 
   useEffect(() => {
@@ -98,6 +100,12 @@ export function Sessions({
     setEditing(openId);
     onOpened();
   }, [openId, onOpened]);
+
+  /** Close the form, putting focus back on what opened it. */
+  const closeForm = (id: string | null) => {
+    setEditing(null);
+    setTimeout(() => ((id ? editButtons.current.get(id) : null) ?? logRef.current)?.focus(), 0);
+  };
 
   const editingDelivery =
     editing && editing !== "new" ? deliveries.find((d) => d.id === editing) : null;
@@ -219,6 +227,10 @@ export function Sessions({
                       type="button"
                       size="icon"
                       variant="ghost"
+                      ref={(el) => {
+                        if (el) editButtons.current.set(d.id, el);
+                        else editButtons.current.delete(d.id);
+                      }}
                       data-session-edit={plan.id}
                       aria-label={`Edit ${name}`}
                       onClick={() => setEditing(d.id)}
@@ -247,7 +259,7 @@ export function Sessions({
                     today={today}
                     submitLabel="Save session"
                     onSave={save}
-                    onCancel={() => setEditing(null)}
+                    onCancel={() => closeForm(d.id)}
                   />
                 )}
               </li>
@@ -262,7 +274,7 @@ export function Sessions({
           today={today}
           submitLabel="Log the session"
           onSave={save}
-          onCancel={() => setEditing(null)}
+          onCancel={() => closeForm(null)}
         />
       ) : (
         <Button

@@ -378,6 +378,15 @@ describe("starting a plan", () => {
 });
 
 describe("editing a plan", () => {
+  it("puts focus back on New plan when the start form is cancelled", async () => {
+    seed(plan());
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    fireEvent.click(screen.getByRole("button", { name: "New plan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "New plan" }));
+  });
+
   it("drops a community removed since, so the plan saves none", async () => {
     seed(plan({ communityId: "cop_gone" }));
     useWorkspaceStore.setState({ practiceCommunities: [community()] });
@@ -861,6 +870,22 @@ describe("the ROTI and Log a session", () => {
       h.logs.filter((l) => l.action === TRAINING_PLANNER_ACTIONS.DELIVERY_LOGGED)
     ).toHaveLength(1);
     expect(h.cheers).toHaveLength(1);
+  });
+
+  it("puts focus back on what opened a session's form when it's cancelled", async () => {
+    seed(plan({ deliveries: [{ id: "d1", date: "2026-11-01", source: "typed", createdAt: AT }] }));
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    const log = screen.getByRole("button", { name: "Log a session" });
+    fireEvent.click(log);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Log a session" }))
+    );
+    const edit = screen.getByRole("button", { name: "Edit the session on 1 Nov 2026" });
+    fireEvent.click(edit);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(document.activeElement).toBe(edit));
   });
 
   it("takes a session logged by hand back out with Undo", async () => {

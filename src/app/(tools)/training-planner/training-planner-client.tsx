@@ -166,7 +166,8 @@ export function TrainingPlannerClient() {
   const [pendingQuery, setPendingQuery] = useState<URLSearchParams | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const startRef = useRef<HTMLDivElement>(null);
-  const focus = useRef<"shown" | "start" | null>(null);
+  const newPlanRef = useRef<HTMLButtonElement>(null);
+  const focus = useRef<"shown" | "start" | "new" | null>(null);
   const startKey = useRef(0);
 
   /* ── The ROTI panel and its room ───────────────────────────── */
@@ -210,9 +211,11 @@ export function TrainingPlannerClient() {
     if (!want) return;
     focus.current = null;
     const target =
-      want === "start"
-        ? startRef.current?.querySelector<HTMLElement>("input, button")
-        : (headingRef.current ?? startRef.current?.querySelector<HTMLElement>("input, button"));
+      want === "new"
+        ? newPlanRef.current
+        : want === "start"
+          ? startRef.current?.querySelector<HTMLElement>("input, button")
+          : (headingRef.current ?? startRef.current?.querySelector<HTMLElement>("input, button"));
     target?.focus();
   });
 
@@ -569,7 +572,15 @@ export function TrainingPlannerClient() {
           communities={communities}
           submitLabel="Start the plan"
           onSave={create}
-          onCancel={plans.length > 0 ? () => setCreating(null) : undefined}
+          onCancel={
+            plans.length > 0
+              ? () => {
+                  setCreating(null);
+                  // Back to New plan, which shows again once the form has gone.
+                  focus.current = "new";
+                }
+              : undefined
+          }
         />
       </div>
     </SectionCard>
@@ -670,6 +681,7 @@ export function TrainingPlannerClient() {
                 </ul>
                 {creating === null && (
                   <Button
+                    ref={newPlanRef}
                     type="button"
                     variant="outline"
                     size="sm"
