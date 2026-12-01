@@ -152,6 +152,12 @@ const TOOLS: {
     buttons: ["hiring-kit/add-questions.tsx", "hiring-kit/review-panel.tsx"],
     accept: ["Add", "Use"],
   },
+  // P3.7: suggested decision areas and a value's suggested lines are taken with the kit's "Add".
+  {
+    id: "management-kit",
+    buttons: ["management-kit/delegation-tab.tsx", "management-kit/values-tab.tsx"],
+    accept: ["Add", "Add"],
+  },
 ];
 
 describe("the phase 3 guides name the AI buttons as the pages label them", () => {
@@ -273,6 +279,19 @@ describe("the phase 3 guides name the AI buttons as the pages label them", () =>
     );
     expect(step).toMatch(/\bthen Add the ones you want\b/);
     expect(step).toMatch(/\bUse takes a rewrite\b/);
+  });
+
+  it("pins the Management Kit's own AI labels", () => {
+    expect(aiLabels("management-kit/delegation-tab.tsx")).toEqual([
+      { label: "Ask Amr for decision areas", fallbackLabel: "Suggest without AI" },
+    ]);
+    expect(aiLabels("management-kit/values-tab.tsx")).toEqual([
+      { label: "Ask Amr what it looks like", fallbackLabel: "Use the cards' lines" },
+    ]);
+    // The guide names the Add that takes a suggestion in the same step as each button.
+    const steps = GUIDES.find((g) => g.toolId === "management-kit")?.steps ?? [];
+    expect(steps.find((x) => x.includes("Ask Amr for decision areas"))).toMatch(/\bpress Add\b/);
+    expect(steps.find((x) => x.includes("Ask Amr what it looks like"))).toMatch(/\bpress Add\b/);
   });
 
   it("pins Coaching Studio's own AI labels", () => {

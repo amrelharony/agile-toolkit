@@ -311,6 +311,7 @@ const LEAVES: Record<string, { module: Record<string, unknown>; names: readonly 
       "MERIT_SLIPS_NOTE",
       "PERSON_SORT_NOTE",
       "TEAM_VALUES_KICKOFF_NOTE",
+      "VALUES_SORT_NOTE",
     ],
   },
   workshop: {

@@ -670,6 +670,19 @@ export const TOOL_SCENES: readonly ToolScenes[] = [
     open: [],
     actions: { pattern_note_saved: ["sticky.think"], pattern_sent: ["todo.take"] },
   },
+  // A delegation, motivators or values round saved turns the cards face up, and a level
+  // agreed is the team settling on a card, as in Planning Poker; a sort saved is a note
+  // written, as in the 1:1 chair. board_agreed and values_agreed cheer ("management-kit",
+  // "agreed") in the same tick: no scene. It reads no name, order or level.
+  {
+    toolId: "management-kit",
+    open: [],
+    actions: {
+      round_saved: ["poker.reveal"],
+      level_agreed: ["poker.agree"],
+      sort_saved: ["chat.note"],
+    },
+  },
 ];
 
 const BY_TOOL = new Map(TOOL_SCENES.map((t) => [t.toolId, t]));
