@@ -144,11 +144,11 @@ export const set: BuiltInSet = {
       topic: "Teams",
       patternId: "stable-teams",
       prompt:
-        "Stable Teams suggests moving people between teams often so that skills spread quickly.",
+        "Stable Teams suggests keeping a team together over time and bringing the work to it.",
       options: ["True", "False"],
-      answer: [1],
+      answer: [0],
       explain:
-        "It suggests keeping teams together over time and bringing the work to them, so trust and pace can grow.",
+        "A team that stays together builds trust and a steady pace, which moving people around often would reset.",
     },
     {
       id: "scrum-patterns-10",

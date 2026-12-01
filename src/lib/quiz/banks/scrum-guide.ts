@@ -57,10 +57,10 @@ export const set: BuiltInSet = {
       topic: "Theory and values",
       guideRef: "values",
       prompt: "Which of these are Scrum values? Pick all that apply.",
-      options: ["Courage", "Speed", "Openness", "Respect"],
-      answer: [0, 2, 3],
+      options: ["Focus", "Speed", "Simplicity", "Courage"],
+      answer: [0, 3],
       explain:
-        "The five values are commitment, focus, openness, respect and courage; speed isn't one of them.",
+        "The five values are commitment, focus, openness, respect and courage; speed and simplicity aren't among them.",
     },
     {
       id: "scrum-guide-05",
@@ -82,11 +82,11 @@ export const set: BuiltInSet = {
       kind: "truefalse",
       topic: "Scrum Team",
       guideRef: "team",
-      prompt:
-        "A Scrum Team may split into sub-teams, such as a testing team, when the work calls for it.",
+      prompt: "A Scrum Team's testers count as Developers, not as a separate testing sub-team.",
       options: ["True", "False"],
-      answer: [1],
-      explain: "The Guide rules out teams within the team and any hierarchy inside it.",
+      answer: [0],
+      explain:
+        "The Guide rules out teams within the team and any hierarchy inside it, so everyone who helps build the Increment is a Developer.",
     },
     {
       id: "scrum-guide-07",
@@ -96,11 +96,11 @@ export const set: BuiltInSet = {
       prompt: "Which of these are the Developers always accountable for? Pick all that apply.",
       options: [
         "Making the plan for the Sprint",
-        "Ordering the Product Backlog",
         "Adjusting their plan daily to reach the Sprint Goal",
         "Keeping each other to professional standards",
+        "Ordering the Product Backlog",
       ],
-      answer: [0, 2, 3],
+      answer: [0, 1, 2],
       explain:
         "Ordering the Product Backlog is the Product Owner's job; the other three belong to the Developers.",
     },
@@ -273,12 +273,12 @@ export const set: BuiltInSet = {
       guideRef: "sprint-backlog",
       prompt: "What makes up the Sprint Backlog? Pick all that apply.",
       options: [
-        "The Sprint Goal",
         "The Definition of Done",
+        "The Sprint Goal",
         "The Product Backlog items picked for the Sprint",
         "A plan for delivering them",
       ],
-      answer: [0, 2, 3],
+      answer: [1, 2, 3],
       explain:
         "The Sprint Backlog holds the why (the Sprint Goal), the what (the chosen items) and the how (the plan); the Definition of Done is the Increment's commitment.",
     },

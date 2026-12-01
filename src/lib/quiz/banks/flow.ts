@@ -100,10 +100,11 @@ export const set: BuiltInSet = {
       kind: "truefalse",
       topic: "Measures",
       prompt:
-        "On a cumulative flow diagram, a work-in-progress band that keeps widening means work is piling up.",
+        "On a cumulative flow diagram, a work-in-progress band that keeps widening means work is flowing smoothly.",
       options: ["True", "False"],
-      answer: [0],
-      explain: "A widening band means items enter that stage faster than they leave it.",
+      answer: [1],
+      explain:
+        "A widening band means items enter that stage faster than they leave it, so work is piling up there.",
     },
     {
       id: "flow-08",

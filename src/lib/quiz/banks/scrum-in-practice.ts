@@ -149,9 +149,10 @@ export const set: BuiltInSet = {
       kind: "truefalse",
       topic: "Backlog",
       guideRef: "product-backlog",
-      prompt: "Product Backlog refinement happens once, before the first Sprint.",
+      prompt:
+        "Product Backlog refinement carries on through every Sprint, not only before the first one.",
       options: ["True", "False"],
-      answer: [1],
+      answer: [0],
       explain:
         "Refinement goes on all the time: items are split and clarified as the team learns, Sprint after Sprint.",
     },

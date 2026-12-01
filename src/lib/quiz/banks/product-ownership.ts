@@ -78,14 +78,14 @@ export const set: BuiltInSet = {
       prompt:
         "Which of these help you tell whether a release delivered value? Pick all that apply.",
       options: [
-        "Changes in how customers use the product",
         "How many story points were finished",
         "Customer feedback",
+        "How many features shipped",
         "Whether the outcome you expected happened",
       ],
-      answer: [0, 2, 3],
+      answer: [1, 3],
       explain:
-        "Points measure effort, not value; usage, feedback and outcomes show whether the release helped.",
+        "Points and feature counts measure output, not value; feedback and the outcomes you expected show whether the release helped.",
     },
     {
       id: "product-ownership-06",
@@ -124,11 +124,11 @@ export const set: BuiltInSet = {
       topic: "Product Goal",
       guideRef: "team",
       prompt:
-        "When several Scrum Teams build one product, each team should have its own Product Owner and Product Backlog.",
+        "When several Scrum Teams build one product, they share one Product Owner and one Product Backlog.",
       options: ["True", "False"],
-      answer: [1],
+      answer: [0],
       explain:
-        "Teams on one product share one Product Goal, one Product Backlog and one Product Owner.",
+        "However many teams work on a product, it keeps one Product Goal, one Product Backlog and one Product Owner.",
     },
     {
       id: "product-ownership-09",

@@ -202,6 +202,32 @@ describe("every built-in question", () => {
     }
   });
 
+  it("varies the multi-answer keys, so no one set of picks always scores", async () => {
+    const multis = (await allQuestions()).filter(({ q }) => q.kind === "multi");
+    expect(multis.length).toBeGreaterThan(1);
+    const keys = multis.map(({ q }) => q.answer.join(","));
+    const most = Math.max(...keys.map((k) => keys.filter((other) => other === k).length));
+    expect(most, keys.join(" | ")).toBeLessThanOrEqual(Math.floor(multis.length / 2));
+    // Not every multi has all but one option right, and the wrong ones sit in different places.
+    expect(new Set(multis.map(({ q }) => q.answer.length)).size).toBeGreaterThan(1);
+    const wrong = multis.flatMap(({ q }) =>
+      q.options.map((_, i) => i).filter((i) => !q.answer.includes(i))
+    );
+    expect(new Set(wrong).size).toBeGreaterThan(1);
+  });
+
+  it("uses True and False in about equal measure, both in every set with two or more", async () => {
+    const tf = (await allQuestions()).filter(({ q }) => q.kind === "truefalse");
+    for (const { q } of tf) expect(q.options, q.id).toEqual(["True", "False"]);
+    const trues = tf.filter(({ q }) => q.answer[0] === 0).length;
+    expect(Math.min(trues, tf.length - trues)).toBeGreaterThanOrEqual(Math.floor(tf.length * 0.4));
+    for (const id of BUILT_IN_SET_IDS) {
+      const mine = tf.filter(({ set }) => set.id === id);
+      if (mine.length < 2) continue;
+      expect(new Set(mine.map(({ q }) => q.answer[0])).size, id).toBe(2);
+    }
+  });
+
   it("names no certification, exam or vendor", async () => {
     const banned = [
       /\bPSM\b/,
