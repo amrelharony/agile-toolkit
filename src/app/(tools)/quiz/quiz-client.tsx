@@ -302,6 +302,25 @@ export function QuizClient() {
 
   const promptConfig = useMemo(() => ({ toolName: "Quiz", prompts: generateQuizPrompts() }), []);
 
+  // "End the live quiz?" words, kept as they last were while it was open: `pending`
+  // clears as the dialog starts to close, and it fades out with the same words.
+  const endWordsRef = useRef({ description: "", confirmLabel: "" });
+  if (pending) {
+    endWordsRef.current = {
+      description: [
+        `The live quiz on “${shortTitle(live?.title ?? "") || "this quiz"}” is still open.`,
+        `${pending.deletes ? "Deleting the quiz" : "Clearing the example"} ends it for everyone in it.`,
+        live?.unsaved
+          ? "Its results aren't saved yet: they stay on the Live quiz tab until you save or close them."
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
+      confirmLabel: pending.deletes ? "End it and delete" : "End it and clear",
+    };
+  }
+  const endWords = endWordsRef.current;
+
   return (
     <ToolPageWrapper
       toolId="quiz"
@@ -394,16 +413,8 @@ export function QuizClient() {
               if (!open) setPending(null);
             }}
             title="End the live quiz?"
-            description={[
-              `The live quiz on “${shortTitle(live?.title ?? "") || "this quiz"}” is still open.`,
-              `${pending?.deletes ? "Deleting the quiz" : "Clearing the example"} ends it for everyone in it.`,
-              live?.unsaved
-                ? "Its results aren't saved yet: they stay on the Live quiz tab until you save or close them."
-                : "",
-            ]
-              .filter(Boolean)
-              .join(" ")}
-            confirmLabel={pending?.deletes ? "End it and delete" : "End it and clear"}
+            description={endWords.description}
+            confirmLabel={endWords.confirmLabel}
             cancelLabel="Keep the room"
             onConfirm={() => {
               const go = pending?.go;

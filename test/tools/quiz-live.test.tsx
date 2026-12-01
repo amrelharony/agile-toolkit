@@ -67,6 +67,26 @@ vi.mock("@/lib/quiz/banks", async (importOriginal) => {
     },
   };
 });
+// The real confirm dialog, with the words each render gives it (they show while it fades out).
+const dialogWords = vi.hoisted(
+  () => [] as { title: string; open: boolean; description: string; confirmLabel: string }[]
+);
+vi.mock("@/components/shared/confirm-dialog", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/shared/confirm-dialog")>();
+  const Real = actual.ConfirmDialog;
+  return {
+    ...actual,
+    ConfirmDialog: (props: import("@/components/shared/confirm-dialog").ConfirmDialogProps) => {
+      dialogWords.push({
+        title: props.title,
+        open: props.open,
+        description: typeof props.description === "string" ? props.description : "",
+        confirmLabel: props.confirmLabel,
+      });
+      return <Real {...props} />;
+    },
+  };
+});
 const host = vi.hoisted(() => ({
   mounts: 0,
   ends: 0,
@@ -313,6 +333,7 @@ beforeAll(async () => {
 beforeEach(() => {
   useWorkspaceStore.setState({ quizBanks: [READY], quizRuns: [] });
   logs.length = 0;
+  dialogWords.length = 0;
   toastSpy.mockClear();
   host.mounts = 0;
   host.ends = 0;
@@ -495,12 +516,21 @@ describe("the live quiz", () => {
     await click(within(dialog).getByRole("button", { name: "Keep the room" }));
     expect(banks()).toHaveLength(1);
     expect(host.ends).toBe(0);
+    // Closing, it fades out with the words it had, never the example's.
+    const ending = () => dialogWords.filter((w) => w.title === "End the live quiz?");
+    const fading = ending().filter((w, i, all) => !w.open && all.slice(0, i).some((x) => x.open));
+    expect(fading.length).toBeGreaterThan(0);
+    for (const w of fading) {
+      expect(w.confirmLabel).toBe("End it and delete");
+      expect(w.description).toMatch(/Deleting the quiz ends it/);
+    }
 
     await click(screen.getByRole("button", { name: "Delete quiz" }));
     dialog = screen.getByRole("dialog", { name: "End the live quiz?" });
     await click(within(dialog).getByRole("button", { name: "End it and delete" }));
     await waitFor(() => expect(banks()).toEqual([]));
     expect(host.ends).toBe(1);
+    expect(ending().every((w) => w.open || w.confirmLabel !== "End it and clear")).toBe(true);
     expect(logged(QUIZ_ACTIONS.QUIZ_REMOVED)).toHaveLength(1);
     // The ended room keeps its results on the Live quiz tab.
     tab("Live quiz");
