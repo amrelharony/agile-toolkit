@@ -585,11 +585,30 @@ export function scorecardProblems(
 }
 
 /**
+ * Whether `next` scores or notes any of `questions` differently from
+ * `prev` (a score added, changed or taken away; a note changed). Scores for
+ * questions outside `questions` don't count.
+ */
+export function answersDiffer(
+  prev: Pick<HiringScorecard, "scores" | "evidence">,
+  next: Pick<HiringScorecard, "scores" | "evidence">,
+  questions: readonly Pick<HiringQuestion, "id">[]
+): boolean {
+  return questions.some(
+    ({ id }) =>
+      id in prev.scores !== id in next.scores ||
+      prev.scores[id] !== next.scores[id] ||
+      (prev.evidence[id] ?? "") !== (next.evidence[id] ?? "")
+  );
+}
+
+/**
  * The scorecard a form saves: only the stage's questions' scores and notes
  * (blank notes left out). A draft keeps no submittedAt; Submit stamps it the
- * first time, and marks a later save editedAfterSubmit. `dropped` counts
- * the stored scores for questions the stage no longer asks, which the save
- * leaves out.
+ * first time, and a later save that changes a score or a note marks it
+ * editedAfterSubmit (a mark once set stays; a save that changes nothing
+ * adds none). `dropped` counts the stored scores for questions the stage no
+ * longer asks, which the save leaves out.
  */
 export function scorecardFromDraft(
   d: ScorecardDraft,
@@ -610,6 +629,10 @@ export function scorecardFromDraft(
   }
   const dropped = prev ? Object.keys(prev.scores).filter((k) => !asked.has(k)).length : 0;
   const submittedAt = prev?.submittedAt ?? (submit ? now : undefined);
+  const edited = Boolean(
+    prev?.submittedAt &&
+    (prev.editedAfterSubmit || answersDiffer(prev, { scores, evidence }, questions))
+  );
   return {
     card: {
       id,
@@ -620,7 +643,7 @@ export function scorecardFromDraft(
       scores,
       evidence,
       ...(submittedAt ? { submittedAt } : {}),
-      ...(prev?.submittedAt ? { editedAfterSubmit: true as const } : {}),
+      ...(edited ? { editedAfterSubmit: true as const } : {}),
       updatedAt: now,
     },
     dropped,

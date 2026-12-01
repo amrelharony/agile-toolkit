@@ -42,7 +42,8 @@ export interface ScorecardFormHandle {
  *
  * "Save draft" keeps it unsubmitted; "Submit" needs a score or Not asked
  * for every question and evidence for every score. A submitted card saves
- * with "Save changes" (the debrief marks it changed after submitting).
+ * with "Save changes" (when a score or a note changed, the debrief marks it
+ * changed after submitting).
  * `onSave` returns null once saved, or why not, which shows here.
  */
 export const ScorecardForm = forwardRef<

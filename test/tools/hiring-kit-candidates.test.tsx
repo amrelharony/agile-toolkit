@@ -372,6 +372,15 @@ describe("scorecards", () => {
     expect(logged(HIRING_KIT_ACTIONS.SCORECARD_SUBMITTED)).toEqual([]);
   });
 
+  it("leaves a submitted scorecard unmarked when Save changes changes nothing", async () => {
+    seed([plan()], [candidate({ scorecards: [card()] })]);
+    await openCandidate("C-01");
+    fireEvent.click(screen.getByRole("button", { name: "Edit Ana's scorecard for Panel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(stored()[0].scorecards[0].editedAfterSubmit).toBeUndefined();
+    expect(screen.queryByText(/changed after/)).toBeNull();
+  });
+
   it("removes a scorecard with Undo", async () => {
     seed([plan()], [candidate({ scorecards: [card()] })]);
     await openCandidate("C-01");

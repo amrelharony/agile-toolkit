@@ -353,7 +353,62 @@ describe("scorecards", () => {
     );
   });
 
-  it("stamps the first submit, marks a later save as changed after, and drops removed questions' scores", () => {
+  it("marks a save after Submit as changed only when a score or a note changed, and keeps the mark", () => {
+    const submitted = card({ submittedAt: AT });
+    const same = scorecardFromDraft(
+      draftFromScorecard(submitted, questions),
+      questions,
+      submitted,
+      submitted.id,
+      "2026-12-02T09:00:00.000Z",
+      true
+    );
+    expect(same.card.submittedAt).toBe(AT);
+    expect(same.card.editedAfterSubmit).toBeUndefined();
+    const rescored = scorecardFromDraft(
+      draftFromScorecard(submitted, questions),
+      questions,
+      { ...submitted, scores: { q1: 3 } },
+      submitted.id,
+      AT,
+      true
+    );
+    // q2 went from no score to Not asked: a change.
+    expect(rescored.card.editedAfterSubmit).toBe(true);
+    const renoted = scorecardFromDraft(
+      { ...draftFromScorecard(submitted, questions), evidence: { q1: "Said something else." } },
+      questions,
+      submitted,
+      submitted.id,
+      AT,
+      true
+    );
+    expect(renoted.card.editedAfterSubmit).toBe(true);
+    const marked = { ...submitted, editedAfterSubmit: true as const };
+    const again = scorecardFromDraft(
+      draftFromScorecard(marked, questions),
+      questions,
+      marked,
+      marked.id,
+      AT,
+      true
+    );
+    expect(again.card.editedAfterSubmit).toBe(true);
+    // A score kept for a question the stage no longer asks doesn't count.
+    const stale = { ...submitted, scores: { ...submitted.scores, gone: 2 as const } };
+    const dropped = scorecardFromDraft(
+      draftFromScorecard(stale, questions),
+      questions,
+      stale,
+      stale.id,
+      AT,
+      true
+    );
+    expect(dropped.dropped).toBe(1);
+    expect(dropped.card.editedAfterSubmit).toBeUndefined();
+  });
+
+  it("stamps the first submit, marks a later changed save as changed after, and drops removed questions' scores", () => {
     const first = scorecardFromDraft(
       draft({ choices: { q1: "4", q2: "na" }, evidence: { q1: " Clear example. ", q2: "" } }),
       questions,
@@ -372,7 +427,7 @@ describe("scorecards", () => {
       updatedAt: AT,
     });
     const later = scorecardFromDraft(
-      draftFromScorecard(first.card, questions),
+      { ...draftFromScorecard(first.card, questions), choices: { q1: "3", q2: "na" } },
       questions,
       first.card,
       "hsc_new",
