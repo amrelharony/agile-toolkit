@@ -1,0 +1,267 @@
+/**
+ * Quiz's team results: a live game's result (`QuizRoundResult`, from the
+ * base's room) or a game played together on one screen, as a `QuizRun`;
+ * the teams a one-screen game keeps score for; and the questions most of
+ * the team missed, to practise again.
+ *
+ * A run holds counts only: per question its prompt, topic, how many
+ * answered and how many got it right, and for the whole run how many
+ * played (live) or how many teams (one screen). Never a player's or a
+ * team's name, a pick or an option. Polls have no right answer, so a run
+ * leaves them out (they play only live).
+ *
+ * Pure and server-safe: no React, no store, no zod.
+ */
+
+import type { QuizRun, QuizRunQuestion } from "@/lib/stores/workspace-types";
+import { lineKey } from "@/lib/quiz/bank";
+import { QUIZ_CAPS } from "@/lib/quiz/limits";
+import type { PracticeState } from "@/lib/quiz/practice";
+import type { QuizRoundResult } from "@/lib/quiz/result";
+import { cleanName } from "@/lib/realtime/sanitize";
+import { cutText } from "@/lib/utils/cut-text";
+import {
+  QUIZ_RUN_COUNT_MAX,
+  QUIZ_RUN_GUIDE_REF_MAX,
+  QUIZ_RUN_PLAYERS_MAX,
+  type RunQuestionMeta,
+} from "./runs";
+
+/** The fewest playable questions a live quiz runs with. */
+export const LIVE_MIN_QUESTIONS = 3;
+
+/** Why a quiz or set can't go live: `blockedReason` below `LIVE_MIN_QUESTIONS`. */
+export const LIVE_TOO_FEW = "A live quiz needs at least 3 checked questions.";
+
+/** Why nothing was saved when only polls were played. */
+export const ONLY_POLLS_PLAYED = "Only polls were played, so there are no scores to save.";
+
+/** The points a team gets for each question it got right on one screen. */
+export const TEAM_POINTS = 100;
+
+/** How many teams a one-screen game keeps score for. */
+export const SCREEN_TEAMS = { min: 2, max: 8 } as const;
+
+/** The most characters of a team's name. */
+export const TEAM_NAME_MAX = 40;
+
+/** Why the teams can't play: two share a name. */
+export const TEAMS_SAME_NAME = "Give each team a name of its own.";
+
+const whole = (v: number, max: number) =>
+  Number.isFinite(v) ? Math.min(max, Math.max(0, Math.floor(v))) : 0;
+
+/** "Team 3": a team's name when its box is left blank (1-based). */
+export function defaultTeamName(n: number): string {
+  return `Team ${n}`;
+}
+
+/**
+ * The teams' names as they'll show: each typed name cleaned (one line, at
+ * most `TEAM_NAME_MAX`), a blank one read as "Team <n>", cut to
+ * `SCREEN_TEAMS.max`. Refused when two read the same (case and spaces
+ * don't count), or when there are fewer than `SCREEN_TEAMS.min`.
+ */
+export function teamNames(
+  raw: readonly string[]
+): { ok: true; names: string[] } | { ok: false; reason: string } {
+  const names = raw
+    .slice(0, SCREEN_TEAMS.max)
+    .map((r, i) => cleanName(r, TEAM_NAME_MAX) ?? defaultTeamName(i + 1));
+  if (names.length < SCREEN_TEAMS.min) {
+    return { ok: false, reason: `Add at least ${SCREEN_TEAMS.min} teams.` };
+  }
+  const keys = new Set(names.map(lineKey));
+  if (keys.size !== names.length) return { ok: false, reason: TEAMS_SAME_NAME };
+  return { ok: true, names };
+}
+
+/** One team's line on the board. */
+export interface TeamRow {
+  /** The team's place in the list as typed (0-based), its stable key. */
+  team: number;
+  name: string;
+  /** Questions it got right. */
+  right: number;
+  points: number;
+}
+
+/**
+ * The board: each team's right answers and points (`TEAM_POINTS` each),
+ * most points first, then in the order the teams were typed. `marks` holds,
+ * per question id, the teams marked right.
+ */
+export function teamBoard(
+  names: readonly string[],
+  marks: ReadonlyMap<string, ReadonlySet<number>>
+): TeamRow[] {
+  const right = names.map(() => 0);
+  marks.forEach((teams) => {
+    teams.forEach((t) => {
+      if (t >= 0 && t < right.length) right[t]++;
+    });
+  });
+  return names
+    .map((name, team) => ({ team, name, right: right[team], points: right[team] * TEAM_POINTS }))
+    .sort((a, b) => b.points - a.points || a.team - b.team);
+}
+
+/** A run question's topic and Guide part, from what the page knows of the question. */
+function withMeta(row: QuizRunQuestion, meta: RunQuestionMeta | undefined): QuizRunQuestion {
+  if (meta?.topic?.trim()) row.topic = cutText(meta.topic.trim(), QUIZ_CAPS.tag);
+  if (meta?.guideRef && meta.guideRef.length <= QUIZ_RUN_GUIDE_REF_MAX)
+    row.guideRef = meta.guideRef;
+  return row;
+}
+
+/**
+ * A live game's result as a run (mode "live"): per graded question its
+ * prompt, how many answered and how many got it fully right, a skipped one
+ * marked skipped with no scores, polls left out; `players` from the
+ * result. Each question's topic comes from `meta`, matched by its prompt
+ * among the questions the game played (the room plays them in order, but
+ * may leave one out). Null when no graded question was played.
+ */
+export function runFromRoom(
+  r: Pick<QuizRoundResult, "players" | "questions">,
+  opts: {
+    id: string;
+    source: QuizRun["source"];
+    title: string;
+    /** When the game ended (ISO). */
+    finishedAt: string;
+    /** That day, on the host's calendar. */
+    day: string;
+    /** Now (ISO): the run's createdAt and updatedAt. */
+    at: string;
+    /** The game's questions in play order, with what the page knows of each. */
+    played?: readonly { prompt: string; meta?: RunQuestionMeta }[];
+  }
+): QuizRun | null {
+  const byPrompt = new Map<string, (RunQuestionMeta | undefined)[]>();
+  for (const p of opts.played ?? []) {
+    const key = lineKey(p.prompt);
+    byPrompt.set(key, [...(byPrompt.get(key) ?? []), p.meta]);
+  }
+  const questions: QuizRunQuestion[] = [];
+  for (const q of r.questions) {
+    if (q.kind === "poll" || questions.length >= QUIZ_CAPS.gameItems) continue;
+    const prompt = cutText(q.prompt, QUIZ_CAPS.prompt);
+    if (!prompt.trim()) continue;
+    const metas = byPrompt.get(lineKey(q.prompt));
+    const meta = metas?.shift();
+    const answered = q.skipped ? 0 : whole(q.answered, QUIZ_RUN_COUNT_MAX);
+    const row: QuizRunQuestion = {
+      prompt,
+      answered,
+      right: q.skipped ? 0 : Math.min(answered, whole(q.right, QUIZ_RUN_COUNT_MAX)),
+    };
+    if (q.skipped) row.skipped = true;
+    questions.push(withMeta(row, meta));
+  }
+  if (questions.length === 0) return null;
+  const run: QuizRun = {
+    id: opts.id,
+    source: opts.source,
+    title: cutText(opts.title, QUIZ_CAPS.title) || "Live quiz",
+    mode: "live",
+    day: opts.day,
+    finishedAt: opts.finishedAt,
+    questions,
+    createdAt: opts.at,
+    updatedAt: opts.at,
+  };
+  const players = whole(r.players, QUIZ_RUN_PLAYERS_MAX);
+  if (players >= 1) run.players = players;
+  return run;
+}
+
+/**
+ * A game played together on one screen as a run (mode "screen"). With
+ * teams, each question put to the group counts every team as answering it
+ * and the teams marked right as right (`rightTeams`), and `players` is the
+ * team count. Without teams, the group is one player: answered and right
+ * are 0 or 1 from its answer, and there is no `players`. Questions never
+ * reached are marked skipped; polls never play here. Null when nothing was
+ * put to the group (it finished straight away).
+ */
+export function runFromScreen(
+  s: PracticeState,
+  opts: {
+    id: string;
+    source: QuizRun["source"];
+    title: string;
+    finishedAt: string;
+    day: string;
+    /** How many teams kept score; 0 for none. */
+    teams: number;
+    /** How many teams were marked right on this question. */
+    rightTeams?: (questionId: string) => number;
+    meta?: (questionId: string) => RunQuestionMeta | undefined;
+  }
+): QuizRun | null {
+  const teams = whole(opts.teams, QUIZ_RUN_PLAYERS_MAX);
+  const byId = new Map(s.answers.map((a) => [a.id, a]));
+  const questions: QuizRunQuestion[] = [];
+  let asked = 0;
+  for (const q of s.game.questions) {
+    if (q.kind === "poll" || questions.length >= QUIZ_CAPS.gameItems) continue;
+    const a = byId.get(q.id);
+    const row: QuizRunQuestion = {
+      prompt: cutText(q.prompt, QUIZ_CAPS.prompt),
+      answered: 0,
+      right: 0,
+    };
+    if (!a) row.skipped = true;
+    else {
+      asked++;
+      if (teams > 0) {
+        row.answered = teams;
+        row.right = Math.min(teams, whole(opts.rightTeams?.(q.id) ?? 0, teams));
+      } else if (!a.timedOut) {
+        row.answered = 1;
+        row.right = a.right ? 1 : 0;
+      }
+    }
+    questions.push(withMeta(row, opts.meta?.(q.id)));
+  }
+  if (asked === 0) return null;
+  const run: QuizRun = {
+    id: opts.id,
+    source: opts.source,
+    title: cutText(opts.title, QUIZ_CAPS.title) || "Quiz",
+    mode: "screen",
+    day: opts.day,
+    finishedAt: opts.finishedAt,
+    questions,
+    createdAt: opts.finishedAt,
+    updatedAt: opts.finishedAt,
+  };
+  if (teams > 0) run.players = teams;
+  return run;
+}
+
+/**
+ * The prompts most of the team missed in a run: questions answered at
+ * least once with under half the answers right (skipped ones left out),
+ * each once, in the order played. What "Practise the missed ones" plays.
+ */
+export function missedPrompts(run: Pick<QuizRun, "questions">): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const q of run.questions) {
+    if (q.skipped || q.answered <= 0 || q.right / q.answered >= 0.5) continue;
+    const key = lineKey(q.prompt);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(q.prompt);
+  }
+  return out;
+}
+
+/** "The first 50 questions play; 12 more are left out." when a quiz holds more than a game takes, else "". */
+export function leftOutLine(playable: number): string {
+  const extra = playable - QUIZ_CAPS.gameItems;
+  if (extra <= 0) return "";
+  return `The first ${QUIZ_CAPS.gameItems} questions play; ${extra} more ${extra === 1 ? "is" : "are"} left out.`;
+}
