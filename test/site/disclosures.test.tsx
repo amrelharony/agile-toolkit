@@ -294,8 +294,12 @@ const LEAVES: Record<string, { module: Record<string, unknown>; names: readonly 
     names: [
       "HIRING_CANDIDATES_NOTICE",
       "HIRING_FAIRNESS_NOTE",
+      "HIRING_PRACTICE_LINE",
       "HIRING_QUESTIONS_AI_LINE",
       "HIRING_REVIEW_AI_LINE",
+      "HIRING_CLOSE_OFFER_LINE",
+      "HIRING_REMOVED_ROLE_LINE",
+      "HIRING_REMOVE_PLAN_LINE",
     ],
   },
   "management-kit": {
