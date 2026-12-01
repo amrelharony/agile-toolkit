@@ -446,6 +446,34 @@ describe("shell", () => {
     expect(panel.ends).toBe(1);
     expect(screen.getByRole("combobox", { name: "Board" })).not.toBeDisabled();
   });
+
+  it("keeps the live round open when Amr or a sync deletes its board, until the host ends it", async () => {
+    panel.stub = true;
+    useWorkspaceStore.setState({
+      delegationBoards: [
+        board("dlg_a", [area("a1", "The release date"), area("a2", "Who joins the team")]),
+        board("dlg_b", [], { title: "Payments" }),
+      ],
+    });
+    await renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Go live" }, LOADED));
+    fireEvent.click(screen.getByRole("button", { name: "Reveal" }));
+    // From outside the page: one of Amr's verbs, or another tab's delete syncing in.
+    act(() => ws().removeDelegationBoard("dlg_a"));
+    expect(stored("dlg_a")).toBeUndefined();
+    // The room stays, asking what it asked, and nobody's phone was told it ended.
+    expect(panel.mounts).toBe(1);
+    expect(panel.ends).toBe(0);
+    const asked = screen.getByRole("list", { name: "Asked in the round" });
+    expect(
+      within(asked)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent)
+    ).toEqual(["The release date", "Who joins the team"]);
+    expect(screen.getByRole("group", { name: /Areas to ask about/ })).toBeDisabled();
+    expect(screen.getByRole("tab", { name: "Delegation · live" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "End the live round?" })).toBeNull();
+  });
 });
 
 /* ── Delegation ───────────────────────────────────────────────────── */

@@ -31,7 +31,11 @@ vi.mock("@/lib/utils/undoable", () => ({
   undoable: (a: { apply: () => void }) => a.apply(),
 }));
 
-import { LiveSlot, type MkLiveRoom } from "@/app/(tools)/management-kit/live-slot";
+import {
+  LiveSlot,
+  type MkLiveRoom,
+  type MkLiveRoomRef,
+} from "@/app/(tools)/management-kit/live-slot";
 
 const A: FakeMember = { id: "alice_0000000000", name: "Alex Ng", joinedAt: "2026-10-26T09:01:00Z" };
 const B: FakeMember = { id: "bobby_0000000000", name: "Bo Li", joinedAt: "2026-10-26T09:02:00Z" };
@@ -66,17 +70,21 @@ async function startRound() {
   const crypto = fakeVoteCrypto();
   const rooms: (MkLiveRoom | null)[] = [];
   const logs: { action: string; payload?: Record<string, unknown> }[] = [];
-  render(
+  const endRoomRef: MkLiveRoomRef = { current: null };
+  const slot = (board: DelegationBoard | null) => (
     <LiveAnnouncerProvider>
       <LiveSlot
-        board={BOARD}
+        board={board}
         onLiveChange={(room) => rooms.push(room)}
-        endRoomRef={{ current: null }}
+        endRoomRef={endRoomRef}
         onLog={(action, payload) => logs.push({ action, payload })}
         crypto={crypto}
       />
     </LiveAnnouncerProvider>
   );
+  const view = render(slot(BOARD));
+  /** The page passes the board as the store has it: null once it has gone. */
+  const showBoard = (board: DelegationBoard | null) => view.rerender(slot(board));
   fireEvent.click(await screen.findByRole("button", { name: "Run a live round" }));
   const dialog = screen.getByRole("dialog", { name: "Start a live Management Kit room" });
   fireEvent.change(within(dialog).getByLabelText(/your name/i), { target: { value: "Hana" } });
@@ -94,7 +102,7 @@ async function startRound() {
     ch.setPresence([{ id: hostId, name: "Hana", joinedAt: "2026-10-26T09:00:00Z" }, A, B, C]);
   });
   await waitFor(() => expect(ch.sent(VOTE_ROOM_EVENTS.state).length).toBeGreaterThan(0));
-  return { ch, crypto, rooms, logs };
+  return { ch, crypto, rooms, logs, showBoard };
 }
 
 async function answer(
@@ -182,5 +190,31 @@ describe("the Management Kit's delegation round", () => {
       payload: { practice: "delegation", ballots: 3, source: "room" },
     });
     expect(logs.filter((l) => l.action === "round_started")).toHaveLength(1);
+  });
+
+  it("keeps the room when its board is deleted from outside the page, and saves nothing", async () => {
+    const { ch, crypto, rooms, logs, showBoard } = await startRound();
+    await answer(ch, crypto, A, "bid_00000001", [1, 3, -1]);
+    await answer(ch, crypto, B, "bid_00000002", [5, 3, 6]);
+    await answer(ch, crypto, C, "bid_00000003", [5, 3, -1]);
+    // Amr's delete, or another tab's syncing in: the page then has no board to pass.
+    act(() => useWorkspaceStore.setState({ delegationBoards: [] }));
+    showBoard(null);
+    // The room goes on: no end was sent, and the host can still reveal.
+    expect(ch.sent(VOTE_ROOM_EVENTS.end)).toHaveLength(0);
+    expect(rooms.at(-1)).not.toBeNull();
+    const reveal = await screen.findByRole("button", { name: "Reveal results" });
+    await waitFor(() => expect(reveal).toBeEnabled());
+    fireEvent.click(reveal);
+    expect(
+      await screen.findByRole("list", { name: "How the room picked each area" })
+    ).toHaveTextContent("Everyone picked 4.");
+    fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    expect(
+      await screen.findByText("That board isn't here any more. Nothing was saved.")
+    ).toBeInTheDocument();
+    expect(useWorkspaceStore.getState().delegationBoards).toEqual([]);
+    expect(logs.filter((l) => l.action === "round_saved")).toEqual([]);
+    expect(ch.sent(VOTE_ROOM_EVENTS.end)).toHaveLength(0);
   });
 });

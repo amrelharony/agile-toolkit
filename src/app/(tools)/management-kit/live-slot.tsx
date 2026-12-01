@@ -9,9 +9,13 @@
  * (totals only) with Undo.
  *
  * The page keeps this mounted while a room is open, whatever tab is shown.
- * When the room opens, its subject is held: the board and the areas asked,
- * so the board picker, Amr or a sync never change the open round, and the
- * batch can't change until the room is closed. The page hears the room
+ * When the room opens, its subject is held: the board itself and the areas
+ * asked, so the board picker, Amr or a sync never change the open round,
+ * and the batch can't change until the room is closed. A board deleted from
+ * outside the page while its room is open (one of Amr's verbs, or another
+ * tab's change syncing in) keeps the room here, drawn from that snapshot,
+ * until the host ends it: Save round then says the board has gone and
+ * saves nothing. The page hears the room
  * open, change (revealed results unsaved or saved) and close
  * (`onLiveChange`), and ends it through `endRoomRef` before taking it away.
  *
@@ -76,7 +80,10 @@ export function LiveSlot({
   onLog,
   crypto,
 }: {
-  /** The board the round asks about (the page passes the open room's while one is). */
+  /**
+   * The board the round asks about (the page passes the open room's while
+   * one is, or null once that board has left the store).
+   */
   board: DelegationBoard | null;
   onLiveChange: (room: MkLiveRoom | null) => void;
   endRoomRef: MkLiveRoomRef;
@@ -88,34 +95,47 @@ export function LiveSlot({
   /** The areas picked for the round, per board (null: the default batch). */
   const [picked, setPicked] = useState<{ boardId: string; ids: string[] } | null>(null);
   const [optional, setOptional] = useState(true);
-  /** The open room's subject, held from the moment it opens. */
-  const [held, setHeld] = useState<{ boardId: string; areaIds: string[] } | null>(null);
+  /** The open room's subject, held from the moment it opens: the board as it was then, and the areas asked. */
+  const [held, setHeld] = useState<{
+    boardId: string;
+    areaIds: string[];
+    board: DelegationBoard;
+  } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   // One room brings several onLiveChange calls (opened, results shown,
   // saved): only the first after null is it opening.
   const wasOpen = useRef(false);
 
+  // While a room is open it asks about the held board: the store's copy
+  // while it's there, else the snapshot (it was deleted by Amr or a sync),
+  // so the room never unmounts without the signed end.
+  const subject: DelegationBoard | null = held
+    ? board && board.id === held.boardId
+      ? board
+      : held.board
+    : board;
+
   const chosen = useMemo(() => {
-    if (!board) return [];
-    if (held && held.boardId === board.id) return held.areaIds;
-    const ids = picked && picked.boardId === board.id ? picked.ids : defaultBatch(board);
-    return ids.filter((id) => board.areas.some((a) => a.id === id));
-  }, [board, held, picked]);
+    if (!subject) return [];
+    if (held && held.boardId === subject.id) return held.areaIds;
+    const ids = picked && picked.boardId === subject.id ? picked.ids : defaultBatch(subject);
+    return ids.filter((id) => subject.areas.some((a) => a.id === id));
+  }, [subject, held, picked]);
 
   const sheet = useMemo(
-    () => (board ? delegationQuestionnaire(board, chosen, { optional }) : null),
-    [board, chosen, optional]
+    () => (subject ? delegationQuestionnaire(subject, chosen, { optional }) : null),
+    [subject, chosen, optional]
   );
 
-  if (!board) return null;
+  if (!subject) return null;
   const hosting = held !== null;
-  const example = isExampleId(board.id);
+  const example = isExampleId(subject.id);
 
   const toggle = (id: string, on: boolean) =>
     setPicked(() => {
       const base = chosen;
       const ids = on ? [...base.filter((x) => x !== id), id] : base.filter((x) => x !== id);
-      return { boardId: board.id, ids };
+      return { boardId: subject.id, ids };
     });
 
   /** Totals only, onto the board the round was for (its questionnaire's id says which). */
@@ -184,7 +204,7 @@ export function LiveSlot({
         Everyone picks a level for each area at once, from 1 (the leader decides alone) to 7 (the
         team decides alone). The room sees the totals only.
       </p>
-      {board.areas.length === 0 ? (
+      {subject.areas.length === 0 ? (
         <p className="text-sm text-sub">Add a decision area to ask about first.</p>
       ) : (
         <fieldset className="min-w-0 space-y-2" disabled={hosting}>
@@ -193,7 +213,7 @@ export function LiveSlot({
           </legend>
           {hosting && <p className="text-xs text-sub">{LIVE_PICKER_REASON}</p>}
           <ul className="max-h-64 space-y-1 overflow-y-auto">
-            {board.areas.map((a) => {
+            {subject.areas.map((a) => {
               const on = chosen.includes(a.id);
               return (
                 <li key={a.id} className="min-w-0">
@@ -232,7 +252,7 @@ export function LiveSlot({
         </p>
       )}
       {/* With nothing to ask yet the line above says so; a room already open stays. */}
-      {(board.areas.length > 0 || hosting) && (
+      {(subject.areas.length > 0 || hosting) && (
         <VoteRoundPanel
           tool="management-kit"
           toolName={toolName}
@@ -250,7 +270,7 @@ export function LiveSlot({
               ? (sheet?.questionnaire?.questions.map((q) => q.id) ?? [])
               : (held?.areaIds ?? []);
             if (opened) {
-              setHeld({ boardId: board.id, areaIds: ids });
+              setHeld({ boardId: subject.id, areaIds: ids, board: subject });
               setNote(null);
               if (!example) {
                 onLog(MANAGEMENT_KIT_ACTIONS.ROUND_STARTED, {
@@ -261,7 +281,7 @@ export function LiveSlot({
             }
             onLiveChange({
               practice: "delegation",
-              boardId: held?.boardId ?? board.id,
+              boardId: held?.boardId ?? subject.id,
               areaIds: ids,
               minN: room.minN,
               unsaved: room.unsaved,
