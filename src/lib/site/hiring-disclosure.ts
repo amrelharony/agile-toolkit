@@ -31,4 +31,8 @@ export const HIRING_QUESTIONS_AI_LINE =
 export const HIRING_REVIEW_AI_LINE =
   "Sends the role and the plan's questions, to the AI service. Candidates, interviewers, notes and scores are never sent.";
 
+/** On the Practice tab (chain C19; for owner approval, D14). */
+export const HIRING_PRACTICE_LINE =
+  "Practise answering, one question at a time, with a timer. Nothing you do here is saved.";
+
 // Chains append their own constants below this line.

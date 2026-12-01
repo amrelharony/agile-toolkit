@@ -22,6 +22,7 @@ import { feedbackStudioSummaryTask } from "./feedback-studio";
 import { feedbackRewriteTask } from "./feedback-studio-rewrite";
 import { flowInsightsClassifyTask } from "./flow-insights";
 import { hillChartUpdateNoteTask } from "./hill-chart";
+import { hiringDraftQuestionsTask, hiringReviewQuestionsTask } from "./hiring-kit";
 import { impactMapDraftTask } from "./impact-map";
 import { impedimentsClusterTask } from "./impediments";
 import { improveNextExperimentTask } from "./improve";
@@ -84,6 +85,8 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   feedbackRewriteTask,
   flowInsightsClassifyTask,
   hillChartUpdateNoteTask,
+  hiringDraftQuestionsTask,
+  hiringReviewQuestionsTask,
   impactMapDraftTask,
   impedimentsClusterTask,
   improveNextExperimentTask,
