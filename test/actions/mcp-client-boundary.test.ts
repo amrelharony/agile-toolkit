@@ -138,6 +138,8 @@ describe("what the MCP handlers call", () => {
         "src/lib/quiz/bank.ts",
         "src/lib/quiz/drafts.ts",
         "src/lib/quiz/live.ts",
+        "src/lib/refinement/multi-team.ts",
+        "src/lib/refinement/story-state.ts",
         "src/lib/relative-sizing/model.ts",
         "src/lib/relative-sizing/state.ts",
         "src/lib/releases/notes-steps.ts",

@@ -34,6 +34,8 @@ const ENTRIES = [
   "src/lib/roadmap/quarters.ts",
   "src/lib/personas/model.ts",
   "src/lib/quiz/drafts.ts",
+  "src/lib/refinement/multi-team.ts",
+  "src/lib/refinement/story-state.ts",
   "src/lib/roadmap/epic-source.ts",
   "src/lib/roadmap/horizons.ts",
   "src/lib/strategy-map/checks.ts",
