@@ -55,6 +55,9 @@ import { Timeline, WhatToCheck } from "./plan-checks";
 import { Questions } from "./questions";
 import { Sessions } from "./sessions";
 
+/** The page's ROTI panel, which "Ask the room for a ROTI" opens. */
+export const ROTI_PANEL_ID = "training-roti-panel";
+
 const short = (s: string, max = 40) => {
   const t = s.replace(/\s+/g, " ").trim();
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
@@ -65,7 +68,7 @@ export interface PlanViewProps {
   communities: readonly { id: string; name: string }[];
   today: string;
   onRemove: () => void;
-  /** Open the page's ROTI panel on this plan. */
+  /** Open (or close) the page's ROTI panel on this plan, or go to the one a live room holds open. */
   onAskRoti: () => void;
   rotiOpen: boolean;
   onRun: (module: TrainingModule) => void;
@@ -413,6 +416,7 @@ export function PlanView({
               size="sm"
               className="gap-1"
               aria-expanded={rotiOpen}
+              aria-controls={rotiOpen ? ROTI_PANEL_ID : undefined}
               onClick={onAskRoti}
             >
               <Vote aria-hidden="true" />

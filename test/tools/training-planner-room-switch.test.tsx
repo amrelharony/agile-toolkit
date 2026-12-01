@@ -286,6 +286,24 @@ describe("the ROTI room and the plan shown", () => {
     expect(stored("tplan_b")?.deliveries).toBeUndefined();
   });
 
+  it("takes focus to the ROTI it opens, and to the open room when pressed again", async () => {
+    renderPage();
+    const ask = screen.getByRole("button", { name: "Ask the room for a ROTI" });
+    expect(ask).not.toHaveAttribute("aria-controls");
+    fireEvent.click(ask);
+    const heading = await screen.findByRole("heading", { name: "ROTI for “Scrum basics”" });
+    expect(heading).toContainElement(document.activeElement as HTMLElement);
+    expect(document.getElementById(ask.getAttribute("aria-controls") ?? "")).toContainElement(
+      heading
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Go live" }));
+    ask.focus();
+    fireEvent.click(ask);
+    // The room stays open, and focus goes to it.
+    expect(screen.getByText("The room is live")).toBeInTheDocument();
+    expect(heading).toContainElement(document.activeElement as HTMLElement);
+  });
+
   it("offers no new round for a plan that has gone", async () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Ask the room for a ROTI" }));

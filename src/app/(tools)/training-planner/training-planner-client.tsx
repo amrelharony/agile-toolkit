@@ -92,7 +92,7 @@ import { buildExample } from "./example";
 import { trainingToMarkdown } from "./markdown";
 import { PlanForm } from "./plan-form";
 import type { PlanHandle, PlanWrite } from "./plan-handle";
-import { PlanView } from "./plan-view";
+import { PlanView, ROTI_PANEL_ID } from "./plan-view";
 import { advanceModuleRun, runIsLive, startModuleRun, stopModuleRun, useTrainingRun } from "./run";
 import { SkillChips, type SkillChip } from "./skill-chips";
 
@@ -183,6 +183,15 @@ export function TrainingPlannerClient() {
   liveRef.current = liveRoom;
   const endRoomRef = useRef<(() => Promise<void>) | null>(null);
   const [rotiNote, setRotiNote] = useState("");
+  const rotiPanelRef = useRef<HTMLDivElement>(null);
+  const rotiHeadingRef = useRef<HTMLSpanElement>(null);
+  /** Set when the panel opens from its button: it renders far below, so focus goes to it. */
+  const rotiFocus = useRef(false);
+  const focusRoti = useCallback(() => {
+    // jsdom has no scrollIntoView.
+    rotiPanelRef.current?.scrollIntoView?.({ block: "start" });
+    rotiHeadingRef.current?.focus({ preventScroll: true });
+  }, []);
   const [openSession, setOpenSession] = useState<{ planId: string; deliveryId: string } | null>(
     null
   );
@@ -199,6 +208,11 @@ export function TrainingPlannerClient() {
   if (hydrated && selected && selected.id !== selectedId) setSelectedId(selected.id);
   const rotiPlanId = liveRoom?.planId ?? rotiFor;
   const rotiPlan = rotiPlanId ? (plans.find((p) => p.id === rotiPlanId) ?? null) : null;
+  useEffect(() => {
+    if (!rotiFocus.current || !rotiPlanId) return;
+    rotiFocus.current = false;
+    focusRoti();
+  }, [rotiPlanId, focusRoti]);
   const leaves = (id: string | null) => Boolean(liveRef.current && liveRef.current.planId !== id);
 
   const show = (id: string) =>
@@ -721,9 +735,15 @@ export function TrainingPlannerClient() {
                         guard(Boolean(liveRef.current), "delete", () => remove(selected))
                       }
                       onAskRoti={() => {
-                        if (liveRef.current) return;
+                        // A room is open: it stays as it is, so go to it.
+                        if (liveRef.current) {
+                          focusRoti();
+                          return;
+                        }
                         setRotiNote("");
-                        setRotiFor((open) => (open === selected.id ? null : selected.id));
+                        const opening = rotiFor !== selected.id;
+                        rotiFocus.current = opening;
+                        setRotiFor(opening ? selected.id : null);
                       }}
                       rotiOpen={rotiOpenHere}
                       onRun={(m) => startRun(selected.id, m)}
@@ -740,41 +760,51 @@ export function TrainingPlannerClient() {
           )}
 
           {rotiPlanId && (
-            <SectionCard
-              title={`ROTI for “${short(rotiPlan?.title ?? "a removed plan")}”`}
-              icon={GraduationCap}
-              actions={
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="gap-1"
-                  onClick={() =>
-                    guard(Boolean(liveRef.current), "close", () => {
-                      setRotiFor(null);
-                      setRotiNote("");
-                    })
-                  }
-                >
-                  <X aria-hidden="true" />
-                  Close the ROTI
-                </Button>
-              }
-            >
-              <div className="space-y-3">
-                {!rotiPlan && <p className="text-sm text-warning">{PLAN_GONE}</p>}
-                <RotiRound
-                  planId={rotiPlanId}
-                  blockedReason={!rotiPlan && !liveRoom ? ROTI_PLAN_GONE : null}
-                  onSave={saveRoti}
-                  onLiveChange={onLiveChange}
-                  endRoomRef={endRoomRef}
-                />
-                <p role="status" className={cn("text-sm", rotiNote ? "text-warning" : "sr-only")}>
-                  {rotiNote}
-                </p>
-              </div>
-            </SectionCard>
+            <div id={ROTI_PANEL_ID} ref={rotiPanelRef} className="scroll-mt-24">
+              <SectionCard
+                title={
+                  <span
+                    ref={rotiHeadingRef}
+                    tabIndex={-1}
+                    className="rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    ROTI for “{short(rotiPlan?.title ?? "a removed plan")}”
+                  </span>
+                }
+                icon={GraduationCap}
+                actions={
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="gap-1"
+                    onClick={() =>
+                      guard(Boolean(liveRef.current), "close", () => {
+                        setRotiFor(null);
+                        setRotiNote("");
+                      })
+                    }
+                  >
+                    <X aria-hidden="true" />
+                    Close the ROTI
+                  </Button>
+                }
+              >
+                <div className="space-y-3">
+                  {!rotiPlan && <p className="text-sm text-warning">{PLAN_GONE}</p>}
+                  <RotiRound
+                    planId={rotiPlanId}
+                    blockedReason={!rotiPlan && !liveRoom ? ROTI_PLAN_GONE : null}
+                    onSave={saveRoti}
+                    onLiveChange={onLiveChange}
+                    endRoomRef={endRoomRef}
+                  />
+                  <p role="status" className={cn("text-sm", rotiNote ? "text-warning" : "sr-only")}>
+                    {rotiNote}
+                  </p>
+                </div>
+              </SectionCard>
+            </div>
           )}
 
           <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3">
