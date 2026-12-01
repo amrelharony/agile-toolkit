@@ -62,6 +62,7 @@ vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: (
 vi.mock("@/components/shared/export-button", () => ({ ExportButton: () => null }));
 
 import { HiringKitClient } from "@/app/(tools)/hiring-kit/hiring-kit-client";
+import { COMPARE_HINT } from "@/app/(tools)/hiring-kit/candidates/compare-table";
 
 const ws = () => useWorkspaceStore.getState();
 const DAY = 24 * 60 * 60 * 1000;
@@ -674,6 +675,10 @@ describe("compare", () => {
         .map((r) => within(r).getAllByRole("cell")[0].textContent);
     expect(rows()).toEqual(["C-01", "C-03"]);
     expect(within(table).queryByText(/rank|best|top/i)).toBeNull();
+    // The hint names both kinds of row, and no control a phone lacks.
+    expect(screen.getByText(COMPARE_HINT)).toBeInTheDocument();
+    expect(COMPARE_HINT).toMatch(/debrief has opened or who have a decision/);
+    expect(COMPARE_HINT).not.toMatch(/heading/i);
     const header = within(table).getByRole("columnheader", { name: /Weighted evidence/ });
     fireEvent.click(within(header).getByRole("button"));
     expect(header).toHaveAttribute("aria-sort", "descending");

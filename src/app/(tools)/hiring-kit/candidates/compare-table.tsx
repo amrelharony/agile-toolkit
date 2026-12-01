@@ -9,10 +9,18 @@ import type { HiringPlan } from "@/lib/stores/workspace-types";
 const NOT_SCORED = "Not scored";
 
 /**
+ * Compare's hint, true at every width: it names the rows as compareRows
+ * picks them, and sorting without naming a control (a phone has a "Sort
+ * by" select in place of column headings).
+ */
+export const COMPARE_HINT =
+  "Candidates whose debrief has opened or who have a decision: the panel's mean for each competency. Sort by any column.";
+
+/**
  * Compare: the plan's candidates whose debrief has opened or who have a
  * decision, with the panel mean per competency and the weighted evidence.
- * Rows stay in the order the candidates were added until a column heading
- * is chosen to sort (aria-sort); nothing labels a rank.
+ * Rows stay in the order the candidates were added until a column is
+ * chosen to sort (aria-sort); nothing labels a rank.
  */
 export function CompareTable({
   plan,
@@ -60,10 +68,7 @@ export function CompareTable({
       <h3 id="hiring-compare" className="font-display text-base text-text">
         Compare
       </h3>
-      <p className="text-sm text-sub">
-        Candidates whose debrief has opened: the panel&apos;s mean for each competency. Choose a
-        column heading to sort.
-      </p>
+      <p className="text-sm text-sub">{COMPARE_HINT}</p>
       <DataTable
         columns={columns}
         rows={rows}
