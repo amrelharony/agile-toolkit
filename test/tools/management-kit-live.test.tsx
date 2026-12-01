@@ -192,6 +192,30 @@ describe("the Management Kit's delegation round", () => {
     expect(logs.filter((l) => l.action === "round_started")).toHaveLength(1);
   });
 
+  it("says which asked areas left the board before Save round, saving the rest", async () => {
+    const { ch, crypto, showBoard } = await startRound();
+    await answer(ch, crypto, A, "bid_00000001", [1, 3, -1]);
+    await answer(ch, crypto, B, "bid_00000002", [5, 3, 6]);
+    await answer(ch, crypto, C, "bid_00000003", [5, 3, -1]);
+    // Amr's verb (or a sync) deletes "The release date" while the room is open.
+    const without = { ...BOARD, areas: BOARD.areas.slice(1) };
+    act(() => useWorkspaceStore.setState({ delegationBoards: [without] }));
+    showBoard(without);
+    const reveal = await screen.findByRole("button", { name: "Reveal results" });
+    await waitFor(() => expect(reveal).toBeEnabled());
+    fireEvent.click(reveal);
+    await screen.findByRole("list", { name: "How the room picked each area" });
+    fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    expect(
+      await screen.findByText(
+        "Saved the round. 1 area fewer than 3 people answered kept their last round. 1 area the round asked isn't on the board any more, so its totals weren't saved."
+      )
+    ).toBeInTheDocument();
+    const stored = useWorkspaceStore.getState().delegationBoards![0];
+    expect(stored.areas.map((a) => a.id)).toEqual(["area_bbbbbbbb", "area_cccccccc"]);
+    expect(stored.areas[0].lastRound?.counts).toEqual([0, 0, 0, 3, 0, 0, 0]);
+  });
+
   it("keeps the room when its board is deleted from outside the page, and saves nothing", async () => {
     const { ch, crypto, rooms, logs, showBoard } = await startRound();
     await answer(ch, crypto, A, "bid_00000001", [1, 3, -1]);

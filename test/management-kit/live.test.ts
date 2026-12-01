@@ -4,7 +4,8 @@
  * the batch (unagreed areas first, 20 by default), the questionnaire the
  * room's own check accepts at its caps, fitted to one message (hints from
  * the last area back, then areas from the end, the rest reported), and the
- * save, which writes totals only and leaves a withheld area's round alone.
+ * save, which writes totals only and leaves a withheld area's round alone,
+ * counting any answered area no longer on the board.
  */
 
 import { describe, expect, it } from "vitest";
@@ -16,6 +17,7 @@ import {
   applyDelegationResult,
   defaultBatch,
   delegationQuestionnaire,
+  goneAreas,
 } from "@/lib/management-kit/live";
 import { DELEGATION_LEVELS } from "@/lib/management-kit/decks";
 import type { VoteRoundResult } from "@/lib/realtime/vote-room/aggregate";
@@ -264,5 +266,24 @@ describe("saving a round", () => {
       scale: { id: "x", points: [1, 2, 3, 4, 5].map((v) => ({ value: v, label: String(v) })) },
     });
     expect(applyDelegationResult(b, fiveLevels, LATER)).toBeNull();
+  });
+
+  it("counts answered areas that left the board while the room was open", () => {
+    // a1 was deleted by Amr or a sync; a2 was withheld anyway.
+    const b = board([area("a3", "C")]);
+    const r = result({
+      questions: [
+        { id: "a1", text: "A", responses: 5, distribution: [0, 0, 1, 3, 1, 0, 0] },
+        { id: "a2", text: "B", responses: 2, distribution: null },
+        { id: "a3", text: "C", responses: 4, distribution: [0, 0, 0, 4, 0, 0, 0] },
+      ],
+    });
+    expect(goneAreas(b, r)).toBe(1);
+    expect(applyDelegationResult(b, r, LATER)).toMatchObject({ applied: 1, withheld: 1, gone: 1 });
+    // Every answered area gone: nothing to write, and the count says why.
+    const none = board([area("a9", "Z")]);
+    expect(applyDelegationResult(none, r, LATER)).toBeNull();
+    expect(goneAreas(none, r)).toBe(2);
+    expect(goneAreas(board([area("a1", "A"), area("a3", "C")]), r)).toBe(0);
   });
 });

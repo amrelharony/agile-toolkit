@@ -36,6 +36,7 @@ import {
   applyDelegationResult,
   defaultBatch,
   delegationQuestionnaire,
+  goneAreas,
 } from "@/lib/management-kit/live";
 import {
   BOARD_TOO_BIG,
@@ -68,6 +69,10 @@ export type MkLiveRoomRef = EndLiveRoomRef;
 
 const ws = () => useWorkspaceStore.getState();
 const nowIso = () => new Date().toISOString();
+
+/** "2 areas the round asked aren't on the board any more" (deleted by Amr or a sync while it ran). */
+const goneLine = (n: number) =>
+  `${areasText(n)} the round asked ${n === 1 ? "isn't" : "aren't"} on the board any more`;
 
 /** The hint for the talk after the reveal. */
 export const ROUND_TALK_HINT =
@@ -149,7 +154,12 @@ export function LiveSlot({
     }
     const applied = applyDelegationResult(cur, result, nowIso());
     if (!applied) {
-      setNote(`Fewer than ${result.minN} people answered every area. Nothing was saved.`);
+      const gone = goneAreas(cur, result);
+      setNote(
+        gone > 0
+          ? `${goneLine(gone)}. Nothing was saved.`
+          : `Fewer than ${result.minN} people answered every area. Nothing was saved.`
+      );
       return false;
     }
     if (!fitsBoardRow(applied.board)) {
@@ -170,11 +180,15 @@ export function LiveSlot({
         source: result.source === "live" ? "room" : "facilitator",
       });
     }
-    setNote(
+    const notes = [
       applied.withheld > 0
-        ? `Saved the round. ${areasText(applied.withheld)} fewer than ${result.minN} people answered kept their last round.`
-        : null
-    );
+        ? `${areasText(applied.withheld)} fewer than ${result.minN} people answered kept their last round.`
+        : "",
+      applied.gone > 0
+        ? `${goneLine(applied.gone)}, so ${applied.gone === 1 ? "its" : "their"} totals weren't saved.`
+        : "",
+    ].filter(Boolean);
+    setNote(notes.length > 0 ? `Saved the round. ${notes.join(" ")}` : null);
     // Undo puts back each area's round as it was, keeping any other edit made since.
     return () => {
       const now = readDelegationBoards(ws().delegationBoards).find((b) => b.id === cur.id);

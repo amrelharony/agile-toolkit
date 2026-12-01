@@ -13,7 +13,8 @@
  *
  * Saving keeps totals only: each area's last round (counts per level, how
  * many answered, when, and whether in the room or entered by hand). An area
- * fewer people answered keeps the round it had. Nothing per person is ever
+ * fewer people answered keeps the round it had; one no longer on the board
+ * is counted, so the page can say so. Nothing per person is ever
  * stored. Pure; the page and its tests load it (it reads the vote kit's
  * protocol, never the room itself).
  */
@@ -115,6 +116,18 @@ export interface DelegationApplied {
   applied: number;
   /** Areas fewer than minN answered: they keep the round they had. */
   withheld: number;
+  /** Areas enough people answered that aren't on the board any more: their totals go nowhere. */
+  gone: number;
+}
+
+/**
+ * How many areas the round has totals for that aren't on the board any
+ * more (deleted from outside the page while the room was open: one of
+ * Amr's verbs, or another tab's change syncing in).
+ */
+export function goneAreas(b: DelegationBoard, result: VoteRoundResult): number {
+  const here = new Set(b.areas.map((a) => a.id));
+  return result.questions.filter((q) => q.distribution && !here.has(q.id)).length;
 }
 
 /**
@@ -154,5 +167,10 @@ export function applyDelegationResult(
     return { ...a, lastRound: r };
   });
   if (applied === 0) return null;
-  return { board: { ...b, areas, updatedAt: now }, applied, withheld };
+  return {
+    board: { ...b, areas, updatedAt: now },
+    applied,
+    withheld,
+    gone: goneAreas(b, result),
+  };
 }
