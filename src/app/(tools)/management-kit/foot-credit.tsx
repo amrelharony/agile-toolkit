@@ -18,6 +18,7 @@ import type { MkTab } from "./management-kit-client";
 const TAB_CREDIT: Partial<Record<MkTab, SectionCredit>> = {
   delegation: practiceCredit(PRACTICE_NAMES.delegation),
   motivators: practiceCredit(PRACTICE_NAMES.motivators),
+  merit: practiceCredit(PRACTICE_NAMES.merit),
 };
 
 export function FootCredit({ tab }: { tab: MkTab }) {

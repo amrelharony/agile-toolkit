@@ -22,8 +22,10 @@
  * Boards, sorts and value sets are workspace rows, read through
  * lib/management-kit's readers everywhere, `?doc=` included. `?doc=<id>`
  * opens the board, sort or value set with that id on its tab (example ids
- * included); one that isn't here says so. The page foot says once that the
- * kit is independent of Management 3.0.
+ * included); one that isn't here says so. Merit Money's round lives in page
+ * state here, above the tabs: changing tabs keeps it, a reload clears it,
+ * and nothing of it is saved. The page foot says once that the kit is
+ * independent of Management 3.0.
  */
 
 import dynamic from "next/dynamic";
@@ -39,6 +41,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useClientToday } from "@/hooks/use-client-today";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { MANAGEMENT30_INDEPENDENT, PRACTICE_NAMES } from "@/lib/management-kit/credit";
+import { EMPTY_MERIT, type MeritState } from "@/lib/management-kit/merit-state";
 import {
   readDelegationBoards,
   readMotivatorSorts,
@@ -111,8 +114,9 @@ const ValuesTab = dynamic(() => import("./values-tab").then((m) => m.ValuesTab),
   ssr: false,
   loading: loadingLine("the values"),
 });
-const ComingTab = dynamic(() => import("./coming-tab").then((m) => m.ComingTab), {
+const MeritTab = dynamic(() => import("./merit-tab").then((m) => m.MeritTab), {
   ssr: false,
+  loading: loadingLine(PRACTICE_NAMES.merit),
 });
 const GridTab = dynamic(() => import("./grid-tab").then((m) => m.GridTab), {
   ssr: false,
@@ -171,6 +175,8 @@ export function ManagementKitClient() {
   const slotRef = useRef<HTMLDivElement>(null);
   const motivatorsRef = useRef<HTMLDivElement>(null);
   const valuesRef = useRef<HTMLDivElement>(null);
+  /** Merit Money's round: page state only, never saved. */
+  const [merit, setMerit] = useState<MeritState>(EMPTY_MERIT);
 
   const setTab = useCallback((next: MkTab) => {
     setTabState(next);
@@ -192,7 +198,8 @@ export function ManagementKitClient() {
     hasExampleItems(boards) ||
     hasExampleItems(motivatorSorts) ||
     hasExampleItems(valuesSorts) ||
-    hasExampleItems(valueSets);
+    hasExampleItems(valueSets) ||
+    merit.example;
 
   // Read at call time: a change that runs once the room has ended (after
   // the ask) must see it ended, not the room its click saw.
@@ -286,11 +293,17 @@ export function ManagementKitClient() {
       setGone(false);
       setBoardId(ex.delegationBoards[0]?.id ?? null);
       setSetId(ex.teamValueSets[0]?.id ?? null);
+      // Merit Money's example is page state, counted with the vote kit's own functions,
+      // which load on first use, never with the page.
+      void import("@/lib/management-kit/merit").then((m) =>
+        setMerit(m.meritExampleState(ex.merit))
+      );
     });
 
   const clearExample = () =>
     guard("Clearing the example", () => {
       let removed: ExampleRows = { boards: [], motivators: [], values: [], sets: [] };
+      let meritBefore: MeritState | null = null;
       undoable({
         id: `mk-clear-example-${Date.now()}`,
         label: "Cleared the example",
@@ -308,6 +321,11 @@ export function ManagementKitClient() {
           for (const s of removed.motivators) ws().removeMotivatorSort(s.id);
           for (const s of removed.values) ws().removeValuesSort(s.id);
           for (const s of removed.sets) ws().removeTeamValueSet(s.id);
+          setMerit((m) => {
+            if (!m.example) return m;
+            meritBefore = m;
+            return EMPTY_MERIT;
+          });
         },
         revert: () => {
           const has = (
@@ -326,6 +344,8 @@ export function ManagementKitClient() {
           for (const s of removed.sets) {
             if (!has(ws().teamValueSets, s.id)) ws().upsertTeamValueSet(s);
           }
+          const before = meritBefore;
+          if (before) setMerit((m) => (m.round || m.recipients.length > 0 ? m : before));
         },
       });
       focusInOpenTab();
@@ -451,8 +471,13 @@ export function ManagementKitClient() {
                 />
               </div>
             </TabsContent>
-            <TabsContent value="merit" className="mt-4">
-              <ComingTab />
+            <TabsContent
+              value="merit"
+              className="mt-4"
+              forceMount={visited.has("merit") ? true : undefined}
+              hidden={tab !== "merit"}
+            >
+              <MeritTab state={merit} onChange={setMerit} onLoadExample={loadExample} onLog={log} />
             </TabsContent>
             <TabsContent
               value="values"

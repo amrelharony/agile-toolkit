@@ -13,6 +13,8 @@ import { CELEBRATION_GRID_FORMAT_ID } from "@/lib/retro/celebration-grid";
 import {
   AREAS_AI_LINE,
   BEHAVIOURS_AI_LINE,
+  MERIT_POOL_NOTE,
+  MERIT_SLIPS_NOTE,
   PERSON_SORT_NOTE,
   TEAM_VALUES_KICKOFF_NOTE,
 } from "@/lib/site/management-kit-disclosure";
@@ -74,7 +76,12 @@ import { VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION } from "@/lib/visito
  * edited, deleted with Undo and focus, sent; the live round held when Amr
  * deletes its set; `?doc=` for a person's sort.
  *
- * The grid tab with and without a grid retro, its credit said once.
+ * The grid tab with and without a grid retro, its credit said once. Merit
+ * Money: the set-up's checks, paper slips with Undo last slip, nothing
+ * before 3 slips, totals in name order with no ranking and logged once,
+ * totals only and the pool, "$" and "pts", the round kept across tabs,
+ * everyone on the team but no example teammate, nothing in the workspace,
+ * and the example never logged and cleared.
  */
 
 const toastSpy = vi.hoisted(() =>
@@ -252,6 +259,7 @@ beforeAll(async () => {
     import("@/app/(tools)/management-kit/foot-credit"),
     import("@/app/(tools)/management-kit/motivators-tab"),
     import("@/app/(tools)/management-kit/values-tab"),
+    import("@/app/(tools)/management-kit/merit-tab"),
     import("@/app/(tools)/management-kit/grid-tab"),
   ]);
 });
@@ -1582,5 +1590,149 @@ describe("celebration grid tab", () => {
     expect(
       screen.getAllByRole("link", { name: /Celebration Grid is a Management 3\.0 practice/ })
     ).toHaveLength(1);
+  });
+});
+
+describe("merit money", () => {
+  const people = (names: string[]) => {
+    const input = screen.getByLabelText("People sharing the points");
+    for (const n of names) {
+      fireEvent.change(input, { target: { value: n } });
+      fireEvent.keyDown(input, { key: "Enter" });
+    }
+  };
+  const slip = (amounts: Record<string, string>) => {
+    for (const [name, v] of Object.entries(amounts)) {
+      fireEvent.change(screen.getByLabelText(name), { target: { value: v } });
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Add slip" }));
+  };
+  const start = async (names = ["Zoë", "ada", "Bilal"]) => {
+    await renderPage({ boards: false });
+    await openTab(PRACTICE_NAMES.merit, PRACTICE_NAMES.merit);
+    people(names);
+    fireEvent.click(screen.getByRole("button", { name: "Start counting" }));
+  };
+
+  it("checks the set-up: at least 2 people and a whole budget of 10 or more", async () => {
+    await renderPage({ boards: false });
+    await openTab(PRACTICE_NAMES.merit, PRACTICE_NAMES.merit);
+    people(["Ada"]);
+    fireEvent.change(screen.getByLabelText("Points each person splits"), {
+      target: { value: "5" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Start counting" }));
+    expect(
+      await screen.findByText("Add at least 2 people to share the points among.")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Enter a whole number from 10 to 9,999.")).toBeInTheDocument();
+  });
+
+  it("types paper slips, undoes the last, shows nothing before 3, then the totals in name order once", async () => {
+    await start();
+    expect(
+      screen.getByText("Split 100 pts among your teammates. Leave yourself out.")
+    ).toBeInTheDocument();
+    expect(screen.getByText(MERIT_SLIPS_NOTE)).toBeInTheDocument();
+    slip({ Zoë: "0", ada: "60", Bilal: "30" });
+    expect(
+      screen.getByText("A slip gives out all 100 pts: this one is 10 pts short.")
+    ).toBeInTheDocument();
+    slip({ Bilal: "40" });
+    expect(screen.getByText("1 slip added.")).toBeInTheDocument();
+    slip({ Zoë: "50", ada: "0", Bilal: "50" });
+    fireEvent.click(screen.getByRole("button", { name: "Undo last slip" }));
+    expect(screen.getByText("1 slip added.")).toBeInTheDocument();
+    slip({ Zoë: "50", ada: "0", Bilal: "50" });
+    fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
+    expect(screen.getByText(/The totals show from 3 slips/)).toBeInTheDocument();
+    slip({ Zoë: "30", ada: "70", Bilal: "0" });
+    fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
+    const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
+    expect(rows.map((r) => r.textContent)).toEqual([
+      "ada130 pts43%",
+      "Bilal90 pts30%",
+      "Zoë80 pts27%",
+    ]);
+    expect(screen.queryByText(/top|most points/i)).toBeNull();
+    await waitFor(() =>
+      expect(logged(MANAGEMENT_KIT_ACTIONS.MERIT_COUNTED)).toEqual([
+        { action: "merit_counted", payload: { recipients: 3, slips: 3 } },
+      ])
+    );
+    // Nothing reaches the workspace.
+    expect(ws().motivatorSorts).toEqual([]);
+    expect(ws().teamValueSets).toEqual([]);
+    expect(JSON.stringify(useWorkspaceStore.getState())).not.toContain("Bilal");
+  });
+
+  it("takes totals added up on paper, and splits a pool so the parts add up", async () => {
+    await start(["Ada", "Bo"]);
+    fireEvent.click(screen.getByRole("button", { name: "Totals only" }));
+    fireEvent.change(screen.getByLabelText("Ada"), { target: { value: "200" } });
+    fireEvent.change(screen.getByLabelText("Bo"), { target: { value: "100" } });
+    fireEvent.change(screen.getByLabelText("How many slips"), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Split a pool (optional)"), {
+      target: { value: "100" },
+    });
+    expect(screen.getByText(MERIT_POOL_NOTE)).toBeInTheDocument();
+    expect(screen.getByText("66.67")).toBeInTheDocument();
+    expect(screen.getByText("33.33")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Split a pool (optional)"), {
+      target: { value: "1.234" },
+    });
+    expect(screen.getByText("Enter a number, with at most 2 decimals.")).toBeInTheDocument();
+  });
+
+  it("says the slip line with a symbol, and keeps the round across tabs", async () => {
+    await renderPage({ boards: false });
+    await openTab(PRACTICE_NAMES.merit, PRACTICE_NAMES.merit);
+    people(["Ada", "Bo"]);
+    fireEvent.change(screen.getByLabelText("Unit"), { target: { value: "$" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start counting" }));
+    expect(
+      screen.getByText("Split $100 among your teammates. Leave yourself out.")
+    ).toBeInTheDocument();
+    tab("Values");
+    tab(PRACTICE_NAMES.merit);
+    expect(
+      screen.getByText("Split $100 among your teammates. Leave yourself out.")
+    ).toBeInTheDocument();
+  });
+
+  it("offers everyone on the team, never an example teammate", async () => {
+    useWorkspaceStore.setState({
+      teamMembers: [
+        member("m1", "Sam"),
+        member("m2", "Kit"),
+        member(exampleId("m3"), "Lee (example)"),
+      ],
+    });
+    await renderPage({ boards: false });
+    await openTab(PRACTICE_NAMES.merit, PRACTICE_NAMES.merit);
+    fireEvent.click(screen.getByRole("button", { name: "Add everyone on the team (2)" }));
+    const chips = screen.getByRole("list", { name: "People sharing the points" });
+    expect(
+      within(chips)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent)
+    ).toEqual(["Sam", "Kit"]);
+  });
+
+  it("loads the example's round on one screen, never logged, and Clear example empties it", async () => {
+    await renderPage({ boards: false });
+    await openTab(PRACTICE_NAMES.merit, PRACTICE_NAMES.merit);
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    expect(await screen.findByRole("table")).toBeInTheDocument();
+    expect(
+      screen.getByText("From 4 slips, in name order. They show from 3 slips.")
+    ).toBeInTheDocument();
+    await waitFor(() => expect(logged(MANAGEMENT_KIT_ACTIONS.MERIT_COUNTED)).toEqual([]));
+    fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
+    expect(await screen.findByRole("button", { name: "Start counting" })).toBeInTheDocument();
+    expect(ws().motivatorSorts).toEqual([]);
+    expect(ws().teamValueSets).toEqual([]);
   });
 });

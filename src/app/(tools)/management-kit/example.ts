@@ -5,7 +5,8 @@
  * still open with a wide round to talk about); a person's motivator sort
  * against a coming change and the team's view from a round of five; a
  * values sort with no name and a team value set with its shortlist, points
- * from six people, four agreed values and five lines. Every id is an
+ * from six people, four agreed values and five lines; and a Merit Money
+ * round on one screen (page state only, never saved). Every id is an
  * example id: never sent, counted, linked to a teammate or offered for the
  * team, and Clear example removes it with Undo.
  */
@@ -18,11 +19,22 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { exampleId } from "@/lib/utils/example-id";
 
+/** Merit Money's example: page state only, never saved. */
+export interface MeritExample {
+  recipients: string[];
+  budget: number;
+  unit: string;
+  /** Each slip's points per recipient, in the recipients' order (each leaves its writer out). */
+  slips: number[][];
+  pool: string;
+}
+
 export interface ManagementKitExample {
   delegationBoards: DelegationBoard[];
   motivatorSorts: MotivatorSort[];
   valuesSorts: ValuesSort[];
   teamValueSets: TeamValueSet[];
+  merit: MeritExample;
 }
 
 const DAY_MS = 86_400_000;
@@ -241,5 +253,18 @@ export function buildExample(now: Date = new Date()): ManagementKitExample {
     motivatorSorts: [personal, team],
     valuesSorts: [values],
     teamValueSets: [set],
+    merit: {
+      recipients: ["Ada (example)", "Bilal (example)", "Chen (example)", "Dana (example)"],
+      budget: 100,
+      unit: "pts",
+      // Four slips of 100 each, every writer leaving themselves out: 400 in all.
+      slips: [
+        [0, 40, 35, 25],
+        [50, 0, 30, 20],
+        [30, 30, 0, 40],
+        [45, 25, 30, 0],
+      ],
+      pool: "2000",
+    },
   };
 }
