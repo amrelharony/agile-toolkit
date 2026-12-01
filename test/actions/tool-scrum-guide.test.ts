@@ -245,6 +245,9 @@ describe("search_guide and find_patterns", () => {
     const r = await run<{ matches: { sectionId: string; snippet: string }[] }>("search_guide", {
       query: "Sprint Goal",
     });
+    // The snippets are the Guide's words: its credit comes first, as in read_section.
+    expect(Object.keys(r)).toEqual(["credit", "matches"]);
+    expect(r).toMatchObject({ credit: GUIDE_CREDIT_FOR_AMR });
     expect(r.matches[0].sectionId).toBe("sprint-goal");
     expect(r.matches.length).toBeLessThanOrEqual(8);
     for (const m of r.matches) expect(m.snippet.length).toBeLessThanOrEqual(200);
