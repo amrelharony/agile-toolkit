@@ -52,7 +52,7 @@ import { FOUR_C_LABEL, FOUR_C_MEANING } from "@/lib/training/parts";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import { SELECT_CLASS } from "./fields";
-import type { PlanHandle } from "./plan-handle";
+import type { PlanHandle, PlanWrite } from "./plan-handle";
 
 const knownTool = (id: string) => Boolean(getToolById(id));
 const short = (s: string, max = 40) => {
@@ -76,8 +76,8 @@ export interface ModuleCardProps {
   module: TrainingModule;
   index: number;
   count: number;
-  /** Write the module back (null when nothing changed); false when it wasn't saved. */
-  saveModule: (next: TrainingModule) => boolean;
+  /** Write the module back: the plan as saved, or why nothing was (the card shows it). */
+  saveModule: (next: TrainingModule) => PlanWrite;
   onMove: (dir: -1 | 1) => void;
   onRemove: () => void;
   onRun: () => void;
@@ -106,13 +106,18 @@ export function ModuleCard({
   const [problem, setProblem] = useState<string | null>(null);
   const headingId = `${module.id}-module-heading`;
 
+  /** Save a change to the module; this card says why when it wasn't saved. */
+  const save = (next: TrainingModule) => {
+    const w = saveModule(next);
+    setProblem(w.ok ? null : w.message);
+  };
   const commitTitle = () => {
     const next = titleDraft.replace(/\s+/g, " ").trim().slice(0, TRAINING_TITLE_MAX);
     if (!next) {
       setTitleDraft(title);
       return;
     }
-    if (next !== title) saveModule({ ...module, title: next });
+    if (next !== title) save({ ...module, title: next });
   };
   const commitBreak = () => {
     const n = Number(breakDraft.trim() || "0");
@@ -125,19 +130,21 @@ export function ModuleCard({
     if (n === (module.breakAfter ?? 0)) return;
     const { breakAfter: _old, ...rest } = module;
     void _old;
-    saveModule(n > 0 ? { ...rest, breakAfter: n } : rest);
+    save(n > 0 ? { ...rest, breakAfter: n } : rest);
   };
   const toggleServes = (id: string, on: boolean) => {
     const serves = (module.serves ?? []).filter((s) => s !== id);
     if (on) serves.push(id);
     const { serves: _old, ...rest } = module;
     void _old;
-    saveModule(serves.length > 0 ? { ...rest, serves } : rest);
+    save(serves.length > 0 ? { ...rest, serves } : rest);
   };
   const changePart = (c: FourC, patch: Partial<Omit<TrainingPart, "c">>): string | null => {
     const next = withPart(module, c, patch);
     if (!next.ok) return next.message;
-    return saveModule(next.module) ? null : "This plan is too big to save. Nothing was saved.";
+    // The part's own line says why, so the card's line stays quiet.
+    const w = saveModule(next.module);
+    return w.ok ? null : w.message;
   };
 
   /* ── Ask Amr to draft the parts ── */
@@ -174,7 +181,11 @@ export function ModuleCard({
       setProblem(why);
       return all;
     }
-    if (!saveModule(next)) return all;
+    const w = saveModule(next);
+    if (!w.ok) {
+      setProblem(w.message);
+      return all;
+    }
     const before = new Map(cur.parts.filter((x) => used.includes(x.c)).map((x) => [x.c, x]));
     undoable({
       id:
@@ -320,9 +331,8 @@ export function ModuleCard({
                 structure: idea.structure,
               });
               if (!next.ok) return next.message;
-              if (!saveModule(next.module)) {
-                return "This plan is too big to save. Nothing was saved.";
-              }
+              const w = saveModule(next.module);
+              if (!w.ok) return w.message;
               undoable({
                 id: `training-idea-${module.id}-${part.c}`,
                 label: `Used “${short(idea.label)}”`,

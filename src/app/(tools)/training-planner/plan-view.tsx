@@ -50,7 +50,7 @@ import { undoable } from "@/lib/utils/undoable";
 import { ModuleCard } from "./module-card";
 import { OutlinePanel } from "./outline";
 import { PlanForm } from "./plan-form";
-import type { PlanHandle } from "./plan-handle";
+import type { PlanHandle, PlanWrite } from "./plan-handle";
 import { Timeline, WhatToCheck } from "./plan-checks";
 import { Questions } from "./questions";
 import { Sessions } from "./sessions";
@@ -100,19 +100,15 @@ export function PlanView({
   const full = plan.modules.length >= TOOL_LIST_MAX.trainingModules;
   const calendarWhy = calendarProblem(plan);
 
-  const saveModule = (next: TrainingModule): boolean => {
+  /** Write a module back. The module's card says why when it wasn't saved, so nothing shows here. */
+  const saveModule = (next: TrainingModule): PlanWrite => {
     const w = handle.write((p, now) =>
       p.modules.some((m) => m.id === next.id)
         ? { ...p, modules: p.modules.map((m) => (m.id === next.id ? next : m)), updatedAt: now }
         : null
     );
-    if (!w.ok) {
-      if (w.message) setProblem(w.message);
-      return false;
-    }
-    setProblem(null);
-    handle.log(TRAINING_PLANNER_ACTIONS.PLAN_UPDATED, { planId: plan.id });
-    return true;
+    if (w.ok) handle.log(TRAINING_PLANNER_ACTIONS.PLAN_UPDATED, { planId: plan.id });
+    return w;
   };
 
   const addModule = () => {
@@ -293,14 +289,21 @@ export function PlanView({
                   return;
                 }
                 handle.log(TRAINING_PLANNER_ACTIONS.PLAN_UPDATED, { planId: plan.id });
+                setProblem(null);
                 setEditing(false);
                 setTimeout(() => editRef.current?.focus(), 0);
               }}
               onCancel={() => {
+                setProblem(null);
                 setEditing(false);
                 setTimeout(() => editRef.current?.focus(), 0);
               }}
             />
+            {problem && (
+              <p role="alert" className="mt-2 text-sm text-danger">
+                {problem}
+              </p>
+            )}
           </div>
         ) : plan.objectives.length > 0 ? (
           <div className="mt-3 space-y-1">
@@ -342,11 +345,6 @@ export function PlanView({
               runBlocked={runBlocked}
             />
           ))}
-          {problem && (
-            <p role="alert" className="text-sm text-danger">
-              {problem}
-            </p>
-          )}
           <form
             className="flex min-w-0 flex-wrap items-end gap-2 border-t border-border pt-3"
             onSubmit={(e) => {

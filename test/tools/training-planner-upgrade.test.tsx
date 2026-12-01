@@ -420,6 +420,19 @@ describe("modules and parts", () => {
     expect(stored().modules[0].parts[2].minutes).toBe(150);
   });
 
+  it("says once, beside the part, why a part's change wasn't saved", async () => {
+    seed(plan({ modules: [mod("a", [10, 20, 30, 10])] }));
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    h.tooBig = true;
+    const field = screen.getByLabelText("Minutes for Concrete practice in “Module a”");
+    typeAndLeave(field, "40");
+    expect(screen.getAllByText(TRAINING_PLAN_TOO_BIG)).toHaveLength(1);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(stored().modules[0].parts[2].minutes).toBe(30);
+  });
+
   it("fills a part from an idea, with its tool chip, and Undo puts it back", async () => {
     seed(plan({ modules: [mod("a", [5, 10, 20, 5])] }));
     renderPage();
