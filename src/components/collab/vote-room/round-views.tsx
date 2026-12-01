@@ -7,14 +7,24 @@
  * Each picks the scale, pair, allocation, choice, rank or number component
  * by the round's kind, so `HostVoteRoom` and `VoteJoinRoom` stay one flow
  * for every kind.
+ *
+ * A pair round is drawn by its layout (`pair-layout.ts`, read from the
+ * sheet id): Kano's two questions per item, or, for Quick Vote's sheets
+ * (`qv:xy`, `qv:pin:<picture>`), one spot on a grid per item
+ * (`pair-grid-answer-form.tsx`, `pair-grid-results.tsx`). The grid views
+ * and their pictures load on first use, so a page that never runs one
+ * doesn't download them.
  */
 
+import dynamic from "next/dynamic";
 import { voteRoundMarkdown } from "@/lib/realtime/vote-room/aggregate";
 import { allocationRoundMarkdown } from "@/lib/realtime/vote-room/allocation";
 import { choiceRoundMarkdown } from "@/lib/realtime/vote-room/choice";
 import { numberRoundMarkdown, numberSheetOf } from "@/lib/realtime/vote-room/number";
-import { pairRoundMarkdown } from "@/lib/realtime/vote-room/pair";
+import { pairRoundMarkdown, type PairSheet } from "@/lib/realtime/vote-room/pair";
+import { pairGridMarkdown, pairLayoutOf } from "@/lib/realtime/vote-room/pair-layout";
 import { VOTE_LIMITS, type VoteRoundKind } from "@/lib/realtime/vote-room/protocol";
+import { pinnedOnLine } from "@/lib/quick-vote/backdrop-ids";
 import { rankRoundMarkdown } from "@/lib/realtime/vote-room/rank";
 import {
   isAllocationResult,
@@ -37,8 +47,29 @@ import { PairAnswerForm } from "./pair-answer-form";
 import { PairResults } from "./pair-results";
 import { RankAnswerForm } from "./rank-answer-form";
 import { RankResults } from "./rank-results";
+import type { PairGridAnswerFormProps } from "./pair-grid-answer-form";
+import type { PairGridResultsProps } from "./pair-grid-results";
 import { VoteAnswerForm } from "./vote-answer-form";
 import { VoteResults } from "./vote-results";
+
+const loadingGrid = () => <p className="text-sm text-sub">Loading the grid…</p>;
+
+/** A grid round's answer form: loads the first time a grid round asks. */
+const PairGridAnswerForm = dynamic<PairGridAnswerFormProps>(
+  () => import("./pair-grid-answer-form").then((m) => m.PairGridAnswerForm),
+  { ssr: false, loading: loadingGrid }
+);
+
+/** A grid round's results: load the first time a grid round shows them. */
+const PairGridResults = dynamic<PairGridResultsProps>(
+  () => import("./pair-grid-results").then((m) => m.PairGridResults),
+  { ssr: false, loading: loadingGrid }
+);
+
+/** Whether a pair sheet is drawn as a grid (Quick Vote's) rather than as two questions. */
+function onGrid(sheet: Pick<PairSheet, "id">): boolean {
+  return pairLayoutOf(sheet).kind !== "questions";
+}
 
 /**
  * An allocation round's second threshold, said to the host before Reveal
@@ -104,10 +135,18 @@ export function resultKeepable(r: RoundResult | null): boolean {
   return r.questions.some((q) => q.distribution !== null);
 }
 
-/** The round as Markdown, by its kind. */
+/** The round as Markdown, by its kind (a grid round's tables as its grid shows them). */
 export function roundMarkdown(r: RoundResult): string {
   if (isAllocationResult(r)) return allocationRoundMarkdown(r);
-  if (isPairResult(r)) return pairRoundMarkdown(r);
+  if (isPairResult(r)) {
+    const layout = pairLayoutOf({ id: r.sheetId });
+    if (layout.kind === "grid") return pairGridMarkdown(r, "grid");
+    if (layout.kind === "picture") {
+      const picture = pinnedOnLine(layout.backdrop);
+      return pairGridMarkdown(r, "picture", picture ? { picture } : {});
+    }
+    return pairRoundMarkdown(r);
+  }
   if (isChoiceResult(r)) return choiceRoundMarkdown(r);
   if (isRankResult(r)) return rankRoundMarkdown(r);
   if (isNumberResult(r)) return numberRoundMarkdown(r);
@@ -132,7 +171,11 @@ export function RoundAnswerForm({
         <AllocationAnswerForm sheet={spec.sheet} onSubmit={onSubmit} submitLabel={submitLabel} />
       );
     case "pair":
-      return <PairAnswerForm sheet={spec.sheet} onSubmit={onSubmit} submitLabel={submitLabel} />;
+      return onGrid(spec.sheet) ? (
+        <PairGridAnswerForm sheet={spec.sheet} onSubmit={onSubmit} submitLabel={submitLabel} />
+      ) : (
+        <PairAnswerForm sheet={spec.sheet} onSubmit={onSubmit} submitLabel={submitLabel} />
+      );
     case "scale":
       return (
         <VoteAnswerForm
@@ -173,8 +216,9 @@ export function LiveRoundResults({
     );
   }
   if (spec.kind === "pair" && revealed.kind === "pair") {
+    const Results = onGrid(spec.sheet) ? PairGridResults : PairResults;
     return (
-      <PairResults
+      <Results
         sheet={spec.sheet}
         revealed={revealed.rows}
         minN={room.minN}
@@ -253,8 +297,9 @@ export function SavedRoundResults({ result }: { result: RoundResult }) {
     );
   }
   if (isPairResult(result)) {
+    const Results = onGrid({ id: result.sheetId }) ? PairGridResults : PairResults;
     return (
-      <PairResults
+      <Results
         sheet={{
           id: result.sheetId,
           title: result.title,
