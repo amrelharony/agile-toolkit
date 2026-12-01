@@ -12,9 +12,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, ExternalLink, Play, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ExternalLink, Lightbulb, Play, Trash2 } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -51,7 +57,6 @@ import {
 import { FOUR_C_LABEL, FOUR_C_MEANING } from "@/lib/training/parts";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
-import { SELECT_CLASS } from "./fields";
 import type { PlanHandle, PlanWrite } from "./plan-handle";
 
 const knownTool = (id: string) => Boolean(getToolById(id));
@@ -530,21 +535,30 @@ function PartCard({
           placeholder="e.g. pairs share what they know"
         />
       </label>
-      <select
-        aria-label={`Pick an idea for ${where}`}
-        className={SELECT_CLASS}
-        value=""
-        onChange={(e) => {
-          if (e.target.value) setError(onIdea(e.target.value));
-        }}
-      >
-        <option value="">Pick an idea</option>
-        {ideasFor(part.c).map((idea) => (
-          <option key={idea.id} value={idea.id}>
-            {idea.label} ({idea.minutes} min)
-          </option>
-        ))}
-      </select>
+      {/* A menu, not a select: arrowing through a select's ideas used each one it passed. */}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-full justify-start gap-1"
+            aria-label={`Pick an idea for ${where}`}
+          >
+            <Lightbulb aria-hidden="true" />
+            Pick an idea
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-72">
+          {ideasFor(part.c).map((idea) => (
+            <DropdownMenuItem key={idea.id} onSelect={() => setError(onIdea(idea.id))}>
+              <span className="min-w-0 break-words">
+                {idea.label} ({idea.minutes} min)
+              </span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
       <label className="block space-y-1 text-xs text-sub">
         <span>Materials (a comma between each)</span>
         <Input

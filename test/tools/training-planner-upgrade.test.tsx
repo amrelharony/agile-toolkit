@@ -459,9 +459,19 @@ describe("modules and parts", () => {
     seed(plan({ modules: [mod("a", [5, 10, 20, 5])] }));
     renderPage();
     await screen.findByRole("heading", { name: "Scrum basics" });
-    fireEvent.change(screen.getByLabelText("Pick an idea for Concrete practice in “Module a”"), {
-      target: { value: "tp-split-a-story" },
+    const picker = screen.getByRole("button", {
+      name: "Pick an idea for Concrete practice in “Module a”",
     });
+    fireEvent.keyDown(picker, { key: "Enter" });
+    // Moving through the ideas uses none of them: only choosing one does.
+    const items = screen.getAllByRole("menuitem");
+    expect(items.length).toBeGreaterThan(1);
+    fireEvent.keyDown(items[0], { key: "ArrowDown" });
+    expect(stored().modules[0].parts[2]).toMatchObject({
+      minutes: 20,
+      activity: "Do practice in a",
+    });
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Split a story together/ }));
     expect(stored().modules[0].parts[2]).toMatchObject({ minutes: 15, tool: "card-decks" });
     expect(stored().modules[0].parts[2].activity).toMatch(/^Split a story together/);
     const chip = screen.getByRole("link", {
