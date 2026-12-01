@@ -643,6 +643,18 @@ export const TOOL_SCENES: readonly ToolScenes[] = [
     open: ["health"],
     actions: { round_saved: ["health.care"], round_revealed: ["health.reveal"] },
   },
+  // A session logged (typed or from its ROTI round) cheers in the same tick as delivery_logged, so the scene keys on the cheer: Amr teaches, as in the Skills Matrix.
+  {
+    toolId: "training-planner",
+    open: ["skills"],
+    actions: { amr_cheer: ["skills.teach"] },
+  },
+  // A community session logged cheers in the same tick as session_logged, so the scene keys on the cheer: the community under one shield.
+  {
+    toolId: "community-of-practice",
+    open: ["shield"],
+    actions: { amr_cheer: ["shield.together"] },
+  },
 ];
 
 const BY_TOOL = new Map(TOOL_SCENES.map((t) => [t.toolId, t]));
