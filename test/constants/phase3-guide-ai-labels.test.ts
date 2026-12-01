@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { GUIDES as LIBRARY } from "@/lib/tools/guides/library";
 import { GUIDES as TEAM } from "@/lib/tools/guides/team";
 
 /*
@@ -14,7 +15,7 @@ import { GUIDES as TEAM } from "@/lib/tools/guides/team";
  */
 
 /** Every phase 3 guide this test reads, by chunk. Add a chunk's import when a tool in it lands. */
-const GUIDES = [...TEAM];
+const GUIDES = [...TEAM, ...LIBRARY];
 
 const guideText = (id: string) => {
   const g = GUIDES.find((x) => x.toolId === id);
@@ -133,6 +134,18 @@ const TOOLS: {
     buttons: ["community-of-practice/charter-tab.tsx", "community-of-practice/topics-tab.tsx"],
     accept: ["Add", "Add"],
   },
+  // P3.5a: a suggested pattern is taken with "Mark as trying".
+  {
+    id: "scrum-guide",
+    buttons: ["scrum-guide/patterns-panel.tsx"],
+    accept: ["Mark as trying"],
+  },
+  // P3.5a: the drafted questions are taken with the kit's "Add".
+  {
+    id: "quiz",
+    buttons: ["quiz/draft-panel.tsx"],
+    accept: ["Add"],
+  },
 ];
 
 describe("the phase 3 guides name the AI buttons as the pages label them", () => {
@@ -215,6 +228,29 @@ describe("the phase 3 guides name the AI buttons as the pages label them", () =>
       x.includes("Ask Amr to draft the charter")
     );
     expect(step).toMatch(/\bpress Add\b/);
+  });
+
+  it("pins Scrum Guide & Patterns' own AI labels", () => {
+    expect(aiLabels("scrum-guide/patterns-panel.tsx")).toEqual([
+      { label: "Ask Amr", fallbackLabel: "Find without AI" },
+    ]);
+    // The guide names the word that keeps a suggested pattern in the same step as the buttons.
+    const step = GUIDES.find((g) => g.toolId === "scrum-guide")?.steps.find((x) =>
+      x.includes("Find without AI")
+    );
+    expect(step).toMatch(/\bAsk Amr suggests\b/);
+    expect(step).toMatch(/\bMark as trying\b/);
+  });
+
+  it("pins Quiz's own AI labels", () => {
+    expect(aiLabels("quiz/draft-panel.tsx")).toEqual([
+      { label: "Ask Amr to draft", fallbackLabel: "Draft without AI" },
+    ]);
+    // The guide names the Add that takes a drafted question in the same step as the buttons.
+    const step = GUIDES.find((g) => g.toolId === "quiz")?.steps.find((x) =>
+      x.includes("Ask Amr to draft")
+    );
+    expect(step).toMatch(/\bAdd\b/);
   });
 
   it("pins Coaching Studio's own AI labels", () => {
