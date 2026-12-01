@@ -29,6 +29,7 @@ import type { SayDo } from "@/lib/sprints/metrics";
 import { moodDuring } from "@/lib/team/mood";
 import { followThroughByRetro, type RetroFollowThrough } from "./actions";
 import { isArchivedRetroOf, localDay, retroWindow } from "./board";
+import { isOverallRetro } from "./overall-format";
 
 export type BurndownShape = "none" | "steady" | "late";
 
@@ -182,8 +183,9 @@ export function retroFacts(input: RetroFactsInput): RetroFacts {
   }
 
   // The previous retro: the newest archived one that isn't this sprint's,
-  // archived before this sprint's retro window closes (or today).
-  const boards = input.retroBoards ?? [];
+  // archived before this sprint's retro window closes (or today). Overall
+  // retros are several teams', never this team's last retro.
+  const boards = (input.retroBoards ?? []).filter((b) => !isOverallRetro(b));
   const window = retroWindow(sprint);
   const limit = window?.end ?? today;
   const mine = new Set(
