@@ -108,6 +108,7 @@ describe("native selects styled to match <Input>", () => {
     "src/app/(tools)/dependency-map/fields.tsx",
     "src/app/(tools)/feature-flag-tracker/flag-fields.tsx",
     "src/app/(tools)/hill-chart/fields.tsx",
+    "src/app/(tools)/hiring-kit/fields.ts",
     "src/app/(tools)/hypothesis-tracker/hypothesis-fields.tsx",
     "src/app/(tools)/impact-map/persona-select.tsx",
     "src/app/(tools)/impediments/components/impediment-fields.tsx",
