@@ -792,7 +792,7 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Plan: name the role, pick a template or start blank, and give each competency a weight and what weak and strong answers look like. Skills nobody on the team has yet are offered as competencies.",
-      "Add questions about real work: Add from the bank, write your own, or press Ask Amr for questions or Questions from the bank. Check the questions flags closed, leading or unfair ones.",
+      "Add questions about real work for each competency: Write a question, Add from the bank, or press Ask Amr for questions or Questions from the bank, then Add the ones you want. Check the questions flags closed, leading or unfair ones; Use takes a rewrite Amr suggests.",
       "Set the stages, with their interviewers and questions. The first submitted scorecard locks the competencies and questions, so every candidate gets the same; Save a copy to change them.",
       "Candidates: add each one by initials or a code. Each interviewer fills in a scorecard alone, with evidence for every score, and presses Submit.",
       "The debrief opens once everyone has scored, or with Open the debrief anyway. Start where the panel is furthest apart, then record the decision and why.",
