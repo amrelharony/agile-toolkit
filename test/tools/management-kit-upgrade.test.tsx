@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -17,6 +19,7 @@ import {
   MERIT_SLIPS_NOTE,
   PERSON_SORT_NOTE,
   TEAM_VALUES_KICKOFF_NOTE,
+  VALUES_SORT_NOTE,
 } from "@/lib/site/management-kit-disclosure";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -1364,6 +1367,18 @@ describe("motivators", () => {
 });
 
 describe("values", () => {
+  it("words the values sort's person note for what Amr sees of it (appended for owner approval, D14)", () => {
+    expect(VALUES_SORT_NOTE).toBe(
+      "A sort with a name says what matters to that person. Save one under a name only if they agree, and delete it when they ask. It's saved in this browser, and in your account too when you're signed in. Amr sees only how many sorts there are and, from 3 sorts with a top five, how many top fives hold each value, never a name or one person's sort."
+    );
+    expect(VALUES_SORT_NOTE).not.toMatch(/[—–]| - |average order/);
+    const leaf = readFileSync(
+      join(process.cwd(), "src/lib/site/management-kit-disclosure.ts"),
+      "utf8"
+    );
+    expect(leaf.trimEnd()).toMatch(/\/\/ Chains append their own constants below this line\.$/);
+  });
+
   it("sorts values into piles and a top five, adds values of one's own, and saves", async () => {
     await renderPage({ boards: false });
     await openTab("Values", /^My values/);
@@ -1394,6 +1409,9 @@ describe("values", () => {
       kind: "personal",
       moves: 2,
     });
+    // The person note says what Amr sees of values sorts: counts of top fives, not an order.
+    expect(screen.getByText(VALUES_SORT_NOTE)).toBeInTheDocument();
+    expect(screen.queryByText(PERSON_SORT_NOTE)).toBeNull();
     // Back out of Matters most: out of the top five too.
     openMenu("Move to…: Fun");
     fireEvent.click(screen.getByRole("menuitem", { name: "Matters less" }));

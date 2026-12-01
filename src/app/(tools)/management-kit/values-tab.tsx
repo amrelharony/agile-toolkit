@@ -107,8 +107,8 @@ import {
 } from "@/lib/management-kit/sorts";
 import {
   BEHAVIOURS_AI_LINE,
-  PERSON_SORT_NOTE,
   TEAM_VALUES_KICKOFF_NOTE,
+  VALUES_SORT_NOTE,
 } from "@/lib/site/management-kit-disclosure";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -445,7 +445,7 @@ function MySort({
             setStatus(null);
             setDraft((d) => ({ ...d, person }));
           }}
-          hint={PERSON_SORT_NOTE}
+          hint={VALUES_SORT_NOTE}
           placeholder="e.g. Sam"
           hideExamples
           offerAddToRoster={!readOnly}

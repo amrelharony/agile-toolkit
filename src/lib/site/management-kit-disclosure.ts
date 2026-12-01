@@ -36,4 +36,8 @@ export const PERSON_SORT_NOTE =
 export const TEAM_VALUES_KICKOFF_NOTE =
   "Your Team Canvas in Kickoff keeps its own list under What we hold to. Agreeing values here doesn't change it, so copy them across if you want one list.";
 
+/** Under the person field on Values: what Amr sees of values sorts (chain C23; owner approval, D14). */
+export const VALUES_SORT_NOTE =
+  "A sort with a name says what matters to that person. Save one under a name only if they agree, and delete it when they ask. It's saved in this browser, and in your account too when you're signed in. Amr sees only how many sorts there are and, from 3 sorts with a top five, how many top fives hold each value, never a name or one person's sort.";
+
 // Chains append their own constants below this line.
