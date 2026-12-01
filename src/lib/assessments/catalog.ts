@@ -49,11 +49,31 @@ export const ASSESSMENT_CATALOG: readonly InstrumentMeta[] = Object.freeze([
     minResponses: 3,
     listed: false,
   }),
+  meta({
+    id: "team-load",
+    version: 1,
+    toolId: "team-topologies",
+    name: "Team load check",
+    respondent: "team",
+    points: 5,
+    itemIds: [
+      "areas",
+      "learning",
+      "experts",
+      "waiting",
+      "switching",
+      "interruptions",
+      "toil",
+      "incidents",
+    ],
+    minResponses: 3,
+  }),
 ]);
 
 /** Each instrument's module, loaded on first use; alphabetical by id, one line each. */
 const LOADERS: Readonly<Record<string, () => Promise<{ instrument: AssessmentInstrument }>>> = {
   _sample: () => import("./instruments/_sample"),
+  "team-load": () => import("./instruments/team-load"),
 };
 
 const BY_ID = new Map(ASSESSMENT_CATALOG.map((m) => [m.id, m]));

@@ -12,10 +12,12 @@ import "server-only";
 
 import type { AssessmentInstrument } from "./types";
 import { instrument as sample } from "./instruments/_sample";
+import { instrument as teamLoad } from "./instruments/team-load";
 
 /** Every instrument by id. */
 export const INSTRUMENTS: Readonly<Record<string, AssessmentInstrument>> = Object.freeze({
   _sample: sample,
+  "team-load": teamLoad,
 });
 
 /** An instrument by id, or null for one the catalog doesn't hold. */
