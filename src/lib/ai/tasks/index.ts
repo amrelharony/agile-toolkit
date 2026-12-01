@@ -39,11 +39,13 @@ import { pokerSimilarTask } from "./planning-poker";
 import { productCanvasDraftTask, productCanvasGapsTask } from "./product-canvas";
 import { productGoalDraftTask } from "./product-goal";
 import { productMetricsSuggestTask } from "./product-metrics";
+import { quizDraftTask } from "./quiz";
 import { sizingDiscussTask, sizingSplitTask } from "./relative-sizing";
 import { releaseReadinessNotesTask } from "./release-readiness";
 import { groupTopicsTask, surprisePlanTask } from "./retro";
 import { retroActionsThemesTask } from "./retro-actions";
 import { categoriesTask, countermeasureTask, loopLinksTask, nextWhyTask } from "./root-cause";
+import { matchPatternsTask } from "./scrum-guide";
 import { smGrowthSummaryTask } from "./sm-growth";
 import { notebookTagTask, notebookWeeklySummaryTask } from "./sm-notebook";
 import { sprintRiskNoteTask } from "./sprint";
@@ -100,6 +102,7 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   productCanvasGapsTask,
   productGoalDraftTask,
   productMetricsSuggestTask,
+  quizDraftTask,
   sizingDiscussTask,
   sizingSplitTask,
   releaseReadinessNotesTask,
@@ -110,6 +113,7 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   categoriesTask,
   countermeasureTask,
   loopLinksTask,
+  matchPatternsTask,
   smGrowthSummaryTask,
   notebookWeeklySummaryTask,
   notebookTagTask,

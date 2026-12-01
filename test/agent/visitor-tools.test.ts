@@ -206,6 +206,12 @@ describe("buildVisitorTurnTools on the real registry", () => {
     expect(names("What is WSJF?", null)).toEqual([]);
   });
 
+  it("offers only the Scrum Guide's two reads to a plain question that names the Guide", () => {
+    const reads = ["tool_scrum_guide_search_guide", "tool_scrum_guide_read_section"];
+    expect(names("What does the Scrum Guide say about the Sprint Goal?", null)).toEqual(reads);
+    expect(names("what does the scrum guide say about done?", "retro")).toEqual(reads);
+  });
+
   it("keeps every tool the history called, even past a full list", () => {
     // An action nothing else this turn would pick.
     const obscure = "tool.token_cost_tracker.list_state";
@@ -354,5 +360,19 @@ describe("selectVisitorToolIds", () => {
       historyIds: ["tool.x.closed", "tool.gone"],
     });
     expect(picked).toEqual(["tool.fake.a0"]);
+  });
+
+  it("still offers the Scrum Guide's two reads to a plain question that names the Guide", () => {
+    const actions = [
+      { id: "tool.scrum_guide.search_guide", category: "read", toolId: "tool.scrum_guide" },
+      { id: "tool.scrum_guide.read_section", category: "read", toolId: "tool.scrum_guide" },
+      { id: "tool.retro.list_state", category: "read", toolId: "tool.retro" },
+    ];
+    expect(selectVisitorToolIds({ actions, plainQuestion: true, guideReads: true })).toEqual([
+      "tool.scrum_guide.search_guide",
+      "tool.scrum_guide.read_section",
+    ]);
+    expect(selectVisitorToolIds({ actions, plainQuestion: true })).toEqual([]);
+    expect(isPlainQuestion("What does the Scrum Guide say about the Sprint Goal?")).toBe(true);
   });
 });

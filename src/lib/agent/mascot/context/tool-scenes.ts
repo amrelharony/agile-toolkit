@@ -655,6 +655,14 @@ export const TOOL_SCENES: readonly ToolScenes[] = [
     open: ["shield"],
     actions: { amr_cheer: ["shield.together"] },
   },
+  // A note on a pattern makes him think along; a pattern sent to the next retro is a to-do
+  // taken, as in the Parking Lot. Trying to Using cheers ("scrum-guide", "milestone") in the
+  // same tick as pattern_adopted: no scene. Quiz waits for its live and one-screen play (P3.5b).
+  {
+    toolId: "scrum-guide",
+    open: [],
+    actions: { pattern_note_saved: ["sticky.think"], pattern_sent: ["todo.take"] },
+  },
 ];
 
 const BY_TOOL = new Map(TOOL_SCENES.map((t) => [t.toolId, t]));

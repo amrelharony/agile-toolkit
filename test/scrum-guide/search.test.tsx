@@ -1,0 +1,92 @@
+/**
+ * "Find in the Guide" (lib/scrum-guide/search): the page reads the parts
+ * from its own server-rendered HTML and Amr's search_guide from the
+ * generated text, and both give the same matches. Also: the best part
+ * first, a phrase over loose words, snippets cut to 200 characters, and
+ * nothing for words it can't match.
+ */
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render } from "@testing-library/react";
+import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
+import { GuideReader } from "@/app/(tools)/scrum-guide/guide-reader";
+import { sectionsFromDom } from "@/app/(tools)/scrum-guide/reader-tools";
+import { GUIDE_2020 } from "@/lib/scrum-guide/guide-2020";
+import { GUIDE_SECTION_IDS } from "@/lib/scrum-guide/ids";
+import {
+  GUIDE_SEARCH_MAX,
+  GUIDE_SNIPPET_MAX,
+  guideSearchSections,
+  guideWords,
+  searchGuide,
+} from "@/lib/scrum-guide/search";
+
+vi.mock("@/lib/utils/toast", () => ({
+  toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
+}));
+
+afterEach(cleanup);
+
+const QUERIES = [
+  "Sprint Goal",
+  "Product Goal",
+  "Definition of Done",
+  "self-managing",
+  "Daily Scrum",
+  "timebox",
+  "courage",
+  "Scrum Master",
+  "increment",
+  "zzz qqq",
+];
+
+describe("searchGuide", () => {
+  it("gives the same matches from the rendered page and from the generated text", () => {
+    const { container } = render(
+      <LiveAnnouncerProvider>
+        <GuideReader />
+      </LiveAnnouncerProvider>
+    );
+    const fromDom = sectionsFromDom(container);
+    const fromText = guideSearchSections(GUIDE_2020);
+    expect(fromDom.map((s) => s.id)).toEqual([...GUIDE_SECTION_IDS]);
+    expect(fromDom).toEqual(fromText);
+    for (const q of QUERIES) expect(searchGuide(fromDom, q), q).toEqual(searchGuide(fromText, q));
+  });
+
+  it("puts the part that names the words first", () => {
+    const sections = guideSearchSections(GUIDE_2020);
+    expect(searchGuide(sections, "Sprint Goal")[0].sectionId).toBe("sprint-goal");
+    expect(searchGuide(sections, "Product Goal")[0].sectionId).toBe("product-goal");
+    expect(searchGuide(sections, "Definition of Done")[0].sectionId).toBe("definition-of-done");
+    expect(searchGuide(sections, "Daily Scrum")[0].sectionId).toBe("daily-scrum");
+  });
+
+  it("keeps to eight matches with short snippets, and finds nothing in stop words", () => {
+    const sections = guideSearchSections(GUIDE_2020);
+    const many = searchGuide(sections, "Scrum Team");
+    expect(many).toHaveLength(GUIDE_SEARCH_MAX);
+    for (const m of many) expect(m.snippet.length).toBeLessThanOrEqual(GUIDE_SNIPPET_MAX);
+    expect(searchGuide(sections, "the and of")).toEqual([]);
+    expect(searchGuide(sections, "zzz qqq")).toEqual([]);
+  });
+
+  it("matches word forms and keeps the Guide's own words that retros drop", () => {
+    expect(guideWords("Sprints and teams").sort()).toEqual(["sprint", "team"]);
+    const fixture = [
+      { id: "a", title: "One", text: "Planning the work.\nMore here." },
+      { id: "b", title: "Two", text: "Nothing to see." },
+    ];
+    expect(searchGuide(fixture, "plans").map((m) => m.sectionId)).toEqual(["a"]);
+    expect(searchGuide(fixture, "plans")[0].snippet).toBe("Planning the work. More here.");
+  });
+
+  it("cuts a long snippet round the first hit, on words", () => {
+    const text = `${"lorem ".repeat(80)}target ${"ipsum ".repeat(80)}`;
+    const [m] = searchGuide([{ id: "a", title: "T", text }], "target");
+    expect(m.snippet.length).toBeLessThanOrEqual(GUIDE_SNIPPET_MAX);
+    expect(m.snippet.startsWith("…")).toBe(true);
+    expect(m.snippet.endsWith("…")).toBe(true);
+    expect(m.snippet).toContain("target");
+  });
+});

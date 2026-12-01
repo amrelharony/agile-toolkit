@@ -21,6 +21,7 @@ const NEW_TOOL_CATALOGS: readonly string[] = [
   "KNOW_EACH_OTHER_ACTIONS", // P3.4
   "TRAINING_PLANNER_ACTIONS", // P3.6a
   "COMMUNITY_OF_PRACTICE_ACTIONS", // P3.6a
+  "SCRUM_GUIDE_ACTIONS", // P3.5a
 ];
 
 /** The names phase 3 adds to existing tools' catalogs, by catalog and key (appended at each landing). */
