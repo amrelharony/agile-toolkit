@@ -16,12 +16,12 @@ export const GUIDES: ToolGuide[] = [
       "A problem that keeps coming back sprint after sprint.",
     ],
     steps: [
-      "Read the Guide: pick a part from Contents. Copy link shares the part you're on.",
+      "Read the Guide: pick a part from Contents, or Find in the Guide. Copy link shares a part, and Mark this part read keeps your place.",
       "The toolkit's notes say what changed in 2020 and which tool helps. Turn off Show the toolkit's notes to read the Guide alone.",
-      "In Patterns, pick what the team is stuck on, or describe it: Ask Amr suggests patterns, and Find without AI matches your words.",
-      "Mark a pattern Using, Trying or Not now, and add a note.",
-      "Try it at the next retro adds it to Retro Actions, with Undo.",
-      "Export patterns, or Copy this part with its credit.",
+      "In Patterns, pick what the team is stuck on, or describe it: Ask Amr suggests patterns, and Find without AI matches your words. Mark as trying keeps one, with Undo.",
+      "Mark a pattern Using, Trying or Not now, and add a note. Look back when a trial has run a few sprints.",
+      "On a marked pattern, Send to… then Try it at the next retro adds it to Retro Actions, with Undo.",
+      "Export saves your marked patterns as Markdown, and Copy this part copies a part of the Guide with its credit.",
     ],
     tips: [
       "The Guide's text is as published. The notes are ours.",
@@ -32,15 +32,15 @@ export const GUIDES: ToolGuide[] = [
   {
     toolId: "quiz",
     summary:
-      "Quiz helps a team learn Scrum together: practise alone with ready-made questions or your own, run a live quiz on everyone's phone with a leaderboard, or play on one screen. Every answer says why.",
+      "Quiz helps a team learn Scrum together: practise alone with ready-made questions or your own, run a live quiz on everyone's phone with a leaderboard, or play on one screen. Built-in questions say why.",
     whenToUse: [
       "A lunch-and-learn or a new team's first week.",
       "After a training, to check what stuck.",
       "Practising on your own.",
     ],
     steps: [
-      "Practise: pick a built-in set or one of your quizzes, how many questions and a timer.",
-      "My quizzes: write your own questions, copy from a built-in set, or Ask Amr to draft some. Drafts can't be played until you mark them as checked.",
+      "Practise: pick a built-in set or one of your quizzes, a topic, how many questions and a timer, then Start practice.",
+      "My quizzes: write your own questions, copy from a built-in set, or press Draft questions and Ask Amr to draft some (or Draft without AI), then Add the ones you want. Drafts can't be played until you mark them as checked.",
       "Live quiz: start a room. People join by link or QR code with a name they choose.",
       "After each question, Reveal shows how many picked each answer. The leaderboard shows at the end unless you choose otherwise.",
       "Save results keeps how many got each question right, never names.",
