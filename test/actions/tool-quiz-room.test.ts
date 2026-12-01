@@ -135,6 +135,34 @@ describe("tool.quiz room verbs", () => {
     expect(typeof label === "function" ? label({ seconds: 30 }) : label).toBe("Add 30 seconds");
   });
 
+  it("say on next's button whether it moves the quiz on or starts a finished one again", () => {
+    const label = registry.get("tool.quiz.next")!.confirmLabel;
+    const words = () => (typeof label === "function" ? label({}) : label);
+    const withPhase = (phase: "done" | "board") =>
+      fakeQuiz({
+        status: () =>
+          liveQuizStatus({
+            title: "Scrum basics",
+            phase,
+            question: 5,
+            of: 5,
+            answered: 0,
+            people: 4,
+            secondsLeft: null,
+            board: "end",
+            unsaved: false,
+          }),
+      });
+    unregister = registerLiveQuiz(withPhase("done"));
+    expect(words()).toBe("Start the live quiz again");
+    unregister();
+    unregister = registerLiveQuiz(withPhase("board"));
+    expect(words()).toBe("Move the live quiz on");
+    expect(registry.get("tool.quiz.next")!.description).toContain(
+      "start the same quiz again from its first question"
+    );
+  });
+
   it("stop reaching a quiz once its room unregisters", async () => {
     const off = registerLiveQuiz(fakeQuiz());
     off();
