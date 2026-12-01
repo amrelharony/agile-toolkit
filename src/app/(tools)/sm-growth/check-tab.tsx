@@ -85,11 +85,11 @@ export function planFullRefusal(withSummary: boolean): string {
 
 /**
  * Which way a kept focus line was suggested, for its step: the line's own
- * source when the summary panel gives one; else the summary's when this
- * keep wrote the summary (so the summary's source is this keep's). A line
- * kept on its own under a summary kept earlier may have come another way
- * (Ask Amr then, Suggest without AI now), so it claims neither: "own",
- * which the plan shows with no "Suggested by" note.
+ * source, which the summary panel gives for each kept line (so a line kept
+ * on its own under a summary kept earlier is labelled by this keep's way,
+ * not the earlier summary's); else the summary's when this keep wrote the
+ * summary. With neither it claims no way: "own", which the plan shows with
+ * no "Suggested by" note.
  */
 export function keptLineSource(
   line: object,

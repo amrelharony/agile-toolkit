@@ -118,10 +118,15 @@ export type SummarySuggestion =
   | { kind: "summary"; text: string; questions: string[] }
   | { kind: "focus"; dimensionId: string; text: string; toolId?: string };
 
-/** What a keep added, for a tool that does more with it (Scrum Master Growth's steps). */
+/**
+ * What a keep added, for a tool that does more with it (Scrum Master Growth's
+ * steps). A focus line carries the way this keep's suggestions were made, so
+ * a line kept on its own, under a summary kept earlier, is still labelled
+ * truly.
+ */
 export type SummaryAdded =
   | { kind: "summary"; text: string; questions: string[] }
-  | { kind: "focus"; focus: AssessmentFocus };
+  | { kind: "focus"; focus: AssessmentFocus; source?: AssessmentSummary["source"] };
 
 export type SummaryRemoved = { kind: "summary" } | { kind: "focus"; dimensionId: string };
 
@@ -239,7 +244,7 @@ export function keepSuggestions(
       refused.push(index);
       return;
     }
-    added.push({ kind: "focus", focus });
+    added.push({ kind: "focus", focus, source: meta.source });
   });
   if (added.length === 0) return { ok: false, reason: FOCUS_FULL };
   return { ok: true, next, added, refused };

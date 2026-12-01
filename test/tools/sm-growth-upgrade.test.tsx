@@ -486,14 +486,16 @@ describe("Scrum Master Growth: My check", () => {
     fireEvent.click(within(list).getAllByRole("button", { name: /^Keep: / })[1]);
     expect(rounds()[0].summary?.source).toBe("ai");
     expect(steps()).toHaveLength(1);
-    expect(steps()[0].source).toBe("own");
+    // The panel names this keep's way for the line, so it is labelled truly.
+    expect(steps()[0].source).toBe("fallback");
     expect(logs.at(-1)).toEqual({
       action: SM_GROWTH_ACTIONS.STEP_ADDED,
-      payload: { stepId: steps()[0].id, area: "product", source: "own" },
+      payload: { stepId: steps()[0].id, area: "product", source: "fallback" },
     });
     openTab("Growth plan");
     await screen.findByText(steps()[0].text, {}, LOADED);
     expect(screen.queryByText("Suggested by Amr")).toBeNull();
+    expect(screen.getByText("Suggested without AI")).toBeInTheDocument();
   });
 
   it("takes a kept line's own source first, else the summary this keep wrote", () => {

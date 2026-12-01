@@ -300,7 +300,7 @@ registry.register({
   name: "get_step",
   category: "read",
   description:
-    "One step of the user's growth plan in full. Params: {stepId}. Returns {found: true, id, area (the check's area id), text, why|null, status ('todo'|'doing'|'done'|'dropped'), due (YYYY-MM-DD)|null, doneAt|null, source ('own' typed on the page, or a focus line kept on its own under a summary kept earlier, whose way of being suggested isn't known; 'idea' picked from an area's ideas; 'ai' added by Amr or kept from Ask Amr's summary; 'fallback' kept from the summary suggested without AI), evidence: {day, text}[] (what the user tried; long texts cut)} or {found: false} (no such step, or an example's).",
+    "One step of the user's growth plan in full. Params: {stepId}. Returns {found: true, id, area (the check's area id), text, why|null, status ('todo'|'doing'|'done'|'dropped'), due (YYYY-MM-DD)|null, doneAt|null, source ('own' typed on the page; 'idea' picked from an area's ideas; 'ai' added by Amr or kept from Ask Amr's summary; 'fallback' kept from the summary suggested without AI), evidence: {day, text}[] (what the user tried; long texts cut)} or {found: false} (no such step, or an example's).",
   paramsSchema: GetStepParams,
   handler: (params) => getStep(browserStore, params),
   mcpHandler: (params, ctx) => getStep(serverStore(ctx.userId), params),

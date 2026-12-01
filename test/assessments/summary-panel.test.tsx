@@ -212,6 +212,7 @@ describe("AssessmentSummaryPanel: keeping", () => {
       {
         kind: "focus",
         focus: expect.objectContaining({ dimensionId: "focus", toolId: "sprint-goal" }),
+        source: "fallback",
       },
     ]);
 
@@ -275,6 +276,23 @@ describe("AssessmentSummaryPanel: keeping", () => {
     expect(replaced.ok && replaced.next.focus).toEqual([
       { dimensionId: "focus", text: "New", sentTo: sent.focus[0].sentTo },
     ]);
+  });
+
+  it("names the way a focus line kept on its own was suggested, keeping the summary's", () => {
+    const at = "2026-11-30T11:00:00.000Z";
+    const out = keepSuggestions(
+      { ...kept, source: "ai" },
+      [{ kind: "focus", dimensionId: "d", text: "Try d" }],
+      { source: "fallback", at }
+    );
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.added[0]).toEqual({
+      kind: "focus",
+      focus: { dimensionId: "d", text: "Try d" },
+      source: "fallback",
+    });
+    expect(out.next.source).toBe("ai");
   });
 });
 
