@@ -201,6 +201,25 @@ describe("inviteFrom (the question without AI)", () => {
     );
   });
 
+  it("keeps the case a goal was typed in, unless it opens with a common word", () => {
+    const fill = (goal: string) => inviteFrom(s("ls-1-2-4-all"), goal);
+    // Names, products, places and days keep their capital.
+    expect(fill("Jira clean-up")).toBe("What ideas do you have for Jira clean-up?");
+    expect(fill("Monday's release")).toBe("What ideas do you have for Monday's release?");
+    expect(fill("Sarah's handover")).toBe("What ideas do you have for Sarah's handover?");
+    expect(fill("London office move")).toBe("What ideas do you have for London office move?");
+    expect(fill("Open Space day")).toBe("What ideas do you have for Open Space day?");
+    expect(fill("A/B tests")).toBe("What ideas do you have for A/B tests?");
+    expect(fill("FEWER bugs")).toBe("What ideas do you have for FEWER bugs?");
+    // A common opening word reads lower-case mid-sentence.
+    expect(fill("Our release process")).toBe("What ideas do you have for our release process?");
+    expect(fill("Fewer, calmer releases")).toBe(
+      "What ideas do you have for fewer, calmer releases?"
+    );
+    expect(fill("A calmer handover")).toBe("What ideas do you have for a calmer handover?");
+    expect(fill("Improving onboarding")).toBe("What ideas do you have for improving onboarding?");
+  });
+
   it("gives the card's own question for a blank goal", () => {
     expect(inviteFrom(s("ls-1-2-4-all"), "   ")).toBe("What ideas do you have for [the goal]?");
   });

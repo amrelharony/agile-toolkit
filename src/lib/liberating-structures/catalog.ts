@@ -1210,15 +1210,56 @@ export function stepsMinutes(s: LsStructure): number | null {
 /** A structure's one [bracket]: what the goal fills. */
 export const INVITE_BRACKET = /\[[^\]]*\]/;
 
-/** The goal as it reads inside a question: one line, no closing punctuation, lower-case start. */
+/**
+ * Common words a goal opens with that read lower-case mid-sentence ("Fewer
+ * late releases" → "…for fewer late releases?"). Only these lose their
+ * capital: any other capitalised first word may be a name, a product, a
+ * place or a day ("Jira clean-up", "Monday's release", "London office
+ * move"), so it keeps the capital it was typed with. Words that are also
+ * names, product or method names ("May", "Go", "Open", "New", "Sprint")
+ * are left out on purpose.
+ */
+const GOAL_OPENERS: ReadonlySet<string> = new Set(
+  [
+    // Articles, quantifiers and pronouns
+    "a all an any both each every fewer less many more most much my no not our",
+    "some that the their these this those too we your",
+    // Question words
+    "how what when where whether which who why",
+    // Describing words
+    "better calmer cheaper clear clearer easier faster first happier higher last late",
+    "longer lower quicker safer shorter simpler slower smaller smoother steadier stronger",
+    // Doing words a goal often opens with
+    "add adding agree agreeing align aligning avoid avoiding build building change",
+    "changing choose choosing clarify cut cutting decide deciding define deliver",
+    "delivering design designing drop dropping end ending find finding finish finishing",
+    "fix fixing get getting grow growing handle handling help helping improve improving",
+    "increase increasing keep keeping learn learning make making manage managing plan",
+    "planning prepare preparing prevent preventing prioritise prioritising prioritize",
+    "prioritizing reduce reducing remove removing review reviewing share sharing ship",
+    "shipping simplify speed speeding start starting stop stopping support supporting",
+    "tackle tackling understand understanding unblock unblocking",
+  ]
+    .join(" ")
+    .split(" ")
+);
+
+/**
+ * The goal as it reads inside a question: one line, no closing
+ * punctuation, and the case it was typed in, except a common opening word
+ * (GOAL_OPENERS), which starts lower-case.
+ */
 function goalPhrase(goal: string): string {
   const one = goal
     .replace(/\s+/g, " ")
     .trim()
     .replace(/[.?!;:,]+$/, "")
     .trim();
-  // "Fewer late releases" reads "fewer late releases" mid-sentence; "API speed" stays.
-  if (/^[A-Z][a-z]/.test(one)) return one.charAt(0).toLowerCase() + one.slice(1);
+  // A whole first word: "Fewer late" and "Fewer, calmer" yes; "A/B tests" and "API speed" no.
+  const first = /^[A-Z][a-z]*(?=[ ,;:]|$)/.exec(one)?.[0];
+  if (first && GOAL_OPENERS.has(first.toLowerCase())) {
+    return one.charAt(0).toLowerCase() + one.slice(1);
+  }
   return one;
 }
 
