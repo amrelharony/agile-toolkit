@@ -14,8 +14,20 @@
  * read it alike.
  */
 
-import { TOOL_LIST_MAX, type PracticeCommunity } from "@/lib/stores/workspace-types";
-import type { SectionCredit, SectionDef, SectionFormat } from "@/lib/sectioned/model";
+import {
+  COMMUNITY_ITEM_MAX,
+  TOOL_LIST_MAX,
+  type PracticeCommunity,
+  type SectionItem,
+} from "@/lib/stores/workspace-types";
+import {
+  cleanSections,
+  sectionGaps,
+  type SectionCredit,
+  type SectionDef,
+  type SectionFormat,
+  type Sections,
+} from "@/lib/sectioned/model";
 
 /** Where the charter's three parts come from: shown under the charter and in the Markdown. */
 export const CHARTER_CREDIT: SectionCredit = {
@@ -136,6 +148,29 @@ export const CHARTER_DRAFT_FORMAT: SectionFormat = {
   ...CHARTER_FORMAT,
   sections: SECTIONS.map((d) => (d.kind === "list" ? d : { ...d, kind: "list" as const, max: 1 })),
 };
+
+/**
+ * A community's charter read against the format (lib/sectioned's
+ * `cleanSections`): sections it doesn't have are dropped, a list keeps its
+ * first `max` lines, a single answer its first, each text cut to
+ * COMMUNITY_ITEM_MAX. Every reader of the charter goes through this.
+ */
+export function charterOf(c: Pick<PracticeCommunity, "sections">): Sections<SectionItem> {
+  return cleanSections<SectionItem>(c.sections, CHARTER_FORMAT, {
+    itemMax: COMMUNITY_ITEM_MAX,
+    longMax: COMMUNITY_ITEM_MAX,
+  });
+}
+
+/** What the charter still lacks, as sentences: an empty required section, a line still holding [brackets]. */
+export function charterGapLines(sections: Sections<SectionItem>): string[] {
+  return sectionGaps(CHARTER_FORMAT, sections).map((g) => {
+    const label = charterSection(g.sectionId)?.label ?? g.sectionId;
+    return g.kind === "empty"
+      ? `“${label}” is empty.`
+      : `A line in “${label}” still has [brackets] to fill in.`;
+  });
+}
 
 /**
  * What is wrong with a community's charter against the format, as one
