@@ -14,6 +14,7 @@ import {
   HIRING_MAX,
   HIRING_STATUS_LABEL,
   HIRING_TEMPLATE_LABEL,
+  plural,
   validateHiringPlan,
   withStatus,
   type PlanDraft,
@@ -28,6 +29,7 @@ import {
 } from "@/lib/stores/workspace-types";
 import { AddQuestions, type AddQuestionsHandle } from "./add-questions";
 import { CompetenciesSection } from "./competencies";
+import { CloseOffer } from "./candidates/close-offer";
 import type { HiringHandle } from "./hiring-handle";
 import { ReviewPanel } from "./review-panel";
 import { StagesSection } from "./stages";
@@ -41,7 +43,9 @@ const STATUS_OPTIONS = HIRING_PLAN_STATUSES.map((s) => ({
  * The Plan tab for one plan: its role, status and summary (with Save a copy
  * and Remove plan), the lock line on a locked plan, the competencies with
  * their questions, Add questions, Check the questions, the stages, and the
- * fairness note.
+ * fairness note. Closing a role with candidates offers to remove them now
+ * (`candidateCount` and `onRemoveCandidates` come from the page, which
+ * reads the candidate store).
  */
 export const PlanTab = forwardRef<
   HTMLHeadingElement,
@@ -51,13 +55,30 @@ export const PlanTab = forwardRef<
     handle: HiringHandle;
     onCopy: () => void;
     onRemove: () => void;
+    /** How many candidates the plan has (none until the candidate store has loaded). */
+    candidateCount: number;
+    /** Remove the plan's candidates, with Undo. */
+    onRemoveCandidates: () => void;
   }
->(function PlanTab({ plan, locked, handle, onCopy, onRemove }, headingRef) {
+>(function PlanTab(
+  { plan, locked, handle, onCopy, onRemove, candidateCount, onRemoveCandidates },
+  headingRef
+) {
   const announce = useAnnounce();
   const [editing, setEditing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [offer, setOffer] = useState(false);
   const editRef = useRef<HTMLButtonElement>(null);
+  const statusRef = useRef<HTMLDivElement>(null);
   const addQuestionsRef = useRef<AddQuestionsHandle>(null);
+  const focusStatus = () =>
+    setTimeout(
+      () =>
+        statusRef.current
+          ?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')
+          ?.focus(),
+      0
+    );
 
   const setStatus = (status: HiringPlanStatus) => {
     // Pressing the status already chosen changes nothing, so nothing is
@@ -67,12 +88,23 @@ export const PlanTab = forwardRef<
     setProblem(out);
     if (out) return;
     if (status === "closed") {
-      // A milestone with no cheer. The Candidates tab adds its count and its removal offer.
-      handle.log(plan.id, HIRING_KIT_ACTIONS.ROLE_CLOSED, { planId: plan.id });
+      // A milestone with no cheer, with how many candidates the role had.
+      handle.log(plan.id, HIRING_KIT_ACTIONS.ROLE_CLOSED, {
+        planId: plan.id,
+        candidates: candidateCount,
+      });
+      setOffer(candidateCount > 0);
     } else {
       handle.log(plan.id, HIRING_KIT_ACTIONS.PLAN_UPDATED, { planId: plan.id });
+      setOffer(false);
     }
-    announce(`${plan.role} is now ${HIRING_STATUS_LABEL[status].toLowerCase()}.`);
+    announce(
+      `${plan.role} is now ${HIRING_STATUS_LABEL[status].toLowerCase()}.${
+        status === "closed" && candidateCount > 0
+          ? ` It has ${plural(candidateCount, "candidate")}: remove them now, or keep them.`
+          : ""
+      }`
+    );
   };
 
   return (
@@ -118,7 +150,7 @@ export const PlanTab = forwardRef<
           </div>
         </div>
         {plan.summary && <p className="text-sm text-text">{plan.summary}</p>}
-        <div className="flex min-w-0 flex-col gap-1.5">
+        <div ref={statusRef} className="flex min-w-0 flex-col gap-1.5">
           <span className="text-sm text-text">Status</span>
           <ToggleGroup
             label="Status"
@@ -127,6 +159,20 @@ export const PlanTab = forwardRef<
             onValueChange={setStatus}
           />
         </div>
+        {offer && plan.status === "closed" && candidateCount > 0 && (
+          <CloseOffer
+            count={candidateCount}
+            onRemove={() => {
+              onRemoveCandidates();
+              setOffer(false);
+              focusStatus();
+            }}
+            onKeep={() => {
+              setOffer(false);
+              focusStatus();
+            }}
+          />
+        )}
         {editing && (
           <RoleForm
             plan={plan}

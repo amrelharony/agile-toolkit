@@ -32,4 +32,11 @@ export interface HiringHandle {
   }) => string | null;
   /** Log a history action, for a real plan only (example plans aren't logged). */
   log: (planId: string, action: string, payload?: Record<string, unknown>) => void;
+  /**
+   * Unlock a locked plan, through the lock module's `unlockedPlan`: only
+   * the page can, because only the page sees the candidates (the Candidates
+   * tab passes whether any of the plan's candidates has a submitted
+   * scorecard). Null once unlocked (or when it wasn't locked), else why not.
+   */
+  unlock: (planId: string, hasSubmittedScores: boolean) => string | null;
 }

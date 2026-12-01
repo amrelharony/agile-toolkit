@@ -802,7 +802,10 @@ describe("the plan", () => {
     fireEvent.click(within(status).getByRole("radio", { name: "Closed" }));
     expect(storedPlan()).toMatchObject({ status: "closed" });
     expect(storedPlan().closedAt).toBeTruthy();
-    expect(logged(HIRING_KIT_ACTIONS.ROLE_CLOSED)[0].payload).toEqual({ planId: "hire_a" });
+    expect(logged(HIRING_KIT_ACTIONS.ROLE_CLOSED)[0].payload).toEqual({
+      planId: "hire_a",
+      candidates: 0,
+    });
     fireEvent.click(within(status).getByRole("radio", { name: "Open" }));
     expect(storedPlan().closedAt).toBeUndefined();
   });

@@ -1,0 +1,376 @@
+"use client";
+
+import Link from "next/link";
+import { forwardRef, useRef, useState } from "react";
+import { ArrowLeft, ClipboardList, Pencil, Plus, Trash2 } from "lucide-react";
+import { useAnnounce } from "@/components/a11y/live-announcer";
+import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
+import { IconButton } from "@/components/ui/icon-button";
+import { debriefGate } from "@/lib/hiring/candidates/debrief";
+import {
+  CANDIDATE_STATUSES,
+  CANDIDATE_STATUS_LABEL,
+  countText,
+  dayText,
+  newScorecardId,
+  scorecardFromDraft,
+  scorecardRoomProblem,
+  scoredCount,
+  stageQuestions,
+  withCandidateChanged,
+  withScorecard,
+  type CandidateOutcome,
+  type CandidateStatus,
+  type HiringCandidate,
+  type HiringScorecard,
+  type ScorecardDraft,
+} from "@/lib/hiring/candidates/model";
+import { writeCandidates } from "@/lib/hiring/candidates/store";
+import { isLocked } from "@/lib/hiring/lock";
+import { HIRING_KIT_ACTIONS } from "@/lib/history/event-actions";
+import type { HiringPlan } from "@/lib/stores/workspace-types";
+import { isExampleId } from "@/lib/utils/example-id";
+import { undoable } from "@/lib/utils/undoable";
+import { SELECT_CLASS } from "../fields";
+import type { HiringHandle } from "../hiring-handle";
+import { DebriefPanel } from "./debrief-panel";
+import { ScorecardForm, type ScorecardFormHandle } from "./scorecard-form";
+
+const nowIso = () => new Date().toISOString();
+const focusSoon = (find: () => HTMLElement | null | undefined) =>
+  setTimeout(() => find()?.focus(), 0);
+const editButton = (id: string) =>
+  document.querySelector<HTMLElement>(`[data-scorecard-edit="${id}"]`);
+
+/** "Sam's scorecard for Panel interview". */
+const cardName = (card: HiringScorecard, stage: string) =>
+  `${card.interviewer}'s scorecard for ${stage}`;
+
+/**
+ * One candidate: their status, their scorecards (stage, interviewer and
+ * whether it's submitted, never the scores), Add a scorecard, and the
+ * debrief with the decision. While a scorecard is open, only it shows, so
+ * each interviewer scores alone. The first submitted scorecard of a real
+ * candidate locks the plan (lib/hiring/lock), through the page's handle.
+ */
+export const CandidateView = forwardRef<
+  HTMLHeadingElement,
+  {
+    plan: HiringPlan;
+    candidate: HiringCandidate;
+    handle: HiringHandle;
+    onBack: () => void;
+    onRemove: () => void;
+  }
+>(function CandidateView({ plan, candidate, handle, onBack, onRemove }, headingRef) {
+  const announce = useAnnounce();
+  const [editing, setEditing] = useState<{ card: HiringScorecard | null } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<ScorecardFormHandle>(null);
+  const debriefRef = useRef<HTMLHeadingElement>(null);
+  const stageName = (id: string) =>
+    plan.stages.find((s) => s.id === id)?.name ?? "a stage no longer in the plan";
+  const room =
+    plan.stages.length === 0
+      ? "Add an interview stage on the Plan tab first: a scorecard is filled in for a stage."
+      : scorecardRoomProblem(candidate);
+
+  const change = (fn: (c: HiringCandidate) => HiringCandidate | string) =>
+    writeCandidates((list) => withCandidateChanged(list, candidate.id, fn, nowIso()));
+
+  const setStatus = (status: CandidateStatus) => {
+    if (status === candidate.status) return;
+    const out = change((c) => ({ ...c, status }));
+    setProblem(out);
+    if (!out)
+      announce(`${candidate.label} is now ${CANDIDATE_STATUS_LABEL[status].toLowerCase()}.`);
+  };
+
+  const openForm = (card: HiringScorecard | null) => {
+    setProblem(null);
+    setNote(null);
+    setEditing({ card });
+    setTimeout(() => formRef.current?.focus(), 0);
+  };
+
+  const closeForm = (focusId: string | null) => {
+    setEditing(null);
+    focusSoon(() => (focusId ? editButton(focusId) : addRef.current));
+  };
+
+  const saveCard = (draft: ScorecardDraft, submit: boolean): string | null => {
+    const prev = editing?.card ?? null;
+    const now = nowIso();
+    const questions = stageQuestions(plan, prev?.stageId ?? draft.stageId);
+    const { card, dropped } = scorecardFromDraft(
+      draft,
+      questions,
+      prev,
+      prev?.id ?? newScorecardId(),
+      now,
+      submit
+    );
+    const firstSubmit = submit && !prev?.submittedAt;
+    let opened = false;
+    const out = change((c) => {
+      const next = withScorecard(c, card);
+      if (typeof next === "string") return next;
+      if (firstSubmit && !next.debriefOpenedAt && debriefGate(next, plan).open) {
+        opened = true;
+        return { ...next, debriefOpenedAt: now };
+      }
+      return next;
+    });
+    if (out) return out;
+    const name = cardName(card, stageName(card.stageId));
+    let lockedNow = false;
+    if (firstSubmit) {
+      // The first submitted scorecard of a real candidate locks the plan, so
+      // every candidate gets the same competencies and questions.
+      if (!isExampleId(candidate.id) && !isLocked(plan)) {
+        const lock = handle.write(plan.id, (p) => (isLocked(p) ? null : { ...p, lockedAt: now }));
+        if (!lock) {
+          lockedNow = true;
+          handle.log(plan.id, HIRING_KIT_ACTIONS.PLAN_LOCKED, { planId: plan.id });
+        }
+      }
+      handle.log(plan.id, HIRING_KIT_ACTIONS.SCORECARD_SUBMITTED, {
+        planId: plan.id,
+        stageId: card.stageId,
+        scored: scoredCount(card),
+      });
+    }
+    const said = [
+      submit
+        ? prev?.submittedAt
+          ? `Saved the changes to ${name}.`
+          : `Submitted ${name}.`
+        : `Saved ${name} as a draft.`,
+      dropped > 0
+        ? `Dropped ${countText(dropped, "score")} for ${dropped === 1 ? "a question" : "questions"} this stage no longer asks.`
+        : "",
+      lockedNow ? "The plan is now locked for scoring." : "",
+      opened ? "Everyone has submitted, so the debrief is open." : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    setNote(said);
+    announce(said);
+    closeForm(card.id);
+    return null;
+  };
+
+  const removeCard = (card: HiringScorecard) => {
+    const index = candidate.scorecards.findIndex((s) => s.id === card.id);
+    const name = cardName(card, stageName(card.stageId));
+    const out = change((c) => ({ ...c, scorecards: c.scorecards.filter((s) => s.id !== card.id) }));
+    if (out) {
+      setProblem(out);
+      return;
+    }
+    // Written above; the toast only offers to put it back.
+    undoable({
+      id: `hiring-scorecard-${card.id}-${Date.now()}`,
+      label: `Removed ${name}`,
+      apply: () => {},
+      revert: () => {
+        writeCandidates(
+          (list) =>
+            withCandidateChanged(
+              list,
+              candidate.id,
+              (c) => {
+                if (c.scorecards.some((s) => s.id === card.id)) return c;
+                const scorecards = [...c.scorecards];
+                scorecards.splice(Math.min(index, scorecards.length), 0, card);
+                return { ...c, scorecards };
+              },
+              nowIso()
+            ),
+          { restore: true }
+        );
+      },
+    });
+    const rest = candidate.scorecards.filter((s) => s.id !== card.id);
+    const next = rest[index] ?? rest[index - 1];
+    focusSoon(() => (next ? editButton(next.id) : addRef.current));
+  };
+
+  const openDebrief = () => {
+    const out = change((c) => (c.debriefOpenedAt ? c : { ...c, debriefOpenedAt: nowIso() }));
+    setProblem(out);
+    if (!out) focusSoon(() => debriefRef.current);
+  };
+
+  const decide = (outcome: CandidateOutcome, reason: string): string | null => {
+    const out = change((c) => ({ ...c, decision: { outcome, reason, at: nowIso() } }));
+    if (out) return out;
+    handle.log(plan.id, HIRING_KIT_ACTIONS.DECISION_RECORDED, { planId: plan.id });
+    announce(`Recorded the decision for ${candidate.label}.`);
+    return null;
+  };
+
+  return (
+    <section aria-labelledby={`hiring-candidate-${candidate.id}`} className="min-w-0 space-y-4">
+      <Button type="button" variant="ghost" size="sm" onClick={onBack}>
+        <ArrowLeft aria-hidden="true" />
+        All candidates
+      </Button>
+      <div className="flex flex-wrap items-start gap-2">
+        <h3
+          id={`hiring-candidate-${candidate.id}`}
+          ref={headingRef}
+          tabIndex={-1}
+          className="min-w-0 flex-1 basis-40 font-display text-lg text-text outline-none"
+        >
+          {candidate.label}
+        </h3>
+        {!editing && (
+          <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
+            <Trash2 aria-hidden="true" />
+            Remove candidate
+          </Button>
+        )}
+      </div>
+
+      {editing ? (
+        <ScorecardForm
+          ref={formRef}
+          plan={plan}
+          candidate={candidate}
+          card={editing.card}
+          onSave={saveCard}
+          onCancel={() => closeForm(editing.card?.id ?? null)}
+        />
+      ) : (
+        <>
+          <Field label="Status" className="min-w-0 sm:max-w-xs">
+            {(props) => (
+              <select
+                {...props}
+                className={SELECT_CLASS}
+                value={candidate.status}
+                onChange={(e) => setStatus(e.target.value as CandidateStatus)}
+              >
+                {CANDIDATE_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {CANDIDATE_STATUS_LABEL[s]}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          {candidate.status === "hired" && (
+            <p className="text-sm text-text">
+              <Link
+                href="/onboarding-tracker"
+                className="inline-flex items-center text-accent underline underline-offset-2 pointer-coarse:min-h-11"
+              >
+                Plan their first weeks in the Onboarding Speed Tracker
+              </Link>
+              <span className="text-sub"> Nothing from the Hiring Kit goes there.</span>
+            </p>
+          )}
+
+          <section aria-labelledby={`hiring-scorecards-${candidate.id}`} className="space-y-2">
+            <h4
+              id={`hiring-scorecards-${candidate.id}`}
+              className="font-display text-base text-text"
+            >
+              Scorecards
+            </h4>
+            {candidate.scorecards.length === 0 ? (
+              <p className="text-sm text-sub">
+                No scorecard yet. Each interviewer fills in their own, alone.
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {candidate.scorecards.map((card) => {
+                  const stage = stageName(card.stageId);
+                  const name = cardName(card, stage);
+                  return (
+                    <li
+                      key={card.id}
+                      className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-3"
+                    >
+                      <div className="min-w-0 flex-1 basis-48">
+                        <p className="text-sm text-text">
+                          {stage} · {card.interviewer}
+                        </p>
+                        <p className="text-xs text-sub">
+                          {card.submittedAt
+                            ? `Submitted ${dayText(card.submittedAt)}${card.editedAfterSubmit ? ", changed after" : ""}`
+                            : "Draft, not submitted"}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        data-scorecard-edit={card.id}
+                        aria-label={`${card.submittedAt ? "Edit" : "Continue"} ${name}`}
+                        onClick={() => openForm(card)}
+                      >
+                        <Pencil aria-hidden="true" />
+                        {card.submittedAt ? "Edit" : "Continue"}
+                      </Button>
+                      <IconButton
+                        label={`Remove ${name}`}
+                        icon={<Trash2 aria-hidden="true" />}
+                        onClick={() => removeCard(card)}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                ref={addRef}
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-disabled={room ? true : undefined}
+                aria-describedby={room ? `hiring-scorecard-room-${candidate.id}` : undefined}
+                onClick={() => {
+                  if (!room) openForm(null);
+                }}
+              >
+                <Plus aria-hidden="true" />
+                Add a scorecard
+              </Button>
+              {room && (
+                <span id={`hiring-scorecard-room-${candidate.id}`} className="text-xs text-sub">
+                  {room}
+                </span>
+              )}
+            </div>
+          </section>
+
+          {note && (
+            <p className="flex min-w-0 items-start gap-1.5 text-sm text-text">
+              <ClipboardList className="mt-0.5 h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
+              <span className="min-w-0">{note}</span>
+            </p>
+          )}
+          {problem && (
+            <p role="status" className="text-sm text-warning">
+              {problem}
+            </p>
+          )}
+
+          <DebriefPanel
+            ref={debriefRef}
+            plan={plan}
+            candidate={candidate}
+            onOpen={openDebrief}
+            onDecide={decide}
+          />
+        </>
+      )}
+    </section>
+  );
+});

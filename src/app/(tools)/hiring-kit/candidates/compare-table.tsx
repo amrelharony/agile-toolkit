@@ -1,0 +1,75 @@
+"use client";
+
+import { useMemo } from "react";
+import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
+import { compareRows, meanText, type CompareRow } from "@/lib/hiring/candidates/debrief";
+import type { HiringCandidate } from "@/lib/hiring/candidates/model";
+import type { HiringPlan } from "@/lib/stores/workspace-types";
+
+const NOT_SCORED = "Not scored";
+
+/**
+ * Compare: the plan's candidates whose debrief has opened or who have a
+ * decision, with the panel mean per competency and the weighted evidence.
+ * Rows stay in the order the candidates were added until a column heading
+ * is chosen to sort (aria-sort); nothing labels a rank.
+ */
+export function CompareTable({
+  plan,
+  candidates,
+}: {
+  plan: HiringPlan;
+  candidates: readonly HiringCandidate[];
+}) {
+  const rows = useMemo(() => compareRows(candidates, plan), [candidates, plan]);
+  const columns = useMemo<DataTableColumn<CompareRow>[]>(
+    () => [
+      {
+        key: "candidate",
+        header: "Candidate",
+        primary: true,
+        cell: (r) => r.candidate.label,
+        sortValue: (r) => r.candidate.label,
+      },
+      ...plan.competencies.map(
+        (c): DataTableColumn<CompareRow> => ({
+          key: `c-${c.id}`,
+          header: c.name,
+          align: "right",
+          cell: (r) => {
+            const v = r.panel[c.id];
+            return v === null || v === undefined ? NOT_SCORED : meanText(v);
+          },
+          sortValue: (r) => r.panel[c.id] ?? null,
+        })
+      ),
+      {
+        key: "weighted",
+        header: "Weighted evidence",
+        align: "right",
+        cell: (r) =>
+          r.weighted.value === null ? NOT_SCORED : `${meanText(r.weighted.value)} of 4`,
+        sortValue: (r) => r.weighted.value,
+      },
+    ],
+    [plan.competencies]
+  );
+  if (rows.length === 0) return null;
+  return (
+    <section aria-labelledby="hiring-compare" className="min-w-0 space-y-2">
+      <h3 id="hiring-compare" className="font-display text-base text-text">
+        Compare
+      </h3>
+      <p className="text-sm text-sub">
+        Candidates whose debrief has opened: the panel&apos;s mean for each competency. Choose a
+        column heading to sort.
+      </p>
+      <DataTable
+        columns={columns}
+        rows={rows}
+        rowKey={(r) => r.candidate.id}
+        caption={`Compare candidates for ${plan.role}`}
+      />
+    </section>
+  );
+}
