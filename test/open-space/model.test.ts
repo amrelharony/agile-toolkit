@@ -13,24 +13,26 @@ import {
   OPEN_SPACE_PRINCIPLES,
   agendaProblems,
   applyLayout,
-  boardPrompt,
   fitsRow,
-  goingFromBoard,
-  goingFromVotes,
   layoutOf,
   mergeSessions,
   nowAndNext,
   placeName,
   readOpenSpaceEvent,
   readOpenSpaceEvents,
-  sessionsFromPosts,
-  sessionsFromRound,
   slotTimes,
   slotsFrom,
   spacesFrom,
   suggestLayout,
   withStatus,
 } from "@/lib/open-space/model";
+import {
+  boardPrompt,
+  goingFromBoard,
+  goingFromVotes,
+  sessionsFromPosts,
+  sessionsFromRound,
+} from "@/lib/open-space/board";
 import { blankSetup, setupOf, validateOpenSpace } from "@/lib/open-space/setup";
 import { layoutProblems } from "@/lib/boards/model";
 import type { OpenSpaceEvent, OpenSpaceSession } from "@/lib/stores/workspace-types";
