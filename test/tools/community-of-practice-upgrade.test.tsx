@@ -420,20 +420,26 @@ describe("topics", () => {
     expect(screen.getByText("Done (session removed)")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Status of Topic t1"), { target: { value: "dropped" } });
     expect(byId("cop_1").topics![0].status).toBe("dropped");
+    // A delete has Undo, and focus lands on the backlog's heading.
+    fireEvent.click(screen.getByRole("button", { name: "Delete Topic t1" }));
+    expect(byId("cop_1").topics!.map((t) => t.id)).toEqual(["t2"]);
+    expect(screen.getByRole("heading", { name: "Topic backlog" })).toHaveFocus();
+    undo("Deleted “Topic t1”");
+    expect(byId("cop_1").topics!.map((t) => t.id)).toEqual(["t1", "t2"]);
   });
 
-  it("links a poll of the open topics in Quick Vote, numbered, after the #", () => {
+  it("links a poll of the open topics in Quick Vote, numbered, after the #", async () => {
     seed([community({ topics: [topic("t1")] })]);
     renderPage();
     tab("Topics");
     expect(
-      screen.getByText("Add two open topics to vote on them in Quick Vote.")
+      await screen.findByText("Add two open topics to vote on them in Quick Vote.")
     ).toBeInTheDocument();
     cleanup();
     seed([community({ topics: [topic("t1", { votes: 2 }), topic("t2")] })]);
     renderPage();
     tab("Topics");
-    const link = screen.getByRole("link", { name: /Vote in Quick Vote/ });
+    const link = await screen.findByRole("link", { name: /Vote in Quick Vote/ });
     const href = link.getAttribute("href")!;
     expect(href.startsWith("/quick-vote#")).toBe(true);
     expect(href).not.toContain("?");
@@ -655,6 +661,45 @@ describe("how it's going, deep links and the export", () => {
     expect(await screen.findByRole("heading", { level: 2, name: /Alpha/ })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Sessions" })).toHaveAttribute("aria-selected", "true");
     expect(window.location.search).toBe("");
+  });
+
+  it("opens a community by ?community=, and ignores one that isn't there", async () => {
+    seed([community({ id: "cop_a", name: "Alpha" }), community({ id: "cop_b", name: "Beta" })]);
+    window.history.replaceState(null, "", "/community-of-practice?community=cop_b");
+    renderPage();
+    expect(await screen.findByRole("heading", { level: 2, name: /Beta/ })).toBeInTheDocument();
+    cleanup();
+    window.history.replaceState(null, "", "/community-of-practice?community=cop_gone");
+    renderPage();
+    expect(await screen.findByRole("heading", { level: 2, name: /Alpha/ })).toBeInTheDocument();
+  });
+
+  it("shows where a topic came from, and never plans one from the example", () => {
+    const { community: c, sessions: ss } = buildExample();
+    seed([c], ss);
+    renderPage();
+    tab("Topics");
+    expect(screen.getByRole("link", { name: /From training plan/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Plan a session on/ })).toBeNull();
+  });
+
+  it("shows how each statement moved since the pulse before, both with 3 answers", () => {
+    const { community: c, sessions: ss } = buildExample();
+    seed([c], ss);
+    renderPage();
+    tab("Pulse");
+    expect(screen.getByText("3.1 of 5, down 0.6 since the pulse before")).toBeInTheDocument();
+    expect(screen.getAllByText(/no change since the pulse before/).length).toBe(4);
+  });
+
+  it("links a session's format to the tool that runs it", () => {
+    seed([community()]);
+    renderPage();
+    tab("Sessions");
+    fireEvent.change(screen.getByLabelText("How it ran"), { target: { value: "lean-coffee" } });
+    expect(
+      screen.getByRole("link", { name: "Run it in Retro with the Lean Coffee format" })
+    ).toHaveAttribute("href", "/retro");
   });
 
   it("exports the community shown as Markdown", () => {

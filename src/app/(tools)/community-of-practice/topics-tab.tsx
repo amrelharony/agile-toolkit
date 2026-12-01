@@ -43,7 +43,6 @@ import {
   withTopicPatch,
   withTopicStatus,
 } from "@/lib/community/model";
-import { POLL_SHORTENED_LINE, topicPollHref } from "@/lib/community/poll";
 import { COMMUNITY_OF_PRACTICE_ACTIONS } from "@/lib/history/event-actions";
 import { COMMUNITY_TOPICS_AI_LINE } from "@/lib/site/community-disclosure";
 import {
@@ -66,6 +65,30 @@ const STATUS_OPTIONS = COMMUNITY_TOPIC_STATUSES.map((s) => ({
   value: s,
   label: TOPIC_STATUS_LABELS[s],
 }));
+
+type PollModule = typeof import("@/lib/community/poll");
+
+/**
+ * The poll link's module, loaded after the tab shows: Quick Vote's link
+ * helpers bring its round checks, which the page needs for nothing else.
+ */
+function usePollModule(): PollModule | null {
+  const [mod, setMod] = useState<PollModule | null>(null);
+  useEffect(() => {
+    let live = true;
+    import("@/lib/community/poll")
+      .then((m) => {
+        if (live) setMod(m);
+      })
+      .catch(() => {
+        /* offline or a stale chunk: the poll link stays away */
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+  return mod;
+}
 
 /** What the page says when the kit's topic rule refuses a topic. */
 export const TOPIC_REFUSAL_TEXT: Record<TopicRefusal | "blank", string> = {
@@ -108,12 +131,15 @@ function TopicRow({
   sessionIds,
   plans,
   highlight,
+  onRemoved,
 }: {
   topic: CommunityTopic;
   handle: CommunityHandle;
   sessionIds: ReadonlySet<string>;
   plans: readonly TrainingPlan[];
   highlight: boolean;
+  /** The row went: the tab moves focus somewhere that stays. */
+  onRemoved: () => void;
 }) {
   const { community: c, write, log, example } = handle;
   const rowRef = useRef<HTMLLIElement>(null);
@@ -138,7 +164,7 @@ function TopicRow({
     const w = write((cur, now) => withTopicStatus(cur, topic.id, status, now));
     if (w.ok) log(COMMUNITY_OF_PRACTICE_ACTIONS.COMMUNITY_UPDATED, { communityId: c.id });
   };
-  const remove = () =>
+  const remove = () => {
     removeWithUndo<CommunityTopic>({
       label: `Deleted “${shortText(topic.title)}”`,
       update: (fn) => {
@@ -147,6 +173,8 @@ function TopicRow({
       },
       match: (t) => t.id === topic.id,
     });
+    onRemoved();
+  };
 
   return (
     <li
@@ -246,9 +274,11 @@ export function TopicsTab({
   const [offer, setOffer] = useState<{ ideas: Idea[]; source: AiSource } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const buttonWrap = useRef<HTMLDivElement>(null);
+  const listHeading = useRef<HTMLHeadingElement>(null);
   const topics = orderedTopics(c);
   const sessionIds = new Set(sessions.map((s) => s.id));
-  const poll = topicPollHref(c);
+  const pollModule = usePollModule();
+  const poll = pollModule ? pollModule.topicPollHref(c) : null;
 
   /** Add one topic through the kit's rule: its id, or the refusal's sentence. */
   const addOne = (input: {
@@ -415,23 +445,32 @@ export function TopicsTab({
         </p>
       )}
 
-      <div className="space-y-1">
-        {poll ? (
-          <>
-            <Link
-              href={poll}
-              className="min-touch-coarse inline-flex items-center gap-1.5 text-sm text-accent underline-offset-2 hover:underline"
-            >
-              <Vote className="h-4 w-4" aria-hidden="true" />
-              Vote in Quick Vote
-            </Link>
-            <p className="text-xs text-sub">{POLL_SHORTENED_LINE}</p>
-          </>
-        ) : (
-          <p className="text-xs text-sub">Add two open topics to vote on them in Quick Vote.</p>
-        )}
-      </div>
+      {pollModule && (
+        <div className="space-y-1">
+          {poll ? (
+            <>
+              <Link
+                href={poll}
+                className="min-touch-coarse inline-flex items-center gap-1.5 text-sm text-accent underline-offset-2 hover:underline"
+              >
+                <Vote className="h-4 w-4" aria-hidden="true" />
+                Vote in Quick Vote
+              </Link>
+              <p className="text-xs text-sub">{pollModule.POLL_SHORTENED_LINE}</p>
+            </>
+          ) : (
+            <p className="text-xs text-sub">Add two open topics to vote on them in Quick Vote.</p>
+          )}
+        </div>
+      )}
 
+      <h3
+        ref={listHeading}
+        tabIndex={-1}
+        className="text-sm font-semibold text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        Topic backlog
+      </h3>
       {topics.length === 0 ? (
         <p className="text-sm text-sub">No topics yet. Add one above, or ask for ideas.</p>
       ) : (
@@ -447,6 +486,7 @@ export function TopicsTab({
               sessionIds={sessionIds}
               plans={plans}
               highlight={focusTopic === t.id}
+              onRemoved={() => listHeading.current?.focus()}
             />
           ))}
         </ul>

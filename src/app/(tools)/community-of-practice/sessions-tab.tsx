@@ -464,15 +464,17 @@ function SessionCard({
               <IconButton
                 label={`Delete the takeaway ${shortText(t.text, 60)}`}
                 icon={<Trash2 className="h-4 w-4" />}
-                onClick={() =>
+                onClick={() => {
                   removeWithUndo<Takeaway>({
                     label: `Deleted “${shortText(t.text)}”`,
                     update: (fn) => {
                       writeTakeaways((list) => fn(list));
                     },
                     match: (x) => x.id === t.id,
-                  })
-                }
+                  });
+                  // The line went: focus lands on its session.
+                  ref.current?.focus();
+                }}
               />
             </li>
           ))}

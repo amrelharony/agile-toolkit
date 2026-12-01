@@ -9,7 +9,7 @@
  * "Add the next six sessions to your calendar".
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CalendarPlus, Trash2, UserPlus } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { PeoplePicker, PersonPicker } from "@/components/team/person-picker";
@@ -116,7 +116,8 @@ function Members({ handle, today }: { handle: CommunityHandle; today: string }) 
     }));
     if (w.ok) log(COMMUNITY_OF_PRACTICE_ACTIONS.COMMUNITY_UPDATED, { communityId: c.id });
   };
-  const remove = (m: CommunityMember) =>
+  const heading = useRef<HTMLHeadingElement>(null);
+  const remove = (m: CommunityMember) => {
     removeWithUndo<CommunityMember>({
       label: `Removed ${m.name}`,
       update: (fn) => {
@@ -125,10 +126,18 @@ function Members({ handle, today }: { handle: CommunityHandle; today: string }) 
       },
       match: (x) => x.id === m.id,
     });
+    // The row went: focus lands on the list's heading.
+    heading.current?.focus();
+  };
 
   return (
     <section aria-labelledby={`${c.id}-members`} className="space-y-3">
-      <h3 id={`${c.id}-members`} className="text-sm font-semibold text-text">
+      <h3
+        id={`${c.id}-members`}
+        ref={heading}
+        tabIndex={-1}
+        className="text-sm font-semibold text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
         Members
       </h3>
       <p className="text-sm text-sub">

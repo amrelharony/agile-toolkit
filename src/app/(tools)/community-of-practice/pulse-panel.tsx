@@ -114,7 +114,8 @@ export function PulsePanel({
     roundHeading.current?.focus();
   }, [open]);
 
-  const remove = (p: CommunityPulse) =>
+  const pastHeading = useRef<HTMLHeadingElement>(null);
+  const remove = (p: CommunityPulse) => {
     removeWithUndo<CommunityPulse>({
       label: `Deleted the pulse of ${dayLabel(p.at)}`,
       update: (fn) => {
@@ -127,6 +128,9 @@ export function PulsePanel({
       },
       match: (x) => x.id === p.id,
     });
+    // The pulse went: focus lands on the list's heading.
+    pastHeading.current?.focus();
+  };
 
   return (
     <div className="space-y-4">
@@ -171,7 +175,12 @@ export function PulsePanel({
         </Button>
       )}
       <section aria-labelledby={`${c.id}-pulses`} className="space-y-2">
-        <h3 id={`${c.id}-pulses`} className="text-sm font-semibold text-text">
+        <h3
+          id={`${c.id}-pulses`}
+          ref={pastHeading}
+          tabIndex={-1}
+          className="text-sm font-semibold text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
           Past pulses
         </h3>
         {pulses.length === 0 ? (
