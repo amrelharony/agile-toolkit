@@ -1,0 +1,127 @@
+"use client";
+
+/**
+ * "Ask the group": one card above the initiatives, never inside a tab, so
+ * the round stays up whatever tab or card changes. People pick where they
+ * are on the change curve on their own phones, in Quick Vote's room (they
+ * see Quick Vote on /join), or the host counts paper slips here. Totals
+ * only, shown from 5 answers (feelings data); nothing per person is kept.
+ *
+ * The page holds the subject (the initiative and group asked) and saves the
+ * totals to the stored document, never the example. Loaded with
+ * next/dynamic when the host first presses Ask the group, so the vote kit
+ * isn't on the page before.
+ */
+
+import { useState, type MutableRefObject } from "react";
+import { Calculator, Radio, X } from "lucide-react";
+import { VoteRoundPanel } from "@/components/collab/vote-room";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
+import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
+import type { ChoiceRoundResult } from "@/lib/realtime/vote-room/choice";
+import { useVoteRoomsAvailable } from "@/lib/realtime/vote-room/use-vote-room";
+import { curveSheet } from "@/lib/adkar/curve";
+import { ADKAR_CURVE_ROOM_NOTE } from "@/lib/site/org-disclosure";
+import { CountHands } from "../../quick-vote/count-hands";
+
+/** Feelings about a change: totals only, from 5 answers (the base's sensitive floor). */
+export const CURVE_MIN_N = MIN_SAMPLE.psychSafety;
+
+export interface CurveSubject {
+  initiativeId: string;
+  groupId: string;
+  groupName: string;
+  change: string;
+}
+
+export function CurveRound({
+  subject,
+  onSave,
+  onSaveCounts,
+  onLiveChange,
+  endRoomRef,
+  onClose,
+  note,
+}: {
+  subject: CurveSubject;
+  /** The kit's Save round: an undo, or false when nothing was saved (the page says why). */
+  onSave: (result: ChoiceRoundResult) => false | (() => void);
+  /** Counted slips' Save round: true when saved; `onUndone` runs on its Undo. */
+  onSaveCounts: (result: ChoiceRoundResult, onUndone: () => void) => boolean;
+  onLiveChange: (room: { minN: number; unsaved: boolean } | null) => void;
+  endRoomRef: MutableRefObject<(() => Promise<void>) | null>;
+  /** Close the card (the page asks first while a room is open). */
+  onClose: () => void;
+  /** Why the last save didn't happen, or "". */
+  note: string;
+}) {
+  const availability = useVoteRoomsAvailable();
+  const [counting, setCounting] = useState(false);
+  const liveOff = !availability.available && availability.reason !== "auth-pending";
+  const sheet = curveSheet(subject.change);
+
+  return (
+    <Card className="border-accent/40 bg-surface" data-curve-round>
+      <CardContent className="space-y-3 p-4">
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <h2 className="flex items-center gap-2 text-base font-semibold text-text">
+              <Radio className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+              Ask the group: {subject.groupName}
+            </h2>
+            <p className="break-words text-sm text-sub">
+              Where they are now with “{subject.change}”, on the change curve.
+            </p>
+          </div>
+          <IconButton
+            label="Close Ask the group"
+            icon={<X className="h-4 w-4" />}
+            className="text-sub hover:text-text"
+            onClick={onClose}
+          />
+        </div>
+        <p className="text-sm text-text">{ADKAR_CURVE_ROOM_NOTE}</p>
+        <VoteRoundPanel
+          tool="quick-vote"
+          kind="choice"
+          toolName="ADKAR Change Tracker"
+          sheet={sheet}
+          minN={CURVE_MIN_N}
+          onLiveChange={onLiveChange}
+          endRoomRef={endRoomRef}
+          onSave={onSave}
+          oneScreen={{
+            description:
+              "Collect paper slips, so nobody's answer is seen, count them, then type the totals here.",
+            action: (
+              <Button
+                type="button"
+                variant="outline"
+                className="gap-1.5"
+                aria-expanded={counting}
+                onClick={() => setCounting((c) => !c)}
+              >
+                <Calculator aria-hidden="true" />
+                {counting ? "Hide count entry" : "Count the slips"}
+              </Button>
+            ),
+          }}
+        />
+        {(counting || liveOff) && (
+          <CountHands
+            key={`${subject.initiativeId}:${subject.groupId}`}
+            sheet={sheet}
+            minN={CURVE_MIN_N}
+            slips
+            onSave={onSaveCounts}
+          />
+        )}
+        <p role="status" className={note ? "text-sm text-warning" : "sr-only"}>
+          {note}
+        </p>
+      </CardContent>
+    </Card>
+  );
+}

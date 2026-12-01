@@ -12,6 +12,83 @@ import {
   stageDurations,
 } from "@/lib/adkar/model";
 import { formatDate } from "@/lib/utils/formatters";
+import {
+  KOTTER_LABEL,
+  KOTTER_STATUS_LABEL,
+  KOTTER_STEPS,
+  kotterChecked,
+  kotterStatusOf,
+  kotterSummaryText,
+} from "@/lib/adkar/kotter";
+import {
+  LEAN_DECISION_LABEL,
+  LEAN_STAGE_LABEL,
+  hasLeanChange,
+  leanOf,
+} from "@/lib/adkar/lean-change";
+import { CURVE_LABEL } from "@/lib/adkar/curve";
+
+/** An initiative's lenses as Markdown: Kotter check, Lean Change, each group's change curve. */
+function lensLines(i: AdkarInitiative): string[] {
+  const lines: string[] = [];
+  if (kotterChecked(i.kotter)) {
+    lines.push("### Kotter check", "", oneLine(kotterSummaryText(i.kotter)), "");
+    for (const step of KOTTER_STEPS) {
+      const note = i.kotter?.[step]?.note;
+      lines.push(
+        `- ${KOTTER_LABEL[step]}: ${KOTTER_STATUS_LABEL[kotterStatusOf(i.kotter, step)]}${note ? ` (${oneLine(note)})` : ""}`
+      );
+    }
+    lines.push("");
+  }
+  if (hasLeanChange(i)) {
+    const lean = leanOf(i);
+    lines.push("### Lean Change", "");
+    if (lean.insights.length > 0) {
+      lines.push("Insights:", "", ...lean.insights.map((x) => `- ${oneLine(x.text)}`), "");
+    }
+    if (lean.options.length > 0) {
+      lines.push(
+        "Options:",
+        "",
+        ...lean.options.map(
+          (o) => `- ${oneLine(o.text)} (value ${o.value ?? "—"}, cost ${o.cost ?? "—"})`
+        ),
+        ""
+      );
+    }
+    if (lean.experiments.length > 0) {
+      lines.push(
+        row(["Experiment", "Stage", "Look back on", "What we learned", "Decision"]),
+        row(["---", "---", "---", "---", "---"]),
+        ...lean.experiments.map((e) =>
+          row([
+            e.text,
+            LEAN_STAGE_LABEL[e.stage],
+            e.reviewOn ?? "—",
+            e.learned ?? "—",
+            e.decision ? LEAN_DECISION_LABEL[e.decision] : "—",
+          ])
+        ),
+        ""
+      );
+    }
+  }
+  for (const g of i.groups ?? []) {
+    const curve = g.curve ?? [];
+    if (curve.length === 0) continue;
+    lines.push(
+      `### Change curve: ${oneLine(g.name)}`,
+      "",
+      ...curve.map(
+        (r) =>
+          `- ${r.on}: ${CURVE_LABEL[r.stage]}${r.source === "room" ? ` (${r.answers ?? 0} ${r.answers === 1 ? "answer" : "answers"})` : ""}`
+      ),
+      ""
+    );
+  }
+  return lines;
+}
 
 const oneLine = (s: string) => s.replace(/\s*[\r\n]+\s*/g, " ").trim();
 /** A table cell: one line, with pipes escaped so they don't split the cell. */
@@ -87,6 +164,7 @@ export function adkarToMarkdown(initiatives: readonly AdkarInitiative[], today: 
       );
     }
     lines.push("");
+    lines.push(...lensLines(i));
   }
   return `${lines.join("\n").trimEnd()}\n`;
 }
