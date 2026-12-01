@@ -473,6 +473,12 @@ describe("shell", () => {
     expect(screen.getByRole("group", { name: /Areas to ask about/ })).toBeDisabled();
     expect(screen.getByRole("tab", { name: "Delegation · live" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "End the live round?" })).toBeNull();
+    // The host is told why, and how to close it.
+    expect(
+      screen.getByText(
+        "This round's board isn't here any more, so its results can't be saved. Use End room when you're done."
+      )
+    ).toBeInTheDocument();
   });
 
   it("asks before deleting an area the live round asks about, then ends the room first", async () => {

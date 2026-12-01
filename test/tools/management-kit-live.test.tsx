@@ -227,6 +227,13 @@ describe("the Management Kit's delegation round", () => {
     // The room goes on: no end was sent, and the host can still reveal.
     expect(ch.sent(VOTE_ROOM_EVENTS.end)).toHaveLength(0);
     expect(rooms.at(-1)).not.toBeNull();
+    // The host is told why nothing can be saved, naming the room's own button.
+    expect(
+      screen.getByText(
+        "This round's board isn't here any more, so its results can't be saved. Use End room when you're done."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "End room" })).toBeInTheDocument();
     const reveal = await screen.findByRole("button", { name: "Reveal results" });
     await waitFor(() => expect(reveal).toBeEnabled());
     fireEvent.click(reveal);

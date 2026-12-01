@@ -74,6 +74,10 @@ const nowIso = () => new Date().toISOString();
 const goneLine = (n: number) =>
   `${areasText(n)} the round asked ${n === 1 ? "isn't" : "aren't"} on the board any more`;
 
+/** Said while a room is open on a board deleted from outside the page. */
+export const BOARD_GONE_LINE =
+  "This round's board isn't here any more, so its results can't be saved. Use End room when you're done.";
+
 /** The hint for the talk after the reveal. */
 export const ROUND_TALK_HINT =
   "Pick at once, then talk: whoever picked highest or lowest, say why if you're happy to.";
@@ -114,11 +118,8 @@ export function LiveSlot({
   // While a room is open it asks about the held board: the store's copy
   // while it's there, else the snapshot (it was deleted by Amr or a sync),
   // so the room never unmounts without the signed end.
-  const subject: DelegationBoard | null = held
-    ? board && board.id === held.boardId
-      ? board
-      : held.board
-    : board;
+  const boardGone = held !== null && !(board && board.id === held.boardId);
+  const subject: DelegationBoard | null = held ? (boardGone ? held.board : board) : board;
 
   const chosen = useMemo(() => {
     if (!subject) return [];
@@ -218,6 +219,11 @@ export function LiveSlot({
         Everyone picks a level for each area at once, from 1 (the leader decides alone) to 7 (the
         team decides alone). The room sees the totals only.
       </p>
+      {boardGone && (
+        <p role="status" className="text-sm text-warning">
+          {BOARD_GONE_LINE}
+        </p>
+      )}
       {subject.areas.length === 0 ? (
         <p className="text-sm text-sub">Add a decision area to ask about first.</p>
       ) : (
