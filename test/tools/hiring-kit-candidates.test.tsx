@@ -454,6 +454,48 @@ describe("the debrief", () => {
     );
   });
 
+  it("names the stage on two notes from one interviewer on a question in two stages, each its own row", async () => {
+    const errors = vi.spyOn(console, "error");
+    const twoStages = plan({
+      stages: [
+        { id: "s1", name: "Panel", minutes: 60, questionIds: ["q1", "q2"], interviewers: ["Sam"] },
+        { id: "s2", name: "Team chat", minutes: 30, questionIds: ["q1"], interviewers: ["Sam"] },
+      ],
+    });
+    seed(
+      [twoStages],
+      [
+        candidate({
+          debriefOpenedAt: AT,
+          scorecards: [
+            card({
+              id: "hsc_panel",
+              interviewer: "Sam",
+              scores: { q1: 3, q2: 3 },
+              evidence: { q1: "Said so on the panel.", q2: "Listened first." },
+            }),
+            card({
+              id: "hsc_chat",
+              stageId: "s2",
+              interviewer: "Sam",
+              scores: { q1: 2 },
+              evidence: { q1: "Said so in the chat." },
+            }),
+          ],
+        }),
+      ]
+    );
+    await openCandidate("C-01");
+    const notes = within(screen.getByRole("list", { name: "Evidence for Ordering the backlog" }))
+      .getAllByRole("listitem")
+      .map((li) => li.textContent);
+    expect(notes).toEqual([
+      "Sam (Panel), question 1, scored 3: Said so on the panel.",
+      "Sam (Team chat), question 1, scored 2: Said so in the chat.",
+    ]);
+    expect(errors.mock.calls.flat().join(" ")).not.toMatch(/same key/);
+  });
+
   it("links a hire to the Onboarding Speed Tracker, sending nothing", async () => {
     seed([plan()], [candidate()]);
     await openCandidate("C-01");

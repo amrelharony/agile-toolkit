@@ -193,6 +193,31 @@ describe("debriefOf", () => {
     expect(row.talkFirst).toBe(true);
   });
 
+  it("keeps one note per scorecard, with its stage, when a question sits in two stages", () => {
+    const twoStages: HiringPlan = {
+      ...plan,
+      stages: [plan.stages[0], { ...plan.stages[1], questionIds: ["q4", "q1"] }],
+    };
+    const panel = card({
+      id: "p",
+      scores: { q1: 3 },
+      evidence: { q1: "On the panel." },
+      submittedAt: AT,
+    });
+    const chat = card({
+      id: "t",
+      stageId: "s2",
+      scores: { q1: 2 },
+      evidence: { q1: "In the team chat." },
+      submittedAt: LATER,
+    });
+    const notes = debriefOf(candidate([panel, chat]), twoStages).competencies[0].notes;
+    expect(notes.map((n) => [n.cardId, n.stageId, n.interviewer, n.questionId, n.note])).toEqual([
+      ["p", "s1", "Ana", "q1", "On the panel."],
+      ["t", "s2", "Ana", "q1", "In the team chat."],
+    ]);
+  });
+
   it("counts only submitted scorecards on the plan's stages and questions", () => {
     const draft = card({ id: "dr", interviewer: "Ben", scores: { q1: 1 } });
     const removedQ = card({ id: "rq", interviewer: "Ben", scores: { gone: 1 }, submittedAt: AT });

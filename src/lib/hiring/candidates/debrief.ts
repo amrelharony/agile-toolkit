@@ -83,6 +83,10 @@ export interface InterviewerMean {
 }
 
 export interface EvidenceNote {
+  /** The scorecard it came from: with questionId, the note's own key (a question can sit in two stages). */
+  cardId: string;
+  /** That scorecard's stage. */
+  stageId: string;
   interviewer: string;
   questionId: string;
   /** The question's number in the plan. */
@@ -180,6 +184,8 @@ export function debriefOf(c: HiringCandidate, plan: HiringPlan): Debrief {
         const note = card.evidence[q.id];
         if (note && has) {
           notes.push({
+            cardId: card.id,
+            stageId: card.stageId,
             interviewer: card.interviewer,
             questionId: q.id,
             number: numbers.get(q.id) ?? 0,

@@ -15,6 +15,7 @@ import {
   NOT_ASKED,
   countText,
   dayText,
+  interviewerKey,
   validateDecision,
   type CandidateOutcome,
   type DecisionDraft,
@@ -173,15 +174,29 @@ function DebriefBody({
             )}
             {row.notes.length > 0 && (
               <ul aria-label={`Evidence for ${row.competency.name}`} className="space-y-1 text-sm">
-                {row.notes.map((n) => (
-                  <li key={`${n.interviewer}-${n.questionId}`} className="min-w-0 text-text">
-                    <span className="text-sub">
-                      {n.interviewer}, question {n.number},{" "}
-                      {n.score !== null ? `scored ${n.score}` : NOT_ASKED.toLowerCase()}:
-                    </span>{" "}
-                    {n.note}
-                  </li>
-                ))}
+                {row.notes.map((n) => {
+                  // The same interviewer on the same question in two stages:
+                  // name the stage, so the two notes can be told apart.
+                  const twice = row.notes.some(
+                    (o) =>
+                      o !== n &&
+                      o.questionId === n.questionId &&
+                      interviewerKey(o.interviewer) === interviewerKey(n.interviewer)
+                  );
+                  const stage = twice
+                    ? (plan.stages.find((s) => s.id === n.stageId)?.name ?? null)
+                    : null;
+                  return (
+                    <li key={`${n.cardId}-${n.questionId}`} className="min-w-0 text-text">
+                      <span className="text-sub">
+                        {n.interviewer}
+                        {stage ? ` (${stage})` : ""}, question {n.number},{" "}
+                        {n.score !== null ? `scored ${n.score}` : NOT_ASKED.toLowerCase()}:
+                      </span>{" "}
+                      {n.note}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </li>
