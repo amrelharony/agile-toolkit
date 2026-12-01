@@ -391,7 +391,7 @@ describe("Team Types: how teams work together and the map", () => {
     );
     expect(links()[0].status).toBe("ended");
     fireEvent.click(
-      screen.getByRole("button", { name: "Delete: Enablement → Checkout, facilitating" })
+      screen.getByRole("button", { name: "Delete: Enablement → Checkout, facilitating (ended)" })
     );
     expect(links()).toEqual([]);
     expect(lastUndo().id).toBe("team-topologies-link-removed");
@@ -613,14 +613,23 @@ describe("Team Types: links and the export", () => {
 
 describe("Team Types: more of the page", () => {
   it("edits a team and logs the update", async () => {
-    seed({ teams: [team("a", "Payments", { type: "stream-aligned" })] });
+    seed({
+      teams: [
+        team("a", "Payments", { type: "stream-aligned", offers: "Card checks as a service" }),
+      ],
+    });
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Edit Payments" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Purpose" }), {
       target: { value: "Takes card payments" },
     });
+    // A field the form clears stays cleared.
+    fireEvent.change(screen.getByRole("textbox", { name: "What we offer other teams" }), {
+      target: { value: "" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Save team" }));
     await waitFor(() => expect(teams()[0].purpose).toBe("Takes card payments"));
+    expect(teams()[0].offers).toBeUndefined();
     expect(logged(A.TEAM_UPDATED)).toEqual([
       { action: A.TEAM_UPDATED, payload: { type: "stream-aligned" } },
     ]);

@@ -99,7 +99,8 @@ export function Interactions({ teams, links, today, onSave, onEnd, onRemove }: I
         <ul ref={listRef} className="min-w-0 space-y-2">
           {ordered.map((l, i) => {
             const due = overdueKind(l, today);
-            const text = linkText(l, nameOf);
+            // An ended link can sit beside a live one between the same teams: its controls say so.
+            const text = `${linkText(l, nameOf)}${l.status === "ended" ? " (ended)" : ""}`;
             return (
               <li
                 key={l.id}
@@ -113,7 +114,7 @@ export function Interactions({ teams, links, today, onSave, onEnd, onRemove }: I
               >
                 <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0 flex-1 basis-56">
-                    <p className="break-words font-medium text-text">{text}</p>
+                    <p className="break-words font-medium text-text">{linkText(l, nameOf)}</p>
                     <p className="text-xs text-sub">
                       {TEAM_STATUS_LABEL[l.status]}
                       {l.until && TEAM_MODE_INFO[l.mode].ends ? ` · until ${dayText(l.until)}` : ""}

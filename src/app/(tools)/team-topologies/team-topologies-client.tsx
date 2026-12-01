@@ -117,6 +117,32 @@ export const teamCardId = (id: string) => `tt-team-${id}`;
 const ws = () => useWorkspaceStore.getState();
 const storedTeam = (id: string) => (ws().orgTeams ?? []).find((t) => t.id === id);
 
+/** The fields the team form and the link form own: a save replaces them, keeping any other field. */
+const TEAM_FORM_KEYS = [
+  "name",
+  "type",
+  "purpose",
+  "members",
+  "size",
+  "areas",
+  "offers",
+  "contact",
+  "ours",
+] as const;
+const LINK_FORM_KEYS = ["from", "to", "mode", "status", "purpose", "until"] as const;
+
+/** `stored` without `keys`, then `next` over it: a field the form cleared stays cleared. */
+function replaceFields<T extends object>(
+  stored: T | undefined,
+  keys: readonly string[],
+  next: T
+): T {
+  if (!stored) return next;
+  const rest = { ...stored } as Record<string, unknown>;
+  for (const k of keys) delete rest[k];
+  return { ...rest, ...next } as T;
+}
+
 /** "Payments, 2 links and 3 load checks" (the parts that are there). */
 function withParts(name: string, links: number, rounds: number): string {
   const parts = [
@@ -258,7 +284,7 @@ export function TeamTopologiesClient() {
       return;
     }
     const stored = storedTeam(team.id);
-    ws().upsertOrgTeam(stored ? { ...stored, ...team } : team);
+    ws().upsertOrgTeam(replaceFields(stored, TEAM_FORM_KEYS, team));
     log(added ? A.TEAM_ADDED : A.TEAM_UPDATED, { type: team.type ?? "none" });
     setForm(null);
     goTo(teamCardId(team.id));
@@ -331,7 +357,7 @@ export function TeamTopologiesClient() {
 
   const saveLink = (link: TeamInteraction, added: boolean) => {
     const stored = (ws().teamInteractions ?? []).find((l) => l.id === link.id);
-    ws().upsertTeamInteraction(stored ? { ...stored, ...link } : link);
+    ws().upsertTeamInteraction(replaceFields(stored, LINK_FORM_KEYS, link));
     log(A.INTERACTION_SET, { mode: link.mode, created: added });
   };
   const endLink = (link: TeamInteraction) => {

@@ -376,9 +376,12 @@ export function LoadSection({
             <div className="min-w-0 space-y-2">
               <p className="text-sm font-semibold text-text">{team.name}&apos;s load checks</p>
               <ul ref={listRef} className="min-w-0 space-y-2">
-                {[...own].reverse().map((r, i) => {
+                {[...own].reverse().map((r, i, list) => {
                   const band = inst ? loadReading(inst, r).band?.label : undefined;
-                  const label = `${r.name}, ${dayText(r.date)}`;
+                  // Two checks of one team on one day get their own names: "(2 of 2 that day)".
+                  const sameDay = list.filter((x) => x.date === r.date && x.name === r.name);
+                  const nth = sameDay.length > 1 ? sameDay.length - sameDay.indexOf(r) : 0;
+                  const label = `${r.name}, ${dayText(r.date)}${nth ? ` (${nth} of ${sameDay.length} that day)` : ""}`;
                   return (
                     <li
                       key={r.id}
