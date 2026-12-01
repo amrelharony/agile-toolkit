@@ -608,6 +608,33 @@ describe("results of a team game", () => {
     expect(screen.getByRole("heading", { name: r1.prompt })).toBeInTheDocument();
   });
 
+  it("says so when the questions missed have since been reworded", async () => {
+    useWorkspaceStore.setState({
+      quizRuns: [
+        {
+          id: "qrun_team0003",
+          source: { quizId: "quiz_a" },
+          title: "Team quiz",
+          mode: "screen",
+          day: "2026-11-30",
+          finishedAt: AT,
+          players: 3,
+          questions: [{ prompt: "A question that was reworded?", answered: 3, right: 0 }],
+          createdAt: AT,
+          updatedAt: AT,
+        },
+      ],
+    });
+    renderPage();
+    tab("Results");
+    fireEvent.click(screen.getByText("Team quiz", { selector: "summary span" }));
+    await click(screen.getByRole("button", { name: /^Practise the missed ones from result 1/ }));
+    expect(
+      await screen.findByText("Those questions can't be played here any more.", undefined, LOADED)
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start practice" })).toHaveFocus();
+  });
+
   it("offers nothing to practise once the quiz has gone", () => {
     useWorkspaceStore.setState({
       quizBanks: [],
