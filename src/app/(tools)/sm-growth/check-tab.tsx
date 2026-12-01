@@ -83,6 +83,22 @@ export function planFullRefusal(withSummary: boolean): string {
     : `${said} ${GROWTH_PLAN_FULL}`;
 }
 
+/**
+ * Which way a kept focus line was suggested, for its step: the line's own
+ * source when the summary panel gives one; else the summary's when this
+ * keep wrote the summary (so the summary's source is this keep's). A line
+ * kept on its own under a summary kept earlier may have come another way
+ * (Ask Amr then, Suggest without AI now), so it claims neither: "own",
+ * which the plan shows with no "Suggested by" note.
+ */
+export function keptLineSource(
+  line: object,
+  keptSummarySource: AssessmentSummary["source"] | null
+): SmGrowthStep["source"] {
+  if ("source" in line && (line.source === "ai" || line.source === "fallback")) return line.source;
+  return keptSummarySource ?? "own";
+}
+
 type Log = (action: string, payload: Record<string, unknown>) => void;
 
 export interface CheckTabProps {
@@ -236,6 +252,8 @@ export function CheckTab({
     const fresh = readSteps(ws().smGrowthSteps);
     const at = new Date().toISOString();
     const example = isExampleId(round.id);
+    // `next.source` is this keep's only when the keep holds the summary paragraph.
+    const keptSummary = added.some((a) => a.kind === "summary") ? next.source : null;
     const newSteps: SmGrowthStep[] = [];
     for (const a of added) {
       if (a.kind !== "focus") continue;
@@ -249,7 +267,7 @@ export function CheckTab({
         id,
         area,
         text,
-        source: next.source,
+        source: keptLineSource(a, keptSummary),
         status: "todo",
         roundId: round.id,
         createdAt: at,
@@ -258,7 +276,7 @@ export function CheckTab({
     }
     const real = newSteps.filter((s) => !isExampleId(s.id)).length;
     if (real > 0 && openStepCount(fresh) + real > SM_OPEN_STEPS_MAX) {
-      setSummaryProblem(planFullRefusal(added.some((a) => a.kind === "summary")));
+      setSummaryProblem(planFullRefusal(keptSummary !== null));
       return false;
     }
     const undoSummary = setSummary(round, next);

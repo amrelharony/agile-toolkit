@@ -131,7 +131,7 @@ vi.mock("@/components/assessments/run-panel", () => ({
 }));
 
 import { SmGrowthClient } from "@/app/(tools)/sm-growth/sm-growth-client";
-import { NO_CHECK_YET } from "@/app/(tools)/sm-growth/check-tab";
+import { NO_CHECK_YET, keptLineSource } from "@/app/(tools)/sm-growth/check-tab";
 import { EVIDENCE_FULL, STEP_ON_PLAN } from "@/app/(tools)/sm-growth/plan-tab";
 import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
 import { SM_GROWTH_ACTIONS } from "@/lib/history/event-actions";
@@ -468,6 +468,40 @@ describe("Scrum Master Growth: My check", () => {
     act(() => lastUndo().revert());
     expect(rounds()[0].summary).toBeUndefined();
     expect(steps()).toEqual([]);
+  });
+
+  it("never stamps a focus line kept on its own with an earlier summary's source", async () => {
+    useWorkspaceStore.setState({
+      assessmentRounds: [
+        {
+          ...check("asmt_c1", "2026-11-01", { low: "prod-" }),
+          summary: { text: "Kept from Ask Amr earlier.", focus: [], source: "ai", at: AT },
+        },
+      ],
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Suggest without AI" }, LOADED));
+    const list = await screen.findByRole("region", { name: "Suggested summary" });
+    // [0] is the paragraph; [1] the first focus line, kept on its own.
+    fireEvent.click(within(list).getAllByRole("button", { name: /^Keep: / })[1]);
+    expect(rounds()[0].summary?.source).toBe("ai");
+    expect(steps()).toHaveLength(1);
+    expect(steps()[0].source).toBe("own");
+    expect(logs.at(-1)).toEqual({
+      action: SM_GROWTH_ACTIONS.STEP_ADDED,
+      payload: { stepId: steps()[0].id, area: "product", source: "own" },
+    });
+    openTab("Growth plan");
+    await screen.findByText(steps()[0].text, {}, LOADED);
+    expect(screen.queryByText("Suggested by Amr")).toBeNull();
+  });
+
+  it("takes a kept line's own source first, else the summary this keep wrote", () => {
+    expect(keptLineSource({ kind: "focus", source: "ai" }, "fallback")).toBe("ai");
+    expect(keptLineSource({ kind: "focus", source: "fallback" }, null)).toBe("fallback");
+    expect(keptLineSource({ kind: "focus", source: "junk" }, "ai")).toBe("ai");
+    expect(keptLineSource({ kind: "focus" }, "fallback")).toBe("fallback");
+    expect(keptLineSource({ kind: "focus" }, null)).toBe("own");
   });
 
   it("keeps nothing when the plan can't take the focus lines", async () => {
