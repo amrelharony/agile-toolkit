@@ -479,9 +479,42 @@ describe("Scrum Master Growth: My check", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Suggest without AI" }, LOADED));
     const list = await screen.findByRole("region", { name: "Suggested summary" });
     fireEvent.click(within(list).getByRole("button", { name: /^Keep all/ }));
-    expect(await screen.findByText(/Finish or drop a step first\.$/)).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Nothing was kept: your plan keeps 30 open steps at most. Keep the summary on its own, or finish or drop a step first."
+    );
     expect(rounds()[0].summary).toBeUndefined();
     expect(steps()).toHaveLength(30);
+    // The summary on its own goes in; a focus line after it is refused alone.
+    fireEvent.click(within(list).getAllByRole("button", { name: /^Keep: / })[0]);
+    expect(rounds()[0].summary?.text).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(within(list).getAllByRole("button", { name: /^Keep: / })[0]);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Nothing was kept: your plan keeps 30 open steps at most. Finish or drop a step first."
+    );
+    expect(steps()).toHaveLength(30);
+    // Dismiss leaves nothing pending: the refusal goes with the suggestions.
+    fireEvent.click(within(list).getByRole("button", { name: "Dismiss suggestions" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("drops a refused keep's alert when another check is shown", async () => {
+    useWorkspaceStore.setState({
+      assessmentRounds: [
+        check("asmt_c1", "2026-08-01"),
+        check("asmt_c2", "2026-11-01", { low: "prod-" }),
+      ],
+      smGrowthSteps: Array.from({ length: 30 }, (_, i) => step({ id: `s${i}`, text: `Step ${i}` })),
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Suggest without AI" }, LOADED));
+    const list = await screen.findByRole("region", { name: "Suggested summary" });
+    fireEvent.click(within(list).getByRole("button", { name: /^Keep all/ }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/^Nothing was kept/);
+    fireEvent.change(screen.getByLabelText("Check"), { target: { value: "asmt_c1" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Check"), { target: { value: "asmt_c2" } });
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("links to Feedback Studio and Coaching Studio's stances, each only while the tool exists", async () => {

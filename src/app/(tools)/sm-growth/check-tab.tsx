@@ -72,6 +72,17 @@ const AssessmentSummaryPanel = dynamic(
 /** The empty state's words. */
 export const NO_CHECK_YET = "No check yet. Rate yourself in eight areas, or load an example.";
 
+/**
+ * Said when a keep's focus lines would pass the plan's open steps: the keep
+ * is refused whole, the summary with it, so it says so and how to go on.
+ */
+export function planFullRefusal(withSummary: boolean): string {
+  const said = `Nothing was kept: your plan keeps ${SM_OPEN_STEPS_MAX} open steps at most.`;
+  return withSummary
+    ? `${said} Keep the summary on its own, or finish or drop a step first.`
+    : `${said} ${GROWTH_PLAN_FULL}`;
+}
+
 type Log = (action: string, payload: Record<string, unknown>) => void;
 
 export interface CheckTabProps {
@@ -126,6 +137,14 @@ export function CheckTab({
     (shownId ? checks.find((r) => r.id === shownId) : undefined) ??
     checks[checks.length - 1] ??
     null;
+  // A refused keep is about the check shown: another check shown drops it, as
+  // the summary panel drops its suggestions, so it never sits under another.
+  const shownKey = shown?.id ?? null;
+  const [problemFor, setProblemFor] = useState(shownKey);
+  if (problemFor !== shownKey) {
+    setProblemFor(shownKey);
+    setSummaryProblem(null);
+  }
   const before = shown ? (checks[checks.indexOf(shown) - 1] ?? null) : null;
   const score = useMemo(
     () => (instrument && shown ? scoreRound(instrument, shown) : null),
@@ -239,9 +258,7 @@ export function CheckTab({
     }
     const real = newSteps.filter((s) => !isExampleId(s.id)).length;
     if (real > 0 && openStepCount(fresh) + real > SM_OPEN_STEPS_MAX) {
-      setSummaryProblem(
-        `Your plan keeps ${SM_OPEN_STEPS_MAX} open steps at most, so these focus lines weren't kept. ${GROWTH_PLAN_FULL}`
-      );
+      setSummaryProblem(planFullRefusal(added.some((a) => a.kind === "summary")));
       return false;
     }
     const undoSummary = setSummary(round, next);
@@ -359,19 +376,24 @@ export function CheckTab({
                   <p className="text-xs text-sub">
                     Each focus line you Keep goes on your growth plan as a step.
                   </p>
-                  <AssessmentSummaryPanel
-                    toolId={SM_GROWTH_TOOL}
-                    task={smGrowthSummaryTask}
-                    instrument={instrument}
-                    round={shown}
-                    score={score}
-                    previous={previous}
-                    onAccept={(next, added) => onAccept(shown, next, added)}
-                    onRemove={(next) => setSummary(shown, next)}
-                    onFocusLinksChange={(dimensionId, update) =>
-                      onFocusLinks(shown, dimensionId, update)
-                    }
-                  />
+                  {/* A refusal is about the last keep: anything pressed in the
+                      panel next (Keep, Dismiss, Ask again, Remove) clears it
+                      first, and a keep refused again says so again. */}
+                  <div className="min-w-0" onClickCapture={() => setSummaryProblem(null)}>
+                    <AssessmentSummaryPanel
+                      toolId={SM_GROWTH_TOOL}
+                      task={smGrowthSummaryTask}
+                      instrument={instrument}
+                      round={shown}
+                      score={score}
+                      previous={previous}
+                      onAccept={(next, added) => onAccept(shown, next, added)}
+                      onRemove={(next) => setSummary(shown, next)}
+                      onFocusLinksChange={(dimensionId, update) =>
+                        onFocusLinks(shown, dimensionId, update)
+                      }
+                    />
+                  </div>
                   {summaryProblem && (
                     <p role="alert" className="text-sm text-danger">
                       {summaryProblem}
