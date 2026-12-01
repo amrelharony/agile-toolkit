@@ -10,7 +10,8 @@
  *     picker). Deleting the live round's board asks first.
  *   - Areas: "Decision area" and Add area (Enter adds too), 40 at most; Edit
  *     and Delete (with Undo; focus on the next area's Edit, else the one
- *     before, else the input). Ask Amr for decision areas, or Suggest
+ *     before, else the input). Deleting an area the live round asks about
+ *     asks first. Ask Amr for decision areas, or Suggest
  *     without AI, offers more: nothing is added until it's accepted, each
  *     accept with Undo. Its line shows only while the button will send.
  *   - Agree a level: Agreed level (with Undo; the level before goes into the
@@ -92,6 +93,7 @@ import { LIVE_PICKER_REASON, SELECT_CLASS } from "./fields";
 import { delegationMarkdown, slug } from "./markdown";
 
 const KIT_TOOL = "management-kit";
+const NO_AREAS: readonly string[] = [];
 
 const ws = () => useWorkspaceStore.getState();
 const nowIso = () => new Date().toISOString();
@@ -111,6 +113,7 @@ export function DelegationTab({
   shown,
   onShow,
   liveBoardId,
+  liveAreaIds,
   guard,
   onLoadExample,
   today,
@@ -122,6 +125,8 @@ export function DelegationTab({
   onShow: (id: string) => void;
   /** The board a live round is open on, or null. */
   liveBoardId: string | null;
+  /** The areas the live round asks about (none while no round is open). */
+  liveAreaIds: readonly string[];
   /** Run `go`, asking first while a live round is open (it ends the round). */
   guard: (what: string, go: () => void) => void;
   onLoadExample: () => void;
@@ -325,6 +330,8 @@ export function DelegationTab({
         <BoardView
           key={shown.id}
           board={shown}
+          liveAreaIds={shown.id === liveBoardId ? liveAreaIds : NO_AREAS}
+          guard={guard}
           today={today}
           problem={problem}
           onProblem={setProblem}
@@ -339,6 +346,8 @@ export function DelegationTab({
 
 function BoardView({
   board,
+  liveAreaIds,
+  guard,
   today,
   problem,
   onProblem,
@@ -347,6 +356,10 @@ function BoardView({
   focusLater,
 }: {
   board: DelegationBoard;
+  /** The areas of this board the live round asks about (none when it runs elsewhere or not at all). */
+  liveAreaIds: readonly string[];
+  /** Run `go`, asking first while a live round is open (it ends the round). */
+  guard: (what: string, go: () => void) => void;
   today: string;
   problem: string | null;
   /** Say why a write was refused, above the areas (null clears it). */
@@ -493,6 +506,12 @@ function BoardView({
   };
 
   const removeArea = (a: DelegationArea, at: number) => {
+    // The live round asks about it: deleting it would drop its answers, so ask first and end the round.
+    if (liveAreaIds.includes(a.id)) guard("Deleting this area", () => deleteArea(a, at));
+    else deleteArea(a, at);
+  };
+
+  const deleteArea = (a: DelegationArea, at: number) => {
     let index = at;
     let saved: DelegationArea = a;
     undoable({
@@ -516,8 +535,10 @@ function BoardView({
         }),
     });
     if (openId === a.id) setOpenId(null);
-    // On to the area that took its place, the one before, or the input.
-    const next = board.areas[at + 1] ?? board.areas[at - 1];
+    // On to the area that took its place, the one before, or the input (read
+    // after the delete: after an ask, the board may have changed meanwhile).
+    const left = readBoard(board.id)?.areas ?? [];
+    const next = left[index] ?? left[index - 1];
     focusLater(next ? `[data-area-edit="${next.id}"]` : "[data-area-add] input");
   };
 

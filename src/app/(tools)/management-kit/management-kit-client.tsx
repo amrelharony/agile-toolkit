@@ -11,8 +11,9 @@
  * with a bar back to it), and it holds the round's subject from the moment
  * the room opens, so the board picker, a deep link or Amr never change the
  * open round. Load example, Clear example, New board, deleting the round's
- * board or switching to another board ask first while a room is open, then
- * end it with the signed end, so phones hear "The host ended the room".
+ * board or an area it asks about, or switching to another board ask first
+ * while a room is open, then end it with the signed end, so phones hear
+ * "The host ended the room".
  *
  * Boards are workspace.delegationBoards, read through
  * `readDelegationBoards` everywhere, `?doc=` included. `?doc=<id>` opens
@@ -50,6 +51,7 @@ import { MK_TAB } from "./fields";
 import type { MkLiveRoom, MkLiveRoomRef } from "./live-slot";
 
 const NONE: readonly unknown[] = [];
+const NO_AREAS: readonly string[] = [];
 
 export const MK_TABS = ["delegation", "motivators", "merit", "values", "grid"] as const;
 export type MkTab = (typeof MK_TABS)[number];
@@ -268,6 +270,7 @@ export function ManagementKitClient() {
                 shown={shown}
                 onShow={showBoard}
                 liveBoardId={live?.boardId ?? null}
+                liveAreaIds={live?.areaIds ?? NO_AREAS}
                 guard={guard}
                 onLoadExample={loadExample}
                 today={today}

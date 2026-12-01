@@ -474,6 +474,44 @@ describe("shell", () => {
     expect(screen.getByRole("tab", { name: "Delegation · live" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "End the live round?" })).toBeNull();
   });
+
+  it("asks before deleting an area the live round asks about, then ends the room first", async () => {
+    panel.stub = true;
+    useWorkspaceStore.setState({
+      delegationBoards: [
+        board("dlg_a", [area("a1", "Tools"), area("a2", "Hours"), area("a3", "Desks")]),
+      ],
+    });
+    await renderPage();
+    await screen.findByRole("button", { name: "Go live" }, LOADED);
+    // Desks is left out of the round.
+    fireEvent.click(
+      within(screen.getByRole("group", { name: /Areas to ask about/ })).getByRole("checkbox", {
+        name: "Desks",
+      })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Go live" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reveal" }));
+    // An area the round doesn't ask about goes at once, with Undo.
+    fireEvent.click(screen.getByRole("button", { name: "Delete area: Desks" }));
+    expect(screen.queryByRole("dialog", { name: "End the live round?" })).toBeNull();
+    expect(stored("dlg_a")!.areas.map((a) => a.id)).toEqual(["a1", "a2"]);
+    // One it asks about: kept until the host agrees to end the round.
+    fireEvent.click(screen.getByRole("button", { name: "Delete area: Hours" }));
+    const dialog = await screen.findByRole("dialog", { name: "End the live round?" });
+    expect(dialog).toHaveTextContent(
+      "Deleting this area ends the live round on everyone's phones. The revealed round isn't saved yet."
+    );
+    await answerAsk("Keep the round");
+    expect(stored("dlg_a")!.areas.map((a) => a.id)).toEqual(["a1", "a2"]);
+    expect(panel.ends).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "Delete area: Hours" }));
+    await answerAsk("End the round");
+    await waitFor(() => expect(stored("dlg_a")!.areas.map((a) => a.id)).toEqual(["a1"]));
+    expect(panel.ends).toBe(1);
+    expect(lastToastId()).toMatch(/^mk-area-remove-a2-/);
+    expect(screen.getByRole("tab", { name: "Delegation" })).toBeInTheDocument();
+  });
 });
 
 /* ── Delegation ───────────────────────────────────────────────────── */
