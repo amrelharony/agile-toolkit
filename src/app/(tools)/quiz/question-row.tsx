@@ -29,7 +29,7 @@ export interface QuestionStatus {
   chip: "Ready" | "Check this" | "Has [brackets] to fill" | "Too close to the Guide's wording";
   /** Why "Mark as checked" can't be pressed yet, or null. */
   blocked: string | null;
-  /** A question the person typed that repeats the Guide: a soft note only. */
+  /** A question that isn't a draft (one the person typed) and repeats the Guide: a soft note only. */
   softNote: boolean;
 }
 
@@ -64,7 +64,7 @@ export function questionStatus(q: QuizItem, guide: GuideCheck): QuestionStatus {
       : drafted
         ? "Check this"
         : "Ready";
-  return { chip, blocked, softNote: !drafted && !q.ref && close };
+  return { chip, blocked, softNote: !drafted && close };
 }
 
 const CHIP_CLASS: Record<QuestionStatus["chip"], string> = {

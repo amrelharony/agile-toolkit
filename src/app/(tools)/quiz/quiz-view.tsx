@@ -7,8 +7,10 @@
  * "Draft questions" (the last two load on first use).
  *
  * The closeness check loads the Guide's text the first time the quiz holds
- * a question that wasn't copied from a built-in set (those are our own
- * words, checked once by the bank test).
+ * a question that is unchecked or wasn't copied from a built-in set, and
+ * then checks every question, copies included: a copy's words can be
+ * edited, by the person or by Amr. Only a quiz of checked copies skips the
+ * load (their words are the bank's own, checked once by the bank test).
  *
  * Editing a question that has a `checked` flag (a draft, or a copy) and
  * changing its words or answer makes it a draft again ("Check this"), as
@@ -91,7 +93,7 @@ export function QuizView({
   const addRef = useRef<HTMLButtonElement>(null);
   const focusNext = useRef<string | "add" | null>(null);
 
-  const needsGuide = bank.questions.some((q) => !q.ref);
+  const needsGuide = bank.questions.some((q) => q.checked === false || !q.ref);
   useEffect(() => {
     if (!needsGuide || shingles) return;
     let live = true;
@@ -112,7 +114,7 @@ export function QuizView({
   const guide: GuideCheck = useMemo(
     () =>
       shingles
-        ? { state: "ready", close: (q: QuizItem) => !q.ref && closeToGuide(q, shingles) }
+        ? { state: "ready", close: (q: QuizItem) => closeToGuide(q, shingles) }
         : guideFailed
           ? { state: "failed", retry: () => setGuideTry((n) => n + 1) }
           : needsGuide

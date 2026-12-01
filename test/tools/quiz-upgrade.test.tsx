@@ -520,6 +520,38 @@ describe("checking drafts", () => {
     expect(button("Mark as checked")).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByText(/Reword it first/)).toBeInTheDocument();
   });
+
+  it("checks copies too: a copy reworded into the Guide's words, by Amr or by hand, can't be marked as checked", async () => {
+    await openQuizzes(
+      quiz({
+        id: "quiz_a",
+        questions: [
+          q("qq_copy", { source: "bank", checked: true, ref: "scrum-guide-01" }),
+          q("qq_amr", {
+            source: "bank",
+            checked: false,
+            ref: "scrum-guide-02",
+            prompt: `Amr: ${GUIDE_LINE}?`,
+          }),
+        ],
+      })
+    );
+    // Amr's reworded copy, unchecked by the CRUD.
+    expect(await screen.findByText("Too close to the Guide's wording")).toBeInTheDocument();
+    // A checked copy edited by hand into the Guide's words.
+    await click(button("Edit: Question qq_copy?"));
+    fireEvent.change(screen.getByRole("textbox", { name: /^Question/ }), {
+      target: { value: `${GUIDE_LINE}?` },
+    });
+    await click(button("Save question"));
+    expect(bankOf("quiz_a").questions[0]).toMatchObject({ checked: false, ref: "scrum-guide-01" });
+    await waitFor(() =>
+      expect(screen.getAllByText("Too close to the Guide's wording")).toHaveLength(2)
+    );
+    await click(screen.getAllByRole("button", { name: /^Check: / })[0]);
+    expect(button("Mark as checked")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByText(/Reword it first/)).toBeInTheDocument();
+  });
 });
 
 describe("copy from a built-in set", () => {
