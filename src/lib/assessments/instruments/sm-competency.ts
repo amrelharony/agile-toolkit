@@ -157,7 +157,7 @@ export const instrument: AssessmentInstrument = {
         },
         {
           meaning: "Blockers get cleared fast, and the team removes many of them itself.",
-          next: "Agree with leaders who decides which kinds of request, so fewer blockers reach the team.",
+          next: "Agree with leaders on who decides each kind of request, so fewer blockers reach the team.",
           toolId: "raci",
         }
       ),

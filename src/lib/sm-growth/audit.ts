@@ -166,7 +166,7 @@ export const SM_AUDIT_ITEMS: readonly SmAuditItem[] = [
   {
     id: "retro-dod",
     section: "retro",
-    text: "When quality slipped, the team looks at its Definition of Done in the Retrospective.",
+    text: "When quality slips, the team looks at its Definition of Done in the Retrospective.",
     guideRef: "sprint-retrospective",
     toolId: "dod-builder",
   },
