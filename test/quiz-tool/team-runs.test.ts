@@ -26,6 +26,7 @@ import {
   TEAM_NAME_MAX,
   TEAM_POINTS,
   defaultTeamName,
+  freeTeamName,
   leftOutLine,
   missedPrompts,
   runFromRoom,
@@ -295,10 +296,28 @@ describe("teams on one screen", () => {
     expect(SCREEN_TEAMS).toEqual({ min: 2, max: 8 });
   });
 
-  it("refuses two teams with the same name, and fewer than two", () => {
+  it("refuses two teams typed with the same name, and fewer than two", () => {
     expect(teamNames(["Blue", " blue "])).toEqual({ ok: false, reason: TEAMS_SAME_NAME });
-    expect(teamNames(["", "Team 1"])).toEqual({ ok: false, reason: TEAMS_SAME_NAME });
+    expect(teamNames(["Team 1", " team 1"])).toEqual({ ok: false, reason: TEAMS_SAME_NAME });
     expect(teamNames(["Solo"])).toEqual({ ok: false, reason: "Add at least 2 teams." });
+  });
+
+  it("never reads a blank box as a name another team has", () => {
+    // A blank box takes its place's number when that's free, else the lowest free one.
+    expect(teamNames(["", "Team 1"])).toEqual({ ok: true, names: ["Team 2", "Team 1"] });
+    expect(teamNames(["Team 2", ""])).toEqual({ ok: true, names: ["Team 2", "Team 1"] });
+    expect(teamNames(["", "", "team 2"])).toEqual({
+      ok: true,
+      names: ["Team 1", "Team 3", "team 2"],
+    });
+  });
+
+  it("gives a new team a default name nobody has, after one was removed", () => {
+    expect(freeTeamName(["Team 1", "Team 2"], 3)).toBe("Team 3");
+    // Team 1 removed, then a team added: not a second "Team 3".
+    expect(freeTeamName(["Team 2", "Team 3"], 3)).toBe("Team 1");
+    expect(freeTeamName([" TEAM 1 ", "Owls", "Team 2"], 3)).toBe("Team 3");
+    expect(freeTeamName(["Team 1", "Team 3", "Team 2"], 2)).toBe("Team 4");
   });
 
   it("scores 100 points a right question, most points first, ties in the order typed", () => {

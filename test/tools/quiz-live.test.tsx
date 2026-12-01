@@ -572,6 +572,23 @@ describe("one screen", () => {
     expect(screen.queryByText(/Question 1 of/)).toBeNull();
   });
 
+  it("gives a team added after a removal a name of its own, so the game starts", async () => {
+    useWorkspaceStore.setState({ quizBanks: [two] });
+    await openLive("quiz_d");
+    fireEvent.click(within(live()).getByRole("switch", { name: "Keep team scores" }));
+    await click(within(live()).getByRole("button", { name: "Add a team" }));
+    expect(within(live()).getByLabelText("Name of team 3")).toHaveValue("Team 3");
+    await click(within(live()).getByRole("button", { name: "Remove team 1" }));
+    await click(within(live()).getByRole("button", { name: "Add a team" }));
+    const names = [1, 2, 3].map(
+      (n) => (within(live()).getByLabelText(`Name of team ${n}`) as HTMLInputElement).value
+    );
+    expect(names).toEqual(["Team 2", "Team 3", "Team 1"]);
+    await click(within(live()).getByRole("button", { name: "Play on one screen" }));
+    expect(within(live()).queryByRole("alert")).toBeNull();
+    expect(await screen.findByText("Question 1 of 2", undefined, LOADED)).toBeInTheDocument();
+  });
+
   it("keeps a game on one screen when you switch tabs, and saves nothing on an example quiz", async () => {
     useWorkspaceStore.setState({ quizBanks: [quiz({ id: EXAMPLE_QUIZ_ID, questions: [r1] })] });
     await openLive(EXAMPLE_QUIZ_ID);

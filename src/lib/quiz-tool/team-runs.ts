@@ -51,23 +51,44 @@ export const TEAMS_SAME_NAME = "Give each team a name of its own.";
 const whole = (v: number, max: number) =>
   Number.isFinite(v) ? Math.min(max, Math.max(0, Math.floor(v))) : 0;
 
-/** "Team 3": a team's name when its box is left blank (1-based). */
+/** "Team 3": a team's default name (1-based). */
 export function defaultTeamName(n: number): string {
   return `Team ${n}`;
 }
 
 /**
+ * A default name no other team has: "Team <prefer>" when it's free, else
+ * the lowest "Team <n>" that is. `taken` holds the other teams' names
+ * (case and spaces don't count). What "Add a team" puts in its new box,
+ * and how a blank box reads.
+ */
+export function freeTeamName(taken: readonly string[], prefer: number): string {
+  const keys = new Set(taken.map(lineKey));
+  const free = (n: number) => !keys.has(lineKey(defaultTeamName(n)));
+  if (prefer >= 1 && free(prefer)) return defaultTeamName(prefer);
+  let n = 1;
+  while (!free(n)) n++;
+  return defaultTeamName(n);
+}
+
+/**
  * The teams' names as they'll show: each typed name cleaned (one line, at
- * most `TEAM_NAME_MAX`), a blank one read as "Team <n>", cut to
- * `SCREEN_TEAMS.max`. Refused when two read the same (case and spaces
- * don't count), or when there are fewer than `SCREEN_TEAMS.min`.
+ * most `TEAM_NAME_MAX`), a blank one read as "Team <its place>" or, when
+ * another team has that name, the lowest "Team <n>" nobody has; cut to
+ * `SCREEN_TEAMS.max`. Refused when two typed names read the same (case
+ * and spaces don't count), or when there are fewer than `SCREEN_TEAMS.min`.
  */
 export function teamNames(
   raw: readonly string[]
 ): { ok: true; names: string[] } | { ok: false; reason: string } {
-  const names = raw
-    .slice(0, SCREEN_TEAMS.max)
-    .map((r, i) => cleanName(r, TEAM_NAME_MAX) ?? defaultTeamName(i + 1));
+  const typed = raw.slice(0, SCREEN_TEAMS.max).map((r) => cleanName(r, TEAM_NAME_MAX));
+  const used = typed.filter((t): t is string => t !== null);
+  const names = typed.map((t, i) => {
+    if (t !== null) return t;
+    const name = freeTeamName(used, i + 1);
+    used.push(name);
+    return name;
+  });
   if (names.length < SCREEN_TEAMS.min) {
     return { ok: false, reason: `Add at least ${SCREEN_TEAMS.min} teams.` };
   }

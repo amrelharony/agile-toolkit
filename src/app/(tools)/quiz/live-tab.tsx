@@ -57,6 +57,7 @@ import {
   SCREEN_TEAMS,
   TEAM_NAME_MAX,
   defaultTeamName,
+  freeTeamName,
   leftOutLine,
   missedPrompts,
   runFromRoom,
@@ -654,7 +655,7 @@ export function LiveTab({
                   size="sm"
                   className="gap-1.5"
                   onClick={() => {
-                    setTeamInputs([...teamInputs, defaultTeamName(teamInputs.length + 1)]);
+                    setTeamInputs([...teamInputs, freeTeamName(teamInputs, teamInputs.length + 1)]);
                     focusNext.current = { team: teamInputs.length };
                   }}
                 >
