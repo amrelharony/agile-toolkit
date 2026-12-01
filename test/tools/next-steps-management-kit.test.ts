@@ -1,16 +1,20 @@
 /**
  * The Management Kit's next steps, through its lazy rule: agreed levels
- * past their check-again day, and a board with a round in whose areas
- * aren't all agreed. Example boards never count, and a malformed row
- * neither crashes nor counts.
+ * past their check-again day, a board with a round in whose areas aren't
+ * all agreed, and an agreed team value set with no line live in the
+ * Working Agreement. Example rows never count, and a malformed row neither
+ * crashes nor counts.
  */
 
 import { beforeAll, describe, expect, it } from "vitest";
 import { getNextStepRule, loadNextStepRule, type NextStep } from "@/lib/tools/next-steps";
 import {
+  WORKING_AGREEMENT_ID,
   emptyWorkspace,
   type DelegationArea,
   type DelegationBoard,
+  type TeamValueSet,
+  type WorkingAgreement,
   type Workspace,
 } from "@/lib/stores/workspace-types";
 import { exampleId } from "@/lib/utils/example-id";
@@ -123,5 +127,68 @@ describe("management-kit next steps", () => {
         ] as unknown as DelegationBoard[],
       })
     ).toEqual([]);
+  });
+});
+
+describe("management-kit next steps: the team's values", () => {
+  const set = (id: string, over: Partial<TeamValueSet> = {}): TeamValueSet => ({
+    id,
+    title: "What we work by",
+    date: "2026-11-20",
+    shortlist: ["openness", "focus"],
+    agreed: ["openness"],
+    agreedAt: AT,
+    createdAt: AT,
+    updatedAt: AT,
+    ...over,
+  });
+  const sent = (target: string) => [{ route: "agreement-rule" as const, targetId: target, at: AT }];
+  const agreement = (ids: string[]) =>
+    ({
+      id: WORKING_AGREEMENT_ID,
+      rules: ids.map((id) => ({
+        id,
+        category: "other",
+        text: `Rule ${id}`,
+        agreedBy: [],
+        consent: [],
+      })),
+    }) as unknown as WorkingAgreement;
+  const step = {
+    id: "management-kit-values-to-agreement",
+    label: "Turn your team values into working agreements",
+    detail: "What we work by: send what each value looks like to the Working Agreement.",
+    href: "/management-kit?doc=tvs_a",
+  };
+
+  it("asks to turn agreed values into working agreements while no line is in it", () => {
+    expect(steps({ teamValueSets: [set("tvs_a")] })).toEqual([step]);
+    // A line whose rule was deleted since doesn't count.
+    const gone = set("tvs_a", {
+      lines: [
+        { id: "l1", valueId: "openness", text: "We share early.", sentTo: sent("rule_gone") },
+      ],
+    });
+    expect(steps({ teamValueSets: [gone], workingAgreements: [agreement(["rule_1"])] })).toEqual([
+      step,
+    ]);
+  });
+
+  it("stays quiet once a line's rule is in the agreement, for a draft set, or an example", () => {
+    const live = set("tvs_a", {
+      lines: [{ id: "l1", valueId: "openness", text: "We share early.", sentTo: sent("rule_1") }],
+    });
+    expect(steps({ teamValueSets: [live], workingAgreements: [agreement(["rule_1"])] })).toEqual(
+      []
+    );
+    expect(steps({ teamValueSets: [set("tvs_a", { agreed: [] })] })).toEqual([]);
+    expect(steps({ teamValueSets: [set(exampleId("tvs"))] })).toEqual([]);
+    expect(steps({ teamValueSets: [null, { id: 3 }] as unknown as TeamValueSet[] })).toEqual([]);
+  });
+
+  it("names the newest agreed set when several wait", () => {
+    const older = set("tvs_old", { agreedAt: "2026-10-01T09:00:00.000Z", title: "Old" });
+    const s = steps({ teamValueSets: [older, set("tvs_a")] });
+    expect(s).toEqual([step]);
   });
 });
