@@ -14,6 +14,7 @@ import {
   bankFor,
   bankForTemplate,
   bankQuestion,
+  bankSuggestions,
 } from "@/lib/hiring/bank";
 import { questionFlags } from "@/lib/hiring/flags";
 import { HIRING_MAX } from "@/lib/hiring/model";
@@ -148,7 +149,7 @@ describe("bankCompetencyFor", () => {
 });
 
 describe("bankChoices", () => {
-  it("offers the competency's own bank questions the plan doesn't have, else the template's", () => {
+  it("offers only the competency's own bank questions the plan doesn't have", () => {
     const own = bankFor("po-ordering");
     const competency = { name: "Ordering the backlog", bankId: "po-ordering" };
     const byBankId = {
@@ -161,10 +162,34 @@ describe("bankChoices", () => {
       questions: [{ text: ` ${own[1].text.toUpperCase()} ` }],
     };
     expect(bankChoices(byWords, competency)).toEqual([own[0]]);
+  });
+
+  it("never offers another competency's questions: empty once used up, or with no match", () => {
+    const own = bankFor("po-ordering");
     const used = { template: "product-owner", questions: own.map((q) => ({ text: q.text })) };
-    const fallback = bankChoices(used, { name: "Ordering the backlog" });
+    expect(bankChoices(used, { name: "Ordering the backlog" })).toEqual([]);
+    expect(bankChoices({ template: "team-member", questions: [] }, { name: "Kubernetes" })).toEqual(
+      []
+    );
+    expect(bankChoices({ template: "other", questions: [] }, { name: "Kubernetes" })).toEqual([]);
+  });
+});
+
+describe("bankSuggestions", () => {
+  it("suggests the competency's own bank questions, else the template's", () => {
+    const own = bankFor("po-ordering");
+    const competency = { name: "Ordering the backlog", bankId: "po-ordering" };
+    const byBankId = {
+      template: "product-owner",
+      questions: [{ text: "Other words", bankId: own[0].id }],
+    };
+    expect(bankSuggestions(byBankId, competency)).toEqual(own.slice(1));
+    const used = { template: "product-owner", questions: own.map((q) => ({ text: q.text })) };
+    const fallback = bankSuggestions(used, { name: "Ordering the backlog" });
     expect(fallback.length).toBeGreaterThan(0);
     expect(fallback.every((q) => q.competency !== "po-ordering")).toBe(true);
-    expect(bankChoices({ template: "other", questions: [] }, { name: "Kubernetes" })).toEqual([]);
+    expect(bankSuggestions({ template: "other", questions: [] }, { name: "Kubernetes" })).toEqual(
+      []
+    );
   });
 });

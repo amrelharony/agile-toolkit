@@ -703,27 +703,46 @@ export function bankForTemplate(template: HiringRoleTemplate | string): HiringBa
   return templateCompetencies(template).flatMap((c) => bankFor(c.bankId));
 }
 
-/**
- * The bank questions a plan's competency can take: the bank's own for the
- * template competency it matches (`bankCompetencyFor`), else the plan
- * template's; less the questions the plan already has (the same bank
- * question, or the same words).
- */
-export function bankChoices(
-  plan: {
-    template: HiringRoleTemplate | string;
-    questions: readonly { text: string; bankId?: string }[];
-  },
-  competency: { name: string; bankId?: string }
-): HiringBankQuestion[] {
+type PlanQuestions = {
+  template: HiringRoleTemplate | string;
+  questions: readonly { text: string; bankId?: string }[];
+};
+
+/** Bank questions the plan doesn't have yet (the same bank question, or the same words). */
+function freshFor(plan: PlanQuestions) {
   const words = (t: string) => t.replace(/\s+/g, " ").trim().toLowerCase();
   const have = new Set(plan.questions.map((q) => words(q.text)));
   const banked = new Set(plan.questions.flatMap((q) => (q.bankId ? [q.bankId] : [])));
-  const fresh = (qs: readonly HiringBankQuestion[]) =>
+  return (qs: readonly HiringBankQuestion[]) =>
     qs.filter((q) => !banked.has(q.id) && !have.has(words(q.text)));
+}
+
+/**
+ * What Add from the bank offers for a plan's competency: the bank's own
+ * questions for the template competency it matches (`bankCompetencyFor`),
+ * less the questions the plan already has. Empty when it matches none, or
+ * its questions are all in the plan: another competency's questions are
+ * never offered (they'd be scored under the wrong one).
+ */
+export function bankChoices(
+  plan: PlanQuestions,
+  competency: { name: string; bankId?: string }
+): HiringBankQuestion[] {
   const match = bankCompetencyFor(competency, plan.template);
-  const own = match ? fresh(bankFor(match.bankId)) : [];
-  return own.length > 0 ? own : fresh(bankForTemplate(plan.template));
+  return match ? freshFor(plan)(bankFor(match.bankId)) : [];
+}
+
+/**
+ * What Amr's suggest_questions offers for a plan's competency: its
+ * `bankChoices`, else (as the verb's description says) the plan template's
+ * questions the plan doesn't have.
+ */
+export function bankSuggestions(
+  plan: PlanQuestions,
+  competency: { name: string; bankId?: string }
+): HiringBankQuestion[] {
+  const own = bankChoices(plan, competency);
+  return own.length > 0 ? own : freshFor(plan)(bankForTemplate(plan.template));
 }
 
 /** Words too common to match a competency by. */

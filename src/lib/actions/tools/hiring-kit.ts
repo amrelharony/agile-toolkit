@@ -35,7 +35,7 @@ import {
   HIRING_QUESTION_KINDS,
   type HiringPlan,
 } from "@/lib/stores/workspace-types";
-import { bankChoices, bankQuestion } from "@/lib/hiring/bank";
+import { bankQuestion, bankSuggestions } from "@/lib/hiring/bank";
 import { questionFlags } from "@/lib/hiring/flags";
 import { newCompetencyId, newQuestionId } from "@/lib/hiring/ids";
 import { hiringPlanLockProblem, isLocked } from "@/lib/hiring/lock";
@@ -167,7 +167,7 @@ const SuggestParams = z.object({
 function suggestionsFor(plan: HiringPlan, competencyId: string, count: number) {
   const competency = plan.competencies.find((c) => c.id === competencyId);
   if (!competency) return null;
-  return bankChoices(plan, competency)
+  return bankSuggestions(plan, competency)
     .slice(0, count)
     .map((q) => ({
       bankId: q.id,

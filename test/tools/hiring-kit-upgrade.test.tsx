@@ -334,6 +334,33 @@ describe("questions", () => {
     expect(storedPlan().questions).toHaveLength(1);
   });
 
+  it("never offers another competency's bank questions once its own are in the plan", async () => {
+    const bank = bankFor("po-ordering");
+    useWorkspaceStore.setState({
+      hiringPlans: [
+        plan({
+          questions: bank.map((q, i) => ({
+            id: `qb${i}`,
+            competencyId: "c1",
+            text: q.text,
+            kind: q.kind,
+            lookFor: [...q.lookFor],
+            bankId: q.id,
+          })),
+        }),
+      ],
+    });
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Add from the bank" }));
+    const dialog = await screen.findByRole("dialog", {}, LOADED);
+    expect(
+      within(dialog).getByText(
+        "The bank has no more questions for this competency. Write your own instead."
+      )
+    ).toBeInTheDocument();
+    expect(within(dialog).queryAllByRole("checkbox")).toEqual([]);
+  });
+
   it("writes a question: checks it, shows its flags, and keeps the plan's caps", async () => {
     useWorkspaceStore.setState({ hiringPlans: [plan()] });
     await renderPage();
