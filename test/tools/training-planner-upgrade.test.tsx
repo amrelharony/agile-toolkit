@@ -863,6 +863,21 @@ describe("the ROTI and Log a session", () => {
     expect(h.cheers).toHaveLength(1);
   });
 
+  it("takes a session logged by hand back out with Undo", async () => {
+    seed(plan());
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    fireEvent.click(screen.getByRole("button", { name: "Log a session" }));
+    const form = screen.getByRole("button", { name: "Log the session" }).closest("form")!;
+    fireEvent.change(within(form).getByLabelText(/^Day it ran/), {
+      target: { value: "2026-11-02" },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Log the session" }));
+    expect(stored().deliveries).toHaveLength(1);
+    undo("Logged the session on 2 Nov 2026");
+    expect(stored().deliveries ?? []).toEqual([]);
+  });
+
   it("refuses a session in the future", async () => {
     seed(plan());
     renderPage();

@@ -3,8 +3,8 @@
 /**
  * Sessions logged: each time the plan ran, with how many came, the ROTI
  * (its average from 3 answers) and what to change next time. "Log a
- * session" adds one, logged once as it's made (with Amr's cheer); editing
- * it later is a plain change. Save round on the ROTI opens its new session
+ * session" adds one, logged once as it's made (with Amr's cheer and Undo);
+ * editing it later is a plain change. Save round on the ROTI opens its new session
  * here, so people, notes and modules can be added. Deletes have Undo.
  */
 
@@ -137,6 +137,23 @@ export function Sessions({
         setNote(w.ok ? null : (w.message ?? "A plan keeps 24 sessions at most."));
         return;
       }
+      undoable({
+        id: `training-session-new-${added.id}`,
+        label: `Logged the session on ${dayLabel(added.date)}`,
+        // Written just above.
+        apply: () => {},
+        revert: () => {
+          handle.write((p, now) =>
+            (p.deliveries ?? []).some((d) => d.id === added.id)
+              ? {
+                  ...p,
+                  deliveries: (p.deliveries ?? []).filter((d) => d.id !== added.id),
+                  updatedAt: now,
+                }
+              : null
+          );
+        },
+      });
       handle.log(TRAINING_PLANNER_ACTIONS.DELIVERY_LOGGED, {
         people: added.people ?? null,
         responses: rotiResponses(added.roti),
