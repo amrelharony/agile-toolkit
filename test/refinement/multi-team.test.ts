@@ -2,7 +2,8 @@
  * lib/refinement/multi-team.ts — refinement with several teams: the reader
  * every caller goes through (page, verbs, Markdown), the pick writes, the
  * per-team summary, the dependency a story becomes, the start check and
- * the Markdown.
+ * the Markdown; and, from the AI task's lite half, the fallback's word
+ * matching (its golden test is test/ai/tasks/refinement.test.ts).
  */
 
 import { describe, expect, it } from "vitest";
@@ -35,12 +36,13 @@ import {
   withPicksFrom,
   withSuggestedPicks,
 } from "@/lib/refinement/multi-team";
+import { suggestTeamsFallback, suggestTeamsInput } from "@/lib/ai/tasks/refinement.lite";
 import {
   MULTI_TEAM_REFINEMENT_MAX as MAX,
   type MultiTeamRefinement,
   type Story,
 } from "@/lib/stores/workspace-types";
-import { AT, LATER, MULTI_TEAM_REFINEMENT } from "../stores/phase44-fixtures";
+import { AT, LATER, MULTI_TEAM_REFINEMENT, ORG_TEAM } from "../stores/phase44-fixtures";
 
 const NOW = "2026-12-01T09:00:00.000Z";
 
@@ -414,5 +416,31 @@ describe("starting a session", () => {
       createdAt: NOW,
       updatedAt: NOW,
     });
+  });
+});
+
+describe("likely teams without AI", () => {
+  it("gives a story the team it shares the most words with, using the team map's purpose and areas", () => {
+    const { input, refs } = suggestTeamsInput(
+      ["Payments", "Platform"],
+      [ORG_TEAM],
+      [
+        { id: "s-1", title: "Speed up the checkout", tags: ["shops"] },
+        { id: "s-2", title: "Platform upgrade for the build agents" },
+        { id: "s-3", title: "Nothing in common" },
+      ]
+    );
+    expect(refs).toEqual({ s1: "s-1", s2: "s-2", s3: "s-3" });
+    expect(input.teams[0]).toEqual({
+      name: "Payments",
+      purpose: "Card payments for small shops.",
+      areas: ["Checkout"],
+    });
+    const out = suggestTeamsFallback(input);
+    expect(out.picks.map((p) => [p.story, p.team])).toEqual([
+      ["s1", "Payments"],
+      ["s2", "Platform"],
+    ]);
+    expect(out.picks[0].why).toBe("Words it shares with Payments: checkout, shops.");
   });
 });

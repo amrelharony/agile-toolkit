@@ -34,6 +34,7 @@ import { pokerSimilarPrompt } from "./planning-poker.server";
 import { productCanvasDraftPrompt, productCanvasGapsPrompt } from "./product-canvas.server";
 import { productGoalDraftPrompt } from "./product-goal.server";
 import { productMetricsSuggestPrompt } from "./product-metrics.server";
+import { refinementSuggestTeamsPrompt } from "./refinement.server";
 import { sizingDiscussPrompt, sizingSplitPrompt } from "./relative-sizing.server";
 import { releaseReadinessNotesPrompt } from "./release-readiness.server";
 import { groupTopicsPrompt, surprisePlanPrompt } from "./retro.server";
@@ -90,6 +91,7 @@ export const AI_PROMPTS: readonly (AiTaskPrompt<any> & { taskId: string })[] = [
   productCanvasGapsPrompt,
   productGoalDraftPrompt,
   productMetricsSuggestPrompt,
+  refinementSuggestTeamsPrompt,
   sizingDiscussPrompt,
   sizingSplitPrompt,
   releaseReadinessNotesPrompt,
