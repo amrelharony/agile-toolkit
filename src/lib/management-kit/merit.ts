@@ -24,6 +24,7 @@ import {
   type AllocationSheet,
   type AllocationTally,
 } from "@/lib/realtime/vote-room/allocation";
+import { PRACTICE_NAMES } from "./credit";
 import { EMPTY_MERIT, type MeritState } from "./merit-state";
 import { VOTE_LIMITS } from "@/lib/realtime/vote-room/protocol";
 import { TOOL_TEXT_MAX } from "@/lib/stores/workspace-types";
@@ -96,7 +97,7 @@ export function validateMeritRound(
 export function meritSheet(round: MeritRound): AllocationSheet {
   return {
     id: "merit",
-    title: "Merit Money",
+    title: PRACTICE_NAMES.merit,
     budget: round.budget,
     unit: round.unit,
     spendAll: true,
@@ -238,7 +239,13 @@ export function meritMarkdown(
   credit: string
 ): string {
   const cell = (v: string) => oneLine(v).replace(/\|/g, "\\|");
-  const lines = ["# Merit Money", "", `${meritSlipLine(round)} ${slipsText(slips)} counted.`, ""];
+  // The practice's name as credit.ts holds it, so a fallback rename (Decision D4) reaches it.
+  const lines = [
+    `# ${PRACTICE_NAMES.merit}`,
+    "",
+    `${meritSlipLine(round)} ${slipsText(slips)} counted.`,
+    "",
+  ];
   const split =
     pool !== null && pool > 0
       ? poolSplit(

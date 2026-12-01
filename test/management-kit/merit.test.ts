@@ -8,7 +8,7 @@
  * Markdown with its credit.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   MERIT_DEFAULTS,
   centsText,
@@ -141,6 +141,24 @@ describe("the Markdown and the example", () => {
     expect(md).toContain("Bi\\|lal");
     expect(md).toContain("Pool: 2,000.00, split by the points.");
     expect(md.trim().endsWith("Merit Money is a Management 3.0 practice.")).toBe(true);
+  });
+
+  it("titles the Markdown with the practice's name, so a fallback rename reaches it", async () => {
+    vi.resetModules();
+    vi.doMock("@/lib/management-kit/credit", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("@/lib/management-kit/credit")>();
+      return { ...actual, PRACTICE_NAMES: { ...actual.PRACTICE_NAMES, merit: "Peer points" } };
+    });
+    try {
+      const renamed = await import("@/lib/management-kit/merit");
+      const md = renamed.meritMarkdown(ROUND, [], 3, null, "Peer points credit.");
+      expect(md.startsWith("# Peer points\n")).toBe(true);
+      expect(md).not.toContain("Merit Money");
+      expect(renamed.meritSheet(ROUND).title).toBe("Peer points");
+    } finally {
+      vi.doUnmock("@/lib/management-kit/credit");
+      vi.resetModules();
+    }
   });
 
   it("counts the example's four slips of 100 into totals of 400, showing", () => {
