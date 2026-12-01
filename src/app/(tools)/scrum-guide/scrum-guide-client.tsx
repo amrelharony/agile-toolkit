@@ -81,6 +81,16 @@ export function ScrumGuideClient({ reader }: { reader: ReactNode }) {
    * renders too, and the jump runs then, once, never on a later render.
    */
   const [jump, setJump] = useState<{ id: string } | null>(null);
+  /**
+   * Patterns mounts again on each opening of its tab, and its data panel
+   * reads the workspace each time: its match is logged once a page visit.
+   */
+  const dataFitsLogged = useRef(false);
+  const firstDataFits = useCallback(() => {
+    if (dataFitsLogged.current) return false;
+    dataFitsLogged.current = true;
+    return true;
+  }, []);
 
   // The reading place loads after mount: the server rendered the notes on.
   const [placeReady, setPlaceReady] = useState(false);
@@ -216,6 +226,7 @@ export function ScrumGuideClient({ reader }: { reader: ReactNode }) {
                 openPattern={openPattern}
                 onOpened={() => setOpenPattern(null)}
                 partId={partForPrompts}
+                firstDataFits={firstDataFits}
               />
             )}
           </TabsContent>

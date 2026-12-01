@@ -101,6 +101,11 @@ export interface PatternsPanelProps {
   onOpened: () => void;
   /** The part of the Guide the prompts explain. */
   partId: GuideSectionId;
+  /**
+   * True only the first time on this page visit: the panel mounts again on
+   * each opening of its tab, and the data panel's match is logged once.
+   */
+  firstDataFits: () => boolean;
 }
 
 /** Said when the words match no pattern. */
@@ -168,6 +173,7 @@ export function PatternsPanel({
   openPattern,
   onOpened,
   partId,
+  firstDataFits,
 }: PatternsPanelProps) {
   const announce = useAnnounce();
   const describeId = useId();
@@ -232,7 +238,8 @@ export function PatternsPanel({
           .map((s) => ({ signal: s.id, title: s.title, patterns: patternsForSignal(s.id) }))
           .filter((f) => f.patterns.length > 0);
         setDataFits(fits);
-        if (fits.length > 0) {
+        // Once a page visit, not on every opening of the tab.
+        if (fits.length > 0 && firstDataFits()) {
           logEvent(SCRUM_GUIDE_ACTIONS.PATTERNS_MATCHED, {
             source: "data",
             count: new Set(fits.flatMap((f) => f.patterns)).size,

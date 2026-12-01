@@ -511,6 +511,20 @@ describe("Patterns", () => {
       source: "data",
       count: 1,
     });
+    // Opening the tab again (it mounts again) logs nothing more on this visit.
+    const first = screen.getByRole("heading", { name: "Fits what your data shows" });
+    openTab("Read the Guide");
+    await waitFor(() => expect(first).not.toBeInTheDocument());
+    await openPatterns();
+    expect(
+      await screen.findByRole("heading", { name: "Fits what your data shows" })
+    ).toBeInTheDocument();
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(
+      logged(SCRUM_GUIDE_ACTIONS.PATTERNS_MATCHED).filter((l) => l.payload?.source === "data")
+    ).toHaveLength(1);
   });
 
   it("marks a pattern with uniquely named controls, and removes the mark with Undo", async () => {
