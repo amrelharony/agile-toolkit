@@ -1830,11 +1830,22 @@ export const QUIZ_ACTIONS = {
   QUESTION_REMOVED: "question_removed",
   /** Payload: runId (or null when not saved), how many questions and how many right. */
   PRACTICE_FINISHED: "practice_finished",
-  /** Payload: quizId or the built-in set's id, and how many questions. */
+  /**
+   * Logged when the room opens. Payload: quizId (one of the person's quizzes)
+   * or builtInId (a built-in set), and questions (how many the game holds).
+   * Not logged for an example quiz.
+   */
   LIVE_STARTED: "live_started",
-  /** Payload: runId, how many players and how many questions. */
+  /**
+   * Payload: runId, players (how many played; 0 when nobody joined) and
+   * questions (how many were played, skipped ones left out).
+   */
   RESULTS_SAVED: "results_saved",
-  /** Payload: runId, how many teams and how many questions. */
+  /**
+   * Payload: runId (null when nothing was put to the group, so nothing was
+   * saved), teams (how many kept score; 0 without team scores) and questions
+   * (how many were put to the group). Not logged for an example quiz.
+   */
   SCREEN_FINISHED: "screen_finished",
   /** Payload: runId. */
   RUN_REMOVED: "run_removed",
