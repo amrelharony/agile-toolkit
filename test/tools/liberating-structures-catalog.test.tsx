@@ -165,6 +165,20 @@ describe("the From filter", () => {
       new Date(2026, 10, 30)
     );
     expect(open).toContain("Liberating Structures were created by Henri Lipmanowicz");
+    // The question as the open card shows it, when the page passes it.
+    const filled = toMarkdown(
+      {
+        selected: s("ws-lightning-decision-jam"),
+        favorites: [],
+        filters: NO_FILTERS,
+        question: "What's getting in the way of fewer late releases right now?",
+      },
+      new Date(2026, 10, 30)
+    );
+    expect(filled).toContain(
+      "- **Question to ask:** What's getting in the way of fewer late releases right now?"
+    );
+    expect(filled).not.toContain("[the goal]");
     expect(
       toMarkdown({ selected: null, favorites: [], filters: { ...NO_FILTERS, family: "ls" } })
     ).toContain("Filtered for: Liberating Structures.");
@@ -307,6 +321,30 @@ describe("the question to ask", () => {
     expect(copySpy).toHaveBeenCalledWith("What ideas do you have for fewer late releases?");
     // Echoed in place, never in a toast.
     expect(toastSpy).not.toHaveBeenCalled();
+  });
+
+  it("exports the question the card shows, not the card's [bracket]", async () => {
+    await mount();
+    const exported = () => screen.getByTestId("export-markdown").textContent ?? "";
+    const card = await open("1-2-4-All");
+    await waitFor(() =>
+      expect(exported()).toContain("- **Question to ask:** What ideas do you have for [the goal]?")
+    );
+    fireEvent.change(within(card).getByLabelText("What's it for?"), {
+      target: { value: "Fewer late releases" },
+    });
+    await waitFor(() =>
+      expect(exported()).toContain(
+        "- **Question to ask:** What ideas do you have for fewer late releases?"
+      )
+    );
+    // Another card opened: its own question, not the last card's.
+    await open("TRIZ");
+    await waitFor(() => expect(exported()).toContain("## TRIZ"));
+    expect(exported()).not.toContain("fewer late releases");
+    expect(exported()).toContain(
+      "- **Question to ask:** If we wanted [the result] to fail completely, what would we do?"
+    );
   });
 
   it("waits for what it's for before offering a question", async () => {

@@ -47,9 +47,10 @@ function credit(s: LsStructure): string {
 
 /**
  * One structure as a facilitation plan: what it's for, who, the question to
- * ask, what to bring, each step's start and length, and its credit.
+ * ask (as its card shows it when given, else the card's own with its
+ * [bracket]), what to bring, each step's start and length, and its credit.
  */
-function plan(s: LsStructure): string[] {
+function plan(s: LsStructure, question: string | null): string[] {
   const lines = [
     `## ${md(s.name)}`,
     "",
@@ -62,7 +63,7 @@ function plan(s: LsStructure): string[] {
   if (s.ceremonies.length > 0) {
     lines.push(`- **Fits:** ${s.ceremonies.map((c) => CEREMONY_LABEL[c]).join(", ")}`);
   }
-  lines.push(`- **Question to ask:** ${md(s.invite)}`);
+  lines.push(`- **Question to ask:** ${md(question?.trim() ? question : s.invite)}`);
   if (s.materials && s.materials.length > 0) {
     lines.push(`- **Bring:** ${s.materials.map(md).join("; ")}`);
   }
@@ -95,12 +96,23 @@ export function toMarkdown(
     selected,
     favorites,
     filters,
-  }: { selected: LsStructure | null; favorites: readonly LsStructure[]; filters: LsFilters },
+    question = null,
+  }: {
+    selected: LsStructure | null;
+    favorites: readonly LsStructure[];
+    filters: LsFilters;
+    /**
+     * The question `selected`'s open card shows and copies (its [bracket]
+     * filled with what it's for, or a picked wording); without it, the
+     * card's own question.
+     */
+    question?: string | null;
+  },
   now: Date = new Date()
 ): string {
   const lines = [`# Liberating Structures — ${mdDate(now)}`, ""];
   if (isFiltered(filters)) lines.push(`Filtered for: ${filtersText(filters)}.`, "");
-  if (selected) lines.push(...plan(selected));
+  if (selected) lines.push(...plan(selected, question));
 
   lines.push("## Favorites", "");
   if (favorites.length === 0) lines.push("No favorites saved yet.");

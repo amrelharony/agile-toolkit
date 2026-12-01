@@ -69,6 +69,7 @@ export function StructureCard({
   otherTimer,
   onStartTimer,
   people,
+  onQuestionChange,
 }: {
   structure: LsStructure;
   refFor: RefFor;
@@ -85,6 +86,8 @@ export function StructureCard({
   onStartTimer: () => void;
   /** The People filter's headcount, for Ask Amr; null when it isn't set. */
   people: number | null;
+  /** The question the open card shows, for the page's Markdown export (null when it closes). */
+  onQuestionChange?: (structureId: string, question: string | null) => void;
 }) {
   const total = stepsMinutes(s);
   const links = expanded ? structureLinks(s) : [];
@@ -164,7 +167,7 @@ export function StructureCard({
           <div className="relative z-10 pt-2 border-t border-border space-y-3 cursor-auto">
             <p className="text-xs text-text leading-relaxed">{s.description}</p>
 
-            <InvitePanel structure={s} people={people} />
+            <InvitePanel structure={s} people={people} onQuestionChange={onQuestionChange} />
 
             {s.materials && s.materials.length > 0 && (
               <div className="space-y-1">

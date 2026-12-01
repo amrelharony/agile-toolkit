@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { BookOpen, CalendarDays, Clock, Star, Target, X } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
@@ -150,6 +150,18 @@ export function LiberatingStructuresClient() {
     scrollTo.current = null;
     document.getElementById(`ls-card-${id}`)?.scrollIntoView?.({ block: "start" });
   }, [expandedId, openCount]);
+
+  /** The question the open card shows (its goal filled in, or a picked wording), never stored. */
+  const [shownQuestion, setShownQuestion] = useState<{
+    structureId: string;
+    text: string;
+  } | null>(null);
+  const onQuestionChange = useCallback((structureId: string, text: string | null) => {
+    setShownQuestion((q) => {
+      if (text === null) return q?.structureId === structureId ? null : q;
+      return q?.structureId === structureId && q.text === text ? q : { structureId, text };
+    });
+  }, []);
 
   const handleExpand = (id: string) => {
     const next = expandedId === id ? null : id;
@@ -363,6 +375,9 @@ export function LiberatingStructuresClient() {
 
   const selected = lsStructure(expandedId) ?? runStructure ?? null;
   const favoriteStructures = shownFavorites.map((f) => f.structure);
+  // The export writes the question the open card shows, as Copy the question does.
+  const selectedQuestion =
+    selected && shownQuestion?.structureId === selected.id ? shownQuestion.text : null;
 
   return (
     <ToolPageWrapper
@@ -375,7 +390,12 @@ export function LiberatingStructuresClient() {
         <AiPromptGenerator config={promptConfig} />
         <ExportButton
           filename="liberating-structures"
-          markdown={toMarkdown({ selected, favorites: favoriteStructures, filters })}
+          markdown={toMarkdown({
+            selected,
+            favorites: favoriteStructures,
+            filters,
+            question: selectedQuestion,
+          })}
           csvData={{
             headers: ["Name", "Purpose", "Timing", "People", "Steps", "Source", "Description"],
             rows: favoriteStructures.map((s) => [
@@ -559,6 +579,7 @@ export function LiberatingStructuresClient() {
               otherTimer={otherTimer}
               onStartTimer={() => startTimer(s)}
               people={headcount.value}
+              onQuestionChange={onQuestionChange}
             />
           ))}
         </div>

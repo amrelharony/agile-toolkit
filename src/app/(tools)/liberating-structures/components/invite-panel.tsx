@@ -10,7 +10,7 @@
  * catalog.
  */
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Field } from "@/components/ui/field";
@@ -47,10 +47,17 @@ interface Drafts {
 export function InvitePanel({
   structure: s,
   people,
+  onQuestionChange,
 }: {
   structure: LsStructure;
   /** The People filter's headcount, when it is set. */
   people: number | null;
+  /**
+   * Told the question this card shows (and copies) whenever it changes, and
+   * null when the panel goes, so the page's Markdown export writes the same
+   * question. Keep it stable (a state setter or a useCallback).
+   */
+  onQuestionChange?: (structureId: string, question: string | null) => void;
 }) {
   const { log } = useHistoryLogger("liberating-structures");
   // Read only to say what Ask Amr sends while it will send: AiButton runs it.
@@ -69,6 +76,11 @@ export function InvitePanel({
 
   const shown = picked ?? inviteFrom(s, goal);
   const sends = ai.available || ai.reason === "loading";
+
+  useEffect(() => {
+    onQuestionChange?.(s.id, shown);
+  }, [onQuestionChange, s.id, shown]);
+  useEffect(() => () => onQuestionChange?.(s.id, null), [onQuestionChange, s.id]);
 
   const input = (): LsInviteInput => ({
     structureId: s.id,
