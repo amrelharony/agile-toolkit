@@ -55,6 +55,7 @@ import { strategyTreeDraftPrompt } from "./strategy-tree.server";
 import { teamAssessmentsSummaryPrompt } from "./team-assessments.server";
 import { teamTimeScheduleNotePrompt } from "./team-time.server";
 import { testSessionsChartersPrompt } from "./test-sessions.server";
+import { trainingDraftModulePrompt, trainingOutlinePrompt } from "./training-planner.server";
 
 // See index.ts on `any`: each prompt's input is checked by its task's schema first.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -118,4 +119,6 @@ export const AI_PROMPTS: readonly (AiTaskPrompt<any> & { taskId: string })[] = [
   teamAssessmentsSummaryPrompt,
   teamTimeScheduleNotePrompt,
   testSessionsChartersPrompt,
+  trainingOutlinePrompt,
+  trainingDraftModulePrompt,
 ];

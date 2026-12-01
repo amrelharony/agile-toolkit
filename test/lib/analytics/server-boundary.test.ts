@@ -52,6 +52,9 @@ const ENTRIES = [
   "src/lib/strategy-map/path.ts",
   "src/lib/strategy-map/rules.ts",
   "src/lib/strategy-map/send.ts",
+  "src/lib/training/model.ts",
+  "src/lib/training/next-step.ts",
+  "src/lib/training/parts.ts",
   "src/lib/trees/parent-tree.ts",
 ].map((f) => path.join(ROOT, f));
 const BANNED_PACKAGES = ["react", "react-dom", "zustand", "lucide-react"];

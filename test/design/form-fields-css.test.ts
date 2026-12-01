@@ -135,6 +135,7 @@ describe("native selects styled to match <Input>", () => {
     "src/app/(tools)/team-assessments/details-form.tsx",
     "src/app/(tools)/team-time/fields.tsx",
     "src/app/(tools)/test-sessions/fields.tsx",
+    "src/app/(tools)/training-planner/fields.ts",
     "src/components/shared/quarter-picker.tsx",
   ];
 
