@@ -25,7 +25,7 @@ import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { DELEGATION_LEVELS, levelDef } from "@/lib/management-kit/decks";
+import { DELEGATION_LEVELS, levelDef, levelStepName } from "@/lib/management-kit/decks";
 import {
   areaRuleDescription,
   areaRuleTitle,
@@ -59,12 +59,14 @@ const KIT_TOOL = "management-kit";
 /** What the route is called in this menu: Kickoff's name for it, so it reads the same everywhere. */
 export const AGREEMENT_RULE_LABEL = "Working Agreement rule";
 
-/** The seven levels as the level picker's steps: "5 Advise", with the meaning as each one's description. */
-const LEVEL_STEPS: readonly ScaleStep[] = DELEGATION_LEVELS.map((l) => ({
-  value: l.value,
-  name: l.term,
-  meaning: l.meaning,
-}));
+/**
+ * The seven levels as the level picker's steps: "5 Advise" ("5" when the
+ * method's word isn't shown), with the meaning as each one's description.
+ */
+export const LEVEL_STEPS: readonly ScaleStep[] = DELEGATION_LEVELS.map((l) => {
+  const name = levelStepName(l);
+  return { value: l.value, ...(name ? { name } : {}), meaning: l.meaning };
+});
 
 /** An area's links that still reach their rule: a rule deleted since can be proposed again. */
 export function liveSentTo(links: readonly HandoffLink[] | undefined): HandoffLink[] {

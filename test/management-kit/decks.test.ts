@@ -8,7 +8,14 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { DELEGATION_LEVELS, DELEGATION_STARTERS, levelDef } from "@/lib/management-kit/decks";
+import {
+  DELEGATION_LEVELS,
+  DELEGATION_STARTERS,
+  levelDef,
+  levelFrom,
+  levelKeyLine,
+  levelStepName,
+} from "@/lib/management-kit/decks";
 import { VOTE_LIMITS } from "@/lib/realtime/vote-room/protocol";
 import { TOOL_TEXT_MAX } from "@/lib/stores/workspace-types";
 
@@ -25,6 +32,31 @@ describe("the delegation levels", () => {
       expect(l.meaning.length).toBeLessThanOrEqual(120);
       expect(levelDef(l.value)).toBe(l);
     }
+  });
+
+  it("keeps the method's word in `term` alone: the label and the chip are built from it", () => {
+    for (const l of DELEGATION_LEVELS) {
+      const words = l.plain.replace(/^\d+ /, "");
+      expect(levelFrom(l.value, l.term, words, l.meaning)).toEqual(l);
+      expect(levelStepName(l)).toBe(l.term);
+      expect(levelKeyLine(l)).toBe(`${l.value}. **${l.term}**: ${l.meaning}`);
+    }
+    expect(levelDef(5).label).toBe("5 Advise: team decides after advice");
+    expect(levelDef(1).label).toBe("1 Tell: the leader decides alone");
+  });
+
+  it("drops the word everywhere when a 'no' blanks `term` (MK-4), falling back to our plain words", () => {
+    const l = levelFrom(5, "", "Team decides after advice", levelDef(5).meaning);
+    expect(l).toEqual({
+      value: 5,
+      term: "",
+      label: "5 Team decides after advice",
+      plain: "5 Team decides after advice",
+      short: "5",
+      meaning: "The team decides after hearing the leader's advice.",
+    });
+    expect(levelStepName(l)).toBeUndefined();
+    expect(levelKeyLine(l)).toBe("5. The team decides after hearing the leader's advice.");
   });
 });
 

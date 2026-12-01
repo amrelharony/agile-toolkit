@@ -7,7 +7,7 @@
  * with its practice's credit line.
  */
 
-import { DELEGATION_LEVELS, levelDef } from "@/lib/management-kit/decks";
+import { DELEGATION_LEVELS, levelDef, levelKeyLine } from "@/lib/management-kit/decks";
 import { PRACTICE_NAMES, practiceCredit } from "@/lib/management-kit/credit";
 import { dayLabel, isOverdue, roundCounts } from "@/lib/management-kit/model";
 import type { DelegationBoard } from "@/lib/stores/workspace-types";
@@ -77,7 +77,7 @@ export function delegationMarkdown(b: DelegationBoard, { today }: { today: strin
     }
   }
   lines.push("## The seven levels", "");
-  for (const l of DELEGATION_LEVELS) lines.push(`${l.value}. **${l.term}**: ${l.meaning}`);
+  for (const l of DELEGATION_LEVELS) lines.push(levelKeyLine(l));
   lines.push("", creditLine(PRACTICE_NAMES.delegation), "");
   return lines.join("\n");
 }

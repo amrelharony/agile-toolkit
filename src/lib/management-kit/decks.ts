@@ -4,9 +4,14 @@
  * areas. The Motivators and Values tabs add their decks here.
  *
  * The levels show the method's own words (Tell … Delegate) beside our
- * meanings, the owner's default (Decision D17 g, MK-4); `plain` and
- * `meaning` hold the words without the term, so a "no" there changes
- * `label` and `short` only.
+ * meanings, the owner's default (Decision D17 g, MK-4). `term` is the only
+ * field that holds the method's word: `label` and `short` are built from
+ * it, the level picker names its steps by it and the Markdown key prints
+ * it. So a "no" blanks `term` on each level (one field per entry), and
+ * every place a level shows falls back to our plain words: the round's
+ * answer reads "5 Team decides after advice", the chip and the picker's
+ * step "5", and the Markdown key "5. The team decides after hearing the
+ * leader's advice."
  *
  * Pure and server-safe: the page, Amr's verbs, the live round and the AI
  * task's answer without AI all read it.
@@ -16,77 +21,91 @@ import type { DelegationLevel } from "@/lib/stores/workspace-types";
 
 export interface DelegationLevelDef {
   value: DelegationLevel;
-  /** The method's word for the level. */
+  /** The method's word for the level ("" on a "no" under MK-4): the only field that holds it. */
   term: string;
   /** The level as a live round's answer: "5 Advise: team decides after advice" (at most 40). */
   label: string;
   /** The same without the method's word: "5 Team decides after advice". */
   plain: string;
-  /** The chip on a board's row: "5 Advise". */
+  /** The chip on a board's row: "5 Advise" ("5" without the term). */
   short: string;
   /** What the level means, in a sentence. */
   meaning: string;
 }
 
+/**
+ * One level from its parts: the method's word (or ""), our plain words
+ * without the number ("Team decides after advice") and the meaning. The
+ * label and the chip are built from them, so the term lives in one place.
+ */
+export function levelFrom(
+  value: DelegationLevel,
+  term: string,
+  words: string,
+  meaning: string
+): DelegationLevelDef {
+  const plain = `${value} ${words}`;
+  const lower = `${words.charAt(0).toLowerCase()}${words.slice(1)}`;
+  return {
+    value,
+    term,
+    label: term ? `${value} ${term}: ${lower}` : plain,
+    plain,
+    short: term ? `${value} ${term}` : String(value),
+    meaning,
+  };
+}
+
 /** The seven levels, from the leader deciding alone to the team's own call. */
 export const DELEGATION_LEVELS: readonly DelegationLevelDef[] = [
-  {
-    value: 1,
-    term: "Tell",
-    label: "1 Tell: the leader decides alone",
-    plain: "1 The leader decides alone",
-    short: "1 Tell",
-    meaning: "The leader decides and lets the team know.",
-  },
-  {
-    value: 2,
-    term: "Sell",
-    label: "2 Sell: leader decides, then explains",
-    plain: "2 Leader decides, then explains",
-    short: "2 Sell",
-    meaning: "The leader decides, then explains why to bring the team along.",
-  },
-  {
-    value: 3,
-    term: "Consult",
-    label: "3 Consult: leader hears us, then decides",
-    plain: "3 Leader hears us, then decides",
-    short: "3 Consult",
-    meaning: "The leader hears the team out first, then decides.",
-  },
-  {
-    value: 4,
-    term: "Agree",
-    label: "4 Agree: one decision, made jointly",
-    plain: "4 One decision, made jointly",
-    short: "4 Agree",
-    meaning: "Leader and team talk it through and reach one decision between them.",
-  },
-  {
-    value: 5,
-    term: "Advise",
-    label: "5 Advise: team decides after advice",
-    plain: "5 Team decides after advice",
-    short: "5 Advise",
-    meaning: "The team decides after hearing the leader's advice.",
-  },
-  {
-    value: 6,
-    term: "Inquire",
-    label: "6 Inquire: team decides, then reports",
-    plain: "6 Team decides, then reports",
-    short: "6 Inquire",
-    meaning: "The team decides, then tells the leader what and why.",
-  },
-  {
-    value: 7,
-    term: "Delegate",
-    label: "7 Delegate: entirely the team's call",
-    plain: "7 Entirely the team's call",
-    short: "7 Delegate",
-    meaning: "The team decides; the leader doesn't need to hear about it.",
-  },
+  levelFrom(1, "Tell", "The leader decides alone", "The leader decides and lets the team know."),
+  levelFrom(
+    2,
+    "Sell",
+    "Leader decides, then explains",
+    "The leader decides, then explains why to bring the team along."
+  ),
+  levelFrom(
+    3,
+    "Consult",
+    "Leader hears us, then decides",
+    "The leader hears the team out first, then decides."
+  ),
+  levelFrom(
+    4,
+    "Agree",
+    "One decision, made jointly",
+    "Leader and team talk it through and reach one decision between them."
+  ),
+  levelFrom(
+    5,
+    "Advise",
+    "Team decides after advice",
+    "The team decides after hearing the leader's advice."
+  ),
+  levelFrom(
+    6,
+    "Inquire",
+    "Team decides, then reports",
+    "The team decides, then tells the leader what and why."
+  ),
+  levelFrom(
+    7,
+    "Delegate",
+    "Entirely the team's call",
+    "The team decides; the leader doesn't need to hear about it."
+  ),
 ];
+
+/** The level picker's step name: the method's word, or none (the number alone) without it. */
+export function levelStepName(l: DelegationLevelDef): string | undefined {
+  return l.term || undefined;
+}
+
+/** The level in the Markdown key: "5. **Advise**: …", or "5. …" without the term. */
+export function levelKeyLine(l: DelegationLevelDef): string {
+  return l.term ? `${l.value}. **${l.term}**: ${l.meaning}` : `${l.value}. ${l.meaning}`;
+}
 
 /** A level's definition (every level 1–7 has one). */
 export function levelDef(level: DelegationLevel): DelegationLevelDef {
