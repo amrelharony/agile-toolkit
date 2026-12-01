@@ -545,7 +545,15 @@ export function TeamTopologiesClient() {
   }, []);
   useEffect(() => {
     if (!pendingTeam || !hydrated) return;
-    if (map.teams.some((t) => t.id === pendingTeam)) goTo(teamCardId(pendingTeam));
+    if (map.teams.some((t) => t.id === pendingTeam)) {
+      // Its card, and (unless a round is running) its load in "Which team?", as
+      // Reteaming's "Check … load after the change" asks.
+      if (!busyRef.current) {
+        setPickedId(pendingTeam);
+        setShownRoundId(null);
+      }
+      goTo(teamCardId(pendingTeam));
+    }
     setPendingTeam(null);
   }, [pendingTeam, hydrated, map.teams]);
   useEffect(() => {

@@ -756,6 +756,10 @@ describe("Team Types: more of the page", () => {
     window.history.replaceState(null, "", "/team-topologies?team=b");
     renderPage();
     await waitFor(() => expect(document.activeElement?.id).toBe("tt-team-b"));
+    // It also picks that team's load, as Reteaming's check-in link asks.
+    expect((screen.getByRole("combobox", { name: "Which team?" }) as HTMLSelectElement).value).toBe(
+      "b"
+    );
     fireEvent.click(
       screen.getByRole("button", {
         name: "Show Alpha: Alpha has no type yet. Place it with Move to….",
