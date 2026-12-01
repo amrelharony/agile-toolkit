@@ -34,6 +34,7 @@ import {
   oneLine,
   openTopics,
   plural,
+  readSessions,
   shortText,
   takeawaySendProblem,
   uniqueNames,
@@ -83,7 +84,13 @@ const FORMAT_OPTIONS: { value: CommunitySessionFormat | ""; label: string }[] =
 type Takeaway = NonNullable<CommunitySession["takeaways"]>[number];
 
 const ws = () => useWorkspaceStore.getState();
-const freshSession = (id: string) => (ws().communitySessions ?? []).find((s) => s.id === id);
+/**
+ * The session as the kit reads it (readSessions), fresh from the store;
+ * undefined when it's gone. A row restored from a backup may hold a null or
+ * id-less takeaway: the reader drops it, so no write or link check trips on it.
+ */
+const freshSession = (id: string): CommunitySession | undefined =>
+  readSessions((ws().communitySessions ?? []).filter((s) => s?.id === id))[0];
 
 /** A takeaway as a hand-off: its words, where it came from, and a link back to its session. */
 export function takeawaySource(

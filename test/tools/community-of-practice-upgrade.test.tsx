@@ -606,6 +606,28 @@ describe("sessions", () => {
     expect(sessions()).toEqual([]);
   });
 
+  it("deletes and sends a takeaway of a restored session with a malformed entry", async () => {
+    const restored = session("cops_1", {
+      takeaways: [null, { id: "k1", text: "Pair across teams" }, { text: "no id" }],
+    } as unknown as Partial<CommunitySession>);
+    seed([community()], [restored]);
+    renderPage();
+    tab("Sessions");
+    // Send to reads the takeaway's links through the reader too.
+    fireEvent.keyDown(screen.getByRole("button", { name: /^Send to… Pair across teams/ }), {
+      key: "Enter",
+    });
+    fireEvent.click(
+      within(await screen.findByRole("menu")).getByRole("menuitem", { name: /Decision Log/ })
+    );
+    await waitFor(() => expect(sessions()[0].takeaways?.[0].sentTo).toHaveLength(1));
+    expect(sessions()[0].takeaways?.map((t) => t.id)).toEqual(["k1"]);
+    fireEvent.click(screen.getByRole("button", { name: "Delete the takeaway Pair across teams" }));
+    expect(sessions()[0].takeaways).toEqual([]);
+    undo("Deleted “Pair across teams”");
+    expect(sessions()[0].takeaways?.map((t) => t.text)).toEqual(["Pair across teams"]);
+  });
+
   it("sends a takeaway on as a decision, a Working Agreement rule or an impediment", async () => {
     seed(
       [community()],
