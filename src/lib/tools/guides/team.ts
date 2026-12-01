@@ -825,12 +825,12 @@ export const GUIDES: ToolGuide[] = [
       "The team wants to name its values, or thank each other fairly.",
     ],
     steps: [
-      "Delegation: add the decisions that matter. Ask Amr for decision areas suggests more, and Suggest without AI picks from our starter list; nothing is added until you accept it.",
+      "Delegation: add the decisions that matter. Ask Amr for decision areas suggests more, and Suggest without AI picks from our starter list; nothing is added until you press Add.",
       "Click Run a live round so everyone picks a level at once on their phone, from 1 (the leader decides) to 7 (the team decides), or hold up fingers and use Enter counts. Talk about the widest spreads first.",
       "Click Agree a level on an area, set the Agreed level and a Check again by date, then use Send to… and Working Agreement rule, so the team can consent to it there.",
       "Motivators: put the ten cards in order, the one that matters most at the top, then mark how a coming change moves each one. Save a sort under a name only if that person agrees. For the team's view, order the cards together live, or click Merge saved sorts once 3 people have saved one.",
       "Merit Money: everyone splits the same points among their teammates on a paper slip, leaving themselves out. Type each slip and click Add slip. The page shows the totals and saves none of it.",
-      "Values: sort the cards into Matters most, Matters some and Matters less, and keep your top five. Then make the team's shortlist (Make the shortlist fills it from 3 people's sorts), vote on it live or with Count hands, click Agree these values, then Ask Amr what it looks like or Use the cards' lines.",
+      "Values: sort the cards into Matters most, Matters some and Matters less, and keep your top five. Then make the team's shortlist (Make the shortlist fills it from 3 people's sorts), vote on it live or with Count hands, click Agree these values, then Ask Amr what it looks like or Use the cards' lines, and press Add on the lines you want.",
       "Celebration Grid: pick it as the format in the Retro Board. Its tab here shows where your cards landed.",
     ],
     tips: [
