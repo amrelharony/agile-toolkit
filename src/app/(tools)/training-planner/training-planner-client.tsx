@@ -602,10 +602,9 @@ export function TrainingPlannerClient() {
               {status}
             </p>
           )}
+          {/* Said once by announce() as it's set (again on each try), so no live region here. */}
           {clockNotice && (
-            <p role="status" className="rounded-lg border border-border p-3 text-sm text-text">
-              {clockNotice}
-            </p>
+            <p className="rounded-lg border border-border p-3 text-sm text-text">{clockNotice}</p>
           )}
 
           {liveRun && (

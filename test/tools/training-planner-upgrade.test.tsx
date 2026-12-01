@@ -770,9 +770,14 @@ describe("running a module", () => {
     renderPage();
     await screen.findByRole("heading", { name: "Scrum basics" });
     fireEvent.click(screen.getByRole("button", { name: "Run this module, “Module a”" }));
-    expect(
-      screen.getByText("The timer is in use by Retro timebox. Stop it there first.")
-    ).toBeInTheDocument();
+    const notice = screen.getByText("The timer is in use by Retro timebox. Stop it there first.");
+    // Said once, by the announcer: the notice itself is no second live region.
+    expect(notice.closest("[role='status'], [aria-live]")).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByTestId("live-polite")).toHaveTextContent(
+        "The timer is in use by Retro timebox. Stop it there first."
+      )
+    );
     expect(useDockTimer.getState().timer?.href).toBe("/retro");
   });
 
