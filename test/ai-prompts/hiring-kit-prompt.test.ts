@@ -31,6 +31,23 @@ describe("generateHiringKitPrompts", () => {
     }
   });
 
+  it("says 1 question and 1 interviewer, not 1 questions", () => {
+    const one: HiringPlan = {
+      ...example,
+      stages: [
+        { ...example.stages[0], questionIds: [example.questions[0].id], interviewers: ["Sam"] },
+      ],
+    };
+    const [first] = generateHiringKitPrompts(one);
+    expect(first.prompt).toContain(
+      `- ${example.stages[0].name}: ${example.stages[0].minutes} minutes, 1 question, 1 interviewer`
+    );
+    expect(first.prompt).not.toContain("1 interviewers");
+    for (const p of prompts) {
+      expect(p.prompt).not.toMatch(/\b1 (questions|interviewers|minutes)\b/);
+    }
+  });
+
   it("holds no interviewer's name, even planted ones", () => {
     const planted: HiringPlan = {
       ...example,

@@ -1,7 +1,12 @@
 import type { PromptDefinition } from "./types";
 import { buildPreamble, wrapUserContent } from "./prompt-utils";
 import type { HiringPlan } from "../stores/workspace-types";
-import { HIRING_KIND_LABEL, HIRING_SCORE_LABELS, HIRING_TEMPLATE_LABEL } from "../hiring/model";
+import {
+  HIRING_KIND_LABEL,
+  HIRING_SCORE_LABELS,
+  HIRING_TEMPLATE_LABEL,
+  plural,
+} from "../hiring/model";
 
 /**
  * Copyable prompts over one Hiring Kit plan: the role, its summary, the
@@ -28,7 +33,7 @@ export function generateHiringKitPrompts(plan: HiringPlan): PromptDefinition[] {
   });
   const stages = plan.stages.map(
     (s) =>
-      `- ${s.name}: ${s.minutes} minutes, ${s.questionIds.length} questions, ${s.interviewers.length} interviewers`
+      `- ${s.name}: ${plural(s.minutes, "minute")}, ${plural(s.questionIds.length, "question")}, ${plural(s.interviewers.length, "interviewer")}`
   );
   const data = wrapUserContent(
     [
