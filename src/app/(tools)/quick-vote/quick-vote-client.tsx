@@ -358,8 +358,10 @@ export function QuickVoteClient() {
         revert: () =>
           setDraft({ ...freshDraft(before), acrossText: before.acrossText, upText: before.upText }),
       });
+      // The Undo toast says what changed.
+      return;
     }
-    announce(`${axes.name}: across, ${axes.across} Up, ${axes.up}`);
+    announce(`Across: ${axes.across} Up: ${axes.up}`);
   };
 
   const startOver = () => {
