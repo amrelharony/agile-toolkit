@@ -145,6 +145,8 @@ function LogSession({
   const form = useItemForm<LogDraft, SessionValues, keyof LogDraft>({
     initial: () => emptyLog(today),
     validate,
+    // A refused log keeps the whole draft: the form starts again only once the session is in.
+    resetOnSave: false,
     onSave: (v) => {
       const now = new Date().toISOString();
       const session = buildSession(v, c.id, newSessionId(), now);
@@ -157,6 +159,7 @@ function LogSession({
         return;
       }
       setProblem(null);
+      form.reset();
       ws().upsertCommunitySession(session);
       log(COMMUNITY_OF_PRACTICE_ACTIONS.SESSION_LOGGED, {
         format: session.format,

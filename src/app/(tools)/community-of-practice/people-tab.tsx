@@ -85,6 +85,8 @@ function Members({ handle, today }: { handle: CommunityHandle; today: string }) 
   const form = useItemForm<MemberDraft, MemberDraft, keyof MemberDraft>({
     initial: EMPTY_MEMBER,
     validate: validateMember,
+    // A refused add keeps what was typed: the form starts again only once the member is in.
+    resetOnSave: false,
     onSave: (v) => {
       let refused: string | null = null;
       const w = write((cur, now) => {
@@ -103,6 +105,7 @@ function Members({ handle, today }: { handle: CommunityHandle; today: string }) 
         return;
       }
       setProblem(null);
+      form.reset();
       log(COMMUNITY_OF_PRACTICE_ACTIONS.MEMBER_ADDED, {
         members: w.community.members?.length ?? 0,
       });

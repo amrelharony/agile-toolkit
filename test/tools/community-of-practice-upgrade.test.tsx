@@ -83,6 +83,7 @@ import { POLL_SHORTENED_LINE } from "@/lib/community/poll";
 import { COMMUNITY_OF_PRACTICE_ACTIONS as A } from "@/lib/history/event-actions";
 import { COMMUNITY_PULSE_LINE } from "@/lib/site/community-disclosure";
 import { todayIso } from "@/lib/sprints/series";
+import { nearCap } from "../community/near-cap";
 
 beforeAll(async () => {
   await loadSendToMenuItems();
@@ -558,6 +559,67 @@ describe("sessions", () => {
     await waitFor(() => expect(sessions()[0].takeaways?.[0].sentTo).toHaveLength(1));
     expect(sessions()[0].takeaways?.[0].sentTo?.[0].route).toBe("decision");
     expect(logs.at(-1)).toEqual({ action: A.TAKEAWAY_SENT, payload: { route: "decision" } });
+  });
+});
+
+describe("a refused add keeps what was typed", () => {
+  it("keeps a topic's title, detail and proposer when the community already has it", () => {
+    seed([community({ topics: [topic("t1", { title: "Contract tests" })] })]);
+    renderPage();
+    tab("Topics");
+    const title = screen.getByRole("textbox", { name: /^Topic/ });
+    fireEvent.change(title, { target: { value: "contract  TESTS" } });
+    fireEvent.change(screen.getByLabelText("Detail"), {
+      target: { value: "Between the payment and ledger services" },
+    });
+    fireEvent.change(screen.getByLabelText("Proposed by"), { target: { value: "Sam" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add topic" }));
+    expect(screen.getByText("This community already has that topic.")).toBeInTheDocument();
+    expect(title).toHaveValue("contract  TESTS");
+    expect(screen.getByLabelText("Detail")).toHaveValue("Between the payment and ledger services");
+    expect(screen.getByLabelText("Proposed by")).toHaveValue("Sam");
+    expect(byId("cop_1").topics).toHaveLength(1);
+    // Once it goes in, the form starts again.
+    fireEvent.change(title, { target: { value: "Consumer-driven contracts" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add topic" }));
+    expect(byId("cop_1").topics).toHaveLength(2);
+    expect(title).toHaveValue("");
+    expect(screen.getByLabelText("Detail")).toHaveValue("");
+  });
+
+  it("keeps a member's name, team and role when the community already has them", () => {
+    seed([community({ members: [{ id: "m1", name: "Sam Okafor", role: "core" }] })]);
+    renderPage();
+    tab("People and rhythm");
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "sam okafor" } });
+    fireEvent.change(screen.getByLabelText("Team"), { target: { value: "Payments" } });
+    fireEvent.change(screen.getByLabelText("Role"), { target: { value: "drop-in" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add member" }));
+    expect(screen.getByText("sam okafor is already a member.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveValue("sam okafor");
+    expect(screen.getByLabelText("Team")).toHaveValue("Payments");
+    expect(screen.getByLabelText("Role")).toHaveValue("drop-in");
+    expect(byId("cop_1").members).toHaveLength(1);
+  });
+
+  it("keeps the whole Log a session draft when the community can't take it", () => {
+    seed([nearCap(community({ topics: [topic("t1")] }), 10)]);
+    renderPage();
+    tab("Sessions");
+    fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: "Pairing on tests" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Topic t1" }));
+    fireEvent.change(screen.getByLabelText("Notes"), { target: { value: "Good turnout" } });
+    fireEvent.change(screen.getByLabelText(/^Takeaways/), {
+      target: { value: "Pair across teams" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Log the session" }));
+    expect(screen.getByText(COMMUNITY_TOO_BIG)).toBeInTheDocument();
+    expect(sessions()).toEqual([]);
+    expect(byId("cop_1").topics![0].status).toBe("open");
+    expect(screen.getByLabelText(/^Title/)).toHaveValue("Pairing on tests");
+    expect(screen.getByRole("checkbox", { name: "Topic t1" })).toBeChecked();
+    expect(screen.getByLabelText("Notes")).toHaveValue("Good turnout");
+    expect(screen.getByLabelText(/^Takeaways/)).toHaveValue("Pair across teams");
   });
 });
 

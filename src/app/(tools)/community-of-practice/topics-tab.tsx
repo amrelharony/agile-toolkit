@@ -304,16 +304,21 @@ export function TopicsTab({
   const form = useItemForm<TopicDraft, TopicDraft, keyof TopicDraft>({
     initial: EMPTY_TOPIC,
     validate: validateTopic,
+    // A refused add keeps what was typed: the form starts again only once the topic is in.
+    resetOnSave: false,
     onSave: (v) => {
       const r = addOne({
         title: v.title,
         detail: v.detail || undefined,
         proposedBy: v.proposedBy || undefined,
       });
-      setProblem(typeof r === "string" ? r : null);
-      if (typeof r !== "string") {
-        log(COMMUNITY_OF_PRACTICE_ACTIONS.TOPIC_ADDED, { source: "typed", count: 1 });
+      if (typeof r === "string") {
+        setProblem(r);
+        return;
       }
+      setProblem(null);
+      form.reset();
+      log(COMMUNITY_OF_PRACTICE_ACTIONS.TOPIC_ADDED, { source: "typed", count: 1 });
     },
   });
 
