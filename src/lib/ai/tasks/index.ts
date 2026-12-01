@@ -16,6 +16,7 @@ import { ebmMeasuresTask } from "./ebm-dashboard";
 import { mapExamplesTask, mapQuestionsTask, mapRulesTask } from "./example-mapping";
 import { agendaTask } from "./facilitator-timers";
 import { feedbackStudioSummaryTask } from "./feedback-studio";
+import { flowGamesDebriefTask } from "./flow-games";
 import { flowInsightsClassifyTask } from "./flow-insights";
 import { hillChartUpdateNoteTask } from "./hill-chart";
 import { impactMapDraftTask } from "./impact-map";
@@ -67,6 +68,7 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   mapQuestionsTask,
   agendaTask,
   feedbackStudioSummaryTask,
+  flowGamesDebriefTask,
   flowInsightsClassifyTask,
   hillChartUpdateNoteTask,
   impactMapDraftTask,
