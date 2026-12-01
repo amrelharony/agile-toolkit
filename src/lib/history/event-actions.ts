@@ -1946,11 +1946,11 @@ export const MANAGEMENT_KIT_ACTIONS = {
   BOARD_CREATED: "board_created",
   /** Payload: boardId. */
   BOARD_REMOVED: "board_removed",
-  /** Payload: boardId and how many areas. */
+  /** Payload: boardId and how many areas the board holds now. */
   AREA_ADDED: "area_added",
   /** Payload: boardId, the source (ai or starter) and how many areas. */
   AREAS_DRAFTED: "areas_drafted",
-  /** Payload: the practice (delegation, motivators, change or values) and how many items. */
+  /** A live room opened. Payload: the practice (delegation, motivators, change or values) and how many items it asks. */
   ROUND_STARTED: "round_started",
   /** Payload: the practice, how many ballots and the source (room, facilitator, sorts or hands). */
   ROUND_SAVED: "round_saved",
@@ -1960,7 +1960,7 @@ export const MANAGEMENT_KIT_ACTIONS = {
   BOARD_AGREED: "board_agreed", // milestone
   /** Payload: boardId and the route. */
   AREA_SENT: "area_sent",
-  /** Payload: the practice (motivators or values), the kind and how many moves. */
+  /** Payload: the practice (motivators or values), the kind and how many moves: cards the change moves, or values put in a pile. */
   SORT_SAVED: "sort_saved",
   /** Payload: the practice. */
   SORT_REMOVED: "sort_removed",
