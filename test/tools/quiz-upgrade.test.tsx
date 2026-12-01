@@ -464,6 +464,44 @@ describe("checking drafts", () => {
     expect(bankOf("quiz_a").questions[0].checked).toBe(false);
   });
 
+  it("shows an order question's right order from its answer, and edits it in that order", async () => {
+    const shuffled = {
+      kind: "order" as const,
+      options: ["Review", "Plan", "Do"],
+      answer: [1, 2, 0],
+      source: "ai" as const,
+    };
+    await openQuizzes(
+      quiz({
+        id: "quiz_a",
+        questions: [
+          q("qq_draft", { ...shuffled, checked: false, prompt: "Put these in order?" }),
+          q("qq_ready", { ...shuffled, checked: true, prompt: "Order these too?" }),
+        ],
+      })
+    );
+    await click(button("Check: Put these in order?"));
+    const list = screen.getByRole("list", { name: "The right order, first to last:" });
+    expect(
+      within(list)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent)
+    ).toEqual(["1. Plan", "2. Do", "3. Review"]);
+    expect(screen.queryByText("Right answer")).toBeNull();
+    await click(button("Close"));
+
+    await click(button("Edit: Order these too?"));
+    expect(
+      ["A", "B", "C"].map((l) => (screen.getByLabelText(`Option ${l}`) as HTMLInputElement).value)
+    ).toEqual(["Plan", "Do", "Review"]);
+    await click(button("Save question"));
+    expect(bankOf("quiz_a").questions[1]).toMatchObject({
+      options: ["Plan", "Do", "Review"],
+      answer: [0, 1, 2],
+      checked: true,
+    });
+  });
+
   it("refuses a draft that repeats the Guide's wording, and only notes it on a typed question", async () => {
     await openQuizzes(
       quiz({

@@ -91,12 +91,26 @@ export function blankQuestion(kind: QuizItemKind = "single"): QuestionDraft {
   };
 }
 
-/** A stored question in the form. */
+/**
+ * A question's options in their right order: for an order question, the
+ * order its answer gives (the engine, the AI drafts and Amr's verbs take
+ * any order as its answer, so the stored order isn't always the right
+ * one); for any other kind, the options as stored.
+ */
+export function rightOrder(q: Pick<QuizItem, "kind" | "options" | "answer">): string[] {
+  if (q.kind !== "order") return q.options.slice();
+  const out = q.answer.map((i) => q.options[i]);
+  return out.length === q.options.length && out.every((o): o is string => typeof o === "string")
+    ? out
+    : q.options.slice();
+}
+
+/** A stored question in the form (an order question's options in their right order). */
 export function draftOf(q: QuizItem): QuestionDraft {
   return {
     kind: q.kind,
     prompt: q.prompt,
-    options: q.options.slice(),
+    options: rightOrder(q),
     answer: q.kind === "order" ? [] : q.answer.slice(),
     explain: q.explain ?? "",
     tags: (q.tags ?? []).join(", "),
@@ -182,11 +196,15 @@ export function validateQuizQuestion(d: QuestionDraft): Validation<QuestionValue
   return { ok: true, values };
 }
 
-/** Whether a question's words or answer differ from the stored one's (what makes a draft need checking again). */
+/** A question's options and answer as one comparable text: an order question's by its right order. */
+const answerKey = (q: Pick<QuizItem, "kind" | "options" | "answer">): string =>
+  JSON.stringify(q.kind === "order" ? rightOrder(q) : [q.options, q.answer]);
+
+/**
+ * Whether a question's words or answer differ from the stored one's (what
+ * makes a draft need checking again). An order question saved from the
+ * form is stored in its right order, which alone isn't a change.
+ */
 export function questionChanged(next: QuestionValues, was: QuizItem): boolean {
-  return (
-    next.prompt !== was.prompt ||
-    JSON.stringify(next.options) !== JSON.stringify(was.options) ||
-    JSON.stringify(next.answer) !== JSON.stringify(was.answer)
-  );
+  return next.prompt !== was.prompt || answerKey(next) !== answerKey(was);
 }

@@ -47,7 +47,10 @@ import {
 import {
   FILL_BRACKETS_FIRST,
   blankQuestion,
+  draftOf,
+  questionChanged,
   questionValues,
+  rightOrder,
   tagsFrom,
   validateQuiz,
   validateQuizQuestion,
@@ -526,6 +529,22 @@ describe("the forms", () => {
     expect(m).toMatchObject({ ok: false, errors: { answer: "Leave at least one option wrong." } });
     expect(tagsFrom(" Roles, roles ,, Events ")).toEqual(["Roles", "Events"]);
   });
+
+  it("reads an order question's right order from its answer, not from how the options are stored", () => {
+    const shuffled: QuizItem = { ...order, answer: [2, 0, 3, 1] };
+    const right = ["Sprint Review", "Sprint Planning", "Sprint Retrospective", "Daily Scrum"];
+    expect(rightOrder(shuffled)).toEqual(right);
+    expect(rightOrder(order)).toEqual(order.options);
+    expect(rightOrder(single)).toEqual(single.options);
+    // The form starts from the right order, and saving it unchanged isn't a change.
+    const d = draftOf(shuffled);
+    expect(d.options).toEqual(right);
+    const saved = questionValues(d);
+    expect(saved).toMatchObject({ options: right, answer: [0, 1, 2, 3] });
+    expect(questionChanged(saved, shuffled)).toBe(false);
+    expect(questionChanged({ ...saved, options: right.slice().reverse() }, shuffled)).toBe(true);
+    expect(questionChanged({ ...questionValues(draftOf(single)), answer: [1] }, single)).toBe(true);
+  });
 });
 
 describe("the Markdown", () => {
@@ -553,6 +572,14 @@ describe("the Markdown", () => {
     expect(hidden).not.toContain("(answer)");
     expect(hidden).not.toContain("Why:");
     expect(quizToMarkdown(null, { answers: true })).toContain("No quiz yet.");
+  });
+
+  it("lists an order question in its answer's order, which isn't always the stored order", () => {
+    const shuffled: QuizItem = { ...order, answer: [2, 0, 3, 1] };
+    const md = quizToMarkdown(fixtureBank({ questions: [shuffled] }), { answers: true });
+    expect(md).toContain(
+      "A. Sprint Review\nB. Sprint Planning\nC. Sprint Retrospective\nD. Daily Scrum\n\nThe options are in the right order."
+    );
   });
 
   it("exports results as a table and the weak topics, with no names", () => {

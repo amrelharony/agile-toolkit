@@ -4,9 +4,10 @@
  * One question in My quizzes: its number, words, kind and status chip
  * ("Ready", "Check this", "Has [brackets] to fill" or "Too close to the
  * Guide's wording"), and its own buttons, each named with the question.
- * "Check" opens the question with its marked answer, offering "Mark as
- * checked", which is refused, with the reason shown, while brackets are
- * left or it repeats the Guide's wording.
+ * "Check" opens the question with its marked answer (an order question's
+ * options in their right order), offering "Mark as checked", which is
+ * refused, with the reason shown, while brackets are left or it repeats
+ * the Guide's wording.
  */
 
 import { forwardRef } from "react";
@@ -15,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import type { QuizItem } from "@/lib/stores/workspace-types";
 import { questionHasPlaceholder } from "@/lib/quiz/bank";
 import { optionLetter } from "@/lib/quiz/game";
-import { QUIZ_KIND_LABEL } from "@/lib/quiz-tool/form";
+import { QUIZ_KIND_LABEL, rightOrder } from "@/lib/quiz-tool/form";
 import { cn } from "@/lib/utils";
 
 /** Where the closeness check stands: the Guide's runs loaded, still loading, or failed. */
@@ -141,27 +142,45 @@ export const QuestionRow = forwardRef<HTMLParagraphElement, QuestionRowProps>(fu
       {checking && (
         <div className="min-w-0 space-y-2 rounded-md border border-border bg-surface p-3">
           <p className="text-sm text-text">Check the answer before this question can play.</p>
-          <ul className="min-w-0 space-y-1">
-            {q.options.map((o, i) => {
-              const right = q.kind !== "poll" && q.answer.includes(i);
-              return (
-                <li
-                  key={i}
-                  className={cn(
-                    "flex min-w-0 flex-wrap items-baseline gap-x-2 break-words rounded px-2 py-1 text-sm text-text",
-                    right && "border border-success/40 bg-success/10 font-medium"
-                  )}
-                >
-                  <span>
-                    {optionLetter(i)}. {o}
-                  </span>
-                  {right && <span className="text-xs">Right answer</span>}
-                </li>
-              );
-            })}
-          </ul>
-          {q.kind === "order" && (
-            <p className="text-xs text-sub">The options are listed in their right order.</p>
+          {q.kind === "order" ? (
+            // The answer's order, which isn't always the order the options are stored in.
+            <>
+              <p id={`quiz-q-${q.id}-order`} className="text-xs text-sub">
+                The right order, first to last:
+              </p>
+              <ol aria-labelledby={`quiz-q-${q.id}-order`} className="min-w-0 space-y-1">
+                {rightOrder(q).map((o, i) => (
+                  <li
+                    key={i}
+                    className="flex min-w-0 flex-wrap items-baseline gap-x-2 break-words rounded px-2 py-1 text-sm text-text"
+                  >
+                    <span>
+                      {i + 1}. {o}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </>
+          ) : (
+            <ul className="min-w-0 space-y-1">
+              {q.options.map((o, i) => {
+                const right = q.kind !== "poll" && q.answer.includes(i);
+                return (
+                  <li
+                    key={i}
+                    className={cn(
+                      "flex min-w-0 flex-wrap items-baseline gap-x-2 break-words rounded px-2 py-1 text-sm text-text",
+                      right && "border border-success/40 bg-success/10 font-medium"
+                    )}
+                  >
+                    <span>
+                      {optionLetter(i)}. {o}
+                    </span>
+                    {right && <span className="text-xs">Right answer</span>}
+                  </li>
+                );
+              })}
+            </ul>
           )}
           {q.explain && <p className="break-words text-sm text-sub">{q.explain}</p>}
           <div className="flex min-w-0 flex-wrap items-center gap-2">

@@ -8,6 +8,7 @@ import type { QuizBank, QuizRun } from "@/lib/stores/workspace-types";
 import { isPlayable } from "@/lib/quiz/bank";
 import { optionLetter } from "@/lib/quiz/game";
 import { dayText, percentText, plural } from "@/lib/quiz-tool/format";
+import { rightOrder } from "@/lib/quiz-tool/form";
 import {
   QUIZ_RUN_MODE_LABEL,
   answerTotals,
@@ -28,7 +29,8 @@ function md(text: string): string {
  * A quiz as Markdown: its title and about, then each playable question with
  * its options lettered. With `answers`, the right option is marked
  * "(answer)" and the explanation follows; an order question lists its
- * options in the right order then, and in A to Z order without answers (so
+ * options in the right order then (its answer's, which isn't always the
+ * stored order), and in A to Z order without answers (so
  * the export never gives the order away). Questions that can't be played
  * yet are left out, and the end says how many wait to be checked.
  */
@@ -41,9 +43,11 @@ export function quizToMarkdown(bank: QuizBank | null, opts: { answers: boolean }
     lines.push(`## ${i + 1}. ${md(q.prompt)}`, "");
     const right = new Set(q.answer);
     const shown =
-      q.kind === "order" && !opts.answers
-        ? q.options.slice().sort((a, b) => a.localeCompare(b))
-        : q.options;
+      q.kind !== "order"
+        ? q.options
+        : opts.answers
+          ? rightOrder(q)
+          : q.options.slice().sort((a, b) => a.localeCompare(b));
     shown.forEach((text, d) => {
       const mark =
         opts.answers && q.kind !== "order" && q.kind !== "poll" && right.has(d) ? " (answer)" : "";
