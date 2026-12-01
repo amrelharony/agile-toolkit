@@ -30,6 +30,53 @@ export interface IcebreakerMarkdownInput {
   favorites: readonly string[];
   /** Recorded uses, any order. */
   used: readonly IcebreakerUse[];
+  /** The game played on the page in this tab, if one started. */
+  game?: IcebreakerGameMarkdown | null;
+}
+
+/** The game played here, as the export shows it. */
+export interface IcebreakerGameMarkdown {
+  /** The activity's name. */
+  name: string;
+  mode?: "one-screen" | "live";
+  /** The rounds the session log kept, oldest first. */
+  rounds: readonly { n: number; prompt: string; totals: readonly number[]; note?: string }[];
+  /** Players and their scores, when the game keeps score. */
+  scores?: readonly { name: string; score: number }[];
+}
+
+/** "## Played here": the game's rounds and totals, and the scores. */
+function playedHere(game: IcebreakerGameMarkdown): string[] {
+  const how =
+    game.mode === "live"
+      ? "on everyone's phones"
+      : game.mode === "one-screen"
+        ? "on this screen"
+        : "here";
+  const lines = ["## Played here", "", `${md(game.name)}, ${how}.`, ""];
+  if (game.rounds.length === 0) lines.push("No rounds saved.", "");
+  else {
+    lines.push(
+      "| Round | Asked | Counted | Note |",
+      "|---:|---|---|---|",
+      ...game.rounds.map(
+        (r) =>
+          `| ${r.n} | ${md(r.prompt)} | ${
+            r.totals.length > 0 ? r.totals.join(" · ") : "Not counted"
+          } | ${md(r.note)} |`
+      ),
+      ""
+    );
+  }
+  if (game.scores && game.scores.length > 0) {
+    lines.push(
+      "| Player | Score |",
+      "|---|---:|",
+      ...game.scores.map((s) => `| ${md(s.name)} | ${s.score} |`),
+      ""
+    );
+  }
+  return lines;
 }
 
 /**
@@ -38,7 +85,7 @@ export interface IcebreakerMarkdownInput {
  * to paste into the meeting invite or the team's wiki.
  */
 export function toMarkdown(
-  { selected, people, favorites, used }: IcebreakerMarkdownInput,
+  { selected, people, favorites, used, game }: IcebreakerMarkdownInput,
   now: Date = new Date()
 ): string {
   const lines = [`# Icebreaker — ${mdDate(now)}`, ""];
@@ -60,6 +107,8 @@ export function toMarkdown(
   } else {
     lines.push("No activity picked yet.", "");
   }
+
+  if (game) lines.push(...playedHere(game));
 
   const favs = favorites.map((id) => byId.get(id)).filter((ib): ib is IceBreaker => Boolean(ib));
   lines.push("## Favorites", "");
