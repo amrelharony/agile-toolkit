@@ -304,7 +304,6 @@ function MergeForm({
   onDone: (mergedInto?: string) => void;
 }) {
   const id = useId();
-  const announce = useAnnounce();
   const others = handle.event.sessions.filter((s) => s.id !== session.id);
   const [into, setInto] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
@@ -346,7 +345,6 @@ function MergeForm({
       },
     });
     if (!ok) return;
-    announce(`Merged ${quoted(session.text)} into ${quoted(target.text)}.`);
     onDone(target.id);
   };
 
@@ -409,7 +407,6 @@ export function Marketplace({
   onOpenBoard: () => void;
 }) {
   const { event: e, example } = handle;
-  const announce = useAnnounce();
   const headingId = useId();
   const [editing, setEditing] = useState<string | null>(null);
   const [merging, setMerging] = useState<string | null>(null);
@@ -562,10 +559,7 @@ export function Marketplace({
                         size="sm"
                         className="min-touch-coarse gap-1 text-sub hover:text-danger"
                         aria-label={`Delete ${name}`}
-                        onClick={() => {
-                          remove(s);
-                          announce(`Deleted ${quoted(s.text)}.`);
-                        }}
+                        onClick={() => remove(s)}
                       >
                         <Trash2 aria-hidden="true" />
                         Delete

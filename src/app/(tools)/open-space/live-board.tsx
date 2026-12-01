@@ -27,7 +27,6 @@
 
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { WallRoomHost, type WallSessionState } from "@/components/collab/wall-room/wall-room-host";
-import { useAnnounce } from "@/components/a11y/live-announcer";
 import { Button } from "@/components/ui/button";
 import { registerLiveWall } from "@/lib/audience-wall/live";
 import { OPEN_SPACE_ACTIONS } from "@/lib/history/event-actions";
@@ -220,7 +219,6 @@ function BoardControls({
   onRoundUnsaved: (unsaved: boolean) => void;
   onNote: (note: string | null) => void;
 }) {
-  const announce = useAnnounce();
   const roomRef = useRef(room);
   roomRef.current = room;
   const unsavedRef = useRef(unsaved);
@@ -318,7 +316,6 @@ function BoardControls({
       },
     });
     onNote(left > 0 ? `${postsText(left)} didn't fit: the marketplace is full.` : null);
-    announce(`Added ${sessionsText(added.length)} to the marketplace.`);
   };
 
   const updateGoing = () => {
@@ -345,7 +342,6 @@ function BoardControls({
       },
     });
     onNote(null);
-    announce(`Updated Going for ${sessionsText(changed)} from the board.`);
   };
 
   return (

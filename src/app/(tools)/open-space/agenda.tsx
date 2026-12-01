@@ -15,7 +15,6 @@
 
 import { useId, useMemo, useRef, useState } from "react";
 import { Wand2 } from "lucide-react";
-import { useAnnounce } from "@/components/a11y/live-announcer";
 import { CellBoard } from "@/components/boards/cell-board";
 import { Button } from "@/components/ui/button";
 import { TRAY_CELL, cardCell, cellKey, moveCard, type BoardCell } from "@/lib/boards/model";
@@ -39,7 +38,6 @@ import type { OpenSpaceHandle } from "./event-handle";
 
 export function AgendaPanel({ handle }: { handle: OpenSpaceHandle }) {
   const e = handle.event;
-  const announce = useAnnounce();
   const uid = useId();
   const layout = useMemo(() => layoutOf(e), [e]);
   const problems = useMemo(() => agendaProblems(e), [e]);
@@ -128,7 +126,6 @@ export function AgendaPanel({ handle }: { handle: OpenSpaceHandle }) {
       },
     });
     setNote(null);
-    announce(`Placed ${sessionsText(placed)} on the agenda.`);
   };
 
   const spaceName = (id: string) => e.spaces.find((s) => s.id === id)?.name ?? id;

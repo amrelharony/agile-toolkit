@@ -241,7 +241,6 @@ function SessionProceedings({
   firstSend: string | null;
 }) {
   const { event: e, example } = handle;
-  const announce = useAnnounce();
   const uid = useId();
   const listRef = useRef<HTMLDivElement>(null);
   const refocus = useRef<string | null>(null);
@@ -289,7 +288,6 @@ function SessionProceedings({
     });
     refocus.current =
       notes[i + 1] !== undefined ? `n${i}` : notes[i - 1] !== undefined ? `n${i - 1}` : "";
-    announce("Deleted the note.");
   };
 
   const removeAction = (a: OpenSpaceAction) => {
@@ -320,7 +318,6 @@ function SessionProceedings({
     });
     const next = actions[at + 1] ?? actions[at - 1];
     refocus.current = next ? `a${next.id}` : "";
-    announce(`Deleted ${quoted(a.text)}.`);
   };
 
   const setLinks =
@@ -461,7 +458,6 @@ function SessionProceedings({
 
 export function ProceedingsPanel({ handle }: { handle: OpenSpaceHandle }) {
   const { event: e } = handle;
-  const announce = useAnnounce();
   const uid = useId();
   const ai = useToolAi(openSpaceProceedingsTask);
   const ask = useMemo(() => proceedingsAskFor(e), [e]);
@@ -564,12 +560,9 @@ export function ProceedingsPanel({ handle }: { handle: OpenSpaceHandle }) {
   const keep = (item: ProceedingsSuggestion, source: AiSource): boolean => {
     if (item.kind === "summary") {
       keepSummary(item, source);
-      announce("Kept the summary.");
       return true;
     }
-    const ok = keepAction(item, source);
-    if (ok) announce(`Kept ${quoted(item.text)} for ${quoted(item.session)}.`);
-    return ok;
+    return keepAction(item, source);
   };
 
   return (
