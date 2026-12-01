@@ -131,8 +131,14 @@ export const CandidateView = forwardRef<
       // The first submitted scorecard of a real candidate locks the plan, so
       // every candidate gets the same competencies and questions.
       if (!isExampleId(candidate.id) && !isLocked(plan)) {
-        const lock = handle.write(plan.id, (p) => (isLocked(p) ? null : { ...p, lockedAt: now }));
-        if (!lock) {
+        let locking = false;
+        const lock = handle.write(plan.id, (p) => {
+          // Locked meanwhile (another tab): nothing to write or log.
+          if (isLocked(p)) return null;
+          locking = true;
+          return { ...p, lockedAt: now };
+        });
+        if (!lock && locking) {
           lockedNow = true;
           handle.log(plan.id, HIRING_KIT_ACTIONS.PLAN_LOCKED, { planId: plan.id });
         }
