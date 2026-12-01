@@ -491,6 +491,26 @@ describe("selectTurnToolIds on the real registry", () => {
       expect(own("one-on-one").filter((id) => id.startsWith("tool.coaching_studio."))).toEqual([]);
     });
 
+    // P3.7: the four verbs on their own page; the Retro Board runs the
+    // Celebration Grid, and the Working Agreement takes its rules, but
+    // neither offers Amr the kit's verbs.
+    it("gives the Management Kit's page its own verbs, and Retro and the Working Agreement none of them", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      expect(own("management-kit")).toEqual(
+        expect.arrayContaining(
+          ["list_state", "create_board", "add_areas", "set_level"].map(
+            (verb) => `tool.management_kit.${verb}`
+          )
+        )
+      );
+      for (const page of ["retro", "working-agreement"]) {
+        expect(
+          own(page).filter((id) => id.startsWith("tool.management_kit.")),
+          page
+        ).toEqual([]);
+      }
+    });
+
     it("gives Quiz and Ice Breaker the quizzes' CRUD, and Know Each Other none", () => {
       const own = (page: string) => pageActions(page, all).map((a) => a.id);
       for (const page of ["quiz", "icebreaker"]) {
