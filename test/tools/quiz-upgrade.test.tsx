@@ -755,7 +755,7 @@ describe("results", () => {
     expect((screen.getByLabelText("Topic") as HTMLSelectElement).value).toBe("Measures");
 
     tab("Results");
-    await click(button("Delete result: Team round, 27 Nov 2026"));
+    await click(button("Delete result 2: Team round, 27 Nov 2026, 8 players, 25% right"));
     expect((ws().quizRuns ?? []).map((r) => r.id)).toEqual(["qrun_weak"]);
     expect(logged(QUIZ_ACTIONS.RUN_REMOVED)[0].payload).toEqual({ runId: "qrun_live" });
     undo(/^Deleted the result of “Team round”/);
@@ -766,11 +766,29 @@ describe("results", () => {
     useWorkspaceStore.setState({ quizRuns: [result({ id: "qrun_only", title: "Only run" })] });
     renderPage();
     tab("Results");
-    await click(button(/^Delete result: Only run/));
+    await click(button(/^Delete result 1: Only run/));
     expect(ws().quizRuns).toEqual([]);
     const empty = screen.getByText(/No results yet\./).closest<HTMLElement>("[tabindex='-1']");
     expect(empty).not.toBeNull();
     expect(empty).toHaveFocus();
+  });
+
+  it("names each Delete uniquely, even for the same set practised twice in a day with the same score", () => {
+    useWorkspaceStore.setState({
+      quizRuns: [
+        result({ id: "qrun_a", finishedAt: "2026-11-28T11:00:00.000Z" }),
+        result({ id: "qrun_b" }),
+      ],
+    });
+    renderPage();
+    tab("Results");
+    const names = screen
+      .getAllByRole("button", { name: /^Delete result/ })
+      .map((b) => b.getAttribute("aria-label"));
+    expect(names).toEqual([
+      "Delete result 1: Flow and forecasting, 28 Nov 2026, 1 of 1 right",
+      "Delete result 2: Flow and forecasting, 28 Nov 2026, 1 of 1 right",
+    ]);
   });
 });
 

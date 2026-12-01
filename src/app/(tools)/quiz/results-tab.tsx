@@ -147,8 +147,11 @@ export function ResultsTab({
           <ExportButton filename="quiz-results" markdown={markdown} clipboardText={markdown} />
         </div>
         <ul className="min-w-0 space-y-2">
-          {runs.map((run) => {
+          {runs.map((run, at) => {
             const day = dayText(run.day) || run.day;
+            // Its place in the list keeps the name unique: the same set practised twice
+            // in a day can share the title, the day and the score.
+            const deleteLabel = `Delete result ${at + 1}: ${run.title}, ${day}, ${runScoreText(run)}`;
             return (
               <li key={run.id} className="min-w-0 rounded-lg border border-border bg-card">
                 <details
@@ -186,7 +189,7 @@ export function ResultsTab({
                       variant="danger-ghost"
                       size="sm"
                       className="gap-1.5"
-                      aria-label={`Delete result: ${run.title}, ${day}`}
+                      aria-label={deleteLabel}
                       onClick={() => remove(run)}
                     >
                       <Trash2 aria-hidden="true" />
