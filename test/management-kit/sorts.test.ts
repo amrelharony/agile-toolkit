@@ -42,6 +42,7 @@ import {
   teamSortFromSorts,
   topCards,
   topFiveCounts,
+  topFiveSorts,
   topFromCards,
   validateHandCounts,
   validateValueSet,
@@ -269,6 +270,31 @@ describe("values sorts", () => {
       sorts: 3,
       shortlist: ["openness", "focus", "fun"],
       counts: { openness: 3, focus: 2, fun: 1 },
+    });
+  });
+
+  it("counts only sorts with a top five, so one person's top five never stands for the team", () => {
+    const alice = valuesSort("vals_a", ["openness", "focus", "fun", "trust", "learning"]);
+    // Saved with piles but no top five, and with a top five of one's own values only.
+    const piles = valuesSort("vals_b", [], { piles: { calm: "most", fun: "some" } });
+    const own = valuesSort("vals_c", ["own-1"], {
+      piles: { "own-1": "most" },
+      custom: [{ id: "own-1", name: "Patience" }],
+    });
+    const blank = valuesSort("vals_d", [], { piles: {} });
+    expect(topFiveSorts([alice, piles, blank]).map((s) => s.id)).toEqual(["vals_a"]);
+    expect(topFiveCounts([alice, piles, blank])).toBeNull();
+    expect(topFiveCounts([alice, piles, own])).toBeNull();
+    expect(shortlistFromSorts([alice, piles, own])).toBeNull();
+    // A person's newest sort is theirs, even when it has no top five.
+    const newer = { ...piles, id: "vals_e", person: "Bo", date: "2026-11-21" };
+    const older = { ...valuesSort("vals_f", ["calm"]), person: "bo" };
+    expect(topFiveSorts([alice, newer, older]).map((s) => s.id)).toEqual(["vals_a"]);
+    // Three people with a top five each: counted.
+    const three = [alice, piles, valuesSort("vals_g", ["fun"]), valuesSort("vals_h", ["focus"])];
+    expect(topFiveCounts(three)).toEqual({
+      sorts: 3,
+      counts: { openness: 1, focus: 2, fun: 2, trust: 1, learning: 1 },
     });
   });
 });

@@ -10,7 +10,7 @@
  *   - a values sort as two boards (three piles, then a top five from the
  *     "Matters most" pile), values of a person's or the team's own
  *     ("own-1" … "own-10"), and how many top fives hold each deck value,
- *     from 3 sorts up;
+ *     from 3 sorts with a top five up;
  *   - a team value set: its form and shortlist (2 to 10), the shortlist
  *     ranked by its points or counts, counted hands, agreeing values (1 to
  *     7) and going back to draft, and the lines of what each agreed value
@@ -461,22 +461,34 @@ export function personalValuesSort(
 /** How many piles a sort fills, and how many of its values it has sorted. */
 export const sortedCount = (sort: Pick<ValuesSort, "piles">) => Object.keys(sort.piles).length;
 
+const isDeckValue = (id: string) => (VALUES_DECK_IDS as readonly string[]).includes(id);
+
+/**
+ * The sorts the team's top-five counts read: each person's newest (examples
+ * left out), and only those whose top five holds a value of the deck's. A
+ * sort with piles but no top five, or a top five of the person's own values
+ * only, adds nothing to the counts, so it never makes up the 3.
+ */
+export function topFiveSorts(sorts: readonly ValuesSort[]): ValuesSort[] {
+  return onePerPerson(sorts).filter((s) => s.top.some(isDeckValue));
+}
+
 /**
  * How many saved top fives hold each deck value (examples left out, and
- * each person's newest sort only), from SORTS_MIN sorts up; null under it.
- * Only the deck's values count: a value of someone's own is theirs alone,
- * and its id means another value in the next sort.
+ * each person's newest sort only), from SORTS_MIN sorts with a top five up;
+ * null under it. Only the deck's values count: a value of someone's own is
+ * theirs alone, and its id means another value in the next sort.
  */
 export function topFiveCounts(sorts: readonly ValuesSort[]): {
   sorts: number;
   counts: Record<string, number>;
 } | null {
-  const mine = onePerPerson(sorts);
+  const mine = topFiveSorts(sorts);
   if (mine.length < SORTS_MIN) return null;
   const counts: Record<string, number> = {};
   for (const s of mine) {
     for (const id of Array.from(new Set(s.top))) {
-      if ((VALUES_DECK_IDS as readonly string[]).includes(id)) counts[id] = (counts[id] ?? 0) + 1;
+      if (isDeckValue(id)) counts[id] = (counts[id] ?? 0) + 1;
     }
   }
   return { sorts: mine.length, counts };
@@ -485,7 +497,7 @@ export function topFiveCounts(sorts: readonly ValuesSort[]): {
 /**
  * A shortlist from the saved sorts: the deck values the most top fives hold,
  * most first (a tie keeps the deck's order), 10 at most. Null under SORTS_MIN
- * sorts, or when fewer than 2 values are in anyone's top five.
+ * sorts with a top five, or when fewer than 2 values are in anyone's top five.
  */
 export function shortlistFromSorts(sorts: readonly ValuesSort[]): {
   sorts: number;

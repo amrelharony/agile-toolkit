@@ -84,7 +84,6 @@ import {
   newValueSet,
   newValueSetId,
   newValuesSortId,
-  onePerPerson,
   ownValueProblem,
   personalValuesSort,
   pilesFromCards,
@@ -92,6 +91,7 @@ import {
   shortlistFromSorts,
   sortedCount,
   topCards,
+  topFiveSorts,
   topFromCards,
   validateValueSet,
   valueMeaning,
@@ -883,8 +883,8 @@ function SetForm({
     resetOnSave: false,
   });
   const fromSaved = useMemo(() => shortlistFromSorts(sorts), [sorts]);
-  // One sort a person counts: their newest.
-  const realSorts = onePerPerson(sorts).length;
+  // One sort a person counts, their newest, and only with a top five.
+  const counted = topFiveSorts(sorts).length;
   useEffect(() => {
     form.formRef.current?.querySelector<HTMLInputElement>("input")?.focus();
   }, [form.formRef]);
@@ -942,8 +942,10 @@ function SetForm({
           </Button>
           <p id="mk-shortlist-from" className="text-xs text-sub">
             {fromSaved
-              ? `From ${realSorts} saved sorts: the values the most top fives hold, without names.`
-              : `It needs at least ${SORTS_MIN} saved sorts (there ${realSorts === 1 ? "is" : "are"} ${realSorts}). Pick the shortlist by hand below.`}
+              ? `From ${fromSaved.sorts} saved sorts: the values the most top fives hold, without names.`
+              : counted < SORTS_MIN
+                ? `It needs at least ${SORTS_MIN} saved sorts with a top five (there ${counted === 1 ? "is" : "are"} ${counted}). Pick the shortlist by hand below.`
+                : `The saved sorts' top fives hold fewer than ${MANAGEMENT_KIT_MAX.shortlistMin} of the deck's values. Pick the shortlist by hand below.`}
           </p>
         </div>
         <fieldset className="min-w-0 space-y-2">

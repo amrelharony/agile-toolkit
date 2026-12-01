@@ -1311,7 +1311,12 @@ describe("values", () => {
 
   it("makes the shortlist from saved sorts only from 3, else by hand, and saves the set", async () => {
     useWorkspaceStore.setState({
-      valuesSorts: [vals("vals_a", ["openness", "focus"]), vals("vals_b", ["openness", "fun"])],
+      valuesSorts: [
+        vals("vals_a", ["openness", "focus"]),
+        vals("vals_b", ["openness", "fun"]),
+        // Saved with piles but no top five: it never makes up the 3.
+        vals("vals_x", [], { piles: { calm: "some" } }),
+      ],
     });
     await renderPage({ boards: false });
     await openTab("Values", /^My values/);
@@ -1320,7 +1325,7 @@ describe("values", () => {
     expect(make).toBeDisabled();
     expect(
       screen.getByText(
-        "It needs at least 3 saved sorts (there are 2). Pick the shortlist by hand below."
+        "It needs at least 3 saved sorts with a top five (there are 2). Pick the shortlist by hand below."
       )
     ).toBeInTheDocument();
     act(() => ws().upsertValuesSort(vals("vals_c", ["focus", "openness"])));
@@ -1341,6 +1346,26 @@ describe("values", () => {
     ]);
     expect(screen.getByText(TEAM_VALUES_KICKOFF_NOTE)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open Kickoff" })).toHaveAttribute("href", "/kickoff");
+  });
+
+  it("says when 3 sorts' top fives hold too few values for a shortlist", async () => {
+    useWorkspaceStore.setState({
+      valuesSorts: [
+        vals("vals_a", ["openness"]),
+        vals("vals_b", ["openness"]),
+        vals("vals_c", ["openness"]),
+      ],
+    });
+    await renderPage({ boards: false });
+    await openTab("Values", /^My values/);
+    fireEvent.click(screen.getByRole("button", { name: "New value set" }));
+    expect(screen.getByRole("button", { name: "Make the shortlist" })).toBeDisabled();
+    expect(
+      screen.getByText(
+        "The saved sorts' top fives hold fewer than 2 of the deck's values. Pick the shortlist by hand below."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/It needs at least 3 saved sorts/)).toBeNull();
   });
 
   it("refuses a shortlist under 2 values", async () => {
