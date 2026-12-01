@@ -1,0 +1,304 @@
+/**
+ * tool.reteaming.* action coverage.
+ *
+ *   1. registration: list_state reads; plan, set_people, set_status,
+ *      check_item and remove_reteaming write, each with an MCP handler, and
+ *      none is kept from visitors (it's the visitor's own data)
+ *   2. list_state: every change with its moves, sizes, checklist, warnings,
+ *      whether it's on the map and whether its decision is still there;
+ *      examples listed, marked and left out of the total
+ *   3. plan: teams from the people when none are named, the pattern's
+ *      checklist, every refusal named
+ *   4. set_people / set_status / check_item / remove_reteaming: writes and
+ *      their refusals, examples refused
+ *   5. the MCP path reads and writes the user's rows
+ */
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/actions/server-store", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/actions/server-store")>();
+  return {
+    ...actual,
+    serverGetEntity: vi.fn(async () => null),
+    serverListEntities: vi.fn(async () => []),
+    serverUpsertEntity: vi.fn(async () => {}),
+    serverDeleteEntity: vi.fn(async () => {}),
+    serverGetUserStateBlob: vi.fn(async () => null),
+  };
+});
+
+import * as serverStore from "@/lib/actions/server-store";
+import { registry } from "@/lib/actions/registry";
+import { addDays } from "@/lib/reteaming/model";
+import { patternOf } from "@/lib/reteaming/patterns";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import {
+  ORG_TEAM_KIND,
+  RETEAMING_KIND,
+  type Decision,
+  type Reteaming,
+} from "@/lib/stores/workspace-types";
+import { exampleId } from "@/lib/utils/example-id";
+
+import "@/lib/actions/tools/reteaming";
+
+const ctx = () => ({
+  userId: "test-user",
+  source: "agent" as const,
+  squadProfileIds: [] as string[],
+});
+const ws = () => useWorkspaceStore.getState();
+const run = async <T>(id: string, params: Record<string, unknown> = {}) =>
+  (await registry.get(id)!.handler(params, ctx())) as T;
+const runMcp = async <T>(id: string, params: Record<string, unknown> = {}) =>
+  (await registry.get(id)!.mcpHandler!(params, ctx())) as T;
+
+const AT = "2026-11-20T09:00:00.000Z";
+const change = (over: Partial<Reteaming> = {}): Reteaming => ({
+  id: "reteam_1",
+  title: "Payments splits",
+  pattern: "grow-and-split",
+  status: "planned",
+  teams: ["Payments", "Cards"],
+  people: [
+    { id: "p1", label: "Ana", from: "Payments", to: "Cards" },
+    { id: "p2", label: "Sam", from: "Payments", to: "Payments" },
+  ],
+  checklist: [{ id: "c1", text: "Tell the team", when: "before" }],
+  createdAt: AT,
+  updatedAt: AT,
+  ...over,
+});
+const stored = (id: string) => (ws().reteamings ?? []).find((r) => r.id === id);
+const decision = (id: string) => ({ id, title: "x", status: "proposed" }) as unknown as Decision;
+
+beforeEach(() => {
+  useWorkspaceStore.setState({ reteamings: [], orgTeams: [], decisions: [] });
+  vi.mocked(serverStore.serverGetEntity).mockReset().mockResolvedValue(null);
+  vi.mocked(serverStore.serverListEntities).mockReset().mockResolvedValue([]);
+  vi.mocked(serverStore.serverUpsertEntity)
+    .mockReset()
+    .mockResolvedValue(undefined as never);
+  vi.mocked(serverStore.serverDeleteEntity)
+    .mockReset()
+    .mockResolvedValue(undefined as never);
+});
+
+describe("tool.reteaming: registration", () => {
+  it("reads with list_state and writes with the rest, each over MCP too, none kept from visitors", () => {
+    expect(registry.get("tool.reteaming.list_state")?.category).toBe("read");
+    expect(registry.get("tool.reteaming.list_state")?.mcpHandler).toBeTypeOf("function");
+    for (const name of ["plan", "set_people", "set_status", "check_item", "remove_reteaming"]) {
+      const action = registry.get(`tool.reteaming.${name}`);
+      expect(action?.category, name).toBe("write");
+      expect(action?.mcpHandler, name).toBeTypeOf("function");
+      expect(action?.visitor, name).toBeUndefined();
+    }
+    expect(registry.get("tool.reteaming.plan")?.requiresConfirmation).toBe(false);
+  });
+});
+
+describe("tool.reteaming.list_state", () => {
+  it("lists each change with its moves, sizes and checklist; examples marked and not counted", async () => {
+    useWorkspaceStore.setState({
+      reteamings: [
+        change({ sentTo: [{ route: "decision", targetId: "d1", at: AT }] }),
+        change({ id: exampleId("r"), title: "Example", updatedAt: "2026-11-01T00:00:00Z" }),
+      ],
+      decisions: [decision("d1")],
+    });
+    const out = await run<{
+      total: number;
+      reteamings: {
+        id: string;
+        example: boolean;
+        moves: number;
+        sizes: unknown;
+        checklist: { open: number; done: number };
+        decisionSent: boolean;
+        patternName: string;
+      }[];
+      patterns: unknown[];
+    }>("tool.reteaming.list_state");
+    expect(out.total).toBe(1);
+    expect(out.patterns).toHaveLength(5);
+    expect(out.reteamings.map((r) => [r.id, r.example])).toEqual([
+      ["reteam_1", false],
+      [exampleId("r"), true],
+    ]);
+    expect(out.reteamings[0]).toMatchObject({
+      moves: 1,
+      patternName: "Grow and split",
+      sizes: [
+        { team: "Payments", before: 2, after: 1 },
+        { team: "Cards", before: 0, after: 1 },
+      ],
+      checklist: { open: 1, done: 0 },
+      decisionSent: true,
+    });
+  });
+
+  it("says a decision isn't sent once its record has gone", async () => {
+    useWorkspaceStore.setState({
+      reteamings: [change({ sentTo: [{ route: "decision", targetId: "gone", at: AT }] })],
+      decisions: [],
+    });
+    const out = await run<{ reteamings: { decisionSent: boolean }[] }>("tool.reteaming.list_state");
+    expect(out.reteamings[0].decisionSent).toBe(false);
+  });
+});
+
+describe("tool.reteaming.plan", () => {
+  it("plans a change with the pattern's checklist, its teams from its people", async () => {
+    const out = await run<{ created: boolean; reteamingId: string }>("tool.reteaming.plan", {
+      title: "Ana joins Checkout",
+      pattern: "one-by-one",
+      date: "2026-12-20",
+      people: [
+        { label: "Ana", to: "Checkout" },
+        { label: "Bo", from: "Checkout" },
+      ],
+    });
+    expect(out.created).toBe(true);
+    const r = stored(out.reteamingId)!;
+    expect(r).toMatchObject({ status: "planned", teams: ["Checkout"] });
+    expect(r.people.map((p) => [p.label, p.from, p.to])).toEqual([
+      ["Ana", undefined, "Checkout"],
+      ["Bo", "Checkout", "Checkout"],
+    ]);
+    expect(r.checklist.map((c) => c.text)).toEqual(
+      patternOf("one-by-one").lines.map((l) => l.text)
+    );
+  });
+
+  it("names its refusals: no teams, a team not among the teams", async () => {
+    expect(await run("tool.reteaming.plan", { title: "x", pattern: "merge" })).toEqual({
+      created: false,
+      reason: "no_teams",
+    });
+    expect(
+      await run("tool.reteaming.plan", {
+        title: "x",
+        pattern: "merge",
+        teams: ["A"],
+        people: [{ label: "Ana", from: "B" }],
+      })
+    ).toEqual({ created: false, reason: "unknown_team", teams: ["B"] });
+    expect(ws().reteamings).toEqual([]);
+  });
+});
+
+describe("tool.reteaming writes", () => {
+  it("adds and updates people by label, and replaces the list when asked", async () => {
+    useWorkspaceStore.setState({ reteamings: [change()] });
+    const out = await run("tool.reteaming.set_people", {
+      reteamingId: "reteam_1",
+      people: [
+        { label: "ana", to: null },
+        { label: "Lea", to: "Cards", role: "Tester" },
+      ],
+    });
+    expect(out).toEqual({ updated: true, added: 1, changed: 1, removed: 0, moves: 2 });
+    expect(stored("reteam_1")!.people.map((p) => [p.label, p.from, p.to])).toEqual([
+      ["Ana", "Payments", undefined],
+      ["Sam", "Payments", "Payments"],
+      ["Lea", undefined, "Cards"],
+    ]);
+    const replaced = await run("tool.reteaming.set_people", {
+      reteamingId: "reteam_1",
+      people: [{ label: "Sam" }],
+      replace: true,
+    });
+    expect(replaced).toMatchObject({ updated: true, removed: 2 });
+    expect(stored("reteam_1")!.people.map((p) => p.label)).toEqual(["Sam"]);
+    expect(
+      await run("tool.reteaming.set_people", {
+        reteamingId: "reteam_1",
+        people: [{ label: "X", to: "Nowhere" }],
+      })
+    ).toEqual({ updated: false, reason: "unknown_team", teams: ["Nowhere"] });
+  });
+
+  it("sets the status: done dated, never after today, and examples refused", async () => {
+    useWorkspaceStore.setState({ reteamings: [change(), change({ id: exampleId("r") })] });
+    const today = new Date().toISOString().slice(0, 10);
+    expect(
+      await run("tool.reteaming.set_status", {
+        reteamingId: "reteam_1",
+        status: "done",
+        date: addDays(today, 5),
+      })
+    ).toEqual({ set: false, reason: "future_date" });
+    const out = await run<{ set: boolean; date: string }>("tool.reteaming.set_status", {
+      reteamingId: "reteam_1",
+      status: "done",
+      date: "2026-11-01",
+    });
+    expect(out).toEqual({ set: true, status: "done", date: "2026-11-01" });
+    expect(stored("reteam_1")).toMatchObject({ status: "done", checkInOn: "2026-11-29" });
+    expect(
+      await run("tool.reteaming.set_status", { reteamingId: exampleId("r"), status: "done" })
+    ).toEqual({ set: false, reason: "example" });
+    expect(await run("tool.reteaming.set_status", { reteamingId: "nope", status: "done" })).toEqual(
+      { set: false, reason: "not_found" }
+    );
+  });
+
+  it("ticks a line, and refuses a line that isn't there", async () => {
+    useWorkspaceStore.setState({ reteamings: [change()] });
+    expect(
+      await run("tool.reteaming.check_item", { reteamingId: "reteam_1", itemId: "c1", done: true })
+    ).toEqual({ updated: true, done: true });
+    expect(stored("reteam_1")!.checklist[0].done).toBe(true);
+    expect(
+      await run("tool.reteaming.check_item", { reteamingId: "reteam_1", itemId: "c9", done: true })
+    ).toEqual({ updated: false, reason: "unknown_item" });
+  });
+
+  it("removes a change, but never an example", async () => {
+    useWorkspaceStore.setState({ reteamings: [change(), change({ id: exampleId("r") })] });
+    expect(await run("tool.reteaming.remove_reteaming", { reteamingId: "reteam_1" })).toEqual({
+      removed: true,
+    });
+    expect(await run("tool.reteaming.remove_reteaming", { reteamingId: exampleId("r") })).toEqual({
+      removed: false,
+      reason: "example",
+    });
+    expect((ws().reteamings ?? []).map((r) => r.id)).toEqual([exampleId("r")]);
+  });
+});
+
+describe("tool.reteaming over MCP", () => {
+  it("reads the user's rows and writes them back", async () => {
+    vi.mocked(serverStore.serverListEntities).mockImplementation(async (_user, kind) =>
+      kind === RETEAMING_KIND ? [change()] : kind === ORG_TEAM_KIND ? [] : []
+    );
+    vi.mocked(serverStore.serverGetEntity).mockImplementation(async (_user, kind, id) =>
+      kind === RETEAMING_KIND && id === "reteam_1" ? change() : null
+    );
+    const listed = await runMcp<{ total: number }>("tool.reteaming.list_state");
+    expect(listed.total).toBe(1);
+    expect(
+      await runMcp("tool.reteaming.check_item", {
+        reteamingId: "reteam_1",
+        itemId: "c1",
+        done: true,
+      })
+    ).toEqual({ updated: true, done: true });
+    const [user, kind, row] = vi.mocked(serverStore.serverUpsertEntity).mock.calls[0];
+    expect(user).toBe("test-user");
+    expect(kind).toBe(RETEAMING_KIND);
+    expect((row as Reteaming).checklist[0].done).toBe(true);
+    expect(await runMcp("tool.reteaming.remove_reteaming", { reteamingId: "reteam_1" })).toEqual({
+      removed: true,
+    });
+    expect(serverStore.serverDeleteEntity).toHaveBeenCalledWith(
+      "test-user",
+      RETEAMING_KIND,
+      "reteam_1"
+    );
+    // Nothing touched the browser's store.
+    expect(ws().reteamings).toEqual([]);
+  });
+});
