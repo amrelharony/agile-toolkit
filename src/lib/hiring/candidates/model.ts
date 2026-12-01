@@ -570,7 +570,7 @@ export function draftChanged(from: ScorecardDraft, to: ScorecardDraft): boolean 
     ...Object.keys(from.evidence),
     ...Object.keys(to.evidence),
   ]);
-  for (const id of ids) {
+  for (const id of Array.from(ids)) {
     if (from.choices[id] !== to.choices[id]) return true;
     if ((from.evidence[id] ?? "").trim() !== (to.evidence[id] ?? "").trim()) return true;
   }

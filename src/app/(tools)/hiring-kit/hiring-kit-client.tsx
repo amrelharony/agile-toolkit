@@ -239,7 +239,7 @@ export function HiringKitClient() {
       },
       relock: (planIds) => {
         const list = currentCandidates(useHiringCandidates.getState().candidates);
-        for (const id of new Set(planIds)) {
+        for (const id of Array.from(new Set(planIds))) {
           let locking = false;
           const out = write(id, (p) => {
             if (isLocked(p) || !hasSubmittedScores(list, p)) return null;
