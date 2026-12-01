@@ -12,6 +12,7 @@ import { clusterTask, mergeQuestionsTask, toBacklogTask } from "./audience-wall"
 import { backlogHealthReviewTask } from "./backlog-health";
 import { bugTriageSeverityTask } from "./bug-triage";
 import { cardForMoodTask, generateCardsTask } from "./card-decks";
+import { communityCharterTask, communityTopicsTask } from "./community-of-practice";
 import { ebmMeasuresTask } from "./ebm-dashboard";
 import { mapExamplesTask, mapQuestionsTask, mapRulesTask } from "./example-mapping";
 import { agendaTask } from "./facilitator-timers";
@@ -61,6 +62,8 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   bugTriageSeverityTask,
   generateCardsTask,
   cardForMoodTask,
+  communityCharterTask,
+  communityTopicsTask,
   ebmMeasuresTask,
   mapRulesTask,
   mapExamplesTask,

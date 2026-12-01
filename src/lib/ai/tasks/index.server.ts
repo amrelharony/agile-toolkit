@@ -12,6 +12,7 @@ import { clusterPrompt, mergeQuestionsPrompt, toBacklogPrompt } from "./audience
 import { backlogHealthReviewPrompt } from "./backlog-health.server";
 import { bugTriageSeverityPrompt } from "./bug-triage.server";
 import { cardForMoodPrompt, generateCardsPrompt } from "./card-decks.server";
+import { communityCharterPrompt, communityTopicsPrompt } from "./community-of-practice.server";
 import { ebmMeasuresPrompt } from "./ebm-dashboard.server";
 import { mapExamplesPrompt, mapQuestionsPrompt, mapRulesPrompt } from "./example-mapping.server";
 import { agendaPrompt } from "./facilitator-timers.server";
@@ -65,6 +66,8 @@ export const AI_PROMPTS: readonly (AiTaskPrompt<any> & { taskId: string })[] = [
   bugTriageSeverityPrompt,
   generateCardsPrompt,
   cardForMoodPrompt,
+  communityCharterPrompt,
+  communityTopicsPrompt,
   ebmMeasuresPrompt,
   mapRulesPrompt,
   mapExamplesPrompt,
