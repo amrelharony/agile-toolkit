@@ -5,6 +5,7 @@ import {
   stepsMinutes,
   type LsStructure,
 } from "@/lib/liberating-structures/catalog";
+import { creditLine, creditUrl } from "@/lib/sectioned/model";
 import { CEREMONY_LABEL } from "@/lib/sprints/cadence";
 import { durationText, shortClock } from "@/app/(tools)/ceremony-timer/agenda";
 import { TIMING_LABEL, isFiltered, type LsFilters } from "./filters";
@@ -38,7 +39,16 @@ function filtersText(f: LsFilters): string {
     .join(", ");
 }
 
-/** One structure as a facilitation plan: what it's for, who, and each step's start and length. */
+/** The credit as a plain line, with its link when it has one. */
+function credit(s: LsStructure): string {
+  const url = creditUrl(s.credit);
+  return url ? `${md(creditLine(s.credit))} · ${url}` : md(creditLine(s.credit));
+}
+
+/**
+ * One structure as a facilitation plan: what it's for, who, the question to
+ * ask, what to bring, each step's start and length, and its credit.
+ */
 function plan(s: LsStructure): string[] {
   const lines = [
     `## ${md(s.name)}`,
@@ -52,9 +62,14 @@ function plan(s: LsStructure): string[] {
   if (s.ceremonies.length > 0) {
     lines.push(`- **Fits:** ${s.ceremonies.map((c) => CEREMONY_LABEL[c]).join(", ")}`);
   }
+  lines.push(`- **Question to ask:** ${md(s.invite)}`);
+  if (s.materials && s.materials.length > 0) {
+    lines.push(`- **Bring:** ${s.materials.map(md).join("; ")}`);
+  }
+  if (s.setup) lines.push(`- **Room:** ${md(s.setup)}`);
   lines.push("", md(s.description), "");
   if (!s.steps) {
-    lines.push("It runs as one open session, at the group's pace.", "");
+    lines.push("It runs as one open session, at the group's pace.", "", credit(s), "");
     return lines;
   }
   let start = 0;
@@ -66,14 +81,14 @@ function plan(s: LsStructure): string[] {
     );
     start += seconds;
   }
-  lines.push("", `Total: ${durationText((stepsMinutes(s) ?? 0) * 60)}.`, "");
+  lines.push("", `Total: ${durationText((stepsMinutes(s) ?? 0) * 60)}.`, "", credit(s), "");
   return lines;
 }
 
 /**
- * The structure on screen as a plan with its timed steps, then the saved
- * favourites: something to paste into the workshop invite or the retro
- * notes. CSV and JSON stay for the favourites list.
+ * The structure on screen as a plan with its question and timed steps, then
+ * the saved favourites: something to paste into the workshop invite or the
+ * retro notes. CSV and JSON stay for the favourites list.
  */
 export function toMarkdown(
   {

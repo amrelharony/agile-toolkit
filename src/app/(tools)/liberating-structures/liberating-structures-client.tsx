@@ -558,6 +558,7 @@ export function LiberatingStructuresClient() {
               }
               otherTimer={otherTimer}
               onStartTimer={() => startTimer(s)}
+              people={headcount.value}
             />
           ))}
         </div>
