@@ -80,7 +80,9 @@ export function GameOutcome({
     ? "Example games don't make plans."
     : !today
       ? "Mark the structure that's how it is today first."
-      : null;
+      : chosen?.id === today.id
+        ? "The structure chosen is how it is today, so nobody moves."
+        : null;
   const planMove = () => {
     if (planReason) return;
     const made = planFromChoice(game, {

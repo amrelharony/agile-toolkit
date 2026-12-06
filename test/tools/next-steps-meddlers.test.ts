@@ -98,4 +98,22 @@ describe("the Team Structure Game's next steps", () => {
       "meddlers-plan-move",
     ]);
   });
+
+  it("never asks to plan a move when the structure chosen is how it is today", () => {
+    const keptToday = game({
+      chosenId: "structure-1",
+      ratings: [
+        { structureId: "structure-1", challengeId: "challenge-1", score: 4, source: "typed" },
+      ],
+    });
+    expect(steps({ meddlersGames: [keptToday] })).toEqual([]);
+    // Another game that chose a new structure still gets its step.
+    const moving = { ...keptToday, id: "meddlers_2", title: "Other", chosenId: "structure-2" };
+    expect(steps({ meddlersGames: [keptToday, moving] })).toEqual([
+      expect.objectContaining({
+        id: "meddlers-plan-move",
+        href: "/meddlers?game=meddlers_2",
+      }),
+    ]);
+  });
 });

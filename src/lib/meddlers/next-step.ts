@@ -2,8 +2,8 @@
  * The Team Structure Game's data-aware next steps (lib/tools/next-steps.ts
  * calls `meddlersSteps` through a lazy rule). Example games never count. In
  * order:
- *   1. plan the move: a structure is chosen, but no reteaming made from it
- *      is still there;
+ *   1. plan the move: a structure other than how it is today is chosen,
+ *      but no reteaming made from it is still there;
  *   2. rate: two or more structures and at least one challenge, but no
  *      ratings yet.
  *
@@ -35,9 +35,11 @@ export function meddlersSteps(s: MeddlersStepsInput): NextStep[] {
   const steps: NextStep[] = [];
 
   // 1. A structure chosen, and no plan made from it (or the plan was deleted).
-  const toPlan = games.find(
-    (g) => structureOf(g, g.chosenId) && !(g.reteamingId && reteamingIds.has(g.reteamingId))
-  );
+  // Choosing how it is today moves nobody, so there's nothing to plan.
+  const toPlan = games.find((g) => {
+    const chosen = structureOf(g, g.chosenId);
+    return chosen && !chosen.today && !(g.reteamingId && reteamingIds.has(g.reteamingId));
+  });
   if (toPlan) {
     const chosen = structureOf(toPlan, toPlan.chosenId)!;
     steps.push({

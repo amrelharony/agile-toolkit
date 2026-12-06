@@ -624,6 +624,16 @@ describe("choosing and going on", () => {
     ).toBeInTheDocument();
   });
 
+  it("turns Plan the move off, saying why, when the structure chosen is how it is today", () => {
+    seed({ ...rated(), chosenId: "structure-1" });
+    renderPage();
+    expect(screen.getByRole("button", { name: "Plan the move" })).toBeDisabled();
+    expect(
+      screen.getByText("The structure chosen is how it is today, so nobody moves.")
+    ).toBeInTheDocument();
+    expect(ws().reteamings).toEqual([]);
+  });
+
   it("puts the chosen teams on the map with roster names only, with Undo", () => {
     useWorkspaceStore.setState({ teamMembers: [{ id: "m1", name: "Ana Now" }] });
     const g = rated();
