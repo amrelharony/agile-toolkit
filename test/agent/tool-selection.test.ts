@@ -491,6 +491,40 @@ describe("selectTurnToolIds on the real registry", () => {
       expect(own("one-on-one").filter((id) => id.startsWith("tool.coaching_studio."))).toEqual([]);
     });
 
+    // P3.8b: the seven verbs and the borrowed wall's room verbs on their own
+    // page; Retro Actions and Sprint Planning take its actions, the Audience
+    // Wall lends its room and the page links Facilitator Timers, but none of
+    // them offers Amr Open Space's verbs.
+    it("gives Open Space's page its own verbs and the wall's room verbs, and the pages it reaches none of its own", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      expect(own("open-space")).toEqual(
+        expect.arrayContaining([
+          ...[
+            "list_state",
+            "start_event",
+            "add_sessions",
+            "place_session",
+            "suggest_layout",
+            "add_notes",
+            "set_status",
+          ].map((verb) => `tool.open_space.${verb}`),
+          "tool.audience_wall.room_status",
+          "tool.audience_wall.open_round",
+        ])
+      );
+      for (const page of [
+        "retro-actions",
+        "sprint-planning",
+        "audience-wall",
+        "facilitator-timers",
+      ]) {
+        expect(
+          own(page).filter((id) => id.startsWith("tool.open_space.")),
+          page
+        ).toEqual([]);
+      }
+    });
+
     // P3.5b: the six verbs on their own page; the audit's lines go to the
     // retro, and the page links Coaching Studio's stances and Feedback
     // Studio, but none of them offers Amr Scrum Master Growth's verbs.

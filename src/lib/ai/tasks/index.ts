@@ -33,6 +33,7 @@ import { knowPromptsTask } from "./know-each-other";
 import { managementKitAreasTask, managementKitBehavioursTask } from "./management-kit";
 import { meetingAuditSuggestTask } from "./meeting-audit";
 import { notesToActionsExtractTask } from "./notes-to-actions";
+import { openSpaceProceedingsTask } from "./open-space";
 import { parkingRouteTask } from "./parking-lot";
 import { personaFromNotesTask } from "./persona-library";
 import { roamTask } from "./pi-planning";
@@ -99,6 +100,7 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   managementKitBehavioursTask,
   meetingAuditSuggestTask,
   notesToActionsExtractTask,
+  openSpaceProceedingsTask,
   parkingRouteTask,
   personaFromNotesTask,
   roamTask,

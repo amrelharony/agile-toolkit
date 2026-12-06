@@ -546,11 +546,11 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Set up: give the event a title and its theme as a question, then name the spaces and the time slots.",
-      "Marketplace: add each session with its convener and how many are going, or Open a live board so people propose and upvote sessions on their phones, then Add N new posts to the marketplace.",
+      "Marketplace: add each session with its convener and how many are going, or press Open a live board, then Start the live board, so people propose and upvote sessions on their phones; then Add N new posts to the marketplace.",
       "Place the sessions on the agenda with Move to… on each card, or press Suggest a layout, then Use this layout. Undo takes it back.",
       "On the day, Now and next shows what's on, and Present puts the agenda on the shared screen.",
       "Add notes and actions to each session, and send an action to Retro Actions or the backlog, with Undo.",
-      "Press Ask Amr to draft the proceedings, or Draft without AI, then Close the event and export it.",
+      "Press Ask Amr to draft the proceedings, or Draft without AI, and Keep the summary and actions you want; then Close the event and export it.",
     ],
     tips: [
       "Start with whoever turns up, and let anyone move to another session when they're not learning or adding anything.",

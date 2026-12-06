@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { GUIDES as CEREMONIES } from "@/lib/tools/guides/ceremonies";
 import { GUIDES as LIBRARY } from "@/lib/tools/guides/library";
 import { GUIDES as TEAM } from "@/lib/tools/guides/team";
 
@@ -15,7 +16,7 @@ import { GUIDES as TEAM } from "@/lib/tools/guides/team";
  */
 
 /** Every phase 3 guide this test reads, by chunk. Add a chunk's import when a tool in it lands. */
-const GUIDES = [...TEAM, ...LIBRARY];
+const GUIDES = [...TEAM, ...LIBRARY, ...CEREMONIES];
 
 const guideText = (id: string) => {
   const g = GUIDES.find((x) => x.toolId === id);
@@ -166,6 +167,12 @@ const TOOLS: {
     summary: true,
     summaryAccept: true,
   },
+  // P3.8b: the drafted summary and actions are taken with "Keep".
+  {
+    id: "open-space",
+    buttons: ["open-space/proceedings.tsx"],
+    accept: ["Keep"],
+  },
 ];
 
 describe("the phase 3 guides name the AI buttons as the pages label them", () => {
@@ -309,6 +316,18 @@ describe("the phase 3 guides name the AI buttons as the pages label them", () =>
       x.includes("Ask Amr for a summary")
     );
     expect(step).toContain("Suggest without AI");
+    expect(step).toMatch(/\bKeep\b/);
+  });
+
+  it("pins Open Space's own AI labels", () => {
+    expect(aiLabels("open-space/proceedings.tsx")).toEqual([
+      { label: "Ask Amr to draft the proceedings", fallbackLabel: "Draft without AI" },
+    ]);
+    // The guide names the Keep that takes a drafted line in the same step as the buttons.
+    const step = GUIDES.find((g) => g.toolId === "open-space")?.steps.find((x) =>
+      x.includes("Ask Amr to draft the proceedings")
+    );
+    expect(step).toContain("Draft without AI");
     expect(step).toMatch(/\bKeep\b/);
   });
 

@@ -130,6 +130,7 @@ describe("native selects styled to match <Input>", () => {
     "src/app/(tools)/kickoff/collect-room.tsx",
     "src/app/(tools)/know-each-other/fields.ts",
     "src/app/(tools)/management-kit/fields.ts",
+    "src/app/(tools)/open-space/marketplace.tsx",
     "src/app/(tools)/planning-poker/three-point-check.tsx",
     "src/app/(tools)/premortem/components/premortem-form.tsx",
     "src/app/(tools)/premortem/premortem-client.tsx",
