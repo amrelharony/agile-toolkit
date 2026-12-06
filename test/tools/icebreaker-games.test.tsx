@@ -367,7 +367,7 @@ describe("Would You Rather", () => {
     expect(within(list).getByText(/Suggested without AI/)).toBeInTheDocument();
     const adds = within(list).getAllByRole("button", { name: /^Add: Would you rather / });
     fireEvent.click(adds[0]);
-    expect(banks()[0].questions[0]).toMatchObject({ checked: true, source: "ai" });
+    expect(banks()[0].questions[0]).toMatchObject({ checked: true, source: "bank" });
     const bankId = banks()[0].id;
     expect(toastOf("Added a pair to Our pairs")[1].id).toBe(`ib-pair-add-${bankId}`);
     expect(logged("deck_lines_added")).toEqual([{ list: "rather", count: 1, via: "fallback" }]);

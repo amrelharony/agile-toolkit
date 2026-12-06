@@ -119,10 +119,12 @@ export function PairLists() {
         reason ??= LIST_FULL;
         return;
       }
+      // Suggest without AI gives built-in pairs: stored as copies of the
+      // built-in set ("bank"), never as AI-drafted.
       const item = ratherItem(
         check.values.a,
         check.values.b,
-        via === "typed" ? {} : { checked: true, source: "ai" }
+        via === "typed" ? {} : { checked: true, source: via === "fallback" ? "bank" : "ai" }
       );
       questions.push(item);
       ids.push(item.id);
