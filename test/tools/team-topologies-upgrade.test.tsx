@@ -286,6 +286,23 @@ describe("Team Types: the empty state and the example", () => {
 });
 
 describe("Team Types: the team form", () => {
+  it("goes to the form on Edit and Add a team, and back to the button that opened it on Cancel", async () => {
+    seed({ teams: [team("a", "Payments")] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Payments" }));
+    await waitFor(() => expect(document.activeElement?.id).toBe("tt-form-heading"));
+    expect(document.activeElement).toHaveTextContent("Edit Payments");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Edit Payments" })).toHaveFocus()
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add a team" }));
+    await waitFor(() => expect(document.activeElement?.id).toBe("tt-form-heading"));
+    expect(document.activeElement).toHaveTextContent("Add a team");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add a team" })).toHaveFocus());
+  });
+
   it("closes a form open on an example team when Clear example removes it", async () => {
     const ex = buildExample(todayLocalISO());
     seed({ teams: [...ex.teams, team("m", "Mobile")], links: ex.links });

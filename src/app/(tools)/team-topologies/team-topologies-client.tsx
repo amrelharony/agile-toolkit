@@ -113,6 +113,11 @@ const LOAD_IDS = [TEAM_LOAD_INSTRUMENT_ID] as const;
 
 /** A team card's own element id, for links and focus. */
 export const teamCardId = (id: string) => `tt-team-${id}`;
+/** A team card's Edit button, where focus goes back when its form is cancelled. */
+export const teamEditId = (id: string) => `tt-edit-${id}`;
+/** The team form's heading, and the Add a team button. */
+const FORM_HEADING_ID = "tt-form-heading";
+const ADD_TEAM_ID = "tt-add-team";
 
 const ws = () => useWorkspaceStore.getState();
 const storedTeam = (id: string) => (ws().orgTeams ?? []).find((t) => t.id === id);
@@ -273,7 +278,27 @@ export function TeamTopologiesClient() {
 
   /* ── Writes: teams ─────────────────────────────────────────────────── */
 
-  const [form, setForm] = useState<{ team: OrgTeam | null } | null>(null);
+  /** The team form: the team it edits (null to add one), and the button that opened it. */
+  const [form, setForm] = useState<{ team: OrgTeam | null; opener: string } | null>(null);
+  /** Where focus goes once the page has drawn: the first of these ids on the page. */
+  const [focusTo, setFocusTo] = useState<readonly string[] | null>(null);
+  useEffect(() => {
+    if (!focusTo) return;
+    setFocusTo(null);
+    const id = focusTo.find((x) => document.getElementById(x));
+    if (id) goTo(id);
+  }, [focusTo]);
+  // The form opens above the board: go to it, so a press low on the page shows something.
+  const openForm = (team: OrgTeam | null, opener: string) => {
+    setForm({ team, opener });
+    setFocusTo([FORM_HEADING_ID]);
+  };
+  // Cancel goes back to the button that opened the form (Add a team when that has gone).
+  const closeForm = () => {
+    const back = form?.opener;
+    setForm(null);
+    setFocusTo(back ? [back, ADD_TEAM_ID] : [ADD_TEAM_ID]);
+  };
   const [importOpen, setImportOpen] = useState(false);
   const [hint, setHint] = useState<ReadonlyMap<string, number>>(new Map());
   const cards = useMemo(() => teamCards(map.teams, hint), [map.teams, hint]);
@@ -292,7 +317,7 @@ export function TeamTopologiesClient() {
     ws().upsertOrgTeam(row);
     log(added ? A.TEAM_ADDED : A.TEAM_UPDATED, { type: team.type ?? "none" });
     setForm(null);
-    goTo(teamCardId(team.id));
+    setFocusTo([teamCardId(team.id)]);
   };
 
   const setType = (next: BoardCard[], moved: string) => {
@@ -621,7 +646,12 @@ export function TeamTopologiesClient() {
       <OnSearchParams onChange={onQuery} />
 
       <ActionRow>
-        <Button type="button" className="gap-1" onClick={() => setForm({ team: null })}>
+        <Button
+          type="button"
+          id={ADD_TEAM_ID}
+          className="gap-1"
+          onClick={() => openForm(null, ADD_TEAM_ID)}
+        >
           <Plus aria-hidden="true" />
           Add a team
         </Button>
@@ -642,7 +672,11 @@ export function TeamTopologiesClient() {
       <div className="min-w-0 space-y-6">
         {form && (
           <SectionCard
-            title={form.team ? `Edit ${form.team.name}` : "Add a team"}
+            title={
+              <span id={FORM_HEADING_ID} tabIndex={-1} className="outline-none">
+                {form.team ? `Edit ${form.team.name}` : "Add a team"}
+              </span>
+            }
             icon={Pencil}
             contentClassName="space-y-3"
           >
@@ -651,7 +685,7 @@ export function TeamTopologiesClient() {
               team={form.team}
               teams={map.teams}
               onSave={saveTeam}
-              onCancel={() => setForm(null)}
+              onCancel={closeForm}
             />
           </SectionCard>
         )}
@@ -748,8 +782,9 @@ export function TeamTopologiesClient() {
                         variant="ghost"
                         size="sm"
                         className="min-touch-coarse gap-1"
+                        id={teamEditId(t.id)}
                         aria-label={`Edit ${t.name}`}
-                        onClick={() => setForm({ team: t })}
+                        onClick={() => openForm(t, teamEditId(t.id))}
                       >
                         <Pencil aria-hidden="true" />
                         Edit
