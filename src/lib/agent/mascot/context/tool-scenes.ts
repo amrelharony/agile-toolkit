@@ -707,6 +707,10 @@ export const TOOL_SCENES: readonly ToolScenes[] = [
       amr_cheer: ["tree.grow"],
     },
   },
+  // Closing an open space is the event shipped, as a release is. Close the event dances
+  // ("open-space", "milestone") in the same tick as event_closed, and the dance outranks
+  // the action's scene, so the scene keys on the dance. It reads no title or name.
+  { toolId: "open-space", open: [], actions: { amr_dance: ["ship"] } },
 ];
 
 const BY_TOOL = new Map(TOOL_SCENES.map((t) => [t.toolId, t]));
