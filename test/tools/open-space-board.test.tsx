@@ -402,6 +402,28 @@ describe("the live board", () => {
   });
 });
 
+describe("an event that has gone", () => {
+  it("says so rather than saving or adding nothing in silence", async () => {
+    const crypto = fakeVoteCrypto();
+    wrap(<LiveBoard handle={handle()} onBoardChange={() => {}} crypto={crypto} />);
+    await flush();
+    const ch = await openBoard();
+    const r = await openRound(ch);
+    await send(ch, crypto, A.id, post(r, "pid_os000010", "Pairing", "keyA"));
+    act(() => ws().removeOpenSpaceEvent("ospace_1"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Add 1 new post to the marketplace" }));
+    });
+    expect(screen.getByText("This open space isn't here any more.")).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(screen.getByText("This open space isn't here any more.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save round" })).toBeEnabled();
+    expect(history.log).not.toHaveBeenCalled();
+  });
+});
+
 describe("no AI on the board", () => {
   const AI_IMPORT =
     /(?:from\s+|import\s*\(\s*)["'](?:@\/lib\/ai|@\/components\/ai)(?:\/[^"']*)?["']/;

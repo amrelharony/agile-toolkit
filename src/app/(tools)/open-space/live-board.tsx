@@ -80,6 +80,9 @@ const emptyMap = (round: string | null): PostMap => ({ round, ids: new Map(), ke
 
 const postsText = (n: number) => `${n} new ${n === 1 ? "post" : "posts"}`;
 
+/** The handle's own words for an event that has gone from the store. */
+const EVENT_GONE = "This open space isn't here any more.";
+
 /** The event's sessions with the ones in `ids` taken out and Going put back for the rest. */
 function undoOf(ids: readonly string[], going: ReadonlyMap<string, number | undefined>) {
   return (e: OpenSpaceEvent): OpenSpaceEvent => {
@@ -129,7 +132,10 @@ export function LiveBoard({
 
   const saveRound = (result: WallRoundResult) => {
     const cur = handle.read();
-    if (!cur) return false;
+    if (!cur) {
+      setNote(EVENT_GONE);
+      return false;
+    }
     const map = mapRef.current;
     const collected = map.round === result.roundId ? map.keys : new Map<string, string>();
     const { sessions, added, updated, left } = sessionsFromRound(cur, result.posts, collected);
@@ -291,7 +297,10 @@ function BoardControls({
 
   const addPosts = () => {
     const cur = handle.read();
-    if (!cur) return;
+    if (!cur) {
+      onNote(EVENT_GONE);
+      return;
+    }
     const { sessions, added, left } = sessionsFromPosts(cur, fresh);
     if (added.length === 0) {
       onNote(
@@ -334,7 +343,10 @@ function BoardControls({
 
   const updateGoing = () => {
     const cur = handle.read();
-    if (!cur) return;
+    if (!cur) {
+      onNote(EVENT_GONE);
+      return;
+    }
     const { sessions, changed } = goingFromBoard(cur, ids, mapped);
     if (changed === 0) {
       onNote("Going already matches the board.");

@@ -748,6 +748,35 @@ describe("closing, the export and the live board's place", () => {
     );
   });
 
+  it("keeps the board mounted when its event goes from the store, and Put it back restores it", async () => {
+    seed(event());
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Open a live board" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Go live" }));
+    fireEvent.click(screen.getByRole("button", { name: "Post" }));
+    // Amr's delete, or a sync from another device, takes the only event away.
+    act(() => {
+      ws().removeOpenSpaceEvent("ospace_1");
+    });
+    expect(shown()).toBe("Guild day");
+    expect(screen.getByTestId("board")).toHaveTextContent("1 posts on the board");
+    expect(board.mounts).toEqual(["ospace_1"]);
+    expect(board.ended).toEqual([]);
+    expect(
+      screen.queryByText("No open space yet. Start one below, or load an example.")
+    ).toBeNull();
+    expect(
+      screen.getByText(
+        "This open space was deleted, so the board's posts can't be added to it. Press Put it back to keep it, or end the board to move on."
+      )
+    ).toHaveAttribute("role", "status");
+    fireEvent.click(screen.getByRole("button", { name: "Put it back" }));
+    expect(stored()?.title).toBe("Guild day");
+    expect(screen.queryByText(/This open space was deleted/)).toBeNull();
+    expect(board.mounts).toEqual(["ospace_1"]);
+    expect(screen.getByTestId("board")).toHaveTextContent("1 posts on the board");
+  });
+
   it("offers no live board on the example", () => {
     seed(buildExample(new Date("2026-11-27T08:00:00.000Z")));
     renderPage();

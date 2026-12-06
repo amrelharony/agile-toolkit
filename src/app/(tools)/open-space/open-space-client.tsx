@@ -20,7 +20,9 @@
  *
  * While the live board is open on the event shown, that event stays
  * shown: showing another, deleting it or the example's buttons ask first,
- * then end the board for every phone.
+ * then end the board for every phone. If the event goes from the store
+ * anyway (Amr's delete, a sync), its last copy stays shown with the board
+ * until the host ends the board or puts the event back.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -118,6 +120,8 @@ export function OpenSpaceClient() {
   const focus = useRef<"shown" | "create" | "list" | null>(null);
   /** Events made on this page: an event that appears any other way while the board is live is Amr's. */
   const madeHere = useRef(new Set<string>());
+  /** The event shown last, as it was then: the live board's event if the store loses it. */
+  const lastShown = useRef<OpenSpaceEvent | null>(null);
   const known = useRef<Set<string> | null>(null);
 
   const select = (id: string | null) => {
@@ -159,11 +163,32 @@ export function OpenSpaceClient() {
     [guard]
   );
 
-  const selected = events.find((e) => e.id === selectedId) ?? events[0] ?? null;
+  // While the board is live or holds unsaved posts, its event stays shown
+  // even when it goes from the store (Amr's delete, a sync from another
+  // device): the last copy shown keeps the board mounted until the host
+  // ends it or puts the event back, so phones hear the signed end.
+  const heldId = board && (board.live || board.unsaved) ? board.eventId : null;
+  const boardGone =
+    heldId !== null && lastShown.current?.id === heldId && !events.some((e) => e.id === heldId);
+  const selected = boardGone
+    ? lastShown.current
+    : (events.find((e) => e.id === selectedId) ?? events[0] ?? null);
   // Pin what shows: with nothing picked the newest shows, and a new event
   // (Amr's, another tab's) doesn't take its place.
   if (hydrated && selected && selected.id !== selectedId) setSelectedId(selected.id);
+  useEffect(() => {
+    if (selected && !boardGone) lastShown.current = selected;
+  });
   const example = hasExampleItems(events);
+
+  /** Put the board's deleted event back as it was last shown, so its posts can be saved. */
+  const putBack = () => {
+    const e = lastShown.current;
+    if (!e || events.some((x) => x.id === e.id)) return;
+    madeHere.current.add(e.id);
+    ws().upsertOpenSpaceEvent({ ...e, updatedAt: nowIso() });
+    announce(`Put ${quoted(e.title)} back.`);
+  };
 
   // An event that appears while the board is live, and wasn't made here, is Amr's.
   useEffect(() => {
@@ -343,7 +368,7 @@ export function OpenSpaceClient() {
       ) : (
         <div className="space-y-5">
           {example && <ExampleNotice onClear={clearExample} />}
-          {events.length === 0 ? (
+          {events.length === 0 && !boardGone ? (
             <>
               <EmptyState
                 icon={LayoutGrid}
@@ -437,6 +462,18 @@ export function OpenSpaceClient() {
                   <p role="status" className="text-sm text-sub">
                     {amrNote}
                   </p>
+                )}
+                {boardGone && (
+                  <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-3">
+                    <p role="status" className="min-w-0 flex-1 basis-60 text-sm text-text">
+                      {`This open space was deleted, so the board's posts can't be added to it. Press Put it back to keep it, or ${
+                        board?.live ? "end the board" : "close the board"
+                      } to move on.`}
+                    </p>
+                    <Button type="button" variant="outline" size="sm" onClick={putBack}>
+                      Put it back
+                    </Button>
+                  </div>
                 )}
                 {selected && (
                   <EventView
