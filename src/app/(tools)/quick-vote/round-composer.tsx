@@ -28,7 +28,7 @@ import { ListPlus, RotateCcw } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { Button } from "@/components/ui/button";
-import { Field } from "@/components/ui/field";
+import { Field, type FieldControlProps } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup } from "@/components/ui/toggle-group";
@@ -53,6 +53,7 @@ import {
   OPTION_MAX,
   QUESTION_MAX,
   UNIT_MAX,
+  axesErrorOn,
   draftItems,
   draftOptions,
   draftPoints,
@@ -168,6 +169,7 @@ export function RoundComposer({
   /** Around the suggest buttons: where focus goes back to when the list is dismissed. */
   const askRef = useRef<HTMLDivElement>(null);
   const itemSelectId = useId();
+  const axesErrorId = useId();
   const touch = (f: DraftField) => () =>
     setTouched((prev) => (prev.has(f) ? prev : new Set(prev).add(f)));
   const shown = (f: DraftField) => (touched.has(f) ? errors[f] : undefined);
@@ -185,6 +187,18 @@ export function RoundComposer({
   const itemsMax = preset.grid?.maxItems ?? 0;
   const items = preset.grid ? draftItems(draft) : [];
   const axes = preset.editable === "axes" ? xyAxesOf(draft.acrossText, draft.upText) : undefined;
+  // The two questions share one check: its message goes under the box it's
+  // about, or, when it's about both, once under the pair with both marked.
+  const axesError = shown("axes");
+  const axesOn = axesError ? axesErrorOn(draft) : null;
+  const axisProps = (props: FieldControlProps): FieldControlProps =>
+    axesOn === "both"
+      ? {
+          ...props,
+          "aria-invalid": true,
+          "aria-describedby": [props["aria-describedby"], axesErrorId].filter(Boolean).join(" "),
+        }
+      : props;
   const [pictureError, setPictureError] = useState<string | null>(null);
 
   const readPicture = (e: ChangeEvent<HTMLInputElement>) => {
@@ -312,10 +326,14 @@ export function RoundComposer({
               if (!readOnly) onSetAxes?.(id);
             }}
           />
-          <Field label="Across: the first question" required>
+          <Field
+            label="Across: the first question"
+            error={axesOn === "across" ? axesError : undefined}
+            required
+          >
             {(props) => (
               <Input
-                {...props}
+                {...axisProps(props)}
                 value={draft.acrossText}
                 maxLength={AXIS_MAX}
                 disabled={readOnly}
@@ -324,10 +342,14 @@ export function RoundComposer({
               />
             )}
           </Field>
-          <Field label="Up: the second question" error={shown("axes")} required>
+          <Field
+            label="Up: the second question"
+            error={axesOn === "up" ? axesError : undefined}
+            required
+          >
             {(props) => (
               <Input
-                {...props}
+                {...axisProps(props)}
                 value={draft.upText}
                 maxLength={AXIS_MAX}
                 disabled={readOnly}
@@ -336,6 +358,11 @@ export function RoundComposer({
               />
             )}
           </Field>
+          {axesOn === "both" && (
+            <p id={axesErrorId} className="text-xs text-danger" role="alert">
+              {axesError}
+            </p>
+          )}
           <Field
             label="Answers on each scale, lowest first, one per line"
             hint={`${VOTE_LIMITS.minPairPoints} to ${VOTE_LIMITS.maxPairPoints}. Two make a 2×2.`}

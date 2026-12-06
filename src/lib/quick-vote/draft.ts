@@ -506,6 +506,21 @@ export function validateRoundDraft(draft: RoundDraft): Validation<RoundSetup, Dr
 }
 
 /**
+ * Which of a 2×2 and XY plot's two question boxes its `axes` error is
+ * about, so the form shows it there: the one left blank, or both (both
+ * blank, or the same question twice).
+ */
+export function axesErrorOn(
+  draft: Pick<RoundDraft, "acrossText" | "upText">
+): "across" | "up" | "both" {
+  const first = cleanLine(draft.acrossText, AXIS_MAX);
+  const second = cleanLine(draft.upText, AXIS_MAX);
+  if (!first && second) return "across";
+  if (first && !second) return "up";
+  return "both";
+}
+
+/**
  * A 2×2 and XY plot's or a picture's round: the two questions (a
  * picture's are its own, "Across" and "Up"), 2 to 5 answers on each scale
  * (a picture's are its five steps) and the items, each checked.

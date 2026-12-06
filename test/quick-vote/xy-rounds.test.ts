@@ -16,6 +16,7 @@ import {
 } from "@/lib/quick-vote/grid";
 import { PRESET_IDS, XY_AXES, presetAnswers, presetById, xyAxesOf } from "@/lib/quick-vote/presets";
 import {
+  axesErrorOn,
   currentDraft,
   draftEdited,
   draftFromPreset,
@@ -201,6 +202,11 @@ describe("drafts and the round check", () => {
     expect(err({ acrossText: "Worth it?", upText: "worth it?" })).toBe(
       "Ask two different questions, one across and one up."
     );
+    // Where the form shows it: under the blank box, or under both.
+    expect(axesErrorOn({ acrossText: "", upText: "Hard?" })).toBe("across");
+    expect(axesErrorOn({ acrossText: "Worth it?", upText: "  " })).toBe("up");
+    expect(axesErrorOn({ acrossText: " ", upText: "" })).toBe("both");
+    expect(axesErrorOn({ acrossText: "Worth it?", upText: "worth it?" })).toBe("both");
   });
 
   it("takes 2 to 5 answers on each scale, each once", () => {

@@ -229,6 +229,35 @@ describe("2×2 and XY plot", () => {
     ).toBeInTheDocument();
   });
 
+  it("says what's wrong with a question under its own box, or once under both", async () => {
+    await renderPage();
+    pickFormat("2×2 and XY plot");
+    const across = screen.getByLabelText(/^Across: the first question/);
+    const up = screen.getByLabelText(/^Up: the second question/);
+    fireEvent.change(across, { target: { value: "" } });
+    fireEvent.blur(across);
+    expect(across).toHaveAttribute("aria-invalid", "true");
+    expect(across).toHaveAccessibleDescription("Type the question across.");
+    expect(up).not.toHaveAttribute("aria-invalid");
+    expect(up).not.toHaveAccessibleDescription(/question across/);
+
+    fireEvent.change(across, { target: { value: XY_AXES[0].across } });
+    fireEvent.change(up, { target: { value: "" } });
+    fireEvent.blur(up);
+    expect(up).toHaveAttribute("aria-invalid", "true");
+    expect(up).toHaveAccessibleDescription("Type the question up.");
+    expect(across).not.toHaveAttribute("aria-invalid");
+
+    // About both: said once, and both boxes are marked and described by it.
+    fireEvent.change(up, { target: { value: XY_AXES[0].across } });
+    const same = "Ask two different questions, one across and one up.";
+    expect(screen.getAllByText(same)).toHaveLength(1);
+    expect(across).toHaveAttribute("aria-invalid", "true");
+    expect(up).toHaveAttribute("aria-invalid", "true");
+    expect(across).toHaveAccessibleDescription(same);
+    expect(up).toHaveAccessibleDescription(same);
+  });
+
   it("counts a 2×2 by hand and keeps its totals only, logged as a pair round", async () => {
     await renderPage();
     pickFormat("2×2 and XY plot");
