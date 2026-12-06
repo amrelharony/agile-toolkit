@@ -71,6 +71,7 @@ import type { RetroBoard, RetroCard as StoredRetroCard } from "@/lib/stores/work
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { type BoardState, type RetroCard, PHASES, phaseDescription } from "../types";
 import { carriedOverCard, RETRO_ARCHIVE_LIMIT } from "../archive";
+import { isOverallExampleBoard } from "../example";
 import {
   makeId,
   columnGridClass,
@@ -960,6 +961,12 @@ export function Board({
     liveRoomRef.current?.end();
     onReset();
   };
+  // So does a Clear example that takes the board away: one with only the
+  // example's cards, or the overall example's, which goes whole.
+  const clearExample = () => {
+    if (ownCount === 0 || isOverallExampleBoard(state)) liveRoomRef.current?.end();
+    onClearExample?.();
+  };
   const requestNewRetro = () => {
     if (ownCount === 0) startNewRetro();
     else setConfirmNewOpen(true);
@@ -1013,7 +1020,7 @@ export function Board({
       description={state.format.description}
       category="Ceremonies"
     >
-      {onClearExample && hasExampleItems(state.cards) && <ExampleNotice onClear={onClearExample} />}
+      {onClearExample && hasExampleItems(state.cards) && <ExampleNotice onClear={clearExample} />}
       <div className="space-y-5">
         {/* ── Board Header ─────────────────────────────────── */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">

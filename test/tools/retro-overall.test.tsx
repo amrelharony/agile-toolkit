@@ -44,18 +44,29 @@ vi.mock("@/lib/sonification/emit", () => ({ emit: () => {} }));
 // A live room in place of the real one (no visitor rooms in tests): with
 // `room.live` it hands the Board its thumbs and marks the tab as in a live
 // room (which turns a visitor's AI off), as the open room does.
-const room = vi.hoisted(() => ({ live: false }));
+const room = vi.hoisted(() => ({ live: false, ended: 0 }));
 vi.mock("@/app/(tools)/retro/room/host-live-room", async () => {
   const { useEffect } = await import("react");
   const { enterLiveVisitorRoom } = await import("@/lib/realtime/live-visitor-room");
   return {
-    RetroGoLive: ({ onThumbsChange }: { onThumbsChange?: (t: unknown) => void }) => {
+    RetroGoLive: ({
+      onThumbsChange,
+      handleRef,
+    }: {
+      onThumbsChange?: (t: unknown) => void;
+      handleRef?: { current: { end: () => void } | null };
+    }) => {
       useEffect(() => {
         if (!room.live) return;
         const leave = enterLiveVisitorRoom();
         onThumbsChange?.({ poll: null, open: () => {}, close: () => {}, clear: () => {} });
-        return leave;
-      }, [onThumbsChange]);
+        // The signed end, as the open room hands the Board.
+        if (handleRef) handleRef.current = { end: () => void (room.ended += 1) };
+        return () => {
+          if (handleRef) handleRef.current = null;
+          leave();
+        };
+      }, [onThumbsChange, handleRef]);
       return null;
     },
   };
@@ -80,6 +91,7 @@ vi.mock("framer-motion", async () => {
 });
 
 import { RetroClient } from "@/app/(tools)/retro/retro-client";
+import { buildOverallExample } from "@/app/(tools)/retro/example";
 import { blankRetroBoard } from "@/lib/retro/board";
 import { RETRO_ACTIONS } from "@/lib/history/event-actions";
 import {
@@ -143,6 +155,7 @@ beforeEach(() => {
   exported.markdown = "";
   exported.json = null;
   room.live = false;
+  room.ended = 0;
   logs.calls.length = 0;
   vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "");
   vi.spyOn(useWorkspaceStore.persist, "hasHydrated").mockReturnValue(true);
@@ -314,6 +327,24 @@ describe("starting an overall retro", () => {
     // Undo brings the board back as it was.
     act(() => cleared.opts.action!.onClick());
     expect(current()).toEqual(example);
+  });
+
+  it("ends a live room before Clear example takes the overall example away", async () => {
+    room.live = true;
+    useWorkspaceStore.setState({
+      retroBoards: [
+        {
+          id: "retro:current",
+          ...buildOverallExample(),
+          cards: [...buildOverallExample().cards, card({ team: "Data", text: "Our own card" })],
+        } as RetroBoard,
+      ],
+    });
+    wrap(<RetroClient />);
+    await panel();
+    fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
+    expect(room.ended).toBe(1);
+    expect(current()).toBeUndefined();
   });
 });
 
