@@ -135,18 +135,28 @@ function putStory(story: Story): void {
  */
 function takeOutStory(id: string): (() => void) | null {
   if (!isExampleId(id)) return deleteStoryKeepingUndo(id);
-  const before = useRefinementStore.getState().exampleStories;
+  const { exampleStories: before, exampleSession } = useRefinementStore.getState();
   const index = before.findIndex((s) => s.id === id);
   if (index < 0) return null;
   const story = before[index];
-  useRefinementStore.getState().setExampleStories(before.filter((s) => s.id !== id));
+  const rest = before.filter((s) => s.id !== id);
+  // The example's session with several teams goes with its last story.
+  const last = rest.length === 0;
+  useRefinementStore.setState(
+    last ? { exampleStories: rest, exampleSession: null } : { exampleStories: rest }
+  );
   return () => {
-    const now = useRefinementStore.getState().exampleStories;
+    const now = useRefinementStore.getState();
     // Back already, or the example was cleared since: leave it as it is.
-    if (now.some((s) => s.id === id) || (now.length === 0 && before.length > 1)) return;
-    const next = [...now];
+    if (now.exampleStories.some((s) => s.id === id)) return;
+    if (now.exampleStories.length === 0 && before.length > 1) return;
+    const next = [...now.exampleStories];
     next.splice(Math.min(index, next.length), 0, story);
-    useRefinementStore.getState().setExampleStories(next);
+    useRefinementStore.setState(
+      last && !now.exampleSession
+        ? { exampleStories: next, exampleSession }
+        : { exampleStories: next }
+    );
   };
 }
 

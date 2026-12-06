@@ -65,12 +65,23 @@ function readTeamSessions(): MultiTeamRefinement[] {
   );
 }
 
-/** The example's session as stored now, read against the example's stories. */
+/**
+ * The example's session over the example's stories: only while some are
+ * loaded (it goes with the last of them), read against them.
+ */
+function exampleSessionOf(
+  raw: unknown,
+  exampleStories: readonly Story[]
+): MultiTeamRefinement | null {
+  return raw && exampleStories.length > 0
+    ? readMultiTeamRefinement(raw, new Set(exampleStories.map((x) => x.id)))
+    : null;
+}
+
+/** The example's session as stored now. */
 function readExampleSession(): MultiTeamRefinement | null {
   const s = useRefinementStore.getState();
-  return s.exampleSession
-    ? readMultiTeamRefinement(s.exampleSession, new Set(s.exampleStories.map((x) => x.id)))
-    : null;
+  return exampleSessionOf(s.exampleSession, s.exampleStories);
 }
 
 /** The open session a story's pick belongs to: the example's for an example story. */
@@ -156,10 +167,7 @@ export function useMultiTeam({
     [raw, stories]
   );
   const example = useMemo(
-    () =>
-      exampleRaw
-        ? readMultiTeamRefinement(exampleRaw, new Set(exampleStories.map((s) => s.id)))
-        : null,
+    () => exampleSessionOf(exampleRaw, exampleStories),
     [exampleRaw, exampleStories]
   );
   const open = openSession(sessions);

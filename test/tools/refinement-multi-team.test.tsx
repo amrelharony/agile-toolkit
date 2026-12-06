@@ -45,6 +45,7 @@ vi.mock("@/lib/history/use-history-logger", () => ({
 }));
 vi.mock("@/lib/auth/auth-provider", () => ({ useAuthOptional: () => null }));
 
+import { buildExample, buildExampleSession } from "@/app/(tools)/refinement/example";
 import { RefinementClient } from "@/app/(tools)/refinement/refinement-client";
 import { useRefinementStore, type Criterion } from "@/app/(tools)/refinement/store";
 import { PICK_REFUSED } from "@/app/(tools)/refinement/use-multi-team";
@@ -667,6 +668,64 @@ describe("the example", () => {
     lastUndo().undo();
     expect(useRefinementStore.getState().exampleStories).toHaveLength(exampleStories.length);
     expect(useRefinementStore.getState().exampleSession?.id).toBe(exampleSession?.id);
+  });
+});
+
+describe("the example's session goes with its stories", () => {
+  /** The page's own export, as last rendered. */
+  const pageMarkdown = () => exported.all.filter((e) => !e.context).at(-1)?.markdown ?? "";
+
+  it("goes when the example's last story is deleted, and comes back with its Undo", async () => {
+    // The team's own stories, and one example story left beside them.
+    const one = buildExample(C).filter((s) => s.title === "Split a bill with contacts");
+    useRefinementStore.setState({ exampleStories: one, exampleSession: buildExampleSession(one) });
+    renderPage();
+    expect(await screen.findByText("Refining with several teams")).toBeInTheDocument();
+    expect(pageMarkdown()).toContain("## Multi-team session");
+    const queue = screen.getByRole("list", { name: "Stories to refine" });
+    fireEvent.click(within(queue).getByText("Split a bill with contacts"));
+    fireEvent.click(screen.getByRole("button", { name: "Delete Split a bill with contacts" }));
+    expect(useRefinementStore.getState()).toMatchObject({
+      exampleStories: [],
+      exampleSession: null,
+    });
+    // No example card stays behind, and the team's notes carry no example section.
+    await waitFor(() => expect(screen.queryByText("Refining with several teams")).toBeNull());
+    expect(pageMarkdown()).not.toContain("Multi-team session");
+    lastUndo().undo();
+    expect(useRefinementStore.getState().exampleStories).toEqual(one);
+    expect(useRefinementStore.getState().exampleSession?.id).toMatch(/^example-/);
+    expect(await screen.findByText("Refining with several teams")).toBeInTheDocument();
+  });
+
+  it("loads a saved example session only beside saved example stories", async () => {
+    const stories = buildExample(C);
+    const exampleSession = buildExampleSession(stories);
+    const rehydrate = async (exampleStories: unknown[]) => {
+      // Cleared first: the store saves itself on every change.
+      useRefinementStore.setState({ exampleStories: [], exampleSession: null });
+      window.localStorage.setItem(
+        "agile-toolkit:refinement",
+        JSON.stringify({ state: { criteria: C, exampleStories, exampleSession }, version: 0 })
+      );
+      await useRefinementStore.persist.rehydrate();
+      return useRefinementStore.getState().exampleSession;
+    };
+    expect(await rehydrate([])).toBeNull();
+    expect((await rehydrate(stories))?.id).toBe(exampleSession.id);
+  });
+
+  it("shows nothing of an example session stored without its stories", async () => {
+    // Left by an earlier build: the session with no example story beside it.
+    useRefinementStore.setState({
+      exampleStories: [],
+      exampleSession: buildExampleSession(buildExample(C)),
+    });
+    renderPage();
+    await screen.findByRole("list", { name: "Stories to refine" });
+    expect(screen.queryByText("Refining with several teams")).toBeNull();
+    expect(screen.queryByRole("region", { name: /^Team for / })).toBeNull();
+    expect(pageMarkdown()).not.toContain("Multi-team session");
   });
 });
 

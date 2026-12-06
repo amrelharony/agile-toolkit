@@ -284,8 +284,11 @@ export const useRefinementStore = create<RefinementStore>()(
           ...(Array.isArray(p.exampleStories)
             ? { exampleStories: p.exampleStories as Story[] }
             : {}),
-          // Only an example's session: the page reads it through the reader.
-          ...(isExampleSession(p.exampleSession)
+          // Only an example's session, and only beside example stories (it goes
+          // with the last of them): the page reads it through the reader.
+          ...(isExampleSession(p.exampleSession) &&
+          Array.isArray(p.exampleStories) &&
+          p.exampleStories.length > 0
             ? { exampleSession: p.exampleSession as MultiTeamRefinement }
             : {}),
         };
