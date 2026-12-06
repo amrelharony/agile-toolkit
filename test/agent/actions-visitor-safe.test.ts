@@ -79,6 +79,10 @@ const ALLOWED_REALTIME = new Set([
   // its own imports are visitor-rooms and protocol).
   "@/lib/realtime/sanitize",
   "@/lib/realtime/vote-room/crypto",
+  // ADKAR's change curve (lib/adkar/curve, behind set_curve): the choice
+  // round's sheet and result types. The module is pure and server-safe (no
+  // store, no connection), as its own header says.
+  "@/lib/realtime/vote-room/choice",
 ]);
 
 /**
