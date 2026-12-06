@@ -29,6 +29,19 @@ const InvitePanel = dynamic(() => import("./invite-panel").then((m) => m.InviteP
 /** Start a run's label (the guide names it). */
 export const START_RUN_LABEL = "Start a run";
 
+/** Under Start a run, for a format whose run sends lines on to other tools. */
+export const START_RUN_HINT =
+  "Keeps what the room says, with the question above, ready to send on.";
+/** Under Start a run, for a format whose run sends nothing on. */
+export const START_RUN_HINT_KEEPS = "Keeps what the room says, with the question above.";
+
+/**
+ * The formats whose runs send nothing on (Sparring: the feedback stays in
+ * the run). The capture formats know it from their routes, but they load
+ * with a run, never with the cards: a test keeps this list in step.
+ */
+export const RUN_SENDS_NOTHING: ReadonlySet<string> = new Set(["ws-sparring"]);
+
 /**
  * Cards that keep nothing yet say why, where the reason matters: Heard,
  * Seen, Respected's stories belong to the people who told them.
@@ -289,7 +302,7 @@ export function StructureCard({
                   {START_RUN_LABEL}
                 </Button>
                 <p className="text-xs text-sub">
-                  Keeps what the room says, with the question above, ready to send on.
+                  {RUN_SENDS_NOTHING.has(s.id) ? START_RUN_HINT_KEEPS : START_RUN_HINT}
                 </p>
               </div>
             ) : (

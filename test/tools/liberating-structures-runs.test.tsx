@@ -103,6 +103,13 @@ vi.mock("@/app/(tools)/liberating-structures/run-rooms", () => {
 
 import { LiberatingStructuresClient } from "@/app/(tools)/liberating-structures/liberating-structures-client";
 import { buildRunsExample } from "@/app/(tools)/liberating-structures/example";
+import {
+  RUN_SENDS_NOTHING,
+  START_RUN_HINT,
+  START_RUN_HINT_KEEPS,
+} from "@/app/(tools)/liberating-structures/components/structure-card";
+import { captureFormat } from "@/lib/liberating-structures/capture";
+import { LS_CATALOG } from "@/lib/liberating-structures/catalog";
 import { runStarted } from "@/lib/liberating-structures/run-events";
 
 const [EX_LDJ, EX_FF, EX_HNW] = buildRunsExample(new Date("2026-12-06T10:00:00Z"));
@@ -250,6 +257,30 @@ describe("starting a run", () => {
     expect(within(panel).getByLabelText("The question")).toHaveValue(
       "What ideas do you have for fewer late releases?"
     );
+  });
+
+  it("promises a send on only where the run can send on: not on Sparring", async () => {
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Sparring", expanded: false }));
+    await screen.findByLabelText("What's it for?");
+    expect(screen.getByText(START_RUN_HINT_KEEPS)).toBeInTheDocument();
+    expect(screen.queryByText(START_RUN_HINT)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "1-2-4-All", expanded: false }));
+    await waitFor(() => expect(screen.getByText(START_RUN_HINT)).toBeInTheDocument());
+  });
+
+  it("keeps the cards' list of runs that send nothing in step with the capture formats", () => {
+    const keeping = LS_CATALOG.filter((s) => s.capture);
+    expect(keeping.length).toBeGreaterThan(0);
+    for (const s of keeping) {
+      const format = captureFormat(s.id);
+      expect(format, s.id).toBeTruthy();
+      const sends = format!.sections.some(
+        (d) => (d.routes?.length ?? 0) > 0 || Object.keys(d.colourRoutes ?? {}).length > 0
+      );
+      expect(RUN_SENDS_NOTHING.has(s.id), s.id).toBe(!sends);
+    }
+    expect(RUN_SENDS_NOTHING.has("ws-sparring")).toBe(true);
   });
 
   it("offers no run on a card that keeps nothing, and says why for Heard, Seen, Respected", async () => {
