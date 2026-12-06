@@ -190,9 +190,12 @@ export function PairLists() {
   const form = useItemForm<PairDraft, PairDraft, keyof PairDraft>({
     initial: { a: "", b: "" },
     validate: (d) => validateRatherPair(d, target?.questions ?? []),
+    // A pair the list refuses (full, too big to save) stays in the boxes.
+    resetOnSave: false,
     onSave: (v) => {
       const r = addPairs([v], "typed");
       setRefusal(r.added === 0 ? (r.reason ?? null) : null);
+      if (r.added > 0) form.reset();
     },
   });
 

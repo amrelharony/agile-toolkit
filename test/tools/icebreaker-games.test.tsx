@@ -303,6 +303,31 @@ describe("Would You Rather", () => {
     onlyUndoToasts();
   });
 
+  it("keeps a typed pair in the boxes when the list is full", async () => {
+    const full: QuizBank = {
+      id: "quiz_full",
+      toolId: "icebreaker",
+      title: "Our pairs",
+      questions: Array.from({ length: 80 }, (_, i) =>
+        ratherItem(`left ${i}`, `right ${i}`, { id: `qq_${i}` })
+      ),
+      createdAt: "2026-11-01T10:00:00.000Z",
+      updatedAt: "2026-11-01T10:00:00.000Z",
+    };
+    useWorkspaceStore.setState({ quizBanks: [full] });
+    await mount();
+    await play("q-5");
+    fireEvent.change(screen.getByLabelText("First choice"), { target: { value: "pen" } });
+    fireEvent.change(screen.getByLabelText("Second choice"), { target: { value: "pencil" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add pair" }));
+    expect(
+      screen.getByText("This list holds 80 pairs, its most. Remove one first.")
+    ).toBeInTheDocument();
+    expect(banks()[0].questions).toHaveLength(80);
+    expect(screen.getByLabelText("First choice")).toHaveValue("pen");
+    expect(screen.getByLabelText("Second choice")).toHaveValue("pencil");
+  });
+
   it("keeps Amr's pairs out of play until Mark as checked", async () => {
     const bank: QuizBank = {
       id: "quiz_amr",
@@ -504,6 +529,31 @@ describe("Team Spectrum", () => {
     // Our line-ups now play too.
     expect(screen.getByLabelText("Our line-ups (1)")).toBeChecked();
     onlyUndoToasts();
+  });
+
+  it("keeps a typed line-up or statement in the boxes when its list is full", async () => {
+    useIcebreakerGames.setState({
+      lineups: Array.from({ length: 40 }, (_, i) => ({
+        id: `lu_${i}`,
+        a: `Up ${i}`,
+        b: `Down ${i}`,
+      })),
+      statements: Array.from({ length: 40 }, (_, i) => ({ id: `st_${i}`, text: `Line ${i}.` })),
+    });
+    await mount();
+    await play("q-11");
+    fireEvent.change(screen.getByLabelText("One end"), { target: { value: "Pen" } });
+    fireEvent.change(screen.getByLabelText("The other end"), { target: { value: "Pencil" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add line-up" }));
+    expect(useIcebreakerGames.getState().lineups).toHaveLength(40);
+    expect(screen.getByText(/full/)).toBeInTheDocument();
+    expect(screen.getByLabelText("One end")).toHaveValue("Pen");
+    expect(screen.getByLabelText("The other end")).toHaveValue("Pencil");
+
+    fireEvent.change(screen.getByLabelText("Statement"), { target: { value: "Pens win." } });
+    fireEvent.click(screen.getByRole("button", { name: "Add statement" }));
+    expect(useIcebreakerGames.getState().statements).toHaveLength(40);
+    expect(screen.getByLabelText("Statement")).toHaveValue("Pens win.");
   });
 
   it("suggests line-ups without AI and keeps every end to 30 characters", async () => {

@@ -142,18 +142,22 @@ export function SpectrumLists() {
     setFocusKey(after ? `remove-${after.id}` : "add-statement");
   };
 
+  // A line the list refuses (full, too big to save) stays in the boxes.
   const lineupForm = useItemForm<LineupDraft, LineupDraft, keyof LineupDraft>({
     initial: { a: "", b: "" },
     validate: (d) => validateLineup(d, lists.lineups),
+    resetOnSave: false,
     onSave: (v) => {
       const r = addLineups([v], "typed");
       setRefusal(r.added === 0 && r.reason ? { list: "lineup", text: r.reason } : null);
+      if (r.added > 0) lineupForm.reset();
     },
   });
 
   const statementForm = useItemForm<{ text: string }, { text: string }, "text">({
     initial: { text: "" },
     validate: (d) => validateStatement(d, lists.statements),
+    resetOnSave: false,
     onSave: (v) => {
       const plan = planAddLines(readIcebreakerGames(), "statement", [v.text]);
       if ("refused" in plan) {
@@ -163,6 +167,7 @@ export function SpectrumLists() {
       setRefusal(null);
       updateIcebreakerGames(() => plan.next);
       log(ICEBREAKER_ACTIONS.DECK_LINES_ADDED, { list: "statement", count: 1, via: "typed" });
+      statementForm.reset();
     },
   });
 
