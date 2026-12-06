@@ -204,7 +204,8 @@ function DrawPlay({ api, lists }: { api: GameApi; lists: IcebreakerGamesState })
   const takeFocus = useRef(api.takeFocus);
   takeFocus.current = api.takeFocus;
 
-  useVisibilityTick(endsAt !== null, 250, () => setNow(Date.now()));
+  // Ticks only while the turn runs: at time's up the clock rests at zero.
+  useVisibilityTick(endsAt !== null && now < endsAt, 250, () => setNow(Date.now()));
   const left = endsAt === null ? null : Math.max(0, Math.ceil((endsAt - now) / 1000));
 
   // The countdown is said once at 10 seconds and once at time's up.
