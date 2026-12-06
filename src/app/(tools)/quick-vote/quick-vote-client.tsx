@@ -28,6 +28,7 @@ import { XY_AXES, presetById, xyAxesOf, type QuickVotePreset } from "@/lib/quick
 import { OWN_BACKDROP } from "@/lib/quick-vote/backdrop-ids";
 import {
   DEFAULT_PRESET_ID,
+  ITEM_MAX,
   currentDraft,
   draftEdited,
   draftFromPreset,
@@ -321,7 +322,7 @@ export function QuickVoteClient() {
   const fillItems = (list: string[], from: string) => {
     if (readOnly) return;
     const before = freshDraft(draft);
-    const text = addToList("", list, preset.grid?.maxItems ?? list.length);
+    const text = addToList("", list, preset.grid?.maxItems ?? list.length, ITEM_MAX);
     if (text === before.itemsText) {
       announce("Those items are already in the list.");
       return;

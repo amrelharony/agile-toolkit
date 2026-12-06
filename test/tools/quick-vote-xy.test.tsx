@@ -209,6 +209,43 @@ describe("2×2 and XY plot", () => {
     expect(qv().draft?.itemsText).toBe("Flaky tests");
   });
 
+  it("keeps a long backlog item or retro card whole, up to an item's 200 characters", async () => {
+    const long = `Let people filter the search results by team, status and date ${"x".repeat(88)}`;
+    expect(long.length).toBe(150);
+    const sharedStart = "y".repeat(130);
+    useWorkspaceStore.setState({
+      backlogItems: [{ id: "bi1", name: long }] as never,
+      retroBoards: [
+        {
+          id: RETRO_CURRENT_ID,
+          cards: [
+            {
+              id: "c1",
+              text: `${sharedStart} one`,
+              votes: 2,
+              isActionItem: false,
+              groupedWith: null,
+            },
+            {
+              id: "c2",
+              text: `${sharedStart} two`,
+              votes: 1,
+              isActionItem: false,
+              groupedWith: null,
+            },
+          ],
+        },
+      ] as never,
+    });
+    await renderPage();
+    pickFormat("2×2 and XY plot");
+    fireEvent.click(screen.getByRole("button", { name: "Use the backlog" }));
+    expect(qv().draft?.itemsText).toBe(long);
+    fireEvent.click(screen.getByRole("button", { name: "Use the retro board" }));
+    // Not cut at an option's 120 characters, so neither card swallows the other.
+    expect(qv().draft?.itemsText).toBe(`${sharedStart} one\n${sharedStart} two`);
+  });
+
   it("checks each part, and Run it says what's still missing", async () => {
     await renderPage();
     pickFormat("2×2 and XY plot");

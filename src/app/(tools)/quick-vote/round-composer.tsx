@@ -725,12 +725,21 @@ export function RoundComposer({
   );
 }
 
-/** The options a pasted list adds to `current`: new ones only, within the cap. */
-export function addToList(current: string, add: readonly string[], max: number): string {
-  const lines = parseLines(current, OPTION_MAX);
+/**
+ * The lines a pasted list adds to `current`: new ones only, within the cap
+ * of `max` lines, each cut at `lineMax` characters (an option's 120 by
+ * default; a 2×2's items take `ITEM_MAX`).
+ */
+export function addToList(
+  current: string,
+  add: readonly string[],
+  max: number,
+  lineMax: number = OPTION_MAX
+): string {
+  const lines = parseLines(current, lineMax);
   const seen = new Set(lines.map((l) => l.toLowerCase()));
   for (const raw of add) {
-    const t = parseLines(raw, OPTION_MAX)[0];
+    const t = parseLines(raw, lineMax)[0];
     if (!t || seen.has(t.toLowerCase()) || lines.length >= max) continue;
     seen.add(t.toLowerCase());
     lines.push(t);
