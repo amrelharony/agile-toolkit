@@ -71,6 +71,7 @@ import {
   TOP_ITEMS_ROOM_NOTE,
 } from "@/lib/site/org-disclosure";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { RetroBoard } from "@/lib/stores/workspace-types";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import type { BoardState, RetroCard } from "../types";
@@ -78,6 +79,17 @@ import { makeId, shortText, withoutCards } from "../helpers";
 import { SELECT_CLASS } from "./overall-fields";
 
 const EVERY_CARD = "";
+
+/**
+ * Our last retro is under Past retros, but none of its cards can come
+ * (lastRetroTopItems leaves out action items, carried-over copies and
+ * example cards): say so, rather than that there is no such retro.
+ */
+function nothingToBring(retro: RetroBoard): string {
+  const name = retro.format?.name ? ` (${retro.format.name})` : "";
+  const actions = (retro.cards ?? []).some((c) => c.isActionItem) ? ", only action items" : "";
+  return `Our last retro${name} has no cards to bring${actions}.`;
+}
 
 export function OverallPanel({
   state,
@@ -434,10 +446,13 @@ export function OverallPanel({
           </Button>
           {topOpen && (
             <div id={topListId} className="space-y-2 rounded-md border border-border bg-bg p-3">
-              {!top || top.items.length === 0 ? (
+              {!top ? (
                 <p className="text-sm text-sub">
                   None of {oursTeam}&apos;s own retros is under Past retros yet.
                 </p>
+              ) : top.items.length === 0 ? (
+                // The retro is there, but every card on it stays behind.
+                <p className="text-sm text-sub">{nothingToBring(top.retro)}</p>
               ) : (
                 <fieldset className="min-w-0 space-y-2">
                   <legend className="text-sm text-text">

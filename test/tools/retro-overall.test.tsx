@@ -347,6 +347,35 @@ describe("the teams panel", () => {
     expect(ui.getByLabelText(/Long reviews/)).toBeDisabled();
   });
 
+  it("tells no own retro apart from one whose cards all stay behind", async () => {
+    useWorkspaceStore.setState({ retroBoards: [overall([])] });
+    const { unmount } = wrap(<RetroClient />);
+    let ui = within(await panel());
+    fireEvent.change(ui.getByLabelText("Which team is yours?"), { target: { value: "Data" } });
+    fireEvent.click(ui.getByRole("button", { name: "Add our last retro's top 3" }));
+    expect(ui.getByText("None of Data's own retros is under Past retros yet.")).toBeInTheDocument();
+    unmount();
+
+    const actionsOnly: RetroBoard = {
+      ...blankRetroBoard(retroFormats[0]),
+      id: "retro:2026-11-20T10:00:00.000Z",
+      archivedAt: "2026-11-20T10:00:00.000Z",
+      cards: [card({ columnKey: "start", text: "Fix flaky tests", votes: 5, isActionItem: true })],
+    };
+    useWorkspaceStore.setState({ retroBoards: [actionsOnly, overall([])] });
+    wrap(<RetroClient />);
+    ui = within(await panel());
+    fireEvent.change(ui.getByLabelText("Which team is yours?"), { target: { value: "Data" } });
+    fireEvent.click(ui.getByRole("button", { name: "Add our last retro's top 3" }));
+    expect(
+      ui.getByText(
+        "Our last retro (Start / Stop / Continue) has no cards to bring, only action items."
+      )
+    ).toBeInTheDocument();
+    expect(ui.queryByText(/under Past retros yet/)).toBeNull();
+    expect(ui.queryByRole("button", { name: "Add the ticked cards" })).toBeNull();
+  });
+
   it("in a live room, says the top 3 will show to everyone and that tags stay on the board", async () => {
     room.live = true;
     const last: RetroBoard = {
