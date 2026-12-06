@@ -282,11 +282,14 @@ describe("the penny game", () => {
         (runById(id(1)) as Extract<FlowGameRun, { game: "penny" }>).play.simulated
     ).toBe(true);
     expect(logs).toEqual([{ action: A.SIMULATION_RUN, payload: { game: "penny", count: 3 } }]);
-    expect(
-      screen.getByRole("img", {
-        name: /^Timeline for batches of 1: the first coins out after 8 s, all done after 46 s/,
-      })
-    ).toBeInTheDocument();
+    const timelineImg = screen.getByRole("img", {
+      name: /^Timeline for batches of 1: the first coins out after 8 s, all done after 46 s/,
+    });
+    // Station names are page text at text-xs (12 px), never SVG text that shrinks on a phone.
+    expect(timelineImg.querySelectorAll("text")).toHaveLength(0);
+    const names = Array.from(timelineImg.querySelectorAll("[data-station-name]"));
+    expect(names.map((n) => n.textContent)).toEqual(["Ana", "Ben", "Chloe", "Dev"]);
+    for (const n of names) expect(n).toHaveClass("text-xs", "truncate");
     // What changed is said once, as the chart's summary, not again under the figures.
     expect(
       screen.getAllByText(

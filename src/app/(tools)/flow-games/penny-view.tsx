@@ -219,17 +219,21 @@ function SettingsForm({
 
 /* ── Simulation ──────────────────────────────────────────────────────── */
 
-/** One row per station: when it flipped each batch, for the chosen batch size. */
+/**
+ * One row per station: when it flipped each batch, for the chosen batch
+ * size. The station names are page text (text-xs, never smaller), not SVG
+ * text that shrinks with a phone's width; each row's bars are an SVG of
+ * their own, stretched across the same width, so the rows share one scale.
+ */
 function Timeline({ run }: { run: RunOf<"penny"> }) {
   const play = run.play;
   const [batch, setBatch] = useState<number>(play.batches[play.batches.length - 1] ?? play.coins);
   const shown = play.batches.includes(batch) ? batch : play.batches[0];
   const s = pennySchedule({ flipSeconds: play.flipSeconds, coins: play.coins, batch: shown });
   const end = Math.max(1, s.allDoneSeconds);
-  const W = 320;
-  const LEFT = 64;
-  const ROW = 22;
-  const x = (t: number) => LEFT + (t / end) * (W - LEFT - 4);
+  const W = 240;
+  const H = 14;
+  const x = (t: number) => (t / end) * W;
   return (
     <div className="min-w-0 space-y-2">
       <ToggleGroup<number>
@@ -239,31 +243,37 @@ function Timeline({ run }: { run: RunOf<"penny"> }) {
         size="sm"
         options={play.batches.map((b) => ({ value: b, label: `Batches of ${b}` }))}
       />
-      <svg
-        viewBox={`0 0 ${W} ${run.players.length * ROW + 4}`}
-        className="h-auto w-full max-w-xl"
+      <div
         role="img"
         aria-label={`Timeline for batches of ${shown}: the first coins out after ${secondsText(s.firstOutSeconds)}, all done after ${secondsText(s.allDoneSeconds)}.`}
+        className="min-w-0 max-w-xl space-y-1"
       >
         {run.players.map((name, w) => (
-          <g key={`${w}-${name}`}>
-            <text x={0} y={w * ROW + 15} className="fill-sub" fontSize={10}>
-              {name.length > 10 ? `${name.slice(0, 9)}…` : name}
-            </text>
-            {s.spans[w]?.map(([from, to], b) => (
-              <rect
-                key={b}
-                x={x(from)}
-                y={w * ROW + 4}
-                width={Math.max(1, x(to) - x(from) - 0.5)}
-                height={ROW - 8}
-                rx={2}
-                className={b % 2 === 0 ? "fill-accent" : "fill-accent opacity-60"}
-              />
-            ))}
-          </g>
+          <div key={`${w}-${name}`} className="flex min-w-0 items-center gap-2">
+            <span data-station-name="" className="w-20 shrink-0 truncate text-xs text-sub">
+              {name}
+            </span>
+            <svg
+              viewBox={`0 0 ${W} ${H}`}
+              preserveAspectRatio="none"
+              className="h-4 min-w-0 flex-1"
+              aria-hidden="true"
+            >
+              {s.spans[w]?.map(([from, to], b) => (
+                <rect
+                  key={b}
+                  x={x(from)}
+                  y={0}
+                  width={Math.max(0.5, x(to) - x(from) - 0.5)}
+                  height={H}
+                  rx={2}
+                  className={b % 2 === 0 ? "fill-accent" : "fill-accent opacity-60"}
+                />
+              ))}
+            </svg>
+          </div>
         ))}
-      </svg>
+      </div>
       <p className="text-xs text-sub">
         Each bar is one batch at one station. Gaps are the time a station waits for the batch before
         it.
