@@ -7,6 +7,7 @@
 import type { AiTaskDef } from "../task-types";
 import { suggestOptionsTask } from "./_example";
 import { abPlanCheckTask } from "./ab-calculator";
+import { adkarLeanOptionsTask } from "./adkar";
 import { asyncStandupDigestTask } from "./async-standup";
 import { clusterTask, mergeQuestionsTask, toBacklogTask } from "./audience-wall";
 import { backlogHealthReviewTask } from "./backlog-health";
@@ -67,6 +68,7 @@ import { trainingDraftModuleTask, trainingOutlineTask } from "./training-planner
 export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   suggestOptionsTask,
   abPlanCheckTask,
+  adkarLeanOptionsTask,
   asyncStandupDigestTask,
   clusterTask,
   mergeQuestionsTask,

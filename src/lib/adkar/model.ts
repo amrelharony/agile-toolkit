@@ -37,6 +37,7 @@ import { dayNumber } from "@/lib/flow/days";
 import { percentile } from "@/lib/sprints/metrics";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { formatDate } from "@/lib/utils/formatters";
+import { readCurve, readKotter, readLeanChange } from "./read";
 
 export { ADKAR_DOC_ID, ADKAR_ELEMENTS, ADKAR_KIND };
 
@@ -51,6 +52,10 @@ export const BARRIER_MAX = 3;
 export const STUCK_DAYS = 30;
 export const NAME_MAX = 120;
 export const DESCRIPTION_MAX = 2000;
+
+/** A write that would make the one document too big to save (the CRUD's own words). */
+export const ADKAR_TOO_BIG =
+  "This ADKAR document is too big to save. Shorten or remove some lines. Nothing was saved.";
 
 export const ELEMENT_LABEL: Record<AdkarElement, string> = {
   awareness: "Awareness",
@@ -332,12 +337,15 @@ function normalizeGroup(raw: unknown): AdkarGroup | null {
   }
   const assessedAt = day(raw.assessedAt);
   const note = text(raw.note);
+  // The change curve (P3.10): valid readings only, the latest 24.
+  const curve = readCurve(raw.curve);
   return {
     id: raw.id,
     name: raw.name,
     scores,
     ...(assessedAt ? { assessedAt } : {}),
     ...(note ? { note } : {}),
+    ...(curve ? { curve } : {}),
   };
 }
 
@@ -351,7 +359,8 @@ function normalizeGroup(raw: unknown): AdkarGroup | null {
  * day of that move. An unknown stage reads as Awareness; an old initiative
  * with no history keeps its stage (entered on the start date, the only day
  * known); a history that ends elsewhere than the current stage gets the
- * current stage added.
+ * current stage added. The lenses (a Kotter check, Lean Change, each group's
+ * change curve) keep what is valid and drop bad entries (./read).
  */
 export function normalizeInitiative(raw: unknown, today: string): AdkarInitiative | null {
   if (!isRecord(raw) || typeof raw.id !== "string" || !raw.id) return null;
@@ -389,6 +398,9 @@ export function normalizeInitiative(raw: unknown, today: string): AdkarInitiativ
   const groups = (Array.isArray(raw.groups) ? raw.groups : [])
     .map(normalizeGroup)
     .filter((g): g is AdkarGroup => g !== null);
+  // The lenses (P3.10): what is valid is kept, the rest dropped (./read).
+  const kotter = readKotter(raw.kotter);
+  const leanChange = readLeanChange(raw.leanChange);
   return {
     id: raw.id,
     name,
@@ -398,6 +410,8 @@ export function normalizeInitiative(raw: unknown, today: string): AdkarInitiativ
     currentStage,
     stageHistory: history,
     ...(groups.length > 0 ? { groups } : {}),
+    ...(kotter ? { kotter } : {}),
+    ...(leanChange ? { leanChange } : {}),
   };
 }
 

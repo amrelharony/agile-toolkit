@@ -73,6 +73,10 @@ describe("what the MCP handlers call", () => {
     const { seen, packages, clients } = walk(
       [
         "src/app/(tools)/estimation-guide/references.ts",
+        "src/lib/adkar/curve.ts",
+        "src/lib/adkar/kotter.ts",
+        "src/lib/adkar/lean-change.ts",
+        "src/lib/adkar/read.ts",
         "src/lib/analytics/distributions.ts",
         "src/lib/assessments/bands.ts",
         "src/lib/assessments/catalog.ts",
@@ -285,6 +289,7 @@ describe("the action files", () => {
   it.each([
     // One tool id per line, so tools added side by side merge cleanly.
     "ab-calculator",
+    "adkar",
     "async-standup",
     "bug-triage",
     "buy-a-feature",

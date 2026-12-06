@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -22,6 +23,7 @@ import { EditableName } from "@/components/shared/editable-name";
 import { useInlineEdit } from "@/components/shared/inline-item-editor";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ScalePicker } from "@/components/shared/scale-picker";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { nameKey } from "@/lib/team/names";
 import { formatDate } from "@/lib/utils/formatters";
@@ -53,6 +55,37 @@ import {
   type NewInitiative,
 } from "@/lib/adkar/model";
 import { InitiativeForm } from "./initiative-form";
+import type { Lens } from "./components/lens";
+import type { CurveAsk } from "./components/lens";
+
+/** A lens tab's placeholder while its code loads. */
+const tabLoading = () => (
+  <p role="status" className="py-4 text-sm text-sub">
+    Loading…
+  </p>
+);
+
+// The lenses load the first time their tab opens, not with the page.
+const KotterCheck = dynamic(() => import("./components/kotter-check").then((m) => m.KotterCheck), {
+  ssr: false,
+  loading: tabLoading,
+});
+const LeanChange = dynamic(() => import("./components/lean-change").then((m) => m.LeanChange), {
+  ssr: false,
+  loading: tabLoading,
+});
+const ChangeCurve = dynamic(() => import("./components/change-curve").then((m) => m.ChangeCurve), {
+  ssr: false,
+  loading: tabLoading,
+});
+
+/** The card's tabs: today's ADKAR view first, then the three lenses. */
+const TABS = [
+  { value: "adkar", label: "ADKAR" },
+  { value: "kotter", label: "Kotter check" },
+  { value: "lean", label: "Lean Change" },
+  { value: "curve", label: "Change curve" },
+] as const;
 
 const daysWord = (n: number) => (n === 1 ? "1 day" : `${n} days`);
 
@@ -190,18 +223,25 @@ export interface CardHandlers {
 /**
  * One initiative: its stage on a five-step stepper, dated moves forward
  * and back, the history with days per stage, and its groups' scores with
- * the barrier point named in words (never colour alone).
+ * the barrier point named in words (never colour alone), on the ADKAR tab;
+ * then three lenses, each on a tab of its own that loads when first
+ * opened: Kotter check, Lean Change and Change curve. No live round lives
+ * in a tab: Ask the group opens the page's card above the initiatives.
  */
 export function InitiativeCard({
   initiative: i,
   today,
   preview,
   handlers,
+  lens,
+  ask,
 }: {
   initiative: AdkarInitiative;
   today: string;
   preview: boolean;
   handlers: CardHandlers;
+  lens: Lens;
+  ask: CurveAsk;
 }) {
   // Edit swaps the header for the form: focus goes into it, and back to Edit after.
   const edit = useInlineEdit();
@@ -275,161 +315,190 @@ export function InitiativeCard({
           </div>
         )}
 
-        <div className="space-y-2">
-          <p className="text-sm text-text">
-            Stage {at + 1} of 5:{" "}
-            <span className="font-semibold">{ELEMENT_LABEL[i.currentStage]}</span>
-            <span className="text-sub">
-              {" "}
-              · {daysWord(days)}, since {formatDate(since)}
-            </span>
-          </p>
-          <ol className="grid grid-cols-5 gap-1" aria-label={`${i.name}: stages`}>
-            {ADKAR_ELEMENTS.map((el, idx) => {
-              const isDone = done.has(el);
-              const isCurrent = el === i.currentStage;
-              return (
-                <li
-                  key={el}
-                  aria-current={isCurrent ? "step" : undefined}
-                  title={ELEMENT_BLURB[el]}
-                  className={cn(
-                    "flex min-w-0 items-center justify-center gap-1 rounded-md border px-1 py-1 text-center text-xs",
-                    isDone
-                      ? "border-success/50 bg-success/10 text-success"
-                      : isCurrent
-                        ? "border-accent/60 bg-accent/10 font-semibold text-accent"
-                        : "border-border bg-bg text-sub"
-                  )}
-                >
-                  {isDone && <Check className="h-3 w-3 shrink-0" aria-hidden="true" />}
-                  <span className="sm:hidden">{idx + 1}</span>
-                  <span className="hidden truncate sm:inline">{ELEMENT_LABEL[el]}</span>
-                  <span className="sr-only">
-                    {` ${ELEMENT_LABEL[el]}`}
-                    {isDone ? " (done)" : isCurrent ? " (current)" : ""}
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="flex flex-col gap-1">
-              <label htmlFor={dateId} className="text-xs text-sub">
-                Moved on
-              </label>
-              <Input
-                id={dateId}
-                type="date"
-                max={today}
-                className="h-9 w-40"
-                value={moveOn}
-                aria-invalid={moveError ? true : undefined}
-                aria-describedby={moveError ? `${dateId}-error` : undefined}
-                onChange={(e) => {
-                  setMoveOn(e.target.value);
-                  setMoveError(null);
-                }}
-              />
-            </div>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              disabled={at === 0}
-              onClick={() => move("back")}
-              aria-label={`Step ${i.name} back to ${at > 0 ? ELEMENT_LABEL[ADKAR_ELEMENTS[at - 1]] : "an earlier stage"}`}
-            >
-              <ArrowLeft aria-hidden="true" />
-              Step back
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={at === ADKAR_ELEMENTS.length - 1}
-              onClick={() => move("advance")}
-              aria-label={
-                at === ADKAR_ELEMENTS.length - 1
-                  ? `${i.name} is at the final stage`
-                  : `Advance ${i.name} to ${ELEMENT_LABEL[ADKAR_ELEMENTS[at + 1]]}`
-              }
-            >
-              <ArrowRight aria-hidden="true" />
-              {at === ADKAR_ELEMENTS.length - 1 ? "At final stage" : "Advance stage"}
-            </Button>
-          </div>
-          {moveError && (
-            <p id={`${dateId}-error`} role="alert" className="text-xs text-danger">
-              {moveError}
-            </p>
-          )}
-        </div>
-
-        {barrier && (
-          <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-text">
-            <span className="font-medium">Barrier: {ELEMENT_LABEL[barrier.element]}</span> (
-            {barrier.groupName} scored {barrier.score}/5). Work on it before the later elements.
-          </p>
-        )}
-        {past.map((p) => (
-          <p
-            key={p.group.id}
-            role="status"
-            className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-text"
-          >
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-            <span>
-              At {ELEMENT_LABEL[i.currentStage]}, but {p.group.name}&apos;s barrier is{" "}
-              {ELEMENT_LABEL[p.barrier]}: step back, or work on {ELEMENT_LABEL[p.barrier]} with
-              them.
-            </span>
-          </p>
-        ))}
-
-        <details className="rounded-lg border border-border bg-card px-3 py-2">
-          <summary className="min-h-9 cursor-pointer py-1 text-sm font-medium text-text">
-            Stage history ({durations.length} {durations.length === 1 ? "stage" : "stages"})
-          </summary>
-          <ol className="mt-1 space-y-1 text-sm text-sub">
-            {durations.map((d, k) => (
-              <li key={`${d.stage}-${d.from}-${k}`}>
-                <span className="text-text">{ELEMENT_LABEL[d.stage]}</span> ·{" "}
-                {d.to
-                  ? `${formatDate(d.from)} to ${formatDate(d.to)} · ${daysWord(d.days)}`
-                  : `since ${formatDate(d.from)} · ${daysWord(d.days)} so far`}
-              </li>
+        <Tabs defaultValue="adkar" className="min-w-0">
+          <TabsList aria-label={`${i.name}: views`} className="max-w-full">
+            {TABS.map((t) => (
+              <TabsTrigger
+                key={t.value}
+                value={t.value}
+                className="min-w-0"
+                // Each card has the same four tabs: the change's name tells them apart.
+                aria-label={`${t.label} for ${i.name}`}
+              >
+                {t.label}
+              </TabsTrigger>
             ))}
-          </ol>
-        </details>
+          </TabsList>
+          <TabsContent value="adkar" className="space-y-4">
+            <div className="space-y-2">
+              <p className="text-sm text-text">
+                Stage {at + 1} of 5:{" "}
+                <span className="font-semibold">{ELEMENT_LABEL[i.currentStage]}</span>
+                <span className="text-sub">
+                  {" "}
+                  · {daysWord(days)}, since {formatDate(since)}
+                </span>
+              </p>
+              <ol className="grid grid-cols-5 gap-1" aria-label={`${i.name}: stages`}>
+                {ADKAR_ELEMENTS.map((el, idx) => {
+                  const isDone = done.has(el);
+                  const isCurrent = el === i.currentStage;
+                  return (
+                    <li
+                      key={el}
+                      aria-current={isCurrent ? "step" : undefined}
+                      title={ELEMENT_BLURB[el]}
+                      className={cn(
+                        "flex min-w-0 items-center justify-center gap-1 rounded-md border px-1 py-1 text-center text-xs",
+                        isDone
+                          ? "border-success/50 bg-success/10 text-success"
+                          : isCurrent
+                            ? "border-accent/60 bg-accent/10 font-semibold text-accent"
+                            : "border-border bg-bg text-sub"
+                      )}
+                    >
+                      {isDone && <Check className="h-3 w-3 shrink-0" aria-hidden="true" />}
+                      <span className="sm:hidden">{idx + 1}</span>
+                      <span className="hidden truncate sm:inline">{ELEMENT_LABEL[el]}</span>
+                      <span className="sr-only">
+                        {` ${ELEMENT_LABEL[el]}`}
+                        {isDone ? " (done)" : isCurrent ? " (current)" : ""}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="flex flex-col gap-1">
+                  <label htmlFor={dateId} className="text-xs text-sub">
+                    Moved on
+                  </label>
+                  <Input
+                    id={dateId}
+                    type="date"
+                    max={today}
+                    className="h-9 w-40"
+                    value={moveOn}
+                    aria-invalid={moveError ? true : undefined}
+                    aria-describedby={moveError ? `${dateId}-error` : undefined}
+                    onChange={(e) => {
+                      setMoveOn(e.target.value);
+                      setMoveError(null);
+                    }}
+                  />
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={at === 0}
+                  onClick={() => move("back")}
+                  aria-label={`Step ${i.name} back to ${at > 0 ? ELEMENT_LABEL[ADKAR_ELEMENTS[at - 1]] : "an earlier stage"}`}
+                >
+                  <ArrowLeft aria-hidden="true" />
+                  Step back
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={at === ADKAR_ELEMENTS.length - 1}
+                  onClick={() => move("advance")}
+                  aria-label={
+                    at === ADKAR_ELEMENTS.length - 1
+                      ? `${i.name} is at the final stage`
+                      : `Advance ${i.name} to ${ELEMENT_LABEL[ADKAR_ELEMENTS[at + 1]]}`
+                  }
+                >
+                  <ArrowRight aria-hidden="true" />
+                  {at === ADKAR_ELEMENTS.length - 1 ? "At final stage" : "Advance stage"}
+                </Button>
+              </div>
+              {moveError && (
+                <p id={`${dateId}-error`} role="alert" className="text-xs text-danger">
+                  {moveError}
+                </p>
+              )}
+            </div>
 
-        <div className="space-y-2">
-          <h4 className="flex items-center gap-2 text-sm font-semibold text-text">
-            <Users className="h-4 w-4 text-accent" aria-hidden="true" />
-            Groups ({groups.length})
-          </h4>
-          {groups.length === 0 ? (
-            <p className="text-sm text-sub">
-              Add the groups this change affects, then score each on the five elements (1-5) to find
-              its barrier point: the first element at {BARRIER_MAX} or lower.
-            </p>
-          ) : (
-            <ul className="space-y-2">
-              {groups.map((g) => (
-                <GroupRow
-                  key={g.id}
-                  initiative={i}
-                  group={g}
-                  today={today}
-                  onScore={(el, score) => handlers.onScore(g.id, el, score)}
-                  onPatch={(patch) => handlers.onGroupPatch(g.id, patch)}
-                  onRemove={() => handlers.onRemoveGroup(g)}
+            {barrier && (
+              <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-text">
+                <span className="font-medium">Barrier: {ELEMENT_LABEL[barrier.element]}</span> (
+                {barrier.groupName} scored {barrier.score}/5). Work on it before the later elements.
+              </p>
+            )}
+            {past.map((p) => (
+              <p
+                key={p.group.id}
+                role="status"
+                className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-text"
+              >
+                <AlertTriangle
+                  className="mt-0.5 h-4 w-4 shrink-0 text-warning"
+                  aria-hidden="true"
                 />
-              ))}
-            </ul>
-          )}
-          <AddGroupForm groups={groups} onAdd={handlers.onAddGroup} />
-        </div>
+                <span>
+                  At {ELEMENT_LABEL[i.currentStage]}, but {p.group.name}&apos;s barrier is{" "}
+                  {ELEMENT_LABEL[p.barrier]}: step back, or work on {ELEMENT_LABEL[p.barrier]} with
+                  them.
+                </span>
+              </p>
+            ))}
+
+            <details className="rounded-lg border border-border bg-card px-3 py-2">
+              <summary className="min-h-9 cursor-pointer py-1 text-sm font-medium text-text">
+                Stage history ({durations.length} {durations.length === 1 ? "stage" : "stages"})
+              </summary>
+              <ol className="mt-1 space-y-1 text-sm text-sub">
+                {durations.map((d, k) => (
+                  <li key={`${d.stage}-${d.from}-${k}`}>
+                    <span className="text-text">{ELEMENT_LABEL[d.stage]}</span> ·{" "}
+                    {d.to
+                      ? `${formatDate(d.from)} to ${formatDate(d.to)} · ${daysWord(d.days)}`
+                      : `since ${formatDate(d.from)} · ${daysWord(d.days)} so far`}
+                  </li>
+                ))}
+              </ol>
+            </details>
+
+            <div className="space-y-2">
+              <h4 className="flex items-center gap-2 text-sm font-semibold text-text">
+                <Users className="h-4 w-4 text-accent" aria-hidden="true" />
+                Groups ({groups.length})
+              </h4>
+              {groups.length === 0 ? (
+                <p className="text-sm text-sub">
+                  Add the groups this change affects, then score each on the five elements (1-5) to
+                  find its barrier point: the first element at {BARRIER_MAX} or lower.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {groups.map((g) => (
+                    <GroupRow
+                      key={g.id}
+                      initiative={i}
+                      group={g}
+                      today={today}
+                      onScore={(el, score) => handlers.onScore(g.id, el, score)}
+                      onPatch={(patch) => handlers.onGroupPatch(g.id, patch)}
+                      onRemove={() => handlers.onRemoveGroup(g)}
+                    />
+                  ))}
+                </ul>
+              )}
+              <AddGroupForm groups={groups} onAdd={handlers.onAddGroup} />
+            </div>
+          </TabsContent>
+          <TabsContent value="kotter">
+            <KotterCheck initiative={i} lens={lens} />
+          </TabsContent>
+          <TabsContent value="lean">
+            <LeanChange initiative={i} lens={lens} />
+          </TabsContent>
+          <TabsContent value="curve">
+            <ChangeCurve initiative={i} lens={lens} ask={ask} />
+          </TabsContent>
+        </Tabs>
       </CardContent>
     </Card>
   );

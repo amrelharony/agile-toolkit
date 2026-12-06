@@ -1268,6 +1268,57 @@ describe("ADKAR", () => {
   it("ignores example initiatives", () => {
     expect(ids("adkar", adkar([initiative({ id: "example-i" })]))).toEqual([]);
   });
+
+  it("looks back on an experiment past its look-back day (P3.10)", () => {
+    const lean = initiative({
+      groups: [
+        { id: "g1", name: "Devs", scores: { awareness: 5, desire: 5, knowledge: 5, ability: 5 } },
+      ],
+      leanChange: {
+        insights: [],
+        options: [],
+        experiments: [
+          { id: "e1", text: "Flags on billing", stage: "introduce", reviewOn: "2026-10-20" },
+          { id: "e2", text: "Done already", stage: "done", reviewOn: "2026-10-01" },
+        ],
+      },
+    });
+    expect(steps("adkar", adkar([lean]))).toEqual([
+      {
+        id: "adkar-experiment-review",
+        label: "Look back on “Flags on billing”",
+        detail:
+          "Its look-back day for “Trunk-based development” was 20 Oct 2026. Note what you learned, then keep, adapt or drop it.",
+        href: "/adkar",
+      },
+    ]);
+  });
+
+  it("checks in with a group at the low point of the change curve (P3.10)", () => {
+    const low = initiative({
+      groups: [
+        {
+          id: "g1",
+          name: "Devs",
+          scores: { awareness: 5, desire: 5, knowledge: 5, ability: 5 },
+          curve: [
+            { id: "c1", stage: "frustrated", on: "2026-10-01", source: "typed" },
+            { id: "c2", stage: "low", on: "2026-10-20", source: "typed" },
+          ],
+        },
+      ],
+    });
+    expect(steps("adkar", adkar([low]))).toEqual([
+      {
+        id: "adkar-curve-low",
+        label: "Check in with Devs on “Trunk-based development”",
+        detail:
+          "Their latest place on the change curve is Low point. Listen first, and agree one small next step together.",
+        href: "/adkar",
+      },
+    ]);
+    expect(ids("adkar", adkar([{ ...low, id: "example-i" }]))).toEqual([]);
+  });
 });
 
 describe("team-mixer", () => {

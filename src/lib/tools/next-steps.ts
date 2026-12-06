@@ -122,6 +122,7 @@ import {
   stageIndex,
   stuckInitiatives,
 } from "@/lib/adkar/model";
+import { adkarLensSteps } from "@/lib/adkar/next-step";
 import {
   HEALTH_CHECK_ID,
   QUALITY_DIMENSIONS,
@@ -3672,6 +3673,8 @@ const RULES: Record<string, NextStepRule<object>> = {
           href: "/retro",
         });
       }
+      // The lenses (P3.10): an experiment past its look-back day, a group at the low point.
+      steps.push(...adkarLensSteps(initiatives, today));
       return steps;
     },
   }),
