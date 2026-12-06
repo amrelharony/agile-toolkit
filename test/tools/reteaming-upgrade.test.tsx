@@ -398,7 +398,10 @@ describe("the checklist", () => {
     ]);
     undo(`Added ${added} lines to the checklist`);
     expect(byId("reteam_1").checklist).toHaveLength(1);
-    fireEvent.click(screen.getByLabelText("Agree what each new team will own"));
+    const tick = screen.getByLabelText("Agree what each new team will own");
+    // The tick sits inside its words' label, a 44 px target on touch.
+    expect(tick.closest("label")).toHaveClass("min-h-11", "pointer-fine:min-h-0");
+    fireEvent.click(tick);
     expect(byId("reteam_1").checklist[0].done).toBe(true);
     expect(actions(RETEAMING_ACTIONS.CHECK_TOGGLED).at(-1)?.payload).toEqual({
       done: true,

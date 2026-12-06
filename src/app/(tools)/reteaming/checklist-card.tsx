@@ -189,28 +189,33 @@ export function ChecklistCard({ handle }: { handle: ReteamingHandle }) {
                 {lines.map((c) => (
                   <li key={c.id} className="min-w-0 rounded-lg border border-border bg-card p-2">
                     <div className="flex min-w-0 flex-wrap items-start gap-2">
-                      <input
-                        id={`${c.id}-done`}
-                        type="checkbox"
-                        className="mt-1 h-5 w-5 shrink-0 accent-accent"
-                        checked={c.done === true}
-                        onChange={() => toggle(c)}
-                      />
+                      {/* The tick and its words are one label, 44 px tall on touch. */}
                       <label
                         htmlFor={`${c.id}-done`}
-                        className={cn(
-                          "min-w-0 flex-1 basis-40 break-words text-sm text-text",
-                          c.done && "text-sub line-through"
-                        )}
+                        className="flex min-h-11 min-w-0 flex-1 basis-40 items-start gap-2 text-sm text-text pointer-fine:min-h-0"
                       >
-                        {c.text}
-                        {(c.owner || c.due) && (
-                          <span className="block text-xs text-sub no-underline">
-                            {[c.owner, c.due ? `by ${dayLabel(c.due)}` : ""]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </span>
-                        )}
+                        <input
+                          id={`${c.id}-done`}
+                          type="checkbox"
+                          className="mt-0.5 h-5 w-5 shrink-0 accent-accent"
+                          checked={c.done === true}
+                          onChange={() => toggle(c)}
+                        />
+                        <span
+                          className={cn(
+                            "min-w-0 flex-1 break-words",
+                            c.done && "text-sub line-through"
+                          )}
+                        >
+                          {c.text}
+                          {(c.owner || c.due) && (
+                            <span className="block text-xs text-sub no-underline">
+                              {[c.owner, c.due ? `by ${dayLabel(c.due)}` : ""]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </span>
+                          )}
+                        </span>
                       </label>
                       <Button
                         type="button"
