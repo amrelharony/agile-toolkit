@@ -74,9 +74,15 @@ export function DebtView({
   const [problem, setProblem] = useState<string | null>(null);
   const chart = debtChart(run, shown);
 
+  // A refusal shows on the page and is said once, wherever focus is.
+  const refused = (why: string | null) => {
+    if (why) announce(why);
+    return why;
+  };
+
   const play = (choice: DebtChoice, roll: DebtRollInput): string | null => {
     const r = actions.playSprint(shown, choice, roll);
-    if (typeof r === "string") return r;
+    if (typeof r === "string") return refused(r);
     // Said once, here; the sprints table shows the same figures.
     announce(
       `${name}, sprint ${r.n}: ${fmt(r.value)} from ${plural(r.rolled, "die", "dice")}. Debt now ${fmt(r.debtAfter)}.`
@@ -122,7 +128,7 @@ export function DebtView({
             label="Sprints a team plays"
             value={run.play.sprints}
             size="sm"
-            onValueChange={(n) => setProblem(actions.setSprints(n))}
+            onValueChange={(n) => setProblem(refused(actions.setSprints(n)))}
             options={Array.from(
               { length: DEBT_SPRINTS_RANGE[1] - DEBT_SPRINTS_RANGE[0] + 1 },
               (_, i) => {
@@ -178,21 +184,28 @@ function NextSprint({
   const at = standing(team);
   const [choice, setChoice] = useState<DebtChoice>(NO_CHOICE);
   const [total, setTotal] = useState("");
+  // A typed total out of range shows on its field; a sprint refused shows below.
+  const [totalError, setTotalError] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const states = choiceStates(at.diceBefore, at.automated, choice);
   const rolled = diceRolled(at.diceBefore, choice);
   const [lo, hi] = typedRange(rolled);
   const baseId = useId();
 
-  const roll = () => setProblem(onPlay(choice, { kind: "seeded" }));
+  const roll = () => {
+    setTotalError(null);
+    setProblem(onPlay(choice, { kind: "seeded" }));
+  };
   const saveTotal = () => {
     const n = Number(total.trim());
     if (total.trim() === "" || !Number.isInteger(n) || n < lo || n > hi) {
-      setProblem(
+      setProblem(null);
+      setTotalError(
         `With ${plural(rolled, "die", "dice")} the total is a whole number from ${lo} to ${hi}.`
       );
       return;
     }
+    setTotalError(null);
     setProblem(onPlay(choice, { kind: "typed", total: n }));
   };
 
@@ -214,6 +227,7 @@ function NextSprint({
                   aria-describedby={off ? reasonId : undefined}
                   onChange={(e) => {
                     setProblem(null);
+                    setTotalError(null);
                     setChoice({ ...choice, [c.id]: e.target.checked });
                   }}
                 />
@@ -243,6 +257,7 @@ function NextSprint({
         <Field
           label="Or type the total your team rolled"
           hint={`${lo} to ${hi}.`}
+          error={totalError ?? undefined}
           className="min-w-0 flex-1 basis-48"
         >
           {(props) => (
@@ -255,6 +270,7 @@ function NextSprint({
               value={total}
               onChange={(e) => {
                 setProblem(null);
+                setTotalError(null);
                 setTotal(e.target.value);
               }}
             />

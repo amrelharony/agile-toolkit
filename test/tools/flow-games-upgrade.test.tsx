@@ -1112,11 +1112,16 @@ describe("debt dice", () => {
     expect(screen.getByText("5 dice − 4 for debt = 1 die")).toBeInTheDocument();
     type("spinbutton", "Or type the total your team rolled", "9");
     click("Save total");
-    expect(
-      screen.getByText("With 1 die the total is a whole number from 1 to 6.")
-    ).toBeInTheDocument();
+    // The reason is the field's own error: marked invalid, described by it and said once.
+    const range = "With 1 die the total is a whole number from 1 to 6.";
+    const totalBox = screen.getByRole("spinbutton", { name: "Or type the total your team rolled" });
+    expect(totalBox).toHaveAttribute("aria-invalid", "true");
+    expect(totalBox).toHaveAccessibleDescription(`1 to 6. ${range}`);
+    expect(screen.getByRole("alert")).toHaveTextContent(range);
+    expect(screen.getAllByText(range)).toHaveLength(1);
     expect(debtOf(id(1)).play.teams[0].played).toHaveLength(1);
     type("spinbutton", "Or type the total your team rolled", "4");
+    expect(totalBox).not.toHaveAttribute("aria-invalid");
     click("Save total");
     expect(debtOf(id(1)).play.teams[0].played[1]).toMatchObject({
       n: 2,
@@ -1124,6 +1129,19 @@ describe("debt dice", () => {
       typedTotal: 4,
       value: 4,
     });
+  });
+
+  it("says once why a sprint wasn't played", async () => {
+    seed([debtRun(1)]);
+    renderPage();
+    const roll = await screen.findByRole("button", { name: "Roll" }, SLOW);
+    // The games aren't read back yet, so the page refuses the sprint.
+    vi.spyOn(useFlowGames.persist, "hasHydrated").mockReturnValue(false);
+    fireEvent.click(roll);
+    const why = "The games are still loading. Try again in a moment.";
+    expect(debtOf(id(1)).play.teams[0].played).toEqual([]);
+    expect(screen.getByText(why)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("live-polite")).toHaveTextContent(why));
   });
 
   it("sets the sprints before any is played, and shows one team at a time", async () => {
