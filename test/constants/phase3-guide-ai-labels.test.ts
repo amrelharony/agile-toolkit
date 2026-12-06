@@ -200,6 +200,12 @@ const TOOLS: {
     buttons: ["meddlers/game-setup.tsx"],
     accept: ["Add"],
   },
+  // P3.10c: Lean Change's drafted options and experiments are taken with "Add".
+  {
+    id: "adkar",
+    buttons: ["adkar/components/lean-change.tsx"],
+    accept: ["Add"],
+  },
 ];
 
 describe("the phase 3 guides name the AI buttons as the pages label them", () => {
@@ -402,6 +408,18 @@ describe("the phase 3 guides name the AI buttons as the pages label them", () =>
     const step = GUIDES.find((g) => g.toolId === "meddlers")?.steps.find((x) =>
       x.includes("Ask Amr for challenges")
     );
+    expect(step).toMatch(/\bpress Add\b/);
+  });
+
+  it("pins ADKAR's Lean Change AI labels", () => {
+    expect(aiLabels("adkar/components/lean-change.tsx")).toEqual([
+      { label: "Ask Amr for options", fallbackLabel: "Suggest without AI" },
+    ]);
+    // The guide names both buttons and the Add that takes a suggestion in one step.
+    const step = GUIDES.find((g) => g.toolId === "adkar")?.steps.find((x) =>
+      x.includes("Ask Amr for options")
+    );
+    expect(step).toContain("Suggest without AI");
     expect(step).toMatch(/\bpress Add\b/);
   });
 
