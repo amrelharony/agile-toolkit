@@ -27,8 +27,8 @@ import { RunChartView } from "./run-chart";
 export interface PennyActions {
   /** Save the settings; the reason when they can't be. */
   saveSettings: (settings: PennySettings) => string | null;
-  /** Show the simulation (it counts as a round). */
-  simulate: () => void;
+  /** Show the simulation (it counts as a round); false when it couldn't be saved. */
+  simulate: () => boolean;
   /** A real round's stopwatch started for this batch size. */
   startReal: (batch: number) => void;
   /** Save a real round's times; the reason when they can't be. */
@@ -59,6 +59,14 @@ export function PennyView({
     const why = actions.saveSettings(settings);
     setSettingsSaved(why === null);
     return why;
+  };
+  const resultsRef = useRef<HTMLDivElement>(null);
+  // Simulate goes once pressed: focus the timeline's batch size, where the results begin.
+  const simulate = () => {
+    if (!actions.simulate()) return;
+    requestAnimationFrame(() =>
+      resultsRef.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus()
+    );
   };
 
   return (
@@ -91,18 +99,18 @@ export function PennyView({
               The page works out when the first coins come out and when all are done, for each batch
               size.
             </p>
-            <Button type="button" onClick={actions.simulate}>
+            <Button type="button" onClick={simulate}>
               <Sparkles aria-hidden="true" />
               Simulate
             </Button>
           </div>
         )}
         {(play.simulated || play.real.length > 0) && (
-          <>
+          <div ref={resultsRef} className="space-y-4">
             <Timeline run={run} />
             <ResultsTable run={run} />
             {chart && <RunChartView chart={chart} summary={runTakeaway(run)} />}
-          </>
+          </div>
         )}
         {readOnly && !play.simulated && play.real.length === 0 && (
           <p className="text-sm text-sub">Nothing was simulated or played in this game.</p>

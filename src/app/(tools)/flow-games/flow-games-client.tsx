@@ -150,6 +150,12 @@ export function FlowGamesClient() {
     if (id) focusSoon(() => document.querySelector<HTMLElement>("[data-run-heading]"));
   }, []);
 
+  /** Close the game shown (Close game, New game): focus lands on the first game card. */
+  const closeRun = () => {
+    open(null);
+    focusSoon(() => pickerRef.current?.querySelector<HTMLElement>("[data-game-card]"));
+  };
+
   /** `?run=<id>` opens a game and `?game=<id>` chooses one for the start form, once the games are in. */
   const onQuery = useCallback((q: URLSearchParams) => setPendingQuery(q), []);
   useEffect(() => {
@@ -243,7 +249,12 @@ export function FlowGamesClient() {
         if (removed.length > 0) apply((s) => planAddExamples(s, removed));
       },
     });
-    focusSoon(() => pickerRef.current?.querySelector<HTMLElement>("[data-game-card]"));
+    // The game picker when no game is left open, else the open game's heading.
+    focusSoon(
+      () =>
+        pickerRef.current?.querySelector<HTMLElement>("[data-game-card]") ??
+        document.querySelector<HTMLElement>("[data-run-heading]")
+    );
   };
 
   /* ── One game's actions ───────────────────────────────────────────── */
@@ -266,10 +277,7 @@ export function FlowGamesClient() {
         focusSoon(() => document.querySelector<HTMLElement>("[data-run-heading]"));
       },
       playAgain: () => start(r.game, { title: "", players: r.players, count: r.players.length }, r),
-      close: () => {
-        open(null);
-        focusSoon(() => pickerRef.current?.querySelector<HTMLElement>("[data-game-card]"));
-      },
+      close: closeRun,
       penny: {
         saveSettings: (settings) => {
           const a = apply((s) => planPennySettings(s, r.id, settings, nowIso()));
@@ -279,13 +287,14 @@ export function FlowGamesClient() {
           const a = apply((s) => planPennySimulated(s, r.id, nowIso()));
           if (!a.ok) {
             setStatus(a.reason);
-            return;
+            return false;
           }
           const play = a.run.game === "penny" ? a.run.play : null;
           log(FLOW_GAMES_ACTIONS.SIMULATION_RUN, {
             game: "penny",
             count: play?.batches.length ?? 0,
           });
+          return true;
         },
         startReal: (batch) => {
           const fresh = freshRun(r.id);
@@ -466,7 +475,7 @@ export function FlowGamesClient() {
       {state.runs.length > 0 && (
         <div className="flex flex-wrap items-center justify-end gap-2">
           {run && (
-            <Button type="button" variant="outline" size="sm" onClick={() => open(null)}>
+            <Button type="button" variant="outline" size="sm" onClick={closeRun}>
               <Plus aria-hidden="true" />
               New game
             </Button>

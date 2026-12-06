@@ -203,6 +203,16 @@ describe("an empty page and the example", () => {
     act(() => lastUndo().revert());
     expect(state().runs).toHaveLength(3);
   });
+
+  it("keeps focus on the open game's heading when Clear example goes with one of your own open", async () => {
+    seed([pennyRun(1), ...buildExample(new Date(NOW))], id(1));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Clear example/ }));
+    expect(state().activeRunId).toBe(id(1));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Game 1" }))
+    );
+  });
 });
 
 describe("starting a game", () => {
@@ -282,6 +292,14 @@ describe("the penny game", () => {
         (runById(id(1)) as Extract<FlowGameRun, { game: "penny" }>).play.simulated
     ).toBe(true);
     expect(logs).toEqual([{ action: A.SIMULATION_RUN, payload: { game: "penny", count: 3 } }]);
+    // Simulate goes once pressed: focus lands on the timeline's batch size.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(screen.getByRole("radiogroup", { name: "Timeline for" })).getByRole("radio", {
+          name: "Batches of 1",
+        })
+      )
+    );
     const timelineImg = screen.getByRole("img", {
       name: /^Timeline for batches of 1: the first coins out after 8 s, all done after 46 s/,
     });
@@ -383,8 +401,11 @@ describe("the dot game and the docked timer", () => {
     expect(logs[1]).toEqual({ action: A.ROUND_RECORDED, payload: { game: "dots", round: 1 } });
     expect(dock()).toBeNull();
     expect(await screen.findByText("Round 1: push in batches · 3 min")).toBeInTheDocument();
-    // The next round starts on the next rule.
+    // The next round starts on the next rule, and focus moves to it from the gone Save round.
     expect(screen.getByRole("radio", { name: "One at a time" })).toBeChecked();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("radio", { name: "One at a time" }))
+    );
   });
 
   it("says who holds the dock, and replaces nothing", async () => {
@@ -540,6 +561,16 @@ describe("finishing and the saved games", () => {
     click("Close game");
     expect(state().activeRunId).toBeNull();
     expect(screen.getByRole("heading", { name: "Pick a game" })).toBeInTheDocument();
+  });
+
+  it("moves focus to the first game card after New game", async () => {
+    seed([ballRun(1)]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "New game" }));
+    expect(state().activeRunId).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Penny game/ }))
+    );
   });
 });
 

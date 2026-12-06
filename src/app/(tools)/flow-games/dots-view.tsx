@@ -125,7 +125,20 @@ function NextRound({
     initial: () => emptyDotDraft(nextRule),
     validate: validateDotRound,
     resetOnSave: false,
-    onSave: (values) => setProblem(actions.record(values)),
+    onSave: (values) => {
+      const why = actions.record(values);
+      setProblem(why);
+      // The saved round's card goes (the next round's takes its place):
+      // focus the next round's rule, else the game's heading once it's full.
+      if (!why)
+        requestAnimationFrame(() =>
+          (
+            document.querySelector<HTMLElement>(
+              '[data-next-round] [role="radio"][aria-checked="true"]'
+            ) ?? document.querySelector<HTMLElement>("[data-run-heading]")
+          )?.focus()
+        );
+    },
   });
   const d = form.draft;
   const minutes = Number(d.minutes);
@@ -155,59 +168,61 @@ function NextRound({
     </Field>
   );
   return (
-    <SectionCard title={`Round ${n}`} icon={Play} contentClassName="space-y-3">
-      <ItemForm form={form} submitLabel="Save round" submitIcon={<Save aria-hidden="true" />}>
-        <ToggleGroup<DotRule>
-          label="Rule"
-          value={d.rule}
-          onValueChange={(rule) => form.update({ rule })}
-          options={DOT_RULES.map((rule) => ({ value: rule, label: DOT_RULE_NAMES[rule] }))}
-        />
-        <p className="text-sm text-sub">
-          {dotRuleText({
-            rule: d.rule,
-            batch: Number(d.batch) || undefined,
-            wip: Number(d.wip) || undefined,
-          })}
-          .
-        </p>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {d.rule === "push" && num("batch", "Notes a batch", "1 to 20.")}
-          {d.rule === "pull" && num("wip", "Waiting at most", "1 to 10 notes.")}
-          {num("minutes", "Minutes", "1 to 10.")}
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="button" variant="outline" onClick={start}>
-            <Play aria-hidden="true" />
-            Start round
-          </Button>
-          <FlowClock />
-        </div>
-        {holder && (
-          <p role="status" className="text-sm text-warning">
-            {holder}
+    <div data-next-round="">
+      <SectionCard title={`Round ${n}`} icon={Play} contentClassName="space-y-3">
+        <ItemForm form={form} submitLabel="Save round" submitIcon={<Save aria-hidden="true" />}>
+          <ToggleGroup<DotRule>
+            label="Rule"
+            value={d.rule}
+            onValueChange={(rule) => form.update({ rule })}
+            options={DOT_RULES.map((rule) => ({ value: rule, label: DOT_RULE_NAMES[rule] }))}
+          />
+          <p className="text-sm text-sub">
+            {dotRuleText({
+              rule: d.rule,
+              batch: Number(d.batch) || undefined,
+              wip: Number(d.wip) || undefined,
+            })}
+            .
           </p>
-        )}
-        <p className="text-sm text-sub">When time is up, count the notes:</p>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {num("done", "Done")}
-          {num("inProgress", "In progress")}
-          {num("rejected", "Rejected")}
-        </div>
-        <Field label="Note (optional)" error={form.errors.note}>
-          {(props) => (
-            <Input
-              {...props}
-              autoComplete="off"
-              maxLength={FLOW_GAMES_LIMITS.note}
-              placeholder="e.g. Station 3 waited most of the round"
-              value={d.note}
-              onChange={(e) => form.update({ note: e.target.value })}
-            />
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {d.rule === "push" && num("batch", "Notes a batch", "1 to 20.")}
+            {d.rule === "pull" && num("wip", "Waiting at most", "1 to 10 notes.")}
+            {num("minutes", "Minutes", "1 to 10.")}
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" variant="outline" onClick={start}>
+              <Play aria-hidden="true" />
+              Start round
+            </Button>
+            <FlowClock />
+          </div>
+          {holder && (
+            <p role="status" className="text-sm text-warning">
+              {holder}
+            </p>
           )}
-        </Field>
-        {problem && <p className="text-sm text-danger">{problem}</p>}
-      </ItemForm>
-    </SectionCard>
+          <p className="text-sm text-sub">When time is up, count the notes:</p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {num("done", "Done")}
+            {num("inProgress", "In progress")}
+            {num("rejected", "Rejected")}
+          </div>
+          <Field label="Note (optional)" error={form.errors.note}>
+            {(props) => (
+              <Input
+                {...props}
+                autoComplete="off"
+                maxLength={FLOW_GAMES_LIMITS.note}
+                placeholder="e.g. Station 3 waited most of the round"
+                value={d.note}
+                onChange={(e) => form.update({ note: e.target.value })}
+              />
+            )}
+          </Field>
+          {problem && <p className="text-sm text-danger">{problem}</p>}
+        </ItemForm>
+      </SectionCard>
+    </div>
   );
 }
