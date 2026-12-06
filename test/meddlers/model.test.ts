@@ -29,6 +29,7 @@ import {
   validateGame,
   withCardPlaced,
   withChallenge,
+  withChosen,
   withCopy,
   withPerson,
   withPlacement,
@@ -497,6 +498,18 @@ describe("going on", () => {
     expect(planFromChoice({ ...game(), chosenId: "structure-1" }, opts)).toEqual({
       problem: "The structure chosen is how it is today, so nobody moves.",
     });
+  });
+
+  it("lets go of the plan when another structure is chosen, and keeps it for the same one", () => {
+    const planned = { ...game(), chosenId: "structure-2", reteamingId: "reteam_1" };
+    expect(withChosen(planned, "structure-2")).toMatchObject({
+      chosenId: "structure-2",
+      reteamingId: "reteam_1",
+    });
+    const again = withChosen(planned, "structure-1");
+    expect(again.chosenId).toBe("structure-1");
+    expect(again.reteamingId).toBeUndefined();
+    expect(planned.reteamingId).toBe("reteam_1");
   });
 
   it("counts labels that aren't names", () => {

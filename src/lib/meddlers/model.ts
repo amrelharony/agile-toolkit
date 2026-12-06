@@ -876,11 +876,16 @@ export function structureGaps(
     .filter((g) => g.lines.length > 0);
 }
 
-/** The game with this structure chosen. */
-export const withChosen = (game: MeddlersGame, structureId: string): MeddlersGame => ({
-  ...game,
-  chosenId: structureId,
-});
+/**
+ * The game with this structure chosen. Choosing another one lets go of the
+ * plan made from the old choice (the reteaming itself stays in Reteaming),
+ * so Plan the move is offered for the new one.
+ */
+export function withChosen(game: MeddlersGame, structureId: string): MeddlersGame {
+  const next: MeddlersGame = { ...game, chosenId: structureId };
+  if (game.chosenId !== structureId) delete next.reteamingId;
+  return next;
+}
 
 /* ── Going on: a reteaming plan and the team map ──────────────────── */
 

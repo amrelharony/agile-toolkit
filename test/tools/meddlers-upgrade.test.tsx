@@ -570,6 +570,46 @@ describe("choosing and going on", () => {
     expect(byId().reteamingId).toBeUndefined();
   });
 
+  it("offers Plan the move again after choosing another structure; the old plan stays in Reteaming", () => {
+    const g = rated();
+    seed({
+      ...g,
+      chosenId: "structure-2",
+      structures: [
+        ...g.structures,
+        {
+          id: "structure-3",
+          name: "By product",
+          teams: [
+            { id: "team-1", name: "Cards", people: ["person-1", "person-2"] },
+            { id: "team-2", name: "Loans", people: ["person-3", "person-4"] },
+          ],
+        },
+      ],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Plan the move" }));
+    const [first] = ws().reteamings ?? [];
+    expect(first.title).toBe("Move to By journey");
+    expect(screen.getByRole("link", { name: "Open the plan in Reteaming" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Choose this one: By product" }));
+    expect(byId().chosenId).toBe("structure-3");
+    expect(byId().reteamingId).toBeUndefined();
+    expect(
+      screen.getByRole("heading", { name: "Plan the move to By product" })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Open the plan in Reteaming" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Plan the move" }));
+    const plans = ws().reteamings ?? [];
+    expect(plans.map((r) => r.title).sort()).toEqual(["Move to By journey", "Move to By product"]);
+    const second = plans.find((r) => r.title === "Move to By product")!;
+    expect(byId().reteamingId).toBe(second.id);
+    expect(screen.getByRole("link", { name: "Open the plan in Reteaming" })).toHaveAttribute(
+      "href",
+      `/reteaming?reteaming=${second.id}`
+    );
+  });
+
   it("needs a structure marked as today to plan the move", () => {
     const g = rated();
     seed({

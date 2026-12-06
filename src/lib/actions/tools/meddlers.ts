@@ -544,7 +544,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Choose the structure the team will move to. Plan the move then turns it into a reteaming, on the page. Returns {chosen: true}, or {chosen: false, reason}: 'not_found', 'example', 'unknown_structure'.",
+    "Choose the structure the team will move to. Plan the move then turns it into a reteaming, on the page. Choosing another structure lets go of the plan made from the old choice (its reteaming stays in Reteaming), so list_state's planned turns false. Returns {chosen: true}, or {chosen: false, reason}: 'not_found', 'example', 'unknown_structure'.",
   paramsSchema: ChooseParams,
   handler: (params) => choose(browserStore, params),
   mcpHandler: (params, ctx) => choose(serverStore(ctx.userId), params),

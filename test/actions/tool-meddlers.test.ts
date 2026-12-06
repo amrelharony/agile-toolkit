@@ -297,6 +297,22 @@ describe("tool.meddlers challenges, ratings and the choice", () => {
       reason: "not_found",
     });
   });
+
+  it("lets go of the plan made from the old choice when another structure is chosen", async () => {
+    const two = game().structures.concat({ id: "structure-2", name: "Split", teams: [] });
+    useWorkspaceStore.setState({
+      meddlersGames: [game({ structures: two, chosenId: "structure-1", reteamingId: "reteam_1" })],
+    });
+    expect(
+      await run("tool.meddlers.choose", { gameId: "meddlers_1", structureId: "structure-1" })
+    ).toEqual({ chosen: true });
+    expect(stored()!.reteamingId).toBe("reteam_1");
+    expect(
+      await run("tool.meddlers.choose", { gameId: "meddlers_1", structureId: "structure-2" })
+    ).toEqual({ chosen: true });
+    expect(stored()).toMatchObject({ chosenId: "structure-2" });
+    expect(stored()!.reteamingId).toBeUndefined();
+  });
 });
 
 describe("tool.meddlers over MCP", () => {
