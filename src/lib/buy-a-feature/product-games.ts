@@ -938,16 +938,11 @@ function readAnswers(raw: unknown): ProductGameItem[] {
   return out;
 }
 
-/**
- * A look-back's theme. The base's `ProductGameTheme` plus where the theme
- * was sent (`sentTo`), which the page records as every hand-off source
- * does; the type and the CRUD get the field in a lead follow-up.
- */
-export type LookBackTheme = ProductGameTheme & { sentTo?: HandoffLink[] };
+/** A look-back's theme, with where it was sent (`sentTo`). */
+export type LookBackTheme = ProductGameTheme;
 
 /** Where a theme was sent. */
-export const themeLinks = (t: ProductGameTheme): HandoffLink[] | undefined =>
-  (t as LookBackTheme).sentTo;
+export const themeLinks = (t: ProductGameTheme): HandoffLink[] | undefined => t.sentTo;
 
 function readThemes(raw: unknown, answers: readonly ProductGameItem[]): LookBackTheme[] {
   if (!Array.isArray(raw)) return [];

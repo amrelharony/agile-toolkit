@@ -7463,6 +7463,7 @@ const ProductGameSchema = z
           id: ItemId,
           name: Filled(60),
           answerIds: z.array(ItemId).max(TOOL_LIST_MAX.productAnswers),
+          sentTo: SentTo,
         })
       )
       .max(TOOL_LIST_MAX.productThemes)
