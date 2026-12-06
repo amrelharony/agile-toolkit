@@ -190,6 +190,15 @@ describe("tools and codes", () => {
     expect(src).toMatch(/tool="quick-vote"/);
   });
 
+  it("ADKAR opens Quick Vote's room for its change curve round", () => {
+    const src = readFileSync(
+      join(process.cwd(), "src/app/(tools)/adkar/components/curve-round.tsx"),
+      "utf8"
+    );
+    expect(ROOM_LENDERS.adkar).toEqual(["quick-vote"]);
+    expect(src).toMatch(/tool="quick-vote"/);
+  });
+
   it("names the tools that run each kind of room: owners first, then borrowers, each once", () => {
     expect(roomToolIds("vote")).toEqual([
       "health-check",
