@@ -468,6 +468,35 @@ describe("rating on phones", () => {
     expect(byId().ratings).toEqual([]);
   });
 
+  it("keeps the room's questionnaire as snapshotted while a sync rewords or removes its challenge", async () => {
+    seed(game());
+    renderPage();
+    await openRoom();
+    const snap = room.props!.questionnaire;
+    expect(snap).toMatchObject({ id: "meddlers:challenge-1", title: "A key person leaves." });
+    const sync = (g: MeddlersGame[]) => act(() => useWorkspaceStore.setState({ meddlersGames: g }));
+    // A sync (or Amr) rewords the round's challenge: the room still asks what it opened with.
+    sync([
+      game({
+        challenges: [
+          { id: "challenge-1", text: "Reworded meanwhile." },
+          { id: "challenge-2", text: "A bank changes its API." },
+        ],
+      }),
+    ]);
+    expect(room.props!.questionnaire).toEqual(snap);
+    expect(screen.getByText("Round on: A key person leaves.")).toBeInTheDocument();
+    // Then removes it, and a newer game arrives: still the same subject, never nothing.
+    sync([
+      game({ challenges: [{ id: "challenge-2", text: "A bank changes its API." }] }),
+      game({ id: "meddlers_2", title: "Newer game", updatedAt: "2026-12-01T00:00:00.000Z" }),
+    ]);
+    expect(room.props!.questionnaire).toEqual(snap);
+    expect(room.props!.questionnaire?.title).toBe("A key person leaves.");
+    expect(screen.getByText("Round on: A key person leaves.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Next year's teams" })).toBeInTheDocument();
+  });
+
   it("refuses the save when the round's challenge was removed meanwhile", async () => {
     seed(game());
     renderPage();
