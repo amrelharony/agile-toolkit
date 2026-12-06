@@ -8,7 +8,7 @@
  * is added until accepted. Every add and remove has Undo.
  */
 
-import { useRef, useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { ListChecks, Pencil, Plus, Trash2 } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { SectionCard } from "@/components/shared/section-card";
@@ -44,6 +44,7 @@ import {
   type ReteamingWhen,
 } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { cutText } from "@/lib/utils/cut-text";
 import { SELECT_CLASS } from "./fields";
 import { writeWithUndo, type ReteamingHandle } from "./reteaming-handle";
 
@@ -253,15 +254,9 @@ export function ChecklistCard({ handle }: { handle: ReteamingHandle }) {
                             </select>
                           )}
                         </Field>
-                        <PersonPicker
-                          label="Owner"
+                        <OwnerField
                           value={c.owner ?? ""}
-                          onChange={(owner) =>
-                            change(c, { owner: owner.slice(0, TOOL_TEXT_MAX.short) || undefined })
-                          }
-                          offerAddToRoster={false}
-                          hideExamples
-                          placeholder="e.g. Sam"
+                          onCommit={(owner) => change(c, { owner: owner || undefined })}
                         />
                         <Field label="Due">
                           {(props) => (
@@ -410,5 +405,66 @@ export function ChecklistCard({ handle }: { handle: ReteamingHandle }) {
         )}
       </div>
     </SectionCard>
+  );
+}
+
+/**
+ * A line's owner, picked from the team list. The picker sends every
+ * keystroke, so the name is a draft until the field is left or Enter is
+ * pressed, then saved once (and logged once): a space between two names
+ * stays while it's typed. Escape puts the saved name back.
+ */
+function OwnerField({
+  value,
+  onCommit,
+}: {
+  /** The saved owner; "" for none. */
+  value: string;
+  /** Called once per change, with the name on one line ("" clears it). */
+  onCommit: (owner: string) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+
+  const commit = () => {
+    if (draft === null) return;
+    setDraft(null);
+    const clean = cutText(oneLine(draft), TOOL_TEXT_MAX.short).trimEnd();
+    if (clean !== value) onCommit(clean);
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {
+    if (e.key === "Escape" && draft !== null) {
+      e.preventDefault();
+      e.stopPropagation();
+      setDraft(null);
+    } else if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
+      if (e.nativeEvent.isComposing) return;
+      e.preventDefault();
+      commit();
+    }
+  };
+
+  return (
+    // Enter and Escape are conveniences on top of leaving the field.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        commit();
+      }}
+      onBlur={commit}
+      onKeyDown={onKeyDown}
+      className="min-w-0"
+    >
+      <PersonPicker
+        label="Owner"
+        value={draft ?? value}
+        onChange={setDraft}
+        offerAddToRoster={false}
+        hideExamples
+        placeholder="e.g. Sam"
+      />
+    </form>
   );
 }

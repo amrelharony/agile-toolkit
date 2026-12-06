@@ -417,6 +417,41 @@ describe("the checklist", () => {
     expect(byId("reteam_1").checklist).toHaveLength(1);
   });
 
+  it("saves a line's owner once when the field is left or on Enter, keeping a space as it's typed", () => {
+    seed(change());
+    renderPage();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Edit “Agree what each new team will own”" })
+    );
+    const owner = screen.getByLabelText("Owner");
+    for (const typed of ["S", "Sa", "Sam", "Sam ", "Sam L", "Sam Lee"]) {
+      fireEvent.change(owner, { target: { value: typed } });
+    }
+    // A draft while it's typed: the space stays, and nothing is written or logged yet.
+    expect(owner).toHaveValue("Sam Lee");
+    expect(byId("reteam_1").checklist[0].owner).toBeUndefined();
+    expect(actions(RETEAMING_ACTIONS.RETEAMING_UPDATED)).toEqual([]);
+    fireEvent.blur(owner);
+    expect(byId("reteam_1").checklist[0].owner).toBe("Sam Lee");
+    expect(actions(RETEAMING_ACTIONS.RETEAMING_UPDATED)).toEqual([
+      { action: "reteaming_updated", payload: { pattern: "grow-and-split" } },
+    ]);
+    // Leaving it unchanged writes nothing; Enter saves; Escape puts the saved name back.
+    fireEvent.change(owner, { target: { value: "Sam Lee " } });
+    fireEvent.blur(owner);
+    expect(actions(RETEAMING_ACTIONS.RETEAMING_UPDATED)).toHaveLength(1);
+    fireEvent.change(owner, { target: { value: "Kim" } });
+    fireEvent.keyDown(owner, { key: "Enter" });
+    expect(byId("reteam_1").checklist[0].owner).toBe("Kim");
+    expect(actions(RETEAMING_ACTIONS.RETEAMING_UPDATED)).toHaveLength(2);
+    fireEvent.change(owner, { target: { value: "Lea" } });
+    fireEvent.keyDown(owner, { key: "Escape" });
+    expect(owner).toHaveValue("Kim");
+    fireEvent.blur(owner);
+    expect(byId("reteam_1").checklist[0].owner).toBe("Kim");
+    expect(actions(RETEAMING_ACTIONS.RETEAMING_UPDATED)).toHaveLength(2);
+  });
+
   it("suggests lines without AI, writing nothing until one is accepted", async () => {
     seed(change());
     renderPage();
