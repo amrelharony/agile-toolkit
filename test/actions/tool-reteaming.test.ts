@@ -29,7 +29,7 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 });
 
 import * as serverStore from "@/lib/actions/server-store";
-import { registry } from "@/lib/actions/registry";
+import { registry, zodToJsonSchema } from "@/lib/actions/registry";
 import { addDays } from "@/lib/reteaming/model";
 import { patternOf } from "@/lib/reteaming/patterns";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -290,6 +290,32 @@ describe("tool.reteaming writes", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("refuses a day that isn't on the calendar in plan and set_status, as the page does", () => {
+    const plan = registry.get("tool.reteaming.plan")!.paramsSchema;
+    const setStatus = registry.get("tool.reteaming.set_status")!.paramsSchema;
+    for (const date of ["2026-02-30", "2025-13-01", "2025-01-32"]) {
+      expect(
+        plan.safeParse({ title: "x", pattern: "merge", teams: ["A"], date }).success,
+        date
+      ).toBe(false);
+      for (const status of ["done", "planned"]) {
+        expect(setStatus.safeParse({ reteamingId: "reteam_1", status, date }).success, date).toBe(
+          false
+        );
+      }
+    }
+    expect(
+      plan.safeParse({ title: "x", pattern: "merge", teams: ["A"], date: "2028-02-29" }).success
+    ).toBe(true);
+    expect(
+      setStatus.safeParse({ reteamingId: "reteam_1", status: "done", date: "2026-02-28" }).success
+    ).toBe(true);
+    // Amr's tool schema still names the day.
+    expect(zodToJsonSchema(setStatus)).toMatchObject({
+      properties: { date: { type: "string" } },
+    });
   });
 
   it("ticks a line, and refuses a line that isn't there", async () => {

@@ -53,6 +53,7 @@ import {
   checkInDay,
   checkInDue,
   fitsRow,
+  isDay,
   mapNote,
   moves,
   movesOf,
@@ -207,6 +208,11 @@ registry.register({
 /* ──────── plan ──────── */
 
 const TeamName = z.string().trim().min(1).max(RETEAMING_MAX.team);
+/** A day on the calendar, as the page and the CRUD check it (so 2026-02-30 is refused). */
+const Day = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine(isDay, { message: "a day on the calendar (YYYY-MM-DD)" });
 const PersonParam = z.object({
   label: z.string().trim().min(1).max(RETEAMING_MAX.label).describe("The person's name or label."),
   from: TeamName.nullable()
@@ -226,11 +232,9 @@ const PlanParams = z.object({
   title: z.string().trim().min(1).max(RETEAMING_MAX.title).describe("What the change is."),
   pattern: z.enum(RETEAMING_PATTERNS),
   why: z.string().trim().max(RETEAMING_MAX.why).optional().describe("Why it's happening."),
-  date: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional()
-    .describe("The day it's planned for, YYYY-MM-DD; with a day it starts planned, else an idea."),
+  date: Day.optional().describe(
+    "The day it's planned for, YYYY-MM-DD; with a day it starts planned, else an idea."
+  ),
   teams: z
     .array(TeamName)
     .max(RETEAMING_MAX.teams)
@@ -381,11 +385,9 @@ registry.register({
 const SetStatusParams = z.object({
   reteamingId: z.string().min(1),
   status: z.enum(RETEAMING_STATUSES),
-  date: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional()
-    .describe("The day: planned, or the day it happened (for done, not after today)."),
+  date: Day.optional().describe(
+    "The day, YYYY-MM-DD: planned, or the day it happened (for done, not after today)."
+  ),
 });
 
 async function setStatus(store: Store, params: z.infer<typeof SetStatusParams>) {
