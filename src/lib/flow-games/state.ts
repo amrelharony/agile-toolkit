@@ -546,12 +546,14 @@ function readFbRound(raw: unknown, n: number, players: number, last: boolean): F
     day: wholeIn(o.day, 0, days) ?? 0,
     fresh: bool(o.fresh),
     counts,
+    // A card carried into a round ("Carry on") starts at day 0, so its
+    // cycle or age can be one day more than the round's days.
     cycles: list(o.cycles)
-      .map((c) => wholeIn(c, 1, FLOW_GAMES_LIMITS.fbDays))
+      .map((c) => wholeIn(c, 1, FLOW_GAMES_LIMITS.fbDays + 1))
       .filter((c): c is number => c !== undefined)
       .slice(0, max),
     unfinished: wholeIn(o.unfinished, 0, max) ?? 0,
-    unfinishedAge: numberIn(o.unfinishedAge, 0, FLOW_GAMES_LIMITS.fbDays, 0.1) ?? 0,
+    unfinishedAge: numberIn(o.unfinishedAge, 0, FLOW_GAMES_LIMITS.fbDays + 1, 0.1) ?? 0,
   };
   if (last && Array.isArray(o.cards)) {
     const seen = new Set<string>();
