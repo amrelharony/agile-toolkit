@@ -304,6 +304,31 @@ describe("the Team row and the chips", () => {
     expect(logged("team_picked")).toHaveLength(1);
   });
 
+  it("opens Question for as the question is typed, so Tab from the question reaches it", async () => {
+    renderPage();
+    const row = await teamRow();
+    const forTeam = within(row).getByLabelText("Question for");
+    expect(forTeam).toBeDisabled();
+    expect(within(row).getByText("Type the question first.")).toBeInTheDocument();
+    const question = within(row).getByLabelText("Question for another team");
+    question.focus();
+    fireEvent.change(question, { target: { value: "Who owns refunds?" } });
+    // Before the question is saved (on blur), the next stop in the tab order is open.
+    expect(pickOf("a")).toBeUndefined();
+    expect(forTeam).toBeEnabled();
+    expect(within(row).queryByText("Type the question first.")).toBeNull();
+    fireEvent.blur(question);
+    expect(pickOf("a")).toEqual({ storyId: "a", question: "Who owns refunds?" });
+    fireEvent.change(forTeam, { target: { value: "Platform" } });
+    expect(pickOf("a")?.questionFor).toBe("Platform");
+    // Enter saves too, and clearing the question closes the select again.
+    fireEvent.change(question, { target: { value: "" } });
+    expect(forTeam).toBeDisabled();
+    fireEvent.keyDown(question, { key: "Enter" });
+    fireEvent.blur(question);
+    expect(pickOf("a")).toBeUndefined();
+  });
+
   it("says why an eighth Also needs team isn't ticked", async () => {
     const teams = ["A", "B", "C", "D", "E", "F", "G", "H"];
     useWorkspaceStore.setState({

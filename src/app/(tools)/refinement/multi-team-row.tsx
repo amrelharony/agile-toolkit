@@ -8,9 +8,10 @@
  * session is open, so a refinement with one team never downloads it.
  */
 
-import { useId, useState } from "react";
-import { BlurTextarea } from "@/components/shared/blur-fields";
+import { useEffect, useId, useState } from "react";
+import { ONE_LINE_AREA, oneLineText } from "@/components/shared/blur-fields";
 import { Field } from "@/components/ui/field";
+import { Textarea } from "@/components/ui/textarea";
 import { pickFor, type PickChange } from "@/lib/refinement/multi-team";
 import { MULTI_TEAM_REFINEMENT_MAX, type MultiTeamRefinement } from "@/lib/stores/workspace-types";
 import { SELECT_CLASS, chipClass } from "./multi-team-fields";
@@ -39,6 +40,14 @@ export function StoryTeamRow({
   const forTeams = session.teams.filter((t) => t !== team || t === pick?.questionFor);
 
   const change = (c: PickChange) => setError(onChange(c));
+
+  // The question as typed (the saved one when it changes).
+  const [draft, setDraft] = useState(question);
+  useEffect(() => setDraft(question), [question]);
+  const asking = draft.trim() !== "";
+  const commitQuestion = () => {
+    if (draft !== question) change({ question: draft });
+  };
 
   return (
     <section
@@ -93,20 +102,28 @@ export function StoryTeamRow({
       <div className="grid gap-3 @xl:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]">
         <Field label="Question for another team" className="min-w-0">
           {(props) => (
-            <BlurTextarea
-              oneLine
-              id={props.id}
-              aria-describedby={props["aria-describedby"]}
-              value={question}
+            // One line that wraps, saved on blur or Enter (as BlurTextarea's
+            // oneLine), with the draft here so "Question for" opens as it's typed.
+            <Textarea
+              {...props}
+              rows={1}
+              className={ONE_LINE_AREA}
+              value={draft}
               maxLength={MULTI_TEAM_REFINEMENT_MAX.question}
               placeholder="e.g. Can you take refunds by Friday?"
-              onCommit={(q) => change({ question: q })}
+              onChange={(e) => setDraft(oneLineText(e.target.value))}
+              onBlur={commitQuestion}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                e.currentTarget.blur();
+              }}
             />
           )}
         </Field>
         <Field
           label="Question for"
-          hint={question ? undefined : "Type the question first."}
+          hint={asking ? undefined : "Type the question first."}
           className="min-w-0"
         >
           {(props) => (
@@ -114,8 +131,15 @@ export function StoryTeamRow({
               {...props}
               className={SELECT_CLASS}
               value={question ? (pick?.questionFor ?? "") : ""}
-              disabled={!question}
-              onChange={(e) => change({ questionFor: e.target.value || null })}
+              // Open as soon as a question is typed, so Tab from it lands here.
+              disabled={!asking}
+              onChange={(e) =>
+                change({
+                  questionFor: e.target.value || null,
+                  // A question not saved yet goes with the team it's for.
+                  ...(draft !== question ? { question: draft } : {}),
+                })
+              }
             >
               <option value="">Any team</option>
               {forTeams.map((t) => (
