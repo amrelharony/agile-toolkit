@@ -750,11 +750,14 @@ const tooLong = (v: string, max: number, what: string) =>
   v.length > max ? `${what} is ${max} characters at most.` : null;
 
 /**
- * A team form checked, and the team it saves (keeping `current`'s other
- * fields: its "To look at" notes and when it was made). Built on the base's
- * `orgTeamProblems` (a name once on the map, ignoring case; one team marked
- * as yours; members once each; areas once each; a size of 1–99), plus the
- * caps the CRUD holds to. `others` are the map's teams.
+ * A team form checked, and the team it saves: the form's own fields,
+ * stamped (keeping `current`'s first stamp). Its "To look at" notes aren't
+ * the form's, so they're left out: the page keeps the stored row's own when
+ * it saves, and a note accepted or removed while the form was open stays
+ * that way. Built on the base's `orgTeamProblems` (a name once on the map,
+ * ignoring case; one team marked as yours; members once each; areas once
+ * each; a size of 1–99), plus the caps the CRUD holds to. `others` are the
+ * map's teams.
  */
 export function validateOrgTeam(
   draft: TeamDraft,
@@ -788,7 +791,6 @@ export function validateOrgTeam(
   if (size !== undefined && !(Number.isInteger(size) && size >= 1 && size <= 99)) {
     errors.size = "A team's size is a whole number from 1 to 99.";
   }
-  const { watch, createdAt } = ctx.current ?? {};
   const team: OrgTeam = {
     id: ctx.id,
     name,
@@ -808,8 +810,7 @@ export function validateOrgTeam(
     ...(offers ? { offers } : {}),
     ...(contact ? { contact } : {}),
     ...(draft.ours ? { ours: true as const } : {}),
-    ...(watch && watch.length > 0 ? { watch } : {}),
-    createdAt: createdAt ?? ctx.at,
+    createdAt: ctx.current?.createdAt ?? ctx.at,
     updatedAt: ctx.at,
   };
   for (const p of orgTeamProblems(team, ctx.others)) {

@@ -635,6 +635,42 @@ describe("Team Types: more of the page", () => {
     ]);
   });
 
+  it("keeps a note accepted, and leaves a note removed, while the edit form is open", async () => {
+    const note = (id: string, text: string) => ({
+      id,
+      text,
+      addedAt: "2026-11-01T00:00:00.000Z",
+      from: "ai" as const,
+    });
+    seed({
+      teams: [
+        team("a", "Alpha", { watch: [note("w1", "First"), note("w2", "Second")] }),
+        team("b", "Beta", { type: "platform" }),
+      ],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Alpha" }));
+    // While the form is open: one note is removed and a new one accepted.
+    fireEvent.click(await screen.findByRole("button", { name: "Remove from Alpha: First" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Review without AI" }, LOADED));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Add: Alpha has no type yet. Place it with Move to….",
+      })
+    );
+    await waitFor(() => expect(teams()[0].watch).toHaveLength(2));
+    fireEvent.change(screen.getByRole("textbox", { name: "Purpose" }), {
+      target: { value: "Runs the shop" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save team" }));
+    await waitFor(() => expect(teams()[0].purpose).toBe("Runs the shop"));
+    expect(teams()[0].watch?.map((w) => w.text)).toEqual([
+      "Second",
+      "Alpha has no type yet. Place it with Move to….",
+    ]);
+    expect(teams()[0].createdAt).toBe(team("a", "Alpha").createdAt);
+  });
+
   it("adds teams other tools name, not the ones on the map, without a type and with Undo", async () => {
     seed({ teams: [team("a", "Payments")] });
     useWorkspaceStore.setState({

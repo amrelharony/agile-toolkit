@@ -276,7 +276,7 @@ describe("the forms' checks", () => {
     expect(v.errors.size).toBe("A team's size is a whole number from 1 to 99.");
   });
 
-  it("asks a name of each area, and keeps a team's notes and first stamp on an edit", () => {
+  it("asks a name of each area, keeps a team's first stamp on an edit and leaves its notes to the stored row", () => {
     const blank = validateOrgTeam(
       { ...EMPTY_TEAM_DRAFT, name: "Data", areas: [{ id: "a", name: " ", complexity: "" }] },
       { id: "new", others, at: AT }
@@ -292,11 +292,12 @@ describe("the forms' checks", () => {
     );
     expect(edit.ok && edit.values).toMatchObject({
       members: ["Sam"],
-      watch: current.watch,
       createdAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-12-01T00:00:00.000Z",
     });
     expect(edit.ok && "size" in edit.values).toBe(false);
+    // The notes aren't the form's: the form opened on `current` may be stale.
+    expect(edit.ok && "watch" in edit.values).toBe(false);
   });
 
   it("asks for two different teams, no twin link, and keeps an end day only for close work", () => {

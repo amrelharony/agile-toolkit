@@ -279,12 +279,17 @@ export function TeamTopologiesClient() {
   const cards = useMemo(() => teamCards(map.teams, hint), [map.teams, hint]);
 
   const saveTeam = (team: OrgTeam, added: boolean) => {
-    if (!fitsRow(team)) {
+    // The form owns its own fields only: the stored row's notes (accepted or
+    // removed while the form was open) and its first stamp stay as stored.
+    const stored = storedTeam(team.id);
+    const row = stored
+      ? { ...replaceFields(stored, TEAM_FORM_KEYS, team), createdAt: stored.createdAt }
+      : team;
+    if (!fitsRow(row)) {
       toast.error("This team is too big to save. Shorten or remove some lines. Nothing was saved.");
       return;
     }
-    const stored = storedTeam(team.id);
-    ws().upsertOrgTeam(replaceFields(stored, TEAM_FORM_KEYS, team));
+    ws().upsertOrgTeam(row);
     log(added ? A.TEAM_ADDED : A.TEAM_UPDATED, { type: team.type ?? "none" });
     setForm(null);
     goTo(teamCardId(team.id));
