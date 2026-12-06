@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import {
   RATHER_COUNT,
   builtInRatherItems,
+  distinctPairs,
   pairOf,
   playablePairs,
   ratherGame,
@@ -71,10 +72,11 @@ function RatherSetup({ api, banks }: { api: GameApi; banks: readonly QuizBank[] 
   const [countError, setCountError] = useState<string | null>(null);
 
   const ready = banks.map((b) => ({ bank: b, pairs: playablePairs([b]) }));
-  const pool = [
+  // Each pair once: a team's copy of a built-in pair, or one in two lists, plays once.
+  const pool = distinctPairs([
     ...(builtIn ? BUILT_IN.map((item) => ({ key: item.id, item })) : []),
     ...ready.filter((r) => !left.has(r.bank.id)).flatMap((r) => r.pairs),
-  ];
+  ]);
   const disabledReason = pool.length === 0 ? "Pick a list with a pair that's ready to play." : null;
   // The pairs the room holds: none after a reload, until Play on everyone's phones.
   const liveCount = api.liveGame?.questions.length ?? 0;

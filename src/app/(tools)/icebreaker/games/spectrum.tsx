@@ -9,6 +9,8 @@ import type { IcebreakerGamesState } from "@/lib/icebreaker/games-state";
 import {
   SPECTRUM_HOW,
   STATEMENT_POINTS,
+  distinctLineups,
+  distinctStatements,
   lineupPoints,
   lineupPrompt,
   spreadLine,
@@ -71,9 +73,16 @@ function SpectrumSetup({ api, lists }: { api: GameApi; lists: IcebreakerGamesSta
   const [own, setOwn] = useState(true);
   const builtInIds = (kind === "lineup" ? LINEUPS : STATEMENTS).map((x) => x.id);
   const ownIds = (kind === "lineup" ? lists.lineups : lists.statements).map((x) => x.id);
-  const keys = [...(builtIn ? builtInIds : []), ...(own ? ownIds : [])].map(
-    (id) => `${kind}:${id}`
-  );
+  // Each line once: the team's copy of a built-in one plays once.
+  const ids =
+    kind === "lineup"
+      ? distinctLineups([...(builtIn ? LINEUPS : []), ...(own ? lists.lineups : [])]).map(
+          (row) => row.id
+        )
+      : distinctStatements([...(builtIn ? STATEMENTS : []), ...(own ? lists.statements : [])]).map(
+          (row) => row.id
+        );
+  const keys = ids.map((id) => `${kind}:${id}`);
   const what = kind === "lineup" ? "line-ups" : "statements";
 
   return (

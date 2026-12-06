@@ -99,10 +99,35 @@ export function validateRatherPair(
   return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, values: { a, b } };
 }
 
+/** A pair's key: both sides, ignoring case, spacing and which comes first. */
+const pairKey = (a: string, b: string) => [lineKey(a), lineKey(b)].sort().join("\u0000");
+
 const samePair = (p: { a: string; b: string } | null, a: string, b: string) =>
-  p !== null &&
-  [lineKey(p.a), lineKey(p.b)].sort().join("\u0000") ===
-    [lineKey(a), lineKey(b)].sort().join("\u0000");
+  p !== null && pairKey(p.a, p.b) === pairKey(a, b);
+
+/** Each row once: the first of any that share a key. */
+function firstOfEach<T>(rows: readonly T[], keyOf: (row: T) => string): T[] {
+  const seen = new Set<string>();
+  return rows.filter((row) => {
+    const key = keyOf(row);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/**
+ * A game's Would You Rather pairs, each once: a team's copy of a built-in
+ * pair (or the same pair in two lists) is left out after the first.
+ */
+export function distinctPairs<T extends { item: Pick<QuizItem, "id" | "kind" | "options"> }>(
+  rows: readonly T[]
+): T[] {
+  return firstOfEach(rows, ({ item }) => {
+    const p = pairOf(item);
+    return p ? pairKey(p.a, p.b) : `id:${item.id}`;
+  });
+}
 
 /**
  * The live game of Would You Rather: the pairs in the order given (the page
@@ -319,6 +344,16 @@ export function validateStatement(
 }
 
 /* ── What a game draws from ──────────────────────────────────────────── */
+
+/** A game's line-ups, each once (either end first): a team's copy of a built-in one is left out. */
+export function distinctLineups<T extends { a: string; b: string }>(rows: readonly T[]): T[] {
+  return firstOfEach(rows, (r) => pairKey(r.a, r.b));
+}
+
+/** A game's statements, each once (ignoring case and spacing). */
+export function distinctStatements<T extends { text: string }>(rows: readonly T[]): T[] {
+  return firstOfEach(rows, (r) => lineKey(r.text));
+}
 
 /** A built-in line-up by its id. */
 export function builtInLineup(id: string): DeckPair | undefined {

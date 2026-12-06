@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   bankPairKey,
   builtInRatherItems,
+  distinctLineups,
+  distinctPairs,
+  distinctStatements,
   lineupPoints,
   pairOf,
   playablePairs,
@@ -100,6 +103,25 @@ describe("Would You Rather", () => {
     expect(splitBankPairKey("ib_wyr_01")).toBeNull();
     expect(splitBankPairKey("a/b/c")).toBeNull();
   });
+
+  it("plays each pair once: a team's copy of a built-in pair is left out after the first", () => {
+    const [built] = builtInRatherItems();
+    const { a, b } = pairOf(built)!;
+    // The same two sides, the other way round, in another case and spacing.
+    const copy = ratherItem(` ${b.toUpperCase()} `, a, { id: "qq_copy" });
+    const other = ratherItem("tea", "coffee", { id: "qq_tea" });
+    const again = ratherItem("Coffee", "tea", { id: "qq_tea2" });
+    const pool = [
+      { key: built.id, item: built },
+      { key: bankPairKey("quiz_ours", copy.id), item: copy },
+      { key: bankPairKey("quiz_ours", other.id), item: other },
+      { key: bankPairKey("quiz_more", again.id), item: again },
+    ];
+    expect(distinctPairs(pool).map((p) => p.key)).toEqual([
+      built.id,
+      bankPairKey("quiz_ours", other.id),
+    ]);
+  });
 });
 
 describe("Two Truths and a Lie", () => {
@@ -184,5 +206,22 @@ describe("Team Spectrum", () => {
       ok: false,
       errors: { text: "That statement is already in the list." },
     });
+  });
+
+  it("plays each line-up and statement once, the first kept", () => {
+    expect(
+      distinctLineups([
+        { id: "ib_lu_03", a: "Call", b: "Message" },
+        { id: "own_1", a: "message", b: "CALL" },
+        { id: "own_2", a: "Tea", b: "Coffee" },
+      ]).map((r) => r.id)
+    ).toEqual(["ib_lu_03", "own_2"]);
+    expect(
+      distinctStatements([
+        { id: "ib_st_01", text: "Every meeting needs an agenda." },
+        { id: "own_1", text: "every  meeting needs an AGENDA." },
+        { id: "own_2", text: "Maps beat apps." },
+      ]).map((r) => r.id)
+    ).toEqual(["ib_st_01", "own_2"]);
   });
 });
