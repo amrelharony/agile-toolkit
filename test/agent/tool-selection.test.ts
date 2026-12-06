@@ -491,6 +491,58 @@ describe("selectTurnToolIds on the real registry", () => {
       expect(own("one-on-one").filter((id) => id.startsWith("tool.coaching_studio."))).toEqual([]);
     });
 
+    // P3.10a: each tool's verbs on its own page. Team Types plans a change in
+    // Reteaming and Reteaming checks load in Team Types, the game plans the
+    // move in Reteaming and puts teams on the map, Reteaming records a decision
+    // in the Decision Log and suggests a split through Team Mixer, and the game
+    // rates on Quick Vote's room, but no page offers Amr another's verbs.
+    it("gives Team Types, Reteaming and the Team Structure Game their own verbs, and the pages they reach none of another's", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      const verbs: Record<string, string[]> = {
+        "team-topologies": [
+          "list_state",
+          "add_team",
+          "update_team",
+          "set_interaction",
+          "end_interaction",
+          "record_load",
+          "remove_team",
+        ].map((verb) => `tool.team_topologies.${verb}`),
+        reteaming: [
+          "list_state",
+          "plan",
+          "set_people",
+          "set_status",
+          "check_item",
+          "remove_reteaming",
+        ].map((verb) => `tool.reteaming.${verb}`),
+        meddlers: [
+          "list_state",
+          "start_game",
+          "add_structure",
+          "set_placements",
+          "add_challenge",
+          "rate",
+          "choose",
+          "remove_game",
+        ].map((verb) => `tool.meddlers.${verb}`),
+      };
+      for (const [page, mine] of Object.entries(verbs)) {
+        expect(own(page), page).toEqual(expect.arrayContaining(mine));
+        for (const other of [
+          ...Object.keys(verbs).filter((p) => p !== page),
+          "decision-log",
+          "team-mixer",
+          "quick-vote",
+        ]) {
+          expect(
+            own(other).filter((id) => mine.includes(id)),
+            `${page} on ${other}`
+          ).toEqual([]);
+        }
+      }
+    });
+
     // P3.8c: the product games' five verbs and the borrowed wall's room verbs
     // on Buy-a-Feature's page; the Hypothesis Tracker, Sprint Planning and the
     // Epic Roadmap take its sends, the box asks the room in Quick Vote, the
