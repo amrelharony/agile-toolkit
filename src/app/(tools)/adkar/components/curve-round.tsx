@@ -59,8 +59,17 @@ export function CurveRound({
 }) {
   const availability = useVoteRoomsAvailable();
   const [counting, setCounting] = useState(false);
+  // While the card hosts a room, the room is the one way to answer: the
+  // slips go away (as the kit's own count entry does), so one session
+  // can't be saved twice, once from slips and once from the room.
+  const [hosting, setHosting] = useState(false);
   const liveOff = !availability.available && availability.reason !== "auth-pending";
   const sheet = curveSheet(subject.change);
+  const liveChange = (room: { minN: number; unsaved: boolean } | null) => {
+    if (room) setCounting(false);
+    setHosting(room !== null);
+    onLiveChange(room);
+  };
 
   return (
     <Card className="border-accent/40 bg-surface" data-curve-round>
@@ -89,7 +98,7 @@ export function CurveRound({
           toolName="ADKAR Change Tracker"
           sheet={sheet}
           minN={CURVE_MIN_N}
-          onLiveChange={onLiveChange}
+          onLiveChange={liveChange}
           endRoomRef={endRoomRef}
           onSave={onSave}
           oneScreen={{
@@ -109,7 +118,7 @@ export function CurveRound({
             ),
           }}
         />
-        {(counting || liveOff) && (
+        {!hosting && (counting || liveOff) && (
           <CountHands
             key={`${subject.initiativeId}:${subject.groupId}`}
             sheet={sheet}

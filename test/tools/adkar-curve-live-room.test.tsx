@@ -255,6 +255,26 @@ describe("a live room on Ask the group", () => {
     expect(groupsNow().map((g) => g.id)).toEqual(["g1"]);
   });
 
+  it("puts the counted slips away when the room opens, so one session saves once", async () => {
+    renderPage();
+    openTab("Change curve");
+    fireEvent.click(await screen.findByRole("button", { name: "Ask the group: Support" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Count the slips" }, { timeout: 5000 })
+    );
+    expect(screen.getByRole("form", { name: /^Count the slips/ })).toBeInTheDocument();
+    act(() => panel.open());
+    expect(screen.queryByRole("form", { name: /^Count the slips/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save round" })).toBeNull();
+    // Closed, the slips stay away until the host asks for them again.
+    act(() => panel.close());
+    expect(screen.queryByRole("form", { name: /^Count the slips/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Count the slips" })).toHaveAttribute(
+      "aria-expanded",
+      "false"
+    );
+  });
+
   it("asks before closing the card, ending the room first", async () => {
     await goLive();
     const { end, finish } = holdEnd();
