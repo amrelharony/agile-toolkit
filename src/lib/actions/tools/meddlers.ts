@@ -365,7 +365,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Add a structure (a way to set up the teams) to a game: its name, whether it's how it is today, and its teams (name, an optional type: 'stream-aligned', 'platform', 'enabling' or 'complicated-subsystem', and its people by label; each person in one team at most). Returns {added: true, structureId, unplaced (labels in no team)}, or {added: false, reason}: 'not_found', 'example', 'full' (four structures), 'today_taken', 'unknown_person' (with label), 'ambiguous_label' (with label and candidates: say which), 'placed_twice' (with label), 'invalid' (with problem), 'too_big'.",
+    "Add a structure (a way to set up the teams) to a game: its name, whether it's how it is today, and its teams (name, an optional type: 'stream-aligned', 'platform', 'enabling' or 'complicated-subsystem', and its people by label; each team named once, ignoring case, and each person in one team at most). Returns {added: true, structureId, unplaced (labels in no team)}, or {added: false, reason}: 'not_found', 'example', 'full' (four structures), 'today_taken', 'unknown_person' (with label), 'ambiguous_label' (with label and candidates: say which), 'placed_twice' (with label), 'invalid' (with problem: such as a team named twice), 'too_big'.",
   paramsSchema: AddStructureParams,
   handler: (params) => addStructure(browserStore, params),
   mcpHandler: (params, ctx) => addStructure(serverStore(ctx.userId), params),

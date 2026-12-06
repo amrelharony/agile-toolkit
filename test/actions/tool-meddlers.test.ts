@@ -202,6 +202,19 @@ describe("tool.meddlers structures and placements", () => {
         teams: [],
       })
     ).toEqual({ added: false, reason: "today_taken" });
+    // Each team once in a structure, ignoring case, as the page's add and rename check.
+    expect(
+      await run("tool.meddlers.add_structure", {
+        gameId: "meddlers_1",
+        name: "Split",
+        teams: [{ name: "Payins" }, { name: "payins" }],
+      })
+    ).toEqual({
+      added: false,
+      reason: "invalid",
+      problem: "payins is already a team in Split.",
+    });
+    expect(stored()!.structures).toHaveLength(1);
     const out = await run("tool.meddlers.add_structure", {
       gameId: "meddlers_1",
       name: "Split",

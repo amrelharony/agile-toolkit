@@ -342,6 +342,22 @@ describe("structures", () => {
     undo("Removed “Today (copy)”");
     expect(byId().structures).toHaveLength(2);
   });
+
+  it("renames a team, but refuses a name another team in the structure has", () => {
+    seed(game());
+    renderPage();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "By journey" }), { button: 0 });
+    const second = screen.getByLabelText("Team 2's name");
+    fireEvent.change(second, { target: { value: "browse" } });
+    fireEvent.blur(second);
+    expect(screen.getByText("browse is already a team in By journey.")).toBeInTheDocument();
+    expect(byId().structures[1].teams.map((t) => t.name)).toEqual(["Browse", "Buy"]);
+    expect(second).toHaveValue("Buy");
+    fireEvent.change(second, { target: { value: "Checkout" } });
+    fireEvent.keyDown(second, { key: "Enter" });
+    expect(byId().structures[1].teams.map((t) => t.name)).toEqual(["Browse", "Checkout"]);
+    expect(screen.queryByText("browse is already a team in By journey.")).toBeNull();
+  });
 });
 
 describe("challenges and ratings", () => {

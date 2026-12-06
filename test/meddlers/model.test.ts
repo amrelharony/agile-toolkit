@@ -25,6 +25,7 @@ import {
   readMeddlersGames,
   roleLabels,
   structureGaps,
+  teamNameProblem,
   unplacedIn,
   validateGame,
   withCardPlaced,
@@ -36,6 +37,7 @@ import {
   withRating,
   withStructure,
   withTeam,
+  withTeamChange,
   withToday,
   withoutChallenge,
   withoutPerson,
@@ -343,6 +345,29 @@ describe("structures and teams", () => {
       ["person-2", "person-1"],
     ]);
     expect(unplacedIn(moved, moved.structures[1]).map((p) => p.id)).toEqual(["person-4"]);
+  });
+
+  it("refuses a team name another team in the structure has, renaming or adding a structure", () => {
+    const g = game();
+    expect(teamNameProblem(g, "structure-2", "team-2", " browse ")).toBe(
+      "browse is already a team in By journey."
+    );
+    // Its own name, in other case, and a name only another structure has, are fine.
+    expect(teamNameProblem(g, "structure-2", "team-1", "BROWSE")).toBeNull();
+    expect(teamNameProblem(g, "structure-2", "team-2", "Frontend")).toBeNull();
+    expect(teamNameProblem(g, "structure-2", "team-2", " ")).toBe("Name the team.");
+    // A twin name is left out of the change; the type still changes.
+    const changed = withTeamChange(g, "structure-2", "team-2", {
+      name: "Browse",
+      type: "platform",
+    });
+    expect(changed.structures[1].teams[1]).toMatchObject({ name: "Buy", type: "platform" });
+    expect(
+      withTeamChange(g, "structure-2", "team-2", { name: "Checkout" }).structures[1].teams[1].name
+    ).toBe("Checkout");
+    expect(
+      withStructure(g, { name: "Split", teams: [{ name: "Cards" }, { name: " cards" }] })
+    ).toEqual({ problem: "cards is already a team in Split." });
   });
 
   it("draws a structure as a sound board, and a move places the person", () => {

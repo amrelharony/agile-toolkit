@@ -27,6 +27,7 @@ import {
   peopleCount,
   roleOf,
   structureGaps,
+  teamNameProblem,
   unplacedIn,
   withCardPlaced,
   withCopy,
@@ -246,7 +247,17 @@ export function StructurePanel({
               <TeamName
                 label={`Team ${i + 1}'s name`}
                 name={t.name}
-                onCommit={(n) => report(write((g) => withTeamChange(g, s.id, t.id, { name: n })))}
+                onCommit={(n) => {
+                  // A name another team here has is refused, as adding one is.
+                  const problem = teamNameProblem(game, s.id, t.id, n);
+                  if (problem) {
+                    setNote(problem);
+                    return false;
+                  }
+                  const w = write((g) => withTeamChange(g, s.id, t.id, { name: n }));
+                  report(w);
+                  return w.ok;
+                }}
               />
               <Field label={`Type of ${t.name}`}>
                 {(props) => (
@@ -428,7 +439,10 @@ export function StructurePanel({
   );
 }
 
-/** A team's name, saved when the field loses focus or on Enter. */
+/**
+ * A team's name, saved when the field loses focus or on Enter; a name that
+ * isn't saved (empty, or refused) puts the saved one back.
+ */
 function TeamName({
   label,
   name,
@@ -436,13 +450,13 @@ function TeamName({
 }: {
   label: string;
   name: string;
-  onCommit: (name: string) => void;
+  /** Save the new name; false when it wasn't saved. */
+  onCommit: (name: string) => boolean;
 }) {
   const [value, setValue] = useState(name);
   const commit = () => {
     const n = oneLine(value);
-    if (!n || n === name) setValue(name);
-    else onCommit(n);
+    if (!n || n === name || !onCommit(n)) setValue(name);
   };
   return (
     <Field label={label}>

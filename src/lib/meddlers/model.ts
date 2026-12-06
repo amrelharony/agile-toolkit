@@ -526,6 +526,11 @@ export function withStructure(
     const teamName = text(t.name, NAME_MAX);
     return teamName ? [{ name: teamName, type: t.type }] : [];
   });
+  // Each team once, ignoring case, as adding or renaming a team checks.
+  const twin = named.find((t, i) =>
+    named.slice(0, i).some((x) => labelKey(x.name) === labelKey(t.name))
+  );
+  if (twin) return { problem: `${twin.name} is already a team in ${name}.` };
   const teams: MeddlersTeam[] = named.slice(0, MEDDLERS_MAX.teams).map((t, i) => ({
     id: `team-${i + 1}`,
     name: t.name,
@@ -632,19 +637,43 @@ export function withTeam(
   };
 }
 
-/** A team's name or type changed. */
+/**
+ * Why a team of the structure can't be renamed to `name`, or null: it needs
+ * a name of at most NAME_MAX characters that no other team in the structure
+ * has (ignoring case), as adding a team checks.
+ */
+export function teamNameProblem(
+  game: MeddlersGame,
+  structureId: string,
+  teamId: string,
+  name: string
+): string | null {
+  const s = structureOf(game, structureId);
+  if (!s) return "That structure isn't here any more.";
+  const n = oneLine(name);
+  if (!n) return "Name the team.";
+  if (n.length > NAME_MAX) return `A team's name is ${NAME_MAX} characters at most.`;
+  if (s.teams.some((t) => t.id !== teamId && labelKey(t.name) === labelKey(n))) {
+    return `${n} is already a team in ${s.name}.`;
+  }
+  return null;
+}
+
+/** A team's name or type changed; a name another team in the structure has is left out. */
 export function withTeamChange(
   game: MeddlersGame,
   structureId: string,
   teamId: string,
   patch: { name?: string; type?: OrgTeamType | null }
 ): MeddlersGame {
+  const rename =
+    patch.name !== undefined && !teamNameProblem(game, structureId, teamId, patch.name);
   return withStructureChange(game, structureId, (s) => ({
     ...s,
     teams: s.teams.map((t) => {
       if (t.id !== teamId) return t;
       const next: MeddlersTeam = { ...t };
-      if (patch.name !== undefined && oneLine(patch.name)) next.name = oneLine(patch.name);
+      if (rename && patch.name !== undefined) next.name = oneLine(patch.name);
       if (patch.type === null) delete next.type;
       else if (patch.type) next.type = patch.type;
       return next;
