@@ -8,6 +8,7 @@ import type { AdkarInitiative } from "@/lib/stores/workspace-types";
 import type { ChoiceRoundResult } from "@/lib/realtime/vote-room/choice";
 import { ADKAR_DOC_ID, ADKAR_LEGACY_KEY, ADKAR_MOVED_KEY } from "@/lib/adkar/model";
 import { CHANGE_CURVE_STAGES, CURVE_LABEL, CURVE_SHEET_ID } from "@/lib/adkar/curve";
+import { ADKAR_CURVE_ROOM_NOTE } from "@/lib/site/org-disclosure";
 
 /**
  * ADKAR's Ask the group with a live room open (amendments §All 16). jsdom
@@ -253,6 +254,18 @@ describe("a live room on Ask the group", () => {
     fireEvent.click(screen.getByRole("button", { name: `Delete the group Sales from ${NAME}` }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(groupsNow().map((g) => g.id)).toEqual(["g1"]);
+  });
+
+  it("says how phones answer only where they can, beside the room's way", async () => {
+    renderPage();
+    openTab("Change curve");
+    fireEvent.click(await screen.findByRole("button", { name: "Ask the group: Support" }));
+    await screen.findByRole("heading", { name: "Ask the group: Support" }, { timeout: 5000 });
+    expect(screen.getByText(ADKAR_CURVE_ROOM_NOTE)).toBeInTheDocument();
+    // The slips' line is the kit's One screen way here, not a line of its own.
+    expect(screen.queryByText(/^Collect paper slips/)).toBeNull();
+    act(() => panel.open());
+    expect(screen.getByText(ADKAR_CURVE_ROOM_NOTE)).toBeInTheDocument();
   });
 
   it("puts the counted slips away when the room opens, so one session saves once", async () => {

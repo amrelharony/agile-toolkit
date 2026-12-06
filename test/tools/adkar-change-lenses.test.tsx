@@ -347,11 +347,14 @@ describe("Ask the group", () => {
     expect(
       await screen.findByRole("heading", { name: "Ask the group: Support" })
     ).toBeInTheDocument();
+    // Live rooms are off here: the card offers the slips only, and never
+    // says that people answer on their phones.
     expect(
       screen.getByText(
-        "Each person picks where they are on their own phone. Only totals show, from 5 answers; nothing per person is kept."
+        "Collect paper slips, so nobody's answer is seen, count them, then type the totals here."
       )
     ).toBeInTheDocument();
+    expect(screen.queryByText(/on their own phone\./)).toBeNull();
     // The snapshot holds after the card's tab goes back to ADKAR.
     await openTab("ADKAR");
     expect(screen.queryByLabelText("Where are they now? (Support)")).toBeNull();

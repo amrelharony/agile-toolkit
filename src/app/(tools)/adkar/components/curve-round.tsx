@@ -29,6 +29,10 @@ import { CountHands } from "../../quick-vote/count-hands";
 /** Feelings about a change: totals only, from 5 answers (the base's sensitive floor). */
 export const CURVE_MIN_N = MIN_SAMPLE.psychSafety;
 
+/** The slips' way: the run-mode card's "One screen", and the only way when rooms are off. */
+const SLIPS_TEXT =
+  "Collect paper slips, so nobody's answer is seen, count them, then type the totals here.";
+
 export interface CurveSubject {
   initiativeId: string;
   groupId: string;
@@ -91,7 +95,9 @@ export function CurveRound({
             onClick={onClose}
           />
         </div>
-        <p className="text-sm text-text">{ADKAR_CURVE_ROOM_NOTE}</p>
+        {/* The phones' line only where phones can answer: with rooms off,
+            the kit says so and the slips are the one way. */}
+        {!liveOff && <p className="text-sm text-text">{ADKAR_CURVE_ROOM_NOTE}</p>}
         <VoteRoundPanel
           tool="quick-vote"
           kind="choice"
@@ -102,8 +108,7 @@ export function CurveRound({
           endRoomRef={endRoomRef}
           onSave={onSave}
           oneScreen={{
-            description:
-              "Collect paper slips, so nobody's answer is seen, count them, then type the totals here.",
+            description: SLIPS_TEXT,
             action: (
               <Button
                 type="button"
@@ -118,6 +123,7 @@ export function CurveRound({
             ),
           }}
         />
+        {liveOff && <p className="text-sm text-sub">{SLIPS_TEXT}</p>}
         {!hosting && (counting || liveOff) && (
           <CountHands
             key={`${subject.initiativeId}:${subject.groupId}`}
