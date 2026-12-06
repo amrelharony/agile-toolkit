@@ -87,6 +87,7 @@ export function LookBack({ handle, room }: { handle: GameHandle; room: ReactNode
   const groupRef = useRef<HTMLDivElement>(null);
   const answersRef = useRef<HTMLHeadingElement>(null);
   const editButtons = useRef(new Map<string, HTMLButtonElement | null>());
+  const renameButtons = useRef(new Map<string, HTMLButtonElement | null>());
 
   const answers = game.answers ?? [];
   const themes = (game.themes ?? []) as LookBackTheme[];
@@ -251,8 +252,14 @@ export function LookBack({ handle, room }: { handle: GameHandle; room: ReactNode
       return r.refused ?? r.game;
     });
     if (refused) return refused;
-    setRenaming(null);
+    closeRename(t.id);
     return null;
+  };
+
+  /** Saved or cancelled: the form goes, and focus goes back to the theme's Rename. */
+  const closeRename = (id: string) => {
+    setRenaming(null);
+    window.setTimeout(() => renameButtons.current.get(id)?.focus(), 0);
   };
 
   /** A theme's links changed (a send, or its Undo); a send is logged, by route and count only. */
@@ -450,7 +457,7 @@ export function LookBack({ handle, room }: { handle: GameHandle; room: ReactNode
                     problem={themeProblem}
                     submitLabel="Save"
                     onSave={(name) => rename(t, name)}
-                    onCancel={() => setRenaming(null)}
+                    onCancel={() => closeRename(t.id)}
                   />
                 ) : (
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -486,6 +493,9 @@ export function LookBack({ handle, room }: { handle: GameHandle; room: ReactNode
                       {!readOnly && (
                         <>
                           <IconButton
+                            ref={(el) => {
+                              renameButtons.current.set(t.id, el);
+                            }}
                             label={`Rename ${t.name}`}
                             icon={<Pencil aria-hidden="true" />}
                             onClick={() => setRenaming(t.id)}

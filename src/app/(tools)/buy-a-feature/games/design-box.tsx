@@ -66,6 +66,7 @@ export function DesignBox({ handle }: { handle: GameHandle }) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const addRef = useRef<HTMLDivElement>(null);
+  const renameButtons = useRef(new Map<string, HTMLButtonElement | null>());
   const boxes = game.boxes ?? [];
   const exampleReason = sendProblem(game);
   // On repeated rows only the first Send to says why it is off.
@@ -99,8 +100,14 @@ export function DesignBox({ handle }: { handle: GameHandle }) {
       return r.refused ?? r.game;
     });
     if (refused) return refused;
-    setRenaming(null);
+    closeRename(box.id);
     return null;
+  };
+
+  /** Saved or cancelled: the form goes, and focus goes back to the box's Rename. */
+  const closeRename = (boxId: string) => {
+    setRenaming(null);
+    window.setTimeout(() => renameButtons.current.get(boxId)?.focus(), 0);
   };
 
   const remove = (box: ProductBox) => {
@@ -218,6 +225,9 @@ export function DesignBox({ handle }: { handle: GameHandle }) {
                 {!readOnly && renaming !== box.id && (
                   <span className="flex items-center gap-1">
                     <IconButton
+                      ref={(el) => {
+                        renameButtons.current.set(box.id, el);
+                      }}
                       label={`Rename the team ${box.team}`}
                       icon={<Pencil aria-hidden="true" />}
                       onClick={() => setRenaming(box.id)}
@@ -240,7 +250,7 @@ export function DesignBox({ handle }: { handle: GameHandle }) {
                   problem={(t) => teamProblem(t, handle.read()?.boxes ?? [], box.id)}
                   submitLabel="Save"
                   onSave={(t) => rename(box, t)}
-                  onCancel={() => setRenaming(null)}
+                  onCancel={() => closeRename(box.id)}
                 />
               )}
               {PRODUCT_BOX_FORMAT.sections.map((def) => (

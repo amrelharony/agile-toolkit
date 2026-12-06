@@ -63,6 +63,7 @@ export function FeatureTree({ handle, room }: { handle: GameHandle; room: ReactN
   const [problem, setProblem] = useState<string | null>(null);
   const [sendNote, setSendNote] = useState<string | null>(null);
   const editButtons = useRef(new Map<string, HTMLButtonElement | null>());
+  const renameButtons = useRef(new Map<string, HTMLButtonElement | null>());
   const addBranchRef = useRef<HTMLDivElement>(null);
 
   // The targets' ids now, so a near idea whose story was deleted can go again.
@@ -102,9 +103,15 @@ export function FeatureTree({ handle, room }: { handle: GameHandle; room: ReactN
       return r.refused ?? r.game;
     });
     if (refused) return refused;
-    setRenaming(null);
+    closeRename(id);
     announce(`Renamed the branch to “${short(label)}”.`);
     return null;
+  };
+
+  /** Saved or cancelled: the form goes, and focus goes back to the branch's Rename. */
+  const closeRename = (id: string) => {
+    setRenaming(null);
+    window.setTimeout(() => renameButtons.current.get(id)?.focus(), 0);
   };
 
   const removeOne = (id: string) => {
@@ -283,7 +290,7 @@ export function FeatureTree({ handle, room }: { handle: GameHandle; room: ReactN
                     problem={(t) => branchProblem(t, handle.read()?.branches ?? [], b.id)}
                     submitLabel="Save"
                     onSave={(t) => rename(b.id, t)}
-                    onCancel={() => setRenaming(null)}
+                    onCancel={() => closeRename(b.id)}
                   />
                 ) : (
                   <>
@@ -293,6 +300,9 @@ export function FeatureTree({ handle, room }: { handle: GameHandle; room: ReactN
                     {!readOnly && (
                       <span className="flex items-center gap-1">
                         <IconButton
+                          ref={(el) => {
+                            renameButtons.current.set(b.id, el);
+                          }}
                           label={`Rename ${b.label}`}
                           icon={<Pencil aria-hidden="true" />}
                           onClick={() => setRenaming(b.id)}

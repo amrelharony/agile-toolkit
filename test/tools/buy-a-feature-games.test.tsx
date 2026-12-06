@@ -355,6 +355,29 @@ describe("the feature tree", () => {
     expect(game("pgame_t")?.leaves).toHaveLength(1);
   });
 
+  it("puts focus back on a branch's Rename after Save and after Cancel", async () => {
+    ws().upsertProductGame({
+      ...newProductGame("tree", { id: "pgame_t", title: "App", now: NOW }),
+      branches: [{ id: "br-pay", label: "Payments" }],
+    });
+    renderPage();
+    await openTab("Feature tree", "Feature tree: App");
+    fireEvent.click(await screen.findByRole("button", { name: "Rename Payments" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Rename Payments" }), {
+      target: { value: "Paying" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(game("pgame_t")?.branches?.[0].label).toBe("Paying");
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Rename Paying" }))
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Rename Paying" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Rename Paying" }))
+    );
+  });
+
   it("moves a leaf off the tree from its Move to… menu: it keeps the ring it was on, the page logs the ring", async () => {
     storedTree();
     renderPage();
@@ -414,6 +437,32 @@ describe("design the box", () => {
     expect(
       screen.getByText("Add two boxes or more to ask which one the room would buy.")
     ).toBeInTheDocument();
+  });
+
+  it("puts focus back on a team's Rename after Save and after Cancel", async () => {
+    ws().upsertProductGame(newProductGame("box", { id: "pgame_b", title: "App", now: NOW }));
+    renderPage();
+    await openTab("Design the box", "Design the box: App");
+    await screen.findByLabelText("Team");
+    type("Team", "Blue table");
+    fireEvent.click(screen.getByRole("button", { name: "Add a box" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Rename the team Blue table" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Rename the team Blue table" }), {
+      target: { value: "Green table" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Rename the team Green table" })
+      )
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Rename the team Green table" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Rename the team Green table" })
+      )
+    );
   });
 
   it("asks the room in Quick Vote, one numbered option a box, and lists the points on more than one box", async () => {
@@ -527,6 +576,28 @@ describe("the future look-back", () => {
     expect(groupButton).toHaveAccessibleDescription(THEMES_FULL);
     undo("Added 2 themes");
     expect(game("pgame_f")?.themes).toHaveLength(6);
+  });
+
+  it("puts focus back on a theme's Rename after Save and after Cancel", async () => {
+    lookBack(["Paid in seconds"]);
+    const g = game("pgame_f") as ProductGame;
+    ws().upsertProductGame({ ...g, themes: [{ id: "t1", name: "Speed", answerIds: ["a1"] }] });
+    renderPage();
+    await openTab("Future look-back", "Future look-back: App");
+    fireEvent.click(await screen.findByRole("button", { name: "Rename Speed" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Rename Speed" }), {
+      target: { value: "Fast" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(game("pgame_f")?.themes?.[0].name).toBe("Fast");
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Rename Fast" }))
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Rename Fast" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Rename Fast" }))
+    );
   });
 
   it("says in plain words why the grouping can't run yet", async () => {
