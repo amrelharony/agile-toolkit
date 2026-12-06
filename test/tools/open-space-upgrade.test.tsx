@@ -494,6 +494,22 @@ describe("the agenda", () => {
     expect(card).toHaveTextContent("8 seats");
   });
 
+  it("says 1 seat, not 1 seats, on a card in a one-seat space", async () => {
+    seed(
+      event({
+        spaces: [{ id: "booth", name: "Booth", seats: 1 }],
+        sessions: [session("a", "Deep work", { col: "booth", row: "s1", interest: 3 })],
+      })
+    );
+    renderPage();
+    tab("Agenda");
+    const card = (await screen.findByRole("button", { name: "Move to…: Deep work" })).closest(
+      "li"
+    )!;
+    expect(card).toHaveTextContent("1 seat, too few");
+    expect(card).not.toHaveTextContent("1 seats");
+  });
+
   it("suggests a layout, applies it with one Undo, and logs it", async () => {
     seed(
       event({

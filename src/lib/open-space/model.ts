@@ -174,6 +174,9 @@ export function quotedList(titles: readonly string[]): string {
 /** "1 session", "3 sessions". */
 export const sessionsText = (n: number): string => `${n} ${unitAfter(n, "sessions")}`;
 
+/** "1 seat", "30 seats" (`unitAfter`'s word list has no "seats"). */
+export const seatsText = (n: number): string => `${n} ${n === 1 ? "seat" : "seats"}`;
+
 /** New ids. Sessions and actions are random; spaces and slots are lane ids (`space-1`). */
 export const newOpenSpaceEventId = (): string => `ospace_${nanoid(8)}`;
 export const newSessionId = (): string => `oss_${nanoid(8)}`;

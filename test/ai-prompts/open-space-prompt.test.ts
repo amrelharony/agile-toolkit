@@ -39,6 +39,16 @@ describe("generateOpenSpacePrompts", () => {
     }
   });
 
+  it("says a space's seats with the singular after 1", () => {
+    const one = {
+      ...example,
+      spaces: [{ ...example.spaces[0], seats: 1 }, ...example.spaces.slice(1)],
+    };
+    const [agenda] = generateOpenSpacePrompts(one);
+    expect(agenda.prompt).toContain(`${example.spaces[0].name} (1 seat)`);
+    expect(agenda.prompt).toContain(`${example.spaces[1].name} (12 seats)`);
+  });
+
   it("offers only the agenda prompt before any session kept notes", () => {
     const bare = {
       ...example,

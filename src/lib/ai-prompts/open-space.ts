@@ -1,7 +1,7 @@
 import type { PromptDefinition } from "./types";
 import { buildPreamble, formatTable, sanitizePromptBlock, wrapUserContent } from "./prompt-utils";
 import type { OpenSpaceEvent } from "../stores/workspace-types";
-import { agendaProblems, goingOf, isPlaced, slotOf, spaceOf } from "../open-space/model";
+import { agendaProblems, goingOf, isPlaced, seatsText, slotOf, spaceOf } from "../open-space/model";
 
 /**
  * Copyable prompts over the open space on screen: its theme, the agenda
@@ -37,7 +37,7 @@ export function generateOpenSpacePrompts(e: OpenSpaceEvent | null): PromptDefini
     )
     .join("\n\n");
   const theme = sanitizePromptBlock(e.theme || "No theme yet", 200);
-  const spaces = e.spaces.map((s) => `${s.name}${s.seats ? ` (${s.seats} seats)` : ""}`);
+  const spaces = e.spaces.map((s) => `${s.name}${s.seats ? ` (${seatsText(s.seats)})` : ""}`);
   const agenda = wrapUserContent(
     `Theme: ${theme}\nSpaces: ${spaces.join(", ") || "none yet"}\n\n${table}${
       problems ? `\n\nTo look at:\n${problems}` : ""

@@ -27,6 +27,7 @@ import {
   layoutOf,
   oneLine,
   quoted,
+  seatsText,
   sessionsText,
   spaceOf,
   suggestLayout,
@@ -237,7 +238,7 @@ export function AgendaPanel({ handle }: { handle: OpenSpaceHandle }) {
               <span>{going} going</span>
               {space?.seats !== undefined && (
                 <span className={over ? "font-medium text-danger" : undefined}>
-                  {space.seats} seats{over ? ", too few" : ""}
+                  {`${seatsText(space.seats)}${over ? ", too few" : ""}`}
                 </span>
               )}
             </p>
