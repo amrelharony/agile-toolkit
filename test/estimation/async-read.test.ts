@@ -99,7 +99,8 @@ describe("readPokerAsyncRound", () => {
     expect(r.replies).toEqual([]);
     // Every reader then works on it.
     expect(heldStoryIds([r])).toEqual(["s1"]);
-    expect(readAsyncRound(r).status).toBe("open");
+    // Read on the file's day: from 6 Dec 2026 the round is past its keep date and reads closed.
+    expect(readAsyncRound(r, new Date(`${TODAY}T12:00:00`)).status).toBe("open");
   });
 
   it("repairs a reply's votes and notes, and drops one with no name or time", () => {
