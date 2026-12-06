@@ -73,7 +73,14 @@ import {
   withExperiment,
   withLeanItem,
 } from "@/lib/adkar/lean-change";
-import { curveDayError, latestReading, withGroup, withReading } from "@/lib/adkar/curve";
+import {
+  CURVE_TOO_OLD,
+  curveDayError,
+  latestReading,
+  readingKept,
+  withGroup,
+  withReading,
+} from "@/lib/adkar/curve";
 import { cleanDay } from "@/lib/adkar/read";
 import {
   ADKAR_DOC_ID,
@@ -835,9 +842,12 @@ async function setCurve(store: AdkarStore, p: z.infer<typeof CurveParams>) {
       };
     }
     const id = `curve_${crypto.randomUUID().slice(0, 12)}`;
-    const next = withGroup(i, group.id, (g) =>
-      withReading(g, { id, stage: p.stage, on: on.slice(0, 10), source: "typed" })
-    );
+    const reading = { id, stage: p.stage, on: on.slice(0, 10), source: "typed" as const };
+    // Older than every kept reading: it would drop off at once, so nothing is written.
+    if (!readingKept(group, reading)) {
+      return { result: { set: false, reason: "too_old", message: CURVE_TOO_OLD } };
+    }
+    const next = withGroup(i, group.id, (g) => withReading(g, reading));
     return { doc: withInitiative(doc, i.id, () => next), result: { set: true, id } };
   });
 }
@@ -849,7 +859,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Record where a group affected by an initiative is on the change curve (the page's Where are they now?). A group keeps its latest 24 readings; the oldest goes. Readings collected from phones are the page's own (Ask the group). Returns {set: false, reason: 'not_found' | 'unknown_group' | 'invalid_date' | 'future_date' | 'too_big', message?} or {set: true, id}.",
+    "Record where a group affected by an initiative is on the change curve (the page's Where are they now?). A group keeps its latest 24 readings; the oldest goes, and a reading dated before all 24 kept ones is refused (too_old), as on the page. Readings collected from phones are the page's own (Ask the group). Returns {set: false, reason: 'not_found' | 'unknown_group' | 'invalid_date' | 'future_date' | 'too_old' | 'too_big', message?} or {set: true, id}.",
   paramsSchema: CurveParams,
   handler: async (params) => setCurve(browserStore, params),
   mcpHandler: async (params, ctx) => setCurve(serverStore(ctx.userId), params),

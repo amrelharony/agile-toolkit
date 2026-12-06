@@ -271,6 +271,32 @@ describe("Change curve", () => {
     expect(screen.getByText("Pick where they are.")).toBeInTheDocument();
     expect(first()?.groups?.[0].curve).toHaveLength(1);
   });
+
+  it("refuses inline a back-dated reading the 24 kept ones would push out, keeping the form", async () => {
+    const curve = Array.from({ length: 24 }, (_, k) => ({
+      id: `r${k}`,
+      stage: "trying" as const,
+      on: `2025-12-${String(k + 2).padStart(2, "0")}`,
+      source: "typed" as const,
+    }));
+    seed([initiative({ groups: [{ id: "g1", name: "Support", scores: {}, curve }] })]);
+    renderPage();
+    await openTab("Change curve");
+    const select = await screen.findByLabelText("Where are they now? (Support)");
+    fireEvent.change(select, { target: { value: "low" } });
+    fireEvent.change(screen.getByLabelText("On (Support)"), { target: { value: "2025-12-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add reading for Support" }));
+    expect(
+      screen.getByText(
+        "This group already keeps 24 later readings, so one from that day wouldn't be kept."
+      )
+    ).toBeInTheDocument();
+    expect(first()?.groups?.[0].curve?.map((r) => r.id)).toEqual(curve.map((r) => r.id));
+    expect(logs).toEqual([]);
+    // The form keeps what was picked, so the day can be changed.
+    expect(select).toHaveValue("low");
+    expect(screen.getByLabelText("On (Support)")).toHaveValue("2025-12-01");
+  });
 });
 
 describe("Ask the group", () => {

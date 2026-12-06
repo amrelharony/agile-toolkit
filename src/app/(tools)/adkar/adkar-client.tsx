@@ -40,7 +40,9 @@ import { jsonBytes } from "@/lib/utils/json-bytes";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import {
   CURVE_LABEL,
+  CURVE_TOO_OLD,
   readingFromRoom,
+  readingKept,
   withGroup,
   withReading,
   withoutReading,
@@ -275,11 +277,17 @@ export function AdkarTool() {
       (useWorkspaceStore.getState().adkarDocs ?? []).find((d) => d.id === ADKAR_DOC_ID),
       day
     );
-    const there = storedDoc.initiatives
+    const group = storedDoc.initiatives
       .find((x) => x.id === subject.initiativeId)
-      ?.groups?.some((g) => g.id === subject.groupId);
-    if (!there) {
+      ?.groups?.find((g) => g.id === subject.groupId);
+    if (!group) {
       setRoundNote("That group was removed, so the result wasn't saved.");
+      return false;
+    }
+    // Only when every kept reading is dated after this browser's today
+    // (Amr's day on the server can run ahead of it): never say it saved.
+    if (!readingKept(group, reading)) {
+      setRoundNote(CURVE_TOO_OLD);
       return false;
     }
     const ok = writeStore((d) =>

@@ -5,6 +5,7 @@ import {
   CHANGE_CURVE_STAGES,
   CURVE_LABEL,
   CURVE_SHEET_ID,
+  CURVE_TOO_OLD,
   WHAT_HELPS,
   curveChartText,
   curveDayError,
@@ -12,6 +13,7 @@ import {
   curveText,
   latestReading,
   readingFromRoom,
+  readingKept,
   stageFromCounts,
   withReading,
   withoutReading,
@@ -77,6 +79,26 @@ describe("readings", () => {
     expect(latestReading(g.curve)?.id).toBe("r25");
     expect(withoutReading(g, "late").curve?.map((r) => r.id)).not.toContain("late");
     expect(withoutReading(group([reading("a", "low", TODAY)]), "a")).not.toHaveProperty("curve");
+  });
+
+  it("say when a reading older than all 24 kept ones would drop off at once", () => {
+    const full = group(
+      Array.from({ length: 24 }, (_, k) =>
+        reading(`r${k}`, "trying", `2025-12-${String(k + 2).padStart(2, "0")}`)
+      )
+    );
+    const older = reading("old", "low", "2025-12-01");
+    // withReading cuts it straight away: the curve is unchanged.
+    expect(withReading(full, older).curve?.map((r) => r.id)).toEqual(full.curve?.map((r) => r.id));
+    expect(readingKept(full, older)).toBe(false);
+    // The oldest kept day itself, or any later day, is kept (the oldest goes).
+    expect(readingKept(full, reading("same", "low", "2025-12-02"))).toBe(true);
+    expect(readingKept(full, reading("new", "low", TODAY))).toBe(true);
+    // Below the cap, any day is kept.
+    expect(readingKept(group(full.curve?.slice(1)), older)).toBe(true);
+    expect(CURVE_TOO_OLD).toBe(
+      "This group already keeps 24 later readings, so one from that day wouldn't be kept."
+    );
   });
 
   it("refuse an impossible or future day", () => {

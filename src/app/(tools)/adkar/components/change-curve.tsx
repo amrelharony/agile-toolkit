@@ -28,10 +28,12 @@ import {
   CHANGE_CURVE_STAGES,
   CURVE_KEPT,
   CURVE_LABEL,
+  CURVE_TOO_OLD,
   WHAT_HELPS,
   curveChartText,
   curveDayError,
   latestReading,
+  readingKept,
   readingText,
   stageNumber,
   withGroup,
@@ -149,6 +151,11 @@ function GroupCurve({ group: g, lens, ask }: { group: AdkarGroup; lens: Lens; as
       on: on.slice(0, 10),
       source: "typed",
     };
+    // A day before every kept reading would drop off at once: say so, keep the form.
+    if (!readingKept(g, reading)) {
+      setError(CURVE_TOO_OLD);
+      return;
+    }
     const ok = lens.change((x) => withGroup(x, g.id, (gg) => withReading(gg, reading)));
     if (!ok) return;
     lens.record(ADKAR_ACTIONS.CURVE_SET, { stage });

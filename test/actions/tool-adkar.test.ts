@@ -536,6 +536,49 @@ describe("tool.adkar — Kotter, Lean Change and the change curve", () => {
     ]);
   });
 
+  it("refuses a reading older than all 24 kept ones, writing nothing", async () => {
+    const { id, groupId } = await seedOne();
+    const doc = stored() as AdkarDoc;
+    const curve = Array.from({ length: 24 }, (_, k) => ({
+      id: `r${k}`,
+      stage: "trying" as const,
+      on: ago(40 - k),
+      source: "typed" as const,
+    }));
+    useWorkspaceStore.setState({
+      adkarDocs: [
+        {
+          ...doc,
+          initiatives: doc.initiatives.map((i) =>
+            i.id === id ? { ...i, groups: i.groups?.map((g) => ({ ...g, curve })) } : i
+          ),
+        },
+      ],
+    });
+    expect(
+      await run("set_curve", { initiativeId: id, groupId, stage: "low", on: ago(41) })
+    ).toEqual({
+      set: false,
+      reason: "too_old",
+      message: "This group already keeps 24 later readings, so one from that day wouldn't be kept.",
+    });
+    expect(stored()?.initiatives[0].groups?.[0].curve?.map((r) => r.id)).toEqual(
+      curve.map((r) => r.id)
+    );
+    // The oldest kept day is still kept: the oldest reading goes instead.
+    const kept = await run<{ set: boolean; id: string }>("set_curve", {
+      initiativeId: id,
+      groupId,
+      stage: "low",
+      on: ago(40),
+    });
+    expect(kept.set).toBe(true);
+    const ids = stored()?.initiatives[0].groups?.[0].curve?.map((r) => r.id);
+    expect(ids).toHaveLength(24);
+    expect(ids).toContain(kept.id);
+    expect(ids).not.toContain("r0");
+  });
+
   it("refuses a write that would grow the document past what a row holds", async () => {
     const { id } = await seedOne();
     // A document already near the cap: many long descriptions.

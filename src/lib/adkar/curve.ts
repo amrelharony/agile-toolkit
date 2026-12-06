@@ -58,6 +58,12 @@ export const WHAT_HELPS: Record<ChangeCurveStage, string> = {
 /** The page keeps this many readings a group; the oldest goes when a new one comes. */
 export const CURVE_KEPT = ADKAR_ADD_MAX.curve;
 
+/**
+ * Why a reading isn't added: the group already keeps CURVE_KEPT readings,
+ * all from after its day, so it would drop off at once (`readingKept`).
+ */
+export const CURVE_TOO_OLD = `This group already keeps ${CURVE_KEPT} later readings, so one from that day wouldn't be kept.`;
+
 /** The round's sheet id: Quick Vote's room carries it, and a saved result names it. */
 export const CURVE_SHEET_ID = "adkar-curve";
 
@@ -93,6 +99,16 @@ export function withReading(group: AdkarGroup, reading: ChangeCurveReading): Adk
     .sort((a, b) => (a.r.on < b.r.on ? -1 : a.r.on > b.r.on ? 1 : a.k - b.k))
     .map((x) => x.r);
   return { ...group, curve: sorted.slice(-CURVE_KEPT) };
+}
+
+/**
+ * Whether `withReading` keeps `reading`: false when the group already keeps
+ * CURVE_KEPT readings, all dated after it, so it would sort first and drop
+ * off at once. The page and set_curve refuse such a reading (CURVE_TOO_OLD)
+ * rather than say it was saved.
+ */
+export function readingKept(group: AdkarGroup, reading: ChangeCurveReading): boolean {
+  return (withReading(group, reading).curve ?? []).some((r) => r.id === reading.id);
 }
 
 /** The group without one reading (unchanged when it isn't there). */
