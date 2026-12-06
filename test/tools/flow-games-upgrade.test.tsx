@@ -960,6 +960,40 @@ describe("coin-flip kanban", () => {
     );
   });
 
+  it("greys a move into a full column with the reason, and keeps focus on a card whose change is refused, saying why once", async () => {
+    const round = {
+      ...boardRound([card("A1", 0, 1), card("B1", 1, 2)]),
+      limits: { doing: 0, checking: 1 },
+    };
+    seed([fbRun(1, { play: { seed: 7, rounds: [round] } } as Partial<FlowGameRun>)]);
+    renderPage();
+    const a1 = () => fbOf(id(1)).play.rounds[0].cards?.find((c) => c.id === "A1");
+    fireEvent.keyDown(await screen.findByRole("button", { name: "Change A1, Ana's card" }, SLOW), {
+      key: "Enter",
+    });
+    // Checking is full: the move is greyed but reachable, named apart from its reason.
+    const full = screen.getByRole("menuitem", { name: "Move to Checking" });
+    expect(full).toHaveAttribute("aria-disabled", "true");
+    expect(full).toHaveAccessibleDescription("Checking is at its limit.");
+    fireEvent.click(full);
+    expect(a1()).toMatchObject({ stage: 1 });
+    // The menu stays open on the reason.
+    expect(screen.getByRole("menuitem", { name: "Move to Done" })).toBeInTheDocument();
+    // A change refused when it's chosen (here the games aren't read back yet).
+    vi.spyOn(useFlowGames.persist, "hasHydrated").mockReturnValue(false);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move to Done" }));
+    expect(a1()).toMatchObject({ stage: 1 });
+    const why = "The games are still loading. Try again in a moment.";
+    expect(screen.getByText(why)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("live-polite")).toHaveTextContent(why));
+    // Focus goes back to the card, never to the page.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Change A1, Ana's card" })
+      )
+    );
+  });
+
   it("records a round on its last day, shows its results, then starts the next on the same board", async () => {
     // A round of 3 days (the fewest) with 2 played.
     let round = boardRound([], 3);

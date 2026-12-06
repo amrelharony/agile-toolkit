@@ -27,6 +27,7 @@ import {
   fbRoundLabel,
   fbTakeaway,
   firstPlayer,
+  fullColumn,
   lawPoints,
   limitsText,
   newRound,
@@ -252,6 +253,11 @@ describe("a new round and a card changed by hand", () => {
       reason: "Only a card in Doing or Checking can be blocked.",
     });
     expect(changeCard(r, "Z9", { kind: "unblock" })).toEqual({ ok: false, reason: FB_NO_CARD });
+    // The Change menu greys the same moves, with the same words.
+    expect(fullColumn(r, CHECKING)).toBe("Checking is at its limit.");
+    expect(fullColumn(r, DOING)).toBeNull();
+    expect(fullColumn(r, DONE)).toBeNull();
+    expect(done.ok && fullColumn(done.round, CHECKING)).toBeNull();
   });
 
   it("starts with Doing at players − 1 and Checking at half the players", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Coins, LayoutGrid, ListChecks, Play } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
@@ -29,6 +29,7 @@ import {
   defaultLimits,
   fbRoundLabel,
   firstPlayer,
+  fullColumn,
   limitsText,
   paceLine,
   playerLetter,
@@ -119,12 +120,17 @@ export function FeaturebanView({
     null
   );
   const [problem, setProblem] = useState<string | null>(null);
+  // A refusal shows under the day's controls and is said once, wherever focus is.
+  const refuse = (why: string) => {
+    setProblem(why);
+    announce(why);
+  };
 
   const playDay = (flips: Flip[]): boolean => {
     if (!latest) return false;
     const r = actions.playDay(flips);
     if (!r.ok) {
-      setProblem(r.reason);
+      refuse(r.reason);
       return false;
     }
     const day = latest.day + 1;
@@ -203,8 +209,14 @@ export function FeaturebanView({
           readOnly={readOnly}
           onChange={(cardId, change) => {
             const why = actions.change(cardId, change);
-            setProblem(why);
-            if (!why) focusSoon(`[data-fb-card="${cardId}"]|[data-run-heading]`);
+            if (why) {
+              // The card stays put, and its menu hands focus back to it.
+              refuse(why);
+              return why;
+            }
+            setProblem(null);
+            focusSoon(`[data-fb-card="${cardId}"]|[data-run-heading]`);
+            return null;
           }}
         />
       )}
@@ -458,7 +470,8 @@ function Board({
   run: RunOf<"featureban">;
   round: FbRound;
   readOnly: boolean;
-  onChange: (cardId: string, change: FbChange) => void;
+  /** Change a card; the reason when it can't be changed. */
+  onChange: (cardId: string, change: FbChange) => string | null;
 }) {
   const cards = boardCards(round.cards ?? []);
   const left = Math.max(0, FLOW_GAMES_LIMITS.cards - cards.length);
@@ -505,6 +518,7 @@ function Board({
                         card={card}
                         name={run.players[card.owner] ?? `Player ${card.owner + 1}`}
                         readOnly={readOnly}
+                        fullWhy={(to) => fullColumn(round, to)}
                         onChange={(change) => onChange(card.id, change)}
                       />
                     </li>
@@ -528,20 +542,24 @@ function CardChip({
   card,
   name,
   readOnly,
+  fullWhy,
   onChange,
 }: {
   card: FbCard;
   name: string;
   readOnly: boolean;
-  onChange: (change: FbChange) => void;
+  /** Why the card can't move into a column now (it is at its limit), or null. */
+  fullWhy: (stage: number) => string | null;
+  /** Change the card; the reason when it can't be changed. */
+  onChange: (change: FbChange) => string | null;
 }) {
   const tone = TONES[card.owner % TONES.length];
+  const uid = useId();
   // After a change the page moves focus to the card where it now is; a menu
-  // closed without one hands focus back to its card as usual.
+  // closed without one, or on a change refused, hands focus back to its card.
   const changed = useRef(false);
   const choose = (change: FbChange) => {
-    changed.current = true;
-    onChange(change);
+    changed.current = onChange(change) === null;
   };
   const body = (
     <>
@@ -581,11 +599,39 @@ function CardChip({
           e.preventDefault();
         }}
       >
-        {moves.map((to) => (
-          <DropdownMenuItem key={to} onSelect={() => choose({ kind: "move", to })}>
-            Move to {FB_STAGES[to]}
-          </DropdownMenuItem>
-        ))}
+        {moves.map((to) => {
+          const label = `Move to ${FB_STAGES[to]}`;
+          const why = fullWhy(to);
+          if (!why)
+            return (
+              <DropdownMenuItem key={to} onSelect={() => choose({ kind: "move", to })}>
+                {label}
+              </DropdownMenuItem>
+            );
+          // A column at its limit: greyed with the reason under it, still
+          // reachable with the arrow keys so everyone hears why; choosing it
+          // moves nothing and the menu stays open on the reason.
+          const labelId = `${uid}-${to}`;
+          const reasonId = `${labelId}-why`;
+          return (
+            <DropdownMenuItem
+              key={to}
+              aria-disabled="true"
+              aria-labelledby={labelId}
+              aria-describedby={reasonId}
+              textValue={label}
+              onSelect={(event) => event.preventDefault()}
+              className="flex-col items-start gap-0.5"
+            >
+              <span id={labelId} className="min-w-0 opacity-50">
+                {label}
+              </span>
+              <span id={reasonId} className="min-w-0 text-xs text-sub">
+                {why}
+              </span>
+            </DropdownMenuItem>
+          );
+        })}
         {open && (
           <DropdownMenuItem
             onSelect={() => choose(card.blocked ? { kind: "unblock" } : { kind: "block" })}

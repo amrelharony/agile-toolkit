@@ -112,6 +112,14 @@ export function hasRoom(
   return limit <= 0 || cards.filter((c) => c.stage === stage).length < limit;
 }
 
+/** Why a card can't move into `stage` now ("Checking is at its limit."), or null when it can. */
+export function fullColumn(round: Pick<FbRound, "cards" | "limits">, stage: number): string | null {
+  if (stage !== DOING && stage !== CHECKING) return null;
+  return hasRoom(round.cards ?? [], stage, round.limits)
+    ? null
+    : `${FB_STAGES[stage]} is at its limit.`;
+}
+
 /** Whether the board has room for a new card at all (the 80-card cap). */
 export const boardFull = (cards: readonly FbCard[]) =>
   boardCards(cards).length >= FLOW_GAMES_LIMITS.cards;
@@ -342,8 +350,8 @@ export function changeCard(
     const to = wholeIn(change.to, DOING, DONE);
     if (to === undefined || to === card.stage)
       return { ok: false, reason: `${card.id} is already in ${FB_STAGES[card.stage]}.` };
-    if ((to === DOING || to === CHECKING) && !hasRoom(cards, to, round.limits))
-      return { ok: false, reason: `${FB_STAGES[to]} is at its limit.` };
+    const full = fullColumn({ cards, limits: round.limits }, to);
+    if (full) return { ok: false, reason: full };
     card.stage = to;
     if (to === DONE) {
       card.doneDay = Math.max(card.startDay, round.day);
