@@ -17,7 +17,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, Lightbulb, ListChecks, Plus, Trash2, Waypoints } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { DayInput } from "@/components/shared/day-input";
-import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
 import { ScalePicker } from "@/components/shared/scale-picker";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
@@ -128,13 +128,22 @@ function AddLeanForm({
 }: {
   kind: LeanItemKind;
   lean: AdkarLeanChange;
-  onAdd: (fields: NewLeanItem) => void;
+  /** False when nothing was saved (too big to save): the typed text stays. */
+  onAdd: (fields: NewLeanItem) => boolean;
 }) {
   const words = ADD_WORDS[kind];
-  const form = useItemForm<Draft, NewLeanItem, "text" | "expect">({
+  const form: ItemFormState<Draft, "text" | "expect"> = useItemForm<
+    Draft,
+    NewLeanItem,
+    "text" | "expect"
+  >({
     initial: { text: "", expect: "" },
     validate: (d) => validateLeanItem(d, lean, kind),
-    onSave: (v) => onAdd(v),
+    // Cleared only once it is saved, so a refused write keeps what was typed.
+    onSave: (v) => {
+      if (onAdd(v)) form.reset();
+    },
+    resetOnSave: false,
   });
   return (
     <ItemForm
@@ -285,13 +294,14 @@ export function LeanChange({ initiative: i, lens }: { initiative: AdkarInitiativ
         const item = listOf(leanOf(next), a.kind).find((y) => y.id === a.id);
         return item ? withLeanItemBack(acc, a.kind, item, Number.MAX_SAFE_INTEGER) : acc;
       }, x);
-    let ok = true;
+    // Too big to save: nothing was written, so no "Added" toast, and every
+    // suggestion stays (the page says why).
+    if (!lens.change(withAdded)) return items.map((_, k) => k);
     undoable({
       id: `adkar-lean-accept-${added[0].id}`,
       label: added.length === 1 ? "Added the suggestion" : `Added ${added.length} suggestions`,
-      apply: () => {
-        ok = lens.change(withAdded);
-      },
+      // Written just above, only once it went through.
+      apply: () => {},
       revert: () =>
         lens.change((x) => {
           let out = x;
@@ -299,7 +309,6 @@ export function LeanChange({ initiative: i, lens }: { initiative: AdkarInitiativ
           return out;
         }),
     });
-    if (!ok) return items.map((_, k) => k);
     lens.record(ADKAR_ACTIONS.LEAN_ITEMS_DRAFTED, {
       source: drafted?.source ?? "fallback",
       count: ids.size,

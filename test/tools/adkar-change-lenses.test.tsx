@@ -5,7 +5,8 @@ import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { AdkarInitiative } from "@/lib/stores/workspace-types";
-import { ADKAR_DOC_ID, ADKAR_LEGACY_KEY, ADKAR_MOVED_KEY } from "@/lib/adkar/model";
+import { ENTITY_ROW_MAX_BYTES } from "@/lib/stores/workspace-types";
+import { ADKAR_DOC_ID, ADKAR_LEGACY_KEY, ADKAR_MOVED_KEY, ADKAR_TOO_BIG } from "@/lib/adkar/model";
 import { CHANGE_CURVE_STAGES, CURVE_LABEL, WHAT_HELPS } from "@/lib/adkar/curve";
 import { LEAN_TEMPLATES } from "@/lib/adkar/lean-templates";
 
@@ -250,6 +251,45 @@ describe("Lean Change", () => {
     });
     undoLast();
     expect(first()?.leanChange?.options ?? []).toEqual([]);
+  });
+
+  describe("on a document too big to grow", () => {
+    // A second change whose description alone passes what a row holds.
+    const filler = (): AdkarInitiative => ({
+      id: "i2",
+      name: "Filler",
+      startDate: "2026-09-01",
+      currentStage: "awareness",
+      stageHistory: [{ stage: "awareness", enteredAt: "2026-09-01" }],
+      description: "界".repeat(Math.ceil(ENTITY_ROW_MAX_BYTES / 3)),
+    });
+
+    it("keeps the typed insight when the add is refused", async () => {
+      seed([initiative(), filler()]);
+      renderPage();
+      await openTab("Lean Change");
+      const field = await screen.findByRole("textbox", { name: /^Insight/ });
+      fireEvent.change(field, { target: { value: "Support worries about incidents" } });
+      fireEvent.click(screen.getByRole("button", { name: "Add insight" }));
+      expect(first()?.leanChange).toBeUndefined();
+      expect(screen.getByRole("alert")).toHaveTextContent(ADKAR_TOO_BIG);
+      expect(field).toHaveValue("Support worries about incidents");
+      expect(logs).toEqual([]);
+    });
+
+    it("shows no Added toast and keeps the suggestion when accepting is refused", async () => {
+      seed([initiative(), filler()]);
+      renderPage();
+      await openTab("Lean Change");
+      fireEvent.click(await screen.findByRole("button", { name: /Suggest without AI/ }));
+      const option = LEAN_TEMPLATES.barrier.desire[0].text;
+      fireEvent.click(await screen.findByRole("button", { name: `Add: Option: ${option}` }));
+      expect(first()?.leanChange).toBeUndefined();
+      expect(toastSpy.mock.calls.map((c) => c[0])).not.toContain("Added the suggestion");
+      expect(screen.getByRole("button", { name: `Add: Option: ${option}` })).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent(ADKAR_TOO_BIG);
+      expect(logs).toEqual([]);
+    });
   });
 });
 
