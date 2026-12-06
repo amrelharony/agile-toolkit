@@ -300,6 +300,23 @@ describe("the forms' checks", () => {
     expect(edit.ok && "watch" in edit.values).toBe(false);
   });
 
+  it("doesn't check the size once people are listed (the field locks, and isn't saved)", () => {
+    const listed = validateOrgTeam(
+      { ...EMPTY_TEAM_DRAFT, name: "Data", members: ["Sam", "Kai"], size: "120" },
+      { id: "new", others, at: AT }
+    );
+    expect(listed.ok).toBe(true);
+    expect(listed.ok && listed.values.members).toEqual(["Sam", "Kai"]);
+    expect(listed.ok && "size" in listed.values).toBe(false);
+    const unlisted = validateOrgTeam(
+      { ...EMPTY_TEAM_DRAFT, name: "Data", size: "120" },
+      { id: "new", others, at: AT }
+    );
+    expect(!unlisted.ok && unlisted.errors.size).toBe(
+      "A team's size is a whole number from 1 to 99."
+    );
+  });
+
   it("asks for two different teams, no twin link, and keeps an end day only for close work", () => {
     const teams = [team("a", "A"), team("b", "B")];
     const same = validateInteraction(

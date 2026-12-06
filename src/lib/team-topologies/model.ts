@@ -788,7 +788,12 @@ export function validateOrgTeam(
   } else if (draft.areas.some((a) => a.name.trim().length > TEAM_TOPOLOGY_MAX.area)) {
     errors.areas = `An area's name is ${TEAM_TOPOLOGY_MAX.area} characters at most.`;
   }
-  if (size !== undefined && !(Number.isInteger(size) && size >= 1 && size <= 99)) {
+  // Listed people are the size: the Size field locks then, and isn't saved, so it isn't checked.
+  if (
+    members.length === 0 &&
+    size !== undefined &&
+    !(Number.isInteger(size) && size >= 1 && size <= 99)
+  ) {
     errors.size = "A team's size is a whole number from 1 to 99.";
   }
   const team: OrgTeam = {
