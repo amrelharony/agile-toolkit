@@ -1,0 +1,273 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { AdkarInitiative } from "@/lib/stores/workspace-types";
+import type { ChoiceRoundResult } from "@/lib/realtime/vote-room/choice";
+import { ADKAR_DOC_ID, ADKAR_LEGACY_KEY, ADKAR_MOVED_KEY } from "@/lib/adkar/model";
+import { CHANGE_CURVE_STAGES, CURVE_LABEL, CURVE_SHEET_ID } from "@/lib/adkar/curve";
+
+/**
+ * ADKAR's Ask the group with a live room open (amendments §All 16). jsdom
+ * has no live rooms, so the vote kit's panel is a stub that opens and
+ * closes a room the way the kit tells the page (`onLiveChange`), and the
+ * test plays the kit's signed end (`endRoomRef`). Covered: the subject is
+ * held from the room's first non-null call, every other Ask waits with
+ * "End the live round to change this.", and deleting the asked group or
+ * closing the card asks first ("End the live room?"), ends the room for
+ * every phone and only then goes on.
+ */
+
+type PanelProps = {
+  minN?: number;
+  onLiveChange?: (room: { minN: number; unsaved: boolean } | null) => void;
+  endRoomRef?: { current: (() => Promise<void>) | null };
+  onSave: (result: ChoiceRoundResult) => false | (() => void);
+  oneScreen?: { action: ReactNode };
+  blockedReason?: string | null;
+};
+
+const panel = vi.hoisted(() => ({
+  props: null as PanelProps | null,
+  /** The kit opening its room: its first non-null onLiveChange. */
+  open: (() => undefined) as () => void,
+  /** The kit telling the page again (results shown or saved). */
+  tell: (() => undefined) as (unsaved: boolean) => void,
+  /** The host closing the room. */
+  close: (() => undefined) as () => void,
+}));
+
+vi.mock("@/components/collab/vote-room", async () => {
+  const { useEffect, useRef, useState } = await import("react");
+  return {
+    VoteRoundPanel: (props: PanelProps) => {
+      const [live, setLive] = useState(false);
+      panel.props = props;
+      // As the kit: a panel that goes while hosting tells the page null.
+      const hosting = useRef({ live, tell: props.onLiveChange });
+      hosting.current = { live, tell: props.onLiveChange };
+      useEffect(
+        () => () => {
+          if (hosting.current.live) hosting.current.tell?.(null);
+        },
+        []
+      );
+      const minN = props.minN ?? 5;
+      panel.open = () => {
+        setLive(true);
+        props.onLiveChange?.({ minN, unsaved: false });
+      };
+      panel.tell = (unsaved) => props.onLiveChange?.({ minN, unsaved });
+      panel.close = () => {
+        setLive(false);
+        props.onLiveChange?.(null);
+      };
+      // As the kit: the room replaces the run-mode card, and a blocked
+      // round shows its reason instead of the buttons (an open room stays).
+      if (live) return <p>The live room</p>;
+      if (props.blockedReason) return <p>{props.blockedReason}</p>;
+      return <div>{props.oneScreen?.action}</div>;
+    },
+  };
+});
+vi.mock("@/lib/realtime/vote-room/use-vote-room", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/realtime/vote-room/use-vote-room")>()),
+  useVoteRoomsAvailable: () => ({ available: true, reason: null }),
+}));
+
+const toastSpy = vi.hoisted(() =>
+  Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn(), success: vi.fn() })
+);
+vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
+vi.mock("@/lib/data/use-legacy-migration-mode", () => ({ useLegacyMigrationMode: () => "off" }));
+const logs = vi.hoisted(() => [] as { action: string; payload?: Record<string, unknown> }[]);
+vi.mock("@/lib/history/use-history-logger", () => ({
+  useHistoryLogger: () => ({
+    log: (action: string, payload?: Record<string, unknown>) => logs.push({ action, payload }),
+  }),
+}));
+vi.mock("@/components/layout/tool-page-wrapper", () => ({
+  ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
+vi.mock("@/components/shared/export-button", () => ({ ExportButton: () => null }));
+vi.mock("@/app/(tools)/adkar/charts", () => ({ AdkarStageFunnelChart: () => null }));
+
+import { AdkarTool } from "@/app/(tools)/adkar/adkar-client";
+
+const NAME = "Trunk-based development";
+const LIVE_REASON = "End the live round to change this.";
+
+const initiative = (): AdkarInitiative => ({
+  id: "i1",
+  name: NAME,
+  startDate: "2026-09-01",
+  currentStage: "desire",
+  stageHistory: [
+    { stage: "awareness", enteredAt: "2026-09-01" },
+    { stage: "desire", enteredAt: "2026-09-21" },
+  ],
+  groups: [
+    { id: "g1", name: "Support", scores: { awareness: 4 } },
+    { id: "g2", name: "Sales", scores: { awareness: 3 } },
+  ],
+});
+
+const stored = () => useWorkspaceStore.getState().adkarDocs?.find((d) => d.id === ADKAR_DOC_ID);
+const groupsNow = () => stored()?.initiatives[0]?.groups ?? [];
+
+/** The room's totals for the curve's sheet, in stage order. */
+const roomResult = (totals: number[]): ChoiceRoundResult => ({
+  kind: "choice",
+  roundId: "room-1",
+  tool: "quick-vote",
+  sheetId: CURVE_SHEET_ID,
+  title: "Where are you now?",
+  mode: "single",
+  limit: 1,
+  closedAt: new Date().toISOString(),
+  minN: 5,
+  ballots: totals.reduce((a, b) => a + b, 0),
+  source: "live",
+  options: CHANGE_CURVE_STAGES.map((s, k) => ({
+    id: s,
+    text: CURVE_LABEL[s],
+    total: totals[k],
+    backers: null,
+  })),
+});
+
+const renderPage = () =>
+  render(
+    <LiveAnnouncerProvider>
+      <TooltipProvider>
+        <AdkarTool />
+      </TooltipProvider>
+    </LiveAnnouncerProvider>
+  );
+
+const openTab = (label: string) => {
+  const tab = screen.getByRole("tab", { name: `${label} for ${NAME}` });
+  fireEvent.mouseDown(tab, { button: 0 });
+  fireEvent.click(tab);
+};
+
+/** Open the round card for Support and open its live room. */
+const goLive = async () => {
+  renderPage();
+  openTab("Change curve");
+  fireEvent.click(await screen.findByRole("button", { name: "Ask the group: Support" }));
+  await screen.findByRole("heading", { name: "Ask the group: Support" }, { timeout: 5000 });
+  act(() => panel.open());
+};
+
+/** A signed end the test resolves by hand, as the kit's endRoomRef. */
+const holdEnd = () => {
+  let finish: () => void = () => undefined;
+  const end = vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      })
+  );
+  panel.props!.endRoomRef!.current = end;
+  return { end, finish: () => finish() };
+};
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 10, 30, 9, 0, 0));
+  toastSpy.mockReset();
+  logs.length = 0;
+  panel.props = null;
+  window.localStorage.removeItem(ADKAR_LEGACY_KEY);
+  window.localStorage.removeItem(ADKAR_MOVED_KEY);
+  useWorkspaceStore.setState({
+    adkarDocs: [{ id: ADKAR_DOC_ID, initiatives: [initiative()] }],
+    teamMembers: [],
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  useWorkspaceStore.setState({ adkarDocs: [], teamMembers: [] });
+});
+
+describe("a live room on Ask the group", () => {
+  it("holds its subject: every other Ask waits, and Save round writes to the asked group", async () => {
+    await goLive();
+    expect(screen.getByRole("button", { name: "Ask the group: Sales" })).toBeDisabled();
+    expect(screen.getByText(LIVE_REASON)).toBeInTheDocument();
+    // The card's tab goes back to ADKAR, and the kit tells the page again.
+    openTab("ADKAR");
+    act(() => panel.tell(true));
+    let undo: false | (() => void) = false;
+    act(() => {
+      undo = panel.props!.onSave(roomResult([0, 0, 1, 4, 0, 0, 0]));
+    });
+    expect(undo).toBeTypeOf("function");
+    const [support, sales] = groupsNow();
+    expect(support.curve).toEqual([
+      expect.objectContaining({ stage: "low", source: "room", answers: 5 }),
+    ]);
+    expect(sales.curve).toBeUndefined();
+    expect(logs).toEqual([{ action: "curve_collected", payload: { stage: "low", answers: 5 } }]);
+    // Closed, the other groups can be asked again.
+    act(() => panel.close());
+    openTab("Change curve");
+    expect(await screen.findByRole("button", { name: "Ask the group: Sales" })).toBeEnabled();
+    expect(screen.queryByText(LIVE_REASON)).toBeNull();
+  });
+
+  it("asks before deleting the asked group, and deletes only once the room has ended", async () => {
+    await goLive();
+    openTab("ADKAR");
+    fireEvent.click(screen.getByRole("button", { name: `Delete the group Support from ${NAME}` }));
+    const dialog = await screen.findByRole("dialog", { name: "End the live room?" });
+    expect(groupsNow().map((g) => g.id)).toEqual(["g1", "g2"]);
+    // Keep the room: nothing happens.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Keep the room" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(groupsNow().map((g) => g.id)).toEqual(["g1", "g2"]);
+
+    const { end, finish } = holdEnd();
+    fireEvent.click(screen.getByRole("button", { name: `Delete the group Support from ${NAME}` }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog", { name: "End the live room?" })).getByRole(
+        "button",
+        { name: "End it and delete" }
+      )
+    );
+    expect(end).toHaveBeenCalledTimes(1);
+    // Phones hear the end first: the group is still there until it has gone out.
+    expect(groupsNow().map((g) => g.id)).toEqual(["g1", "g2"]);
+    await act(async () => finish());
+    expect(groupsNow().map((g) => g.id)).toEqual(["g2"]);
+  });
+
+  it("deletes another group at once, without asking", async () => {
+    await goLive();
+    openTab("ADKAR");
+    fireEvent.click(screen.getByRole("button", { name: `Delete the group Sales from ${NAME}` }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(groupsNow().map((g) => g.id)).toEqual(["g1"]);
+  });
+
+  it("asks before closing the card, ending the room first", async () => {
+    await goLive();
+    const { end, finish } = holdEnd();
+    fireEvent.click(screen.getByRole("button", { name: "Close Ask the group" }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog", { name: "End the live room?" })).getByRole(
+        "button",
+        { name: "End it and close" }
+      )
+    );
+    expect(end).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("heading", { name: "Ask the group: Support" })).toBeInTheDocument();
+    await act(async () => finish());
+    expect(screen.queryByRole("heading", { name: "Ask the group: Support" })).toBeNull();
+  });
+});
