@@ -18,7 +18,7 @@ import { agendaPrompt } from "./facilitator-timers.server";
 import { feedbackStudioSummaryPrompt } from "./feedback-studio.server";
 import { flowInsightsClassifyPrompt } from "./flow-insights.server";
 import { hillChartUpdateNotePrompt } from "./hill-chart.server";
-import { icebreakerPromptsPrompt } from "./icebreaker.server";
+import { icebreakerPromptsPrompt, icebreakerWordsPrompt } from "./icebreaker.server";
 import { impactMapDraftPrompt } from "./impact-map.server";
 import { impedimentsClusterPrompt } from "./impediments.server";
 import { improveNextExperimentPrompt } from "./improve.server";
@@ -75,6 +75,7 @@ export const AI_PROMPTS: readonly (AiTaskPrompt<any> & { taskId: string })[] = [
   flowInsightsClassifyPrompt,
   hillChartUpdateNotePrompt,
   icebreakerPromptsPrompt,
+  icebreakerWordsPrompt,
   impactMapDraftPrompt,
   impedimentsClusterPrompt,
   improveNextExperimentPrompt,
