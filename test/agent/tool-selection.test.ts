@@ -543,6 +543,24 @@ describe("selectTurnToolIds on the real registry", () => {
       }
     });
 
+    // P3.10c: ADKAR's four lens verbs on its own page, beside its first ones.
+    // Its next steps go to the Stakeholder Map, 1:1s, Kudos and the retro, and
+    // Ask the group borrows Quick Vote's room, but none of those pages offers
+    // Amr the lens verbs.
+    it("gives ADKAR's page its lens verbs, and the pages it reaches none of them", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      const verbs = ["set_kotter_step", "add_lean_item", "move_experiment", "set_curve"].map(
+        (verb) => `tool.adkar.${verb}`
+      );
+      expect(own("adkar")).toEqual(expect.arrayContaining(["tool.adkar.list_state", ...verbs]));
+      for (const other of ["quick-vote", "kudos", "stakeholder-map", "one-on-one", "retro"]) {
+        expect(
+          own(other).filter((id) => verbs.includes(id)),
+          other
+        ).toEqual([]);
+      }
+    });
+
     // P3.8c: the product games' five verbs and the borrowed wall's room verbs
     // on Buy-a-Feature's page; the Hypothesis Tracker, Sprint Planning and the
     // Epic Roadmap take its sends, the box asks the room in Quick Vote, the
