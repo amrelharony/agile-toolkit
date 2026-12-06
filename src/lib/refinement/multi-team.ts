@@ -290,6 +290,34 @@ export function closedSessions(sessions: readonly MultiTeamRefinement[]): MultiT
     .sort((a, b) => at(b).localeCompare(at(a)) || newerFirst(a, b));
 }
 
+/**
+ * Each session's name where a list must tell them apart (an earlier
+ * session's row, its Delete and its Export): its title, numbered when
+ * another in the list shares it (ignoring case), "(1)" for the one started
+ * first, so a newer one never renumbers the others.
+ */
+export function sessionNames(
+  sessions: readonly Pick<MultiTeamRefinement, "id" | "title" | "createdAt">[]
+): Map<string, string> {
+  const groups = new Map<string, Pick<MultiTeamRefinement, "id" | "title" | "createdAt">[]>();
+  for (const s of sessions) {
+    const key = nameKey(s.title);
+    groups.set(key, [...(groups.get(key) ?? []), s]);
+  }
+  const out = new Map<string, string>();
+  for (const group of Array.from(groups.values())) {
+    if (group.length === 1) {
+      out.set(group[0].id, group[0].title);
+      continue;
+    }
+    const oldestFirst = [...group].sort(
+      (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)
+    );
+    oldestFirst.forEach((s, i) => out.set(s.id, `${s.title} (${i + 1})`));
+  }
+  return out;
+}
+
 /** The session's pick for a story, if it has one. */
 export function pickFor(
   session: Pick<MultiTeamRefinement, "picks">,

@@ -549,6 +549,36 @@ describe("the summary and the Dependency Map", () => {
     expect(stored("mtref_older")?.status).toBe("closed");
   });
 
+  it("names earlier sessions that share a title apart, in their rows, bins and exports", async () => {
+    const title = "Refinement 1 Dec 2026";
+    useWorkspaceStore.setState({
+      multiTeamRefinements: [
+        session({ id: "mtref_1", title, status: "closed", closedAt: AT }),
+        session({
+          id: "mtref_2",
+          title,
+          teams: ["Payments", "Data"],
+          status: "closed",
+          createdAt: "2026-11-30T11:00:00.000Z",
+          closedAt: "2026-11-30T12:00:00.000Z",
+        }),
+      ],
+    });
+    renderPage();
+    expect(await screen.findByRole("button", { name: `Delete ${title} (1)` })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: `Delete ${title} (2)` })).toBeInTheDocument();
+    expect(screen.getByText(`${title} (2)`)).toBeInTheDocument();
+    expect(
+      exported.all
+        .filter((e) => e.context)
+        .slice(-2)
+        .map((e) => e.context)
+    ).toEqual([`${title} (2)`, `${title} (1)`]);
+    // Each bin deletes its own.
+    fireEvent.click(screen.getByRole("button", { name: `Delete ${title} (2)` }));
+    expect(sessions().map((s) => s.id)).toEqual(["mtref_1"]);
+  });
+
   it("puts the open session in the page's Markdown", async () => {
     useWorkspaceStore.setState({
       multiTeamRefinements: [session({ picks: [{ storyId: "a", team: "Payments" }] })],

@@ -15,6 +15,7 @@ import {
   dayLabel,
   multiTeamMarkdown,
   multiTeamSummary,
+  sessionNames,
   teamLineText,
   type SummaryStory,
 } from "@/lib/refinement/multi-team";
@@ -52,6 +53,9 @@ export function EarlierSessions({
   }, [focusId, onFocused]);
 
   const byId = useMemo(() => new Map(stories.map((s) => [s.id, s])), [stories]);
+  // Two sessions may keep the same title (today's default): numbered, each row,
+  // Delete and Export has a name of its own.
+  const names = useMemo(() => sessionNames(sessions), [sessions]);
 
   const remove = (s: MultiTeamRefinement) => {
     onRemove(s);
@@ -79,6 +83,7 @@ export function EarlierSessions({
           // Only the stories still there, in the order the session picked them.
           const picked = s.picks.flatMap((p) => byId.get(p.storyId) ?? []);
           const summary = multiTeamSummary(s, picked);
+          const name = names.get(s.id) ?? s.title;
           return (
             <li key={s.id} className="py-2">
               <details>
@@ -89,7 +94,7 @@ export function EarlierSessions({
                   }}
                   className="flex min-h-9 cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 rounded text-sm text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11"
                 >
-                  <span className="min-w-0 break-words font-medium">{s.title}</span>
+                  <span className="min-w-0 break-words font-medium">{name}</span>
                   <span className="min-w-0 break-words text-xs text-sub">
                     {dayLabel(s.date)} · {s.teams.join(", ")}
                   </span>
@@ -115,11 +120,11 @@ export function EarlierSessions({
                   <div className="flex flex-wrap items-center gap-2">
                     <ExportButton
                       filename="refinement-teams"
-                      context={s.title}
+                      context={name}
                       markdown={multiTeamMarkdown(s, picked)}
                     />
                     <IconButton
-                      label={`Delete ${s.title}`}
+                      label={`Delete ${name}`}
                       icon={<Trash2 className="h-4 w-4" />}
                       variant="danger-ghost"
                       onClick={() => remove(s)}

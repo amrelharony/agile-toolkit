@@ -29,6 +29,7 @@ import {
   readMultiTeamRefinements,
   reopenedSession,
   sessionFits,
+  sessionNames,
   staleOpenSessions,
   startProblem,
   teamLineText,
@@ -170,6 +171,19 @@ describe("readMultiTeamRefinements", () => {
     expect(openSession(readMultiTeamRefinements(ended))).toBeNull();
     expect(staleOpenSessions(ended, null, NOW)).toEqual([]);
     expect(staleOpenSessions(undefined, null, NOW)).toEqual([]);
+  });
+
+  it("names sessions apart, numbering a shared title from the one started first", () => {
+    const names = sessionNames([
+      session({ id: "c", title: "Refinement 1 Dec 2026", createdAt: LATER }),
+      session({ id: "b", title: "Q1 joint" }),
+      session({ id: "a", title: "refinement 1 dec 2026", createdAt: AT }),
+    ]);
+    expect(Object.fromEntries(names)).toEqual({
+      a: "refinement 1 dec 2026 (1)",
+      b: "Q1 joint",
+      c: "Refinement 1 Dec 2026 (2)",
+    });
   });
 
   it("rebuilds links from known fields, one per route", () => {
