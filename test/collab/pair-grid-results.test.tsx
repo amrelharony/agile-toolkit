@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { PairGridResults } from "@/components/collab/vote-room/pair-grid-results";
@@ -294,5 +296,15 @@ describe("the kit's round views", () => {
     unmount();
     const { container } = render(<RoundBoard room={room(XY)} />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("is drawn on the host's big screen above the live count, until Reveal", () => {
+    const host = readFileSync(
+      join(process.cwd(), "src/components/collab/vote-room/host-vote-room.tsx"),
+      "utf8"
+    );
+    const board = host.indexOf("<RoundBoard room={room} />");
+    expect(board).toBeGreaterThan(host.indexOf("<LiveRoundResults room={room} />"));
+    expect(host.indexOf("<VoteLiveCount", board)).toBeGreaterThan(board);
   });
 });
