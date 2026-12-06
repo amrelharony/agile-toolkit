@@ -493,23 +493,45 @@ export interface SuggestedPick {
 
 /**
  * The session with suggested picks set, each only on a story that has no
- * likely team yet (a team picked meanwhile stays), and the stories it set.
+ * likely team yet (a team picked meanwhile stays), the stories it set, and
+ * those it left out because the session holds no more picks (`full`), so
+ * the page can say so rather than call them decided.
  */
 export function withSuggestedPicks(
   session: MultiTeamRefinement,
   suggested: readonly SuggestedPick[],
   now: string
-): { session: MultiTeamRefinement; applied: string[] } {
+): { session: MultiTeamRefinement; applied: string[]; full: string[] } {
   let next = session;
   const applied: string[] = [];
+  const full: string[] = [];
   for (const s of suggested) {
     if (pickFor(next, s.storyId)?.team || applied.includes(s.storyId)) continue;
     const result = withPick(next, s.storyId, { team: s.team, also: s.also ?? [] }, now);
-    if (!("session" in result)) continue;
+    if (!("session" in result)) {
+      if (result.reason === "full" && !full.includes(s.storyId)) full.push(s.storyId);
+      continue;
+    }
     next = result.session;
     applied.push(s.storyId);
   }
-  return { session: next, applied };
+  return { session: next, applied, full };
+}
+
+/**
+ * Whether the session can't take a likely team for any of `undecided` (the
+ * stories with none yet): it holds MAX.picks picks and none of them is on
+ * one of these stories (a story with a pick can always change it).
+ */
+export function noRoomForPicks(
+  session: Pick<MultiTeamRefinement, "picks">,
+  undecided: readonly string[]
+): boolean {
+  return (
+    undecided.length > 0 &&
+    session.picks.length >= MAX.picks &&
+    undecided.every((id) => !pickFor(session, id))
+  );
 }
 
 /**

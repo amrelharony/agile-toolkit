@@ -95,6 +95,16 @@ export const PICK_REFUSED: Record<PickRefusal, string> = {
 export const ALREADY_OPEN =
   "A session with several teams is already open. End it before you start another.";
 
+/** What accepting suggestions did: the stories it set, and why it left others out. */
+export interface AcceptedSuggestions {
+  applied: string[];
+  /**
+   * The session holds no more picks, or would be too big to save; null when
+   * every story left out got a likely team meanwhile.
+   */
+  refused: string | null;
+}
+
 export interface MultiTeam {
   /** The team's open session, if any. */
   open: MultiTeamRefinement | null;
@@ -111,7 +121,10 @@ export interface MultiTeam {
   /** Open a session for the team; its id, or why not (one is open already). */
   start: (values: StartDraft) => { id: string } | { error: string };
   setPick: (storyId: string, change: PickChange) => string | null;
-  acceptSuggestions: (items: readonly SuggestedPick[], source: "ai" | "fallback") => string[];
+  acceptSuggestions: (
+    items: readonly SuggestedPick[],
+    source: "ai" | "fallback"
+  ) => AcceptedSuggestions;
   getLinks: (storyId: string) => readonly HandoffLink[] | undefined;
   setLinks: (
     storyId: string,
@@ -210,15 +223,17 @@ export function useMultiTeam({
   const acceptSuggestions = (
     items: readonly SuggestedPick[],
     source: "ai" | "fallback"
-  ): string[] => {
+  ): AcceptedSuggestions => {
     const first = items[0];
-    if (!first) return [];
+    if (!first) return { applied: [], refused: null };
     const exampleItems = isExampleId(first.storyId);
     const before = exampleItems ? readExampleSession() : openSession(readTeamSessions());
-    if (!before) return [];
+    if (!before) return { applied: [], refused: null };
     const ofKind = items.filter((i) => isExampleId(i.storyId) === exampleItems);
-    const { session, applied } = withSuggestedPicks(before, ofKind, nowIso());
-    if (applied.length === 0 || !sessionFits(session)) return [];
+    const { session, applied, full } = withSuggestedPicks(before, ofKind, nowIso());
+    const refused = full.length > 0 ? PICK_REFUSED.full : null;
+    if (applied.length === 0) return { applied: [], refused };
+    if (!sessionFits(session)) return { applied: [], refused: SESSION_TOO_BIG };
     undoable({
       id: "refinement-teams-suggested",
       label:
@@ -239,7 +254,7 @@ export function useMultiTeam({
     if (!exampleItems) {
       log(REFINEMENT_ACTIONS.TEAMS_SUGGESTED, { source, stories: applied.length });
     }
-    return applied;
+    return { applied, refused };
   };
 
   /** The team's session a sent story belongs to: the open one (sends never come from the example). */

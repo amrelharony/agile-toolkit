@@ -22,6 +22,7 @@ import {
   multiTeamMarkdown,
   multiTeamSummary,
   newMultiTeamSession,
+  noRoomForPicks,
   openSession,
   pickFor,
   readMultiTeamRefinement,
@@ -290,6 +291,32 @@ describe("picks", () => {
     expect(pickFor(undone, "s2")).toBeUndefined();
     expect(pickFor(undone, "s4")?.team).toBe("Platform");
     expect(pickFor(undone, "s1")?.team).toBe("Data");
+  });
+
+  it("names the suggestions a full session has no room for, and knows when none fits", () => {
+    const picks = Array.from({ length: MAX.picks }, (_, i) => ({
+      storyId: `x${i}`,
+      ...(i === 0 ? { also: ["Data"] } : { team: "Data" }),
+    }));
+    const full = session({ picks });
+    const { applied, full: noRoom } = withSuggestedPicks(
+      full,
+      [
+        { storyId: "new", team: "Payments" },
+        { storyId: "x0", team: "Payments" },
+        { storyId: "x1", team: "Payments" },
+      ],
+      NOW
+    );
+    // x0's pick had no likely team: it can take one; "new" has no room; x1 had a team.
+    expect(applied).toEqual(["x0"]);
+    expect(noRoom).toEqual(["new"]);
+    expect(withSuggestedPicks(session(), [{ storyId: "s1", team: "Data" }], NOW).full).toEqual([]);
+    // No undecided story can take a pick only when none of them already has one.
+    expect(noRoomForPicks(full, ["new"])).toBe(true);
+    expect(noRoomForPicks(full, ["new", "x0"])).toBe(false);
+    expect(noRoomForPicks(full, [])).toBe(false);
+    expect(noRoomForPicks(session(), ["new"])).toBe(false);
   });
 
   it("ends a session and opens it again", () => {

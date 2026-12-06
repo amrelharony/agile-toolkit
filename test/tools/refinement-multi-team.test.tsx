@@ -4,7 +4,11 @@ import type { ReactNode } from "react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { MultiTeamRefinement, Story } from "@/lib/stores/workspace-types";
+import {
+  MULTI_TEAM_REFINEMENT_MAX,
+  type MultiTeamRefinement,
+  type Story,
+} from "@/lib/stores/workspace-types";
 
 /**
  * Refinement with several teams (the tools plan's phase 3, P3.10 B2): start
@@ -43,6 +47,7 @@ vi.mock("@/lib/auth/auth-provider", () => ({ useAuthOptional: () => null }));
 
 import { RefinementClient } from "@/app/(tools)/refinement/refinement-client";
 import { useRefinementStore, type Criterion } from "@/app/(tools)/refinement/store";
+import { PICK_REFUSED } from "@/app/(tools)/refinement/use-multi-team";
 import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
 import { DEPENDENCY_EXAMPLE_REASON, DEPENDENCY_NO_TEAM_REASON } from "@/lib/refinement/multi-team";
 import { REFINEMENT_TEAMS_AI_SENDS } from "@/lib/site/org-disclosure";
@@ -657,6 +662,41 @@ describe("likely teams without AI", () => {
       screen.getByRole("button", { name: "Set: Speed up the checkout: Payments" })
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Set: Answer a chargeback dispute/ })).toBeNull();
+  });
+
+  it("says the session is full when a suggestion has no room, and turns the ask off once none fits", async () => {
+    const filler = Array.from({ length: MULTI_TEAM_REFINEMENT_MAX.picks }, (_, i) =>
+      story(`x${i}`, `Filler ${i}`, { priorityScore: 10 })
+    );
+    // A full session: x0's pick has no likely team yet, so the ask still has a story to place.
+    const full = (x0Team?: string) =>
+      session({
+        picks: filler.map((s, i) =>
+          i === 0
+            ? { storyId: s.id, ...(x0Team ? { team: x0Team } : { also: ["Platform"] }) }
+            : { storyId: s.id, team: "Platform" }
+        ),
+      });
+    useWorkspaceStore.setState({
+      stories: [STORIES[0], ...filler],
+      orgTeams: [ORG_TEAM, OTHER_ORG_TEAM],
+      multiTeamRefinements: [full()],
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Suggest without AI" }));
+    fireEvent.click(screen.getByRole("button", { name: "Set: Refund a card payment: Payments" }));
+    expect(pickOf("a")).toBeUndefined();
+    expect(logged("teams_suggested")).toEqual([]);
+    // Not "has a likely team already": the session is full.
+    expect(screen.getAllByText(PICK_REFUSED.full)).toHaveLength(1);
+    expect(screen.queryByText(/has a likely team already/)).toBeNull();
+    // Once no story left to decide can take a pick, the button says so, once.
+    act(() => useWorkspaceStore.setState({ multiTeamRefinements: [full("Payments")] }));
+    expect(screen.getByRole("button", { name: "Suggest without AI" })).toHaveAttribute(
+      "aria-disabled",
+      "true"
+    );
+    expect(screen.getAllByText(PICK_REFUSED.full)).toHaveLength(1);
   });
 
   it("keeps a suggestion for a story that got a team meanwhile, and says why", async () => {

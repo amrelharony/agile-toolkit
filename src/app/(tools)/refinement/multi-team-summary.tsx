@@ -37,6 +37,7 @@ import {
   dependencyProblem,
   liveDependencyLinks,
   multiTeamSummary,
+  noRoomForPicks,
   pickFor,
   teamLineText,
   teamsNeeded,
@@ -46,6 +47,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { HandoffLink, MultiTeamRefinement, Story } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import { isExampleId } from "@/lib/utils/example-id";
+import { PICK_REFUSED, type AcceptedSuggestions } from "./use-multi-team";
 
 /** The answer shown, with the session and refs it was asked for. */
 interface Answer {
@@ -75,8 +77,11 @@ export function MultiTeamSummaryCard({
   /** A `?session=` link points here: focus the heading once. */
   focus: boolean;
   onFocused: () => void;
-  /** Set suggested teams (with Undo); returns the stories it set (one with a team already isn't). */
-  onAccept: (items: readonly TeamSuggestion[], source: AiSource) => string[];
+  /**
+   * Set suggested teams (with Undo); returns the stories it set (one with a
+   * team already isn't) and why it left others out when the session is full.
+   */
+  onAccept: (items: readonly TeamSuggestion[], source: AiSource) => AcceptedSuggestions;
   getLinks: (storyId: string) => readonly HandoffLink[] | undefined;
   onLinksChange: (
     storyId: string,
@@ -154,17 +159,32 @@ export function MultiTeamSummaryCard({
   /** Set the items' teams; the indexes of those it didn't set (a team picked meanwhile). */
   const accept = (items: readonly TeamSuggestion[]): number[] => {
     if (!shown) return items.map((_, i) => i);
-    const set = new Set(onAccept(items, shown.source));
+    const { applied, refused } = onAccept(items, shown.source);
+    const set = new Set(applied);
     const kept = items.flatMap((s, i) => (set.has(s.storyId) ? [] : [i]));
     setStatus(
       kept.length === 0
         ? ""
-        : kept.length === 1
-          ? `${titleOf(items[kept[0]].storyId) ?? "That story"} has a likely team already.`
-          : `${kept.length} of these stories have likely teams already.`
+        : // A full session (or one too big to save) says so; otherwise the rest got a team meanwhile.
+          (refused ??
+            (kept.length === 1
+              ? `${titleOf(items[kept[0]].storyId) ?? "That story"} has a likely team already.`
+              : `${kept.length} of these stories have likely teams already.`))
     );
     return kept;
   };
+  // Why Ask Amr is off: nothing left to decide, or no story left to decide
+  // can take a pick (the session is full), as the Team row would say. The
+  // example's plain button has no reason of its own (its status says it).
+  const askOff = example
+    ? null
+    : undecided.length === 0
+      ? "Every story has a likely team."
+      : noRoomForPicks(session, summary.undecided)
+        ? PICK_REFUSED.full
+        : null;
+  // The button shows its own reason: the status never repeats it.
+  const statusText = status === askOff ? "" : status;
   const askFocus = () => askRef.current?.querySelector("button") ?? null;
 
   /* ── Page ─────────────────────────────────────────────────────────── */
@@ -268,7 +288,7 @@ export function MultiTeamSummaryCard({
             input={buildInput}
             label="Ask Amr for likely teams"
             fallbackLabel="Suggest without AI"
-            disabledReason={undecided.length === 0 ? "Every story has a likely team." : null}
+            disabledReason={askOff}
             onResult={(data, meta) => show(data, meta.source)}
           />
         )}
@@ -279,9 +299,9 @@ export function MultiTeamSummaryCard({
         <p
           role="status"
           aria-live="polite"
-          className={cn("text-xs text-sub", !status && "sr-only")}
+          className={cn("text-xs text-sub", !statusText && "sr-only")}
         >
-          {status}
+          {statusText}
         </p>
         {shown && (
           <AiSuggestions
