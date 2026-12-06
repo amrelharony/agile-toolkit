@@ -6,7 +6,10 @@
  * a team's retro never downloads it or the AI kit it brings.
  *
  *   - "Which team is yours?" (page state only, for the board's life) and a
- *     team filter for the columns ("Show cards from").
+ *     team filter for the columns ("Show cards from"). An add below that
+ *     the filter would hide puts the filter back on "Every team" and says
+ *     so; with one team's cards showing, a line says a card written into a
+ *     column is that team's (the board tags it).
  *   - "Add <team>'s top items": one item per line, at most 5 at a time,
  *     into the column the host picks (Gets in the way between teams by
  *     default), each card tagged with the team.
@@ -28,7 +31,7 @@
  * room's hidden cards stay hidden here too.
  */
 
-import { useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { useId, useMemo, useRef, useState, type FormEvent, type Ref } from "react";
 import { Users } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { useAnnounce } from "@/components/a11y/live-announcer";
@@ -44,10 +47,10 @@ import { RETRO_ACTIONS } from "@/lib/history/event-actions";
 import type { HistoryLogger } from "@/lib/history/use-history-logger";
 import {
   ALL_TEAMS,
-  ALL_TEAMS_LABEL,
   NO_TEAM_FILTER,
   OVERALL_AI_CARDS_MAX,
   OVERALL_RETRO_CREDIT,
+  TEAM_FILTER_LABEL,
   TEAM_ITEMS_COLUMN,
   TEAM_ITEMS_MAX,
   THEMES_COLUMN,
@@ -60,6 +63,8 @@ import {
   sharedThemeLine,
   sharedThemes,
   teamCards,
+  teamFilterCleared,
+  teamFilterLabel,
   teamItemLines,
   themeCardText,
   themesFromOverallAi,
@@ -100,6 +105,7 @@ export function OverallPanel({
   onOursChange,
   filter,
   onFilterChange,
+  filterRef,
   roomLive,
   example,
 }: {
@@ -114,6 +120,11 @@ export function OverallPanel({
   /** The columns' team filter: "" for every card, a team, ALL_TEAMS or NO_TEAM_FILTER. */
   filter: string;
   onFilterChange: (filter: string) => void;
+  /**
+   * The filter's select, for the board to move focus to when a re-tag
+   * hides the card whose select had it.
+   */
+  filterRef?: Ref<HTMLSelectElement>;
   /** A live room is open: the board reaches every phone in it. */
   roomLive: boolean;
   /** The board holds the example. */
@@ -136,6 +147,21 @@ export function OverallPanel({
     () => (filter ? cardsForTeam(shownCards, teams, filter).length : shownCards.length),
     [filter, shownCards, teams]
   );
+  // A card written into a column while a team's cards show is that team's (the board's handleAddCard).
+  const filterTeam =
+    filter && filter !== ALL_TEAMS && filter !== NO_TEAM_FILTER
+      ? matchTeam(teams, filter)
+      : undefined;
+
+  /**
+   * The words to add when the filter would hide cards just added: it goes
+   * back to every card, so they show; "" when they show already.
+   */
+  const showAdded = (cards: readonly RetroCard[]): string => {
+    if (!filter || cardsForTeam(cards, teams, filter).length === cards.length) return "";
+    onFilterChange(EVERY_CARD);
+    return ` ${teamFilterCleared(cards.length)}`;
+  };
 
   // ── Add a team's top items ──
   const [itemsTeam, setItemsTeam] = useState<string>(teams[0] ?? "");
@@ -183,7 +209,9 @@ export function OverallPanel({
     });
     setItemsText("");
     setItemsError(null);
-    announce(`Added ${plural(cards.length, "card")} from ${pickedTeam} to ${column.label}.`);
+    announce(
+      `Added ${plural(cards.length, "card")} from ${pickedTeam} to ${column.label}.${showAdded(cards)}`
+    );
     itemsRef.current?.focus();
   };
 
@@ -218,7 +246,7 @@ export function OverallPanel({
       label: `Added ${plural(cards.length, "card")} from our last retro`,
     });
     announce(
-      `Added ${plural(cards.length, "card")} from our last retro to ${column.label}, as ${oursTeam}'s.`
+      `Added ${plural(cards.length, "card")} from our last retro to ${column.label}, as ${oursTeam}'s.${showAdded(cards)}`
     );
     setUnticked(new Set());
     setTopOpen(false);
@@ -286,6 +314,9 @@ export function OverallPanel({
       },
       revert: () => onUpdate((prev) => ({ ...prev, cards: withoutCards(prev.cards, ids) })),
     });
+    // A theme card has no team: a team filter would hide it as it lands.
+    const shown = showAdded(cards);
+    if (shown) announce(shown.trim());
     return true;
   };
 
@@ -328,9 +359,10 @@ export function OverallPanel({
         </div>
         <div className="min-w-0 space-y-1">
           <label htmlFor={filterId} className="text-sm font-medium text-text">
-            Show cards from
+            {TEAM_FILTER_LABEL}
           </label>
           <select
+            ref={filterRef}
             id={filterId}
             value={filter}
             onChange={(e) => {
@@ -343,18 +375,23 @@ export function OverallPanel({
             }}
             className={SELECT_CLASS}
           >
-            <option value={EVERY_CARD}>Every team</option>
+            <option value={EVERY_CARD}>{teamFilterLabel(EVERY_CARD)}</option>
             {teams.map((t) => (
               <option key={t} value={t}>
                 {t}
               </option>
             ))}
-            <option value={ALL_TEAMS}>Actions for {ALL_TEAMS_LABEL.toLowerCase()}</option>
-            <option value={NO_TEAM_FILTER}>No team yet</option>
+            <option value={ALL_TEAMS}>{teamFilterLabel(ALL_TEAMS)}</option>
+            <option value={NO_TEAM_FILTER}>{teamFilterLabel(NO_TEAM_FILTER)}</option>
           </select>
           {filter && (
             <p className="text-xs text-sub">
               Showing {shownCount} of {plural(shownCards.length, "card")}.
+            </p>
+          )}
+          {filterTeam && (
+            <p className="text-xs text-sub">
+              A card you write in a column now is {filterTeam}&apos;s.
             </p>
           )}
         </div>

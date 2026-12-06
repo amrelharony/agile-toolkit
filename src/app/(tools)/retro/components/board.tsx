@@ -37,6 +37,10 @@
  * retro's. The teams panel (./overall-panel, loaded with such a board
  * only) sits above the columns, its team filter narrows them, and each of
  * the host's cards gets a team select. Team tags never reach a live room.
+ * Nothing vanishes under the filter unannounced: a card written into a
+ * column while one team's cards show is that team's, an add the filter
+ * would hide puts it back on every team, and a re-tag it hides moves focus
+ * to the filter and says so.
  */
 
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
@@ -113,7 +117,13 @@ import {
   matchTeam,
   teamLabel,
 } from "@/lib/retro/overall-format";
-import { NO_TEAM_FILTER, cardsForTeam } from "@/lib/retro/overall";
+import {
+  NO_TEAM_FILTER,
+  TEAM_FILTER_LABEL,
+  cardsForTeam,
+  teamFilterCleared,
+  teamFilterLabel,
+} from "@/lib/retro/overall";
 
 // Only an overall retro shows its teams panel, with its Ask Amr.
 const OverallPanel = dynamic(() => import("./overall-panel").then((m) => m.OverallPanel), {
@@ -257,6 +267,40 @@ export function Board({
   const columnCards = useMemo(
     () => (activeFilter ? cardsForTeam(shownCards, teams, activeFilter) : shownCards),
     [activeFilter, shownCards, teams]
+  );
+  // While one team's cards show, a card written into a column is that
+  // team's, so it doesn't vanish as it lands (the panel says so under the
+  // filter). "Actions for all teams" would hide any new card (never an
+  // action), so that filter goes back to every card instead.
+  const filterTeam =
+    teams && activeFilter && activeFilter !== ALL_TEAMS && activeFilter !== NO_TEAM_FILTER
+      ? matchTeam(teams, activeFilter)
+      : undefined;
+  /** The filter's select (in the panel): focus goes there when a re-tag hides a card. */
+  const filterRef = useRef<HTMLSelectElement>(null);
+  /** `cards` as they are added: tagged with the filtered team, if any. */
+  const forFilter = useCallback(
+    (cards: RetroCard[]): RetroCard[] =>
+      filterTeam ? cards.map((c) => ({ ...c, team: filterTeam })) : cards,
+    [filterTeam]
+  );
+  /**
+   * What to say about the filter once `count` cards are added, the filter
+   * going back to every card if it would hide them; "" when it has no word.
+   */
+  const filterOnAdd = useCallback(
+    (count: number): string => {
+      if (filterTeam) {
+        const these = count === 1 ? "It's" : "They're";
+        return `${these} ${filterTeam}'s, as ${TEAM_FILTER_LABEL} is on ${filterTeam}.`;
+      }
+      if (activeFilter === ALL_TEAMS) {
+        setTeamFilter("");
+        return teamFilterCleared(count);
+      }
+      return "";
+    },
+    [filterTeam, activeFilter]
   );
   const seismograph = isSeismograph(state);
   // The grid reads only the cards this screen shows, as the seismograph does.
@@ -410,11 +454,13 @@ export function Board({
   const handleAddCard = useCallback(
     (columnKey: string, text: string) => {
       sonify("retro", "card-add");
-      const card = newCard(columnKey, text);
+      const [card] = forFilter([newCard(columnKey, text)]);
       onUpdate((prev) => ({ ...prev, cards: [...prev.cards, card] }));
       log(RETRO_ACTIONS.CARD_ADDED, { cardId: card.id, columnKey, text });
+      const note = filterOnAdd(1);
+      if (note) announce(note);
     },
-    [onUpdate, log]
+    [onUpdate, log, announce, forFilter, filterOnAdd]
   );
 
   // A multi-line paste: one card per line, in one update and one sound.
@@ -422,15 +468,16 @@ export function Board({
     (columnKey: string, texts: string[]) => {
       if (texts.length === 0) return;
       sonify("retro", "card-add");
-      const added = texts.map((text) => newCard(columnKey, text));
+      const added = forFilter(texts.map((text) => newCard(columnKey, text)));
       onUpdate((prev) => ({ ...prev, cards: [...prev.cards, ...added] }));
       for (const card of added) {
         log(RETRO_ACTIONS.CARD_ADDED, { cardId: card.id, columnKey, text: card.text });
       }
       const column = state.format.columns.find((c) => c.key === columnKey)?.label ?? "the column";
-      announce(`Added ${added.length} cards to ${column}.`);
+      const note = filterOnAdd(added.length);
+      announce(`Added ${added.length} cards to ${column}.${note ? ` ${note}` : ""}`);
     },
-    [onUpdate, log, announce, state.format.columns]
+    [onUpdate, log, announce, forFilter, filterOnAdd, state.format.columns]
   );
 
   // Fix a card's text after adding it.
@@ -716,29 +763,36 @@ export function Board({
       const next =
         team === ALL_TEAMS ? (card.isActionItem ? ALL_TEAMS : null) : matchTeam(teams, team);
       if (team !== null && !next) return;
-      onUpdate((prev) => ({
-        ...prev,
-        cards: prev.cards.map((c) => {
-          if (c.id !== id) return c;
-          const out = { ...c };
-          if (next) out.team = next;
-          else delete out.team;
-          return out;
-        }),
-      }));
+      const retag = (c: RetroCard): RetroCard => {
+        if (c.id !== id) return c;
+        const out = { ...c };
+        if (next) out.team = next;
+        else delete out.team;
+        return out;
+      };
+      // A re-tag the team filter hides takes the card, and the select that
+      // has focus, off the screen: focus goes to the filter first.
+      const hides =
+        Boolean(activeFilter) &&
+        !cardsForTeam(shownCards.map(retag), teams, activeFilter).some((c) => c.id === id);
+      if (hides) filterRef.current?.focus();
+      onUpdate((prev) => ({ ...prev, cards: prev.cards.map(retag) }));
       log(RETRO_ACTIONS.CARD_TEAM_SET, {
         action: card.isActionItem,
         allTeams: next === ALL_TEAMS,
       });
+      const said = next
+        ? card.isActionItem
+          ? `${teamLabel(next)} ${next === ALL_TEAMS ? "take" : "takes"} “${shortText(card.text)}”.`
+          : `“${shortText(card.text)}” is ${next}'s now.`
+        : `“${shortText(card.text)}” has no team now.`;
       announce(
-        next
-          ? card.isActionItem
-            ? `${teamLabel(next)} ${next === ALL_TEAMS ? "take" : "takes"} “${shortText(card.text)}”.`
-            : `“${shortText(card.text)}” is ${next}'s now.`
-          : `“${shortText(card.text)}” has no team now.`
+        hides
+          ? `${said} It's hidden while ${TEAM_FILTER_LABEL} is on ${teamFilterLabel(activeFilter)}.`
+          : said
       );
     },
-    [onUpdate, log, announce, state.cards, teams]
+    [onUpdate, log, announce, state.cards, shownCards, teams, activeFilter]
   );
 
   // Copy an action from the last retro onto this board as an action item.
@@ -1113,6 +1167,7 @@ export function Board({
             onOursChange={(team) => onOursChange?.(team)}
             filter={activeFilter}
             onFilterChange={setTeamFilter}
+            filterRef={filterRef}
             roomLive={roomLive}
             example={example}
           />

@@ -453,6 +453,91 @@ describe("the teams panel", () => {
     expect(screen.getByRole("button", { name: "Gamma line" })).toBeInTheDocument();
   });
 
+  it("tags a card written into a column with the filtered team, so it stays in view", async () => {
+    useWorkspaceStore.setState({
+      retroBoards: [overall([card({ text: "Alpha line", team: "Checkout" })])],
+    });
+    wrap(<RetroClient />);
+    const ui = within(await panel());
+    fireEvent.change(ui.getByLabelText("Show cards from"), { target: { value: "Checkout" } });
+    expect(ui.getByText("A card you write in a column now is Checkout's.")).toBeInTheDocument();
+    const box = screen.getByLabelText("New card for Gets in the way between teams");
+    fireEvent.change(box, { target: { value: "Release trains clash" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(current()!.cards.find((c) => c.text === "Release trains clash")?.team).toBe("Checkout");
+    expect(screen.getByRole("button", { name: "Release trains clash" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByTestId("live-polite")).toHaveTextContent(
+        "It's Checkout's, as Show cards from is on Checkout."
+      )
+    );
+  });
+
+  it("puts the filter back on every team when an add would land hidden", async () => {
+    useWorkspaceStore.setState({
+      retroBoards: [overall([card({ text: "Alpha line", team: "Checkout" })])],
+    });
+    wrap(<RetroClient />);
+    const ui = within(await panel());
+    const filter = ui.getByLabelText("Show cards from") as HTMLSelectElement;
+    fireEvent.change(filter, { target: { value: "Checkout" } });
+    fireEvent.change(ui.getByLabelText("Team"), { target: { value: "Payments" } });
+    fireEvent.change(ui.getByLabelText("Payments's top items, one per line"), {
+      target: { value: "Card flow tests queue" },
+    });
+    fireEvent.click(ui.getByRole("button", { name: "Add Payments's top items" }));
+    expect(filter.value).toBe("");
+    expect(screen.getByRole("button", { name: "Card flow tests queue" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Alpha line" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByTestId("live-polite")).toHaveTextContent(
+        "Added 1 card from Payments to Gets in the way between teams. Show cards from is back on Every team, so the new card shows."
+      )
+    );
+
+    // On "Actions for all teams", a card written into a column would hide too.
+    fireEvent.change(filter, { target: { value: "*" } });
+    const box = screen.getByLabelText("New card for Helps across teams");
+    fireEvent.change(box, { target: { value: "Shared demo day" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(filter.value).toBe("");
+    expect("team" in current()!.cards.find((c) => c.text === "Shared demo day")!).toBe(false);
+    expect(screen.getByRole("button", { name: "Shared demo day" })).toBeInTheDocument();
+  });
+
+  it("moves focus to the filter when a re-tag hides the card, and says why", async () => {
+    useWorkspaceStore.setState({
+      retroBoards: [
+        overall([
+          card({ id: "a", text: "Alpha line", team: "Checkout" }),
+          card({ id: "b", text: "Beta line", team: "Checkout" }),
+        ]),
+      ],
+    });
+    wrap(<RetroClient />);
+    const ui = within(await panel());
+    const filter = ui.getByLabelText("Show cards from");
+    fireEvent.change(filter, { target: { value: "Checkout" } });
+    const team = screen.getByRole("combobox", { name: "Team of “Alpha line”" });
+    team.focus();
+    fireEvent.change(team, { target: { value: "Payments" } });
+    expect(current()!.cards.find((c) => c.id === "a")?.team).toBe("Payments");
+    expect(screen.queryByRole("button", { name: "Alpha line" })).toBeNull();
+    expect(document.activeElement).toBe(filter);
+    await waitFor(() =>
+      expect(screen.getByTestId("live-polite")).toHaveTextContent(
+        "“Alpha line” is Payments's now. It's hidden while Show cards from is on Checkout."
+      )
+    );
+    // A re-tag that keeps the card in view leaves focus where it is.
+    fireEvent.change(filter, { target: { value: "" } });
+    const beta = screen.getByRole("combobox", { name: "Team of “Beta line”" });
+    beta.focus();
+    fireEvent.change(beta, { target: { value: "Payments" } });
+    expect(current()!.cards.find((c) => c.id === "b")?.team).toBe("Payments");
+    expect(document.activeElement).toBe(beta);
+  });
+
   it("hides the sprint, its facts and its kudos, and credits where the format comes from", async () => {
     useWorkspaceStore.setState({ retroBoards: [overall([card({ team: "Data" })])] });
     wrap(<RetroClient />);

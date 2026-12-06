@@ -265,6 +265,30 @@ export function onBoardFor(board: OverallBoard, team: string, text: string): boo
 /** The filter's value for cards with no team. */
 export const NO_TEAM_FILTER = "__no-team__";
 
+/** The team filter's control on the page, as it is labelled. */
+export const TEAM_FILTER_LABEL = "Show cards from";
+
+/**
+ * How a team filter's choice reads, as its option on the page: "Every
+ * team" for "", "Actions for all teams" for ALL_TEAMS, "No team yet" for
+ * NO_TEAM_FILTER, else the team's name.
+ */
+export function teamFilterLabel(filter: string): string {
+  if (!filter) return "Every team";
+  if (filter === ALL_TEAMS) return `Actions for ${ALL_TEAMS_LABEL.toLowerCase()}`;
+  if (filter === NO_TEAM_FILTER) return "No team yet";
+  return filter;
+}
+
+/**
+ * What is said when the team filter goes back to every card so that the
+ * `count` cards just added show (the filter would have hidden them).
+ */
+export function teamFilterCleared(count: number): string {
+  const cards = count === 1 ? "the new card shows" : "the new cards show";
+  return `${TEAM_FILTER_LABEL} is back on ${teamFilterLabel("")}, so ${cards}.`;
+}
+
 /**
  * The cards a team filter shows: each group (a top card and the cards
  * grouped under it) whose cards carry that team, whole, so a column never
