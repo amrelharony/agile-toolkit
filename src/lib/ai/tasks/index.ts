@@ -55,6 +55,7 @@ import { sprintRiskNoteTask } from "./sprint";
 import { strategyTreeDraftTask } from "./strategy-tree";
 import { teamAssessmentsSummaryTask } from "./team-assessments";
 import { teamTimeScheduleNoteTask } from "./team-time";
+import { teamTopologiesLoadTask, teamTopologiesReviewTask } from "./team-topologies";
 import { testSessionsChartersTask } from "./test-sessions";
 import { trainingDraftModuleTask, trainingOutlineTask } from "./training-planner";
 
@@ -129,6 +130,8 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   strategyTreeDraftTask,
   teamAssessmentsSummaryTask,
   teamTimeScheduleNoteTask,
+  teamTopologiesLoadTask,
+  teamTopologiesReviewTask,
   testSessionsChartersTask,
   trainingOutlineTask,
   trainingDraftModuleTask,

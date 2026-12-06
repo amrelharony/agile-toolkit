@@ -26,6 +26,7 @@ import { instrument as smCompetency } from "./instruments/sm-competency";
 import { instrument as teamConditions } from "./instruments/team-conditions";
 import { instrument as teamDynamics } from "./instruments/team-dynamics";
 import { instrument as teamJourney } from "./instruments/team-journey";
+import { instrument as teamLoad } from "./instruments/team-load";
 import { instrument as teamStage } from "./instruments/team-stage";
 import { instrument as westrum } from "./instruments/westrum";
 import { instrument as zombieScrum } from "./instruments/zombie-scrum";
@@ -48,6 +49,7 @@ export const INSTRUMENTS: Readonly<Record<string, AssessmentInstrument>> = Objec
   "team-conditions": teamConditions,
   "team-dynamics": teamDynamics,
   "team-journey": teamJourney,
+  "team-load": teamLoad,
   "team-stage": teamStage,
   westrum: westrum,
   "zombie-scrum": zombieScrum,
