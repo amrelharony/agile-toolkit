@@ -33,6 +33,7 @@ import { knowPromptsPrompt } from "./know-each-other.server";
 import { managementKitAreasPrompt, managementKitBehavioursPrompt } from "./management-kit.server";
 import { meetingAuditSuggestPrompt } from "./meeting-audit.server";
 import { notesToActionsExtractPrompt } from "./notes-to-actions.server";
+import { openSpaceProceedingsPrompt } from "./open-space.server";
 import { parkingRoutePrompt } from "./parking-lot.server";
 import { personaFromNotesPrompt } from "./persona-library.server";
 import { roamPrompt } from "./pi-planning.server";
@@ -103,6 +104,7 @@ export const AI_PROMPTS: readonly (AiTaskPrompt<any> & { taskId: string })[] = [
   managementKitBehavioursPrompt,
   meetingAuditSuggestPrompt,
   notesToActionsExtractPrompt,
+  openSpaceProceedingsPrompt,
   parkingRoutePrompt,
   personaFromNotesPrompt,
   roamPrompt,
