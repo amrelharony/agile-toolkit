@@ -180,6 +180,26 @@ const TOOLS: {
     buttons: ["buy-a-feature/games/look-back.tsx"],
     accept: ["Keep"],
   },
+  // P3.10a: the map review's notes are taken with "Add", a load check's summary with the panel's "Keep".
+  {
+    id: "team-topologies",
+    buttons: ["team-topologies/review-panel.tsx"],
+    accept: ["Add"],
+    summary: true,
+    summaryAccept: true,
+  },
+  // P3.10a: the checklist's drafted lines are taken with the kit's "Add".
+  {
+    id: "reteaming",
+    buttons: ["reteaming/checklist-card.tsx"],
+    accept: ["Add"],
+  },
+  // P3.10a: the drafted challenges are taken with the kit's "Add".
+  {
+    id: "meddlers",
+    buttons: ["meddlers/game-setup.tsx"],
+    accept: ["Add"],
+  },
 ];
 
 describe("the phase 3 guides name the AI buttons as the pages label them", () => {
@@ -348,6 +368,41 @@ describe("the phase 3 guides name the AI buttons as the pages label them", () =>
     );
     expect(step).toContain("Group by shared words");
     expect(step).toMatch(/\bKeep\b/);
+  });
+
+  it("pins Team Types' own AI labels", () => {
+    expect(aiLabels("team-topologies/review-panel.tsx")).toEqual([
+      { label: "Ask Amr to review", fallbackLabel: "Review without AI" },
+    ]);
+    // The guide names the Add that takes a note in the same step as the review's buttons,
+    // and the Keep that takes a load check's summary in the same step as the panel's.
+    const steps = GUIDES.find((g) => g.toolId === "team-topologies")?.steps ?? [];
+    expect(steps.find((x) => x.includes("Ask Amr to review"))).toMatch(/\bpress Add\b/);
+    const summary = steps.find((x) => x.includes("Ask Amr for a summary"));
+    expect(summary).toContain("Suggest without AI");
+    expect(summary).toMatch(/\bKeep\b/);
+  });
+
+  it("pins Reteaming's own AI labels", () => {
+    expect(aiLabels("reteaming/checklist-card.tsx")).toEqual([
+      { label: "Ask Amr for more", fallbackLabel: "Suggest lines without AI" },
+    ]);
+    // The guide names the Add that takes a drafted line in the same step as the buttons.
+    const step = GUIDES.find((g) => g.toolId === "reteaming")?.steps.find((x) =>
+      x.includes("Ask Amr for more")
+    );
+    expect(step).toMatch(/\bpress Add\b/);
+  });
+
+  it("pins the Team Structure Game's own AI labels", () => {
+    expect(aiLabels("meddlers/game-setup.tsx")).toEqual([
+      { label: "Ask Amr for challenges", fallbackLabel: "Draw three without AI" },
+    ]);
+    // The guide names the Add that takes a drafted challenge in the same step as the buttons.
+    const step = GUIDES.find((g) => g.toolId === "meddlers")?.steps.find((x) =>
+      x.includes("Ask Amr for challenges")
+    );
+    expect(step).toMatch(/\bpress Add\b/);
   });
 
   it("pins Coaching Studio's own AI labels", () => {

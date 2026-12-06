@@ -1,0 +1,599 @@
+"use client";
+
+/**
+ * Setting a game up: its people, its structures (tabs, one at a time on a
+ * phone), the challenges, and rating each structure against each challenge
+ * by hand. The live round on phones is the page's own panel, never in a
+ * tab here, so it never unmounts with one.
+ */
+
+import { useRef, useState } from "react";
+import { Layers, Plus, Swords, Trash2, Users } from "lucide-react";
+import { AiButton, AiSuggestions } from "@/components/ai";
+import { ScalePicker } from "@/components/shared/scale-picker";
+import { SectionCard } from "@/components/shared/section-card";
+import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useToolAi } from "@/lib/ai/use-tool-ai";
+import type { AiSource } from "@/lib/ai/task-types";
+import {
+  meddlersChallengesInputFor,
+  meddlersChallengesTask,
+  type MeddlersChallengesOutput,
+} from "@/lib/ai/tasks/meddlers.lite";
+import { MEDDLERS_ACTIONS } from "@/lib/history/event-actions";
+import { CHALLENGE_DECK, cardKey, drawChallenge } from "@/lib/meddlers/deck";
+import {
+  NAME_MAX,
+  SOURCE_LABELS,
+  oneLine,
+  peopleCount,
+  ratingOf,
+  structureRoomProblem,
+  withChallenge,
+  withPerson,
+  withRating,
+  withStructure,
+  withoutChallenge,
+  withoutPerson,
+  withoutStructure,
+} from "@/lib/meddlers/model";
+import { COPE_STEPS, copeQuestion } from "@/lib/meddlers/rating";
+import { MEDDLERS_AI_SENDS } from "@/lib/site/org-disclosure";
+import {
+  MEDDLERS_MAX,
+  type MeddlersChallenge,
+  type TeamMember,
+} from "@/lib/stores/workspace-types";
+import { writeWithUndo, type GameHandle } from "./game-handle";
+import { StructurePanel } from "./structure-panel";
+
+const short = (s: string, max = 40) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
+
+/**
+ * After a row's remove: focus the next row's remove button (the last one
+ * when it was last), or the list's own field when the list emptied.
+ */
+function focusAfter(list: HTMLElement | null, index: number) {
+  window.setTimeout(() => {
+    const removes = Array.from(list?.querySelectorAll<HTMLElement>("[data-remove]") ?? []);
+    const target =
+      removes[Math.min(Math.max(index, 0), removes.length - 1)] ??
+      list?.closest("[data-focus-home]")?.querySelector<HTMLElement>("input");
+    target?.focus();
+  }, 0);
+}
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+type Suggestion = MeddlersChallengesOutput["challenges"][number];
+
+export function GameSetup({
+  handle,
+  roster,
+  liveChallengeId,
+  liveStructureIds,
+  guardLive,
+}: {
+  handle: GameHandle;
+  roster: readonly TeamMember[];
+  /** The challenge the live round on phones asks about (null: no live round on this game). */
+  liveChallengeId: string | null;
+  /** The structures the live round asks about. */
+  liveStructureIds: readonly string[];
+  /** Run `go`, or ask first when it would end the live round. */
+  guardLive: (endsRoom: boolean, ends: "structure" | "challenge", go: () => void) => void;
+}) {
+  const { game, write, log } = handle;
+  const ai = useToolAi(meddlersChallengesTask);
+  const [tab, setTab] = useState<string>(game.structures[0]?.id ?? "");
+  const [note, setNote] = useState<string | null>(null);
+  const [personLabel, setPersonLabel] = useState("");
+  const [newStructure, setNewStructure] = useState<{ name: string; today: boolean } | null>(null);
+  const [typed, setTyped] = useState("");
+  const [offer, setOffer] = useState<{ items: Suggestion[]; source: AiSource } | null>(null);
+  const askRef = useRef<HTMLDivElement>(null);
+  const peopleRef = useRef<HTMLUListElement>(null);
+  const challengesRef = useRef<HTMLDivElement>(null);
+  const structuresRef = useRef<HTMLDivElement>(null);
+  const shownTab = game.structures.some((s) => s.id === tab) ? tab : (game.structures[0]?.id ?? "");
+  const challengesFull = game.challenges.length >= MEDDLERS_MAX.challenges;
+
+  const report = (w: { ok: boolean; message?: string | null }) => {
+    if (!w.ok && "message" in w && w.message) setNote(w.message);
+    else if (w.ok) setNote(null);
+  };
+
+  /* ── People ────────────────────────────────────────────────────── */
+  const addPerson = () => {
+    const made = withPerson(game, personLabel);
+    if ("problem" in made) {
+      setNote(made.problem);
+      return;
+    }
+    const w = write((g) => {
+      const again = withPerson(g, personLabel);
+      return "game" in again ? again.game : null;
+    });
+    report(w);
+    if (w.ok) setPersonLabel("");
+  };
+  const removePerson = (id: string) => {
+    const p = game.people.find((x) => x.id === id);
+    if (!p) return;
+    const at = game.people.findIndex((x) => x.id === id);
+    const w = writeWithUndo(handle, {
+      label: `Took ${short(p.label)} out of the game`,
+      id: `meddlers-remove-person-${game.id}`,
+      change: (g) => withoutPerson(g, id),
+    });
+    report(w);
+    if (w.ok) focusAfter(peopleRef.current, at);
+  };
+
+  /* ── Structures ────────────────────────────────────────────────── */
+  const addStructure = () => {
+    if (!newStructure) return;
+    let id: string | null = null;
+    const w = write((g) => {
+      const made = withStructure(g, { name: newStructure.name, today: newStructure.today });
+      if ("problem" in made) {
+        setNote(made.problem);
+        return null;
+      }
+      id = made.structureId;
+      return made.game;
+    });
+    if (!w.ok) {
+      if (w.message) setNote(w.message);
+      return;
+    }
+    setNote(null);
+    log(MEDDLERS_ACTIONS.STRUCTURE_ADDED, {
+      structures: w.game.structures.length,
+    });
+    setNewStructure(null);
+    if (id) setTab(id);
+  };
+  const removeStructure = (id: string) => {
+    const s = game.structures.find((x) => x.id === id);
+    if (!s) return;
+    const at = game.structures.findIndex((x) => x.id === id);
+    guardLive(liveStructureIds.includes(id), "structure", () => {
+      const w = writeWithUndo(handle, {
+        label: `Removed “${short(s.name)}”`,
+        id: `meddlers-remove-structure-${game.id}`,
+        change: (g) => withoutStructure(g, id),
+        after: (next) =>
+          log(MEDDLERS_ACTIONS.STRUCTURE_REMOVED, {
+            structures: next.structures.length,
+          }),
+      });
+      report(w);
+      if (w.ok) {
+        const neighbour = w.game.structures[at] ?? w.game.structures[at - 1];
+        setTab(neighbour?.id ?? "");
+        // Focus goes to the tab shown now, or Add a structure when none is left.
+        window.setTimeout(() => {
+          const target =
+            structuresRef.current?.querySelector<HTMLElement>(
+              '[role="tab"][data-state="active"]'
+            ) ?? structuresRef.current?.querySelector<HTMLElement>("[data-add-structure]");
+          target?.focus();
+        }, 0);
+      }
+    });
+  };
+
+  /* ── Challenges ────────────────────────────────────────────────── */
+  const addChallenge = (line: string, source: "deck" | "typed", deckId?: string) => {
+    const made = withChallenge(game, line, deckId);
+    if ("problem" in made) {
+      setNote(made.problem);
+      return false;
+    }
+    const w = write((g) => {
+      const again = withChallenge(g, line, deckId);
+      return "game" in again ? again.game : null;
+    });
+    report(w);
+    if (w.ok) log(MEDDLERS_ACTIONS.CHALLENGE_ADDED, { source });
+    return w.ok;
+  };
+  const draw = () => {
+    const card = drawChallenge(CHALLENGE_DECK, game);
+    if (!card) {
+      setNote("Every card in the deck is in the game already.");
+      return;
+    }
+    addChallenge(card.text, "deck", card.id);
+  };
+  const addTyped = () => {
+    if (addChallenge(typed, "typed")) setTyped("");
+  };
+  const removeChallenge = (c: MeddlersChallenge) => {
+    guardLive(c.id === liveChallengeId, "challenge", () =>
+      report(
+        writeWithUndo(handle, {
+          label: `Removed “${short(c.text)}”`,
+          id: `meddlers-remove-challenge-${game.id}`,
+          change: (g) => withoutChallenge(g, c.id),
+          after: (next) => {
+            log(MEDDLERS_ACTIONS.CHALLENGE_REMOVED, { challenges: next.challenges.length });
+            focusAfter(challengesRef.current, game.challenges.indexOf(c));
+          },
+        })
+      )
+    );
+  };
+  const accept = (items: readonly Suggestion[], source: AiSource): boolean => {
+    let added = 0;
+    let skipped = 0;
+    const w = writeWithUndo(handle, {
+      label: items.length === 1 ? "Added a challenge" : `Added ${items.length} challenges`,
+      id: `meddlers-challenges-${game.id}`,
+      change: (g) => {
+        let next = g;
+        for (const item of items) {
+          const made = withChallenge(next, item.text);
+          if ("game" in made) {
+            next = made.game;
+            added++;
+          } else skipped++;
+        }
+        return added > 0 ? next : null;
+      },
+      after: () =>
+        log(MEDDLERS_ACTIONS.CHALLENGES_DRAFTED, {
+          source: source === "ai" ? "ai" : "fallback",
+          count: added,
+        }),
+    });
+    if (!w.ok) {
+      setNote(
+        w.message ??
+          (challengesFull
+            ? `A game holds ${MEDDLERS_MAX.challenges} challenges at most.`
+            : "That challenge is already in the game.")
+      );
+      return false;
+    }
+    setNote(
+      skipped > 0 ? `${plural(skipped, "challenge")} didn't fit or were there already.` : null
+    );
+    return true;
+  };
+
+  /* ── Rating by hand ────────────────────────────────────────────── */
+  const rate = (structureId: string, challengeId: string, score: number) => {
+    const w = write((g) => withRating(g, { structureId, challengeId, score, source: "typed" }));
+    report(w);
+    if (w.ok) log(MEDDLERS_ACTIONS.STRUCTURE_RATED, { source: "typed" });
+  };
+
+  return (
+    <div className="space-y-4">
+      <SectionCard title="People" icon={Users}>
+        <div className="space-y-3" data-focus-home="">
+          <p className="text-sm text-sub">
+            {peopleCount(game.people.length)}
+            {game.peopleFrom ? `, ${SOURCE_LABELS[game.peopleFrom].toLowerCase()}` : ""}.
+          </p>
+          <ul ref={peopleRef} className="flex min-w-0 flex-wrap gap-2">
+            {game.people.map((p) => (
+              <li
+                key={p.id}
+                className="flex min-w-0 max-w-full items-center gap-1 rounded-full border border-border bg-card pl-3 text-sm text-text"
+              >
+                <span className="truncate">{p.label}</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="min-touch-coarse h-7 rounded-full px-2"
+                  aria-label={`Take ${p.label} out of the game`}
+                  data-remove=""
+                  onClick={() => removePerson(p.id)}
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+          {game.people.length < MEDDLERS_MAX.people && (
+            <div className="flex min-w-0 flex-wrap items-end gap-2">
+              <Field label="Add a person" className="min-w-0 flex-1 basis-48">
+                {(props) => (
+                  <Input
+                    {...props}
+                    value={personLabel}
+                    maxLength={MEDDLERS_MAX.label}
+                    placeholder="e.g. Designer"
+                    onChange={(e) => setPersonLabel(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter") return;
+                      e.preventDefault();
+                      addPerson();
+                    }}
+                  />
+                )}
+              </Field>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-touch-coarse gap-1"
+                onClick={addPerson}
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add the person
+              </Button>
+            </div>
+          )}
+        </div>
+      </SectionCard>
+
+      <SectionCard title="Structures" icon={Layers}>
+        <div ref={structuresRef} className="space-y-3">
+          {game.structures.length > 0 ? (
+            <Tabs value={shownTab} onValueChange={setTab}>
+              <TabsList aria-label="Structures">
+                {game.structures.map((s) => (
+                  <TabsTrigger key={s.id} value={s.id} className="max-w-[12rem]">
+                    <span className="truncate">{s.name}</span>
+                    {s.today && <span className="sr-only"> (how it is today)</span>}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              {game.structures.map((s) => (
+                <TabsContent key={s.id} value={s.id} className="pt-2">
+                  <StructurePanel
+                    handle={handle}
+                    structure={s}
+                    roster={roster}
+                    onCopied={setTab}
+                    onRemove={() => removeStructure(s.id)}
+                  />
+                </TabsContent>
+              ))}
+            </Tabs>
+          ) : (
+            <p className="text-sm text-sub">
+              No structures yet. Add the way the teams are set up today first, then the ways they
+              could be.
+            </p>
+          )}
+          {newStructure ? (
+            <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end">
+              <Field label="Structure name">
+                {(props) => (
+                  <Input
+                    {...props}
+                    value={newStructure.name}
+                    maxLength={NAME_MAX}
+                    placeholder="e.g. By customer journey"
+                    onChange={(e) => setNewStructure({ ...newStructure, name: e.target.value })}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter") return;
+                      e.preventDefault();
+                      addStructure();
+                    }}
+                  />
+                )}
+              </Field>
+              <label className="flex min-h-11 items-center gap-2 text-sm text-text">
+                <input
+                  type="checkbox"
+                  className="h-5 w-5 accent-accent"
+                  checked={newStructure.today}
+                  disabled={game.structures.some((s) => s.today)}
+                  onChange={(e) => setNewStructure({ ...newStructure, today: e.target.checked })}
+                />
+                This is how it is today
+              </label>
+              <div className="flex gap-2">
+                <Button type="button" size="sm" className="min-touch-coarse" onClick={addStructure}>
+                  Add it
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="min-touch-coarse"
+                  onClick={() => setNewStructure(null)}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-touch-coarse gap-1"
+                data-add-structure=""
+                disabled={structureRoomProblem(game) !== null}
+                onClick={() =>
+                  setNewStructure({
+                    name: game.structures.length === 0 ? "Today" : "",
+                    today: !game.structures.some((s) => s.today) && game.structures.length === 0,
+                  })
+                }
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add a structure
+              </Button>
+              {structureRoomProblem(game) && (
+                <p className="text-xs text-sub">{structureRoomProblem(game)}</p>
+              )}
+            </>
+          )}
+        </div>
+      </SectionCard>
+
+      <SectionCard title="Challenges" icon={Swords}>
+        <div ref={challengesRef} className="space-y-3" data-focus-home="">
+          {game.challenges.length === 0 ? (
+            <p className="text-sm text-sub">
+              No challenges yet. Draw one, write your own, or ask Amr.
+            </p>
+          ) : (
+            <ol className="space-y-1.5">
+              {game.challenges.map((c, i) => (
+                <li key={c.id} className="flex min-w-0 items-start gap-2 text-sm text-text">
+                  <span className="shrink-0 tabular-nums text-sub">{i + 1}.</span>
+                  <span className="min-w-0 flex-1 break-words">{c.text}</span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="min-touch-coarse h-7 px-2"
+                    aria-label={`Remove the challenge “${short(c.text)}”`}
+                    data-remove=""
+                    onClick={() => removeChallenge(c)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Button>
+                </li>
+              ))}
+            </ol>
+          )}
+          {challengesFull ? (
+            <p className="text-xs text-sub">
+              A game holds {MEDDLERS_MAX.challenges} challenges at most.
+            </p>
+          ) : (
+            <>
+              <div className="flex min-w-0 flex-wrap items-end gap-2">
+                <Field label="Your own challenge" className="min-w-0 flex-1 basis-48">
+                  {(props) => (
+                    <Input
+                      {...props}
+                      value={typed}
+                      maxLength={MEDDLERS_MAX.challenge}
+                      placeholder="e.g. A big client asks for a custom version"
+                      onChange={(e) => setTyped(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key !== "Enter") return;
+                        e.preventDefault();
+                        addTyped();
+                      }}
+                    />
+                  )}
+                </Field>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="min-touch-coarse gap-1"
+                  disabled={!oneLine(typed)}
+                  onClick={addTyped}
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Add the challenge
+                </Button>
+              </div>
+              <div ref={askRef} className="flex min-w-0 flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="min-touch-coarse"
+                  onClick={draw}
+                >
+                  Draw a challenge
+                </Button>
+                <AiButton
+                  task={meddlersChallengesTask}
+                  label="Ask Amr for challenges"
+                  fallbackLabel="Draw three without AI"
+                  input={() => meddlersChallengesInputFor(handle.read() ?? game)}
+                  onResult={(data, meta) => {
+                    const have = new Set(
+                      (handle.read() ?? game).challenges.map((c) => cardKey(c.text))
+                    );
+                    setOffer({
+                      items: data.challenges.filter((c) => !have.has(cardKey(c.text))),
+                      source: meta.source,
+                    });
+                  }}
+                />
+              </div>
+              {(ai.available || ai.reason === "loading") && (
+                <p className="text-xs text-sub">{MEDDLERS_AI_SENDS}</p>
+              )}
+            </>
+          )}
+          {offer && offer.items.length === 0 && (
+            <p role="status" className="text-sm text-sub">
+              Nothing new to add: the game already has these challenges.
+            </p>
+          )}
+          {offer && offer.items.length > 0 && (
+            <AiSuggestions<Suggestion>
+              items={offer.items}
+              source={offer.source}
+              title="Challenges to try"
+              render={(item) => item.text}
+              itemKey={(item) => item.text}
+              onAccept={(item) => accept([item], offer.source)}
+              onAcceptAll={(items) => {
+                accept(items, offer.source);
+              }}
+              onDismiss={() => setOffer(null)}
+              returnFocus={() => askRef.current?.querySelector<HTMLButtonElement>("button") ?? null}
+            />
+          )}
+        </div>
+      </SectionCard>
+
+      {game.structures.length > 0 && game.challenges.length > 0 && (
+        <SectionCard title="Rate by hand">
+          <div className="space-y-4">
+            <p className="text-sm text-sub">
+              How well does each structure cope with each challenge? Talk it through, then pick a
+              score.
+            </p>
+            {game.challenges.map((c, i) => (
+              <fieldset key={c.id} className="min-w-0 space-y-2 border-t border-border pt-3">
+                <legend className="break-words text-sm font-medium text-text">
+                  {i + 1}. {c.text}
+                </legend>
+                {game.structures.map((s) => {
+                  const rating = ratingOf(game, s.id, c.id);
+                  const whole = rating && Number.isInteger(rating.score) ? rating.score : null;
+                  return (
+                    <ScalePicker
+                      key={s.id}
+                      label={copeQuestion(s.name)}
+                      groupLabel={`Challenge ${i + 1}: ${copeQuestion(s.name)}`}
+                      steps={COPE_STEPS}
+                      value={whole}
+                      custom={rating && whole === null ? rating.score : null}
+                      onValueChange={(score) => rate(s.id, c.id, score)}
+                      hint={
+                        rating?.source === "room"
+                          ? `From the room, ${plural(rating.answers ?? 0, "answer")}.`
+                          : undefined
+                      }
+                      size="sm"
+                      optionsClassName="grid grid-cols-5 sm:inline-flex"
+                    />
+                  );
+                })}
+              </fieldset>
+            ))}
+          </div>
+        </SectionCard>
+      )}
+      {note && (
+        <p role="status" className="text-sm text-warning">
+          {note}
+        </p>
+      )}
+    </div>
+  );
+}

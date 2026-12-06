@@ -141,6 +141,7 @@ const UPGRADED_TOOLS = [
   "feedback-studio",
   "coaching-studio",
   "scrum-guide",
+  "reteaming",
   // Book readers: the Squad Session Kit. Meet the Cast and Which Colleague hold no
   // team data, so there's nothing to load, export or undo in them.
   "squad-session",
@@ -165,6 +166,8 @@ const SHELVED_UPGRADED_TOOLS = [
   "management-kit",
   "sm-growth",
   "open-space",
+  "team-topologies",
+  "meddlers",
 ];
 
 /**

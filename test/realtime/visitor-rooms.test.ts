@@ -184,6 +184,12 @@ describe("tools and codes", () => {
     expect(src).toMatch(/tool="quick-vote"/);
   });
 
+  it("the Team Structure Game opens Quick Vote's room for its live rating", () => {
+    const src = readFileSync(join(process.cwd(), "src/app/(tools)/meddlers/rate-live.tsx"), "utf8");
+    expect(ROOM_LENDERS.meddlers).toEqual(["quick-vote"]);
+    expect(src).toMatch(/tool="quick-vote"/);
+  });
+
   it("names the tools that run each kind of room: owners first, then borrowers, each once", () => {
     expect(roomToolIds("vote")).toEqual([
       "health-check",
