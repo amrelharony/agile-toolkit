@@ -31,12 +31,18 @@ export interface GameApi {
   update: (fn: (s: GameSession) => GameSession) => void;
   /**
    * Start on this screen: the session takes `patch`, the use is recorded
-   * (once a day, with Undo) and the start logged. Asks first while a room is
-   * open, since a new game ends it.
+   * (once a day, with Undo) and the start logged, then `then` runs (a
+   * game's own start, such as its clock). Asks first while a room is open,
+   * since a new game ends it; nothing runs if the host keeps the room.
    */
-  playHere: (patch?: Partial<GameSession>) => void;
+  playHere: (patch?: Partial<GameSession>, then?: () => void) => void;
   /** Start on everyone's phones with `game`: as `playHere`, and the panel's room gets the game. */
-  playLive: (game: QuizGame, patch?: Partial<GameSession>, onSave?: SaveQuizResult) => void;
+  playLive: (
+    game: QuizGame,
+    patch?: Partial<GameSession>,
+    onSave?: SaveQuizResult,
+    then?: () => void
+  ) => void;
   /** Keep a round in the session log (and log it, without its text). */
   saveRound: (round: { prompt: string; totals?: readonly number[]; note?: string }) => void;
   /** Back to the setup: the rounds kept so far stay. */

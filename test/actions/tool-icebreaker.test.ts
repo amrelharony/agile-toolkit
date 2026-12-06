@@ -196,7 +196,15 @@ describe("suggest", () => {
       hideRecent: true,
     });
     const s = await call<Out>("suggest", { playableOnly: true });
-    expect(s.activities.map((a) => a.id)).toEqual(["q-5", "q-11"]);
+    // All six play here; Two Truths was used yesterday and the page hides it.
+    expect(s.activities.map((a) => a.id)).toEqual(["q-5", "q-11", "g-3", "g-11", "ag-6"]);
+    expect(s.activities.map((a) => a.game)).toEqual([
+      "rather",
+      "spectrum",
+      "draw",
+      "escape",
+      "bingo",
+    ]);
     expect(s.hiddenRecent).toBe(1);
   });
 });

@@ -15,7 +15,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { icebreakers, type IceBreaker } from "@/lib/constants/icebreakers";
 import { ICEBREAKER_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
-import { activityOfGame, gameOfActivity, playsLive } from "@/lib/icebreaker/games";
+import {
+  activityOfGame,
+  gameOfActivity,
+  playsLive,
+  type IcebreakerGame,
+} from "@/lib/icebreaker/games";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useDockTimer } from "@/lib/timer/dock-timer";
 import { todayLocalISO } from "@/lib/utils/formatters";
@@ -44,7 +49,7 @@ import {
   type IcebreakerFilters,
 } from "./filter";
 import { CATEGORY_CHOICES, ENERGY_CHOICES, TIME_CHOICES } from "./labels";
-import { toMarkdown } from "./markdown";
+import { gameMarkdownOf, toMarkdown } from "./markdown";
 import { runIcebreakerFavoritesMigration } from "./migrate";
 import { rosterHeadcount, validateHeadcount } from "./sizes";
 import {
@@ -73,6 +78,14 @@ const GamePanel = dynamic(() => import("./game-panel").then((m) => m.GamePanel),
   ssr: false,
   loading: () => <p className="text-sm text-sub">Getting the game ready…</p>,
 });
+
+/** Where a game plays, beside Play it here. */
+function playHintOf(game: IcebreakerGame): string {
+  if (game === "bingo") return "On this screen, with cards on phones or paper.";
+  if (game === "escape")
+    return "On this screen or on everyone's phones, with clues on phones or paper.";
+  return playsLive(game) ? "On this screen, or on everyone's phones." : "On this screen.";
+}
 
 /** Flashes before Random Pick lands, unless the user asked for less motion. */
 const SPIN_FLASHES = 6;
@@ -419,10 +432,7 @@ export function IceBreakerClient() {
     people,
     favorites,
     used,
-    game:
-      game?.startedAt && gameActivity
-        ? { name: gameActivity.name, mode: game.mode, rounds: game.log }
-        : null,
+    game: game?.startedAt && gameActivity ? gameMarkdownOf(game, gameActivity.name) : null,
   });
 
   return (
@@ -572,13 +582,7 @@ export function IceBreakerClient() {
             onStopTimer={stopTimer}
             onMarkUsed={(usedAt) => recordUse(shown, usedAt, "marked")}
             onPlay={shownGame ? () => play(shown) : undefined}
-            playHint={
-              shownGame
-                ? playsLive(shownGame)
-                  ? "On this screen, or on everyone's phones."
-                  : "On this screen."
-                : undefined
-            }
+            playHint={shownGame ? playHintOf(shownGame) : undefined}
           />
         )}
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Field } from "@/components/ui/field";
@@ -12,20 +12,13 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { LINEUP_END_MAX, STATEMENT_MAX } from "@/lib/icebreaker/decks";
 import {
   ICEBREAKER_GAME_LIMITS,
-  normalizeIcebreakerGames,
   planAddLines,
   withoutLines,
-  type IcebreakerGamesState,
   type IcebreakerLineup,
   type IcebreakerStatement,
   type SkipReason,
 } from "@/lib/icebreaker/games-state";
-import {
-  hydrateIcebreakerGames,
-  readIcebreakerGames,
-  updateIcebreakerGames,
-  useIcebreakerGames,
-} from "@/lib/icebreaker/games-store";
+import { readIcebreakerGames, updateIcebreakerGames } from "@/lib/icebreaker/games-store";
 import {
   lineupPrompt,
   validateLineup,
@@ -34,23 +27,10 @@ import {
 } from "@/lib/icebreaker/rounds";
 import { undoable } from "@/lib/utils/undoable";
 import { AskAmrPairs, type PairAddResult } from "./ask-amr-pairs";
+import { useGameLists } from "./game-lists";
 import { SavedLine } from "./parts";
 
-/** The team's game lists, read clean (rehydrated on first use). */
-export function useGameLists(): IcebreakerGamesState {
-  useEffect(() => {
-    void hydrateIcebreakerGames();
-  }, []);
-  const lineups = useIcebreakerGames((s) => s.lineups);
-  const statements = useIcebreakerGames((s) => s.statements);
-  const bingoLists = useIcebreakerGames((s) => s.bingoLists);
-  const drawWords = useIcebreakerGames((s) => s.drawWords);
-  const escapeResults = useIcebreakerGames((s) => s.escapeResults);
-  return useMemo(
-    () => normalizeIcebreakerGames({ lineups, statements, bingoLists, drawWords, escapeResults }),
-    [lineups, statements, bingoLists, drawWords, escapeResults]
-  );
-}
+export { useGameLists };
 
 /** Why a suggested line-up stayed out, in a sentence. */
 const SKIPPED_TEXT: Readonly<Record<SkipReason, string>> = {

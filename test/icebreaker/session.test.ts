@@ -21,19 +21,25 @@ import {
  */
 
 describe("the playable games", () => {
-  it("map six activities, three of them built here", () => {
+  it("map six activities, all six built here", () => {
     expect(Object.keys(PLAYABLE)).toHaveLength(6);
-    expect(PLAYABLE_BUILT).toEqual(["two-truths", "rather", "spectrum"]);
+    expect(PLAYABLE_BUILT).toEqual(["two-truths", "rather", "spectrum", "draw", "bingo", "escape"]);
     expect(gameOfActivity("q-1")).toBe("two-truths");
     expect(gameOfActivity("q-5")).toBe("rather");
     expect(gameOfActivity("q-11")).toBe("spectrum");
-    expect(gameOfActivity("g-3")).toBeNull(); // not built yet
+    expect(gameOfActivity("g-3")).toBe("draw");
+    expect(gameOfActivity("ag-6")).toBe("bingo");
+    expect(gameOfActivity("g-11")).toBe("escape");
     expect(gameOfActivity("q-2")).toBeNull();
     expect(activityOfGame("rather")).toBe("q-5");
-    expect(activityOfGame("bingo")).toBeNull();
+    expect(activityOfGame("bingo")).toBe("ag-6");
+    expect(activityOfGame("escape")).toBe("g-11");
     expect(activityOfGame("nope")).toBeNull();
     expect(playsLive("rather")).toBe(true);
+    expect(playsLive("escape")).toBe(true);
     expect(playsLive("spectrum")).toBe(false);
+    expect(playsLive("draw")).toBe(false);
+    expect(playsLive("bingo")).toBe(false);
   });
 });
 
@@ -131,6 +137,49 @@ describe("normalizeGameSession", () => {
       startedAt: "2026-11-30T10:00:00Z",
       hints: { "lock-1": 1 },
     });
+  });
+
+  it("keeps a bingo round's built-in list, a finished run's end and a drawing turn's length", () => {
+    const words = "abcdefghijklmnopqrstuvwxy".split("");
+    const read = normalizeGameSession({
+      game: "escape",
+      activityId: "g-11",
+      turnSeconds: 90,
+      bingo: { roundId: "ABCD2345", words, size: 5, list: "agile" },
+      escape: {
+        chainId: "stuck-release",
+        players: 3,
+        minutes: 20,
+        startedAt: "2026-11-30T10:00:00Z",
+        hints: {},
+        finishedAt: "2026-11-30T10:12:00Z",
+        opened: 3,
+        resultId: "er_abc",
+      },
+    });
+    expect(read?.bingo?.list).toBe("agile");
+    expect(read?.turnSeconds).toBe(90);
+    expect(read?.escape).toMatchObject({ opened: 3, resultId: "er_abc" });
+    // Junk is dropped; an end's counts only come with the end itself.
+    const junk = normalizeGameSession({
+      game: "draw",
+      activityId: "g-3",
+      turnSeconds: 45,
+      bingo: { roundId: "ABCD2345", words, size: 5, list: "Not a list!" },
+      escape: {
+        chainId: "stuck-release",
+        players: 3,
+        minutes: 20,
+        startedAt: "2026-11-30T10:00:00Z",
+        hints: {},
+        opened: 3,
+        resultId: "er_abc",
+      },
+    });
+    expect(junk?.turnSeconds).toBeUndefined();
+    expect(junk?.bingo?.list).toBeUndefined();
+    expect(junk?.escape?.opened).toBeUndefined();
+    expect(junk?.escape?.resultId).toBeUndefined();
   });
 });
 

@@ -48,6 +48,12 @@ import {
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { QuizBank } from "@/lib/stores/workspace-types";
 import { useDockTimer } from "@/lib/timer/dock-timer";
+import { gameMarkdownOf } from "@/app/(tools)/icebreaker/markdown";
+import { startIcebreakerTimer } from "@/app/(tools)/icebreaker/timer";
+import { DRAW_WORDS } from "@/lib/icebreaker/draw-words";
+import { bingoCard, printCardCodes } from "@/lib/icebreaker/bingo";
+import { bingoLink, readPlayHash } from "@/lib/icebreaker/play-pack";
+import { PLAY_LINK_LINE } from "@/lib/site/icebreaker-disclosure";
 
 // The game panel and each game load on first use (next/dynamic).
 vi.setConfig({ testTimeout: 30_000 });
@@ -121,18 +127,21 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("Play it here", () => {
-  it("shows on the three playable activities only, saying where they play", async () => {
+  it("shows on the six playable activities only, saying where they play", async () => {
     await mount();
     for (const [id, hint] of [
       ["q-1", "On this screen, or on everyone's phones."],
       ["q-5", "On this screen, or on everyone's phones."],
       ["q-11", "On this screen."],
+      ["g-3", "On this screen."],
+      ["ag-6", "On this screen, with cards on phones or paper."],
+      ["g-11", "On this screen or on everyone's phones, with clues on phones or paper."],
     ] as const) {
       fireEvent.click(within(grid()).getByRole("button", { name: ib(id).name }));
       expect(screen.getByRole("button", { name: "Play it here" })).toBeInTheDocument();
       expect(screen.getByText(hint)).toBeInTheDocument();
     }
-    for (const id of ["q-2", "g-3", "ag-6"]) {
+    for (const id of ["q-2", "g-10", "ag-7"]) {
       fireEvent.click(within(grid()).getByRole("button", { name: ib(id).name }));
       expect(screen.queryByRole("button", { name: "Play it here" })).not.toBeInTheDocument();
     }
@@ -621,5 +630,336 @@ describe("the export", () => {
     expect(md).toContain("Would You Rather, on this screen.");
     expect(md).toContain("| 1 | Would you rather tea or coffee? | 3 · 1 |  |");
     expect(md).toContain("| 2 | Would you rather cats or dogs? | Not counted |  |");
+  });
+
+  it("adds the drawing game's scores, the bingo words called and an escape's time", () => {
+    const base = { selected: null, people: null, favorites: [], used: [] };
+    const draw = gameMarkdownOf(
+      {
+        game: "draw",
+        activityId: "g-3",
+        startedAt: "2026-12-01T10:00:00.000Z",
+        mode: "one-screen",
+        players: ["Ana", "Ben"],
+        scores: [2, 1],
+        turn: 3,
+        log: [{ n: 1, prompt: "Kite", totals: [], note: "Ana drew it; Ben guessed it." }],
+        bag: [],
+      },
+      "Guess the Drawing"
+    );
+    const drawMd = toMarkdown({ ...base, game: draw });
+    expect(drawMd).toContain("| Ana | 2 |");
+    expect(drawMd).toContain("| 1 | Kite | Not counted | Ana drew it; Ben guessed it. |");
+
+    const escape = gameMarkdownOf(
+      {
+        game: "escape",
+        activityId: "g-11",
+        startedAt: "2026-12-01T10:00:00.000Z",
+        mode: "one-screen",
+        players: [],
+        scores: [],
+        turn: 0,
+        log: [],
+        bag: [],
+        escape: {
+          chainId: "stuck-release",
+          players: 4,
+          minutes: 15,
+          startedAt: "2026-12-01T10:00:00.000Z",
+          finishedAt: "2026-12-01T10:12:30.000Z",
+          hints: { "lock-1": 2 },
+          opened: 4,
+        },
+      },
+      "Escape the Release"
+    );
+    const escapeMd = toMarkdown({ ...base, game: escape });
+    expect(escapeMd).toContain(
+      "Opened 4 of 4 locks in 12:30 with 4 players, and 2 hints: 14:30 with hints."
+    );
+    expect(escapeMd).not.toContain("No rounds saved.");
+
+    const bingo = gameMarkdownOf(
+      {
+        game: "bingo",
+        activityId: "ag-6",
+        startedAt: "2026-12-01T10:00:00.000Z",
+        mode: "one-screen",
+        players: [],
+        scores: [],
+        turn: 0,
+        log: [],
+        bag: [],
+        bingo: {
+          roundId: "ABCD2345",
+          title: "Sprint",
+          words: "abcdefghi".split(""),
+          size: 3,
+          free: false,
+          called: [0, 4],
+        },
+      },
+      "Agile Jargon Bingo"
+    );
+    expect(toMarkdown({ ...base, game: bingo })).toContain(
+      "Sprint: 2 of 9 words called, on 3×3 cards."
+    );
+  });
+});
+
+describe("Guess the Drawing", () => {
+  it("plays turns with the word behind its toggle, Copy the word, and a countdown that leaves the dock alone", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    startIcebreakerTimer(ib("g-3"), Date.now());
+    useIcebreakerSession.setState({ runningId: "g-3" });
+    const dock = useDockTimer.getState().timer;
+    await mount();
+    await play("g-3");
+    for (const name of ["Ana", "Ben"]) {
+      const input = screen.getByLabelText("Players", { selector: "input" });
+      fireEvent.change(input, { target: { value: name } });
+      fireEvent.keyDown(input, { key: "Enter" });
+    }
+    expect(tab()?.players).toEqual(["Ana", "Ben"]);
+    expect(screen.getByText(GAME_TAB_ONLY_LINE)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Play on this screen" }));
+    const heading = await screen.findByRole("heading", { name: / draws$/ }, LONG);
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(logged("game_started")).toEqual([{ game: "draw", mode: "one-screen" }]);
+
+    const session = tab()!;
+    const word = DRAW_WORDS.find((w) => `draw:${w.id}` === session.bag[session.turn])!.text;
+    const artist = heading.textContent!.replace(/ draws$/, "");
+    const toggle = screen.getByRole("button", { name: "Show the word" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByText(word)).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(screen.getByText(word)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Copy the word" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(word));
+    expect(
+      screen.getByText(
+        "Sharing your screen? Use Copy the word and send it to the artist in private."
+      )
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Start the 90-second turn" }));
+    expect(screen.getByText("1:30")).toBeInTheDocument();
+    // The turn's clock is the page's own: the activity's dock timer is untouched.
+    expect(useDockTimer.getState().timer).toEqual(dock);
+    expect(useIcebreakerSession.getState().runningId).toBe("g-3");
+
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+    const who = screen.getByRole("group", { name: "Who guessed it first?" });
+    const guesser = artist === "Ana" ? "Ben" : "Ana";
+    expect(within(who).queryByRole("button", { name: artist })).toBeNull();
+    fireEvent.click(within(who).getByRole("button", { name: guesser }));
+    const after = tab()!;
+    expect(after.scores[after.players.indexOf(guesser)]).toBe(1);
+    expect(after.log).toEqual([
+      { n: 1, prompt: word, totals: [], note: `${artist} drew it; ${guesser} guessed it.` },
+    ]);
+    expect(logged("round_saved")).toEqual([{ game: "draw", round: 1 }]);
+    // The next turn is the other player's, with the word hidden again.
+    expect(await screen.findByRole("heading", { name: `${guesser} draws` })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Show the word" })).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Skip word" }));
+    expect(screen.getByRole("heading", { name: `${guesser} draws` })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Nobody" }));
+    expect(tab()!.log.at(-1)?.note).toBe(`${guesser} drew it; nobody guessed it.`);
+  });
+
+  it("keeps the team's own words to draw, each removed with its own Undo, and suggests more without AI", async () => {
+    await mount();
+    await play("g-3");
+    expect(
+      screen.getByText("None yet. Add your own to draw beside the built-in words.")
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Word to draw"), { target: { value: "Rubber duck" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add word" }));
+    const [row] = useIcebreakerGames.getState().drawWords;
+    expect(row).toMatchObject({ text: "Rubber duck" });
+    expect(logged("deck_lines_added")).toEqual([{ list: "draw", count: 1, via: "typed" }]);
+    fireEvent.change(screen.getByLabelText("Word to draw"), { target: { value: "rubber DUCK" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add word" }));
+    expect(screen.getByText("That word is already in Our drawing words.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove “Rubber duck”" }));
+    expect(useIcebreakerGames.getState().drawWords).toEqual([]);
+    expect(toastOf("Removed “Rubber duck” from Our drawing words")[1].id).toBe(
+      `ib-draw-remove-${row.id}`
+    );
+    await waitFor(() => expect(screen.getByLabelText("Word to draw")).toHaveFocus());
+    undo("Removed “Rubber duck” from Our drawing words");
+    expect(useIcebreakerGames.getState().drawWords).toHaveLength(1);
+
+    fireEvent.change(screen.getByLabelText("A theme for new words"), {
+      target: { value: "office" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Suggest without AI" }));
+    const list = await screen.findByRole(
+      "region",
+      { name: "Suggested for Our drawing words" },
+      LONG
+    );
+    fireEvent.click(within(list).getAllByRole("button", { name: /^Add: / })[0]);
+    expect(useIcebreakerGames.getState().drawWords).toHaveLength(2);
+    expect(toastOf("Added a word to Our drawing words")[1].id).toBe("ib-draw-add");
+    expect(logged("deck_lines_added").at(-1)).toEqual({ list: "draw", count: 1, via: "fallback" });
+    onlyUndoToasts();
+  });
+});
+
+describe("Agile Jargon Bingo", () => {
+  it("starts a round of a built-in list, shares cards, calls words and checks a card by code or link", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    await mount();
+    await play("ag-6");
+    expect(screen.getByRole("radio", { name: "Agile words (36)" })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: "3×3" }));
+    fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: "Sprint" } });
+    fireEvent.click(screen.getByRole("button", { name: "Play on this screen" }));
+    const heading = await screen.findByRole("heading", { name: "Sprint" }, LONG);
+    await waitFor(() => expect(heading).toHaveFocus());
+    const round = tab()!.bingo!;
+    expect(round).toMatchObject({
+      title: "Sprint",
+      size: 3,
+      free: false,
+      list: "agile",
+      called: [],
+    });
+    expect(logged("game_started")).toEqual([{ game: "bingo", mode: "one-screen" }]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Share cards" }));
+    expect(logged("play_link_shared")).toEqual([{ game: "bingo" }]);
+    const link = screen.getByText(/\/icebreaker\/play#bingo=/).textContent!;
+    const read = readPlayHash(link.slice(link.indexOf("#")));
+    expect(read).toMatchObject({ kind: "bingo", play: { r: round.roundId, list: "agile" } });
+    // A built-in list's link is short enough for a QR code.
+    expect(
+      screen.getByRole("img", { name: "QR code for the bingo card link" })
+    ).toBeInTheDocument();
+    expect(screen.getByText(PLAY_LINK_LINE)).toBeInTheDocument();
+
+    // Call the first row of a printed card's words.
+    const [code] = printCardCodes(round.roundId, 1);
+    const src = { r: round.roundId, words: round.words, size: 3 as const, free: false };
+    const row = bingoCard(src, code).slice(0, 3) as string[];
+    const words = screen.getByRole("list", { name: "Words to call" });
+    for (const w of row) fireEvent.click(within(words).getByRole("button", { name: w }));
+    expect(within(words).getByRole("button", { name: row[0] })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(tab()!.bingo!.called).toHaveLength(3);
+
+    fireEvent.change(screen.getByLabelText("Card code or card link"), {
+      target: { value: code.toLowerCase() },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    const checked = () =>
+      within(screen.getByRole("region", { name: "Check a card" })).getByRole("status");
+    expect(checked()).toHaveTextContent(`Card ${code}: Bingo on row 1.`);
+
+    // A player's link holds its own round: checked against the words called here.
+    const playerLink = `${bingoLink("https://x.test", { roundId: round.roundId, title: "Sprint", words: round.words, size: 3, free: false, list: "agile" })}&c=7KQ2MX&m=0`;
+    fireEvent.change(screen.getByLabelText("Card code or card link"), {
+      target: { value: playerLink },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    expect(checked()).toHaveTextContent(/^Card 7KQ2MX: /);
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo the last call" }));
+    expect(tab()!.bingo!.called).toHaveLength(2);
+
+    fireEvent.change(screen.getByLabelText(/How many cards/), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Copy the 3 cards" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
+    const printed = (writeText.mock.calls.at(-1) as unknown as [string])[0];
+    for (const c of printCardCodes(round.roundId, 3)) expect(printed).toContain(`card ${c}`);
+    expect(screen.getByText(GAME_TAB_ONLY_LINE)).toBeInTheDocument();
+  });
+
+  it("says why a list is too short for the card, and keeps the team's own lists with Undo", async () => {
+    await mount();
+    await play("ag-6");
+    fireEvent.change(screen.getByLabelText("New list's name"), { target: { value: "Retro" } });
+    fireEvent.change(screen.getByLabelText("Its words, one per line"), {
+      target: { value: "one\ntwo\nthree" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add list" }));
+    expect(screen.getByText("A bingo list needs at least 9 words.")).toBeInTheDocument();
+    expect(useIcebreakerGames.getState().bingoLists).toEqual([]);
+
+    const nine = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine";
+    fireEvent.change(screen.getByLabelText("Its words, one per line"), { target: { value: nine } });
+    fireEvent.click(screen.getByRole("button", { name: "Add list" }));
+    const [list] = useIcebreakerGames.getState().bingoLists;
+    expect(list).toMatchObject({ name: "Retro", words: nine.split("\n") });
+    expect(logged("deck_lines_added")).toEqual([{ list: "bingo", count: 9, via: "typed" }]);
+
+    // A 4×4 card needs 16 words: the setup says so.
+    fireEvent.click(screen.getByRole("radio", { name: "Retro (9)" }));
+    expect(screen.getByText("Retro has 9 words: a 4×4 card needs 16.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Play on this screen" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit the words of Retro" }));
+    fireEvent.change(screen.getByLabelText("The words of Retro, one per line"), {
+      target: { value: `${nine.split("\n").slice(1).join("\n")}\nten\neleven` },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save words" }));
+    expect(useIcebreakerGames.getState().bingoLists[0].words).toHaveLength(10);
+    expect(toastOf("Changed the words of Retro")[1].id).toBe(`ib-bingo-edit-${list.id}`);
+    expect(logged("deck_lines_removed")).toEqual([{ list: "bingo", count: 1 }]);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Edit the words of Retro" })).toHaveFocus()
+    );
+    undo("Changed the words of Retro");
+    expect(useIcebreakerGames.getState().bingoLists[0].words).toEqual(nine.split("\n"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove Retro" }));
+    expect(useIcebreakerGames.getState().bingoLists).toEqual([]);
+    expect(toastOf("Removed the bingo list Retro")[1].id).toBe(`ib-bingo-remove-${list.id}`);
+    await waitFor(() => expect(screen.getByLabelText("New list's name")).toHaveFocus());
+    undo("Removed the bingo list Retro");
+    expect(useIcebreakerGames.getState().bingoLists).toHaveLength(1);
+    onlyUndoToasts();
+  });
+
+  it("suggests bingo words without AI into a new list named after the theme, with Undo", async () => {
+    await mount();
+    await play("ag-6");
+    fireEvent.change(screen.getByLabelText("A theme for new bingo words"), {
+      target: { value: "remote calls" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Suggest without AI" }));
+    const list = await screen.findByRole("region", { name: "Suggested for Remote calls" }, LONG);
+    // One word can't start a list of nine.
+    fireEvent.click(within(list).getAllByRole("button", { name: /^Add: / })[0]);
+    expect(useIcebreakerGames.getState().bingoLists).toEqual([]);
+    expect(
+      screen.getByText("A new list needs at least 9 words, so add them all at once with Add all.")
+    ).toBeInTheDocument();
+    const all = within(list).getByRole("button", { name: /^Add all \d+$/ });
+    fireEvent.click(all);
+    const [made] = useIcebreakerGames.getState().bingoLists;
+    expect(made.name).toBe("Remote calls");
+    expect(made.words.length).toBeGreaterThanOrEqual(9);
+    expect(toastOf(`Added ${made.words.length} words to Remote calls`)[1].id).toBe(
+      `ib-bingo-add-${made.id}`
+    );
+    expect(logged("deck_lines_added")).toEqual([
+      { list: "bingo", count: made.words.length, via: "fallback" },
+    ]);
+    undo(`Added ${made.words.length} words to Remote calls`);
+    expect(useIcebreakerGames.getState().bingoLists).toEqual([]);
   });
 });
