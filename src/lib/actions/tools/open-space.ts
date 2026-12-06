@@ -435,7 +435,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Place a session on an event's agenda: in a time slot and a space (each by id, or by label or name, case ignored), or take it off the agenda with slot and space both null. A space holds one session a slot. Returns {placed: true, slot|null, space|null, clashes (sentences: the convener in two sessions at once, more going than the space seats)} or {placed: false, reason: 'not_found' | 'example' | 'needs_both' (give both, or neither) | 'unknown_slot' | 'unknown_space' | 'taken' (another session is there)}.",
+    "Place a session on an event's agenda: in a time slot and a space (each by id, or by label or name, case ignored), or take it off the agenda with slot and space both null. A space holds one session a slot. Returns {placed: true, slot|null, space|null, clashes (sentences: the convener in two sessions at once, more going than the space seats)} or {placed: false, reason: 'not_found' | 'example' | 'needs_both' (give both, or neither) | 'unknown_slot' | 'unknown_space' | 'taken' (another session is there) | 'too_big' (the event is too big to save)}.",
   paramsSchema: PlaceParams,
   handler: (params) => placeSession(browserStore, params),
   mcpHandler: (params, ctx) => placeSession(serverStore(ctx.userId), params),
@@ -593,7 +593,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Close an open space event once it is over, or open it again. Returns {set: true, status}, or {set: false, reason: 'not_found' | 'example'}.",
+    "Close an open space event once it is over, or open it again. Returns {set: true, status}, or {set: false, reason: 'not_found' | 'example' | 'too_big' (the event is too big to save)}.",
   paramsSchema: SetStatusParams,
   handler: (params) => setStatus(browserStore, params),
   mcpHandler: (params, ctx) => setStatus(serverStore(ctx.userId), params),

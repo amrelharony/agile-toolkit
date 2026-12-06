@@ -148,6 +148,20 @@ describe("tool.open_space: registration", () => {
       expect(readsOnly(toolLabel(`tool.open_space.${name}`)), name).toBe(false);
     }
   });
+
+  it("names the too-big refusal in every write that grows or changes an event", () => {
+    const status = (x: unknown) => classifyResult({ content: JSON.stringify(x) });
+    expect(status({ placed: false, reason: "too_big" })).toBe("failed");
+    expect(status({ set: false, reason: "too_big" })).toBe("failed");
+    for (const name of ["add_sessions", "place_session", "add_notes", "set_status"]) {
+      expect(registry.get(`tool.open_space.${name}`)!.description, name).toMatch(/'too_big'/);
+    }
+    for (const name of ["place_session", "set_status"]) {
+      expect(registry.get(`tool.open_space.${name}`)!.description, name).toContain(
+        "'too_big' (the event is too big to save)"
+      );
+    }
+  });
 });
 
 describe("tool.open_space.list_state", () => {
