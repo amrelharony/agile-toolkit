@@ -304,6 +304,33 @@ describe("a run's lines", () => {
     expect(within(panel).getByText(/a tie goes Now, then Wow, then How/)).toBeInTheDocument();
   });
 
+  it("refuses a vote count it can't keep, says why, and shows the saved count again", async () => {
+    act(() => ws().upsertWorkshopRun(own(EX_LDJ, "wsrun_ldj", { status: "open" })));
+    await mount();
+    const panel = await openRun("Releases slip every sprint");
+    const label = "Votes for “Too many meetings on release day”";
+    const before = stored("wsrun_ldj")!.sections.problems[4].votes;
+    for (const typed of ["1000", "-2", "2.5"]) {
+      const votes = within(panel).getByLabelText(label);
+      fireEvent.change(votes, { target: { value: typed } });
+      fireEvent.blur(votes);
+      expect(stored("wsrun_ldj")!.sections.problems[4].votes).toBe(before);
+      const alert = within(panel).getByRole("alert");
+      expect(alert).toHaveTextContent(
+        `Votes: a whole number from 0 to 999. “${typed}” wasn't saved.`
+      );
+      const box = within(panel).getByLabelText(label);
+      expect(box).toHaveValue(before === undefined ? null : before);
+      expect(box).toHaveAccessibleDescription(alert.textContent ?? "");
+    }
+    // A count it keeps is saved, and the warning goes.
+    const votes = within(panel).getByLabelText(label);
+    fireEvent.change(votes, { target: { value: "12" } });
+    fireEvent.blur(votes);
+    expect(stored("wsrun_ldj")!.sections.problems[4].votes).toBe(12);
+    expect(within(panel).queryByRole("alert")).toBeNull();
+  });
+
   it("names each colour button by its idea, with the colour's meaning as its description", async () => {
     act(() => ws().upsertWorkshopRun(own(EX_HNW, "wsrun_hnw", { status: "open" })));
     await mount();

@@ -8,7 +8,7 @@
  * names its line, so repeated rows read apart.
  */
 
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { BlurInput } from "@/components/shared/blur-fields";
 import { ScalePicker, type ScaleStep } from "@/components/shared/scale-picker";
 import { Button } from "@/components/ui/button";
@@ -64,6 +64,10 @@ export function readVotes(text: string): number | null | undefined {
   return n <= RUN_VOTES_MAX ? n : undefined;
 }
 
+/** Said under a Votes (or Score) box when what was typed isn't a count it keeps. */
+export const votesRefused = (label: string, typed: string): string =>
+  `${label}: a whole number from 0 to ${RUN_VOTES_MAX}. “${shortText(typed, 12)}” wasn't saved.`;
+
 export function RunMarks({
   def,
   item,
@@ -77,6 +81,10 @@ export function RunMarks({
 }) {
   const votesId = useId();
   const colourId = useId();
+  /** A typed count the box refused, said under it until a count is saved. */
+  const [refused, setRefused] = useState<string | null>(null);
+  /** Bumped to put the box back to the saved count after a refusal. */
+  const [votesKey, setVotesKey] = useState(0);
   const words = shortText(item.text, 60) || "this line";
   if (disabled) {
     // A done run: the marks as words, until it is opened again.
@@ -92,6 +100,7 @@ export function RunMarks({
           {label}
         </label>
         <BlurInput
+          key={votesKey}
           id={votesId}
           type="number"
           inputMode="numeric"
@@ -100,12 +109,25 @@ export function RunMarks({
           step={1}
           value={item.votes === undefined ? "" : String(item.votes)}
           aria-label={`${label} for “${words}”`}
+          aria-describedby={refused !== null ? `${votesId}-refused` : undefined}
           className="w-24"
           onCommit={(text) => {
             const votes = readVotes(text);
-            if (votes !== undefined) onMark({ votes });
+            if (votes === undefined) {
+              // Not a count it keeps: say so, and show the saved count again.
+              setRefused(text.trim());
+              setVotesKey((k) => k + 1);
+              return;
+            }
+            setRefused(null);
+            onMark({ votes });
           }}
         />
+        {refused !== null && (
+          <p id={`${votesId}-refused`} role="alert" className="basis-full text-xs text-danger">
+            {votesRefused(label, refused)}
+          </p>
+        )}
       </div>
     );
   }
