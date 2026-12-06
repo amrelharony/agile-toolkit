@@ -274,6 +274,44 @@ describe("starting an overall retro", () => {
     expect(teams.queryByRole("button", { name: "Add our last retro's top 3" })).toBeNull();
     expect(logged(RETRO_ACTIONS.TEAMS_SET)).toEqual([]);
   });
+
+  it("clears the overall example whole, cards added to it too, so its teams never stay", async () => {
+    wrap(<RetroClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Overall retro" }));
+    fireEvent.click(
+      await screen.findByRole(
+        "button",
+        { name: "Load an overall retro example" },
+        { timeout: 3000 }
+      )
+    );
+    const ui = within(await panel());
+    fireEvent.change(ui.getByLabelText("Checkout's top items, one per line"), {
+      target: { value: "Releases wait for sign-off" },
+    });
+    fireEvent.click(ui.getByRole("button", { name: "Add Checkout's top items" }));
+    const example = current()!;
+    expect(example.cards).toHaveLength(10);
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
+    // No board is left with the example's made-up teams: back to the picker.
+    expect(current()).toBeUndefined();
+    expect(
+      (useWorkspaceStore.getState().retroBoards ?? []).some((b) =>
+        (b.teams ?? []).includes("Checkout")
+      )
+    ).toBe(false);
+    expect(screen.getByRole("button", { name: "Overall retro" })).toBeInTheDocument();
+    const cleared = undoToasts().at(-1)!;
+    expect(cleared.label).toBe("Cleared the example");
+    expect((cleared.opts as { description?: string }).description).toBe(
+      "With the 1 card added to it: its teams were the example's."
+    );
+
+    // Undo brings the board back as it was.
+    act(() => cleared.opts.action!.onClick());
+    expect(current()).toEqual(example);
+  });
 });
 
 describe("the teams panel", () => {

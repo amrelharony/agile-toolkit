@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { OVERALL_RETRO_FORMAT, type RetroFormat } from "@/lib/constants/retro-formats";
+import { plural } from "@/lib/charts/chart-text";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { undoable } from "@/lib/utils/undoable";
 import type { RetroBoard, Sprint } from "@/lib/stores/workspace-types";
@@ -26,7 +27,12 @@ import {
   pastRetros,
   retroArchivesToPrune,
 } from "./archive";
-import { buildExample, buildOverallExample, withoutExampleCards } from "./example";
+import {
+  buildExample,
+  buildOverallExample,
+  isOverallExampleBoard,
+  withoutExampleCards,
+} from "./example";
 import { clearPlan } from "./plan-store";
 
 // ── Root Client ──────────────────────────────────────────────
@@ -199,6 +205,30 @@ export function RetroClient() {
     const cur = (useWorkspaceStore.getState().retroBoards ?? []).find((b) => b.id === RB_ID);
     if (!cur) return;
     const cards = withoutExampleCards(cur.cards);
+    // The overall example's teams are made up: kept, they would become a
+    // real overall retro's teams (synced, sent to Amr, followed by the next
+    // one), and there is no control to change them. So its board goes
+    // whole, with the cards added to it, and Undo brings it all back.
+    if (isOverallExampleBoard(cur)) {
+      undoable({
+        id: `retro-clear-overall-example-${cur.cards[0]?.id ?? "empty"}`,
+        label: "Cleared the example",
+        description:
+          cards.length > 0
+            ? `With the ${plural(cards.length, "card")} added to it: its teams were the example's.`
+            : undefined,
+        apply: () => {
+          removeRetroBoard(RB_ID);
+          setOurs(null);
+        },
+        // Unless a new board was started meanwhile: Undo never overwrites it.
+        revert: () => {
+          const now = useWorkspaceStore.getState().retroBoards ?? [];
+          if (!now.some((b) => b.id === RB_ID)) upsertRetroBoard(cur);
+        },
+      });
+      return;
+    }
     if (cards.length === 0) removeRetroBoard(RB_ID);
     else upsertRetroBoard({ ...cur, cards });
   }, [removeRetroBoard, upsertRetroBoard]);

@@ -58,7 +58,7 @@ import { formatsFromBoards, recentFormatIds } from "@/lib/retro/surprise";
 import { retroFacts } from "@/lib/retro/facts";
 import { retroColumnFor } from "@/lib/handoffs/targets/retro-board";
 import { readRetro } from "@/lib/share/snapshot-import";
-import { buildOverallExample } from "@/app/(tools)/retro/example";
+import { buildOverallExample, isOverallExampleBoard } from "@/app/(tools)/retro/example";
 import { buildExportJson, buildShareState, retroFileStem } from "@/app/(tools)/retro/helpers";
 import { toMarkdown } from "@/app/(tools)/retro/markdown";
 import { retroVerdict } from "@/app/(tools)/retro/verdict";
@@ -220,6 +220,19 @@ describe("raised by more than one team", () => {
     expect(themes).toHaveLength(1);
     expect(themes[0].cardIds).toHaveLength(2);
     expect(themes[0].teams).toEqual(["Checkout", "Payments"]);
+  });
+
+  it("tells the overall example's board by its made-up teams, for Clear example", () => {
+    const example = buildOverallExample();
+    expect(isOverallExampleBoard(example)).toBe(true);
+    expect(isOverallExampleBoard({ ...example, teams: ["data", " Checkout ", "PAYMENTS"] })).toBe(
+      true
+    );
+    expect(isOverallExampleBoard({ ...example, teams: ["Checkout", "Payments"] })).toBe(false);
+    expect(isOverallExampleBoard({ ...example, teams: [...TEAMS.slice(0, 2), "Search"] })).toBe(
+      false
+    );
+    expect(isOverallExampleBoard({ format: retroFormats[0], teams: example.teams })).toBe(false);
   });
 
   it("words a theme's card, within a card's length", () => {
