@@ -82,6 +82,13 @@ describe("tool.liberating_structures.get_run_aids", () => {
       credit: "After Kurt Lewin's force field analysis",
       creditUrl: "https://en.wikipedia.org/wiki/Force-field_analysis",
       captures: true,
+      // What a workshop run of it holds (P3.8 a2).
+      sections: [
+        expect.objectContaining({ id: "change", kind: "single", max: 1, routes: [] }),
+        expect.objectContaining({ id: "push", marks: ["strength"], rooms: ["strength"] }),
+        expect.objectContaining({ id: "hold", marks: ["strength"], rooms: ["strength"] }),
+        expect.objectContaining({ id: "do", owner: true, routes: ["retro-action"] }),
+      ],
     });
   });
 
