@@ -326,6 +326,38 @@ export function planPennySettings(
   return withRun(state, next, {});
 }
 
+/**
+ * The real rounds a settings change would clear: all of them when the
+ * coins change, else those of the batch sizes taken off.
+ */
+export function pennyRoundsCleared(play: PennyPlay, settings: PennySettings): PennyReal[] {
+  if (settings.coins !== play.coins) return [...play.real];
+  const batches = cleanBatches(settings.batches, settings.coins);
+  return play.real.filter((r) => !batches.includes(r.batch));
+}
+
+/**
+ * A penny game's play put back as it was before a settings save (its
+ * Undo): the old settings and the real rounds the save cleared.
+ */
+export function planRestorePennyPlay(
+  state: FlowGamesState,
+  runId: string,
+  play: PennyPlay,
+  now: string
+): Plan<{ run: FlowGameRun }> {
+  const w = writable(state, runId);
+  if ("reason" in w) return { ok: false, reason: w.reason };
+  const run = w.run;
+  if (run.game !== "penny") return { ok: false, reason: wrongGame(run) };
+  if (play.flipSeconds.length !== run.players.length)
+    return {
+      ok: false,
+      reason: `Give a flip time for each of the ${run.players.length} stations.`,
+    };
+  return withRun(state, { ...run, updatedAt: now, play }, {});
+}
+
 /** The penny game's simulation was shown: it counts as a round. */
 export function planPennySimulated(
   state: FlowGamesState,

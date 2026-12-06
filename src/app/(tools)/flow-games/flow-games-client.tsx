@@ -26,6 +26,7 @@ import {
   newDebriefId,
   newRunId,
   newSeed,
+  pennyRoundsCleared,
   planAddDebrief,
   planAddExamples,
   planClearExamples,
@@ -38,6 +39,7 @@ import {
   planRemoveDebrief,
   planRemoveRun,
   planRestoreDebrief,
+  planRestorePennyPlay,
   planRestoreRun,
   planStartRun,
   roundCount,
@@ -282,8 +284,36 @@ export function FlowGamesClient() {
       close: closeRun,
       penny: {
         saveSettings: (settings) => {
-          const a = apply((s) => planPennySettings(s, r.id, settings, nowIso()));
-          return a.ok ? null : a.reason;
+          const fresh = freshRun(r.id);
+          if (!fresh || fresh.game !== "penny") return NO_RUN;
+          const cleared = pennyRoundsCleared(fresh.play, settings);
+          if (cleared.length === 0) {
+            const a = apply((s) => planPennySettings(s, r.id, settings, nowIso()));
+            return a.ok ? null : a.reason;
+          }
+          // The save clears rounds timed with real coins: Undo brings the old play back.
+          const dry = planPennySettings(flowGamesState(), r.id, settings, nowIso());
+          if (!dry.ok) return dry.reason;
+          const previous = fresh.play;
+          let why: string | null = null;
+          let saved = false;
+          undoable({
+            id: `fg-settings-${r.id}`,
+            label: `Saved the settings and cleared ${cleared.length} timed ${
+              cleared.length === 1 ? "round" : "rounds"
+            }`,
+            apply: () => {
+              const a = apply((s) => planPennySettings(s, r.id, settings, nowIso()));
+              saved = a.ok;
+              why = a.ok ? null : a.reason;
+            },
+            revert: () => {
+              if (!saved) return;
+              const b = apply((s) => planRestorePennyPlay(s, r.id, previous, nowIso()));
+              if (!b.ok) setStatus(b.reason);
+            },
+          });
+          return why;
         },
         simulate: () => {
           const a = apply((s) => planPennySimulated(s, r.id, nowIso()));

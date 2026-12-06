@@ -196,6 +196,12 @@ function SettingsForm({
             )}
           </Field>
         </div>
+        {run.play.real.length > 0 && (
+          <p className="text-xs text-sub">
+            Changing the coins clears the rounds timed with real coins, and taking a batch size off
+            clears its round. Undo brings them back.
+          </p>
+        )}
         <fieldset className="min-w-0 space-y-2">
           <legend className="text-sm font-medium text-text">
             Seconds a flip, for each station

@@ -368,6 +368,37 @@ describe("the penny game", () => {
     expect(undo.all).toEqual([]);
   });
 
+  it("says when a settings save clears the rounds timed, and brings them back with Undo", async () => {
+    const timed = [
+      { batch: 20, firstOutSeconds: 74, allDoneSeconds: 80 },
+      { batch: 5, allDoneSeconds: 40 },
+      { batch: 1, allDoneSeconds: 30 },
+    ];
+    const play = { coins: 20, flipSeconds: [2, 2, 2, 2], batches: [20, 5, 1], real: timed };
+    seed([pennyRun(1, { play: { ...play, simulated: false } } as Partial<FlowGameRun>)]);
+    renderPage();
+    await screen.findByRole("button", { name: "Save settings" }, SLOW);
+    expect(
+      screen.getByText(/^Changing the coins clears the rounds timed with real coins/)
+    ).toBeInTheDocument();
+    // A flip time alone clears nothing: no Undo.
+    type("spinbutton", "Chloe: seconds a flip", "4");
+    click("Save settings");
+    const penny = () => (runById(id(1)) as Extract<FlowGameRun, { game: "penny" }>).play;
+    expect(penny().real).toEqual(timed);
+    expect(undo.all).toEqual([]);
+    // Other coins clear all three, with an Undo of their own.
+    type("spinbutton", "Coins", "30");
+    click("Save settings");
+    expect(penny()).toMatchObject({ coins: 30, real: [] });
+    expect(lastUndo()).toMatchObject({
+      id: `fg-settings-${id(1)}`,
+      label: "Saved the settings and cleared 3 timed rounds",
+    });
+    act(() => lastUndo().revert());
+    expect(penny()).toMatchObject({ coins: 20, flipSeconds: [2, 2, 4, 2], real: timed });
+  });
+
   it("cancels the stopwatch without saving, and holds Save settings while it runs", async () => {
     seed([pennyRun(1)]);
     renderPage();

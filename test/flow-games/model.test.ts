@@ -23,6 +23,7 @@ import {
   debriefInputFor,
   defaultTitle,
   hasRound,
+  pennyRoundsCleared,
   planAddDebrief,
   planAddExamples,
   planClearExamples,
@@ -35,6 +36,7 @@ import {
   planRemoveDebrief,
   planRemoveRun,
   planRestoreDebrief,
+  planRestorePennyPlay,
   planRestoreRun,
   planStartRun,
   roundCount,
@@ -300,6 +302,38 @@ describe("the penny game's settings and simulation", () => {
       ok: false,
       reason: "Give a flip time for each of the 2 stations.",
     });
+  });
+
+  it("names the rounds a save would clear, and puts the old play back for Undo", () => {
+    let s = ok(start("penny", FLOW_GAMES_INITIAL, 1, ["Ana", "Ben"])).state;
+    s = ok(
+      planRecordRound(s, id(1), { game: "penny", real: { batch: 5, allDoneSeconds: 40 } }, NOW)
+    ).state;
+    s = ok(
+      planRecordRound(s, id(1), { game: "penny", real: { batch: 1, allDoneSeconds: 30 } }, NOW)
+    ).state;
+    const before = s.runs[0] as Extract<FlowGameRun, { game: "penny" }>;
+    const same = { coins: 20, batches: [20, 5, 1], flipSeconds: [3, 2] };
+    expect(pennyRoundsCleared(before.play, same)).toEqual([]);
+    expect(pennyRoundsCleared(before.play, { ...same, batches: [5, 2] })).toEqual([
+      { batch: 1, allDoneSeconds: 30 },
+    ]);
+    expect(pennyRoundsCleared(before.play, { ...same, coins: 30 })).toEqual(before.play.real);
+    // Each cleared round matches what the save really drops.
+    const saved = ok(planPennySettings(s, id(1), { ...same, coins: 30 }, NOW));
+    expect(saved.run.game === "penny" && saved.run.play.real).toEqual([]);
+    const back = ok(planRestorePennyPlay(saved.state, id(1), before.play, NOW));
+    expect(back.run.game === "penny" && back.run.play).toEqual(before.play);
+    // Not on a finished game, and not with a flip time per station missing.
+    const simulated = ok(planPennySimulated(saved.state, id(1), NOW)).state;
+    const done = ok(planFinishRun(simulated, id(1), NOW)).state;
+    expect(planRestorePennyPlay(done, id(1), before.play, NOW)).toEqual({
+      ok: false,
+      reason: FINISHED_RUN,
+    });
+    expect(
+      planRestorePennyPlay(saved.state, id(1), { ...before.play, flipSeconds: [2] }, NOW)
+    ).toMatchObject({ ok: false });
   });
 
   it("counts the simulation as a round, once", () => {
