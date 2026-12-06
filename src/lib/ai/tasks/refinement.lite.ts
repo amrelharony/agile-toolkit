@@ -21,6 +21,7 @@ import { teamProfile } from "@/lib/org/team-names";
 import { sessionTeam, type SuggestedPick } from "@/lib/refinement/multi-team";
 import type { OrgTeam } from "@/lib/stores/workspace-types";
 import { cutText } from "@/lib/utils/cut-text";
+import { isExampleId } from "@/lib/utils/example-id";
 import type { SuggestTeamsInput, SuggestTeamsOutput } from "./refinement";
 export type { SuggestTeamsInput, SuggestTeamsOutput } from "./refinement";
 
@@ -66,7 +67,9 @@ const line = (v: string, max: number) => cutText(v.replace(/\s+/g, " ").trim(), 
  * The task's input: the session's teams with what the team map says about
  * them (`orgTeams` already read through readOrgTeams), and the first 30 of
  * `stories` (the ones with no likely team yet, in the walk's order), each
- * under a ref; `refs` maps each ref back to its story.
+ * under a ref; `refs` maps each ref back to its story. A team map row from
+ * an example (Team Types' example teams) never lends a team its purpose or
+ * areas: example data is never sent.
  */
 export function suggestTeamsInput(
   teams: readonly string[],
@@ -74,6 +77,7 @@ export function suggestTeamsInput(
   stories: readonly TeamsInputStory[]
 ): { input: SuggestTeamsInput; refs: Record<string, string> } {
   const refs: Record<string, string> = {};
+  const mapped = orgTeams.filter((t) => !isExampleId(t?.id));
   const sent: SuggestTeamsInput["stories"] = [];
   for (const s of stories) {
     if (sent.length >= CAP.stories) break;
@@ -90,7 +94,7 @@ export function suggestTeamsInput(
   return {
     input: {
       teams: teams.slice(0, CAP.teams).map((name) => {
-        const profile = teamProfile(name, orgTeams);
+        const profile = teamProfile(name, mapped);
         const purpose = profile?.purpose ? line(profile.purpose, CAP.purpose) : "";
         const areas = (profile?.areas ?? [])
           .map((a) => line(a, CAP.area))

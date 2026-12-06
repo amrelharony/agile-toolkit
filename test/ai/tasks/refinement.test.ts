@@ -179,6 +179,37 @@ describe("refinement.suggest_teams", () => {
     expect(task.input.safeParse(input).success).toBe(true);
   });
 
+  it("never sends an example team's purpose or areas, even under a session team's name", () => {
+    // Team Types' example writes its teams straight onto the team map.
+    const example = {
+      id: "example-team-payments",
+      name: "Payments",
+      type: "stream-aligned",
+      purpose: "Takes card payments, and handles refunds and disputes.",
+      areas: [
+        { id: "a1", name: "Card payments" },
+        { id: "a2", name: "Disputes" },
+      ],
+      createdAt: "",
+      updatedAt: "",
+    } as unknown as OrgTeam;
+    const stories = [{ id: "story_a", title: "Refund a card payment" }];
+    const { input } = suggestTeamsInput(["Payments", "Data"], [example], stories);
+    expect(input.teams).toEqual([{ name: "Payments" }, { name: "Data" }]);
+    expect(JSON.stringify(input)).not.toMatch(/disputes|Card payments/i);
+    // The team's own row beside it still lends its profile.
+    const own = {
+      ...example,
+      id: "orgteam_payments",
+      purpose: "Refunds.",
+      areas: [{ id: "a3", name: "Refunds" }],
+    } as unknown as OrgTeam;
+    expect(suggestTeamsInput(["Payments", "Data"], [example, own], stories).input.teams).toEqual([
+      { name: "Payments", purpose: "Refunds.", areas: ["Refunds"] },
+      { name: "Data" },
+    ]);
+  });
+
   it("sends at most 30 stories, the first ones", () => {
     const many = Array.from({ length: 40 }, (_, i) => ({ id: `story_${i}`, title: `Story ${i}` }));
     const { input, refs } = suggestTeamsInput(["A", "B"], [], many);

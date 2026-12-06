@@ -45,6 +45,7 @@ import { REFINEMENT_TEAMS_AI_SENDS } from "@/lib/site/org-disclosure";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { HandoffLink, MultiTeamRefinement, Story } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { isExampleId } from "@/lib/utils/example-id";
 
 /** The answer shown, with the session and refs it was asked for. */
 interface Answer {
@@ -104,8 +105,13 @@ export function MultiTeamSummaryCard({
     () => dependencyNodeIds((maps ?? []).find((d) => d.id === DEPENDENCY_MAP_ID)),
     [maps]
   );
+  // The team map without its example rows (Team Types' example teams): they
+  // are never sent, and one sharing a name mustn't rename the team's own.
   const orgRaw = useWorkspaceStore((s) => s.orgTeams);
-  const orgTeams = useMemo(() => readOrgTeams(orgRaw), [orgRaw]);
+  const orgTeams = useMemo(
+    () => readOrgTeams((orgRaw ?? []).filter((t) => !isExampleId(t?.id))),
+    [orgRaw]
+  );
 
   /* ── Ask Amr for likely teams ─────────────────────────────────────── */
 

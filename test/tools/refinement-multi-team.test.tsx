@@ -529,6 +529,32 @@ describe("likely teams without AI", () => {
     expect(stored()?.picks).toEqual([]);
   });
 
+  it("reads nothing from the team map's example rows, which never rename the team's own", async () => {
+    // Team Types' example writes a "Payments" of its own onto the team map, first.
+    const exampleTeam = {
+      ...ORG_TEAM,
+      id: "example-team-payments",
+      purpose: "Chargebacks and disputes.",
+      areas: [],
+      ours: undefined,
+    };
+    useWorkspaceStore.setState({
+      stories: [
+        story("d", "Answer a chargeback dispute", { priorityScore: 90 }),
+        story("e", "Speed up the checkout", { priorityScore: 80 }),
+      ],
+      orgTeams: [exampleTeam, ORG_TEAM, OTHER_ORG_TEAM],
+      multiTeamRefinements: [session()],
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Suggest without AI" }));
+    // The team's own Payments (its area: Checkout) is read, and nothing of the example's.
+    expect(
+      screen.getByRole("button", { name: "Set: Speed up the checkout: Payments" })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Set: Answer a chargeback dispute/ })).toBeNull();
+  });
+
   it("keeps a suggestion for a story that got a team meanwhile, and says why", async () => {
     useWorkspaceStore.setState({
       orgTeams: [ORG_TEAM, OTHER_ORG_TEAM],
