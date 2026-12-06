@@ -13,7 +13,7 @@
  * room) and the team's checks, each with Delete and Undo.
  */
 
-import { useMemo, useRef, type Ref } from "react";
+import { useEffect, useMemo, useRef, useState, type Ref } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Trash2 } from "lucide-react";
@@ -74,6 +74,10 @@ export const BANDS_NOTE =
 
 /** The Undo toasts' ids. */
 export const LOAD_TOAST_IDS = { removed: "team-topologies-load-removed" } as const;
+
+/** The shown check's heading, and each check's row: where focus goes after Show. */
+const SHOWN_HEADING_ID = "tt-load-shown";
+const roundRowId = (id: string) => `tt-round-${id}`;
 
 const ws = () => useWorkspaceStore.getState();
 const storedRound = (id: string): AssessmentRound | undefined =>
@@ -156,6 +160,21 @@ export function LoadSection({
   const read = inst && shown ? loadReading(inst, shown) : null;
   const previous = inst && before ? scoreRound(inst, before) : null;
   const listRef = useRef<HTMLUListElement>(null);
+
+  // Show takes its own button away (the shown check has none): focus the
+  // results' heading once it shows that check, else the check's row.
+  const [focusShown, setFocusShown] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusShown) return;
+    setFocusShown(null);
+    (
+      document.getElementById(SHOWN_HEADING_ID) ?? document.getElementById(roundRowId(focusShown))
+    )?.focus();
+  }, [focusShown]);
+  const showRound = (id: string) => {
+    onShowRound(id);
+    setFocusShown(id);
+  };
 
   /* ── Summary writes (the round's own row) ─────────────────────────── */
 
@@ -304,7 +323,11 @@ export function LoadSection({
 
           {shown && read ? (
             <div className="min-w-0 space-y-4" data-testid="tt-load-results">
-              <p className="text-sm font-semibold text-text">
+              <p
+                id={SHOWN_HEADING_ID}
+                tabIndex={-1}
+                className="text-sm font-semibold text-text outline-none"
+              >
                 {shown.name} · {dayText(shown.date)}
               </p>
               <AssessmentResults
@@ -385,6 +408,7 @@ export function LoadSection({
                   return (
                     <li
                       key={r.id}
+                      id={roundRowId(r.id)}
                       data-round-row
                       tabIndex={-1}
                       className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
@@ -402,7 +426,7 @@ export function LoadSection({
                             size="sm"
                             className="min-touch-coarse"
                             aria-label={`Show ${label}`}
-                            onClick={() => onShowRound(r.id)}
+                            onClick={() => showRound(r.id)}
                           >
                             Show
                           </Button>

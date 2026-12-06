@@ -434,6 +434,39 @@ describe("Team Types: how teams work together and the map", () => {
     expect(links()).toHaveLength(1);
   });
 
+  it("keeps focus on the link after Add link, End, Save link and Cancel", async () => {
+    seed({ teams: [team("a", "Enablement", { type: "enabling" }), team("b", "Checkout")] });
+    renderPage();
+    fireEvent.change(screen.getByRole("combobox", { name: /From:/ }), { target: { value: "a" } });
+    fireEvent.change(screen.getByRole("combobox", { name: /To:/ }), { target: { value: "b" } });
+    const add = screen.getByRole("button", { name: "Add link" });
+    add.focus();
+    fireEvent.click(add);
+    await waitFor(() => expect(links()).toHaveLength(1));
+    const rowId = `tt-link-${links()[0].id}`;
+    await waitFor(() => expect(document.activeElement?.id).toBe(rowId));
+
+    const edit = screen.getByRole("button", { name: "Edit: Enablement → Checkout, as a service" });
+    edit.focus();
+    fireEvent.click(edit);
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    cancel.focus();
+    fireEvent.click(cancel);
+    await waitFor(() => expect(edit).toHaveFocus());
+
+    fireEvent.click(edit);
+    const save = screen.getByRole("button", { name: "Save link" });
+    save.focus();
+    fireEvent.click(save);
+    await waitFor(() => expect(document.activeElement?.id).toBe(rowId));
+
+    const end = screen.getByRole("button", { name: "End: Enablement → Checkout, as a service" });
+    end.focus();
+    fireEvent.click(end);
+    expect(links()[0].status).toBe("ended");
+    await waitFor(() => expect(document.activeElement?.id).toBe(rowId));
+  });
+
   it("refuses a link between an example team and an own one, and Clear example takes any such link with Undo", async () => {
     const ex = buildExample(todayLocalISO());
     const cloud = ex.teams.find((t) => t.name === "Cloud Platform") as OrgTeam;
@@ -564,6 +597,13 @@ describe("Team Types: checking a team's load", () => {
     expect(
       await within(results).findByRole("button", { name: "Suggest without AI" }, LOADED)
     ).toBeInTheDocument();
+    // Show takes its own button away: focus moves to the shown check's heading.
+    const show = screen.getByRole("button", { name: "Show Load check, 1 Oct 2026" });
+    show.focus();
+    fireEvent.click(show);
+    await waitFor(() => expect(document.activeElement?.id).toBe("tt-load-shown"));
+    expect(document.activeElement).toHaveTextContent("Load check · 1 Oct 2026");
+    fireEvent.click(screen.getByRole("button", { name: "Show Load check, 1 Nov 2026" }));
     fireEvent.click(screen.getByRole("button", { name: "Delete Load check, 1 Nov 2026" }));
     expect(rounds().map((r) => r.id)).toEqual(["r1"]);
     expect(lastUndo().id).toBe("team-topologies-load-removed");

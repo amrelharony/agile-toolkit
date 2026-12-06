@@ -71,6 +71,18 @@ export function Interactions({ teams, links, today, onSave, onEnd, onRemove }: I
     setFocusAfter(null);
   }, [focusAfter, ordered.length]);
 
+  // Add link, Save link and End take away the button pressed (the form
+  // starts again; an ended link loses End and moves down): focus that link's
+  // row, wherever it is now. Cancel goes back to the row's Edit.
+  const [focusLink, setFocusLink] = useState<{ id: string; edit?: true } | null>(null);
+  useEffect(() => {
+    if (!focusLink) return;
+    setFocusLink(null);
+    const row = document.getElementById(linkRowId(focusLink.id));
+    const target = focusLink.edit ? row?.querySelector<HTMLElement>("[data-link-edit]") : row;
+    (target ?? row ?? headRef.current)?.focus();
+  }, [focusLink]);
+
   if (teams.length < 2) {
     return (
       <p className="text-sm text-sub">Add two teams first, then say how they work together.</p>
@@ -88,8 +100,16 @@ export function Interactions({ teams, links, today, onSave, onEnd, onRemove }: I
           onSave(link, added);
           setEditing(null);
           setFormKey((k) => k + 1);
+          setFocusLink({ id: link.id });
         }}
-        onCancel={editing ? () => setEditing(null) : undefined}
+        onCancel={
+          editing
+            ? () => {
+                setFocusLink({ id: editing.id, edit: true });
+                setEditing(null);
+              }
+            : undefined
+        }
       />
 
       <p ref={headRef} tabIndex={-1} className="text-sm font-semibold text-text outline-none">
@@ -134,7 +154,10 @@ export function Interactions({ teams, links, today, onSave, onEnd, onRemove }: I
                         size="sm"
                         className="min-touch-coarse gap-1"
                         aria-label={`End: ${text}`}
-                        onClick={() => onEnd(l)}
+                        onClick={() => {
+                          onEnd(l);
+                          setFocusLink({ id: l.id });
+                        }}
                       >
                         <Square aria-hidden="true" />
                         End
@@ -146,6 +169,7 @@ export function Interactions({ teams, links, today, onSave, onEnd, onRemove }: I
                       size="sm"
                       className="min-touch-coarse gap-1"
                       aria-label={`Edit: ${text}`}
+                      data-link-edit
                       onClick={() => setEditing(l)}
                     >
                       <Pencil aria-hidden="true" />
