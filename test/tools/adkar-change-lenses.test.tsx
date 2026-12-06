@@ -48,6 +48,8 @@ import { adkarToMarkdown } from "@/app/(tools)/adkar/markdown";
 
 const TODAY = "2026-11-30";
 const NAME = "Trunk-based development";
+/** The round card and the vote kit load on first use: a cold load can pass the default second. */
+const CARD_LOAD = { timeout: 5000 };
 
 const initiative = (extra: Partial<AdkarInitiative> = {}): AdkarInitiative => ({
   id: "i1",
@@ -95,7 +97,7 @@ const undoLast = () => {
 
 /** Type the slips' counts, in stage order, and save. */
 const countSlips = async (totals: number[]) => {
-  const form = await screen.findByRole("form", { name: /Count the slips/ });
+  const form = await screen.findByRole("form", { name: /Count the slips/ }, CARD_LOAD);
   CHANGE_CURVE_STAGES.forEach((s, k) => {
     fireEvent.change(within(form).getByLabelText(`People who picked it: ${CURVE_LABEL[s]}`), {
       target: { value: String(totals[k]) },
@@ -345,7 +347,7 @@ describe("Ask the group", () => {
     await openTab("Change curve");
     fireEvent.click(await screen.findByRole("button", { name: "Ask the group: Support" }));
     expect(
-      await screen.findByRole("heading", { name: "Ask the group: Support" })
+      await screen.findByRole("heading", { name: "Ask the group: Support" }, CARD_LOAD)
     ).toBeInTheDocument();
     // Live rooms are off here: the card offers the slips only, and never
     // says that people answer on their phones.
@@ -380,8 +382,8 @@ describe("Ask the group", () => {
     renderPage();
     await openTab("Change curve");
     fireEvent.click(await screen.findByRole("button", { name: "Ask the group: Support" }));
-    await screen.findByRole("heading", { name: "Ask the group: Support" });
-    await screen.findByRole("form", { name: /^Count the slips/ });
+    await screen.findByRole("heading", { name: "Ask the group: Support" }, CARD_LOAD);
+    await screen.findByRole("form", { name: /^Count the slips/ }, CARD_LOAD);
     await openTab("ADKAR");
     fireEvent.click(screen.getByRole("button", { name: `Delete the group Support from ${NAME}` }));
     expect(first()?.groups).toEqual([]);
@@ -404,7 +406,7 @@ describe("Ask the group", () => {
     renderPage();
     await openTab("Change curve");
     fireEvent.click(await screen.findByRole("button", { name: "Ask the group: Support" }));
-    await screen.findByRole("form", { name: /^Count the slips/ });
+    await screen.findByRole("form", { name: /^Count the slips/ }, CARD_LOAD);
     fireEvent.click(screen.getByRole("button", { name: `Delete ${NAME}` }));
     expect(
       screen.getByText("That initiative was removed. Close this and ask another group.")
@@ -416,7 +418,7 @@ describe("Ask the group", () => {
     renderPage();
     await openTab("Change curve");
     fireEvent.click(await screen.findByRole("button", { name: "Ask the group: Support" }));
-    await screen.findByRole("heading", { name: "Ask the group: Support" });
+    await screen.findByRole("heading", { name: "Ask the group: Support" }, CARD_LOAD);
     // The list empties (the card stays), the example comes in, and Undo puts the change back.
     fireEvent.click(screen.getByRole("button", { name: `Delete ${NAME}` }));
     const deleteToast = toastSpy.mock.calls.length - 1;
