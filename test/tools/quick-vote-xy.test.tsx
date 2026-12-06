@@ -304,9 +304,9 @@ describe("2×2 and XY plot", () => {
     pickFormat("2×2 and XY plot");
     // Live rooms are off here: the kit's count entry shows on its own.
     for (const [item, cell] of [
-      ["First item", "High, then Low"],
-      ["Second item", "Low, then High"],
-      ["Third item", "High, then High"],
+      ["First item", "Across: High, up: Low"],
+      ["Second item", "Across: Low, up: High"],
+      ["Third item", "Across: High, up: High"],
     ]) {
       fireEvent.change(screen.getByLabelText(`${item}: ${cell}`), { target: { value: "3" } });
     }
@@ -379,16 +379,17 @@ describe("Pin on a picture", () => {
     expect(await screen.findByRole("img", { name: /^Mountain: / })).toBeInTheDocument();
   });
 
-  it("says how count entry's boxes map onto the picture, and a hand count lands where it says", async () => {
+  it("counts a pin by hand on the picture's own rows and columns, and it lands where it says", async () => {
     await renderPage();
     pickFormat("Pin on a picture");
     expect(
       screen.getByText(
-        /count entry's rows are the picture's columns from the left, and its columns are the picture's rows counted from the bottom\.$/
+        /Run it in a live room, or collect the taps on paper and enter the counts\.$/
       )
     ).toBeVisible();
-    // Row 2 from the top, column 4: count entry's row 4, its column 5 − 2 + 1 = 4.
-    fireEvent.change(screen.getByLabelText("Where are we now?: 4, then 4"), {
+    expect(screen.getByText(/columns count from the left, rows from the top\./)).toBeVisible();
+    // Row 2 from the top, column 4, as the board and the results count them.
+    fireEvent.change(screen.getByLabelText("Where are we now?: Column 4 of 5, row 2 of 5"), {
       target: { value: "3" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Show totals" }));

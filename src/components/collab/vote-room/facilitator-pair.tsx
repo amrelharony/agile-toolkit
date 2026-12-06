@@ -1,10 +1,14 @@
 "use client";
 
 /**
- * A pair round (Kano) without a live room: collect paper answers and enter,
- * per item, how many people gave each pair of answers. One P × P grid per
- * item (rows: the answer to the first question, columns: to the second),
- * where each paper answer pair is one tick in one box.
+ * A pair round without a live room: collect paper answers and enter, per
+ * item, how many people gave each pair of answers. One P × P grid per item,
+ * where each paper answer pair is one tick in one box. Kano's sheets read as
+ * two questions (rows: the answer to the first question, columns: to the
+ * second). Quick Vote's grid sheets (`pairLayoutOf`) read as the grid the
+ * room sees: across is the first answer, up the second, highest at the top;
+ * a picture's columns count from the left and its rows from the top. Either
+ * way a box is the same joint cell the live room counts.
  *
  * Same aggregate code as a live round (`foldPairCounts` over the scale
  * fold), same minN rule (never under the tool's floor) and the same
@@ -32,8 +36,10 @@ import {
   type PairRoundResult,
   type PairSheet,
 } from "@/lib/realtime/vote-room/pair";
+import { pairLayoutOf } from "@/lib/realtime/vote-room/pair-layout";
 import { VOTE_LIMITS, type PairRoomTool } from "@/lib/realtime/vote-room/protocol";
-import { PairResults } from "./pair-results";
+import { spotName } from "@/lib/quick-vote/grid";
+import { PairRoundResults } from "./round-views";
 import { announceToolMoment } from "@/lib/agent/mascot/tool-moments";
 import { useSaveRound, type SavePairRound } from "./save-round";
 
@@ -77,6 +83,11 @@ export function FacilitatorPair({
 }: FacilitatorPairProps) {
   const need = effectiveMinN(minN, tool);
   const points = sheet.answers.length;
+  const layout = pairLayoutOf(sheet);
+  const onGrid = layout.kind !== "questions";
+  const shape = layout.kind === "picture" ? "picture" : "grid";
+  /** A grid's answer indexes up, highest first (the top row). */
+  const ups = sheet.answers.map((_, k) => points - 1 - k);
   const [cells, setCells] = useState<Cells>(() => blankCells(sheet));
   /** Item id → the boxes that can't be read or are over the cap, and why. */
   const [bad, setBad] = useState<Record<string, BadCells>>({});
@@ -192,12 +203,27 @@ export function FacilitatorPair({
   return (
     <div className="space-y-4">
       <form ref={formRef} onSubmit={showTotals} noValidate className="space-y-4">
-        <p className="text-sm text-sub">
-          Collect paper answers, then for each item count how many people gave each pair of answers:
-          the row is the answer to &ldquo;{sheet.prompts.first}&rdquo;, the column the answer to
-          &ldquo;{sheet.prompts.second}&rdquo;. A blank box counts as nobody. Results show from{" "}
-          {need} answers.
-        </p>
+        {!onGrid ? (
+          <p className="text-sm text-sub">
+            Collect paper answers, then for each item count how many people gave each pair of
+            answers: the row is the answer to &ldquo;{sheet.prompts.first}&rdquo;, the column the
+            answer to &ldquo;{sheet.prompts.second}&rdquo;. A blank box counts as nobody. Results
+            show from {need} answers.
+          </p>
+        ) : shape === "grid" ? (
+          <p className="text-sm text-sub">
+            Collect the spots on paper, then for each item count how many people put it at each
+            spot: across is the answer to &ldquo;{sheet.prompts.first}&rdquo;, up the answer to
+            &ldquo;{sheet.prompts.second}&rdquo;. A blank box counts as nobody. Results show from{" "}
+            {need} answers.
+          </p>
+        ) : (
+          <p className="text-sm text-sub">
+            Collect the taps on paper, then for each question count the taps in each spot: columns
+            count from the left, rows from the top. A blank box counts as nobody. Results show from{" "}
+            {need} answers.
+          </p>
+        )}
         <ol className="space-y-3">
           {sheet.items.map((item, i) => (
             <li key={item.id}>
@@ -220,49 +246,85 @@ export function FacilitatorPair({
                     <thead>
                       <tr>
                         <th scope="col" className="py-1 pr-2 text-left font-medium text-sub">
-                          First ↓, second →
+                          {!onGrid
+                            ? "First ↓, second →"
+                            : shape === "grid"
+                              ? "Up ↓, across →"
+                              : "Row ↓, column →"}
                         </th>
-                        {sheet.answers.map((b) => (
+                        {sheet.answers.map((b, k) => (
                           <th
                             key={b}
                             scope="col"
                             className="px-1 py-1 text-center font-medium text-sub"
                           >
-                            {b}
+                            {shape === "picture" ? `Column ${k + 1}` : b}
                           </th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
-                      {sheet.answers.map((a, f) => (
-                        <tr key={a}>
-                          <th scope="row" className="py-1 pr-2 text-left font-normal text-sub">
-                            {a}
-                          </th>
-                          {sheet.answers.map((b, g) => {
-                            const j = jointIndex(f, g, points);
-                            const invalid = bad[item.id]?.cells.includes(j) === true;
-                            return (
-                              <td key={b} className="px-1 py-1">
-                                <Input
-                                  type="number"
-                                  inputMode="numeric"
-                                  min={0}
-                                  max={VOTE_LIMITS.maxTallyBallots}
-                                  step={1}
-                                  className="w-16"
-                                  aria-label={`${item.text}: ${a}, then ${b}`}
-                                  aria-invalid={invalid || undefined}
-                                  aria-describedby={invalid ? errorId(i) : undefined}
-                                  data-pair-cell={`${item.id}:${j}`}
-                                  value={cells[item.id]?.[j] ?? ""}
-                                  onChange={(e) => setCell(item.id, j, e.target.value)}
-                                />
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      ))}
+                      {onGrid &&
+                        ups.map((up) => (
+                          <tr key={sheet.answers[up]}>
+                            <th scope="row" className="py-1 pr-2 text-left font-normal text-sub">
+                              {shape === "picture" ? `Row ${points - up}` : sheet.answers[up]}
+                            </th>
+                            {sheet.answers.map((b, across) => {
+                              // The same box the live room counts: across is the first answer, up the second.
+                              const j = jointIndex(across, up, points);
+                              const invalid = bad[item.id]?.cells.includes(j) === true;
+                              return (
+                                <td key={b} className="px-1 py-1">
+                                  <Input
+                                    type="number"
+                                    inputMode="numeric"
+                                    min={0}
+                                    max={VOTE_LIMITS.maxTallyBallots}
+                                    step={1}
+                                    className="w-16"
+                                    aria-label={`${item.text}: ${spotName(shape, sheet.answers, { across, up })}`}
+                                    aria-invalid={invalid || undefined}
+                                    aria-describedby={invalid ? errorId(i) : undefined}
+                                    data-pair-cell={`${item.id}:${j}`}
+                                    value={cells[item.id]?.[j] ?? ""}
+                                    onChange={(e) => setCell(item.id, j, e.target.value)}
+                                  />
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      {!onGrid &&
+                        sheet.answers.map((a, f) => (
+                          <tr key={a}>
+                            <th scope="row" className="py-1 pr-2 text-left font-normal text-sub">
+                              {a}
+                            </th>
+                            {sheet.answers.map((b, g) => {
+                              const j = jointIndex(f, g, points);
+                              const invalid = bad[item.id]?.cells.includes(j) === true;
+                              return (
+                                <td key={b} className="px-1 py-1">
+                                  <Input
+                                    type="number"
+                                    inputMode="numeric"
+                                    min={0}
+                                    max={VOTE_LIMITS.maxTallyBallots}
+                                    step={1}
+                                    className="w-16"
+                                    aria-label={`${item.text}: ${a}, then ${b}`}
+                                    aria-invalid={invalid || undefined}
+                                    aria-describedby={invalid ? errorId(i) : undefined}
+                                    data-pair-cell={`${item.id}:${j}`}
+                                    value={cells[item.id]?.[j] ?? ""}
+                                    onChange={(e) => setCell(item.id, j, e.target.value)}
+                                  />
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
                     </tbody>
                   </table>
                 </div>
@@ -294,7 +356,7 @@ export function FacilitatorPair({
 
       {result && (
         <div className="space-y-3">
-          <PairResults
+          <PairRoundResults
             sheet={sheet}
             revealed={result.items.map((x) => ({ responses: x.responses, joint: x.joint }))}
             minN={result.minN}

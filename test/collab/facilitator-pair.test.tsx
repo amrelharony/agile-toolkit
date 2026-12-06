@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { FacilitatorPair } from "@/components/collab/vote-room/facilitator-pair";
 import type { SavePairRound } from "@/components/collab/vote-room/save-round";
-import { jointIndex, type PairRoundResult } from "@/lib/realtime/vote-room/pair";
+import { jointIndex, type PairRoundResult, type PairSheet } from "@/lib/realtime/vote-room/pair";
 import { PAIR_SHEET } from "../realtime/vote-room-fixtures";
 
 /**
@@ -135,5 +135,75 @@ describe("FacilitatorPair", () => {
     expect(screen.getByRole("button", { name: "Save round" })).toBeInTheDocument();
     type("Dark mode", "I like it", "I dislike it", "4");
     expect(screen.queryByRole("button", { name: "Save round" })).toBeNull();
+  });
+});
+
+/**
+ * Quick Vote's grid sheets (`qv:xy`, `qv:pin:<picture>`): count entry lays
+ * each item out as the grid the room sees, and each box is the same joint
+ * cell the live room counts (across the first answer, up the second).
+ */
+describe("FacilitatorPair on Quick Vote's grid sheets", () => {
+  const PIN_SHEET: PairSheet = {
+    id: "qv:pin:mountain",
+    title: "Where are we now?",
+    prompts: { first: "Across", second: "Up" },
+    answers: ["1", "2", "3", "4", "5"],
+    items: [{ id: "i1", text: "Where are we now?" }],
+  };
+  const XY_SHEET: PairSheet = {
+    id: "qv:xy",
+    title: "Value and effort",
+    prompts: {
+      first: "How much value would it bring?",
+      second: "How much effort would it take?",
+    },
+    answers: ["Low", "High"],
+    items: [{ id: "i1", text: "Search filters" }],
+  };
+
+  const countThree = (sheet: PairSheet, label: string) => {
+    const onSave = vi.fn<SavePairRound>();
+    render(<FacilitatorPair tool="quick-vote" sheet={sheet} onSave={onSave} />);
+    fireEvent.change(screen.getByLabelText(label), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    expect(onSave).toHaveBeenCalledTimes(1);
+    return onSave.mock.calls[0][0];
+  };
+
+  it("lays a pin out as its picture: row 2, column 4 lands in the joint the room counts", () => {
+    const onSave = vi.fn<SavePairRound>();
+    const { unmount } = render(
+      <FacilitatorPair tool="quick-vote" sheet={PIN_SHEET} onSave={onSave} />
+    );
+    expect(screen.getByText(/columns count from the left, rows from the top\./)).toBeVisible();
+    expect(screen.getByRole("columnheader", { name: "Row ↓, column →" })).toBeInTheDocument();
+    expect(screen.getAllByRole("rowheader").map((th) => th.textContent)).toEqual([
+      "Row 1",
+      "Row 2",
+      "Row 3",
+      "Row 4",
+      "Row 5",
+    ]);
+    expect(screen.getByRole("columnheader", { name: "Column 5" })).toBeInTheDocument();
+    unmount();
+    const r = countThree(PIN_SHEET, "Where are we now?: Column 4 of 5, row 2 of 5");
+    // Column 4 is across 3; row 2 from the top is up 3 on a 5-point grid.
+    expect(r.items[0].joint![3 * 5 + 3]).toBe(3);
+    expect(r.items[0].joint!.reduce((a, b) => a + b, 0)).toBe(3);
+  });
+
+  it("lays a 2×2 out across and up, highest at the top", () => {
+    const onSave = vi.fn<SavePairRound>();
+    const { unmount } = render(
+      <FacilitatorPair tool="quick-vote" sheet={XY_SHEET} onSave={onSave} />
+    );
+    expect(screen.getByText(/across is the answer to/)).toBeVisible();
+    expect(screen.getByRole("columnheader", { name: "Up ↓, across →" })).toBeInTheDocument();
+    expect(screen.getAllByRole("rowheader").map((th) => th.textContent)).toEqual(["High", "Low"]);
+    unmount();
+    const r = countThree(XY_SHEET, "Search filters: Across: High, up: Low");
+    expect(r.items[0].joint![jointIndex(1, 0, 2)]).toBe(3);
   });
 });
