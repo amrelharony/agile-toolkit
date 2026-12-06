@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { cheer } from "@/lib/celebrate/cheer";
 import { MEDDLERS_ACTIONS } from "@/lib/history/event-actions";
 import { movesBetween } from "@/lib/org/moves";
-import { readOrgTeams } from "@/lib/org/teams";
+import { orgTeamProblems, readOrgTeams } from "@/lib/org/teams";
 import {
   MEDDLERS_TOOL,
   compareStructures,
@@ -142,6 +142,13 @@ export function GameOutcome({
       setNote(
         `The team map keeps ${TEAM_TOPOLOGY_MAX.teams} teams at most, so nothing was added. Remove some there first.`
       );
+      return;
+    }
+    // The map's own checks, as Reteaming's apply runs them: a team past its
+    // member cap, or with a name twice, would lose people when it's read back.
+    const problems = added.flatMap((t) => orgTeamProblems(t, [...current, ...added]));
+    if (problems.length > 0) {
+      setNote(`${problems[0]} Nothing was added.`);
       return;
     }
     for (const t of added) ws().upsertOrgTeam(t);

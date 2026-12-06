@@ -606,6 +606,73 @@ describe("choosing and going on", () => {
     expect(ws().orgTeams).toEqual([]);
   });
 
+  it("runs the map's own team checks first, adding nothing when a team would lose people", () => {
+    // 32 people on the roster, all in one chosen team: the map lists 30 at most.
+    const people = Array.from({ length: 32 }, (_, i) => ({
+      id: `person-${i + 1}`,
+      label: `Member ${i + 1}`,
+      memberId: `m${i + 1}`,
+    }));
+    useWorkspaceStore.setState({
+      teamMembers: people.map((p) => ({ id: p.memberId, name: p.label })),
+    });
+    const g = rated();
+    seed({
+      ...g,
+      peopleFrom: "names",
+      people,
+      structures: [
+        { ...g.structures[0], teams: [{ id: "team-1", name: "Everyone", people: [] }] },
+        {
+          id: "structure-2",
+          name: "By journey",
+          teams: [{ id: "team-1", name: "Browse", people: people.map((p) => p.id) }],
+        },
+      ],
+      chosenId: "structure-2",
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Put on the team map" }));
+    expect(
+      screen.getByText("A team lists 30 people at most. Nothing was added.")
+    ).toBeInTheDocument();
+    expect(ws().orgTeams).toEqual([]);
+    expect(actions(MEDDLERS_ACTIONS.MAP_CREATED)).toEqual([]);
+  });
+
+  it("names a roster name twice in one team instead of dropping one", () => {
+    useWorkspaceStore.setState({
+      teamMembers: [
+        { id: "m1", name: "Sam" },
+        { id: "m2", name: "Sam" },
+      ],
+    });
+    const g = rated();
+    seed({
+      ...g,
+      peopleFrom: "names",
+      people: [
+        { id: "person-1", label: "Sam", memberId: "m1" },
+        { id: "person-2", label: "Sam 2", memberId: "m2" },
+        P(3),
+        P(4),
+      ],
+      chosenId: "structure-2",
+      structures: [
+        g.structures[0],
+        {
+          id: "structure-2",
+          name: "By journey",
+          teams: [{ id: "team-1", name: "Browse", people: ["person-1", "person-2"] }],
+        },
+      ],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Put on the team map" }));
+    expect(screen.getByText("Sam is in the team twice. Nothing was added.")).toBeInTheDocument();
+    expect(ws().orgTeams).toEqual([]);
+  });
+
   it("turns Put on the team map off once its teams are there, and back on after Undo", () => {
     seed({ ...rated(), chosenId: "structure-2" });
     renderPage();
