@@ -85,7 +85,13 @@ export function ReviewPanel({ map, rounds, inst, today, onAccept }: ReviewPanelP
             if (!req) return;
             setLeft(0);
             setPending({
-              items: reviewSuggestions(data, req.refs, new Set(map.teams.map((t) => t.id))),
+              // A note a team already keeps isn't offered again.
+              items: reviewSuggestions(
+                data,
+                req.refs,
+                new Set(map.teams.map((t) => t.id)),
+                new Map(map.teams.map((t) => [t.id, t.watch ?? []]))
+              ),
               source: meta.source,
             });
           }}

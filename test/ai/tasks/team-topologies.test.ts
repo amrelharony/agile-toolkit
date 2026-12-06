@@ -97,6 +97,22 @@ describe("team-topologies.review", () => {
     expect(items.map((i) => i.text.length)).toEqual([TEAM_REVIEW_MAX.noteText, 9]);
   });
 
+  it("leaves out a note the team already keeps, ignoring case, but not another team's", () => {
+    const out = {
+      notes: [
+        { team: "t1", text: "Agree when it should end.", kind: "interaction" as const },
+        { team: "t2", text: "Agree when it should end.", kind: "interaction" as const },
+        { team: "t1", text: "Something new", kind: "other" as const },
+      ],
+    };
+    const kept = new Map([["a", [{ text: "agree WHEN it should end." }]]]);
+    const items = reviewSuggestions(out, { t1: "a", t2: "b" }, new Set(["a", "b"]), kept);
+    expect(items.map((i) => [i.teamId, i.text])).toEqual([
+      ["b", "Agree when it should end."],
+      ["a", "Something new"],
+    ]);
+  });
+
   it("refuses a malformed answer, so the fallback stands in, valid and at most ten notes", () => {
     expect(parseAnswer('{"notes": "none"}', review.output).ok).toBe(false);
     const out = review.fallback(review.input.parse(sample));

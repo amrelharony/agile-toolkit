@@ -596,6 +596,46 @@ describe("Team Types: what to look at and the review", () => {
     expect(await screen.findByText("Kept to look at")).toBeInTheDocument();
   });
 
+  it("offers only new notes on a second review, and never adds a kept note twice", async () => {
+    seed({ teams: [team("a", "Alpha"), team("b", "Beta", { type: "platform" })] });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Review without AI" }, LOADED));
+    await screen.findByRole("region", { name: "Notes to look at" });
+    fireEvent.click(screen.getByRole("button", { name: /^Add all \d+$/ }));
+    await waitFor(() => expect(logged(A.NOTES_ACCEPTED)).toHaveLength(1));
+    const kept = teams().flatMap((t) => t.watch ?? []).length;
+    const undos = undo.all.length;
+    fireEvent.click(screen.getByRole("button", { name: "Review without AI" }));
+    expect(await screen.findByText("Nothing new to look at.")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Notes to look at" })).toBeNull();
+    expect(undo.all).toHaveLength(undos);
+    expect(teams().flatMap((t) => t.watch ?? [])).toHaveLength(kept);
+  });
+
+  it("adds nothing, and says nothing, for a note the team kept since it was suggested", async () => {
+    seed({ teams: [team("a", "Alpha"), team("b", "Beta", { type: "platform" })] });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Review without AI" }, LOADED));
+    await screen.findByRole("region", { name: "Notes to look at" });
+    const text = "Alpha has no type yet. Place it with Move to….";
+    // Kept meanwhile, in another tab or by Amr.
+    act(() =>
+      useWorkspaceStore.setState({
+        orgTeams: [
+          team("a", "Alpha", {
+            watch: [{ id: "w1", text, addedAt: "2026-11-01T00:00:00.000Z", from: "ai" }],
+          }),
+          team("b", "Beta", { type: "platform" }),
+        ],
+      })
+    );
+    fireEvent.click(screen.getByRole("button", { name: `Add: ${text}` }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: `Add: ${text}` })).toBeNull());
+    expect(undo.all).toEqual([]);
+    expect(logged(A.NOTES_ACCEPTED)).toEqual([]);
+    expect(teams()[0].watch).toHaveLength(1);
+  });
+
   it("keeps a note that doesn't fit a full list, and says how many", async () => {
     const full = Array.from({ length: 10 }, (_, i) => ({
       id: `w${i}`,

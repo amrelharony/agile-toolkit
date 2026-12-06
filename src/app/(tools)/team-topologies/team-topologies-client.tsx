@@ -443,11 +443,13 @@ export function TeamTopologiesClient() {
         refused.push(i);
         return;
       }
+      // A note the team already keeps changes nothing: it leaves the list, with no write.
+      if (next.added === 0) return;
       if (!before.has(item.teamId)) before.set(item.teamId, current);
       after.set(item.teamId, next.team);
       added += next.added;
     });
-    if (after.size > 0) {
+    if (added > 0) {
       undoable({
         label: added === 1 ? "Added a note to look at" : `Added ${added} notes to look at`,
         id: TOAST_IDS.notesAdded,
@@ -460,7 +462,7 @@ export function TeamTopologiesClient() {
           }
         },
       });
-      if (added > 0) log(A.NOTES_ACCEPTED, { source: from, count: added });
+      log(A.NOTES_ACCEPTED, { source: from, count: added });
     }
     return refused;
   };

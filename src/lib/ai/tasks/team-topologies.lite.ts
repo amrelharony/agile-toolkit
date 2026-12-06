@@ -47,9 +47,11 @@ import {
   TEAM_INTERACTION_STATUSES,
   type OrgAreaComplexity,
   type OrgTeamType,
+  type OrgTeamWatch,
   type TeamInteractionMode,
   type TeamInteractionStatus,
 } from "@/lib/stores/workspace-types";
+import { nameKey } from "@/lib/team/names";
 import { cutText } from "@/lib/utils/cut-text";
 
 export type { AssessmentSummaryInput, AssessmentSummaryOutput } from "@/lib/assessments/summary";
@@ -434,16 +436,23 @@ export interface ReviewSuggestion {
 
 /**
  * An answer's notes on the map's teams: a note for a ref the input didn't
- * send (or a team since removed) is dropped, text is cut to its cap, and a
- * repeated note on the same team (ignoring case) is kept once.
+ * send (or a team since removed) is dropped, text is cut to its cap, a
+ * repeated note on the same team (ignoring case) is kept once, and a note
+ * the team already keeps to look at (`kept`, by team id; ignoring case, as
+ * the page's add skips it) isn't suggested again, so a second review
+ * offers only what's new.
  */
 export function reviewSuggestions(
   output: TeamReviewOutput,
   refs: Readonly<Record<string, string>>,
-  teamIds: ReadonlySet<string>
+  teamIds: ReadonlySet<string>,
+  kept?: ReadonlyMap<string, readonly Pick<OrgTeamWatch, "text">[]>
 ): ReviewSuggestion[] {
   const out: ReviewSuggestion[] = [];
   const seen = new Set<string>();
+  const keptKeys = new Set(
+    Array.from(kept ?? []).flatMap(([id, notes]) => notes.map((w) => `${id}:${nameKey(w.text)}`))
+  );
   for (const n of output.notes ?? []) {
     if (out.length >= TEAM_REVIEW_MAX.notes) break;
     const teamId = n && Object.hasOwn(refs, n.team) ? refs[n.team] : undefined;
@@ -451,7 +460,7 @@ export function reviewSuggestions(
     const text = cutText((n.text ?? "").replace(/\s+/g, " ").trim(), TEAM_REVIEW_MAX.noteText);
     if (!text) continue;
     const key = `${teamId}:${text.toLowerCase()}`;
-    if (seen.has(key)) continue;
+    if (seen.has(key) || keptKeys.has(`${teamId}:${nameKey(text)}`)) continue;
     seen.add(key);
     out.push({
       key,
