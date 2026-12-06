@@ -146,6 +146,17 @@ export function isCalendarDay(v: unknown): v is string {
   return d.toISOString().slice(0, 10) === v;
 }
 
+/**
+ * Why a look-back can't look back from `date`, or null: it must be a real
+ * day after `today` (Amr's start_product_game; the page's form asks the
+ * same in its own words).
+ */
+export function lookBackDayProblem(date: string, today: string): string | null {
+  if (!isCalendarDay(date)) return `${date} isn't a day on the calendar. Use YYYY-MM-DD.`;
+  if (date <= today) return "Pick a day after today.";
+  return null;
+}
+
 /** A day a year after `day` (29 February goes to 1 March), or "" for no day. */
 export function aYearOn(day: string): string {
   if (!isCalendarDay(day)) return "";

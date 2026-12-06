@@ -21,6 +21,7 @@ import {
   groupAsTheme,
   isCalendarDay,
   itemCount,
+  lookBackDayProblem,
   lookBackQuestion,
   moveLeaf,
   newProductGame,
@@ -641,5 +642,14 @@ describe("a game as a whole", () => {
     expect(aYearOn("2028-02-29")).toBe("2029-03-01");
     expect(aYearOn("nope")).toBe("");
     expect(dayInWords("2027-01-05")).toBe("5 January 2027");
+  });
+
+  it("a look-back looks back from a real day after today", () => {
+    expect(lookBackDayProblem("2027-02-30", "2026-12-06")).toBe(
+      "2027-02-30 isn't a day on the calendar. Use YYYY-MM-DD."
+    );
+    expect(lookBackDayProblem("2026-12-06", "2026-12-06")).toBe("Pick a day after today.");
+    expect(lookBackDayProblem("2020-01-01", "2026-12-06")).toBe("Pick a day after today.");
+    expect(lookBackDayProblem("2026-12-07", "2026-12-06")).toBeNull();
   });
 });

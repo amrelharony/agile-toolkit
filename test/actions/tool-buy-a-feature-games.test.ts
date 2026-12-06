@@ -37,6 +37,7 @@ import { HYPOTHESIS_TRACKER_ID } from "@/lib/hypotheses/model";
 import { addLeaves, newProductGame, readProductGame } from "@/lib/buy-a-feature/product-games";
 import { onProductGameStarted } from "@/lib/buy-a-feature/live";
 import { buildProductGameExample } from "@/app/(tools)/buy-a-feature/games/example";
+import { todayLocalISO } from "@/lib/utils/formatters";
 
 import "@/lib/actions/tools/buy-a-feature";
 
@@ -50,6 +51,7 @@ const runMcp = async <T>(name: string, params: Record<string, unknown> = {}) =>
 const NOW = "2026-11-20T09:00:00.000Z";
 const game = (id: string) => readProductGame((ws().productGames ?? []).find((g) => g.id === id));
 const put = (g: ProductGame) => ws().upsertProductGame(g);
+const games = () => ws().productGames ?? [];
 
 const NAMES = ["start_product_game", "add_product_game_items", "move_leaf", "set_box"];
 
@@ -202,11 +204,11 @@ describe("start_product_game", () => {
     const r = await run<{ gameId: string }>("start_product_game", {
       kind: "future",
       title: "Checkout app",
-      date: "2027-06-01",
+      date: "2099-06-01",
     });
     expect(game(r.gameId)).toMatchObject({
-      date: "2027-06-01",
-      question: "It's 1 June 2027. Checkout app has been out a while. What has it done for you?",
+      date: "2099-06-01",
+      question: "It's 1 June 2099. Checkout app has been out a while. What has it done for you?",
     });
     const own = await run<{ gameId: string }>("start_product_game", {
       kind: "future",
@@ -215,6 +217,34 @@ describe("start_product_game", () => {
     });
     expect(game(own.gameId)?.question).toBe("What changed?");
     expect(game(own.gameId)?.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("refuses a look-back's day that isn't on the calendar or isn't after today, starting nothing", async () => {
+    const failed = (value: unknown) =>
+      classifyResult({ content: JSON.stringify(value), is_error: false });
+    const today = todayLocalISO();
+    for (const [date, reason] of [
+      ["2099-02-30", "2099-02-30 isn't a day on the calendar. Use YYYY-MM-DD."],
+      ["2020-01-01", "Pick a day after today."],
+      [today, "Pick a day after today."],
+    ]) {
+      const r = await run("start_product_game", { kind: "future", title: "App", date });
+      expect(r, date).toEqual({ started: false, reason });
+      expect(failed(r)).toBe(failed({ added: false, reason: "x" }));
+    }
+    // Over MCP too, where the day is the earliest anywhere.
+    expect(
+      await runMcp("start_product_game", { kind: "future", title: "App", date: "2020-01-01" })
+    ).toEqual({ started: false, reason: "Pick a day after today." });
+    expect(games()).toEqual([]);
+    expect(serverStore.serverUpsertEntity).not.toHaveBeenCalled();
+    // A tree or a box game takes no day, so none is checked.
+    const tree = await run<{ started: boolean }>("start_product_game", {
+      kind: "tree",
+      title: "App",
+      date: "2020-01-01",
+    });
+    expect(tree.started).toBe(true);
   });
 });
 

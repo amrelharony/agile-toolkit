@@ -90,6 +90,7 @@ import {
   cutLine,
   gameItems,
   leafRing,
+  lookBackDayProblem,
   moveLeaf,
   newPointId,
   newProductGame,
@@ -775,15 +776,30 @@ const startGameParams = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional()
     .describe(
-      "A look-back's day in the future, YYYY-MM-DD. Default a year from today; pass the user's local date."
+      "A look-back's day in the future, YYYY-MM-DD: a real day after today (an impossible or past day is refused). Default a year from today; pass the user's local date."
     ),
 });
+
+/**
+ * Today where the person is: in the tab, its own day; over MCP the earliest
+ * day anywhere (UTC-12), so a day after today in the person's own time zone
+ * is never refused (PastDay does the same the other way, with UTC+14).
+ */
+const todayFor = (inBrowser: boolean) =>
+  inBrowser
+    ? todayLocalISO()
+    : new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
 async function startGame(
   store: GamesStore,
   params: z.infer<typeof startGameParams>,
   inBrowser: boolean
 ) {
+  if (params.kind === "future" && params.date !== undefined) {
+    const problem = lookBackDayProblem(params.date, todayFor(inBrowser));
+    // A refusal reads as one in Amr's chat: `started: false` with its reason.
+    if (problem) return { started: false as const, reason: problem };
+  }
   const date = params.kind === "future" ? (params.date ?? aYearOn(todayLocalISO())) : undefined;
   const game = newProductGame(params.kind, {
     title: params.title,
@@ -804,7 +820,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Start a product game beside Buy-a-Feature, open and empty: a feature tree, a box game or a future look-back. Params: {kind: tree|box|future, title (the product, ≤200), question? (a look-back's, ≤280), date? (a look-back's day in the future, YYYY-MM-DD)}. Returns {started: true, gameId}. Fill it with add_product_game_items (and set_box for a box game). On the page it opens, or, while a live room is open on another game, waits in the games list.",
+    "Start a product game beside Buy-a-Feature, open and empty: a feature tree, a box game or a future look-back. Params: {kind: tree|box|future, title (the product, ≤200), question? (a look-back's, ≤280), date? (a look-back's day in the future, YYYY-MM-DD: a real day after today)}. Returns {started: true, gameId}, or {started: false, reason} when a look-back's date isn't a calendar day or isn't after today. Fill it with add_product_game_items (and set_box for a box game). On the page it opens, or, while a live room is open on another game, waits in the games list.",
   paramsSchema: startGameParams,
   handler: (params) => startGame(browserGames, params, true),
   mcpHandler: (params, ctx) => startGame(serverGames(ctx.userId), params, false),
