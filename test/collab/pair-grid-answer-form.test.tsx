@@ -11,7 +11,7 @@ import { QV_OWN_PICTURE_PHONE } from "@/lib/site/workshop-disclosure";
  * on a grid (or a picture), a radio group per item with a roving tab stop
  * and two-way arrow keys, unique cell names on each grid, Enter sends,
  * nothing picked to start with, and "Answer as two questions" giving the
- * same draft as the grid.
+ * same draft as the grid (on a 2×2 or XY plot only: a picture has none).
  */
 
 const XY: PairSheet = {
@@ -209,6 +209,15 @@ describe("PairGridAnswerForm on a picture", () => {
     expect(
       screen.getByRole("radiogroup", { name: "1. Where are we now?" })
     ).toHaveAccessibleDescription("The host's own picture.");
+  });
+
+  it("offers no two-question switch: its rows count from the top, and the questions can't show the picture", () => {
+    for (const picture of ["road", "own"]) {
+      const { view } = setup(PIN(picture));
+      expect(screen.queryByRole("button", { name: "Answer as two questions" })).toBeNull();
+      expect(screen.getByRole("radiogroup", { name: "1. Where are we now?" })).toBeInTheDocument();
+      view.unmount();
+    }
   });
 
   it("sends column and row as the two answers: across from the left, up from the bottom", async () => {

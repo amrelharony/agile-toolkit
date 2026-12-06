@@ -12,8 +12,12 @@
  * keys move the spot in two directions and pick it, Space picks, and Enter
  * sends. Every cell has its own name on its grid ("Across: High, up: Low";
  * on a picture, "Column 4 of 5, row 2 of 5"). Nothing is picked to start
- * with. "Answer as two questions" switches to the kit's `PairAnswerForm`,
- * which gives the same draft.
+ * with. On a 2×2 or XY plot, "Answer as two questions" switches to the
+ * kit's `PairAnswerForm`, which gives the same draft. A picture offers no
+ * such switch: its two questions are only "Across" and "Up" counted from
+ * the bottom, without the picture, while everything else on a pin names
+ * rows from the top, so answers there would come out upside down; its grid
+ * already works with the arrow keys.
  *
  * A picture's grid sits on the picture: a built-in drawing everywhere, the
  * host's own picture only on the host's screen (phones read "Look at the
@@ -256,7 +260,8 @@ export function PairGridAnswerForm({
     requestAnimationFrame(() => switchRef.current?.focus());
   };
 
-  const switcher = (
+  // A 2×2 or XY plot only: see the note at the top.
+  const switcher = kind === "grid" && (
     <Button
       ref={switchRef}
       type="button"
@@ -268,7 +273,7 @@ export function PairGridAnswerForm({
     </Button>
   );
 
-  if (mode === "questions") {
+  if (mode === "questions" && kind === "grid") {
     return (
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
