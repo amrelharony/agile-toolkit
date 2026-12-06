@@ -19,7 +19,7 @@ import {
   type TellerField,
 } from "@/lib/icebreaker/rounds";
 import { GAME_SESSION_CAPS, type TruthTeller } from "@/lib/icebreaker/session";
-import { TWO_TRUTHS_PRIVATE_LINE } from "@/lib/site/icebreaker-disclosure";
+import { TWO_TRUTHS_LIVE_LINE, TWO_TRUTHS_PRIVATE_LINE } from "@/lib/site/icebreaker-disclosure";
 import { lineKey } from "@/lib/quiz/bank";
 import type { PracticeState } from "@/lib/quiz/practice";
 import { pick } from "@/lib/utils/random";
@@ -42,8 +42,9 @@ const EMPTY: TellerDraft = { teller: "", statements: ["", "", ""], lie: "" };
  * Two Truths and a Lie: each teller gives three statements, one of them a
  * lie. The page plays them on this screen (the group agrees on a guess, the
  * host locks it in, the reveal shows the lie) or on everyone's phones, one
- * question per teller, with nothing saved from the room. The statements stay
- * in this tab, never go to the AI, and Close the game clears them.
+ * question per teller, with nothing saved from the room. The statements are
+ * kept in this tab only (on the phones too once played there: the setup says
+ * so), never go to the AI, and Close the game clears them.
  */
 export function TwoTruthsGame(api: GameApi) {
   return api.session.mode === "one-screen" ? <TruthsPlay api={api} /> : <TruthsSetup api={api} />;
@@ -126,7 +127,9 @@ function TruthsSetup({ api }: { api: GameApi }) {
       </h3>
       <div className="space-y-1">
         <p className="text-sm text-sub">{TWO_TRUTHS_PRIVATE_LINE}</p>
-        <TabOnlyLine />
+        {/* Once the room holds the tellers, their names and statements are on the phones too. */}
+        {!api.liveGame && <TabOnlyLine />}
+        <p className="text-xs text-sub">{TWO_TRUTHS_LIVE_LINE}</p>
       </div>
 
       {truths.length === 0 ? (

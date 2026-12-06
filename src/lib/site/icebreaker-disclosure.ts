@@ -44,4 +44,11 @@ export const ICEBREAKER_SAVED_LINE: { readonly visitor: string; readonly owner: 
 export const TWO_TRUTHS_PRIVATE_LINE =
   "Each teller tells you their statements and their lie in private; a chat message is fine.";
 
+/**
+ * Two Truths and a Lie's setup, beside the tab-only line: what Play on
+ * everyone's phones sends. C29's fixer, for owner approval (D14 b).
+ */
+export const TWO_TRUTHS_LIVE_LINE =
+  "Play on everyone's phones shows each teller's name and statements on every phone in the room.";
+
 // Chains append their own constants below this line.

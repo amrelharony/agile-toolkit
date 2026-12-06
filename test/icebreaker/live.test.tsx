@@ -67,6 +67,7 @@ import { IceBreakerClient } from "@/app/(tools)/icebreaker/icebreaker-client";
 import { useIcebreakerSession, useIcebreakerSettings } from "@/app/(tools)/icebreaker/store";
 import { useIcebreakerGameTab } from "@/app/(tools)/icebreaker/game-store";
 import { icebreakers } from "@/lib/constants/icebreakers";
+import { GAME_TAB_ONLY_LINE, TWO_TRUTHS_LIVE_LINE } from "@/lib/site/icebreaker-disclosure";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { useDockTimer } from "@/lib/timer/dock-timer";
 
@@ -252,8 +253,13 @@ describe("the page's one live room", () => {
     });
     await mount();
     await screen.findByRole("button", { name: "Play on everyone's phones" }, LONG);
+    // Beside the button: what it sends; the tab-only line goes once it has.
+    expect(screen.getByText(TWO_TRUTHS_LIVE_LINE)).toBeInTheDocument();
+    expect(screen.getByText(GAME_TAB_ONLY_LINE)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Play on everyone's phones" }));
     await screen.findByRole("button", { name: "Open the room" }, LONG);
+    expect(screen.queryByText(GAME_TAB_ONLY_LINE)).not.toBeInTheDocument();
+    expect(screen.getByText(TWO_TRUTHS_LIVE_LINE)).toBeInTheDocument();
     expect(host.props?.game?.questions).toHaveLength(3);
     expect(
       screen.getByText("3 tellers' questions are ready for everyone's phones, in the room below.")

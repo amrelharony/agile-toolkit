@@ -2,12 +2,16 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ICEBREAKER_SAVED_LINE, TWO_TRUTHS_PRIVATE_LINE } from "@/lib/site/icebreaker-disclosure";
+import {
+  ICEBREAKER_SAVED_LINE,
+  TWO_TRUTHS_LIVE_LINE,
+  TWO_TRUTHS_PRIVATE_LINE,
+} from "@/lib/site/icebreaker-disclosure";
 
 /**
  * The lines C29 appended to Ice Breaker's notice leaf, pinned word for word
  * for the owner's approval (D14 b): the game lists' owner-aware saving line,
- * and Two Truths' setup line. The leaf's "Chains append" marker stays last.
+ * and Two Truths' setup lines. The leaf's "Chains append" marker stays last.
  */
 
 describe("Ice Breaker's appended notices", () => {
@@ -26,8 +30,18 @@ describe("Ice Breaker's appended notices", () => {
     );
   });
 
+  it("tell the host what Play on everyone's phones sends", () => {
+    expect(TWO_TRUTHS_LIVE_LINE).toBe(
+      "Play on everyone's phones shows each teller's name and statements on every phone in the room."
+    );
+  });
+
   it("are whole sentences with no dash, and the leaf keeps its marker last", () => {
-    for (const text of [...Object.values(ICEBREAKER_SAVED_LINE), TWO_TRUTHS_PRIVATE_LINE]) {
+    for (const text of [
+      ...Object.values(ICEBREAKER_SAVED_LINE),
+      TWO_TRUTHS_PRIVATE_LINE,
+      TWO_TRUTHS_LIVE_LINE,
+    ]) {
       expect(text).toMatch(/^[A-Z].*\.$/);
       expect(text).not.toMatch(/[—–]| - /);
     }
