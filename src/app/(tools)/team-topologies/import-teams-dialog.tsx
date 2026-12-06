@@ -24,6 +24,7 @@ import { knownTeamNames } from "@/lib/org/team-names";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { TEAM_TOPOLOGY_MAX, type OrgTeam } from "@/lib/stores/workspace-types";
 import { nameKey } from "@/lib/team/names";
+import { cutText } from "@/lib/utils/cut-text";
 import { isExampleId } from "@/lib/utils/example-id";
 import { usePiState } from "../pi-planning/store";
 
@@ -48,7 +49,8 @@ export function ImportTeamsDialog({ open, onOpenChange, teams, onAdd }: ImportTe
     const out: string[] = [];
     const seen = new Set<string>();
     const add = (name: string) => {
-      const n = name.trim().slice(0, TEAM_TOPOLOGY_MAX.name).trim();
+      // Cut by character, never through an emoji: half of one can't be synced.
+      const n = cutText(name.trim(), TEAM_TOPOLOGY_MAX.name).trim();
       const k = nameKey(n);
       if (!k || onMap.has(k) || seen.has(k)) return;
       seen.add(k);

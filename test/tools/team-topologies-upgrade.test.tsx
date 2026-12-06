@@ -772,6 +772,33 @@ describe("Team Types: more of the page", () => {
     }
   });
 
+  it("cuts a long name from another tool by character, never through an emoji", async () => {
+    const long = `${"A".repeat(59)}\u{1F680} squad`;
+    localStorage.setItem(
+      PI_STORAGE_KEY,
+      JSON.stringify({ teams: [{ id: "pt", name: long }], items: [], iterations: 3 })
+    );
+    try {
+      seed({ teams: [team("a", "Payments")] });
+      renderPage();
+      fireEvent.click(screen.getByRole("button", { name: "Add teams from other tools" }));
+      const dialog = await screen.findByRole(
+        "dialog",
+        { name: "Add teams from other tools" },
+        LOADED
+      );
+      fireEvent.click(
+        await within(dialog).findByRole("checkbox", { name: "A".repeat(59) }, LOADED)
+      );
+      fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 team" }));
+      await waitFor(() => expect(teams()).toHaveLength(2));
+      expect(teams()[1].name).toBe("A".repeat(59));
+      expect(JSON.stringify(teams()[1])).not.toMatch(/\\ud83d/i);
+    } finally {
+      localStorage.removeItem(PI_STORAGE_KEY);
+    }
+  });
+
   it("marks close work past its end day", async () => {
     seed({
       teams: [team("a", "Payments"), team("b", "Data")],
