@@ -35,8 +35,23 @@ vi.mock("@/components/layout/tool-page-wrapper", () => ({
 }));
 vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
 vi.mock("@/components/shared/export-button", () => ({
-  ExportButton: ({ markdown, filename }: { markdown?: string; filename?: string }) => (
-    <pre data-testid="export-markdown" data-filename={filename}>
+  ExportButton: ({
+    markdown,
+    filename,
+    csvData,
+    jsonData,
+  }: {
+    markdown?: string;
+    filename?: string;
+    csvData?: { headers: string[] };
+    jsonData?: unknown;
+  }) => (
+    <pre
+      data-testid="export-markdown"
+      data-filename={filename}
+      data-csv={csvData ? csvData.headers.join(",") : "none"}
+      data-json={jsonData === undefined ? "none" : "some"}
+    >
       {markdown}
     </pre>
   ),
@@ -190,10 +205,24 @@ describe("the Runs list", () => {
         screen.getByRole("heading", { name: "Releases slip every sprint" })
       ).toBeInTheDocument()
     );
-    expect(screen.getByTestId("export-markdown")).toHaveAttribute("data-filename", "workshop-run");
-    expect(screen.getByTestId("export-markdown").textContent).toContain(
-      "# Releases slip every sprint"
+    const exported = screen.getByTestId("export-markdown");
+    expect(exported).toHaveAttribute("data-filename", "workshop-run");
+    expect(exported.textContent).toContain("# Releases slip every sprint");
+    // The favourites' CSV and JSON aren't offered under the run's name.
+    expect(exported).toHaveAttribute("data-csv", "none");
+    expect(exported).toHaveAttribute("data-json", "none");
+    fireEvent.click(screen.getByRole("button", { name: "Close the run" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("export-markdown")).toHaveAttribute(
+        "data-filename",
+        "liberating-structures"
+      )
     );
+    expect(screen.getByTestId("export-markdown")).toHaveAttribute(
+      "data-csv",
+      "Name,Purpose,Timing,People,Steps,Source,Description"
+    );
+    expect(screen.getByTestId("export-markdown")).toHaveAttribute("data-json", "some");
   });
 
   it("deletes with Undo, and focus goes to the next run, then to the heading once empty", async () => {

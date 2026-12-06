@@ -643,19 +643,35 @@ export function LiberatingStructuresClient() {
               question: selectedQuestion,
             })
           }
-          csvData={{
-            headers: ["Name", "Purpose", "Timing", "People", "Steps", "Source", "Description"],
-            rows: favoriteStructures.map((s) => [
-              s.name,
-              s.purpose,
-              s.timing,
-              lsPeopleLabel(s),
-              s.steps ? s.steps.map((st) => `${st.label} (${st.minutes} min)`).join("; ") : "",
-              s.source,
-              s.description,
-            ]),
-          }}
-          jsonData={{ favorites: favoriteStructures }}
+          // The CSV and JSON hold the favourites: offered only when no run is open,
+          // so nothing named for the run holds something else.
+          csvData={
+            runReport
+              ? undefined
+              : {
+                  headers: [
+                    "Name",
+                    "Purpose",
+                    "Timing",
+                    "People",
+                    "Steps",
+                    "Source",
+                    "Description",
+                  ],
+                  rows: favoriteStructures.map((s) => [
+                    s.name,
+                    s.purpose,
+                    s.timing,
+                    lsPeopleLabel(s),
+                    s.steps
+                      ? s.steps.map((st) => `${st.label} (${st.minutes} min)`).join("; ")
+                      : "",
+                    s.source,
+                    s.description,
+                  ]),
+                }
+          }
+          jsonData={runReport ? undefined : { favorites: favoriteStructures }}
         />
       </ActionRow>
 
