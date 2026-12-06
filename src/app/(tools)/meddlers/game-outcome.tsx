@@ -52,6 +52,8 @@ export function GameOutcome({
   const { game, example, write, log } = handle;
   const [note, setNote] = useState<string | null>(null);
   const reteamings = useWorkspaceStore((s) => s.reteamings);
+  // Followed, so Put on the team map turns off once its teams are there (or back on after Undo).
+  const storedTeams = useWorkspaceStore((s) => s.orgTeams);
   const compare = compareStructures(game);
   const gaps = structureGaps(game);
   const chosen = structureOf(game, game.chosenId);
@@ -114,7 +116,7 @@ export function GameOutcome({
 
   /* ── Put on the team map ───────────────────────────────────────── */
   const mapTeams = chosen
-    ? mapTeamsFromChoice(game, readOrgTeams(ws().orgTeams), roster, {
+    ? mapTeamsFromChoice(game, readOrgTeams(storedTeams), roster, {
         newId: () => "preview",
         now: "",
       })
@@ -131,6 +133,11 @@ export function GameOutcome({
       newId: () => `orgteam_${nanoid(8)}`,
       now: new Date().toISOString(),
     });
+    if (added.length === 0) {
+      // Another tab or Amr put them there since this showed: nothing to add, log or undo.
+      setNote("Every team in this structure is on the team map already.");
+      return;
+    }
     if (current.length + added.length > TEAM_TOPOLOGY_MAX.teams) {
       setNote(
         `The team map keeps ${TEAM_TOPOLOGY_MAX.teams} teams at most, so nothing was added. Remove some there first.`

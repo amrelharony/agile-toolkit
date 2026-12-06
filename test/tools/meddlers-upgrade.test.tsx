@@ -605,6 +605,29 @@ describe("choosing and going on", () => {
     undo("Put 2 teams on the team map");
     expect(ws().orgTeams).toEqual([]);
   });
+
+  it("turns Put on the team map off once its teams are there, and back on after Undo", () => {
+    seed({ ...rated(), chosenId: "structure-2" });
+    renderPage();
+    const put = () => screen.getByRole("button", { name: "Put on the team map" });
+    fireEvent.click(put());
+    expect(put()).toBeDisabled();
+    expect(
+      screen.getByText("Every team in this structure is on the team map already.")
+    ).toBeInTheDocument();
+    // A second press does nothing: one history event, one Undo toast.
+    fireEvent.click(put());
+    expect(actions(MEDDLERS_ACTIONS.MAP_CREATED)).toEqual([
+      { action: "map_created", payload: { teams: 2 } },
+    ]);
+    expect(toastSpy.mock.calls.filter((c) => /team map/.test(String(c[0])))).toHaveLength(1);
+    expect(ws().orgTeams).toHaveLength(2);
+    undo("Put 2 teams on the team map");
+    expect(put()).toBeEnabled();
+    expect(
+      screen.getByText("Adds 2 teams to Team Types, with their types and the people added by name.")
+    ).toBeInTheDocument();
+  });
 });
 
 describe("links, delete and export", () => {
