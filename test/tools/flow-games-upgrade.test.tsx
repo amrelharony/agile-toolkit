@@ -948,6 +948,8 @@ describe("coin-flip kanban", () => {
     ]);
     renderPage();
     const trigger = await screen.findByRole("button", { name: "Change A1, Ana's card" }, SLOW);
+    // At least 44 px each way on a touch screen, however short the card's id.
+    expect(trigger).toHaveClass("pointer-coarse:min-h-11", "pointer-coarse:min-w-11");
     fireEvent.keyDown(trigger, { key: "Enter" });
     expect(screen.getByRole("menuitem", { name: "Block" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("menuitem", { name: "Move to Done" }));

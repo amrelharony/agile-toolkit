@@ -585,7 +585,8 @@ function CardChip({
           aria-label={`Change ${card.id}, ${name}'s card${card.blocked ? ", blocked" : ""}`}
           className={cn(
             chip,
-            "pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            // 44 px each way on touch: a short id such as "A1" alone is narrower.
+            "justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           )}
         >
           {body}
