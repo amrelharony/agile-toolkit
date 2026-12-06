@@ -100,7 +100,14 @@ describe("reteaming's next steps", () => {
   });
 
   it("asks to update the map after a done change while the map has real teams", () => {
-    const done = change({ status: "done", date: addDays(TODAY, -3) });
+    const done = change({
+      status: "done",
+      date: addDays(TODAY, -3),
+      people: [
+        { id: "p1", label: "Ana", from: "Payments", to: "Cards" },
+        { id: "p2", label: "Sam", from: "Payments", to: "Payments" },
+      ],
+    });
     expect(
       reteamingSteps(
         { reteamings: [done], teams: [team("t1", "Payments")], rounds: [] },
@@ -119,6 +126,32 @@ describe("reteaming's next steps", () => {
         TODAY
       )
     ).toEqual([]);
+  });
+
+  it("never asks to update the map after a done change where nobody moves", () => {
+    const map = [team("t1", "Payments")];
+    // Nobody listed, or everyone stays: the page's Apply is off, so no step.
+    for (const people of [
+      [],
+      [{ id: "p1", label: "Ana", from: "Payments", to: "Payments" }],
+    ] as Reteaming["people"][]) {
+      const done = change({ status: "done", date: addDays(TODAY, -3), people });
+      expect(reteamingSteps({ reteamings: [done], teams: map, rounds: [] }, TODAY)).toEqual([]);
+    }
+    // A later change where someone moves still gets its step.
+    const still = change({ status: "done", date: addDays(TODAY, -3), people: [] });
+    const moving = change({
+      id: "reteam_2",
+      title: "Cards grows",
+      status: "done",
+      date: addDays(TODAY, -2),
+      people: [{ id: "p1", label: "Ana", to: "Cards" }],
+    });
+    expect(
+      reteamingSteps({ reteamings: [still, moving], teams: map, rounds: [] }, TODAY).map(
+        (s) => s.href
+      )
+    ).toEqual(["/reteaming?reteaming=reteam_2"]);
   });
 
   it("asks for a load check once the check-in is due and a team has none since the change", () => {

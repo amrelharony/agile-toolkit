@@ -4,8 +4,8 @@
  * on the map never count. In order:
  *   1. getting close: a planned change within 7 days with "Before" lines
  *      still open;
- *   2. the map out of date: a done change not applied to the team map,
- *      while the map has teams;
+ *   2. the map out of date: a done change where someone moves, not
+ *      applied to the team map, while the map has teams;
  *   3. check-in due: a done change whose check-in day has come, and one of
  *      its teams on the map has had no load check (Team Types) since the
  *      change.
@@ -17,7 +17,7 @@ import { TEAM_LOAD_INSTRUMENT_ID, readOrgTeams, teamByName } from "@/lib/org/tea
 import type { AssessmentRound, Workspace } from "@/lib/stores/workspace-types";
 import type { NextStep } from "@/lib/tools/next-steps";
 import { isExampleId } from "@/lib/utils/example-id";
-import { CLOSE_DAYS, addDays, checkInDue, readReteamings, realTeams } from "./model";
+import { CLOSE_DAYS, addDays, checkInDue, movesOf, readReteamings, realTeams } from "./model";
 
 /** What the rule reads from the workspace. */
 export interface ReteamingStepsInput {
@@ -73,9 +73,10 @@ export function reteamingSteps(s: ReteamingStepsInput, today: string): NextStep[
     });
   }
 
-  // 2. Done, but the team map still shows the teams as they were.
+  // 2. Done, but the team map still shows the teams as they were. A change
+  // where nobody moves has nothing to apply (the page's Apply is off).
   if (map.length > 0) {
-    const stale = changes.find((r) => r.status === "done" && !r.appliedAt);
+    const stale = changes.find((r) => r.status === "done" && !r.appliedAt && movesOf(r).length > 0);
     if (stale) {
       steps.push({
         id: "reteaming-update-map",
