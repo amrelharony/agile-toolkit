@@ -180,6 +180,17 @@ describe("PairGridResults on a picture", () => {
     expect(screen.queryByText(QV_OWN_PICTURE_PHONE)).toBeNull();
     expect(document.querySelector("img")?.getAttribute("src")).toBe("blob:host-picture");
   });
+
+  it("tells the host a saved round's own picture wasn't saved, not to look at a shared screen", async () => {
+    render(
+      <PairGridPictureProvider url={null}>
+        <SavedRoundResults result={toPairResult(PIN("own"), PIN_REVEALED, meta(9))} />
+      </PairGridPictureProvider>
+    );
+    expect(await screen.findByText("Pinned on your own picture (not saved).")).toBeInTheDocument();
+    expect(screen.queryByText(QV_OWN_PICTURE_PHONE)).toBeNull();
+    expect(document.querySelector("img")).toBeNull();
+  });
 });
 
 describe("the kit's round views", () => {

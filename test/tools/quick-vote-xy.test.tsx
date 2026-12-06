@@ -10,7 +10,7 @@ import { QUICK_VOTE_INITIAL } from "@/lib/quick-vote/state";
 import { hydrateQuickVote, useQuickVote } from "@/lib/quick-vote/store";
 import { RETRO_CURRENT_ID } from "@/lib/retro/board";
 import { toPairResult, type PairSheet } from "@/lib/realtime/vote-room/pair";
-import { QV_OWN_PICTURE_NOTE } from "@/lib/site/workshop-disclosure";
+import { QV_OWN_PICTURE_NOTE, QV_OWN_PICTURE_PHONE } from "@/lib/site/workshop-disclosure";
 
 /**
  * Quick Vote's 2×2 and XY plot and pin on a picture on the page (P3.8d):
@@ -348,6 +348,34 @@ describe("Pin on a picture", () => {
     act(() => panel.last?.onLiveChange?.(null));
     expect(revoked).toHaveBeenCalledWith("blob:picture-1");
     expect(screen.getByTestId("room-picture")).toHaveTextContent("none");
+  });
+
+  it("says under Results that a saved round's own picture wasn't saved, as the export does", async () => {
+    const sheet: PairSheet = {
+      id: "qv:pin:own",
+      title: "Where are we?",
+      prompts: { first: "Across", second: "Up" },
+      answers: ["1", "2", "3", "4", "5"],
+      items: [{ id: "i1", text: "Where are we now?" }],
+    };
+    const joint = new Array<number>(25).fill(0);
+    joint[3 * 5 + 3] = 4;
+    const result = toPairResult(sheet, [{ responses: 4, joint }], {
+      tool: "quick-vote",
+      roundId: "round_1234567",
+      closedAt: "2026-11-30T10:00:00.000Z",
+      minN: 3,
+      ballots: 4,
+      source: "live",
+    });
+    useQuickVote.setState({ results: [savedFromRound(result, "pin")!] });
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Show the totals" }));
+    expect(await screen.findByText("Pinned on your own picture (not saved).")).toBeInTheDocument();
+    expect(screen.queryByText(QV_OWN_PICTURE_PHONE)).toBeNull();
+    expect(screen.getByTestId("export-markdown").textContent).toContain(
+      "Pinned on your own picture (not saved)."
+    );
   });
 
   it("lets a picture go when another replaces it, when the round moves off it, and when the page goes", async () => {

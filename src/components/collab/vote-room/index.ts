@@ -50,7 +50,11 @@ export {
 export { FacilitatorPair, type FacilitatorPairProps } from "./facilitator-pair";
 export type { PairGridAnswerFormProps } from "./pair-grid-answer-form";
 export type { PairGridResultsProps } from "./pair-grid-results";
-export { PairGridPictureProvider, usePairGridPicture } from "./pair-grid-picture";
+export {
+  PairGridPictureProvider,
+  usePairGridOnHost,
+  usePairGridPicture,
+} from "./pair-grid-picture";
 export {
   AllocationAnswerForm,
   leftToGiveText,

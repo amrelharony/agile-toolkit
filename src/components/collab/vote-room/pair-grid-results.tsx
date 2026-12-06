@@ -13,7 +13,9 @@
  *
  * The shading is the kit's (`pairCellFill`, capped so a count on it keeps
  * 4.5:1 in every theme). A picture's spot with nobody on it is left clear,
- * so the picture shows.
+ * so the picture shows. A round on the host's own picture without the
+ * picture says to look at the shared screen on a phone, and, on the host's
+ * own screen (a saved round), that the picture wasn't saved.
  */
 
 import { useEffect, useId, useRef } from "react";
@@ -30,9 +32,10 @@ import {
   gridRoundSummary,
   spotCount,
 } from "@/lib/quick-vote/grid";
+import { pinnedOnLine } from "@/lib/quick-vote/backdrop-ids";
 import { QV_OWN_PICTURE_PHONE } from "@/lib/site/workshop-disclosure";
 import { PairGridBackdrop, backdropDescription } from "./pair-grid-board";
-import { usePairGridPicture } from "./pair-grid-picture";
+import { usePairGridOnHost, usePairGridPicture } from "./pair-grid-picture";
 import { pairCellFill, type PairResultsProps } from "./pair-results";
 
 export type PairGridResultsProps = PairResultsProps;
@@ -56,6 +59,7 @@ export function PairGridResults({
   const kind = layout.kind === "picture" ? "picture" : "grid";
   const backdrop = layout.kind === "picture" ? layout.backdrop : null;
   const ownPicture = usePairGridPicture();
+  const onHost = usePairGridOnHost();
   const rows = sheet.items.map((item, i) => ({
     item,
     r: revealed[i] ?? { responses: 0, joint: null },
@@ -85,7 +89,13 @@ export function PairGridResults({
           </p>
         ) : (
           backdrop === OWN_PICTURE &&
-          !ownPicture && <p className="text-xs text-sub">{QV_OWN_PICTURE_PHONE}</p>
+          !ownPicture && (
+            // The host's own screen has no shared screen to look at: the
+            // picture just wasn't kept (a saved round), as the export says.
+            <p className="text-xs text-sub">
+              {onHost ? pinnedOnLine(OWN_PICTURE) : QV_OWN_PICTURE_PHONE}
+            </p>
+          )
         )}
       </div>
 
