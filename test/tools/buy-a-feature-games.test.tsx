@@ -528,6 +528,51 @@ describe("the future look-back", () => {
       { kind: "future", route: "hypothesis", count: 1 },
     ]);
   });
+
+  it("logs a send again after the hypothesis was deleted, but not its Undo", async () => {
+    lookBack(["Paid in seconds"]);
+    const g = game("pgame_f") as ProductGame;
+    ws().upsertProductGame({ ...g, themes: [{ id: "t1", name: "Speed", answerIds: ["a1"] }] });
+    await loadSendToMenuItems();
+    renderPage();
+    await openTab("Future look-back", "Future look-back: App");
+    const sendToHypothesis = async () => {
+      // A theme sent before (its link kept, its target gone) still reads "(sent)".
+      fireEvent.keyDown(await screen.findByRole("button", { name: /^Send to… Speed/ }), {
+        key: "Enter",
+      });
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Hypothesis" }));
+    };
+    const link = () =>
+      ((game("pgame_f")?.themes ?? [])[0] as { sentTo?: { targetId: string }[] }).sentTo?.[0];
+    await sendToHypothesis();
+    await waitFor(() => expect(link()).toBeDefined());
+    const first = link()?.targetId;
+    // The hypothesis is deleted in the tracker: the theme can go again, on the same route.
+    act(() =>
+      useWorkspaceStore.setState({
+        hypothesisTrackers: (ws().hypothesisTrackers ?? []).map((t) => ({
+          ...t,
+          hypotheses: [],
+        })),
+      })
+    );
+    await sendToHypothesis();
+    await waitFor(() => expect(link()?.targetId).not.toBe(first));
+    expect(logged(BUY_FEATURE_ACTIONS.PRODUCT_ITEM_SENT)).toEqual([
+      { kind: "future", route: "hypothesis", count: 1 },
+      { kind: "future", route: "hypothesis", count: 1 },
+    ]);
+    // Undo brings the dead link back, which is no send.
+    const undoSend = [...toastSpy.mock.calls]
+      .reverse()
+      .find((c) => (c[1] as { action?: unknown } | undefined)?.action) as
+      | [string, { action: { onClick: () => void } }]
+      | undefined;
+    act(() => undoSend?.[1].action.onClick());
+    await waitFor(() => expect(link()?.targetId).toBe(first));
+    expect(logged(BUY_FEATURE_ACTIONS.PRODUCT_ITEM_SENT)).toHaveLength(2);
+  });
 });
 
 describe("the one live room", () => {

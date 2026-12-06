@@ -35,6 +35,7 @@ import {
   restoreLeaf,
   restoreThemes,
   setBox,
+  sentRoute,
   setBoxSection,
   stampMove,
   themeLinks,
@@ -240,6 +241,20 @@ describe("readProductGame: the one reader", () => {
     expect(themes.map((t) => t.id)).not.toContain("t2");
     expect(themes[1]).toMatchObject({ id: "t3", name: "Theme 2" });
     expect(themeLinks(themes[0])).toHaveLength(1);
+  });
+
+  it("sentRoute finds a send by its target, a send over a dead link included, and never its Undo", () => {
+    const dead = { route: "hypothesis" as const, targetId: "h1", at: "2026-11-20T09:00:00.000Z" };
+    const fresh = { route: "hypothesis" as const, targetId: "h2", at: "2026-11-21T09:00:00.000Z" };
+    const story = { route: "backlog-story" as const, targetId: "st1", at: NOW };
+    expect(sentRoute(undefined, [story])).toBe("backlog-story");
+    // The target was deleted, and the send replaced its link on the same route.
+    expect(sentRoute([dead], [fresh])).toBe("hypothesis");
+    expect(sentRoute([dead, story], [story, fresh])).toBe("hypothesis");
+    // Undo takes the new link out, or brings the dead one back: no send.
+    expect(sentRoute([story], [])).toBeNull();
+    expect(sentRoute([fresh], [dead])).toBeNull();
+    expect(sentRoute([dead], [dead])).toBeNull();
   });
 
   it("lists games newest first, each once", () => {

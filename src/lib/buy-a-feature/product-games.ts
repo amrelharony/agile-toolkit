@@ -192,6 +192,27 @@ export function cleanLinks(raw: unknown): HandoffLink[] | undefined {
   return byRoute.size > 0 ? Array.from(byRoute.values()) : undefined;
 }
 
+/**
+ * The route a send just added (`before` → `next`), or null. A send is a
+ * link `before` didn't hold (by route and target) that is newer than the
+ * one on its route it replaced, so a send again after the target was
+ * deleted counts, and its Undo, which only takes the link out or brings
+ * the dead one back, doesn't.
+ */
+export function sentRoute(
+  before: readonly HandoffLink[] | undefined,
+  next: readonly HandoffLink[] | undefined
+): HandoffRouteId | null {
+  const was = before ?? [];
+  const had = new Set(was.map((l) => `${l.route}:${l.targetId}`));
+  const sent = (next ?? []).find((l) => {
+    if (had.has(`${l.route}:${l.targetId}`)) return false;
+    const replaced = was.find((x) => x.route === l.route);
+    return !replaced || l.at > replaced.at;
+  });
+  return sent?.route ?? null;
+}
+
 /** Whether `links` hold a link on `route` whose target is one of `ids` (the page's and the next steps' live check). */
 export function linkedTo(
   links: readonly HandoffLink[] | undefined,

@@ -41,6 +41,7 @@ import {
   restoreAnswer,
   restoreThemes,
   sendProblem,
+  sentRoute,
   themeLinks,
   themeProblem,
   themesFromCluster,
@@ -233,7 +234,7 @@ export function LookBack({ handle, room }: { handle: GameHandle; room: ReactNode
     return null;
   };
 
-  /** A theme's links changed (a send, or its Undo); a new route is logged, by route and count only. */
+  /** A theme's links changed (a send, or its Undo); a send is logged, by route and count only. */
   const themeLinksChange =
     (t: LookBackTheme) =>
     (update: (links: readonly HandoffLink[] | undefined) => HandoffLink[]) => {
@@ -242,9 +243,9 @@ export function LookBack({ handle, room }: { handle: GameHandle; room: ReactNode
         ...g,
         themes: ((g.themes ?? []) as LookBackTheme[]).map((x) => {
           if (x.id !== t.id) return x;
-          const before = new Set((x.sentTo ?? []).map((l) => l.route));
           const next = update(x.sentTo);
-          added = next.find((l) => !before.has(l.route))?.route ?? null;
+          // By target: a send again after the hypothesis was deleted counts too.
+          added = sentRoute(x.sentTo, next);
           return { ...x, sentTo: next };
         }),
       }));

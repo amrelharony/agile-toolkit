@@ -33,6 +33,7 @@ import {
   renameTeam,
   restoreBox,
   sendProblem,
+  sentRoute,
   setBoxSection,
   teamProblem,
 } from "@/lib/buy-a-feature/product-games";
@@ -127,7 +128,7 @@ export function DesignBox({ handle }: { handle: GameHandle }) {
       return r.refused ?? r.game;
     });
 
-  /** A point's links changed (a send, or its Undo); a new route is logged, by route and count only. */
+  /** A point's links changed (a send, or its Undo); a send is logged, by route and count only. */
   const linksChange =
     (boxId: string, side: string, itemId: string) =>
     (update: (links: readonly HandoffLink[] | undefined) => HandoffLink[]) => {
@@ -137,9 +138,9 @@ export function DesignBox({ handle }: { handle: GameHandle }) {
         if (!box) return g;
         const items = (box.sections[side] ?? []).map((x) => {
           if (x.id !== itemId) return x;
-          const before = new Set((x.sentTo ?? []).map((l) => l.route));
           const next = update(x.sentTo);
-          added = next.find((l) => !before.has(l.route))?.route ?? null;
+          // By target: a send again after the hypothesis or story was deleted counts too.
+          added = sentRoute(x.sentTo, next);
           return { ...x, sentTo: next };
         });
         const r = setBoxSection(g, boxId, side, items);
