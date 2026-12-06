@@ -212,6 +212,15 @@ The Run tools read and write the same data as their pages:
 }}}
 ```
 
+#### Quick Vote — `tool.quick_vote.*`
+
+Quick polls for any meeting: 18 formats, from fist of five, ROTI and dot voting to a 2×2 or XY plot and a pin on a picture. A saved round keeps totals only: per answer, option or spot, how many, never who. A grid round (`kind: "pair"`) keeps, per item, how many people put it at each spot of a P × P grid: across is the answer to the first question, up to the second. The host's saved formats, the round being set up and the saved rounds live in the tool's synced store, which the reads take from the user's row over MCP; a live room's answers and the host's own picture for a pin stay on the page.
+
+- **`list_state`** (read) `{}` — `{formats, yourFormats, settingUp, results, latest}`. `settingUp` is the round set up on the page, `{format, formatName, kind, question, ready, answers?, items?, axes?, picture? | missing?}`; a pin on the host's own picture runs only once the host picks the file on the page, which is never stored or sent.
+- **`list_presets`** (read) `{}` — `{formats, yourFormats, feelings}`: every format `{id, name, kind (scale | choice | rank | number | pair), about, answers, yourOwn, items?, mostItems?, axes?, pictures?, mode?, showsFrom, holdUpCards, standing?, tip}`, the host's saved formats and the feelings wheel. `xy` (2×2 and XY plot): two questions, 2–5 answers each, 1–12 items. `pin` (Pin on a picture): 1–4 questions on a 5 × 5 grid over one of six drawings.
+- **`start_round`** (write, browser only, not for visitors) `{format, question?, options?, multi?, dots?, labels?, min?, max?, decimals?, unit?, feeling?, axes?: {across, up}, points?, items?, picture?}` — sets up the round on the page, checked as its form checks it; an open live room of the page asks it next unless it needs more answers than that room shows results from, or is a pin on the host's own picture (a saved format can hold one), which waits until the host chooses the picture on the page. `picture` is `grid`, `target`, `road`, `mountain`, `weather` or `sea`: the host's own picture can only be picked on the page. Returns `{started: true, format, kind, question, answers, items?, axes?, picture?, showsFrom, liveRoom}` or `{started: false, reason, missing?}`; over MCP it refuses. It never runs or reveals a round.
+- **`list_results`** (read) `{limit?}` (1–50, default 10) — `{total, results[{id, format, formatName, kind, question, savedAt, people, how, summary, realAnswer?, valueSaved?, sentTo}]}`, newest first. A grid round's `summary` says where the room put its items ("Most put “Search filters” at High across and Low up (4 of 6).", "Highest on both: …") or where most taps landed on a picture ("Most taps: row 2, column 4 (5 of 9)."; rows count from the top).
+
 ### Look back with the Retro tools
 
 The Retrospect & improve tools read and write the same data as their pages:
