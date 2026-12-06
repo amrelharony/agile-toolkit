@@ -426,9 +426,12 @@ describe("selectTurnToolIds on the real registry", () => {
         expect.arrayContaining([
           "workspace.multi_team_refinement.create",
           "workspace.org_team.list",
+          "tool.refinement.list_sessions",
+          "tool.refinement.set_story_team",
         ])
       );
       expect(own("retro")).toContain("workspace.org_team.list");
+      expect(own("retro")).toContain("tool.retro.set_card_team");
       expect(own("retro")).not.toContain("workspace.org_team.create");
       expect(own("know-each-other")).toContain("workspace.team_member.list");
       // Coaching Studio lists no one: its reads would hand the team's names to the AI.
