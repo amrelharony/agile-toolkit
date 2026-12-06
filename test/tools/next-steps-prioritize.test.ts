@@ -734,6 +734,82 @@ describe("buy-a-feature", () => {
       })
     ).toEqual([]);
   });
+
+  // The product games beside it (feature tree, design the box, future look-back).
+  const leaf = (id: string, col: string | null, over: Record<string, unknown> = {}) => ({
+    id,
+    text: id,
+    col,
+    order: 0,
+    ...over,
+  });
+  const product = (id: string, kind: string, over: Record<string, unknown> = {}) =>
+    ({
+      id,
+      kind,
+      title: "Checkout app",
+      status: "open",
+      createdAt: STAMP,
+      updatedAt: STAMP,
+      ...over,
+    }) as unknown as NonNullable<Workspace["productGames"]>[number];
+
+  it("asks to add a tree's near ideas to the backlog until a live story holds them", () => {
+    const tree = (leaves: unknown[]) => product("pgame_a", "tree", { branches: [], leaves });
+    const ws = {
+      productGames: [tree([leaf("Saved cards", "near"), leaf("Drones", "someday")])],
+      stories: [],
+    };
+    expect(steps("buy-a-feature", ws)).toEqual([
+      expect.objectContaining({
+        id: "buy-a-feature-tree-near",
+        label: "Add the tree's 1 near idea to the backlog",
+        detail: expect.stringContaining("“Add 1 near idea to the backlog” under the tree"),
+        href: "/buy-a-feature?game=pgame_a",
+      }),
+    ]);
+    const sent = tree([leaf("Saved cards", "near", { sentTo: [link("backlog-story", "st1")] })]);
+    // A story deleted since doesn't count: the idea can go again.
+    expect(ids("buy-a-feature", { productGames: [sent], stories: [] })).toEqual([
+      "buy-a-feature-tree-near",
+    ]);
+    expect(steps("buy-a-feature", { productGames: [sent], stories: [story("st1")] })).toEqual([]);
+  });
+
+  it("asks to test a look-back's themes in the Hypothesis Tracker until each is one", () => {
+    const answers = [
+      { id: "a1", text: "Paid in seconds" },
+      { id: "a2", text: "No failed cards" },
+    ];
+    const lookBack = (themes: unknown[]) =>
+      product("pgame_f", "future", { question: "What did it do?", answers, themes });
+    const open = lookBack([
+      { id: "t1", name: "Speed", answerIds: ["a1"] },
+      { id: "t2", name: "Trust", answerIds: ["a2"], sentTo: [link("hypothesis", "h1")] },
+    ]);
+    expect(steps("buy-a-feature", { productGames: [open] })).toEqual([
+      expect.objectContaining({
+        id: "buy-a-feature-look-back-themes",
+        label: "Test the look-back's themes in the Hypothesis Tracker",
+        detail: expect.stringMatching(/^1 theme from “Checkout app” isn't a hypothesis yet/),
+        href: "/buy-a-feature?game=pgame_f",
+      }),
+    ]);
+    const done = lookBack([
+      { id: "t1", name: "Speed", answerIds: ["a1"], sentTo: [link("hypothesis", "h2")] },
+    ]);
+    expect(steps("buy-a-feature", { productGames: [done] })).toEqual([]);
+  });
+
+  it("leaves example games and malformed rows out", () => {
+    const tree = product("example-pgame-tree", "tree", { leaves: [leaf("Saved cards", "near")] });
+    expect(
+      steps("buy-a-feature", {
+        productGames: [tree, { id: "x", kind: "speedboat" } as never],
+        stories: [],
+      })
+    ).toEqual([]);
+  });
 });
 
 describe("hundred-dollar-test", () => {

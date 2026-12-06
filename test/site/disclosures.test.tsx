@@ -326,8 +326,11 @@ const LEAVES: Record<string, { module: Record<string, unknown>; names: readonly 
       "LOOK_BACK_AI_SENDS",
       "QV_OWN_PICTURE_NOTE",
       "QV_OWN_PICTURE_PHONE",
+      "QV_OWN_PICTURE_AGAIN",
+      "QV_OWN_PICTURE_ADDED",
       "OPEN_SPACE_GOING_NOTE",
       "STAR_ROOM_NOTE",
+      "PRODUCT_GAME_ROOM_NOTE",
     ],
   },
   icebreaker: {

@@ -1,9 +1,18 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { nanoid } from "nanoid";
 import { useShallow } from "zustand/react/shallow";
-import { BarChart3, CircleDollarSign, PackageCheck, Plus, Radio, Settings2 } from "lucide-react";
+import {
+  BarChart3,
+  Check,
+  CircleDollarSign,
+  PackageCheck,
+  Plus,
+  Radio,
+  Settings2,
+} from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { ActionRow } from "@/components/shared/action-row";
@@ -12,21 +21,30 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ResortChip } from "@/components/shared/resort-chip";
+import { OnSearchParams, dropSearchParams } from "@/components/shared/on-search-params";
 import { VoteRoundPanel } from "@/components/collab/vote-room";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { Button } from "@/components/ui/button";
+import { ToggleGroup } from "@/components/ui/toggle-group";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
+import { useMounted } from "@/hooks/use-mounted";
 import { useStableOrder } from "@/hooks/use-stable-order";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   BUY_A_FEATURE_ID,
+  PRODUCT_GAME_KINDS,
   type BuyAFeatureGame,
   type PrioritizationItem,
+  type ProductGameKind,
   type Workspace,
 } from "@/lib/stores/workspace-types";
+import { onProductGameStarted } from "@/lib/buy-a-feature/live";
+import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import type { VoteCrypto } from "@/lib/realtime/vote-room/crypto";
 import { allocationAmount, type AllocationRoundResult } from "@/lib/realtime/vote-room/allocation";
 import { generateBuyAFeaturePrompts } from "@/lib/ai-prompts/buy-a-feature";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { dockOwnedBy, useDockTimer } from "@/lib/timer/dock-timer";
 import { BUY_FEATURE_ACTIONS } from "@/lib/history/event-actions";
 import { sendHandoffBatch } from "@/lib/handoffs/send";
 import { liveLink } from "@/lib/handoffs/registry";
@@ -71,6 +89,59 @@ import { GameSettings } from "./game-settings";
 import { SavedRoundNote, sheetKeyOf, useHeldSheet } from "./held-sheet";
 import { toMarkdown } from "./markdown";
 import { UndoableReset } from "./undoable-reset";
+import type { GamesRoom, RoomChange } from "./games/product-games";
+
+/**
+ * The product games (feature tree, design the box, future look-back) load
+ * the first time one of their tabs opens: Buy a feature, the default,
+ * never downloads them.
+ */
+const ProductGames = dynamic(() => import("./games/product-games").then((m) => m.ProductGames), {
+  ssr: false,
+  loading: () => <p className="text-sm text-sub">Loading the games…</p>,
+});
+
+/**
+ * The box games' pitch timebox, beside the Game switcher while it runs
+ * (whichever game is on screen); its module loads only then.
+ */
+const PitchClock = dynamic(() => import("./games/pitch-clock").then((m) => m.PitchClock), {
+  ssr: false,
+  loading: () => null,
+});
+
+/** The page that owns the pitch timer (games/pitch-clock's PITCH_HREF, pinned equal by a test). */
+export const PITCH_DOCK_HREF = "/buy-a-feature";
+
+/** The page's games: Buy a feature, then the three product games beside it. */
+type GameTab = "buy" | ProductGameKind;
+
+/** The switcher's names (lib/buy-a-feature/product-games has the same, pinned by a test). */
+export const GAME_TABS: readonly { value: GameTab; label: string }[] = [
+  { value: "buy", label: "Buy a feature" },
+  { value: "tree", label: "Feature tree" },
+  { value: "box", label: "Design the box" },
+  { value: "future", label: "Future look-back" },
+];
+
+const isGameKind = (v: unknown): v is ProductGameKind =>
+  typeof v === "string" && (PRODUCT_GAME_KINDS as readonly string[]).includes(v);
+
+/** A stored game's kind, without loading the games' model. */
+function storedKind(id: string): ProductGameKind | null {
+  const raw = (useWorkspaceStore.getState().productGames ?? []).find((g) => g.id === id);
+  return raw && isGameKind(raw.kind) ? raw.kind : null;
+}
+
+/** What each change that would end the collect room is, in the page's question. */
+const CHANGE_TEXT: Readonly<Record<RoomChange, { doing: string; confirm: string }>> = {
+  switch: { doing: "Showing another game", confirm: "End it and switch" },
+  new: { doing: "Showing the new game", confirm: "End it and show the new game" },
+  delete: { doing: "Deleting the game", confirm: "End it and delete" },
+  finish: { doing: "Finishing the game", confirm: "End it and finish" },
+  example: { doing: "Showing the example", confirm: "End it and show the example" },
+  clear: { doing: "Clearing the example", confirm: "End it and clear" },
+};
 
 const keyOf = (x: FeatureLedger) => x.id;
 /** Most raised first, as the market always sorted. */
@@ -98,7 +169,12 @@ const inBacklog = (row: PrioritizationItem | undefined) =>
  * stories. The example is a read-only preview that never reaches the
  * workspace.
  */
-export function BuyAFeatureClient() {
+export function BuyAFeatureClient({
+  crypto: roomCrypto,
+}: {
+  /** Tests inject a fake for the games' collect room (undefined: WebCrypto). */
+  crypto?: VoteCrypto | null;
+} = {}) {
   const all = useWorkspaceStore((s) => s.prioritizations ?? []);
   const storedGame = useWorkspaceStore(
     useShallow((s) => (s.buyAFeatureGames ?? []).find((g) => g.id === BUY_A_FEATURE_ID) ?? null)
@@ -127,6 +203,135 @@ export function BuyAFeatureClient() {
   const today = useToday();
   // The day a round is saved under: today unless picked (a paper round held earlier).
   const [roundDay, setRoundDay] = useDayPick(today);
+
+  /* ── The game switcher and the one live room ────────────────────── */
+
+  const hydrated = useWorkspaceHydrated();
+  const [tab, setTab] = useState<GameTab>("buy");
+  // The product games' panel stays mounted (hidden) once opened, on the last game tab shown.
+  const [gamesKind, setGamesKind] = useState<ProductGameKind | null>(null);
+  const [shownGames, setShownGames] = useState<Partial<Record<ProductGameKind, string | null>>>({});
+  const shownRef = useRef(shownGames);
+  shownRef.current = shownGames;
+  // Buy a feature's own vote room, and the games' collect room: one at a time.
+  const [voteLive, setVoteLive] = useState(false);
+  const [room, setRoom] = useState<GamesRoom | null>(null);
+  const roomRef = useRef(room);
+  roomRef.current = room;
+  /** A change that would end the collect room, waiting on the host's answer. */
+  const [pending, setPending] = useState<{ what: RoomChange; go: () => void } | null>(null);
+  const [gameNote, setGameNote] = useState<string | null>(null);
+  /** A game a link (?game=) asks for, opened once the workspace has loaded. */
+  const [wanted, setWanted] = useState<string | null>(null);
+
+  // The pitch timebox, from the dock (kept per tab): read once mounted, so hydration matches.
+  const mounted = useMounted();
+  const dock = useDockTimer((s) => s.timer);
+  const pitch = mounted ? dockOwnedBy(PITCH_DOCK_HREF, dock) : null;
+  const switcherRef = useRef<HTMLDivElement>(null);
+  /** The clock went (its own Stop) with focus in it: focus lands on the chosen game. */
+  const afterClock = useCallback(() => {
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    switcherRef.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
+  }, []);
+
+  /**
+   * Run `go`, or, while the collect room is open with a live room or posts
+   * not saved, ask first. Either way it is the host's own change, so the
+   * room lets go of its game (ended first, when it was live): the games
+   * panel holds a room on its game through anything else (a sync, or Amr
+   * finishing or deleting the game), until the host closes it.
+   */
+  const ask = useCallback((what: RoomChange, go: () => void) => {
+    const r = roomRef.current;
+    const release = () => {
+      roomRef.current = null;
+      setRoom(null);
+      go();
+    };
+    if (!r || (!r.live && !r.unsaved)) release();
+    else setPending({ what, go: release });
+  }, []);
+
+  const onShow = useCallback((kind: ProductGameKind, id: string | null) => {
+    setShownGames((s) => (s[kind] === id ? s : { ...s, [kind]: id }));
+  }, []);
+
+  /** Show a tab (and a game on it): asks first when that takes the room's game away. */
+  const goTo = useCallback(
+    (next: GameTab, gameId: string | null = null) => {
+      const r = roomRef.current;
+      const showsId = next === "buy" ? null : (gameId ?? shownRef.current[next] ?? null);
+      const go = () => {
+        setTab(next);
+        setGameNote(null);
+        if (next !== "buy") {
+          setGamesKind(next);
+          if (gameId) onShow(next, gameId);
+        }
+      };
+      if (r && showsId !== r.gameId) ask("switch", go);
+      else go();
+    },
+    [ask, onShow]
+  );
+
+  const openFromUrl = useCallback((params: URLSearchParams) => {
+    const play = params.get("play");
+    const game = params.get("game");
+    if (!play && !game) return;
+    dropSearchParams(["play", "game"]);
+    if (game) setWanted(game);
+    else if (isGameKind(play)) setWanted(`play:${play}`);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated || !wanted) return;
+    setWanted(null);
+    if (wanted.startsWith("play:")) {
+      const kind = wanted.slice(5);
+      if (isGameKind(kind)) goTo(kind);
+      return;
+    }
+    const kind = storedKind(wanted);
+    if (kind) goTo(kind, wanted);
+    else setGameNote("That game isn't here any more.");
+  }, [hydrated, wanted, goTo]);
+
+  // Amr started a game in this tab: open it, unless a live room would end.
+  useEffect(
+    () =>
+      onProductGameStarted((id) => {
+        const kind = storedKind(id);
+        if (!kind) return;
+        const r = roomRef.current;
+        if (r && (r.live || r.unsaved))
+          setGameNote("Amr started a game. Open it when the room is closed.");
+        else goTo(kind, id);
+      }),
+    [goTo]
+  );
+
+  const confirmPending = () => {
+    const go = pending?.go;
+    if (!go) return;
+    const r = roomRef.current;
+    if (!r?.live) {
+      go();
+      return;
+    }
+    // End the room first, so every phone hears "The host ended the room";
+    // then switch (after 3 s whatever happens).
+    let done = false;
+    const once = () => {
+      if (done) return;
+      done = true;
+      go();
+    };
+    void r.end().then(once, once);
+    window.setTimeout(once, 3000);
+  };
 
   const features = useMemo(() => rows.map(featureLedger), [rows]);
   const rowById = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
@@ -308,9 +513,11 @@ export function BuyAFeatureClient() {
   const roundNo = roundSheet ? roundNumberOf(roundSheet.id) : null;
   const blockedReason = preview
     ? "Clear the example to run a round with your team."
-    : held.isHeld
-      ? null
-      : next.blocked;
+    : room?.live
+      ? `One live room at a time: end the room on “${room.title}” first.`
+      : held.isHeld
+        ? null
+        : next.blocked;
   // Rounds follow each other, so none is dated before the last one.
   const lastRoundDay = rounds[0]?.date ?? null;
 
@@ -452,252 +659,327 @@ export function BuyAFeatureClient() {
       title="Buy-a-Feature Game"
       description="Players spend a limited budget of play money on priced features. The pool can't buy everything, so the trade-offs show what they value."
     >
-      {preview && (
-        <div>
-          <ExampleNotice onClear={() => setExample(null)} />
-          <p className="-mt-2 mb-4 text-xs text-sub">
-            Example: five customer advisers, $100 each, after one anonymous round. It&apos;s a
-            read-only preview: nothing is saved or sent.
+      <OnSearchParams onChange={openFromUrl} />
+      <div ref={switcherRef} className="mb-4 space-y-2">
+        {/* The group's own name says it to screen readers. */}
+        <p aria-hidden="true" className="text-sm font-medium text-text">
+          Game
+        </p>
+        <ToggleGroup
+          label="Game"
+          value={tab}
+          onValueChange={(v) => {
+            if (v !== tab) goTo(v);
+          }}
+          options={GAME_TABS.map((t) => ({
+            value: t.value,
+            // The tick keeps the chosen game plain in every theme, high contrast included.
+            label:
+              t.value === tab ? (
+                <span className="inline-flex items-center gap-1">
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t.label}
+                </span>
+              ) : (
+                t.label
+              ),
+          }))}
+        />
+        {gameNote && (
+          <p role="status" className="text-sm text-sub">
+            {gameNote}
           </p>
+        )}
+        {pitch && <PitchClock timer={pitch} onGoneWithFocus={afterClock} />}
+      </div>
+
+      {gamesKind && (
+        <div hidden={tab === "buy"}>
+          <ProductGames
+            kind={gamesKind}
+            shownId={shownGames[gamesKind] ?? null}
+            onShow={onShow}
+            room={room}
+            onRoomChange={setRoom}
+            ask={ask}
+            voteLive={voteLive}
+            crypto={roomCrypto}
+          />
         </div>
       )}
 
-      <ActionRow>
-        <AiPromptGenerator config={promptConfig} />
-        <ExportButton
-          filename="buy-a-feature"
-          csvData={csvData}
-          jsonData={{ features: rows, game, rounds }}
-          markdown={markdown}
-          targetRef={exportRef}
-        />
-      </ActionRow>
-
-      <p className="mb-4 text-sm font-medium text-text" data-testid="buy-a-feature-verdict">
-        {verdict}
-      </p>
-
-      <div ref={exportRef} className="space-y-4">
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <KPI label="Pool" value={pool ? money(pool.pool) : "Not set"} />
-          <KPI label="Spent" value={spent > 0 || pool ? money(spent) : "—"} />
-          <KPI label="Left" value={pool ? money(pool.left) : "—"} />
-          <KPI
-            label="Funded"
-            value={priced.length === 0 ? "—" : `${funded.length} of ${priced.length}`}
-          />
-        </div>
-
-        <SectionCard title="The game" icon={Settings2}>
-          <GameSettings
-            game={game}
-            unit={unit}
-            pool={pool}
-            check={check}
-            suggestedBudget={suggestedBudget}
-            rosterSize={preview ? 0 : roster.length}
-            readOnly={preview}
-            onChange={writeGame}
-          />
-        </SectionCard>
-
-        <SectionCard title="Add feature" icon={Plus}>
-          <AddFeatureForm disabled={preview} onAdd={add} />
-        </SectionCard>
-
-        {features.length === 0 ? (
-          <EmptyState
-            icon={CircleDollarSign}
-            action={<LoadExampleButton onLoad={() => setExample(buildExample())} />}
-          >
-            No features yet. Add each one with a price, set the players and their budget, then buy
-            at the table or run a round. Or load an example to see a game under way.
-          </EmptyState>
-        ) : (
-          <SectionCard
-            title="Marketplace"
-            icon={CircleDollarSign}
-            actions={
-              <>
-                {/* Each confirm keeps its own snapshot, so two open Undo toasts never mix. */}
-                <UndoableReset
-                  label="Refund unfunded features"
-                  title="Refund the features that fell short?"
-                  description={`${short.length} ${short.length === 1 ? "feature gives" : "features give"} back ${money(short.reduce((s, f) => s + f.raised, 0))} to the pool. Funded features keep their money.`}
-                  confirmLabel="Refund them"
-                  doneLabel={`Refunded ${short.length} unfunded ${short.length === 1 ? "feature" : "features"}`}
-                  disabled={preview || short.length === 0}
-                  run={() => {
-                    const rowsNow = freshRows();
-                    const refunds = refundUnfunded(rowsNow.map(featureLedger));
-                    const before = rowsNow.filter((r) => refunds.has(r.id));
-                    const now = nowIso();
-                    for (const r of before) upsert(withRaised(r, 0, now));
-                    return () => before.forEach(upsert);
-                  }}
-                />
-                <UndoableReset
-                  label="Reset game"
-                  title="Reset the game?"
-                  description={`Every feature's money goes back to the pool, the budget per player is cleared${rounds.length > 0 ? ` and the ${rounds.length} saved ${rounds.length === 1 ? "round is" : "rounds are"} deleted` : ""}. The features, their prices and the players stay.`}
-                  confirmLabel="Reset game"
-                  doneLabel="Reset the game"
-                  disabled={preview}
-                  variant="danger-ghost"
-                  run={() => {
-                    const rowsNow = freshRows();
-                    const before = {
-                      rows: rowsNow.filter((r) => featureLedger(r).raised > 0 || r.fields?.raised),
-                      game: freshGame(),
-                      rounds: gameRounds(ws().allocationRounds),
-                    };
-                    const now = nowIso();
-                    for (const r of before.rows) upsert(withRaised(r, 0, now));
-                    if (before.game) writeGame({ budgetPerPlayer: undefined });
-                    for (const r of before.rounds) ws().removeAllocationRound(r.id);
-                    setLastRound(null);
-                    held.release();
-                    log(BUY_FEATURE_ACTIONS.GAME_RESET, {
-                      features: rowsNow.length,
-                      rounds: before.rounds.length,
-                    });
-                    return () => {
-                      before.rows.forEach(upsert);
-                      if (before.game) ws().upsertBuyAFeatureGame(before.game);
-                      before.rounds.forEach((r) => ws().upsertAllocationRound(r));
-                    };
-                  }}
-                />
-              </>
-            }
-          >
-            {buyOff && !preview && <p className="mb-3 text-sm text-sub">{buyOff}</p>}
-            <ResortChip isStale={isStale} onResort={resort} what="Amounts" />
-            <ul className="space-y-2" aria-label="Features, most raised first">
-              {ordered.map((f) => (
-                <FeatureRow
-                  key={f.id}
-                  f={f}
-                  unit={unit}
-                  inBacklog={inBacklog(rowById.get(f.id))}
-                  readOnly={preview}
-                  canBuy={buyOff}
-                  onBuy={(amount) => buy(f, amount)}
-                  onRefund={() => refund(f)}
-                  onEdit={(v) => edit(f, v)}
-                  onDelete={() => remove(f)}
-                />
-              ))}
-            </ul>
-          </SectionCard>
+      {/* Buy a feature stays mounted under the other games, so its live round goes on. */}
+      <div hidden={tab !== "buy"}>
+        {preview && (
+          <div>
+            <ExampleNotice onClear={() => setExample(null)} />
+            <p className="-mt-2 mb-4 text-xs text-sub">
+              Example: five customer advisers, $100 each, after one anonymous round. It&apos;s a
+              read-only preview: nothing is saved or sent.
+            </p>
+          </div>
         )}
 
-        {funded.length > 0 && (
-          <SectionCard title="Funded" icon={PackageCheck} contentClassName="space-y-3">
-            <ul className="space-y-1 text-sm" aria-label="Funded features">
-              {funded.map((f) => (
-                <li key={f.id} className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-text">{f.title}</span>
-                  <span className="text-xs text-sub">
-                    {inBacklog(rowById.get(f.id)) ? "In the backlog" : "Not in the backlog yet"}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            {toSend.length > 0 ? (
-              <Button type="button" variant="toolkit" disabled={preview} onClick={pushFunded}>
-                Add {toSend.length} funded {toSend.length === 1 ? "feature" : "features"} to the
-                backlog
-              </Button>
-            ) : (
-              <p className="text-sm text-sub">
-                Every funded feature is in the backlog as a story. Size them in Planning Poker.
-              </p>
-            )}
-          </SectionCard>
-        )}
-
-        <SectionCard title="Play a round" icon={Radio} contentClassName="space-y-3">
-          <p className="text-sm text-sub">
-            Each player splits their share of what&apos;s left in the pool across the features still
-            to fund
-            {roundSheet && roundNo !== null && !blockedReason
-              ? ` (round ${roundNo}: ${money(roundSheet.budget)} each${roundNo > 1 ? ", the pool's leftover split evenly" : ""})`
-              : ""}
-            , anonymously. Only each feature&apos;s total, how many backed it and the spread bands
-            are kept, never anyone&apos;s split. A feature can&apos;t take more than it needs: the
-            rest goes back to the pool.
-          </p>
-          <DayField
-            label="Round held on"
-            value={roundDay}
-            max={today}
-            problem={(d) => roundDayProblem(d, today, lastRoundDay)}
-            onChange={setRoundDay}
-            hint={roundDay !== today ? "Backdated" : "Paper rounds can be backdated."}
-            disabled={preview}
+        <ActionRow>
+          <AiPromptGenerator config={promptConfig} />
+          <ExportButton
+            filename="buy-a-feature"
+            csvData={csvData}
+            jsonData={{ features: rows, game, rounds }}
+            markdown={markdown}
+            targetRef={exportRef}
           />
-          {held.stale && (
-            <div
-              role="status"
-              className="space-y-2 rounded-lg border border-warning/30 bg-warning/5 px-3 py-2 text-sm text-text"
-            >
-              <p>
-                The game changed after this round&apos;s splits were started (a purchase, say).
-                Saving caps each total again at what each feature still needs and what&apos;s left
-                in the pool.
-              </p>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => setConfirmStartOver(true)}
-              >
-                Start over with the current numbers
-              </Button>
-            </div>
-          )}
-          {/* Typing into the count entry holds its sheet (held-sheet.tsx). */}
-          <div onChangeCapture={held.onEntryChange}>
-            <VoteRoundPanel
-              tool="buy-a-feature"
-              toolName="Buy-a-Feature"
-              sheet={roundSheet}
-              onSave={saveRound}
-              blockedReason={blockedReason}
-              renderResults={renderResults}
+        </ActionRow>
+
+        <p className="mb-4 text-sm font-medium text-text" data-testid="buy-a-feature-verdict">
+          {verdict}
+        </p>
+
+        <div ref={exportRef} className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <KPI label="Pool" value={pool ? money(pool.pool) : "Not set"} />
+            <KPI label="Spent" value={spent > 0 || pool ? money(spent) : "—"} />
+            <KPI label="Left" value={pool ? money(pool.left) : "—"} />
+            <KPI
+              label="Funded"
+              value={priced.length === 0 ? "—" : `${funded.length} of ${priced.length}`}
             />
           </div>
-          <ConfirmDialog
-            open={confirmStartOver}
-            onOpenChange={setConfirmStartOver}
-            title="Start over with the current numbers?"
-            description="The splits entered so far for this round are discarded."
-            confirmLabel="Start over"
-            onConfirm={() => {
-              held.release();
-              announce("The round starts over with the game's current numbers.");
-            }}
-          />
-          {lastRound && (
-            <p role="status" className="text-sm text-text">
-              Last round: {lastRound}
-            </p>
-          )}
-        </SectionCard>
 
-        {(priced.length > 0 || rounds.length > 0) && (
-          <SectionCard title="Results" icon={BarChart3} contentClassName="space-y-4">
-            {priced.length > 0 && <FundingChart features={features} unit={unit} />}
-            {rounds.length > 0 && (
-              <div className="space-y-2">
-                <h3 className="text-sm font-medium text-text">Saved rounds</h3>
-                <GameRounds rounds={rounds} />
+          <SectionCard title="The game" icon={Settings2}>
+            <GameSettings
+              game={game}
+              unit={unit}
+              pool={pool}
+              check={check}
+              suggestedBudget={suggestedBudget}
+              rosterSize={preview ? 0 : roster.length}
+              readOnly={preview}
+              onChange={writeGame}
+            />
+          </SectionCard>
+
+          <SectionCard title="Add feature" icon={Plus}>
+            <AddFeatureForm disabled={preview} onAdd={add} />
+          </SectionCard>
+
+          {features.length === 0 ? (
+            <EmptyState
+              icon={CircleDollarSign}
+              action={<LoadExampleButton onLoad={() => setExample(buildExample())} />}
+            >
+              No features yet. Add each one with a price, set the players and their budget, then buy
+              at the table or run a round. Or load an example to see a game under way.
+            </EmptyState>
+          ) : (
+            <SectionCard
+              title="Marketplace"
+              icon={CircleDollarSign}
+              actions={
+                <>
+                  {/* Each confirm keeps its own snapshot, so two open Undo toasts never mix. */}
+                  <UndoableReset
+                    label="Refund unfunded features"
+                    title="Refund the features that fell short?"
+                    description={`${short.length} ${short.length === 1 ? "feature gives" : "features give"} back ${money(short.reduce((s, f) => s + f.raised, 0))} to the pool. Funded features keep their money.`}
+                    confirmLabel="Refund them"
+                    doneLabel={`Refunded ${short.length} unfunded ${short.length === 1 ? "feature" : "features"}`}
+                    disabled={preview || short.length === 0}
+                    run={() => {
+                      const rowsNow = freshRows();
+                      const refunds = refundUnfunded(rowsNow.map(featureLedger));
+                      const before = rowsNow.filter((r) => refunds.has(r.id));
+                      const now = nowIso();
+                      for (const r of before) upsert(withRaised(r, 0, now));
+                      return () => before.forEach(upsert);
+                    }}
+                  />
+                  <UndoableReset
+                    label="Reset game"
+                    title="Reset the game?"
+                    description={`Every feature's money goes back to the pool, the budget per player is cleared${rounds.length > 0 ? ` and the ${rounds.length} saved ${rounds.length === 1 ? "round is" : "rounds are"} deleted` : ""}. The features, their prices and the players stay.`}
+                    confirmLabel="Reset game"
+                    doneLabel="Reset the game"
+                    disabled={preview}
+                    variant="danger-ghost"
+                    run={() => {
+                      const rowsNow = freshRows();
+                      const before = {
+                        rows: rowsNow.filter(
+                          (r) => featureLedger(r).raised > 0 || r.fields?.raised
+                        ),
+                        game: freshGame(),
+                        rounds: gameRounds(ws().allocationRounds),
+                      };
+                      const now = nowIso();
+                      for (const r of before.rows) upsert(withRaised(r, 0, now));
+                      if (before.game) writeGame({ budgetPerPlayer: undefined });
+                      for (const r of before.rounds) ws().removeAllocationRound(r.id);
+                      setLastRound(null);
+                      held.release();
+                      log(BUY_FEATURE_ACTIONS.GAME_RESET, {
+                        features: rowsNow.length,
+                        rounds: before.rounds.length,
+                      });
+                      return () => {
+                        before.rows.forEach(upsert);
+                        if (before.game) ws().upsertBuyAFeatureGame(before.game);
+                        before.rounds.forEach((r) => ws().upsertAllocationRound(r));
+                      };
+                    }}
+                  />
+                </>
+              }
+            >
+              {buyOff && !preview && <p className="mb-3 text-sm text-sub">{buyOff}</p>}
+              <ResortChip isStale={isStale} onResort={resort} what="Amounts" />
+              <ul className="space-y-2" aria-label="Features, most raised first">
+                {ordered.map((f) => (
+                  <FeatureRow
+                    key={f.id}
+                    f={f}
+                    unit={unit}
+                    inBacklog={inBacklog(rowById.get(f.id))}
+                    readOnly={preview}
+                    canBuy={buyOff}
+                    onBuy={(amount) => buy(f, amount)}
+                    onRefund={() => refund(f)}
+                    onEdit={(v) => edit(f, v)}
+                    onDelete={() => remove(f)}
+                  />
+                ))}
+              </ul>
+            </SectionCard>
+          )}
+
+          {funded.length > 0 && (
+            <SectionCard title="Funded" icon={PackageCheck} contentClassName="space-y-3">
+              <ul className="space-y-1 text-sm" aria-label="Funded features">
+                {funded.map((f) => (
+                  <li key={f.id} className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-text">{f.title}</span>
+                    <span className="text-xs text-sub">
+                      {inBacklog(rowById.get(f.id)) ? "In the backlog" : "Not in the backlog yet"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {toSend.length > 0 ? (
+                <Button type="button" variant="toolkit" disabled={preview} onClick={pushFunded}>
+                  Add {toSend.length} funded {toSend.length === 1 ? "feature" : "features"} to the
+                  backlog
+                </Button>
+              ) : (
+                <p className="text-sm text-sub">
+                  Every funded feature is in the backlog as a story. Size them in Planning Poker.
+                </p>
+              )}
+            </SectionCard>
+          )}
+
+          <SectionCard title="Play a round" icon={Radio} contentClassName="space-y-3">
+            <p className="text-sm text-sub">
+              Each player splits their share of what&apos;s left in the pool across the features
+              still to fund
+              {roundSheet && roundNo !== null && !blockedReason
+                ? ` (round ${roundNo}: ${money(roundSheet.budget)} each${roundNo > 1 ? ", the pool's leftover split evenly" : ""})`
+                : ""}
+              , anonymously. Only each feature&apos;s total, how many backed it and the spread bands
+              are kept, never anyone&apos;s split. A feature can&apos;t take more than it needs: the
+              rest goes back to the pool.
+            </p>
+            <DayField
+              label="Round held on"
+              value={roundDay}
+              max={today}
+              problem={(d) => roundDayProblem(d, today, lastRoundDay)}
+              onChange={setRoundDay}
+              hint={roundDay !== today ? "Backdated" : "Paper rounds can be backdated."}
+              disabled={preview}
+            />
+            {held.stale && (
+              <div
+                role="status"
+                className="space-y-2 rounded-lg border border-warning/30 bg-warning/5 px-3 py-2 text-sm text-text"
+              >
+                <p>
+                  The game changed after this round&apos;s splits were started (a purchase, say).
+                  Saving caps each total again at what each feature still needs and what&apos;s left
+                  in the pool.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setConfirmStartOver(true)}
+                >
+                  Start over with the current numbers
+                </Button>
               </div>
             )}
+            {/* Typing into the count entry holds its sheet (held-sheet.tsx). */}
+            <div onChangeCapture={held.onEntryChange}>
+              <VoteRoundPanel
+                tool="buy-a-feature"
+                toolName="Buy-a-Feature"
+                sheet={roundSheet}
+                onSave={saveRound}
+                blockedReason={blockedReason}
+                renderResults={renderResults}
+                onLiveChange={(r) => setVoteLive(r !== null)}
+              />
+            </div>
+            <ConfirmDialog
+              open={confirmStartOver}
+              onOpenChange={setConfirmStartOver}
+              title="Start over with the current numbers?"
+              description="The splits entered so far for this round are discarded."
+              confirmLabel="Start over"
+              onConfirm={() => {
+                held.release();
+                announce("The round starts over with the game's current numbers.");
+              }}
+            />
+            {lastRound && (
+              <p role="status" className="text-sm text-text">
+                Last round: {lastRound}
+              </p>
+            )}
           </SectionCard>
-        )}
+
+          {(priced.length > 0 || rounds.length > 0) && (
+            <SectionCard title="Results" icon={BarChart3} contentClassName="space-y-4">
+              {priced.length > 0 && <FundingChart features={features} unit={unit} />}
+              {rounds.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-sm font-medium text-text">Saved rounds</h3>
+                  <GameRounds rounds={rounds} />
+                </div>
+              )}
+            </SectionCard>
+          )}
+        </div>
       </div>
+
+      <ConfirmDialog
+        open={pending !== null}
+        onOpenChange={(open) => {
+          if (!open) setPending(null);
+        }}
+        title={room?.live ? "End the live room?" : "Leave the posts unsaved?"}
+        description={
+          room?.live
+            ? `The room on “${room.title}” is still live. ${pending ? CHANGE_TEXT[pending.what].doing : "This"} ends it for everyone in it${
+                room.unsaved ? ", and the posts in its round aren't saved, so they'd be lost." : "."
+              }`
+            : `The room on “${room?.title ?? ""}” has ended, and the posts in its last round aren't saved. ${pending ? CHANGE_TEXT[pending.what].doing : "This"} drops them.`
+        }
+        confirmLabel={
+          room?.live && pending ? CHANGE_TEXT[pending.what].confirm : "Leave them unsaved"
+        }
+        cancelLabel={room?.live ? "Keep the room" : "Go back"}
+        onConfirm={confirmPending}
+      />
     </ToolPageWrapper>
   );
 }

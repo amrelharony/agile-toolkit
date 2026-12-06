@@ -191,7 +191,7 @@ export const GUIDES: ToolGuide[] = [
       "To buy at the table, type an amount on a feature and press Buy. A purchase is capped at what the feature still needs and at what's left in the pool; Undo is in the toast.",
       "Or under Play a round, press Run a live round, give your name, tick the consent and share the link (Copy link or Show QR code): each player splits their share on their phone, and you Reveal results once 3 have answered. With paper, press Enter counts and type the splits or the totals. Save round adds the totals; what a feature doesn't need goes back to the pool.",
       "At the end, Refund unfunded features gives the money of short features back. Then Add N funded features to the backlog makes each one a backlog story.",
-      "Under Game, Feature tree places ideas on rings from Roots to Someday, Design the box has teams pitch a product box, and Future look-back groups what people imagine it did for them into themes. Collect from the room takes ideas from phones for the tree and the look-back, and Finish ends a game.",
+      "Under Game, Feature tree places ideas on rings from Roots to Someday, then Add N near ideas to the backlog; Design the box has teams pitch a product box, then Ask the room in Quick Vote; Future look-back groups what people imagine it did for them with Group as a theme, or Ask Amr to group (Group by shared words without AI) and Keep the themes you want. Collect from the room takes ideas from phones for the tree and the look-back, and Finish ends a game.",
     ],
     tips: [
       "A round keeps each feature's total, and from 5 answers how many backed it and the spread, never anyone's split.",

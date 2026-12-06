@@ -1592,6 +1592,30 @@ describe("P3.8 product games", () => {
     expect(bytes({ ...g, answers })).toBeGreaterThan(ENTITY_ROW_MAX_BYTES);
     await refusedEverywhere(T, "productGames", g, { answers }, TOO_BIG);
   });
+
+  it("keep where a look-back's theme was sent, and refuse an unknown route", async () => {
+    const sent = [{ route: "hypothesis", targetId: "h1", at: "2026-11-20T09:00:00.000Z" }];
+    const future = {
+      kind: "future",
+      title: "App",
+      status: "open",
+      answers: [{ id: "a1", text: "Fast" }],
+      themes: [{ id: "t1", name: "Speed", answerIds: ["a1"], sentTo: sent }],
+    };
+    const parsed = parseCreate(T, future);
+    expect(parsed.success, JSON.stringify(parsed.error?.issues)).toBe(true);
+    const entity = (parsed.data as { entity: { themes: { sentTo?: unknown }[] } }).entity;
+    expect(entity.themes[0].sentTo).toEqual(sent);
+    rejects(T, {
+      ...future,
+      themes: [{ ...future.themes[0], sentTo: [{ ...sent[0], route: "moon" }] }],
+    });
+    // An MCP update of the themes keeps each theme's links, so a sent theme isn't offered again.
+    const row = await updateOverMcp(T, { ...g, kind: "future" } as unknown as Doc, {
+      themes: [{ id: "th_1", name: "Faster money", answerIds: ["ans_1"], sentTo: sent }],
+    });
+    expect((row as unknown as { themes: { sentTo?: unknown }[] }).themes[0].sentTo).toEqual(sent);
+  });
 });
 
 describe("P3.10 the team map's teams", () => {

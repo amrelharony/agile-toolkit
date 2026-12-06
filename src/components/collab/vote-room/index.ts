@@ -10,7 +10,11 @@
  * from here, only their types: a tool page that imports this file would
  * otherwise download both rooms (their timer, reactions and QR code) up
  * front, though they load only once a room opens. Import them from their
- * own files.
+ * own files. The same goes for the grid views of a pair round (Quick
+ * Vote's 2×2 and XY plot, and pin on a picture: `PairGridAnswerForm`,
+ * `PairGridResults`, `PairGridBoard`), which carry their pictures and load
+ * through `round-views.tsx` on first use; only their types are here, with
+ * the small provider a page wraps its panel in to show its own picture.
  */
 
 export {
@@ -44,6 +48,13 @@ export {
   type PairResultsProps,
 } from "./pair-results";
 export { FacilitatorPair, type FacilitatorPairProps } from "./facilitator-pair";
+export type { PairGridAnswerFormProps } from "./pair-grid-answer-form";
+export type { PairGridResultsProps } from "./pair-grid-results";
+export {
+  PairGridPictureProvider,
+  usePairGridOnHost,
+  usePairGridPicture,
+} from "./pair-grid-picture";
 export {
   AllocationAnswerForm,
   leftToGiveText,
@@ -73,7 +84,14 @@ export {
   type NumberAnswerFormProps,
 } from "./number-answer-form";
 export { NumberResults, numberSummary, type NumberResultsProps } from "./number-results";
-export { SavedRoundResults, kindSpreadNote, resultKeepable, roundMarkdown } from "./round-views";
+export {
+  PairRoundResults,
+  RoundBoard,
+  SavedRoundResults,
+  kindSpreadNote,
+  resultKeepable,
+  roundMarkdown,
+} from "./round-views";
 export {
   useSaveRound,
   type SaveRound,

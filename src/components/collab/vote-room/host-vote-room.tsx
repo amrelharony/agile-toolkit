@@ -59,6 +59,7 @@ import { toast } from "@/lib/utils/toast";
 import {
   LiveRoundResults,
   RoundAnswerForm,
+  RoundBoard,
   SavedRoundResults,
   resultKeepable,
   roomResult,
@@ -350,12 +351,18 @@ export function HostVoteRoom({
         {phase === "revealed" && result ? (
           <LiveRoundResults room={room} />
         ) : (
-          <VoteLiveCount
-            ballots={room.ballots}
-            present={room.members.length}
-            minN={room.minN}
-            phase={phase}
-          />
+          // A pin round's picture with its grid above the count (RoundBoard
+          // draws nothing for any other round), so phones told to look at
+          // the shared screen find it there.
+          <div className="space-y-4">
+            <RoundBoard room={room} />
+            <VoteLiveCount
+              ballots={room.ballots}
+              present={room.members.length}
+              minN={room.minN}
+              phase={phase}
+            />
+          </div>
         )}
       </RoomBigScreen>
 

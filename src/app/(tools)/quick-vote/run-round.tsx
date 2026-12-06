@@ -16,13 +16,22 @@
  * check: 5) isn't handed to it; the host is told to open a room for it.
  * Only this panel's own room counts (the kit's `onLiveChange`): a room
  * another tool or tab has open never takes Quick Vote's rounds.
+ *
+ * A 2×2 and XY plot or a pin on a picture runs as the kit's pair round,
+ * live or with the kit's count entry ("Enter counts"), never on cards. The
+ * host's own picture reaches the room's views on this screen only, through
+ * `PairGridPictureProvider`: nothing sends it.
  */
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Calculator, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { VoteRoundPanel, type VoteRoundPanelProps } from "@/components/collab/vote-room";
+import {
+  PairGridPictureProvider,
+  VoteRoundPanel,
+  type VoteRoundPanelProps,
+} from "@/components/collab/vote-room";
 import type { RoundResult } from "@/lib/realtime/vote-room/kinds";
 import { useVoteRoomsAvailable } from "@/lib/realtime/vote-room/use-vote-room";
 import type { ChoiceRoundResult } from "@/lib/realtime/vote-room/choice";
@@ -38,14 +47,17 @@ import { HoldUpCards, type CardAnswer } from "./hold-up-cards";
  * when it opened), or null while none is open. Shared with Amr's
  * start_round through lib/quick-vote/live-room.
  */
-export function usePageRoom(): {
+export function usePageRoom(onRoomChange?: (open: boolean) => void): {
   roomMinN: number | null;
   onLiveChange: (room: { minN: number } | null) => void;
 } {
   const [roomMinN, setRoomMinN] = useState<number | null>(null);
+  const changed = useRef(onRoomChange);
+  changed.current = onRoomChange;
   const onLiveChange = useCallback((room: { minN: number } | null) => {
     setRoomMinN(room ? room.minN : null);
     setQuickVoteRoom(room);
+    changed.current?.(room !== null);
   }, []);
   // The page went: so did its room.
   useEffect(() => () => setQuickVoteRoom(null), []);
@@ -54,7 +66,11 @@ export function usePageRoom(): {
 
 export interface RunRoundProps {
   preset: QuickVotePreset;
-  /** The round as the kit takes it, or null while the form is incomplete. */
+  /**
+   * The round as the kit takes it, or null while it can't run (the form is
+   * incomplete, or a pin on the host's own picture has no picture yet): an
+   * open live room then keeps asking its last round.
+   */
   round: QuickVoteRound | null;
   /** Why the round can't run yet (the form's first problem, the example), or null. */
   blockedReason: string | null;
@@ -64,6 +80,10 @@ export interface RunRoundProps {
   onSaveCounts: (result: ChoiceRoundResult, onUndone: () => void) => boolean;
   /** Hold-up cards opened. */
   onCards: () => void;
+  /** This page's live room opened (true) or was closed (false). */
+  onRoomChange?: (open: boolean) => void;
+  /** A pin round on the host's own picture: the picture, on this screen only. */
+  pictureUrl?: string | null;
   readOnly: boolean;
 }
 
@@ -74,6 +94,8 @@ export function RunRound({
   onSave,
   onSaveCounts,
   onCards,
+  onRoomChange,
+  pictureUrl = null,
   readOnly,
 }: RunRoundProps) {
   const availability = useVoteRoomsAvailable();
@@ -84,7 +106,7 @@ export function RunRound({
   // cards held up, only paper slips the host collects and counts (the
   // kit's count entry too, for the safety check's scale).
   const anonymous = formatMinN > DEFAULT_MIN_N;
-  const { roomMinN, onLiveChange } = usePageRoom();
+  const { roomMinN, onLiveChange } = usePageRoom(onRoomChange);
   const need = roomMinN ?? formatMinN;
   // A stricter format waits for a room of its own.
   const tooFewForRoom = roomMinN !== null && formatMinN > roomMinN;
@@ -156,6 +178,13 @@ export function RunRound({
         sheet: roundForPanel?.kind === "number" ? roundForPanel.sheet : null,
       };
       break;
+    case "pair":
+      panel = {
+        ...base,
+        kind: "pair",
+        sheet: roundForPanel?.kind === "pair" ? roundForPanel.sheet : null,
+      };
+      break;
   }
 
   // Each card keeps its option's hint (ESVP's, the Roman vote's, value poker's meanings).
@@ -175,12 +204,18 @@ export function RunRound({
         <p role="status" className="text-xs text-sub">
           {tooFewForRoom
             ? `${preset.name} shows results only from ${formatMinN} answers, and the live room you opened here shows them from ${roomMinN}, so its next round stays on the last one. End and close that room, then run a new one for ${preset.name}.`
-            : need > formatMinN
-              ? `The live room you opened here shows results from ${need} answers, as it was opened for a format that asks about people. Its next round asks what is set up above.`
-              : "Your live room is open. Its next round asks what is set up above."}
+            : !round
+              ? // Nothing handed over (the form isn't ready, or the host's own
+                // picture isn't chosen): the room keeps asking its last round.
+                `Your live room is open, and its next round stays on the last one for now. ${blockedReason ?? ""}`.trim()
+              : need > formatMinN
+                ? `The live room you opened here shows results from ${need} answers, as it was opened for a format that asks about people. Its next round asks what is set up above.`
+                : "Your live room is open. Its next round asks what is set up above."}
         </p>
       )}
-      <VoteRoundPanel {...panel} />
+      <PairGridPictureProvider url={pictureUrl}>
+        <VoteRoundPanel {...panel} />
+      </PairGridPictureProvider>
       {choice && !blockedReason && (counting || liveOff) && (
         <CountHands
           key={choice.id + choice.options.map((o) => o.text).join("|")}
@@ -202,7 +237,11 @@ export function RunRound({
             ? `No room and no network: each person opens this page on their phone and sets up ${preset.name} too (for your own options, the same list), then opens the cards and picks one. They hold the phone up when you say show; count them, then type the totals above.`
             : anonymous
               ? `${preset.name} keeps each answer anonymous, and a card held up shows the room who picked what. Run it in a live room, or on paper slips you collect and count.`
-              : `${preset.name} needs each person's own answer, so it runs in a live room rather than on cards.`}
+              : preset.kind === "pair"
+                ? preset.editable === "picture"
+                  ? `${preset.name} puts each answer on a picture, which a card can't show. Run it in a live room, or collect the taps on paper and enter the counts.`
+                  : `${preset.name} puts each answer on a grid, which a card can't show. Run it in a live room, or collect the spots on paper and enter the counts.`
+                : `${preset.name} needs each person's own answer, so it runs in a live room rather than on cards.`}
         </p>
         {preset.cards && (
           <Button

@@ -30,7 +30,15 @@ const NEW_TOOL_CATALOGS: readonly string[] = [
 ];
 
 /** The names phase 3 adds to existing tools' catalogs, by catalog and key (appended at each landing). */
-const ADDED_NAMES: readonly [catalog: string, key: string][] = [];
+const ADDED_NAMES: readonly [catalog: string, key: string][] = [
+  ["BUY_FEATURE_ACTIONS", "PRODUCT_GAME_STARTED"], // P3.8c
+  ["BUY_FEATURE_ACTIONS", "PRODUCT_GAME_REMOVED"], // P3.8c
+  ["BUY_FEATURE_ACTIONS", "PRODUCT_ITEMS_COLLECTED"], // P3.8c
+  ["BUY_FEATURE_ACTIONS", "LEAF_MOVED"], // P3.8c
+  ["BUY_FEATURE_ACTIONS", "THEMES_ACCEPTED"], // P3.8c
+  ["BUY_FEATURE_ACTIONS", "PRODUCT_ITEM_SENT"], // P3.8c
+  ["BUY_FEATURE_ACTIONS", "PRODUCT_GAME_FINISHED"], // P3.8c
+];
 
 const SRC = join(process.cwd(), "src");
 const CATALOG_FILE = join(SRC, "lib/history/event-actions.ts");

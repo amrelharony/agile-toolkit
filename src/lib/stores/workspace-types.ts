@@ -6577,6 +6577,8 @@ export interface ProductGameTheme {
   name: string;
   /** At most TOOL_LIST_MAX.productAnswers. */
   answerIds: string[];
+  /** Where the theme was sent (the hypothesis or backlog-story route): one link per route. */
+  sentTo?: HandoffLink[];
 }
 
 /** A product game beside Buy-a-Feature. */

@@ -13,7 +13,7 @@ import { ChevronDown, ChevronUp, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
-import { SavedRoundResults } from "@/components/collab/vote-room";
+import { PairGridPictureProvider, SavedRoundResults } from "@/components/collab/vote-room";
 import { FIBONACCI_VALUES } from "@/lib/prioritization/methods/fibonacci";
 import type { HandoffLink } from "@/lib/stores/workspace-types";
 import {
@@ -143,7 +143,14 @@ function ResultRow({
         {open ? "Hide the totals" : "Show the totals"}
       </Button>
       <div id={panelId} hidden={!open}>
-        {open && <SavedRoundResults result={asKitResult(r)} />}
+        {open && (
+          // The host's own screen, with no picture: a pin on their own
+          // picture never keeps it, and says so rather than "look at the
+          // shared screen".
+          <PairGridPictureProvider url={null}>
+            <SavedRoundResults result={asKitResult(r)} />
+          </PairGridPictureProvider>
+        )}
       </div>
     </li>
   );

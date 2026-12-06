@@ -491,6 +491,42 @@ describe("selectTurnToolIds on the real registry", () => {
       expect(own("one-on-one").filter((id) => id.startsWith("tool.coaching_studio."))).toEqual([]);
     });
 
+    // P3.8c: the product games' five verbs and the borrowed wall's room verbs
+    // on Buy-a-Feature's page; the Hypothesis Tracker, Sprint Planning and the
+    // Epic Roadmap take its sends, the box asks the room in Quick Vote, the
+    // Audience Wall lends its room and a box links Product Canvas, but none of
+    // them offers Amr the product games' verbs.
+    it("gives Buy-a-Feature's page the product games' verbs and the wall's room verbs, and the pages it reaches none of them", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      const verbs = [
+        "list_product_games",
+        "start_product_game",
+        "add_product_game_items",
+        "move_leaf",
+        "set_box",
+      ].map((verb) => `tool.buy_a_feature.${verb}`);
+      expect(own("buy-a-feature")).toEqual(
+        expect.arrayContaining([
+          ...verbs,
+          "tool.audience_wall.room_status",
+          "tool.audience_wall.open_round",
+        ])
+      );
+      for (const page of [
+        "hypothesis-tracker",
+        "sprint-planning",
+        "epic-roadmap",
+        "quick-vote",
+        "audience-wall",
+        "product-canvas",
+      ]) {
+        expect(
+          own(page).filter((id) => verbs.includes(id)),
+          page
+        ).toEqual([]);
+      }
+    });
+
     // P3.8b: the seven verbs and the borrowed wall's room verbs on their own
     // page; Retro Actions and Sprint Planning take its actions, the Audience
     // Wall lends its room and the page links Facilitator Timers, but none of
