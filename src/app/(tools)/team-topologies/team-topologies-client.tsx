@@ -36,7 +36,7 @@ import {
 } from "@/lib/assessments/rounds";
 import type { BoardCard } from "@/lib/boards/model";
 import { cheer } from "@/lib/celebrate/cheer";
-import { TEAM_TOPOLOGIES_ACTIONS as A } from "@/lib/history/event-actions";
+import { TEAM_TOPOLOGIES_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -344,7 +344,9 @@ export function TeamTopologiesClient() {
       return;
     }
     ws().upsertOrgTeam(row);
-    log(added ? A.TEAM_ADDED : A.TEAM_UPDATED, { type: team.type ?? "none" });
+    log(added ? TEAM_TOPOLOGIES_ACTIONS.TEAM_ADDED : TEAM_TOPOLOGIES_ACTIONS.TEAM_UPDATED, {
+      type: team.type ?? "none",
+    });
     setForm(null);
     setFocusTo([teamCardId(team.id)]);
   };
@@ -363,7 +365,7 @@ export function TeamTopologiesClient() {
       ...(type ? { type } : {}),
       updatedAt: new Date().toISOString(),
     });
-    log(A.TYPE_SET, { type: type ?? "none" });
+    log(TEAM_TOPOLOGIES_ACTIONS.TYPE_SET, { type: type ?? "none" });
   };
 
   const removeTeam = (team: OrgTeam) => {
@@ -385,7 +387,10 @@ export function TeamTopologiesClient() {
           for (const r of gone.rounds) ws().upsertAssessmentRound(r);
         },
       });
-      log(A.TEAM_REMOVED, { links: gone.links.length, rounds: gone.rounds.length });
+      log(TEAM_TOPOLOGIES_ACTIONS.TEAM_REMOVED, {
+        links: gone.links.length,
+        rounds: gone.rounds.length,
+      });
       if (form?.team?.id === team.id) setForm(null);
       if (map.teams.length <= 1) goTo("tt-empty");
     };
@@ -409,7 +414,7 @@ export function TeamTopologiesClient() {
         for (const t of added) ws().removeOrgTeam(t.id);
       },
     });
-    log(A.TEAMS_IMPORTED, { count: added.length });
+    log(TEAM_TOPOLOGIES_ACTIONS.TEAMS_IMPORTED, { count: added.length });
   };
 
   /* ── Writes: how teams work together ──────────────────────────────── */
@@ -417,13 +422,13 @@ export function TeamTopologiesClient() {
   const saveLink = (link: TeamInteraction, added: boolean) => {
     const stored = (ws().teamInteractions ?? []).find((l) => l.id === link.id);
     ws().upsertTeamInteraction(replaceFields(stored, LINK_FORM_KEYS, link));
-    log(A.INTERACTION_SET, { mode: link.mode, created: added });
+    log(TEAM_TOPOLOGIES_ACTIONS.INTERACTION_SET, { mode: link.mode, created: added });
   };
   const endLink = (link: TeamInteraction) => {
     const stored = (ws().teamInteractions ?? []).find((l) => l.id === link.id);
     if (!stored || stored.status === "ended") return;
     ws().upsertTeamInteraction({ ...stored, status: "ended", updatedAt: new Date().toISOString() });
-    log(A.INTERACTION_ENDED, { mode: link.mode });
+    log(TEAM_TOPOLOGIES_ACTIONS.INTERACTION_ENDED, { mode: link.mode });
   };
   const removeLink = (link: TeamInteraction) => {
     const stored = (ws().teamInteractions ?? []).find((l) => l.id === link.id);
@@ -438,7 +443,7 @@ export function TeamTopologiesClient() {
         }
       },
     });
-    log(A.INTERACTION_REMOVED, { mode: link.mode });
+    log(TEAM_TOPOLOGIES_ACTIONS.INTERACTION_REMOVED, { mode: link.mode });
   };
 
   /* ── Writes: load checks ───────────────────────────────────────────── */
@@ -471,7 +476,7 @@ export function TeamTopologiesClient() {
       return false;
     }
     ws().upsertAssessmentRound(row);
-    log(A.LOAD_RECORDED, { source: row.source, responses: row.responses });
+    log(TEAM_TOPOLOGIES_ACTIONS.LOAD_RECORDED, { source: row.source, responses: row.responses });
     cheer(TEAM_TOPOLOGIES_TOOL, "result");
     if (pickedRef.current === team.id) setShownRoundId(row.id);
     return () => ws().removeAssessmentRound(row.id);
@@ -516,7 +521,7 @@ export function TeamTopologiesClient() {
           }
         },
       });
-      log(A.NOTES_ACCEPTED, { source: from, count: added });
+      log(TEAM_TOPOLOGIES_ACTIONS.NOTES_ACCEPTED, { source: from, count: added });
     }
     return refused;
   };
