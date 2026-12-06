@@ -74,6 +74,12 @@ export interface BingoRound {
   free: boolean;
   /** Indexes into `words`, in the order called. */
   called: number[];
+  /**
+   * The built-in list the words were taken from, by id (lib/icebreaker/
+   * bingo-lists): its card link then names the list. Checked there, not
+   * here, so the page's first load never carries the lists.
+   */
+  list?: string;
 }
 
 /** An escape run in progress. */
@@ -85,7 +91,15 @@ export interface EscapeRun {
   /** Lock id → hints shown (0–2). */
   hints: Record<string, number>;
   finishedAt?: string;
+  /** Once finished: how many locks were opened (0–4). */
+  opened?: number;
+  /** Once finished: the saved result's id in the games store (escapeResults). */
+  resultId?: string;
 }
+
+/** A drawing turn's lengths, in seconds. */
+export const DRAW_TURN_SECONDS = [60, 90, 120] as const;
+export type DrawTurnSeconds = (typeof DRAW_TURN_SECONDS)[number];
 
 export interface GameSession {
   game: IcebreakerGame;
@@ -105,6 +119,8 @@ export interface GameSession {
   truths?: TruthTeller[];
   bingo?: BingoRound;
   escape?: EscapeRun;
+  /** Guess the Drawing: how long a turn lasts. */
+  turnSeconds?: DrawTurnSeconds;
 }
 
 const C = GAME_SESSION_CAPS;
@@ -178,7 +194,7 @@ function readBingo(raw: unknown): BingoRound | undefined {
     const i = wholeIn(c, 0, words.length - 1);
     if (i !== null && !called.includes(i)) called.push(i);
   }
-  return {
+  const round: BingoRound = {
     roundId: o.roundId,
     title: cleanGameLine(o.title, C.bingoTitle),
     words,
@@ -186,6 +202,8 @@ function readBingo(raw: unknown): BingoRound | undefined {
     free,
     called,
   };
+  if (typeof o.list === "string" && /^[a-z]{1,20}$/.test(o.list)) round.list = o.list;
+  return round;
 }
 
 function readEscape(raw: unknown): EscapeRun | undefined {
@@ -201,7 +219,14 @@ function readEscape(raw: unknown): EscapeRun | undefined {
     if (/^[a-z0-9-]{1,40}$/.test(lock) && v !== null) hints[lock] = v;
   }
   const run: EscapeRun = { chainId: o.chainId, players, minutes, startedAt: o.startedAt, hints };
-  if (isTime(o.finishedAt)) run.finishedAt = o.finishedAt;
+  if (isTime(o.finishedAt)) {
+    run.finishedAt = o.finishedAt;
+    const opened = wholeIn(o.opened, 0, 4);
+    if (opened !== null) run.opened = opened;
+    if (typeof o.resultId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(o.resultId)) {
+      run.resultId = o.resultId;
+    }
+  }
   return run;
 }
 
@@ -252,6 +277,9 @@ export function normalizeGameSession(raw: unknown): GameSession | null {
   if (bingo) session.bingo = bingo;
   const escape = readEscape(o.escape);
   if (escape) session.escape = escape;
+  if ((DRAW_TURN_SECONDS as readonly unknown[]).includes(o.turnSeconds)) {
+    session.turnSeconds = o.turnSeconds as DrawTurnSeconds;
+  }
   return session;
 }
 
