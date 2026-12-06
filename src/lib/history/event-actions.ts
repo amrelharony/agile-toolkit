@@ -33,13 +33,13 @@ export const RETRO_ACTIONS = {
   /** Lean Coffee: duplicate topics were merged under one. */
   TOPICS_MERGED: "topics_merged",
   // The tools plan's phase 3 (P3.10): an overall retro across teams.
-  /** An overall retro's teams were set. Payload: how many teams. */
+  /** An overall retro was started with its teams. Payload: teams (how many). */
   TEAMS_SET: "teams_set",
-  /** A team's top items were added. Payload: how many cards and whether they were our last retro's. */
+  /** A team's top items were added to an overall retro. Payload: count, ours (true when they are our last retro's top cards). */
   TEAM_ITEMS_ADDED: "team_items_added",
-  /** A card's team was set. Payload: whether it is an action item and whether all teams take it. */
+  /** An overall retro card's team was set or cleared. Payload: action (it is an action item), allTeams (all teams take it). */
   CARD_TEAM_SET: "card_team_set",
-  /** Themes raised by more than one team were added. Payload: how many themes and the source (ai or fallback). */
+  /** Themes raised by more than one team were added as cards in Change the system. Payload: count, source (ai or fallback). */
   THEMES_ADDED: "themes_added",
 } as const;
 
