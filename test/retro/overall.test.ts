@@ -161,7 +161,20 @@ describe("the readers", () => {
     expect(overallTeamsProblem(["Checkout", "Payments"])).toBeNull();
     expect(overallTeamsProblem(["Checkout"])).toBe("Add at least 2 teams.");
     expect(overallTeamsProblem(["Checkout", "checkout"])).toContain("is there twice");
-    expect(overallTeamsProblem(["Checkout", "*"])).toContain("with a letter or a number");
+    expect(overallTeamsProblem(["Checkout", "*"])).toBe(
+      "“*” can't be a team's name: give each team a name of up to 60 characters, with a letter or a number."
+    );
+    // The one that fails is named, its first 40 characters quoted.
+    const long = `Waiting on legal ${"review ".repeat(8)}`;
+    expect(overallTeamsProblem(["Checkout", long, "Data"])).toBe(
+      `“${long.trim().slice(0, 39).trimEnd()}…” can't be a team's name: give each team a name of up to 60 characters, with a letter or a number.`
+    );
+    expect(overallTeamsProblem(["Checkout", "  ", "Data"])).toBe(
+      "Give each team a name of up to 60 characters, with a letter or a number."
+    );
+    expect(overallTeamsProblem(["Checkout", 7])).toBe(
+      "Give each team a name of up to 60 characters, with a letter or a number."
+    );
     expect(overallTeamsProblem(Array.from({ length: 13 }, (_, i) => `T${i}`))).toBe(
       "Add at most 12 teams."
     );

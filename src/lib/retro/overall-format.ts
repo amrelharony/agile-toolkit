@@ -15,6 +15,7 @@
  */
 
 import { ALL_TEAMS, type RetroBoard, type RetroCard } from "@/lib/stores/workspace-types";
+import { cutText } from "@/lib/utils/cut-text";
 
 export { ALL_TEAMS };
 
@@ -130,17 +131,27 @@ export function teamLabel(team: string): string {
   return team === ALL_TEAMS ? ALL_TEAMS_LABEL : team;
 }
 
+/** How much of a name that can't be a team's the refusal quotes. */
+const SHOWN_NAME_MAX = 40;
+
 /**
- * Why a list of teams can't start an overall retro, in one sentence, or
- * null when it can: 2 to 12 names, each a team name (cleanTeamName), none
- * twice ignoring case. The format picker and tool.retro.start ask it.
+ * Why a list of teams can't start an overall retro, or null when it can:
+ * 2 to 12 names, each a team name (cleanTeamName), none twice ignoring
+ * case. A name that fails is quoted (its first SHOWN_NAME_MAX characters),
+ * so it can be found. The format picker and tool.retro.start ask it.
  */
 export function overallTeamsProblem(raw: readonly unknown[]): string | null {
   const seen = new Set<string>();
   for (const item of raw) {
     const name = cleanTeamName(item);
     if (!name) {
-      return `Give each team a name of up to ${TEAM_NAME_MAX} characters, with a letter or a number.`;
+      const rule = `each team a name of up to ${TEAM_NAME_MAX} characters, with a letter or a number.`;
+      // Name the one that fails, so it can be found and unpicked.
+      const shown = typeof item === "string" ? item.replace(/\s+/g, " ").trim() : "";
+      if (!shown) return `Give ${rule}`;
+      const cut =
+        shown.length > SHOWN_NAME_MAX ? `${cutText(shown, SHOWN_NAME_MAX - 1).trimEnd()}…` : shown;
+      return `“${cut}” can't be a team's name: give ${rule}`;
     }
     if (seen.has(teamKey(name))) return `“${name}” is there twice. Give each team its own name.`;
     seen.add(teamKey(name));

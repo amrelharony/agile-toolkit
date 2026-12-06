@@ -216,6 +216,29 @@ describe("starting an overall retro", () => {
     expect(current()).toBeUndefined();
   });
 
+  it("offers as chips only the known names that can be a team's", async () => {
+    const sentence = `Waiting on legal ${"review ".repeat(8)}`.trim();
+    expect(sentence.length).toBeGreaterThan(60);
+    useWorkspaceStore.setState({
+      sosEntries: [
+        { id: "sos1", team: "Payments", blockedBy: sentence },
+        { id: "sos2", team: "Checkout", blockedBy: "Platform" },
+      ] as never,
+    });
+    wrap(<RetroClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Overall retro" }));
+    const form = (
+      await screen.findByRole("heading", { name: "Start an overall retro" }, { timeout: 3000 })
+    ).closest("section") as HTMLElement;
+    const ui = within(form);
+    expect(ui.getAllByRole("button", { pressed: false }).map((b) => b.textContent)).toEqual([
+      "Payments",
+      "Checkout",
+      "Platform",
+    ]);
+    expect(ui.queryByRole("button", { name: sentence })).toBeNull();
+  });
+
   it("marks an overall retro under Past retros, and a team's never", () => {
     useWorkspaceStore.setState({
       retroBoards: [

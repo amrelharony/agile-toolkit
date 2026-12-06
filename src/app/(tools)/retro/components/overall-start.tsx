@@ -5,7 +5,8 @@
  * format picker's Overall retro card. It asks for the 2 to 12 teams taking
  * part: the names the workspace already knows are chips (the team map,
  * Scrum of Scrums, the Dependency Map and your own team's name;
- * lib/org/team-names), and any other can be typed. Then "Which team is
+ * lib/org/team-names), those that can be a team's name only, and any
+ * other can be typed. Then "Which team is
  * yours?", for the board's "Add our last retro's top 3": a select of those
  * teams or None, set to the one your team's name matches (ignoring case).
  * It lives only in the page for the board's life. An overall retro looks
@@ -54,8 +55,13 @@ export function OverallStart({
   const sosEntries = useWorkspaceStore((s) => s.sosEntries);
   const dependencyMaps = useWorkspaceStore((s) => s.dependencyMaps);
   const teamName = useWorkspaceStore((s) => s.teamName);
+  // Only names that can be a team's (cleanTeamName): Scrum of Scrums'
+  // free-text "blocked by", say, can be a sentence no retro would take.
   const known = useMemo(
-    () => knownTeamNames({ orgTeams, sosEntries, dependencyMaps, teamName }),
+    () =>
+      knownTeamNames({ orgTeams, sosEntries, dependencyMaps, teamName }).filter(
+        (name) => cleanTeamName(name) !== null
+      ),
     [orgTeams, sosEntries, dependencyMaps, teamName]
   );
   // Names typed here, after the ones the workspace knows.
