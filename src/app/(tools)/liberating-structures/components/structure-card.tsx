@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { Clock, Heart, Play, Timer, Users } from "lucide-react";
+import { ClipboardList, Clock, Heart, Play, Timer, Users } from "lucide-react";
 import { SectionCreditLine } from "@/components/sectioned/section-credit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,17 @@ const InvitePanel = dynamic(() => import("./invite-panel").then((m) => m.InviteP
   ssr: false,
   loading: () => <p className="text-xs text-sub">Loading the question to ask…</p>,
 });
+
+/** Start a run's label (the guide names it). */
+export const START_RUN_LABEL = "Start a run";
+
+/**
+ * Cards that keep nothing yet say why, where the reason matters: Heard,
+ * Seen, Respected's stories belong to the people who told them.
+ */
+export const NO_CAPTURE_NOTE: Readonly<Record<string, string>> = {
+  "ls-heard-seen-respected": "Nothing is captured for this one: the stories stay in the room.",
+};
 
 /** The Ceremony Timer link for a structure it has an agenda for. */
 export const ceremonyTimerHref = (agenda: string) =>
@@ -70,6 +81,7 @@ export function StructureCard({
   onStartTimer,
   people,
   onQuestionChange,
+  onStartRun,
 }: {
   structure: LsStructure;
   refFor: RefFor;
@@ -88,6 +100,8 @@ export function StructureCard({
   people: number | null;
   /** The question the open card shows, for the page's Markdown export (null when it closes). */
   onQuestionChange?: (structureId: string, question: string | null) => void;
+  /** Start a workshop run of it, carrying the question shown (a format that keeps results). */
+  onStartRun?: () => void;
 }) {
   const total = stepsMinutes(s);
   const links = expanded ? structureLinks(s) : [];
@@ -256,6 +270,30 @@ export function StructureCard({
                   </p>
                 )}
               </div>
+            )}
+
+            {s.capture && onStartRun ? (
+              <div className="space-y-1">
+                <Button
+                  ref={refFor(`run:${s.id}`)}
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="gap-1.5"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onStartRun();
+                  }}
+                >
+                  <ClipboardList aria-hidden="true" />
+                  {START_RUN_LABEL}
+                </Button>
+                <p className="text-xs text-sub">
+                  Keeps what the room says, with the question above, ready to send on.
+                </p>
+              </div>
+            ) : (
+              NO_CAPTURE_NOTE[s.id] && <p className="text-xs text-sub">{NO_CAPTURE_NOTE[s.id]}</p>
             )}
 
             {links.length > 0 && (

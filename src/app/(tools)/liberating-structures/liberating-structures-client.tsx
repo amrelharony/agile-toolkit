@@ -1,14 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
-import { BookOpen, CalendarDays, Clock, Star, Target, X } from "lucide-react";
+import { BookOpen, CalendarDays, ClipboardList, Clock, Star, Target, X } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ActionRow } from "@/components/shared/action-row";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
+import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
 import {
   ExampleNotice,
   LoadExampleButton,
@@ -35,18 +38,21 @@ import {
   type LsStructure,
 } from "@/lib/liberating-structures/catalog";
 import { LS_DOC_ID } from "@/lib/liberating-structures/doc";
+import { onRunStarted } from "@/lib/liberating-structures/run-events";
+import { readRunHeads, type WorkshopRunHead } from "@/lib/liberating-structures/run-head";
 import type { CeremonyKind } from "@/lib/sprints/cadence";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { LsFavorite, Workspace } from "@/lib/stores/workspace-types";
+import type { LsFavorite, Workspace, WorkshopRun } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useDockTimer } from "@/lib/timer/dock-timer";
 import { currentStep } from "@/lib/timer/step-timer";
-import { removeWithUndo } from "@/lib/utils/undoable";
+import { todayLocalISO } from "@/lib/utils/formatters";
+import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { ChipFilter } from "./components/filter-chips";
 import { PeopleFilter } from "./components/people-filter";
 import { StepTimerPanel } from "./components/step-timer-panel";
 import { StructureCard } from "./components/structure-card";
-import { EXAMPLE_CEREMONY, buildExample } from "./example";
+import { EXAMPLE_CEREMONY, buildExample, buildRunsExample } from "./example";
 import { catalogFavorites, withFavorite } from "./favorites";
 import {
   CEREMONY_CHIP,
@@ -71,8 +77,38 @@ import {
   useLsSession,
 } from "./session";
 import { lsVerdict } from "./verdict";
+import type { RunReport } from "./run-panel";
+import type { RunRoomState } from "./run-rooms";
+import { RunsList } from "./runs-list";
+
+/** A workshop run open on the page: loaded with the capture formats when a run opens. */
+const RunPanel = dynamic(() => import("./run-panel").then((m) => m.RunPanel), {
+  ssr: false,
+  loading: () => <p className="text-sm text-sub">Loading the run…</p>,
+});
 
 const NO_FAVORITES: LsFavorite[] = [];
+const NO_RUNS: WorkshopRun[] = [];
+
+/** Said when Amr starts a run while a live room is up: the room keeps the screen. */
+export const AMR_RUN_WAITS = "Amr started a run. Open it from Runs when the room is closed.";
+
+/** A run's words for a sentence: one line, cut to 60 with "…". */
+const short = (text: string) => {
+  const t = text.replace(/\s+/g, " ").trim();
+  return t.length > 60 ? `${t.slice(0, 59).trimEnd()}…` : t;
+};
+
+/** What a change that would end the live room is called, on the dialog's button. */
+const ROOM_SWITCH: Record<string, { doing: string; confirm: string }> = {
+  open: { doing: "Opening another run", confirm: "End it and open" },
+  start: { doing: "Starting a run", confirm: "End it and start" },
+  delete: { doing: "Deleting the run", confirm: "End it and delete" },
+  clear: { doing: "Clearing the example", confirm: "End it and clear" },
+  done: { doing: "Marking the run done", confirm: "End it and mark done" },
+  "close-room": { doing: "Closing the room", confirm: "End it and close" },
+  "close-run": { doing: "Closing the run", confirm: "End it and close" },
+};
 
 /**
  * The saved favourites (a synced workspace singleton, so the agent's
@@ -230,15 +266,166 @@ export function LiberatingStructuresClient() {
     log(LIBERATING_STRUCTURES_ACTIONS.STRUCTURE_VIEWED, { structureId: s.id });
   };
 
+  // ── Workshop runs ─────────────────────────────────────────
+  const storedRuns = useWorkspaceStore((s) => s.workshopRuns) ?? NO_RUNS;
+  const heads = useMemo(() => readRunHeads(storedRuns), [storedRuns]);
+  const [openRunId, setOpenRunId] = useState<string | null>(null);
+  const openRunIdRef = useRef(openRunId);
+  openRunIdRef.current = openRunId;
+  /** Runs were listed this visit: the list stays (empty) after its last one goes. */
+  const [hadRuns, setHadRuns] = useState(false);
+  if (heads.length > 0 && !hadRuns) setHadRuns(true);
+  /** The open run's live room (or one ended with something unsaved). */
+  const [room, setRoom] = useState<RunRoomState | null>(null);
+  const roomRef = useRef(room);
+  roomRef.current = room;
+  /** A change that would end the room, waiting on the host's answer. */
+  const [pending, setPending] = useState<{ go: () => void; what: string } | null>(null);
+  const [report, setReport] = useState<RunReport | null>(null);
+  const [amrNote, setAmrNote] = useState<string | null>(null);
+  const runHeadingRef = useRef<HTMLSpanElement>(null);
+  const focusRun = useRef(false);
+
+  /** Run `go`, or, while the open run has a room up, ask first: it ends for every phone. */
+  const guard = useCallback((go: () => void, what: string, when = true) => {
+    if (when && roomRef.current) setPending({ go, what });
+    else go();
+  }, []);
+
+  const showRun = useCallback((id: string) => {
+    setOpenRunId(id);
+    setAmrNote(null);
+    focusRun.current = true;
+  }, []);
+  // The run's heading arrives with its panel: focus it (and bring it into view) once it's there.
+  useEffect(() => {
+    if (!focusRun.current || !runHeadingRef.current) return;
+    focusRun.current = false;
+    runHeadingRef.current.focus();
+    runHeadingRef.current.scrollIntoView?.({ block: "start" });
+  });
+
+  const openFromList = (id: string) => {
+    if (id === openRunId) {
+      focusRun.current = true;
+      setOpenCount((n) => n + 1);
+      return;
+    }
+    guard(() => showRun(id), "open");
+  };
+
+  // `?run=<id>` opens that run (a next step or a sent item's back-link).
+  const openFromUrl = useCallback(
+    (params: URLSearchParams) => {
+      const id = params.get("run");
+      if (!id) return;
+      dropSearchParam("run");
+      guard(() => showRun(id), "open", id !== openRunIdRef.current);
+    },
+    [guard, showRun]
+  );
+
+  // A run Amr starts opens here, unless a room is up: then it waits in Runs.
+  useEffect(
+    () =>
+      onRunStarted((id) => {
+        if (roomRef.current) setAmrNote(AMR_RUN_WAITS);
+        else showRun(id);
+      }),
+    [showRun]
+  );
+
+  const startRun = (s: LsStructure) =>
+    guard(() => {
+      const invite = shownQuestion?.structureId === s.id ? shownQuestion.text : "";
+      void import("@/lib/liberating-structures/runs").then(({ blankRun }) => {
+        const run = blankRun(
+          s.id,
+          { title: s.name, invite, date: todayLocalISO() },
+          new Date().toISOString()
+        );
+        if (!run) return;
+        useWorkspaceStore.getState().upsertWorkshopRun(run);
+        log(LIBERATING_STRUCTURES_ACTIONS.RUN_STARTED, { structureId: s.id });
+        announce(`Started a ${s.name} run.`);
+        showRun(run.id);
+      });
+    }, "start");
+
+  const closeRun = () =>
+    guard(() => {
+      const id = openRunIdRef.current;
+      setOpenRunId(null);
+      if (id) returnTo(`run-open:${id}`);
+    }, "close-run");
+
+  const deleteRun = (head: WorkshopRunHead) => {
+    const go = () => {
+      const saved = (useWorkspaceStore.getState().workshopRuns ?? []).find((r) => r.id === head.id);
+      if (!saved) return;
+      const at = heads.findIndex((h) => h.id === head.id);
+      const neighbour = heads[at + 1] ?? heads[at - 1];
+      undoable({
+        label: `Deleted “${short(head.title)}”`,
+        id: `ls-run-remove-${head.id}`,
+        apply: () => useWorkspaceStore.getState().removeWorkshopRun(head.id),
+        revert: () => {
+          const { workshopRuns, upsertWorkshopRun } = useWorkspaceStore.getState();
+          if (!(workshopRuns ?? []).some((r) => r.id === head.id)) upsertWorkshopRun(saved);
+        },
+      });
+      if (!isExampleId(head.id)) {
+        log(LIBERATING_STRUCTURES_ACTIONS.RUN_REMOVED, { structureId: head.structureId });
+      }
+      if (openRunIdRef.current === head.id) setOpenRunId(null);
+      // The next run's Open, or the list's heading once it is empty.
+      returnTo(neighbour ? `run-open:${neighbour.id}` : "runs-heading");
+    };
+    guard(go, "delete", openRunIdRef.current === head.id);
+  };
+
   // ── Example ───────────────────────────────────────────────
   const loadExample = () => {
     const ex = buildExample(new Date());
     updateFavorites((list) => ex.favorites.reduce(withFavorite, [...list]));
+    const { workshopRuns, upsertWorkshopRun } = useWorkspaceStore.getState();
+    for (const run of buildRunsExample(new Date())) {
+      if (!(workshopRuns ?? []).some((r) => r.id === run.id)) upsertWorkshopRun(run);
+    }
     setCeremony(ex.ceremony);
   };
   const clearExample = () => {
-    updateFavorites((list) => list.filter((f) => !isExampleId(f?.id)));
-    if (ceremony === EXAMPLE_CEREMONY) setCeremony(null);
+    const go = () => {
+      let favs: LsFavorite[] = [];
+      let runs: WorkshopRun[] = [];
+      const ceremonyBefore = ceremony;
+      undoable({
+        label: "Cleared the example",
+        id: "ls-clear-example",
+        apply: () => {
+          updateFavorites((list) => {
+            favs = list.filter((f) => isExampleId(f?.id));
+            return list.filter((f) => !isExampleId(f?.id));
+          });
+          const { workshopRuns, removeWorkshopRun } = useWorkspaceStore.getState();
+          runs = (workshopRuns ?? []).filter((r) => isExampleId(r.id));
+          for (const r of runs) removeWorkshopRun(r.id);
+          if (ceremonyBefore === EXAMPLE_CEREMONY) setCeremony(null);
+          if (isExampleId(openRunIdRef.current)) setOpenRunId(null);
+        },
+        revert: () => {
+          updateFavorites((list) =>
+            favs.reduce(withFavorite, [...list.filter((f) => !favs.some((x) => x.id === f?.id))])
+          );
+          const { workshopRuns, upsertWorkshopRun } = useWorkspaceStore.getState();
+          for (const r of runs) {
+            if (!(workshopRuns ?? []).some((x) => x.id === r.id)) upsertWorkshopRun(r);
+          }
+          if (ceremonyBefore === EXAMPLE_CEREMONY) setCeremony(EXAMPLE_CEREMONY);
+        },
+      });
+    };
+    guard(go, "clear", isExampleId(openRunIdRef.current));
   };
 
   // ── Step timer ────────────────────────────────────────────
@@ -366,11 +553,12 @@ export function LiberatingStructuresClient() {
             description: s.description,
           })),
           favoriteIds: shownFavorites.map((f) => f.structure.id),
+          run: report?.prompt ?? null,
         },
         workspace
       ),
     }),
-    [shownFavorites, workspace]
+    [shownFavorites, workspace, report]
   );
 
   const selected = lsStructure(expandedId) ?? runStructure ?? null;
@@ -379,23 +567,31 @@ export function LiberatingStructuresClient() {
   const selectedQuestion =
     selected && shownQuestion?.structureId === selected.id ? shownQuestion.text : null;
 
+  // While a run is open, Export writes the run; otherwise the timed plan and the favourites.
+  const runReport = report && report.runId === openRunId ? report : null;
+  const pendingRoom = pending ? ROOM_SWITCH[pending.what] : null;
+
   return (
     <ToolPageWrapper
       toolId="liberating-structures"
       title="Liberating Structures & Workshops"
-      description="Liberating Structures and four other workshop formats. Filter by people, purpose, Scrum event, timing and source, open a card for the question to ask and its steps, and run them on the step timer."
+      description="Liberating Structures and four other workshop formats. Filter by people, purpose, Scrum event, timing and source, open a card for the question to ask and its steps, and run them on the step timer, then capture what the room says."
       category="Workshops & Facilitation"
     >
+      <OnSearchParams onChange={openFromUrl} />
       <ActionRow>
         <AiPromptGenerator config={promptConfig} />
         <ExportButton
-          filename="liberating-structures"
-          markdown={toMarkdown({
-            selected,
-            favorites: favoriteStructures,
-            filters,
-            question: selectedQuestion,
-          })}
+          filename={runReport ? "workshop-run" : "liberating-structures"}
+          markdown={
+            runReport?.markdown ??
+            toMarkdown({
+              selected,
+              favorites: favoriteStructures,
+              filters,
+              question: selectedQuestion,
+            })
+          }
           csvData={{
             headers: ["Name", "Purpose", "Timing", "People", "Steps", "Source", "Description"],
             rows: favoriteStructures.map((s) => [
@@ -412,7 +608,29 @@ export function LiberatingStructuresClient() {
         />
       </ActionRow>
 
-      {hasExampleItems(favorites.filter(Boolean)) && <ExampleNotice onClear={clearExample} />}
+      {(hasExampleItems(favorites.filter(Boolean)) || hasExampleItems(heads)) && (
+        <ExampleNotice onClear={clearExample} />
+      )}
+
+      {amrNote && (
+        <p role="status" className="mb-4 text-sm text-sub">
+          {amrNote}
+        </p>
+      )}
+
+      {openRunId && (
+        <div className="mb-6 scroll-mt-24">
+          <RunPanel
+            key={openRunId}
+            runId={openRunId}
+            headingRef={runHeadingRef}
+            onClose={closeRun}
+            onRoomChange={setRoom}
+            onReport={setReport}
+            askFirst={guard}
+          />
+        </div>
+      )}
 
       {liveRun ? (
         <div className="mb-6 scroll-mt-24" ref={panelRef}>
@@ -550,6 +768,34 @@ export function LiberatingStructuresClient() {
         )}
       </section>
 
+      {/* Workshop runs, once there is one */}
+      {heads.length > 0 ? (
+        <RunsList
+          ref={refFor("runs-heading") as (el: HTMLHeadingElement | null) => void}
+          heads={heads}
+          openId={openRunId}
+          onOpen={openFromList}
+          onDelete={deleteRun}
+          openRef={(id) => refFor(`run-open:${id}`) as (el: HTMLButtonElement | null) => void}
+        />
+      ) : (
+        hadRuns && (
+          <section className="mb-6" aria-labelledby="ls-runs-heading">
+            <h2
+              id="ls-runs-heading"
+              ref={refFor("runs-heading") as (el: HTMLHeadingElement | null) => void}
+              tabIndex={-1}
+              className="mb-2 rounded-sm text-sm font-semibold text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Runs (0)
+            </h2>
+            <EmptyState icon={ClipboardList} padding="md">
+              No runs left. Open a card that keeps results and press Start a run.
+            </EmptyState>
+          </section>
+        )
+      )}
+
       {/* Card grid */}
       {matches.length === 0 ? (
         <EmptyState
@@ -580,10 +826,50 @@ export function LiberatingStructuresClient() {
               onStartTimer={() => startTimer(s)}
               people={headcount.value}
               onQuestionChange={onQuestionChange}
+              onStartRun={() => startRun(s)}
             />
           ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={pending !== null}
+        onOpenChange={(open) => {
+          if (!open) setPending(null);
+        }}
+        title={room?.live === false ? "Leave without saving?" : "End the live room?"}
+        description={
+          room?.live === false
+            ? "The room has ended, and what it sent isn't saved yet. It can't be recovered."
+            : `${pendingRoom?.doing ?? "This"} ends the room for everyone in it${
+                room?.unsaved ? ", and what it sent isn't saved yet, so it would be lost." : "."
+              }`
+        }
+        confirmLabel={
+          room?.live === false ? "Leave without saving" : (pendingRoom?.confirm ?? "End it")
+        }
+        cancelLabel="Keep the room"
+        tone="danger"
+        onConfirm={() => {
+          const go = pending?.go;
+          if (!go) return;
+          const r = roomRef.current;
+          if (!r || !r.live) {
+            go();
+            return;
+          }
+          // End the room first, so every phone hears "The host ended the
+          // room" now; then go on (after 3 s whatever happens).
+          let finished = false;
+          const once = () => {
+            if (finished) return;
+            finished = true;
+            go();
+          };
+          void r.end().then(once, once);
+          window.setTimeout(once, 3000);
+        }}
+      />
     </ToolPageWrapper>
   );
 }
