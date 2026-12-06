@@ -502,6 +502,13 @@ describe("Team Spectrum", () => {
   it("keeps the team's own line-ups and statements, each removed with its own Undo", async () => {
     await mount();
     await play("q-11");
+    // Built-in and own play side by side: the empty lists say so.
+    expect(
+      screen.getByText("None yet. Add your own to play beside the built-in line-ups.")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("None yet. Add your own to play beside the built-in statements.")
+    ).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("One end"), { target: { value: "Maps" } });
     fireEvent.change(screen.getByLabelText("The other end"), { target: { value: "Ask the way" } });
     fireEvent.click(screen.getByRole("button", { name: "Add line-up" }));

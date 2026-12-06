@@ -186,7 +186,7 @@ export function SpectrumLists() {
         </h4>
         {lists.lineups.length === 0 ? (
           <p className="text-sm text-sub">
-            None yet. The built-in line-ups play until you add some.
+            None yet. Add your own to play beside the built-in line-ups.
           </p>
         ) : (
           <ul className="space-y-1.5" aria-label="Our line-ups">
@@ -254,7 +254,7 @@ export function SpectrumLists() {
         </h4>
         {lists.statements.length === 0 ? (
           <p className="text-sm text-sub">
-            None yet. The built-in statements play until you add some.
+            None yet. Add your own to play beside the built-in statements.
           </p>
         ) : (
           <ul className="space-y-1.5" aria-label="Our statements">
