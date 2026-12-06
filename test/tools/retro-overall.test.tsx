@@ -42,16 +42,19 @@ vi.mock("@/components/shared/export-button", () => ({
 }));
 vi.mock("@/lib/sonification/emit", () => ({ emit: () => {} }));
 // A live room in place of the real one (no visitor rooms in tests): with
-// `room.live` it hands the Board its thumbs, as the open room does.
+// `room.live` it hands the Board its thumbs and marks the tab as in a live
+// room (which turns a visitor's AI off), as the open room does.
 const room = vi.hoisted(() => ({ live: false }));
 vi.mock("@/app/(tools)/retro/room/host-live-room", async () => {
   const { useEffect } = await import("react");
+  const { enterLiveVisitorRoom } = await import("@/lib/realtime/live-visitor-room");
   return {
     RetroGoLive: ({ onThumbsChange }: { onThumbsChange?: (t: unknown) => void }) => {
       useEffect(() => {
-        if (room.live) {
-          onThumbsChange?.({ poll: null, open: () => {}, close: () => {}, clear: () => {} });
-        }
+        if (!room.live) return;
+        const leave = enterLiveVisitorRoom();
+        onThumbsChange?.({ poll: null, open: () => {}, close: () => {}, clear: () => {} });
+        return leave;
       }, [onThumbsChange]);
       return null;
     },
@@ -640,6 +643,39 @@ describe("raised by more than one team", () => {
     const added = current()!.cards.find((c) => c.columnKey === "system");
     expect(added?.text).toMatch(/\(raised by Checkout and Payments\)$/);
     expect(added?.team).toBeUndefined();
+    expect(logged(RETRO_ACTIONS.THEMES_ADDED)).toEqual([{ count: 1, source: "fallback" }]);
+  });
+
+  it("in a live room, offers the fallback, sends nothing, and keeps it a preview until Add", async () => {
+    // Visitor AI is on in this build: only the open room turns it off.
+    vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "1");
+    room.live = true;
+    useWorkspaceStore.setState({ retroBoards: [shared()] });
+    wrap(<RetroClient />);
+    const ui = within(await panel());
+    expect(ui.getByText(OVERALL_RETRO_ROOM_NOTE)).toBeInTheDocument();
+    const ask = await ui.findByRole(
+      "button",
+      { name: "Find shared themes without AI" },
+      { timeout: 3000 }
+    );
+    expect(ui.queryByRole("button", { name: "Ask Amr to name shared themes" })).toBeNull();
+    // The AI line shows only while the button would send: not in the room.
+    expect(ui.queryByText(OVERALL_RETRO_AI_SENDS)).toBeNull();
+    const before = current()!.cards;
+    fireEvent.click(ask);
+    await ui.findByRole("heading", { name: "Themes more than one team raised" });
+    expect(ui.getByText(/Suggested without AI/)).toBeInTheDocument();
+    // A preview: nothing reached the board, so nothing reached the room.
+    expect(current()!.cards).toEqual(before);
+    await act(async () => {
+      fireEvent.click(
+        ui.getByRole("button", { name: /^Add: .*\(raised by Checkout and Payments\)/ })
+      );
+    });
+    const system = current()!.cards.filter((c) => c.columnKey === "system");
+    expect(system).toHaveLength(1);
+    expect(system[0].text).toMatch(/\(raised by Checkout and Payments\)$/);
     expect(logged(RETRO_ACTIONS.THEMES_ADDED)).toEqual([{ count: 1, source: "fallback" }]);
   });
 
