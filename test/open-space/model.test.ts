@@ -20,6 +20,7 @@ import {
   placeName,
   readOpenSpaceEvent,
   readOpenSpaceEvents,
+  readSessions,
   slotTimes,
   slotsFrom,
   spacesFrom,
@@ -455,6 +456,37 @@ describe("now and next, status, setup", () => {
     // An event's own lanes keep their ids.
     const again = validateOpenSpace(setupOf(event()));
     expect(again.ok && again.values.spaces.map((s) => s.id)).toEqual(["big", "small"]);
+  });
+
+  it("never hands a removed lane's id to a new one in the same save", () => {
+    const e = event({
+      spaces: spacesFrom(["A", "B", "C", "D"].map((n) => ({ name: `Space ${n}` }))),
+      slots: slotsFrom([{ label: "10:00" }, { label: "13:30" }]),
+      sessions: [
+        session("d", "In space D", { col: "space-4", row: "slot-1" }),
+        session("late", "At 13:30", { col: "space-1", row: "slot-2" }),
+      ],
+    });
+    const d = setupOf(e);
+    const out = validateOpenSpace({
+      ...d,
+      spaces: [...d.spaces.slice(0, 3), { name: "Hall", seats: "" }],
+      slots: [d.slots[0], { label: "14:00", start: "", minutes: "" }],
+    });
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.values.spaces.map((s) => s.id)).toEqual([
+      "space-1",
+      "space-2",
+      "space-3",
+      "space-5",
+    ]);
+    expect(out.values.slots.map((s) => s.id)).toEqual(["slot-1", "slot-3"]);
+    // Their sessions go back to Not placed yet, not into Hall or 14:00.
+    expect(readSessions(e.sessions, out.values).map((s) => [s.id, s.col, s.row])).toEqual([
+      ["d", null, null],
+      ["late", null, null],
+    ]);
   });
 
   it("makes lanes from names, without blanks or repeats", () => {

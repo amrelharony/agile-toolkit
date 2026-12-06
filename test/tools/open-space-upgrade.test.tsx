@@ -285,6 +285,29 @@ describe("empty state, example and set up", () => {
     expect(screen.getByRole("button", { name: "Add a space" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Add a time slot" })).toBeDisabled();
   });
+
+  it("sends a removed space's sessions back even when a new space is added in the same save", () => {
+    seed(
+      event({
+        spaces: ["A", "B", "C", "D"].map((n, i) => ({ id: `space-${i + 1}`, name: `Space ${n}` })),
+        sessions: [session("a", "Tests", { col: "space-4", row: "s1" })],
+      })
+    );
+    renderPage();
+    tab("Set up");
+    fireEvent.click(screen.getByRole("button", { name: "Remove space 4, Space D" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add a space" }));
+    fireEvent.change(screen.getByLabelText("Space 4 name"), { target: { value: "Hall" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save set up" }));
+    const e = stored()!;
+    expect(e.spaces.map((s) => [s.id, s.name])).toEqual([
+      ["space-1", "Space A"],
+      ["space-2", "Space B"],
+      ["space-3", "Space C"],
+      ["space-5", "Hall"],
+    ]);
+    expect(e.sessions[0]).toMatchObject({ col: null, row: null });
+  });
 });
 
 describe("the events list", () => {

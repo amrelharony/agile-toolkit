@@ -51,6 +51,12 @@ export interface SetupDraft {
   date: string;
   spaces: SpaceDraft[];
   slots: SlotDraft[];
+  /**
+   * The lane ids the event had when the form opened (`setupOf`). A new
+   * space or slot never takes one, so the sessions of a lane removed in the
+   * same save go back to Not placed yet rather than into the new lane.
+   */
+  takenIds?: { spaces: readonly string[]; slots: readonly string[] };
 }
 
 export interface SetupValues {
@@ -93,6 +99,7 @@ export function setupOf(e: OpenSpaceEvent): SetupDraft {
       start: s.start ?? "",
       minutes: s.minutes ? String(s.minutes) : "",
     })),
+    takenIds: { spaces: e.spaces.map((s) => s.id), slots: e.slots.map((s) => s.id) },
   };
 }
 
@@ -108,7 +115,8 @@ function wholeOf(raw: string): number | undefined {
  * slot, a nameless or repeated space or slot, seats outside 1–999, a start
  * that isn't a time and a length outside 15–240 minutes are each named on
  * their own field (`space-2-name`, `slot-1-start`…). Kept ids stay; new
- * rows get the next free lane id.
+ * rows get the next lane id that is neither in the draft nor in its
+ * `takenIds`, so a removed lane's id is never handed to a new one.
  */
 export function validateOpenSpace(d: SetupDraft): Validation<SetupValues, string> {
   const errors: FormErrors<string> = {};
@@ -176,8 +184,11 @@ export function validateOpenSpace(d: SetupDraft): Validation<SetupValues, string
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
-  const spaceIds = new Set(
-    d.spaces.map((s) => s.id).filter((id): id is string => !!id && BOARD_LANE_ID_RE.test(id))
+  const laneIds = (ids: readonly (string | undefined)[], taken: readonly string[] = []) =>
+    new Set([...taken, ...ids].filter((id): id is string => !!id && BOARD_LANE_ID_RE.test(id)));
+  const spaceIds = laneIds(
+    d.spaces.map((s) => s.id),
+    d.takenIds?.spaces
   );
   const spaces: OpenSpaceSpace[] = d.spaces.map((s) => {
     let id = s.id && BOARD_LANE_ID_RE.test(s.id) ? s.id : "";
@@ -188,8 +199,9 @@ export function validateOpenSpace(d: SetupDraft): Validation<SetupValues, string
     const seats = wholeOf(s.seats);
     return { id, name: oneLine(s.name), ...(seats !== undefined ? { seats } : {}) };
   });
-  const slotIds = new Set(
-    d.slots.map((s) => s.id).filter((id): id is string => !!id && BOARD_LANE_ID_RE.test(id))
+  const slotIds = laneIds(
+    d.slots.map((s) => s.id),
+    d.takenIds?.slots
   );
   const slots: OpenSpaceSlot[] = d.slots.map((s) => {
     let id = s.id && BOARD_LANE_ID_RE.test(s.id) ? s.id : "";
