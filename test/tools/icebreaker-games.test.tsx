@@ -962,4 +962,27 @@ describe("Agile Jargon Bingo", () => {
     undo(`Added ${made.words.length} words to Remote calls`);
     expect(useIcebreakerGames.getState().bingoLists).toEqual([]);
   });
+
+  it("puts suggestions into a list already named after the theme, and Undo keeps that list", async () => {
+    const words = "one two three four five six seven eight nine".split(" ");
+    useIcebreakerGames.setState({
+      ...GAMES_INITIAL,
+      bingoLists: [{ id: "bl_remote", name: "Remote calls", words }],
+    });
+    await mount();
+    await play("ag-6");
+    fireEvent.change(screen.getByLabelText("A theme for new bingo words"), {
+      target: { value: "remote calls" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Suggest without AI" }));
+    const list = await screen.findByRole("region", { name: "Suggested for Remote calls" }, LONG);
+    fireEvent.click(within(list).getAllByRole("button", { name: /^Add: / })[0]);
+    const [kept] = useIcebreakerGames.getState().bingoLists;
+    expect(kept).toMatchObject({ id: "bl_remote", name: "Remote calls" });
+    expect(kept.words).toHaveLength(10);
+    undo("Added a word to Remote calls");
+    expect(useIcebreakerGames.getState().bingoLists).toEqual([
+      { id: "bl_remote", name: "Remote calls", words },
+    ]);
+  });
 });

@@ -236,6 +236,9 @@ export function BingoLists() {
   const [targetId, setTargetId] = useState<string>(NEW_LIST);
   const [aiTheme, setAiTheme] = useState("");
   const target = bingoLists.find((x) => x.id === targetId) ?? null;
+  // Where suggestions go: the list picked, or one already named after the theme.
+  const aiList =
+    target ?? bingoLists.find((x) => lineKey(x.name) === lineKey(listNameFromTheme(aiTheme)));
 
   const logChange = (added: number, removed: number) => {
     if (added > 0) {
@@ -301,8 +304,12 @@ export function BingoLists() {
 
   const addSuggested = (words: string[], via: AiSource): WordsAddResult => {
     const state = readIcebreakerGames();
-    const existing = target ? state.bingoLists.find((x) => x.id === target.id) : undefined;
-    const name = existing?.name ?? listNameFromTheme(aiTheme);
+    const themeName = listNameFromTheme(aiTheme);
+    // The list picked, or one already named after the theme (the words then go into it).
+    const existing = target
+      ? state.bingoLists.find((x) => x.id === target.id)
+      : state.bingoLists.find((x) => lineKey(x.name) === lineKey(themeName));
+    const name = existing?.name ?? themeName;
     if (!existing && words.length < L.bingoWordsMin) {
       return {
         added: 0,
@@ -455,8 +462,8 @@ export function BingoLists() {
 
       <AskAmrWords
         purpose="bingo"
-        list={target?.words ?? []}
-        listName={target?.name ?? (listNameFromTheme(aiTheme) || "a new list")}
+        list={aiList?.words ?? []}
+        listName={aiList?.name ?? (listNameFromTheme(aiTheme) || "a new list")}
         onAdd={addSuggested}
         onThemeChange={setAiTheme}
       >
