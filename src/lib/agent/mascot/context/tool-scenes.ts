@@ -711,6 +711,15 @@ export const TOOL_SCENES: readonly ToolScenes[] = [
   // ("open-space", "milestone") in the same tick as event_closed, and the dance outranks
   // the action's scene, so the scene keys on the dance. It reads no title or name.
   { toolId: "open-space", open: [], actions: { amr_dance: ["ship"] } },
+  // A team's load check saved cheers ("team-topologies", "result") in the same tick as
+  // load_recorded, so the scene keys on the cheer: the team cared for, as in Team Assessments.
+  { toolId: "team-topologies", open: [], actions: { amr_cheer: ["health.care"] } },
+  // A change marked Done cheers ("reteaming", "done") in the same tick as reteaming_done, so
+  // the scene keys on the cheer: the new teams under one shield. It reads no name or team.
+  { toolId: "reteaming", open: [], actions: { amr_cheer: ["shield.together"] } },
+  // Choose this one cheers ("meddlers", "agreed") in the same tick as structure_chosen, so the
+  // scene keys on the cheer: the team settling on one, as in Planning Poker.
+  { toolId: "meddlers", open: [], actions: { amr_cheer: ["poker.agree"] } },
 ];
 
 const BY_TOOL = new Map(TOOL_SCENES.map((t) => [t.toolId, t]));
