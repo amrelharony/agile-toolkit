@@ -970,9 +970,12 @@ describe("coin-flip kanban", () => {
     seed([fbRun(1, { play: { seed: 7, rounds: [round] } } as Partial<FlowGameRun>)]);
     renderPage();
     const a1 = () => fbOf(id(1)).play.rounds[0].cards?.find((c) => c.id === "A1");
-    fireEvent.keyDown(await screen.findByRole("button", { name: "Change A1, Ana's card" }, SLOW), {
-      key: "Enter",
-    });
+    const trigger = await screen.findByRole("button", { name: "Change A1, Ana's card" }, SLOW);
+    // The column keeps its capital in the board's heading.
+    expect(
+      screen.getByRole("heading", { name: "Board, round 1: Checking limit 1, day 0 of 3" })
+    ).toBeInTheDocument();
+    fireEvent.keyDown(trigger, { key: "Enter" });
     // Checking is full: the move is greyed but reachable, named apart from its reason.
     const full = screen.getByRole("menuitem", { name: "Move to Checking" });
     expect(full).toHaveAttribute("aria-disabled", "true");

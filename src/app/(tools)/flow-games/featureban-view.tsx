@@ -481,7 +481,8 @@ function Board({
     <section aria-labelledby="fg-fb-board" className="space-y-2">
       <h3 id="fg-fb-board" className="flex items-center gap-2 font-display text-base text-text">
         <LayoutGrid className="h-4 w-4 text-accent" aria-hidden="true" />
-        Board, {fbRoundLabel(round).toLowerCase()}, day {round.day} of {round.days}
+        {/* Only "round" is lower-cased: a column's name keeps its capital ("Doing limit 3"). */}
+        Board, round {round.n}: {limitsText(round.limits)}, day {round.day} of {round.days}
       </h3>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div data-fb-column="todo" className="min-w-0 rounded-lg border border-border bg-card p-3">
