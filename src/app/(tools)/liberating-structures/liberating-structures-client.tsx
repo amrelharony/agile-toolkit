@@ -222,7 +222,10 @@ export function LiberatingStructuresClient() {
     document.getElementById(`ls-card-${id}`)?.scrollIntoView?.({ block: "start" });
   }, [expandedId, openCount]);
 
-  /** The question the open card shows (its goal filled in, or a picked wording), never stored. */
+  /**
+   * The question the open card shows (its goal filled in, or a picked
+   * wording): stored only when Start a run keeps it in the new run.
+   */
   const [shownQuestion, setShownQuestion] = useState<{
     structureId: string;
     text: string;
