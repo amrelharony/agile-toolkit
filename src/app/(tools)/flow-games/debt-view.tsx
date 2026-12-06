@@ -69,6 +69,8 @@ export function DebtView({
   const name = teamName(run, shown);
   const at = standing(team);
   const anyPlayed = teams.some((t) => t.played.length > 0);
+  // The shown team's next sprint is on offer (its choices show with their costs).
+  const choosing = !readOnly && at.next <= run.play.sprints;
   const [problem, setProblem] = useState<string | null>(null);
   const chart = debtChart(run, shown);
 
@@ -97,15 +99,20 @@ export function DebtView({
             <li key={line}>{line}</li>
           ))}
         </ul>
-        <p className="text-sm font-medium text-text">Before each sprint a team may choose:</p>
-        <ul className="list-disc space-y-1 pl-5 text-sm text-sub">
-          {DEBT_CHOICES.map((c) => (
-            <li key={c.id}>
-              {c.label}: {c.detail.charAt(0).toLowerCase()}
-              {c.detail.slice(1)}
-            </li>
-          ))}
-        </ul>
+        {/* The choices' costs show beside their boxes while a sprint is being chosen, so only once. */}
+        {!choosing && (
+          <>
+            <p className="text-sm font-medium text-text">Before each sprint a team may choose:</p>
+            <ul className="list-disc space-y-1 pl-5 text-sm text-sub">
+              {DEBT_CHOICES.map((c) => (
+                <li key={c.id}>
+                  {c.label}: {c.detail.charAt(0).toLowerCase()}
+                  {c.detail.slice(1)}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
         <p className="text-sm text-sub">Rushing can&apos;t go with tidying up or automating.</p>
       </div>
 
@@ -148,9 +155,7 @@ export function DebtView({
             : `Sprint ${at.next} of ${run.play.sprints}. Debt ${fmt(at.debt)}.`}
           {at.automatedIn !== null && ` The tests were automated in sprint ${at.automatedIn}.`}
         </p>
-        {!readOnly && at.next <= run.play.sprints && (
-          <NextSprint key={`${shown}-${at.next}`} team={team} onPlay={play} />
-        )}
+        {choosing && <NextSprint key={`${shown}-${at.next}`} team={team} onPlay={play} />}
         <SprintTable name={name} team={team} />
         {chart && <DebtChartView chart={chart} summary={teamLine(name, team)} />}
       </SectionCard>

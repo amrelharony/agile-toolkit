@@ -1015,6 +1015,9 @@ describe("debt dice", () => {
     seed([debtRun(1)]);
     renderPage();
     fireEvent.click(await screen.findByRole("checkbox", { name: /^Rush it/ }, SLOW));
+    // Each choice's cost shows once, beside its box, while a sprint is being chosen.
+    expect(screen.getAllByText("Gives 1 extra die this sprint and adds 2 debt.")).toHaveLength(1);
+    expect(screen.queryByText("Before each sprint a team may choose:")).toBeNull();
     expect(screen.getByRole("checkbox", { name: /^Tidy up the code/ })).toBeDisabled();
     expect(screen.getByRole("checkbox", { name: /^Automate the tests/ })).toBeDisabled();
     expect(screen.getAllByText("Rushing leaves no time to invest.")).toHaveLength(2);
