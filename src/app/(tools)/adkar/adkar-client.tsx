@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { CheckCircle2, Clock, Flag, Plus, Sparkles, TrendingUp } from "lucide-react";
+import { CheckCircle2, Clock, Flag, Plus, RotateCcw, Sparkles, TrendingUp } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -13,10 +13,10 @@ import { StatCard } from "@/components/shared/stat-card";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { CalloutAlert } from "@/components/shared/callout-alert";
 import { EmptyState } from "@/components/shared/empty-state";
-import { ResetButton } from "@/components/shared/reset-button";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { Button } from "@/components/ui/button";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { ADKAR_ACTIONS } from "@/lib/history/event-actions";
@@ -206,7 +206,6 @@ export function AdkarTool() {
     [example, stored, today]
   );
   const initiatives = doc.initiatives;
-  const resetBefore = useRef<AdkarDoc | undefined>(undefined);
 
   // Said inline when a write would make the document too big to save.
   const [tooBig, setTooBig] = useState(false);
@@ -481,18 +480,28 @@ export function AdkarTool() {
 
   /* ── Reset and the example ───────────────────────────────────────── */
 
-  const reset = () =>
-    guard(true, "clear", () => {
-      const { adkarDocs, upsertAdkarDoc } = useWorkspaceStore.getState();
-      resetBefore.current = (adkarDocs ?? []).find((d) => d.id === ADKAR_DOC_ID);
-      upsertAdkarDoc({ id: ADKAR_DOC_ID, initiatives: [] });
-      log(ADKAR_ACTIONS.ADKAR_RESET, {});
-      announce("Cleared every initiative");
+  // Clear all asks first; while the round is live it then asks to end the
+  // room, and clears (with its Undo toast) only once that is agreed, so
+  // "Keep the room" leaves everything as it was and shows no toast.
+  const [clearOpen, setClearOpen] = useState(false);
+  const clearAll = () => {
+    const before = (useWorkspaceStore.getState().adkarDocs ?? []).find(
+      (d) => d.id === ADKAR_DOC_ID
+    );
+    undoable({
+      id: "adkar-clear-all",
+      label: "Cleared every initiative",
+      apply: () => {
+        useWorkspaceStore.getState().upsertAdkarDoc({ id: ADKAR_DOC_ID, initiatives: [] });
+        log(ADKAR_ACTIONS.ADKAR_RESET, {});
+        announce("Cleared every initiative");
+      },
+      revert: () => {
+        if (before) useWorkspaceStore.getState().upsertAdkarDoc(before);
+      },
     });
-  const undoReset = () => {
-    const before = resetBefore.current;
-    if (before) useWorkspaceStore.getState().upsertAdkarDoc(before);
   };
+  const reset = () => guard(true, "clear", clearAll);
 
   // The example and a live round don't mix: showing or clearing it ends the round first.
   const loadExample = () => guard(true, "example", () => setExample(buildExample()));
@@ -622,16 +631,26 @@ export function AdkarTool() {
           jsonData={initiatives}
         />
         {!preview && (
-          <ResetButton
-            label="Clear all"
-            title="Clear every initiative?"
-            description="Every initiative, its groups and its history go."
-            confirmLabel="Clear initiatives"
-            doneLabel="Cleared every initiative"
-            disabled={!storedHasData}
-            onReset={reset}
-            onUndo={undoReset}
-          />
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={!storedHasData}
+              onClick={() => setClearOpen(true)}
+            >
+              <RotateCcw aria-hidden="true" />
+              Clear all
+            </Button>
+            <ConfirmDialog
+              open={clearOpen}
+              onOpenChange={setClearOpen}
+              title="Clear every initiative?"
+              description="Every initiative, its groups and its history go."
+              confirmLabel="Clear initiatives"
+              onConfirm={reset}
+            />
+          </>
         )}
       </ActionRow>
 

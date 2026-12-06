@@ -321,6 +321,44 @@ describe("a live room on Ask the group", () => {
     );
   });
 
+  it("asks before Clear all, and clears with its Undo only once the room has ended", async () => {
+    await goLive();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Clear initiatives" }));
+    // Keep the room: nothing is cleared, and no "Cleared" toast offers an Undo.
+    fireEvent.click(
+      within(await screen.findByRole("dialog", { name: "End the live room?" })).getByRole(
+        "button",
+        { name: "Keep the room" }
+      )
+    );
+    expect(stored()?.initiatives.map((i) => i.id)).toEqual(["i1"]);
+    expect(toastSpy).not.toHaveBeenCalled();
+    expect(logs).toEqual([]);
+
+    const { end, finish } = holdEnd();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Clear initiatives" }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog", { name: "End the live room?" })).getByRole(
+        "button",
+        { name: "End it and clear" }
+      )
+    );
+    expect(end).toHaveBeenCalledTimes(1);
+    expect(stored()?.initiatives.map((i) => i.id)).toEqual(["i1"]);
+    expect(toastSpy).not.toHaveBeenCalled();
+    await act(async () => finish());
+    expect(stored()?.initiatives).toEqual([]);
+    expect(logs).toEqual([{ action: "adkar_reset", payload: {} }]);
+    // Its Undo puts back what this clear took.
+    expect(toastSpy).toHaveBeenCalledTimes(1);
+    const [label, opts] = toastSpy.mock.calls[0] as [string, { action: { onClick: () => void } }];
+    expect(label).toBe("Cleared every initiative");
+    act(() => opts.action.onClick());
+    expect(stored()?.initiatives.map((i) => i.id)).toEqual(["i1"]);
+  });
+
   it("asks before closing the card, ending the room first", async () => {
     await goLive();
     const { end, finish } = holdEnd();
