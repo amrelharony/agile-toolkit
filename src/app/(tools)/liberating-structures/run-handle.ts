@@ -26,3 +26,26 @@ export interface RunHandle {
   /** Log to history (nothing for an example run). */
   log: (action: string, payload?: Record<string, unknown>) => void;
 }
+
+/**
+ * A room as the panel hears of it: open, or ended with something unsaved
+ * (an ended room with nothing unsaved is no room: the panel hears null),
+ * and how to end it.
+ */
+export interface RunRoomState {
+  /**
+   * True while the room is open on phones, false once it has ended. Null
+   * when the room can't tell: Quick Vote's kit says when its room opens and
+   * when the host closes it, not when it ends in between.
+   */
+  live: boolean | null;
+  unsaved: boolean;
+  end: () => Promise<void>;
+}
+
+/**
+ * Whether a room still counts as one on the run: it may be live, or holds
+ * something unsaved. Taking it away asks first; anything else just goes.
+ */
+export const roomHolds = (room: RunRoomState | null): room is RunRoomState =>
+  room !== null && (room.live !== false || room.unsaved);

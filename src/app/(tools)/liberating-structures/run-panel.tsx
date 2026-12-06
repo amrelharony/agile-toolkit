@@ -59,10 +59,9 @@ import {
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { HandoffLink, WorkshopRun, WorkshopRunItem } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
-import type { RunHandle, RunWrite } from "./run-handle";
+import { roomHolds, type RunHandle, type RunRoomState, type RunWrite } from "./run-handle";
 import { RunHeader } from "./run-header";
 import { runToMarkdown } from "./run-markdown";
-import type { RunRoomState } from "./run-rooms";
 import { RunSection } from "./run-section";
 import { lineSource, sendRunBatch, type RunBatchItem } from "./run-send";
 
@@ -255,7 +254,8 @@ export function RunPanel({
   const done = handle.done;
   const gaps = runGaps(run);
   const collectIds = new Set(collectSections(format).map((d) => d.id));
-  const roomOpen = room !== null;
+  // An ended room with nothing unsaved is over: its buttons come back, and nothing asks.
+  const roomOpen = roomHolds(room);
 
   /**
    * Take the room card away (after the page's ask-first end, or before any

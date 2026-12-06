@@ -63,7 +63,7 @@ import type { WallRoundResult } from "@/lib/realtime/wall-room/protocol";
 import type { WallRoom } from "@/lib/realtime/wall-room/use-wall-room";
 import { STAR_ROOM_NOTE } from "@/lib/site/workshop-disclosure";
 import { WORKSHOP_ITEM_MAX, type WorkshopRunItem } from "@/lib/stores/workspace-types";
-import type { RunHandle } from "./run-handle";
+import type { RunHandle, RunRoomState } from "./run-handle";
 import { SELECT_CLASS } from "./run-section";
 
 /** The room's kind of wall, as Amr's room_status reports it. */
@@ -71,13 +71,6 @@ export const WORKSHOP_ROOM_KIND = "workshop";
 
 /** Said when a picker can't change while its round is live. */
 export const LIVE_PICK_REASON = "End the live round to change this.";
-
-/** A room as the panel hears of it: open (or ended with something unsaved), and how to end it. */
-export interface RunRoomState {
-  live: boolean;
-  unsaved: boolean;
-  end: () => Promise<void>;
-}
 
 /* ── Collect from the room ─────────────────────────────────────────── */
 
@@ -110,14 +103,13 @@ export function RunCollectRoom({
   roomChange.current = onRoomChange;
 
   useEffect(() => {
+    // A hidden round's posts aren't in the session's own test.
+    const unsaved = session ? session.unsaved || (session.live && roundUnsaved) : false;
+    // The wall keeps reporting after it ends, until the host presses its
+    // Close: ended with nothing unsaved, there is nothing left to ask about.
     roomChange.current(
-      session
-        ? {
-            live: session.live,
-            // A hidden round's posts aren't in the session's own test.
-            unsaved: session.unsaved || (session.live && roundUnsaved),
-            end: session.end,
-          }
+      session && (session.live || unsaved)
+        ? { live: session.live, unsaved, end: session.end }
         : null
     );
   }, [session, roundUnsaved]);
@@ -353,7 +345,8 @@ export function RunVoteRoom({
         // Only the first call after null is the room opening: hold its subject then.
         setSnapshot((s) => s ?? current.current);
         roomChange.current({
-          live: true,
+          // Open or already ended: the vote kit doesn't say which until the host closes it.
+          live: null,
           unsaved: room.unsaved,
           end: () => endRoomRef.current?.() ?? Promise.resolve(),
         });

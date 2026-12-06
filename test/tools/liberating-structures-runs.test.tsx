@@ -50,7 +50,9 @@ vi.mock("@/app/(tools)/liberating-structures/run-rooms", () => {
   function FakeRoom({
     onRoomChange,
   }: {
-    onRoomChange: (r: { live: boolean; unsaved: boolean; end: () => Promise<void> } | null) => void;
+    onRoomChange: (
+      r: { live: boolean | null; unsaved: boolean; end: () => Promise<void> } | null
+    ) => void;
   }) {
     const [state, setState] = useState("idle");
     return (
@@ -73,6 +75,25 @@ vi.mock("@/app/(tools)/liberating-structures/run-rooms", () => {
           }}
         >
           End with posts unsaved
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setState("ended, saved");
+            onRoomChange({ live: false, unsaved: false, end: roomEnd });
+          }}
+        >
+          End with nothing unsaved
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            // The vote room: open, or ended without its kit saying.
+            setState("voting");
+            onRoomChange({ live: null, unsaved: false, end: roomEnd });
+          }}
+        >
+          Open a vote
         </button>
       </div>
     );
@@ -117,7 +138,8 @@ async function mount() {
 /** Open a run from the list and wait for its panel. */
 async function openRun(title: string) {
   fireEvent.click(screen.getByRole("button", { name: new RegExp(`^Open “${title}”`) }));
-  return screen.findByRole("region", { name: title });
+  // The first open loads the run panel's module: give it time on a busy machine.
+  return screen.findByRole("region", { name: title }, { timeout: 5000 });
 }
 beforeEach(() => {
   toastSpy.mockReset();
@@ -467,6 +489,50 @@ describe("one room at a time", () => {
         within(panel).getByRole("button", { name: "Collect from the room into “Problems”" })
       ).toHaveFocus()
     );
+  });
+
+  it("asks nothing once an ended room holds nothing unsaved", async () => {
+    const panel = await liveRoomOnLdj();
+    fireEvent.click(within(panel).getByRole("button", { name: "End with nothing unsaved" }));
+    roomEnd.mockClear();
+    // Done, then Close the run: neither asks, and nothing is ended again.
+    fireEvent.click(within(panel).getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(stored("wsrun_ldj")).toMatchObject({ status: "done" });
+    fireEvent.click(within(panel).getByRole("button", { name: "Close the run" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Releases slip every sprint" })).toBeNull();
+    expect(roomEnd).not.toHaveBeenCalled();
+  });
+
+  it("shows the room buttons again once an ended room holds nothing unsaved", async () => {
+    const panel = await liveRoomOnLdj();
+    fireEvent.click(within(panel).getByRole("button", { name: "End with nothing unsaved" }));
+    expect(
+      within(panel).getByRole("button", { name: "Vote in the room: Dot-vote on “Problems”" })
+    ).toBeInTheDocument();
+    // A run Amr starts opens now: nothing is left to lose.
+    act(() => runStarted("wsrun_ff"));
+    expect(
+      await screen.findByRole("region", { name: "Move to trunk-based development" })
+    ).toBeInTheDocument();
+  });
+
+  it("asks a vote room it can't tell has ended, without saying it ends for certain", async () => {
+    const panel = await liveRoomOnLdj();
+    fireEvent.click(within(panel).getByRole("button", { name: "Open a vote" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Close the room" }));
+    const dialog = await screen.findByRole("dialog", { name: "Close the room?" });
+    expect(dialog).toHaveTextContent(
+      "If the room is still live, closing the room ends it for everyone in it."
+    );
+    expect(dialog).not.toHaveTextContent("ends the room for everyone in it");
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "End it and close" }));
+    });
+    // The signed end still goes out: it does nothing to a room already over.
+    expect(roomEnd).toHaveBeenCalled();
+    expect(within(panel).queryByText(/Room stand-in/)).toBeNull();
   });
 
   it("keeps the screen when Amr starts a run while a room is up", async () => {

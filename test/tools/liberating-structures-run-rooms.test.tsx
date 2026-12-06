@@ -283,6 +283,9 @@ describe("Collect from the room", () => {
     await flush();
     expect(ch.sent(WALL_ROOM_EVENTS.end)).toHaveLength(1);
     expect(ended).toBe(true);
+    // Ended with nothing posted: no room left to ask about, though the wall shows until its Close.
+    expect(screen.getByRole("heading", { name: "You ended the live wall" })).toBeInTheDocument();
+    expect(onRoomChange).toHaveBeenLastCalledWith(null);
     view.unmount();
     expect(onRoomChange).toHaveBeenLastCalledWith(null);
     expect(liveWall()).toBeNull();

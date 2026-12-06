@@ -78,7 +78,7 @@ import {
 } from "./session";
 import { lsVerdict } from "./verdict";
 import type { RunReport } from "./run-panel";
-import type { RunRoomState } from "./run-rooms";
+import { roomHolds, type RunRoomState } from "./run-handle";
 import { RunsList } from "./runs-list";
 
 /** A workshop run open on the page: loaded with the capture formats when a run opens. */
@@ -98,6 +98,41 @@ const short = (text: string) => {
   const t = text.replace(/\s+/g, " ").trim();
   return t.length > 60 ? `${t.slice(0, 59).trimEnd()}…` : t;
 };
+
+interface RoomQuestion {
+  title: string;
+  description: string;
+  /** The room has ended: the confirm leaves its unsaved results behind. */
+  leave: boolean;
+}
+
+/** What the dialog asks before taking `room` away, for the change `doing` names. */
+function roomQuestion(room: RunRoomState, doing: string): RoomQuestion {
+  if (room.live === false) {
+    return {
+      title: "Leave without saving?",
+      description: "The room has ended, and what it sent isn't saved yet. It can't be recovered.",
+      leave: true,
+    };
+  }
+  if (room.live === null) {
+    // The vote room may have ended already: its kit doesn't say until the host closes it.
+    return {
+      title: "Close the room?",
+      description: `If the room is still live, ${doing.charAt(0).toLowerCase()}${doing.slice(1)} ends it for everyone in it.${
+        room.unsaved ? " Its results aren't saved yet, so they would be lost." : ""
+      }`,
+      leave: false,
+    };
+  }
+  return {
+    title: "End the live room?",
+    description: `${doing} ends the room for everyone in it${
+      room.unsaved ? ", and what it sent isn't saved yet, so it would be lost." : "."
+    }`,
+    leave: false,
+  };
+}
 
 /** What a change that would end the live room is called, on the dialog's button. */
 const ROOM_SWITCH: Record<string, { doing: string; confirm: string }> = {
@@ -280,16 +315,27 @@ export function LiberatingStructuresClient() {
   const roomRef = useRef(room);
   roomRef.current = room;
   /** A change that would end the room, waiting on the host's answer. */
-  const [pending, setPending] = useState<{ go: () => void; what: string } | null>(null);
+  const [pending, setPending] = useState<{
+    go: () => void;
+    what: string;
+    /** The question as asked, shown if the room goes while the dialog is open. */
+    asked: RoomQuestion;
+  } | null>(null);
   const [report, setReport] = useState<RunReport | null>(null);
   const [amrNote, setAmrNote] = useState<string | null>(null);
   const runHeadingRef = useRef<HTMLSpanElement>(null);
   const focusRun = useRef(false);
 
-  /** Run `go`, or, while the open run has a room up, ask first: it ends for every phone. */
+  /**
+   * Run `go`, or, while the open run has a room that may be live or holds
+   * something unsaved, ask first: it ends for every phone, or loses what
+   * the room sent.
+   */
   const guard = useCallback((go: () => void, what: string, when = true) => {
-    if (when && roomRef.current) setPending({ go, what });
-    else go();
+    const r = roomRef.current;
+    if (when && roomHolds(r)) {
+      setPending({ go, what, asked: roomQuestion(r, ROOM_SWITCH[what]?.doing ?? "This") });
+    } else go();
   }, []);
 
   const showRun = useCallback((id: string) => {
@@ -329,7 +375,7 @@ export function LiberatingStructuresClient() {
   useEffect(
     () =>
       onRunStarted((id) => {
-        if (roomRef.current) setAmrNote(AMR_RUN_WAITS);
+        if (roomHolds(roomRef.current)) setAmrNote(AMR_RUN_WAITS);
         else showRun(id);
       }),
     [showRun]
@@ -570,6 +616,11 @@ export function LiberatingStructuresClient() {
   // While a run is open, Export writes the run; otherwise the timed plan and the favourites.
   const runReport = report && report.runId === openRunId ? report : null;
   const pendingRoom = pending ? ROOM_SWITCH[pending.what] : null;
+  const question = pending
+    ? room
+      ? roomQuestion(room, pendingRoom?.doing ?? "This")
+      : pending.asked
+    : null;
 
   return (
     <ToolPageWrapper
@@ -837,24 +888,17 @@ export function LiberatingStructuresClient() {
         onOpenChange={(open) => {
           if (!open) setPending(null);
         }}
-        title={room?.live === false ? "Leave without saving?" : "End the live room?"}
-        description={
-          room?.live === false
-            ? "The room has ended, and what it sent isn't saved yet. It can't be recovered."
-            : `${pendingRoom?.doing ?? "This"} ends the room for everyone in it${
-                room?.unsaved ? ", and what it sent isn't saved yet, so it would be lost." : "."
-              }`
-        }
-        confirmLabel={
-          room?.live === false ? "Leave without saving" : (pendingRoom?.confirm ?? "End it")
-        }
+        title={question?.title ?? "End the live room?"}
+        description={question?.description}
+        confirmLabel={question?.leave ? "Leave without saving" : (pendingRoom?.confirm ?? "End it")}
         cancelLabel="Keep the room"
         tone="danger"
         onConfirm={() => {
           const go = pending?.go;
           if (!go) return;
           const r = roomRef.current;
-          if (!r || !r.live) {
+          // Gone, or already ended: nothing to end first.
+          if (!r || r.live === false) {
             go();
             return;
           }
