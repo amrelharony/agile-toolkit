@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -10,7 +10,12 @@ import { QUICK_VOTE_INITIAL } from "@/lib/quick-vote/state";
 import { hydrateQuickVote, useQuickVote } from "@/lib/quick-vote/store";
 import { RETRO_CURRENT_ID } from "@/lib/retro/board";
 import { toPairResult, type PairSheet } from "@/lib/realtime/vote-room/pair";
-import { QV_OWN_PICTURE_NOTE, QV_OWN_PICTURE_PHONE } from "@/lib/site/workshop-disclosure";
+import {
+  QV_OWN_PICTURE_ADDED,
+  QV_OWN_PICTURE_AGAIN,
+  QV_OWN_PICTURE_NOTE,
+  QV_OWN_PICTURE_PHONE,
+} from "@/lib/site/workshop-disclosure";
 
 /**
  * Quick Vote's 2×2 and XY plot and pin on a picture on the page (P3.8d):
@@ -70,7 +75,6 @@ vi.mock("@/components/collab/vote-room", async (importOriginal) => {
 });
 
 import { QuickVoteClient } from "@/app/(tools)/quick-vote/quick-vote-client";
-import { PICK_PICTURE_AGAIN } from "@/app/(tools)/quick-vote/round-composer";
 import { savedFromRound } from "@/app/(tools)/quick-vote/model";
 import { QUICK_VOTE_ACTIONS } from "@/lib/history/event-actions";
 import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
@@ -357,6 +361,13 @@ describe("2×2 and XY plot", () => {
 });
 
 describe("Pin on a picture", () => {
+  it("says what happens to the host's own picture in the workshop leaf's words (for owner approval, D14)", () => {
+    expect(QV_OWN_PICTURE_AGAIN).toBe(
+      "Choose your picture: it isn't saved, so it's asked for again after a reload."
+    );
+    expect(QV_OWN_PICTURE_ADDED).toBe("Picture added. It stays on this screen.");
+  });
+
   it("sets up a question on the plain grid, and previews the picture", async () => {
     await renderPage();
     pickFormat("Pin on a picture");
@@ -374,7 +385,7 @@ describe("Pin on a picture", () => {
     fireEvent.click(radio("Picture", "Your own picture"));
     expect(qv().draft?.backdrop).toBe("own");
     expect(screen.getByText(QV_OWN_PICTURE_NOTE)).toBeInTheDocument();
-    expect(screen.getByText(PICK_PICTURE_AGAIN)).toBeInTheDocument();
+    expect(screen.getByText(QV_OWN_PICTURE_AGAIN)).toBeInTheDocument();
     expect(screen.getByText("Choose your picture first, under Picture above.")).toBeInTheDocument();
 
     choose(new File(["x"], "notes.txt", { type: "text/plain" }));
@@ -385,10 +396,13 @@ describe("Pin on a picture", () => {
 
     choose(png());
     expect(created).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(screen.getByTestId("live-polite")).toHaveTextContent(QV_OWN_PICTURE_ADDED)
+    );
     expect(await screen.findByRole("img", { name: "The host's own picture." })).toBeInTheDocument();
     expect(document.querySelector('img[src="blob:picture-1"]')).not.toBeNull();
     expect(screen.getByText(/^team\.png\./)).toBeInTheDocument();
-    expect(screen.queryByText(PICK_PICTURE_AGAIN)).toBeNull();
+    expect(screen.queryByText(QV_OWN_PICTURE_AGAIN)).toBeNull();
     expect(screen.queryByText("Choose your picture first, under Picture above.")).toBeNull();
     // Never stored: the round keeps only "own".
     expect(JSON.stringify(qv())).not.toContain("blob:");
@@ -474,7 +488,7 @@ describe("Pin on a picture", () => {
     fireEvent.click(radio("Picture", "Road"));
     expect(revoked).toHaveBeenCalledWith("blob:picture-2");
     fireEvent.click(radio("Picture", "Your own picture"));
-    expect(screen.getByText(PICK_PICTURE_AGAIN)).toBeInTheDocument();
+    expect(screen.getByText(QV_OWN_PICTURE_AGAIN)).toBeInTheDocument();
     choose(png("three.png"));
     page.unmount();
     expect(revoked).toHaveBeenCalledWith("blob:picture-3");

@@ -67,7 +67,7 @@ import {
   backdropName,
   type PinBackdrop,
 } from "@/lib/quick-vote/backdrop-ids";
-import { QV_OWN_PICTURE_NOTE } from "@/lib/site/workshop-disclosure";
+import { QV_OWN_PICTURE_AGAIN, QV_OWN_PICTURE_NOTE } from "@/lib/site/workshop-disclosure";
 import type { ComposerSources } from "./model";
 
 /** The picture with its grid: loads only once a pin round is set up. */
@@ -98,10 +98,6 @@ export function pictureProblem(file: { type: string; size: number }): string | n
 
 /** The pictures the form offers: our drawings, then the host's own. */
 const PICTURE_CHOICES: readonly PinBackdrop[] = [...PIN_BACKDROP_IDS, OWN_BACKDROP];
-
-/** Shown while a round is set up on the host's own picture and none is picked. */
-export const PICK_PICTURE_AGAIN =
-  "Choose your picture: it isn't saved, so it's asked for again after a reload.";
 
 export interface RoundComposerProps {
   draft: RoundDraft;
@@ -486,7 +482,7 @@ export function RoundComposer({
                 )}
               </Field>
               <p className="text-xs text-sub">{QV_OWN_PICTURE_NOTE}</p>
-              {!ownPicture && <p className="text-xs text-sub">{PICK_PICTURE_AGAIN}</p>}
+              {!ownPicture && <p className="text-xs text-sub">{QV_OWN_PICTURE_AGAIN}</p>}
             </div>
           )}
           {draft.backdrop && (draft.backdrop !== OWN_BACKDROP || ownPicture) && (

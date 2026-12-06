@@ -26,6 +26,7 @@ import { toast } from "@/lib/utils/toast";
 import { VOTE_LIMITS } from "@/lib/realtime/vote-room/protocol";
 import { XY_AXES, presetById, xyAxesOf, type QuickVotePreset } from "@/lib/quick-vote/presets";
 import { OWN_BACKDROP } from "@/lib/quick-vote/backdrop-ids";
+import { QV_OWN_PICTURE_ADDED } from "@/lib/site/workshop-disclosure";
 import {
   DEFAULT_PRESET_ID,
   ITEM_MAX,
@@ -203,7 +204,7 @@ export function QuickVoteClient() {
   const pickPicture = (file: File) => {
     if (readOnly) return;
     replacePicture({ url: URL.createObjectURL(file), name: file.name });
-    announce("Picture added. It stays on this screen.");
+    announce(QV_OWN_PICTURE_ADDED);
   };
 
   // Let the picture go once nothing uses it: the round set up is on

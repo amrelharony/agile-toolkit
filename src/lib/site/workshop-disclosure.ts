@@ -48,4 +48,11 @@ export const OPEN_SPACE_GOING_NOTE =
 /** Liberating Structures, STAR's rating room. */
 export const STAR_ROOM_NOTE = "Ratings show from 5 answers, so nobody's rating stands out.";
 
+/** Quick Vote, under the own picture's note while no picture is chosen (C27; owner approval, D14). */
+export const QV_OWN_PICTURE_AGAIN =
+  "Choose your picture: it isn't saved, so it's asked for again after a reload.";
+
+/** Quick Vote, announced once the host's own picture is chosen (C27; owner approval, D14). */
+export const QV_OWN_PICTURE_ADDED = "Picture added. It stays on this screen.";
+
 // Chains append their own constants below this line.
