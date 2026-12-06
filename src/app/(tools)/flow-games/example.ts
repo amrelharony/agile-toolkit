@@ -1,10 +1,37 @@
-import type { FlowGameRun } from "@/lib/flow-games/state";
+import { newRound, playRound } from "@/lib/flow-games/featureban";
+import type { FbRound, FlowGameRun } from "@/lib/flow-games/state";
 import { exampleId } from "@/lib/utils/example-id";
+
+const KANBAN_PLAYERS = ["Ana", "Ben", "Chloe", "Dev"];
+/** The example coin-flip kanban game's seed: its two rounds replay from it. */
+export const EXAMPLE_KANBAN_SEED = 7;
+
+/**
+ * The example coin-flip kanban rounds, replayed from seed 7: a week with no
+ * limits, then a fresh week with limits of 3 and 2. Only the latest round
+ * keeps its cards.
+ */
+export function exampleKanbanRounds(): FbRound[] {
+  const free = playRound(
+    newRound(1, { days: 7, limits: { doing: 0, checking: 0 } }),
+    EXAMPLE_KANBAN_SEED,
+    KANBAN_PLAYERS
+  );
+  const limited = playRound(
+    newRound(2, { days: 7, limits: { doing: 3, checking: 2 } }),
+    EXAMPLE_KANBAN_SEED,
+    KANBAN_PLAYERS
+  );
+  const first = { ...free };
+  delete first.cards;
+  return [first, limited];
+}
 
 /**
  * Finished example games: a penny game with two batch sizes played with
- * real coins, and five ball pass rounds with what the team changed. Example
- * games are read-only, never sent and never count towards the 12.
+ * real coins, a coin-flip kanban game of two rounds, and five ball pass
+ * rounds with what the team changed. Example games are read-only, never
+ * sent and never count towards the 12.
  */
 export function buildExample(now: Date = new Date()): FlowGameRun[] {
   const at = (minutesAgo: number) => new Date(now.getTime() - minutesAgo * 60_000).toISOString();
@@ -31,6 +58,22 @@ export function buildExample(now: Date = new Date()): FlowGameRun[] {
         {
           id: exampleId("fd-penny-1"),
           text: "Where do we still wait for a whole sprint's work before anyone sees it?",
+        },
+      ],
+    },
+    {
+      id: exampleId("fg-kanban"),
+      game: "featureban",
+      title: "Coin-flip kanban (example)",
+      players: KANBAN_PLAYERS,
+      createdAt: at(80),
+      updatedAt: at(45),
+      finishedAt: at(45),
+      play: { seed: EXAMPLE_KANBAN_SEED, rounds: exampleKanbanRounds() },
+      debrief: [
+        {
+          id: exampleId("fd-kanban-1"),
+          text: "With limits we finished twice as many cards. Which of our own columns needs a limit?",
         },
       ],
     },

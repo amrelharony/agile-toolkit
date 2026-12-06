@@ -15,7 +15,8 @@ import {
   GAME_CREDIT,
   type FlowGameId,
 } from "@/lib/flow-games/games";
-import { DEFAULT_PLAYERS, FLOW_GAMES_LIMITS } from "@/lib/flow-games/state";
+import { DEBT_DEFAULT_TEAMS, TEAMS_FULL } from "@/lib/flow-games/model";
+import { DEFAULT_PLAYERS, FLOW_GAMES_LIMITS, playerRange } from "@/lib/flow-games/state";
 
 // A game's credit line loads only once the owner cleared one (none ships yet).
 const SectionCreditLine = dynamic(() =>
@@ -35,7 +36,7 @@ export function GameCards({
   onChoose: (game: FlowGameId) => void;
 }) {
   return (
-    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Games">
+    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Games">
       {FLOW_GAMES_BUILT.map((game) => {
         const card = FLOW_GAME_CARDS[game];
         const on = chosen === game;
@@ -74,6 +75,8 @@ export function GameCards({
 export interface StartDraft {
   title: string;
   players: string[];
+  /** Debt dice: the teams' names, separated by commas. */
+  teamNames: string;
   count: string;
 }
 
@@ -85,13 +88,20 @@ export interface StartValues {
 
 type StartField = "title" | "players" | "count";
 
-/** Whether the game has stations or players to name. */
+/** Whether the game has stations, players or teams to name. */
 const seated = (game: FlowGameId) => FLOW_GAME_CARDS[game].playerWord !== null;
+
+/** The team names typed, one per comma, blanks left out. */
+export const splitTeamNames = (s: string) =>
+  s
+    .split(",")
+    .map((t) => t.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
 
 /**
  * A new game's title, players and how many, checked as Amr's start_run
- * checks them: a title of up to 80 characters, at most 8 names, and 2 to 8
- * stations or players for the games that have them.
+ * checks them: a title of up to 80 characters, names of up to 40, and 2 to
+ * 8 stations or players, or 1 to 4 teams for debt dice.
  */
 export function validateStart(
   game: FlowGameId,
@@ -101,19 +111,24 @@ export function validateStart(
   const title = d.title.replace(/\s+/g, " ").trim();
   if (title.length > FLOW_GAMES_LIMITS.title)
     errors.title = `Keep the title to ${FLOW_GAMES_LIMITS.title} characters.`;
-  if (d.players.length > FLOW_GAMES_LIMITS.players)
-    errors.players = `A game has at most ${FLOW_GAMES_LIMITS.players} players.`;
-  if (d.players.some((p) => p.trim().length > FLOW_GAMES_LIMITS.name))
+  const [fewest, most] = playerRange(game);
+  const teams = game === "dice-of-debt";
+  const players = teams ? splitTeamNames(d.teamNames) : d.players;
+  if (players.length > (teams ? most : FLOW_GAMES_LIMITS.players))
+    errors.players = teams
+      ? TEAMS_FULL
+      : `A game has at most ${FLOW_GAMES_LIMITS.players} players.`;
+  if (players.some((p) => p.trim().length > FLOW_GAMES_LIMITS.name))
     errors.players = `Keep each name to ${FLOW_GAMES_LIMITS.name} characters.`;
   let count: number | undefined;
   if (seated(game)) {
     const n = Number(d.count.trim());
-    if (d.count.trim() === "" || !Number.isInteger(n) || n < 2 || n > FLOW_GAMES_LIMITS.players)
-      errors.count = `Choose 2 to ${FLOW_GAMES_LIMITS.players}.`;
-    else count = Math.max(n, d.players.length);
+    if (d.count.trim() === "" || !Number.isInteger(n) || n < fewest || n > most)
+      errors.count = `Choose ${fewest} to ${most}.`;
+    else count = Math.max(n, players.length);
   }
   if (Object.keys(errors).length > 0) return { ok: false, errors };
-  return { ok: true, values: { title, players: d.players, ...(count ? { count } : {}) } };
+  return { ok: true, values: { title, players, ...(count ? { count } : {}) } };
 }
 
 /** The chosen game's start form: a title, the players (from the team or typed) and how many. */
@@ -128,8 +143,14 @@ export function StartForm({
   onCancel?: () => void;
 }) {
   const word = FLOW_GAME_CARDS[game].playerWord ?? "player";
+  const [fewest, most] = playerRange(game);
   const form = useItemForm<StartDraft, StartValues, StartField>({
-    initial: { title: "", players: [], count: String(DEFAULT_PLAYERS) },
+    initial: {
+      title: "",
+      players: [],
+      teamNames: "",
+      count: String(game === "dice-of-debt" ? DEBT_DEFAULT_TEAMS : DEFAULT_PLAYERS),
+    },
     validate: (d) => validateStart(game, d),
     resetOnSave: false,
     onSave: (values) => {
@@ -162,18 +183,37 @@ export function StartForm({
       </Field>
       {seated(game) ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
-          <PeoplePicker
-            label={`${word.charAt(0).toUpperCase()}${word.slice(1)}s`}
-            values={d.players}
-            onChange={(players) => form.update({ players })}
-            hint={`Optional. Unnamed ${word}s read as Player 1, Player 2…`}
-            error={form.errors.players}
-            offerEveryone
-            hideExamples
-          />
+          {game === "dice-of-debt" ? (
+            <Field
+              label="Team names (optional)"
+              hint="Separate them with commas. Unnamed teams read as Team 1, Team 2…"
+              error={form.errors.players}
+              className="min-w-0"
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  autoComplete="off"
+                  placeholder="e.g. Red, Blue"
+                  value={d.teamNames}
+                  onChange={(e) => form.update({ teamNames: e.target.value })}
+                />
+              )}
+            </Field>
+          ) : (
+            <PeoplePicker
+              label={`${word.charAt(0).toUpperCase()}${word.slice(1)}s`}
+              values={d.players}
+              onChange={(players) => form.update({ players })}
+              hint={`Optional. Unnamed ${word}s read as Player 1, Player 2…`}
+              error={form.errors.players}
+              offerEveryone
+              hideExamples
+            />
+          )}
           <Field
             label={`How many ${word}s`}
-            hint="2 to 8."
+            hint={`${fewest} to ${most}.`}
             error={form.errors.count}
             className="min-w-0"
           >
@@ -182,8 +222,8 @@ export function StartForm({
                 {...props}
                 type="number"
                 inputMode="numeric"
-                min={2}
-                max={FLOW_GAMES_LIMITS.players}
+                min={fewest}
+                max={most}
                 value={d.count}
                 onChange={(e) => form.update({ count: e.target.value })}
               />

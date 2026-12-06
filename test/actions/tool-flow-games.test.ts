@@ -42,7 +42,7 @@ import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { RetroBoard } from "@/lib/stores/workspace-types";
 import { buildExample } from "@/app/(tools)/flow-games/example";
-import { EXAMPLE_RUN, FINISHED_RUN, NOT_BUILT, NO_RUN, RUNS_FULL } from "@/lib/flow-games/model";
+import { EXAMPLE_RUN, FINISHED_RUN, NO_RUN, RUNS_FULL, TEAMS_FULL } from "@/lib/flow-games/model";
 import {
   FLOW_GAMES_INITIAL,
   FLOW_GAMES_STORE_KEY,
@@ -135,11 +135,26 @@ describe("tool.flow_games: in the browser", () => {
     });
   });
 
-  it("refuses a game not built yet and a 13th game", async () => {
-    expect(await run<Started>("tool.flow_games.start_run", { game: "featureban" })).toEqual({
-      started: false,
-      reason: NOT_BUILT,
+  it("starts the coin-flip kanban and debt dice games, refusing more than 4 teams and a 13th game", async () => {
+    const fb = await run<Started>("tool.flow_games.start_run", { game: "featureban" });
+    expect(fb.started && flowGamesState().runs[0]).toMatchObject({
+      game: "featureban",
+      play: { rounds: [] },
     });
+    const dice = await run<Started>("tool.flow_games.start_run", {
+      game: "dice-of-debt",
+      players: ["Red", "Blue", "Green"],
+    });
+    expect(dice.started && flowGamesState().runs[0]).toMatchObject({
+      game: "dice-of-debt",
+      players: ["Red", "Blue", "Green"],
+    });
+    expect(
+      await run<Started>("tool.flow_games.start_run", {
+        game: "dice-of-debt",
+        players: ["A", "B", "C", "D", "E"],
+      })
+    ).toEqual({ started: false, reason: TEAMS_FULL });
     seed({ runs: Array.from({ length: 12 }, (_, k) => ballRun(k + 1)) });
     expect(await run<Started>("tool.flow_games.start_run", { game: "ball-point" })).toEqual({
       started: false,
@@ -256,9 +271,11 @@ describe("tool.flow_games: in the browser", () => {
     expect(out.ownGames).toBe(0);
     expect(out.runs.map((r) => [r.id, r.example, r.gameName, r.roundCount])).toEqual([
       ["example-fg-penny", true, "Penny game", 2],
+      ["example-fg-kanban", true, "Coin-flip kanban", 2],
       ["example-fg-ball", true, "Ball pass", 5],
     ]);
-    expect(out.runs[1].takeaway).toMatch(/^The best round was round 5/);
+    expect(out.runs[1].takeaway).toMatch(/^Round 2 \(limits 3 and 2\) took about 6\.3 days/);
+    expect(out.runs[2].takeaway).toMatch(/^The best round was round 5/);
   });
 });
 
