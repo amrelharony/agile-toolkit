@@ -276,6 +276,8 @@ export function OpenSpaceClient() {
       },
     });
     if (selected?.id === e.id) setSelectedId(neighbour?.id ?? null);
+    // The host chose this, after ending the board: its last copy isn't kept shown.
+    if (boardRef.current?.eventId === e.id) setBoard(null);
     focus.current = "list";
     if (neighbour) {
       window.setTimeout(() => {

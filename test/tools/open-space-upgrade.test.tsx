@@ -748,6 +748,25 @@ describe("closing, the export and the live board's place", () => {
     );
   });
 
+  it("ends the board, then deletes its event without keeping its copy shown", async () => {
+    seed(
+      event({ id: "old", title: "Spring day", createdAt: "2026-03-01T09:00:00.000Z" }),
+      event({ id: "new", title: "Autumn day", createdAt: "2026-10-01T09:00:00.000Z" })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Open a live board" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Go live" }));
+    fireEvent.click(screen.getByRole("button", { name: "Post" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete “Autumn day”" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "End it and delete" }));
+    });
+    await waitFor(() => expect(shown()).toBe("Spring day"));
+    expect(board.ended).toEqual(["new"]);
+    expect(ws().openSpaceEvents!.map((e) => e.id)).toEqual(["old"]);
+    expect(screen.queryByText(/This open space was deleted/)).toBeNull();
+  });
+
   it("keeps the board mounted when its event goes from the store, and Put it back restores it", async () => {
     seed(event());
     renderPage();
