@@ -245,6 +245,53 @@ describe("tool.reteaming writes", () => {
     );
   });
 
+  it("dates done with no day given by the tab's own today, never the day ahead in UTC+14", async () => {
+    // 23:00 on 6 Dec where the browser is: in UTC+14 it's already 7 Dec.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 6, 23, 0));
+    try {
+      useWorkspaceStore.setState({
+        reteamings: [
+          change({ date: "2026-12-20" }),
+          change({ id: "reteam_2" }),
+          change({ id: "reteam_3", date: "2026-11-20" }),
+        ],
+      });
+      // Planned for a day still to come: it happened today.
+      expect(
+        await run("tool.reteaming.set_status", { reteamingId: "reteam_1", status: "done" })
+      ).toEqual({ set: true, status: "done", date: "2026-12-06" });
+      expect(stored("reteam_1")).toMatchObject({ date: "2026-12-06", checkInOn: "2027-01-03" });
+      // No day yet: today too.
+      expect(
+        await run("tool.reteaming.set_status", { reteamingId: "reteam_2", status: "done" })
+      ).toEqual({ set: true, status: "done", date: "2026-12-06" });
+      // Planned for a day gone by: that day stays.
+      expect(
+        await run("tool.reteaming.set_status", { reteamingId: "reteam_3", status: "done" })
+      ).toEqual({ set: true, status: "done", date: "2026-11-20" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("dates done with no day given by today in UTC over MCP", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-06T15:00:00.000Z"));
+    try {
+      vi.mocked(serverStore.serverGetEntity).mockImplementation(async (_user, kind, id) =>
+        kind === RETEAMING_KIND && id === "reteam_1" ? change({ date: "2026-12-20" }) : null
+      );
+      expect(
+        await runMcp("tool.reteaming.set_status", { reteamingId: "reteam_1", status: "done" })
+      ).toEqual({ set: true, status: "done", date: "2026-12-06" });
+      const [, , row] = vi.mocked(serverStore.serverUpsertEntity).mock.calls[0];
+      expect(row).toMatchObject({ status: "done", date: "2026-12-06", checkInOn: "2027-01-03" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("ticks a line, and refuses a line that isn't there", async () => {
     useWorkspaceStore.setState({ reteamings: [change()] });
     expect(

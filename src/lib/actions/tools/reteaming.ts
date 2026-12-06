@@ -69,13 +69,16 @@ import {
 } from "@/lib/reteaming/model";
 import { PATTERNS, patternOf } from "@/lib/reteaming/patterns";
 import { isExampleId } from "@/lib/utils/example-id";
+import { todayLocalISO } from "@/lib/utils/formatters";
 
 const ws = () => useWorkspaceStore.getState();
 const nowIso = () => new Date().toISOString();
 
 /**
- * The latest day a done change may have: today where the day is furthest
- * on (UTC+14), so nobody's own today is refused, as the CRUDs' PastDay is.
+ * The latest day a done change may be given: today where the day is
+ * furthest on (UTC+14), so nobody's own today is refused, as the CRUDs'
+ * PastDay is. Only a day the caller gives is checked against it; a done
+ * change with no day given is dated the caller's own today.
  */
 const latestDay = (now = Date.now()) => new Date(now + 14 * 3_600_000).toISOString().slice(0, 10);
 /** Today (UTC) for the warnings and the check-in. */
@@ -90,6 +93,8 @@ interface Store {
   orgTeams: () => Promise<OrgTeam[]>;
   /** The decision records' ids, as the Decision Log lists them. */
   decisionIds: () => Promise<string[]>;
+  /** The caller's today: the browser's own day in the tab, UTC over MCP. */
+  today: () => string;
 }
 
 const browserStore: Store = {
@@ -99,6 +104,7 @@ const browserStore: Store = {
   remove: async (id) => ws().removeReteaming(id),
   orgTeams: async () => readOrgTeams(ws().orgTeams),
   decisionIds: async () => (await browserDecisionStore.list()).records.map((d) => d.id),
+  today: () => todayLocalISO(),
 };
 
 const serverStore = (userId: string): Store => ({
@@ -110,6 +116,7 @@ const serverStore = (userId: string): Store => ({
   remove: (id) => serverDeleteEntity(userId, RETEAMING_KIND, id),
   orgTeams: async () => readOrgTeams(await serverListEntities<OrgTeam>(userId, ORG_TEAM_KIND)),
   decisionIds: async () => (await serverDecisionStore(userId).list()).records.map((d) => d.id),
+  today: todayUtc,
 });
 
 /** The change to write, or why not. */
@@ -384,7 +391,18 @@ const SetStatusParams = z.object({
 async function setStatus(store: Store, params: z.infer<typeof SetStatusParams>) {
   const found = await writable(store, params.reteamingId);
   if (!("reteaming" in found)) return { set: false as const, reason: found.reason };
-  const next = withStatus(found.reteaming, params.status, latestDay(), params.date);
+  // A day given may be up to today anywhere (UTC+14); with none, done is
+  // dated the caller's own today (a planned day still to come becomes it).
+  if (params.status === "done" && params.date && params.date > latestDay()) {
+    return { set: false as const, reason: "future_date" as const };
+  }
+  const today = store.today();
+  const next = withStatus(
+    found.reteaming,
+    params.status,
+    params.date && params.date > today ? params.date : today,
+    params.date
+  );
   if ("problem" in next) return { set: false as const, reason: "future_date" as const };
   const problem = await save(store, next.reteaming);
   if (problem) return { set: false as const, reason: problem };
