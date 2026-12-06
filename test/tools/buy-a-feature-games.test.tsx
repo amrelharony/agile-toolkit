@@ -86,6 +86,7 @@ import {
   PRODUCT_GAME_NAMES,
   THEMES_FULL,
   addLeaves,
+  dayInWords,
   newProductGame,
   readProductGame,
 } from "@/lib/buy-a-feature/product-games";
@@ -94,6 +95,7 @@ import { BUY_FEATURE_ACTIONS } from "@/lib/history/event-actions";
 import { countdown, useDockTimer } from "@/lib/timer/dock-timer";
 import { PRODUCT_GAME_ROOM_NOTE } from "@/lib/site/workshop-disclosure";
 import { fallbackThemes } from "@/lib/ai/tasks/audience-wall.lite";
+import { todayLocalISO } from "@/lib/utils/formatters";
 import { lookBackClusterInput } from "@/app/(tools)/buy-a-feature/games/look-back-ai";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -290,6 +292,34 @@ describe("a game's list", () => {
     expect(logged(BUY_FEATURE_ACTIONS.PRODUCT_GAME_REMOVED)).toEqual([{ kind: "tree" }]);
     undo("Deleted the feature tree “App”");
     expect(game("pgame_t")).not.toBeNull();
+  });
+
+  it("names each row's Open and Delete apart when two games are about the same product", async () => {
+    renderPage();
+    await openTab("Feature tree", "Feature trees");
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    // Alone in the list, its name is enough.
+    expect(
+      await screen.findByRole("button", { name: "Delete the feature tree Checkout app" })
+    ).toBeInTheDocument();
+    // Then the host starts their own tree for the same product.
+    fireEvent.click(screen.getByRole("button", { name: "New feature tree" }));
+    type("Product", "Checkout app");
+    fireEvent.click(screen.getByRole("button", { name: "Start the feature tree" }));
+    const own = games().find((g) => g.id.startsWith("pgame_")) as ProductGame;
+    const day = dayInWords(todayLocalISO(new Date(own.createdAt)));
+    expect(
+      await screen.findByRole("button", { name: "Delete the feature tree Checkout app, example" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: `Delete the feature tree Checkout app, started ${day}` })
+    ).toBeInTheDocument();
+    // The Open buttons differ too, by what their second line says.
+    const opens = screen
+      .getAllByRole("button")
+      .filter((b) => b.textContent?.includes("Checkout app") && b.textContent?.includes("Open ·"));
+    expect(new Set(opens.map((b) => b.textContent)).size).toBe(opens.length);
+    expect(screen.getByText(new RegExp(`· Started ${day}`))).toBeInTheDocument();
   });
 
   it("finishes a game (read only, Amr cheers), then reopens it", async () => {

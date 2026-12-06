@@ -45,6 +45,7 @@ import {
   PRODUCT_GAME_ONE,
   PRODUCT_GAME_TOO_BIG,
   gameSummary,
+  gameTells,
   gameToMarkdown,
   itemCount,
   newProductGame,
@@ -136,6 +137,8 @@ export function ProductGames({
   const stored = useWorkspaceStore((s) => s.productGames) ?? NONE;
   const all = useMemo(() => readProductGames(stored), [stored]);
   const games = useMemo(() => all.filter((g) => g.kind === kind), [all, kind]);
+  // Two games about the same product: what tells their rows' controls apart.
+  const tells = useMemo(() => gameTells(games), [games]);
   const shown = games.find((g) => g.id === shownId) ?? null;
   const { log } = useHistoryLogger("buy-a-feature");
   const announce = useAnnounce();
@@ -365,6 +368,7 @@ export function ProductGames({
           <ul className="space-y-1.5">
             {games.map((g) => {
               const current = shown?.id === g.id;
+              const tell = tells.get(g.id) ?? "";
               return (
                 <li key={g.id} className="flex min-w-0 items-stretch gap-1">
                   <button
@@ -388,10 +392,14 @@ export function ProductGames({
                     <span className="block text-xs text-sub">
                       {g.status === "finished" ? "Finished" : "Open"} · {gameSummary(g)}
                       {isExampleId(g.id) ? " · Example" : ""}
+                      {/* The example says so already; another game about the same product names its day. */}
+                      {tell && tell !== "example"
+                        ? ` · ${tell[0].toUpperCase()}${tell.slice(1)}`
+                        : ""}
                     </span>
                   </button>
                   <IconButton
-                    label={`Delete the ${PRODUCT_GAME_ONE[kind]} ${g.title}`}
+                    label={`Delete the ${PRODUCT_GAME_ONE[kind]} ${g.title}${tell ? `, ${tell}` : ""}`}
                     icon={<Trash2 aria-hidden="true" />}
                     className="self-center"
                     onClick={() => touching(g.id, "delete", () => remove(g))}

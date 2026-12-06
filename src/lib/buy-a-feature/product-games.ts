@@ -58,6 +58,7 @@ import {
 } from "@/lib/sectioned/model";
 import { cutText } from "@/lib/utils/cut-text";
 import { isExampleId } from "@/lib/utils/example-id";
+import { todayLocalISO } from "@/lib/utils/formatters";
 
 /* ── Names and caps ───────────────────────────────────────────────── */
 
@@ -1400,6 +1401,37 @@ export function gameSummary(game: ProductGame): string {
   }
   if (game.kind === "box") return plural((game.boxes ?? []).length, "box", "boxes");
   return `${plural((game.answers ?? []).length, "answer")}, ${plural((game.themes ?? []).length, "theme")}`;
+}
+
+/**
+ * What tells each game apart in its list from another of the same kind
+ * about the same product, by id, for the row's controls: "example" for the
+ * example, else the day it was started, with its place in the list when
+ * even that repeats. A game whose product is its own in the list gets "".
+ */
+export function gameTells(games: readonly ProductGame[]): Map<string, string> {
+  const named = (g: ProductGame) => `${g.kind}:${lineKey(g.title)}`;
+  const tally = (keys: readonly string[]) => {
+    const n = new Map<string, number>();
+    for (const k of keys) n.set(k, (n.get(k) ?? 0) + 1);
+    return n;
+  };
+  const byName = tally(games.map(named));
+  const first = games.map((g) => {
+    if ((byName.get(named(g)) ?? 0) < 2) return null;
+    if (isExampleId(g.id)) return "example";
+    const day = dayInWords(todayLocalISO(new Date(g.createdAt)));
+    return day ? `started ${day}` : "";
+  });
+  const byTell = tally(games.map((g, i) => `${named(g)}|${first[i]}`));
+  return new Map(
+    games.map((g, i) => {
+      const tell = first[i];
+      if (tell === null) return [g.id, ""];
+      if (tell && (byTell.get(`${named(g)}|${tell}`) ?? 0) < 2) return [g.id, tell];
+      return [g.id, [tell, `number ${i + 1} in the list`].filter(Boolean).join(", ")];
+    })
+  );
 }
 
 /** Why a game's items can't be sent, or null. */

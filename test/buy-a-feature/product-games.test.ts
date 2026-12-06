@@ -18,6 +18,7 @@ import {
   dayInWords,
   editLeaf,
   gameItems,
+  gameTells,
   gameToMarkdown,
   groupAsTheme,
   isCalendarDay,
@@ -53,6 +54,7 @@ import { buildProductGameExample } from "@/app/(tools)/buy-a-feature/games/examp
 import { LOOK_BACK_AI_SENDS } from "@/lib/site/workshop-disclosure";
 import { TOOL_AI_BODY_BUDGET } from "@/lib/ai/contract";
 import { jsonBytes } from "@/lib/utils/json-bytes";
+import { todayLocalISO } from "@/lib/utils/formatters";
 import {
   ENTITY_ROW_MAX_BYTES,
   TOOL_LIST_MAX,
@@ -256,6 +258,30 @@ describe("readProductGame: the one reader", () => {
     expect(sentRoute([story], [])).toBeNull();
     expect(sentRoute([fresh], [dead])).toBeNull();
     expect(sentRoute([dead], [dead])).toBeNull();
+  });
+
+  it("gameTells tells apart games about the same product: example, day started, then place", () => {
+    const day = dayInWords(todayLocalISO(new Date(NOW)));
+    const later = "2026-12-01T09:00:00.000Z";
+    const laterDay = dayInWords(todayLocalISO(new Date(later)));
+    const list = [
+      tree({ id: "pgame_a" }),
+      buildProductGameExample("tree", NOW),
+      tree({ id: "pgame_b", title: " checkout APP ", createdAt: later }),
+      tree({ id: "pgame_c", createdAt: later }),
+      tree({ id: "pgame_own", title: "Payments" }),
+      future({ id: "pgame_f", title: "Payments" }),
+    ];
+    const tells = gameTells(list);
+    expect(Object.fromEntries(tells)).toEqual({
+      pgame_a: `started ${day}`,
+      "example-pgame-tree": "example",
+      pgame_b: `started ${laterDay}, number 3 in the list`,
+      pgame_c: `started ${laterDay}, number 4 in the list`,
+      // Its product is its own among the trees; a look-back of it is another kind.
+      pgame_own: "",
+      pgame_f: "",
+    });
   });
 
   it("lists games newest first, each once", () => {
