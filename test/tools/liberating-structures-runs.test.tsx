@@ -677,6 +677,28 @@ describe("one room at a time", () => {
     expect(within(panel).queryByText(/Room stand-in/)).toBeNull();
   });
 
+  it("keeps a live room mounted when its run is deleted elsewhere, and ends it through the ask", async () => {
+    const panel = await liveRoomOnLdj();
+    // Amr's delete verb, or a synced delete from another tab: nothing on this page asked.
+    act(() => ws().removeWorkshopRun("wsrun_ldj"));
+    expect(
+      within(panel).getByText(/^This run isn't here any more\. Its room stays until you close it/)
+    ).toBeInTheDocument();
+    // The same room, never remounted: still live, with nothing else of the run around it.
+    expect(within(panel).getByText("Room stand-in: live")).toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "Done" })).toBeNull();
+    expect(roomEnd).not.toHaveBeenCalled();
+    fireEvent.click(within(panel).getByRole("button", { name: "Close the run" }));
+    const dialog = await screen.findByRole("dialog", { name: "End the live room?" });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "End it and close" }));
+    });
+    expect(roomEnd).toHaveBeenCalled();
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Releases slip every sprint" })).toBeNull()
+    );
+  });
+
   it("keeps the screen when Amr starts a run while a room is up", async () => {
     await liveRoomOnLdj();
     act(() => runStarted("wsrun_ff"));

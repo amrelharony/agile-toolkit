@@ -259,6 +259,50 @@ describe("Collect from the room", () => {
     expect(row("wsrun_ldj").sections.problems).toHaveLength(29);
   });
 
+  it("refuses to save the posts once the run has gone, saying why, and keeps them unsaved", async () => {
+    const crypto = fakeVoteCrypto();
+    const onRoomChange = vi.fn();
+    wrap(
+      <RunCollectRoom
+        handle={handleFor("wsrun_ldj")}
+        sectionId="well"
+        onRoomChange={onRoomChange}
+        crypto={crypto}
+      />
+    );
+    await flush();
+    const ch = await openRoom();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Open the wall" }));
+    });
+    await tick(600);
+    await send(ch, crypto, A.id, {
+      t: "post",
+      r: states(ch).at(-1)!.round!.id,
+      pid: "pid_ls000003",
+      text: "Pairing works well",
+      lock: lockOf("keyA_0123456789abcdef"),
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Reveal posts" }));
+    });
+    await flush();
+    // Deleted elsewhere (Amr, another tab) while the room was up.
+    act(() => useWorkspaceStore.setState({ workshopRuns: [] }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(
+      screen.getAllByRole("status").filter((s) => s.textContent === "This run isn't here any more.")
+    ).toHaveLength(1);
+    expect(history.log).not.toHaveBeenCalled();
+    expect(onRoomChange).toHaveBeenLastCalledWith({
+      live: true,
+      unsaved: true,
+      end: expect.any(Function),
+    });
+  });
+
   it("ends the room for everyone with the end it hands the panel", async () => {
     const crypto = fakeVoteCrypto();
     const onRoomChange = vi.fn();
@@ -362,6 +406,28 @@ describe("Vote in the room", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
     fireEvent.click(screen.getByRole("button", { name: "Save round" }));
     expect(row("wsrun_ff").sections.hold[3].strength).toBe(1);
+  });
+
+  it("refuses to save a round once its run has gone, saying why", () => {
+    wrap(
+      <RunVoteRoom
+        handle={handleFor("wsrun_ff")}
+        sectionId="hold"
+        kind="strength"
+        onRoomChange={vi.fn()}
+        endRoomRef={createRef() as never}
+      />
+    );
+    const group = screen.getByRole("group", { name: /Reviews happen in big batches/ });
+    fireEvent.change(within(group).getByLabelText("1 · Weak"), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
+    // Deleted elsewhere (Amr, another tab) while the round was up.
+    act(() => useWorkspaceStore.setState({ workshopRuns: [] }));
+    fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    expect(
+      screen.getAllByRole("status").filter((s) => s.textContent === "This run isn't here any more.")
+    ).toHaveLength(1);
+    expect(history.log).not.toHaveBeenCalled();
   });
 
   it("picks a dot vote's lines before it opens, the most voted first, up to 12", () => {

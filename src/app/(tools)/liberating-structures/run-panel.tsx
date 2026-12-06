@@ -60,7 +60,13 @@ import {
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { HandoffLink, WorkshopRun, WorkshopRunItem } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
-import { roomHolds, type RunHandle, type RunRoomState, type RunWrite } from "./run-handle";
+import {
+  RUN_GONE,
+  roomHolds,
+  type RunHandle,
+  type RunRoomState,
+  type RunWrite,
+} from "./run-handle";
 import { RunHeader } from "./run-header";
 import { runToMarkdown } from "./run-markdown";
 import { RunSection } from "./run-section";
@@ -90,6 +96,8 @@ export const DONE_LABEL = "Done";
 export const REOPEN_LABEL = "Reopen";
 export const SEND_NOW_LABEL = "Send the Now ideas to the backlog";
 export const TEST_WOW_LABEL = "Test the Wow ideas";
+/** Said beside a run that went while a room was held on it. */
+const RUN_GONE_ROOM = "Its room stays until you close it, and nothing from it can be saved.";
 /** Said when a How-Now-Wow batch finds nothing it hasn't sent. */
 const BATCH_ALL_SENT = "Nothing new to send: every one was sent already.";
 /** How-Now-Wow's colour rule, said on the page because it is ours. */
@@ -169,11 +177,24 @@ export function RunPanel({
   askFirst: (go: () => void, what: string) => void;
 }) {
   const stored = useWorkspaceStore((s) => (s.workshopRuns ?? []).find((r) => r.id === runId));
-  const run = useMemo(() => readWorkshopRun(stored), [stored]);
+  /** The run as the store holds it: null once it is gone. */
+  const saved = useMemo(() => readWorkshopRun(stored), [stored]);
   const { log } = useHistoryLogger("liberating-structures");
   const announce = useAnnounce();
   const [roomTarget, setRoomTarget] = useState<{ kind: LsRoom; sectionId: string } | null>(null);
   const [room, setRoom] = useState<RunRoomState | null>(null);
+  // An ended room with nothing unsaved is over: its buttons come back, and nothing asks.
+  const roomOpen = roomHolds(room);
+  /** The run as last read, for a room still held on it once the run goes. */
+  const lastRun = useRef(saved);
+  if (saved) lastRun.current = saved;
+  /**
+   * The run shown. Deleted elsewhere (Amr's verb, another tab) while a room
+   * is held on it, the room stays mounted on the run as last read, whose
+   * writes are refused, until the host ends it through the page's ask.
+   */
+  const run = saved ?? (roomOpen ? lastRun.current : null);
+  const gone = saved === null;
   const [batchNote, setBatchNote] = useState<string | null>(null);
   const endRoomRef: EndLiveRoomRef = useRef(null);
   const doneRef = useRef<HTMLButtonElement>(null);
@@ -191,17 +212,17 @@ export function RunPanel({
   useEffect(() => () => roomChange.current(null), []);
 
   useEffect(() => {
-    if (!run) {
+    if (!saved) {
       report.current(null);
       return;
     }
     report.current({
-      runId: run.id,
-      title: run.title,
-      markdown: runToMarkdown(run, { today: nowIso() }),
-      prompt: promptOf(run),
+      runId: saved.id,
+      title: saved.title,
+      markdown: runToMarkdown(saved, { today: nowIso() }),
+      prompt: promptOf(saved),
     });
-  }, [run]);
+  }, [saved]);
   useEffect(() => () => report.current(null), []);
 
   useEffect(() => {
@@ -229,7 +250,7 @@ export function RunPanel({
       read: () => freshRun(runId),
       write: (fn): RunWrite => {
         const cur = freshRun(runId);
-        if (!cur) return { ok: false, message: "This run isn't here any more." };
+        if (!cur) return { ok: false, message: RUN_GONE };
         const next = fn(cur, nowIso());
         if (!next || next === cur) return { ok: false, message: null };
         if (!writeFits(cur, next)) return { ok: false, message: RUN_TOO_BIG };
@@ -245,7 +266,7 @@ export function RunPanel({
   if (!run || !handle) {
     return (
       <div className="space-y-2">
-        <p className="text-sm text-sub">This run isn&apos;t here any more.</p>
+        <p className="text-sm text-sub">{RUN_GONE}</p>
         <Button type="button" size="sm" variant="outline" onClick={onClose}>
           Close
         </Button>
@@ -257,8 +278,6 @@ export function RunPanel({
   const done = handle.done;
   const gaps = runGaps(run);
   const collectIds = new Set(collectSections(format).map((d) => d.id));
-  // An ended room with nothing unsaved is over: its buttons come back, and nothing asks.
-  const roomOpen = roomHolds(room);
 
   /**
    * Take the room card away (after the page's ask-first end, or before any
@@ -497,22 +516,29 @@ export function RunPanel({
           Close the run
         </Button>
       </div>
-      <div className="flex flex-wrap items-center gap-1.5 text-xs text-sub">
-        <span>{format.name}</span>
-        <Badge variant="outline" className="text-xs">
-          {done ? "Done" : "Open"}
-        </Badge>
-        {example && (
+      {/* Each part below keeps its own slot, gone or not, so the room card never remounts. */}
+      {gone ? (
+        <p role="status" className="text-sm text-text">
+          {RUN_GONE} {RUN_GONE_ROOM}
+        </p>
+      ) : (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-sub">
+          <span>{format.name}</span>
           <Badge variant="outline" className="text-xs">
-            Example
+            {done ? "Done" : "Open"}
           </Badge>
-        )}
-      </div>
+          {example && (
+            <Badge variant="outline" className="text-xs">
+              Example
+            </Badge>
+          )}
+        </div>
+      )}
 
-      <RunHeader handle={handle} />
-      {format.note && <p className="text-sm text-sub">{format.note}</p>}
+      {!gone && <RunHeader handle={handle} />}
+      {!gone && format.note && <p className="text-sm text-sub">{format.note}</p>}
 
-      {gaps.length > 0 && !done && (
+      {!gone && gaps.length > 0 && !done && (
         <SectionCard title="What's still open" contentClassName="space-y-1">
           <ul className="list-disc space-y-0.5 pl-4 text-sm text-text">
             {gaps.slice(0, 12).map((g) => (
@@ -528,10 +554,10 @@ export function RunPanel({
         </SectionCard>
       )}
 
-      {run.structureId === FORCE_FIELD_ID && <Balance run={run} />}
+      {!gone && run.structureId === FORCE_FIELD_ID && <Balance run={run} />}
 
-      {/* A room open on the run stays mounted, even if the run is marked done elsewhere
-          (Amr, another tab): it is only ever taken away by the page's ask-first end. */}
+      {/* A room open on the run stays mounted, even if the run is marked done or deleted
+          elsewhere (Amr, another tab): it is only ever taken away by the page's ask-first end. */}
       {roomTarget && target && (!done || roomOpen) && (
         <SectionCard
           title={
@@ -571,46 +597,50 @@ export function RunPanel({
         </SectionCard>
       )}
 
-      <div className="space-y-4">
-        {format.sections.map((def) => (
-          <RunSection
-            key={`${run.id}-${def.id}`}
-            handle={handle}
-            def={def}
-            actions={roomButtons(def)}
-          >
-            {sectionExtras(def)}
-          </RunSection>
-        ))}
-      </div>
+      {!gone && (
+        <div className="space-y-4">
+          {format.sections.map((def) => (
+            <RunSection
+              key={`${run.id}-${def.id}`}
+              handle={handle}
+              def={def}
+              actions={roomButtons(def)}
+            >
+              {sectionExtras(def)}
+            </RunSection>
+          ))}
+        </div>
+      )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-        <SectionCreditLine credit={format.credit} className="min-w-0 flex-1 basis-48" />
-        {done ? (
-          <Button
-            ref={reopenRef}
-            type="button"
-            size="sm"
-            variant="outline"
-            className="gap-1.5"
-            onClick={reopen}
-          >
-            <RotateCcw className="h-4 w-4" aria-hidden="true" />
-            {REOPEN_LABEL}
-          </Button>
-        ) : (
-          <Button
-            ref={doneRef}
-            type="button"
-            size="sm"
-            className="gap-1.5"
-            onClick={() => (roomOpen ? askFirst(markDone, "done") : markDone())}
-          >
-            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-            {DONE_LABEL}
-          </Button>
-        )}
-      </div>
+      {!gone && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+          <SectionCreditLine credit={format.credit} className="min-w-0 flex-1 basis-48" />
+          {done ? (
+            <Button
+              ref={reopenRef}
+              type="button"
+              size="sm"
+              variant="outline"
+              className="gap-1.5"
+              onClick={reopen}
+            >
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              {REOPEN_LABEL}
+            </Button>
+          ) : (
+            <Button
+              ref={doneRef}
+              type="button"
+              size="sm"
+              className="gap-1.5"
+              onClick={() => (roomOpen ? askFirst(markDone, "done") : markDone())}
+            >
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              {DONE_LABEL}
+            </Button>
+          )}
+        </div>
+      )}
     </section>
   );
 }

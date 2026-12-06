@@ -63,7 +63,7 @@ import type { WallRoundResult } from "@/lib/realtime/wall-room/protocol";
 import type { WallRoom } from "@/lib/realtime/wall-room/use-wall-room";
 import { STAR_ROOM_NOTE } from "@/lib/site/workshop-disclosure";
 import { WORKSHOP_ITEM_MAX, type WorkshopRunItem } from "@/lib/stores/workspace-types";
-import type { RunHandle, RunRoomState } from "./run-handle";
+import { RUN_GONE, type RunHandle, type RunRoomState } from "./run-handle";
 import { SELECT_CLASS } from "./run-section";
 
 /** The room's kind of wall, as Amr's room_status reports it. */
@@ -123,7 +123,12 @@ export function RunCollectRoom({
       return false;
     }
     const cur = read();
-    if (!cur) return false;
+    if (!cur) {
+      // Deleted elsewhere while the room was up: nothing to add the posts to.
+      setProblem(null);
+      setNote(RUN_GONE);
+      return false;
+    }
     const current = itemsOf(cur, def.id);
     const { texts, left } = linesFromPosts(
       result.posts,
@@ -376,7 +381,11 @@ export function RunVoteRoom({
     ballots: number
   ): false | (() => void) => {
     const cur = read();
-    if (!cur) return false;
+    if (!cur) {
+      // Deleted elsewhere while the room was up: nothing to write the totals into.
+      setNote(RUN_GONE);
+      return false;
+    }
     const before = new Map(itemsOf(cur, sectionId).map((i) => [i.id, marksOf(i)]));
     let updated = 0;
     let skipped = 0;

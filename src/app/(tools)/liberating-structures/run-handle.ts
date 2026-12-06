@@ -1,5 +1,8 @@
 import type { WorkshopRun } from "@/lib/stores/workspace-types";
 
+/** Said when the run went (deleted elsewhere: Amr, another tab) while it was open here. */
+export const RUN_GONE = "This run isn't here any more.";
+
 /**
  * A write's outcome: the run as saved, or why nothing was saved (a sentence
  * to show, or null when there was simply nothing to change).
