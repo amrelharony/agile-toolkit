@@ -478,7 +478,8 @@ describe("P3.0 assessment rounds", () => {
   });
 
   it("use a check the catalog has, at a version it has had", () => {
-    rejects(T, { ...R, instrumentId: "team-load" });
+    // Team Types' team-load is in the catalog since P3.10a: an id it has never held.
+    rejects(T, { ...R, instrumentId: "no-such-check" });
     rejects(T, { ...R, version: 3 });
     accepts(T, { ...R, version: 1 });
     rejects(T, { ...R, version: 0 });
@@ -583,7 +584,7 @@ describe("P3.0 assessment rounds", () => {
       T,
       "assessmentRounds",
       R,
-      { instrumentId: "team-load" },
+      { instrumentId: "no-such-check" },
       /isn't a check the catalog has/
     );
   });
