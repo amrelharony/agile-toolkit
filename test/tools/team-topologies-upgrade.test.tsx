@@ -110,6 +110,7 @@ vi.mock("@/components/collab/vote-room/vote-round-panel", () => {
 
 import { TeamTopologiesClient } from "@/app/(tools)/team-topologies/team-topologies-client";
 import { buildExample } from "@/app/(tools)/team-topologies/example";
+import { PI_STORAGE_KEY } from "@/app/(tools)/pi-planning/store";
 import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
 import { questionnaireIdOf } from "@/lib/assessments/counts";
 import { instrument as LOAD } from "@/lib/assessments/instruments/team-load";
@@ -739,6 +740,36 @@ describe("Team Types: more of the page", () => {
     expect(logged(A.TEAMS_IMPORTED)[0].payload).toEqual({ count: 1 });
     act(() => lastUndo().revert());
     expect(teams()).toHaveLength(1);
+  });
+
+  it("offers PI Planning's own teams, never its example teams", async () => {
+    localStorage.setItem(
+      PI_STORAGE_KEY,
+      JSON.stringify({
+        teams: [
+          { id: exampleId("pi-team"), name: "Example Squad" },
+          { id: "pt", name: "Real Squad" },
+        ],
+        items: [],
+        iterations: 3,
+      })
+    );
+    try {
+      seed({ teams: [team("a", "Payments")] });
+      renderPage();
+      fireEvent.click(screen.getByRole("button", { name: "Add teams from other tools" }));
+      const dialog = await screen.findByRole(
+        "dialog",
+        { name: "Add teams from other tools" },
+        LOADED
+      );
+      expect(
+        await within(dialog).findByRole("checkbox", { name: "Real Squad" }, LOADED)
+      ).toBeInTheDocument();
+      expect(within(dialog).queryByRole("checkbox", { name: "Example Squad" })).toBeNull();
+    } finally {
+      localStorage.removeItem(PI_STORAGE_KEY);
+    }
   });
 
   it("marks close work past its end day", async () => {

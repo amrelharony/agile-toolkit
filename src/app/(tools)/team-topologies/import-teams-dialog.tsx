@@ -3,10 +3,11 @@
 /**
  * "Add teams from other tools": the team names other tools already know
  * and the map doesn't have yet, as checkboxes. PI Planning's teams come
- * first (its board's own store, which only this dialog loads), then Scrum
- * of Scrums', the Dependency Map's and the workspace's own team name
- * (`knownTeamNames`, examples left out). The page adds the ticked ones
- * without a type, with Undo. Loaded on first use (next/dynamic).
+ * first (its board's own store, which only this dialog loads; its example
+ * teams left out), then Scrum of Scrums', the Dependency Map's and the
+ * workspace's own team name (`knownTeamNames`, examples left out). The page
+ * adds the ticked ones without a type, with Undo. Loaded on first use
+ * (next/dynamic).
  */
 
 import { useMemo, useState } from "react";
@@ -23,7 +24,8 @@ import { knownTeamNames } from "@/lib/org/team-names";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { TEAM_TOPOLOGY_MAX, type OrgTeam } from "@/lib/stores/workspace-types";
 import { nameKey } from "@/lib/team/names";
-import { piTeamNames, usePiState } from "../pi-planning/store";
+import { isExampleId } from "@/lib/utils/example-id";
+import { usePiState } from "../pi-planning/store";
 
 export interface ImportTeamsDialogProps {
   open: boolean;
@@ -52,7 +54,8 @@ export function ImportTeamsDialog({ open, onOpenChange, teams, onAdd }: ImportTe
       seen.add(k);
       out.push(n);
     };
-    for (const n of piTeamNames(pi)) add(n);
+    // PI Planning's example teams are never offered as real teams.
+    for (const t of pi.teams) if (!isExampleId(t.id)) add(t.name);
     for (const n of knownTeamNames({ sosEntries, dependencyMaps, teamName })) add(n);
     return out;
   }, [pi, sosEntries, dependencyMaps, teamName, teams]);
