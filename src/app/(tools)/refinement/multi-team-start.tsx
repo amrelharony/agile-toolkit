@@ -70,12 +70,15 @@ export function StartSessionForm({
   const typedRef = useRef<HTMLInputElement>(null);
   const teamsErrorId = useId();
   const hintId = useId();
-  // The known names first, then any typed one they don't hold, each once.
+  // A name typed in stays a chip for the life of the form, ticked or not, so
+  // unticking it keeps the chip (and the focus on its box) where it is.
+  const [added, setAdded] = useState<string[]>([]);
+  // The known names first, then the typed ones they don't hold, each once.
   const chips = useMemo(() => {
     const out = [...known];
-    for (const t of form.draft.teams) if (!sessionTeam(out, t)) out.push(t);
+    for (const t of [...added, ...form.draft.teams]) if (!sessionTeam(out, t)) out.push(t);
     return out;
-  }, [known, form.draft.teams]);
+  }, [known, added, form.draft.teams]);
   const picked = (name: string) => Boolean(sessionTeam(form.draft.teams, name));
   const toggle = (name: string, on: boolean) =>
     form.update({
@@ -89,7 +92,9 @@ export function StartSessionForm({
       typedRef.current?.focus();
       return;
     }
-    if (!picked(name)) toggle(sessionTeam(chips, name) ?? name, true);
+    const chip = sessionTeam(chips, name);
+    if (!chip) setAdded((all) => [...all, name]);
+    if (!picked(name)) toggle(chip ?? name, true);
     setTyped("");
     typedRef.current?.focus();
   };

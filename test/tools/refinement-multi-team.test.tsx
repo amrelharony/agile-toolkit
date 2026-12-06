@@ -218,6 +218,34 @@ describe("starting a session with several teams", () => {
     expect(screen.queryByRole("button", { name: "Refine with several teams" })).toBeNull();
   });
 
+  it("keeps a typed team's chip, and its focus, when it is unticked", async () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Refine with several teams" }));
+    const form = (await screen.findByRole("button", { name: "Start the session" })).closest(
+      "form"
+    )!;
+    fireEvent.change(within(form).getByLabelText("Add a team"), {
+      target: { value: "Mobile app" },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Add team" }));
+    const chip = within(form).getByRole("checkbox", { name: "Mobile app" });
+    expect(chip).toBeChecked();
+    chip.focus();
+    fireEvent.click(chip);
+    // Still there, unticked, with focus on it: it can be ticked again without typing.
+    expect(chip).toBeInTheDocument();
+    expect(chip).not.toBeChecked();
+    expect(chip).toHaveFocus();
+    fireEvent.click(chip);
+    expect(chip).toBeChecked();
+    // Typed again in other letters, it is the same chip.
+    fireEvent.change(within(form).getByLabelText("Add a team"), {
+      target: { value: "mobile APP" },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Add team" }));
+    expect(within(form).getAllByRole("checkbox")).toHaveLength(1);
+  });
+
   it("puts focus back on its button when the form is cancelled", async () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Refine with several teams" }));
