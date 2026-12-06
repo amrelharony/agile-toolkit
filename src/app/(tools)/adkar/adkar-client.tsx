@@ -101,6 +101,9 @@ const CurveRound = dynamic(() => import("./components/curve-round").then((m) => 
 const LIVE_REASON = "End the live round to change this.";
 /** The example is the page's own: a room asks real people about a real group. */
 const EXAMPLE_REASON = "Clear the example to ask a real group.";
+/** The round card's group, or its initiative, was deleted while no room was open. */
+const GROUP_GONE = "That group was removed. Close this and ask another group.";
+const INITIATIVE_GONE = "That initiative was removed. Close this and ask another group.";
 
 /** What would end the live round: deleting its group or initiative, the example, Clear all, Close. */
 type RoomEnder = "delete" | "example" | "clear" | "close";
@@ -235,6 +238,17 @@ export function AdkarTool() {
   const liveSubject = useRef<CurveSubject | null>(null);
   const askingRef = useRef<CurveSubject | null>(null);
   askingRef.current = asking;
+  // Why the card can't start a round: its subject is gone from the stored
+  // document (deleted, maybe on its way back with Undo). A room already
+  // open stays, and Save round still refuses (saveCurve).
+  const roundBlocked = useMemo(() => {
+    if (!asking) return null;
+    const held = normalizeAdkarDoc(stored, today).initiatives.find(
+      (x) => x.id === asking.initiativeId
+    );
+    if (!held) return INITIATIVE_GONE;
+    return held.groups?.some((g) => g.id === asking.groupId) ? null : GROUP_GONE;
+  }, [asking, stored, today]);
   /** Set while the room is open: ends it for every phone (signed). */
   const endCurveRef = useRef<(() => Promise<void>) | null>(null);
   /** A change that would end the live room, waiting on the host's answer. */
@@ -707,6 +721,7 @@ export function AdkarTool() {
           endRoomRef={endCurveRef}
           onClose={closeRound}
           note={roundNote}
+          blockedReason={roundBlocked}
         />
       )}
 

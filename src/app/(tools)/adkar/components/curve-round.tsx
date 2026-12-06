@@ -48,6 +48,7 @@ export function CurveRound({
   endRoomRef,
   onClose,
   note,
+  blockedReason = null,
 }: {
   subject: CurveSubject;
   /** The kit's Save round: an undo, or false when nothing was saved (the page says why). */
@@ -60,6 +61,11 @@ export function CurveRound({
   onClose: () => void;
   /** Why the last save didn't happen, or "". */
   note: string;
+  /**
+   * Why no round can start (its group was removed), or null: shown in
+   * place of the ways to answer. A room already open stays.
+   */
+  blockedReason?: string | null;
 }) {
   const availability = useVoteRoomsAvailable();
   const [counting, setCounting] = useState(false);
@@ -68,6 +74,8 @@ export function CurveRound({
   // can't be saved twice, once from slips and once from the room.
   const [hosting, setHosting] = useState(false);
   const liveOff = !availability.available && availability.reason !== "auth-pending";
+  // Held back only between rooms: an open room runs on (the kit's contract).
+  const blocked = hosting ? null : blockedReason;
   const sheet = curveSheet(subject.change);
   const liveChange = (room: { minN: number; unsaved: boolean } | null) => {
     if (room) setCounting(false);
@@ -97,13 +105,14 @@ export function CurveRound({
         </div>
         {/* The phones' line only where phones can answer: with rooms off,
             the kit says so and the slips are the one way. */}
-        {!liveOff && <p className="text-sm text-text">{ADKAR_CURVE_ROOM_NOTE}</p>}
+        {!liveOff && !blocked && <p className="text-sm text-text">{ADKAR_CURVE_ROOM_NOTE}</p>}
         <VoteRoundPanel
           tool="quick-vote"
           kind="choice"
           toolName="ADKAR Change Tracker"
           sheet={sheet}
           minN={CURVE_MIN_N}
+          blockedReason={blocked}
           onLiveChange={liveChange}
           endRoomRef={endRoomRef}
           onSave={onSave}
@@ -123,8 +132,8 @@ export function CurveRound({
             ),
           }}
         />
-        {liveOff && <p className="text-sm text-sub">{SLIPS_TEXT}</p>}
-        {!hosting && (counting || liveOff) && (
+        {liveOff && !blocked && <p className="text-sm text-sub">{SLIPS_TEXT}</p>}
+        {!hosting && !blocked && (counting || liveOff) && (
           <CountHands
             key={`${subject.initiativeId}:${subject.groupId}`}
             sheet={sheet}

@@ -376,19 +376,40 @@ describe("Ask the group", () => {
     expect(first()?.groups?.[0].curve ?? []).toEqual([]);
   });
 
-  it("refuses to save when the asked group has been deleted, saying why", async () => {
+  it("holds the round back once the asked group is deleted, and offers it again after Undo", async () => {
     renderPage();
     await openTab("Change curve");
     fireEvent.click(await screen.findByRole("button", { name: "Ask the group: Support" }));
     await screen.findByRole("heading", { name: "Ask the group: Support" });
+    await screen.findByRole("form", { name: /^Count the slips/ });
     await openTab("ADKAR");
     fireEvent.click(screen.getByRole("button", { name: `Delete the group Support from ${NAME}` }));
     expect(first()?.groups).toEqual([]);
-    await countSlips([0, 0, 0, 5, 0, 0, 0]);
+    // No way to collect answers for a group that's gone: the card says why.
     expect(
-      screen.getByText("That group was removed, so the result wasn't saved.")
+      screen.getByText("That group was removed. Close this and ask another group.")
     ).toBeInTheDocument();
-    expect(first()?.groups).toEqual([]);
+    expect(screen.queryByRole("form", { name: /^Count the slips/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save round" })).toBeNull();
+    expect(screen.queryByText(/^Collect paper slips/)).toBeNull();
+    undoLast();
+    expect(first()?.groups?.map((g) => g.id)).toEqual(["g1"]);
+    await countSlips([0, 0, 0, 5, 0, 0, 0]);
+    expect(first()?.groups?.[0].curve).toEqual([
+      expect.objectContaining({ stage: "low", source: "room" }),
+    ]);
+  });
+
+  it("holds the round back once the asked group's initiative is deleted", async () => {
+    renderPage();
+    await openTab("Change curve");
+    fireEvent.click(await screen.findByRole("button", { name: "Ask the group: Support" }));
+    await screen.findByRole("form", { name: /^Count the slips/ });
+    fireEvent.click(screen.getByRole("button", { name: `Delete ${NAME}` }));
+    expect(
+      screen.getByText("That initiative was removed. Close this and ask another group.")
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: /^Count the slips/ })).toBeNull();
   });
 
   it("saves to the stored document, never the example, while the example shows", async () => {

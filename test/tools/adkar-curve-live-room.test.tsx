@@ -248,6 +248,39 @@ describe("a live room on Ask the group", () => {
     expect(groupsNow().map((g) => g.id)).toEqual(["g2"]);
   });
 
+  it("keeps an open room after its group goes, refuses its save, then holds the round back", async () => {
+    await goLive();
+    openTab("ADKAR");
+    const { finish } = holdEnd();
+    fireEvent.click(screen.getByRole("button", { name: `Delete the group Support from ${NAME}` }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog", { name: "End the live room?" })).getByRole(
+        "button",
+        { name: "End it and delete" }
+      )
+    );
+    await act(async () => finish());
+    expect(groupsNow().map((g) => g.id)).toEqual(["g2"]);
+    // The ended room stays until the host closes it; its Save round is refused.
+    expect(screen.getByText("The live room")).toBeInTheDocument();
+    let saved: false | (() => void) = () => undefined;
+    act(() => {
+      saved = panel.props!.onSave(roomResult([0, 0, 0, 5, 0, 0, 0]));
+    });
+    expect(saved).toBe(false);
+    expect(
+      screen.getByText("That group was removed, so the result wasn't saved.")
+    ).toBeInTheDocument();
+    expect(groupsNow()[0].curve).toBeUndefined();
+    // Closed, no new round can start for a group that's gone.
+    act(() => panel.close());
+    expect(
+      screen.getByText("That group was removed. Close this and ask another group.")
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Count the slips" })).toBeNull();
+    expect(screen.queryByText(ADKAR_CURVE_ROOM_NOTE)).toBeNull();
+  });
+
   it("deletes another group at once, without asking", async () => {
     await goLive();
     openTab("ADKAR");
