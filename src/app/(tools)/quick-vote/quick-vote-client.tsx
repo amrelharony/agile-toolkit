@@ -24,9 +24,12 @@ import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { focusAfterRemoval } from "@/app/(tools)/sprint-goal/focus";
 import { toast } from "@/lib/utils/toast";
 import { VOTE_LIMITS } from "@/lib/realtime/vote-room/protocol";
-import { presetById, type QuickVotePreset } from "@/lib/quick-vote/presets";
+import { XY_AXES, presetById, xyAxesOf, type QuickVotePreset } from "@/lib/quick-vote/presets";
+import { OWN_BACKDROP } from "@/lib/quick-vote/backdrop-ids";
+import { QV_OWN_PICTURE_ADDED } from "@/lib/site/workshop-disclosure";
 import {
   DEFAULT_PRESET_ID,
+  ITEM_MAX,
   currentDraft,
   draftEdited,
   draftFromPreset,
@@ -69,13 +72,24 @@ import { buildExample, type QuickVoteExample } from "./example";
 import { toMarkdown } from "./markdown";
 import { composerSources, savedFromRound } from "./model";
 import { DELETE_FORMAT_SELECTOR, PresetPicker } from "./preset-picker";
-import { RoundComposer, addToList } from "./round-composer";
+import { RoundComposer, addToList, type OwnPicture } from "./round-composer";
 import { RunRound } from "./run-round";
 import { DELETE_RESULT_SELECTOR, ResultsList } from "./results-list";
 import { SaveFormatForm } from "./save-format-form";
 
 const DEFAULT_PRESET = presetById(DEFAULT_PRESET_ID) as QuickVotePreset;
-const FIELD_ORDER: DraftField[] = ["question", "options", "labels", "limit", "min", "max", "unit"];
+const FIELD_ORDER: DraftField[] = [
+  "question",
+  "axes",
+  "points",
+  "items",
+  "options",
+  "labels",
+  "limit",
+  "min",
+  "max",
+  "unit",
+];
 
 const ws = () => useWorkspaceStore.getState();
 
@@ -113,6 +127,13 @@ const freshDraft = (fallback: RoundDraft) =>
  * use hold-up cards on phones. Saved rounds keep their totals only, can be
  * exported or sent to the Decision Log or the retro, and a guess or a
  * value vote takes its follow-up there. The example is a read-only preview.
+ *
+ * A pin on the host's own picture keeps the picture here, in the page's
+ * state, as a `blob:` address for the round's life: from the form, through
+ * the live room, to its results. It is let go (revoked) once nothing uses
+ * it (the round set up is on another picture or format, and no live room
+ * of this page is open), when another picture replaces it, and when the
+ * page goes. It is never stored or sent: the round keeps only `own`.
  */
 export function QuickVoteClient() {
   const [ready, setReady] = useState(quickVoteReady);
@@ -159,6 +180,49 @@ export function QuickVoteClient() {
   const resultsRef = useRef<HTMLUListElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const formatsRef = useRef<HTMLUListElement>(null);
+
+  /* ── The host's own picture (pin on a picture) ──────────────────────── */
+
+  const [ownPicture, setOwnPicture] = useState<OwnPicture | null>(null);
+  const [roomOpen, setRoomOpen] = useState(false);
+  const pictureUrl = useRef<string | null>(null);
+  const usesOwnPicture = draft.presetId === "pin" && draft.backdrop === OWN_BACKDROP;
+  // A pin on the host's own picture runs only once the picture is chosen:
+  // until then nothing is handed over, so an open live room keeps asking
+  // its last round rather than one phones can't see.
+  const roundToRun = usesOwnPicture && !ownPicture ? null : round;
+
+  /** Take a new picture (or none), letting the one before go. */
+  const replacePicture = (next: OwnPicture | null) => {
+    if (pictureUrl.current && pictureUrl.current !== next?.url) {
+      URL.revokeObjectURL(pictureUrl.current);
+    }
+    pictureUrl.current = next?.url ?? null;
+    setOwnPicture(next);
+  };
+
+  const pickPicture = (file: File) => {
+    if (readOnly) return;
+    replacePicture({ url: URL.createObjectURL(file), name: file.name });
+    announce(QV_OWN_PICTURE_ADDED);
+  };
+
+  // Let the picture go once nothing uses it: the round set up is on
+  // another picture or format, and no live room here might still show it.
+  useEffect(() => {
+    if (ownPicture && !usesOwnPicture && !roomOpen) replacePicture(null);
+    // replacePicture reads only the ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ownPicture, usesOwnPicture, roomOpen]);
+
+  // The page went: so does the picture.
+  useEffect(
+    () => () => {
+      if (pictureUrl.current) URL.revokeObjectURL(pictureUrl.current);
+      pictureUrl.current = null;
+    },
+    []
+  );
 
   /* ── The round being set up ─────────────────────────────────────────── */
 
@@ -258,6 +322,53 @@ export function QuickVoteClient() {
 
   const fillFromList = (list: string[], from: string) =>
     changeOptions(() => addToList("", list, maxOptions), `Filled the options from ${from}`);
+
+  /** 2×2 and XY plot: the items to place, from the backlog or the retro board, with Undo. */
+  const fillItems = (list: string[], from: string) => {
+    if (readOnly) return;
+    const before = freshDraft(draft);
+    const text = addToList("", list, preset.grid?.maxItems ?? list.length, ITEM_MAX);
+    if (text === before.itemsText) {
+      announce("Those items are already in the list.");
+      return;
+    }
+    undoable({
+      label: `Filled the items from ${from}`,
+      kind: "success",
+      id: "quick-vote-items",
+      apply: () => setDraft({ ...freshDraft(before), itemsText: text }),
+      revert: () => setDraft({ ...freshDraft(before), itemsText: before.itemsText }),
+    });
+  };
+
+  /**
+   * 2×2 and XY plot: one tap sets both questions to a ready-made pair. Two
+   * questions the host typed come back with Undo.
+   */
+  const setAxes = (id: string) => {
+    if (readOnly) return;
+    const axes = XY_AXES.find((a) => a.id === id);
+    if (!axes) return;
+    const before = freshDraft(draft);
+    const next = { ...before, acrossText: axes.across, upText: axes.up };
+    const typed =
+      !xyAxesOf(before.acrossText, before.upText) &&
+      (before.acrossText.trim() !== "" || before.upText.trim() !== "");
+    if (!typed) {
+      setDraft(next);
+    } else {
+      undoable({
+        label: `Asked about ${axes.name.toLowerCase()} in place of your questions`,
+        id: "quick-vote-axes",
+        apply: () => setDraft({ ...freshDraft(before), acrossText: axes.across, upText: axes.up }),
+        revert: () =>
+          setDraft({ ...freshDraft(before), acrossText: before.acrossText, upText: before.upText }),
+      });
+      // The Undo toast says what changed.
+      return;
+    }
+    announce(`Across: ${axes.across} Up: ${axes.up}`);
+  };
 
   const startOver = () => {
     if (readOnly) return;
@@ -458,7 +569,9 @@ export function QuickVoteClient() {
       ? "Loading your saved rounds…"
       : firstProblem
         ? `Finish setting up the round first: ${firstProblem}`
-        : null;
+        : usesOwnPicture && !ownPicture
+          ? "Choose your picture first, under Picture above."
+          : null;
 
   return (
     <ToolPageWrapper
@@ -520,6 +633,10 @@ export function QuickVoteClient() {
               onChange={change}
               onAddOptions={addOptions}
               onUseList={fillFromList}
+              onUseItems={fillItems}
+              onSetAxes={setAxes}
+              ownPicture={ownPicture}
+              onPickPicture={pickPicture}
               onStartOver={startOver}
               sources={sources}
               readOnly={readOnly}
@@ -536,7 +653,7 @@ export function QuickVoteClient() {
           <SectionCard title="Run it" icon={Radio}>
             <RunRound
               preset={preset}
-              round={round}
+              round={roundToRun}
               blockedReason={blockedReason}
               onSave={saveRound}
               onSaveCounts={saveCounts}
@@ -547,6 +664,8 @@ export function QuickVoteClient() {
                   mode: "cards",
                 })
               }
+              onRoomChange={setRoomOpen}
+              pictureUrl={ownPicture?.url ?? null}
               readOnly={readOnly}
             />
           </SectionCard>

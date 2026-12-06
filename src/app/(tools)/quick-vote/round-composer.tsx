@@ -11,15 +11,24 @@
  * is still missing; a blank is never defaulted. "Suggest
  * options" asks Amr's AI, or answers without it, and nothing is added until
  * the host adds it (with Undo).
+ *
+ * A 2×2 and XY plot sets its two questions (one tap for a ready-made pair),
+ * the answers on each scale and the items to place, which "Use the
+ * backlog" and "Use the retro board" fill (with Undo); "Suggest options"
+ * isn't offered, as it suggests answers, not items. A pin on a picture
+ * sets its questions and its picture: one of our drawings, or the host's
+ * own, which stays on this screen (never stored or sent) and is asked for
+ * again after a reload. The picture preview loads only for this format.
  */
 
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type ChangeEvent } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ListPlus, RotateCcw } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { Button } from "@/components/ui/button";
-import { Field } from "@/components/ui/field";
+import { Field, type FieldControlProps } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup } from "@/components/ui/toggle-group";
@@ -30,19 +39,65 @@ import {
   suggestOptionsTask,
 } from "@/lib/ai/tasks/_example.lite";
 import { VOTE_LIMITS } from "@/lib/realtime/vote-room/protocol";
-import { FEELINGS, feelingsQuestion, type QuickVotePreset } from "@/lib/quick-vote/presets";
 import {
+  FEELINGS,
+  XY_AXES,
+  feelingsQuestion,
+  xyAxesOf,
+  type QuickVotePreset,
+} from "@/lib/quick-vote/presets";
+import {
+  AXIS_MAX,
+  ITEMS_TEXT_MAX,
   LIST_TEXT_MAX,
   OPTION_MAX,
   QUESTION_MAX,
   UNIT_MAX,
+  axesErrorOn,
+  draftItems,
   draftOptions,
   draftPoints,
   parseLines,
   type DraftField,
   type RoundDraft,
 } from "@/lib/quick-vote/draft";
+import {
+  OWN_BACKDROP,
+  PIN_BACKDROP_IDS,
+  backdropName,
+  type PinBackdrop,
+} from "@/lib/quick-vote/backdrop-ids";
+import { QV_OWN_PICTURE_AGAIN, QV_OWN_PICTURE_NOTE } from "@/lib/site/workshop-disclosure";
 import type { ComposerSources } from "./model";
+
+/** The picture with its grid: loads only once a pin round is set up. */
+const PairGridBoard = dynamic(
+  () => import("@/components/collab/vote-room/pair-grid-board").then((m) => m.PairGridBoard),
+  { ssr: false, loading: () => null }
+);
+
+/** The host's own picture: kept on this screen only, for the round's life. */
+export interface OwnPicture {
+  url: string;
+  name: string;
+}
+
+/** The files a picture may be: what every browser shows. */
+export const PICTURE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
+/** The largest picture taken, in bytes (10 MB). */
+export const PICTURE_MAX_BYTES = 10 * 1024 * 1024;
+
+/** Why a picked file can't be the round's picture, or null when it can. */
+export function pictureProblem(file: { type: string; size: number }): string | null {
+  if (!(PICTURE_TYPES as readonly string[]).includes(file.type)) {
+    return "Pick a PNG, JPEG, WebP or GIF picture.";
+  }
+  if (file.size > PICTURE_MAX_BYTES) return "That picture is over 10 MB: pick a smaller one.";
+  return null;
+}
+
+/** The pictures the form offers: our drawings, then the host's own. */
+const PICTURE_CHOICES: readonly PinBackdrop[] = [...PIN_BACKDROP_IDS, OWN_BACKDROP];
 
 export interface RoundComposerProps {
   draft: RoundDraft;
@@ -53,6 +108,14 @@ export interface RoundComposerProps {
   onAddOptions: (options: string[]) => void;
   /** Replace the list with one from the backlog or the retro, with Undo. */
   onUseList: (options: string[], from: string) => void;
+  /** 2×2 and XY plot: replace the items with a list from the backlog or the retro, with Undo. */
+  onUseItems?: (items: string[], from: string) => void;
+  /** 2×2 and XY plot: set both questions to a ready-made pair (by id). */
+  onSetAxes?: (axesId: string) => void;
+  /** Pin on a picture: the host's own picture, if picked. */
+  ownPicture?: OwnPicture | null;
+  /** Pin on a picture: a file the host picked, already checked. */
+  onPickPicture?: (file: File) => void;
   /** Back to the format's own question and answers. */
   onStartOver: () => void;
   sources: ComposerSources;
@@ -82,6 +145,10 @@ export function RoundComposer({
   onChange,
   onAddOptions,
   onUseList,
+  onUseItems,
+  onSetAxes,
+  ownPicture = null,
+  onPickPicture,
   onStartOver,
   sources,
   readOnly = false,
@@ -98,6 +165,7 @@ export function RoundComposer({
   /** Around the suggest buttons: where focus goes back to when the list is dismissed. */
   const askRef = useRef<HTMLDivElement>(null);
   const itemSelectId = useId();
+  const axesErrorId = useId();
   const touch = (f: DraftField) => () =>
     setTouched((prev) => (prev.has(f) ? prev : new Set(prev).add(f)));
   const shown = (f: DraftField) => (touched.has(f) ? errors[f] : undefined);
@@ -108,8 +176,36 @@ export function RoundComposer({
   const answers =
     preset.kind === "scale"
       ? draftPoints(draft, preset).map((p) => p.label)
-      : options.map((o) => o.text);
+      : preset.kind === "pair"
+        ? []
+        : options.map((o) => o.text);
   const question = draft.question.trim();
+  const itemsMax = preset.grid?.maxItems ?? 0;
+  const items = preset.grid ? draftItems(draft) : [];
+  const axes = preset.editable === "axes" ? xyAxesOf(draft.acrossText, draft.upText) : undefined;
+  // The two questions share one check: its message goes under the box it's
+  // about, or, when it's about both, once under the pair with both marked.
+  const axesError = shown("axes");
+  const axesOn = axesError ? axesErrorOn(draft) : null;
+  const axisProps = (props: FieldControlProps): FieldControlProps =>
+    axesOn === "both"
+      ? {
+          ...props,
+          "aria-invalid": true,
+          "aria-describedby": [props["aria-describedby"], axesErrorId].filter(Boolean).join(" "),
+        }
+      : props;
+  const [pictureError, setPictureError] = useState<string | null>(null);
+
+  const readPicture = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    // Let the same file be picked again later.
+    e.target.value = "";
+    if (!file) return;
+    const problem = pictureProblem(file);
+    setPictureError(problem);
+    if (!problem) onPickPicture?.(file);
+  };
 
   return (
     <div className="space-y-4">
@@ -212,6 +308,185 @@ export function RoundComposer({
                 askRef.current?.querySelector<HTMLElement>('[data-testid="ai-button"]')
               }
             />
+          )}
+        </div>
+      )}
+
+      {preset.editable === "axes" && (
+        <div className="space-y-3">
+          <ToggleGroup
+            label="Ready-made questions"
+            options={XY_AXES.map((a) => ({ value: a.id, label: a.name }))}
+            value={axes?.id ?? null}
+            onValueChange={(id) => {
+              if (!readOnly) onSetAxes?.(id);
+            }}
+          />
+          <Field
+            label="Across: the first question"
+            error={axesOn === "across" ? axesError : undefined}
+            required
+          >
+            {(props) => (
+              <Input
+                {...axisProps(props)}
+                value={draft.acrossText}
+                maxLength={AXIS_MAX}
+                disabled={readOnly}
+                onChange={(e) => onChange({ acrossText: e.target.value })}
+                onBlur={touch("axes")}
+              />
+            )}
+          </Field>
+          <Field
+            label="Up: the second question"
+            error={axesOn === "up" ? axesError : undefined}
+            required
+          >
+            {(props) => (
+              <Input
+                {...axisProps(props)}
+                value={draft.upText}
+                maxLength={AXIS_MAX}
+                disabled={readOnly}
+                onChange={(e) => onChange({ upText: e.target.value })}
+                onBlur={touch("axes")}
+              />
+            )}
+          </Field>
+          {axesOn === "both" && (
+            <p id={axesErrorId} className="text-xs text-danger" role="alert">
+              {axesError}
+            </p>
+          )}
+          <Field
+            label="Answers on each scale, lowest first, one per line"
+            hint={`${VOTE_LIMITS.minPairPoints} to ${VOTE_LIMITS.maxPairPoints}. Two make a 2×2.`}
+            error={shown("points")}
+            required
+          >
+            {(props) => (
+              <Textarea
+                {...props}
+                rows={3}
+                value={draft.pointsText}
+                maxLength={LIST_TEXT_MAX}
+                disabled={readOnly}
+                onChange={(e) => onChange({ pointsText: e.target.value })}
+                onBlur={touch("points")}
+              />
+            )}
+          </Field>
+          <Field
+            label="Items to place, one per line"
+            hint={`${items.length} of ${itemsMax} at most. Paste a list: bullets and numbers are dropped.`}
+            error={shown("items")}
+            required
+          >
+            {(props) => (
+              <Textarea
+                {...props}
+                rows={5}
+                value={draft.itemsText}
+                maxLength={ITEMS_TEXT_MAX}
+                disabled={readOnly}
+                onChange={(e) => onChange({ itemsText: e.target.value })}
+                onBlur={touch("items")}
+              />
+            )}
+          </Field>
+          {(sources.backlog.length >= 1 || sources.retro.length >= 1) && (
+            <div className="flex flex-wrap items-start gap-2">
+              {sources.backlog.length >= 1 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="gap-1.5"
+                  disabled={readOnly}
+                  onClick={() => onUseItems?.(sources.backlog.slice(0, itemsMax), "the backlog")}
+                >
+                  <ListPlus aria-hidden="true" />
+                  Use the backlog
+                </Button>
+              )}
+              {sources.retro.length >= 1 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="gap-1.5"
+                  disabled={readOnly}
+                  onClick={() => onUseItems?.(sources.retro.slice(0, itemsMax), "the retro board")}
+                >
+                  <ListPlus aria-hidden="true" />
+                  Use the retro board
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {preset.editable === "picture" && (
+        <div className="space-y-3">
+          <Field
+            label="Questions to pin, one per line"
+            hint={`1 to ${itemsMax}. Everyone taps one spot on the picture for each.`}
+            error={shown("items")}
+            required
+          >
+            {(props) => (
+              <Textarea
+                {...props}
+                rows={3}
+                value={draft.itemsText}
+                maxLength={ITEMS_TEXT_MAX}
+                disabled={readOnly}
+                onChange={(e) => onChange({ itemsText: e.target.value })}
+                onBlur={touch("items")}
+              />
+            )}
+          </Field>
+          <ToggleGroup<PinBackdrop>
+            label="Picture"
+            options={PICTURE_CHOICES.map((id) => ({
+              value: id,
+              label: backdropName(id) ?? id,
+            }))}
+            value={draft.backdrop || null}
+            onValueChange={(backdrop) => {
+              if (!readOnly) onChange({ backdrop });
+            }}
+          />
+          {draft.backdrop === OWN_BACKDROP && (
+            <div className="space-y-1.5">
+              <Field
+                label="Your picture"
+                hint={
+                  ownPicture
+                    ? `${ownPicture.name}. PNG, JPEG, WebP or GIF, up to 10 MB.`
+                    : "PNG, JPEG, WebP or GIF, up to 10 MB."
+                }
+                error={pictureError ?? undefined}
+              >
+                {(props) => (
+                  <Input
+                    {...props}
+                    type="file"
+                    accept={PICTURE_TYPES.join(",")}
+                    disabled={readOnly}
+                    onChange={readPicture}
+                    className="max-w-full"
+                  />
+                )}
+              </Field>
+              <p className="text-xs text-sub">{QV_OWN_PICTURE_NOTE}</p>
+              {!ownPicture && <p className="text-xs text-sub">{QV_OWN_PICTURE_AGAIN}</p>}
+            </div>
+          )}
+          {draft.backdrop && (draft.backdrop !== OWN_BACKDROP || ownPicture) && (
+            <PairGridBoard backdrop={draft.backdrop} pictureUrl={ownPicture?.url ?? null} />
           )}
         </div>
       )}
@@ -446,12 +721,21 @@ export function RoundComposer({
   );
 }
 
-/** The options a pasted list adds to `current`: new ones only, within the cap. */
-export function addToList(current: string, add: readonly string[], max: number): string {
-  const lines = parseLines(current, OPTION_MAX);
+/**
+ * The lines a pasted list adds to `current`: new ones only, within the cap
+ * of `max` lines, each cut at `lineMax` characters (an option's 120 by
+ * default; a 2×2's items take `ITEM_MAX`).
+ */
+export function addToList(
+  current: string,
+  add: readonly string[],
+  max: number,
+  lineMax: number = OPTION_MAX
+): string {
+  const lines = parseLines(current, lineMax);
   const seen = new Set(lines.map((l) => l.toLowerCase()));
   for (const raw of add) {
-    const t = parseLines(raw, OPTION_MAX)[0];
+    const t = parseLines(raw, lineMax)[0];
     if (!t || seen.has(t.toLowerCase()) || lines.length >= max) continue;
     seen.add(t.toLowerCase());
     lines.push(t);
