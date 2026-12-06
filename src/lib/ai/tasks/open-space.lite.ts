@@ -60,7 +60,7 @@ function placed(e: OpenSpaceEvent, s: OpenSpaceSession): boolean {
 /** The task's input for an event, and each short id's session. */
 export interface ProceedingsAsk {
   input: ProceedingsInput;
-  /** Short id ("s1") → the session's own id. */
+  /** Short id ("s1") → the session's own id, for the sessions the fitted input holds. */
   ids: Record<string, string>;
   /** How many sessions the input holds, and how many could have gone (after the fitter). */
   read: number;
@@ -87,10 +87,10 @@ export function proceedingsAskFor(
     .sort((a, b) => (b.s.interest ?? 0) - (a.s.interest ?? 0) || a.i - b.i)
     .slice(0, PROCEEDINGS_MAX.sessions);
   if (!theme || !ran.some(({ s }) => (s.notes?.length ?? 0) > 0)) return null;
-  const ids: Record<string, string> = {};
+  const all: Record<string, string> = {};
   const sessions = ran.map(({ s }, i) => {
     const id = `s${i + 1}`;
-    ids[id] = s.id;
+    all[id] = s.id;
     return {
       id,
       title: cutLine(s.text, PROCEEDINGS_MAX.title) || "Untitled session",
@@ -105,6 +105,9 @@ export function proceedingsAskFor(
     };
   });
   const input = fitProceedingsInput({ theme, sessions }, budget);
+  // Only the sessions the input holds: an answer naming one the fitter left out is dropped.
+  const ids: Record<string, string> = {};
+  for (const s of input.sessions) ids[s.id] = all[s.id];
   const lines = (x: ProceedingsInput) =>
     x.sessions.reduce((n, s) => n + s.notes.length + s.actions.length, 0);
   return {

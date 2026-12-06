@@ -223,6 +223,42 @@ describe("open-space.proceedings", () => {
     expect(jsonBytes({ task: task.id, input: ask.input })).toBeLessThanOrEqual(TOOL_AI_BODY_BUDGET);
   });
 
+  it("drops an action for a session the fitter left out of the input", () => {
+    const heavy = Array.from({ length: 30 }, (_, i) =>
+      session(`h${i}`, `Session ${i}`, {
+        interest: 10,
+        notes: Array.from({ length: 6 }, (_, n) => `${n} ${"界".repeat(270)}`),
+      })
+    );
+    // Placed, an action and no notes, least wanted: the first to go.
+    const light = session("quiet", "Quiet room", {
+      interest: 0,
+      actions: [{ id: "qa", text: "Book the room again" }],
+    });
+    const e = event([...heavy, light]);
+    const ask = proceedingsAskFor(e)!;
+    expect(ask.of).toBe(31);
+    expect(ask.input.sessions.map((s) => s.id)).not.toContain("s31");
+    expect(ask.ids).not.toHaveProperty("s31");
+    expect(Object.keys(ask.ids)).toEqual(ask.input.sessions.map((s) => s.id));
+    const parsed = parseAnswer(
+      JSON.stringify({
+        summary: "Thirty sessions ran.",
+        actions: [
+          { sessionId: "s31", text: "Ask the quiet room what it needs" },
+          { sessionId: "s1", text: "Share the notes" },
+        ],
+      }),
+      task.output
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const actions = readProceedings(parsed.data, ask, e).filter((i) => i.kind === "action");
+    expect(actions).toEqual([
+      expect.objectContaining({ sessionId: "h0", text: "Share the notes" }),
+    ]);
+  });
+
   it("has a prompt that keeps to the notes and names nobody", () => {
     const system = buildTaskSystem(task, openSpaceProceedingsPrompt);
     expect(system).toMatch(/Invent no names, dates, numbers or decisions/);
