@@ -597,6 +597,27 @@ describe("tool.adkar — Kotter, Lean Change and the change curve", () => {
       await run("add_lean_item", { initiativeId: id, kind: "insight", text: "界".repeat(300) })
     ).toMatchObject({ added: false, reason: "too_big" });
     expect(stored()?.initiatives[0].leanChange).toBeUndefined();
+    // The first verbs go through the same update(), so they refuse it too.
+    expect(
+      await run("add_initiative", { name: "One more", description: "界".repeat(1000) })
+    ).toMatchObject({ added: false, reason: "too_big" });
+    expect(stored()?.initiatives).toHaveLength(261);
+  });
+
+  it("names too_big in every write's description that can grow the document", () => {
+    for (const verb of [
+      "add_initiative",
+      "update_initiative",
+      "set_group_scores",
+      "advance",
+      "step_back",
+      "set_kotter_step",
+      "add_lean_item",
+      "move_experiment",
+      "set_curve",
+    ]) {
+      expect(registry.get(`tool.adkar.${verb}`)?.description, verb).toContain("'too_big'");
+    }
   });
 
   it("says the same over MCP, reading the user's rows", async () => {

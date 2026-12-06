@@ -380,7 +380,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Add a change initiative at Awareness, entered on its start date (default today; never in the future). It goes first in the list, as on the page. Returns {added: false, reason: 'invalid_name' | 'invalid_date', message} or {added: true, id}.",
+    "Add a change initiative at Awareness, entered on its start date (default today; never in the future). It goes first in the list, as on the page. Returns {added: false, reason: 'invalid_name' | 'invalid_date' | 'too_big', message} or {added: true, id}.",
   paramsSchema: AddParams,
   handler: async (params) => addInitiative(browserStore, params),
   mcpHandler: async (params, ctx) => addInitiative(serverStore(ctx.userId), params),
@@ -428,7 +428,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Edit an initiative in place: name, owner, description (null clears the last two), or the start date (also the day it entered Awareness; not after today or its first move). Returns {updated: false, reason: 'not_found' | 'invalid_name' | 'invalid_date', message?} or {updated: true}.",
+    "Edit an initiative in place: name, owner, description (null clears the last two), or the start date (also the day it entered Awareness; not after today or its first move). Returns {updated: false, reason: 'not_found' | 'invalid_name' | 'invalid_date' | 'too_big', message?} or {updated: true}.",
   paramsSchema: UpdateParams,
   handler: async (params) => updateInitiative(browserStore, params),
   mcpHandler: async (params, ctx) => updateInitiative(serverStore(ctx.userId), params),
@@ -556,7 +556,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Score a group affected by an initiative on the five elements (1-5; null clears one). Pass groupId, or a name to find the group (case-insensitive) or add it. Returns {set: false, reason: 'not_found' | 'group_not_found' | 'invalid_name' | 'invalid_date', message?} or {set: true, groupId, scores, barrier: {element, score?, unscoredBefore?}, initiativeBarrier}.",
+    "Score a group affected by an initiative on the five elements (1-5; null clears one). Pass groupId, or a name to find the group (case-insensitive) or add it. Returns {set: false, reason: 'not_found' | 'group_not_found' | 'invalid_name' | 'invalid_date' | 'too_big', message?} or {set: true, groupId, scores, barrier: {element, score?, unscoredBefore?}, initiativeBarrier}.",
   paramsSchema: GroupParams,
   handler: async (params) => setGroupScores(browserStore, params),
   mcpHandler: async (params, ctx) => setGroupScores(serverStore(ctx.userId), params),
@@ -614,7 +614,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Move an initiative to the next stage, entered on `on` (default today; backdatable, not before its last move). pastBarrier lists groups whose barrier it has now moved past. Returns {moved: false, reason: 'not_found' | 'invalid_date' | 'at_final_stage', message?} or {moved: true, from, stage, enteredAt, pastBarrier}.",
+    "Move an initiative to the next stage, entered on `on` (default today; backdatable, not before its last move). pastBarrier lists groups whose barrier it has now moved past. Returns {moved: false, reason: 'not_found' | 'invalid_date' | 'at_final_stage' | 'too_big', message?} or {moved: true, from, stage, enteredAt, pastBarrier}.",
   paramsSchema: MoveParams,
   handler: async (params) => move(browserStore, params, "advance"),
   mcpHandler: async (params, ctx) => move(serverStore(ctx.userId), params, "advance"),
@@ -627,7 +627,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Move an initiative back a stage when adoption slipped, from `on` (default today; not before its last move). The history keeps both moves. Returns {moved: false, reason: 'not_found' | 'invalid_date' | 'at_first_stage', message?} or {moved: true, from, stage, enteredAt, pastBarrier}.",
+    "Move an initiative back a stage when adoption slipped, from `on` (default today; not before its last move). The history keeps both moves. Returns {moved: false, reason: 'not_found' | 'invalid_date' | 'at_first_stage' | 'too_big', message?} or {moved: true, from, stage, enteredAt, pastBarrier}.",
   paramsSchema: MoveParams,
   handler: async (params) => move(browserStore, params, "back"),
   mcpHandler: async (params, ctx) => move(serverStore(ctx.userId), params, "back"),
