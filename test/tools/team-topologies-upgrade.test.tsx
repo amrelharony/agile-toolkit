@@ -75,8 +75,11 @@ vi.mock("@/components/collab/vote-room/vote-round-panel", () => {
     kit.props = props;
     const live = props.onLiveChange as (l: { minN: number; unsaved: boolean } | null) => void;
     const endRef = props.endRoomRef as { current: null | (() => Promise<void>) } | undefined;
+    // The run panel's "Pass one phone round" rides in the kit's one-screen slot.
+    const also = props.alsoOneScreen as { action?: ReactNode } | undefined;
     return (
       <div data-testid="vote-round-panel">
+        {also?.action}
         <button
           type="button"
           onClick={() => {
@@ -564,6 +567,38 @@ describe("Team Types: checking a team's load", () => {
     });
     expect(logged(A.LOAD_RECORDED)[0].payload).toEqual({ source: "room", responses: 4 });
     expect(kit.ended).toBe(0);
+  });
+
+  it("asks to close a phone round in its own words: nothing is broadcast, so no phones are promised", async () => {
+    seed({
+      teams: [team("a", "Ops", { type: "platform" }), team("b", "Data", { type: "platform" })],
+    });
+    renderPage();
+    await pickTeam("Ops");
+    fireEvent.click(screen.getByRole("button", { name: "Pass one phone round" }));
+    const round = screen.getByTestId("pass-device-round");
+    for (const group of within(round).getAllByRole("radiogroup")) {
+      fireEvent.click(within(group).getByRole("radio", { name: "Rarely" }));
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Done, hide my answers" }));
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Which team?" })).toBeDisabled()
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Check load: Data" }));
+    const dialog = await screen.findByRole("dialog", { name: "Close the phone round?" });
+    expect(
+      within(dialog).getByText(
+        "The phone round closes, and any answers it holds that aren't saved are dropped."
+      )
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByText(/phones hear/)).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close the round" }));
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("combobox", { name: "Which team?" }) as HTMLSelectElement).value
+      ).toBe("b")
+    );
+    expect(screen.getByRole("combobox", { name: "Which team?" })).not.toBeDisabled();
   });
 
   it("refuses the save when the round's team was removed meanwhile", async () => {

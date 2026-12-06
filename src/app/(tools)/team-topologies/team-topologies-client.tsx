@@ -99,6 +99,25 @@ const ImportTeamsDialog = dynamic(
 /** Said when a load check's team was removed while it ran. */
 export const TEAM_GONE = "That team was removed, so the result wasn't saved.";
 
+/**
+ * What the page asks before a change ends the running round: the live
+ * room's words (phones hear the end), or the phone round's, which nothing
+ * broadcasts (its words as the run panel's own Close the round).
+ */
+export const END_ROUND_ASK = {
+  room: {
+    title: "End the live round?",
+    description:
+      "The load check that's running ends: phones hear that the host ended it, and answers not saved are dropped.",
+    confirmLabel: "End the round",
+  },
+  device: {
+    title: "Close the phone round?",
+    description: "The phone round closes, and any answers it holds that aren't saved are dropped.",
+    confirmLabel: "Close the round",
+  },
+} as const;
+
 /** The Undo toasts' ids, so no two actions' toasts merge. */
 export const TOAST_IDS = {
   teamRemoved: "team-topologies-team-removed",
@@ -640,6 +659,8 @@ export function TeamTopologiesClient() {
     const last = own[own.length - 1];
     return last ? (loadReading(inst, last).band?.label ?? null) : null;
   };
+  // A phone round broadcasts nothing: only a live room's ask says phones hear the end.
+  const endAsk = live ? END_ROUND_ASK.room : END_ROUND_ASK.device;
 
   return (
     <ToolPageWrapper toolId="team-topologies" title={TITLE} description={DESCRIPTION}>
@@ -925,9 +946,9 @@ export function TeamTopologiesClient() {
         onOpenChange={(open) => {
           if (!open) setAsk(null);
         }}
-        title="End the live round?"
-        description="The load check that's running ends: phones hear that the host ended it, and answers not saved are dropped."
-        confirmLabel="End the round"
+        title={endAsk.title}
+        description={endAsk.description}
+        confirmLabel={endAsk.confirmLabel}
         tone="danger"
         onConfirm={() => void endAndGo()}
       />
