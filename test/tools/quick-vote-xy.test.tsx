@@ -379,6 +379,26 @@ describe("Pin on a picture", () => {
     expect(await screen.findByRole("img", { name: /^Mountain: / })).toBeInTheDocument();
   });
 
+  it("says how count entry's boxes map onto the picture, and a hand count lands where it says", async () => {
+    await renderPage();
+    pickFormat("Pin on a picture");
+    expect(
+      screen.getByText(
+        /count entry's rows are the picture's columns from the left, and its columns are the picture's rows counted from the bottom\.$/
+      )
+    ).toBeVisible();
+    // Row 2 from the top, column 4: count entry's row 4, its column 5 − 2 + 1 = 4.
+    fireEvent.change(screen.getByLabelText("Where are we now?: 4, then 4"), {
+      target: { value: "3" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    expect(qv().results[0]).toMatchObject({ presetId: "pin", result: { kind: "pair" } });
+    expect(
+      screen.getByText("3 people answered. Most taps: row 2, column 4 (3 of 3).")
+    ).toBeVisible();
+  });
+
   it("checks the host's own picture, shows it, and keeps it out of the store", async () => {
     await renderPage();
     pickFormat("Pin on a picture");

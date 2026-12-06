@@ -238,7 +238,11 @@ export function RunRound({
             : anonymous
               ? `${preset.name} keeps each answer anonymous, and a card held up shows the room who picked what. Run it in a live room, or on paper slips you collect and count.`
               : preset.kind === "pair"
-                ? `${preset.name} puts each answer on a grid, which a card can't show. Run it in a live room, or collect the spots on paper and enter the counts.`
+                ? preset.editable === "picture"
+                  ? // The kit's count entry lays a pair round out as two
+                    // questions, not as the picture: say how its boxes map.
+                    `${preset.name} puts each answer on a picture, which a card can't show. Run it in a live room, or collect the taps on paper and enter the counts: count entry's rows are the picture's columns from the left, and its columns are the picture's rows counted from the bottom.`
+                  : `${preset.name} puts each answer on a grid, which a card can't show. Run it in a live room, or collect the spots on paper and enter the counts.`
                 : `${preset.name} needs each person's own answer, so it runs in a live room rather than on cards.`}
         </p>
         {preset.cards && (
