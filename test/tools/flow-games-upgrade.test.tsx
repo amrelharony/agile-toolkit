@@ -64,6 +64,7 @@ vi.mock("@/components/shared/export-button", () => ({
 vi.mock("@/lib/auth/auth-provider", () => ({ useAuthOptional: () => null }));
 
 import { FlowGamesClient } from "@/app/(tools)/flow-games/flow-games-client";
+import { foundLine } from "@/app/(tools)/flow-games/debrief-panel";
 import { buildExample } from "@/app/(tools)/flow-games/example";
 import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
 import { RETRO_BOARD_ID } from "@/lib/handoffs/targets/retro-board";
@@ -524,6 +525,11 @@ describe("the debrief", () => {
     expect(screen.queryByText(FLOW_GAMES_AI_LINE)).toBeNull();
     act(() => lastUndo().revert());
     expect(runById(id(1))?.debrief).toBeUndefined();
+  });
+
+  it("announces the suggestions found, one line in the singular", () => {
+    expect(foundLine(1)).toBe("1 debrief line below. Keep it if it fits.");
+    expect(foundLine(6)).toBe("6 debrief lines below. Keep the ones that fit.");
   });
 
   it("shows the AI line beside Ask Amr while the button would send", async () => {

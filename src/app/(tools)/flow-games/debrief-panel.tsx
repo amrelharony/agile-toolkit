@@ -32,6 +32,12 @@ interface Suggestion {
   takeaway: boolean;
 }
 
+/** "3 debrief lines below. Keep the ones that fit." (one line reads in the singular) */
+export const foundLine = (n: number) =>
+  n === 1
+    ? "1 debrief line below. Keep it if it fits."
+    : `${n} debrief lines below. Keep the ones that fit.`;
+
 /**
  * The debrief: Ask Amr for questions and a takeaway (or Suggest without
  * AI, from our own templates with the round numbers), keep the ones that
@@ -84,7 +90,7 @@ export function DebriefPanel({
                 ...(data.takeaway ? [{ key: "t", text: data.takeaway, takeaway: true }] : []),
               ];
               setFound({ items, source: meta.source });
-              announce(`${items.length} debrief lines below. Keep the ones that fit.`);
+              announce(foundLine(items.length));
             }}
           />
           {/* Said only while the button sends to the AI service (or may, while

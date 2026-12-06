@@ -65,7 +65,7 @@ export const DEBRIEF_FULL = `This game keeps ${FLOW_GAMES_LIMITS.debrief} debrie
 export const DEBRIEF_THERE = "Those lines are already in the debrief.";
 export const EXAMPLE_NOT_SENT = "Example games can't be sent.";
 
-/** "That run is a Dot game: record a round with its rule and counts." */
+/** "That game is a Dot game: record a round with its rule and counts." */
 export function wrongGame(run: FlowGameRun): string {
   if (run.game === "featureban" || run.game === "dice-of-debt")
     return `${FLOW_GAME_NAMES[run.game]} is played on the page.`;
@@ -75,12 +75,15 @@ export function wrongGame(run: FlowGameRun): string {
       : run.game === "dots"
         ? "its rule and counts"
         : "its estimate, the balls passed, the drops or the change";
-  return `That run is a ${FLOW_GAME_NAMES[run.game]}: record a round with ${what}.`;
+  return `That game is a ${FLOW_GAME_NAMES[run.game]}: record a round with ${what}.`;
 }
 
-/** "This game has its 10 rounds. Finish it, or press Play again." */
+/**
+ * "This game has its 10 rounds. Finish it to debrief, then Play again to
+ * play once more." Play again shows only on a finished game.
+ */
 export const roundsFull = (n: number) =>
-  `This game has its ${n} rounds. Finish it, or press Play again.`;
+  `This game has its ${n} rounds. Finish it to debrief, then Play again to play once more.`;
 
 export type Plan<T extends object = object> =
   | ({ ok: true; state: FlowGamesState } & T)

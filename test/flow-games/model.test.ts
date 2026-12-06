@@ -160,7 +160,8 @@ describe("planRecordRound", () => {
       s = ok(planRecordRound(s, id(1), { game: "dots", round }, NOW)).state;
     expect(planRecordRound(s, id(1), { game: "dots", round }, NOW)).toEqual({
       ok: false,
-      reason: "This game has its 10 rounds. Finish it, or press Play again.",
+      reason:
+        "This game has its 10 rounds. Finish it to debrief, then Play again to play once more.",
     });
   });
 
@@ -216,7 +217,7 @@ describe("planRecordRound", () => {
     expect(planRecordRound(s, "fg_nothere", ballRound, NOW)).toEqual({ ok: false, reason: NO_RUN });
     expect(planRecordRound(s, id(1), ballRound, NOW)).toMatchObject({
       ok: false,
-      reason: expect.stringMatching(/^That run is a Dot game/),
+      reason: expect.stringMatching(/^That game is a Dot game/),
     });
     const ex = ok(planAddExamples(s, buildExample(new Date(NOW)))).state;
     expect(planRecordRound(ex, "example-fg-ball", ballRound, NOW)).toEqual({

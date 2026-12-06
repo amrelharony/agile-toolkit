@@ -224,7 +224,7 @@ describe("tool.flow_games: in the browser", () => {
     });
     expect(await rec({ runId: id(2), actual: 3 })).toMatchObject({
       recorded: false,
-      reason: expect.stringMatching(/^That run is a Dot game/),
+      reason: expect.stringMatching(/^That game is a Dot game/),
     });
     expect(await rec({ runId: id(2), rule: "single" })).toMatchObject({
       recorded: false,
@@ -232,7 +232,8 @@ describe("tool.flow_games: in the browser", () => {
     });
     expect(await rec({ runId: id(3), actual: 3 })).toEqual({
       recorded: false,
-      reason: "This game has its 10 rounds. Finish it, or press Play again.",
+      reason:
+        "This game has its 10 rounds. Finish it to debrief, then Play again to play once more.",
     });
     expect(await rec({ runId: id(3) })).toMatchObject({ recorded: false });
   });
