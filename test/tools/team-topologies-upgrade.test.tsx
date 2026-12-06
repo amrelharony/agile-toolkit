@@ -399,6 +399,31 @@ describe("Team Types: how teams work together and the map", () => {
     expect(links()).toHaveLength(1);
   });
 
+  it("refuses a link between an example team and an own one, and Clear example takes any such link with Undo", async () => {
+    const ex = buildExample(todayLocalISO());
+    const cloud = ex.teams.find((t) => t.name === "Cloud Platform") as OrgTeam;
+    // One stored before the page refused them, or synced in from elsewhere.
+    const mixed = link("tint_mixed", cloud.id, "m");
+    seed({ teams: [...ex.teams, team("m", "Mobile")], links: [...ex.links, mixed] });
+    renderPage();
+    fireEvent.change(screen.getByRole("combobox", { name: /From:/ }), {
+      target: { value: cloud.id },
+    });
+    fireEvent.change(screen.getByRole("combobox", { name: /To:/ }), { target: { value: "m" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Facilitating" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add link" }));
+    expect(
+      await screen.findByText("Example teams can't be linked to your own teams.")
+    ).toBeInTheDocument();
+    expect(links()).toHaveLength(ex.links.length + 1);
+    fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
+    expect(teams().map((t) => t.id)).toEqual(["m"]);
+    expect(links()).toEqual([]);
+    act(() => lastUndo().revert());
+    expect(links().map((l) => l.id)).toContain("tint_mixed");
+    expect(links()).toHaveLength(ex.links.length + 1);
+  });
+
   it("gives the map a table: From, Mode, To, Until, Status", async () => {
     seed({
       teams: [

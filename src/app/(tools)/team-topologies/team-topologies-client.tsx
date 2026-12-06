@@ -513,7 +513,10 @@ export function TeamTopologiesClient() {
         id: TOAST_IDS.exampleCleared,
         apply: () => {
           teams = (ws().orgTeams ?? []).filter((t) => isExampleId(t.id));
-          links = (ws().teamInteractions ?? []).filter((l) => isExampleId(l.id));
+          // An example link, or any link with an example team on a side: none is left pointing at nothing.
+          links = (ws().teamInteractions ?? []).filter(
+            (l) => isExampleId(l.id) || isExampleId(l.from) || isExampleId(l.to)
+          );
           // The engine's collection is shared: only this tool's example rounds go.
           gone = (ws().assessmentRounds ?? []).filter(
             (r) => isExampleId(r.id) && r.toolId === TEAM_TOPOLOGIES_TOOL

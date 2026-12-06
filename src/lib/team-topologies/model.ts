@@ -888,9 +888,14 @@ export function sameLink(
   );
 }
 
+/** Said when a link would join an example team and one of the person's own. */
+export const EXAMPLE_LINK_REFUSED = "Example teams can't be linked to your own teams.";
+
 /**
  * A link form checked, and the link it saves (keeping `current`'s note and
- * when it was made): two different teams on the map, a known mode and
+ * when it was made): two different teams on the map, never an example team
+ * with one of the person's own (Clear example would leave it pointing at
+ * nothing, and Amr's `set_interaction` refuses it too), a known mode and
  * status, the purpose's cap, an end day that is a real day, and no second
  * live link of the same kind between the same teams. The map keeps
  * TEAM_TOPOLOGY_MAX.interactions links.
@@ -910,6 +915,9 @@ export function validateInteraction(
   if (!draft.from || !ids.has(draft.from)) errors.from = "Pick the team that offers or helps.";
   if (!draft.to || !ids.has(draft.to)) errors.to = "Pick the team that uses it or is helped.";
   else if (draft.to === draft.from) errors.to = "Pick two different teams.";
+  else if (!errors.from && isExampleId(draft.from) !== isExampleId(draft.to)) {
+    errors.to = EXAMPLE_LINK_REFUSED;
+  }
   if (!(TEAM_INTERACTION_MODES as readonly string[]).includes(draft.mode)) {
     errors.mode = "Pick how they work together.";
   }

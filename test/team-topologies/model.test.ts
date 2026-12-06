@@ -15,6 +15,7 @@ import { TEAM_TOPOLOGY_MAX } from "@/lib/stores/workspace-types";
 import {
   EMPTY_LINK_DRAFT,
   EMPTY_TEAM_DRAFT,
+  EXAMPLE_LINK_REFUSED,
   areaLoad,
   latestLoad,
   layoutTopology,
@@ -375,6 +376,28 @@ describe("the forms' checks", () => {
       { id: "n", teams, links: [], at: AT }
     );
     expect(service.ok && "until" in service.values).toBe(false);
+  });
+
+  it("never links an example team with one of the person's own", () => {
+    const ex = exampleId("tt-a");
+    const teams = [team(ex, "Example A"), team(exampleId("tt-b"), "Example B"), team("c", "C")];
+    for (const [from, to] of [
+      [ex, "c"],
+      ["c", ex],
+    ]) {
+      const mixed = validateInteraction(
+        { ...EMPTY_LINK_DRAFT, from, to },
+        { id: "n", teams, links: [], at: AT }
+      );
+      expect(!mixed.ok && mixed.errors.to).toBe(EXAMPLE_LINK_REFUSED);
+    }
+    // Two example teams, or two of the person's own, link as before.
+    expect(
+      validateInteraction(
+        { ...EMPTY_LINK_DRAFT, from: ex, to: exampleId("tt-b") },
+        { id: "n", teams, links: [], at: AT }
+      ).ok
+    ).toBe(true);
   });
 });
 
