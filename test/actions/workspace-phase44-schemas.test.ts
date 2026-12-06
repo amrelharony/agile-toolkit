@@ -126,6 +126,7 @@ import {
   COMMUNITY_SESSION,
   DELEGATION_BOARD,
   HIRING_PLAN,
+  LATER,
   MEDDLERS_GAME,
   MULTI_TEAM_REFINEMENT,
   OPEN_SPACE_EVENT,
@@ -1924,6 +1925,34 @@ describe("P3.10 multi-team refinement sessions", () => {
     expect(useWorkspaceStore.getState().multiTeamRefinements?.map((r) => r.title)).toContain(
       "Renamed"
     );
+  });
+
+  it("read an older session still stored open as closed, as the page does", async () => {
+    // Two rows stored open (opened on two devices before they synced): the newer is the open one.
+    const older = { ...open, id: "mtref_older", title: "Older joint refinement" };
+    const newer = {
+      ...open,
+      id: "mtref_newer",
+      title: "Newer joint refinement",
+      createdAt: LATER,
+      updatedAt: LATER,
+    };
+    // The refusal names the newer one (renamed in the tab first), never the older.
+    const message =
+      /(Renamed|Newer joint refinement) \(mtref_newer\) is still open\. Close it before you open another session with several teams\./;
+    useWorkspaceStore.setState({ multiTeamRefinements: [older, newer] });
+    await action(`${T}.update`).handler(
+      { id: newer.id, patch: { title: "Renamed" } },
+      makeContext("u", "agent")
+    );
+    expect(
+      useWorkspaceStore.getState().multiTeamRefinements?.find((r) => r.id === newer.id)?.title
+    ).toBe("Renamed");
+    const second = { ...open, id: undefined, title: "Third" };
+    await expect(create(T, second)).rejects.toThrow(message);
+    listEntities.mockResolvedValue([older, newer] as never[]);
+    await expect(create(T, second, true)).rejects.toThrow(message);
+    expect(upsertEntity).not.toHaveBeenCalled();
   });
 
   it("refuse a session too big for one row, on both transports", async () => {

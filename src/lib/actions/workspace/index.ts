@@ -219,6 +219,7 @@ import {
   isPrivateView,
 } from "@/lib/team-assessments/private-views";
 import { QUIZ_ID_RE, QUIZ_REF_MAX, questionProblemText, questionProblems } from "@/lib/quiz/bank";
+import { openSession, readMultiTeamRefinements } from "@/lib/refinement/multi-team";
 import {
   QUIZ_BOARD_MODES,
   QUIZ_CAPS,
@@ -7886,8 +7887,9 @@ defineCrudActions<MultiTeamRefinement>({
   // One session open at a time: a second is refused, as the page refuses it.
   beforeWrite: async (next, _current, env) => {
     if (next.status !== "open") return;
-    const open = (await env.all()).find((s) => s.id !== next.id && s.status === "open");
-    if (open) {
+    // As the page and the verbs read them: an older row still stored open reads as closed.
+    const open = openSession(readMultiTeamRefinements(await env.all()));
+    if (open && open.id !== next.id) {
       unlessRefused(next, [
         `${open.title} (${open.id}) is still open. Close it before you open another session with several teams.`,
       ]);
