@@ -7,7 +7,7 @@
  *      what an open page with unsaved changes does
  *   2. the browser path: a game started open on the page, rounds of each
  *      built game recorded as the page checks them, and every refusal
- *   3. compare_batches, compute_featureban and compute_debt worked out with
+ *   3. compare_batches, compute_coin_flip_kanban and compute_debt worked out with
  *      no store, and list_state's coin-flip results and debt dice teams
  *   4. the MCP path: the user's synced row patched through the store's own
  *      normaliser, a refusal writing nothing, and list_state's sentTo
@@ -39,6 +39,7 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 
 import * as serverStore from "@/lib/actions/server-store";
 import { registry } from "@/lib/actions/registry";
+import { readsOnly, toolLabel } from "@/lib/agent/tool-label";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { RetroBoard } from "@/lib/stores/workspace-types";
 import { buildExample } from "@/app/(tools)/flow-games/example";
@@ -314,13 +315,18 @@ describe("tool.flow_games.compare_batches", () => {
 });
 
 describe("tool.flow_games: the coin-flip kanban and debt dice figures", () => {
-  it("reads with compute_featureban and compute_debt, in the browser and over MCP", () => {
-    for (const name of ["compute_featureban", "compute_debt"]) {
+  it("reads with compute_coin_flip_kanban and compute_debt, in the browser and over MCP", () => {
+    for (const name of ["compute_coin_flip_kanban", "compute_debt"]) {
       const action = registry.get(`tool.flow_games.${name}`);
       expect(action?.category, name).toBe("read");
       expect(action?.mcpHandler, name).toBeTypeOf("function");
       expect(action?.visitor, name).not.toBe(false);
     }
+    // The chat and the MCP list show the neutral name, never the one not yet cleared.
+    const label = toolLabel("tool_flow_games_compute_coin_flip_kanban");
+    expect(label.verb).toBe("Compute coin flip kanban");
+    expect(readsOnly(label)).toBe(true);
+    expect(registry.get("tool.flow_games.compute_featureban")).toBeUndefined();
   });
 
   it("works a coin-flip kanban round out from its seed, the same every time", async () => {
@@ -333,7 +339,7 @@ describe("tool.flow_games: the coin-flip kanban and debt dice figures", () => {
       unfinished: number;
       takeaway: string;
     };
-    const free = await run<Fb>("tool.flow_games.compute_featureban", {
+    const free = await run<Fb>("tool.flow_games.compute_coin_flip_kanban", {
       players: 4,
       days: 7,
       seed: 7,
@@ -345,7 +351,7 @@ describe("tool.flow_games: the coin-flip kanban and debt dice figures", () => {
     expect(free.takeaway).toBe(
       "At this pace a card would take about 25.5 days from start to done."
     );
-    const limited = await runMcp<Fb>("tool.flow_games.compute_featureban", {
+    const limited = await runMcp<Fb>("tool.flow_games.compute_coin_flip_kanban", {
       players: 4,
       days: 7,
       seed: 7,
@@ -354,7 +360,7 @@ describe("tool.flow_games: the coin-flip kanban and debt dice figures", () => {
     expect([limited.throughput, limited.leadDays]).toEqual([3, 6.83]);
     expect(limited.days.every((d) => d.doing <= 3 && d.checking <= 2)).toBe(true);
     expect(
-      await run("tool.flow_games.compute_featureban", { players: 4, days: 7, seed: 7 })
+      await run("tool.flow_games.compute_coin_flip_kanban", { players: 4, days: 7, seed: 7 })
     ).toEqual(free);
     // Nothing was written: the figures are worked out, never saved.
     expect(flowGamesState().runs).toEqual([]);

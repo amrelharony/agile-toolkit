@@ -20,7 +20,7 @@
  *   3. start_run       — a new game of any of the five, open on the page.
  *   4. record_round    — a ball pass, dot game or real-coin penny round on
  *                        an open game, checked as the page checks it.
- *   5. compute_featureban — one coin-flip kanban round worked out from a
+ *   5. compute_coin_flip_kanban — one coin-flip kanban round worked out from a
  *                        seed: the counts by day, the cards finished,
  *                        average WIP and the lead time. Pure.
  *   6. compute_debt    — a debt dice game for one team from a plan of
@@ -563,7 +563,7 @@ registry.register({
   mcpHandler: (p, ctx) => recordRound(serverStore(ctx.userId), p),
 });
 
-/* ── compute_featureban ──────────────────────────────────────────────── */
+/* ── compute_coin_flip_kanban ───────────────────────────────────────── */
 
 const FeaturebanParams = z.object({
   players: z
@@ -613,9 +613,9 @@ function computeFeatureban(p: z.infer<typeof FeaturebanParams>) {
 }
 
 registry.register({
-  id: "tool.flow_games.compute_featureban",
+  id: "tool.flow_games.compute_coin_flip_kanban",
   toolId: "tool.flow_games",
-  name: "compute_featureban",
+  name: "compute_coin_flip_kanban",
   category: "read",
   description:
     "Work out one coin-flip kanban round, without saving anything: each day every player flips a coin and the page makes the usual move (heads: unblock, finish, move on, help or start; tails: block your newest card, then start one), within the limits. Returns {computed: true, days:{day, doing, checking, done, blocked}[] (day 0 and the end of each day), throughput (cards finished), avgWip, leadDays|null (Little's Law on Cumulative Flow's rule; null when nothing finished), unfinished, unfinishedAge, medianCycleFinishedOnly|null, takeaway}.",
