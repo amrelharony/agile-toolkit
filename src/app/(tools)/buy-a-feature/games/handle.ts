@@ -33,16 +33,23 @@ export const undoToastId = (what: string) => `product-game:${what}:${++toastSeq}
 /**
  * Write a change with Undo: nothing is shown when the change is refused
  * (its sentence comes back); otherwise the Undo toast takes it back
- * through `revert`, against the game as it is then.
+ * through `revert`, against the game as it is then. A `label` given as a
+ * function is read after the write, so it can say what really went in.
  */
 export function writeWithUndo(
   h: GameHandle,
-  opts: { label: string; what: string; apply: GameChange; revert: GameChange; description?: string }
+  opts: {
+    label: string | (() => string);
+    what: string;
+    apply: GameChange;
+    revert: GameChange;
+    description?: string;
+  }
 ): string | null {
   const refused = h.write(opts.apply);
   if (refused) return refused;
   undoable({
-    label: opts.label,
+    label: typeof opts.label === "function" ? opts.label() : opts.label,
     description: opts.description,
     id: undoToastId(opts.what),
     // Already written above: the toast's job is the Undo.

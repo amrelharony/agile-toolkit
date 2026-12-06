@@ -5,6 +5,7 @@ import {
   PRODUCT_BOX_FORMAT,
   PRODUCT_GAMES_CREDIT,
   PRODUCT_GAME_NAMES,
+  THEMES_FULL,
   addAnswers,
   addBox,
   addBranch,
@@ -516,6 +517,13 @@ describe("the future look-back", () => {
     ]);
     expect(r.skipped).toBe(3);
     expect(r.game.themes).toHaveLength(8);
+    // Which drafts were left out, and that the cap left some of them out.
+    expect(r.skippedAt).toEqual([0, 8, 9]);
+    expect(r.full).toBe(true);
+    const taken = addThemes(g, [{ name: "Again", answerIds: [all[0]] }]);
+    expect(taken).toMatchObject({ added: [], skippedAt: [0], full: false });
+    expect(taken.game).toBe(g);
+    expect(groupAsTheme(r.game, "Ninth", [all[11]]).refused).toBe(THEMES_FULL);
   });
 
   it("removing an answer drops a theme it empties; Undo brings both back", () => {

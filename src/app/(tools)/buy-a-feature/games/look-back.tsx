@@ -25,6 +25,8 @@ import type { AiSource } from "@/lib/ai/task-types";
 import {
   PRODUCT_ANSWER_MAX,
   PRODUCT_QUESTION_MAX,
+  THEMES_FULL,
+  THEME_ANSWERS_TAKEN,
   THEME_NAME_MAX,
   addAnswers,
   addThemes,
@@ -76,6 +78,8 @@ export function LookBack({ handle, room }: { handle: GameHandle; room: ReactNode
   const [editing, setEditing] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  /** Why drafted themes stayed in the list (the cap, or their answers taken). */
+  const [keepProblem, setKeepProblem] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ themes: Draft[]; source: AiSource; left: number } | null>(
     null
   );
@@ -185,27 +189,44 @@ export function LookBack({ handle, room }: { handle: GameHandle; room: ReactNode
     return null;
   };
 
-  const keepThemes = (accepted: readonly Draft[], source: AiSource) => {
-    let added: string[] = [];
+  /**
+   * Keep drafted themes, with one Undo whose toast counts what really went
+   * in. Returns the indexes of the drafts left out (every one when nothing
+   * could go in), which stay in the list, and says why they were.
+   */
+  const keepThemes = (accepted: readonly Draft[], source: AiSource): number[] => {
+    const every = accepted.map((_, i) => i);
+    if (((handle.read()?.themes ?? []) as LookBackTheme[]).length >= TOOL_LIST_MAX.productThemes) {
+      setKeepProblem(THEMES_FULL);
+      return every;
+    }
+    const out = { added: [] as string[], skippedAt: [] as number[], full: false };
     const refused = writeWithUndo(handle, {
-      label:
-        accepted.length === 1
-          ? `Added the theme “${short(accepted[0].name, 30)}”`
-          : `Added ${plural(accepted.length, "theme")}`,
+      // Read after the write: the drafts the cap or taken answers left out aren't counted.
+      label: () => {
+        const kept = accepted.filter((_, i) => !out.skippedAt.includes(i));
+        return out.added.length === 1 && kept.length === 1
+          ? `Added the theme “${short(kept[0].name, 30)}”`
+          : `Added ${plural(out.added.length, "theme")}`;
+      },
       what: "themes-kept",
       apply: (g) => {
         const r = addThemes(g, accepted);
-        added = r.added;
-        return r.added.length > 0 ? r.game : "Their answers are in a theme already.";
+        Object.assign(out, { added: r.added, skippedAt: r.skippedAt, full: r.full });
+        if (r.added.length > 0) return r.game;
+        return r.full ? THEMES_FULL : THEME_ANSWERS_TAKEN;
       },
-      revert: (g) => removeThemes(g, added),
+      revert: (g) => removeThemes(g, out.added),
     });
     if (refused) {
-      announce(refused);
-      return false;
+      setKeepProblem(refused);
+      return every;
     }
-    handle.log(BUY_FEATURE_ACTIONS.THEMES_ACCEPTED, { source, themes: added.length });
-    return true;
+    handle.log(BUY_FEATURE_ACTIONS.THEMES_ACCEPTED, { source, themes: out.added.length });
+    setKeepProblem(
+      out.skippedAt.length === 0 ? null : out.full ? THEMES_FULL : THEME_ANSWERS_TAKEN
+    );
+    return out.skippedAt;
   };
 
   const removeTheme = (t: LookBackTheme) => {
@@ -505,16 +526,19 @@ export function LookBack({ handle, room }: { handle: GameHandle; room: ReactNode
                 fallbackLabel="Group by shared words"
                 variant="outline"
                 disabledReason={
-                  free.length < 2
-                    ? free.length === 0 && answers.length > 0
-                      ? "Every answer is in a theme already."
-                      : "Two answers or more need a theme first."
-                    : null
+                  themes.length >= TOOL_LIST_MAX.productThemes
+                    ? THEMES_FULL
+                    : free.length < 2
+                      ? free.length === 0 && answers.length > 0
+                        ? "Every answer is in a theme already."
+                        : "Two answers or more need a theme first."
+                      : null
                 }
                 input={() => forAi.input}
                 onResult={(data, meta) => {
                   const drafted = themesFromCluster(data.themes, forAi.ids);
                   setDraft({ themes: drafted, source: meta.source, left: forAi.left });
+                  setKeepProblem(null);
                   announce(
                     drafted.length === 0
                       ? "No themes to suggest."
@@ -533,6 +557,11 @@ export function LookBack({ handle, room }: { handle: GameHandle; room: ReactNode
             </div>
           </div>
         )}
+        {draft && draft.themes.length > 0 && keepProblem && (
+          <p role="alert" className="text-sm text-danger">
+            {keepProblem}
+          </p>
+        )}
         {draft && draft.themes.length > 0 && (
           <AiSuggestions
             items={draft.themes}
@@ -547,11 +576,13 @@ export function LookBack({ handle, room }: { handle: GameHandle; room: ReactNode
                 .map((id) => short(byId.get(id)?.text ?? "", 40))
                 .join(" · ")}${d.answerIds.length > 3 ? " · …" : ""}`,
             })}
-            onAccept={(d) => keepThemes([d], draft.source)}
-            onAcceptAll={(all) => {
-              keepThemes(all, draft.source);
+            // Left out (the cap, or its answers taken): it stays in the list.
+            onAccept={(d) => keepThemes([d], draft.source).length === 0}
+            onAcceptAll={(all) => keepThemes(all, draft.source)}
+            onDismiss={() => {
+              setDraft(null);
+              setKeepProblem(null);
             }}
-            onDismiss={() => setDraft(null)}
             returnFocus={() => groupRef.current?.querySelector<HTMLElement>("button")}
           />
         )}

@@ -1134,6 +1134,12 @@ export function themeProblem(name: string): string | null {
   return null;
 }
 
+/** Said when a look-back's themes are at their cap. */
+export const THEMES_FULL = `A look-back holds ${TOOL_LIST_MAX.productThemes} themes. Remove one first.`;
+
+/** Said when every answer a drafted theme names is in a theme already. */
+export const THEME_ANSWERS_TAKEN = "Their answers are in a theme already.";
+
 /**
  * The look-back with the picked answers grouped as a new theme. They leave
  * any theme they were in, and a theme left empty goes.
@@ -1153,12 +1159,7 @@ export function groupAsTheme(
   const rest = (game.themes ?? [])
     .map((t) => ({ ...t, answerIds: t.answerIds.filter((x) => !set.has(x)) }))
     .filter((t) => t.answerIds.length > 0);
-  if (rest.length >= TOOL_LIST_MAX.productThemes) {
-    return {
-      game,
-      refused: `A look-back holds ${TOOL_LIST_MAX.productThemes} themes. Remove one first.`,
-    };
-  }
+  if (rest.length >= TOOL_LIST_MAX.productThemes) return { game, refused: THEMES_FULL };
   const id = makeId();
   return {
     game: { ...game, themes: [...rest, { id, name: oneLine(name), answerIds: picked }] },
@@ -1169,33 +1170,47 @@ export function groupAsTheme(
 /**
  * The look-back with drafted themes added (Ask Amr to group, or the
  * no-AI grouping): each takes only the answers no theme holds yet, a draft
- * left with none is skipped, and nothing passes the 8 themes.
+ * left with none is skipped, and nothing passes the 8 themes. `skippedAt`
+ * holds the indexes of the drafts left out, and `full` says the cap left
+ * at least one of them out.
  */
 export function addThemes(
   game: ProductGame,
   drafts: readonly { name: string; answerIds: readonly string[] }[],
   makeId: () => string = newThemeId
-): { game: ProductGame; added: string[]; skipped: number } {
+): { game: ProductGame; added: string[]; skipped: number; skippedAt: number[]; full: boolean } {
   const known = new Set((game.answers ?? []).map((a) => a.id));
   const themes = [...(game.themes ?? [])];
   const taken = new Set(themes.flatMap((t) => t.answerIds));
   const added: string[] = [];
-  let skipped = 0;
-  for (const d of drafts) {
+  const skippedAt: number[] = [];
+  let full = false;
+  drafts.forEach((d, index) => {
     const name = cutLine(d.name, THEME_NAME_MAX);
     const answerIds = Array.from(new Set(d.answerIds)).filter(
       (id) => known.has(id) && !taken.has(id)
     );
-    if (!name || answerIds.length === 0 || themes.length >= TOOL_LIST_MAX.productThemes) {
-      skipped += 1;
-      continue;
+    if (!name || answerIds.length === 0) {
+      skippedAt.push(index);
+      return;
+    }
+    if (themes.length >= TOOL_LIST_MAX.productThemes) {
+      full = true;
+      skippedAt.push(index);
+      return;
     }
     answerIds.forEach((id) => taken.add(id));
     const id = makeId();
     themes.push({ id, name, answerIds });
     added.push(id);
-  }
-  return { game: added.length > 0 ? { ...game, themes } : game, added, skipped };
+  });
+  return {
+    game: added.length > 0 ? { ...game, themes } : game,
+    added,
+    skipped: skippedAt.length,
+    skippedAt,
+    full,
+  };
 }
 
 /** The look-back with a theme renamed, or why not. */

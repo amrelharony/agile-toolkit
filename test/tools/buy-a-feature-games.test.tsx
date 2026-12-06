@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { ProductGame, Story } from "@/lib/stores/workspace-types";
+import { TOOL_LIST_MAX, type ProductGame, type Story } from "@/lib/stores/workspace-types";
 import type {
   WallRoomHostProps,
   WallSessionState,
@@ -84,6 +84,7 @@ import { BuyAFeatureClient, GAME_TABS } from "@/app/(tools)/buy-a-feature/buy-a-
 import { buildProductGameExample } from "@/app/(tools)/buy-a-feature/games/example";
 import {
   PRODUCT_GAME_NAMES,
+  THEMES_FULL,
   addLeaves,
   newProductGame,
   readProductGame,
@@ -92,6 +93,8 @@ import { productGameStarted } from "@/lib/buy-a-feature/live";
 import { BUY_FEATURE_ACTIONS } from "@/lib/history/event-actions";
 import { countdown, useDockTimer } from "@/lib/timer/dock-timer";
 import { PRODUCT_GAME_ROOM_NOTE } from "@/lib/site/workshop-disclosure";
+import { fallbackThemes } from "@/lib/ai/tasks/audience-wall.lite";
+import { lookBackClusterInput } from "@/app/(tools)/buy-a-feature/games/look-back-ai";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -475,6 +478,55 @@ describe("the future look-back", () => {
     expect(game("pgame_f")?.themes).toEqual([]);
     undo("Removed the theme “Speed”");
     expect(game("pgame_f")?.themes).toHaveLength(1);
+  });
+
+  it("Keep all counts only the themes that went in, and keeps the ones the cap left out", async () => {
+    // Six themes already, and four pairs of answers that share a word each.
+    const themed = ["One", "Two", "Three", "Four", "Five", "Six"];
+    const free = [
+      "Checkout took seconds",
+      "Seconds at the checkout",
+      "Flatmates share a basket",
+      "A basket for flatmates",
+      "Receipts by email",
+      "Email receipts arrive",
+      "Night delivery",
+      "Delivery at night",
+    ];
+    lookBack([...themed, ...free]);
+    const g = game("pgame_f") as ProductGame;
+    ws().upsertProductGame({
+      ...g,
+      themes: themed.map((name, i) => ({ id: `t${i + 1}`, name, answerIds: [`a${i + 1}`] })),
+    });
+    const drafted = fallbackThemes(lookBackClusterInput(game("pgame_f") as ProductGame).input)
+      .themes.length;
+    expect(drafted).toBeGreaterThan(2);
+    renderPage();
+    await openTab("Future look-back", "Future look-back: App");
+    fireEvent.click(await screen.findByRole("button", { name: "Group by shared words" }));
+    fireEvent.click(await screen.findByRole("button", { name: `Keep all ${drafted}` }));
+    expect(game("pgame_f")?.themes).toHaveLength(TOOL_LIST_MAX.productThemes);
+    // The toast says what went in, not what was asked for.
+    expect(toastSpy.mock.calls.map(([label]) => label)).toContain("Added 2 themes");
+    expect(logged(BUY_FEATURE_ACTIONS.THEMES_ACCEPTED)).toEqual([
+      { source: "fallback", themes: 2 },
+    ]);
+    // The drafts the cap left out stay, and the page says why.
+    expect(await screen.findByRole("alert")).toHaveTextContent(THEMES_FULL);
+    const left = screen.getAllByRole("button", { name: /^Keep: / });
+    expect(left).toHaveLength(drafted - 2);
+    // Keep on one of them is refused for the cap, not "in a theme already".
+    fireEvent.click(left[0]);
+    expect(screen.getAllByRole("button", { name: /^Keep: / })).toHaveLength(drafted - 2);
+    expect(screen.queryByText("Their answers are in a theme already.")).not.toBeInTheDocument();
+    expect(game("pgame_f")?.themes).toHaveLength(TOOL_LIST_MAX.productThemes);
+    // And the grouping button says the same while the look-back is full.
+    const groupButton = screen.getByRole("button", { name: "Group by shared words" });
+    expect(groupButton).toHaveAttribute("aria-disabled", "true");
+    expect(groupButton).toHaveAccessibleDescription(THEMES_FULL);
+    undo("Added 2 themes");
+    expect(game("pgame_f")?.themes).toHaveLength(6);
   });
 
   it("groups by shared words without AI: the themes wait until kept, then log their source", async () => {
