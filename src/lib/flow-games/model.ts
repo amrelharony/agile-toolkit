@@ -125,6 +125,22 @@ export function defaultTitle(game: FlowGameId, now: string): string {
   return day ? `${FLOW_GAME_NAMES[game]} · ${day}` : FLOW_GAME_NAMES[game];
 }
 
+/**
+ * A new game's default title, numbered when a saved game already has it
+ * ("Penny game · 1 Dec 2026 (2)"), so a game played again the same day
+ * reads apart from the first in the list and in its buttons' names.
+ */
+export function freshTitle(state: FlowGamesState, game: FlowGameId, now: string): string {
+  const base = defaultTitle(game, now);
+  const taken = new Set(state.runs.map((r) => r.title));
+  if (!taken.has(base)) return base;
+  for (let k = 2; k <= FLOW_GAMES_LIMITS.runs + 1; k++) {
+    const title = `${base} (${k})`;
+    if (!taken.has(title)) return title;
+  }
+  return base;
+}
+
 /** A new game's play: its default settings, or a finished game's to play again. */
 function freshPlay(
   game: FlowGameId,
@@ -190,7 +206,7 @@ export function planStartRun(
   const run = {
     id: ids.id,
     game,
-    title: lineOf(input.title ?? "", FLOW_GAMES_LIMITS.title) || defaultTitle(game, ids.now),
+    title: lineOf(input.title ?? "", FLOW_GAMES_LIMITS.title) || freshTitle(state, game, ids.now),
     players,
     createdAt: ids.now,
     updatedAt: ids.now,

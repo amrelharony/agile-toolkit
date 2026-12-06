@@ -105,6 +105,22 @@ describe("planStartRun", () => {
     expect(defaultTitle("dots", "nope")).toBe("Dot game");
   });
 
+  it("numbers a default title a saved game already has, and keeps a typed one as typed", () => {
+    let s = ok(start("penny", FLOW_GAMES_INITIAL, 1)).state;
+    const again = ok(
+      planStartRun(s, { game: "penny", title: "", from: s.runs[0] }, { id: id(2), now: NOW })
+    );
+    expect(again.run.title).toBe("Penny game · 1 Dec 2026 (2)");
+    s = ok(start("penny", again.state, 3)).state;
+    expect(s.runs[0].title).toBe("Penny game · 1 Dec 2026 (3)");
+    // Another game's default, or another day's, is free.
+    expect(ok(start("dots", s, 4)).run.title).toBe("Dot game · 1 Dec 2026");
+    const typed = ok(
+      planStartRun(s, { game: "penny", title: "Penny game · 1 Dec 2026" }, { id: id(5), now: NOW })
+    );
+    expect(typed.run.title).toBe("Penny game · 1 Dec 2026");
+  });
+
   it("names 4 seats when nobody was named, and none for ball pass", () => {
     expect(ok(start("dots")).run.players).toEqual(["Player 1", "Player 2", "Player 3", "Player 4"]);
     expect(

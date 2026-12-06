@@ -506,6 +506,30 @@ describe("finishing and the saved games", () => {
     );
   });
 
+  it("names each row's Open and Delete apart when titles repeat", async () => {
+    const same = { title: "Same" } as Partial<FlowGameRun>;
+    seed(
+      [
+        ballRun(3, same),
+        ballRun(2, { ...same, ...twoBallRounds } as Partial<FlowGameRun>),
+        ballRun(1, same),
+      ],
+      null
+    );
+    renderPage();
+    const opens = await screen.findAllByRole("button", { name: /^Open “Same”/ });
+    const deletes = screen.getAllByRole("button", { name: /^Delete “Same”/ });
+    expect(new Set(opens.map((b) => b.getAttribute("aria-label"))).size).toBe(3);
+    expect(new Set(deletes.map((b) => b.getAttribute("aria-label"))).size).toBe(3);
+    // The row's own line tells them apart, and a number where even that repeats.
+    expect(
+      screen.getByRole("button", { name: "Open “Same”, Ball pass · 2 rounds · 1 Dec 2026" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Delete “Same”, Ball pass · 0 rounds · 1 Dec 2026 (2)" })
+    ).toBeInTheDocument();
+  });
+
   it("opens a saved game, closes it, and exports the open one", async () => {
     seed([ballRun(1, twoBallRounds as Partial<FlowGameRun>), dotsRun(2)], null);
     renderPage();
