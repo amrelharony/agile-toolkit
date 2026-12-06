@@ -43,7 +43,7 @@ const EMPTY: TellerDraft = { teller: "", statements: ["", "", ""], lie: "" };
  * lie. The page plays them on this screen (the group agrees on a guess, the
  * host locks it in, the reveal shows the lie) or on everyone's phones, one
  * question per teller, with nothing saved from the room. The statements stay
- * in this tab, never go to the AI, and End game clears them.
+ * in this tab, never go to the AI, and Close the game clears them.
  */
 export function TwoTruthsGame(api: GameApi) {
   return api.session.mode === "one-screen" ? <TruthsPlay api={api} /> : <TruthsSetup api={api} />;

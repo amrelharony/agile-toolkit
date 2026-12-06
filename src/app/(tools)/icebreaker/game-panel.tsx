@@ -43,16 +43,16 @@ const GAMES: Partial<Record<IcebreakerGame, ComponentType<GameApi>>> = {
   }),
 };
 
-/** What would end a live room: another game, End game, or a new start. */
+/** What would end a live room: another game, Close the game, or a new start. */
 type RoomEnder = "switch" | "end" | "restart";
 const ENDER_TEXT: Readonly<Record<RoomEnder, string>> = {
   switch: "Switching to another game",
-  end: "Ending the game",
+  end: "Closing the game",
   restart: "Starting a new game",
 };
 const ENDER_CONFIRM: Readonly<Record<RoomEnder, string>> = {
   switch: "End it and switch",
-  end: "End the game",
+  end: "Close the game",
   restart: "End it and start",
 };
 
@@ -95,8 +95,9 @@ export interface GamePanelProps {
  * room. Until the room opens, the game handed over follows the setup (the
  * game's `refreshLive`); once it is open, the setup locks what feeds it, and
  * the room plays that game (the kit takes a snapshot at Start): switching
- * to another game, End game and a new start while a room is open ask first,
- * then end it for every phone with the signed end.
+ * to another game, Close the game and a new start while a room is open ask
+ * first, then end it for every phone with the signed end. Close the game is
+ * not the room's own End game, which ends only the quiz in play.
  */
 export function GamePanel({
   session,
@@ -256,7 +257,7 @@ export function GamePanel({
             onClick={() => guard("end", () => leave(null))}
           >
             <Square aria-hidden="true" />
-            End game
+            Close the game
           </Button>
         </div>
 

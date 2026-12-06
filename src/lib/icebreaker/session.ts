@@ -2,8 +2,8 @@
  * The game open on the Ice Breaker page, for this tab only (sessionStorage,
  * `agile-toolkit:icebreaker:game`, swept by "clear local data" with every
  * `agile-toolkit:` key). It is never synced, for a visitor or the owner:
- * names, statements and scores typed for a game stay in this tab, and End
- * game clears them.
+ * names, statements and scores typed for a game stay in this tab, and Close
+ * the game clears them.
  *
  * A session opens with Play it here (the game's setup: no `startedAt`), and
  * starts when the host plays it on this screen or on everyone's phones.

@@ -18,7 +18,7 @@ export interface GameApi {
   roomOpen: boolean;
   /**
    * The game the panel's room plays, once `playLive` handed it over; null
-   * before that, after a start on this screen, End game or a reload.
+   * before that, after a start on this screen, Close the game or a reload.
    */
   liveGame: QuizGame | null;
   /**

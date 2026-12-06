@@ -198,7 +198,7 @@ describe("Play it here", () => {
     await play("q-5");
     fireEvent.click(screen.getByRole("button", { name: "Play on this screen" }));
     fireEvent.click(await screen.findByRole("button", { name: "Next" }, LONG));
-    fireEvent.click(screen.getByRole("button", { name: "End game" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close the game" }));
     expect(tab()).toBeNull();
     expect(screen.queryByRole("heading", { name: /^Now playing/ })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Would You Rather" })).toHaveFocus();

@@ -48,7 +48,7 @@ export function updateGameSession(fn: (s: GameSession) => GameSession): void {
   });
 }
 
-/** Put a session back as it was (Undo of End game), or close the game. */
+/** Put a session back as it was (Undo of Close the game), or close the game. */
 export function setGameSession(session: GameSession | null): void {
   useIcebreakerGameTab.setState({ session: session ? normalizeGameSession(session) : null });
 }

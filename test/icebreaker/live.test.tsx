@@ -7,7 +7,7 @@ import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 /**
  * Ice Breaker's live games: the game panel alone holds the page's one quiz
  * room, so Random Pick, Browse All and another card never unmount it;
- * switching to another game, End game and a new start while it is open ask
+ * switching to another game, Close the game and a new start while it is open ask
  * first ("End the live room?"), then end it through `endRoomRef` (the signed
  * end); Would You Rather and Two Truths pass no `onSave`, so nothing from
  * the room is kept. The room itself is a stand-in that counts its mounts:
@@ -189,16 +189,18 @@ describe("the page's one live room", () => {
     expect(host.unmounts).toBe(1);
   });
 
-  it("asks before End game while live, then closes the game", async () => {
+  it("asks before Close the game while live, then closes the game", async () => {
     await mount();
     await open("q-5");
     await goLive();
-    fireEvent.click(screen.getByRole("button", { name: "End game" }));
+    // Not the room's own End game, which ends only the quiz in play.
+    expect(screen.queryByRole("button", { name: "End game" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close the game" }));
     const dialog = await screen.findByRole("dialog");
     expect(
-      within(dialog).getByText(/Ending the game ends it for every phone in it\./)
+      within(dialog).getByText(/Closing the game ends it for every phone in it\./)
     ).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole("button", { name: "End the game" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close the game" }));
     await waitFor(() => expect(tab()).toBeNull());
     expect(host.end).toHaveBeenCalledTimes(1);
   });
