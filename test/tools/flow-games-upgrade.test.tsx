@@ -287,11 +287,12 @@ describe("the penny game", () => {
         name: /^Timeline for batches of 1: the first coins out after 8 s, all done after 46 s/,
       })
     ).toBeInTheDocument();
+    // What changed is said once, as the chart's summary, not again under the figures.
     expect(
       screen.getAllByText(
         "With batches of 1 the first coins reached the customer after 8 s instead of 160 s, and the whole job took 46 s instead of 160 s."
-      ).length
-    ).toBeGreaterThan(0);
+      )
+    ).toHaveLength(1);
     const figures = screen.getByRole("table", { name: "Seconds, by batch size" });
     expect(within(figures).getByRole("rowheader", { name: "20" })).toBeInTheDocument();
     click("View as table");

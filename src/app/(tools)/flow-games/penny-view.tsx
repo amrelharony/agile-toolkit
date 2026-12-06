@@ -272,11 +272,13 @@ function Timeline({ run }: { run: RunOf<"penny"> }) {
   );
 }
 
-/** The figures for each batch size: simulated, and yours where you played it. */
+/**
+ * The figures for each batch size: simulated, and yours where you played
+ * it. What changed is said once, as the chart's summary below it.
+ */
 function ResultsTable({ run }: { run: RunOf<"penny"> }) {
   const results = pennyResults(run.play);
   const real = results.some((r) => r.real);
-  const takeaway = runTakeaway(run);
   return (
     <div className="min-w-0 space-y-2">
       <div className="overflow-x-auto">
@@ -334,7 +336,6 @@ function ResultsTable({ run }: { run: RunOf<"penny"> }) {
           </tbody>
         </table>
       </div>
-      {takeaway && <p className="text-sm font-medium text-text">{takeaway}</p>}
     </div>
   );
 }
