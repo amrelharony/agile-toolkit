@@ -6,6 +6,9 @@
 
 import type { OpenSpaceEvent } from "@/lib/stores/workspace-types";
 
+/** What a write, and every part of the view, says once the event has gone from the store. */
+export const OPEN_SPACE_GONE = "This open space isn't here any more.";
+
 export type OpenSpaceWrite =
   | { ok: true; event: OpenSpaceEvent }
   /** `message` says why (too big, gone); null when nothing changed. */

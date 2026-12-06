@@ -64,7 +64,7 @@ import type { OpenSpaceEvent } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
 import { undoable } from "@/lib/utils/undoable";
-import type { OpenSpaceHandle } from "./event-handle";
+import { OPEN_SPACE_GONE, type OpenSpaceHandle } from "./event-handle";
 import { EventView } from "./event-view";
 import { buildExample } from "./example";
 import type { LiveBoardState } from "./live-board";
@@ -229,7 +229,7 @@ export function OpenSpaceClient() {
       read: () => fresh(e.id),
       write: (fn, opts) => {
         const cur = fresh(e.id);
-        if (!cur) return { ok: false, message: "This open space isn't here any more." };
+        if (!cur) return { ok: false, message: OPEN_SPACE_GONE };
         const next = fn(cur);
         if (!next || next === cur) return { ok: false, message: null };
         const stamped = opts?.stamp === false ? next : { ...next, updatedAt: nowIso() };

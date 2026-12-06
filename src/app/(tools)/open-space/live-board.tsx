@@ -60,7 +60,7 @@ import {
 } from "@/lib/site/workshop-disclosure";
 import type { OpenSpaceEvent } from "@/lib/stores/workspace-types";
 import { undoable } from "@/lib/utils/undoable";
-import type { OpenSpaceHandle } from "./event-handle";
+import { OPEN_SPACE_GONE, type OpenSpaceHandle } from "./event-handle";
 
 /** The board as the page sees it: open (`live`), holding posts not saved yet, and how to end it. */
 export interface LiveBoardState {
@@ -79,9 +79,6 @@ interface PostMap {
 const emptyMap = (round: string | null): PostMap => ({ round, ids: new Map(), keys: new Map() });
 
 const postsText = (n: number) => `${n} new ${n === 1 ? "post" : "posts"}`;
-
-/** The handle's own words for an event that has gone from the store. */
-const EVENT_GONE = "This open space isn't here any more.";
 
 /** The event's sessions with the ones in `ids` taken out and Going put back for the rest. */
 function undoOf(ids: readonly string[], going: ReadonlyMap<string, number | undefined>) {
@@ -133,7 +130,7 @@ export function LiveBoard({
   const saveRound = (result: WallRoundResult) => {
     const cur = handle.read();
     if (!cur) {
-      setNote(EVENT_GONE);
+      setNote(OPEN_SPACE_GONE);
       return false;
     }
     const map = mapRef.current;
@@ -298,7 +295,7 @@ function BoardControls({
   const addPosts = () => {
     const cur = handle.read();
     if (!cur) {
-      onNote(EVENT_GONE);
+      onNote(OPEN_SPACE_GONE);
       return;
     }
     const { sessions, added, left } = sessionsFromPosts(cur, fresh);
@@ -344,7 +341,7 @@ function BoardControls({
   const updateGoing = () => {
     const cur = handle.read();
     if (!cur) {
-      onNote(EVENT_GONE);
+      onNote(OPEN_SPACE_GONE);
       return;
     }
     const { sessions, changed } = goingFromBoard(cur, ids, mapped);

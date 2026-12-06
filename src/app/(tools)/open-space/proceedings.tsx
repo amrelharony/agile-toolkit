@@ -43,6 +43,8 @@ import type { HandoffLink } from "@/lib/handoffs/types";
 import { OPEN_SPACE_ACTIONS } from "@/lib/history/event-actions";
 import {
   OPEN_SPACE_MAX,
+  OPEN_SPACE_TOO_BIG,
+  fitsRow,
   isPlaced,
   lineKey,
   newActionId,
@@ -53,10 +55,14 @@ import {
   withSession,
 } from "@/lib/open-space/model";
 import { OPEN_SPACE_AI_SENDS } from "@/lib/site/workshop-disclosure";
-import type { OpenSpaceAction, OpenSpaceSession } from "@/lib/stores/workspace-types";
+import type {
+  OpenSpaceAction,
+  OpenSpaceEvent,
+  OpenSpaceSession,
+} from "@/lib/stores/workspace-types";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
-import type { OpenSpaceHandle } from "./event-handle";
+import { OPEN_SPACE_GONE, type OpenSpaceHandle } from "./event-handle";
 
 /** The tool an action's hand-off links back to. */
 const OPEN_SPACE_TOOL = "open-space";
@@ -112,8 +118,11 @@ const labelFor = (text: string, session: string) => (
 
 function NoteForm({ handle, session }: { handle: OpenSpaceHandle; session: OpenSpaceSession }) {
   const announce = useAnnounce();
+  /** Why the last save was refused (too big to save, or gone). */
+  const [refused, setRefused] = useState<string | null>(null);
   const form = useItemForm<{ note: string }, string, "note">({
     initial: { note: "" },
+    resetOnSave: false,
     validate: (d): Validation<string, "note"> => {
       const note = d.note.trim();
       if (!note) return { ok: false, errors: { note: "Write the note first." } };
@@ -136,7 +145,13 @@ function NoteForm({ handle, session }: { handle: OpenSpaceHandle; session: OpenS
         ...e,
         sessions: withSession(e, session.id, (s) => ({ ...s, notes: [...(s.notes ?? []), note] })),
       }));
-      if (!w.ok) return;
+      // Refused (too big to save, or gone): the draft stays, with why.
+      if (!w.ok) {
+        setRefused(w.message);
+        return;
+      }
+      setRefused(null);
+      form.reset();
       handle.log(OPEN_SPACE_ACTIONS.NOTES_ADDED, { eventId: w.event.id, count: 1 });
       announce(`Added a note to ${quoted(session.text)}.`);
     },
@@ -144,14 +159,21 @@ function NoteForm({ handle, session }: { handle: OpenSpaceHandle; session: OpenS
   const name = oneLine(session.text) || "Untitled session";
   return (
     <LineForm form={form} submit="Add note" session={name}>
-      <Field label={labelFor("Note", name)} error={form.errors.note} className="min-w-0">
+      <Field
+        label={labelFor("Note", name)}
+        error={form.errors.note ?? refused ?? undefined}
+        className="min-w-0"
+      >
         {(p) => (
           <Input
             {...p}
             value={form.draft.note}
             maxLength={OPEN_SPACE_MAX.note}
             placeholder="e.g. Most requests are the same"
-            onChange={(e) => form.update({ note: e.target.value })}
+            onChange={(e) => {
+              setRefused(null);
+              form.update({ note: e.target.value });
+            }}
           />
         )}
       </Field>
@@ -166,8 +188,11 @@ interface ActionDraft {
 
 function ActionForm({ handle, session }: { handle: OpenSpaceHandle; session: OpenSpaceSession }) {
   const announce = useAnnounce();
+  /** Why the last save was refused (too big to save, or gone). */
+  const [refused, setRefused] = useState<string | null>(null);
   const form = useItemForm<ActionDraft, ActionDraft, keyof ActionDraft>({
     initial: { text: "", owner: "" },
+    resetOnSave: false,
     validate: (d): Validation<ActionDraft, keyof ActionDraft> => {
       const errors: FormErrors<keyof ActionDraft> = {};
       const text = oneLine(d.text);
@@ -195,28 +220,45 @@ function ActionForm({ handle, session }: { handle: OpenSpaceHandle; session: Ope
           actions: [...(s.actions ?? []), action],
         })),
       }));
-      if (w.ok) announce(`Added an action to ${quoted(session.text)}.`);
+      // Refused (too big to save, or gone): the draft stays, with why.
+      if (!w.ok) {
+        setRefused(w.message);
+        return;
+      }
+      setRefused(null);
+      form.reset();
+      announce(`Added an action to ${quoted(session.text)}.`);
     },
   });
   const name = oneLine(session.text) || "Untitled session";
   return (
     <LineForm form={form} submit="Add action" session={name}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <Field label={labelFor("Action", name)} error={form.errors.text} className="min-w-0">
+        <Field
+          label={labelFor("Action", name)}
+          error={form.errors.text ?? refused ?? undefined}
+          className="min-w-0"
+        >
           {(p) => (
             <Input
               {...p}
               value={form.draft.text}
               maxLength={OPEN_SPACE_MAX.action}
               placeholder="e.g. Draft the templates"
-              onChange={(e) => form.update({ text: e.target.value })}
+              onChange={(e) => {
+                setRefused(null);
+                form.update({ text: e.target.value });
+              }}
             />
           )}
         </Field>
         <PersonPicker
           label={labelFor("Owner", name)}
           value={form.draft.owner}
-          onChange={(owner) => form.update({ owner })}
+          onChange={(owner) => {
+            setRefused(null);
+            form.update({ owner });
+          }}
           error={form.errors.owner}
           placeholder="e.g. Ana"
           offerAddToRoster={!handle.example}
@@ -464,6 +506,8 @@ export function ProceedingsPanel({ handle }: { handle: OpenSpaceHandle }) {
   const asked = useRef<ProceedingsAsk | null>(null);
   const [found, setFound] = useState<Found | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  /** Why the typed summary wasn't saved (too big to save, or gone): the box keeps the words. */
+  const [summaryError, setSummaryError] = useState<string | null>(null);
   const askButton = () =>
     document.querySelector<HTMLElement>(`[data-ask="${uid}"] button:not([disabled])`);
 
@@ -487,17 +531,31 @@ export function ProceedingsPanel({ handle }: { handle: OpenSpaceHandle }) {
     setNote(null);
   };
 
+  /** Keep the drafted summary; false when it couldn't be saved (the draft stays, with why). */
   const keepSummary = (
     s: Extract<ProceedingsSuggestion, { kind: "summary" }>,
     source: AiSource
-  ) => {
+  ): boolean => {
     const text = proceedingsText(s);
-    const before = handle.read()?.proceedings;
+    const cur = handle.read();
+    if (!cur) {
+      setNote(OPEN_SPACE_GONE);
+      return false;
+    }
+    const before = cur.proceedings;
+    // Checked before the change runs, so a refusal shows no Undo toast.
+    if (!fitsRow({ ...cur, proceedings: text })) {
+      setNote(OPEN_SPACE_TOO_BIG);
+      return false;
+    }
+    let ok = false;
     undoable({
       id: `os-summary-${e.id}`,
       label: "Kept the summary",
       apply: () => {
-        handle.write((ev) => ({ ...ev, proceedings: text }));
+        const w = handle.write((ev) => ({ ...ev, proceedings: text }));
+        ok = w.ok;
+        if (!w.ok && w.message) setNote(w.message);
       },
       revert: () => {
         handle.write((ev) => {
@@ -507,15 +565,21 @@ export function ProceedingsPanel({ handle }: { handle: OpenSpaceHandle }) {
         });
       },
     });
-    handle.log(OPEN_SPACE_ACTIONS.PROCEEDINGS_ACCEPTED, { eventId: e.id, source });
+    if (ok) handle.log(OPEN_SPACE_ACTIONS.PROCEEDINGS_ACCEPTED, { eventId: e.id, source });
+    return ok;
   };
 
-  /** Keep a suggested action on its session; false when it can't take one more. */
+  /** Keep a suggested action on its session; false when it can't take one more or be saved. */
   const keepAction = (
     a: Extract<ProceedingsSuggestion, { kind: "action" }>,
     source: AiSource
   ): boolean => {
-    const s = handle.read()?.sessions.find((x) => x.id === a.sessionId);
+    const cur = handle.read();
+    if (!cur) {
+      setNote(OPEN_SPACE_GONE);
+      return false;
+    }
+    const s = cur.sessions.find((x) => x.id === a.sessionId);
     if (!s) {
       setNote(`${quoted(a.session)} isn't in this open space any more.`);
       return false;
@@ -528,18 +592,24 @@ export function ProceedingsPanel({ handle }: { handle: OpenSpaceHandle }) {
     }
     if ((s.actions ?? []).some((x) => lineKey(x.text) === lineKey(a.text))) return true;
     const action: OpenSpaceAction = { id: newActionId(), text: a.text };
+    const added = (ev: OpenSpaceEvent): OpenSpaceEvent => ({
+      ...ev,
+      sessions: withSession(ev, a.sessionId, (x) => ({
+        ...x,
+        actions: [...(x.actions ?? []), action],
+      })),
+    });
+    // Checked before the change runs, so a refusal shows no Undo toast.
+    if (!fitsRow(added(cur))) {
+      setNote(OPEN_SPACE_TOO_BIG);
+      return false;
+    }
     let ok = false;
     undoable({
       id: `os-accept-${action.id}`,
       label: `Kept ${quoted(a.text)}`,
       apply: () => {
-        const w = handle.write((ev) => ({
-          ...ev,
-          sessions: withSession(ev, a.sessionId, (x) => ({
-            ...x,
-            actions: [...(x.actions ?? []), action],
-          })),
-        }));
+        const w = handle.write(added);
         ok = w.ok;
         if (!w.ok && w.message) setNote(w.message);
       },
@@ -557,13 +627,8 @@ export function ProceedingsPanel({ handle }: { handle: OpenSpaceHandle }) {
     return ok;
   };
 
-  const keep = (item: ProceedingsSuggestion, source: AiSource): boolean => {
-    if (item.kind === "summary") {
-      keepSummary(item, source);
-      return true;
-    }
-    return keepAction(item, source);
-  };
+  const keep = (item: ProceedingsSuggestion, source: AiSource): boolean =>
+    item.kind === "summary" ? keepSummary(item, source) : keepAction(item, source);
 
   return (
     <div className="space-y-4">
@@ -637,15 +702,22 @@ export function ProceedingsPanel({ handle }: { handle: OpenSpaceHandle }) {
             value={e.proceedings ?? ""}
             maxLength={OPEN_SPACE_MAX.proceedings}
             placeholder="e.g. Three themes came up again and again"
+            aria-describedby={summaryError ? `${uid}-summary-error` : undefined}
             onCommit={(text) => {
               const t = text.trim();
-              handle.write((ev) => {
+              const w = handle.write((ev) => {
                 const { proceedings: _old, ...rest } = ev;
                 void _old;
                 return t ? { ...rest, proceedings: t } : rest;
               });
+              setSummaryError(w.ok ? null : w.message);
             }}
           />
+          {summaryError && (
+            <p id={`${uid}-summary-error`} role="alert" className="text-xs text-danger">
+              {summaryError}
+            </p>
+          )}
         </div>
       </SectionCard>
 
