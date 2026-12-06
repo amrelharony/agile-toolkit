@@ -41,6 +41,7 @@ import {
 } from "@/lib/liberating-structures/capture";
 import { VOTE_ROOM_NAME } from "@/lib/liberating-structures/rooms";
 import {
+  RUN_PLACEHOLDER_NO_SEND,
   RUN_TOO_BIG,
   balanceText,
   forceBalance,
@@ -89,6 +90,8 @@ export const DONE_LABEL = "Done";
 export const REOPEN_LABEL = "Reopen";
 export const SEND_NOW_LABEL = "Send the Now ideas to the backlog";
 export const TEST_WOW_LABEL = "Test the Wow ideas";
+/** Said when a How-Now-Wow batch finds nothing it hasn't sent. */
+const BATCH_ALL_SENT = "Nothing new to send: every one was sent already.";
 /** How-Now-Wow's colour rule, said on the page because it is ours. */
 export const COLOUR_RULE =
   "An idea voted in the room takes its most-voted colour; a tie goes Now, then Wow, then How.";
@@ -301,28 +304,34 @@ export function RunPanel({
     const def = format.sections.find((d) => d.id === "ideas");
     if (!def) return;
     const cur = freshRun(run.id) ?? run;
-    const items: RunBatchItem[] = itemsOf(cur, "ideas")
-      .filter((i) => i.colour === colour && i.text.trim() && sendProblem(cur, i) === null)
-      .map((i) => ({
-        src: lineSource(cur, def, i, format.name),
-        getLinks: () => freshRun(run.id)?.sections.ideas?.find((x) => x.id === i.id)?.sentTo,
-        setLinks: (change: (links: readonly HandoffLink[] | undefined) => HandoffLink[]) => {
-          handle.write((c, now) =>
-            withItemPatch(
-              c,
-              i.id,
-              (x) => {
-                const sentTo = change(x.sentTo);
-                const { sentTo: _old, ...rest } = x;
-                void _old;
-                return sentTo.length > 0 ? { ...rest, sentTo } : rest;
-              },
-              now,
-              { stamp: false }
-            )
-          );
-        },
-      }));
+    const ofColour = itemsOf(cur, "ideas").filter((i) => i.colour === colour && i.text.trim());
+    const ready = ofColour.filter((i) => sendProblem(cur, i) === null);
+    if (ready.length === 0) {
+      // Nothing can go: say why (a [placeholder] still to fill, or all sent), and load nothing.
+      const held = ofColour.find((i) => !sentOn(i.sentTo, route));
+      setBatchNote((held && sendProblem(cur, held)) || BATCH_ALL_SENT);
+      return;
+    }
+    const items: RunBatchItem[] = ready.map((i) => ({
+      src: lineSource(cur, def, i, format.name),
+      getLinks: () => freshRun(run.id)?.sections.ideas?.find((x) => x.id === i.id)?.sentTo,
+      setLinks: (change: (links: readonly HandoffLink[] | undefined) => HandoffLink[]) => {
+        handle.write((c, now) =>
+          withItemPatch(
+            c,
+            i.id,
+            (x) => {
+              const sentTo = change(x.sentTo);
+              const { sentTo: _old, ...rest } = x;
+              void _old;
+              return sentTo.length > 0 ? { ...rest, sentTo } : rest;
+            },
+            now,
+            { stamp: false }
+          )
+        );
+      },
+    }));
     const label =
       colour === "now" ? "Sent the Now ideas to the backlog" : "Added the Wow ideas as hypotheses";
     const out = await sendRunBatch(route, items, label);
@@ -334,7 +343,7 @@ export function RunPanel({
       });
       setBatchNote(null);
     } else {
-      setBatchNote(out.problem ?? "Nothing new to send: every one was sent already.");
+      setBatchNote(out.problem ?? BATCH_ALL_SENT);
     }
   };
 
@@ -383,12 +392,24 @@ export function RunPanel({
     const parts: ReactNode[] = [];
     if (def.id === "hmw" && !done) parts.push(<RunReframe key="reframe" handle={handle} />);
     if (def.id === "ideas" && run.structureId === HOW_NOW_WOW_ID) {
-      const count = (colour: "now" | "wow", route: string) =>
-        itemsOf(run, "ideas").filter(
+      /**
+       * What a batch would send, by the send's own test (a [placeholder]
+       * holds a line back), and whether it is held only by placeholders. An
+       * example run sends nothing: its buttons are off, counting what it holds.
+       */
+      const batch = (colour: "now" | "wow", route: string) => {
+        const left = itemsOf(run, "ideas").filter(
           (i: WorkshopRunItem) => i.colour === colour && i.text.trim() && !sentOn(i.sentTo, route)
-        ).length;
-      const now = count("now", "backlog-story");
-      const wow = count("wow", "hypothesis");
+        );
+        const ready = left.filter((i) => sendProblem(run, i) === null).length;
+        return {
+          count: example ? left.length : ready,
+          held: !example && ready === 0 && left.length > 0,
+        };
+      };
+      const now = batch("now", "backlog-story");
+      const wow = batch("wow", "hypothesis");
+      const heldId = `${run.id}-batch-held`;
       parts.push(
         <div key="batch" className="space-y-2">
           <p className="text-xs text-sub">{COLOUR_RULE}</p>
@@ -397,21 +418,29 @@ export function RunPanel({
               type="button"
               size="sm"
               variant="outline"
-              disabled={example || now === 0}
+              disabled={example || now.count === 0}
+              aria-describedby={now.held ? heldId : undefined}
               onClick={() => void sendColour("now")}
             >
-              {SEND_NOW_LABEL} ({now})
+              {SEND_NOW_LABEL} ({now.count})
             </Button>
             <Button
               type="button"
               size="sm"
               variant="outline"
-              disabled={example || wow === 0}
+              disabled={example || wow.count === 0}
+              aria-describedby={wow.held ? heldId : undefined}
               onClick={() => void sendColour("wow")}
             >
-              {TEST_WOW_LABEL} ({wow})
+              {TEST_WOW_LABEL} ({wow.count})
             </Button>
           </div>
+          {(now.held || wow.held) && (
+            // Why a batch with ideas left is off: they still hold [brackets].
+            <p id={heldId} className="text-xs text-sub">
+              {RUN_PLACEHOLDER_NO_SEND}
+            </p>
+          )}
           <p className="text-xs text-sub">How ideas stay here, marked to keep an eye on.</p>
           {batchNote && (
             <p role="status" className="text-xs text-warning">

@@ -433,6 +433,45 @@ describe("How-Now-Wow's batch sends", () => {
   });
 });
 
+describe("How-Now-Wow's batch counts", () => {
+  it("counts only the ideas the send would take, and says a [placeholder] holds the rest", async () => {
+    act(() =>
+      ws().upsertWorkshopRun(
+        own(EX_HNW, "wsrun_hnw", {
+          sections: {
+            ideas: [
+              { id: "i1", text: "Ask [who] about pricing", colour: "now" },
+              { id: "i2", text: "Tidy the settings page", colour: "now" },
+            ],
+          },
+        })
+      )
+    );
+    await mount();
+    const panel = await openRun("Experiments for next quarter");
+    const send = within(panel).getByRole("button", {
+      name: "Send the Now ideas to the backlog (1)",
+    });
+    expect(send).toBeEnabled();
+    expect(send).not.toHaveAccessibleDescription();
+    await act(async () => {
+      fireEvent.click(send);
+    });
+    await waitFor(() => expect(ws().stories).toHaveLength(1));
+    expect(ws().stories![0].title).toBe("Tidy the settings page");
+    // Only the idea in [brackets] is left: off, saying why, never "sent already".
+    const held = within(panel).getByRole("button", {
+      name: "Send the Now ideas to the backlog (0)",
+    });
+    expect(held).toBeDisabled();
+    expect(held).toHaveAccessibleDescription("Fill in the [brackets] first.");
+    expect(within(panel).queryByText(/every one was sent already/)).toBeNull();
+    expect(
+      within(panel).getByRole("button", { name: "Test the Wow ideas (0)" })
+    ).not.toHaveAccessibleDescription();
+  });
+});
+
 describe("the reframe", () => {
   it("answers without AI, keeps a question answering its problem, with Undo", async () => {
     act(() => ws().upsertWorkshopRun(own(EX_LDJ, "wsrun_ldj", { status: "open" })));
