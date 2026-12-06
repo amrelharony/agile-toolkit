@@ -31,6 +31,7 @@ import { kanbanPoliciesPrompt } from "./kanban.server";
 import { kickoffDraftPrompt } from "./kickoff.server";
 import { knowPromptsPrompt } from "./know-each-other.server";
 import { managementKitAreasPrompt, managementKitBehavioursPrompt } from "./management-kit.server";
+import { meddlersChallengesPrompt } from "./meddlers.server";
 import { meetingAuditSuggestPrompt } from "./meeting-audit.server";
 import { notesToActionsExtractPrompt } from "./notes-to-actions.server";
 import { openSpaceProceedingsPrompt } from "./open-space.server";
@@ -45,6 +46,7 @@ import { productMetricsSuggestPrompt } from "./product-metrics.server";
 import { quizDraftPrompt } from "./quiz.server";
 import { sizingDiscussPrompt, sizingSplitPrompt } from "./relative-sizing.server";
 import { releaseReadinessNotesPrompt } from "./release-readiness.server";
+import { reteamingChecklistPrompt } from "./reteaming.server";
 import { groupTopicsPrompt, surprisePlanPrompt } from "./retro.server";
 import { retroActionsThemesPrompt } from "./retro-actions.server";
 import {
@@ -103,6 +105,7 @@ export const AI_PROMPTS: readonly (AiTaskPrompt<any> & { taskId: string })[] = [
   knowPromptsPrompt,
   managementKitAreasPrompt,
   managementKitBehavioursPrompt,
+  meddlersChallengesPrompt,
   meetingAuditSuggestPrompt,
   notesToActionsExtractPrompt,
   openSpaceProceedingsPrompt,
@@ -119,6 +122,7 @@ export const AI_PROMPTS: readonly (AiTaskPrompt<any> & { taskId: string })[] = [
   sizingDiscussPrompt,
   sizingSplitPrompt,
   releaseReadinessNotesPrompt,
+  reteamingChecklistPrompt,
   surprisePlanPrompt,
   groupTopicsPrompt,
   retroActionsThemesPrompt,

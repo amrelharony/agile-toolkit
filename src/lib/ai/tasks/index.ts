@@ -31,6 +31,7 @@ import { kanbanPoliciesTask } from "./kanban";
 import { kickoffDraftTask } from "./kickoff";
 import { knowPromptsTask } from "./know-each-other";
 import { managementKitAreasTask, managementKitBehavioursTask } from "./management-kit";
+import { meddlersChallengesTask } from "./meddlers";
 import { meetingAuditSuggestTask } from "./meeting-audit";
 import { notesToActionsExtractTask } from "./notes-to-actions";
 import { openSpaceProceedingsTask } from "./open-space";
@@ -45,6 +46,7 @@ import { productMetricsSuggestTask } from "./product-metrics";
 import { quizDraftTask } from "./quiz";
 import { sizingDiscussTask, sizingSplitTask } from "./relative-sizing";
 import { releaseReadinessNotesTask } from "./release-readiness";
+import { reteamingChecklistTask } from "./reteaming";
 import { groupTopicsTask, surprisePlanTask } from "./retro";
 import { retroActionsThemesTask } from "./retro-actions";
 import { categoriesTask, countermeasureTask, loopLinksTask, nextWhyTask } from "./root-cause";
@@ -99,6 +101,7 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   knowPromptsTask,
   managementKitAreasTask,
   managementKitBehavioursTask,
+  meddlersChallengesTask,
   meetingAuditSuggestTask,
   notesToActionsExtractTask,
   openSpaceProceedingsTask,
@@ -115,6 +118,7 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   sizingDiscussTask,
   sizingSplitTask,
   releaseReadinessNotesTask,
+  reteamingChecklistTask,
   surprisePlanTask,
   groupTopicsTask,
   retroActionsThemesTask,
