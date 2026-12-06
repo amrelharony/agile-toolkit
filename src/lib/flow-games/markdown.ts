@@ -5,7 +5,9 @@
  */
 
 import { fmt } from "@/lib/charts/chart-text";
+import { baselineFor, teamValue } from "./dice-of-debt";
 import { dotRuleText } from "./dots";
+import { limitsText, roundMetrics } from "./featureban";
 import { FLOW_GAME_CARDS, FLOW_GAME_NAMES, GAME_CREDIT } from "./games";
 import { pennyResults } from "./penny";
 import type { FlowGameRun } from "./state";
@@ -89,8 +91,72 @@ function rounds(run: FlowGameRun): string[] {
         ["Round", "Estimate", "Passed", "Dropped", "Round note"],
         run.play.rounds.map((r) => [r.n, r.estimate, r.actual, r.dropped, r.change])
       );
-    default:
-      return [];
+    case "featureban": {
+      const played = run.play.rounds.filter((r) => r.day > 0);
+      if (played.length === 0) return [];
+      return table(
+        [
+          "Round",
+          "Limits",
+          "Days played",
+          "Cards finished",
+          "Average WIP",
+          "Lead time (Little's Law), days",
+          "Unfinished",
+          "Their mean age, days",
+          "Median cycle, finished cards only",
+        ],
+        played.map((r) => {
+          const m = roundMetrics(r);
+          return [
+            r.n,
+            limitsText(r.limits),
+            `${r.day} of ${r.days}`,
+            m.throughput,
+            m.avgWip,
+            m.lead,
+            m.unfinished,
+            m.unfinishedAge,
+            m.finishedCycle.median,
+          ];
+        })
+      );
+    }
+    case "dice-of-debt": {
+      const teams = run.play.teams
+        .map((t, i) => ({ t, name: run.players[i] ?? `Team ${i + 1}` }))
+        .filter((x) => x.t.played.length > 0);
+      if (teams.length === 0) return [];
+      return [
+        `${run.play.sprints} sprints a team.`,
+        "",
+        ...table(
+          [
+            "Team",
+            "Sprints played",
+            "Value",
+            "Never invests",
+            "Debt now",
+            "Tidied up",
+            "Automated in sprint",
+            "Rushed",
+          ],
+          teams.map(({ t, name }) => {
+            const base = baselineFor(t);
+            return [
+              name,
+              t.played.length,
+              teamValue(t),
+              base.expected ? `${fmt(base.total)} (expected)` : base.total,
+              t.played[t.played.length - 1]?.debtAfter,
+              t.played.filter((s) => s.tidy).length,
+              t.played.find((s) => s.automate)?.n,
+              t.played.filter((s) => s.rush).length,
+            ];
+          })
+        ),
+      ];
+    }
   }
 }
 

@@ -23,11 +23,37 @@ import {
   type FlowMetricKey,
 } from "@/lib/ai/tasks/flow-games.lite";
 import { ballTakeaway, type BallRoundValues } from "./ball-point";
+import {
+  DEBT_SPRINTS_RANGE,
+  NO_TEAM,
+  baselineFor,
+  debtTakeaway,
+  playSprint,
+  type DebtChoice,
+  type DebtRoll,
+} from "./dice-of-debt";
 import { dotRoundLabel, dotsTakeaway, type DotRoundValues } from "./dots";
-import { FLOW_GAME_NAMES, isFlowGameBuilt, type FlowGameId } from "./games";
+import {
+  FB_DAYS_RANGE,
+  FB_FLIPS,
+  FB_NO_ROUND,
+  FB_ROUND_DONE,
+  FB_ROUND_PLAYING,
+  changeCard,
+  fbRoundLabel,
+  fbTakeaway,
+  newRound,
+  playDay,
+  roundComplete,
+  roundMetrics,
+  type FbChange,
+  type Flip,
+} from "./featureban";
+import { FLOW_GAMES_BUILT, FLOW_GAME_NAMES, isFlowGameBuilt, type FlowGameId } from "./games";
 import { pennyResults, pennyTakeaway, type PennySettings } from "./penny";
 import {
   DEBT_DEFAULT_SPRINTS,
+  DEFAULT_PLAYERS,
   FLOW_GAMES_LIMITS,
   PENNY_DEFAULTS,
   cleanBatches,
@@ -35,10 +61,14 @@ import {
   flowGamesFits,
   lineOf,
   ownRuns,
+  playerRange,
   readBallLive,
   seatsFor,
+  wholeIn,
   type BallLive,
   type DebriefLine,
+  type DebtSprint,
+  type FbRound,
   type FlowGameRun,
   type FlowGamesState,
   type PennyPlay,
@@ -57,8 +87,13 @@ export const newSeed = () => Math.floor(Math.random() * 2_147_483_647);
 
 export const TOO_BIG = "This game is too big to save. Remove an older game first.";
 export const RUNS_FULL = `${FLOW_GAMES_LIMITS.ownRuns} games are saved. Remove one to start another.`;
-export const NOT_BUILT =
-  "That game isn't ready yet. Choose the Penny game, the Dot game or Ball pass.";
+export const TEAMS_FULL = `A debt dice game has at most ${FLOW_GAMES_LIMITS.teams} teams.`;
+/** "That game isn't ready yet. Choose Penny game, Dot game or Ball pass." (the games built) */
+export const NOT_BUILT = `That game isn't ready yet. Choose ${FLOW_GAMES_BUILT.map(
+  (g) => FLOW_GAME_NAMES[g]
+)
+  .join(", ")
+  .replace(/, ([^,]*)$/, " or $1")}.`;
 export const NO_RUN = "That game isn't saved here any more.";
 export const EXAMPLE_RUN = "Example games can't be changed. Start a game of your own to play.";
 export const FINISHED_RUN = "This game is finished. Press Play again to play it once more.";
@@ -117,6 +152,9 @@ function writable(
 }
 
 /* ── Starting ────────────────────────────────────────────────────────── */
+
+/** Teams in a debt dice game when nobody said how many. */
+export const DEBT_DEFAULT_TEAMS = 2;
 
 /** "Penny game · 1 Dec 2026" */
 export function defaultTitle(game: FlowGameId, now: string): string {
@@ -203,7 +241,15 @@ export function planStartRun(
   if (!isFlowGameBuilt(game)) return { ok: false, reason: NOT_BUILT };
   if (ownRuns(state).length >= FLOW_GAMES_LIMITS.ownRuns) return { ok: false, reason: RUNS_FULL };
   const names = cleanNames(input.players ?? input.from?.players ?? []);
-  const count = input.count ?? (names.length >= 2 ? names.length : 4);
+  // Without a count: the names given, when there are enough; else 4 seats (2 teams for debt dice).
+  const [fewest] = playerRange(game);
+  const count =
+    input.count ??
+    (names.length > 0 && names.length >= fewest
+      ? names.length
+      : game === "dice-of-debt"
+        ? DEBT_DEFAULT_TEAMS
+        : DEFAULT_PLAYERS);
   const players = seatsFor(game, names, count);
   const run = {
     id: ids.id,
@@ -404,6 +450,232 @@ export function planPennySimulated(
   if (run.game !== "penny") return { ok: false, reason: wrongGame(run) };
   if (run.play.simulated) return { ok: true, state, run };
   return withRun(state, { ...run, updatedAt: now, play: { ...run.play, simulated: true } }, {});
+}
+
+/* ── The coin-flip kanban game ───────────────────────────────────────── */
+
+export interface FbRoundSettings {
+  /** 3–15. */
+  days: number;
+  /** 0 is no limit; each 0–20. */
+  limits: { doing: number; checking: number };
+  /** Carry the last round's cards in progress on ("Carry on"), or start from an empty board. */
+  carry: boolean;
+}
+
+/** The latest round of a coin-flip kanban game, or null before the first. */
+export const latestFbRound = (run: RunOf<"featureban">): FbRound | null =>
+  run.play.rounds[run.play.rounds.length - 1] ?? null;
+
+/** A round's settings checked: the days and each limit in range, or why not. */
+export function fbSettingsProblem(s: Pick<FbRoundSettings, "days" | "limits">): string | null {
+  const [lo, hi] = FB_DAYS_RANGE;
+  if (wholeIn(s.days, lo, hi) === undefined) return `A round has ${lo} to ${hi} days.`;
+  const max = FLOW_GAMES_LIMITS.wipLimit;
+  if (
+    wholeIn(s.limits.doing, 0, max) === undefined ||
+    wholeIn(s.limits.checking, 0, max) === undefined
+  )
+    return `Each limit is a whole number from 0 (no limit) to ${max}.`;
+  return null;
+}
+
+/**
+ * The next round of a coin-flip kanban game, once the last one has had all
+ * its days: on the last round's board ("Carry on": its cards in progress)
+ * or an empty one ("Start fresh"). Only the new round keeps its cards; the
+ * finished rounds keep the counts their results need. At most 3 rounds.
+ */
+export function planFbRound(
+  state: FlowGamesState,
+  runId: string,
+  settings: FbRoundSettings,
+  now: string
+): Plan<{ run: FlowGameRun; round: number }> {
+  const w = writable(state, runId);
+  if ("reason" in w) return { ok: false, reason: w.reason };
+  const run = w.run;
+  if (run.game !== "featureban") return { ok: false, reason: wrongGame(run) };
+  const problem = fbSettingsProblem(settings);
+  if (problem) return { ok: false, reason: problem };
+  const rounds = run.play.rounds;
+  const last = latestFbRound(run);
+  if (last && !roundComplete(last)) return { ok: false, reason: FB_ROUND_PLAYING };
+  if (rounds.length >= FLOW_GAMES_LIMITS.fbRounds)
+    return { ok: false, reason: roundsFull(FLOW_GAMES_LIMITS.fbRounds) };
+  const n = rounds.length + 1;
+  const round = newRound(n, {
+    days: settings.days,
+    limits: settings.limits,
+    carry: settings.carry && last ? (last.cards ?? []) : null,
+  });
+  const kept = rounds.map((r) => {
+    const rest = { ...r };
+    delete rest.cards;
+    return rest;
+  });
+  const next: RunOf<"featureban"> = {
+    ...run,
+    updatedAt: now,
+    play: { ...run.play, rounds: [...kept, round] },
+  };
+  return withRun(state, next, { round: n });
+}
+
+/**
+ * Play the latest round's next day with a flip for every player (in seat
+ * order): the moves the flips give, the round's figures after them, and a
+ * line for each player. `before` is the round as it was, for Undo day.
+ */
+export function planFbDay(
+  state: FlowGamesState,
+  runId: string,
+  flips: readonly Flip[],
+  now: string
+): Plan<{ run: FlowGameRun; before: FbRound; after: FbRound; lines: string[] }> {
+  const w = writable(state, runId);
+  if ("reason" in w) return { ok: false, reason: w.reason };
+  const run = w.run;
+  if (run.game !== "featureban") return { ok: false, reason: wrongGame(run) };
+  const before = latestFbRound(run);
+  if (!before) return { ok: false, reason: FB_NO_ROUND };
+  if (roundComplete(before)) return { ok: false, reason: FB_ROUND_DONE };
+  if (flips.length !== run.players.length || flips.some((f) => f !== "heads" && f !== "tails"))
+    return { ok: false, reason: FB_FLIPS };
+  const { round: after, lines } = playDay(before, flips, run.players);
+  const next: RunOf<"featureban"> = {
+    ...run,
+    updatedAt: now,
+    play: { ...run.play, rounds: [...run.play.rounds.slice(0, -1), after] },
+  };
+  return withRun(state, next, { before, after, lines });
+}
+
+export const FB_UNDO_GONE = "That day can't be undone any more.";
+
+/**
+ * Undo day: the latest round put back as it was before its last day,
+ * while that day is still the last one played.
+ */
+export function planFbUndoDay(
+  state: FlowGamesState,
+  runId: string,
+  before: FbRound,
+  now: string
+): Plan<{ run: FlowGameRun }> {
+  const w = writable(state, runId);
+  if ("reason" in w) return { ok: false, reason: w.reason };
+  const run = w.run;
+  if (run.game !== "featureban") return { ok: false, reason: wrongGame(run) };
+  const latest = latestFbRound(run);
+  if (!latest || latest.n !== before.n || latest.day !== before.day + 1)
+    return { ok: false, reason: FB_UNDO_GONE };
+  const next: RunOf<"featureban"> = {
+    ...run,
+    updatedAt: now,
+    play: { ...run.play, rounds: [...run.play.rounds.slice(0, -1), before] },
+  };
+  return withRun(state, next, {});
+}
+
+/** A card on the latest round's board moved, blocked or unblocked by hand (the Change menu). */
+export function planFbChange(
+  state: FlowGamesState,
+  runId: string,
+  cardId: string,
+  change: FbChange,
+  now: string
+): Plan<{ run: FlowGameRun }> {
+  const w = writable(state, runId);
+  if ("reason" in w) return { ok: false, reason: w.reason };
+  const run = w.run;
+  if (run.game !== "featureban") return { ok: false, reason: wrongGame(run) };
+  const latest = latestFbRound(run);
+  if (!latest) return { ok: false, reason: FB_NO_ROUND };
+  const r = changeCard(latest, cardId, change);
+  if (!r.ok) return r;
+  const next: RunOf<"featureban"> = {
+    ...run,
+    updatedAt: now,
+    play: { ...run.play, rounds: [...run.play.rounds.slice(0, -1), r.round] },
+  };
+  return withRun(state, next, {});
+}
+
+/* ── The debt dice game ──────────────────────────────────────────────── */
+
+/** How many sprints a debt dice game has (6–12): only up to the sprints a team has played. */
+export function planDebtSprints(
+  state: FlowGamesState,
+  runId: string,
+  sprints: number,
+  now: string
+): Plan<{ run: FlowGameRun }> {
+  const w = writable(state, runId);
+  if ("reason" in w) return { ok: false, reason: w.reason };
+  const run = w.run;
+  if (run.game !== "dice-of-debt") return { ok: false, reason: wrongGame(run) };
+  const [lo, hi] = DEBT_SPRINTS_RANGE;
+  if (wholeIn(sprints, lo, hi) === undefined)
+    return { ok: false, reason: `A game has ${lo} to ${hi} sprints.` };
+  const most = Math.max(0, ...run.play.teams.map((t) => t.played.length));
+  if (sprints < most) return { ok: false, reason: `A team has played ${most} sprints already.` };
+  if (sprints === run.play.sprints) return { ok: true, state, run };
+  return withRun(state, { ...run, updatedAt: now, play: { ...run.play, sprints } }, {});
+}
+
+/**
+ * A team's next sprint: its choices, then the page's roll from the run's
+ * seed or the total the team typed. Refused with the page's words when a
+ * choice breaks a rule, the total is out of range or the team has played
+ * all its sprints.
+ */
+export function planDebtSprint(
+  state: FlowGamesState,
+  runId: string,
+  team: number,
+  choice: DebtChoice,
+  roll: { kind: "seeded" } | { kind: "typed"; total: number },
+  now: string
+): Plan<{ run: FlowGameRun; sprint: DebtSprint }> {
+  const w = writable(state, runId);
+  if ("reason" in w) return { ok: false, reason: w.reason };
+  const run = w.run;
+  if (run.game !== "dice-of-debt") return { ok: false, reason: wrongGame(run) };
+  const t = run.play.teams[team];
+  if (!t) return { ok: false, reason: NO_TEAM };
+  const how: DebtRoll = roll.kind === "seeded" ? { kind: "seeded", seed: run.play.seed } : roll;
+  const r = playSprint(t, run.play.sprints, choice, how);
+  if (!r.ok) return r;
+  const teams = run.play.teams.map((x, i) =>
+    i === team ? { played: [...x.played, r.sprint] } : x
+  );
+  return withRun(
+    state,
+    { ...run, updatedAt: now, play: { ...run.play, teams } },
+    { sprint: r.sprint }
+  );
+}
+
+export const DEBT_UNDO_GONE = "That sprint can't be undone any more.";
+
+/** A team's last sprint taken back (its Undo), while it is still the last. */
+export function planDebtUndo(
+  state: FlowGamesState,
+  runId: string,
+  team: number,
+  n: number,
+  now: string
+): Plan<{ run: FlowGameRun }> {
+  const w = writable(state, runId);
+  if ("reason" in w) return { ok: false, reason: w.reason };
+  const run = w.run;
+  if (run.game !== "dice-of-debt") return { ok: false, reason: wrongGame(run) };
+  const t = run.play.teams[team];
+  if (!t) return { ok: false, reason: NO_TEAM };
+  if (t.played[t.played.length - 1]?.n !== n) return { ok: false, reason: DEBT_UNDO_GONE };
+  const teams = run.play.teams.map((x, i) => (i === team ? { played: x.played.slice(0, -1) } : x));
+  return withRun(state, { ...run, updatedAt: now, play: { ...run.play, teams } }, {});
 }
 
 /** Whether a game has a round to show: a simulation or a round played. */
@@ -638,8 +910,12 @@ export function runTakeaway(run: FlowGameRun): string {
       return dotsTakeaway(run.play.rounds);
     case "ball-point":
       return ballTakeaway(run.play.rounds);
-    default:
-      return "";
+    case "featureban":
+      return fbTakeaway(run.play.rounds);
+    case "dice-of-debt":
+      return debtTakeaway(
+        run.play.teams.map((team, i) => ({ name: run.players[i] ?? `Team ${i + 1}`, team }))
+      );
   }
 }
 
@@ -738,6 +1014,69 @@ export function chartTable(chart: RunChart): ChartTable {
   };
 }
 
+/**
+ * A coin-flip kanban round's cumulative flow: the cards in Done, Checking
+ * and Doing at day 0 and the end of each day played (stacked, Done at the
+ * bottom). Null before day 1.
+ */
+export function fbFlowChart(round: FbRound): RunChart | null {
+  if (round.day === 0 || round.counts.length < 2) return null;
+  return {
+    title: `Cards by day, round ${round.n}`,
+    category: "Day",
+    unit: "cards",
+    series: [
+      { key: "done", label: "Done" },
+      { key: "checking", label: "Checking" },
+      { key: "doing", label: "Doing" },
+    ],
+    rows: round.counts.map((c, day) => ({
+      label: `Day ${day}`,
+      values: { done: c.done, checking: c.checking, doing: c.doing },
+    })),
+  };
+}
+
+/**
+ * One debt dice team's sprints: the value each sprint, the value so far,
+ * the never-invests line so far and the debt after each sprint. Null before
+ * the team's first sprint.
+ */
+export function debtChart(run: RunOf<"dice-of-debt">, team: number): RunChart | null {
+  const t = run.play.teams[team];
+  if (!t || t.played.length === 0) return null;
+  const base = baselineFor(t);
+  let total = 0;
+  let baseTotal = 0;
+  return {
+    title: `Value by sprint, ${run.players[team] ?? `Team ${team + 1}`}`,
+    category: "Sprint",
+    unit: "",
+    series: [
+      { key: "value", label: "Value this sprint" },
+      { key: "total", label: "Value so far" },
+      {
+        key: "baseline",
+        label: base.expected ? "Never invests, so far (expected)" : "Never invests, so far",
+      },
+      { key: "debt", label: "Debt after the sprint" },
+    ],
+    rows: t.played.map((s, i) => {
+      total += s.value;
+      baseTotal += base.sprints[i]?.value ?? 0;
+      return {
+        label: `Sprint ${s.n}`,
+        values: {
+          value: s.value,
+          total,
+          baseline: Math.round(baseTotal * 10) / 10,
+          debt: s.debtAfter,
+        },
+      };
+    }),
+  };
+}
+
 /* ── The AI debrief's input ──────────────────────────────────────────── */
 
 type Num = { key: FlowMetricKey; value: number };
@@ -803,29 +1142,43 @@ export function debriefInputFor(run: FlowGameRun): FlowDebriefInput | null {
       }));
       break;
     case "featureban":
-      rounds = run.play.rounds.map((r) => ({
-        label:
-          r.limits.doing > 0 || r.limits.checking > 0
-            ? `Round ${r.n}: limits ${r.limits.doing} and ${r.limits.checking}`
-            : `Round ${r.n}: no limits`,
-        numbers: nums([
-          ["throughput", r.cycles.length],
-          ["unfinished", r.unfinished],
-          ["unfinished_age", r.unfinishedAge],
-        ]),
-      }));
+      // Rounds with a day played; their labels come from the limits alone.
+      rounds = run.play.rounds
+        .filter((r) => r.day > 0)
+        .map((r) => {
+          const m = roundMetrics(r);
+          return {
+            label: fbRoundLabel(r),
+            numbers: nums([
+              ["throughput", m.throughput],
+              ["avg_wip", Math.round(m.avgWip * 10) / 10],
+              ["lead_days", m.lead === null ? null : Math.round(m.lead * 10) / 10],
+              ["unfinished", m.unfinished],
+              ["unfinished_age", m.unfinishedAge],
+              ["median_cycle", m.finishedCycle.median],
+            ]),
+          };
+        });
       break;
     case "dice-of-debt":
-      rounds = run.play.teams.map((t, i) => ({
-        label: `Team ${i + 1}`,
-        numbers: nums([
-          ["total_value", sumOf(t.played.map((s) => s.value))],
-          ["final_debt", t.played[t.played.length - 1]?.debtAfter],
-          ["tidy_count", t.played.filter((s) => s.tidy).length],
-          ["rush_count", t.played.filter((s) => s.rush).length],
-          ["automate_sprint", t.played.find((s) => s.automate)?.n],
-        ]),
-      }));
+      // Teams by number ("Team 1"), never by the name typed; teams yet to play are left out.
+      rounds = run.play.teams.flatMap((t, i) =>
+        t.played.length === 0
+          ? []
+          : [
+              {
+                label: `Team ${i + 1}`,
+                numbers: nums([
+                  ["total_value", sumOf(t.played.map((s) => s.value))],
+                  ["baseline_value", sumOf([baselineFor(t).total])],
+                  ["final_debt", t.played[t.played.length - 1]?.debtAfter],
+                  ["tidy_count", t.played.filter((s) => s.tidy).length],
+                  ["rush_count", t.played.filter((s) => s.rush).length],
+                  ["automate_sprint", t.played.find((s) => s.automate)?.n],
+                ]),
+              },
+            ]
+      );
       break;
   }
   const kept = rounds.slice(0, FLOW_GAMES_AI.rounds);
