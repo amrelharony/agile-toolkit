@@ -26,6 +26,22 @@ export interface PairAddResult {
 }
 
 /**
+ * What to say when nothing in an answer can go in: that every suggestion is
+ * already in the list only when that's why (each one would fit otherwise);
+ * else that none of them fit it (an end too long, the same two sides).
+ */
+export function nothingNewNote(
+  kind: PromptKind,
+  suggested: readonly { a: string; b: string }[],
+  listName: string
+): string {
+  const allInList = suggested.every((p) => usablePairs(kind, [p]).length > 0);
+  return allInList
+    ? `Nothing new this time: every suggestion is already in ${listName}. Try another theme.`
+    : `Nothing new this time: none of the suggestions fit ${listName}. Try another theme.`;
+}
+
+/**
  * Ask Amr for Would You Rather pairs or Team Spectrum line-ups on a theme,
  * or take them from the built-in ones without AI. Only the theme and the
  * list's own lines go with the ask (ICEBREAKER_AI_LINE, shown only while the
@@ -82,11 +98,7 @@ export function AskAmrPairs({
           fallbackLabel="Suggest without AI"
           onResult={(data, meta) => {
             const pairs = usablePairs(kind, data.pairs, list);
-            setNote(
-              pairs.length === 0
-                ? `Nothing new this time: every suggestion is already in ${listName}. Try another theme.`
-                : null
-            );
+            setNote(pairs.length === 0 ? nothingNewNote(kind, data.pairs, listName) : null);
             setFound(pairs.length > 0 ? { pairs, source: meta.source } : null);
           }}
         />

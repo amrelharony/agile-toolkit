@@ -34,6 +34,7 @@ import { IceBreakerClient } from "@/app/(tools)/icebreaker/icebreaker-client";
 import { useIcebreakerSession, useIcebreakerSettings } from "@/app/(tools)/icebreaker/store";
 import { useIcebreakerGameTab } from "@/app/(tools)/icebreaker/game-store";
 import { toMarkdown } from "@/app/(tools)/icebreaker/markdown";
+import { nothingNewNote } from "@/app/(tools)/icebreaker/games/ask-amr-pairs";
 import { useIcebreakerGames } from "@/lib/icebreaker/games-store";
 import { GAMES_INITIAL } from "@/lib/icebreaker/games-state";
 import { ratherItem } from "@/lib/icebreaker/rounds";
@@ -576,6 +577,28 @@ describe("Team Spectrum", () => {
     expect(row.a.length).toBeLessThanOrEqual(30);
     expect(logged("deck_lines_added")).toEqual([{ list: "lineup", count: 1, via: "fallback" }]);
     expect(toastOf("Added a line-up to Our line-ups")[1].id).toBe("ib-lineup-add");
+  });
+});
+
+describe("Ask Amr's note when nothing new came back", () => {
+  it("says every suggestion is already in the list only when that's why", () => {
+    expect(nothingNewNote("lineup", [{ a: "night owl", b: "EARLY BIRD" }], "Our line-ups")).toBe(
+      "Nothing new this time: every suggestion is already in Our line-ups. Try another theme."
+    );
+    // An end over 30 characters is left out for its length, not for being in the list.
+    expect(
+      nothingNewNote(
+        "lineup",
+        [
+          { a: "A long morning walk before any work at all", b: "Straight to the desk" },
+          { a: "Early bird", b: "Night owl" },
+        ],
+        "Our line-ups"
+      )
+    ).toBe("Nothing new this time: none of the suggestions fit Our line-ups. Try another theme.");
+    expect(nothingNewNote("rather", [{ a: "tea", b: "TEA" }], "Our pairs")).toBe(
+      "Nothing new this time: none of the suggestions fit Our pairs. Try another theme."
+    );
   });
 });
 
