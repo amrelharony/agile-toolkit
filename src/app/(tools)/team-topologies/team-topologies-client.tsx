@@ -267,9 +267,19 @@ export function TeamTopologiesClient() {
 
   /** A change that would end the running round, waiting on the host's answer. */
   const [ask, setAsk] = useState<{ go: () => void } | null>(null);
+  /**
+   * The words to ask it in, as the round stood when asked (and kept while
+   * the dialog closes): the live room's, or the phone round's, which
+   * broadcasts nothing.
+   */
+  const [askWords, setAskWords] = useState<(typeof END_ROUND_ASK)[keyof typeof END_ROUND_ASK]>(
+    END_ROUND_ASK.room
+  );
   const guard = (needed: boolean, go: () => void) => {
-    if (needed && busyRef.current) setAsk({ go });
-    else go();
+    if (needed && busyRef.current) {
+      setAskWords(roomOpen.current ? END_ROUND_ASK.room : END_ROUND_ASK.device);
+      setAsk({ go });
+    } else go();
   };
   const endAndGo = async () => {
     const go = ask?.go;
@@ -659,8 +669,6 @@ export function TeamTopologiesClient() {
     const last = own[own.length - 1];
     return last ? (loadReading(inst, last).band?.label ?? null) : null;
   };
-  // A phone round broadcasts nothing: only a live room's ask says phones hear the end.
-  const endAsk = live ? END_ROUND_ASK.room : END_ROUND_ASK.device;
 
   return (
     <ToolPageWrapper toolId="team-topologies" title={TITLE} description={DESCRIPTION}>
@@ -946,9 +954,9 @@ export function TeamTopologiesClient() {
         onOpenChange={(open) => {
           if (!open) setAsk(null);
         }}
-        title={endAsk.title}
-        description={endAsk.description}
-        confirmLabel={endAsk.confirmLabel}
+        title={askWords.title}
+        description={askWords.description}
+        confirmLabel={askWords.confirmLabel}
         tone="danger"
         onConfirm={() => void endAndGo()}
       />
