@@ -315,7 +315,9 @@ describe("where the time goes", () => {
 
 describe("the readings", () => {
   it("deletes a reading with Undo, logging only real ones, focus on the next", async () => {
-    const ex = buildExample().readings;
+    // The example dated from a fixed day: its readings fall 4, 5 and 35 days
+    // before it, so none shares 1 Dec 2026 with ours whatever today is.
+    const ex = buildExample(new Date("2026-12-01T12:00:00")).readings;
     useWorkspaceStore.setState({
       stanceReadings: [...ex, reading({ id: "stance_mine", date: "2026-12-01" })],
     });
