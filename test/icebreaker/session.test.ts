@@ -145,4 +145,30 @@ describe("withRound", () => {
     expect(s.log[0].n).toBe(12);
     expect(withRound(s, { prompt: "x".repeat(300) }).log.at(-1)?.prompt).toHaveLength(C.logPrompt);
   });
+
+  it("keeps each round's number through the stored path, past 30 rounds", () => {
+    // The page writes as updateGameSession does: every change read back clean.
+    let s = normalizeGameSession(newGameSession("rather", "q-5"))!;
+    for (let i = 1; i <= 45; i++) {
+      s = normalizeGameSession(withRound(s, { prompt: `Round ${i}` }))!;
+      expect(s.log.at(-1)).toMatchObject({ n: i, prompt: `Round ${i}` });
+    }
+    expect(s.log).toHaveLength(C.log);
+    expect(s.log.map((r) => r.n)).toEqual(Array.from({ length: C.log }, (_, i) => i + 16));
+  });
+
+  it("numbers stored rounds without a number, or out of order, after the last", () => {
+    const s = normalizeGameSession({
+      game: "rather",
+      activityId: "q-5",
+      log: [
+        { n: 7, prompt: "A" },
+        { prompt: "B" },
+        { n: 3, prompt: "C" },
+        { n: 12, prompt: "D" },
+        { n: 2.5, prompt: "E" },
+      ],
+    })!;
+    expect(s.log.map((r) => r.n)).toEqual([7, 8, 9, 12, 13]);
+  });
 });

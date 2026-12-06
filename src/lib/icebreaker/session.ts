@@ -122,9 +122,13 @@ const isTime = (v: unknown): v is string => typeof v === "string" && !Number.isN
 const wholeIn = (v: unknown, min: number, max: number): number | null =>
   typeof v === "number" && Number.isInteger(v) && v >= min && v <= max ? v : null;
 
+/** The highest round number a log keeps (far past any game played in one tab). */
+const ROUND_N_MAX = 1_000_000;
+
 function readLog(raw: unknown): GameLogRound[] {
   if (!Array.isArray(raw)) return [];
   const out: GameLogRound[] = [];
+  let last = 0;
   // Only the newest rounds are kept, so only those are read.
   for (const r of raw.slice(-C.log * 2)) {
     const o = obj(r);
@@ -134,13 +138,18 @@ function readLog(raw: unknown): GameLogRound[] {
     const totals = Array.isArray(o.totals)
       ? o.totals.slice(0, C.logTotals).map((t) => wholeIn(t, 0, C.logTotal) ?? 0)
       : [];
-    const round: GameLogRound = { n: out.length + 1, prompt, totals };
+    // A round keeps the number it was played as, while the numbers go up;
+    // one without a number (or out of order) takes the next.
+    const stored = wholeIn(o.n, 1, ROUND_N_MAX);
+    const n = stored !== null && stored > last ? stored : last + 1;
+    last = n;
+    const round: GameLogRound = { n, prompt, totals };
     const note = cleanGameLine(o.note, C.logNote);
     if (note) round.note = note;
     out.push(round);
   }
   // The newest rounds are kept, numbered as played.
-  return out.slice(-C.log).map((r, i, all) => ({ ...r, n: out.length - all.length + i + 1 }));
+  return out.slice(-C.log);
 }
 
 function readTeller(raw: unknown): TruthTeller | null {
