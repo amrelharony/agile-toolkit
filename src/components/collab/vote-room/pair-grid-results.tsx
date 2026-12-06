@@ -26,13 +26,14 @@ import {
   averageText,
   gridItemSummary,
   gridMeans,
+  gridResultsVerdict,
   gridRoundSummary,
   spotCount,
 } from "@/lib/quick-vote/grid";
 import { QV_OWN_PICTURE_PHONE } from "@/lib/site/workshop-disclosure";
 import { PairGridBackdrop, backdropDescription } from "./pair-grid-board";
 import { usePairGridPicture } from "./pair-grid-picture";
-import { pairCellFill, pairResultsVerdict, type PairResultsProps } from "./pair-results";
+import { pairCellFill, type PairResultsProps } from "./pair-results";
 
 export type PairGridResultsProps = PairResultsProps;
 
@@ -77,7 +78,7 @@ export function PairGridResults({
         >
           Results
         </h2>
-        <p className="text-sm text-sub">{pairResultsVerdict(revealed, ballots, minN)}</p>
+        <p className="text-sm text-sub">{gridResultsVerdict(kind, revealed, ballots, minN)}</p>
         {kind === "grid" ? (
           <p className="text-xs text-sub">
             Across: {sheet.prompts.first} Up: {sheet.prompts.second}

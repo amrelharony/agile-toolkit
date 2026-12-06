@@ -6,6 +6,7 @@ import {
   averageText,
   gridItemSummary,
   gridMeans,
+  gridResultsVerdict,
   gridRoundSummary,
   gridTop,
   pairGridMarkdown,
@@ -377,6 +378,27 @@ describe("reading a joint as a grid", () => {
     expect(
       gridRoundSummary("grid", ["Low", "High"], [{ text: "A", responses: 2, joint: null }])
     ).toBeNull();
+  });
+
+  it("gives the round's verdict about its items, or a picture's questions", () => {
+    const shown = { joint: [1, 1, 1, 1] };
+    const withheld = { joint: null };
+    expect(gridResultsVerdict("grid", [shown, shown], 6, 3)).toBe(
+      "6 people answered; every item has enough answers to show."
+    );
+    expect(gridResultsVerdict("grid", [shown, withheld], 6, 3)).toBe(
+      "6 people answered; 1 of 2 items have enough answers to show (3 or more)."
+    );
+    expect(gridResultsVerdict("picture", [shown, shown], 6, 3)).toBe(
+      "6 people answered; every question has enough answers to show."
+    );
+    expect(gridResultsVerdict("picture", [shown, withheld, shown], 4, 3)).toBe(
+      "4 people answered; 2 of 3 questions have enough answers to show (3 or more)."
+    );
+    expect(gridResultsVerdict("picture", [withheld, withheld], 2, 3)).toBe(
+      "2 people answered, but no question has the 3 answers it needs to show."
+    );
+    expect(gridResultsVerdict("picture", [shown], 1, 3)).toBe("1 person answered.");
   });
 });
 

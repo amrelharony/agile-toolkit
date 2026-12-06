@@ -148,6 +148,29 @@ export interface GridItemResult {
 }
 
 /**
+ * The revealed round's one-sentence verdict, as the kit's pair results say
+ * it, naming what the round asks about: its items on a 2×2 or XY plot, its
+ * questions on a picture ("…; every question has enough answers to show.").
+ */
+export function gridResultsVerdict(
+  layout: GridLayout,
+  revealed: readonly { joint: readonly number[] | null }[],
+  ballots: number,
+  minN: number
+): string {
+  const [one, many] = layout === "picture" ? ["question", "questions"] : ["item", "items"];
+  const people = `${ballots} ${ballots === 1 ? "person" : "people"} answered`;
+  const shown = revealed.filter((r) => r.joint !== null).length;
+  if (shown === revealed.length) {
+    return revealed.length === 1
+      ? `${people}.`
+      : `${people}; every ${one} has enough answers to show.`;
+  }
+  if (shown === 0) return `${people}, but no ${one} has the ${minN} answers it needs to show.`;
+  return `${people}; ${shown} of ${revealed.length} ${many} have enough answers to show (${minN} or more).`;
+}
+
+/**
  * The round in one sentence, or null when no item has enough answers:
  *  - a picture: where most taps landed on its first shown question;
  *  - a 2×2 (two answers a side): the item the room agreed on most, and where;

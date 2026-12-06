@@ -141,6 +141,30 @@ describe("PairGridResults on a picture", () => {
     expect(screen.getByText(/^Target: A target/)).toBeInTheDocument();
   });
 
+  it("calls a picture's questions questions in its verdict, never items", () => {
+    const sheet: PairSheet = {
+      ...PIN("road"),
+      items: [
+        { id: "i1", text: "Where are we now?" },
+        { id: "i2", text: "Where do we want to be?" },
+      ],
+    };
+    render(
+      <PairGridResults
+        sheet={sheet}
+        revealed={[...PIN_REVEALED, { responses: 2, joint: null }]}
+        minN={3}
+        ballots={9}
+      />
+    );
+    expect(
+      screen.getByText(
+        "9 people answered; 1 of 2 questions have enough answers to show (3 or more)."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/\bitems?\b/)).toBeNull();
+  });
+
   it("draws the host's own picture on the host's screen, and tells a phone where to look", () => {
     const { unmount } = render(
       <PairGridResults sheet={PIN("own")} revealed={PIN_REVEALED} minN={3} ballots={9} />
