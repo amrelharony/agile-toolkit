@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -477,6 +477,29 @@ describe("raised by more than one team", () => {
       await ui.findByRole("button", { name: "Ask Amr to name shared themes" }, { timeout: 3000 })
     ).toBeInTheDocument();
     expect(ui.getByText(OVERALL_RETRO_AI_SENDS)).toBeInTheDocument();
+  });
+
+  it("says once that no theme came back from two teams", async () => {
+    useWorkspaceStore.setState({
+      retroBoards: [
+        overall([
+          card({ team: "Checkout", text: "Releases wait for sign-off" }),
+          card({ team: "Payments", text: "Fraud model pairing" }),
+        ]),
+      ],
+    });
+    wrap(<RetroClient />);
+    const ui = within(await panel());
+    fireEvent.click(ui.getByRole("button", { name: "Find shared themes without AI" }));
+    const none = await ui.findByText("No theme was raised by more than one team.");
+    // The announcer says it; the line itself is no second live region.
+    expect(none).not.toHaveAttribute("role");
+    expect(none.closest("[role=status],[aria-live]")).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByTestId("live-polite")).toHaveTextContent(
+        "No theme raised by more than one team."
+      )
+    );
   });
 
   it("asks for tags from two teams before Amr can look", async () => {

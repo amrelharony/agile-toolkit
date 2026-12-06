@@ -576,9 +576,8 @@ export function OverallPanel({
               returnFocus={() => askRef.current?.querySelector<HTMLElement>("button")}
             />
           ) : (
-            <p role="status" className="text-xs text-sub">
-              No theme was raised by more than one team.
-            </p>
+            // Not a live region: onResult has announced it already.
+            <p className="text-xs text-sub">No theme was raised by more than one team.</p>
           ))}
       </div>
       <OverallRetroCredit />
