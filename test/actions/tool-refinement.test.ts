@@ -338,6 +338,50 @@ describe("tool.refinement.end_session", () => {
   });
 });
 
+describe("tool.refinement.end_session with an older session still stored open", () => {
+  it("stores it closed too, so none reads as open afterwards", async () => {
+    useWorkspaceStore.setState({
+      multiTeamRefinements: [
+        session({ id: "mtref_a", createdAt: AT }),
+        session({ id: "mtref_b", createdAt: LATER, updatedAt: LATER }),
+      ],
+    });
+    expect(await run("tool.refinement.end_session")).toEqual({
+      ended: true,
+      sessionId: "mtref_b",
+    });
+    expect(stored("mtref_a")).toMatchObject({ status: "closed", closedAt: AT });
+    expect(stored("mtref_b")?.status).toBe("closed");
+    const out = await run<{ open: unknown; closed: { id: string }[] }>(
+      "tool.refinement.list_sessions"
+    );
+    expect(out.open).toBeNull();
+    expect(out.closed.map((s) => s.id).sort()).toEqual(["mtref_a", "mtref_b"]);
+  });
+
+  it("does the same with the user's rows over MCP", async () => {
+    vi.mocked(serverStore.serverListEntities).mockImplementation(async (_user, kind) =>
+      kind === MULTI_TEAM_REFINEMENT_KIND
+        ? ([
+            session({ id: "mtref_a", createdAt: AT }),
+            session({ id: "mtref_b", createdAt: LATER }),
+          ] as never)
+        : ([] as never)
+    );
+    expect(await runMcp("tool.refinement.end_session")).toEqual({
+      ended: true,
+      sessionId: "mtref_b",
+    });
+    const rows = vi
+      .mocked(serverStore.serverUpsertEntity)
+      .mock.calls.map(([, , row]) => row as MultiTeamRefinement);
+    expect(rows.map((r) => [r.id, r.status])).toEqual([
+      ["mtref_b", "closed"],
+      ["mtref_a", "closed"],
+    ]);
+  });
+});
+
 describe("tool.refinement over MCP", () => {
   it("reads and writes the user's rows", async () => {
     vi.mocked(serverStore.serverListEntities).mockImplementation(async (_user, kind) =>

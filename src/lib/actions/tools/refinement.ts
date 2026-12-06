@@ -52,6 +52,7 @@ import {
   pickFor,
   readMultiTeamRefinements,
   sessionFits,
+  staleOpenSessions,
   startProblem,
   withPick,
 } from "@/lib/refinement/multi-team";
@@ -98,14 +99,15 @@ const isStory = (r: unknown): r is Story =>
   typeof (r as { id?: unknown }).id === "string" &&
   typeof (r as { title?: unknown }).title === "string";
 
-/** The workspace's stories (example rows left out), and the sessions read against them. */
+/** The workspace's stories (example rows left out), and the sessions read against them (and as stored). */
 async function load(store: Store) {
   const stories = (await store.stories()).filter(isStory).filter((s) => !isExampleId(s.id));
+  const raw = await store.sessions();
   const sessions = readMultiTeamRefinements(
-    await store.sessions(),
+    raw,
     stories.map((s) => s.id)
   );
-  return { stories, sessions };
+  return { stories, sessions, raw };
 }
 
 // ──────── tool.refinement.list_sessions ────────
@@ -298,10 +300,19 @@ registry.register({
 // ──────── tool.refinement.end_session ────────
 
 async function endSession(store: Store) {
-  const { sessions } = await load(store);
+  const { stories, sessions, raw } = await load(store);
   const open = openSession(sessions);
   if (!open) return { ended: false as const, reason: "no_session" as const };
-  await store.put(endedSession(open, nowIso()));
+  const now = nowIso();
+  // An older session still stored as open reads as closed: it is stored
+  // closed too, as the page does, or it would read as the open one after this.
+  const stale = staleOpenSessions(
+    raw,
+    stories.map((s) => s.id),
+    now
+  );
+  await store.put(endedSession(open, now));
+  for (const s of stale) await store.put(s);
   return { ended: true as const, sessionId: open.id };
 }
 
@@ -312,7 +323,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "End the open refinement session with several teams: it moves to the earlier sessions, read only, with its picks kept. Returns {ended: true, sessionId}, or {ended: false, reason: 'no_session'}.",
+    "End the open refinement session with several teams: it moves to the earlier sessions, read only, with its picks kept; an older session still stored as open (it already reads as an earlier one) is stored closed with it. Returns {ended: true, sessionId}, or {ended: false, reason: 'no_session'}.",
   paramsSchema: z.object({}),
   handler: async () => endSession(browserStore),
   mcpHandler: async (_params, ctx) => endSession(serverStore(ctx.userId)),

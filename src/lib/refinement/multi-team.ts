@@ -256,6 +256,27 @@ export function readMultiTeamRefinements(
   );
 }
 
+/**
+ * The stored sessions still marked open that the reader reads as closed (an
+ * older one, opened on another device or by Amr before they synced), in the
+ * closed form the reader gives them, changed `now`. Ending the open session
+ * writes these too, so what the page shows is what is stored, and the next
+ * read can't make one of them the open session again.
+ */
+export function staleOpenSessions(
+  raw: unknown,
+  storyIds: Iterable<string> | null | undefined,
+  now: string
+): MultiTeamRefinement[] {
+  if (!Array.isArray(raw)) return [];
+  const storedOpen = new Set(
+    raw.flatMap((r) => (isRow(r) && r.status === "open" && isId(r.id) ? [r.id] : []))
+  );
+  return readMultiTeamRefinements(raw, storyIds)
+    .filter((s) => s.status === "closed" && storedOpen.has(s.id))
+    .map((s) => ({ ...s, updatedAt: now }));
+}
+
 /** The open session, if any. */
 export function openSession(sessions: readonly MultiTeamRefinement[]): MultiTeamRefinement | null {
   return sessions.find((s) => s.status === "open") ?? null;

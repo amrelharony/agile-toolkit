@@ -28,6 +28,7 @@ import {
   readMultiTeamRefinements,
   reopenedSession,
   sessionFits,
+  staleOpenSessions,
   startProblem,
   teamLineText,
   validateStart,
@@ -141,6 +142,33 @@ describe("readMultiTeamRefinements", () => {
     expect(read.find((s) => s.id === "old")).toMatchObject({ status: "closed", closedAt: LATER });
     expect(read.find((s) => s.id === "odd")?.status).toBe("closed");
     expect(closedSessions(read).map((s) => s.id)).toEqual(["old", "odd"]);
+  });
+
+  it("finds the stored-open sessions it reads as closed, in their closed form, to store them so", () => {
+    const raw = [
+      session({ id: "old", createdAt: "2026-11-01T09:00:00.000Z", updatedAt: LATER }),
+      session({ id: "new", createdAt: "2026-11-20T09:00:00.000Z" }),
+      session({ id: "done", status: "closed", closedAt: AT }),
+      { ...session({ id: "odd" }), status: "paused" },
+    ];
+    const stale = staleOpenSessions(raw, null, NOW);
+    expect(stale).toEqual([
+      {
+        ...session({ id: "old", createdAt: "2026-11-01T09:00:00.000Z" }),
+        status: "closed",
+        closedAt: LATER,
+        updatedAt: NOW,
+      },
+    ]);
+    // Stored back, the newest is the only open one, and once it ends none is.
+    const stored = raw.map((r) => stale.find((s) => s.id === r.id) ?? r);
+    expect(openSession(readMultiTeamRefinements(stored))?.id).toBe("new");
+    const ended = stored.map((r) =>
+      r.id === "new" ? endedSession(r as MultiTeamRefinement, NOW) : r
+    );
+    expect(openSession(readMultiTeamRefinements(ended))).toBeNull();
+    expect(staleOpenSessions(ended, null, NOW)).toEqual([]);
+    expect(staleOpenSessions(undefined, null, NOW)).toEqual([]);
   });
 
   it("rebuilds links from known fields, one per route", () => {

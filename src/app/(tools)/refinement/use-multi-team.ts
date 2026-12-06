@@ -30,6 +30,7 @@ import {
   readMultiTeamRefinements,
   reopenedSession,
   sessionFits,
+  staleOpenSessions,
   withPick,
   withPickLinks,
   withPicksFrom,
@@ -277,9 +278,19 @@ export function useMultiTeam({
       label: `Ended “${session.title}”`,
       description: "It's under Earlier sessions with several teams.",
       apply: () => {
-        putSession(endedSession(session, nowIso()));
+        const now = nowIso();
+        // An older session still stored as open reads as closed: it is
+        // stored closed too, or it would read as the open one after this.
+        const w = useWorkspaceStore.getState();
+        const stale = staleOpenSessions(
+          w.multiTeamRefinements,
+          (w.stories ?? []).map((s) => s.id),
+          now
+        );
+        putSession(endedSession(session, now));
+        for (const s of stale) putSession(s);
       },
-      // Open again, unless another session was started since.
+      // Open again, unless another session was started since (only this one: the stale stay closed).
       revert: () => {
         const all = readTeamSessions();
         const now = all.find((s) => s.id === session.id);

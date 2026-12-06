@@ -479,6 +479,29 @@ describe("the summary and the Dependency Map", () => {
     expect(stored()?.status).toBe("closed");
   });
 
+  it("stores an older session still marked open as closed when the open one ends", async () => {
+    // Started on another device before the two synced: it already reads as an earlier one.
+    useWorkspaceStore.setState({
+      multiTeamRefinements: [
+        session({ id: "mtref_older", title: "Older session", updatedAt: AT }),
+        session({ createdAt: "2026-11-30T10:00:00.000Z", updatedAt: "2026-11-30T10:00:00.000Z" }),
+      ],
+    });
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Delete Older session" })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "End session" }));
+    expect(stored("mtref_older")).toMatchObject({ status: "closed", closedAt: AT });
+    expect(stored()).toMatchObject({ status: "closed" });
+    // Nothing comes back open: both are earlier sessions now.
+    await waitFor(() => expect(screen.queryByText("Refining with several teams")).toBeNull());
+    expect(screen.getByRole("button", { name: "Delete Joint refinement" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete Older session" })).toBeInTheDocument();
+    // Undo opens again only the session End closed.
+    lastUndo().undo();
+    expect(stored()?.status).toBe("open");
+    expect(stored("mtref_older")?.status).toBe("closed");
+  });
+
   it("puts the open session in the page's Markdown", async () => {
     useWorkspaceStore.setState({
       multiTeamRefinements: [session({ picks: [{ storyId: "a", team: "Payments" }] })],
