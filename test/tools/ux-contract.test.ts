@@ -164,6 +164,7 @@ const SHELVED_UPGRADED_TOOLS = [
   "hiring-kit",
   "management-kit",
   "sm-growth",
+  "open-space",
 ];
 
 /**

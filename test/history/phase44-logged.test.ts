@@ -26,6 +26,7 @@ const NEW_TOOL_CATALOGS: readonly string[] = [
   "MANAGEMENT_KIT_ACTIONS", // P3.7
   "SM_GROWTH_ACTIONS", // P3.5b
   "QUIZ_ACTIONS", // P3.5a and P3.5b
+  "OPEN_SPACE_ACTIONS", // P3.8b
 ];
 
 /** The names phase 3 adds to existing tools' catalogs, by catalog and key (appended at each landing). */
