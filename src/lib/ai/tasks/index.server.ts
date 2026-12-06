@@ -45,6 +45,7 @@ import { productCanvasDraftPrompt, productCanvasGapsPrompt } from "./product-can
 import { productGoalDraftPrompt } from "./product-goal.server";
 import { productMetricsSuggestPrompt } from "./product-metrics.server";
 import { quizDraftPrompt } from "./quiz.server";
+import { refinementSuggestTeamsPrompt } from "./refinement.server";
 import { sizingDiscussPrompt, sizingSplitPrompt } from "./relative-sizing.server";
 import { releaseReadinessNotesPrompt } from "./release-readiness.server";
 import { reteamingChecklistPrompt } from "./reteaming.server";
@@ -121,6 +122,7 @@ export const AI_PROMPTS: readonly (AiTaskPrompt<any> & { taskId: string })[] = [
   productGoalDraftPrompt,
   productMetricsSuggestPrompt,
   quizDraftPrompt,
+  refinementSuggestTeamsPrompt,
   sizingDiscussPrompt,
   sizingSplitPrompt,
   releaseReadinessNotesPrompt,

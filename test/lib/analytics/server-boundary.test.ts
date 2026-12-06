@@ -54,6 +54,8 @@ const ENTRIES = [
   "src/lib/quiz-tool/refs.ts",
   "src/lib/quiz-tool/runs.ts",
   "src/lib/quiz/drafts.ts",
+  "src/lib/refinement/multi-team.ts",
+  "src/lib/refinement/story-state.ts",
   "src/lib/retro/overall-format.ts",
   "src/lib/retro/overall.ts",
   "src/lib/roadmap/epic-source.ts",

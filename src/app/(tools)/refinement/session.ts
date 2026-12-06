@@ -9,25 +9,16 @@ import type { BacklogItem, Story } from "@/lib/stores/workspace-types";
 import type { Validation } from "@/lib/utils/form";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { compareBacklogOrder, withLiveBacklogRank } from "@/lib/sprints/plan";
+import { isReady, isRefinementCandidate, isUnsized } from "@/lib/refinement/story-state";
 import { checkCounts, type CheckValues, type Criterion, type StorySave } from "./store";
 
 /* -------------------------------------------------------------------------- */
 /*  Which stories                                                             */
 /* -------------------------------------------------------------------------- */
 
-/** Not started yet: still in the backlog, or planned into a sprint and to do. */
-export function isRefinementCandidate(story: Pick<Story, "status">): boolean {
-  return story.status === "backlog" || story.status === "todo";
-}
-
-/**
- * No points yet. The same test as the cockpit's "backlog stories to size"
- * (sprint/view.ts), so the number on its "Refine the backlog" card is the
- * number of unsized backlog stories this page lists.
- */
-export function isUnsized(story: Pick<Story, "points">): boolean {
-  return !(typeof story.points === "number" && story.points > 0);
-}
+// Not started yet, no points, ready: shared with the multi-team session and
+// Amr's refinement verbs, which can't load this module's store.
+export { isReady, isRefinementCandidate, isUnsized };
 
 /**
  * In the backlog proper: no sprint yet. The rest of the stories not started
@@ -41,15 +32,6 @@ export function isInBacklog(story: Pick<Story, "status" | "sprintId">): boolean 
 /** What the cockpit counts behind "Refine the backlog": no sprint, in the backlog, no points. */
 export function isBacklogUnsized(story: Story): boolean {
   return isInBacklog(story) && isUnsized(story);
-}
-
-/**
- * Marked ready and sized. A story marked ready without points (by an agent,
- * or before an estimate was cleared) stays on the list: it can't be weighed
- * against a sprint's capacity yet.
- */
-export function isReady(story: Story): boolean {
-  return story.readiness?.ready === true && !isUnsized(story);
 }
 
 /**

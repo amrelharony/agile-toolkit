@@ -45,6 +45,7 @@ import { productCanvasDraftTask, productCanvasGapsTask } from "./product-canvas"
 import { productGoalDraftTask } from "./product-goal";
 import { productMetricsSuggestTask } from "./product-metrics";
 import { quizDraftTask } from "./quiz";
+import { refinementSuggestTeamsTask } from "./refinement";
 import { sizingDiscussTask, sizingSplitTask } from "./relative-sizing";
 import { releaseReadinessNotesTask } from "./release-readiness";
 import { reteamingChecklistTask } from "./reteaming";
@@ -117,6 +118,7 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   productGoalDraftTask,
   productMetricsSuggestTask,
   quizDraftTask,
+  refinementSuggestTeamsTask,
   sizingDiscussTask,
   sizingSplitTask,
   releaseReadinessNotesTask,
