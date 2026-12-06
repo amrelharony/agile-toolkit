@@ -13,14 +13,18 @@
  * and they are never sent, counted or logged.
  *
  * One live room on the page at a time. The collect room of the game shown
- * reports its session to the page (`onRoomChange`), and anything that
- * would take its game away (another game, New, Load or Clear example,
- * Delete, Finish) goes through the page's `ask`, which asks first and then
- * ends the room for every phone. While Buy a feature's own vote room is
+ * reports its session to the page (`onRoomChange`), and anything the host
+ * does that would take its game away (another game, New, Load or Clear
+ * example, Delete, Finish) goes through the page's `ask`, which asks first,
+ * ends the room for every phone, and lets go of the room's game. Until
+ * then the room holds its game: it sits in its own slot above the game's
+ * view, keyed by its game, so a sync or one of Amr's verbs that finishes
+ * or deletes the game (or shows another) never unmounts it, and its Save
+ * round says why it can't save. While Buy a feature's own vote room is
  * open, the collect room doesn't start.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   CheckCircle2,
@@ -300,10 +304,33 @@ export function ProductGames({
   const shownHandle = shown ? handleFor(shown) : null;
   const Icon = ICON[kind];
 
-  /** The collect room for a tree or a look-back, or why it isn't offered. */
-  const roomFor = (g: ProductGame, h: GameHandle) => {
-    if (kind === "box" || g.status === "finished") return null;
-    if (isExampleId(g.id)) {
+  /* ── The collect room ───────────────────────────────────────────── */
+
+  // The room's game as last seen, so the room stays up after a sync or Amr deletes it.
+  const roomRow = roomGame ? (all.find((g) => g.id === roomGame) ?? null) : null;
+  const lastRoomGame = useRef<ProductGame | null>(null);
+  if (roomRow) lastRoomGame.current = roomRow;
+  const roomSubject =
+    roomRow ?? (lastRoomGame.current?.id === roomGame ? lastRoomGame.current : null);
+
+  const collectFor = (g: ProductGame) => (
+    <CollectRoom
+      key={g.id}
+      handle={handleFor(g)}
+      crypto={crypto}
+      onSessionChange={(s) => onRoomChange(s ? { ...s, gameId: g.id, title: g.title } : null)}
+    />
+  );
+
+  /**
+   * The collect room: while one is open, on its own game whatever shows or
+   * whatever became of the game; else for the tree or look-back shown, or
+   * why it isn't offered.
+   */
+  const roomSlot = (() => {
+    if (roomGame) return roomSubject ? collectFor(roomSubject) : null;
+    if (!shown || kind === "box" || shown.status === "finished") return null;
+    if (isExampleId(shown.id)) {
       return <p className="text-sm text-sub">Clear the example to collect from your own room.</p>;
     }
     if (voteLive) {
@@ -314,15 +341,18 @@ export function ProductGames({
         </p>
       );
     }
-    return (
-      <CollectRoom
-        key={g.id}
-        handle={h}
-        crypto={crypto}
-        onSessionChange={(s) => onRoomChange(s ? { ...s, gameId: g.id, title: g.title } : null)}
-      />
-    );
-  };
+    return collectFor(shown);
+  })();
+
+  /** Said above a room whose game isn't the one shown (Amr or a sync deleted it, or showed another). */
+  const roomNote =
+    roomGame && roomSubject && roomGame !== shown?.id ? (
+      <p role="status" className="text-sm text-sub">
+        {roomRow
+          ? `This room collects for “${roomSubject.title}”.`
+          : `“${roomSubject.title}” was deleted while this room was open, so its round can't be saved. End the room when you're done.`}
+      </p>
+    ) : null;
 
   if (!hydrated) {
     return <p className="text-sm text-sub">Loading the games…</p>;
@@ -411,75 +441,72 @@ export function ProductGames({
         )}
       </SectionCard>
 
-      {shown && (
-        <section aria-labelledby={`${shown.id}-heading`} className="min-w-0 space-y-3">
-          <div className="flex min-w-0 flex-wrap items-start gap-2">
-            <h2
-              id={`${shown.id}-heading`}
-              ref={headingRef}
-              tabIndex={-1}
-              className="min-w-0 flex-1 basis-56 break-words text-lg font-semibold text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {PRODUCT_GAME_NAMES[kind]}: {shown.title}
-            </h2>
-            <div className="flex flex-wrap items-center gap-2">
-              {shown.status === "open" ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="toolkit"
-                  className="gap-1.5"
-                  onClick={() => touching(shown.id, "finish", () => finish(shown, true))}
-                >
-                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                  Finish
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="gap-1.5"
-                  onClick={() => finish(shown, false)}
-                >
-                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                  Reopen
-                </Button>
-              )}
-              <ExportButton
-                filename={`${kind === "tree" ? "feature-tree" : kind === "box" ? "design-the-box" : "future-look-back"}`}
-                markdown={gameToMarkdown(shown)}
-                clipboardText={gameToMarkdown(shown)}
-              />
+      {/* The room keeps its place here while a game shows or not, so it never remounts. */}
+      {(shown || roomSlot) && (
+        <section
+          aria-labelledby={shown ? `${shown.id}-heading` : undefined}
+          aria-label={shown ? undefined : `The room for “${roomSubject?.title ?? ""}”`}
+          className="min-w-0 space-y-3"
+        >
+          {shown && (
+            <div className="flex min-w-0 flex-wrap items-start gap-2">
+              <h2
+                id={`${shown.id}-heading`}
+                ref={headingRef}
+                tabIndex={-1}
+                className="min-w-0 flex-1 basis-56 break-words text-lg font-semibold text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {PRODUCT_GAME_NAMES[kind]}: {shown.title}
+              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                {shown.status === "open" ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="toolkit"
+                    className="gap-1.5"
+                    onClick={() => touching(shown.id, "finish", () => finish(shown, true))}
+                  >
+                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                    Finish
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="gap-1.5"
+                    onClick={() => finish(shown, false)}
+                  >
+                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                    Reopen
+                  </Button>
+                )}
+                <ExportButton
+                  filename={`${kind === "tree" ? "feature-tree" : kind === "box" ? "design-the-box" : "future-look-back"}`}
+                  markdown={gameToMarkdown(shown)}
+                  clipboardText={gameToMarkdown(shown)}
+                />
+              </div>
             </div>
-          </div>
-          {shown.status === "finished" && (
+          )}
+          {shown?.status === "finished" && (
             <p className="text-sm text-sub">
               Finished. Reopen it to change it; you can still send it on and export it.
             </p>
           )}
-          <GameView
-            kind={kind}
-            handle={shownHandle as GameHandle}
-            room={roomFor(shown, shownHandle as GameHandle)}
-          />
-          <p className="text-xs text-sub">{PRODUCT_GAMES_CREDIT}</p>
+          {roomNote}
+          {roomSlot}
+          {shown && <GameView kind={kind} handle={shownHandle as GameHandle} />}
+          {shown && <p className="text-xs text-sub">{PRODUCT_GAMES_CREDIT}</p>}
         </section>
       )}
     </div>
   );
 }
 
-function GameView({
-  kind,
-  handle,
-  room,
-}: {
-  kind: ProductGameKind;
-  handle: GameHandle;
-  room: ReactNode;
-}) {
-  if (kind === "tree") return <FeatureTree key={handle.game.id} handle={handle} room={room} />;
+function GameView({ kind, handle }: { kind: ProductGameKind; handle: GameHandle }) {
+  if (kind === "tree") return <FeatureTree key={handle.game.id} handle={handle} />;
   if (kind === "box") return <DesignBox key={handle.game.id} handle={handle} />;
-  return <LookBack key={handle.game.id} handle={handle} room={room} />;
+  return <LookBack key={handle.game.id} handle={handle} />;
 }

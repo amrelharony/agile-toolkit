@@ -11,10 +11,13 @@
  * duplicates merged into it, and only as many as the game has room for.
  * The kit's Undo takes the whole round back out.
  *
- * The room's game is fixed for its life: the panel keys this by the game,
- * and the page asks before anything would show another one, then ends the
- * room for every phone. While it is live it registers with Amr's live-wall
- * registry (counts only), and it tells the page its session
+ * The room's game is fixed for its life: the panel keys this by the game
+ * and holds it in its own slot, outside the game's view, until the host
+ * closes it; the page asks before anything the host does would take the
+ * game away, then ends the room for every phone. A game finished or
+ * deleted meanwhile (by Amr or a sync) leaves the room up, and Save round
+ * says why it can't save. While it is live it registers with Amr's
+ * live-wall registry (counts only), and it tells the page its session
  * (`onSessionChange`) and whether its round holds posts not saved yet.
  *
  * No AI here: nothing in this module, or anything it loads, sends a post
@@ -46,6 +49,10 @@ import type { GameHandle } from "./handle";
 
 /** The room's kind of wall, as Amr's room_status reports it. */
 export const PRODUCT_GAME_ROOM_KIND = "product-game";
+
+/** Save round's reasons when the room's game changed under it. */
+export const ROOM_GAME_FINISHED = "This game is finished. Reopen it to save the round.";
+export const ROOM_GAME_GONE = "This game was deleted, so the round can't be saved into it.";
 
 /** The collect room as the page sees it: open (and live or ended), with posts not saved yet. */
 export interface ProductGameRoom {
@@ -100,7 +107,10 @@ export function CollectRoom({
   const roundUnsaved = useRef(false);
   const report = useRef(onSessionChange);
   report.current = onSessionChange;
+  // Once it unmounts it says nothing more: a late word would hold its game for the page.
+  const alive = useRef(true);
   const tell = useCallback(() => {
+    if (!alive.current) return;
     const s = session.current;
     report.current(
       s
@@ -108,11 +118,21 @@ export function CollectRoom({
         : null
     );
   }, []);
-  useEffect(() => () => report.current(null), []);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      report.current(null);
+    };
+  }, []);
 
   const save = (result: WallRoundResult) => {
     const cur = handle.read();
-    if (!cur) return false;
+    // Finished or deleted while the room was open (Amr, or a sync): the round stays unsaved.
+    if (!cur || cur.status === "finished") {
+      setProblem(cur ? ROOM_GAME_FINISHED : ROOM_GAME_GONE);
+      return false;
+    }
     const { texts, left, votes } = collectLines(result, cur);
     let added: string[] = [];
     const refused = handle.write((g) => {

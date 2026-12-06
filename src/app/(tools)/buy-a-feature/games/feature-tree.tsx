@@ -9,7 +9,7 @@
  * roadmap in one go each, with one Undo.
  */
 
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState } from "react";
 import { GitBranch, Pencil, Plus, Send, Trash2 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { CellBoard } from "@/components/boards/cell-board";
@@ -55,7 +55,7 @@ const BAF_TOOL = "buy-a-feature";
 
 const NONE: readonly { id: string }[] = [];
 
-export function FeatureTree({ handle, room }: { handle: GameHandle; room: ReactNode }) {
+export function FeatureTree({ handle }: { handle: GameHandle }) {
   const { game, readOnly } = handle;
   const announce = useAnnounce();
   const [editing, setEditing] = useState<string | null>(null);
@@ -353,8 +353,6 @@ export function FeatureTree({ handle, room }: { handle: GameHandle; room: ReactN
           onSave={addIdea}
         />
       )}
-
-      {room}
 
       {problem && (
         <p role="alert" className="text-sm text-danger">

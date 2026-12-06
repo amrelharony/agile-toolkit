@@ -86,6 +86,7 @@ import {
   PITCH_DOCK_HREF,
 } from "@/app/(tools)/buy-a-feature/buy-a-feature-client";
 import { PITCH_HREF } from "@/app/(tools)/buy-a-feature/games/pitch-clock";
+import { ROOM_GAME_FINISHED, ROOM_GAME_GONE } from "@/app/(tools)/buy-a-feature/games/collect-room";
 import { buildProductGameExample } from "@/app/(tools)/buy-a-feature/games/example";
 import {
   PRODUCT_GAME_NAMES,
@@ -850,6 +851,71 @@ describe("the one live room", () => {
       )
     );
     expect(end).toHaveBeenCalledTimes(1);
+    // The host's own change: the room let go of its game, so nothing holds Buy a feature's round.
+    await waitFor(() => expect(vote.props?.blockedReason ?? "").not.toMatch(/One live room/));
+    expect(screen.queryByText(/This room collects for/)).not.toBeInTheDocument();
+  });
+
+  const roundOf = (texts: string[]) => ({
+    roundId: "r1",
+    tool: "audience-wall" as const,
+    prompt: "What next?",
+    closedAt: NOW,
+    mode: "hidden" as const,
+    posts: texts.map((text) => ({ text, votes: 1, merged: [] })),
+  });
+
+  it("stays up when Amr or a sync finishes the room's game, and its Save round says why it can't save", async () => {
+    const end = await liveRoom({ unsaved: true });
+    const before = game("pgame_t") as ProductGame;
+    // workspace.product_game.update {status: "finished"}, or the owner's other tab.
+    act(() => ws().upsertProductGame({ ...before, status: "finished", finishedAt: NOW }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Reopen" })).toBeInTheDocument());
+    // Still mounted, still the page's live room: not ended, and Buy a feature still waits.
+    expect(screen.getByRole("button", { name: "Collect from the room" })).toBeInTheDocument();
+    expect(end).not.toHaveBeenCalled();
+    expect(vote.props?.blockedReason).toBe("One live room at a time: end the room on “App” first.");
+    let saved: unknown;
+    act(() => {
+      saved = wall.props?.onSave(roundOf(["Pay by voice"]));
+    });
+    expect(saved).toBe(false);
+    expect(await screen.findByText(ROOM_GAME_FINISHED)).toBeInTheDocument();
+    expect((game("pgame_t")?.leaves ?? []).map((l) => l.text)).not.toContain("Pay by voice");
+    // Reopened, the same room saves its round.
+    fireEvent.click(screen.getByRole("button", { name: "Reopen" }));
+    act(() => {
+      saved = wall.props?.onSave(roundOf(["Pay by voice"]));
+    });
+    expect(saved).toBeTypeOf("function");
+    expect((game("pgame_t")?.leaves ?? []).map((l) => l.text)).toContain("Pay by voice");
+  });
+
+  it("stays up when Amr or a sync deletes the room's game, says so, and lets go once the host closes it", async () => {
+    const end = await liveRoom({ unsaved: true });
+    act(() => ws().removeProductGame("pgame_t"));
+    expect(
+      await screen.findByText(
+        "“App” was deleted while this room was open, so its round can't be saved. End the room when you're done."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Collect from the room" })).toBeInTheDocument();
+    expect(end).not.toHaveBeenCalled();
+    expect(vote.props?.blockedReason).toBe("One live room at a time: end the room on “App” first.");
+    let saved: unknown;
+    act(() => {
+      saved = wall.props?.onSave(roundOf(["Pay by voice"]));
+    });
+    expect(saved).toBe(false);
+    expect(await screen.findByText(ROOM_GAME_GONE)).toBeInTheDocument();
+    // The host closes the room: it goes with its game.
+    act(() => wall.props?.onSessionChange?.(null));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Collect from the room" })
+      ).not.toBeInTheDocument()
+    );
+    expect(screen.queryByText(/was deleted while this room was open/)).not.toBeInTheDocument();
   });
 
   it("asks before deleting or finishing the room's game, and keeps it when the host says so", async () => {

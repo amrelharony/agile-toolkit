@@ -12,7 +12,7 @@
  * saved game, never a room's post and never who wrote it.
  */
 
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState } from "react";
 import { MessageSquareQuote, Pencil, Plus, Tags, Trash2 } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { useAnnounce } from "@/components/a11y/live-announcer";
@@ -70,7 +70,7 @@ const THEME_ROUTES: readonly HandoffRouteId[] = ["hypothesis", "backlog-story"];
 
 type Draft = { name: string; answerIds: string[] };
 
-export function LookBack({ handle, room }: { handle: GameHandle; room: ReactNode }) {
+export function LookBack({ handle }: { handle: GameHandle }) {
   const { game, readOnly } = handle;
   const announce = useAnnounce();
   const ai = useToolAi(clusterTask);
@@ -337,8 +337,6 @@ export function LookBack({ handle, room }: { handle: GameHandle; room: ReactNode
           onSave={addOne}
         />
       )}
-
-      {room}
 
       {problem && (
         <p role="alert" className="text-sm text-danger">

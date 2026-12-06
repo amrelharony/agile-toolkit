@@ -236,11 +236,22 @@ export function BuyAFeatureClient({
     switcherRef.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
   }, []);
 
-  /** Run `go`, or, while the collect room is open with a live room or posts not saved, ask first. */
+  /**
+   * Run `go`, or, while the collect room is open with a live room or posts
+   * not saved, ask first. Either way it is the host's own change, so the
+   * room lets go of its game (ended first, when it was live): the games
+   * panel holds a room on its game through anything else (a sync, or Amr
+   * finishing or deleting the game), until the host closes it.
+   */
   const ask = useCallback((what: RoomChange, go: () => void) => {
     const r = roomRef.current;
-    if (!r || (!r.live && !r.unsaved)) go();
-    else setPending({ what, go });
+    const release = () => {
+      roomRef.current = null;
+      setRoom(null);
+      go();
+    };
+    if (!r || (!r.live && !r.unsaved)) release();
+    else setPending({ what, go: release });
   }, []);
 
   const onShow = useCallback((kind: ProductGameKind, id: string | null) => {
