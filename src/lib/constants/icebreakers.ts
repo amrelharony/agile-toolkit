@@ -376,6 +376,20 @@ export const icebreakers: IceBreaker[] = [
     energyLevel: "high",
     category: "game",
   },
+  {
+    id: "g-11",
+    name: "Escape the Release",
+    description:
+      "Open four linked locks in 15 minutes. Each person holds different clues, so the team has to talk.",
+    instructions:
+      "Send everyone their clue link, print the clue cards, or show every clue on one screen. Each lock needs clues from more than one person. Answer each lock together, on one screen or on your phones. A hint costs a minute. Talk afterwards about how you shared what you knew.",
+    timeMinutes: 15,
+    teamSize: "medium",
+    minPeople: 2,
+    maxPeople: 8,
+    energyLevel: "high",
+    category: "game",
+  },
 
   // ── Creative ──────────────────────────────────────────────
   {
