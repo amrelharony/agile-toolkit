@@ -280,6 +280,15 @@ export function LookBack({ handle, room }: { handle: GameHandle; room: ReactNode
 
   const forAi = lookBackClusterInput(game);
   const aiLine = ai.available || ai.reason === "loading";
+  /** Why the grouping can't run yet: it needs room for a theme and two answers in none. */
+  const groupReason =
+    themes.length >= TOOL_LIST_MAX.productThemes
+      ? THEMES_FULL
+      : answers.length < 2
+        ? "Add two answers or more first."
+        : free.length < 2
+          ? "Grouping needs two answers or more that aren't in a theme yet."
+          : null;
 
   return (
     <div className="space-y-4">
@@ -525,15 +534,7 @@ export function LookBack({ handle, room }: { handle: GameHandle; room: ReactNode
                 label="Ask Amr to group"
                 fallbackLabel="Group by shared words"
                 variant="outline"
-                disabledReason={
-                  themes.length >= TOOL_LIST_MAX.productThemes
-                    ? THEMES_FULL
-                    : free.length < 2
-                      ? free.length === 0 && answers.length > 0
-                        ? "Every answer is in a theme already."
-                        : "Two answers or more need a theme first."
-                      : null
-                }
+                disabledReason={groupReason}
                 input={() => forAi.input}
                 onResult={(data, meta) => {
                   const drafted = themesFromCluster(data.themes, forAi.ids);

@@ -529,6 +529,29 @@ describe("the future look-back", () => {
     expect(game("pgame_f")?.themes).toHaveLength(6);
   });
 
+  it("says in plain words why the grouping can't run yet", async () => {
+    lookBack(["Paid in seconds"]);
+    const view = renderPage();
+    await openTab("Future look-back", "Future look-back: App");
+    expect(
+      await screen.findByRole("button", { name: "Group by shared words" })
+    ).toHaveAccessibleDescription("Add two answers or more first.");
+    view.unmount();
+    // Two answers, one of them in a theme: one left to group.
+    lookBack(["Paid in seconds", "Checkout took seconds"]);
+    const g = game("pgame_f") as ProductGame;
+    ws().upsertProductGame({ ...g, themes: [{ id: "t1", name: "Speed", answerIds: ["a1"] }] });
+    renderPage();
+    await openTab("Future look-back", "Future look-back: App");
+    const button = await screen.findByRole("button", { name: "Group by shared words" });
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toHaveAccessibleDescription(
+      "Grouping needs two answers or more that aren't in a theme yet."
+    );
+    fireEvent.click(button);
+    expect(screen.queryByRole("heading", { name: /Themes to keep/ })).not.toBeInTheDocument();
+  });
+
   it("groups by shared words without AI: the themes wait until kept, then log their source", async () => {
     lookBack([
       "Checkout took seconds",
