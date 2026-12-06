@@ -25,6 +25,7 @@ import type { RetroBoard, RetroCard } from "@/lib/stores/workspace-types";
 import { RETRO_ARCHIVE_LIMIT, pastRetros } from "@/app/(tools)/retro/archive";
 import { cardWords, stem } from "@/app/(tools)/retro/themes";
 import { isExampleId } from "@/lib/utils/example-id";
+import { isOverallRetro } from "./overall-format";
 
 /** Retros a theme has to come up in. */
 export const RECURRING_MIN_RETROS = 3;
@@ -129,12 +130,22 @@ export interface ArchivedCard {
 }
 
 /**
+ * The team's own past retros: overall retros are left out, so other teams'
+ * cards never read as this team's recurring problems (Retro Actions still
+ * lists an overall retro's actions).
+ */
+function teamRetros(boards: readonly RetroBoard[]): RetroBoard[] {
+  return pastRetros(boards).filter((b) => !isOverallRetro(b));
+}
+
+/**
  * The past retros' cards a theme can come from, oldest retro first: the
  * team's own cards with text (example cards on a real board left out),
- * without carried-over copies. At most the latest RETRO_ARCHIVE_LIMIT retros.
+ * without carried-over copies. At most the latest RETRO_ARCHIVE_LIMIT retros,
+ * overall retros left out.
  */
 export function archivedCards(boards: readonly RetroBoard[]): ArchivedCard[] {
-  const past = pastRetros(boards).slice(0, RETRO_ARCHIVE_LIMIT).reverse();
+  const past = teamRetros(boards).slice(0, RETRO_ARCHIVE_LIMIT).reverse();
   const out: ArchivedCard[] = [];
   for (const board of past) {
     const example = isExampleId(board.id);
@@ -246,9 +257,9 @@ export function recurringThemes(
   });
 }
 
-/** Archived retros, for "not enough retros yet" (below RECURRING_MIN_RETROS). */
+/** The team's archived retros (overall ones left out), for "not enough retros yet" (below RECURRING_MIN_RETROS). */
 export function archivedRetroCount(boards: readonly RetroBoard[]): number {
-  return Math.min(pastRetros(boards).length, RETRO_ARCHIVE_LIMIT);
+  return Math.min(teamRetros(boards).length, RETRO_ARCHIVE_LIMIT);
 }
 
 /* ── What Amr reads ────────────────────────────────────────────────── */

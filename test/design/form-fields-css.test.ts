@@ -119,6 +119,7 @@ describe("native selects styled to match <Input>", () => {
     "src/app/(tools)/improve/fields.tsx",
     "src/app/(tools)/notes-to-actions/item-row.tsx",
     "src/app/(tools)/persona-library/persona-filters.tsx",
+    "src/app/(tools)/retro/components/overall-fields.ts",
     "src/app/(tools)/retro/components/seismograph-view.tsx",
     "src/app/(tools)/riskiest-assumption/assumption-card.tsx",
     "src/app/(tools)/root-cause/causal-loop.tsx",

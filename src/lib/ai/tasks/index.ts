@@ -48,7 +48,7 @@ import { quizDraftTask } from "./quiz";
 import { sizingDiscussTask, sizingSplitTask } from "./relative-sizing";
 import { releaseReadinessNotesTask } from "./release-readiness";
 import { reteamingChecklistTask } from "./reteaming";
-import { groupTopicsTask, surprisePlanTask } from "./retro";
+import { groupTopicsTask, overallThemesTask, surprisePlanTask } from "./retro";
 import { retroActionsThemesTask } from "./retro-actions";
 import { categoriesTask, countermeasureTask, loopLinksTask, nextWhyTask } from "./root-cause";
 import { matchPatternsTask } from "./scrum-guide";
@@ -123,6 +123,7 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   reteamingChecklistTask,
   surprisePlanTask,
   groupTopicsTask,
+  overallThemesTask,
   retroActionsThemesTask,
   nextWhyTask,
   categoriesTask,

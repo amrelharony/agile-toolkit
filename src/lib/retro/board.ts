@@ -14,6 +14,7 @@ import type { RetroFormat } from "@/lib/constants/retro-formats";
 import { isExampleId } from "@/lib/utils/example-id";
 import { hasSyntheticDates, localDay } from "@/lib/sprints/series";
 import { addDays, dayOf, daysBetween } from "@/lib/impediments/model";
+import { isOverallRetro, readTeams } from "./overall-format";
 
 /** The current board's id. MUST match RB_ID in src/app/(tools)/retro/retro-client.tsx. */
 export const RETRO_CURRENT_ID = "retro:current";
@@ -124,7 +125,10 @@ export interface SprintRetro {
  * `sprint`'s retro. The current board is its retro in progress when it
  * names the sprint, or, naming none, while today is in the sprint's window
  * (any day for a sprint without dates), so an old sprint doesn't claim
- * today's board. A board with only example cards isn't anyone's retro.
+ * today's board. A board with only example cards isn't anyone's retro, and
+ * an overall retro (lib/retro/overall-format) is never a team's sprint
+ * retro: not in the cockpit, not in `nextRetroSprint`, not in
+ * tool.retro.start.
  */
 export function retroFor(
   boards: readonly RetroBoard[],
@@ -135,6 +139,7 @@ export function retroFor(
   const out: SprintRetro = {};
   const window = retroWindow(sprint);
   for (const board of boards) {
+    if (isOverallRetro(board)) continue;
     const tagged = boardSprintId(board);
     if (!board.archivedAt) {
       if (board.id !== RETRO_CURRENT_ID || !hasOwnCards(board)) continue;
@@ -166,11 +171,20 @@ export function nextRetroSprint(
   return retroSprintFor(today, due);
 }
 
-/** The newest archived board, which a new retro follows (its actions can be carried over). */
-export function newestArchivedRetro(boards: readonly RetroBoard[]): RetroBoard | undefined {
+/**
+ * The newest archived board, which a new retro follows (its actions can be
+ * carried over). A team's retro never follows an overall one, so by
+ * default overall retros are left out; with `overall: true` only they
+ * count, for the next overall retro.
+ */
+export function newestArchivedRetro(
+  boards: readonly RetroBoard[],
+  { overall = false }: { overall?: boolean } = {}
+): RetroBoard | undefined {
   let best: RetroBoard | undefined;
   for (const b of boards) {
     if (typeof b.archivedAt !== "string") continue;
+    if (isOverallRetro(b) !== overall) continue;
     if (!best || b.archivedAt > (best.archivedAt ?? "")) best = b;
   }
   return best;
@@ -179,13 +193,21 @@ export function newestArchivedRetro(boards: readonly RetroBoard[]): RetroBoard |
 /**
  * A new, empty current board in `format`, following `previousRetroId` (the
  * newest archive, usually), looking back on `sprintId` and with
- * `votesPerPerson` votes each when given. The Retro page's format picker,
- * the retro hand-offs and agents start boards through this one builder.
+ * `votesPerPerson` votes each when given. An overall retro takes its
+ * `teams` instead of a sprint (kept only when they are valid teams). The
+ * Retro page's format picker, the retro hand-offs and agents start boards
+ * through this one builder.
  */
 export function blankRetroBoard(
   format: RetroFormat,
-  opts: { previousRetroId?: string; sprintId?: string; votesPerPerson?: RetroVotes } = {}
+  opts: {
+    previousRetroId?: string;
+    sprintId?: string;
+    votesPerPerson?: RetroVotes;
+    teams?: readonly string[];
+  } = {}
 ): RetroBoard {
+  const teams = opts.teams ? readTeams(opts.teams) : null;
   return {
     id: RETRO_CURRENT_ID,
     format,
@@ -198,5 +220,6 @@ export function blankRetroBoard(
     ...(opts.previousRetroId ? { previousRetroId: opts.previousRetroId } : {}),
     ...(opts.sprintId ? { sprintId: opts.sprintId } : {}),
     ...(isRetroVotes(opts.votesPerPerson) ? { votesPerPerson: opts.votesPerPerson } : {}),
+    ...(teams ? { teams } : {}),
   };
 }

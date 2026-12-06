@@ -6,7 +6,7 @@
 
 import "server-only";
 import { defineAiPrompt } from "../define-task";
-import { groupTopicsTask, surprisePlanTask } from "./retro";
+import { groupTopicsTask, overallThemesTask, surprisePlanTask } from "./retro";
 
 export const surprisePlanPrompt = defineAiPrompt(surprisePlanTask, {
   system: [
@@ -50,4 +50,21 @@ export const groupTopicsPrompt = defineAiPrompt(groupTopicsTask, {
     ["Topics (id | votes | topic):", ...topics.map((t) => `${t.id} | ${t.votes} | ${t.text}`)].join(
       "\n"
     ),
+});
+
+export const overallThemesPrompt = defineAiPrompt(overallThemesTask, {
+  system: [
+    "You help the facilitator of an overall retrospective, where several teams bring the top items from their own retros to one board.",
+    "Find what more than one team raised: cards from different teams about the same problem or idea, even when they use different words.",
+    "Each theme needs cards from at least two different teams, and each card is in one theme at most. Leave out cards that fit no shared theme.",
+    "Give each theme a short name in sentence case, a few words, and say in one plain sentence why its cards belong together. Use the card refs exactly as given.",
+    "Never name people, and never invent cards or facts.",
+  ].join(" "),
+  user: ({ teams, cards }) =>
+    [
+      "Teams (number | name):",
+      ...teams.map((t, i) => `${i} | ${t}`),
+      "Cards (ref | team number | card):",
+      ...cards.map((c) => `${c.ref} | ${c.team} | ${c.text}`),
+    ].join("\n"),
 });

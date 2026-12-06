@@ -19,6 +19,15 @@ import type { RetroBoard } from "@/lib/stores/workspace-types";
 import type { RetroFacts } from "./facts";
 import { pastRetros } from "@/app/(tools)/retro/archive";
 import { pick, type Rng } from "@/lib/utils/random";
+import { isOverallRetro } from "./overall-format";
+
+/**
+ * The team's own past retros, newest first: an overall retro is several
+ * teams' and starts from its own card, so it is neither a recent format to
+ * avoid nor one a surprise can pick.
+ */
+const teamRetros = (boards: readonly RetroBoard[]) =>
+  pastRetros(boards).filter((b) => !isOverallRetro(b));
 
 /** How many of the latest retros' formats a surprise avoids. */
 export const SURPRISE_AVOID_RECENT = 3;
@@ -97,7 +106,7 @@ export function recentFormatIds(
   n: number = SURPRISE_AVOID_RECENT
 ): string[] {
   const out: string[] = [];
-  for (const b of pastRetros(boards).slice(0, n)) {
+  for (const b of teamRetros(boards).slice(0, n)) {
     const id = b.format?.id;
     if (id && !out.includes(id)) out.push(id);
   }
@@ -112,7 +121,7 @@ export function recentFormatIds(
 export function formatsFromBoards(boards: readonly RetroBoard[]): RetroFormat[] {
   const builtIn = new Set(retroFormats.map((f) => f.id));
   const out: RetroFormat[] = [];
-  for (const b of pastRetros(boards)) {
+  for (const b of teamRetros(boards)) {
     const f = b.format;
     if (!f?.id || builtIn.has(f.id) || out.some((o) => o.id === f.id)) continue;
     if (!Array.isArray(f.columns) || f.columns.length === 0) continue;

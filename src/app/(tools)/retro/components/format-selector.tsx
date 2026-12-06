@@ -26,6 +26,11 @@
  * never one of the last three retros' (lib/retro/surprise), with an opening
  * and a closing activity; Ask Amr says which candidate fits the sprint.
  * Starting it keeps the plan's activities for the board (plan-store).
+ *
+ * Overall retro ("For several teams") opens a form for the teams taking
+ * part and which one is yours (./overall-start, loaded on first use). It
+ * isn't one of the team formats: Surprise me never picks it, and it looks
+ * back on no sprint, so "Retro for" doesn't apply to it.
  */
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
@@ -37,7 +42,11 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoadExampleButton } from "@/components/tool-frame/example-data";
-import { retroFormats, type RetroFormat } from "@/lib/constants/retro-formats";
+import {
+  OVERALL_RETRO_FORMAT,
+  retroFormats,
+  type RetroFormat,
+} from "@/lib/constants/retro-formats";
 import {
   SAVED_CUSTOM_MAX,
   customFormatFrom,
@@ -71,6 +80,11 @@ const SurprisePlanPanel = dynamic(
   () => import("./surprise-plan").then((m) => m.SurprisePlanPanel),
   { ssr: false, loading: () => <div className="min-h-[44px] md-fine:min-h-9" aria-hidden="true" /> }
 );
+
+// The overall retro's start form loads when its card is pressed.
+const OverallStart = dynamic(() => import("./overall-start").then((m) => m.OverallStart), {
+  ssr: false,
+});
 
 /** One format's card: its name is a real button stretched over the card. */
 function FormatCard({
@@ -146,6 +160,8 @@ function FormatCard({
 export function FormatSelector({
   onSelect,
   onLoadExample,
+  onStartOverall,
+  onLoadOverallExample,
   past = [],
   onDeletePast,
   sprints,
@@ -155,6 +171,10 @@ export function FormatSelector({
   /** `surprise`: the format came from Surprise me. */
   onSelect: (format: RetroFormat, opts?: { surprise?: boolean }) => void;
   onLoadExample?: () => void;
+  /** Start an overall retro with its teams; without it there is no Overall retro card. */
+  onStartOverall?: (teams: string[], ours: string | null) => void;
+  /** Load the overall retro's example, from its start form. */
+  onLoadOverallExample?: () => void;
   past?: RetroBoard[];
   onDeletePast?: (retro: RetroBoard) => void;
   /** Every sprint, newest first; without it the picker isn't shown. */
@@ -264,6 +284,16 @@ export function FormatSelector({
     setCustomOpen(false);
   }, []);
 
+  // ── Overall retro: its own form, for the teams taking part ──
+  const [overallOpen, setOverallOpen] = useState(false);
+  const overallId = useId();
+  const overallButton = useRef<HTMLButtonElement>(null);
+  // Cancel closes the form: focus goes back to the Overall retro card.
+  const cancelOverall = useCallback(() => {
+    overallButton.current?.focus();
+    setOverallOpen(false);
+  }, []);
+
   return (
     <ToolPageWrapper
       toolId="retro"
@@ -352,10 +382,67 @@ export function FormatSelector({
               </CardHeader>
             </Card>
           </div>
+          {/* Overall retro: a form for the teams taking part, under the grid. */}
+          {onStartOverall && (
+            <div className="group relative h-full">
+              <Card className="h-full bg-card border-dashed border-border group-hover:border-accent-cyan/40 transition-all duration-200">
+                <CardHeader className="pb-2">
+                  <span
+                    id="retro-format-overall-hint"
+                    className="w-fit rounded-md border border-border bg-cardH px-1.5 py-0.5 text-xs font-semibold text-sub"
+                  >
+                    For several teams
+                  </span>
+                  <CardTitle className="text-sm font-bold text-text group-hover:text-accent transition-colors">
+                    <button
+                      ref={overallButton}
+                      type="button"
+                      onClick={() => setOverallOpen((o) => !o)}
+                      aria-expanded={overallOpen}
+                      aria-controls={overallOpen ? overallId : undefined}
+                      aria-describedby="retro-format-overall-hint retro-format-overall-desc"
+                      className="text-left after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-accent focus-visible:after:ring-offset-2 focus-visible:after:ring-offset-bg"
+                    >
+                      {OVERALL_RETRO_FORMAT.name}
+                    </button>
+                  </CardTitle>
+                  <CardDescription id="retro-format-overall-desc" className="text-xs text-sub">
+                    {OVERALL_RETRO_FORMAT.description}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="pt-0">
+                  <div className="flex flex-wrap gap-1">
+                    {OVERALL_RETRO_FORMAT.columns.map((col) => (
+                      <span
+                        key={col.key}
+                        className="text-xs px-2 py-0.5 rounded-full border font-medium"
+                        style={{
+                          color: themed(col.color),
+                          borderColor: tint(col.color, 33),
+                          backgroundColor: tint(col.color, 8),
+                        }}
+                      >
+                        {col.icon ? `${col.icon} ` : ""}
+                        {col.label}
+                      </span>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          )}
         </div>
 
         {customOpen && (
           <CustomFormatEditor id={editorId} onStart={startCustom} onCancel={cancelCustom} />
+        )}
+        {overallOpen && onStartOverall && (
+          <OverallStart
+            id={overallId}
+            onStart={onStartOverall}
+            onCancel={cancelOverall}
+            onLoadExample={onLoadOverallExample}
+          />
         )}
 
         <div className="flex flex-wrap items-center gap-3">
