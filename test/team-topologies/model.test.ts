@@ -16,6 +16,7 @@ import {
   EMPTY_LINK_DRAFT,
   EMPTY_TEAM_DRAFT,
   EXAMPLE_LINK_REFUSED,
+  MAP_PER_ROW_NARROW,
   areaLoad,
   latestLoad,
   layoutTopology,
@@ -247,6 +248,21 @@ describe("the type board and the map", () => {
     expect(layout.nodes).toHaveLength(3);
     expect(layout.edges.map((e) => e.id)).toEqual(["l1"]);
     for (const n of layout.nodes) expect(n.x + layout.nodeW).toBeLessThanOrEqual(layout.width);
+  });
+
+  it("lays out two boxes a row on a phone, about 320 units wide", () => {
+    const teams = Array.from({ length: 5 }, (_, i) =>
+      team(`t${i}`, `T${i}`, { type: "stream-aligned" })
+    );
+    const wide = layoutTopology(teams, []);
+    const narrow = layoutTopology(teams, [], { perRow: MAP_PER_ROW_NARROW });
+    expect(wide.width).toBe(632);
+    expect(narrow.width).toBe(320);
+    // Five teams: two rows of four, or three rows of two.
+    expect(new Set(wide.nodes.map((n) => n.y)).size).toBe(2);
+    expect(new Set(narrow.nodes.map((n) => n.y)).size).toBe(3);
+    expect(narrow.height).toBeGreaterThan(wide.height);
+    for (const n of narrow.nodes) expect(n.x + narrow.nodeW).toBeLessThanOrEqual(narrow.width);
   });
 
   it("words a team's links from its own side", () => {

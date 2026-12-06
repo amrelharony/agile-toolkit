@@ -513,6 +513,30 @@ describe("Team Types: how teams work together and the map", () => {
   });
 });
 
+describe("Team Types: the map on a phone", () => {
+  it("lays the map out two boxes a row below sm, so its text isn't scaled down", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 639px)",
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }));
+    seed({
+      teams: [
+        team("a", "Cloud", { type: "platform" }),
+        team("b", "Checkout", { type: "stream-aligned" }),
+      ],
+    });
+    renderPage();
+    const figure = await screen.findByRole("figure", { name: "Team map" }, LOADED);
+    expect(figure.querySelector("svg")?.getAttribute("viewBox")).toMatch(/^0 0 320 /);
+  });
+});
+
 describe("Team Types: checking a team's load", () => {
   it("files a live round under the team it started with; the picker waits and another card's Check load asks first", async () => {
     seed({

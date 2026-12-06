@@ -8,15 +8,21 @@
  * (planned links fainter). Our own drawing, not the book's shapes. It sits
  * in a ChartFigure whose text alternative is a table (From, Mode, To,
  * Until, Status), and scales through its viewBox, so a phone never scrolls
- * sideways. Loaded on first use (next/dynamic).
+ * sideways; below `sm` it lays out two boxes a row (about 320 units wide),
+ * so the names and lane labels stay near their own size rather than
+ * shrinking to about 7 px. Loaded on first use (next/dynamic).
  */
 
 import { useId } from "react";
 import { ChartFigure } from "@/components/shared/chart-card";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { NO_VALUE } from "@/lib/charts/chart-text";
 import type { OrgTeam, TeamInteraction } from "@/lib/stores/workspace-types";
 import { TEAM_MODE_INFO, TEAM_STATUS_LABEL } from "@/lib/team-topologies/labels";
-import { dayText, layoutTopology } from "@/lib/team-topologies/model";
+import { MAP_PER_ROW_NARROW, dayText, layoutTopology } from "@/lib/team-topologies/model";
+
+/** Below Tailwind's sm: two boxes a row, so the picture keeps its text near its own size. */
+export const MAP_NARROW_QUERY = "(max-width: 639px)";
 
 const DASH: Record<TeamInteraction["mode"], string | undefined> = {
   collaboration: undefined,
@@ -35,7 +41,8 @@ export function TeamMap({
   links: readonly TeamInteraction[];
 }) {
   const uid = useId().replace(/:/g, "");
-  const layout = layoutTopology(teams, links);
+  const narrow = useMediaQuery(MAP_NARROW_QUERY);
+  const layout = layoutTopology(teams, links, narrow ? { perRow: MAP_PER_ROW_NARROW } : {});
   const nameOf = (id: string) => teams.find((t) => t.id === id)?.name ?? "";
   const live = links.filter((l) => l.status !== "ended");
   const lanes = layout.lanes.map((l) => l.label.toLowerCase());

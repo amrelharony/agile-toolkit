@@ -608,18 +608,25 @@ const MAP = {
   laneGap: 14,
 };
 
+/** Teams a row on a phone: the map is then about 320 units wide, so its text keeps near its own size. */
+export const MAP_PER_ROW_NARROW = 2;
+
 /**
  * The map's places: one lane per type that has teams (the four types, then
- * "No type yet"), its teams in rows of four, and a line per link that
- * hasn't ended, from box edge to box edge (an "as a service" line runs
- * from the team that offers to the team that uses). Pure numbers in the
- * SVG's own units: the SVG scales them through its viewBox.
+ * "No type yet"), its teams in rows of `perRow` (four by default; the page
+ * passes MAP_PER_ROW_NARROW on a phone, so the picture isn't scaled down
+ * to unreadable text), and a line per link that hasn't ended, from box
+ * edge to box edge (an "as a service" line runs from the team that offers
+ * to the team that uses). Pure numbers in the SVG's own units: the SVG
+ * scales them through its viewBox.
  */
 export function layoutTopology(
   teams: readonly OrgTeam[],
-  links: readonly TeamInteraction[]
+  links: readonly TeamInteraction[],
+  opts: { perRow?: number } = {}
 ): TopologyLayout {
-  const width = MAP.pad * 2 + MAP.perRow * MAP.nodeW + (MAP.perRow - 1) * MAP.gapX;
+  const perRow = Math.max(1, Math.floor(opts.perRow ?? MAP.perRow));
+  const width = MAP.pad * 2 + perRow * MAP.nodeW + (perRow - 1) * MAP.gapX;
   const lanes: TopologyLayout["lanes"] = [];
   const nodes: TopologyNode[] = [];
   let y = MAP.pad;
@@ -627,12 +634,12 @@ export function layoutTopology(
   for (const id of laneIds) {
     const own = teams.filter((t) => (t.type ?? "") === id);
     if (own.length === 0) continue;
-    const rows = Math.ceil(own.length / MAP.perRow);
+    const rows = Math.ceil(own.length / perRow);
     const height = MAP.label + rows * MAP.nodeH + (rows - 1) * MAP.rowGap;
     lanes.push({ id: id || "none", label: typeLabel(id || undefined), y, height });
     own.forEach((t, i) => {
-      const row = Math.floor(i / MAP.perRow);
-      const col = i % MAP.perRow;
+      const row = Math.floor(i / perRow);
+      const col = i % perRow;
       nodes.push({
         id: t.id,
         name: t.name,
