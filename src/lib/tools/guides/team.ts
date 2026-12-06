@@ -481,7 +481,7 @@ export const GUIDES: ToolGuide[] = [
       "Read the barrier: a group's first element scored 3 or lower is its barrier point, named on the card. Work on it before the later elements; an unscored element before it needs a score first.",
       "When most people have reached the next stage, set Moved on to the day it happened and click Advance stage. If adoption slips, click Step back. Undo takes a move back.",
       "Review every few weeks. Stage history shows the days spent in each stage, and the cards say how long each change has been in its stage. Click Edit to change an initiative's details.",
-      "Each change also has Kotter check (how the change is led), Lean Change (insights, options and experiments to try and look back on) and Change curve (where each group is now; Ask the group lets people pick on their own phones).",
+      "Each change also has Kotter check (how the change is led), Lean Change (insights, options and experiments to try and look back on; Ask Amr for options or Suggest without AI drafts some, and nothing is added until you press Add) and Change curve (where each group is now; Ask the group lets people pick on their own phones or on paper slips you count).",
       "Keep going until Reinforcement, and keep reinforcing after that so people don't slip back.",
     ],
     scales: [
