@@ -4,7 +4,8 @@
  * Design the box: each team designs the box their product would sell in
  * (its name, a tagline, what's on the front, the big reasons on the
  * front and the details on the back), at their own table, then pitches it
- * on a 2-minute timer. The room says which box it would buy in a Quick
+ * on a 2-minute timer (started here; its clock is the page's, beside the
+ * Game switcher, so it stays in reach whichever game is on screen). The room says which box it would buy in a Quick
  * Vote poll, the points on more than one box show what people value, and
  * a point goes to the Hypothesis Tracker or the backlog. No room and no AI
  * here: the boxes are made at the tables.
@@ -45,7 +46,9 @@ import {
   type ProductBox,
   type SectionItem,
 } from "@/lib/stores/workspace-types";
+import { dockOwnedBy, useDockTimer } from "@/lib/timer/dock-timer";
 import { DockTimebox } from "../../example-mapping/timebox";
+import { PITCH_HREF, PITCH_MINUTES, focusPitchClockOnShow } from "./pitch-clock";
 import { TextForm } from "./text-form";
 import { short, writeWithUndo, type GameHandle } from "./handle";
 
@@ -55,9 +58,6 @@ const BAF_TOOL = "buy-a-feature";
 /** Where a point on a box can go: a hypothesis to test, or the backlog. */
 const POINT_ROUTES: readonly HandoffRouteId[] = ["hypothesis", "backlog-story"];
 
-/** Minutes a team has for its pitch. */
-const PITCH_MINUTES = 2;
-
 const isSide = (id: string) => (BOX_SIDES as readonly string[]).includes(id);
 
 export function DesignBox({ handle }: { handle: GameHandle }) {
@@ -66,6 +66,9 @@ export function DesignBox({ handle }: { handle: GameHandle }) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const addRef = useRef<HTMLDivElement>(null);
+  // A pitch being timed (this game's or another's): its clock is beside the Game switcher.
+  const dock = useDockTimer((s) => s.timer);
+  const timing = Boolean(dockOwnedBy(PITCH_HREF, dock));
   const renameButtons = useRef(new Map<string, HTMLButtonElement | null>());
   const boxes = game.boxes ?? [];
   const exampleReason = sendProblem(game);
@@ -164,13 +167,20 @@ export function DesignBox({ handle }: { handle: GameHandle }) {
 
   return (
     <div className="space-y-4">
-      {!readOnly && (
-        <DockTimebox
-          label={`Design the box · ${game.title}`}
-          href="/buy-a-feature"
-          minutes={PITCH_MINUTES}
-          what="a pitch"
-        />
+      {timing ? (
+        <p className="text-sm text-sub">
+          A pitch is being timed: its clock is under the Game switcher.
+        </p>
+      ) : (
+        !readOnly && (
+          <DockTimebox
+            label={`Design the box · ${game.title}`}
+            href={PITCH_HREF}
+            minutes={PITCH_MINUTES}
+            what="a pitch"
+            onStart={focusPitchClockOnShow}
+          />
+        )
       )}
 
       {!readOnly &&

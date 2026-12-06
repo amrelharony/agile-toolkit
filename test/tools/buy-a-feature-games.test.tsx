@@ -80,7 +80,12 @@ vi.mock("@/components/collab/vote-room", async (importOriginal) => {
   };
 });
 
-import { BuyAFeatureClient, GAME_TABS } from "@/app/(tools)/buy-a-feature/buy-a-feature-client";
+import {
+  BuyAFeatureClient,
+  GAME_TABS,
+  PITCH_DOCK_HREF,
+} from "@/app/(tools)/buy-a-feature/buy-a-feature-client";
+import { PITCH_HREF } from "@/app/(tools)/buy-a-feature/games/pitch-clock";
 import { buildProductGameExample } from "@/app/(tools)/buy-a-feature/games/example";
 import {
   PRODUCT_GAME_NAMES,
@@ -508,6 +513,53 @@ describe("design the box", () => {
       .parentElement as HTMLElement;
     expect(within(common).getByText(/on 2 boxes: Blue table, Green table/)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /^Send to… Pay in one tap/ })[0]).toBeEnabled();
+  });
+
+  it("keeps the one pitch clock beside the Game switcher, naming its game, whichever game shows", async () => {
+    ws().upsertProductGame(newProductGame("box", { id: "pgame_b", title: "App", now: NOW }));
+    ws().upsertProductGame(
+      newProductGame("box", { id: "pgame_w", title: "Wallet", now: "2026-11-21T09:00:00.000Z" })
+    );
+    renderPage();
+    await openTab("Design the box", "Design the box: Wallet");
+    fireEvent.click(await screen.findByRole("button", { name: "Start the 2-minute timebox" }));
+    const clock = await screen.findByRole("group", {
+      name: "Pitch timebox: Design the box · Wallet",
+    });
+    // The start button that had focus is gone: the clock takes it.
+    await waitFor(() => expect(document.activeElement).toBe(clock));
+    expect(screen.getAllByRole("timer")).toHaveLength(1);
+    expect(
+      screen.getByText("A pitch is being timed: its clock is under the Game switcher.")
+    ).toBeInTheDocument();
+    // Another box game doesn't take Wallet's clock for its own.
+    fireEvent.click(screen.getByRole("button", { name: /^App/ }));
+    expect(await screen.findByRole("heading", { name: "Design the box: App" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Start the 2-minute timebox" })
+    ).not.toBeInTheDocument();
+    expect(screen.getAllByRole("timer")).toHaveLength(1);
+    // A finished game, and Buy a feature: the clock stays in reach, Pause and Stop with it.
+    fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+    expect(game("pgame_b")).toMatchObject({ status: "finished" });
+    pick("Buy a feature");
+    expect(
+      screen.getByRole("group", { name: "Pitch timebox: Design the box · Wallet" })
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Pause the timebox" })).toBeVisible();
+    // Stopped from its own Stop: the clock goes, and focus lands on the chosen game.
+    const stop = screen.getByRole("button", { name: "Stop the timebox" });
+    act(() => stop.focus());
+    fireEvent.click(stop);
+    expect(useDockTimer.getState().timer).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("timer")).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("radio", { name: "Buy a feature" }))
+    );
+  });
+
+  it("pins the page's pitch timer owner to the clock's", () => {
+    expect(PITCH_DOCK_HREF).toBe(PITCH_HREF);
   });
 
   it("starts the pitch timer, but never over another page's timer", async () => {

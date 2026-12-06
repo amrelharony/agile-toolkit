@@ -27,6 +27,7 @@ import { useAnnounce } from "@/components/a11y/live-announcer";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
+import { useMounted } from "@/hooks/use-mounted";
 import { useStableOrder } from "@/hooks/use-stable-order";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -43,6 +44,7 @@ import type { VoteCrypto } from "@/lib/realtime/vote-room/crypto";
 import { allocationAmount, type AllocationRoundResult } from "@/lib/realtime/vote-room/allocation";
 import { generateBuyAFeaturePrompts } from "@/lib/ai-prompts/buy-a-feature";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { dockOwnedBy, useDockTimer } from "@/lib/timer/dock-timer";
 import { BUY_FEATURE_ACTIONS } from "@/lib/history/event-actions";
 import { sendHandoffBatch } from "@/lib/handoffs/send";
 import { liveLink } from "@/lib/handoffs/registry";
@@ -98,6 +100,18 @@ const ProductGames = dynamic(() => import("./games/product-games").then((m) => m
   ssr: false,
   loading: () => <p className="text-sm text-sub">Loading the games…</p>,
 });
+
+/**
+ * The box games' pitch timebox, beside the Game switcher while it runs
+ * (whichever game is on screen); its module loads only then.
+ */
+const PitchClock = dynamic(() => import("./games/pitch-clock").then((m) => m.PitchClock), {
+  ssr: false,
+  loading: () => null,
+});
+
+/** The page that owns the pitch timer (games/pitch-clock's PITCH_HREF, pinned equal by a test). */
+export const PITCH_DOCK_HREF = "/buy-a-feature";
 
 /** The page's games: Buy a feature, then the three product games beside it. */
 type GameTab = "buy" | ProductGameKind;
@@ -209,6 +223,18 @@ export function BuyAFeatureClient({
   const [gameNote, setGameNote] = useState<string | null>(null);
   /** A game a link (?game=) asks for, opened once the workspace has loaded. */
   const [wanted, setWanted] = useState<string | null>(null);
+
+  // The pitch timebox, from the dock (kept per tab): read once mounted, so hydration matches.
+  const mounted = useMounted();
+  const dock = useDockTimer((s) => s.timer);
+  const pitch = mounted ? dockOwnedBy(PITCH_DOCK_HREF, dock) : null;
+  const switcherRef = useRef<HTMLDivElement>(null);
+  /** The clock went (its own Stop) with focus in it: focus lands on the chosen game. */
+  const afterClock = useCallback(() => {
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    switcherRef.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
+  }, []);
 
   /** Run `go`, or, while the collect room is open with a live room or posts not saved, ask first. */
   const ask = useCallback((what: RoomChange, go: () => void) => {
@@ -623,7 +649,7 @@ export function BuyAFeatureClient({
       description="Players spend a limited budget of play money on priced features. The pool can't buy everything, so the trade-offs show what they value."
     >
       <OnSearchParams onChange={openFromUrl} />
-      <div className="mb-4 space-y-2">
+      <div ref={switcherRef} className="mb-4 space-y-2">
         {/* The group's own name says it to screen readers. */}
         <p aria-hidden="true" className="text-sm font-medium text-text">
           Game
@@ -653,6 +679,7 @@ export function BuyAFeatureClient({
             {gameNote}
           </p>
         )}
+        {pitch && <PitchClock timer={pitch} onGoneWithFocus={afterClock} />}
       </div>
 
       {gamesKind && (
