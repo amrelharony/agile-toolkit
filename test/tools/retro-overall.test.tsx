@@ -16,12 +16,10 @@ import type { RetroBoard, RetroCard } from "@/lib/stores/workspace-types";
  * board before Add), the example, and the Markdown and JSON exports.
  */
 
-vi.mock("@/lib/utils/toast", () => ({
-  toast: Object.assign(vi.fn(), { dismiss: vi.fn(), success: vi.fn(), error: vi.fn() }),
-}));
-vi.mock("@/lib/utils/undoable", () => ({
-  undoable: (a: { apply: () => void }) => a.apply(),
-}));
+const toastSpy = vi.hoisted(() =>
+  Object.assign(vi.fn(), { dismiss: vi.fn(), success: vi.fn(), error: vi.fn() })
+);
+vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
 const logs = vi.hoisted(() => {
   const calls: Array<[string, unknown]> = [];
   return { calls, log: (action: string, payload: unknown) => void calls.push([action, payload]) };
@@ -86,6 +84,7 @@ import {
   OVERALL_RETRO_ROOM_NOTE,
   TOP_ITEMS_ROOM_NOTE,
 } from "@/lib/site/org-disclosure";
+import { dismissUndoToasts } from "@/lib/utils/undoable";
 
 const TEAMS = ["Checkout", "Payments", "Data"];
 
@@ -125,8 +124,19 @@ const panel = async () =>
     "section"
   ) as HTMLElement;
 const logged = (action: string) => logs.calls.filter(([a]) => a === action).map(([, p]) => p);
+/** The Undo toasts shown so far (the real `undoable`, over the mocked toast), oldest first. */
+const undoToasts = () =>
+  toastSpy.mock.calls
+    .map(([label, opts]) => ({
+      label: label as string,
+      opts: opts as { id?: string; action?: { label: string; onClick: () => void } },
+    }))
+    .filter((t) => t.opts?.action?.label === "Undo");
 
 beforeEach(() => {
+  // The mocked toasts never close: forget the last test's open Undo toasts.
+  dismissUndoToasts();
+  toastSpy.mockClear();
   exported.markdown = "";
   exported.json = null;
   room.live = false;
@@ -261,6 +271,35 @@ describe("the teams panel", () => {
       ["No shared test data", "Data", "between-us"],
     ]);
     expect(logged(RETRO_ACTIONS.TEAM_ITEMS_ADDED)).toEqual([{ count: 2, ours: false }]);
+  });
+
+  it("gives each team's add its own Undo, so the second one's leaves the first team's cards", async () => {
+    useWorkspaceStore.setState({ retroBoards: [overall([])] });
+    wrap(<RetroClient />);
+    const ui = within(await panel());
+    fireEvent.change(ui.getByLabelText("Checkout's top items, one per line"), {
+      target: { value: "Releases wait for sign-off\nShared envs are booked out" },
+    });
+    fireEvent.click(ui.getByRole("button", { name: "Add Checkout's top items" }));
+    fireEvent.change(ui.getByLabelText("Team"), { target: { value: "Payments" } });
+    fireEvent.change(ui.getByLabelText("Payments's top items, one per line"), {
+      target: { value: "Card flow tests queue" },
+    });
+    fireEvent.click(ui.getByRole("button", { name: "Add Payments's top items" }));
+    expect(current()!.cards.map((c) => c.team)).toEqual(["Checkout", "Checkout", "Payments"]);
+
+    const toasts = undoToasts();
+    expect(toasts.map((t) => t.label)).toEqual([
+      "Added 2 cards from Checkout",
+      "Added 1 card from Payments",
+    ]);
+    // Two toasts, never one updated in place.
+    expect(toasts[0].opts.id).not.toBe(toasts[1].opts.id);
+    act(() => toasts[1].opts.action!.onClick());
+    expect(current()!.cards.map((c) => [c.text, c.team])).toEqual([
+      ["Releases wait for sign-off", "Checkout"],
+      ["Shared envs are booked out", "Checkout"],
+    ]);
   });
 
   it("previews our last retro's top 3, all ticked, and adds the ticked ones as ours", async () => {

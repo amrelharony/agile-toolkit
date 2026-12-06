@@ -142,7 +142,9 @@ export function OverallPanel({
     if (cards.length === 0 || !column) return;
     const ids = new Set(cards.map((c) => c.id));
     undoable({
-      id: opts.ours ? "retro-overall-top-items" : "retro-overall-team-items",
+      // An id of its own for each add, so two adds' toasts never merge and
+      // the second one's Undo never takes the first team's cards with it.
+      id: `${opts.ours ? "retro-overall-top-items" : "retro-overall-team-items"}-${cards[0].id}`,
       label: opts.label,
       description: `In ${column.label}.`,
       apply: () => {
