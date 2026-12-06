@@ -1162,23 +1162,25 @@ export function debriefInputFor(run: FlowGameRun): FlowDebriefInput | null {
       break;
     case "dice-of-debt":
       // Teams by number ("Team 1"), never by the name typed; teams yet to play are left out.
-      rounds = run.play.teams.flatMap((t, i) =>
-        t.played.length === 0
-          ? []
-          : [
-              {
-                label: `Team ${i + 1}`,
-                numbers: nums([
-                  ["total_value", sumOf(t.played.map((s) => s.value))],
-                  ["baseline_value", sumOf([baselineFor(t).total])],
-                  ["final_debt", t.played[t.played.length - 1]?.debtAfter],
-                  ["tidy_count", t.played.filter((s) => s.tidy).length],
-                  ["rush_count", t.played.filter((s) => s.rush).length],
-                  ["automate_sprint", t.played.find((s) => s.automate)?.n],
-                ]),
-              },
-            ]
-      );
+      // The never-invests line goes only when it came from the dice rolled: where the
+      // team typed a total it is only expected (3.5 a die), never a result to compare.
+      rounds = run.play.teams.flatMap((t, i) => {
+        if (t.played.length === 0) return [];
+        const base = baselineFor(t);
+        return [
+          {
+            label: `Team ${i + 1}`,
+            numbers: nums([
+              ["total_value", sumOf(t.played.map((s) => s.value))],
+              ["baseline_value", base.expected ? null : sumOf([base.total])],
+              ["final_debt", t.played[t.played.length - 1]?.debtAfter],
+              ["tidy_count", t.played.filter((s) => s.tidy).length],
+              ["rush_count", t.played.filter((s) => s.rush).length],
+              ["automate_sprint", t.played.find((s) => s.automate)?.n],
+            ]),
+          },
+        ];
+      });
       break;
   }
   const kept = rounds.slice(0, FLOW_GAMES_AI.rounds);

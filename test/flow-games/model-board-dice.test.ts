@@ -10,10 +10,12 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { fallbackFlowDebrief } from "@/lib/ai/tasks/flow-games.lite";
 import {
   ALREADY_AUTOMATED,
   NO_TEAM,
   RUSH_NO_INVEST,
+  baselineFor,
   sprintFaces,
 } from "@/lib/flow-games/dice-of-debt";
 import {
@@ -408,14 +410,38 @@ describe("what the board and dice games show", () => {
     expect(JSON.stringify(fb)).not.toMatch(/Zebedee|Quentin|Ottoline/);
     const debt = debriefInputFor(playedDebt())!;
     expect(debt.rounds.map((r) => r.label)).toEqual(["Team 1", "Team 2"]);
+    // Team 1 rolled on the page, so its never-invests line is a real one and goes.
+    const team1 = playedDebt().play.teams[0];
+    expect(debt.rounds[0].numbers).toContainEqual({
+      key: "baseline_value",
+      value: baselineFor(team1).total,
+    });
+    // Team 2 typed its total, so the line is only expected (3.5 a die): it never goes.
     expect(debt.rounds[1].numbers).toEqual([
       { key: "total_value", value: 15 },
-      { key: "baseline_value", value: 17.5 },
       { key: "final_debt", value: 3 },
       { key: "tidy_count", value: 0 },
       { key: "rush_count", value: 1 },
     ]);
     expect(JSON.stringify(debt)).not.toMatch(/Crimson|Azure/);
     expect(debriefInputFor(debtRun())).toBeNull();
+  });
+
+  it("never lets the debrief claim an expected never-invests line as a result", () => {
+    const typed = ok(
+      planDebtSprint(
+        stateOf(debtRun()),
+        DEBT_ID,
+        0,
+        { tidy: true, automate: false, rush: false },
+        { kind: "typed", total: 20 },
+        NOW
+      )
+    ).state;
+    const input = debriefInputFor(debtOf(typed))!;
+    expect(input.rounds[0].numbers.map((n) => n.key)).not.toContain("baseline_value");
+    const out = fallbackFlowDebrief(input);
+    expect(out.takeaway).not.toMatch(/never investing would have delivered/);
+    expect(out.questions.join(" ")).not.toMatch(/without investing/);
   });
 });
