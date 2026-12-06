@@ -66,6 +66,7 @@ vi.mock("@/lib/auth/auth-provider", () => ({ useAuthOptional: () => null }));
 import { FlowGamesClient } from "@/app/(tools)/flow-games/flow-games-client";
 import { foundLine } from "@/app/(tools)/flow-games/debrief-panel";
 import { buildExample } from "@/app/(tools)/flow-games/example";
+import { runLine } from "@/app/(tools)/flow-games/saved-games";
 import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
 import { RETRO_BOARD_ID } from "@/lib/handoffs/targets/retro-board";
 import { FLOW_GAMES_ACTIONS as A } from "@/lib/history/event-actions";
@@ -1159,5 +1160,10 @@ describe("debt dice", () => {
     click("Roll");
     expect(debtOf(id(1)).play.teams.map((t) => t.played.length)).toEqual([0, 1]);
     expect(screen.getByRole("table", { name: "Blue: sprints played" })).toBeInTheDocument();
+    // The game's line (under its heading and in the saved games) counts sprints, as the page does.
+    expect(screen.getAllByText("Debt dice · 2 teams · 1 sprint · 1 Dec 2026")).not.toHaveLength(0);
+    expect(screen.queryByText(/· 1 round ·/)).toBeNull();
+    expect(runLine(debtRun(2))).toBe("Debt dice · 2 teams · 0 sprints · 1 Dec 2026");
+    expect(runLine(fbRun(2))).toBe("Coin-flip kanban · 2 players · 0 rounds · 1 Dec 2026");
   });
 });
