@@ -381,9 +381,13 @@ describe("the debrief", () => {
       ok: false,
       reason: DEBRIEF_THERE,
     });
+    expect(a.full).toEqual([]);
     const many = Array.from({ length: 10 }, (_, i) => `Line ${i}`);
     const full = ok(planAddDebrief(a.state, id(1), many, makeId, NOW));
     expect(full.run.debrief).toHaveLength(L.debrief);
+    // 2 kept already, so 6 fit: the other 4 are named by their indexes, for the page to keep.
+    expect(full.added).toHaveLength(6);
+    expect(full.full).toEqual([6, 7, 8, 9]);
     expect(planAddDebrief(full.state, id(1), ["One more"], makeId, NOW)).toEqual({
       ok: false,
       reason: DEBRIEF_FULL,

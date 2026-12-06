@@ -17,8 +17,12 @@ import type { HandoffLink } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 
 export interface DebriefActions {
-  /** Keep lines (with Undo); false when none could be kept (the reason shows on the page). */
-  accept: (texts: string[], via: AiSource) => boolean;
+  /**
+   * Keep lines (with Undo). False when none could be kept (the reason
+   * shows on the page); else the indexes of `texts` the 8-line cap left
+   * out (empty when every line was kept or already there).
+   */
+  accept: (texts: string[], via: AiSource) => readonly number[] | false;
   /** Remove a line, with Undo. */
   remove: (line: DebriefLine) => void;
   links: (lineId: string, update: (l: readonly HandoffLink[] | undefined) => HandoffLink[]) => void;
@@ -113,15 +117,15 @@ export function DebriefPanel({
           title="Debrief questions"
           acceptLabel="Keep"
           render={(s) => ({ title: s.text, detail: s.takeaway ? "Takeaway" : undefined })}
-          onAccept={(s) => actions.accept([s.text], found.source)}
-          onAcceptAll={(all) =>
-            actions.accept(
+          onAccept={(s) => actions.accept([s.text], found.source) !== false}
+          onAcceptAll={(all) => {
+            // The lines the cap left out stay on offer, as all of them do on a refusal.
+            const left = actions.accept(
               all.map((s) => s.text),
               found.source
-            )
-              ? undefined
-              : all.map((_, i) => i)
-          }
+            );
+            return left === false ? all.map((_, i) => i) : left;
+          }}
           onDismiss={() => setFound(null)}
           returnFocus={askButton}
         />

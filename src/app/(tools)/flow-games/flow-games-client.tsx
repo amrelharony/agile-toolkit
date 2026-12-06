@@ -20,6 +20,7 @@ import {
   type FlowGameId,
 } from "@/lib/flow-games/games";
 import {
+  DEBRIEF_FULL,
   TOO_BIG,
   newDebriefId,
   newRunId,
@@ -350,6 +351,7 @@ export function FlowGamesClient() {
             return false;
           }
           let added: DebriefLine[] = [];
+          let full: number[] = [];
           undoable({
             id: `fg-debrief-${r.id}`,
             label: `Kept ${lines(dry.added.length)}`,
@@ -360,8 +362,10 @@ export function FlowGamesClient() {
                 return;
               }
               added = a.added;
+              full = a.full;
               log(FLOW_GAMES_ACTIONS.DEBRIEF_ADDED, { count: a.added.length, via });
-              setStatus(null);
+              // Lines past the 8 stay on offer; say why they weren't kept.
+              setStatus(a.full.length > 0 ? DEBRIEF_FULL : null);
             },
             revert: () => {
               if (added.length > 0)
@@ -375,7 +379,7 @@ export function FlowGamesClient() {
                 );
             },
           });
-          return added.length > 0;
+          return added.length > 0 ? full : false;
         },
         remove: (line) => {
           let removed: { line: DebriefLine; index: number }[] = [];

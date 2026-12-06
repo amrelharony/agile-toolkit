@@ -442,7 +442,8 @@ const lineKey = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
 /**
  * Debrief lines kept on a game (finished or not), with the ids `makeId`
  * gives: lines already there are skipped, and lines past the 8 are left
- * out. Refused when none could be added.
+ * out, their indexes in `texts` listed in `full` so the page can keep
+ * them on offer and say why. Refused when none could be added.
  */
 export function planAddDebrief(
   state: FlowGamesState,
@@ -450,19 +451,19 @@ export function planAddDebrief(
   texts: readonly string[],
   makeId: () => string,
   now: string
-): Plan<{ run: FlowGameRun; added: DebriefLine[]; skipped: number }> {
+): Plan<{ run: FlowGameRun; added: DebriefLine[]; skipped: number; full: number[] }> {
   const w = writable(state, runId, { finished: true });
   if ("reason" in w) return { ok: false, reason: w.reason };
   const run = w.run;
   const lines = [...(run.debrief ?? [])];
   const keys = new Set(lines.map((l) => lineKey(l.text)));
   const added: DebriefLine[] = [];
-  let full = 0;
-  for (const raw of texts) {
+  const full: number[] = [];
+  for (const [index, raw] of texts.entries()) {
     const text = lineOf(raw, FLOW_GAMES_LIMITS.debriefChars);
     if (!text || keys.has(lineKey(text))) continue;
     if (lines.length >= FLOW_GAMES_LIMITS.debrief) {
-      full += 1;
+      full.push(index);
       continue;
     }
     keys.add(lineKey(text));
@@ -470,13 +471,15 @@ export function planAddDebrief(
     lines.push(line);
     added.push(line);
   }
-  if (added.length === 0) return { ok: false, reason: full > 0 ? DEBRIEF_FULL : DEBRIEF_THERE };
+  if (added.length === 0)
+    return { ok: false, reason: full.length > 0 ? DEBRIEF_FULL : DEBRIEF_THERE };
   return withRun(
     state,
     { ...run, debrief: lines, updatedAt: now },
     {
       added,
       skipped: texts.length - added.length,
+      full,
     }
   );
 }

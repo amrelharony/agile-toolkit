@@ -589,6 +589,24 @@ describe("the debrief", () => {
     expect(runById(id(1))?.debrief).toBeUndefined();
   });
 
+  it("keeps what fits under the 8 on Keep all, leaving the rest on offer and saying why", async () => {
+    const seven = Array.from({ length: 7 }, (_, i) => ({
+      id: `fd_0000000${i + 1}`,
+      text: `Seeded line ${i + 1}`,
+    }));
+    seed([ballRun(1, { ...twoBallRounds, debrief: seven } as Partial<FlowGameRun>)]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Suggest without AI" }, SLOW));
+    const offered = await screen.findAllByRole("button", { name: /^Keep: / });
+    expect(offered.length).toBeGreaterThan(1);
+    click(`Keep all ${offered.length}`);
+    expect(runById(id(1))?.debrief).toHaveLength(8);
+    expect(logs).toEqual([{ action: A.DEBRIEF_ADDED, payload: { count: 1, via: "fallback" } }]);
+    // The lines that didn't fit stay, unsaved, and the page says why.
+    expect(screen.getAllByRole("button", { name: /^Keep: / })).toHaveLength(offered.length - 1);
+    statusSays(/^This game keeps 8 debrief lines\. Remove one to add another\.$/);
+  });
+
   it("announces the suggestions found, one line in the singular", () => {
     expect(foundLine(1)).toBe("1 debrief line below. Keep it if it fits.");
     expect(foundLine(6)).toBe("6 debrief lines below. Keep the ones that fit.");
