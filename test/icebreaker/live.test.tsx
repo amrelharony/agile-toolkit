@@ -231,6 +231,134 @@ describe("the page's one live room", () => {
     expect(host.props?.game?.board).toBe("end");
   });
 
+  it("hands the room the tellers as they are until it opens, then locks them", async () => {
+    useIcebreakerGameTab.setState({
+      session: {
+        game: "two-truths",
+        activityId: "q-1",
+        players: [],
+        scores: [],
+        turn: 0,
+        log: [],
+        bag: [],
+        truths: [
+          { teller: "Ana", statements: ["One.", "Two.", "Three."], lie: 0 },
+          { teller: "Ben", statements: ["Four.", "Five.", "Six."], lie: 1 },
+          { teller: "Chloe", statements: ["Seven.", "Eight.", "Nine."], lie: 2 },
+        ],
+      },
+    });
+    await mount();
+    await screen.findByRole("button", { name: "Play on everyone's phones" }, LONG);
+    fireEvent.click(screen.getByRole("button", { name: "Play on everyone's phones" }));
+    await screen.findByRole("button", { name: "Open the room" }, LONG);
+    expect(host.props?.game?.questions).toHaveLength(3);
+    expect(
+      screen.getByText("3 tellers' questions are ready for everyone's phones, in the room below.")
+    ).toBeInTheDocument();
+
+    // Chloe asks to be left out before the room opens: the room's game drops her.
+    fireEvent.click(screen.getByRole("button", { name: "Remove Chloe" }));
+    await waitFor(() => expect(host.props?.game?.questions).toHaveLength(2));
+    expect(host.props?.game?.questions.map((q) => q.prompt)).toEqual([
+      "Ana: which one is the lie?",
+      "Ben: which one is the lie?",
+    ]);
+    expect(
+      screen.getByText("2 tellers' questions are ready for everyone's phones, in the room below.")
+    ).toBeInTheDocument();
+
+    // A teller added before the room opens goes in too.
+    fireEvent.change(screen.getByLabelText("Teller"), { target: { value: "Dev" } });
+    fireEvent.change(screen.getByLabelText("First statement"), { target: { value: "Red." } });
+    fireEvent.change(screen.getByLabelText("Second statement"), { target: { value: "Blue." } });
+    fireEvent.change(screen.getByLabelText("Third statement"), { target: { value: "Green." } });
+    fireEvent.click(screen.getByRole("button", { name: "Show the lie" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Second" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add teller" }));
+    await waitFor(() => expect(host.props?.game?.questions).toHaveLength(3));
+    expect(host.props?.game?.questions.at(-1)?.prompt).toBe("Dev: which one is the lie?");
+
+    // Once the room is open, the tellers it plays are locked.
+    fireEvent.click(screen.getByRole("button", { name: "Open the room" }));
+    expect(screen.getByRole("button", { name: "Remove Ana" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Add teller" })).not.toBeInTheDocument();
+    expect(screen.getByText("End the live round to change this.")).toBeInTheDocument();
+    expect(host.mounts).toBe(1);
+  });
+
+  it("follows the team's pairs until the room opens, and locks the picker while it is", async () => {
+    const pair = (id: string, a: string, b: string) => ({
+      id,
+      kind: "poll" as const,
+      prompt: `Would you rather ${a} or ${b}?`,
+      options: [a, b],
+      answer: [],
+    });
+    useWorkspaceStore.setState({
+      quizBanks: [
+        {
+          id: "quiz_ours",
+          toolId: "icebreaker",
+          title: "Our pairs",
+          questions: [
+            pair("qq_a", "tea", "coffee"),
+            pair("qq_b", "cats", "dogs"),
+            pair("qq_c", "sea", "hills"),
+          ],
+          createdAt: "2026-11-01T10:00:00.000Z",
+          updatedAt: "2026-11-01T10:00:00.000Z",
+        },
+      ],
+    });
+    await mount();
+    await open("q-5");
+    fireEvent.click(screen.getByLabelText(/^Built-in pairs/));
+    fireEvent.change(screen.getByLabelText(/How many pairs/), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Play on everyone's phones" }));
+    await screen.findByRole("button", { name: "Open the room" }, LONG);
+    expect(host.props?.game?.questions).toHaveLength(3);
+    expect(
+      screen.getByText("3 pairs are ready for everyone's phones, in the room below.")
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove “cats or dogs”" }));
+    await waitFor(() => expect(host.props?.game?.questions).toHaveLength(2));
+    expect(host.props?.game?.questions.map((q) => q.prompt)).not.toContain(
+      "Would you rather cats or dogs?"
+    );
+    expect(
+      screen.getByText("2 pairs are ready for everyone's phones, in the room below.")
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open the room" }));
+    expect(screen.getByLabelText(/^Built-in pairs/)).toBeDisabled();
+    expect(screen.getByLabelText(/How many pairs/)).toBeDisabled();
+    expect(screen.getByText("End the live round to change this.")).toBeInTheDocument();
+  });
+
+  it("says nothing is ready for the phones after a reload, when the page holds no room", async () => {
+    useIcebreakerGameTab.setState({
+      session: {
+        game: "two-truths",
+        activityId: "q-1",
+        startedAt: "2026-11-30T10:00:00.000Z",
+        mode: "live",
+        players: [],
+        scores: [],
+        turn: 0,
+        log: [],
+        bag: [],
+        truths: [{ teller: "Ana", statements: ["One.", "Two.", "Three."], lie: 0 }],
+      },
+    });
+    await mount();
+    await screen.findByRole("button", { name: "Play on everyone's phones" }, LONG);
+    expect(screen.queryByText(/ready for everyone's phones/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "On everyone's phones" })).toBeNull();
+    expect(host.mounts).toBe(0);
+  });
+
   it("suggests one screen to fewer than 3 people", async () => {
     useWorkspaceStore.setState({
       teamMembers: [

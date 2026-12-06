@@ -67,6 +67,10 @@ const holdsWork = (s: GameSession) =>
 let endedCount = 0;
 const endedToastId = (s: GameSession) => `ib-game-end-${s.game}-${++endedCount}`;
 
+/** Whether two games ask the same questions (a refresh that changes nothing keeps the old one). */
+const sameQuestions = (a: QuizGame, b: QuizGame) =>
+  JSON.stringify(a.questions) === JSON.stringify(b.questions);
+
 export interface GamePanelProps {
   session: GameSession;
   activity: IceBreaker;
@@ -88,7 +92,9 @@ export interface GamePanelProps {
  * It holds the session's game chunk and, alone, the page's one live room
  * (`QuizRoomHost`) and the dialog that ends it, so Random Pick, Browse All,
  * Load example and a link to another activity never unmount a game or its
- * room. A room plays one game (the kit takes a snapshot at Start): switching
+ * room. Until the room opens, the game handed over follows the setup (the
+ * game's `refreshLive`); once it is open, the setup locks what feeds it, and
+ * the room plays that game (the kit takes a snapshot at Start): switching
  * to another game, End game and a new start while a room is open ask first,
  * then end it for every phone with the signed end.
  */
@@ -194,6 +200,17 @@ export function GamePanel({
     activity,
     people,
     roomOpen: room !== null,
+    liveGame: live?.game ?? null,
+    refreshLive: (game) => {
+      // An open room keeps its game (the kit takes it at Start, and the
+      // setup is locked while the room is open).
+      if (roomRef.current) return;
+      setLive((l) => {
+        if (!l) return l;
+        if (!game) return null;
+        return sameQuestions(l.game, game) ? l : { ...l, game };
+      });
+    },
     update: updateGameSession,
     playHere: (patch = {}) => guard("restart", () => start("one-screen", patch)),
     playLive: (game, patch = {}, onSave) =>

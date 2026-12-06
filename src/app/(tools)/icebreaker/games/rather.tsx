@@ -76,7 +76,24 @@ function RatherSetup({ api, banks }: { api: GameApi; banks: readonly QuizBank[] 
     ...ready.filter((r) => !left.has(r.bank.id)).flatMap((r) => r.pairs),
   ];
   const disabledReason = pool.length === 0 ? "Pick a list with a pair that's ready to play." : null;
-  const liveCount = liveBagLength(api);
+  // The pairs the room holds: none after a reload, until Play on everyone's phones.
+  const liveCount = api.liveGame?.questions.length ?? 0;
+  // While a room is open it plays the pairs it was given: the picker is locked.
+  const locked = api.roomOpen;
+  const apiRef = useRef(api);
+  apiRef.current = api;
+
+  // A pair the room was given changed or went from its list (a remove, Amr,
+  // a sync) before the room opened, or the room closed: the room's game
+  // follows, as play on this screen skips a pair that's gone.
+  useEffect(() => {
+    const { liveGame, refreshLive, session } = apiRef.current;
+    if (!liveGame) return;
+    const items = session.bag
+      .map((key) => resolvePair(key, banks))
+      .filter((q): q is QuizItem => q !== null);
+    refreshLive(ratherGame(items, { id: liveGame.id, title: liveGame.title }));
+  }, [banks, locked]);
 
   const pick = (): { key: string; item: QuizItem }[] | null => {
     const count = validatePairCount(countText);
@@ -93,7 +110,7 @@ function RatherSetup({ api, banks }: { api: GameApi; banks: readonly QuizBank[] 
       <h3 id="ib-rather-setup" className="text-base font-semibold text-text">
         Set up the game
       </h3>
-      <fieldset className="min-w-0 space-y-1">
+      <fieldset className="min-w-0 space-y-1" disabled={locked}>
         <legend className="text-sm text-text">Pairs from</legend>
         <label className="flex min-w-0 items-center gap-2 text-sm text-text pointer-coarse:min-h-11">
           <input
@@ -143,10 +160,12 @@ function RatherSetup({ api, banks }: { api: GameApi; banks: readonly QuizBank[] 
             min={RATHER_COUNT.min}
             max={RATHER_COUNT.max}
             value={countText}
+            disabled={locked}
             onChange={(e) => setCountText(e.target.value)}
           />
         )}
       </Field>
+      {locked && <p className="text-sm text-sub">End the live round to change this.</p>}
       <PlayButtons
         disabledReason={disabledReason}
         note={
@@ -176,11 +195,6 @@ function RatherSetup({ api, banks }: { api: GameApi; banks: readonly QuizBank[] 
       )}
     </section>
   );
-}
-
-/** How many pairs the live game took, while the game is on everyone's phones. */
-function liveBagLength(api: GameApi): number {
-  return api.session.mode === "live" ? api.session.bag.length : 0;
 }
 
 function RatherPlay({ api, banks }: { api: GameApi; banks: readonly QuizBank[] }) {

@@ -56,6 +56,18 @@ function TruthsSetup({ api }: { api: GameApi }) {
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const rootRef = useRef<HTMLElement>(null);
   const full = truths.length >= GAME_SESSION_CAPS.truths;
+  // While a room is open it plays the tellers it was given: they're locked.
+  const locked = api.roomOpen;
+  const apiRef = useRef(api);
+  apiRef.current = api;
+
+  // The tellers changed after Play on everyone's phones (an add, a remove,
+  // an Undo) before the room opened, or the room closed: the room's game
+  // follows them.
+  useEffect(() => {
+    const { liveGame, refreshLive } = apiRef.current;
+    if (liveGame) refreshLive(truthsGame(truths, { id: liveGame.id, title: liveGame.title }));
+  }, [truths, locked]);
 
   useEffect(() => {
     if (!focusKey) return;
@@ -102,6 +114,8 @@ function TruthsSetup({ api }: { api: GameApi }) {
   };
 
   const statementLabel = (i: number) => `${STATEMENT_ORDINALS[i]} statement`;
+  /** The questions the room holds: none after a reload, until Play on everyone's phones. */
+  const liveCount = api.liveGame?.questions.length ?? 0;
   const liveGame = () =>
     truthsGame(truths, { id: `ib-truths-${Date.now()}`, title: api.activity.name });
 
@@ -130,6 +144,7 @@ function TruthsSetup({ api }: { api: GameApi }) {
                 tooltip={false}
                 icon={<Trash2 className="h-4 w-4" />}
                 data-focus-key={`remove-${lineKey(t.teller)}`}
+                disabled={locked}
                 onClick={() => removeTeller(t)}
               />
             </li>
@@ -137,7 +152,9 @@ function TruthsSetup({ api }: { api: GameApi }) {
         </ul>
       )}
 
-      {full ? (
+      {locked ? (
+        <p className="text-sm text-sub">End the live round to change this.</p>
+      ) : full ? (
         <p className="text-sm text-sub">
           {GAME_SESSION_CAPS.truths} tellers is the most for one game.
         </p>
@@ -229,12 +246,10 @@ function TruthsSetup({ api }: { api: GameApi }) {
           if (game) api.playLive(game, { turn: 0 });
         }}
       />
-      {api.session.mode === "live" && truths.length > 0 && (
+      {liveCount > 0 && (
         <p className="text-sm text-text" role="status">
-          {truths.length === 1
-            ? "1 teller's question is"
-            : `${truths.length} tellers' questions are`}{" "}
-          ready for everyone&apos;s phones, in the room below.
+          {liveCount === 1 ? "1 teller's question is" : `${liveCount} tellers' questions are`} ready
+          for everyone&apos;s phones, in the room below.
         </p>
       )}
     </section>

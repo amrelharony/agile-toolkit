@@ -16,6 +16,17 @@ export interface GameApi {
   people: number | null;
   /** A live room is open on the page. */
   roomOpen: boolean;
+  /**
+   * The game the panel's room plays, once `playLive` handed it over; null
+   * before that, after a start on this screen, End game or a reload.
+   */
+  liveGame: QuizGame | null;
+  /**
+   * The setup changed after `playLive`: the room's game becomes `game` (null
+   * takes it back), but only while no room is open. An open room keeps the
+   * game it has, so the setup locks what feeds it while `roomOpen`.
+   */
+  refreshLive: (game: QuizGame | null) => void;
   /** Change the session (this tab only). */
   update: (fn: (s: GameSession) => GameSession) => void;
   /**
