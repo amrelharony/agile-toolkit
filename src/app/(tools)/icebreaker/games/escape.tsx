@@ -143,8 +143,9 @@ function keepResult(
 
 /**
  * Start the run's clock: the activity's own docked timer, for the minutes
- * the host picked, so the page and the pill show Escape the Release. Says
- * why not when another page holds the dock; the run goes on without it.
+ * the host picked, so the page and the pill show Escape the Release. When
+ * another page holds the dock, the run goes on without it (ClockLine says
+ * so); the run's own start is stamped either way.
  */
 function startClock(ib: IceBreaker, minutes: number, log: Log): void {
   updateGameSession((s) =>
