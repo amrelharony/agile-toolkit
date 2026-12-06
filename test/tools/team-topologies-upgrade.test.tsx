@@ -285,6 +285,23 @@ describe("Team Types: the empty state and the example", () => {
 });
 
 describe("Team Types: the team form", () => {
+  it("closes a form open on an example team when Clear example removes it", async () => {
+    const ex = buildExample(todayLocalISO());
+    seed({ teams: [...ex.teams, team("m", "Mobile")], links: ex.links });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Payments" }));
+    expect(screen.getByRole("button", { name: "Save team" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
+    expect(teams().map((t) => t.id)).toEqual(["m"]);
+    expect(screen.queryByRole("button", { name: "Save team" })).toBeNull();
+    // A form on one of the person's own teams stays open.
+    act(() => lastUndo().revert());
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Mobile" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
+    expect(teams().map((t) => t.id)).toEqual(["m"]);
+    expect(screen.getByRole("button", { name: "Save team" })).toBeInTheDocument();
+  });
+
   it("asks for a name, refuses one on the map, and adds a team", async () => {
     seed({ teams: [team("a", "Payments")] });
     renderPage();

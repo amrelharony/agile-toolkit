@@ -531,6 +531,8 @@ export function TeamTopologiesClient() {
           for (const r of gone) ws().upsertAssessmentRound(r);
         },
       });
+      // A form open on an example team closes with it: its Save would write that team back.
+      setForm((f) => (f?.team && isExampleId(f.team.id) ? null : f));
       const left = readOrgTeams(ws().orgTeams).length;
       goTo(left > 0 ? "tt-board-heading" : "tt-empty");
     });
