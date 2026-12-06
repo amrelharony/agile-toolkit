@@ -206,6 +206,18 @@ describe("starting a session with several teams", () => {
     expect(sessions()).toHaveLength(1);
   });
 
+  it("moves focus to the title when the form opens, as its button goes", async () => {
+    renderPage();
+    const open = screen.getByRole("button", { name: "Refine with several teams" });
+    open.focus();
+    fireEvent.click(open);
+    const form = (await screen.findByRole("button", { name: "Start the session" })).closest(
+      "form"
+    )!;
+    await waitFor(() => expect(within(form).getByLabelText("Title")).toHaveFocus());
+    expect(screen.queryByRole("button", { name: "Refine with several teams" })).toBeNull();
+  });
+
   it("puts focus back on its button when the form is cancelled", async () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Refine with several teams" }));

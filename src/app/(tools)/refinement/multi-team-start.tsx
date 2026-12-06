@@ -7,7 +7,7 @@
  * name) or typed. Loaded with next/dynamic when the button is pressed.
  */
 
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Users } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Button } from "@/components/ui/button";
@@ -60,6 +60,12 @@ export function StartSessionForm({
     onSave: (values) => setRefused(onStart(values)),
   });
 
+  // The button that opened the form goes with it: focus starts on the title.
+  const titleRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    titleRef.current?.focus();
+  }, []);
+
   const [typed, setTyped] = useState("");
   const typedRef = useRef<HTMLInputElement>(null);
   const teamsErrorId = useId();
@@ -100,6 +106,7 @@ export function StartSessionForm({
         {(props) => (
           <Input
             {...props}
+            ref={titleRef}
             value={form.draft.title}
             maxLength={MAX.title}
             onChange={(e) => form.update({ title: e.target.value })}
