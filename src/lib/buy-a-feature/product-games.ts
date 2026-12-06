@@ -425,7 +425,11 @@ export function stampMove(
   });
 }
 
-/** The cell a leaf goes to: a ring on a branch (by id or label), or the tray. */
+/**
+ * The cell a leaf goes to: a ring on a branch (by id or label), or the
+ * tray. A named branch the tree doesn't have is refused, on a tree with no
+ * branches too, so a caller never hears it went where it didn't.
+ */
 export function leafCell(
   game: ProductGame,
   leaf: ProductTreeLeaf | undefined,
@@ -434,7 +438,6 @@ export function leafCell(
 ): BoardCell | string {
   if (ring === null) return TRAY_CELL;
   const branches = game.branches ?? [];
-  if (branches.length === 0) return { col: ring, row: null };
   if (branch) {
     const b =
       branches.find((x) => x.id === branch) ??
@@ -442,6 +445,7 @@ export function leafCell(
     if (!b) return `There's no branch “${oneLine(branch)}” on this tree.`;
     return { col: ring, row: b.id };
   }
+  if (branches.length === 0) return { col: ring, row: null };
   const row = leaf && leaf.col !== null && typeof leaf.row === "string" ? leaf.row : branches[0].id;
   return { col: ring, row };
 }

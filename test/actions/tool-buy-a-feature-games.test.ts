@@ -268,6 +268,15 @@ describe("add_product_game_items", () => {
         items: [{ text: "x", ring: "near", branch: "Moon" }],
       })
     ).toMatchObject({ added: false, reason: "not_found" });
+    // A tree with no branches doesn't drop a named one and answer success.
+    put(newProductGame("tree", { id: "pgame_bare", title: "Bare", now: NOW }));
+    expect(
+      await run("add_product_game_items", {
+        gameId: "pgame_bare",
+        items: [{ text: "Saved cards", ring: "near", branch: "Payments" }],
+      })
+    ).toMatchObject({ added: false, reason: "not_found" });
+    expect(game("pgame_bare")?.leaves).toEqual([]);
     const full = addLeaves(
       game("pgame_t") as ProductGame,
       Array.from({ length: 120 }, (_, i) => `Idea ${i}`)
@@ -338,6 +347,11 @@ describe("move_leaf and set_box", () => {
       moved: false,
       reason: "not_found",
     });
+    // No branches on this tree: a named one is refused, and the leaf stays.
+    expect(
+      await run("move_leaf", { gameId: "pgame_t", leafId: "l1", ring: "near", branch: "Payments" })
+    ).toEqual({ moved: false, reason: "There's no branch “Payments” on this tree." });
+    expect((game("pgame_t")?.leaves ?? [])[0]).toMatchObject({ col: "off" });
     put(newProductGame("box", { id: "pgame_b", title: "B", now: NOW }));
     expect(await run("move_leaf", { gameId: "pgame_b", leafId: "l1", ring: "near" })).toEqual({
       moved: false,

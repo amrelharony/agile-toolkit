@@ -323,6 +323,21 @@ describe("the feature tree", () => {
     expect((moveLeaf(branched, "l1", "later", "payments").game.leaves ?? [])[0].col).toBe("later");
   });
 
+  it("refuses a named branch on a tree with no branches, rather than drop it", () => {
+    const bare = addLeaves(tree(), ["Fax receipts"], { makeId: () => "l1", ring: "later" }).game;
+    expect(bare.branches).toEqual([]);
+    expect(moveLeaf(bare, "l1", "near", "Payments").refused).toBe(
+      "There's no branch “Payments” on this tree."
+    );
+    const r = addLeaves(bare, ["Saved cards"], { ring: "near", branch: "Payments" });
+    expect(r.refused).toBe("There's no branch “Payments” on this tree.");
+    expect(r.added).toEqual([]);
+    // Without a branch named, a bare tree still takes the leaf on its trunk.
+    expect(addLeaves(bare, ["Saved cards"], { ring: "near" }).added).toHaveLength(1);
+    // Not placed yet has no branch to check.
+    expect(addLeaves(bare, ["Drones"], { branch: "Payments" }).added).toHaveLength(1);
+  });
+
   it("stampMove leaves an unmoved card as it was", () => {
     const g = addLeaves(tree(), ["A"], { makeId: () => "l1", ring: "near" }).game;
     const leaves = g.leaves ?? [];
