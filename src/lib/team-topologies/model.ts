@@ -736,12 +736,18 @@ export function teamDraftOf(team: OrgTeam): TeamDraft {
   };
 }
 
-/** Which field an `orgTeamProblems` sentence is about. */
+/**
+ * Which field an `orgTeamProblems` sentence is about, read from the
+ * sentence's own fixed wording (its whole text, or its ending after a
+ * name), never from a part a team's, person's or area's name can fill.
+ */
 function fieldOf(problem: string): TeamField {
-  if (/marked as your team/.test(problem)) return "ours";
-  if (/people at most|in the team twice/.test(problem)) return "members";
-  if (/^The area /.test(problem)) return "areas";
-  if (/size/.test(problem)) return "size";
+  if (/ is already on the team map\. Give this team another name\.$/.test(problem)) return "name";
+  if (/ is already marked as your team\. Only one team can be\.$/.test(problem)) return "ours";
+  if (/^A team lists \d+ people at most\.$/.test(problem)) return "members";
+  if (/ is in the team twice\.$/.test(problem)) return "members";
+  if (/^The area .+ is listed twice\.$/.test(problem)) return "areas";
+  if (/^A team's size is a whole number from 1 to 99\.$/.test(problem)) return "size";
   return "name";
 }
 

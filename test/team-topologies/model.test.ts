@@ -300,6 +300,47 @@ describe("the forms' checks", () => {
     expect(edit.ok && "watch" in edit.values).toBe(false);
   });
 
+  it("puts each problem under its own field, whatever the names say", () => {
+    const named = [
+      team("t1", "Rightsize", { ours: true }),
+      team("t2", "The area team"),
+      team("t3", "people at most"),
+    ];
+    const at = (draft: Partial<typeof EMPTY_TEAM_DRAFT>) => {
+      const v = validateOrgTeam(
+        { ...EMPTY_TEAM_DRAFT, ...draft },
+        { id: "new", others: named, at: AT }
+      );
+      return v.ok ? {} : v.errors;
+    };
+    expect(at({ name: "rightsize", size: "0" })).toEqual({
+      name: "Rightsize is already on the team map. Give this team another name.",
+      size: "A team's size is a whole number from 1 to 99.",
+    });
+    expect(at({ name: "the area team" })).toEqual({
+      name: "The area team is already on the team map. Give this team another name.",
+    });
+    expect(at({ name: "People at most" })).toEqual({
+      name: "people at most is already on the team map. Give this team another name.",
+    });
+    expect(at({ name: "Data", ours: true })).toEqual({
+      ours: "Rightsize is already marked as your team. Only one team can be.",
+    });
+    expect(
+      at({
+        name: "Data",
+        members: ["The area X is listed twice", "the area x is listed twice"],
+        areas: [
+          { id: "a1", name: "Sizes", complexity: "" },
+          { id: "a2", name: "sizes", complexity: "" },
+        ],
+      })
+    ).toEqual({
+      members: "the area x is listed twice is in the team twice.",
+      areas: "The area sizes is listed twice.",
+    });
+  });
+
   it("doesn't check the size once people are listed (the field locks, and isn't saved)", () => {
     const listed = validateOrgTeam(
       { ...EMPTY_TEAM_DRAFT, name: "Data", members: ["Sam", "Kai"], size: "120" },
