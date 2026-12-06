@@ -336,7 +336,7 @@ describe("merging and the live board's posts", () => {
       ],
       () => `new${++n}`
     );
-    expect(out.added).toEqual([{ sessionId: "new1", postId: "p2" }]);
+    expect(out.added).toEqual([{ sessionId: "new1", key: "docs", postId: "p2" }]);
     expect(out.sessions.at(-1)).toMatchObject({
       text: "Docs",
       interest: 3,
@@ -352,7 +352,7 @@ describe("merging and the live board's posts", () => {
     expect(sessionsFromPosts(full, [{ text: "More", votes: 0, merged: [] }]).left).toBe(1);
   });
 
-  it("updates Going from the board's posts, and a saved round by text", () => {
+  it("updates Going from the board's posts, and a saved round by the posts it collected", () => {
     const e = event({ sessions: [session("a", "Docs", { interest: 3 }), session("b", "Ops")] });
     const map = new Map([["p1", "a"]]);
     expect(goingFromBoard(e, map, [{ id: "p1", votes: 6 }]).sessions[0].interest).toBe(7);
@@ -364,12 +364,46 @@ describe("merging and the live board's posts", () => {
         { text: "docs", votes: 1, merged: [] },
         { text: "New one", votes: 0, merged: [] },
       ],
+      new Map([["docs", "a"]]),
       () => `r${++n}`
     );
     expect(round.updated).toBe(1);
     expect(round.added).toEqual(["r1"]);
     expect(round.sessions.find((s) => s.id === "a")?.interest).toBe(2);
     expect(round.sessions.find((s) => s.id === "r1")?.interest).toBe(1);
+  });
+
+  it("never brings back a collected post whose session was merged or deleted", () => {
+    // "CI speed" (a) was merged into "Build times" (b), and "Junk" (c) deleted.
+    const e = event({ sessions: [session("b", "Build times", { interest: 9 })] });
+    const collected = new Map([
+      ["ci speed", "a"],
+      ["build times", "b"],
+      ["junk", "c"],
+    ]);
+    const round = sessionsFromRound(
+      e,
+      [
+        { text: "CI speed", votes: 4, merged: [] },
+        { text: "Build times", votes: 2, merged: [] },
+        { text: "junk", votes: 0, merged: [] },
+      ],
+      collected,
+      () => "r1"
+    );
+    expect(round.added).toEqual([]);
+    expect(round.sessions.map((s) => s.id)).toEqual(["b"]);
+    // The kept session's Going follows its own post.
+    expect(round.updated).toBe(1);
+    expect(round.sessions[0].interest).toBe(3);
+  });
+
+  it("leaves a session typed by hand alone when a post has its title", () => {
+    const e = event({ sessions: [session("typed", "Flaky tests", { interest: 25 })] });
+    const round = sessionsFromRound(e, [{ text: "flaky  TESTS", votes: 2, merged: [] }]);
+    expect(round).toMatchObject({ added: [], updated: 0, left: 0 });
+    expect(round.sessions).toBe(e.sessions);
+    expect(round.sessions[0].interest).toBe(25);
   });
 });
 

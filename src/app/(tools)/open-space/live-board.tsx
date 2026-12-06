@@ -11,12 +11,15 @@
  * - "Add N new posts to the marketplace": each post not on the agenda yet
  *   becomes a session, Going its upvotes + 1 (the wall refuses an upvote
  *   on your own post, and the proposer is going). The page keeps which post
- *   made which session in memory only, for this round, never stored.
+ *   (its id and its text key) made which session in memory only, for this
+ *   round, never stored.
  * - "Update Going from the board": those sessions' Going from the posts'
  *   upvotes now. A post merged away or hidden keeps its session's Going.
- * - Save round (once a round): the posts not on the agenda yet are added,
- *   and the rest refresh their Going, matched by text (a saved round has no
- *   post ids).
+ * - Save round (once a round): the posts not on the agenda yet are added.
+ *   A saved round has no post ids, so the posts this round collected are
+ *   matched by their text key: their sessions refresh their Going, and a
+ *   post whose session the host merged or deleted is never added again. A
+ *   session typed by hand keeps its Going.
  * Each has Undo.
  *
  * While it is live it registers with Amr's live-wall registry (counts
@@ -66,11 +69,14 @@ export interface LiveBoardState {
   end: () => Promise<void>;
 }
 
-/** Which post made which session, for one round. */
+/** Which post made which session, for one round: by the post's id, and by its text key. */
 interface PostMap {
   round: string | null;
   ids: Map<string, string>;
+  keys: Map<string, string>;
 }
+
+const emptyMap = (round: string | null): PostMap => ({ round, ids: new Map(), keys: new Map() });
 
 const postsText = (n: number) => `${n} new ${n === 1 ? "post" : "posts"}`;
 
@@ -102,7 +108,7 @@ export function LiveBoard({
   const [session, setSession] = useState<WallSessionState | null>(null);
   const [roundUnsaved, setRoundUnsaved] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const mapRef = useRef<PostMap>({ round: null, ids: new Map() });
+  const mapRef = useRef<PostMap>(emptyMap(null));
   const [, setMapVersion] = useState(0);
   const changed = useCallback(() => setMapVersion((n) => n + 1), []);
   const boardRef = useRef(onBoardChange);
@@ -124,12 +130,14 @@ export function LiveBoard({
   const saveRound = (result: WallRoundResult) => {
     const cur = handle.read();
     if (!cur) return false;
-    const { sessions, added, updated, left } = sessionsFromRound(cur, result.posts);
+    const map = mapRef.current;
+    const collected = map.round === result.roundId ? map.keys : new Map<string, string>();
+    const { sessions, added, updated, left } = sessionsFromRound(cur, result.posts, collected);
     if (added.length === 0 && updated === 0) {
       setNote(
         left > 0
           ? `${postsText(left)} didn't fit: an open space holds ${OPEN_SPACE_MAX.sessions} sessions.`
-          : "Every post is already in the marketplace, with its Going."
+          : "Every post is already in the marketplace."
       );
       // Nothing to change: the round is on the agenda already.
       return () => {};
@@ -233,7 +241,7 @@ function BoardControls({
   // A new round starts a new map: the sessions from the last one stay.
   useEffect(() => {
     if (mapRef.current.round === roundId) return;
-    mapRef.current = { round: roundId, ids: new Map() };
+    mapRef.current = emptyMap(roundId);
     onMapChange();
   }, [roundId, mapRef, onMapChange]);
 
@@ -305,13 +313,19 @@ function BoardControls({
       label: `Added ${sessionsText(added.length)} from the board`,
       apply: () => {
         handle.write(() => next);
-        for (const a of added) if (a.postId) map.ids.set(a.postId, a.sessionId);
+        for (const a of added) {
+          if (a.postId) map.ids.set(a.postId, a.sessionId);
+          map.keys.set(a.key, a.sessionId);
+        }
         onMapChange();
         handle.log(OPEN_SPACE_ACTIONS.SESSIONS_COLLECTED, { eventId: cur.id, count: added.length });
       },
       revert: () => {
         handle.write(undoOf(newIds, new Map()));
-        for (const a of added) if (a.postId) map.ids.delete(a.postId);
+        for (const a of added) {
+          if (a.postId) map.ids.delete(a.postId);
+          if (map.keys.get(a.key) === a.sessionId) map.keys.delete(a.key);
+        }
         onMapChange();
       },
     });

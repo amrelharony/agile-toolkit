@@ -25,7 +25,9 @@ import { NOW, fakeVoteCrypto, type FakeVoteCrypto } from "../realtime/vote-room-
  * reach the marketplace only when the host says: "Add N new posts to the
  * marketplace" makes sessions with Going = upvotes + 1 (the proposer is
  * going), "Update Going from the board" refreshes them, and Save round
- * matches the round's posts by text; each has Undo. While live it reports
+ * adds the round's new posts and matches the ones collected this round by
+ * text (never bringing back a session the host merged or deleted, never
+ * touching a session typed by hand); each has Undo. While live it reports
  * counts only to Amr's live-wall registry, and its openRound refuses while
  * sessions came from this round's posts. The page hears the session, with
  * whether its posts are unsaved, and ends it with the signed end.
@@ -328,11 +330,11 @@ describe("the live board", () => {
     expect(onBoardChange).toHaveBeenLastCalledWith(null);
   });
 
-  it("saves a round by matching its posts' text: new ones added, the rest's Going refreshed", async () => {
+  it("saves a round: new posts added, a session typed by hand with a post's title left alone", async () => {
     useWorkspaceStore.setState({
       openSpaceEvents: [
         event({
-          sessions: [{ id: "typed", text: "Docs", col: null, row: null, order: 0, interest: 5 }],
+          sessions: [{ id: "typed", text: "Docs", col: null, row: null, order: 0, interest: 25 }],
         }),
       ],
     });
@@ -347,11 +349,11 @@ describe("the live board", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Save round" }));
     });
-    // "DOCS" matched the typed "Docs": 1 upvote + its proposer.
-    expect(row().sessions.find((s) => s.id === "typed")?.interest).toBe(2);
-    expect(
-      screen.getByText("Added 1 session to the marketplace. Updated Going for 1 session.")
-    ).toBeInTheDocument();
+    // "DOCS" matches the typed "Docs" by text only: it isn't added again, and
+    // the hand-counted Going stays.
+    expect(row().sessions.filter((s) => s.text.toLowerCase() === "docs")).toHaveLength(1);
+    expect(row().sessions.find((s) => s.id === "typed")?.interest).toBe(25);
+    expect(screen.getByText("Added 1 session to the marketplace.")).toBeInTheDocument();
     expect(row().sessions.find((s) => s.text === "Ops")).toMatchObject({ interest: 1 });
     expect(history.log).toHaveBeenCalledWith(OPEN_SPACE_ACTIONS.SESSIONS_COLLECTED, {
       eventId: "ospace_1",
@@ -359,7 +361,44 @@ describe("the live board", () => {
     });
     const saved = [...toastSpy.mock.calls].reverse().find((c) => c[0] === "Saved the round");
     act(() => (saved![1] as { action: { onClick: () => void } }).action.onClick());
-    expect(row().sessions.map((s) => [s.id, s.interest])).toEqual([["typed", 5]]);
+    expect(row().sessions.map((s) => [s.id, s.interest])).toEqual([["typed", 25]]);
+  });
+
+  it("saves a round without bringing back sessions the host merged or deleted while live", async () => {
+    const crypto = fakeVoteCrypto();
+    wrap(<LiveBoard handle={handle()} onBoardChange={() => {}} crypto={crypto} />);
+    await flush();
+    const ch = await openBoard();
+    const r = await openRound(ch);
+    await send(ch, crypto, A.id, post(r, "pid_os000007", "CI speed", "keyA"));
+    await send(ch, crypto, B.id, post(r, "pid_os000008", "Build times", "keyB"));
+    await send(ch, crypto, C.id, post(r, "pid_os000009", "Junk", "keyC"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Add 3 new posts to the marketplace" }));
+    });
+    expect(row().sessions.map((s) => s.text)).toEqual(["Docs", "CI speed", "Build times", "Junk"]);
+    // The host merges "CI speed" into "Build times" and deletes "Junk".
+    const builds = row().sessions.find((s) => s.text === "Build times")!;
+    act(() => {
+      ws().upsertOpenSpaceEvent({
+        ...row(),
+        sessions: row()
+          .sessions.filter((s) => s.text !== "CI speed" && s.text !== "Junk")
+          .map((s) => (s.id === builds.id ? { ...s, note: "Also proposed: CI speed" } : s)),
+      });
+    });
+    await send(ch, crypto, A.id, vote(r, "pid_os000008", "keyA2"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    // Neither comes back; "Build times" (from this round's post) gets its Going.
+    expect(row().sessions.map((s) => s.text)).toEqual(["Docs", "Build times"]);
+    expect(row().sessions.find((s) => s.id === builds.id)?.interest).toBe(2);
+    expect(row().sessions.find((s) => s.id === "typed")?.interest).toBe(2);
+    expect(screen.getByText("Updated Going for 1 session.")).toBeInTheDocument();
+    const saved = [...toastSpy.mock.calls].reverse().find((c) => c[0] === "Saved the round");
+    act(() => (saved![1] as { action: { onClick: () => void } }).action.onClick());
+    expect(row().sessions.find((s) => s.id === builds.id)?.interest).toBe(1);
   });
 });
 

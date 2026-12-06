@@ -1,8 +1,9 @@
 /**
  * Open Space's live board, as the page reads it: the prompt phones see,
  * Going from a post's upvotes, and the posts made into sessions (a live
- * round's by post, a saved round's by text). The board is the Audience
- * Wall's room, so its posts arrive in the wall kit's shapes.
+ * round's by post, a saved round's by the text of the posts this round
+ * collected). The board is the Audience Wall's room, so its posts arrive
+ * in the wall kit's shapes.
  *
  * A module of its own: it reads the wall kit's collect helper, and Amr's
  * verbs (which import lib/open-space/model) must reach no realtime module.
@@ -39,6 +40,13 @@ export interface BoardPost {
 export const titleFromPost = (p: Pick<BoardPost, "text">): string =>
   lineFromPost({ text: p.text, merged: [] }, OPEN_SPACE_MAX.title);
 
+/** A session made from a post: the session, the post's text key and (a live post) its id. */
+export interface CollectedPost {
+  sessionId: string;
+  key: string;
+  postId?: string;
+}
+
 /** The merged duplicates as a session's detail. */
 const alsoProposed = (merged: readonly string[]): string | undefined =>
   merged.length > 0
@@ -50,8 +58,8 @@ const alsoProposed = (merged: readonly string[]): string | undefined =>
  * post whose title the event doesn't hold yet (case and spaces ignored)
  * becomes a session in the tray, Going its upvotes + 1, the merged
  * duplicates in its detail, while the event has room. `added` pairs each
- * new session with its post (a live post's id), `left` counts the posts
- * that didn't fit.
+ * new session with its post (a live post's id) and the post's text key
+ * (`lineKey` of its title), `left` counts the posts that didn't fit.
  */
 export function sessionsFromPosts(
   e: OpenSpaceEvent,
@@ -59,14 +67,14 @@ export function sessionsFromPosts(
   makeId: () => string = newSessionId
 ): {
   sessions: OpenSpaceSession[];
-  added: { sessionId: string; postId?: string }[];
+  added: CollectedPost[];
   left: number;
 } {
   const keys = new Set(e.sessions.map((s) => lineKey(s.text)));
   let room = OPEN_SPACE_MAX.sessions - e.sessions.length;
   let order = cardsIn(e.sessions, TRAY_CELL).length;
   const fresh: OpenSpaceSession[] = [];
-  const added: { sessionId: string; postId?: string }[] = [];
+  const added: CollectedPost[] = [];
   let left = 0;
   for (const p of posts) {
     const text = titleFromPost(p);
@@ -88,7 +96,7 @@ export function sessionsFromPosts(
       interest: goingFromVotes(p.votes),
       ...(note ? { note } : {}),
     });
-    added.push({ sessionId: id, ...(p.id ? { postId: p.id } : {}) });
+    added.push({ sessionId: id, key, ...(p.id ? { postId: p.id } : {}) });
     order += 1;
     room -= 1;
   }
@@ -121,20 +129,29 @@ export function goingFromBoard(
 }
 
 /**
- * A saved round on the agenda, matched by text (a saved round carries no
- * post ids): a post whose title a session holds refreshes that session's
- * Going; any other becomes a new session, while the event has room.
+ * A saved round on the agenda. A saved round carries no post ids, so its
+ * posts are matched by text to the ones the page collected this round
+ * (`collected`: a collected post's text key → the session it made):
+ * - such a post refreshes its session's Going while that session is still
+ *   on the agenda, and is never added again, even when the host merged or
+ *   deleted its session since;
+ * - a post whose title a session already holds is left alone, so a session
+ *   typed by hand keeps its Going;
+ * - any other post becomes a new session, while the event has room.
  */
 export function sessionsFromRound(
   e: OpenSpaceEvent,
   posts: readonly BoardPost[],
+  collected: ReadonlyMap<string, string> = new Map(),
   makeId: () => string = newSessionId
 ): { sessions: OpenSpaceSession[]; added: string[]; updated: number; left: number } {
-  const byKey = new Map(e.sessions.map((s) => [lineKey(s.text), s.id] as const));
+  const held = new Set(e.sessions.map((s) => s.id));
   const going = new Map<string, number>();
+  const rest: BoardPost[] = [];
   for (const p of posts) {
-    const id = byKey.get(lineKey(titleFromPost(p)));
-    if (id && !going.has(id)) going.set(id, goingFromVotes(p.votes));
+    const id = collected.get(lineKey(titleFromPost(p)));
+    if (id === undefined) rest.push(p);
+    else if (held.has(id) && !going.has(id)) going.set(id, goingFromVotes(p.votes));
   }
   let updated = 0;
   const refreshed = e.sessions.map((s) => {
@@ -144,6 +161,6 @@ export function sessionsFromRound(
     return { ...s, interest: next };
   });
   const base = updated > 0 ? { ...e, sessions: refreshed } : e;
-  const { sessions, added, left } = sessionsFromPosts(base, posts, makeId);
+  const { sessions, added, left } = sessionsFromPosts(base, rest, makeId);
   return { sessions, added: added.map((a) => a.sessionId), updated, left };
 }
