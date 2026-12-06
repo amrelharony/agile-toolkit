@@ -20,6 +20,7 @@ const SINGULAR_UNIT: Readonly<Record<string, string>> = {
   people: "person",
   points: "point",
   releases: "release",
+  seats: "seat",
   sessions: "session",
   "sign-ups": "sign-up",
   stories: "story",
