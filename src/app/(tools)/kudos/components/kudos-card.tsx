@@ -100,6 +100,12 @@ interface KudosCardProps {
   /** When true, render the reply chevron in an "open" state. The card
    *  doesn't manage thread state — that's the wall's job. */
   isReplyOpen?: boolean;
+  /**
+   * Hide who sent it, the sender's name and team both: the Kudos screen
+   * shows a card without its sender unless the owner shows them. The From
+   * line then holds only the date.
+   */
+  hideFrom?: boolean;
 }
 
 interface GroupedReaction {
@@ -275,9 +281,10 @@ interface BackProps {
   design: CardDesign;
   reminds: BookEpisode | null;
   chevron: ReactNode;
+  hideFrom: boolean;
 }
 
-function Back({ kudos, design, reminds, chevron }: BackProps) {
+function Back({ kudos, design, reminds, chevron, hideFrom }: BackProps) {
   return (
     <div className={FACE} style={FACE_STYLE}>
       <div
@@ -306,10 +313,12 @@ function Back({ kudos, design, reminds, chevron }: BackProps) {
             name mid-word ("Workspac / e owner"). max-w-full still lets a
             single token too long for the whole row break inside it. */}
         <div className="flex flex-wrap gap-x-4 gap-y-1 py-2" style={RULED}>
-          <p className="flex max-w-full flex-1 gap-1.5">
-            <span className="shrink-0 font-bold">From:</span>{" "}
-            <span className="min-w-0 break-words">{senderOf(kudos)}</span>
-          </p>
+          {hideFrom ? null : (
+            <p className="flex max-w-full flex-1 gap-1.5">
+              <span className="shrink-0 font-bold">From:</span>{" "}
+              <span className="min-w-0 break-words">{senderOf(kudos)}</span>
+            </p>
+          )}
           <p className="flex shrink-0 gap-1.5">
             <span className="font-bold">Date:</span>{" "}
             {/* The preview's date is today's, and the server's today (UTC) can
@@ -351,6 +360,7 @@ export const KudosCard = forwardRef<HTMLDivElement, KudosCardProps>(function Kud
     onAddReaction,
     onToggleReply,
     isReplyOpen = false,
+    hideFrom = false,
   },
   ref
 ) {
@@ -394,7 +404,13 @@ export const KudosCard = forwardRef<HTMLDivElement, KudosCardProps>(function Kud
       >
         <div className="flex flex-col items-center gap-4 @[640px]:flex-row @[640px]:items-stretch @[640px]:justify-center">
           <Front design={design} />
-          <Back kudos={kudos} design={design} reminds={reminds} chevron={chevron} />
+          <Back
+            kudos={kudos}
+            design={design}
+            reminds={reminds}
+            chevron={chevron}
+            hideFrom={hideFrom}
+          />
         </div>
         {reactions}
       </div>
@@ -428,10 +444,14 @@ export const KudosCard = forwardRef<HTMLDivElement, KudosCardProps>(function Kud
             {kudos.replyTo ? null : <span className="font-bold">Thank you for: </span>}
             {kudos.message}
           </p>
-          <p className="text-xs">
-            From: <span className="font-semibold">{senderOf(kudos)}</span> ·{" "}
-            {dateLabelOf(kudos.sentAt)}
-          </p>
+          {hideFrom ? (
+            <p className="text-xs">{dateLabelOf(kudos.sentAt)}</p>
+          ) : (
+            <p className="text-xs">
+              From: <span className="font-semibold">{senderOf(kudos)}</span> ·{" "}
+              {dateLabelOf(kudos.sentAt)}
+            </p>
+          )}
           {reminds ? (
             <p className="text-xs">{`Reminds me of Episode ${padEp(reminds.ep)}`}</p>
           ) : null}
