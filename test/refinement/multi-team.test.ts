@@ -222,6 +222,13 @@ describe("picks", () => {
       picks: Array.from({ length: MAX.picks }, (_, i) => ({ storyId: `x${i}`, team: "Data" })),
     });
     expect(withPick(full, "new", { team: "Data" }, NOW)).toEqual({ reason: "full" });
+    // Eight teams and no likely one: all eight can't be "also" (seven at most).
+    const eight = session({ teams: ["A", "B", "C", "D", "E", "F", "G", "H"] });
+    expect(withPick(eight, "s1", { also: eight.teams }, NOW)).toEqual({ reason: "too_many_also" });
+    expect("session" in withPick(eight, "s1", { also: eight.teams.slice(1) }, NOW)).toBe(true);
+    // With a likely team among them, the other seven fit.
+    const r = withPick(eight, "s1", { team: "A", also: eight.teams }, NOW);
+    expect("session" in r && pickFor(r.session, "s1")?.also).toEqual(eight.teams.slice(1));
     // A story that already has a pick can still change it.
     expect("session" in withPick(full, "x1", { team: "Payments" }, NOW)).toBe(true);
   });

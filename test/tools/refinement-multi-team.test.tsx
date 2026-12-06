@@ -299,6 +299,23 @@ describe("the Team row and the chips", () => {
     expect(logged("team_picked")).toHaveLength(1);
   });
 
+  it("says why an eighth Also needs team isn't ticked", async () => {
+    const teams = ["A", "B", "C", "D", "E", "F", "G", "H"];
+    useWorkspaceStore.setState({
+      multiTeamRefinements: [
+        session({ teams, picks: [{ storyId: "a", also: teams.slice(0, 7) }] }),
+      ],
+    });
+    renderPage();
+    const row = await teamRow();
+    fireEvent.click(within(row).getByRole("checkbox", { name: "H" }));
+    expect(within(row).getByRole("checkbox", { name: "H" })).not.toBeChecked();
+    expect(within(row).getByRole("alert")).toHaveTextContent(
+      "Tick 7 teams at most under Also needs."
+    );
+    expect(pickOf("a")?.also).toEqual(teams.slice(0, 7));
+  });
+
   it("shows each story's likely team as a chip in the lists", async () => {
     useWorkspaceStore.setState({
       stories: [

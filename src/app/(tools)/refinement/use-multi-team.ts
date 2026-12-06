@@ -36,11 +36,17 @@ import {
   withPicksFrom,
   withSuggestedPicks,
   type PickChange,
+  type PickRefusal,
   type StartDraft,
   type SuggestedPick,
 } from "@/lib/refinement/multi-team";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { HandoffLink, MultiTeamRefinement, Story } from "@/lib/stores/workspace-types";
+import {
+  MULTI_TEAM_REFINEMENT_MAX,
+  type HandoffLink,
+  type MultiTeamRefinement,
+  type Story,
+} from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
@@ -80,8 +86,9 @@ function putSession(session: MultiTeamRefinement): boolean {
   return true;
 }
 
-export const PICK_REFUSED: Record<"unknown_team" | "full", string> = {
+export const PICK_REFUSED: Record<PickRefusal, string> = {
   unknown_team: "That team isn't in this session.",
+  too_many_also: `Tick ${MULTI_TEAM_REFINEMENT_MAX.also} teams at most under Also needs.`,
   full: "This session holds teams for 100 stories, its most. End it and start another.",
 };
 

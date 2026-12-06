@@ -124,7 +124,7 @@ function teamsOf(
     const t = sessionTeam(teams, n);
     if (t && t !== except && !out.includes(t)) out.push(t);
   }
-  return out.slice(0, MAX.also);
+  return out;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -170,7 +170,7 @@ function readPick(raw: unknown, teams: readonly string[]): MultiTeamPick | null 
   return compactPick({
     storyId: raw.storyId,
     team,
-    also: teamsOf(teams, Array.isArray(raw.also) ? raw.also : [], team),
+    also: teamsOf(teams, Array.isArray(raw.also) ? raw.also : [], team).slice(0, MAX.also),
     question,
     questionFor: question ? sessionTeam(teams, raw.questionFor) : undefined,
     sentTo: readLinks(raw.sentTo),
@@ -411,12 +411,13 @@ export interface PickChange {
   questionFor?: string | null;
 }
 
-export type PickRefusal = "unknown_team" | "full";
+export type PickRefusal = "unknown_team" | "too_many_also" | "full";
 
 /**
  * The session with one story's pick changed (`updatedAt` = `now`), or why
- * not: a team the session doesn't have, or no room for another story's
- * pick. A pick left with nothing in it goes.
+ * not: a team the session doesn't have, more other teams than a pick holds
+ * (MAX.also, past the likely one), or no room for another story's pick. A
+ * pick left with nothing in it goes.
  */
 export function withPick(
   session: MultiTeamRefinement,
@@ -436,6 +437,7 @@ export function withPick(
     return { reason: "unknown_team" };
   }
   const also = teamsOf(session.teams, alsoAsked, team);
+  if (also.length > MAX.also) return { reason: "too_many_also" };
   const question =
     change.question === undefined
       ? (current?.question ?? "")
