@@ -24,7 +24,7 @@ import { improveNextExperimentPrompt } from "./improve.server";
 import { interruptClassifyPrompt } from "./interrupt-buffer.server";
 import { kanbanPoliciesPrompt } from "./kanban.server";
 import { kickoffDraftPrompt } from "./kickoff.server";
-import { lsInvitePrompt } from "./liberating-structures.server";
+import { lsInvitePrompt, lsReframePrompt } from "./liberating-structures.server";
 import { meetingAuditSuggestPrompt } from "./meeting-audit.server";
 import { notesToActionsExtractPrompt } from "./notes-to-actions.server";
 import { parkingRoutePrompt } from "./parking-lot.server";
@@ -81,6 +81,7 @@ export const AI_PROMPTS: readonly (AiTaskPrompt<any> & { taskId: string })[] = [
   kanbanPoliciesPrompt,
   kickoffDraftPrompt,
   lsInvitePrompt,
+  lsReframePrompt,
   meetingAuditSuggestPrompt,
   notesToActionsExtractPrompt,
   parkingRoutePrompt,

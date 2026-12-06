@@ -24,7 +24,7 @@ import { improveNextExperimentTask } from "./improve";
 import { interruptClassifyTask } from "./interrupt-buffer";
 import { kanbanPoliciesTask } from "./kanban";
 import { kickoffDraftTask } from "./kickoff";
-import { lsInviteTask } from "./liberating-structures";
+import { lsInviteTask, lsReframeTask } from "./liberating-structures";
 import { meetingAuditSuggestTask } from "./meeting-audit";
 import { notesToActionsExtractTask } from "./notes-to-actions";
 import { parkingRouteTask } from "./parking-lot";
@@ -77,6 +77,7 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   kanbanPoliciesTask,
   kickoffDraftTask,
   lsInviteTask,
+  lsReframeTask,
   meetingAuditSuggestTask,
   notesToActionsExtractTask,
   parkingRouteTask,
