@@ -530,8 +530,8 @@ export function planAddDebrief(
   const keys = new Set(lines.map((l) => lineKey(l.text)));
   const added: DebriefLine[] = [];
   const full: number[] = [];
-  for (const [index, raw] of texts.entries()) {
-    const text = lineOf(raw, FLOW_GAMES_LIMITS.debriefChars);
+  for (let index = 0; index < texts.length; index++) {
+    const text = lineOf(texts[index], FLOW_GAMES_LIMITS.debriefChars);
     if (!text || keys.has(lineKey(text))) continue;
     if (lines.length >= FLOW_GAMES_LIMITS.debrief) {
       full.push(index);
