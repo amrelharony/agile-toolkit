@@ -14,14 +14,17 @@
  */
 
 import { useCallback, useMemo } from "react";
+import { currentDependencyMap } from "@/lib/handoffs/targets/dependency";
 import { REFINEMENT_ACTIONS } from "@/lib/history/event-actions";
 import {
   SESSION_TOO_BIG,
+  dependencyNodeIds,
   endedSession,
   newMultiTeamSession,
   newMultiTeamSessionId,
   openSession,
   closedSessions,
+  liveDependencyLinks,
   pickFor,
   readMultiTeamRefinement,
   readMultiTeamRefinements,
@@ -256,7 +259,10 @@ export function useMultiTeam({
     const before = pickFor(session, storyId)?.sentTo ?? [];
     const next = withPickLinks(session, storyId, update, nowIso());
     if (!putSession(next)) return;
-    for (const link of pickFor(next, storyId)?.sentTo ?? []) {
+    // Only a link a send just made counts, and its node is on the map now:
+    // the Undo of a re-send puts back the dead link it replaced, whose node is gone.
+    const nodes = dependencyNodeIds(currentDependencyMap());
+    for (const link of liveDependencyLinks(pickFor(next, storyId)?.sentTo, nodes)) {
       if (!before.some((l) => l.route === link.route && l.targetId === link.targetId)) {
         log(REFINEMENT_ACTIONS.DEPENDENCY_SENT, { route: link.route });
       }

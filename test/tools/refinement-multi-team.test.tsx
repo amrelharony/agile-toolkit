@@ -411,6 +411,30 @@ describe("the summary and the Dependency Map", () => {
     expect(pickOf("a")?.sentTo).toBeUndefined();
   });
 
+  it("sends again a dependency deleted on the map, logging the send once, its Undo not at all", async () => {
+    const dead = { route: "dependency" as const, targetId: "node_gone", at: AT };
+    useWorkspaceStore.setState({
+      multiTeamRefinements: [
+        session({
+          picks: [{ storyId: "a", team: "Payments", also: ["Platform"], sentTo: [dead] }],
+        }),
+      ],
+    });
+    renderPage();
+    const send = await screen.findByRole("button", { name: /^Send to… Refund a card payment/ });
+    fireEvent.pointerDown(send, { button: 0, pointerType: "mouse" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Dependency" }));
+    const node = (ws().dependencyMaps ?? [])[0].nodes[0];
+    expect(pickOf("a")?.sentTo).toEqual([
+      { route: "dependency", targetId: node.id, at: expect.any(String) },
+    ]);
+    expect(logged("dependency_sent")).toEqual([{ route: "dependency" }]);
+    // Undo puts the dead link back: that's no send.
+    lastUndo().undo();
+    expect(pickOf("a")?.sentTo).toEqual([dead]);
+    expect(logged("dependency_sent")).toEqual([{ route: "dependency" }]);
+  });
+
   it("says why a story with no likely team can't be sent", async () => {
     useWorkspaceStore.setState({
       multiTeamRefinements: [
