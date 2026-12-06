@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GUIDES as CEREMONIES } from "@/lib/tools/guides/ceremonies";
 import { GUIDES as LIBRARY } from "@/lib/tools/guides/library";
+import { GUIDES as PRIORITIZE } from "@/lib/tools/guides/prioritize";
 import { GUIDES as TEAM } from "@/lib/tools/guides/team";
 
 /*
@@ -16,7 +17,7 @@ import { GUIDES as TEAM } from "@/lib/tools/guides/team";
  */
 
 /** Every phase 3 guide this test reads, by chunk. Add a chunk's import when a tool in it lands. */
-const GUIDES = [...TEAM, ...LIBRARY, ...CEREMONIES];
+const GUIDES = [...TEAM, ...LIBRARY, ...CEREMONIES, ...PRIORITIZE];
 
 const guideText = (id: string) => {
   const g = GUIDES.find((x) => x.toolId === id);
@@ -171,6 +172,12 @@ const TOOLS: {
   {
     id: "open-space",
     buttons: ["open-space/proceedings.tsx"],
+    accept: ["Keep"],
+  },
+  // P3.8c: the future look-back's drafted themes are taken with "Keep".
+  {
+    id: "buy-a-feature",
+    buttons: ["buy-a-feature/games/look-back.tsx"],
     accept: ["Keep"],
   },
 ];
@@ -328,6 +335,18 @@ describe("the phase 3 guides name the AI buttons as the pages label them", () =>
       x.includes("Ask Amr to draft the proceedings")
     );
     expect(step).toContain("Draft without AI");
+    expect(step).toMatch(/\bKeep\b/);
+  });
+
+  it("pins Buy-a-Feature's look-back AI labels", () => {
+    expect(aiLabels("buy-a-feature/games/look-back.tsx")).toEqual([
+      { label: "Ask Amr to group", fallbackLabel: "Group by shared words" },
+    ]);
+    // The guide names the Keep that takes a drafted theme in the same step as the buttons.
+    const step = GUIDES.find((g) => g.toolId === "buy-a-feature")?.steps.find((x) =>
+      x.includes("Ask Amr to group")
+    );
+    expect(step).toContain("Group by shared words");
     expect(step).toMatch(/\bKeep\b/);
   });
 
