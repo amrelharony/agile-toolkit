@@ -917,6 +917,12 @@ describe("coin-flip kanban", () => {
     );
     act(() => lastUndo().revert());
     expect(fbOf(id(1)).play.rounds[0].day).toBe(0);
+    // The undone day's moves go with it.
+    expect(screen.queryByText("Ana: heads, started A1.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Heads for Ana" })).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
   });
 
   it("flips for everyone from the run's seed, on a board whose columns never squeeze", async () => {

@@ -180,7 +180,8 @@ export function FeaturebanView({
       )}
       {problem && <p className="text-sm text-danger">{problem}</p>}
 
-      {lastDay && (
+      {/* The last day's moves, while that day is still the round's last (Undo day takes them away). */}
+      {lastDay && latest?.n === lastDay.round && latest.day === lastDay.day && (
         <div className="min-w-0 rounded-md border border-border p-3">
           <p className="text-sm font-medium text-text">
             Round {lastDay.round}, day {lastDay.day}
