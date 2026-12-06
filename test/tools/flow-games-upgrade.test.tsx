@@ -565,6 +565,55 @@ describe("ball pass on the step timer", () => {
   });
 });
 
+describe("ball pass after leaving the page mid-round", () => {
+  it("saves each count at once and carries on at the same step after Close game", async () => {
+    seed([ballRun(1), ballRun(2)]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Start round" }, SLOW));
+    expect((runById(id(1)) as Extract<FlowGameRun, { game: "ball-point" }>).play.live).toEqual({
+      n: 1,
+      step: 0,
+    });
+    type("spinbutton", "How many balls will you pass?", "20");
+    click("Next step");
+    for (let i = 0; i < 3; i++) click(/^\+1 ball/);
+    click(/^Dropped/);
+    const ball = () => (runById(id(1)) as Extract<FlowGameRun, { game: "ball-point" }>).play;
+    // Each press is saved, so nothing counted is lost when the page goes.
+    expect(ball()).toEqual({
+      rounds: [{ n: 1, estimate: 20, actual: 3, dropped: 1 }],
+      live: { n: 1, step: 1 },
+    });
+    click("Close game");
+    // Another game opened and closed on the way does nothing to it.
+    fireEvent.click(screen.getByRole("button", { name: "Open “Game 2”" }));
+    expect(await screen.findByRole("button", { name: "Start round" }, SLOW)).toBeInTheDocument();
+    click("Close game");
+    fireEvent.click(screen.getByRole("button", { name: "Open “Game 1”" }));
+    // Back at round 1's Play, with the count so far, not offered round 2.
+    expect(await screen.findByText("Step 2 of 3: Play", {}, SLOW)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "+1 ball (3 passed)" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Start round" })).toBeNull();
+    click(/^\+1 ball/);
+    click("Next step");
+    click("Finish round");
+    expect(ball()).toEqual({ rounds: [{ n: 1, estimate: 20, actual: 4, dropped: 1 }] });
+    expect(logs.map((l) => l.action)).toEqual([A.ROUND_STARTED, A.ROUND_RECORDED]);
+  });
+
+  it("carries on after a reload, from the store alone", async () => {
+    seed([
+      ballRun(1, {
+        play: { rounds: [{ n: 1, estimate: 12, actual: 9, dropped: 2 }], live: { n: 1, step: 1 } },
+      } as Partial<FlowGameRun>),
+    ]);
+    renderPage();
+    expect(await screen.findByText("Step 2 of 3: Play", {}, SLOW)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "+1 ball (9 passed)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dropped (2 so far)" })).toBeInTheDocument();
+  });
+});
+
 describe("finishing and the saved games", () => {
   it("finishes a game once, with the milestone cheer, then offers Play again", async () => {
     seed([ballRun(1, twoBallRounds as Partial<FlowGameRun>)]);

@@ -10,6 +10,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  BALL_LIVE_GONE,
   DEBRIEF_FULL,
   DEBRIEF_THERE,
   EXAMPLE_RUN,
@@ -26,6 +27,7 @@ import {
   pennyRoundsCleared,
   planAddDebrief,
   planAddExamples,
+  planBallLive,
   planClearExamples,
   planDebriefLinks,
   planFinishRun,
@@ -205,6 +207,40 @@ describe("planRecordRound", () => {
       { n: 1, estimate: 20, actual: 14, dropped: 2, change: "A circle" },
     ]);
     expect(roundCount(run)).toBe(1);
+  });
+
+  it("marks the ball pass round on the step timer, through its rounds, until it ends", () => {
+    let s = ok(start("ball-point")).state;
+    const play = (st: FlowGamesState) =>
+      (st.runs[0] as Extract<FlowGameRun, { game: "ball-point" }>).play;
+    // Round 1's Plan, before anything is saved: the round after the last.
+    s = ok(planBallLive(s, id(1), { n: 1, step: 0 }, NOW)).state;
+    expect(play(s).live).toEqual({ n: 1, step: 0 });
+    // Saving its numbers keeps the mark; moving a step moves it.
+    s = ok(
+      planRecordRound(s, id(1), { game: "ball-point", round: { estimate: 20 }, n: 1 }, NOW)
+    ).state;
+    expect(play(s).live).toEqual({ n: 1, step: 0 });
+    s = ok(planBallLive(s, id(1), { n: 1, step: 1 }, NOW)).state;
+    s = ok(
+      planRecordRound(s, id(1), { game: "ball-point", round: { actual: 3 }, n: 1 }, NOW)
+    ).state;
+    expect(play(s)).toEqual({
+      rounds: [{ n: 1, estimate: 20, actual: 3 }],
+      live: { n: 1, step: 1 },
+    });
+    // A mark that doesn't fit the rounds is refused.
+    expect(planBallLive(s, id(1), { n: 3, step: 0 }, NOW)).toEqual({
+      ok: false,
+      reason: BALL_LIVE_GONE,
+    });
+    expect(planBallLive(s, id(1), { n: 1, step: 5 }, NOW)).toMatchObject({ ok: false });
+    // Finish game ends it, and so does the round's end.
+    const finished = ok(planFinishRun(s, id(1), NOW)).state;
+    expect(play(finished).live).toBeUndefined();
+    const ended = ok(planBallLive(s, id(1), null, NOW)).state;
+    expect(play(ended)).toEqual({ rounds: [{ n: 1, estimate: 20, actual: 3 }] });
+    expect(planBallLive(ok(start("dots")).state, id(1), null, NOW)).toMatchObject({ ok: false });
   });
 
   it("keeps one real penny round a batch size, replacing an earlier one", () => {

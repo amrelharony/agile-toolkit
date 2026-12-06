@@ -35,7 +35,9 @@ import {
   flowGamesFits,
   lineOf,
   ownRuns,
+  readBallLive,
   seatsFor,
+  type BallLive,
   type DebriefLine,
   type FlowGameRun,
   type FlowGamesState,
@@ -283,12 +285,44 @@ export function planRecordRound(
       ...run,
       updatedAt: now,
       play: {
+        // The round on the step timer stays marked (the reader drops a mark that no longer fits).
+        ...run.play,
         rounds: at >= 0 ? rounds.map((r, i) => (i === at ? merged : r)) : [...rounds, merged],
       },
     };
     return withRun(state, next, { round: n });
   }
   return { ok: false, reason: wrongGame(run) };
+}
+
+export const BALL_LIVE_GONE = "That round can't be picked up any more. Start the next round.";
+
+/**
+ * Mark the ball pass round on the step timer and its step (null: the
+ * round ended), so the page can pick it up again after it unmounts: a
+ * close, another game, another tool or a reload. Only the last round or
+ * the one after it can be marked.
+ */
+export function planBallLive(
+  state: FlowGamesState,
+  runId: string,
+  live: BallLive | null,
+  now: string
+): Plan<{ run: FlowGameRun }> {
+  const w = writable(state, runId);
+  if ("reason" in w) return { ok: false, reason: w.reason };
+  const run = w.run;
+  if (run.game !== "ball-point") return { ok: false, reason: wrongGame(run) };
+  const { rounds } = run.play;
+  if (live === null) {
+    if (!run.play.live) return { ok: true, state, run };
+    return withRun(state, { ...run, updatedAt: now, play: { rounds } }, {});
+  }
+  const mark = readBallLive(live, rounds, false);
+  if (!mark) return { ok: false, reason: BALL_LIVE_GONE };
+  if (run.play.live?.n === mark.n && run.play.live.step === mark.step)
+    return { ok: true, state, run };
+  return withRun(state, { ...run, updatedAt: now, play: { rounds, live: mark } }, {});
 }
 
 /** A penny game's settings: coins, batch sizes and each station's flip time. */
@@ -412,7 +446,12 @@ export function planFinishRun(
   const w = writable(state, runId);
   if ("reason" in w) return { ok: false, reason: w.reason };
   if (!hasRound(w.run)) return { ok: false, reason: NO_ROUND };
-  return withRun(state, { ...w.run, finishedAt: now, updatedAt: now }, {});
+  // A ball pass round left on the step timer ends with the game.
+  const run: FlowGameRun =
+    w.run.game === "ball-point" && w.run.play.live
+      ? { ...w.run, play: { rounds: w.run.play.rounds } }
+      : w.run;
+  return withRun(state, { ...run, finishedAt: now, updatedAt: now }, {});
 }
 
 /** Remove one of the team's games (Clear example removes the examples). */

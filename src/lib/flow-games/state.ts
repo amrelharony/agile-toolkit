@@ -203,8 +203,24 @@ export interface BallRound {
   change?: string;
 }
 
+/** The steps of a ball pass round: Plan, Play, Improve (`BALL_STEPS` in ./ball-point). */
+export const BALL_STEP_COUNT = 3;
+
+/** A ball pass round on the step timer: its number and its step (0 Plan, 1 Play, 2 Improve). */
+export interface BallLive {
+  n: number;
+  step: number;
+}
+
 export interface BallPlay {
   rounds: BallRound[];
+  /**
+   * The round being played on the step timer, so the page picks it up at
+   * the same step after Close game, another game or another tool, or a
+   * reload. Only the last round or the one after it, never past the 10,
+   * and never on a finished game.
+   */
+  live?: BallLive;
 }
 
 /** A debrief question or takeaway kept on a run, and where it was sent. */
@@ -457,7 +473,21 @@ function readBallRound(raw: unknown, n: number): BallRound | null {
   return round;
 }
 
-function readBall(raw: Obj): BallPlay | null {
+/** A ball pass game's round on the step timer, when it still fits its rounds. */
+export function readBallLive(
+  raw: unknown,
+  rounds: readonly BallRound[],
+  finished: boolean
+): BallLive | undefined {
+  const o = obj(raw);
+  if (!o || finished) return undefined;
+  const n = wholeIn(o.n, 1, FLOW_GAMES_LIMITS.ballRounds);
+  const step = wholeIn(o.step, 0, BALL_STEP_COUNT - 1);
+  if (n === undefined || step === undefined) return undefined;
+  return n === rounds.length || n === rounds.length + 1 ? { n, step } : undefined;
+}
+
+function readBall(raw: Obj, finished: boolean): BallPlay | null {
   if (!Array.isArray(raw.rounds)) return null;
   const rounds: BallRound[] = [];
   for (const r of raw.rounds) {
@@ -465,7 +495,8 @@ function readBall(raw: Obj): BallPlay | null {
     if (round) rounds.push(round);
     if (rounds.length >= FLOW_GAMES_LIMITS.ballRounds) break;
   }
-  return { rounds };
+  const live = readBallLive(raw.live, rounds, finished);
+  return live ? { rounds, live } : { rounds };
 }
 
 function readFbCard(raw: unknown, players: number, days: number): FbCard | null {
@@ -656,7 +687,7 @@ export function readRun(raw: unknown): FlowGameRun | null {
       return p ? { ...base, game, play: p } : null;
     }
     case "ball-point": {
-      const p = readBall(play);
+      const p = readBall(play, Boolean(finishedAt));
       return p ? { ...base, game, play: p } : null;
     }
   }

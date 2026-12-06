@@ -29,6 +29,7 @@ import {
   pennyRoundsCleared,
   planAddDebrief,
   planAddExamples,
+  planBallLive,
   planClearExamples,
   planDebriefLinks,
   planFinishRun,
@@ -406,6 +407,10 @@ export function FlowGamesClient() {
           if (played)
             log(FLOW_GAMES_ACTIONS.ROUND_RECORDED, { game: "ball-point", round: a.round });
           return null;
+        },
+        mark: (live) => {
+          const a = apply((s) => planBallLive(s, r.id, live, nowIso()));
+          return a.ok ? null : a.reason;
         },
         stopClock: stopFlowTimer,
       },

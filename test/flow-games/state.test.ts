@@ -10,7 +10,9 @@
 import { describe, expect, it } from "vitest";
 import { USER_STATE_BLOB_MAX_BYTES } from "@/lib/stores/workspace-types";
 import { jsonBytes } from "@/lib/utils/json-bytes";
+import { BALL_STEPS } from "@/lib/flow-games/ball-point";
 import {
+  BALL_STEP_COUNT,
   FLOW_GAMES_INITIAL,
   FLOW_GAMES_LIMITS as L,
   FLOW_GAMES_SAVE_MAX,
@@ -140,6 +142,27 @@ describe("normalizeFlowGamesState", () => {
     expect(run.debrief).toHaveLength(L.debrief);
     expect(run.debrief![0].text).toHaveLength(L.debriefChars);
     expect(run.debrief![0].sentTo).toEqual([{ route: "retro-action", targetId: "card_1", at: AT }]);
+  });
+
+  it("keeps a ball pass round's step-timer mark only while it fits the rounds", () => {
+    expect(BALL_STEP_COUNT).toBe(BALL_STEPS.length);
+    const live = (mark: unknown, over: Record<string, unknown> = {}) =>
+      (
+        readRun(
+          ball(1, { play: { rounds: [{ n: 1, estimate: 10 }], live: mark }, ...over })
+        ) as Extract<FlowGameRun, { game: "ball-point" }> | null
+      )?.play.live;
+    // The last round, or the one after it, at any of the three steps.
+    expect(live({ n: 1, step: 1 })).toEqual({ n: 1, step: 1 });
+    expect(live({ n: 2, step: 0, extra: "x" })).toEqual({ n: 2, step: 0 });
+    // Further on, past the steps, not whole, or on a finished game: dropped.
+    for (const bad of [{ n: 3, step: 0 }, { n: 1, step: 3 }, { n: 1.5, step: 0 }, "x", null]) {
+      expect(live(bad)).toBeUndefined();
+    }
+    expect(live({ n: 1, step: 1 }, { finishedAt: AT })).toBeUndefined();
+    const ten = Array.from({ length: L.ballRounds }, (_, i) => ({ n: i + 1, actual: 5 }));
+    const full = readRun(ball(1, { play: { rounds: ten, live: { n: 11, step: 0 } } }));
+    expect(full?.game === "ball-point" && full.play.live).toBeUndefined();
   });
 
   it("gives each game the players it needs", () => {

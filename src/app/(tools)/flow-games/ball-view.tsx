@@ -14,7 +14,7 @@ import {
   type BallRoundValues,
 } from "@/lib/flow-games/ball-point";
 import { runChartData, runTakeaway } from "@/lib/flow-games/model";
-import { FLOW_GAMES_LIMITS, type RunOf } from "@/lib/flow-games/state";
+import { FLOW_GAMES_LIMITS, type BallLive, type RunOf } from "@/lib/flow-games/state";
 import { currentStep, nextStep, startSteps, type StepRun } from "@/lib/timer/step-timer";
 import { FlowClock } from "./flow-clock";
 import { RunChartView } from "./run-chart";
@@ -27,6 +27,12 @@ export interface BallActions {
   started: (n: number) => void;
   /** Save a round's numbers so far; `played` once its count is in. Returns the reason when it can't be. */
   record: (n: number, values: BallRoundValues, played: boolean) => string | null;
+  /**
+   * Mark the round on the step timer and its step in the store (null: it
+   * ended), so the page picks it up again after it unmounts. The reason
+   * when it can't be saved.
+   */
+  mark: (live: BallLive | null) => string | null;
   /** The round ended: the dock is this page's to stop. */
   stopClock: () => void;
 }
@@ -48,11 +54,32 @@ interface Live {
 }
 
 /**
+ * The round the store marks as on the step timer, picked up at its step
+ * with the numbers saved so far (a close, another game or tool, a reload).
+ */
+function resumed(run: RunOf<"ball-point">, readOnly: boolean): Live | null {
+  const mark = run.play.live;
+  if (readOnly || !mark) return null;
+  const round = run.play.rounds.find((r) => r.n === mark.n);
+  const steps = startSteps(FLOW_GAMES_HREF, `Ball pass round ${mark.n}`, BALL_STEPS);
+  return {
+    n: mark.n,
+    steps: { ...steps, index: Math.min(mark.step, steps.steps.length - 1) },
+    estimate: round?.estimate === undefined ? "" : String(round.estimate),
+    actual: round?.actual ?? 0,
+    dropped: round?.dropped ?? 0,
+    change: round?.change ?? "",
+  };
+}
+
+/**
  * Ball pass: the rules (and the remote way), then each round on the step
  * timer: Plan takes the estimate, Play counts the balls with a big "+1
- * ball" and the drops, Improve takes what the team will change. Next step
- * saves the step's numbers and moves the dock on. The rounds so far and a
- * chart of the estimate against the count follow.
+ * ball" and the drops (each press saved at once), Improve takes what the
+ * team will change. Next step saves the step's numbers and moves the dock
+ * on. The store marks the round and its step, so leaving the page and
+ * coming back carries on where it was. The rounds so far and a chart of
+ * the estimate against the count follow.
  */
 export function BallView({
   run,
@@ -65,7 +92,7 @@ export function BallView({
 }) {
   const rounds = run.play.rounds;
   const chart = runChartData(run);
-  const [live, setLive] = useState<Live | null>(null);
+  const [live, setLive] = useState<Live | null>(() => resumed(run, readOnly));
   const [holder, setHolder] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const startRef = useRef<HTMLButtonElement>(null);
@@ -79,10 +106,24 @@ export function BallView({
       setHolder(holderLine(claim.holder));
       return;
     }
+    const why = actions.mark({ n: nextN, step: 0 });
+    if (why) {
+      actions.stopClock();
+      setProblem(why);
+      return;
+    }
     setHolder(null);
     setProblem(null);
     actions.started(nextN);
     setLive({ n: nextN, steps, estimate: "", actual: 0, dropped: 0, change: "" });
+  };
+
+  /** A Play count changed: shown and saved at once, so leaving the page never loses it. */
+  const count = (patch: Partial<Pick<Live, "actual" | "dropped">>) => {
+    if (!live) return;
+    const moved = { ...live, ...patch };
+    setLive(moved);
+    setProblem(actions.record(live.n, { actual: moved.actual, dropped: moved.dropped }, false));
   };
 
   /** Save this step's numbers, then move the dock on (or end the round after Improve). */
@@ -111,9 +152,9 @@ export function BallView({
         return;
       }
     }
-    setProblem(null);
     const moved = nextStep(live.steps);
     if (moved.finished) {
+      setProblem(actions.mark(null));
       actions.stopClock();
       setLive(null);
       requestAnimationFrame(() => startRef.current?.focus());
@@ -121,6 +162,7 @@ export function BallView({
     }
     const claim = actions.claimStep(moved);
     setHolder(claim.ok ? null : holderLine(claim.holder));
+    setProblem(actions.mark({ n: live.n, step: moved.index }));
     setLive({ ...live, steps: moved });
   };
 
@@ -190,10 +232,7 @@ export function BallView({
                       className="min-h-16 min-w-40 text-lg"
                       aria-label={`+1 ball (${live.actual} passed)`}
                       onClick={() =>
-                        setLive({
-                          ...live,
-                          actual: Math.min(FLOW_GAMES_LIMITS.count, live.actual + 1),
-                        })
+                        count({ actual: Math.min(FLOW_GAMES_LIMITS.count, live.actual + 1) })
                       }
                     >
                       <Plus aria-hidden="true" />
@@ -209,7 +248,7 @@ export function BallView({
                       variant="outline"
                       aria-label={`Take one off (${live.actual} passed)`}
                       disabled={live.actual === 0}
-                      onClick={() => setLive({ ...live, actual: Math.max(0, live.actual - 1) })}
+                      onClick={() => count({ actual: Math.max(0, live.actual - 1) })}
                     >
                       <Minus aria-hidden="true" />
                       Take one off
@@ -219,10 +258,7 @@ export function BallView({
                       variant="outline"
                       aria-label={`Dropped (${live.dropped} so far)`}
                       onClick={() =>
-                        setLive({
-                          ...live,
-                          dropped: Math.min(FLOW_GAMES_LIMITS.count, live.dropped + 1),
-                        })
+                        count({ dropped: Math.min(FLOW_GAMES_LIMITS.count, live.dropped + 1) })
                       }
                     >
                       <Plus aria-hidden="true" />
