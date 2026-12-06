@@ -203,9 +203,35 @@ describe("Play it here", () => {
     expect(screen.queryByRole("heading", { name: /^Now playing/ })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Would You Rather" })).toHaveFocus();
     expect(logged("game_ended")).toEqual([{ game: "rather", rounds: 1 }]);
-    expect(toastOf("Ended Would You Rather")[1].id).toBe("ib-game-end");
+    expect(toastOf("Ended Would You Rather")[1].id).toMatch(/^ib-game-end-rather-\d+$/);
     undo("Ended Would You Rather");
     expect(tab()?.log).toHaveLength(1);
+  });
+
+  it("gives each ended game its own Undo, so the newer toast brings back the game it names", async () => {
+    useIcebreakerGameTab.setState({
+      session: {
+        game: "two-truths",
+        activityId: "q-1",
+        players: [],
+        scores: [],
+        turn: 0,
+        log: [],
+        bag: [],
+        truths: [{ teller: "Ana", statements: ["One.", "Two.", "Three."], lie: 0 }],
+      },
+    });
+    await mount();
+    await panel("q-1");
+    await play("q-11");
+    fireEvent.click(screen.getByRole("button", { name: "Play on this screen" }));
+    await screen.findByRole("heading", { name: / or .*\?$/ }, LONG);
+    await play("q-5");
+    const first = toastOf("Ended Two Truths and a Lie")[1].id;
+    const second = toastOf("Ended Team Spectrum")[1].id;
+    expect(first).not.toBe(second);
+    undo("Ended Team Spectrum");
+    expect(tab()).toMatchObject({ game: "spectrum", activityId: "q-11", mode: "one-screen" });
   });
 });
 

@@ -60,6 +60,13 @@ const ENDER_CONFIRM: Readonly<Record<RoomEnder, string>> = {
 const holdsWork = (s: GameSession) =>
   Boolean(s.startedAt || s.log.length > 0 || (s.truths?.length ?? 0) > 0 || s.players.length > 0);
 
+/**
+ * Each ended game's toast has an id of its own: a reused id would chain the
+ * reverts, so Undo on the newer toast would end on the older game.
+ */
+let endedCount = 0;
+const endedToastId = (s: GameSession) => `ib-game-end-${s.game}-${++endedCount}`;
+
 export interface GamePanelProps {
   session: GameSession;
   activity: IceBreaker;
@@ -146,7 +153,7 @@ export function GamePanel({
       if (holdsWork(was)) {
         undoable({
           label: `Ended ${activity.name}`,
-          id: "ib-game-end",
+          id: endedToastId(was),
           apply,
           revert: () => setGameSession(was),
         });
