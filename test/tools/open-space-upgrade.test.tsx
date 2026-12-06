@@ -338,6 +338,17 @@ describe("the events list", () => {
     expect(ws().openSpaceEvents).toHaveLength(2);
   });
 
+  it("moves focus to the new event's form when the last event is deleted", () => {
+    seed(event());
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Delete “Guild day”" }));
+    expect(ws().openSpaceEvents).toEqual([]);
+    expect(
+      screen.getByText("No open space yet. Start one below, or load an example.")
+    ).toBeInTheDocument();
+    expect(document.activeElement).toBe(screen.getByLabelText(/^Title/));
+  });
+
   it("opens the event ?event= names, and drops the parameter", () => {
     seed(
       event({ id: "old", title: "Spring day", createdAt: "2026-03-01T09:00:00.000Z" }),

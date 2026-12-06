@@ -278,7 +278,8 @@ export function OpenSpaceClient() {
     if (selected?.id === e.id) setSelectedId(neighbour?.id ?? null);
     // The host chose this, after ending the board: its last copy isn't kept shown.
     if (boardRef.current?.eventId === e.id) setBoard(null);
-    focus.current = "list";
+    // With no event left the list goes and the new event's form shows: focus its first field.
+    focus.current = neighbour ? "list" : "create";
     if (neighbour) {
       window.setTimeout(() => {
         document.querySelector<HTMLElement>(`[data-open-event="${neighbour.id}"]`)?.focus();
