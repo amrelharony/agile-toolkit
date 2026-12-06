@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import { Coins, Play, Settings2, Sparkles } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Coins, Play, Settings2, Sparkles, X } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
@@ -31,9 +31,17 @@ export interface PennyActions {
   simulate: () => boolean;
   /** A real round's stopwatch started for this batch size. */
   startReal: (batch: number) => void;
-  /** Save a real round's times; the reason when they can't be. */
-  recordReal: (real: PennyReal) => string | null;
+  /**
+   * Save a real round's times: from the stopwatch (replacing a batch size
+   * timed before, with Undo) or each station's time typed afterwards.
+   * The reason when they can't be saved.
+   */
+  recordReal: (real: PennyReal, how: "stopwatch" | "stations") => string | null;
 }
+
+/** Save settings while the stopwatch runs: its batch size could go from under it. */
+export const STOPWATCH_RUNNING =
+  "The stopwatch is running. Press All done or Cancel timing, then save the settings.";
 
 /**
  * The penny game: its settings, the page's simulation (a timeline per
@@ -55,8 +63,10 @@ export function PennyView({
   const settingsKey = `${play.coins}|${play.batches.join(",")}|${play.flipSeconds.join(",")}`;
   // Said here, not in the form: a save changes the settings, which starts the form afresh.
   const [settingsSaved, setSettingsSaved] = useState(false);
+  // Whether the real-coin stopwatch is running (RealCoins says).
+  const [timing, setTiming] = useState(false);
   const saveSettings = (settings: PennySettings) => {
-    const why = actions.saveSettings(settings);
+    const why = timing ? STOPWATCH_RUNNING : actions.saveSettings(settings);
     setSettingsSaved(why === null);
     return why;
   };
@@ -123,6 +133,7 @@ export function PennyView({
           results={results}
           onStart={actions.startReal}
           onRecord={actions.recordReal}
+          onTimingChange={setTiming}
         />
       )}
     </div>
@@ -368,19 +379,23 @@ interface Watch {
 
 /**
  * A stopwatch for one batch size at a time: Start, then First coins out,
- * then All done, which saves the round. Each station's own time can be
- * typed afterwards.
+ * then All done, which saves the round (a batch size timed before is
+ * replaced, with Undo), or Cancel timing, which saves nothing. Each
+ * station's own time can be typed afterwards.
  */
 function RealCoins({
   run,
   results,
   onStart,
   onRecord,
+  onTimingChange,
 }: {
   run: RunOf<"penny">;
   results: ReturnType<typeof pennyResults>;
   onStart: (batch: number) => void;
-  onRecord: (real: PennyReal) => string | null;
+  onRecord: PennyActions["recordReal"];
+  /** Whether the stopwatch is running (Save settings waits while it is). */
+  onTimingChange: (timing: boolean) => void;
 }) {
   const play = run.play;
   const [batch, setBatch] = useState<number>(play.batches[0]);
@@ -394,6 +409,9 @@ function RealCoins({
   const startRef = useRef<HTMLButtonElement>(null);
   const elapsed = (t: number) => Math.round((t - (watch?.startedAt ?? t)) / 100) / 10;
   const existing = results.find((r) => r.batch === shown)?.real;
+  useEffect(() => onTimingChange(watch !== null), [watch, onTimingChange]);
+  // Start is off while the watch runs: focus it once it's back on.
+  const focusStart = () => requestAnimationFrame(() => startRef.current?.focus());
 
   const start = () => {
     const t = Date.now();
@@ -417,13 +435,19 @@ function RealCoins({
       ...(watch.firstOut !== undefined ? { firstOutSeconds: Math.min(watch.firstOut, all) } : {}),
       allDoneSeconds: all,
     };
-    const why = onRecord(real);
+    const why = onRecord(real, "stopwatch");
     setProblem(why);
     if (!why) {
       setWatch(null);
       setStatus(`Batches of ${real.batch}: all done after ${secondsText(all)}.`);
-      startRef.current?.focus();
+      focusStart();
     }
+  };
+  const cancel = () => {
+    setWatch(null);
+    setProblem(null);
+    setStatus("Timing cancelled. Nothing was saved.");
+    focusStart();
   };
 
   return (
@@ -463,6 +487,12 @@ function RealCoins({
           All done
         </Button>
         {watch && (
+          <Button type="button" variant="ghost" onClick={cancel}>
+            <X aria-hidden="true" />
+            Cancel timing
+          </Button>
+        )}
+        {watch && (
           <span className="font-data text-2xl text-text" aria-hidden="true">
             {formatClock(elapsed(now))}
           </span>
@@ -497,7 +527,7 @@ function StationTimes({
 }: {
   run: RunOf<"penny">;
   real: PennyReal;
-  onRecord: (real: PennyReal) => string | null;
+  onRecord: PennyActions["recordReal"];
 }) {
   const [times, setTimes] = useState<string[]>(() =>
     run.players.map((_, i) =>
@@ -520,7 +550,7 @@ function StationTimes({
       setProblem(v);
       return;
     }
-    const why = onRecord({ ...real, stationSeconds: v });
+    const why = onRecord({ ...real, stationSeconds: v }, "stations");
     setProblem(why);
     setSaved(why === null);
   };

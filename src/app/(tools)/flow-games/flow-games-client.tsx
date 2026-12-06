@@ -21,6 +21,7 @@ import {
 } from "@/lib/flow-games/games";
 import {
   DEBRIEF_FULL,
+  NO_RUN,
   TOO_BIG,
   newDebriefId,
   newRunId,
@@ -302,15 +303,51 @@ export function FlowGamesClient() {
           const index = fresh?.game === "penny" ? fresh.play.batches.indexOf(batch) : -1;
           log(FLOW_GAMES_ACTIONS.ROUND_STARTED, { game: "penny", round: index + 1 });
         },
-        recordReal: (real) => {
+        recordReal: (real, how) => {
           const fresh = freshRun(r.id);
-          if (!fresh || fresh.game !== "penny") return "That game isn't saved here any more.";
+          if (!fresh || fresh.game !== "penny") return NO_RUN;
           const v = validatePennyReal(real, fresh.play);
           if (!v.ok) return v.reason;
-          const a = record({ game: "penny", real: v.real });
-          if (!a.ok) return a.reason;
-          log(FLOW_GAMES_ACTIONS.ROUND_RECORDED, { game: "penny", round: a.round });
-          return null;
+          const save = () => {
+            const a = record({ game: "penny", real: v.real });
+            if (a.ok) log(FLOW_GAMES_ACTIONS.ROUND_RECORDED, { game: "penny", round: a.round });
+            return a;
+          };
+          // Timed again with the stopwatch: the earlier times (station times
+          // too) are replaced, with Undo. Typed station times just save.
+          const before =
+            how === "stopwatch" ? fresh.play.real.find((x) => x.batch === v.real.batch) : undefined;
+          if (!before) {
+            const a = save();
+            return a.ok ? null : a.reason;
+          }
+          // Checked first, so a refusal shows its reason and no Undo.
+          const dry = planRecordRound(
+            flowGamesState(),
+            r.id,
+            { game: "penny", real: v.real },
+            nowIso()
+          );
+          if (!dry.ok) return dry.reason;
+          let why: string | null = null;
+          let saved = false;
+          undoable({
+            id: `fg-real-${r.id}-${v.real.batch}`,
+            label: `Replaced the times for batches of ${v.real.batch}`,
+            apply: () => {
+              const a = save();
+              saved = a.ok;
+              why = a.ok ? null : a.reason;
+            },
+            revert: () => {
+              if (!saved) return;
+              const b = apply((s) =>
+                planRecordRound(s, r.id, { game: "penny", real: before }, nowIso())
+              );
+              if (!b.ok) setStatus(b.reason);
+            },
+          });
+          return why;
         },
       },
       dots: {

@@ -365,6 +365,67 @@ describe("the penny game", () => {
     expect(
       await screen.findByRole("columnheader", { name: "Yours: all done" })
     ).toBeInTheDocument();
+    expect(undo.all).toEqual([]);
+  });
+
+  it("cancels the stopwatch without saving, and holds Save settings while it runs", async () => {
+    seed([pennyRun(1)]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Start" }, SLOW));
+    expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
+    // Settings wait: the running batch size could go from under the watch.
+    type("textbox", "Batch sizes", "12, 3");
+    click("Save settings");
+    expect(
+      screen.getByText(
+        "The stopwatch is running. Press All done or Cancel timing, then save the settings."
+      )
+    ).toBeInTheDocument();
+    expect((runById(id(1)) as Extract<FlowGameRun, { game: "penny" }>).play.batches).toEqual([
+      20, 5, 1,
+    ]);
+    click("Cancel timing");
+    expect((runById(id(1)) as Extract<FlowGameRun, { game: "penny" }>).play.real).toEqual([]);
+    statusSays(/^Timing cancelled\. Nothing was saved\.$/);
+    expect(screen.queryByRole("button", { name: "Cancel timing" })).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Start" }))
+    );
+    expect(logs.map((l) => l.action)).toEqual([A.ROUND_STARTED]);
+  });
+
+  it("replaces a batch size timed before with Undo, bringing back its times", async () => {
+    const earlier = {
+      batch: 20,
+      firstOutSeconds: 74,
+      allDoneSeconds: 80,
+      stationSeconds: [20, 20, 20, 20],
+    };
+    seed([
+      pennyRun(1, {
+        play: {
+          coins: 20,
+          flipSeconds: [2, 2, 2, 2],
+          batches: [20, 5, 1],
+          real: [earlier],
+          simulated: false,
+        },
+      } as Partial<FlowGameRun>),
+    ]);
+    let t = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => t);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Start" }, SLOW));
+    t += 3_000;
+    click("All done");
+    const real = () => (runById(id(1)) as Extract<FlowGameRun, { game: "penny" }>).play.real;
+    expect(real()).toEqual([{ batch: 20, allDoneSeconds: 3 }]);
+    expect(lastUndo()).toMatchObject({
+      id: `fg-real-${id(1)}-20`,
+      label: "Replaced the times for batches of 20",
+    });
+    act(() => lastUndo().revert());
+    expect(real()).toEqual([earlier]);
   });
 });
 
