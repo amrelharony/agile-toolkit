@@ -86,7 +86,7 @@ function rounds(run: FlowGameRun): string[] {
       );
     case "ball-point":
       return table(
-        ["Round", "Estimate", "Passed", "Dropped", "What we changed"],
+        ["Round", "Estimate", "Passed", "Dropped", "Round note"],
         run.play.rounds.map((r) => [r.n, r.estimate, r.actual, r.dropped, r.change])
       );
     default:

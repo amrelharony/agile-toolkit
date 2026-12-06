@@ -447,7 +447,7 @@ describe("what a game shows", () => {
   it("writes Markdown with the rounds, what changed and the debrief", () => {
     const md = runMarkdown(ball);
     expect(md).toMatch(/^# Flow game: Ball pass \(example\)\n\nBall pass · /);
-    expect(md).toContain("| Round | Estimate | Passed | Dropped | What we changed |");
+    expect(md).toContain("| Round | Estimate | Passed | Dropped | Round note |");
     expect(md).toContain("| 1 | 20 | 12 | 6 | Stand in a circle instead of a line |");
     expect(md).toContain("## What changed\n\nThe best round was round 5 with 48 balls");
     expect(md).toContain("## Debrief\n\n- We passed four times");

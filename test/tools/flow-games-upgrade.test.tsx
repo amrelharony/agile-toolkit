@@ -432,7 +432,9 @@ describe("ball pass on the step timer", () => {
       action: A.ROUND_RECORDED,
       payload: { game: "ball-point", round: 1 },
     });
-    type("textbox", "What will you change next round?", "Stand in a circle");
+    // The Improve field and its column are a round note, as the AI line names what it sends.
+    expect(FLOW_GAMES_AI_LINE).toContain("round notes");
+    type("textbox", "Round note: what will you change next round?", "Stand in a circle");
     click("Finish round");
     expect(dock()).toBeNull();
     const run = runById(id(1)) as Extract<FlowGameRun, { game: "ball-point" }>;
@@ -440,6 +442,7 @@ describe("ball pass on the step timer", () => {
       { n: 1, estimate: 20, actual: 2, dropped: 1, change: "Stand in a circle" },
     ]);
     expect(screen.getByRole("heading", { name: "Round 2" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Round note" })).toBeInTheDocument();
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole("button", { name: "Start round" }))
     );

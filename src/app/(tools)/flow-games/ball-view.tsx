@@ -31,6 +31,13 @@ export interface BallActions {
   stopClock: () => void;
 }
 
+/**
+ * The Improve step's field. It is a round note, as the debrief's AI line
+ * calls the free text it sends (FLOW_GAMES_AI_LINE), so whoever types
+ * names here knows the line covers it.
+ */
+export const BALL_NOTE_LABEL = "Round note: what will you change next round?";
+
 interface Live {
   n: number;
   steps: StepRun;
@@ -226,7 +233,7 @@ export function BallView({
                 </div>
               )}
               {step.id === "improve" && (
-                <Field label="What will you change next round?">
+                <Field label={BALL_NOTE_LABEL}>
                   {(props) => (
                     <Input
                       {...props}
@@ -277,7 +284,7 @@ export function BallView({
                     Dropped
                   </th>
                   <th scope="col" className="px-2 py-1 text-left font-medium">
-                    What changed after
+                    Round note
                   </th>
                 </tr>
               </thead>
