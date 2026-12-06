@@ -76,6 +76,7 @@ export function RunMarks({
   onMark: (patch: Omit<RunMarkPatch, "itemId">) => void;
 }) {
   const votesId = useId();
+  const colourId = useId();
   const words = shortText(item.text, 60) || "this line";
   if (disabled) {
     // A done run: the marks as words, until it is opened again.
@@ -138,7 +139,9 @@ export function RunMarks({
               variant="outline"
               aria-pressed={item.colour === c}
               title={COLOUR_MEANING[c]}
-              aria-label={`${COLOUR_LABEL[c]}: ${COLOUR_MEANING[c]}`}
+              // The colour first, as it shows, then the line: every row's buttons read apart.
+              aria-label={`${COLOUR_LABEL[c]} for “${words}”`}
+              aria-describedby={`${colourId}-${c}`}
               className="min-touch-coarse aria-pressed:border-accent aria-pressed:bg-accent/10 aria-pressed:font-semibold aria-pressed:text-accent"
               onClick={() => onMark({ colour: item.colour === c ? null : c })}
             >
@@ -146,6 +149,12 @@ export function RunMarks({
             </Button>
           ))}
         </div>
+        {WORKSHOP_COLOURS.map((c) => (
+          // What each colour means, for a screen reader (the title shows it on hover).
+          <span key={c} id={`${colourId}-${c}`} hidden>
+            {COLOUR_MEANING[c]}
+          </span>
+        ))}
         {item.colourVotes && (
           <p className="text-xs text-sub">
             Room vote: Now {item.colourVotes[0]} · How {item.colourVotes[1]} · Wow{" "}

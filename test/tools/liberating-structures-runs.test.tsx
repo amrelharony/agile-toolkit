@@ -299,9 +299,25 @@ describe("a run's lines", () => {
     fireEvent.blur(votes);
     expect(stored("wsrun_ldj")!.sections.problems[4].votes).toBe(7);
     panel = await openRun("Experiments for next quarter");
-    fireEvent.click(within(panel).getAllByRole("button", { name: /^Wow: Bold and doable/ })[5]);
+    fireEvent.click(within(panel).getAllByRole("button", { name: /^Wow for “/ })[5]);
     expect(stored("wsrun_hnw")!.sections.ideas[5].colour).toBe("wow");
     expect(within(panel).getByText(/a tie goes Now, then Wow, then How/)).toBeInTheDocument();
+  });
+
+  it("names each colour button by its idea, with the colour's meaning as its description", async () => {
+    act(() => ws().upsertWorkshopRun(own(EX_HNW, "wsrun_hnw", { status: "open" })));
+    await mount();
+    const panel = await openRun("Experiments for next quarter");
+    const nows = within(panel).getAllByRole("button", { name: /^Now for “/ });
+    const ideas = stored("wsrun_hnw")!.sections.ideas;
+    expect(nows).toHaveLength(ideas.length);
+    const names = nows.map((b) => b.getAttribute("aria-label"));
+    expect(new Set(names).size).toBe(names.length);
+    expect(nows[0]).toHaveAccessibleName(`Now for “${ideas[0].text}”`);
+    expect(nows[0]).toHaveAccessibleDescription("Familiar and easy to do");
+    expect(
+      within(panel).getAllByRole("button", { name: /^Wow for “/ })[0]
+    ).toHaveAccessibleDescription("Bold and doable");
   });
 
   it("keeps example runs from being sent, saying why once, and a [placeholder] line too", async () => {
