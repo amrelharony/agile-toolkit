@@ -186,6 +186,10 @@ export function QuickVoteClient() {
   const [roomOpen, setRoomOpen] = useState(false);
   const pictureUrl = useRef<string | null>(null);
   const usesOwnPicture = draft.presetId === "pin" && draft.backdrop === OWN_BACKDROP;
+  // A pin on the host's own picture runs only once the picture is chosen:
+  // until then nothing is handed over, so an open live room keeps asking
+  // its last round rather than one phones can't see.
+  const roundToRun = usesOwnPicture && !ownPicture ? null : round;
 
   /** Take a new picture (or none), letting the one before go. */
   const replacePicture = (next: OwnPicture | null) => {
@@ -648,7 +652,7 @@ export function QuickVoteClient() {
           <SectionCard title="Run it" icon={Radio}>
             <RunRound
               preset={preset}
-              round={round}
+              round={roundToRun}
               blockedReason={blockedReason}
               onSave={saveRound}
               onSaveCounts={saveCounts}

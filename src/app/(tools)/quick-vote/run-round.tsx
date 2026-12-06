@@ -66,7 +66,11 @@ export function usePageRoom(onRoomChange?: (open: boolean) => void): {
 
 export interface RunRoundProps {
   preset: QuickVotePreset;
-  /** The round as the kit takes it, or null while the form is incomplete. */
+  /**
+   * The round as the kit takes it, or null while it can't run (the form is
+   * incomplete, or a pin on the host's own picture has no picture yet): an
+   * open live room then keeps asking its last round.
+   */
   round: QuickVoteRound | null;
   /** Why the round can't run yet (the form's first problem, the example), or null. */
   blockedReason: string | null;
@@ -200,9 +204,13 @@ export function RunRound({
         <p role="status" className="text-xs text-sub">
           {tooFewForRoom
             ? `${preset.name} shows results only from ${formatMinN} answers, and the live room you opened here shows them from ${roomMinN}, so its next round stays on the last one. End and close that room, then run a new one for ${preset.name}.`
-            : need > formatMinN
-              ? `The live room you opened here shows results from ${need} answers, as it was opened for a format that asks about people. Its next round asks what is set up above.`
-              : "Your live room is open. Its next round asks what is set up above."}
+            : !round
+              ? // Nothing handed over (the form isn't ready, or the host's own
+                // picture isn't chosen): the room keeps asking its last round.
+                `Your live room is open, and its next round stays on the last one for now. ${blockedReason ?? ""}`.trim()
+              : need > formatMinN
+                ? `The live room you opened here shows results from ${need} answers, as it was opened for a format that asks about people. Its next round asks what is set up above.`
+                : "Your live room is open. Its next round asks what is set up above."}
         </p>
       )}
       <PairGridPictureProvider url={pictureUrl}>

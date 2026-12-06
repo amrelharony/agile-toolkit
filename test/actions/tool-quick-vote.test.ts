@@ -234,6 +234,33 @@ describe("start_round", () => {
     expect(action.description).toContain("your own picture can only be picked on the page");
   });
 
+  it("says an open room waits for the host's own picture when a saved format pins on it", async () => {
+    useQuickVote.setState({
+      customPresets: [
+        {
+          id: "qvf-own",
+          name: "Our map",
+          createdAt: "2026-11-30T10:00:00.000Z",
+          draft: { ...draftFromPreset(presetById("pin")!), backdrop: "own", customId: "qvf-own" },
+        },
+      ],
+    });
+    setQuickVoteRoom({ minN: 3 });
+    try {
+      const out = await run("start_round", { format: "qvf-own" });
+      expect(out).toMatchObject({ started: true, format: "pin", picture: "Your own picture" });
+      expect(out.liveRoom).toBe(
+        "The live room open on the page keeps its last round until the host chooses their own picture on the page, then asks this one on its next round."
+      );
+      // A drawing picked instead runs as soon as the room asks.
+      expect((await run("start_round", { format: "qvf-own", picture: "road" })).liveRoom).toBe(
+        "The live room open on the page asks it on its next round."
+      );
+    } finally {
+      setQuickVoteRoom(null);
+    }
+  });
+
   it("refuses grid fields on other formats, and a grid that wouldn't run", async () => {
     expect(await run("start_round", { format: "poll", picture: "road" })).toEqual({
       started: false,

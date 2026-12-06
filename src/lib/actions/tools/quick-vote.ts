@@ -53,7 +53,7 @@ import {
   type RoundDraft,
   type RoundSetup,
 } from "@/lib/quick-vote/draft";
-import { PIN_BACKDROP_IDS, backdropName } from "@/lib/quick-vote/backdrop-ids";
+import { OWN_BACKDROP, PIN_BACKDROP_IDS, backdropName } from "@/lib/quick-vote/backdrop-ids";
 import {
   normalizeQuickVoteState,
   type CustomPreset,
@@ -304,13 +304,21 @@ type StartResult =
     }
   | { started: false; reason: string; missing?: string[] };
 
-/** What the page's open live room does with the round just set up, or null with none open. */
-function liveRoomNote(presetId: RoundDraft["presetId"], showsFrom: number): string | null {
+/**
+ * What the page's open live room does with the round just set up, or null
+ * with none open. A pin on the host's own picture (a saved format can
+ * hold one) waits for the host to choose the picture on the page: the
+ * page hands the room nothing before that.
+ */
+function liveRoomNote(draft: RoundDraft, showsFrom: number): string | null {
   const room = quickVoteRoom();
   if (!room) return null;
-  return roomTakesFormat(room.minN, presetId)
-    ? "The live room open on the page asks it on its next round."
-    : `The live room open on the page shows results from ${room.minN} answers and this round needs ${showsFrom}, so it keeps its last round: the host ends and closes it, then runs a new room for this one.`;
+  if (!roomTakesFormat(room.minN, draft.presetId)) {
+    return `The live room open on the page shows results from ${room.minN} answers and this round needs ${showsFrom}, so it keeps its last round: the host ends and closes it, then runs a new room for this one.`;
+  }
+  return draft.presetId === "pin" && draft.backdrop === OWN_BACKDROP
+    ? "The live room open on the page keeps its last round until the host chooses their own picture on the page, then asks this one on its next round."
+    : "The live room open on the page asks it on its next round.";
 }
 
 /** The draft `params` asks for, or why not. */
@@ -413,7 +421,7 @@ registry.register({
   // An open live room asks the round set up here next: it reaches everyone in the room.
   visitor: false,
   description:
-    "Set up a Quick Vote round so the host can run it: the page shows it ready, live (anonymous, totals only), by a hand count or on hold-up cards. A live room the page has open asks it on its next round, unless the round needs more answers than that room shows results from. Params: {format (an id from list_presets, or a saved format's id), question?, options? (poll, ranking, dots: 2-12, ranking up to 10), multi? (poll: most picks each), dots? (dot voting: dots each, 1-10), labels? (custom-scale: 2-11, lowest first), min?/max?/decimals?/unit? (guess-number), feeling? (feelings: a core feeling for step 2), axes?: {across, up} and points? (xy: the two questions, and 2-5 answers on each scale, lowest first), items? (xy: 1-12 items to place; pin: 1-4 questions to pin), picture? (pin: grid, target, road, mountain, weather or sea; your own picture can only be picked on the page)}. Checked like the page's form: returns {started: true, format, kind, question, answers, items?, axes?, picture?, showsFrom, liveRoom (what the page's open live room does with it | null when none is open)} or {started: false, reason, missing?}. It never runs or reveals a round, and it replaces the round being set up on the page. Browser only: over MCP it refuses.",
+    "Set up a Quick Vote round so the host can run it: the page shows it ready, live (anonymous, totals only), by a hand count or on hold-up cards. A live room the page has open asks it on its next round, unless the round needs more answers than that room shows results from, or is a pin on the host's own picture (a saved format can hold one), which waits until the host chooses the picture on the page. Params: {format (an id from list_presets, or a saved format's id), question?, options? (poll, ranking, dots: 2-12, ranking up to 10), multi? (poll: most picks each), dots? (dot voting: dots each, 1-10), labels? (custom-scale: 2-11, lowest first), min?/max?/decimals?/unit? (guess-number), feeling? (feelings: a core feeling for step 2), axes?: {across, up} and points? (xy: the two questions, and 2-5 answers on each scale, lowest first), items? (xy: 1-12 items to place; pin: 1-4 questions to pin), picture? (pin: grid, target, road, mountain, weather or sea; your own picture can only be picked on the page)}. Checked like the page's form: returns {started: true, format, kind, question, answers, items?, axes?, picture?, showsFrom, liveRoom (what the page's open live room does with it | null when none is open)} or {started: false, reason, missing?}. It never runs or reveals a round, and it replaces the round being set up on the page. Browser only: over MCP it refuses.",
   paramsSchema: startParams,
   handler: async (params): Promise<StartResult> => {
     const state = await browserState();
@@ -437,7 +445,7 @@ registry.register({
       answers: setupAnswers(check.values),
       ...setupGrid(check.values),
       showsFrom: check.values.minN,
-      liveRoom: liveRoomNote(preset.id, check.values.minN),
+      liveRoom: liveRoomNote(built.draft, check.values.minN),
     };
   },
   mcpHandler: async (): Promise<StartResult> => ({

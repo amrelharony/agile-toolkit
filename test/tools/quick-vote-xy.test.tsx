@@ -444,6 +444,26 @@ describe("Pin on a picture", () => {
     );
   });
 
+  it("hands an open room nothing until the host's own picture is chosen", async () => {
+    panel.probe = true;
+    await renderPage();
+    // A room opens on the fist of five; the host then sets up a pin on their own picture.
+    act(() => panel.last?.onLiveChange?.({ minN: 3, unsaved: false }));
+    pickFormat("Pin on a picture");
+    fireEvent.click(radio("Picture", "Your own picture"));
+    expect(panel.last).toMatchObject({ kind: "pair", sheet: null });
+    expect(
+      screen.getByText(
+        "Your live room is open, and its next round stays on the last one for now. Choose your picture first, under Picture above."
+      )
+    ).toHaveAttribute("role", "status");
+    choose(png());
+    expect(panel.last).toMatchObject({ kind: "pair", sheet: { id: "qv:pin:own" } });
+    expect(
+      screen.getByText("Your live room is open. Its next round asks what is set up above.")
+    ).toHaveAttribute("role", "status");
+  });
+
   it("lets a picture go when another replaces it, when the round moves off it, and when the page goes", async () => {
     const page = await renderPage();
     pickFormat("Pin on a picture");
