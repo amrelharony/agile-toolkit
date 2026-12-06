@@ -41,7 +41,7 @@ describe("ids and codes", () => {
       const c = newCardCode();
       expect(isRoundId(r)).toBe(true);
       expect(isCardCode(c)).toBe(true);
-      expect([...r, ...c].every((ch) => VISITOR_CODE_ALPHABET.includes(ch))).toBe(true);
+      expect((r + c).split("").every((ch) => VISITOR_CODE_ALPHABET.includes(ch))).toBe(true);
     }
     expect(isCardCode("ABC12O")).toBe(false); // 1 and O are never in a code
     expect(isRoundId("ABCD234")).toBe(false);
