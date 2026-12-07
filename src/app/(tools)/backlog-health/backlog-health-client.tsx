@@ -15,7 +15,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { nanoid } from "nanoid";
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";

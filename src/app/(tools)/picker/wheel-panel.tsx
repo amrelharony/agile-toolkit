@@ -7,7 +7,7 @@
  * (`onSpin`); this panel only shows them and edits the rules.
  */
 
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { Disc3, Minus, MonitorUp, Plus, RotateCcw, Undo2, Users } from "lucide-react";
 import { PickerWheel, wheelLabel } from "@/components/picker/picker-wheel";
 import { EmptyState } from "@/components/shared/empty-state";

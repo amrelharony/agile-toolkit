@@ -14,7 +14,7 @@
  */
 
 import { useId, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { ListPlus, RotateCcw } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { useAnnounce } from "@/components/a11y/live-announcer";

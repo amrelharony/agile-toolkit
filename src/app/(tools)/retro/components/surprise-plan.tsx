@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useId, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { Play, Shuffle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AiButton } from "@/components/ai";

@@ -39,7 +39,8 @@ const NEXT_LINK_ALLOWED: Record<string, string> = {
   "src/components/motion/transition-link.tsx": "the wrapper itself renders next/link",
   "src/app/auth/sign-in/sign-in-card.tsx": BARE,
   "src/app/not-authorized/page.tsx": BARE,
-  "src/app/join/[tool]/[code]/page.tsx": BARE,
+  "src/app/join/page.tsx": BARE,
+  "src/app/join/live-rooms-off.tsx": BARE,
   "src/app/join/[tool]/[code]/join-room.tsx": BARE,
   "src/app/(guest)/guest/[tool]/[entityId]/guest-tool-placeholder.tsx": BARE,
   "src/app/(guest)/guest/canvas/[boardId]/guest-canvas-client.tsx": BARE,
@@ -53,6 +54,7 @@ const NEXT_LINK_ALLOWED: Record<string, string> = {
 const PUSH_ALLOWED: Record<string, { calls: number; why: string }> = {
   "src/app/(guest)/guest/guest-home-client.tsx": { calls: 2, why: "a guest flow on a bare route" },
   "src/app/(guest)/guest/join/join-client.tsx": { calls: 1, why: "a guest flow on a bare route" },
+  "src/app/join/join-code-form.tsx": { calls: 1, why: "a visitor joining a room, on a bare route" },
   "src/app/(tools)/squad-session/squad-session-client.tsx": {
     calls: 3,
     why: "a query change on a force-dynamic page, which is never loaded ahead",

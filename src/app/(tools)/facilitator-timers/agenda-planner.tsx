@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { ArrowDown, ArrowUp, CalendarClock, Save, Trash2 } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { Field } from "@/components/ui/field";

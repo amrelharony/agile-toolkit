@@ -9,7 +9,7 @@
  */
 
 import { useEffect, useId, useRef, useState, type Ref } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import {
   ArrowDown,
   ArrowUp,

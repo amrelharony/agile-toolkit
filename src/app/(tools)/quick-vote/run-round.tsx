@@ -19,7 +19,7 @@
  */
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { Calculator, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { VoteRoundPanel, type VoteRoundPanelProps } from "@/components/collab/vote-room";
