@@ -266,7 +266,7 @@ describe("empty state, example and set up", () => {
     tab("Set up");
     fireEvent.click(screen.getByRole("button", { name: "Remove slot 2, 11:00" }));
     fireEvent.change(screen.getByLabelText("Space 1 name"), { target: { value: "Garden" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save set up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     const e = stored()!;
     expect(e.spaces[0]).toEqual({ id: "big", name: "Garden", seats: 30 });
     expect(e.slots.map((s) => s.id)).toEqual(["s1"]);
@@ -299,7 +299,7 @@ describe("empty state, example and set up", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove space 4, Space D" }));
     fireEvent.click(screen.getByRole("button", { name: "Add a space" }));
     fireEvent.change(screen.getByLabelText("Space 4 name"), { target: { value: "Hall" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save set up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     const e = stored()!;
     expect(e.spaces.map((s) => [s.id, s.name])).toEqual([
       ["space-1", "Space A"],
