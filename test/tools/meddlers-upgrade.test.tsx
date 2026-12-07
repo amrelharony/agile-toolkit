@@ -398,6 +398,57 @@ describe("challenges and ratings", () => {
     expect(byId().challenges).toHaveLength(3);
   });
 
+  it("takes back only its own removal: an earlier one stays gone, a later draw stays", () => {
+    seed(game());
+    renderPage();
+    const remove = (text: string) =>
+      fireEvent.click(screen.getByRole("button", { name: `Remove the challenge “${text}”` }));
+    remove("A key person leaves.");
+    fireEvent.click(screen.getByRole("button", { name: "Draw a challenge" }));
+    const drawn = byId().challenges[1];
+    remove("A bank changes its API.");
+    expect(byId().challenges.map((c) => c.text)).toEqual([drawn.text]);
+    undo("Removed “A bank changes its API.”");
+    // Back at its place; the drawn card stays, and the first removal isn't undone.
+    expect(byId().challenges.map((c) => c.text)).toEqual(["A bank changes its API.", drawn.text]);
+    expect(toastSpy.error).not.toHaveBeenCalled();
+  });
+
+  it("puts a removed person back in their team, keeping a later removal", () => {
+    seed(game());
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Take Person 1 out of the game" }));
+    fireEvent.click(screen.getByRole("button", { name: "Take Person 3 out of the game" }));
+    undo("Took Person 1 out of the game");
+    const g = byId();
+    expect(g.people.map((p) => p.id)).toEqual(["person-1", "person-2", "person-4"]);
+    expect(g.structures[0].teams.map((t) => t.people)).toEqual([
+      ["person-1", "person-2"],
+      ["person-4"],
+    ]);
+  });
+
+  it("says why Undo can't put a challenge back once the game is full, changing nothing", () => {
+    seed(game());
+    renderPage();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove the challenge “A key person leaves.”" })
+    );
+    const full = {
+      ...byId(),
+      challenges: Array.from({ length: 16 }, (_, i) => ({
+        id: `challenge-${i + 3}`,
+        text: `Challenge number ${i + 3}.`,
+      })),
+    };
+    act(() => seed(full));
+    undo("Removed “A key person leaves.”");
+    expect(toastSpy.error).toHaveBeenCalledWith(
+      "A game holds 16 challenges at most, so this one can't come back."
+    );
+    expect(byId().challenges).toEqual(full.challenges);
+  });
+
   it("draws three without AI, adding nothing until one is accepted", async () => {
     seed(game());
     renderPage();

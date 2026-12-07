@@ -25,8 +25,10 @@ import {
   labelKey,
   oneLine,
   peopleCount,
+  removedTeam,
   roleOf,
   structureGaps,
+  structureOf,
   teamNameProblem,
   unplacedIn,
   withCardPlaced,
@@ -34,9 +36,13 @@ import {
   withPlacement,
   withStructureChange,
   withTeam,
+  withTeamBack,
   withTeamChange,
   withToday,
+  withoutPlacements,
+  withoutStructure,
   withoutTeam,
+  type RemovedTeam,
 } from "@/lib/meddlers/model";
 import {
   MEDDLERS_MAX,
@@ -115,10 +121,15 @@ export function StructurePanel({
     const team = s.teams.find((t) => t.id === teamId);
     if (!team) return;
     const at = s.teams.indexOf(team);
+    let removed: RemovedTeam | null = null;
     const w = writeWithUndo(handle, {
       label: `Removed the team “${short(team.name)}”`,
       id: `meddlers-remove-team-${game.id}`,
-      change: (g) => withoutTeam(g, s.id, teamId),
+      change: (g) => {
+        removed = removedTeam(g, s.id, teamId);
+        return removed ? withoutTeam(g, s.id, teamId) : null;
+      },
+      revert: (g) => (removed ? withTeamBack(g, removed) : null),
     });
     report(w);
     if (!w.ok) return;
@@ -159,6 +170,7 @@ export function StructurePanel({
       }
       groups = outcome.groups;
     }
+    const placed: { personId: string; teamId: string }[] = [];
     const w = writeWithUndo(handle, {
       label: `Spread ${peopleCount(unplaced.length)} over the teams`,
       id: `meddlers-spread-${game.id}`,
@@ -168,11 +180,16 @@ export function StructurePanel({
           const team = teams[i % teams.length];
           for (const label of group) {
             const p = g.people.find((x) => labelKey(x.label) === labelKey(label));
-            if (p) next = withPlacement(next, s.id, p.id, team.id);
+            if (p) {
+              next = withPlacement(next, s.id, p.id, team.id);
+              placed.push({ personId: p.id, teamId: team.id });
+            }
           }
         });
         return next;
       },
+      // Only the people this placed leave their teams, and only those still there.
+      revert: (g) => withoutPlacements(g, s.id, placed),
       after: (next) => {
         const after = next.structures.find((x) => x.id === s.id);
         if (after) log(MEDDLERS_ACTIONS.PEOPLE_PLACED, placedPayload(after));
@@ -195,6 +212,7 @@ export function StructurePanel({
         copiedId = made.structureId;
         return made.game;
       },
+      revert: (g) => (copiedId && structureOf(g, copiedId) ? withoutStructure(g, copiedId) : null),
       after: (next) =>
         log(MEDDLERS_ACTIONS.STRUCTURE_ADDED, { structures: next.structures.length }),
     });

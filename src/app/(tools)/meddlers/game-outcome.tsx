@@ -98,6 +98,7 @@ export function GameOutcome({
     }
     const saved = handle.read();
     if (!saved) return;
+    const was = saved.reteamingId;
     const w = write((g) => ({ ...g, reteamingId: made.reteaming.id }));
     if (!w.ok) {
       if (w.message) setNote(w.message);
@@ -113,7 +114,13 @@ export function GameOutcome({
       apply: () => {},
       revert: () => {
         ws().removeReteaming(made.reteaming.id);
-        handle.restore(saved);
+        // Only the link to the plan goes back; edits to the game since stay.
+        write((g) => {
+          if (g.reteamingId !== made.reteaming.id) return null;
+          const { reteamingId: _drop, ...rest } = g;
+          void _drop;
+          return was ? { ...rest, reteamingId: was } : rest;
+        });
       },
     });
   };

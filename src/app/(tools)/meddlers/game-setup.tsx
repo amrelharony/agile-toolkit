@@ -31,14 +31,24 @@ import {
   oneLine,
   peopleCount,
   ratingOf,
+  removedChallenge,
+  removedPerson,
+  removedStructure,
   structureRoomProblem,
   withChallenge,
+  withChallengeBack,
   withPerson,
+  withPersonBack,
   withRating,
   withStructure,
+  withStructureBack,
+  withoutAddedChallenges,
   withoutChallenge,
   withoutPerson,
   withoutStructure,
+  type RemovedChallenge,
+  type RemovedPerson,
+  type RemovedStructure,
 } from "@/lib/meddlers/model";
 import { COPE_STEPS, copeQuestion } from "@/lib/meddlers/rating";
 import { MEDDLERS_AI_SENDS } from "@/lib/site/org-disclosure";
@@ -123,10 +133,15 @@ export function GameSetup({
     const p = game.people.find((x) => x.id === id);
     if (!p) return;
     const at = game.people.findIndex((x) => x.id === id);
+    let removed: RemovedPerson | null = null;
     const w = writeWithUndo(handle, {
       label: `Took ${short(p.label)} out of the game`,
       id: `meddlers-remove-person-${game.id}`,
-      change: (g) => withoutPerson(g, id),
+      change: (g) => {
+        removed = removedPerson(g, id);
+        return removed ? withoutPerson(g, id) : null;
+      },
+      revert: (g) => (removed ? withPersonBack(g, removed) : null),
     });
     report(w);
     if (w.ok) focusAfter(peopleRef.current, at);
@@ -161,10 +176,15 @@ export function GameSetup({
     if (!s) return;
     const at = game.structures.findIndex((x) => x.id === id);
     guardLive(liveStructureIds.includes(id), "structure", () => {
+      let removed: RemovedStructure | null = null;
       const w = writeWithUndo(handle, {
         label: `Removed “${short(s.name)}”`,
         id: `meddlers-remove-structure-${game.id}`,
-        change: (g) => withoutStructure(g, id),
+        change: (g) => {
+          removed = removedStructure(g, id);
+          return removed ? withoutStructure(g, id) : null;
+        },
+        revert: (g) => (removed ? withStructureBack(g, removed) : null),
         after: (next) =>
           log(MEDDLERS_ACTIONS.STRUCTURE_REMOVED, {
             structures: next.structures.length,
@@ -213,12 +233,17 @@ export function GameSetup({
     if (addChallenge(typed, "typed")) setTyped("");
   };
   const removeChallenge = (c: MeddlersChallenge) => {
+    let removed: RemovedChallenge | null = null;
     guardLive(c.id === liveChallengeId, "challenge", () =>
       report(
         writeWithUndo(handle, {
           label: `Removed “${short(c.text)}”`,
           id: `meddlers-remove-challenge-${game.id}`,
-          change: (g) => withoutChallenge(g, c.id),
+          change: (g) => {
+            removed = removedChallenge(g, c.id);
+            return removed ? withoutChallenge(g, c.id) : null;
+          },
+          revert: (g) => (removed ? withChallengeBack(g, removed) : null),
           after: (next) => {
             log(MEDDLERS_ACTIONS.CHALLENGE_REMOVED, { challenges: next.challenges.length });
             focusAfter(challengesRef.current, game.challenges.indexOf(c));
@@ -230,20 +255,25 @@ export function GameSetup({
   const accept = (items: readonly Suggestion[], source: AiSource): boolean => {
     let added = 0;
     let skipped = 0;
+    const made: MeddlersChallenge[] = [];
     const w = writeWithUndo(handle, {
       label: items.length === 1 ? "Added a challenge" : `Added ${items.length} challenges`,
       id: `meddlers-challenges-${game.id}`,
       change: (g) => {
         let next = g;
         for (const item of items) {
-          const made = withChallenge(next, item.text);
-          if ("game" in made) {
-            next = made.game;
+          const one = withChallenge(next, item.text);
+          if ("game" in one) {
+            next = one.game;
             added++;
+            const c = next.challenges.find((x) => x.id === one.challengeId);
+            if (c) made.push(c);
           } else skipped++;
         }
         return added > 0 ? next : null;
       },
+      // Only the challenges this added go, with any ratings given them since.
+      revert: (g) => withoutAddedChallenges(g, made),
       after: () =>
         log(MEDDLERS_ACTIONS.CHALLENGES_DRAFTED, {
           source: source === "ai" ? "ai" : "fallback",

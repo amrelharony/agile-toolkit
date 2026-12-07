@@ -251,7 +251,6 @@ export function MeddlersClient() {
         ws().upsertMeddlersGame(next);
         return { ok: true, game: next };
       },
-      restore: (saved) => ws().upsertMeddlersGame(saved),
       log: logFor(g.id),
     }),
     [logFor]
