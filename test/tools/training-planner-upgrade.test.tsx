@@ -611,6 +611,33 @@ describe("the outline and the module draft, without AI", () => {
     expect(stored().modules).toEqual([]);
   });
 
+  it("links an accepted module to the objective the ask sent, even after the plan's objectives change", async () => {
+    seed(
+      plan({
+        objectives: [
+          { id: "o1", text: "Know the events" },
+          { id: "o2", text: "Write stories" },
+          { id: "o3", text: "Split stories" },
+        ],
+      })
+    );
+    renderPage();
+    await screen.findByRole("heading", { name: "Scrum basics" });
+    fireEvent.click(screen.getByRole("button", { name: "Outline without AI" }));
+    await screen.findByRole("heading", { name: "Modules to add" });
+    // The first objective goes while the suggestions are open: index 1 is now Split stories.
+    act(() => seed({ ...stored(), objectives: stored().objectives.slice(1) }));
+    fireEvent.click(screen.getByRole("button", { name: /^Add: Write stories/ }));
+    expect(stored().modules).toHaveLength(1);
+    expect(stored().modules[0]).toMatchObject({ title: "Write stories", serves: ["o2"] });
+    // The objective a suggestion served is gone: the module serves none, not another one.
+    act(() => seed({ ...stored(), objectives: stored().objectives.filter((o) => o.id !== "o3") }));
+    fireEvent.click(screen.getByRole("button", { name: /^Add: Split stories/ }));
+    expect(stored().modules).toHaveLength(2);
+    expect(stored().modules[1].title).toBe("Split stories");
+    expect(stored().modules[1].serves ?? []).toEqual([]);
+  });
+
   it("refuses the 13th module and keeps it in the list", async () => {
     seed(
       plan({
