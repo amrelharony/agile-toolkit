@@ -363,7 +363,7 @@ export const GUIDES: ToolGuide[] = [
     ],
     tips: [
       "Play first and explain after: people learn more from what they felt than from the rules.",
-      "Present shows a game large on the shared screen, and Load example shows finished games.",
+      "Present shows a game large on the shared screen, and Load an example shows finished games.",
     ],
     timebox: "20–45 minutes a game",
   },

@@ -99,11 +99,14 @@ export function PulsePanel({
   handle,
   savePulse,
   onLiveChange,
+  onRoomEndedChange,
   endRoomRef,
 }: {
   handle: CommunityHandle;
   savePulse: (communityId: string, pulse: CommunityPulse) => PulseSave;
   onLiveChange: (room: LiveVoteRoom | null) => void;
+  /** Whether the open room has ended (its ended panel shows until Close). */
+  onRoomEndedChange?: (ended: boolean) => void;
   endRoomRef: EndLiveRoomRef;
 }) {
   const { community: c, write, log } = handle;
@@ -162,6 +165,7 @@ export function PulsePanel({
             community={c}
             savePulse={savePulse}
             onLiveChange={onLiveChange}
+            onRoomEndedChange={onRoomEndedChange}
             endRoomRef={endRoomRef}
           />
         </section>

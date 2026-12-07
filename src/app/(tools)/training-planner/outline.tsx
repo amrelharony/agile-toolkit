@@ -12,6 +12,7 @@ import { useRef, useState } from "react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import {
   outlineInputFor,
+  outlineObjectiveIdsFor,
   trainingOutlineTask,
   type OutlineOutput,
 } from "@/lib/ai/tasks/training-planner.lite";
@@ -26,17 +27,26 @@ import type { PlanHandle } from "./plan-handle";
 
 type Suggestion = OutlineOutput["modules"][number];
 
-/** The modules an outline's suggestions make, serving the plan's objectives by index. */
-function modulesFrom(handle: PlanHandle, items: readonly Suggestion[]): TrainingModule[] {
-  const objectives = (handle.read() ?? handle.plan).objectives;
+/**
+ * The modules an outline's suggestions make. Each `serves` index points
+ * into the objectives the ask sent (`sent`, their ids in that order), so an
+ * objective deleted or moved since still links the right one, and one
+ * that's gone from the plan is left out.
+ */
+function modulesFrom(
+  handle: PlanHandle,
+  items: readonly Suggestion[],
+  sent: readonly string[]
+): TrainingModule[] {
+  const now = new Set((handle.read() ?? handle.plan).objectives.map((o) => o.id));
   return items.map((s) =>
     blankModule(
       newTrainingItemId(),
       s.title,
       s.minutes,
-      Array.from(new Set(s.serves))
-        .map((i) => objectives[i]?.id)
-        .filter((id): id is string => Boolean(id))
+      Array.from(new Set(s.serves.map((i) => sent[i]))).filter(
+        (id): id is string => id !== undefined && now.has(id)
+      )
     )
   );
 }
@@ -44,8 +54,15 @@ function modulesFrom(handle: PlanHandle, items: readonly Suggestion[]): Training
 export function OutlinePanel({ handle }: { handle: PlanHandle }) {
   const ai = useToolAi(trainingOutlineTask);
   const askRef = useRef<HTMLDivElement>(null);
-  const [ideas, setIdeas] = useState<{ items: Suggestion[]; source: AiSource } | null>(null);
+  const [ideas, setIdeas] = useState<{
+    items: Suggestion[];
+    source: AiSource;
+    /** The ids of the objectives the ask sent, in order (what `serves` points into). */
+    sent: readonly string[];
+  } | null>(null);
   const [left, setLeft] = useState(0);
+  /** The sent objectives' ids of the ask in flight, read when its answer arrives. */
+  const sentRef = useRef<readonly string[]>([]);
 
   /** Add `items` that fit; the indexes that didn't. */
   const add = (items: readonly Suggestion[]): number[] => {
@@ -56,7 +73,7 @@ export function OutlinePanel({ handle }: { handle: PlanHandle }) {
     const refused = items.map((_, i) => i).slice(fits.length);
     setLeft(refused.length);
     if (fits.length === 0) return refused;
-    const made = modulesFrom(handle, fits);
+    const made = modulesFrom(handle, fits, ideas?.sent ?? []);
     const w = handle.write((p, now) => ({
       ...p,
       modules: [...p.modules, ...made],
@@ -96,10 +113,14 @@ export function OutlinePanel({ handle }: { handle: PlanHandle }) {
           label="Ask Amr for an outline"
           fallbackLabel="Outline without AI"
           variant="outline"
-          input={() => outlineInputFor(handle.read() ?? handle.plan)}
+          input={() => {
+            const plan = handle.read() ?? handle.plan;
+            sentRef.current = outlineObjectiveIdsFor(plan);
+            return outlineInputFor(plan);
+          }}
           onResult={(data, meta) => {
             setLeft(0);
-            setIdeas({ items: data.modules, source: meta.source });
+            setIdeas({ items: data.modules, source: meta.source, sent: sentRef.current });
           }}
         />
         {(ai.available || ai.reason === "loading") && (

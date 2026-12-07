@@ -73,11 +73,18 @@ type Round = "rank" | "change";
 export const mergeLine = (n: number) =>
   `Made from ${n} saved ${n === 1 ? "sort" : "sorts"}, without names.`;
 
-/** Beside Merge saved sorts (`ready`: there are enough): what it makes, or why it can't yet. */
-export const mergeReadyLine = (n: number, ready: boolean) =>
+/**
+ * Beside Merge saved sorts (`ready`: there are enough): what it makes, or
+ * why it can't yet. `n` counts the team's own sorts; `examples` says the
+ * example's are listed too: with none of the team's own, the line says the
+ * example's don't count rather than "There are 0 sorts saved".
+ */
+export const mergeReadyLine = (n: number, ready: boolean, examples = false) =>
   ready
     ? `Makes the team's view from the ${sortsText(n)} saved: each card's average place, without names.`
-    : `There ${n === 1 ? "is" : "are"} ${sortsText(n)} saved. A team view needs at least ${SORTS_MIN}. Save more sorts, or order the cards together live.`;
+    : examples && n === 0
+      ? `No sorts of your own are saved yet, and the example's don't count. A team view needs at least ${SORTS_MIN}. Save more sorts, or order the cards together live.`
+      : `There ${n === 1 ? "is" : "are"} ${sortsText(n)} saved. A team view needs at least ${SORTS_MIN}. Save more sorts, or order the cards together live.`;
 
 /** Why the change round can't run yet, or null. */
 const changeProblem = (change: string, target: MotivatorSort | null) =>
@@ -260,7 +267,15 @@ export function MotivatorsSlot({
       Merge saved sorts
     </Button>
   );
-  const mergeText = <span id="mk-merge-line">{mergeReadyLine(realPersonal, Boolean(merged))}</span>;
+  const mergeText = (
+    <span id="mk-merge-line">
+      {mergeReadyLine(
+        realPersonal,
+        Boolean(merged),
+        personal.some((s) => isExampleId(s.id))
+      )}
+    </span>
+  );
 
   return (
     <div data-live-slot>

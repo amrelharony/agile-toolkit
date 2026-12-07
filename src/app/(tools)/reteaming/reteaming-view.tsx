@@ -27,6 +27,7 @@ import { RETEAMING_ACTIONS } from "@/lib/history/event-actions";
 import { movesBetween } from "@/lib/org/moves";
 import { orgTeamProblems, readOrgTeams, teamByName, withPeopleMoved } from "@/lib/org/teams";
 import {
+  EXAMPLE_ON_MAP,
   RETEAMING_TOOL,
   STATUS_LABELS,
   checkInDay,
@@ -34,6 +35,7 @@ import {
   dayLabel,
   decisionText,
   doneByQuarter,
+  mapHasExample,
   placements,
   realTeams,
   withStatus,
@@ -140,14 +142,22 @@ export function ReteamingView({
     ? "Example changes aren't put on the team map."
     : r.status !== "done"
       ? "Mark the change as done first."
-      : map.length === 0
-        ? "The team map has no teams yet. Add them in Team Types."
-        : moves.length === 0
-          ? "Nobody moves in this change."
-          : null;
+      : mapHasExample(orgTeams)
+        ? EXAMPLE_ON_MAP
+        : map.length === 0
+          ? "The team map has no teams yet. Add them in Team Types."
+          : moves.length === 0
+            ? "Nobody moves in this change."
+            : null;
 
   const apply = () => {
     if (applyReason) return;
+    // Team Types' example may have loaded in another tab since this showed:
+    // its teams would take the names and the places this change needs.
+    if (mapHasExample(ws().orgTeams)) {
+      setNote(EXAMPLE_ON_MAP);
+      return;
+    }
     const before = realTeams(readOrgTeams(ws().orgTeams));
     const { teams: after, added } = withPeopleMoved(before, moves);
     const changed = after.filter((t, i) => i < before.length && t !== before[i]);
@@ -172,7 +182,8 @@ export function ReteamingView({
     );
     const saved = handle.read();
     if (!saved) return;
-    const w = write((cur) => ({ ...cur, appliedAt: new Date().toISOString() }));
+    const appliedAt = new Date().toISOString();
+    const w = write((cur) => ({ ...cur, appliedAt }));
     if (!w.ok) {
       if (w.message) setNote(w.message);
       return;
@@ -189,7 +200,13 @@ export function ReteamingView({
       revert: () => {
         for (const t of was) ws().upsertOrgTeam(t);
         for (const t of added) ws().removeOrgTeam(t.id);
-        handle.restore(saved);
+        // Only the applied mark goes back; edits to the change since stay.
+        write((cur) => {
+          if (cur.appliedAt !== appliedAt) return null;
+          const { appliedAt: _drop, ...rest } = cur;
+          void _drop;
+          return saved.appliedAt ? { ...rest, appliedAt: saved.appliedAt } : rest;
+        });
       },
     });
   };
@@ -337,19 +354,22 @@ export function ReteamingView({
             <h3 id={`${r.id}-decision`} className="text-sm font-medium text-text">
               Record as a decision
             </h3>
-            <SendToMenu
-              routes={["decision"]}
-              item={{
-                title: decision.title,
-                description: decision.description,
-                sourceRef: { tool: RETEAMING_TOOL, id: r.id, doc: r.id },
-              }}
-              sentTo={r.sentTo}
-              getLinks={() => handle.read()?.sentTo}
-              onLinksChange={onLinksChange}
-              itemLabels={{ decision: "Decision Log" }}
-              disabledReason={example ? "Example changes aren't sent anywhere." : null}
-            />
+            {/* A row, so the example's reason sits beside the menu, or under it whole. */}
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+              <SendToMenu
+                routes={["decision"]}
+                item={{
+                  title: decision.title,
+                  description: decision.description,
+                  sourceRef: { tool: RETEAMING_TOOL, id: r.id, doc: r.id },
+                }}
+                sentTo={r.sentTo}
+                getLinks={() => handle.read()?.sentTo}
+                onLinksChange={onLinksChange}
+                itemLabels={{ decision: "Decision Log" }}
+                disabledReason={example ? "Example changes aren't sent anywhere." : null}
+              />
+            </div>
           </section>
 
           <section aria-labelledby={`${r.id}-settle`} className="space-y-1.5">

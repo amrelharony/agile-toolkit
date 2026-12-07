@@ -490,7 +490,8 @@ export function BingoLists() {
                 {l.name}
               </option>
             ))}
-            <option value={NEW_LIST}>A new list named after the theme</option>
+            {/* Short enough to show whole in the box at 375 px. */}
+            <option value={NEW_LIST}>New list from the theme</option>
           </select>
         </label>
       </AskAmrWords>

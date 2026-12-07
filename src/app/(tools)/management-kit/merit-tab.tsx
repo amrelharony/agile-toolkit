@@ -55,9 +55,9 @@ import {
 } from "@/lib/management-kit/merit";
 import { EMPTY_MERIT, type MeritState } from "@/lib/management-kit/merit-state";
 import { allocationAmount } from "@/lib/realtime/vote-room/allocation";
-import { MERIT_POOL_NOTE } from "@/lib/site/management-kit-disclosure";
+import { MERIT_POOL_NOTE, meritTotalsLine } from "@/lib/site/management-kit-disclosure";
 import { todayLocalISO } from "@/lib/utils/formatters";
-import { creditLine } from "./markdown";
+import { creditLine } from "./markdown-parts";
 import { MeritSlips } from "./merit-slips";
 
 export function MeritTab({
@@ -287,9 +287,7 @@ function Results({
     <div className="min-w-0 space-y-4">
       <div className="min-w-0 space-y-2">
         <h3 className="text-sm font-semibold text-text">The totals</h3>
-        <p className="text-xs text-sub">
-          From {slipsText(slips)}, in name order. They show from {MERIT_MIN_SLIPS} slips.
-        </p>
+        <p className="text-xs text-sub">{meritTotalsLine(slips, MERIT_MIN_SLIPS)}</p>
         <div className="min-w-0 overflow-x-auto">
           <table className="w-full min-w-0 text-left text-sm">
             <thead className="text-xs text-sub">
@@ -316,14 +314,15 @@ function Results({
                   <th scope="row" className="break-words py-1.5 pr-3 font-normal text-text">
                     {r.name}
                   </th>
-                  <td className="py-1.5 pr-3 text-right tabular-nums text-text">
+                  {/* The figures keep one line each ("125 pts"); the name wraps instead. */}
+                  <td className="whitespace-nowrap py-1.5 pr-3 text-right tabular-nums text-text">
                     {allocationAmount(r.points, round.unit)}
                   </td>
-                  <td className="py-1.5 pr-3 text-right tabular-nums text-text">
+                  <td className="whitespace-nowrap py-1.5 pr-3 text-right tabular-nums text-text">
                     {shareText(r.share)}
                   </td>
                   {split && (
-                    <td className="py-1.5 text-right tabular-nums text-text">
+                    <td className="whitespace-nowrap py-1.5 text-right tabular-nums text-text">
                       {centsText(split[i])}
                     </td>
                   )}

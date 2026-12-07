@@ -1,7 +1,13 @@
 import type { AssessmentRound } from "@/lib/stores/workspace-types";
-import { FEEDBACK_LIMITS, type FeedbackAsk, type FeedbackNote } from "@/lib/feedback-studio/state";
+import type { FeedbackAsk, FeedbackNote } from "@/lib/feedback-studio/state";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { exampleId } from "@/lib/utils/example-id";
+import {
+  EXAMPLE_ASK_COLLEAGUE,
+  EXAMPLE_ASK_UPWARD,
+  EXAMPLE_ROUND_OWN,
+  EXAMPLE_ROUND_TEAM,
+} from "./example-ids";
 
 /**
  * Feedback Studio's example: three notes (one given, two drafts, one of
@@ -10,13 +16,18 @@ import { exampleId } from "@/lib/utils/example-id";
  * answers, one statement withheld), Alex's own view, a kept summary and a
  * plan, and a 360 about "Priya" still in setup. Every id is an example id,
  * so nothing here is counted, sent or offered "Add to the team", and the
- * recent-ask warning never fires on it.
+ * recent-ask warning never fires on it. It loads on Load example's click;
+ * the ids and the left-out line the page needs before then are in
+ * ./example-ids, re-exported here.
  */
 
-export const EXAMPLE_ASK_UPWARD = exampleId("fbask-alex");
-export const EXAMPLE_ASK_COLLEAGUE = exampleId("fbask-priya");
-export const EXAMPLE_ROUND_TEAM = exampleId("asmt-alex-team");
-export const EXAMPLE_ROUND_OWN = exampleId("asmt-alex-own");
+export {
+  EXAMPLE_ASK_COLLEAGUE,
+  EXAMPLE_ASK_UPWARD,
+  EXAMPLE_ROUND_OWN,
+  EXAMPLE_ROUND_TEAM,
+  exampleLeftOutLine,
+} from "./example-ids";
 
 /** Counts per answer, "Not at all true" … "Completely true". */
 const c = (...n: number[]) => n;
@@ -180,28 +191,4 @@ export function buildExample(now: Date): FeedbackExample {
   ];
 
   return { notes, asks, rounds };
-}
-
-/**
- * Said when the example's notes or rounds were left out because they would
- * pass what the tool keeps (someone's own rows are never pushed out to make
- * room): "added" when loading it, "brought back" for Clear example's Undo.
- */
-export function exampleLeftOutLine(
-  left: { notes: boolean; asks: boolean },
-  verb: "added" | "brought back"
-): string | null {
-  if (!left.notes && !left.asks) return null;
-  const what = !left.asks
-    ? "The example notes weren't"
-    : !left.notes
-      ? "The example rounds weren't"
-      : "The example wasn't";
-  const keeps = [
-    left.notes ? `${FEEDBACK_LIMITS.notes} notes` : "",
-    left.asks ? `${FEEDBACK_LIMITS.asks} rounds` : "",
-  ]
-    .filter(Boolean)
-    .join(" and ");
-  return `${what} ${verb}: this keeps ${keeps} at most. Remove some of yours to make room.`;
 }

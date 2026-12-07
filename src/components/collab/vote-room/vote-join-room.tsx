@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { VisitorRoomChip } from "@/components/collab/visitor-room-chip";
 import { RoomCountdownCard } from "@/components/collab/room-countdown";
+import { ROOM_REFUSED_COPY } from "@/components/collab/room-closed-panel";
 import { RoomReactions } from "@/components/collab/room-reactions";
 import { useRoomExtras } from "@/lib/realtime/use-room-extras";
 import {
@@ -48,8 +49,8 @@ import {
   roomHasRound,
   roomResult,
   roomTitle,
-  roundMarkdown,
 } from "./round-views";
+import { roundMarkdown } from "./round-markdown";
 import { VoteLiveCount } from "./vote-live-count";
 
 export interface VoteJoinRoomProps {
@@ -145,6 +146,8 @@ function closedCopy(
         body: "Ask the host to send it again with Copy link.",
       };
     case "unavailable":
+      // The server turned the room away: no browser would do better.
+      if (reason === "refused") return ROOM_REFUSED_COPY;
       return {
         title: "This browser can't take part",
         body: "Live rounds need a secure (HTTPS) page and a current browser, and the realtime service to be reachable. Try another browser, or try again later.",

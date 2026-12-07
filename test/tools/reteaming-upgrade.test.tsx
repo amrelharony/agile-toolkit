@@ -57,7 +57,7 @@ import { reteamingToMarkdown } from "@/app/(tools)/reteaming/markdown";
 import { validateStart } from "@/app/(tools)/reteaming/start-form";
 import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
 import { RETEAMING_ACTIONS } from "@/lib/history/event-actions";
-import { addDays, normalizeReteaming } from "@/lib/reteaming/model";
+import { EXAMPLE_ON_MAP, addDays, normalizeReteaming } from "@/lib/reteaming/model";
 import { patternOf } from "@/lib/reteaming/patterns";
 import { exampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
@@ -161,7 +161,7 @@ afterEach(() => {
 });
 
 describe("the empty state and the example", () => {
-  it("offers the five patterns and the example; Clear example has Undo and logs nothing", () => {
+  it("offers the five patterns and the example; Clear example has Undo and logs nothing", async () => {
     renderPage();
     expect(
       screen.getByText("No team change planned. Pick a pattern below, or load an example.")
@@ -170,7 +170,8 @@ describe("the empty state and the example", () => {
       expect(screen.getByRole("button", { name: new RegExp(`^${name}`) })).toBeInTheDocument();
     }
     fireEvent.click(screen.getByRole("button", { name: /Load an example/ }));
-    expect(rows()).toHaveLength(2);
+    // The example loads on click.
+    await waitFor(() => expect(rows()).toHaveLength(2));
     expect(
       screen.getByRole("heading", { name: "Split Payments into Cards and Refunds" })
     ).toBeInTheDocument();
@@ -420,6 +421,33 @@ describe("the checklist", () => {
     expect(byId("reteam_1").checklist).toHaveLength(1);
   });
 
+  it("takes back only its own line removal: a line ticked since stays ticked, an earlier removal stays", () => {
+    seed(
+      change({
+        checklist: [
+          { id: "c1", text: "Agree what each new team will own", when: "before" },
+          { id: "c2", text: "Move the board", when: "before" },
+          { id: "c3", text: "Book the kick-off", when: "after" },
+        ],
+      })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Remove “Move the board”" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove “Agree what each new team will own”" })
+    );
+    fireEvent.click(screen.getByRole("checkbox", { name: /Book the kick-off/ }));
+    expect(byId("reteam_1").checklist).toEqual([
+      { id: "c3", text: "Book the kick-off", when: "after", done: true },
+    ]);
+    undo("Removed “Agree what each new team will own”");
+    expect(byId("reteam_1").checklist).toEqual([
+      { id: "c1", text: "Agree what each new team will own", when: "before" },
+      { id: "c3", text: "Book the kick-off", when: "after", done: true },
+    ]);
+    expect(toastSpy.error).not.toHaveBeenCalled();
+  });
+
   it("saves a line's owner once when the field is left or on Enter, keeping a space as it's typed", () => {
     seed(change());
     renderPage();
@@ -530,6 +558,29 @@ describe("the status, the map and the decision", () => {
       ["Payments", ["Ana", "Sam"]],
     ]);
     expect(byId("reteam_1").appliedAt).toBeUndefined();
+  });
+
+  it("can't apply while Team Types' example is on the map, and says why", () => {
+    const teams = [
+      team({ id: exampleId("t1"), name: "Payments" }),
+      team({ id: "orgteam_1", name: "Payments", members: ["Ana", "Sam"] }),
+    ];
+    useWorkspaceStore.setState({ orgTeams: teams });
+    seed(
+      change({
+        status: "done",
+        date: TODAY,
+        people: [{ id: "p1", label: "Ana", from: "Payments", to: "Cards" }],
+      })
+    );
+    renderPage();
+    const apply = screen.getByRole("button", { name: "Apply to the team map" });
+    expect(apply).toBeDisabled();
+    expect(screen.getByText(EXAMPLE_ON_MAP)).toBeInTheDocument();
+    fireEvent.click(apply);
+    expect(ws().orgTeams).toEqual(teams);
+    expect(byId("reteam_1").appliedAt).toBeUndefined();
+    expect(actions(RETEAMING_ACTIONS.MAP_APPLIED)).toEqual([]);
   });
 
   it("can't apply a change that isn't done, and says why", () => {

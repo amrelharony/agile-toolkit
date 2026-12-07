@@ -15,7 +15,7 @@
 import { useId } from "react";
 import { RadarFigure, radarFits } from "@/components/charts/radar-figure";
 import { NO_VALUE, type ChartTable } from "@/lib/charts/chart-text";
-import { answeredText, changeText, scoreText } from "@/lib/assessments/format";
+import { answeredText, changeText, labelInSentence, scoreText } from "@/lib/assessments/format";
 import { compareScores, type RoundScore } from "@/lib/assessments/score";
 import type { AssessmentInstrument } from "@/lib/assessments/types";
 import { cn } from "@/lib/utils";
@@ -70,8 +70,8 @@ export function resultsSummary(
     const dim = moved ? score.dimensions.find((d) => d.id === moved.id) : undefined;
     parts.push(
       moved && dim
-        ? `Against ${compare.label.toLowerCase()}, the biggest change is ${dim.label}: ${changeText(moved.delta as number)}.`
-        : `No change against ${compare.label.toLowerCase()}.`
+        ? `Against ${labelInSentence(compare.label)}, the biggest change is ${dim.label}: ${changeText(moved.delta as number)}.`
+        : `No change against ${labelInSentence(compare.label)}.`
     );
   }
   return parts.join(" ");

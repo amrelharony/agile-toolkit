@@ -54,10 +54,12 @@ function FakeLive({
   onLiveChange,
   endRoomRef,
   onEnd,
+  onRoomEndedChange,
 }: {
   onLiveChange: (room: LiveVoteRoom | null) => void;
   endRoomRef: { current: (() => Promise<void>) | null };
   onEnd: () => void;
+  onRoomEndedChange?: (ended: boolean) => void;
 }) {
   const report = useRef(onLiveChange);
   report.current = onLiveChange;
@@ -72,19 +74,29 @@ function FakeLive({
       report.current(null);
     };
   }, [endRoomRef, onEnd]);
-  return <span>The room is live</span>;
+  return (
+    <>
+      <span>The room is live</span>
+      {/* The room ending on its own (End room, idle, its limit): its ended panel stays until Close. */}
+      <button type="button" onClick={() => onRoomEndedChange?.(true)}>
+        Fake the room ending
+      </button>
+    </>
+  );
 }
 
 function FakeRound({
   planId,
   onSave,
   onLiveChange,
+  onRoomEndedChange,
   endRoomRef,
   blockedReason,
 }: {
   planId: string;
   onSave: (r: VoteRoundResult) => false | (() => void);
   onLiveChange: (room: LiveVoteRoom | null) => void;
+  onRoomEndedChange?: (ended: boolean) => void;
   endRoomRef: { current: (() => Promise<void>) | null };
   blockedReason?: string | null;
 }) {
@@ -97,7 +109,12 @@ function FakeRound({
   return (
     <div data-testid="roti" data-plan={planId}>
       {live ? (
-        <FakeLive onLiveChange={onLiveChange} endRoomRef={endRoomRef} onEnd={end} />
+        <FakeLive
+          onLiveChange={onLiveChange}
+          endRoomRef={endRoomRef}
+          onEnd={end}
+          onRoomEndedChange={onRoomEndedChange}
+        />
       ) : blockedReason ? (
         <p>{blockedReason}</p>
       ) : (
@@ -205,6 +222,40 @@ describe("the ROTI room and the plan shown", () => {
     expect(screen.getByText("The room is live")).toBeInTheDocument();
     expect(h.mounts).toEqual(["tplan_a"]);
     expect(h.ends).toBe(0);
+  });
+
+  it("never calls an ended round open: it asks only about results not saved", async () => {
+    h.unsaved = true;
+    renderPage();
+    await goLive();
+    fireEvent.click(screen.getByRole("button", { name: "Fake the room ending" }));
+    fireEvent.click(within(nav()).getByRole("button", { name: /Kanban basics/ }));
+    const dialog = screen.getByRole("dialog", { name: "Lose the round's results?" });
+    expect(dialog).toHaveTextContent(
+      "The ROTI round on “Scrum basics” has ended, and its results aren't saved. Showing another plan loses them."
+    );
+    expect(dialog).not.toHaveTextContent(/still open|ends it for everyone/);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Keep the results" }));
+    expect(shown()).toBe("Scrum basics");
+    fireEvent.click(within(nav()).getByRole("button", { name: /Kanban basics/ }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Switch anyway" }));
+    });
+    expect(shown()).toBe("Kanban basics");
+    expect(screen.queryByTestId("roti")).toBeNull();
+  });
+
+  it("says an ended round with nothing to save is only closed", async () => {
+    renderPage();
+    await goLive();
+    fireEvent.click(screen.getByRole("button", { name: "Fake the room ending" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete plan" }));
+    const dialog = screen.getByRole("dialog", { name: "The round has ended" });
+    expect(dialog).toHaveTextContent(
+      "The ROTI round on “Scrum basics” has ended, with nothing left to save. Deleting the plan closes it."
+    );
+    expect(within(dialog).getByRole("button", { name: "Delete anyway" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Keep the round" })).toBeInTheDocument();
   });
 
   it("ends the room with the signed end before it switches", async () => {

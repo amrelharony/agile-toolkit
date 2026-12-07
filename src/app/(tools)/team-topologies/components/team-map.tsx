@@ -30,8 +30,32 @@ const DASH: Record<TeamInteraction["mode"], string | undefined> = {
   facilitating: "2 5",
 };
 
-/** A box's text, cut to fit its width. */
-const fit = (name: string) => (name.length > 18 ? `${name.slice(0, 17)}…` : name);
+/** About how many characters of a name fit one line of a box. */
+const LINE_CHARS = 18;
+
+/** `text` cut to `max` characters, with "…" when it was longer. */
+const cut = (text: string, max: number) =>
+  text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+
+/**
+ * A box's name as one line, or two when it is too long for one (split
+ * between words), so "Engineering Enablement" reads whole rather than
+ * "Engineering Enabl…". Only what still doesn't fit is cut.
+ */
+export function boxLines(name: string, max = LINE_CHARS): string[] {
+  const text = name.replace(/\s+/g, " ").trim();
+  if (text.length <= max) return [text];
+  const words = text.split(" ");
+  let first = "";
+  let i = 0;
+  while (i < words.length && (first ? `${first} ${words[i]}` : words[i]).length <= max) {
+    first = first ? `${first} ${words[i]}` : words[i];
+    i += 1;
+  }
+  // One word longer than a line: cut it, as before.
+  if (!first) return [cut(text, max)];
+  return [first, cut(words.slice(i).join(" "), max)];
+}
 
 export function TeamMap({
   teams,
@@ -66,7 +90,9 @@ export function TeamMap({
     <ChartFigure label="Team map" summary={summary} table={table} className="min-w-0">
       <svg
         viewBox={`0 0 ${layout.width} ${layout.height}`}
-        className="h-auto w-full max-w-full"
+        // Never wider than about its own size: on a wide screen the boxes'
+        // names stay near 14 px instead of growing to twice that.
+        className="mx-auto h-auto w-full max-w-2xl"
         role="img"
         aria-label="Team map"
       >
@@ -94,9 +120,6 @@ export function TeamMap({
               className="fill-card stroke-border"
               strokeWidth={1}
             />
-            <text x={14} y={lane.y + 14} className="fill-sub" fontSize={13} fontWeight={600}>
-              {lane.label}
-            </text>
           </g>
         ))}
         {layout.edges.map((e) => (
@@ -113,6 +136,23 @@ export function TeamMap({
             markerEnd={e.mode === "x-as-a-service" ? `url(#${uid}-arrow)` : undefined}
           />
         ))}
+        {/* Over the lines, with a halo of the lane's colour, so a link that
+            crosses a lane's name never runs through its letters. */}
+        {layout.lanes.map((lane) => (
+          <text
+            key={lane.id}
+            x={14}
+            y={lane.y + 14}
+            className="fill-sub stroke-card"
+            fontSize={13}
+            fontWeight={600}
+            strokeWidth={5}
+            strokeLinejoin="round"
+            paintOrder="stroke"
+          >
+            {lane.label}
+          </text>
+        ))}
         {layout.nodes.map((n) => (
           <g key={n.id}>
             <rect
@@ -124,15 +164,7 @@ export function TeamMap({
               className="fill-bg stroke-accent"
               strokeWidth={1.5}
             />
-            <text
-              x={n.x + layout.nodeW / 2}
-              y={n.y + layout.nodeH / 2 + 5}
-              textAnchor="middle"
-              className="fill-text"
-              fontSize={14}
-            >
-              {fit(n.name)}
-            </text>
+            <BoxName name={n.name} x={n.x + layout.nodeW / 2} y={n.y + layout.nodeH / 2} />
           </g>
         ))}
       </svg>
@@ -142,5 +174,25 @@ export function TeamMap({
         <li>Dotted line: facilitating</li>
       </ul>
     </ChartFigure>
+  );
+}
+
+/** A box's name, centred on (x, y): one line at 14, or two at 13. */
+function BoxName({ name, x, y }: { name: string; x: number; y: number }) {
+  const lines = boxLines(name);
+  if (lines.length === 1) {
+    return (
+      <text x={x} y={y + 5} textAnchor="middle" className="fill-text" fontSize={14}>
+        {lines[0]}
+      </text>
+    );
+  }
+  return (
+    <text x={x} y={y - 4} textAnchor="middle" className="fill-text" fontSize={13}>
+      <tspan x={x}>{lines[0]}</tspan>
+      <tspan x={x} dy={15}>
+        {lines[1]}
+      </tspan>
+    </text>
   );
 }

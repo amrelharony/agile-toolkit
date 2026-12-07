@@ -10,7 +10,12 @@
 import { describe, expect, it } from "vitest";
 import { layoutProblems } from "@/lib/boards/model";
 import {
+  EXAMPLE_ON_MAP as MEDDLERS_EXAMPLE_ON_MAP,
+  mapHasExample as meddlersMapHasExample,
+} from "@/lib/meddlers/model";
+import {
   CHECK_IN_DAYS,
+  EXAMPLE_ON_MAP,
   addDays,
   blankReteaming,
   boardCards,
@@ -20,6 +25,7 @@ import {
   decisionText,
   doneByQuarter,
   fitsRow,
+  mapHasExample,
   mapNote,
   movesOf,
   normalizeReteaming,
@@ -509,5 +515,18 @@ describe("the decision and the history", () => {
     expect(mapNote(change({ teams: ["Payments"] }), [ORG_TEAM])).toEqual([
       "The map says Payments has 2 people; 0 are listed here.",
     ]);
+  });
+});
+
+describe("Team Types' example on the map", () => {
+  it("is spotted in the stored rows, malformed ones included", () => {
+    expect(mapHasExample(undefined)).toBe(false);
+    expect(mapHasExample([null, { id: 3 }, { id: "orgteam_1" }])).toBe(false);
+    expect(mapHasExample([{ id: "orgteam_1" }, { id: "example-t1" }])).toBe(true);
+  });
+
+  it("is refused in the same words by Reteaming and the Team Structure Game", () => {
+    expect(EXAMPLE_ON_MAP).toBe(MEDDLERS_EXAMPLE_ON_MAP);
+    expect(meddlersMapHasExample([{ id: "example-t1" }])).toBe(true);
   });
 });

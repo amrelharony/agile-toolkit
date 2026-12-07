@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { CircleDot, ListChecks, Minus, Play, Plus, SkipForward } from "lucide-react";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
@@ -319,7 +319,8 @@ export function BallView({
                   <th scope="col" className="px-2 py-1 text-right font-medium">
                     Dropped
                   </th>
-                  <th scope="col" className="px-2 py-1 text-left font-medium">
+                  {/* A phone shows each round's note on its own line instead. */}
+                  <th scope="col" className="hidden px-2 py-1 text-left font-medium md:table-cell">
                     Round note
                   </th>
                 </tr>
@@ -328,18 +329,29 @@ export function BallView({
                 {rounds.map((r) => {
                   const off = estimateError(r);
                   return (
-                    <tr key={r.n} className="border-t border-border align-top">
-                      <th scope="row" className="px-2 py-1 text-left font-normal text-text">
-                        {r.n}
-                      </th>
-                      <td className="px-2 py-1 text-right font-data">{r.estimate ?? "–"}</td>
-                      <td className="px-2 py-1 text-right font-data">{r.actual ?? "–"}</td>
-                      <td className="px-2 py-1 text-right font-data">
-                        {off === null ? "–" : off > 0 ? `+${off}` : off}
-                      </td>
-                      <td className="px-2 py-1 text-right font-data">{r.dropped ?? "–"}</td>
-                      <td className="min-w-40 px-2 py-1 text-text">{r.change ?? "–"}</td>
-                    </tr>
+                    <Fragment key={r.n}>
+                      <tr className="border-t border-border align-top">
+                        <th scope="row" className="px-2 py-1 text-left font-normal text-text">
+                          {r.n}
+                        </th>
+                        <td className="px-2 py-1 text-right font-data">{r.estimate ?? "–"}</td>
+                        <td className="px-2 py-1 text-right font-data">{r.actual ?? "–"}</td>
+                        <td className="px-2 py-1 text-right font-data">
+                          {off === null ? "–" : off > 0 ? `+${off}` : off}
+                        </td>
+                        <td className="px-2 py-1 text-right font-data">{r.dropped ?? "–"}</td>
+                        <td className="hidden min-w-40 px-2 py-1 text-text md:table-cell">
+                          {r.change ?? "–"}
+                        </td>
+                      </tr>
+                      {r.change && (
+                        <tr className="md:hidden">
+                          <td colSpan={5} className="break-words px-2 pb-2 text-xs text-sub">
+                            Round note: <span className="text-text">{r.change}</span>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
                   );
                 })}
               </tbody>

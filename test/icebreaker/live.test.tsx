@@ -33,6 +33,7 @@ vi.mock("@/components/collab/quiz-room", async () => {
   function QuizRoomHost(props: {
     startLabel?: string;
     onLiveChange?: (live: { unsaved: boolean } | null) => void;
+    onRoomEndedChange?: (ended: boolean) => void;
     endRoomRef?: { current: (() => Promise<void>) | null };
   }) {
     host.props = props as typeof host.props;
@@ -45,9 +46,18 @@ vi.mock("@/components/collab/quiz-room", async () => {
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
     return (
-      <button type="button" onClick={() => props.onLiveChange?.({ unsaved: false })}>
-        {props.startLabel}
-      </button>
+      <>
+        <button type="button" onClick={() => props.onLiveChange?.({ unsaved: false })}>
+          {props.startLabel}
+        </button>
+        {/* The room ending on its own (End room, idle, its limit), with or without a result to save. */}
+        <button type="button" onClick={() => props.onRoomEndedChange?.(true)}>
+          Fake the room ending
+        </button>
+        <button type="button" onClick={() => props.onLiveChange?.({ unsaved: true })}>
+          Fake an unsaved result
+        </button>
+      </>
     );
   }
   return { QuizRoomHost };
@@ -173,6 +183,65 @@ describe("the page's one live room", () => {
     await waitFor(() => expect(host.end).toHaveBeenCalledTimes(1));
     await screen.findByRole("heading", { name: "Now playing: Team Spectrum" }, LONG);
     expect(tab()?.game).toBe("spectrum");
+  });
+
+  it("never calls an ended room live: it goes at once with nothing to lose, and asks only about the result", async () => {
+    await mount();
+    await open("q-5");
+    await goLive();
+    fireEvent.click(screen.getByRole("button", { name: "Fake the room ending" }));
+    // Nothing unsaved: switching asks nothing, ends nothing, and the next game gets a fresh room.
+    fireEvent.click(within(grid()).getByRole("button", { name: ib("q-11").name }));
+    fireEvent.click(screen.getByRole("button", { name: "Play it here" }));
+    await screen.findByRole("heading", { name: "Now playing: Team Spectrum" }, LONG);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(host.end).not.toHaveBeenCalled();
+    await waitFor(() => expect(host.unmounts).toBe(1));
+
+    // With a result not saved, it asks about the result, not a live room.
+    fireEvent.click(within(grid()).getByRole("button", { name: ib("q-5").name }));
+    fireEvent.click(screen.getByRole("button", { name: "Play it here" }));
+    await screen.findByRole("heading", { name: "Now playing: Would You Rather" }, LONG);
+    await screen.findByRole("button", { name: "Play on this screen" }, LONG);
+    await goLive();
+    fireEvent.click(screen.getByRole("button", { name: "Fake an unsaved result" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fake the room ending" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close the game" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Lose the room's result?")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        "The room on Would You Rather has ended, and its result isn't saved yet. Closing the game loses it."
+      )
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByText(/still live/)).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Keep the result" }));
+    expect(tab()?.game).toBe("rather");
+  });
+
+  it("unlocks the tellers once the room has ended", async () => {
+    useIcebreakerGameTab.setState({
+      session: {
+        game: "two-truths",
+        activityId: "q-1",
+        players: [],
+        scores: [],
+        turn: 0,
+        log: [],
+        bag: [],
+        truths: [
+          { teller: "Ana", statements: ["One.", "Two.", "Three."], lie: 0 },
+          { teller: "Ben", statements: ["Four.", "Five.", "Six."], lie: 1 },
+        ],
+      },
+    });
+    await mount();
+    await screen.findByRole("button", { name: "Play on everyone's phones" }, LONG);
+    await goLive();
+    expect(screen.getByRole("button", { name: "Remove Ana" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Fake the room ending" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Remove Ana" })).toBeEnabled());
+    expect(screen.queryByText("End the live round to change this.")).toBeNull();
   });
 
   it("asks before a new start while the room is open, and gives the next game a fresh room", async () => {

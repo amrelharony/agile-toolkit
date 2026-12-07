@@ -73,6 +73,7 @@ vi.mock("@/lib/agent/persist", () => ({
 import { useRoom } from "@/lib/realtime/use-room";
 import { useCanvasPresence } from "@/lib/whiteboard/use-canvas-presence";
 import { activeRoomAuthTopics, resetRoomAuth } from "@/lib/realtime/room-auth";
+import { inLiveVisitorRoom } from "@/lib/realtime/live-visitor-room";
 import { ownerFeedChannel, privateRoomsEnabled } from "@/lib/realtime/private-rooms";
 import { syncEngine } from "@/lib/sync/engine";
 import { subscribeToHistory } from "@/lib/history/sync";
@@ -350,6 +351,43 @@ describe("flag on: visitor rooms", () => {
       `visitor:planning-poker:${CODE}`,
       { config: { private: true, presence: { key: visitorIdentity.id } } },
     ]);
+  });
+
+  /** The status callback the hook passed to the nth channel's subscribe. */
+  const statusOf = (n = 0) => {
+    const ch = h.client.channel.mock.results[n].value as ReturnType<typeof h.makeChannel>;
+    const calls = ch.subscribe.mock.calls as unknown as [(s: string) => void][];
+    return calls[0][0];
+  };
+
+  it("reads a channel the server turns away before it joined as refused, and leaves it", async () => {
+    stubFetch(tokenReply("unused"));
+    const { result } = renderHook(() =>
+      useRoom<unknown>("planning-poker", CODE, null, { visitor: true, identity: visitorIdentity })
+    );
+    await waitFor(() => expect(h.client.channel).toHaveBeenCalledTimes(1));
+    expect(inLiveVisitorRoom()).toBe(true);
+    act(() => statusOf()("CHANNEL_ERROR"));
+    expect(result.current.authFailed).toBe(true);
+    expect(result.current.isLocalOnly).toBe(true);
+    expect(result.current.isConnected).toBe(false);
+    // Left, not retried: the channel is removed and the tab is no longer in a live room.
+    expect(h.client.removeChannel).toHaveBeenCalledTimes(1);
+    expect(inLiveVisitorRoom()).toBe(false);
+  });
+
+  it("keeps a joined visitor room through a later channel error", async () => {
+    stubFetch(tokenReply("unused"));
+    const { result } = renderHook(() =>
+      useRoom<unknown>("planning-poker", CODE, null, { visitor: true, identity: visitorIdentity })
+    );
+    await waitFor(() => expect(h.client.channel).toHaveBeenCalledTimes(1));
+    act(() => statusOf()("SUBSCRIBED"));
+    expect(result.current.isConnected).toBe(true);
+    act(() => statusOf()("CHANNEL_ERROR"));
+    expect(result.current.isConnected).toBe(false);
+    expect(result.current.authFailed).toBe(false);
+    expect(h.client.removeChannel).not.toHaveBeenCalled();
   });
 
   it("keeps the visitor guards: no consented identity, no channel", async () => {

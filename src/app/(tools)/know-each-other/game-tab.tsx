@@ -17,6 +17,8 @@
  * - "Play on everyone's phones": the base's quiz room, with no `onSave`
  *   (the options are teammates' names, so nothing is saved from the room).
  *   While it is open the page keeps everyone the deck names from Remove.
+ *   Once it has ended (End room, idle, its time limit), even before the
+ *   host closes its ended panel, it lets them go and the game is over.
  * - At the end of either way, "Game over": keep the facts for another game,
  *   or delete the facts that were played (with Undo). The facts a game
  *   reached are marked as played. An example game sets, deletes and logs
@@ -274,9 +276,12 @@ export function GameTab({
   /** What the room reached, read from its status (counts only) while it is open. */
   const track = useRef({ reached: 0, players: 0 });
 
+  /** The room has ended (its ended panel may still show): no later report opens it again. */
+  const roomEnded = useRef(false);
+
   const onRoom = (room: { unsaved: boolean } | null) => {
     if (room) {
-      if (wasLive.current || !deck) return;
+      if (wasLive.current || roomEnded.current || !deck) return;
       // The room opened: hold this deck for its life.
       wasLive.current = true;
       liveDeck.current = deck;
@@ -287,6 +292,21 @@ export function GameTab({
       onLiveChange({ profileIds: deck.optionIds });
       return;
     }
+    roomDone("closed");
+  };
+
+  /**
+   * The room ended on its own or by End room, before its ended panel was
+   * closed: nothing can reach a phone any more, so the deck's people are
+   * let go and the game is over now, not at Close.
+   */
+  const onRoomEnded = (ended: boolean) => {
+    roomEnded.current = ended;
+    if (ended) roomDone("ended");
+  };
+
+  /** The room is over (ended or closed): let its people go, and show what it reached. */
+  const roomDone = (how: "ended" | "closed") => {
     if (!wasLive.current) return;
     wasLive.current = false;
     setRoomOpen(false);
@@ -300,7 +320,7 @@ export function GameTab({
       players: track.current.players,
     });
     if (cards.length === 0) {
-      setNote("The room closed before any fact was played.");
+      setNote(`The room ${how} before any fact was played.`);
       focusNext.current = "ready";
       return;
     }
@@ -418,9 +438,13 @@ export function GameTab({
     const chosen = deckPeople(profiles);
     if (!chosen) return { problem: deckProblem(profiles), line: null };
     if (chosen.example) {
+      // Only the example's people here: nobody of the team's own to count.
+      const ownPeople = profiles.some((p) => !isExampleId(p.id));
       return {
         problem: null,
-        line: "Fewer than 3 people here have facts, so this game uses the example's. Try it with the example.",
+        line: ownPeople
+          ? "Fewer than 3 people here have facts, so this game uses the example's. Try it with the example."
+          : "This game uses the example's people and facts. Try it with the example.",
       };
     }
     const { fresh, played } = factCounts(chosen.people);
@@ -564,6 +588,7 @@ export function GameTab({
                             : null
                       }
                       onLiveChange={onRoom}
+                      onRoomEndedChange={onRoomEnded}
                       endRoomRef={endRoomRef}
                       startLabel="Play on everyone's phones"
                       description={`${KNOW_GAME_LIVE_NOTE} ${GUESS_FACT_LINE}`}

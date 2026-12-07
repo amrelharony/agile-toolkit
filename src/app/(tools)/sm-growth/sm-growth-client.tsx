@@ -18,8 +18,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ClipboardCheck, ListTodo, Radar } from "lucide-react";
-import { useLoadedInstruments } from "@/components/assessments/instrument-picker";
+import { useLoadedInstruments } from "@/components/assessments/use-loaded-instruments";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { ActionRow } from "@/components/shared/action-row";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
@@ -271,12 +272,7 @@ export function SmGrowthClient() {
   if (!hydrated) {
     return (
       <ToolPageWrapper toolId="sm-growth" title={TITLE} description={DESCRIPTION}>
-        <p
-          role="status"
-          className="rounded-lg border border-border bg-card px-4 py-10 text-center text-sm text-sub"
-        >
-          Loading your growth…
-        </p>
+        <WorkspaceLoading>Loading your growth…</WorkspaceLoading>
       </ToolPageWrapper>
     );
   }

@@ -56,7 +56,6 @@ import type { Reteaming } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
-import { buildExample } from "./example";
 import { reteamingToMarkdown } from "./markdown";
 import type { ReteamingHandle, ReteamingWrite } from "./reteaming-handle";
 import { ReteamingView } from "./reteaming-view";
@@ -174,7 +173,6 @@ export function ReteamingClient() {
         ws().upsertReteaming(next);
         return { ok: true, reteaming: next };
       },
-      restore: (saved) => ws().upsertReteaming(saved),
       log: logFor(r.id),
     }),
     [logFor]
@@ -219,12 +217,14 @@ export function ReteamingClient() {
     }
   };
 
-  const loadExample = () => {
-    for (const r of buildExample(today || new Date().toISOString().slice(0, 10))) {
-      ws().upsertReteaming(r);
-    }
-    setSelectedId(null);
-  };
+  // The example loads on click, so no visit downloads it otherwise.
+  const loadExample = () =>
+    void import("./example").then(({ buildExample }) => {
+      for (const r of buildExample(today || new Date().toISOString().slice(0, 10))) {
+        ws().upsertReteaming(r);
+      }
+      setSelectedId(null);
+    });
   const clearExample = () => {
     let removed: Reteaming[] = [];
     undoable({

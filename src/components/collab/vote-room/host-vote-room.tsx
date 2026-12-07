@@ -123,6 +123,8 @@ export interface HostVoteRoomProps {
    * after it has ended, until the host closes it.
    */
   onUnsavedChange?: (unsaved: boolean) => void;
+  /** Whether the room has ended (its closed panel shows), now and whenever that changes. */
+  onEndedChange?: (ended: boolean) => void;
 }
 
 /** See `HostVoteRoomProps.endRoomRef`. */
@@ -168,6 +170,7 @@ export function HostVoteRoom({
   endRoomRef,
   askOnce = false,
   onUnsavedChange,
+  onEndedChange,
 }: HostVoteRoomProps) {
   // The round goes in named by its kind; the hook checks the tool runs it.
   const kindAsked = kindProp ?? roundKindOf(tool);
@@ -207,6 +210,12 @@ export function HostVoteRoom({
   useEffect(() => {
     onUnsavedRef.current?.(unsaved);
   }, [unsaved]);
+  // And whether the room has ended, so the tool stops saying it is live.
+  const onEndedRef = useRef(onEndedChange);
+  onEndedRef.current = onEndedChange;
+  useEffect(() => {
+    onEndedRef.current?.(!live);
+  }, [live]);
 
   // The tool's own way to end the room before it takes it away (endRoomRef).
   const endNow = useRef(room.end);
@@ -314,9 +323,15 @@ export function HostVoteRoom({
       className="space-y-4 rounded-lg border border-accent/30 bg-card p-3 sm:p-4"
     >
       {status === "preparing" || status === "connecting" || !room.joinPath ? (
-        <p role="status" className="text-sm text-sub">
-          {status === "preparing" ? "Preparing the round…" : "Connecting to the room…"}
-        </p>
+        // End room is here too: a room that never opens must not hold the host.
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <p role="status" className="min-w-0 text-sm text-sub">
+            {status === "preparing" ? "Preparing the round…" : "Connecting to the room…"}
+          </p>
+          <Button type="button" variant="outline" onClick={() => room.end()}>
+            End room
+          </Button>
+        </div>
       ) : (
         <div className="space-y-1">
           <VisitorRoomChip

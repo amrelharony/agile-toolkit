@@ -620,6 +620,44 @@ describe("tool.adkar — Kotter, Lean Change and the change curve", () => {
     }
   });
 
+  it("lets an MCP caller ahead of the server's day date a check or reading on their own today", async () => {
+    const { id, groupId } = await seedOne();
+    rows.set(`${ADKAR_KIND}/${ADKAR_DOC_ID}`, stored() as AdkarDoc);
+    // Over MCP today is the server's (UTC) day: a caller at UTC+3 just after
+    // midnight is already on the next one.
+    const tomorrow = addDays(TODAY, 1) as string;
+    expect(
+      await run(
+        "set_kotter_step",
+        { initiativeId: id, step: "urgency", status: "partly", on: tomorrow },
+        "mcpHandler"
+      )
+    ).toMatchObject({ set: true });
+    expect(
+      await run(
+        "set_curve",
+        { initiativeId: id, groupId, stage: "low", on: tomorrow },
+        "mcpHandler"
+      )
+    ).toMatchObject({ set: true });
+    // The day after that is still the future, everywhere.
+    const later = addDays(TODAY, 2) as string;
+    expect(
+      await run(
+        "set_kotter_step",
+        { initiativeId: id, step: "coalition", status: "done", on: later },
+        "mcpHandler"
+      )
+    ).toMatchObject({ set: false, reason: "future_date" });
+    expect(
+      await run("set_curve", { initiativeId: id, groupId, stage: "low", on: later }, "mcpHandler")
+    ).toMatchObject({ set: false, reason: "future_date" });
+    // In the browser today is the person's own: tomorrow stays refused.
+    expect(
+      await run("set_curve", { initiativeId: id, groupId, stage: "low", on: tomorrow })
+    ).toMatchObject({ set: false, reason: "future_date" });
+  });
+
   it("says the same over MCP, reading the user's rows", async () => {
     const { id } = await seedOne();
     await run("set_kotter_step", { initiativeId: id, step: "urgency", status: "partly" });

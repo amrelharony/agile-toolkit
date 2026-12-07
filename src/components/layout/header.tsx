@@ -82,6 +82,8 @@ const PAGE_TITLES = new Map<string, string>([
   ["/privacy", "Privacy"],
   ["/vip", VIP_TITLE],
   ["/s", "Shared snapshot"],
+  // A player's card or clues from an Ice Breaker link: not a tool of its own.
+  ["/icebreaker/play", "Your card"],
 ]);
 
 /**

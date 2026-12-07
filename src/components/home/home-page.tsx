@@ -158,7 +158,7 @@ export function HomePage({
             <Link href="/more-tools" className="font-medium text-text hover:text-accent">
               {shelfCount} more tools
             </Link>{" "}
-            for AI product work, security, reliability and strategy are on the shelf.
+            sit on the shelf, off the home page and the sidebar.
           </p>
         )}
       </section>

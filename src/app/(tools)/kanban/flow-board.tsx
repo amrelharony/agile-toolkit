@@ -487,10 +487,12 @@ export function FlowBoard({
           hint="finished"
           valueClassName="text-accent"
         />
+        {/* In progress and Review together: never named like the In progress
+            column, whose own count sits right under it. */}
         <StatCard
           variant="compact"
           icon={Activity}
-          label="In progress"
+          label="Started, not done"
           value={inFlight}
           hint={blockedInFlight > 0 ? `${blockedInFlight} blocked` : "none blocked"}
           tone={blockedInFlight > 0 ? "danger" : "default"}
@@ -662,7 +664,8 @@ export function FlowBoard({
                               className="h-8 sm:h-7 text-xs bg-bg border-border font-data"
                               aria-label={`WIP limit for ${col.label}`}
                             />
-                            {chip}
+                            {/* Nothing to suggest when the limit already is the suggestion. */}
+                            {wipPrediction.value === limit ? null : chip}
                           </>
                         )}
                       />
@@ -679,9 +682,12 @@ export function FlowBoard({
                 </div>
                 {/* Card pile. Mobile gets a smaller min-height so empty
                     lanes don't waste a third of the viewport. */}
+                {/* On a phone the columns sit side by side in a row as tall as
+                    the tallest, so each pile is capped and scrolls: the one
+                    in view never sits over a screen of blank page. */}
                 <DropColumn
                   id={col.id}
-                  className="space-y-2 min-h-[100px] sm:min-h-[140px] md:min-h-[200px]"
+                  className="space-y-2 min-h-[100px] max-sm:max-h-[60svh] max-sm:overflow-y-auto sm:min-h-[140px] md:min-h-[200px]"
                 >
                   {cards.map((c) => (
                     <FlowCard

@@ -29,6 +29,7 @@ import {
 import {
   draftModuleInputFor,
   outlineInputFor,
+  outlineObjectiveIdsFor,
   trainingDraftModuleTask as draftRef,
   trainingOutlineTask as outlineRef,
 } from "@/lib/ai/tasks/training-planner.lite";
@@ -359,5 +360,23 @@ describe("the inputs a plan makes", () => {
 
   it("asks about 90 minutes when the plan has no time set", () => {
     expect(outlineInputFor({ ...plan, minutes: undefined }).minutes).toBe(90);
+  });
+
+  it("names the sent objectives' ids in the order sent, so serves maps through them", () => {
+    const many: TrainingPlan = {
+      ...plan,
+      objectives: [
+        { id: "o1", text: "Know the events" },
+        { id: "o2", text: "   " },
+        ...Array.from({ length: 8 }, (_, i) => ({ id: `x${i}`, text: `Objective ${i}` })),
+      ],
+    };
+    const sent = outlineInputFor(many).objectives;
+    const ids = outlineObjectiveIdsFor(many);
+    expect(ids).toHaveLength(sent.length);
+    expect(ids[0]).toBe("o1");
+    // The blank one isn't sent, so index 1 is the next objective, not o2.
+    expect(ids[1]).toBe("x0");
+    ids.forEach((id, i) => expect(many.objectives.find((o) => o.id === id)?.text).toBe(sent[i]));
   });
 });

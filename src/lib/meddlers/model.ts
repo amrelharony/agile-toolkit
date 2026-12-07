@@ -53,6 +53,18 @@ export const MEDDLERS_TOO_BIG =
   "This game is too big to save. Shorten or remove some lines. Nothing was saved.";
 export const MEDDLERS_GONE = "This game isn't here any more.";
 
+/**
+ * Why nothing goes on the team map while Team Types' example is there: its
+ * teams would mix with yours (a real team named like an example one reads
+ * as "Payments 2", and the map's cap counts both). Reteaming's Apply says
+ * the same.
+ */
+export const EXAMPLE_ON_MAP = "Team Types' example is on the team map: clear it there first.";
+
+/** Whether any row of the stored team map is an example (raw rows: read before the reader). */
+export const mapHasExample = (rows: readonly ({ id?: unknown } | null)[] | null | undefined) =>
+  (rows ?? []).some((t) => typeof t?.id === "string" && isExampleId(t.id));
+
 /** The people's sources, as the start form names them. */
 export const SOURCE_LABELS: Readonly<Record<MeddlersPeopleSource, string>> = {
   names: "From the team, by name",
@@ -1032,4 +1044,253 @@ export function mapTeamsFromChoice(
     });
   }
   return out;
+}
+
+/* ── Undo: putting back what a change took, into the game as it is now ── */
+
+/*
+ * Each Undo takes back only its own change, against the game as it is when
+ * Undo is pressed: a removed item goes back at its old place (and into the
+ * teams or ratings it had, where those are still there), an added one goes,
+ * and every other edit made in between stays. An id or a label someone else
+ * has taken since is renumbered; a list that's full since says why (shown
+ * by the page), and a change that's already gone is nothing to take back.
+ */
+
+/** What removing a person takes: the person, where they stood, and the teams they were in. */
+export interface RemovedPerson {
+  person: MeddlersPerson;
+  index: number;
+  teams: { structureId: string; teamId: string; at: number }[];
+}
+
+/** What `withoutPerson` takes from the game, read before it runs (null: not in the game). */
+export function removedPerson(game: MeddlersGame, personId: string): RemovedPerson | null {
+  const index = game.people.findIndex((p) => p.id === personId);
+  if (index < 0) return null;
+  const teams = game.structures.flatMap((s) =>
+    s.teams.flatMap((t) => {
+      const at = t.people.indexOf(personId);
+      return at >= 0 ? [{ structureId: s.id, teamId: t.id, at }] : [];
+    })
+  );
+  return { person: game.people[index], index, teams };
+}
+
+/** The person back at their place, and in each of their teams still there; why not when the game is full. */
+export function withPersonBack(game: MeddlersGame, removed: RemovedPerson): MeddlersGame | string {
+  if (game.people.length >= MEDDLERS_MAX.people) {
+    return `A game holds ${MEDDLERS_MAX.people} people at most, so ${removed.person.label} can't come back.`;
+  }
+  const ids = game.people.map((p) => p.id);
+  const id = ids.includes(removed.person.id) ? nextId("person", ids) : removed.person.id;
+  const label = uniqueLabel(
+    removed.person.label,
+    new Set(game.people.map((p) => labelKey(p.label)))
+  );
+  const people = [...game.people];
+  people.splice(Math.min(removed.index, people.length), 0, { ...removed.person, id, label });
+  const structures = game.structures.map((s) => {
+    const back = removed.teams.find(
+      (x) => x.structureId === s.id && s.teams.some((t) => t.id === x.teamId)
+    );
+    if (!back) return s;
+    return {
+      ...s,
+      teams: s.teams.map((t) => {
+        if (t.id !== back.teamId) return t;
+        const members = [...t.people];
+        members.splice(Math.min(back.at, members.length), 0, id);
+        return { ...t, people: members };
+      }),
+    };
+  });
+  return { ...game, people, structures };
+}
+
+/** What removing a structure takes: it, where it stood, its ratings and whether it was the one chosen. */
+export interface RemovedStructure {
+  structure: MeddlersStructure;
+  index: number;
+  ratings: MeddlersRating[];
+  chosen: boolean;
+}
+
+/** What `withoutStructure` takes from the game, read before it runs (null: not in the game). */
+export function removedStructure(game: MeddlersGame, id: string): RemovedStructure | null {
+  const index = game.structures.findIndex((s) => s.id === id);
+  if (index < 0) return null;
+  return {
+    structure: game.structures[index],
+    index,
+    ratings: game.ratings.filter((r) => r.structureId === id),
+    chosen: game.chosenId === id,
+  };
+}
+
+/**
+ * The structure back at its place, with the people still in the game, its
+ * ratings of the challenges still there, its "today" mark unless another
+ * structure has it now, and chosen again unless another one is; why not
+ * when the game is full.
+ */
+export function withStructureBack(
+  game: MeddlersGame,
+  removed: RemovedStructure
+): MeddlersGame | string {
+  if (game.structures.length >= MEDDLERS_MAX.structures) {
+    return `A game holds ${MEDDLERS_MAX.structures} structures at most, so ${removed.structure.name} can't come back.`;
+  }
+  const ids = game.structures.map((s) => s.id);
+  const id = ids.includes(removed.structure.id) ? nextId("structure", ids) : removed.structure.id;
+  const inGame = new Set(game.people.map((p) => p.id));
+  const { today, ...rest } = removed.structure;
+  const structure: MeddlersStructure = {
+    ...rest,
+    id,
+    ...(today && !todayStructure(game) ? { today: true as const } : {}),
+    teams: rest.teams.map((t) => ({ ...t, people: t.people.filter((pid) => inGame.has(pid)) })),
+  };
+  const structures = [...game.structures];
+  structures.splice(Math.min(removed.index, structures.length), 0, structure);
+  const challenges = new Set(game.challenges.map((c) => c.id));
+  const next: MeddlersGame = {
+    ...game,
+    structures,
+    ratings: [
+      ...game.ratings,
+      ...removed.ratings
+        .filter((r) => challenges.has(r.challengeId))
+        .map((r) => ({ ...r, structureId: id })),
+    ],
+  };
+  if (removed.chosen && !structureOf(game, game.chosenId)) next.chosenId = id;
+  return next;
+}
+
+/** What removing a team takes: it and where it stood in its structure. */
+export interface RemovedTeam {
+  structureId: string;
+  team: MeddlersTeam;
+  index: number;
+}
+
+/** What `withoutTeam` takes from the game, read before it runs (null: not there). */
+export function removedTeam(
+  game: MeddlersGame,
+  structureId: string,
+  teamId: string
+): RemovedTeam | null {
+  const s = structureOf(game, structureId);
+  const index = s ? s.teams.findIndex((t) => t.id === teamId) : -1;
+  if (!s || index < 0) return null;
+  return { structureId, team: s.teams[index], index };
+}
+
+/**
+ * The team back at its place in its structure, with its people who are
+ * still in the game and not placed in another of its teams since; why not
+ * when the structure is gone or full, or another team has its name now.
+ */
+export function withTeamBack(game: MeddlersGame, removed: RemovedTeam): MeddlersGame | string {
+  const s = structureOf(game, removed.structureId);
+  const name = removed.team.name;
+  if (!s) return `That structure isn't here any more, so ${name} can't come back.`;
+  if (s.teams.length >= MEDDLERS_MAX.teams) {
+    return `A structure holds ${MEDDLERS_MAX.teams} teams at most, so ${name} can't come back.`;
+  }
+  if (s.teams.some((t) => labelKey(t.name) === labelKey(name))) {
+    return `${name} is already a team in ${s.name}.`;
+  }
+  const ids = s.teams.map((t) => t.id);
+  const id = ids.includes(removed.team.id) ? nextId("team", ids) : removed.team.id;
+  const inGame = new Set(game.people.map((p) => p.id));
+  const placed = new Set(s.teams.flatMap((t) => t.people));
+  const team: MeddlersTeam = {
+    ...removed.team,
+    id,
+    people: removed.team.people.filter((pid) => inGame.has(pid) && !placed.has(pid)),
+  };
+  return withStructureChange(game, s.id, (x) => {
+    const teams = [...x.teams];
+    teams.splice(Math.min(removed.index, teams.length), 0, team);
+    return { ...x, teams };
+  });
+}
+
+/** What removing a challenge takes: it, where it stood, and its ratings. */
+export interface RemovedChallenge {
+  challenge: MeddlersChallenge;
+  index: number;
+  ratings: MeddlersRating[];
+}
+
+/** What `withoutChallenge` takes from the game, read before it runs (null: not in the game). */
+export function removedChallenge(game: MeddlersGame, id: string): RemovedChallenge | null {
+  const index = game.challenges.findIndex((c) => c.id === id);
+  if (index < 0) return null;
+  return {
+    challenge: game.challenges[index],
+    index,
+    ratings: game.ratings.filter((r) => r.challengeId === id),
+  };
+}
+
+/**
+ * The challenge back at its place, with its ratings of the structures still
+ * there; why not when it's in the game again or the game is full.
+ */
+export function withChallengeBack(
+  game: MeddlersGame,
+  removed: RemovedChallenge
+): MeddlersGame | string {
+  const key = cardKey(removed.challenge.text);
+  if (game.challenges.some((c) => cardKey(c.text) === key)) {
+    return "That challenge is already in the game.";
+  }
+  if (game.challenges.length >= MEDDLERS_MAX.challenges) {
+    return `A game holds ${MEDDLERS_MAX.challenges} challenges at most, so this one can't come back.`;
+  }
+  const ids = game.challenges.map((c) => c.id);
+  const id = ids.includes(removed.challenge.id) ? nextId("challenge", ids) : removed.challenge.id;
+  const challenges = [...game.challenges];
+  challenges.splice(Math.min(removed.index, challenges.length), 0, { ...removed.challenge, id });
+  const structures = new Set(game.structures.map((s) => s.id));
+  return {
+    ...game,
+    challenges,
+    ratings: [
+      ...game.ratings,
+      ...removed.ratings
+        .filter((r) => structures.has(r.structureId))
+        .map((r) => ({ ...r, challengeId: id })),
+    ],
+  };
+}
+
+/** The challenges an accept added taken out again (by id and words), with their ratings; null when none is left. */
+export function withoutAddedChallenges(
+  game: MeddlersGame,
+  added: readonly MeddlersChallenge[]
+): MeddlersGame | null {
+  const left = added.filter((a) =>
+    game.challenges.some((c) => c.id === a.id && cardKey(c.text) === cardKey(a.text))
+  );
+  return left.length === 0 ? null : left.reduce((g, a) => withoutChallenge(g, a.id), game);
+}
+
+/** The people a spread placed taken out of those teams again (each still there); null when none is. */
+export function withoutPlacements(
+  game: MeddlersGame,
+  structureId: string,
+  placed: readonly { personId: string; teamId: string }[]
+): MeddlersGame | null {
+  const s = structureOf(game, structureId);
+  if (!s) return null;
+  const still = placed.filter((x) =>
+    s.teams.some((t) => t.id === x.teamId && t.people.includes(x.personId))
+  );
+  return still.length === 0
+    ? null
+    : still.reduce((g, x) => withPlacement(g, structureId, x.personId, null), game);
 }

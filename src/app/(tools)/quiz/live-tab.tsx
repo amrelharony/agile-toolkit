@@ -107,6 +107,12 @@ export const LIVE_WAY_NAMES = {
 export const LIVE_PICKER_REASON = "End the live round to change this.";
 
 /**
+ * Why it is still off once the room has ended, while its ended panel shows:
+ * that panel's Save results saves the game it held, so only its Close is left.
+ */
+export const LIVE_PICKER_CLOSE_REASON = "Close the live quiz above to change this.";
+
+/**
  * Why one screen waits: one room at a time. It holds while the room is
  * open, and once it has ended or was refused, when only the room's Close
  * is left.
@@ -197,6 +203,8 @@ export function LiveTab({
   const [seed] = useState(newSeed);
   const [held, setHeld] = useState<Held | null>(null);
   const heldRef = useRef<Held | null>(null);
+  /** The held room has ended (End room, idle, its limit); its ended panel waits for Close. */
+  const [ended, setEnded] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [saved, setSaved] = useState<{ runId: string; sourceId: string; prompts: string[] } | null>(
     null
@@ -584,7 +592,7 @@ export function LiveTab({
         </Field>
         {held && (
           <p id={`${id}-held`} className="text-sm text-sub">
-            {LIVE_PICKER_REASON}
+            {ended ? LIVE_PICKER_CLOSE_REASON : LIVE_PICKER_REASON}
           </p>
         )}
         {shown?.example && <p className="text-sm text-sub">{EXAMPLE_NOT_SAVED}</p>}
@@ -619,6 +627,7 @@ export function LiveTab({
           blockedReason={blocked}
           onSave={shown?.example || !graded ? undefined : saveResult}
           onLiveChange={onRoom}
+          onRoomEndedChange={setEnded}
           endRoomRef={endRoomRef}
           description="People join by link or QR code with a name they choose, and answer on their own phone."
         />

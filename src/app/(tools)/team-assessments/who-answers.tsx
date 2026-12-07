@@ -17,7 +17,7 @@
  */
 
 import { useId } from "react";
-import { LIVE_PICKER_REASON } from "@/components/assessments/instrument-picker";
+import { LIVE_PICKER_REASON } from "@/components/assessments/use-loaded-instruments";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { TEAM_ASSESSMENT_STAKEHOLDER_NOTE } from "@/lib/site/assessment-disclosure";
 import type { AssessmentRound } from "@/lib/stores/workspace-types";

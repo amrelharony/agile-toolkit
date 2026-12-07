@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CORE_GUIDES } from "@/lib/tools/guides/core";
@@ -342,6 +342,41 @@ describe("the decision guides follow the one decision record", () => {
     ]) {
       expect(page, label).toContain(label);
       expect(text, label).toContain(label);
+    }
+  });
+
+  it("Decision Log: the guide and the empty log name every tool that sends a decision", () => {
+    // A send on the "decision" route that a tool page spells out: sendHandoff("decision", …),
+    // a routes list holding it, a Send to menu's routes or an entry's route. Quick Vote, RFC
+    // Tracker and Notes to Actions reach the log through shared lists and their own writers.
+    const sends =
+      /sendHandoff\(\s*"decision"|ROUTES[^=\n]*=\s*\[[^\]]*"decision"|routes=\{\[[^\]]*"decision"|route:\s*"decision",\s*item/;
+    const tools = join(process.cwd(), "src", "app", "(tools)");
+    const senders = new Set<string>();
+    for (const file of readdirSync(tools, { recursive: true, encoding: "utf8" })) {
+      if (!/\.tsx?$/.test(file)) continue;
+      if (sends.test(readFileSync(join(tools, file), "utf8"))) senders.add(file.split(/[\\/]/)[0]);
+    }
+    const named: Record<string, string> = {
+      "six-hats": "Six Hats",
+      "rfc-tracker": "RFC Tracker",
+      "weighted-decision": "Weighted Decision Matrix",
+      "notes-to-actions": "Notes to Actions",
+      kickoff: "Kickoff",
+      "product-canvas": "Product Canvas",
+      "quick-vote": "Quick Vote",
+      "community-of-practice": "Community of Practice Kit",
+      reteaming: "Reteaming",
+    };
+    expect(Array.from(senders)).toEqual(
+      expect.arrayContaining(["community-of-practice", "kickoff", "reteaming", "six-hats"])
+    );
+    for (const id of Array.from(senders)) expect(Object.keys(named), id).toContain(id);
+    const tips = allText(guide("decision-log"));
+    const empty = tool("decision-log", "decision-log-client.tsx").replace(/\s+/g, " ");
+    for (const name of Object.values(named)) {
+      expect(tips, name).toContain(name);
+      expect(empty, name).toContain(name);
     }
   });
 

@@ -242,6 +242,7 @@ describe("what the MCP handlers call", () => {
         "src/lib/quick-vote/backdrop-ids.ts",
         "src/lib/quick-vote/grid.ts",
         "src/lib/quick-vote/results.ts",
+        "src/lib/quick-vote/spot.ts",
         "src/lib/quiz-tool/format.ts",
         "src/lib/quiz-tool/links.ts",
         "src/lib/quiz-tool/pick.ts",

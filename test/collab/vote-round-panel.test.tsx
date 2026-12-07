@@ -396,6 +396,29 @@ describe("VoteRoundPanel: a live round", () => {
     expect(onLiveChange).toHaveBeenLastCalledWith(null);
   });
 
+  it("says when its room has ended, before Close, and when its ended panel goes", async () => {
+    const onLiveChange = vi.fn();
+    const onRoomEndedChange = vi.fn();
+    const { ch } = await startRound({ onLiveChange, onRoomEndedChange });
+    // Open and live: nothing has ended.
+    expect(onRoomEndedChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "End room" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "End the live room?" })).getByRole("button", {
+        name: "End room",
+      })
+    );
+    await waitFor(() => expect(ch.removed).toBe(true));
+    await screen.findByRole("heading", { name: "You ended the live round" });
+    // Ended, its panel still showing: the room is still reported, and has ended.
+    expect(onRoomEndedChange.mock.calls).toEqual([[true]]);
+    expect(onLiveChange).toHaveBeenLastCalledWith({ minN: 3, unsaved: false });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("button", { name: "Run a live round" })).toBeInTheDocument();
+    expect(onRoomEndedChange.mock.calls).toEqual([[true], [false]]);
+    expect(onLiveChange).toHaveBeenLastCalledWith(null);
+  });
+
   it("asks before New round throws answers away, and before ending the room", async () => {
     const { ch, crypto } = await startRound();
     await answer(ch, crypto!, A, "bid_00000001");
@@ -736,6 +759,47 @@ describe("VoteRoundPanel: a live round", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "To be safe, end the room and share a new link."
     );
+  });
+});
+
+describe("VoteRoundPanel: a room that never opens", () => {
+  /** Consent and Start room, without the channel ever connecting. */
+  async function consent(props: Partial<ScaleVoteRoundPanelProps> = {}) {
+    renderPanel(props);
+    fireEvent.click(await screen.findByRole("button", { name: "Run a live round" }));
+    const dialog = screen.getByRole("dialog", { name: "Start a live Health Check room" });
+    fireEvent.change(within(dialog).getByLabelText(/your name/i), { target: { value: "Hana" } });
+    fireEvent.click(within(dialog).getByRole("checkbox"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start room" }));
+    await waitFor(() => expect(fakeRealtime.client.channel).toHaveBeenCalledTimes(1));
+    return fakeRealtime.last();
+  }
+
+  it("offers End room while it connects, and Close after it", async () => {
+    const onLiveChange = vi.fn();
+    const ch = await consent({ onLiveChange });
+    expect(await screen.findByText("Connecting to the room…")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "End room" }));
+    await screen.findByRole("heading", { name: "You ended the live round" });
+    await waitFor(() => expect(ch.removed).toBe(true));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("button", { name: "Run a live round" })).toBeInTheDocument();
+    expect(onLiveChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it("under private rooms, says live rounds aren't available when the server turns it away", async () => {
+    vi.stubEnv("NEXT_PUBLIC_PRIVATE_ROOMS", "1");
+    const onLiveChange = vi.fn();
+    const ch = await consent({ onLiveChange });
+    const status = ch.subscribe.mock.calls[0][0];
+    act(() => status("CHANNEL_ERROR"));
+    expect(
+      await screen.findByRole("heading", { name: "Live rounds aren't available right now" })
+    ).toBeInTheDocument();
+    expect(ch.removed).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("button", { name: "Run a live round" })).toBeInTheDocument();
+    expect(onLiveChange).toHaveBeenLastCalledWith(null);
   });
 });
 

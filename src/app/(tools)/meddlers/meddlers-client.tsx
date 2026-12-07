@@ -67,7 +67,6 @@ import type { MeddlersGame } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
-import { buildExample } from "./example";
 import { SELECT_CLASS } from "./fields";
 import type { GameHandle, GameWrite } from "./game-handle";
 import { GameOutcome } from "./game-outcome";
@@ -79,6 +78,8 @@ const TOOL_ID = "meddlers";
 const NONE: readonly never[] = [];
 /** Why the round's pickers are off while it's live (the kit's own words for it). */
 const LIVE_REASON = "End the live round to change this.";
+/** The same, once the round has ended: its ended panel still saves under the challenge it held. */
+const ENDED_REASON = "Close the ended round to change this.";
 /**
  * Once on the page, beside the practice's credit (Decision D5's "not
  * endorsed" line, worded for a game rather than a kit).
@@ -153,6 +154,17 @@ const ENDER_CONFIRM: Record<RoomEnder, string> = {
   structure: "End it and remove",
   challenge: "End it and remove",
 };
+/** The same, once the room has ended and only its ended panel is left. */
+const ENDED_CONFIRM: Record<RoomEnder, string> = {
+  switch: "Switch anyway",
+  delete: "Delete anyway",
+  new: "Start anyway",
+  example: "Load anyway",
+  clear: "Clear anyway",
+  close: "Close anyway",
+  structure: "Remove anyway",
+  challenge: "Remove anyway",
+};
 
 export function MeddlersClient() {
   const hydrated = useWorkspaceHydrated();
@@ -178,6 +190,8 @@ export function MeddlersClient() {
   const [live, setLive] = useState<LiveRound | null>(null);
   const liveRef = useRef(live);
   liveRef.current = live;
+  /** That room has ended (End room, idle, its limit); its ended panel shows until Close. */
+  const [roomEnded, setRoomEnded] = useState(false);
   const endRoomRef = useRef<(() => Promise<void>) | null>(null);
   const [rateNote, setRateNote] = useState("");
   const [pending, setPending] = useState<{ go: () => void; ends: RoomEnder } | null>(null);
@@ -252,7 +266,6 @@ export function MeddlersClient() {
         ws().upsertMeddlersGame(next);
         return { ok: true, game: next };
       },
-      restore: (saved) => ws().upsertMeddlersGame(saved),
       log: logFor(g.id),
     }),
     [logFor]
@@ -300,13 +313,16 @@ export function MeddlersClient() {
     }
   };
 
+  // The example loads on click, so no visit downloads it otherwise.
   const loadExample = () =>
     guard(Boolean(liveRef.current), "example", () => {
-      for (const g of buildExample(today || new Date().toISOString().slice(0, 10))) {
-        ws().upsertMeddlersGame(g);
-      }
-      setSelectedId(null);
-      setPanel(null);
+      void import("./example").then(({ buildExample }) => {
+        for (const g of buildExample(today || new Date().toISOString().slice(0, 10))) {
+          ws().upsertMeddlersGame(g);
+        }
+        setSelectedId(null);
+        setPanel(null);
+      });
     });
   const clearExample = () =>
     guard(isExampleId(liveRef.current?.gameId), "clear", () => {
@@ -420,6 +436,31 @@ export function MeddlersClient() {
 
   const markdown = gameToMarkdown(selected);
   const liveTitle = live ? (games.find((g) => g.id === live.gameId)?.title ?? "") : "";
+  // The question before the rating room goes: an ended room only loses results not saved.
+  const ender = pending?.ends ?? "switch";
+  const roundOn = `The rating round on “${short(liveTitle || "this game")}”`;
+  const ask = !roomEnded
+    ? {
+        title: "End the live round?",
+        description: `${roundOn} is still open. ${ENDER_TEXT[ender]} ends it for everyone in it${
+          live?.unsaved ? ", and its results aren't saved, so they'd be lost." : "."
+        }`,
+        confirm: ENDER_CONFIRM[ender],
+        cancel: "Keep the round",
+      }
+    : live?.unsaved
+      ? {
+          title: "Lose the round's results?",
+          description: `${roundOn} has ended, and its results aren't saved. ${ENDER_TEXT[ender]} loses them.`,
+          confirm: ENDED_CONFIRM[ender],
+          cancel: "Keep the results",
+        }
+      : {
+          title: "The round has ended",
+          description: `${roundOn} has ended, with nothing left to save. ${ENDER_TEXT[ender]} closes it.`,
+          confirm: ENDED_CONFIRM[ender],
+          cancel: "Keep the round",
+        };
 
   const startCard = (
     <SectionCard title="Start a game" icon={Plus}>
@@ -616,7 +657,7 @@ export function MeddlersClient() {
                     </Field>
                     {live && (
                       <p id="meddlers-live-reason" className="text-xs text-sub">
-                        {LIVE_REASON}
+                        {roomEnded ? ENDED_REASON : LIVE_REASON}
                       </p>
                     )}
                   </div>
@@ -626,6 +667,7 @@ export function MeddlersClient() {
                     questionnaire={live ? live.questionnaire : panelQuestionnaire}
                     onSave={saveRatings}
                     onLiveChange={onLiveChange}
+                    onRoomEndedChange={setRoomEnded}
                     endRoomRef={endRoomRef}
                     blockedReason={!live && !panelQuestionnaire ? CHALLENGE_GONE : null}
                   />
@@ -680,14 +722,10 @@ export function MeddlersClient() {
             onOpenChange={(open) => {
               if (!open) setPending(null);
             }}
-            title="End the live round?"
-            description={`The rating round on “${short(liveTitle || "this game")}” is still open. ${
-              ENDER_TEXT[pending?.ends ?? "switch"]
-            } ends it for everyone in it${
-              live?.unsaved ? ", and its results aren't saved, so they'd be lost." : "."
-            }`}
-            confirmLabel={ENDER_CONFIRM[pending?.ends ?? "switch"]}
-            cancelLabel="Keep the round"
+            title={ask.title}
+            description={ask.description}
+            confirmLabel={ask.confirm}
+            cancelLabel={ask.cancel}
             onConfirm={() => {
               const go = pending?.go;
               setPending(null);

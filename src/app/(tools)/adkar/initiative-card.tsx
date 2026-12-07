@@ -131,7 +131,7 @@ function GroupRow({
           value={group.name}
           onChange={(name) => onPatch({ name })}
           ariaLabel={`Rename ${group.name}`}
-          className="min-w-0 flex-1 text-sm font-medium text-text"
+          className="min-w-0 flex-1 basis-full text-sm font-medium text-text sm:basis-0"
         />
         <DayInput
           label={`Day ${group.name} was scored`}
@@ -316,7 +316,11 @@ export function InitiativeCard({
         )}
 
         <Tabs defaultValue="adkar" className="min-w-0">
-          <TabsList aria-label={`${i.name}: views`} className="max-w-full">
+          <TabsList
+            aria-label={`${i.name}: views`}
+            // Two rows of two on a phone, so Change curve is never off the edge.
+            className="grid h-auto w-full max-w-full grid-cols-2 sm:inline-flex sm:w-auto"
+          >
             {TABS.map((t) => (
               <TabsTrigger
                 key={t.value}
@@ -446,7 +450,7 @@ export function InitiativeCard({
             ))}
 
             <details className="rounded-lg border border-border bg-card px-3 py-2">
-              <summary className="min-h-9 cursor-pointer py-1 text-sm font-medium text-text">
+              <summary className="min-h-9 cursor-pointer py-1 text-sm font-medium text-text pointer-coarse:min-h-11 pointer-coarse:py-3">
                 Stage history ({durations.length} {durations.length === 1 ? "stage" : "stages"})
               </summary>
               <ol className="mt-1 space-y-1 text-sm text-sub">

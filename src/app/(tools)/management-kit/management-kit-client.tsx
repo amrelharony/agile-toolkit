@@ -58,7 +58,6 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
-import { buildExample } from "./example";
 import { MK_TAB } from "./fields";
 import type { MkLiveRoom, MkLiveRoomRef, MkPractice } from "./live-slot";
 
@@ -284,22 +283,25 @@ export function ManagementKitClient() {
     }
   }, [hydrated, linked, showBoard, showSet, setTab]);
 
+  // The example loads on click, so no visit downloads it otherwise.
   const loadExample = () =>
     guard("Loading the example", () => {
-      const ex = buildExample();
-      for (const b of ex.delegationBoards) ws().upsertDelegationBoard(b);
-      for (const s of ex.motivatorSorts) ws().upsertMotivatorSort(s);
-      for (const s of ex.valuesSorts) ws().upsertValuesSort(s);
-      for (const s of ex.teamValueSets) ws().upsertTeamValueSet(s);
-      setGone(false);
-      setBoardId(ex.delegationBoards[0]?.id ?? null);
-      setSetId(ex.teamValueSets[0]?.id ?? null);
-      // Merit Money's example is page state, counted with the vote kit's own functions,
-      // which load on first use, never with the page. A real round being set up or
-      // counted stays: nothing of it is saved, so replacing it would lose it for good.
-      void import("@/lib/management-kit/merit").then((m) =>
-        setMerit((cur) => (hasRealMerit(cur) ? cur : m.meritExampleState(ex.merit)))
-      );
+      void import("./example").then(({ buildExample }) => {
+        const ex = buildExample();
+        for (const b of ex.delegationBoards) ws().upsertDelegationBoard(b);
+        for (const s of ex.motivatorSorts) ws().upsertMotivatorSort(s);
+        for (const s of ex.valuesSorts) ws().upsertValuesSort(s);
+        for (const s of ex.teamValueSets) ws().upsertTeamValueSet(s);
+        setGone(false);
+        setBoardId(ex.delegationBoards[0]?.id ?? null);
+        setSetId(ex.teamValueSets[0]?.id ?? null);
+        // Merit Money's example is page state, counted with the vote kit's own functions,
+        // which load on first use, never with the page. A real round being set up or
+        // counted stays: nothing of it is saved, so replacing it would lose it for good.
+        void import("@/lib/management-kit/merit").then((m) =>
+          setMerit((cur) => (hasRealMerit(cur) ? cur : m.meritExampleState(ex.merit)))
+        );
+      });
     });
 
   const clearExample = () =>

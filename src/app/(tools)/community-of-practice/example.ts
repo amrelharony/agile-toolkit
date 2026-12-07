@@ -99,9 +99,11 @@ export function buildExample(now: Date = new Date()): {
       }),
       topic(2, {
         title: "How do we write acceptance criteria for a spike?",
-        detail: "Left open in the acceptance criteria training.",
+        detail: "Left open in the Splitting stories training.",
         votes: 4,
-        sourceRef: { tool: "training-planner", id: exampleId("tq-1"), doc: exampleId("tplan-1") },
+        // Training Planner's example "Splitting stories" sent it: its question
+        // "q1" names this topic in its sentTo.
+        sourceRef: { tool: "training-planner", id: "q1", doc: exampleId("plan-split") },
       }),
       topic(3, {
         title: "Flaky tests: when to quarantine one",

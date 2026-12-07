@@ -179,8 +179,9 @@ export function EventView({
             <SetupForm
               key={setupKey}
               initial={setupOf(e)}
-              submitLabel="Save set up"
+              submitLabel="Save changes"
               editing
+              stored={handle.read}
               onSave={(v) => {
                 const w = handle.write((ev) => {
                   const { date: _d, ...rest } = ev;
@@ -198,7 +199,7 @@ export function EventView({
                 if (!w.ok) return;
                 handle.log(OPEN_SPACE_ACTIONS.EVENT_UPDATED, { eventId: e.id });
                 setSetupKey((n) => n + 1);
-                announce("Saved the set up.");
+                announce("Saved the changes.");
               }}
             />
           </TabsContent>

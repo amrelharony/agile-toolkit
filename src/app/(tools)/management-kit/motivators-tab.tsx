@@ -404,7 +404,10 @@ export function MotivatorsTab({
               >
                 <p className="min-w-0 flex-1 basis-40 break-words text-sm text-text">
                   {names.get(s.id)}
-                  {isExampleId(s.id) ? " (example)" : ""}
+                  {/* Once: an example's name usually says "(example)" already. */}
+                  {isExampleId(s.id) && !/\(example\)/i.test(names.get(s.id) ?? "")
+                    ? " (example)"
+                    : ""}
                   {s.change ? <span className="text-sub"> · against a change</span> : null}
                 </p>
                 <Button

@@ -12,6 +12,7 @@ import {
   CANDIDATE_STATUSES,
   CANDIDATE_STATUS_LABEL,
   SUBMITTED_SCORECARD_KEPT,
+  answersDiffer,
   countText,
   dayText,
   newScorecardId,
@@ -126,6 +127,16 @@ export const CandidateView = forwardRef<
       submit
     );
     const firstSubmit = submit && !prev?.submittedAt;
+    // A save that changes nothing writes nothing, so the candidate's "90
+    // days after their last change" (HIRING_CANDIDATES_NOTICE) doesn't start
+    // again.
+    if (prev && !firstSubmit && dropped === 0 && !answersDiffer(prev, card, questions)) {
+      const said = `Nothing changed in ${cardName(prev, stageName(prev.stageId))}.`;
+      setNote(said);
+      announce(said);
+      closeForm(prev.id);
+      return null;
+    }
     let opened = false;
     const out = change((c) => {
       const next = withScorecard(c, card);

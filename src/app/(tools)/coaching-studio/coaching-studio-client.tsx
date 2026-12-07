@@ -74,7 +74,6 @@ import { undoable } from "@/lib/utils/undoable";
 import { AgreementForm } from "./agreement-form";
 import { AgreementView } from "./agreement-view";
 import type { AgreementHandle, CoachingLog, RecordHandle, SessionHandle } from "./coaching-handle";
-import { buildExample } from "./example";
 import { agreementToMarkdown, coachingStudioToMarkdown, sessionToMarkdown } from "./markdown";
 import { SessionForm } from "./session-form";
 import { SessionView } from "./session-view";
@@ -368,19 +367,21 @@ export function CoachingStudioClient() {
     focus.current = neighbour ? "agreement" : "new-agreement";
   };
 
-  const loadExample = () => {
-    const ex = buildExample();
-    const w = ws();
-    for (const s of ex.sessions) w.upsertCoachingSession(s);
-    for (const a of ex.agreements) w.upsertCoachingAgreement(a);
-    for (const r of ex.readings) w.upsertStanceReading(r);
-    for (const p of ex.plans) w.upsertPracticePlan(p);
-    setCreatingSession(false);
-    setCreatingAgreement(false);
-    setSessionId(ex.sessions[0]?.id ?? null);
-    setAgreementId(ex.agreements[0]?.id ?? null);
-    announce("Loaded the example.");
-  };
+  // The example loads on click, so no visit downloads it otherwise.
+  const loadExample = () =>
+    void import("./example").then(({ buildExample }) => {
+      const ex = buildExample();
+      const w = ws();
+      for (const s of ex.sessions) w.upsertCoachingSession(s);
+      for (const a of ex.agreements) w.upsertCoachingAgreement(a);
+      for (const r of ex.readings) w.upsertStanceReading(r);
+      for (const p of ex.plans) w.upsertPracticePlan(p);
+      setCreatingSession(false);
+      setCreatingAgreement(false);
+      setSessionId(ex.sessions[0]?.id ?? null);
+      setAgreementId(ex.agreements[0]?.id ?? null);
+      announce("Loaded the example.");
+    });
 
   const clearExample = () => {
     let removed = {

@@ -3096,7 +3096,7 @@ export const tools: ToolDefinition[] = [
 
   // ════════════════════════════════════════════════════════════════════
   // Phase 44 — coaching, learning, assessments, scaling and games (tools
-  // plan, phase 3). Each page starts as a stub; its builder replaces it.
+  // plan, phase 3).
   // ════════════════════════════════════════════════════════════════════
   {
     id: "team-assessments",

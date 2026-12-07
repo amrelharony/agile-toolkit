@@ -270,7 +270,8 @@ function ParticipantQuizRoom({
       announce("The host is showing the leaderboard.");
       window.setTimeout(() => boardRef.current?.focus(), 0);
     } else if (phase === "done") {
-      announce("The quiz is over.");
+      // Focus alone: the heading it lands on says "The quiz is over", so an
+      // announcement too would be read twice.
       window.setTimeout(() => endRef.current?.focus(), 0);
     }
     // Once per step: the line is read as it stands then.
@@ -340,7 +341,9 @@ function ParticipantQuizRoom({
           )}
 
           {!screen.game && (
-            <p role="status" className="text-sm text-sub">
+            // Not a live region: the count changes with every join, and
+            // joining was already said ("You joined the live quiz…").
+            <p className="text-sm text-sub">
               Waiting for the host to start the quiz. {screen.here}{" "}
               {screen.here === 1 ? "player" : "players"} here.
             </p>

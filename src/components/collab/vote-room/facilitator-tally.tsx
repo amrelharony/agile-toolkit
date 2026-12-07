@@ -209,13 +209,22 @@ export function FacilitatorTally({
                 className="min-w-0 rounded-lg border border-border bg-card p-3"
                 disabled={saved}
               >
-                <legend className="px-1 text-sm font-medium text-text">
+                {/* Floated, so a statement that wraps sits inside the box
+                    instead of breaking its top border. */}
+                <legend className="float-left mb-2 w-full text-sm font-medium text-text">
                   {qi + 1}. {q.text}
                   {q.optional === true && <span className="ml-1 text-xs text-sub">(optional)</span>}
                 </legend>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5">
+                <div className="clear-both grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5">
                   {questionnaire.scale.points.map((p, i) => (
-                    <Field key={p.value} label={p.label} error={errors[cellKey(q.id, i)]}>
+                    // Each box sits at the bottom of its cell, so a label
+                    // that wraps never lifts its box above the one beside it.
+                    <Field
+                      key={p.value}
+                      label={p.label}
+                      error={errors[cellKey(q.id, i)]}
+                      className="justify-end"
+                    >
                       {(props) => (
                         <Input
                           {...props}

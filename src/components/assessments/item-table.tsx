@@ -9,9 +9,11 @@
  * the page.
  */
 
+import { ChevronRight } from "lucide-react";
 import { ChartDataTable } from "@/components/shared/chart-data-table";
 import type { ChartTable } from "@/lib/charts/chart-text";
 import { scoreText } from "@/lib/assessments/format";
+import { cn } from "@/lib/utils";
 import type { RoundScore } from "@/lib/assessments/score";
 import type { AssessmentInstrument } from "@/lib/assessments/types";
 
@@ -45,8 +47,14 @@ export function ItemTable({
 }) {
   const table = itemTableOf(instrument, score);
   return (
-    <details className={className} data-testid="assessment-item-table">
-      <summary className="flex w-fit cursor-pointer select-none items-center gap-1 text-sm font-medium text-text hover:text-accent pointer-coarse:min-h-11">
+    <details className={cn("group", className)} data-testid="assessment-item-table">
+      {/* A flex summary loses the browser's triangle, so the chevron is the
+          marker: it turns down while the list is open. */}
+      <summary className="flex w-fit cursor-pointer select-none list-none items-center gap-1 text-sm font-medium text-text hover:text-accent pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+        <ChevronRight
+          className="h-4 w-4 shrink-0 text-sub transition-transform group-open:rotate-90 motion-reduce:transition-none"
+          aria-hidden="true"
+        />
         Each statement ({table.rows.length})
       </summary>
       <ChartDataTable table={table} className="mt-2" />

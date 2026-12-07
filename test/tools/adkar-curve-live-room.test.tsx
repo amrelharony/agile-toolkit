@@ -24,6 +24,7 @@ import { ADKAR_CURVE_ROOM_NOTE } from "@/lib/site/org-disclosure";
 type PanelProps = {
   minN?: number;
   onLiveChange?: (room: { minN: number; unsaved: boolean } | null) => void;
+  onRoomEndedChange?: (ended: boolean) => void;
   endRoomRef?: { current: (() => Promise<void>) | null };
   onSave: (result: ChoiceRoundResult) => false | (() => void);
   oneScreen?: { action: ReactNode };
@@ -38,6 +39,8 @@ const panel = vi.hoisted(() => ({
   tell: (() => undefined) as (unsaved: boolean) => void,
   /** The host closing the room. */
   close: (() => undefined) as () => void,
+  /** The room ending on its own (End room, idle, its limit): its ended panel stays until Close. */
+  end: (() => undefined) as () => void,
 }));
 
 vi.mock("@/components/collab/vote-room", async () => {
@@ -65,6 +68,7 @@ vi.mock("@/components/collab/vote-room", async () => {
         setLive(false);
         props.onLiveChange?.(null);
       };
+      panel.end = () => props.onRoomEndedChange?.(true);
       // As the kit: the room replaces the run-mode card, and a blocked
       // round shows its reason instead of the buttons (an open room stays).
       if (live) return <p>The live room</p>;
@@ -357,6 +361,37 @@ describe("a live room on Ask the group", () => {
     expect(label).toBe("Cleared every initiative");
     act(() => opts.action.onClick());
     expect(stored()?.initiatives.map((i) => i.id)).toEqual(["i1"]);
+  });
+
+  it("never calls an ended round open: the other Asks wait for Close, and it asks only about the results", async () => {
+    await goLive();
+    act(() => panel.tell(true));
+    act(() => panel.end());
+    expect(screen.getByRole("button", { name: "Ask the group: Sales" })).toBeDisabled();
+    expect(screen.getByText("Close the ended round to change this.")).toBeInTheDocument();
+    expect(screen.queryByText(LIVE_REASON)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close Ask the group" }));
+    const dialog = await screen.findByRole("dialog", { name: "Lose the round's results?" });
+    expect(dialog).toHaveTextContent(
+      "The round asking Support has ended, and its results aren't saved. Closing the card loses them."
+    );
+    expect(dialog).not.toHaveTextContent(/still open|every phone/);
+    expect(within(dialog).getByRole("button", { name: "Close anyway" })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Keep the results" }));
+    expect(screen.getByRole("heading", { name: "Ask the group: Support" })).toBeInTheDocument();
+  });
+
+  it("says an ended round with nothing to save is only closed", async () => {
+    await goLive();
+    act(() => panel.end());
+    openTab("ADKAR");
+    fireEvent.click(screen.getByRole("button", { name: `Delete the group Support from ${NAME}` }));
+    const dialog = await screen.findByRole("dialog", { name: "The round has ended" });
+    expect(dialog).toHaveTextContent(
+      "The round asking Support has ended, with nothing left to save. Deleting it closes the round."
+    );
+    expect(within(dialog).getByRole("button", { name: "Delete anyway" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Keep the room" })).toBeInTheDocument();
   });
 
   it("asks before closing the card, ending the room first", async () => {

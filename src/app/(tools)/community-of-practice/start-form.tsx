@@ -73,7 +73,7 @@ export function StartCommunity({
       </div>
       <Field
         label="Brief"
-        hint="Who it's for and why now, in a sentence or two. Amr drafts the charter from it."
+        hint="Who it's for and why now, in a sentence or two. The charter's draft starts from it."
         error={errors.brief}
       >
         {(props) => (

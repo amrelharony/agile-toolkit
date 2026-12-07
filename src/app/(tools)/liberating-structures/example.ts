@@ -1,6 +1,9 @@
 import { exampleId } from "@/components/tool-frame/example-data";
 import type { LsFavorite, WorkshopRun, WorkshopRunItem } from "@/lib/stores/workspace-types";
 import type { CeremonyKind } from "@/lib/sprints/cadence";
+import { EXAMPLE_CEREMONY } from "./example-ids";
+
+export { EXAMPLE_CEREMONY } from "./example-ids";
 
 /**
  * A retro built from three structures: Impromptu Networking to open,
@@ -14,8 +17,6 @@ const FAVORITES: [key: string, structureId: string][] = [
   ["fav-2", "ls-1-2-4-all"],
   ["fav-3", "ls-25-10"],
 ];
-
-export const EXAMPLE_CEREMONY: CeremonyKind = "retro";
 
 export function buildExample(now: Date = new Date()): {
   favorites: LsFavorite[];

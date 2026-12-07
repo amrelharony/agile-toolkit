@@ -33,7 +33,17 @@
  * back on no sprint, so "Retro for" doesn't apply to it.
  */
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ComponentType,
+  type ReactNode,
+} from "react";
 import dynamic from "next/dynamic";
 import { MessagesSquare, Trash2 } from "lucide-react";
 import { listAnd } from "@/lib/charts/chart-text";
@@ -70,6 +80,7 @@ import { recentFormatIds } from "@/lib/retro/surprise";
 import { savePlan } from "../plan-store";
 import type { SurpriseStart } from "./surprise-plan";
 import { CustomFormatEditor } from "./custom-format-editor";
+import { loadedOverallStart, preloadOverall } from "./overall-chunks";
 import { PastRetros } from "./past-retros";
 import { RetroSprintPicker } from "./retro-sprint-picker";
 
@@ -81,10 +92,30 @@ const SurprisePlanPanel = dynamic(
   { ssr: false, loading: () => <div className="min-h-[44px] md-fine:min-h-9" aria-hidden="true" /> }
 );
 
-// The overall retro's start form loads when its card is pressed.
+// The overall retro's start form loads when its card is pressed, its room
+// held meanwhile (about the form's own height: 528 px on a phone, 364 px
+// wide), so what sits below it doesn't jump when it arrives.
 const OverallStart = dynamic(() => import("./overall-start").then((m) => m.OverallStart), {
   ssr: false,
+  loading: () => (
+    <div
+      className="min-h-[33rem] rounded-lg border border-border bg-card sm:min-h-[23rem]"
+      aria-hidden="true"
+    />
+  ),
 });
+
+/**
+ * The start form: drawn at once when the card already fetched its chunk
+ * (pointed at or focused first), else through next/dynamic with its room
+ * held. The choice is made once per opening, so the form never remounts.
+ */
+function OverallStartSlot(props: ComponentProps<typeof OverallStart>) {
+  const [Form] = useState<ComponentType<ComponentProps<typeof OverallStart>>>(
+    () => loadedOverallStart() ?? OverallStart
+  );
+  return <Form {...props} />;
+}
 
 /** One format's card: its name is a real button stretched over the card. */
 function FormatCard({
@@ -397,7 +428,13 @@ export function FormatSelector({
                     <button
                       ref={overallButton}
                       type="button"
-                      onClick={() => setOverallOpen((o) => !o)}
+                      onClick={() => {
+                        preloadOverall();
+                        setOverallOpen((o) => !o);
+                      }}
+                      onPointerEnter={preloadOverall}
+                      onFocus={preloadOverall}
+                      onTouchStart={preloadOverall}
                       aria-expanded={overallOpen}
                       aria-controls={overallOpen ? overallId : undefined}
                       aria-describedby="retro-format-overall-hint retro-format-overall-desc"
@@ -437,7 +474,7 @@ export function FormatSelector({
           <CustomFormatEditor id={editorId} onStart={startCustom} onCancel={cancelCustom} />
         )}
         {overallOpen && onStartOverall && (
-          <OverallStart
+          <OverallStartSlot
             id={overallId}
             onStart={onStartOverall}
             onCancel={cancelOverall}

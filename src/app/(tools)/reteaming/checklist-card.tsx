@@ -30,9 +30,13 @@ import {
   lineKey,
   oneLine,
   patternLinesFor,
+  removedLine,
   withChecklistLines,
   withLine,
+  withLineBack,
+  withoutAddedLines,
   withoutLines,
+  type RemovedLine,
 } from "@/lib/reteaming/model";
 import { WHEN_LABELS, type PatternLine } from "@/lib/reteaming/patterns";
 import { RETEAMING_AI_SENDS } from "@/lib/site/org-disclosure";
@@ -93,6 +97,8 @@ export function ChecklistCard({ handle }: { handle: ReteamingHandle }) {
         skipped = next.skipped;
         return next.reteaming;
       },
+      // Only the lines this added go, and only those still there.
+      revert: (cur) => withoutAddedLines(cur, added),
       after: (next) => {
         if (source === "typed") {
           log(RETEAMING_ACTIONS.RETEAMING_UPDATED, { pattern: next.pattern });
@@ -152,10 +158,15 @@ export function ChecklistCard({ handle }: { handle: ReteamingHandle }) {
   const remove = (c: ReteamingCheck) => {
     const at = r.checklist.findIndex((x) => x.id === c.id);
     const neighbour = r.checklist[at + 1] ?? r.checklist[at - 1];
+    let removed: RemovedLine | null = null;
     const w = writeWithUndo(handle, {
       label: `Removed “${short(c.text)}”`,
       id: `reteaming-remove-line-${r.id}`,
-      change: (cur) => withoutLines(cur, [c.id]),
+      change: (cur) => {
+        removed = removedLine(cur, c.id);
+        return removed ? withoutLines(cur, [c.id]) : null;
+      },
+      revert: (cur) => (removed ? withLineBack(cur, removed) : null),
       after: (next) => log(RETEAMING_ACTIONS.RETEAMING_UPDATED, { pattern: next.pattern }),
     });
     if (!w.ok) return;

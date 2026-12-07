@@ -202,7 +202,8 @@ describe("the page, the empty state and the example", () => {
   it("loads the example in all four parts, never logs it, and clears it with Undo", async () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: /Load an example/ }));
-    expect(sessions()).toHaveLength(2);
+    // The example loads on click.
+    await waitFor(() => expect(sessions()).toHaveLength(2));
     expect(agreements()).toHaveLength(1);
     expect(ws().stanceReadings).toHaveLength(3);
     expect(ws().practicePlans).toHaveLength(1);

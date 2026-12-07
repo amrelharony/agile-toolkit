@@ -90,6 +90,8 @@ export interface HostQuizRoomProps {
   session: QuizSession;
   /** The results are worth asking about before the room goes (not saved yet). */
   onUnsavedChange: (unsaved: boolean) => void;
+  /** Whether the room has ended (its closed panel shows), now and whenever that changes. */
+  onEndedChange?: (ended: boolean) => void;
   /** The host dismissed the closed room. */
   onClosed: () => void;
   crypto?: VoteCrypto | null;
@@ -171,6 +173,7 @@ export function HostQuizRoom({
   endRoomRef,
   session,
   onUnsavedChange,
+  onEndedChange,
   onClosed,
   crypto,
 }: HostQuizRoomProps) {
@@ -228,6 +231,12 @@ export function HostQuizRoom({
   useEffect(() => {
     onUnsavedRef.current(unsaved);
   }, [unsaved]);
+  // And whether the room has ended, so it stops saying the room is live.
+  const onEndedRef = useRef(onEndedChange);
+  onEndedRef.current = onEndedChange;
+  useEffect(() => {
+    onEndedRef.current?.(closed);
+  }, [closed]);
 
   // The tool's own way to end the room before it takes it away (endRoomRef).
   const liveNow = useRef(live);
@@ -772,9 +781,15 @@ export function HostQuizRoom({
       className="space-y-4 rounded-lg border border-accent/30 bg-card p-3 sm:p-4"
     >
       {!ready ? (
-        <p role="status" className="text-sm text-sub">
-          {status === "preparing" ? "Preparing the quiz…" : "Connecting to the room…"}
-        </p>
+        // End room is here too: a room that never opens must not hold the host.
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <p role="status" className="min-w-0 text-sm text-sub">
+            {status === "preparing" ? "Preparing the quiz…" : "Connecting to the room…"}
+          </p>
+          <Button type="button" variant="outline" onClick={() => room.end()}>
+            End room
+          </Button>
+        </div>
       ) : (
         <div className="space-y-1">
           <VisitorRoomChip

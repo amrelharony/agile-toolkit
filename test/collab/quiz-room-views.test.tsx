@@ -492,6 +492,31 @@ describe("the idle prompt", () => {
   });
 });
 
+describe("while the room opens", () => {
+  it("offers End room before the room is ready, so one that never opens can't hold the host", () => {
+    for (const status of ["preparing", "connecting"] as const) {
+      const end = vi.fn();
+      const { unmount } = draw(room({ status, joinPath: null, end }));
+      expect(
+        screen.getByText(status === "preparing" ? "Preparing the quiz…" : "Connecting to the room…")
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "End room" }));
+      expect(end).toHaveBeenCalledTimes(1);
+      unmount();
+    }
+  });
+
+  it("says live rooms aren't available when the room is refused, with Close", () => {
+    const onClosed = vi.fn();
+    draw(room({ status: "unavailable" }), { onClosed });
+    expect(
+      screen.getByRole("heading", { name: "Live rooms aren't available right now" })
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onClosed).toHaveBeenCalled();
+  });
+});
+
 describe("the closed room", () => {
   it("keeps unsaved results to save, and asks before closing without them", () => {
     const result = {

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
-import { BookOpen, CalendarDays, ClipboardList, Clock, Star, Target, X } from "lucide-react";
+import { BookOpen, CalendarDays, ClipboardList, Clock, Heart, Target, X } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ActionRow } from "@/components/shared/action-row";
@@ -52,7 +52,7 @@ import { ChipFilter } from "./components/filter-chips";
 import { PeopleFilter } from "./components/people-filter";
 import { StepTimerPanel } from "./components/step-timer-panel";
 import { StructureCard } from "./components/structure-card";
-import { EXAMPLE_CEREMONY, buildExample, buildRunsExample } from "./example";
+import { EXAMPLE_CEREMONY } from "./example-ids";
 import { catalogFavorites, withFavorite } from "./favorites";
 import {
   CEREMONY_CHIP,
@@ -116,7 +116,7 @@ function roomQuestion(room: RunRoomState, doing: string): RoomQuestion {
     };
   }
   if (room.live === null) {
-    // The vote room may have ended already: its kit doesn't say until the host closes it.
+    // A room that can't tell whether it has ended in between.
     return {
       title: "Close the room?",
       description: `If the room is still live, ${doing.charAt(0).toLowerCase()}${doing.slice(1)} ends it for everyone in it.${
@@ -434,15 +434,17 @@ export function LiberatingStructuresClient() {
   };
 
   // ── Example ───────────────────────────────────────────────
-  const loadExample = () => {
-    const ex = buildExample(new Date());
-    updateFavorites((list) => ex.favorites.reduce(withFavorite, [...list]));
-    const { workshopRuns, upsertWorkshopRun } = useWorkspaceStore.getState();
-    for (const run of buildRunsExample(new Date())) {
-      if (!(workshopRuns ?? []).some((r) => r.id === run.id)) upsertWorkshopRun(run);
-    }
-    setCeremony(ex.ceremony);
-  };
+  // The example loads on click, so no visit downloads it otherwise.
+  const loadExample = () =>
+    void import("./example").then(({ buildExample, buildRunsExample }) => {
+      const ex = buildExample(new Date());
+      updateFavorites((list) => ex.favorites.reduce(withFavorite, [...list]));
+      const { workshopRuns, upsertWorkshopRun } = useWorkspaceStore.getState();
+      for (const run of buildRunsExample(new Date())) {
+        if (!(workshopRuns ?? []).some((r) => r.id === run.id)) upsertWorkshopRun(run);
+      }
+      setCeremony(ex.ceremony);
+    });
   const clearExample = () => {
     const go = () => {
       let favs: LsFavorite[] = [];
@@ -798,14 +800,15 @@ export function LiberatingStructuresClient() {
       {/* Favorites */}
       <section className="mb-6" aria-labelledby="ls-favorites-heading">
         <div className="flex items-center gap-2 mb-2">
-          <Star className="w-4 h-4 text-accent" aria-hidden="true" />
+          {/* The Heart the cards' Save button uses, so one feature has one icon. */}
+          <Heart className="w-4 h-4 text-accent" aria-hidden="true" />
           <h2 id="ls-favorites-heading" className="text-sm font-semibold text-text">
             Your favorites ({shownFavorites.length})
           </h2>
         </div>
         {shownFavorites.length === 0 ? (
           <EmptyState
-            icon={Star}
+            icon={Heart}
             padding="md"
             action={<LoadExampleButton onLoad={loadExample} label="Load an example retro plan" />}
           >

@@ -482,6 +482,15 @@ describe("the phase 3 guides name the AI buttons as the pages label them", () =>
     expect(step).toMatch(/\bpress Keep\b/);
   });
 
+  it("names Flow Games' example button as the empty state labels it", () => {
+    // The empty state uses LoadExampleButton's own label, "Load an example".
+    const page = read("src/app/(tools)/flow-games/flow-games-client.tsx");
+    expect(page).toMatch(/<LoadExampleButton onLoad=\{loadExample\} \/>/);
+    const tips = GUIDES.find((g) => g.toolId === "flow-games")?.tips ?? [];
+    expect(tips.some((t) => t.includes("Load an example"))).toBe(true);
+    expect(tips.some((t) => /\bLoad example\b/.test(t))).toBe(false);
+  });
+
   it("pins Ice Breaker's list AI labels", () => {
     // Both list editors use the kit's own label, Ask Amr.
     for (const file of [

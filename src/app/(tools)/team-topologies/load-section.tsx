@@ -19,7 +19,7 @@ import Link from "next/link";
 import { Trash2 } from "lucide-react";
 import { AssessmentResults } from "@/components/assessments/results";
 import { AssessmentTrend } from "@/components/assessments/assessment-trend";
-import { LIVE_PICKER_REASON } from "@/components/assessments/instrument-picker";
+import { LIVE_PICKER_REASON } from "@/components/assessments/use-loaded-instruments";
 import { RoundCompare } from "@/components/assessments/round-compare";
 import type { SummaryRemoved } from "@/components/assessments/summary-panel";
 import type { EndLiveRoomRef } from "@/components/collab/vote-room/host-vote-room";

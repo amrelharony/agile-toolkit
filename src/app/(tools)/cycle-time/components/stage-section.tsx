@@ -91,26 +91,28 @@ export function StageSection({
           {sentence && <p className="text-sm font-medium text-text">{sentence}</p>}
 
           <div className="relative overflow-x-auto rounded-lg border border-border">
+            {/* Tighter cells on a phone, and each figure on one line, so all four
+                columns fit the card: Share was cut at the right edge. */}
             <table className="w-full text-sm">
               <caption className="sr-only">Time in each status, over the finished items</caption>
               <thead>
                 <tr className="border-b border-border bg-surface-deep text-xs uppercase tracking-wider text-sub">
-                  <th scope="col" className="px-3 py-2.5 text-left font-medium">
+                  <th scope="col" className="px-2 py-2.5 sm:px-3 text-left font-medium">
                     Status
                   </th>
                   <th
                     scope="col"
-                    className="hidden px-3 py-2.5 text-right font-medium sm:table-cell"
+                    className="hidden px-2 py-2.5 sm:px-3 text-right font-medium sm:table-cell"
                   >
                     Items
                   </th>
-                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                  <th scope="col" className="px-2 py-2.5 sm:px-3 text-right font-medium">
                     Median
                   </th>
-                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                  <th scope="col" className="px-2 py-2.5 sm:px-3 text-right font-medium">
                     P85
                   </th>
-                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                  <th scope="col" className="px-2 py-2.5 sm:px-3 text-right font-medium">
                     Share
                   </th>
                 </tr>
@@ -118,7 +120,7 @@ export function StageSection({
               <tbody>
                 {b.stages.map((s) => (
                   <tr key={s.stage} className="border-b border-border last:border-0">
-                    <th scope="row" className="px-3 py-2.5 text-left font-normal text-text">
+                    <th scope="row" className="px-2 py-2.5 sm:px-3 text-left font-normal text-text">
                       <span className="flex items-center gap-2">
                         <span
                           className={cn("h-2.5 w-2.5 shrink-0 rounded-sm", STAGE_SWATCH[s.stage])}
@@ -130,16 +132,16 @@ export function StageSection({
                         </span>
                       </span>
                     </th>
-                    <td className="hidden px-3 py-2.5 text-right font-data text-sub sm:table-cell">
+                    <td className="hidden px-2 py-2.5 sm:px-3 text-right font-data text-sub sm:table-cell">
                       {s.items}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-data text-text">
+                    <td className="whitespace-nowrap px-2 py-2.5 text-right font-data text-text sm:px-3">
                       {stageDuration(s.median)}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-data text-text">
+                    <td className="whitespace-nowrap px-2 py-2.5 text-right font-data text-text sm:px-3">
                       {stageDuration(s.p85)}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-data text-text">
+                    <td className="whitespace-nowrap px-2 py-2.5 text-right font-data text-text sm:px-3">
                       {s.share === null ? "—" : `${Math.round(s.share)}%`}
                     </td>
                   </tr>

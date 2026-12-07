@@ -253,7 +253,9 @@ export function LiveSlot({
             Areas to ask about ({chosen.length} of {LIVE_BATCH_MAX} at most)
           </legend>
           {hosting && <p className="text-xs text-sub">{LIVE_PICKER_REASON}</p>}
-          <ul className="max-h-64 space-y-1 overflow-y-auto">
+          {/* Every area shows on a phone: a short scroll box there hid the
+              sixth, ticked area. From md the list scrolls in its box. */}
+          <ul className="space-y-1 md:max-h-64 md:overflow-y-auto">
             {subject.areas.map((a) => {
               const on = chosen.includes(a.id);
               return (

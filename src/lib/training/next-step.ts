@@ -5,7 +5,9 @@
  *   1. a plan whose date has passed with no session logged on or after it:
  *      log how it went;
  *   2. open questions not sent yet (or whose topic was removed since), with
- *      a community of practice to take them to;
+ *      a community of practice to take them to that the community-topic
+ *      route would take (or would, once the plan names a community: the
+ *      same check the plan page's Send to greys its button with);
  *   3. a skill nobody on the Team Skills Matrix can do yet (a gap, so it
  *      never repeats Skills Matrix's own "Plan pairing on …" step for a
  *      skill one person holds), with no open training pair and no plan
@@ -16,6 +18,11 @@
 
 import { realCommunities, readCommunities } from "@/lib/community/read";
 import {
+  COMMUNITY_TOPIC_GONE,
+  COMMUNITY_TOPIC_PICK,
+  communityTopicProblemIn,
+} from "@/lib/handoffs/targets/community-topic-problem";
+import {
   SKILLS_MATRIX_ID,
   matrixColumns,
   normalizeSkillsMatrix,
@@ -23,7 +30,7 @@ import {
   realRoster,
   skillCoverage,
 } from "@/lib/skills/coverage";
-import type { Workspace } from "@/lib/stores/workspace-types";
+import type { TrainingPlan, TrainingQuestion, Workspace } from "@/lib/stores/workspace-types";
 import { nameKey } from "@/lib/team/names";
 import type { NextStep } from "@/lib/tools/next-steps";
 import { isExampleId } from "@/lib/utils/example-id";
@@ -33,6 +40,7 @@ import {
   dayLabel,
   deliveredSince,
   liveQuestionLink,
+  questionTopicSource,
   readPlans,
 } from "./model";
 import { realPlans } from "./read";
@@ -44,6 +52,18 @@ export interface TrainingPlannerStepsInput {
   matrices: Workspace["skillsMatrices"];
   members: Workspace["teamMembers"];
 }
+
+/**
+ * The community-topic route's refusals the plan page fixes: Edit plan picks
+ * which community its questions go to (or another, once the named one was
+ * removed). Every other refusal stays until the community changes.
+ */
+const FIXED_ON_THE_PLAN: ReadonlySet<string> = new Set([
+  COMMUNITY_TOPIC_PICK,
+  COMMUNITY_TOPIC_GONE,
+]);
+/** A stand-in time as long as the one a send stamps, so the route's size check measures true. */
+const PROBE_NOW = "2000-01-01T00:00:00.000Z";
 
 const planHref = (id: string) => `${TRAINING_PLANNER_PATH}?plan=${encodeURIComponent(id)}`;
 const quoted = (s: string) => `“${s.replace(/\s+/g, " ").trim()}”`;
@@ -66,12 +86,22 @@ export function trainingPlannerSteps(s: TrainingPlannerStepsInput, today: string
     });
   }
 
-  // 2. Open questions still to take to a community.
+  // 2. Open questions still to take to a community: not sent (or their topic
+  // was removed), and the route would take them, or would once the plan
+  // names a community. One it refuses until the community itself changes
+  // (already a topic there, a full topic list, a community too big to save
+  // another) isn't asked for.
   if (realCommunities(readCommunities(s.communities)).length > 0) {
+    const rows = Array.isArray(s.communities) ? s.communities : [];
+    const open = (p: TrainingPlan, q: TrainingQuestion) => {
+      if (liveQuestionLink(q, s.communities)) return false;
+      const why = communityTopicProblemIn(rows, questionTopicSource(p, q), PROBE_NOW);
+      return why === null || FIXED_ON_THE_PLAN.has(why);
+    };
     const waiting = plans
       .map((p) => ({
         plan: p,
-        open: (p.questions ?? []).filter((q) => !liveQuestionLink(q, s.communities)).length,
+        open: (p.questions ?? []).filter((q) => open(p, q)).length,
       }))
       .filter((w) => w.open > 0)
       .sort((a, b) => b.open - a.open)[0];

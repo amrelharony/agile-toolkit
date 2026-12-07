@@ -18,9 +18,11 @@ import { MEDDLERS_ACTIONS } from "@/lib/history/event-actions";
 import { movesBetween } from "@/lib/org/moves";
 import { orgTeamProblems, readOrgTeams } from "@/lib/org/teams";
 import {
+  EXAMPLE_ON_MAP,
   MEDDLERS_TOOL,
   compareStructures,
   labelOnlyCount,
+  mapHasExample,
   mapTeamsFromChoice,
   peopleCount,
   placementOf,
@@ -96,6 +98,7 @@ export function GameOutcome({
     }
     const saved = handle.read();
     if (!saved) return;
+    const was = saved.reteamingId;
     const w = write((g) => ({ ...g, reteamingId: made.reteaming.id }));
     if (!w.ok) {
       if (w.message) setNote(w.message);
@@ -111,7 +114,13 @@ export function GameOutcome({
       apply: () => {},
       revert: () => {
         ws().removeReteaming(made.reteaming.id);
-        handle.restore(saved);
+        // Only the link to the plan goes back; edits to the game since stay.
+        write((g) => {
+          if (g.reteamingId !== made.reteaming.id) return null;
+          const { reteamingId: _drop, ...rest } = g;
+          void _drop;
+          return was ? { ...rest, reteamingId: was } : rest;
+        });
       },
     });
   };
@@ -125,11 +134,18 @@ export function GameOutcome({
     : [];
   const mapReason = example
     ? "Example games don't go on the team map."
-    : mapTeams.length === 0
-      ? "Every team in this structure is on the team map already."
-      : null;
+    : mapHasExample(storedTeams)
+      ? EXAMPLE_ON_MAP
+      : mapTeams.length === 0
+        ? "Every team in this structure is on the team map already."
+        : null;
   const putOnMap = () => {
     if (mapReason) return;
+    // Team Types' example may have loaded in another tab since this showed.
+    if (mapHasExample(ws().orgTeams)) {
+      setNote(EXAMPLE_ON_MAP);
+      return;
+    }
     const current = readOrgTeams(ws().orgTeams);
     const added = mapTeamsFromChoice(game, current, roster, {
       newId: () => `orgteam_${nanoid(8)}`,
@@ -208,8 +224,12 @@ export function GameOutcome({
                   {game.challenges.length > 0 && (
                     <ul className="space-y-0.5 text-xs text-sub">
                       {game.challenges.map((ch, i) => (
-                        <li key={ch.id} className="break-words">
-                          {i + 1}. {ch.text}: {score(ratingOf(game, s.id, ch.id)?.score)}
+                        // The score stands apart from the sentence, never as "company.: 2".
+                        <li key={ch.id} className="flex min-w-0 items-start justify-between gap-2">
+                          <span className="min-w-0 break-words">
+                            {i + 1}. {ch.text}
+                          </span>
+                          <ChallengeScore value={ratingOf(game, s.id, ch.id)?.score} />
                         </li>
                       ))}
                     </ul>
@@ -320,5 +340,16 @@ export function GameOutcome({
         </p>
       )}
     </div>
+  );
+}
+
+/** A challenge's score beside its sentence, said as a rating to a screen reader. */
+function ChallengeScore({ value }: { value: number | null | undefined }) {
+  const rated = value !== null && value !== undefined;
+  return (
+    <span className="shrink-0 font-data text-text">
+      <span className="sr-only">{rated ? "Rated " : "Not rated"}</span>
+      <span aria-hidden={rated ? undefined : true}>{score(value)}</span>
+    </span>
   );
 }

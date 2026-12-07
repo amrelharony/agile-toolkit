@@ -48,6 +48,8 @@ export interface PulseRoomProps {
    */
   savePulse: (communityId: string, pulse: CommunityPulse) => PulseSave;
   onLiveChange: (room: LiveVoteRoom | null) => void;
+  /** Whether the open room has ended (its ended panel shows until Close). */
+  onRoomEndedChange?: (ended: boolean) => void;
   endRoomRef: EndLiveRoomRef;
   /** Tests inject a fake (undefined: WebCrypto). */
   crypto?: VoteCrypto | null;
@@ -57,6 +59,7 @@ export function PulseRoom({
   community,
   savePulse,
   onLiveChange,
+  onRoomEndedChange,
   endRoomRef,
   crypto,
 }: PulseRoomProps) {
@@ -105,6 +108,7 @@ export function PulseRoom({
           if (room === null) setHeld(null);
           onLiveChange(room);
         }}
+        onRoomEndedChange={onRoomEndedChange}
         endRoomRef={endRoomRef}
         {...(crypto !== undefined ? { crypto } : {})}
       />

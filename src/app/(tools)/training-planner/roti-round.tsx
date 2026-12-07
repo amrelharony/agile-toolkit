@@ -27,6 +27,8 @@ export interface RotiRoundProps {
   planId: string;
   onSave: (result: VoteRoundResult) => false | (() => void);
   onLiveChange: (room: LiveVoteRoom | null) => void;
+  /** Whether the open room has ended (its ended panel shows until Close). */
+  onRoomEndedChange?: (ended: boolean) => void;
   endRoomRef: EndLiveRoomRef;
   /** Why no new round can start (the plan has gone); a live room carries on. */
   blockedReason?: string | null;
@@ -38,6 +40,7 @@ export function RotiRound({
   planId,
   onSave,
   onLiveChange,
+  onRoomEndedChange,
   endRoomRef,
   blockedReason,
   crypto,
@@ -52,6 +55,7 @@ export function RotiRound({
       minN={round?.minN}
       onSave={onSave}
       onLiveChange={onLiveChange}
+      onRoomEndedChange={onRoomEndedChange}
       endRoomRef={endRoomRef}
       blockedReason={blockedReason || (round ? null : "This plan's id is too long for a round.")}
       {...(crypto !== undefined ? { crypto } : {})}

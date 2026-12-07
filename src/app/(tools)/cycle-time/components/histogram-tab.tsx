@@ -9,7 +9,7 @@
 import { useMemo } from "react";
 import dynamic from "next/dynamic";
 import { ChartFigure } from "@/components/shared/chart-card";
-import { histogramText, type QuotedPercentiles } from "../chart-text";
+import { histogramText, PERCENTILE_MARKERS, type QuotedPercentiles } from "../chart-text";
 import type { HistogramDatum } from "../types";
 
 // Recharts loads with the chart, not the page. The placeholder keeps the
@@ -38,18 +38,17 @@ export function HistogramTab({
         <CycleTimeHistogramChart histogramData={histogramData} stats={stats} />
       </ChartFigure>
       <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-sub">
-        <span className="flex items-center gap-1.5">
-          <span className="w-5 border-t border-dashed border-accent" />
-          P50 ({stats.median}d)
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="w-5 border-t border-dashed border-warning" />
-          P85 ({stats.p85}d)
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="w-5 border-t border-dashed border-danger" />
-          P95 ({stats.p95}d)
-        </span>
+        {/* The chart's own marker colours, so each swatch matches its line. */}
+        {PERCENTILE_MARKERS.map((m) => (
+          <span key={m.key} className="flex items-center gap-1.5">
+            <span
+              className="w-5 border-t-2 border-dashed"
+              style={{ borderColor: m.color }}
+              aria-hidden="true"
+            />
+            {m.label} ({stats[m.key]}d)
+          </span>
+        ))}
       </div>
     </>
   );

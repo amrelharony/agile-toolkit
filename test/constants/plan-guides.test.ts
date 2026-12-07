@@ -92,4 +92,13 @@ describe("Plan guides match their pages", () => {
     // The button shows only once View from or View to has been changed.
     expect(roadmap).toMatch(/Fit to epics then puts the view back/);
   });
+
+  it("Dependency Map names every tool that sends to it, Refinement's multi-team session included", () => {
+    const text = allText(guide("dependency-map"));
+    for (const sender of ["PI Planning", "the Scrum of Scrums", "Refine with several teams"]) {
+      expect(text).toContain(sender);
+    }
+    // The button the guide names is Refinement's own.
+    expect(allText(guide("refinement"))).toContain("Refine with several teams");
+  });
 });

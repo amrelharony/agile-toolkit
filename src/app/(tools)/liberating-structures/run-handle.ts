@@ -37,9 +37,9 @@ export interface RunHandle {
  */
 export interface RunRoomState {
   /**
-   * True while the room is open on phones, false once it has ended. Null
-   * when the room can't tell: Quick Vote's kit says when its room opens and
-   * when the host closes it, not when it ends in between.
+   * True while the room is open on phones, false once it has ended (its
+   * ended panel shows until the host closes it). Null when a room can't
+   * tell whether it has ended in between.
    */
   live: boolean | null;
   unsaved: boolean;

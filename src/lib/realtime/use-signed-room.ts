@@ -100,7 +100,12 @@ export type SignedRoomStatus =
   /** Participant: the link has no (or a malformed) `#k=` host key. */
   | "bad-link";
 
-export type SignedRoomEndReason = "host" | "idle" | "expired" | "host-left";
+/**
+ * Why the room ended. "refused" goes with "unavailable": the server turned
+ * this room away (it wouldn't issue a token, or its channel policy refused
+ * the channel), so another browser wouldn't help.
+ */
+export type SignedRoomEndReason = "host" | "idle" | "expired" | "host-left" | "refused";
 
 const TERMINAL: ReadonlySet<SignedRoomStatus> = new Set<SignedRoomStatus>([
   "ended",
@@ -508,8 +513,10 @@ export function useSignedRoom<S extends SignedRoomHead>(config: SignedRoomConfig
   }, [room.roomFull, active, stop]);
 
   useEffect(() => {
-    if (active && requested !== null && room.isLocalOnly) stop("unavailable");
-  }, [active, requested, room.isLocalOnly, stop]);
+    if (active && requested !== null && room.isLocalOnly) {
+      stop("unavailable", room.authFailed ? "refused" : null);
+    }
+  }, [active, requested, room.isLocalOnly, room.authFailed, stop]);
 
   useEffect(() => {
     if (!room.isConnected) return;

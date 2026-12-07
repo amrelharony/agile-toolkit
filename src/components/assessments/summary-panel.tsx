@@ -110,6 +110,9 @@ export const SUMMARY_TOAST_IDS = {
 } as const;
 
 export const FOCUS_NEEDS_SUMMARY = "Keep the summary first, then its focus lines.";
+/** Every suggestion matches what the round already keeps. */
+export const NOTHING_NEW_TO_KEEP =
+  "Nothing new to keep: the suggestions match this round's summary.";
 export const FOCUS_FULL = "A round keeps three focus lines at most. Remove one first.";
 export const EXAMPLE_NOT_SENT = "Example rounds can't be sent.";
 
@@ -162,13 +165,43 @@ export interface AssessmentSummaryPanelProps {
 }
 
 interface Pending {
+  /** This ask, so an Undo after another ask leaves the new list alone. */
+  ask: number;
   /** The round and check these suggestions were asked for: kept onto no other. */
   roundId: string;
   instrumentId: string;
   input: AssessmentSummaryInput;
+  /** The whole answer, in its order. */
   items: SummarySuggestion[];
+  /** Keys of the items the round already kept, word for word, when they came: never offered. */
+  already: ReadonlySet<string>;
+  /** Keys of the items kept from this list: offered again when their keep is undone. */
+  kept: ReadonlySet<string>;
   source: AssessmentSummary["source"];
   at: string;
+}
+
+/** One suggestion's row key: the paragraph, or its focus line's dimension. */
+export const suggestionKey = (item: SummarySuggestion): string =>
+  item.kind === "summary" ? "summary" : `focus:${item.dimensionId}`;
+
+/** Whether `item` is, word for word, what `summary` already keeps. */
+export function alreadyKept(item: SummarySuggestion, summary: AssessmentSummary | undefined) {
+  if (!summary) return false;
+  if (item.kind === "summary") {
+    const questions = summary.questions ?? [];
+    return (
+      summary.text === item.text &&
+      questions.length === item.questions.length &&
+      questions.every((q, i) => q === item.questions[i])
+    );
+  }
+  return summary.focus.some(
+    (f) =>
+      f.dimensionId === item.dimensionId &&
+      f.text === item.text &&
+      (f.toolId ?? null) === (item.toolId ?? null)
+  );
 }
 
 /** An answer as suggestions: the paragraph first, then each focus line, cut to the caps. */
@@ -292,6 +325,7 @@ export function AssessmentSummaryPanel({
   shownRef.current = shownKey;
   // The round the last ask was for, so an answer arriving after a switch is left out.
   const askedRef = useRef<string | null>(null);
+  const askSeq = useRef(0);
   // The freshest summary: the round's, or what this panel just wrote
   // before the tool re-rendered with it ("Add all" keeps several at once).
   const summaryRef = useRef<{ round: AssessmentRound; summary: AssessmentSummary | undefined }>({
@@ -330,12 +364,28 @@ export function AssessmentSummaryPanel({
     if (undo === false) return false;
     summaryRef.current = { round, summary: kept.next };
     setProblem(kept.refused.length > 0 ? FOCUS_FULL : null);
+    // The list drops what was kept, and offers it again on Undo, so a
+    // summary taken back can be kept again (and its focus lines after it).
+    const ask = pending.ask;
+    const keys = items.filter((_, i) => !kept.refused.includes(i)).map(suggestionKey);
+    const mark = (on: boolean) =>
+      setPending((p) => {
+        if (!p || p.ask !== ask) return p;
+        const next = new Set(p.kept);
+        for (const k of keys) {
+          if (on) next.add(k);
+          else next.delete(k);
+        }
+        return { ...p, kept: next };
+      });
+    mark(true);
     undoable({
       label: keptLabel(kept.added),
       apply: () => {},
       revert: () => {
         summaryRef.current = { round, summary: round.summary };
         undo();
+        mark(false);
       },
       id: SUMMARY_TOAST_IDS.kept,
     });
@@ -365,6 +415,11 @@ export function AssessmentSummaryPanel({
     else askButton()?.focus();
   };
 
+  // What the list offers: the answer less what the round already kept when it came.
+  const offered = pending
+    ? pending.items.filter((i) => !pending.already.has(suggestionKey(i)))
+    : [];
+
   const linksOf = (dimensionId: string) =>
     summaryRef.current.summary?.focus.find((f) => f.dimensionId === dimensionId)?.sentTo;
 
@@ -392,11 +447,17 @@ export function AssessmentSummaryPanel({
             if (askedRef.current !== shownRef.current) return;
             setProblem(null);
             const at = new Date().toISOString();
+            const items = summarySuggestions(input, data, meta.source, at);
+            const kept = summaryRef.current.summary;
+            askSeq.current += 1;
             setPending({
+              ask: askSeq.current,
               roundId: round.id,
               instrumentId: instrument.id,
               input,
-              items: summarySuggestions(input, data, meta.source, at),
+              items,
+              already: new Set(items.filter((item) => alreadyKept(item, kept)).map(suggestionKey)),
+              kept: new Set(),
               source: meta.source,
               at,
             });
@@ -409,10 +470,10 @@ export function AssessmentSummaryPanel({
         )}
       </div>
 
-      {pending && pending.items.length > 0 && (
+      {pending && offered.length > 0 && (
         <AiSuggestions
-          items={pending.items}
-          itemKey={(i) => (i.kind === "summary" ? "summary" : `focus:${i.dimensionId}`)}
+          items={offered.filter((i) => !pending.kept.has(suggestionKey(i)))}
+          itemKey={suggestionKey}
           source={pending.source}
           title="Suggested summary"
           acceptLabel="Keep"
@@ -437,6 +498,11 @@ export function AssessmentSummaryPanel({
           }}
           returnFocus={askButton}
         />
+      )}
+      {pending && pending.items.length > 0 && offered.length === 0 && (
+        <p role="status" className="text-sm text-sub">
+          {NOTHING_NEW_TO_KEEP}
+        </p>
       )}
       {problem && (
         <p className="text-sm text-danger" role="alert">

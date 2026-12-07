@@ -4,7 +4,9 @@
  * morning" for a new product team (three objectives, four modules, one
  * session logged with its ROTI, one open question not sent), and
  * "Splitting stories" (two modules, linking Card Decks and Example
- * Mapping). Our own words; no line holds a [placeholder].
+ * Mapping, and one question sent to the Community of Practice Kit
+ * example's topic, which links back here). Our own words; no line holds a
+ * [placeholder].
  */
 
 import { FOUR_CS, type TrainingModule, type TrainingPlan } from "@/lib/stores/workspace-types";
@@ -169,6 +171,15 @@ export function buildExample(now: Date = new Date()): TrainingPlan[] {
         ],
         { serves: ["o2"] }
       ),
+    ],
+    questions: [
+      {
+        id: "q1",
+        text: "How do we write acceptance criteria for a spike?",
+        // The Community of Practice Kit example's topic 2, whose sourceRef
+        // points back at this question.
+        sentTo: [{ route: "community-topic", targetId: exampleId("cop-t2"), at }],
+      },
     ],
     createdAt: at,
     updatedAt: at,

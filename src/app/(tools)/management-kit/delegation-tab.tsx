@@ -93,7 +93,8 @@ import { undoable } from "@/lib/utils/undoable";
 import { AreaEditForm, AreaRow, LevelHeader, liveSentTo } from "./area-row";
 import { BoardForm } from "./board-form";
 import { LIVE_PICKER_REASON, SELECT_CLASS } from "./fields";
-import { delegationMarkdown, slug } from "./markdown";
+import { delegationMarkdown } from "./delegation-markdown";
+import { slug } from "./markdown-parts";
 
 const KIT_TOOL = "management-kit";
 const NO_AREAS: readonly string[] = [];

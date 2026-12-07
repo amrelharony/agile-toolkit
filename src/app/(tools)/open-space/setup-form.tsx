@@ -15,13 +15,21 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { OPEN_SPACE_MAX } from "@/lib/open-space/model";
+import type { OpenSpaceEvent } from "@/lib/stores/workspace-types";
+import { cn } from "@/lib/utils";
 import {
   validateOpenSpace,
+  withStoredLanes,
   type SetupDraft,
   type SetupValues,
   type SlotDraft,
   type SpaceDraft,
 } from "@/lib/open-space/setup";
+
+/** A space's or slot's field label, over its box on every row. */
+const FIELD_LABEL = "block text-xs text-sub";
+/** A row's ×, level with the boxes under their labels (a label's line and its gap). */
+const REMOVE_BUTTON = "mt-5";
 
 export function SetupForm({
   initial,
@@ -29,6 +37,7 @@ export function SetupForm({
   onSave,
   onCancel,
   editing,
+  stored,
 }: {
   initial: SetupDraft;
   submitLabel: string;
@@ -36,11 +45,16 @@ export function SetupForm({
   onCancel?: () => void;
   /** An event that already has sessions: removing a lane sends its sessions back. */
   editing?: boolean;
+  /**
+   * The event as stored now, read when the draft is checked: a lane added
+   * elsewhere while the form is open keeps its id from the form's new rows.
+   */
+  stored?: () => Pick<OpenSpaceEvent, "spaces" | "slots"> | null;
 }) {
   const uid = useId();
   const form = useItemForm<SetupDraft, SetupValues, string>({
     initial,
-    validate: validateOpenSpace,
+    validate: (d) => validateOpenSpace(withStoredLanes(d, stored?.())),
     onSave: (values) => onSave(values),
     resetOnSave: !editing,
   });
@@ -119,10 +133,15 @@ export function SetupForm({
             const nameErr = errors[`space-${i}-name`];
             const seatsErr = errors[`space-${i}-seats`];
             return (
-              <li key={s.id ?? `new-${i}`} className="flex min-w-0 flex-wrap items-start gap-2">
-                <div className="min-w-0 flex-1 basis-40">
-                  <label htmlFor={`${uid}-space-${i}`} className="sr-only">
-                    Space {n} name
+              // One row each: name, seats and its ×, with labels people can see.
+              <li
+                key={s.id ?? `new-${i}`}
+                className="grid min-w-0 grid-cols-[minmax(0,1fr)_5.5rem_auto] items-start gap-2"
+              >
+                <div className="min-w-0 space-y-1">
+                  <label htmlFor={`${uid}-space-${i}`} className={FIELD_LABEL}>
+                    <span className="sr-only">Space {n} </span>
+                    <span className="capitalize">name</span>
                   </label>
                   <Input
                     id={`${uid}-space-${i}`}
@@ -140,15 +159,16 @@ export function SetupForm({
                     </p>
                   )}
                 </div>
-                <div className="min-w-0 basis-24">
-                  <label htmlFor={`${uid}-seats-${i}`} className="sr-only">
-                    Space {n} seats
+                <div className="min-w-0 space-y-1">
+                  <label htmlFor={`${uid}-seats-${i}`} className={FIELD_LABEL}>
+                    <span className="sr-only">Space {n} </span>
+                    <span className="capitalize">seats</span>
                   </label>
                   <Input
                     id={`${uid}-seats-${i}`}
                     inputMode="numeric"
                     value={s.seats}
-                    placeholder="e.g. 30 seats"
+                    placeholder="e.g. 30"
                     aria-invalid={seatsErr ? true : undefined}
                     aria-describedby={seatsErr ? `${uid}-seats-${i}-err` : undefined}
                     onChange={(e) => setSpace(i, { seats: e.target.value })}
@@ -163,7 +183,10 @@ export function SetupForm({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="min-touch-coarse shrink-0 text-sub hover:text-danger"
+                  className={cn(
+                    REMOVE_BUTTON,
+                    "min-touch-coarse shrink-0 text-sub hover:text-danger"
+                  )}
                   aria-label={`Remove space ${n}${s.name.trim() ? `, ${s.name.trim()}` : ""}`}
                   disabled={draft.spaces.length <= 1}
                   onClick={() => update({ spaces: draft.spaces.filter((_, j) => j !== i) })}
@@ -208,10 +231,17 @@ export function SetupForm({
             const startErr = errors[`slot-${i}-start`];
             const minErr = errors[`slot-${i}-minutes`];
             return (
-              <li key={s.id ?? `new-${i}`} className="flex min-w-0 flex-wrap items-start gap-2">
-                <div className="min-w-0 flex-1 basis-32">
-                  <label htmlFor={`${uid}-slot-${i}`} className="sr-only">
-                    Slot {n} name
+              // A phone puts the name and its × on one line, start and minutes
+              // on the next (minutes as narrow as the seats, so the start's
+              // clock fits); from sm, one row like the spaces'.
+              <li
+                key={s.id ?? `new-${i}`}
+                className="grid min-w-0 grid-cols-[minmax(0,1fr)_5.5rem_auto] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_8.5rem_5.5rem_auto]"
+              >
+                <div className="col-span-2 min-w-0 space-y-1 sm:col-span-1">
+                  <label htmlFor={`${uid}-slot-${i}`} className={FIELD_LABEL}>
+                    <span className="sr-only">Slot {n} </span>
+                    <span className="capitalize">name</span>
                   </label>
                   <Input
                     id={`${uid}-slot-${i}`}
@@ -229,9 +259,10 @@ export function SetupForm({
                     </p>
                   )}
                 </div>
-                <div className="min-w-0 basis-28">
-                  <label htmlFor={`${uid}-start-${i}`} className="sr-only">
-                    Slot {n} start
+                <div className="col-start-1 row-start-2 min-w-0 space-y-1 sm:col-start-auto sm:row-start-auto">
+                  <label htmlFor={`${uid}-start-${i}`} className={FIELD_LABEL}>
+                    <span className="sr-only">Slot {n} </span>
+                    <span className="capitalize">start</span>
                   </label>
                   <Input
                     id={`${uid}-start-${i}`}
@@ -247,15 +278,16 @@ export function SetupForm({
                     </p>
                   )}
                 </div>
-                <div className="min-w-0 basis-24">
-                  <label htmlFor={`${uid}-minutes-${i}`} className="sr-only">
-                    Slot {n} minutes
+                <div className="col-start-2 row-start-2 min-w-0 space-y-1 sm:col-start-auto sm:row-start-auto">
+                  <label htmlFor={`${uid}-minutes-${i}`} className={FIELD_LABEL}>
+                    <span className="sr-only">Slot {n} </span>
+                    <span className="capitalize">minutes</span>
                   </label>
                   <Input
                     id={`${uid}-minutes-${i}`}
                     inputMode="numeric"
                     value={s.minutes}
-                    placeholder="e.g. 45 min"
+                    placeholder="e.g. 45"
                     aria-invalid={minErr ? true : undefined}
                     aria-describedby={minErr ? `${uid}-minutes-${i}-err` : undefined}
                     onChange={(e) => setSlot(i, { minutes: e.target.value })}
@@ -270,7 +302,10 @@ export function SetupForm({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="min-touch-coarse shrink-0 text-sub hover:text-danger"
+                  className={cn(
+                    REMOVE_BUTTON,
+                    "col-start-3 row-start-1 min-touch-coarse shrink-0 text-sub hover:text-danger sm:col-start-auto sm:row-start-auto"
+                  )}
                   aria-label={`Remove slot ${n}${s.label.trim() ? `, ${s.label.trim()}` : ""}`}
                   disabled={draft.slots.length <= 1}
                   onClick={() => update({ slots: draft.slots.filter((_, j) => j !== i) })}

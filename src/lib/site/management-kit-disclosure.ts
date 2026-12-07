@@ -40,4 +40,9 @@ export const TEAM_VALUES_KICKOFF_NOTE =
 export const VALUES_SORT_NOTE =
   "A sort with a name says what matters to that person. Save one under a name only if they agree, and delete it when they ask. It's saved in this browser, and in your account too when you're signed in. Amr sees only how many sorts there are and, from 3 sorts with a top five, how many top fives hold each value, never a name or one person's sort.";
 
+/** Over Merit Money's totals: how many slips they're from, and the floor they show from. */
+export function meritTotalsLine(slips: number, minSlips: number): string {
+  return `From ${slips} ${slips === 1 ? "slip" : "slips"}, in name order. They show from ${minSlips} slips.`;
+}
+
 // Chains append their own constants below this line.

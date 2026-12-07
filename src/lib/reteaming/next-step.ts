@@ -17,7 +17,15 @@ import { TEAM_LOAD_INSTRUMENT_ID, readOrgTeams, teamByName } from "@/lib/org/tea
 import type { AssessmentRound, Workspace } from "@/lib/stores/workspace-types";
 import type { NextStep } from "@/lib/tools/next-steps";
 import { isExampleId } from "@/lib/utils/example-id";
-import { CLOSE_DAYS, addDays, checkInDue, movesOf, readReteamings, realTeams } from "./model";
+import {
+  CLOSE_DAYS,
+  addDays,
+  checkInDue,
+  mapHasExample,
+  movesOf,
+  readReteamings,
+  realTeams,
+} from "./model";
 
 /** What the rule reads from the workspace. */
 export interface ReteamingStepsInput {
@@ -74,8 +82,9 @@ export function reteamingSteps(s: ReteamingStepsInput, today: string): NextStep[
   }
 
   // 2. Done, but the team map still shows the teams as they were. A change
-  // where nobody moves has nothing to apply (the page's Apply is off).
-  if (map.length > 0) {
+  // where nobody moves has nothing to apply, and nothing is applied while
+  // Team Types' example is on the map (the page's Apply is off for both).
+  if (map.length > 0 && !mapHasExample(s.teams)) {
     const stale = changes.find((r) => r.status === "done" && !r.appliedAt && movesOf(r).length > 0);
     if (stale) {
       steps.push({

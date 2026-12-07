@@ -457,6 +457,38 @@ describe("scorecards", () => {
     expect(screen.queryByText(/changed after/)).toBeNull();
   });
 
+  it("writes nothing when a save changes nothing, so the candidate's 90 days don't start again", async () => {
+    seed(
+      [plan()],
+      [
+        candidate({
+          scorecards: [
+            card(),
+            card({
+              id: "hsc_draft",
+              interviewer: "Ben",
+              submittedAt: undefined,
+              scores: { q1: 2 },
+            }),
+          ],
+        }),
+      ]
+    );
+    const before = stored();
+    await openCandidate("C-01");
+    fireEvent.click(screen.getByRole("button", { name: "Edit Ana's scorecard for Panel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(stored()).toBe(before);
+    expect(stored()[0].updatedAt).toBe(AT);
+    expect(screen.getAllByText("Nothing changed in Ana's scorecard for Panel.").length).toBe(1);
+    // The form closed.
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Continue Ben's scorecard for Panel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(stored()).toBe(before);
+    expect(logs).toEqual([]);
+  });
+
   it("removes a scorecard with Undo", async () => {
     seed([plan()], [candidate({ scorecards: [card()] })]);
     await openCandidate("C-01");
@@ -851,7 +883,8 @@ describe("the example", () => {
   it("loads two example candidates with the plan, takes no candidate of your own, and clears both with one Undo", async () => {
     await renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
-    expect(stored().map((c) => c.label)).toEqual(["C-01", "C-02"]);
+    // The example loads on click.
+    await waitFor(() => expect(stored().map((c) => c.label)).toEqual(["C-01", "C-02"]));
     tab("Candidates");
     await screen.findByText(HIRING_CANDIDATES_NOTICE, undefined, LOADED);
     expect(
@@ -873,6 +906,7 @@ describe("the example", () => {
   it("moves focus to the list's heading when the example plan's last candidate is removed", async () => {
     await renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    await waitFor(() => expect(stored()).toHaveLength(2));
     tab("Candidates");
     await screen.findByText(HIRING_CANDIDATES_NOTICE, undefined, LOADED);
     for (const label of ["C-01", "C-02"]) {

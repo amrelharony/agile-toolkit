@@ -84,7 +84,6 @@ import type { KnowProfile, TeamMember } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
 import { unitAfter } from "@/lib/utils/unit-after";
-import { buildExample } from "./example";
 import { KNOW_TAB } from "./fields";
 import type { KnowPageHandle, KnowStopRef } from "./know-handle";
 import { knowToMarkdown } from "./markdown";
@@ -475,10 +474,13 @@ export function KnowEachOtherClient() {
     setPersonId(null);
   };
 
+  // The example loads on click, so no visit downloads it otherwise.
   const loadExample = () =>
     guard(() => {
-      for (const p of buildExample()) ws().upsertKnowProfile(p);
-      choosePerson(exampleId("know-maya"));
+      void import("./example").then(({ buildExample }) => {
+        for (const p of buildExample()) ws().upsertKnowProfile(p);
+        choosePerson(exampleId("know-maya"));
+      });
     });
 
   const clearExample = () =>
@@ -544,13 +546,16 @@ export function KnowEachOtherClient() {
             </p>
           )}
 
-          <ActionRow>
-            <AiPromptGenerator config={promptConfig} />
-            <div className="flex min-w-0 flex-col gap-1 sm:max-w-md sm:items-end">
+          {/* Both buttons on one row, as on the other tools; the export's note under it. */}
+          <div className="space-y-1">
+            <ActionRow className="mb-0">
+              <AiPromptGenerator config={promptConfig} />
               <ExportButton filename="know-each-other" markdown={markdown} />
-              <p className="text-xs text-sub sm:text-right">{KNOW_EXPORT_NOTE}</p>
-            </div>
-          </ActionRow>
+            </ActionRow>
+            <p className="text-xs text-sub sm:ml-auto sm:max-w-md sm:text-right">
+              {KNOW_EXPORT_NOTE}
+            </p>
+          </div>
 
           {profiles.length === 0 && (
             <EmptyState

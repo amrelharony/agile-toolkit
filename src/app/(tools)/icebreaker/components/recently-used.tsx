@@ -126,7 +126,7 @@ export function RecentlyUsed({
                   <button
                     type="button"
                     onClick={() => onSelect(u.icebreakerId)}
-                    className="min-w-0 flex-1 basis-40 text-left text-sm font-medium text-text hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                    className="min-w-0 flex-1 basis-40 text-left text-sm font-medium text-text hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded pointer-coarse:min-h-11"
                   >
                     {name}
                   </button>

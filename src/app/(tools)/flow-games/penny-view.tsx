@@ -2,13 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Coins, Play, Settings2, Sparkles, X } from "lucide-react";
+import { ChartDataTable } from "@/components/shared/chart-data-table";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup } from "@/components/ui/toggle-group";
-import { fmt } from "@/lib/charts/chart-text";
+import { cell, fmt, type ChartTable } from "@/lib/charts/chart-text";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
 import { runChartData, runTakeaway } from "@/lib/flow-games/model";
 import {
@@ -314,63 +315,28 @@ function Timeline({ run }: { run: RunOf<"penny"> }) {
 function ResultsTable({ run }: { run: RunOf<"penny"> }) {
   const results = pennyResults(run.play);
   const real = results.some((r) => r.real);
+  // The shared data table: the batch size stays pinned while the figures
+  // scroll, and a fade at the edge says more columns are to the right.
+  const table: ChartTable = {
+    caption: "Seconds, by batch size",
+    columns: [
+      "Batch size",
+      "First coins out",
+      "All done",
+      "Waiting, all stations",
+      ...(real ? ["Yours: first out", "Yours: all done"] : []),
+    ],
+    rows: results.map((r) => [
+      r.batch,
+      cell(r.firstOutSeconds),
+      cell(r.allDoneSeconds),
+      cell(r.idleSeconds.reduce((t, i) => t + i, 0)),
+      ...(real ? [cell(r.real?.firstOutSeconds), cell(r.real?.allDoneSeconds)] : []),
+    ]),
+  };
   return (
     <div className="min-w-0 space-y-2">
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <caption className="pb-2 text-left text-xs text-sub">Seconds, by batch size</caption>
-          <thead>
-            <tr className="text-xs text-sub">
-              <th scope="col" className="px-2 py-1 text-left font-medium">
-                Batch size
-              </th>
-              <th scope="col" className="px-2 py-1 text-right font-medium">
-                First coins out
-              </th>
-              <th scope="col" className="px-2 py-1 text-right font-medium">
-                All done
-              </th>
-              <th scope="col" className="px-2 py-1 text-right font-medium">
-                Waiting, all stations
-              </th>
-              {real && (
-                <>
-                  <th scope="col" className="px-2 py-1 text-right font-medium">
-                    Yours: first out
-                  </th>
-                  <th scope="col" className="px-2 py-1 text-right font-medium">
-                    Yours: all done
-                  </th>
-                </>
-              )}
-            </tr>
-          </thead>
-          <tbody>
-            {results.map((r) => (
-              <tr key={r.batch} className="border-t border-border">
-                <th scope="row" className="px-2 py-1 text-left font-normal text-text">
-                  {r.batch}
-                </th>
-                <td className="px-2 py-1 text-right font-data">{fmt(r.firstOutSeconds)}</td>
-                <td className="px-2 py-1 text-right font-data">{fmt(r.allDoneSeconds)}</td>
-                <td className="px-2 py-1 text-right font-data">
-                  {fmt(r.idleSeconds.reduce((t, i) => t + i, 0))}
-                </td>
-                {real && (
-                  <>
-                    <td className="px-2 py-1 text-right font-data">
-                      {r.real?.firstOutSeconds === undefined ? "–" : fmt(r.real.firstOutSeconds)}
-                    </td>
-                    <td className="px-2 py-1 text-right font-data">
-                      {r.real?.allDoneSeconds === undefined ? "–" : fmt(r.real.allDoneSeconds)}
-                    </td>
-                  </>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ChartDataTable table={table} />
     </div>
   );
 }

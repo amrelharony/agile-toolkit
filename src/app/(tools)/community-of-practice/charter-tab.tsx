@@ -213,10 +213,13 @@ function DraftPanel({ handle }: { handle: CommunityHandle }) {
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-sub">
-        Amr suggests lines from the community&apos;s name, kind and brief, and what the charter
-        already says. Nothing is added until you accept it.
-      </p>
+      {/* Amr's own line, only while Ask Amr will send (W172 says what goes). */}
+      {(ai.available || ai.reason === "loading") && (
+        <p className="text-sm text-sub">
+          Amr suggests lines from the community&apos;s name, kind and brief, and what the charter
+          already says. Nothing is added until you accept it.
+        </p>
+      )}
       <div ref={buttonWrap} className="space-y-2">
         <AiButton
           task={communityCharterTask}

@@ -302,7 +302,7 @@ export const GUIDES: ToolGuide[] = [
     tips: [
       "Every dependency is a risk. Try to remove it first, by moving work or people, before managing it.",
       "Use “informs” for nice-to-know links. They don't count toward circular waits or the critical path.",
-      "Dependencies from PI Planning and the Scrum of Scrums land here too and link back. Take overdue ones to the next Scrum of Scrums.",
+      "Dependencies from PI Planning, the Scrum of Scrums and Refinement's Refine with several teams land here too and link back. Take overdue ones to the next Scrum of Scrums.",
     ],
   },
   // ── Phase 42: the research top 10 (Plan) ──

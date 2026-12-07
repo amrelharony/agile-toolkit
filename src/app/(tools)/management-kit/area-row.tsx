@@ -35,7 +35,7 @@ import {
   isCalendarDay,
   isOverdue,
   reviewIn,
-  roundCounts,
+  roundPicksText,
   spreadOf,
   stillToTalk,
   type AreaEdit,
@@ -163,7 +163,7 @@ export function AreaRow({
       {round && (
         <p className="text-xs text-sub">
           Last round: {round.responses} answered
-          {spread ? `, picks from ${spread.low} to ${spread.high}` : ""} ({roundCounts(round)})
+          {spread ? `, picks from ${spread.low} to ${spread.high} (${roundPicksText(round)})` : ""}
           {stillToTalk(a) && (
             <span className="ml-1 font-semibold text-text">Talk about this first.</span>
           )}

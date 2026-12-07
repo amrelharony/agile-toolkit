@@ -45,6 +45,7 @@ export function CurveRound({
   onSave,
   onSaveCounts,
   onLiveChange,
+  onRoomEndedChange,
   endRoomRef,
   onClose,
   note,
@@ -56,6 +57,8 @@ export function CurveRound({
   /** Counted slips' Save round: true when saved; `onUndone` runs on its Undo. */
   onSaveCounts: (result: ChoiceRoundResult, onUndone: () => void) => boolean;
   onLiveChange: (room: { minN: number; unsaved: boolean } | null) => void;
+  /** Whether the open room has ended (its ended panel shows until Close). */
+  onRoomEndedChange?: (ended: boolean) => void;
   endRoomRef: MutableRefObject<(() => Promise<void>) | null>;
   /** Close the card (the page asks first while a room is open). */
   onClose: () => void;
@@ -114,6 +117,7 @@ export function CurveRound({
           minN={CURVE_MIN_N}
           blockedReason={blocked}
           onLiveChange={liveChange}
+          onRoomEndedChange={onRoomEndedChange}
           endRoomRef={endRoomRef}
           onSave={onSave}
           oneScreen={{

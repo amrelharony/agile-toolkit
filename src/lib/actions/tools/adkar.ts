@@ -221,6 +221,18 @@ async function update(
 
 const find = (doc: AdkarDoc, id: string) => doc.initiatives.find((i) => i.id === id);
 
+/**
+ * The latest day a Kotter check or a curve reading may carry. Over MCP
+ * "today" is the server's day (UTC on a typical deploy), not the caller's,
+ * so the day after it is allowed too: a caller ahead of UTC can pass their
+ * own today. In the browser it is the person's own today.
+ */
+function latestDay(today: string, onServer: boolean): string {
+  if (!onServer) return today;
+  const t = Date.parse(`${today}T00:00:00Z`);
+  return new Date(t + 86_400_000).toISOString().slice(0, 10);
+}
+
 /* ── list_state ─────────────────────────────────────────────────────── */
 
 function initiativeRow(i: AdkarInitiative, today: string) {
@@ -654,12 +666,12 @@ const KotterParams = z.object({
   on: IsoDay.optional().describe("The day it was checked; defaults to today, never in the future."),
 });
 
-async function setKotterStep(store: AdkarStore, p: z.infer<typeof KotterParams>) {
+async function setKotterStep(store: AdkarStore, p: z.infer<typeof KotterParams>, onServer = false) {
   return update(store, "set", (doc, today) => {
     const i = find(doc, p.initiativeId);
     if (!i) return { result: { set: false, reason: "not_found" } };
     const on = p.on ?? today;
-    const error = kotterDayError(on, today);
+    const error = kotterDayError(on, latestDay(today, onServer));
     if (error) {
       return {
         result: {
@@ -687,7 +699,7 @@ registry.register({
     "Check an initiative against one of Kotter's 8 steps for leading a change (the page's Kotter check): not-yet, partly or done, with an optional note. Returns {set: false, reason: 'not_found' | 'invalid_date' | 'future_date' | 'too_big', message?} or {set: true, kotter: {done, partly, firstGap}}.",
   paramsSchema: KotterParams,
   handler: async (params) => setKotterStep(browserStore, params),
-  mcpHandler: async (params, ctx) => setKotterStep(serverStore(ctx.userId), params),
+  mcpHandler: async (params, ctx) => setKotterStep(serverStore(ctx.userId), params, true),
 });
 
 /* add_lean_item */
@@ -824,14 +836,14 @@ const CurveParams = z.object({
   on: IsoDay.optional().describe("The day; defaults to today, never in the future."),
 });
 
-async function setCurve(store: AdkarStore, p: z.infer<typeof CurveParams>) {
+async function setCurve(store: AdkarStore, p: z.infer<typeof CurveParams>, onServer = false) {
   return update(store, "set", (doc, today) => {
     const i = find(doc, p.initiativeId);
     if (!i) return { result: { set: false, reason: "not_found" } };
     const group = (i.groups ?? []).find((g) => g.id === p.groupId);
     if (!group) return { result: { set: false, reason: "unknown_group" } };
     const on = p.on ?? today;
-    const error = curveDayError(on, today);
+    const error = curveDayError(on, latestDay(today, onServer));
     if (error) {
       return {
         result: {
@@ -862,5 +874,5 @@ registry.register({
     "Record where a group affected by an initiative is on the change curve (the page's Where are they now?). A group keeps its latest 24 readings; the oldest goes, and a reading dated before all 24 kept ones is refused (too_old), as on the page. Readings collected from phones are the page's own (Ask the group). Returns {set: false, reason: 'not_found' | 'unknown_group' | 'invalid_date' | 'future_date' | 'too_old' | 'too_big', message?} or {set: true, id}.",
   paramsSchema: CurveParams,
   handler: async (params) => setCurve(browserStore, params),
-  mcpHandler: async (params, ctx) => setCurve(serverStore(ctx.userId), params),
+  mcpHandler: async (params, ctx) => setCurve(serverStore(ctx.userId), params, true),
 });

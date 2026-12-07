@@ -77,6 +77,13 @@ vi.mock("@/app/(tools)/meddlers/rate-live", () => ({
         >
           Open the stand-in room
         </button>
+        {/* The room ending on its own (End room, idle, its limit): its ended panel stays until Close. */}
+        <button type="button" onClick={() => p.onRoomEndedChange?.(true)}>
+          End the stand-in room
+        </button>
+        <button type="button" onClick={() => p.onLiveChange({ minN: 3, unsaved: true })}>
+          Reveal in the stand-in room
+        </button>
       </div>
     );
   },
@@ -87,7 +94,7 @@ import { buildExample } from "@/app/(tools)/meddlers/example";
 import { gameToMarkdown } from "@/app/(tools)/meddlers/markdown";
 import { MEDDLERS_ACTIONS } from "@/lib/history/event-actions";
 import { CHALLENGE_DECK } from "@/lib/meddlers/deck";
-import { normalizeGame } from "@/lib/meddlers/model";
+import { EXAMPLE_ON_MAP, normalizeGame } from "@/lib/meddlers/model";
 import { COPE_SCALE } from "@/lib/meddlers/rating";
 import { MEDDLERS_LABELS_NOTE, MEDDLERS_ROOM_NOTE } from "@/lib/site/org-disclosure";
 import { exampleId } from "@/lib/utils/example-id";
@@ -203,13 +210,14 @@ afterEach(() => {
 });
 
 describe("the empty state and the example", () => {
-  it("offers a new game and the example; Clear example has Undo and logs nothing", () => {
+  it("offers a new game and the example; Clear example has Undo and logs nothing", async () => {
     renderPage();
     expect(
       screen.getByText("No game yet. Start one below with your team, or load an example.")
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Load an example/ }));
-    expect(screen.getByRole("heading", { name: "Next year's teams" })).toBeInTheDocument();
+    // The example loads on click.
+    expect(await screen.findByRole("heading", { name: "Next year's teams" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Clear example/ }));
     expect(rows()).toEqual([]);
     undo("Cleared the example");
@@ -397,6 +405,57 @@ describe("challenges and ratings", () => {
     expect(byId().challenges).toHaveLength(3);
   });
 
+  it("takes back only its own removal: an earlier one stays gone, a later draw stays", () => {
+    seed(game());
+    renderPage();
+    const remove = (text: string) =>
+      fireEvent.click(screen.getByRole("button", { name: `Remove the challenge “${text}”` }));
+    remove("A key person leaves.");
+    fireEvent.click(screen.getByRole("button", { name: "Draw a challenge" }));
+    const drawn = byId().challenges[1];
+    remove("A bank changes its API.");
+    expect(byId().challenges.map((c) => c.text)).toEqual([drawn.text]);
+    undo("Removed “A bank changes its API.”");
+    // Back at its place; the drawn card stays, and the first removal isn't undone.
+    expect(byId().challenges.map((c) => c.text)).toEqual(["A bank changes its API.", drawn.text]);
+    expect(toastSpy.error).not.toHaveBeenCalled();
+  });
+
+  it("puts a removed person back in their team, keeping a later removal", () => {
+    seed(game());
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Take Person 1 out of the game" }));
+    fireEvent.click(screen.getByRole("button", { name: "Take Person 3 out of the game" }));
+    undo("Took Person 1 out of the game");
+    const g = byId();
+    expect(g.people.map((p) => p.id)).toEqual(["person-1", "person-2", "person-4"]);
+    expect(g.structures[0].teams.map((t) => t.people)).toEqual([
+      ["person-1", "person-2"],
+      ["person-4"],
+    ]);
+  });
+
+  it("says why Undo can't put a challenge back once the game is full, changing nothing", () => {
+    seed(game());
+    renderPage();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove the challenge “A key person leaves.”" })
+    );
+    const full = {
+      ...byId(),
+      challenges: Array.from({ length: 16 }, (_, i) => ({
+        id: `challenge-${i + 3}`,
+        text: `Challenge number ${i + 3}.`,
+      })),
+    };
+    act(() => seed(full));
+    undo("Removed “A key person leaves.”");
+    expect(toastSpy.error).toHaveBeenCalledWith(
+      "A game holds 16 challenges at most, so this one can't come back."
+    );
+    expect(byId().challenges).toEqual(full.challenges);
+  });
+
   it("draws three without AI, adding nothing until one is accepted", async () => {
     seed(game());
     renderPage();
@@ -538,6 +597,28 @@ describe("rating on phones", () => {
       expect(screen.getByRole("heading", { name: "Other game" })).toBeInTheDocument()
     );
     expect(room.ended).toBe(1);
+  });
+
+  it("never calls an ended round open: its picker waits for Close, and it asks only about the results", async () => {
+    seed(
+      game(),
+      game({ id: "meddlers_2", title: "Other game", updatedAt: "2026-11-01T00:00:00Z" })
+    );
+    renderPage();
+    await openRoom();
+    fireEvent.click(screen.getByRole("button", { name: "Reveal in the stand-in room" }));
+    fireEvent.click(screen.getByRole("button", { name: "End the stand-in room" }));
+    expect(screen.getByLabelText("Challenge to rate")).toBeDisabled();
+    expect(screen.getByText("Close the ended round to change this.")).toBeInTheDocument();
+    expect(screen.queryByText("End the live round to change this.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Other game/ }));
+    const dialog = screen.getByRole("dialog", { name: "Lose the round's results?" });
+    expect(dialog).toHaveTextContent(
+      "The rating round on “Next year's teams” has ended, and its results aren't saved. Showing another game loses them."
+    );
+    expect(dialog).not.toHaveTextContent(/still open|ends it for everyone/);
+    expect(within(dialog).getByRole("button", { name: "Switch anyway" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Keep the results" })).toBeInTheDocument();
   });
 
   it("asks before New game while the room is open", async () => {
@@ -699,6 +780,25 @@ describe("choosing and going on", () => {
     ]);
     undo("Put 2 teams on the team map");
     expect(ws().orgTeams).toEqual([]);
+  });
+
+  it("puts nothing on the map while Team Types' example is there, and says why", () => {
+    // The example has a "Buy" too: matched against it, the game's Buy would never go on.
+    const example = { id: exampleId("t1"), name: "Buy", createdAt: AT, updatedAt: AT };
+    useWorkspaceStore.setState({ orgTeams: [example] });
+    seed({ ...rated(), chosenId: "structure-2" });
+    renderPage();
+    const put = screen.getByRole("button", { name: "Put on the team map" });
+    expect(put).toBeDisabled();
+    expect(screen.getByText(EXAMPLE_ON_MAP)).toBeInTheDocument();
+    fireEvent.click(put);
+    expect(ws().orgTeams).toEqual([example]);
+    expect(actions(MEDDLERS_ACTIONS.MAP_CREATED)).toEqual([]);
+    // Once the example is cleared, both of the chosen structure's teams go on.
+    act(() => useWorkspaceStore.setState({ orgTeams: [] }));
+    expect(
+      screen.getByText("Adds 2 teams to Team Types, with their types and the people added by name.")
+    ).toBeInTheDocument();
   });
 
   it("runs the map's own team checks first, adding nothing when a team would lose people", () => {

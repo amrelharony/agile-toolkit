@@ -579,6 +579,9 @@ describe("the page", () => {
       }),
     ]);
     expect(logs.map((l) => l.action)).toContain("initiative_added");
+    // History holds ids, never the typed name or owner.
+    const added = logs.find((l) => l.action === "initiative_added");
+    expect(added?.payload).toEqual({ initiativeId: stored()?.initiatives[0].id });
   });
 
   it("advances on a backdated day, refuses one before the last move, steps back, with Undo", () => {
@@ -734,6 +737,9 @@ describe("the page", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Delete Trunk-based development" }));
     expect(stored()?.initiatives.map((i) => i.id)).toEqual(["i2"]);
+    expect(logs.find((l) => l.action === "initiative_removed")?.payload).toEqual({
+      initiativeId: "i1",
+    });
     undoLast();
     expect(stored()?.initiatives.map((i) => i.id)).toEqual(["i1", "i2"]);
     fireEvent.click(screen.getByRole("button", { name: "Clear all" }));

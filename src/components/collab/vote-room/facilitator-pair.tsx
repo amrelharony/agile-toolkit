@@ -38,7 +38,7 @@ import {
 } from "@/lib/realtime/vote-room/pair";
 import { pairLayoutOf } from "@/lib/realtime/vote-room/pair-layout";
 import { VOTE_LIMITS, type PairRoomTool } from "@/lib/realtime/vote-room/protocol";
-import { spotName } from "@/lib/quick-vote/grid";
+import { spotName } from "@/lib/quick-vote/spot";
 import { PairRoundResults } from "./round-views";
 import { announceToolMoment } from "@/lib/agent/mascot/tool-moments";
 import { useSaveRound, type SavePairRound } from "./save-round";
@@ -68,6 +68,48 @@ interface BadCells {
 const WHOLE_RE = /^\d+$/;
 const COUNT_ERROR = "Enter whole numbers, 0 or more, in every box.";
 const OVER_CAP_ERROR = `At most ${VOTE_LIMITS.maxTallyBallots} in a box.`;
+
+/**
+ * A count table's scroller. A plain one, not .scroll-x-snap: that one bleeds
+ * past the card's padding on phones and left the row labels against the
+ * border. On a phone a five-column grid is wider than the card, so while
+ * columns are hidden to the right its right edge fades: the cue that it
+ * scrolls (the table would otherwise end cleanly after its third column).
+ */
+function CountScroller({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // A pixel of slack: scrollLeft is fractional on high-density screens.
+    const update = () => setMore(el.scrollLeft < el.scrollWidth - el.clientWidth - 1);
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    observer?.observe(el);
+    if (el.firstElementChild) observer?.observe(el.firstElementChild);
+    return () => {
+      el.removeEventListener("scroll", update);
+      observer?.disconnect();
+    };
+  }, []);
+  return (
+    // `isolate` keeps the fade's z-index inside the card.
+    <div className="relative isolate">
+      <div ref={ref} className="overflow-x-auto">
+        {children}
+      </div>
+      {more && (
+        <div
+          aria-hidden="true"
+          data-scroll-fade=""
+          className="pointer-events-none absolute inset-y-0 right-0 z-[1] w-8 bg-gradient-to-l from-card"
+        />
+      )}
+    </div>
+  );
+}
 
 function blankCells(sheet: PairSheet): Cells {
   const width = sheet.answers.length * sheet.answers.length;
@@ -241,7 +283,7 @@ export function FacilitatorPair({
                     </>
                   )}
                 </legend>
-                <div className="scroll-x-snap">
+                <CountScroller>
                   <table className="text-xs">
                     <thead>
                       <tr>
@@ -327,7 +369,7 @@ export function FacilitatorPair({
                         ))}
                     </tbody>
                   </table>
-                </div>
+                </CountScroller>
                 {bad[item.id]?.cells.length ? (
                   <p id={errorId(i)} className="text-xs text-danger" role="alert">
                     {bad[item.id].message}

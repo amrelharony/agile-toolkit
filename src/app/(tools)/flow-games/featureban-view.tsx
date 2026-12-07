@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { Coins, LayoutGrid, ListChecks, Play } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { ChartDataTable } from "@/components/shared/chart-data-table";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,7 @@ import {
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup } from "@/components/ui/toggle-group";
-import { fmt, plural } from "@/lib/charts/chart-text";
+import { cell, fmt, plural, type ChartTable } from "@/lib/charts/chart-text";
 import {
   CHECKING,
   DOING,
@@ -718,51 +719,32 @@ function Figure({ label, value, note }: { label: string; value: string; note?: s
 }
 
 function Compare({ run, played }: { run: RunOf<"featureban">; played: FbRound[] }) {
+  // The shared data table: each round's name stays pinned while the figures
+  // scroll, and a fade at the edge says more columns are to the right.
+  const table: ChartTable = {
+    caption: "The rounds compared",
+    columns: [
+      "Round",
+      "Lead time (Little's Law), days",
+      "Cards finished",
+      "Average WIP",
+      "Unfinished",
+    ],
+    rows: played.map((r) => {
+      const m = roundMetrics(r);
+      return [
+        `${r.n}: ${limitsText(r.limits)}`,
+        cell(m.lead),
+        cell(m.throughput),
+        cell(m.avgWip),
+        cell(m.unfinished),
+      ];
+    }),
+  };
   return (
     <div className="min-w-0 space-y-2">
       <p className="text-sm text-text">{runTakeaway(run)}</p>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <caption className="pb-2 text-left text-xs text-sub">The rounds compared</caption>
-          <thead>
-            <tr className="text-xs text-sub">
-              <th scope="col" className="px-2 py-1 text-left font-medium">
-                Round
-              </th>
-              <th scope="col" className="px-2 py-1 text-right font-medium">
-                Lead time (Little&apos;s Law), days
-              </th>
-              <th scope="col" className="px-2 py-1 text-right font-medium">
-                Cards finished
-              </th>
-              <th scope="col" className="px-2 py-1 text-right font-medium">
-                Average WIP
-              </th>
-              <th scope="col" className="px-2 py-1 text-right font-medium">
-                Unfinished
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {played.map((r) => {
-              const m = roundMetrics(r);
-              return (
-                <tr key={r.n} className="border-t border-border">
-                  <th scope="row" className="px-2 py-1 text-left font-normal text-text">
-                    {r.n}: {limitsText(r.limits)}
-                  </th>
-                  <td className="px-2 py-1 text-right font-data">
-                    {m.lead === null ? "–" : fmt(m.lead)}
-                  </td>
-                  <td className="px-2 py-1 text-right font-data">{fmt(m.throughput)}</td>
-                  <td className="px-2 py-1 text-right font-data">{fmt(m.avgWip)}</td>
-                  <td className="px-2 py-1 text-right font-data">{fmt(m.unfinished)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <ChartDataTable table={table} />
     </div>
   );
 }

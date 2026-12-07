@@ -176,6 +176,15 @@ interface VoteRoundPanelBase {
    */
   onLiveChange?: (room: LiveVoteRoom | null) => void;
   /**
+   * Told true once the room this panel hosts has ended (End room, 30
+   * minutes idle, its time limit, or live rooms turned unavailable) while
+   * its ended panel still shows, and false when the host closes that panel
+   * or the panel goes. `onLiveChange` keeps reporting the room until Close,
+   * so results not saved can still be asked about; a tool goes by this to
+   * stop saying the round is still open, or that leaving ends it.
+   */
+  onRoomEndedChange?: (ended: boolean) => void;
+  /**
    * Set while a live room this panel hosts is open to a function that ends
    * it for every phone and resolves once the end has gone out: for a tool
    * about to take the room away (`HostVoteRoomProps.endRoomRef`).
@@ -498,6 +507,26 @@ export function VoteRoundPanel(props: VoteRoundPanelProps) {
     onLiveChangeRef.current?.({ ...room });
   }, [unsaved]);
 
+  // Tell the tool when the hosted room has ended, and when that's over.
+  const [ended, setEnded] = useState(false);
+  const onEndedRef = useRef(props.onRoomEndedChange);
+  onEndedRef.current = props.onRoomEndedChange;
+  const roomEnded = hosting !== null && ended;
+  const endedReported = useRef(false);
+  useEffect(() => {
+    if (endedReported.current === roomEnded) return;
+    endedReported.current = roomEnded;
+    onEndedRef.current?.(roomEnded);
+  }, [roomEnded]);
+  useEffect(
+    () => () => {
+      if (!endedReported.current) return;
+      endedReported.current = false;
+      onEndedRef.current?.(false);
+    },
+    []
+  );
+
   if (live && lastRound.current) {
     return (
       <HostVoteRoom
@@ -514,10 +543,12 @@ export function VoteRoundPanel(props: VoteRoundPanelProps) {
         endRoomRef={props.endRoomRef}
         askOnce={isScalePanel(props) ? props.askOnce : undefined}
         onUnsavedChange={setUnsaved}
+        onEndedChange={setEnded}
         onClosed={() => {
           clearVisitorIdentity(live.code);
           refocus.current = true;
           setUnsaved(false);
+          setEnded(false);
           setLive(null);
         }}
       />

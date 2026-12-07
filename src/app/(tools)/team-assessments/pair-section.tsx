@@ -17,7 +17,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { RoundCompare } from "@/components/assessments/round-compare";
-import { LIVE_PICKER_REASON } from "@/components/assessments/instrument-picker";
+import { LIVE_PICKER_REASON } from "@/components/assessments/use-loaded-instruments";
 import { scoreRound } from "@/lib/assessments/score";
 import type { AssessmentInstrument } from "@/lib/assessments/types";
 import type { AssessmentRound } from "@/lib/stores/workspace-types";

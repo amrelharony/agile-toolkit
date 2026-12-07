@@ -1,6 +1,6 @@
 import { exampleId } from "@/lib/utils/example-id";
 import type { CandidateScore, HiringCandidate } from "@/lib/hiring/candidates/model";
-import { EXAMPLE_PLAN_ID } from "../example";
+import { EXAMPLE_PLAN_ID } from "../example-ids";
 
 /**
  * The example plan's two candidates, in the kit's own store, under example

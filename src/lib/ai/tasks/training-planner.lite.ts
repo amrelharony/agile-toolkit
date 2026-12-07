@@ -69,6 +69,24 @@ const key = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
 
 /* ── Inputs a plan makes ────────────────────────────────────────────── */
 
+/** The objectives an outline sends, in the order sent: cut, blank ones left out, at most the cap. */
+function sentObjectives(plan: TrainingPlan): { id: string; text: string }[] {
+  return plan.objectives
+    .map((o) => ({ id: o.id, text: cut(o.text, TRAINING_AI_TEXT_MAX) }))
+    .filter((o) => o.text)
+    .slice(0, TRAINING_AI_OBJECTIVES_MAX);
+}
+
+/**
+ * The ids of the objectives `outlineInputFor(plan)` sends, in the same
+ * order: an answer's `serves` indexes point into this list, so a page keeps
+ * it with the answer and maps them through it, not through the plan as it
+ * is when a suggestion is accepted.
+ */
+export function outlineObjectiveIdsFor(plan: TrainingPlan): string[] {
+  return sentObjectives(plan).map((o) => o.id);
+}
+
 /** The outline's input for `plan`: its title, who it's for, its length, objectives and module titles. */
 export function outlineInputFor(plan: TrainingPlan): OutlineInput {
   const minutes = Math.min(
@@ -80,10 +98,7 @@ export function outlineInputFor(plan: TrainingPlan): OutlineInput {
     title: cut(plan.title, TRAINING_AI_TEXT_MAX),
     ...(audience ? { audience } : {}),
     minutes,
-    objectives: plan.objectives
-      .map((o) => cut(o.text, TRAINING_AI_TEXT_MAX))
-      .filter(Boolean)
-      .slice(0, TRAINING_AI_OBJECTIVES_MAX),
+    objectives: sentObjectives(plan).map((o) => o.text),
     existing: plan.modules
       .map((m) => cut(m.title, TRAINING_AI_TEXT_MAX))
       .filter(Boolean)

@@ -2,7 +2,8 @@
 
 /**
  * "Runs" (P3.8 a2): the workshop runs kept so far, newest first, each with
- * its title, format, day, status and the example tag, and Open and Delete.
+ * its title, format, day, status (Done or In progress) and the example tag,
+ * and Open and Delete.
  * Shown once there is one. It reads only the runs' heads (lib/liberating-
  * structures/run-head), so the capture formats never ride on the page's
  * first load.
@@ -55,6 +56,15 @@ export const RunsList = forwardRef<
           const current = h.id === openId;
           // Two runs can share a title: the format and day tell their buttons apart.
           const which = [name, h.date ? headDay(h.date) : ""].filter(Boolean).join(", ");
+          // One run of text, each dot held to the word before it, so a wrapped line never
+          // starts with "·". "In progress", not "Open": Open is the row's button.
+          const meta = [
+            name,
+            h.date ? headDay(h.date) : "",
+            h.status === "done" ? "Done" : "In progress",
+          ]
+            .filter(Boolean)
+            .join(" · ");
           return (
             <li
               key={h.id}
@@ -64,9 +74,7 @@ export const RunsList = forwardRef<
               <div className="min-w-0 flex-1 basis-48">
                 <p className="break-words text-sm font-medium text-text">{h.title}</p>
                 <p className="flex flex-wrap items-center gap-1.5 text-xs text-sub">
-                  <span>{name}</span>
-                  {h.date && <span>· {headDay(h.date)}</span>}
-                  <span>· {h.status === "done" ? "Done" : "Open"}</span>
+                  <span className="min-w-0">{meta}</span>
                   {isExampleId(h.id) && (
                     <Badge variant="outline" className="text-xs">
                       Example

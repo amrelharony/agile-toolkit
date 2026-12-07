@@ -183,6 +183,30 @@ describe("before the room", () => {
   });
 });
 
+describe("said once", () => {
+  it("keeps the waiting line's player count out of any live region", async () => {
+    const lobby = (here: number) =>
+      room({ screen: screenOf({ game: null, phase: "lobby", question: null, here }) });
+    const { redraw } = await show(lobby(1));
+    const line = screen.getByText(/Waiting for the host to start the quiz\./);
+    expect(line.closest("[role=status], [aria-live]")).toBeNull();
+    announce.mockClear();
+    await redraw(lobby(2));
+    expect(screen.getByText(/Waiting for the host to start the quiz\. 2 players here\./)).toBe(
+      line
+    );
+    expect(announce).not.toHaveBeenCalled();
+  });
+
+  it("moves focus to the end's heading without saying the same words again", async () => {
+    const { redraw } = await show(room());
+    announce.mockClear();
+    await redraw(room({ screen: screenOf({ phase: "done", question: null, board: null }) }));
+    expect(screen.getByRole("heading", { name: "The quiz is over" })).toHaveFocus();
+    expect(announce.mock.calls.filter(([m]) => /quiz is over/i.test(m))).toHaveLength(0);
+  });
+});
+
 describe("a question", () => {
   it("letters the options, gives each a 44 px row and its own name, and locks the pick in", async () => {
     const r = room();

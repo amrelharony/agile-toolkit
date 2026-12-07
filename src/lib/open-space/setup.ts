@@ -103,6 +103,26 @@ export function setupOf(e: OpenSpaceEvent): SetupDraft {
   };
 }
 
+/**
+ * The draft with the lane ids the stored event has now added to its
+ * `takenIds`: a space or slot added elsewhere while the form was open (Amr's
+ * update of the event) is never handed to a new row, so the sessions placed
+ * on it go back to Not placed yet rather than under a differently named lane.
+ */
+export function withStoredLanes(
+  d: SetupDraft,
+  stored: Pick<OpenSpaceEvent, "spaces" | "slots"> | null | undefined
+): SetupDraft {
+  if (!stored) return d;
+  return {
+    ...d,
+    takenIds: {
+      spaces: [...(d.takenIds?.spaces ?? []), ...stored.spaces.map((s) => s.id)],
+      slots: [...(d.takenIds?.slots ?? []), ...stored.slots.map((s) => s.id)],
+    },
+  };
+}
+
 /** A whole number typed in a field: undefined for blank, NaN for anything else. */
 function wholeOf(raw: string): number | undefined {
   const t = raw.trim();

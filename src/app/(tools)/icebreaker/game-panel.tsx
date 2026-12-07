@@ -61,6 +61,12 @@ const ENDER_CONFIRM: Readonly<Record<RoomEnder, string>> = {
   end: "Close the game",
   restart: "End it and start",
 };
+/** The same, once the room has ended on its own and only its result is left to lose. */
+const ENDED_CONFIRM: Readonly<Record<RoomEnder, string>> = {
+  switch: "Switch anyway",
+  end: "Close the game",
+  restart: "Start anyway",
+};
 
 /** Whether closing the session loses anything played or typed. */
 const holdsWork = (s: GameSession) =>
@@ -103,7 +109,10 @@ export interface GamePanelProps {
  * the room plays that game (the kit takes a snapshot at Start): switching
  * to another game, Close the game and a new start while a room is open ask
  * first, then end it for every phone with the signed end. Close the game is
- * not the room's own End game, which ends only the quiz in play.
+ * not the room's own End game, which ends only the quiz in play. A room
+ * that has ended on its own (End room, idle, its time limit) unlocks the
+ * setup while its ended panel shows; leaving it asks only while its result
+ * isn't saved, and never says it is live.
  */
 export function GamePanel({
   session,
@@ -121,6 +130,8 @@ export function GamePanel({
   const endRoomRef: EndLiveRoomRef = useRef(null);
   const [live, setLive] = useState<{ game: QuizGame; onSave?: SaveQuizResult } | null>(null);
   const [room, setRoom] = useState<{ unsaved: boolean } | null>(null);
+  /** The room has ended on its own; only its ended panel (and any unsaved result) is left. */
+  const [ended, setEnded] = useState(false);
   const [roomKey, setRoomKey] = useState(0);
   const [pending, setPending] = useState<{ ends: RoomEnder; go: () => void } | null>(null);
   const [focusTick, setFocusTick] = useState(focusRequest);
@@ -128,6 +139,8 @@ export function GamePanel({
   const liveFocus = useRef(false);
   const roomRef = useRef(room);
   roomRef.current = room;
+  const endedRef = useRef(ended);
+  endedRef.current = ended;
 
   // Focus "Now playing" when the page asks (Play it here) or a switch lands.
   useEffect(() => setFocusTick((n) => Math.max(n, focusRequest)), [focusRequest]);
@@ -145,10 +158,19 @@ export function GamePanel({
     roomHeadingRef.current?.focus();
   }, [live]);
 
-  /** Do `go` now, or ask first while a room is open. */
+  /**
+   * Do `go` now, or ask first while a room is open, or has ended with a
+   * result not saved. An ended room with nothing to lose goes at once, with
+   * a fresh room panel in place of its ended one.
+   */
   const guard = useCallback((ends: RoomEnder, go: () => void) => {
-    if (roomRef.current) setPending({ ends, go });
-    else go();
+    const open = roomRef.current;
+    if (open && (!endedRef.current || open.unsaved)) {
+      setPending({ ends, go });
+    } else if (open) {
+      setRoomKey((k) => k + 1);
+      go();
+    } else go();
   }, []);
 
   /** Close this game, and open `next` when switching; Undo brings it back while it held anything. */
@@ -212,12 +234,12 @@ export function GamePanel({
     session,
     activity,
     people,
-    roomOpen: room !== null,
+    roomOpen: room !== null && !ended,
     liveGame: live?.game ?? null,
     refreshLive: (game) => {
       // An open room keeps its game (the kit takes it at Start, and the
-      // setup is locked while the room is open).
-      if (roomRef.current) return;
+      // setup is locked while the room is open); an ended one is done with it.
+      if (roomRef.current && !endedRef.current) return;
       setLive((l) => {
         if (!l) return l;
         if (!game) return null;
@@ -300,6 +322,7 @@ export function GamePanel({
               game={live?.game ?? null}
               onSave={live?.onSave}
               onLiveChange={setRoom}
+              onRoomEndedChange={setEnded}
               endRoomRef={endRoomRef}
               startLabel="Open the room"
             />
@@ -322,14 +345,28 @@ export function GamePanel({
           onOpenChange={(open) => {
             if (!open) setPending(null);
           }}
-          title="End the live room?"
-          description={`The room on ${activity.name} is still live. ${
-            ENDER_TEXT[pending?.ends ?? "end"]
-          } ends it for every phone in it${
-            room?.unsaved ? ", and the result not saved yet is lost." : "."
-          }`}
-          confirmLabel={ENDER_CONFIRM[pending?.ends ?? "end"]}
-          cancelLabel="Keep the room"
+          title={
+            ended
+              ? room?.unsaved
+                ? "Lose the room's result?"
+                : "The room has ended"
+              : "End the live room?"
+          }
+          description={
+            ended
+              ? room?.unsaved
+                ? `The room on ${activity.name} has ended, and its result isn't saved yet. ${
+                    ENDER_TEXT[pending?.ends ?? "end"]
+                  } loses it.`
+                : `The room on ${activity.name} has ended, with nothing left to save.`
+              : `The room on ${activity.name} is still live. ${
+                  ENDER_TEXT[pending?.ends ?? "end"]
+                } ends it for every phone in it${
+                  room?.unsaved ? ", and the result not saved yet is lost." : "."
+                }`
+          }
+          confirmLabel={(ended ? ENDED_CONFIRM : ENDER_CONFIRM)[pending?.ends ?? "end"]}
+          cancelLabel={ended && room?.unsaved ? "Keep the result" : "Keep the room"}
           onConfirm={() => {
             const go = pending?.go;
             setPending(null);

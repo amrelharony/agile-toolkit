@@ -240,7 +240,7 @@ export function DataTable<Row>({
       {/* Mobile: stacked cards, with the sort as a select (no headers to click) */}
       {sortable.length > 0 && (
         <div className="mb-2 flex items-center gap-2 md:hidden">
-          <label htmlFor={sortSelectId} className="text-xs text-sub">
+          <label htmlFor={sortSelectId} className="shrink-0 text-xs text-sub">
             Sort by
           </label>
           <select
@@ -250,7 +250,7 @@ export function DataTable<Row>({
               const [key, dir] = e.target.value.split(":");
               changeSort(key ? { key, dir: dir as SortDirection } : undefined);
             }}
-            className="h-11 rounded border border-border bg-surface-deep px-2 text-base text-text focus:border-accent focus:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            className="h-11 min-w-0 flex-1 rounded border border-border bg-surface-deep px-2 text-base text-text focus:border-accent focus:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             {!defaultSort && <option value="">As listed</option>}
             {sortable.flatMap((col) => [
