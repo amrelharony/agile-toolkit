@@ -155,3 +155,24 @@ export const retroFormats: RetroFormat[] = [
     ],
   },
 ];
+
+/**
+ * An overall retro across teams (the tools plan's phase 3, P3.10): after
+ * their own retros, each team brings its top items, the room finds what
+ * they share and agrees changes no team can make alone. Kept out of
+ * `retroFormats`, so Surprise me, the format count and every list of the
+ * team formats leave it out: the format picker starts it from a card of
+ * its own, with the teams (lib/retro/overall). Its id and column keys are
+ * lib/retro/overall-format's.
+ */
+export const OVERALL_RETRO_FORMAT: RetroFormat = {
+  id: "overall",
+  name: "Overall retro",
+  description:
+    "For several teams after their own retros: each brings its top items, you find what's shared, and agree changes no team can make alone.",
+  columns: [
+    { key: "across-helps", label: "Helps across teams", color: "#00ff88", icon: "✦" },
+    { key: "between-us", label: "Gets in the way between teams", color: "#f59e0b", icon: "△" },
+    { key: "system", label: "Change the system", color: "#00f0ff", icon: "↻" },
+  ],
+};

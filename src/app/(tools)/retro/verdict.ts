@@ -1,6 +1,7 @@
 import { listAnd, plural } from "@/lib/charts/chart-text";
 import { retroVotes } from "@/lib/retro/board";
 import type { RetroFacts } from "@/lib/retro/facts";
+import { isOverallRetro } from "@/lib/retro/overall-format";
 import { goalClause } from "./facts-text";
 import { shortText } from "./helpers";
 import type { BoardState, RetroCard } from "./types";
@@ -37,6 +38,7 @@ export function retroVerdict(
   switch (state.phase) {
     case "write": {
       if (tops.length === 0) {
+        if (isOverallRetro(state)) return "No cards yet: add each team's top items.";
         return facts
           ? `No cards yet: start with what happened in ${facts.sprintName}.`
           : "No cards yet: start with what happened since the last retro.";

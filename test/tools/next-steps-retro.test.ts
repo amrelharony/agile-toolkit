@@ -10,7 +10,7 @@ import type {
   Workspace,
 } from "@/lib/stores/workspace-types";
 import { blankRetroBoard } from "@/lib/retro/board";
-import { retroFormats } from "@/lib/constants/retro-formats";
+import { OVERALL_RETRO_FORMAT, retroFormats } from "@/lib/constants/retro-formats";
 import { LS_CATALOG } from "@/lib/liberating-structures/catalog";
 
 /**
@@ -89,6 +89,23 @@ describe("retro", () => {
       ["retro-follow-up", "/retro-actions"],
       ["retro-plan-next", "/sprint-planning?sprint=s3"],
     ]);
+  });
+
+  it("follows up an overall retro's actions, but never plans a team's sprint from it", () => {
+    const out = steps("retro", {
+      retroBoards: [
+        {
+          ...blankRetroBoard(OVERALL_RETRO_FORMAT, { teams: ["Checkout", "Payments"] }),
+          cards: [action("a", { assignee: "Sam", columnKey: "system" })],
+          phase: "actions",
+        },
+      ],
+      sprints: [
+        sprint({ status: "completed" }),
+        sprint({ id: "s3", name: "Sprint 3", status: "planned" }),
+      ],
+    });
+    expect(out.map((s) => s.id)).toEqual(["retro-follow-up"]);
   });
 
   it("ignores example cards and stays quiet without a board", () => {

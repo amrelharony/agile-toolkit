@@ -46,6 +46,7 @@ import { cycleStats } from "@/lib/kanban/flow";
 import { impedimentStatus } from "@/lib/impediments/model";
 import { RETRO_CURRENT_ID, collectRetroActions, followThroughByRetro } from "@/lib/retro/actions";
 import { hasOwnCards } from "@/lib/retro/board";
+import { isOverallRetro } from "@/lib/retro/overall-format";
 import { LS_DOC_ID } from "@/lib/liberating-structures/doc";
 import { KANBAN_BOARD_ID, STORY_MAP_ID } from "@/lib/stores/workspace-types";
 import type { CeremonyCadenceDoc, SprintSeries } from "@/lib/stores/workspace-types";
@@ -2189,7 +2190,13 @@ const RULES: Record<string, NextStepRule<object>> = {
         });
       }
       const next = nextPlannedSprint(sprints);
-      if (next && current && hasOwnCards(current) && current.phase === "actions") {
+      if (
+        next &&
+        current &&
+        hasOwnCards(current) &&
+        current.phase === "actions" &&
+        !isOverallRetro(current)
+      ) {
         steps.push({
           id: "retro-plan-next",
           label: `Plan ${next.name}`,

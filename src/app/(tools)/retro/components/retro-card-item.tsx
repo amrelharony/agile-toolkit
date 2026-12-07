@@ -31,8 +31,14 @@
  * is left (OwnerField). A card another tool sent here (a kudos, a red health
  * check) links back to it ("From kudos"). Example cards can't be sent to
  * another tool: the example must never reach the team's real backlog.
+ *
+ * On an overall retro (`teams`), the host's card has a team select: the
+ * team that raised it ("No team" clears it), or on an action item "Which
+ * team takes it?", where "All teams" is one more choice. A participant
+ * never gets `teams`: team tags stay on the host's board.
  */
 
+import { useId } from "react";
 import { motion } from "framer-motion";
 import { Heart, Trash2, CheckSquare, Square, Pencil, Undo2 } from "lucide-react";
 import { SourceLink } from "@/components/handoff/source-link";
@@ -50,6 +56,7 @@ import type { HandoffLink } from "@/lib/handoffs/types";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { RETRO_ACTION_ROUTES } from "@/lib/retro/actions";
 import { RETRO_CURRENT_ID } from "@/lib/retro/board";
+import { ALL_TEAMS, ALL_TEAMS_LABEL, teamIn } from "@/lib/retro/overall-format";
 import type { BoardPhase, RetroCard } from "../types";
 import { shortText } from "../helpers";
 import { OwnerField } from "./owner-field";
@@ -71,6 +78,16 @@ export { RETRO_ACTION_ROUTES };
  */
 const CARD_ICON_TOUCH =
   "min-touch-coarse pointer-coarse:-my-3 inline-flex items-center justify-center";
+
+/**
+ * An overall retro card's team select: 44 px and 16 px text on a phone (no
+ * iOS zoom on focus), compact for a mouse.
+ */
+const TEAM_SELECT_CLASS =
+  "h-11 min-w-0 max-w-full rounded-md border border-border bg-cardH px-2 text-base text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-fine:h-7 pointer-fine:text-xs";
+
+/** The select's value for no team. */
+const NO_TEAM = "";
 
 /** In place of "Send to…" on an example card. */
 export function ExampleNotSent({ className }: { className?: string }) {
@@ -102,6 +119,8 @@ export function RetroCardItem({
   myVotes = 0,
   onUnvote,
   unvoteLabel = "Take my vote back",
+  teams,
+  onTeamChange,
 }: {
   card: RetroCard;
   allCards: RetroCard[];
@@ -137,8 +156,15 @@ export function RetroCardItem({
   onUnvote?: (id: string) => void;
   /** The take-back button's name: "Take my vote back", or one naming the voter. */
   unvoteLabel?: string;
+  /** An overall retro's teams: the card gets a team select. */
+  teams?: readonly string[] | null;
+  /** Set the card's team (null for none). */
+  onTeamChange?: (id: string, team: string | null) => void;
 }) {
   const edit = useInlineEdit();
+  const teamId = useId();
+  const showTeam = canModerate && Boolean(teams && teams.length > 0 && onTeamChange);
+  const team = teams ? (teamIn(card, teams) ?? NO_TEAM) : NO_TEAM;
   const otherCards = allCards.filter(
     (c) => c.id !== card.id && c.columnKey === card.columnKey && c.groupedWith === null
   );
@@ -325,6 +351,34 @@ export function RetroCardItem({
           )}
         </div>
       </div>
+
+      {/* An overall retro: the team that raised it, or that takes an action */}
+      {showTeam && teams && onTeamChange && (
+        <div className="relative z-10 mt-2 flex min-w-0 flex-wrap items-center gap-1.5 border-t border-border pt-2">
+          <span aria-hidden="true" className="text-xs text-sub">
+            {card.isActionItem ? "Which team takes it?" : "Team"}
+          </span>
+          <select
+            id={teamId}
+            value={team}
+            onChange={(e) => onTeamChange(card.id, e.target.value || null)}
+            aria-label={
+              card.isActionItem
+                ? `Which team takes “${shortText(card.text)}”?`
+                : `Team of “${shortText(card.text)}”`
+            }
+            className={TEAM_SELECT_CLASS}
+          >
+            <option value={NO_TEAM}>{card.isActionItem ? "No team yet" : "No team"}</option>
+            {teams.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+            {card.isActionItem && <option value={ALL_TEAMS}>{ALL_TEAMS_LABEL}</option>}
+          </select>
+        </div>
+      )}
 
       {/* Group with selector */}
       {phase === "write" && canModerate && otherCards.length > 0 && (

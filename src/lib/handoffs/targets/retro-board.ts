@@ -33,8 +33,10 @@ export { RETRO_CARD_MAX };
  * things over (To Discuss, Learned, Island, Improve, Start), never into Stop,
  * Mad or Drop; on Mad, Sad, Glad it takes Glad. On a Celebration Grid a concern
  * is a practice that let us down, an appreciation one that worked, and a
- * question an experiment to learn from. Lists only grow at their ends, so
- * every other format keeps its columns.
+ * question an experiment to learn from. On an overall retro a concern gets in
+ * the way between teams, an appreciation helps across teams, and a question
+ * asks to change the system. Lists only grow at their ends, so every other
+ * format keeps its columns.
  */
 const COLUMN_PREFERENCE: Record<NonNullable<HandoffSource["tone"]>, readonly string[]> = {
   concern: [
@@ -49,6 +51,7 @@ const COLUMN_PREFERENCE: Record<NonNullable<HandoffSource["tone"]>, readonly str
     "rocks",
     "lows",
     "practice-failed",
+    "between-us",
   ],
   appreciation: [
     "glad",
@@ -60,6 +63,7 @@ const COLUMN_PREFERENCE: Record<NonNullable<HandoffSource["tone"]>, readonly str
     "to-discuss",
     "highs",
     "practice-worked",
+    "across-helps",
   ],
   question: [
     "to-discuss",
@@ -70,6 +74,7 @@ const COLUMN_PREFERENCE: Record<NonNullable<HandoffSource["tone"]>, readonly str
     "glad",
     "steady",
     "experiment-failed",
+    "system",
   ],
 };
 

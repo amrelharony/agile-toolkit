@@ -1,5 +1,6 @@
 import { exampleId } from "@/components/tool-frame/example-data";
-import type { Story } from "@/lib/stores/workspace-types";
+import type { MultiTeamPick, MultiTeamRefinement, Story } from "@/lib/stores/workspace-types";
+import { todayLocalISO } from "@/lib/utils/formatters";
 import type { Criterion } from "./store";
 
 const DAY_MS = 86_400_000;
@@ -103,4 +104,50 @@ export function buildExample(criteria: readonly Criterion[], now: Date = new Dat
       },
     };
   });
+}
+
+/** The example's teams: a card team, a payments team and the app team. */
+const EXAMPLE_TEAMS = ["Cards", "Payments and transfers", "Mobile app"];
+
+/**
+ * Who likely takes each example story (by its title), with the others it
+ * also needs. Three stories are left undecided, so "Suggest without AI" has
+ * something to do (the transfers story shares a word with its team).
+ */
+const EXAMPLE_PICKS: Readonly<Record<string, Omit<MultiTeamPick, "storyId">>> = {
+  "Freeze a lost card from the app": { team: "Cards", also: ["Mobile app"] },
+  "Show pending transactions in the feed": { team: "Payments and transfers" },
+  "Split a bill with contacts": {
+    team: "Payments and transfers",
+    also: ["Mobile app"],
+    question: "Can the contact picker show only the people who bank with us?",
+    questionFor: "Mobile app",
+  },
+  "Biometric login on tablets": { team: "Mobile app" },
+  "Dark mode for the app": { team: "Mobile app" },
+};
+
+/**
+ * The example's session with several teams, over the example stories
+ * (`buildExample`), with an "example-" id. It lives in the refinement store
+ * beside them, never in the workspace.
+ */
+export function buildExampleSession(
+  stories: readonly Story[],
+  now: Date = new Date()
+): MultiTeamRefinement {
+  const at = now.toISOString();
+  return {
+    id: exampleId("refinement-session"),
+    title: "Banking app refinement",
+    date: todayLocalISO(now),
+    teams: [...EXAMPLE_TEAMS],
+    picks: stories.flatMap((s) => {
+      const pick = EXAMPLE_PICKS[s.title];
+      return pick ? [{ storyId: s.id, ...pick }] : [];
+    }),
+    status: "open",
+    createdAt: at,
+    updatedAt: at,
+  };
 }

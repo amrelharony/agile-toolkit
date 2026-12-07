@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { type RetroFormat } from "@/lib/constants/retro-formats";
+import { OVERALL_RETRO_FORMAT, type RetroFormat } from "@/lib/constants/retro-formats";
+import { plural } from "@/lib/charts/chart-text";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { undoable } from "@/lib/utils/undoable";
 import type { RetroBoard, Sprint } from "@/lib/stores/workspace-types";
@@ -26,7 +27,12 @@ import {
   pastRetros,
   retroArchivesToPrune,
 } from "./archive";
-import { buildExample, withoutExampleCards } from "./example";
+import {
+  buildExample,
+  buildOverallExample,
+  isOverallExampleBoard,
+  withoutExampleCards,
+} from "./example";
 import { clearPlan } from "./plan-store";
 
 // ── Root Client ──────────────────────────────────────────────
@@ -74,6 +80,11 @@ export function RetroClient() {
   const newBoardSprintId =
     sprintChoice === undefined ? defaultSprintId : (sprintChoice ?? undefined);
 
+  // On an overall retro, which of its teams is ours ("Which team is
+  // yours?"), for "Add our last retro's top 3". Page state only, for the
+  // board's life: never saved with the board, so it never syncs.
+  const [ours, setOurs] = useState<string | null>(null);
+
   const handleSelectFormat = useCallback(
     (format: RetroFormat, opts?: { surprise?: boolean }) => {
       // The picker only shows when there is no board, so nothing is lost here.
@@ -99,6 +110,29 @@ export function RetroClient() {
     [logger, upsertRetroBoard, newBoardSprintId]
   );
 
+  // An overall retro across teams: it follows the last overall retro, and
+  // looks back on no sprint (lib/retro/board leaves it out of every
+  // team's sprint retro).
+  const handleStartOverall = useCallback(
+    (teams: string[], oursTeam: string | null) => {
+      const boards = useWorkspaceStore.getState().retroBoards ?? [];
+      if (boards.some((b) => b.id === RB_ID)) return;
+      const previous = newestArchivedRetro(boards, { overall: true });
+      const board = blankRetroBoard(OVERALL_RETRO_FORMAT, {
+        ...(previous ? { previousRetroId: previous.id } : {}),
+        teams,
+      });
+      upsertRetroBoard(board);
+      setOurs(oursTeam);
+      setSprintChoice(undefined);
+      setLinkedSprint(null);
+      clearPlan();
+      logger.log(RETRO_ACTIONS.FORMAT_CHANGED, { format: OVERALL_RETRO_FORMAT.name });
+      logger.log(RETRO_ACTIONS.TEAMS_SET, { teams: board.teams?.length ?? 0 });
+    },
+    [logger, upsertRetroBoard]
+  );
+
   // "New Retro" keeps the finished board under Past retros (with its action
   // items) before clearing the current one. Example cards aren't the team's
   // retro, so they aren't kept. Past retros keep the latest
@@ -111,6 +145,7 @@ export function RetroClient() {
     if (cur.cards.length === 0) {
       // An empty board has nothing to keep or to undo.
       removeRetroBoard(RB_ID);
+      setOurs(null);
       logger.log(RETRO_ACTIONS.RETRO_RESET, {});
       return;
     }
@@ -129,6 +164,7 @@ export function RetroClient() {
         if (archive) upsertRetroBoard(archive);
         removeRetroBoard(RB_ID);
         clearPlan();
+        setOurs(null);
         logger.log(RETRO_ACTIONS.RETRO_RESET, {});
       },
       revert: () => {
@@ -155,12 +191,44 @@ export function RetroClient() {
     upsertRetroBoard({ id: RB_ID, ...buildExample() });
   }, [upsertRetroBoard]);
 
+  // The overall retro's example, from its start form. None of its teams is
+  // ours: our last retro's cards never join the example.
+  const handleLoadOverallExample = useCallback(() => {
+    if ((useWorkspaceStore.getState().retroBoards ?? []).some((b) => b.id === RB_ID)) return;
+    upsertRetroBoard({ id: RB_ID, ...buildOverallExample() });
+    setOurs(null);
+  }, [upsertRetroBoard]);
+
   // Removes only the example cards. A board left with none of the user's own
   // cards existed just for the example, so it goes back to the format picker.
   const handleClearExample = useCallback(() => {
     const cur = (useWorkspaceStore.getState().retroBoards ?? []).find((b) => b.id === RB_ID);
     if (!cur) return;
     const cards = withoutExampleCards(cur.cards);
+    // The overall example's teams are made up: kept, they would become a
+    // real overall retro's teams (synced, sent to Amr, followed by the next
+    // one), and there is no control to change them. So its board goes
+    // whole, with the cards added to it, and Undo brings it all back.
+    if (isOverallExampleBoard(cur)) {
+      undoable({
+        id: `retro-clear-overall-example-${cur.cards[0]?.id ?? "empty"}`,
+        label: "Cleared the example",
+        description:
+          cards.length > 0
+            ? `With the ${plural(cards.length, "card")} added to it: its teams were the example's.`
+            : undefined,
+        apply: () => {
+          removeRetroBoard(RB_ID);
+          setOurs(null);
+        },
+        // Unless a new board was started meanwhile: Undo never overwrites it.
+        revert: () => {
+          const now = useWorkspaceStore.getState().retroBoards ?? [];
+          if (!now.some((b) => b.id === RB_ID)) upsertRetroBoard(cur);
+        },
+      });
+      return;
+    }
     if (cards.length === 0) removeRetroBoard(RB_ID);
     else upsertRetroBoard({ ...cur, cards });
   }, [removeRetroBoard, upsertRetroBoard]);
@@ -191,6 +259,8 @@ export function RetroClient() {
       <FormatSelector
         onSelect={handleSelectFormat}
         onLoadExample={handleLoadExample}
+        onStartOverall={handleStartOverall}
+        onLoadOverallExample={handleLoadOverallExample}
         past={past}
         onDeletePast={handleDeletePast}
         sprints={sprints}
@@ -208,6 +278,8 @@ export function RetroClient() {
       onClearExample={handleClearExample}
       logger={logger}
       dropsOff={dropsOff}
+      ours={ours}
+      onOursChange={setOurs}
     />
   );
 }

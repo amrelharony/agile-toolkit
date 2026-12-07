@@ -1,6 +1,6 @@
 /**
  * The Retro board's AI tasks, the lite half pages import (no zod; the
- * defs, with their schemas, are `retro.ts` and load on first AI use): both
+ * defs, with their schemas, are `retro.ts` and load on first AI use): the
  * fallbacks and one ref per task.
  */
 
@@ -8,8 +8,28 @@ import { lazyAiTask } from "../task-ref";
 import { suggestFormat } from "@/lib/retro/suggest";
 import { keywordThemes } from "@/app/(tools)/retro/themes";
 import { keywordRecurring } from "@/lib/retro/recurring-themes";
-import type { GroupTopicsInput, GroupTopicsOutput, SurpriseInput, SurpriseOutput } from "./retro";
-export type { GroupTopicsInput, GroupTopicsOutput, SurpriseInput, SurpriseOutput } from "./retro";
+import {
+  OVERALL_AI_NAME_MAX,
+  OVERALL_AI_THEMES_MAX,
+  OVERALL_AI_THEME_REFS_MAX,
+  sharedThemesFrom,
+} from "@/lib/retro/overall";
+import type {
+  GroupTopicsInput,
+  GroupTopicsOutput,
+  OverallThemesAiInput,
+  OverallThemesAiOutput,
+  SurpriseInput,
+  SurpriseOutput,
+} from "./retro";
+export type {
+  GroupTopicsInput,
+  GroupTopicsOutput,
+  OverallThemesAiInput,
+  OverallThemesAiOutput,
+  SurpriseInput,
+  SurpriseOutput,
+} from "./retro";
 
 /* ── retro.surprise_plan ────────────────────────────────────────────── */
 
@@ -101,4 +121,32 @@ export const groupTopicsFallback = ({ topics }: GroupTopicsInput): GroupTopicsOu
 export const groupTopicsTask = lazyAiTask<GroupTopicsInput, GroupTopicsOutput>(
   { id: "retro.group_topics", toolId: "retro", fallback: groupTopicsFallback },
   () => import("./retro").then((m) => m.groupTopicsTask)
+);
+
+/* ── retro.overall_themes ───────────────────────────────────────────── */
+
+/**
+ * Without AI: the words cards of two or more teams share (the overall
+ * retro's own "Raised by more than one team"), each named by the word,
+ * with no reason. A card in one theme at most; at most
+ * OVERALL_AI_THEMES_MAX themes.
+ */
+export function overallThemesFallback(input: OverallThemesAiInput): OverallThemesAiOutput {
+  if (input.cards.some((c) => c.team < 0 || c.team >= input.teams.length)) {
+    throw new Error("Each card's team must be one of the teams.");
+  }
+  return {
+    themes: sharedThemesFrom(
+      input.cards.map((c) => ({ id: c.ref, team: String(c.team), text: c.text })),
+      OVERALL_AI_THEMES_MAX
+    ).map((t) => ({
+      name: t.name.slice(0, OVERALL_AI_NAME_MAX),
+      cardRefs: t.cardIds.slice(0, OVERALL_AI_THEME_REFS_MAX),
+    })),
+  };
+}
+
+export const overallThemesTask = lazyAiTask<OverallThemesAiInput, OverallThemesAiOutput>(
+  { id: "retro.overall_themes", toolId: "retro", fallback: overallThemesFallback },
+  () => import("./retro").then((m) => m.overallThemesTask)
 );

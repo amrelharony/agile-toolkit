@@ -30,6 +30,17 @@
  * others it holds, and Common words and the AI prompts read only what shows.
  * The room's check is asked while drawing, so a card that just arrived is
  * hidden from the first render it is in.
+ *
+ * Overall retro (several teams; lib/retro/overall): the board looks back on
+ * no sprint, so the sprint picker, the sprint's facts and its kudos are
+ * left out, and "Actions from the last retro" are the last overall
+ * retro's. The teams panel (./overall-panel, loaded with such a board
+ * only) sits above the columns, its team filter narrows them, and each of
+ * the host's cards gets a team select. Team tags never reach a live room.
+ * Nothing vanishes under the filter unannounced: a card written into a
+ * column while one team's cards show is that team's, an add the filter
+ * would hide puts it back on every team, and a re-tag it hides moves focus
+ * to the filter and says so.
  */
 
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
@@ -60,6 +71,7 @@ import type { RetroBoard, RetroCard as StoredRetroCard } from "@/lib/stores/work
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { type BoardState, type RetroCard, PHASES, phaseDescription } from "../types";
 import { carriedOverCard, RETRO_ARCHIVE_LIMIT } from "../archive";
+import { isOverallExampleBoard } from "../example";
 import {
   makeId,
   columnGridClass,
@@ -99,6 +111,25 @@ import type { RetroThumbsHost } from "../room/use-retro-room";
 import { isLeanCoffee } from "@/lib/retro/lean-coffee";
 import { isSeismograph, seismographDays, teamMoodLine } from "@/lib/retro/seismograph";
 import { isCelebrationGrid } from "@/lib/retro/celebration-grid";
+import {
+  ALL_TEAMS,
+  boardTeams,
+  isOverallRetro,
+  matchTeam,
+  teamLabel,
+} from "@/lib/retro/overall-format";
+import {
+  NO_TEAM_FILTER,
+  TEAM_FILTER_LABEL,
+  cardsForTeam,
+  teamFilterCleared,
+  teamFilterLabel,
+} from "@/lib/retro/overall";
+
+// Only an overall retro shows its teams panel, with its Ask Amr.
+const OverallPanel = dynamic(() => import("./overall-panel").then((m) => m.OverallPanel), {
+  ssr: false,
+});
 
 // Only a Lean Coffee board runs it: it loads with that board, not the page,
 // and its Ask Amr brings the AI kit and the task's schemas along.
@@ -178,6 +209,8 @@ export function Board({
   onClearExample,
   logger,
   dropsOff = [],
+  ours = null,
+  onOursChange,
 }: {
   state: BoardState;
   onUpdate: (updater: (prev: BoardState) => BoardState) => void;
@@ -187,6 +220,9 @@ export function Board({
   logger: HistoryLogger;
   /** Past retros that "New Retro" drops to stay within RETRO_ARCHIVE_LIMIT. */
   dropsOff?: readonly RetroBoard[];
+  /** On an overall retro, which of its teams is ours (page state, for the board's life). */
+  ours?: string | null;
+  onOursChange?: (team: string | null) => void;
 }) {
   const { log } = logger;
   const [confirmNewOpen, setConfirmNewOpen] = useState(false);
@@ -212,7 +248,61 @@ export function Board({
   const shownCards = hiddenView.shown;
   // A live room's thumbs vote, for the Lean Coffee runner (null on one screen).
   const [roomThumbs, setRoomThumbs] = useState<RetroThumbsHost | null>(null);
+  // The room hands its thumbs over exactly while it is live.
+  const roomLive = roomThumbs !== null;
   const leanCoffee = isLeanCoffee(state);
+  // An overall retro across teams: its teams, and the columns' team filter.
+  const overall = isOverallRetro(state);
+  const teams = useMemo(
+    () => boardTeams({ format: state.format, teams: state.teams }),
+    [state.format, state.teams]
+  );
+  const [teamFilter, setTeamFilter] = useState("");
+  // A filter on a team the board no longer has shows every card again.
+  const activeFilter =
+    teams &&
+    teamFilter &&
+    (teamFilter === ALL_TEAMS || teamFilter === NO_TEAM_FILTER || matchTeam(teams, teamFilter))
+      ? teamFilter
+      : "";
+  const columnCards = useMemo(
+    () => (activeFilter ? cardsForTeam(shownCards, teams, activeFilter) : shownCards),
+    [activeFilter, shownCards, teams]
+  );
+  // While one team's cards show, a card written into a column is that
+  // team's, so it doesn't vanish as it lands (the panel says so under the
+  // filter). "Actions for all teams" would hide any new card (never an
+  // action), so that filter goes back to every card instead.
+  const filterTeam =
+    teams && activeFilter && activeFilter !== ALL_TEAMS && activeFilter !== NO_TEAM_FILTER
+      ? matchTeam(teams, activeFilter)
+      : undefined;
+  /** The filter's select (in the panel): focus goes there when a re-tag hides a card. */
+  const filterRef = useRef<HTMLSelectElement>(null);
+  /** `cards` as they are added: tagged with the filtered team, if any. */
+  const forFilter = useCallback(
+    (cards: RetroCard[]): RetroCard[] =>
+      filterTeam ? cards.map((c) => ({ ...c, team: filterTeam })) : cards,
+    [filterTeam]
+  );
+  /**
+   * What to say about the filter once `count` cards are added, the filter
+   * going back to every card if it would hide them; "" when it has no word.
+   */
+  const filterOnAdd = useCallback(
+    (count: number): string => {
+      if (filterTeam) {
+        const these = count === 1 ? "It's" : "They're";
+        return `${these} ${filterTeam}'s, as ${TEAM_FILTER_LABEL} is on ${filterTeam}.`;
+      }
+      if (activeFilter === ALL_TEAMS) {
+        setTeamFilter("");
+        return teamFilterCleared(count);
+      }
+      return "";
+    },
+    [filterTeam, activeFilter]
+  );
   const seismograph = isSeismograph(state);
   // The grid reads only the cards this screen shows, as the seismograph does.
   const format = state.format;
@@ -365,11 +455,13 @@ export function Board({
   const handleAddCard = useCallback(
     (columnKey: string, text: string) => {
       sonify("retro", "card-add");
-      const card = newCard(columnKey, text);
+      const [card] = forFilter([newCard(columnKey, text)]);
       onUpdate((prev) => ({ ...prev, cards: [...prev.cards, card] }));
       log(RETRO_ACTIONS.CARD_ADDED, { cardId: card.id, columnKey, text });
+      const note = filterOnAdd(1);
+      if (note) announce(note);
     },
-    [onUpdate, log]
+    [onUpdate, log, announce, forFilter, filterOnAdd]
   );
 
   // A multi-line paste: one card per line, in one update and one sound.
@@ -377,15 +469,16 @@ export function Board({
     (columnKey: string, texts: string[]) => {
       if (texts.length === 0) return;
       sonify("retro", "card-add");
-      const added = texts.map((text) => newCard(columnKey, text));
+      const added = forFilter(texts.map((text) => newCard(columnKey, text)));
       onUpdate((prev) => ({ ...prev, cards: [...prev.cards, ...added] }));
       for (const card of added) {
         log(RETRO_ACTIONS.CARD_ADDED, { cardId: card.id, columnKey, text: card.text });
       }
       const column = state.format.columns.find((c) => c.key === columnKey)?.label ?? "the column";
-      announce(`Added ${added.length} cards to ${column}.`);
+      const note = filterOnAdd(added.length);
+      announce(`Added ${added.length} cards to ${column}.${note ? ` ${note}` : ""}`);
     },
-    [onUpdate, log, announce, state.format.columns]
+    [onUpdate, log, announce, forFilter, filterOnAdd, state.format.columns]
   );
 
   // Fix a card's text after adding it.
@@ -662,6 +755,47 @@ export function Board({
     [onUpdate]
   );
 
+  // An overall retro card's team: who raised it, or who takes an action
+  // (ALL_TEAMS: all of them); null clears it. Logged without the name.
+  const handleTeamChange = useCallback(
+    (id: string, team: string | null) => {
+      const card = state.cards.find((c) => c.id === id);
+      if (!card || !teams) return;
+      const next =
+        team === ALL_TEAMS ? (card.isActionItem ? ALL_TEAMS : null) : matchTeam(teams, team);
+      if (team !== null && !next) return;
+      const retag = (c: RetroCard): RetroCard => {
+        if (c.id !== id) return c;
+        const out = { ...c };
+        if (next) out.team = next;
+        else delete out.team;
+        return out;
+      };
+      // A re-tag the team filter hides takes the card, and the select that
+      // has focus, off the screen: focus goes to the filter first.
+      const hides =
+        Boolean(activeFilter) &&
+        !cardsForTeam(shownCards.map(retag), teams, activeFilter).some((c) => c.id === id);
+      if (hides) filterRef.current?.focus();
+      onUpdate((prev) => ({ ...prev, cards: prev.cards.map(retag) }));
+      log(RETRO_ACTIONS.CARD_TEAM_SET, {
+        action: card.isActionItem,
+        allTeams: next === ALL_TEAMS,
+      });
+      const said = next
+        ? card.isActionItem
+          ? `${teamLabel(next)} ${next === ALL_TEAMS ? "take" : "takes"} “${shortText(card.text)}”.`
+          : `“${shortText(card.text)}” is ${next}'s now.`
+        : `“${shortText(card.text)}” has no team now.`;
+      announce(
+        hides
+          ? `${said} It's hidden while ${TEAM_FILTER_LABEL} is on ${teamFilterLabel(activeFilter)}.`
+          : said
+      );
+    },
+    [onUpdate, log, announce, state.cards, shownCards, teams, activeFilter]
+  );
+
   // Copy an action from the last retro onto this board as an action item.
   // Once per action: a second click while the first is on the board is a no-op.
   const handleCarryOver = useCallback(
@@ -773,21 +907,34 @@ export function Board({
   // per-second ticks don't rebuild them.
   const markdown = useMemo(
     () =>
-      toMarkdown({ format: state.format, cards: state.cards }, new Date(), {
+      toMarkdown({ format: state.format, cards: state.cards, teams: state.teams }, new Date(), {
         ...(facts ? { sprintName: facts.sprintName, facts: lines } : {}),
         themes,
         ...(seismo ? { seismograph: seismo } : {}),
       }),
-    [state.format, state.cards, facts, lines, themes, seismo]
+    [state.format, state.cards, state.teams, facts, lines, themes, seismo]
   );
   const exportJson = useMemo(
-    () => buildExportJson({ format: state.format, cards: state.cards, votesPerPerson: budget }),
-    [state.format, state.cards, budget]
+    () =>
+      buildExportJson({
+        format: state.format,
+        cards: state.cards,
+        votesPerPerson: budget,
+        teams: state.teams,
+      }),
+    [state.format, state.cards, state.teams, budget]
   );
-  // A share link carries Votes each too, so the copy someone imports keeps it.
+  // A share link carries Votes each (and an overall retro's teams) too, so
+  // the copy someone imports keeps them.
   const shareState = useMemo(
-    () => buildShareState({ format: state.format, cards: state.cards, votesPerPerson: budget }),
-    [state.format, state.cards, budget]
+    () =>
+      buildShareState({
+        format: state.format,
+        cards: state.cards,
+        votesPerPerson: budget,
+        teams: state.teams,
+      }),
+    [state.format, state.cards, state.teams, budget]
   );
 
   // Everyone's votes go too, "Me" and each person's.
@@ -813,6 +960,12 @@ export function Board({
   const startNewRetro = () => {
     liveRoomRef.current?.end();
     onReset();
+  };
+  // So does a Clear example that takes the board away: one with only the
+  // example's cards, or the overall example's, which goes whole.
+  const clearExample = () => {
+    if (ownCount === 0 || isOverallExampleBoard(state)) liveRoomRef.current?.end();
+    onClearExample?.();
   };
   const requestNewRetro = () => {
     if (ownCount === 0) startNewRetro();
@@ -867,7 +1020,7 @@ export function Board({
       description={state.format.description}
       category="Ceremonies"
     >
-      {onClearExample && hasExampleItems(state.cards) && <ExampleNotice onClear={onClearExample} />}
+      {onClearExample && hasExampleItems(state.cards) && <ExampleNotice onClear={clearExample} />}
       <div className="space-y-5">
         {/* ── Board Header ─────────────────────────────────── */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -941,8 +1094,9 @@ export function Board({
 
         {/* ── The sprint it looks back on ──────────────────── */}
         {/* The example looks back on its own sprint: linking it to a real one
-            would bring that sprint's facts and kudos onto the example. */}
-        {example ? (
+            would bring that sprint's facts and kudos onto the example. An
+            overall retro looks back on no sprint. */}
+        {overall ? null : example ? (
           <p className="px-1 text-xs text-sub">
             The example looks back on its own {facts?.sprintName ?? "sprint"}. Clear the example to
             link this retro to one of your sprints.
@@ -1009,6 +1163,23 @@ export function Board({
         {/* ── Celebration Grid: where the cards landed ──────── */}
         {grid && <CelebrationGridSummary board={grid} />}
 
+        {/* ── Overall retro: the teams, their top items, what's shared ── */}
+        {overall && teams && (
+          <OverallPanel
+            state={state}
+            shownCards={shownCards}
+            onUpdate={onUpdate}
+            log={log}
+            ours={ours}
+            onOursChange={(team) => onOursChange?.(team)}
+            filter={activeFilter}
+            onFilterChange={setTeamFilter}
+            filterRef={filterRef}
+            roomLive={roomLive}
+            example={example}
+          />
+        )}
+
         {/* ── Voting as (facilitator mode, Vote phase) ─────── */}
         {state.phase === "vote" && (
           <VoterPicker
@@ -1023,7 +1194,7 @@ export function Board({
         )}
 
         {/* ── Facts from the sprint (open while writing) ───── */}
-        {facts && (
+        {facts && !overall && (
           <RetroFactsPanel
             key={state.phase === "write" ? "write" : "later"}
             sprintName={facts.sprintName}
@@ -1056,7 +1227,7 @@ export function Board({
             onCarryOver={handleCarryOver}
           />
         )}
-        {state.phase === "write" && facts && kudosColumn && (
+        {state.phase === "write" && facts && kudosColumn && !overall && (
           <KudosSeed
             sprintName={facts.sprintName}
             kudos={facts.kudos}
@@ -1069,7 +1240,7 @@ export function Board({
         {/* ── Columns ──────────────────────────────────────── */}
         <div className={`grid ${gridClass} gap-4`}>
           {state.format.columns.map((col) => {
-            const colCards = shownCards.filter((c) => c.columnKey === col.key);
+            const colCards = columnCards.filter((c) => c.columnKey === col.key);
             const hidden = hiddenView.hiddenCounts;
             return (
               <RetroColumnPanel
@@ -1100,6 +1271,7 @@ export function Board({
                 onAssigneeChange={handleAssigneeChange}
                 onToggleDiscussing={handleToggleDiscussing}
                 onLinksChange={handleLinksChange}
+                {...(teams ? { teams, onTeamChange: handleTeamChange } : {})}
               />
             );
           })}

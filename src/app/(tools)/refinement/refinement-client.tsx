@@ -1,13 +1,23 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useShallow } from "zustand/react/shallow";
-import { ArrowRight, CheckCircle2, ClipboardCheck, Dices, History, ListChecks } from "lucide-react";
+import {
+  ArrowRight,
+  CheckCircle2,
+  ClipboardCheck,
+  Dices,
+  History,
+  ListChecks,
+  Users,
+} from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
+import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
 import { ResetButton } from "@/components/shared/reset-button";
 import { SectionCard } from "@/components/shared/section-card";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
@@ -42,7 +52,7 @@ import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { PassRateAdvanced } from "./advanced";
 import { CriteriaList } from "./criteria-list";
 import { EarlierChecks, type BacklogMatch } from "./earlier-checks";
-import { buildExample } from "./example";
+import { buildExample, buildExampleSession } from "./example";
 import { STATE_LABEL, toMarkdown } from "./markdown";
 import { queueAllForPoker, queueForPoker, queuedStoryIds } from "./poker";
 import {
@@ -70,6 +80,7 @@ import {
   type RefinementStore,
   type StorySave,
 } from "./store";
+import { useMultiTeam } from "./use-multi-team";
 import { refinementVerdict } from "./verdict";
 import type { SimilarSource } from "@/components/stories/similar-stories";
 import { useEstimationGuideStore } from "@/app/(tools)/estimation-guide/store";
@@ -77,6 +88,28 @@ import { useCardReferences } from "@/app/(tools)/planning-poker/use-card-referen
 import { GUIDE_SCALE, cardsOf } from "@/lib/estimation/decks";
 import { numericCards } from "@/lib/estimation/three-point";
 import { UNSIZED_BATCH_MIN, unsizedBacklog } from "@/lib/relative-sizing/unsized";
+
+/*
+ * Refinement with several teams loads on first use: the Team row and the
+ * summary while a session is open, the start form on its button, the
+ * earlier sessions once there is one. A refinement with one team never
+ * downloads them (nor the AI kit and the Send to menu they bring).
+ */
+const StoryTeamRow = dynamic(() => import("./multi-team-row").then((m) => m.StoryTeamRow), {
+  ssr: false,
+});
+const StartSessionForm = dynamic(
+  () => import("./multi-team-start").then((m) => m.StartSessionForm),
+  { ssr: false }
+);
+const MultiTeamSummaryCard = dynamic(
+  () => import("./multi-team-summary").then((m) => m.MultiTeamSummaryCard),
+  { ssr: false }
+);
+const EarlierSessions = dynamic(
+  () => import("./multi-team-earlier").then((m) => m.EarlierSessions),
+  { ssr: false }
+);
 
 type ResetSnapshot = Pick<
   RefinementStore,
@@ -102,18 +135,28 @@ function putStory(story: Story): void {
  */
 function takeOutStory(id: string): (() => void) | null {
   if (!isExampleId(id)) return deleteStoryKeepingUndo(id);
-  const before = useRefinementStore.getState().exampleStories;
+  const { exampleStories: before, exampleSession } = useRefinementStore.getState();
   const index = before.findIndex((s) => s.id === id);
   if (index < 0) return null;
   const story = before[index];
-  useRefinementStore.getState().setExampleStories(before.filter((s) => s.id !== id));
+  const rest = before.filter((s) => s.id !== id);
+  // The example's session with several teams goes with its last story.
+  const last = rest.length === 0;
+  useRefinementStore.setState(
+    last ? { exampleStories: rest, exampleSession: null } : { exampleStories: rest }
+  );
   return () => {
-    const now = useRefinementStore.getState().exampleStories;
+    const now = useRefinementStore.getState();
     // Back already, or the example was cleared since: leave it as it is.
-    if (now.some((s) => s.id === id) || (now.length === 0 && before.length > 1)) return;
-    const next = [...now];
+    if (now.exampleStories.some((s) => s.id === id)) return;
+    if (now.exampleStories.length === 0 && before.length > 1) return;
+    const next = [...now.exampleStories];
     next.splice(Math.min(index, next.length), 0, story);
-    useRefinementStore.getState().setExampleStories(next);
+    useRefinementStore.setState(
+      last && !now.exampleSession
+        ? { exampleStories: next, exampleSession }
+        : { exampleStories: next }
+    );
   };
 }
 
@@ -175,6 +218,65 @@ export function RefinementClient() {
   const sprintNames = useMemo(() => new Map(sprints.map((s) => [s.id, s.name])), [sprints]);
   const records = useMemo(() => passRateRecords(all, history, criteria), [all, history, criteria]);
 
+  /* ── Several teams ────────────────────────────────────────────────── */
+
+  const multi = useMultiTeam({ stories, exampleStories, log });
+  // The session shown in the summary and the Markdown: the team's, else the example's.
+  const shownSessions = [multi.open, multi.example].flatMap((s) => (s ? [s] : []));
+  // Each session's stories still to refine, in the walk's order: the example's are the example's.
+  const sessionStories = useMemo(() => {
+    const candidates = [...session.toRefine, ...session.ready];
+    return {
+      own: candidates.filter((s) => !isExampleId(s.id)),
+      example: candidates.filter((s) => isExampleId(s.id)),
+    };
+  }, [session]);
+  const [starting, setStarting] = useState(false);
+  const startButtonRef = useRef<HTMLButtonElement>(null);
+  // Focus goes back to "Refine with several teams" when the form, the open
+  // session or the last earlier session goes.
+  const backToStart = useRef(false);
+  const [focusStart, setFocusStart] = useState(0);
+  useEffect(() => {
+    if (!backToStart.current || starting || multi.open) return;
+    backToStart.current = false;
+    startButtonRef.current?.focus();
+  }, [starting, multi.open, focusStart]);
+  // A new session's summary, or the one a `?session=` link opens, takes focus once.
+  const [focusSession, setFocusSession] = useState<string | null>(null);
+  const [sessionLink, setSessionLink] = useState<string | null>(null);
+  const linked = sessionLink && hydrated ? (multi.byId.get(sessionLink) ?? null) : null;
+  const linkGone = Boolean(sessionLink && hydrated && !linked);
+  const focusedSummary = (linked?.status === "open" ? linked.id : null) ?? focusSession;
+  const focusedEarlier = linked?.status === "closed" ? linked.id : null;
+  const sessionFocused = useCallback(() => {
+    setFocusSession(null);
+    setSessionLink(null);
+  }, []);
+
+  const startSession = (values: Parameters<typeof multi.start>[0]) => {
+    const started = multi.start(values);
+    if ("error" in started) return started.error;
+    setStarting(false);
+    setFocusSession(started.id);
+    return null;
+  };
+  const endSession = () => {
+    backToStart.current = true;
+    multi.end();
+  };
+  const removeSession = (s: Parameters<typeof multi.remove>[0]) => {
+    const last = multi.closed.length === 1;
+    multi.remove(s);
+    if (!last) return;
+    // The earlier sessions' card goes with its last one.
+    if (multi.open) setFocusSession(multi.open.id);
+    else {
+      backToStart.current = true;
+      setFocusStart((n) => n + 1);
+    }
+  };
+
   /* ── The walk ─────────────────────────────────────────────────────── */
 
   const [filter, setFilter] = useState<Show>("all");
@@ -217,6 +319,8 @@ export function RefinementClient() {
       ? picked
       : (walk[0] ?? null);
   const index = focused ? walk.findIndex((s) => s.id === focused.id) : -1;
+  // The focused story's Team row writes to its own kind's session (the example's for an example story).
+  const teamSession = focused ? multi.sessionFor(focused.id) : null;
 
   const go = (id: string | null) => {
     // Picking the story already open doesn't remount the panel: nothing to move.
@@ -488,19 +592,37 @@ export function RefinementClient() {
     history.length === 0 && JSON.stringify(criteria) === JSON.stringify(DEFAULT_CRITERIA);
 
   const loadExample = () => {
-    useRefinementStore.getState().setExampleStories(buildExample(criteria));
+    const example = buildExample(criteria);
+    // The example's session with several teams sits beside its stories.
+    useRefinementStore.setState({
+      exampleStories: example,
+      exampleSession: buildExampleSession(example),
+    });
     restart();
   };
+  /** The example's stories and its session go, with Undo (unless another example is loaded since). */
   const clearExample = () => {
-    useRefinementStore.getState().setExampleStories([]);
+    const { exampleStories: cleared, exampleSession } = useRefinementStore.getState();
+    if (cleared.length === 0 && !exampleSession) return;
+    undoable({
+      id: "refinement-example-cleared",
+      label: "Cleared the example",
+      apply: () => useRefinementStore.setState({ exampleStories: [], exampleSession: null }),
+      revert: () => {
+        const now = useRefinementStore.getState();
+        if (now.exampleStories.length > 0 || now.exampleSession) return;
+        useRefinementStore.setState({ exampleStories: cleared, exampleSession });
+      },
+    });
     restart();
   };
 
   /* ── Exports ──────────────────────────────────────────────────────── */
 
+  const markdownSession = shownSessions[0] ?? null;
   const markdown = useMemo(
-    () => toMarkdown(session, criteria, history),
-    [session, criteria, history]
+    () => toMarkdown(session, criteria, history, new Date(), markdownSession),
+    [session, criteria, history, markdownSession]
   );
 
   const csvData = useMemo(() => {
@@ -586,8 +708,22 @@ export function RefinementClient() {
       description="Walk the backlog stories that aren't ready yet: tick the Definition of Ready, queue unsized ones for Planning Poker, and mark them ready for Sprint Planning."
       category="Ceremonies"
     >
+      {/* `?session=<id>`: a dependency's way back opens its session, then the link is dropped. */}
+      <OnSearchParams
+        onChange={(search) => {
+          const id = search.get("session");
+          if (!id) return;
+          setSessionLink(id);
+          dropSearchParam("session");
+        }}
+      />
       <div ref={exportRef} className="space-y-6">
         {exampleStories.length > 0 && <ExampleNotice onClear={clearExample} />}
+        {linkGone && (
+          <p role="status" className="text-sm text-sub">
+            The refinement session that link opens isn&rsquo;t here any more.
+          </p>
+        )}
 
         <SectionCard
           title="Backlog readiness"
@@ -691,7 +827,31 @@ export function RefinementClient() {
                 icon={ListChecks}
                 titleSuffix={`(${session.toRefine.length} to refine)`}
                 contentClassName="space-y-4"
+                actions={
+                  hydrated && !multi.open && !starting ? (
+                    <Button
+                      ref={startButtonRef}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5"
+                      onClick={() => setStarting(true)}
+                    >
+                      <Users aria-hidden="true" />
+                      Refine with several teams
+                    </Button>
+                  ) : undefined
+                }
               >
+                {starting && (
+                  <StartSessionForm
+                    onStart={startSession}
+                    onCancel={() => {
+                      backToStart.current = true;
+                      setStarting(false);
+                    }}
+                  />
+                )}
                 {session.unsized > 0 && (
                   <div role="group" aria-label="Which stories" className="flex flex-wrap gap-2">
                     {filters.map(([value, text]) => (
@@ -741,6 +901,16 @@ export function RefinementClient() {
                       onChange: (yes) => setInvestYes((all) => ({ ...all, [focused.id]: yes })),
                     }}
                     similar={similarSource}
+                    teamRow={
+                      teamSession ? (
+                        <StoryTeamRow
+                          session={teamSession}
+                          storyId={focused.id}
+                          storyTitle={focused.title}
+                          onChange={(change) => multi.setPick(focused.id, change)}
+                        />
+                      ) : undefined
+                    }
                   />
                 ) : (
                   <p className="text-sm text-sub">
@@ -763,12 +933,30 @@ export function RefinementClient() {
                       focusId={focused?.id ?? null}
                       queued={queued}
                       sprintNames={sprintNames}
+                      teams={multi.teamOf}
                       onSelect={go}
                     />
                   </div>
                 )}
               </SectionCard>
             )}
+
+            {shownSessions.map((s) => (
+              <MultiTeamSummaryCard
+                key={s.id}
+                session={s}
+                example={isExampleId(s.id)}
+                stories={isExampleId(s.id) ? sessionStories.example : sessionStories.own}
+                focus={focusedSummary === s.id}
+                onFocused={sessionFocused}
+                onAccept={multi.acceptSuggestions}
+                getLinks={multi.getLinks}
+                onLinksChange={multi.setLinks}
+                canLink={multi.canLink}
+                onEnd={endSession}
+                onOpenStory={openStory}
+              />
+            ))}
 
             {session.ready.length > 0 && (
               <SectionCard
@@ -777,8 +965,23 @@ export function RefinementClient() {
                 iconClassName="text-accent-green"
                 titleSuffix={`(${session.ready.length})`}
               >
-                <ReadyList stories={session.ready} criteria={criteria} onRecheck={go} />
+                <ReadyList
+                  stories={session.ready}
+                  criteria={criteria}
+                  teams={multi.teamOf}
+                  onRecheck={go}
+                />
               </SectionCard>
+            )}
+
+            {multi.closed.length > 0 && (
+              <EarlierSessions
+                sessions={multi.closed}
+                stories={stories}
+                focusId={focusedEarlier}
+                onFocused={sessionFocused}
+                onRemove={removeSession}
+              />
             )}
           </div>
 
