@@ -396,15 +396,30 @@ type AddReason =
   | "single_filled"
   | "too_large";
 
-async function addItems(store: Store, params: z.infer<typeof AddItemsParams>) {
-  const found = await writable(store, params.kickoffId);
-  if (!("kickoff" in found)) {
-    return { added: 0, skipped: params.items.length, reason: found.reason as AddReason };
-  }
-  const k = found.kickoff;
+/** What add_items does to a kickoff it may write. */
+interface AddPlan {
+  /** The section, when the kickoff's format has it. */
+  def?: KickoffSectionDef;
+  /** The lines it adds, as they are stored; none when it adds nothing. */
+  added: KickoffItem[];
+  /** The kickoff with them, stamped; only when it adds any. */
+  written?: Kickoff;
+  /** It changes the answer a one-answer section holds. */
+  replaces?: boolean;
+  /** Why some or all of the lines aren't added. */
+  reason?: AddReason;
+}
+
+/**
+ * add_items' plan, shared by the write and its confirm card so the card
+ * names only what is written: each line as one line, its owner kept only
+ * where the section has one (a line left with no words is dropped); a line
+ * the section holds already skipped; the room left; a one-answer section's
+ * replace; and the row's size. It stores nothing.
+ */
+function planAddItems(k: Kickoff, params: z.infer<typeof AddItemsParams>, now: string): AddPlan {
   const def = kickoffSection(formatOf(k), params.section);
-  if (!def)
-    return { added: 0, skipped: params.items.length, reason: "unknown_section" as AddReason };
+  if (!def) return { added: [], reason: "unknown_section" };
   const current = itemsOf(k, def.id);
   const fresh = params.items
     .map((i) => ({
@@ -412,22 +427,16 @@ async function addItems(store: Store, params: z.infer<typeof AddItemsParams>) {
       owner: def.owner ? cutLine(i.owner ?? "", TOOL_TEXT_MAX.short) : "",
     }))
     .filter((i) => i.text || i.owner);
-  let next: KickoffItem[];
-  let added = 0;
+  const added: KickoffItem[] = [];
   let reason: AddReason | undefined;
   if (def.kind !== "list") {
+    if (current.length > 0 && !params.replace) return { def, added, reason: "single_filled" };
     const first = fresh[0];
-    if (current.length > 0 && !params.replace) {
-      return { added: 0, skipped: params.items.length, reason: "single_filled" as AddReason };
-    }
-    if (!first) return { added: 0, skipped: params.items.length };
     // A new answer: where the old one was sent doesn't carry over.
-    next = [{ id: newKickoffItemId(), text: first.text }];
-    added = 1;
+    if (first) added.push({ id: newKickoffItemId(), text: first.text });
   } else {
     const seen = new Set(current.map((i) => `${lineKey(i.text)}\u0000${lineKey(i.owner ?? "")}`));
     let room = roomLeft(def, current);
-    next = [...current];
     for (const i of fresh) {
       const key = `${lineKey(i.text)}\u0000${lineKey(i.owner)}`;
       if (seen.has(key)) continue;
@@ -436,21 +445,35 @@ async function addItems(store: Store, params: z.infer<typeof AddItemsParams>) {
         break;
       }
       seen.add(key);
-      next.push({ id: newKickoffItemId(), text: i.text, ...(i.owner ? { owner: i.owner } : {}) });
+      added.push({ id: newKickoffItemId(), text: i.text, ...(i.owner ? { owner: i.owner } : {}) });
       room--;
-      added++;
     }
-    if (added === 0 && !reason && roomLeft(def, current) === 0) reason = "full";
+    if (added.length === 0 && !reason && roomLeft(def, current) === 0) reason = "full";
   }
-  if (added === 0) {
-    return { added: 0, skipped: params.items.length, ...(reason ? { reason } : {}) };
+  if (added.length === 0) return { def, added, ...(reason ? { reason } : {}) };
+  const next = def.kind === "list" ? [...current, ...added] : added;
+  const written = withSectionItems(k, def.id, next, now);
+  if (!fitsRow(written)) return { def, added: [], reason: "too_large" };
+  return {
+    def,
+    added,
+    written,
+    replaces: def.kind !== "list" && current.length > 0,
+    ...(reason ? { reason } : {}),
+  };
+}
+
+async function addItems(store: Store, params: z.infer<typeof AddItemsParams>) {
+  const found = await writable(store, params.kickoffId);
+  if (!("kickoff" in found)) {
+    return { added: 0, skipped: params.items.length, reason: found.reason as AddReason };
   }
-  const written = withSectionItems(k, def.id, next, nowIso());
-  if (!fitsRow(written)) {
-    return { added: 0, skipped: params.items.length, reason: "too_large" as AddReason };
-  }
-  await store.put(written);
-  return { added, skipped: params.items.length - added, ...(reason ? { reason } : {}) };
+  const plan = planAddItems(found.kickoff, params, nowIso());
+  const why = plan.reason ? { reason: plan.reason } : {};
+  if (!plan.written) return { added: 0, skipped: params.items.length, ...why };
+  await store.put(plan.written);
+  const added = plan.added.length;
+  return { added, skipped: params.items.length - added, ...why };
 }
 
 /**
@@ -473,34 +496,32 @@ function lineWords(def: KickoffSectionDef, item: { text: string; owner?: string 
 
 /**
  * add_items' confirm card line: the section by its label in the kickoff's
- * format (KICKOFF_FORMAT_DEFS), never its id, and the first lines as the page
- * writes them (lineWords: "Section: Who carries which part · Lines: “Ship
- * the API” (Ana), “Move the cards” (Ben)"). A section that holds one answer
- * takes the first line only, and says when it replaces the answer there.
- * Null, for the arguments read one by one, when the add is refused: no such
- * kickoff or section, an example, no line with words, or a filled answer
- * with no replace.
+ * format (KICKOFF_FORMAT_DEFS), never its id, and the first lines it adds
+ * as the page writes them (lineWords: "Section: Who carries which part ·
+ * Lines: “Ship the API” (Ana), “Move the cards” (Ben)"). It reads add_items'
+ * own plan, so a line already there, or one past the room left, isn't
+ * named. A section that holds one answer says when it replaces the answer
+ * there. Null, for the arguments read one by one, when the add writes
+ * nothing: no such kickoff or section, an example, a full section, no new
+ * line with words, a filled answer with no replace, or a row too large.
  */
 function addItemsConfirmDetail(params: z.infer<typeof AddItemsParams>): string | null {
   const k = normalizeKickoff((ws().kickoffs ?? []).find((r) => r.id === params.kickoffId));
   if (!k || isExampleId(k.id)) return null;
-  const def = kickoffSection(formatOf(k), params.section);
-  if (!def) return null;
-  const lines = params.items.map((i) => lineWords(def, i)).filter(Boolean);
-  if (lines.length === 0) return null;
+  const { def, added, written, replaces } = planAddItems(k, params, nowIso());
+  if (!def || !written) return null;
+  const lines = added.map((i) => lineWords(def, i));
   if (def.kind === "list") {
     return detailLine([
       ["Section", def.label],
       [lines.length === 1 ? "Line" : "Lines", shownList(lines)],
     ]);
   }
-  const filled = itemsOf(k, def.id).length > 0;
-  if (filled && !params.replace) return null;
   const fields: DetailField[] = [
     ["Section", def.label],
     ["Line", lines[0]],
   ];
-  if (filled) fields.push(["Replaces the answer there", ""]);
+  if (replaces) fields.push(["Replaces the answer there", ""]);
   return detailLine(fields);
 }
 

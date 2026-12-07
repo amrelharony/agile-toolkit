@@ -532,6 +532,51 @@ describe("tool.kickoff.add_items", () => {
     }
   });
 
+  it("the confirm card names only the lines add_items writes, and falls back when it writes none", async () => {
+    const detail = (params: Record<string, unknown>) =>
+      registry.get("tool.kickoff.add_items")!.confirmDetail!(params as never);
+    const objectives = (items: { text: string; owner?: string }[]) => ({
+      kickoffId: "map",
+      section: "objectives",
+      items,
+    });
+    // A line the section holds already, or one sent twice, isn't named.
+    expect(
+      await detail(objectives([{ text: "a  pilot" }, { text: "Two shops" }, { text: "two shops" }]))
+    ).toBe("Section: What we'll have done together · Line: “Two shops”");
+    // Every line is there already: nothing is added.
+    expect(await detail(objectives([{ text: "a  pilot" }]))).toBeNull();
+    expect(await run("tool.kickoff.add_items", objectives([{ text: "a  pilot" }]))).toEqual({
+      added: 0,
+      skipped: 1,
+    });
+    // An owner where the section has none is dropped, and the line with it.
+    expect(await detail(objectives([{ text: "", owner: "Ana" }]))).toBeNull();
+    expect(await run("tool.kickoff.add_items", objectives([{ text: "", owner: "Ana" }]))).toEqual({
+      added: 0,
+      skipped: 1,
+    });
+    // Room for one more of 12: the card names that one only.
+    await run(
+      "tool.kickoff.add_items",
+      objectives(Array.from({ length: 10 }, (_, i) => ({ text: `Result ${i}` })))
+    );
+    const last = objectives([{ text: "Result 10" }, { text: "Result 11" }]);
+    expect(await detail(last)).toBe("Section: What we'll have done together · Line: “Result 10”");
+    expect(await run("tool.kickoff.add_items", last)).toEqual({
+      added: 1,
+      skipped: 1,
+      reason: "full",
+    });
+    // A full section: the add is refused, so the card falls back.
+    expect(await detail(objectives([{ text: "Ship v2" }]))).toBeNull();
+    expect(await run("tool.kickoff.add_items", objectives([{ text: "Ship v2" }]))).toEqual({
+      added: 0,
+      skipped: 1,
+      reason: "full",
+    });
+  });
+
   it("names every refusal and writes nothing", async () => {
     const add = (kickoffId: string, section: string) =>
       run("tool.kickoff.add_items", { kickoffId, section, items: [{ text: "x" }] });
