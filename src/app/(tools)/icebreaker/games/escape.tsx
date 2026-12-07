@@ -67,6 +67,9 @@ const PracticeRunner = dynamic(
 /** The one built-in chain. */
 const CHAIN: EscapeChainId = "stuck-release";
 
+/** Under a finished run's summary once Undo took its saved result back. */
+export const ESCAPE_NOT_SAVED = "This result isn't saved.";
+
 type Log = HistoryLogger["log"];
 
 /** Seconds from `from` to `to` (ISO), kept to a stored result's range. */
@@ -127,13 +130,13 @@ function keepResult(
     stopIcebreakerTimer();
     useIcebreakerSession.setState({ runningId: null });
   }
+  // Undo takes back the stored result only: the run stays finished, so its
+  // summary stays (saying it isn't saved) and the locks never start again.
   const undo = () => {
     afterHydrate(() => updateIcebreakerGames((s) => withoutEscapeResult(s, row.id)));
     updateGameSession((s) => {
       if (!s.escape || s.escape.resultId !== row.id) return s;
       const rest: EscapeRun = { ...s.escape };
-      delete rest.finishedAt;
-      delete rest.opened;
       delete rest.resultId;
       return { ...s, escape: rest };
     });
@@ -441,8 +444,9 @@ function Hints({ run }: { run: EscapeRun }) {
 
 /**
  * A finished run: locks opened, the time and the time with hints, then the
- * talk. On this screen it takes focus from the runner it replaces; after a
- * room's Save, focus stays with the room.
+ * talk, and a line once Undo took the saved result back. On this screen it
+ * takes focus from the runner it replaces; after a room's Save, focus stays
+ * with the room.
  */
 function EscapeSummary({ run, takeFocus = true }: { run: EscapeRun; takeFocus?: boolean }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -470,6 +474,7 @@ function EscapeSummary({ run, takeFocus = true }: { run: EscapeRun; takeFocus?: 
           ? `, with ${plural(hints, "hint")}: ${clockText(seconds + hints * ESCAPE_HINT_SECONDS)} with hints.`
           : "."}
       </p>
+      {!run.resultId && <p className="text-sm text-sub">{ESCAPE_NOT_SAVED}</p>}
       <div className="space-y-1">
         <p className="text-sm font-semibold text-text">Talk it over</p>
         <ul className="list-disc space-y-1 pl-5 text-sm text-text">

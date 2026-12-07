@@ -202,11 +202,19 @@ describe("Escape the Release on one screen", () => {
       screen.getByText("Who held the piece you needed last, and how did you find out?")
     ).toBeInTheDocument();
 
+    expect(screen.queryByText("This result isn't saved.")).toBeNull();
+
+    // Undo takes back the stored result only: the summary stays, the locks don't start again.
     const [, opts] = toastOf("Saved the escape result");
     expect(opts.id).toBe(`ib-escape-save-${results()[0].id}`);
     act(() => opts.action!.onClick());
     await waitFor(() => expect(results()).toEqual([]));
-    expect(tab()?.escape?.finishedAt).toBeUndefined();
+    expect(tab()?.escape).toMatchObject({ finishedAt: expect.any(String), opened: 3 });
+    expect(tab()?.escape?.resultId).toBeUndefined();
+    expect(screen.getByRole("heading", { name: "Time to talk it over" })).toBeInTheDocument();
+    expect(screen.getByText("This result isn't saved.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Finish the stand-in" })).toBeNull();
+    expect(screen.queryByText(/docked timer/)).toBeNull();
   });
 });
 
@@ -277,5 +285,6 @@ describe("Escape the Release on everyone's phones", () => {
     expect(cheerSpy).not.toHaveBeenCalled();
     act(() => (undo as () => void)());
     await waitFor(() => expect(results()).toEqual([]));
+    expect(screen.getByText("This result isn't saved.")).toBeInTheDocument();
   });
 });
