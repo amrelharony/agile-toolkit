@@ -9,9 +9,10 @@
  * "no score" and has no change.
  */
 
+import { useId } from "react";
 import { ChartDataTable } from "@/components/shared/chart-data-table";
 import { NO_VALUE, type ChartTable } from "@/lib/charts/chart-text";
-import { changeText, scoreText } from "@/lib/assessments/format";
+import { changeText, labelInSentence, scoreText } from "@/lib/assessments/format";
 import { compareScores, type RoundScore } from "@/lib/assessments/score";
 import { cn } from "@/lib/utils";
 
@@ -38,7 +39,7 @@ export function compareTableOf(
   const cell = (n: number | null) => (n === null ? "no score" : scoreText(n));
   return {
     columns: ["Dimension", from.label, to.label, "Change"],
-    caption: `${to.label} against ${from.label.toLowerCase()}, of ${scoreText(to.score.range.max)}`,
+    caption: `${to.label} against ${labelInSentence(from.label)}, of ${scoreText(to.score.range.max)}`,
     rows: compareScores(from.score, to.score).map((c) => [
       label(c.id),
       cell(c.from),
@@ -57,14 +58,45 @@ export function RoundCompare({
   const changes = compareScores(from.score, to.score);
   const notable = changes.filter((c) => c.notable).length;
   const table = compareTableOf(from, to, notableWord);
+  const against = labelInSentence(from.label);
+  const captionId = useId();
   return (
     <div className={cn("min-w-0 space-y-2", className)} data-testid="round-compare">
       <p className="text-sm text-sub">
         {notable === 0
-          ? `No notable change against ${from.label.toLowerCase()}.`
-          : `${notable} notable ${notable === 1 ? "change" : "changes"} against ${from.label.toLowerCase()}.`}
+          ? `No notable change against ${against}.`
+          : `${notable} notable ${notable === 1 ? "change" : "changes"} against ${against}.`}
       </p>
-      <ChartDataTable table={table} />
+      {/* A phone has no room for four columns: each dimension on its own
+          lines, the newer score and the change in view. */}
+      <div className="min-w-0 sm:hidden">
+        <p id={captionId} className="pb-2 text-xs text-sub">
+          {table.caption}
+        </p>
+        <ul className="min-w-0 space-y-1.5" aria-labelledby={captionId}>
+          {table.rows.map((row) => {
+            const [name, before, now, change] = row.map(String);
+            return (
+              <li
+                key={name}
+                className="min-w-0 rounded-md border border-border bg-card px-3 py-2 text-sm"
+              >
+                <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
+                  <span className="min-w-0 break-words font-medium text-text">{name}</span>
+                  <span className="font-data text-text">
+                    {before}
+                    <span aria-hidden="true"> → </span>
+                    <span className="sr-only"> to </span>
+                    {now}
+                  </span>
+                </div>
+                {change !== NO_VALUE && <p className="text-xs text-sub">{change}</p>}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      <ChartDataTable table={table} className="hidden sm:block" />
     </div>
   );
 }
