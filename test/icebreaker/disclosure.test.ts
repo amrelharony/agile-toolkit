@@ -3,11 +3,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  GAME_TAB_ONLY_LINE,
   ICEBREAKER_BINGO_NOTICE,
   ICEBREAKER_SAVED_LINE,
   TWO_TRUTHS_LIVE_LINE,
   TWO_TRUTHS_PRIVATE_LINE,
 } from "@/lib/site/icebreaker-disclosure";
+import { GUIDES } from "@/lib/tools/guides/ceremonies";
 
 /**
  * The lines C29 appended to Ice Breaker's notice leaf, pinned word for word
@@ -44,6 +46,19 @@ describe("Ice Breaker's appended notices", () => {
   it("say a bingo card is made on the phone from the link, and nothing tapped leaves it", () => {
     expect(ICEBREAKER_BINGO_NOTICE).toBe(
       "Your card is made on this device from the link. Nothing you tap leaves this device: your marks are kept in the page's address, so a reload keeps them."
+    );
+  });
+
+  // The guide's tip carries the page's tab-only line word for word, and says
+  // what the page says beside Two Truths' play buttons: on everyone's phones
+  // the tellers' names and statements show there too (C29's fixer follow-up,
+  // applied to the guide at landing; the page hides the tab-only line while
+  // Two Truths is live and shows TWO_TRUTHS_LIVE_LINE beside it).
+  it("give the guide's tip the tab-only line, and what Two Truths shows on the phones", () => {
+    const tips = GUIDES.find((g) => g.toolId === "icebreaker")?.tips ?? [];
+    const tip = tips.find((t) => t.startsWith(GAME_TAB_ONLY_LINE));
+    expect(tip).toBe(
+      `${GAME_TAB_ONLY_LINE} Played on everyone's phones, Two Truths shows the tellers' names and statements there too.`
     );
   });
 
