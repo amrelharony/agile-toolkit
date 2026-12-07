@@ -233,7 +233,7 @@ import {
 import { strategyMapProblems } from "@/lib/strategy-map/rules";
 import { SCRUM_PATTERN_IDS } from "@/lib/scrum-patterns/ids";
 import { hiringPlanLockProblem } from "@/lib/hiring/lock";
-import { teamRemoval } from "@/lib/team-topologies/model";
+import { linkConfirmLine, teamRemoval } from "@/lib/team-topologies/model";
 import { delegationBoardProblems, teamValueSetProblems } from "@/lib/management-kit/rows";
 import { HYPOTHESIS_UNIT_MAX } from "@/lib/hypotheses/model";
 import { isExampleId } from "@/lib/utils/example-id";
@@ -7691,6 +7691,25 @@ const orgTeamsOn = (env: CrudEnv<TeamInteraction>): Promise<readonly OrgTeam[]> 
     ? serverListEntities<OrgTeam>(env.userId, ORG_TEAM_KIND)
     : Promise.resolve(ws().orgTeams ?? []);
 
+/**
+ * A link's create or update on the confirm card: the two teams by name, as
+ * the page's list says the link, never their ids (linkConfirmLine). Null,
+ * for the fields read one by one, where the write is refused: an update
+ * that leaves the link invalid, a team that isn't on the map, a full map.
+ */
+function teamInteractionDetail(
+  sent: Readonly<Record<string, unknown>>,
+  current: TeamInteraction | undefined
+): string | null {
+  // Read as the update checks its merged record (a create's entity is checked already).
+  const link = TeamInteractionSchema.safeParse({ ...current, ...sent, id: current?.id ?? "" }).data;
+  if (!link) return null;
+  if (!current && (ws().teamInteractions ?? []).length >= TEAM_TOPOLOGY_MAX.interactions) {
+    return null;
+  }
+  return linkConfirmLine(link, sent, ws().orgTeams ?? [], current);
+}
+
 defineCrudActions<TeamInteraction, readonly OrgTeam[]>({
   toolId: "workspace.team_interaction",
   entityName:
@@ -7715,6 +7734,7 @@ defineCrudActions<TeamInteraction, readonly OrgTeam[]>({
       ]);
     }
   },
+  confirmDetail: teamInteractionDetail,
 });
 
 const ReteamingSchema = z

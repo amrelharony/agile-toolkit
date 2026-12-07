@@ -1741,6 +1741,39 @@ describe("P3.10 how teams on the map work together", () => {
     await expect(create(T, { ...link, id: undefined })).rejects.toThrow(/the most it keeps/);
   });
 
+  it("name both teams on the confirm card as the page's list does, never their ids", async () => {
+    const DATA = { ...OTHER_ORG_TEAM, id: "orgteam_3", name: "Data" };
+    seedTeamMap([ORG_TEAM, OTHER_ORG_TEAM, DATA]);
+    useWorkspaceStore.setState({ teamInteractions: [link] });
+    const add = action(`${T}.create`);
+    const createCard = (entity: Record<string, unknown>) =>
+      add.confirmDetail!(add.paramsSchema.parse({ entity }) as never);
+    const updateCard = (id: string, patch: Record<string, unknown>) =>
+      action(`${T}.update`).confirmDetail!({ id, patch } as never);
+    // Platform (orgteam_2) helps Payments (orgteam_1) until 15 Jan 2027.
+    const added = await createCard({ ...link, id: undefined, to: DATA.id });
+    expect(added).toBe(
+      "“Platform” → “Data”, facilitating · Until: 15 Jan 2027 · Where it stands: Active · 2 more"
+    );
+    expect(added).not.toContain("orgteam_");
+    // An update names the link as it will be, and what it was when its teams change.
+    expect(await updateCard(link.id, { to: DATA.id })).toBe(
+      "“Platform” → “Data”, facilitating · Was: “Platform” → “Payments”, facilitating"
+    );
+    expect(await updateCard(link.id, { status: "ended" })).toBe(
+      "“Platform” → “Payments”, facilitating · Where it stands: Ended"
+    );
+    // Where the write is refused, the card falls back to its own reading.
+    expect(await createCard({ ...link, id: undefined, from: "orgteam_9" })).toBeNull();
+    expect(await createCard(link)).toBeNull();
+    expect(await updateCard("tint_none", { status: "ended" })).toBeNull();
+    expect(await updateCard(link.id, { to: "orgteam_9" })).toBeNull();
+    expect(await updateCard(link.id, { to: link.from })).toBeNull();
+    const full = many(TEAM_TOPOLOGY_MAX.interactions, (i) => ({ ...link, id: `tint_${i}` }));
+    useWorkspaceStore.setState({ teamInteractions: full });
+    expect(await createCard({ ...link, id: undefined })).toBeNull();
+  });
+
   it("hold every cap", () => {
     rejects(T, { ...link, mode: "pairing" });
     rejects(T, { ...link, status: "paused" });

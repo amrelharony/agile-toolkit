@@ -56,6 +56,7 @@ import {
   TEAM_LOAD_INSTRUMENT_ID,
   fitsRow,
   latestLoad,
+  linkConfirmLine,
   loadReading,
   loadRoundName,
   newAreaId,
@@ -67,6 +68,7 @@ import {
   teamRemoval,
   teamSize,
   topologyGaps,
+  type TeamMap,
 } from "@/lib/team-topologies/model";
 import { nameKey } from "@/lib/team/names";
 import { isExampleId } from "@/lib/utils/example-id";
@@ -423,8 +425,21 @@ const isRealDay = (day: string) => {
   return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === day;
 };
 
-async function setInteraction(store: Store, params: z.infer<typeof SetInteractionParams>) {
-  const map = await readMap(store);
+type SetInteractionInput = z.infer<typeof SetInteractionParams>;
+
+/**
+ * The link set_interaction saves, or its refusal: each team by id, else by
+ * name (ignoring case); the live link for the same pair and mode updated,
+ * else a new one. Shared with its confirm line, so the card reads the rules
+ * the write does.
+ */
+function planInteraction(
+  map: TeamMap,
+  params: SetInteractionInput,
+  at: string = nowIso()
+):
+  | { link: TeamInteraction; existing: TeamInteraction | undefined }
+  | { set: false; reason: string } {
   const find = (key: string) => map.teams.find((t) => t.id === key) ?? teamByName(map.teams, key);
   const from = find(params.from);
   const to = find(params.to);
@@ -434,7 +449,6 @@ async function setInteraction(store: Store, params: z.infer<typeof SetInteractio
   if (params.until && !isRealDay(params.until)) {
     return { set: false as const, reason: "That end day isn't a real day." };
   }
-  const at = nowIso();
   const existing = sameLink(map.links, { id: "", from: from.id, to: to.id, mode: params.mode });
   if (existing && isExampleId(existing.id)) return { set: false as const, reason: "example" };
   if (!existing && map.links.length >= TEAM_TOPOLOGY_MAX.interactions) {
@@ -461,8 +475,28 @@ async function setInteraction(store: Store, params: z.infer<typeof SetInteractio
   }
   if (ends && params.until !== undefined) link.until = params.until;
   if (!ends) delete link.until;
-  await store.putLink(link);
-  return { set: true as const, interactionId: link.id, created: !existing };
+  return { link, existing };
+}
+
+async function setInteraction(store: Store, params: SetInteractionInput) {
+  const plan = planInteraction(await readMap(store), params);
+  if ("set" in plan) return plan;
+  await store.putLink(plan.link);
+  return { set: true as const, interactionId: plan.link.id, created: !plan.existing };
+}
+
+/**
+ * set_interaction's confirm card line: the link as the page's list says it,
+ * the teams by name however the call gave them, then what it sets
+ * (linkConfirmLine). It reads set_interaction's own plan against the map in
+ * the tab; null, for the arguments read one by one, when the call would be
+ * refused (a team the map doesn't have, the same team twice, an example).
+ */
+function setInteractionDetail(params: SetInteractionInput): string | null {
+  const map = readTeamMap(ws().orgTeams ?? [], ws().teamInteractions ?? []);
+  const plan = planInteraction(map, params);
+  if ("set" in plan) return null;
+  return linkConfirmLine(plan.link, params, map.teams, plan.existing);
 }
 
 registry.register({
@@ -474,6 +508,7 @@ registry.register({
   description:
     "Say how two teams on the Team Types map work together: {from (offers or helps), to (uses it or is helped), each a team id or name, mode: 'collaboration' | 'x-as-a-service' | 'facilitating', status?: 'planned' | 'active' (default) | 'ended', purpose? (≤300), until? (YYYY-MM-DD; collaboration and facilitation are meant to end, so give them a day)}. It updates the live link (not ended) for the same two teams and mode (a collaboration either way round), else adds one. Returns {set: true, interactionId, created} or {set: false, reason: 'unknown_team' | 'same_team' | 'example' | 'full' (120 links) | a sentence}.",
   paramsSchema: SetInteractionParams,
+  confirmDetail: setInteractionDetail,
   handler: (p) => setInteraction(browserStore, p),
   mcpHandler: (p, ctx) => setInteraction(serverStore(ctx.userId), p),
 });
