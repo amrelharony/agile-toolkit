@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -48,12 +48,36 @@ interface FakeProps {
   questionnaire: Questionnaire | null;
   onSave: (r: VoteRoundResult) => false | (() => void);
   onLiveChange?: (room: { minN: number; unsaved: boolean } | null) => void;
+  onRoomEndedChange?: (ended: boolean) => void;
   endRoomRef?: MutableRefObject<(() => Promise<void>) | null>;
 }
 
-function FakePanel({ tool, questionnaire, onSave, onLiveChange, endRoomRef }: FakeProps) {
+function FakePanel({
+  tool,
+  questionnaire,
+  onSave,
+  onLiveChange,
+  onRoomEndedChange,
+  endRoomRef,
+}: FakeProps) {
   const [live, setLive] = useState(false);
   const [over, setOver] = useState(false);
+  // As the real kit: says when the open room has ended, and when that's over.
+  const onEndedRef = useRef(onRoomEndedChange);
+  onEndedRef.current = onRoomEndedChange;
+  const endedNow = live && over;
+  const reportedEnded = useRef(false);
+  useEffect(() => {
+    if (reportedEnded.current === endedNow) return;
+    reportedEnded.current = endedNow;
+    onEndedRef.current?.(endedNow);
+  }, [endedNow]);
+  useEffect(
+    () => () => {
+      if (reportedEnded.current) onEndedRef.current?.(false);
+    },
+    []
+  );
   // As the real kit: an ended room stays reported (non-null) until its host
   // closes it, and the panel going reports null.
   const onLiveChangeRef = useRef(onLiveChange);
@@ -114,6 +138,10 @@ function FakePanel({ tool, questionnaire, onSave, onLiveChange, endRoomRef }: Fa
           <span>The room is live</span>
           <button type="button" onClick={() => onLiveChange?.({ minN: 3, unsaved: true })}>
             Reveal
+          </button>
+          {/* The room ending on its own (End room, idle, its limit). */}
+          <button type="button" onClick={() => setOver(true)}>
+            End the room
           </button>
           <button
             type="button"
@@ -243,6 +271,39 @@ describe("the pulse room on Quick Vote's room", () => {
       expect(screen.getByRole("heading", { level: 2, name: /Beta/ })).toBeInTheDocument()
     );
     expect(ended.count).toBe(1);
+  });
+
+  it("never calls an ended pulse live: it asks only about totals not saved", async () => {
+    renderPage();
+    await goLive();
+    fireEvent.click(screen.getByRole("button", { name: "Reveal" }));
+    fireEvent.click(screen.getByRole("button", { name: "End the room" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Beta/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Lose the pulse's totals?" });
+    expect(dialog).toHaveTextContent(
+      "The pulse round on “Alpha” has ended, and its totals aren't saved. Showing another community loses them."
+    );
+    expect(dialog).not.toHaveTextContent(/still live|ends it for everyone/);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Keep the totals" }));
+    expect(screen.getByRole("heading", { level: 2, name: /Alpha/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Beta/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Switch anyway" }));
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 2, name: /Beta/ })).toBeInTheDocument()
+    );
+  });
+
+  it("says an ended pulse with nothing to save is only closed", async () => {
+    renderPage();
+    await goLive();
+    fireEvent.click(screen.getByRole("button", { name: "End the room" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete community" }));
+    const dialog = await screen.findByRole("dialog", { name: "The pulse has ended" });
+    expect(dialog).toHaveTextContent(
+      "The pulse round on “Alpha” has ended, with nothing left to save. Deleting the community closes it."
+    );
+    expect(within(dialog).getByRole("button", { name: "Delete anyway" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Keep the room" })).toBeInTheDocument();
   });
 
   it("warns that unsaved totals would be lost, and asks before deleting its community", async () => {

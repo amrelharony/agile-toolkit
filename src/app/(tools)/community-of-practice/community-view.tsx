@@ -47,6 +47,7 @@ export function CommunityView({
   focusSession,
   savePulse,
   onLiveChange,
+  onRoomEndedChange,
   endRoomRef,
   onRemove,
 }: {
@@ -63,6 +64,8 @@ export function CommunityView({
   focusSession: string | null;
   savePulse: (communityId: string, pulse: CommunityPulse) => PulseSave;
   onLiveChange: (room: LiveVoteRoom | null) => void;
+  /** Whether the pulse's open room has ended (its ended panel shows until Close). */
+  onRoomEndedChange?: (ended: boolean) => void;
   endRoomRef: EndLiveRoomRef;
   onRemove: () => void;
 }) {
@@ -110,6 +113,7 @@ export function CommunityView({
               handle={handle}
               savePulse={savePulse}
               onLiveChange={onLiveChange}
+              onRoomEndedChange={onRoomEndedChange}
               endRoomRef={endRoomRef}
             />
           </TabsContent>

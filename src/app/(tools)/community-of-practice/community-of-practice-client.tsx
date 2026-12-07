@@ -154,6 +154,8 @@ export function CommunityOfPracticeClient() {
   } | null>(null);
   const liveRef = useRef(live);
   liveRef.current = live;
+  /** That room has ended (End room, idle, its limit); its ended panel shows until Close. */
+  const [roomEnded, setRoomEnded] = useState(false);
   const endRoomRef = useRef<(() => Promise<void>) | null>(null);
   /** A change that would end the live room, waiting on the host's answer. */
   const [pending, setPending] = useState<{
@@ -446,11 +448,51 @@ export function CommunityOfPracticeClient() {
     </SectionCard>
   );
 
-  const dialogText: Record<"switch" | "delete" | "example", { what: string; confirm: string }> = {
-    switch: { what: "Showing another community", confirm: "End it and switch" },
-    delete: { what: "Deleting the community", confirm: "End it and delete" },
-    example: { what: "Changing the example", confirm: "End it and go on" },
+  const dialogText: Record<
+    "switch" | "delete" | "example",
+    { what: string; confirm: string; endedConfirm: string }
+  > = {
+    switch: {
+      what: "Showing another community",
+      confirm: "End it and switch",
+      endedConfirm: "Switch anyway",
+    },
+    delete: {
+      what: "Deleting the community",
+      confirm: "End it and delete",
+      endedConfirm: "Delete anyway",
+    },
+    example: {
+      what: "Changing the example",
+      confirm: "End it and go on",
+      endedConfirm: "Go on anyway",
+    },
   };
+  // The question before the pulse room goes: an ended room only loses totals not saved.
+  const pulseOn = `The pulse round on “${shortText(liveName) || "this community"}”`;
+  const what = pending ? dialogText[pending.action].what : "Going on";
+  const ask = !roomEnded
+    ? {
+        title: "End the live pulse?",
+        description: `${pulseOn} is still live. ${what} ends it for everyone in it${
+          live?.unsaved ? ", and its totals aren't saved, so they'd be lost." : "."
+        }`,
+        confirm: pending ? dialogText[pending.action].confirm : "End it",
+        cancel: "Keep the room",
+      }
+    : live?.unsaved
+      ? {
+          title: "Lose the pulse's totals?",
+          description: `${pulseOn} has ended, and its totals aren't saved. ${what} loses them.`,
+          confirm: pending ? dialogText[pending.action].endedConfirm : "Go on anyway",
+          cancel: "Keep the totals",
+        }
+      : {
+          title: "The pulse has ended",
+          description: `${pulseOn} has ended, with nothing left to save. ${what} closes it.`,
+          confirm: pending ? dialogText[pending.action].endedConfirm : "Go on anyway",
+          cancel: "Keep the room",
+        };
 
   return (
     <ToolPageWrapper
@@ -567,6 +609,7 @@ export function CommunityOfPracticeClient() {
                       focusSession={focusSession}
                       savePulse={savePulse}
                       onLiveChange={onLiveChange(selected.id)}
+                      onRoomEndedChange={setRoomEnded}
                       endRoomRef={endRoomRef}
                       onRemove={() =>
                         guard(
@@ -595,15 +638,10 @@ export function CommunityOfPracticeClient() {
             onOpenChange={(open) => {
               if (!open) setPending(null);
             }}
-            title="End the live pulse?"
-            description={[
-              `The pulse round on “${shortText(liveName) || "this community"}” is still live.`,
-              `${pending ? dialogText[pending.action].what : "Going on"} ends it for everyone in it${
-                live?.unsaved ? ", and its totals aren't saved, so they'd be lost." : "."
-              }`,
-            ].join(" ")}
-            confirmLabel={pending ? dialogText[pending.action].confirm : "End it"}
-            cancelLabel="Keep the room"
+            title={ask.title}
+            description={ask.description}
+            confirmLabel={ask.confirm}
+            cancelLabel={ask.cancel}
             onConfirm={() => {
               const go = pending?.go;
               if (!go) return;
