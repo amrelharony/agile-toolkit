@@ -529,6 +529,33 @@ describe("tool.root_cause: the causal loop verbs", () => {
     ).toBe(false);
   });
 
+  it("add_loop_link's confirm card names both things by their words, never their ids", async () => {
+    ws().upsertRootCauseAnalysis(
+      analysis({
+        id: "rca_1",
+        loop: {
+          nodes: [
+            { id: "V1StGXR8", text: "More pressure" },
+            { id: "Uakgb_J5", text: "Fewer tests" },
+          ],
+          links: [],
+        },
+      })
+    );
+    const detail = (params: Record<string, unknown>) =>
+      registry.get("tool.root_cause.add_loop_link")!.confirmDetail!(params as never);
+    const arrow = { analysisId: "rca_1", from: "V1StGXR8", to: "Uakgb_J5" };
+    expect(await detail({ ...arrow, polarity: "same", delay: true })).toBe(
+      "“More pressure” → “Fewer tests” · Same way (+) · Takes time"
+    );
+    expect(await detail({ ...arrow, polarity: "opposite" })).toBe(
+      "“More pressure” → “Fewer tests” · Opposite ways (−)"
+    );
+    // The add would refuse: the card falls back to its own reading.
+    expect(await detail({ ...arrow, to: "gone1234", polarity: "same" })).toBeNull();
+    expect(await detail({ ...arrow, analysisId: "rca_gone", polarity: "same" })).toBeNull();
+  });
+
   it("refuses an arrow past the cap", async () => {
     const ids = Array.from({ length: 12 }, (_, i) => `n${i}`);
     const pairs = ids.flatMap((a) => ids.filter((b) => b !== a).map((b) => [a, b]));
