@@ -347,6 +347,60 @@ describe("AssessmentRunPanel: the room", () => {
     expect(shown).toHaveBeenCalledTimes(1);
     expect(shown).toHaveBeenCalledWith("room");
   });
+
+  it("starts count entry again for another subject, but keeps an open room's", async () => {
+    const saved: AssessmentSaveMeta[] = [];
+    function Harness() {
+      const [team, setTeam] = useState("team_payments");
+      return (
+        <>
+          <button type="button" onClick={() => setTeam("team_search")}>
+            Show Search
+          </button>
+          <AssessmentRunPanel
+            tool="team-topologies"
+            toolName="Team Types"
+            instrument={SAMPLE}
+            audience="team"
+            title={team === "team_payments" ? "Payments load check" : "Search load check"}
+            subjectKey={team}
+            ways={["room"]}
+            onSave={(_d, meta) => {
+              saved.push(meta);
+              return () => {};
+            }}
+          />
+        </>
+      );
+    }
+    const { unmount } = render(<Harness />);
+    await screen.findByTestId("vote-round-panel", {}, LOADED);
+    // Totals counted for Payments, revealed on one screen (no room opened).
+    setResult(resultOf(SAMPLE, 4, 3, { tool: "team-topologies" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fake reveal" }));
+    expect(await screen.findByTestId("assessment-results")).toBeInTheDocument();
+    // Another team shown: the count entry starts again, empty, so Payments'
+    // totals can't be saved as Search's.
+    fireEvent.click(screen.getByRole("button", { name: "Show Search" }));
+    await waitFor(() => expect(screen.queryByTestId("assessment-results")).toBeNull());
+    expect((panelProps().questionnaire as { title: string }).title).toBe("Search load check");
+    unmount();
+
+    // With a room open, the room keeps its subject, its results and its key.
+    render(<Harness />);
+    await screen.findByTestId("vote-round-panel", {}, LOADED);
+    act(() => (panelProps().onLiveChange as (r: unknown) => void)({ minN: 3, unsaved: false }));
+    fireEvent.click(screen.getByRole("button", { name: "Fake reveal" }));
+    expect(await screen.findByTestId("assessment-results")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show Search" }));
+    expect(screen.getByTestId("assessment-results")).toBeInTheDocument();
+    act(() => {
+      (panelProps().onSave as (r: VoteRoundResult) => unknown)(
+        resultOf(SAMPLE, 4, 3, { tool: "team-topologies" })
+      );
+    });
+    expect(saved).toEqual([{ subjectKey: "team_payments" }]);
+  });
 });
 
 describe("AssessmentRunPanel: pass one phone round", () => {

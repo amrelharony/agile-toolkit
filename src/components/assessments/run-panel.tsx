@@ -18,7 +18,10 @@
  * save and its results), whatever the tool shows meanwhile. The tool
  * disables its picker while live ("End the live round to change this.")
  * and asks before taking the room away, ending it through `endRoomRef` so
- * phones hear the host ended it.
+ * phones hear the host ended it. Count entry ("Enter counts") opens no
+ * room, so it holds no subject: its totals belong to the subject they
+ * were entered for, and another subject (another `subjectKey`, or without
+ * keys another title) starts it again, empty.
  *
  * The phone round keeps its subject the same way from its first answer,
  * and `onDeviceChange` tells the tool when it starts, whether it holds
@@ -256,6 +259,12 @@ export function AssessmentRunPanel(props: AssessmentRunPanelProps) {
     () => questionnaireOf(active.instrument, { title: active.title }),
     [active.instrument, active.title]
   );
+  // Count entry keeps its totals only for the subject they were entered
+  // for: another subject (another `subjectKey`, or without keys another
+  // title) remounts the vote kit, so its totals can never be saved under
+  // the subject shown at save time. An open room holds its subject (`snap`),
+  // so the key stays put for the room's whole life.
+  const roomKey = active.subjectKey ?? active.title ?? "";
   const sensitive = active.instrument.sensitive === true;
   const roomMinN = minNFor(active.instrument, tool);
 
@@ -303,6 +312,7 @@ export function AssessmentRunPanel(props: AssessmentRunPanelProps) {
 
       {room && tool && (
         <VoteRoundPanel
+          key={roomKey}
           tool={tool}
           kind="scale"
           toolName={toolName}
