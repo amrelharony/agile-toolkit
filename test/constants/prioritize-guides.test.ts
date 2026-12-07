@@ -371,7 +371,7 @@ describe("the decision guides follow the one decision record", () => {
     expect(Array.from(senders)).toEqual(
       expect.arrayContaining(["community-of-practice", "kickoff", "reteaming", "six-hats"])
     );
-    for (const id of senders) expect(Object.keys(named), id).toContain(id);
+    for (const id of Array.from(senders)) expect(Object.keys(named), id).toContain(id);
     const tips = allText(guide("decision-log"));
     const empty = tool("decision-log", "decision-log-client.tsx").replace(/\s+/g, " ");
     for (const name of Object.values(named)) {
