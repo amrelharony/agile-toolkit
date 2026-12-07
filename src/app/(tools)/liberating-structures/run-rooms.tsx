@@ -344,23 +344,37 @@ export function RunVoteRoom({
   const current = useRef({ sheet, questionnaire });
   current.current = { sheet, questionnaire };
 
+  /** The room as the kit last told it, and whether it has ended (its ended panel shows). */
+  const told = useRef<{ room: LiveVoteRoom | null; ended: boolean }>({ room: null, ended: false });
+  const tell = useCallback(() => {
+    const { room, ended } = told.current;
+    if (!room) return;
+    roomChange.current({
+      live: !ended,
+      unsaved: room.unsaved,
+      end: () => endRoomRef.current?.() ?? Promise.resolve(),
+    });
+  }, [endRoomRef]);
   const onLiveChange = useCallback(
     (room: LiveVoteRoom | null) => {
+      told.current.room = room;
       if (room) {
         // Only the first call after null is the room opening: hold its subject then.
         setSnapshot((s) => s ?? current.current);
-        roomChange.current({
-          // Open or already ended: the vote kit doesn't say which until the host closes it.
-          live: null,
-          unsaved: room.unsaved,
-          end: () => endRoomRef.current?.() ?? Promise.resolve(),
-        });
+        tell();
       } else {
         setSnapshot(null);
         roomChange.current(null);
       }
     },
-    [endRoomRef]
+    [tell]
+  );
+  const onRoomEndedChange = useCallback(
+    (ended: boolean) => {
+      told.current.ended = ended;
+      tell();
+    },
+    [tell]
   );
   useEffect(() => () => roomChange.current(null), []);
 
@@ -493,6 +507,7 @@ export function RunVoteRoom({
           toolName="Quick Vote"
           sheet={snapshot?.sheet ?? sheet}
           onLiveChange={onLiveChange}
+          onRoomEndedChange={onRoomEndedChange}
           endRoomRef={endRoomRef}
           crypto={cryptoImpl}
           onSave={(result) =>
@@ -507,6 +522,7 @@ export function RunVoteRoom({
           questionnaire={snapshot?.questionnaire ?? questionnaire}
           minN={minN}
           onLiveChange={onLiveChange}
+          onRoomEndedChange={onRoomEndedChange}
           endRoomRef={endRoomRef}
           crypto={cryptoImpl}
           onSave={(result) =>

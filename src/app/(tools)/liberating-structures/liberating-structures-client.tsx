@@ -116,7 +116,7 @@ function roomQuestion(room: RunRoomState, doing: string): RoomQuestion {
     };
   }
   if (room.live === null) {
-    // The vote room may have ended already: its kit doesn't say until the host closes it.
+    // A room that can't tell whether it has ended in between.
     return {
       title: "Close the room?",
       description: `If the room is still live, ${doing.charAt(0).toLowerCase()}${doing.slice(1)} ends it for everyone in it.${
