@@ -379,7 +379,7 @@ export function AdkarTool() {
   const add = (values: NewInitiative) => {
     const i = newInitiative(values, crypto.randomUUID());
     write((d) => ({ ...d, initiatives: [i, ...d.initiatives] }));
-    record(ADKAR_ACTIONS.INITIATIVE_ADDED, { initiativeId: i.id, name: i.name, owner: i.owner });
+    record(ADKAR_ACTIONS.INITIATIVE_ADDED, { initiativeId: i.id });
     announce(`Added ${i.name} at Awareness`);
   };
 
@@ -430,7 +430,7 @@ export function AdkarTool() {
         update: (fn) => write((d) => ({ ...d, initiatives: fn(d.initiatives) })),
         match: (x) => x.id === i.id,
       });
-      record(ADKAR_ACTIONS.INITIATIVE_REMOVED, { initiativeId: i.id, name: i.name });
+      record(ADKAR_ACTIONS.INITIATIVE_REMOVED, { initiativeId: i.id });
       announce(`Deleted ${i.name}`);
     });
 
