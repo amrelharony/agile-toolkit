@@ -133,7 +133,7 @@ export function EditableName({
       type="button"
       onClick={() => setEditing(true)}
       className={cn(
-        "text-sm text-left truncate hover:text-accent transition-colors cursor-text",
+        "text-sm text-left truncate hover:text-accent transition-colors cursor-text pointer-coarse:min-h-11",
         className
       )}
       title="Click to edit"
