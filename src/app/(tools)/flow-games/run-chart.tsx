@@ -10,6 +10,8 @@ const axis = { fill: chartTheme.axisColor, fontSize: 12 };
 
 /** About how wide one character of the 12 px axis text is. */
 const CHAR_PX = 6.5;
+/** Room kept clear between two groups' labels, so "Round 1" and "Round 2" never touch. */
+const LABEL_GAP_PX = 10;
 
 /** Words into lines of at most `max` characters; a longer word keeps a line of its own. */
 export function wrapLabel(text: string, max: number): string[] {
@@ -44,7 +46,8 @@ interface TickProps {
 function WrapTick({ x = 0, y = 0, width = 0, visibleTicksCount = 1, payload }: TickProps) {
   const cx = Number(x);
   const band = Number(width) / Math.max(1, visibleTicksCount);
-  const max = band > 0 ? Math.max(4, Math.floor(band / CHAR_PX)) : Number.POSITIVE_INFINITY;
+  const max =
+    band > 0 ? Math.max(4, Math.floor((band - LABEL_GAP_PX) / CHAR_PX)) : Number.POSITIVE_INFINITY;
   return (
     <text x={cx} y={Number(y)} textAnchor="middle" fill={axis.fill} fontSize={axis.fontSize}>
       {wrapLabel(String(payload?.value ?? ""), max).map((line, i) => (
