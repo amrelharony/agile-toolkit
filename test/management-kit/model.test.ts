@@ -29,6 +29,7 @@ import {
   readDelegationBoards,
   reviewIn,
   roundCounts,
+  roundPicksText,
   spreadOf,
   stillToTalk,
   talkAbout,
@@ -287,6 +288,9 @@ describe("a round's totals", () => {
     expect(
       roundCounts({ at: AT, source: "room", responses: 5, counts: [0, 1, 1, 0, 2, 1, 0] })
     ).toBe("1:0 2:1 3:1 4:0 5:2 6:1 7:0");
+    expect(
+      roundPicksText({ at: AT, source: "room", responses: 5, counts: [0, 1, 1, 0, 2, 1, 0] })
+    ).toBe("1 picked 2, 1 picked 3, 2 picked 5, 1 picked 6");
   });
 
   it("lists the areas to talk about first, the widest spread first", () => {

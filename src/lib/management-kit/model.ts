@@ -399,9 +399,16 @@ export function talkFirst(b: DelegationBoard): DelegationArea[] {
     .map((x) => x.a);
 }
 
-/** A round's counts as "1:0 2:1 3:3 4:1 5:0 6:0 7:0". */
+/** A round's counts as "1:0 2:1 3:3 4:1 5:0 6:0 7:0" (the Markdown's compact form). */
 export const roundCounts = (r: DelegationRound) =>
   r.counts.map((n, i) => `${i + 1}:${n}`).join(" ");
+
+/** The levels someone picked, in words: "1 picked 2, 3 picked 3, 1 picked 4". */
+export const roundPicksText = (r: DelegationRound) =>
+  r.counts
+    .map((n, i) => (n > 0 ? `${n} picked ${i + 1}` : null))
+    .filter((t): t is string => t !== null)
+    .join(", ");
 
 /* ── Saving and sending ───────────────────────────────────────────── */
 
