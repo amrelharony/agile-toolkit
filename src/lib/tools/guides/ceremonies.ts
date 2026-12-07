@@ -149,10 +149,10 @@ export const GUIDES: ToolGuide[] = [
     steps: [
       "Start from Purpose: what should the group leave with? Ideas, Prioritize, Get help, Make sense, Stop doing, Plan, Connect or Self-organize.",
       "Type the number of People (or click Use team size), then pick the Ceremony, the Timing and From: Liberating Structures or Other formats. The sentence under the filters says how many fit and which is quickest.",
-      "Click a card for the question to ask, what to bring and its steps. Type What's it for?, then press Ask Amr for the question or Use the card's question, and Copy the question. Save (or the heart) keeps it under Your favorites.",
+      "Click a card for the question to ask, what to bring and its steps. Type What's it for?, then press Ask Amr for the question or Use the card's question, Use the wording you want, and Copy the question. Save (or the heart) keeps it under Your favorites.",
       "Click Start step timer. It counts down each step on the docked timer, so it keeps going while you're on another page. It waits at Time's up: click Next step (Finish on the last), or use Pause and Stop.",
-      "On a card that keeps results, press Start a run and write the room's lines in its sections, or Collect from the room and Vote in the room on everyone's phones. Mark the run Done at the end.",
-      "Send a line on with Send to…, with Undo. Click Export, then Copy as Markdown, for the timed plan, your favorites and the run's results.",
+      "On a card that keeps results, press Start a run and write the room's lines in its sections, or use Collect from the room and Vote in the room on everyone's phones. In a Lightning Decision Jam, Ask Amr to reframe (or Reframe without AI) turns the top problems into questions: Keep the ones you want. Mark the run Done at the end.",
+      "Send a line on with Send to…, or in How-Now-Wow with Send the Now ideas to the backlog and Test the Wow ideas, each with Undo. Click Export, then Copy as Markdown: the timed plan and your favorites, or the open run's results.",
     ],
     tips: [
       "Stick to the timings and the exact question. The tight structure is what makes them work.",
