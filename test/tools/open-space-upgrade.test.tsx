@@ -224,10 +224,11 @@ describe("empty state, example and set up", () => {
     expect(screen.getByRole("button", { name: "Load an example" })).toBeInTheDocument();
   });
 
-  it("loads the example, and Clear example takes it away with Undo", () => {
+  it("loads the example, and Clear example takes it away with Undo", async () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
-    expect(shown()).toBe("Platform guild unconference");
+    // The example loads on click.
+    await waitFor(() => expect(shown()).toBe("Platform guild unconference"));
     expect(screen.getByText(/Example data\./)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
     expect(ws().openSpaceEvents).toEqual([]);

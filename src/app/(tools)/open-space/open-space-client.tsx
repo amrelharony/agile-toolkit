@@ -66,7 +66,6 @@ import { cn } from "@/lib/utils";
 import { undoable } from "@/lib/utils/undoable";
 import { OPEN_SPACE_GONE, type OpenSpaceHandle } from "./event-handle";
 import { EventView } from "./event-view";
-import { buildExample } from "./example";
 import type { LiveBoardState } from "./live-board";
 import { openSpaceToMarkdown } from "./markdown";
 import { SetupForm } from "./setup-form";
@@ -295,15 +294,17 @@ export function OpenSpaceClient() {
       "End it and delete"
     );
 
+  // The example loads on click, so no visit downloads it otherwise.
   const loadExample = () =>
     guard(
       null,
-      () => {
-        const e = buildExample(new Date());
-        madeHere.current.add(e.id);
-        ws().upsertOpenSpaceEvent(e);
-        select(e.id);
-      },
+      () =>
+        void import("./example").then(({ buildExample }) => {
+          const e = buildExample(new Date());
+          madeHere.current.add(e.id);
+          ws().upsertOpenSpaceEvent(e);
+          select(e.id);
+        }),
       "Loading the example",
       "End it and load the example"
     );
