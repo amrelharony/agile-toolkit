@@ -36,8 +36,9 @@ import {
   printCardTheme,
   type PrintCardThemeId,
 } from "@/lib/kudos/print-cards";
-import { CARD_DESIGNS, episodeDesign } from "@/lib/kudos/card-designs";
+import { CARD_DESIGNS, cardName, designFor, episodeDesign } from "@/lib/kudos/card-designs";
 import { registry } from "../registry";
+import { detailLine, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   serverListEntities,
@@ -255,13 +256,16 @@ function pickCard(theme: string | undefined, episode: number | undefined): CardP
   return { ok: true, theme, ...withEpisode };
 }
 
+/** Who a kudos is from when post_kudos isn't told: the wall and the confirm card both say it. */
+const DEFAULT_FROM_NAME = "AI Assistant";
+
 /** Assemble the raw kudo for parseKudos (omits empty optionals it would reject). */
 function buildKudo(params: PostParams, card: { theme: PrintCardThemeId; episode?: number }) {
   const raw: Record<string, unknown> = {
     id: crypto.randomUUID(),
     theme: card.theme,
     toName: params.toName,
-    fromName: params.fromName ?? "AI Assistant",
+    fromName: params.fromName ?? DEFAULT_FROM_NAME,
     message: params.message,
     sentAt: new Date().toISOString(),
   };
@@ -280,6 +284,25 @@ function refused(pick: Extract<CardPick, { ok: false }>) {
     error: pick.error,
     ...(pick.message ? { message: pick.message } : {}),
   };
+}
+
+/**
+ * post_kudos's confirm card line, in the page's words: who it is to and
+ * from (the name the wall will show, the default sender included, so the
+ * reader knows whose thanks they approve), the printed card by its name
+ * ("Thank you!", or an episode's headline with its "EP 07" chip, never a
+ * theme id like open-thank-you), then the message. A card the action would
+ * refuse is left out rather than named by its code; the refusal says why.
+ */
+function postConfirmDetail(params: PostParams): string {
+  const pick = pickCard(params.theme, params.episode);
+  const fields: DetailField[] = [
+    ["To", quotedWords(params.toName)],
+    ["From", quotedWords(params.fromName ?? DEFAULT_FROM_NAME)],
+  ];
+  if (pick.ok) fields.push(["Card", cardName(designFor(pick))]);
+  fields.push(["Message", quotedWords(params.message)]);
+  return detailLine(fields, fields.length);
 }
 
 /**
@@ -354,6 +377,7 @@ registry.register({
     toMemberId: z.string().min(1).max(64).optional(),
     fromProfileId: z.string().min(1).max(64).optional(),
   }),
+  confirmDetail: postConfirmDetail,
   handler: async (params) => {
     const card = pickCard(params.theme, params.episode);
     if (!card.ok) return refused(card);

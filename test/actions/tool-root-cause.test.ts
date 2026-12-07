@@ -529,6 +529,62 @@ describe("tool.root_cause: the causal loop verbs", () => {
     ).toBe(false);
   });
 
+  it("add_loop_link's confirm card names both things by their words, never their ids", async () => {
+    ws().upsertRootCauseAnalysis(
+      analysis({
+        id: "rca_1",
+        loop: {
+          nodes: [
+            { id: "V1StGXR8", text: "More pressure" },
+            { id: "Uakgb_J5", text: "Fewer tests" },
+          ],
+          links: [],
+        },
+      })
+    );
+    const detail = (params: Record<string, unknown>) =>
+      registry.get("tool.root_cause.add_loop_link")!.confirmDetail!(params as never);
+    const arrow = { analysisId: "rca_1", from: "V1StGXR8", to: "Uakgb_J5" };
+    expect(await detail({ ...arrow, polarity: "same", delay: true })).toBe(
+      "“More pressure” → “Fewer tests” · Same way (+) · Takes time"
+    );
+    expect(await detail({ ...arrow, polarity: "opposite" })).toBe(
+      "“More pressure” → “Fewer tests” · Opposite ways (−)"
+    );
+    // The add would refuse: the card falls back to its own reading.
+    expect(await detail({ ...arrow, to: "gone1234", polarity: "same" })).toBeNull();
+    expect(await detail({ ...arrow, analysisId: "rca_gone", polarity: "same" })).toBeNull();
+  });
+
+  it("add_loop_link's confirm card falls back where the add's own check refuses the arrow", async () => {
+    ws().upsertRootCauseAnalysis(
+      analysis({
+        id: "rca_1",
+        loop: {
+          nodes: [
+            { id: "V1StGXR8", text: "More pressure" },
+            { id: "Uakgb_J5", text: "Fewer tests" },
+          ],
+          links: [{ id: "l1", from: "V1StGXR8", to: "Uakgb_J5", polarity: "same" }],
+        },
+      })
+    );
+    const detail = (params: Record<string, unknown>) =>
+      registry.get("tool.root_cause.add_loop_link")!.confirmDetail!(params as never);
+    const add = (params: Record<string, unknown>) => run("tool.root_cause.add_loop_link", params);
+    const self = { analysisId: "rca_1", from: "V1StGXR8", to: "V1StGXR8", polarity: "same" };
+    expect(await detail(self)).toBeNull();
+    expect(await add(self)).toEqual({ added: false, reason: "self_link" });
+    // The arrow is drawn already, whichever way it moves.
+    const again = { analysisId: "rca_1", from: "V1StGXR8", to: "Uakgb_J5", polarity: "opposite" };
+    expect(await detail(again)).toBeNull();
+    expect(await add(again)).toEqual({ added: false, reason: "duplicate" });
+    // The other way round is a new arrow.
+    expect(await detail({ ...again, from: "Uakgb_J5", to: "V1StGXR8" })).toBe(
+      "“Fewer tests” → “More pressure” · Opposite ways (−)"
+    );
+  });
+
   it("refuses an arrow past the cap", async () => {
     const ids = Array.from({ length: 12 }, (_, i) => `n${i}`);
     const pairs = ids.flatMap((a) => ids.filter((b) => b !== a).map((b) => [a, b]));

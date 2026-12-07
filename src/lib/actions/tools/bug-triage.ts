@@ -32,6 +32,7 @@
 import { z } from "zod";
 import { nanoid } from "nanoid";
 import { registry } from "../registry";
+import { detailLine, quotedWords } from "../confirm-words";
 import { serverListEntities, serverUpsertEntity } from "../server-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -62,6 +63,7 @@ import { todayIso } from "@/lib/sprints/series";
 import {
   BUG_ROUTES,
   CELL_ADVICE,
+  CLOSE_REASON_LABEL,
   FIX_BY_DAYS,
   ageDays,
   bugCounts,
@@ -453,6 +455,31 @@ async function close(store: BugStore, p: z.infer<typeof CloseParams>): Promise<O
   return { closed: true, id: bug.id, reason: p.reason };
 }
 
+/**
+ * close's confirm card line: the bug by its title, and the reason as the
+ * page's "Close as" menu says it; a duplicate names the bug it repeats by its
+ * title, as the bug's page does ("Close as: Duplicate of “Login fails on
+ * Safari”"). A bug's id (bug_…, no UUID the card's own reader would hide) is
+ * never shown. Null, for the arguments read one by one, when close would
+ * refuse: no such bug, one closed already, or a duplicate with no bug to
+ * repeat.
+ */
+function closeConfirmDetail(p: z.infer<typeof CloseParams>): string | null {
+  const all = readBugs(ws().bugReports);
+  const bug = all.find((b) => b.id === p.id);
+  if (!bug || bug.status === "closed") return null;
+  let reason = CLOSE_REASON_LABEL[p.reason];
+  if (p.reason === "duplicate") {
+    const of = all.find((b) => b.id === p.duplicateOf);
+    if (!of || duplicateProblem(bug, p.duplicateOf, all)) return null;
+    reason = `${reason} of ${quotedWords(of.title)}`;
+  }
+  return detailLine([
+    ["Bug", quotedWords(bug.title)],
+    ["Close as", reason],
+  ]);
+}
+
 registry.register({
   id: "tool.bug_triage.close",
   toolId: "tool.bug_triage",
@@ -462,6 +489,7 @@ registry.register({
   description:
     "Close a bug with a reason, as the page does: fixed, duplicate (give duplicateOf, the id of the bug it repeats), cant-reproduce, wont-fix or not-a-bug. Params: id, reason, duplicateOf?. Returns {closed: true, id, reason} or {closed: false, reason: 'not_found' | 'already_closed' | 'duplicate_of', message?}.",
   paramsSchema: CloseParams,
+  confirmDetail: closeConfirmDetail,
   handler: async (p) => close(browserStore, p),
   mcpHandler: async (p, ctx) => close(serverStore(ctx.userId), p),
 });

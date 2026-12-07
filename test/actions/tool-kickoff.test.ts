@@ -466,6 +466,117 @@ describe("tool.kickoff.add_items", () => {
     ]);
   });
 
+  it("the confirm card names the section by its label and quotes the lines, never the section's id", async () => {
+    const detail = (params: Record<string, unknown>) =>
+      registry.get("tool.kickoff.add_items")!.confirmDetail!(params as never);
+    expect(
+      await detail({
+        kickoffId: "map",
+        section: "objectives",
+        items: [{ text: "Two shops live" }, { text: "Three shops live" }, { text: "Ten" }],
+      })
+    ).toBe(
+      "Section: What we'll have done together · Lines: “Two shops live”, “Three shops live” and 1 more"
+    );
+    expect(
+      await detail({
+        kickoffId: "map",
+        section: "mission",
+        items: [{ text: "A new aim" }],
+        replace: true,
+      })
+    ).toBe("Section: Our aim, and by when · Line: “A new aim” · Replaces the answer there");
+    // A person with no role yet reads as the person.
+    expect(
+      await detail({ kickoffId: "canvas", section: "people", items: [{ text: "", owner: "Ana" }] })
+    ).toBe("Section: Who's here and what they do · Line: “Ana”");
+    // The card says who, as the page writes the line: a person, then their role.
+    expect(
+      await detail({
+        kickoffId: "canvas",
+        section: "people",
+        items: [
+          { text: "Designer", owner: "Ana" },
+          { text: "Developer", owner: "Ben" },
+        ],
+      })
+    ).toBe("Section: Who's here and what they do · Lines: “Ana: Designer”, “Ben: Developer”");
+    // An owned line, its owner after the quote, where a long line can't cut it off.
+    expect(
+      await detail({
+        kickoffId: "map",
+        section: "commitments",
+        items: [{ text: "Build the API and the partner's sandbox, then test it", owner: "Ana" }],
+      })
+    ).toBe(
+      "Section: Who carries which part · Line: “Build the API and the partner's sandbox…” (Ana)"
+    );
+    // An owner where the section has none is dropped, as add_items drops it.
+    expect(
+      await detail({
+        kickoffId: "map",
+        section: "resources",
+        items: [{ text: "A test phone", owner: "Lena" }],
+      })
+    ).toBe("Section: What we'll need · Line: “A test phone”");
+    // The add would be refused: the card falls back to its own reading.
+    expect(
+      await detail({ kickoffId: "map", section: "mission", items: [{ text: "A new aim" }] })
+    ).toBeNull();
+    for (const [kickoffId, section] of [
+      ["nope", "objectives"],
+      [exampleId("ex"), "objectives"],
+      ["map", "purpose"],
+    ]) {
+      expect(await detail({ kickoffId, section, items: [{ text: "x" }] })).toBeNull();
+    }
+  });
+
+  it("the confirm card names only the lines add_items writes, and falls back when it writes none", async () => {
+    const detail = (params: Record<string, unknown>) =>
+      registry.get("tool.kickoff.add_items")!.confirmDetail!(params as never);
+    const objectives = (items: { text: string; owner?: string }[]) => ({
+      kickoffId: "map",
+      section: "objectives",
+      items,
+    });
+    // A line the section holds already, or one sent twice, isn't named.
+    expect(
+      await detail(objectives([{ text: "a  pilot" }, { text: "Two shops" }, { text: "two shops" }]))
+    ).toBe("Section: What we'll have done together · Line: “Two shops”");
+    // Every line is there already: nothing is added.
+    expect(await detail(objectives([{ text: "a  pilot" }]))).toBeNull();
+    expect(await run("tool.kickoff.add_items", objectives([{ text: "a  pilot" }]))).toEqual({
+      added: 0,
+      skipped: 1,
+    });
+    // An owner where the section has none is dropped, and the line with it.
+    expect(await detail(objectives([{ text: "", owner: "Ana" }]))).toBeNull();
+    expect(await run("tool.kickoff.add_items", objectives([{ text: "", owner: "Ana" }]))).toEqual({
+      added: 0,
+      skipped: 1,
+    });
+    // Room for one more of 12: the card names that one only.
+    await run(
+      "tool.kickoff.add_items",
+      objectives(Array.from({ length: 10 }, (_, i) => ({ text: `Result ${i}` })))
+    );
+    const last = objectives([{ text: "Result 10" }, { text: "Result 11" }]);
+    expect(await detail(last)).toBe("Section: What we'll have done together · Line: “Result 10”");
+    expect(await run("tool.kickoff.add_items", last)).toEqual({
+      added: 1,
+      skipped: 1,
+      reason: "full",
+    });
+    // A full section: the add is refused, so the card falls back.
+    expect(await detail(objectives([{ text: "Ship v2" }]))).toBeNull();
+    expect(await run("tool.kickoff.add_items", objectives([{ text: "Ship v2" }]))).toEqual({
+      added: 0,
+      skipped: 1,
+      reason: "full",
+    });
+  });
+
   it("names every refusal and writes nothing", async () => {
     const add = (kickoffId: string, section: string) =>
       run("tool.kickoff.add_items", { kickoffId, section, items: [{ text: "x" }] });

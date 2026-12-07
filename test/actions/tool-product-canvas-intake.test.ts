@@ -253,6 +253,38 @@ describe("triage_idea", () => {
     expect(stored("pcanvas_r")?.intake?.demand).toBe(6);
   });
 
+  it("the confirm card names the idea and where it merges by their titles, never their ids", async () => {
+    const detail = (params: Record<string, unknown>) => {
+      const a = registry.get("tool.product_canvas.triage_idea")!;
+      return a.confirmDetail!(a.paramsSchema.parse(params));
+    };
+    expect(await detail({ canvasId: "pcanvas_a", status: "merged", mergeInto: "pcanvas_b" })).toBe(
+      "Idea: “Tips” · Merge into: “Split a bill”"
+    );
+    // Into a merged idea: the card names the root it ends up in, as the merge does.
+    expect(await detail({ canvasId: "pcanvas_a", status: "merged", mergeInto: "pcanvas_c" })).toBe(
+      "Idea: “Tips” · Merge into: “Split a bill”"
+    );
+    expect(
+      await detail({ canvasId: "pcanvas_a", status: "declined", note: "Not for stalls" })
+    ).toBe("Idea: “Tips” · Status: Declined · Why not: “Not for stalls”");
+    expect(await detail({ canvasId: "pcanvas_a", status: "accepted" })).toBe(
+      "Idea: “Tips” · Status: Accepted"
+    );
+    // The triage would refuse: the card falls back to its own reading.
+    for (const params of [
+      { canvasId: "pcanvas_a", status: "merged" },
+      { canvasId: "pcanvas_a", status: "merged", mergeInto: "pcanvas_gone" },
+      { canvasId: "pcanvas_b", status: "merged", mergeInto: "pcanvas_c" },
+      { canvasId: "pcanvas_a", status: "merged", mergeInto: "example-pc-idea" },
+      { canvasId: "pcanvas_a", status: "declined" },
+      { canvasId: "pcanvas_pitch", status: "accepted" },
+      { canvasId: "pcanvas_nope", status: "accepted" },
+    ]) {
+      expect(await detail(params), JSON.stringify(params)).toBeNull();
+    }
+  });
+
   it("refuses a merge with no target, into itself, across the example, or of a canvas that isn't an idea", async () => {
     expect(
       await run("tool.product_canvas.triage_idea", { canvasId: "pcanvas_a", status: "merged" })

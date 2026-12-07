@@ -332,3 +332,69 @@ describe("set_sprint and list_state", () => {
     expect(r.overall.byTeam.find((g) => g.team === "Data")?.cards).toBe(1);
   });
 });
+
+describe("confirm cards on an overall retro", () => {
+  const detail = (name: string, params: Record<string, unknown>) =>
+    registry.get(`tool.retro.${name}`)!.confirmDetail!(params as never);
+  const label = (name: string, params: Record<string, unknown>) =>
+    registry.get(`tool.retro.${name}`)!.confirmLabel!(params as never);
+
+  it("start names the overall retro as the page's button does, with its teams", () => {
+    const params = { formatId: "overall", teams: [" Checkout ", "payments"] };
+    expect(label("start", params)).toBe("Start an overall retro");
+    // The teams as the board keeps them: trimmed, spelled as given.
+    expect(detail("start", params)).toBe("Teams: Checkout, payments · Votes each: 3");
+    expect(detail("start", { ...params, votesPerPerson: 5 })).toBe(
+      "Teams: Checkout, payments · Votes each: 5"
+    );
+    // start would refuse: the card falls back to its own reading.
+    expect(label("start", { formatId: "overall", teams: ["Solo"] })).toBe("");
+    expect(detail("start", { formatId: "overall", teams: ["Data", "data"] })).toBeNull();
+    expect(detail("start", { formatId: "overall", teams: ["Solo"] })).toBeNull();
+    expect(detail("start", { formatId: "overall" })).toBeNull();
+  });
+
+  it("add_card names the team as the board spells it, and falls back where the add refuses", async () => {
+    useWorkspaceStore.setState({ retroBoards: [overall()] });
+    expect(
+      await detail("add_card", { columnKey: "between-us", text: "Shared envs", team: "payments" })
+    ).toBe("Column: Gets in the way between teams · Text: “Shared envs” · Team: Payments");
+    expect(await detail("add_card", { columnKey: "between-us", text: "x", team: "Nobody" })).toBe(
+      null
+    );
+    expect(await detail("add_card", { columnKey: "system", text: "x", team: "*" })).toBeNull();
+    // Any other board ignores a team (teamIgnored), so its card doesn't say one.
+    useWorkspaceStore.setState({ retroBoards: [{ ...blankRetroBoard(retroFormats[0]) }] });
+    const column = retroFormats[0].columns[0];
+    expect(await detail("add_card", { columnKey: column.key, text: "x", team: "Checkout" })).toBe(
+      `Column: ${column.label} · Text: “x”`
+    );
+  });
+
+  it("set_card_team names the card by its text and the team as the board tags it", async () => {
+    const id = "3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b";
+    useWorkspaceStore.setState({
+      retroBoards: [
+        overall([
+          card({ id, text: "Shared test envs" }),
+          card({ id: "act", text: "One release train", isActionItem: true }),
+        ]),
+      ],
+    });
+    expect(await detail("set_card_team", { cardId: id, team: "checkout" })).toBe(
+      "Card: “Shared test envs” · Team: Checkout"
+    );
+    expect(await detail("set_card_team", { cardId: "act", team: "*" })).toBe(
+      "Card: “One release train” · Team: All teams"
+    );
+    expect(await detail("set_card_team", { cardId: id, team: null })).toBe(
+      "Card: “Shared test envs” · Team: No team"
+    );
+    // set_card_team would refuse: the card falls back to its own reading.
+    expect(await detail("set_card_team", { cardId: id, team: "*" })).toBeNull();
+    expect(await detail("set_card_team", { cardId: id, team: "Nobody" })).toBeNull();
+    expect(await detail("set_card_team", { cardId: "zzz", team: null })).toBeNull();
+    useWorkspaceStore.setState({ retroBoards: [{ ...blankRetroBoard(retroFormats[0]) }] });
+    expect(await detail("set_card_team", { cardId: id, team: null })).toBeNull();
+  });
+});

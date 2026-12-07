@@ -32,6 +32,7 @@
 import { z } from "zod";
 import { nanoid } from "nanoid";
 import { registry } from "../registry";
+import { detailLine, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import {
@@ -67,6 +68,7 @@ import {
   describeLoop,
   findLoops,
   loopName,
+  loopOf,
   loopPath,
   loopsUsing,
   withLoopLink,
@@ -372,22 +374,20 @@ const AddLoopLinkParams = z.object({
   delay: z.boolean().optional().describe("True when the effect takes noticeable time."),
 });
 
+/** The arrow add_loop_link draws, as the add and its confirm card both check it. */
+const newLoopLink = (params: z.infer<typeof AddLoopLinkParams>) => ({
+  from: params.from,
+  to: params.to,
+  polarity: params.polarity,
+  ...(params.delay ? { delay: true } : {}),
+});
+
 async function addLoopLink(store: Store, params: z.infer<typeof AddLoopLinkParams>) {
   const raw = await store.get(params.analysisId);
   const a = raw ? readAnalysis(raw) : null;
   if (!a) return { added: false as const, reason: "not_found" as const };
   const linkId = nanoid(8);
-  const next = withLoopLink(
-    a,
-    {
-      from: params.from,
-      to: params.to,
-      polarity: params.polarity,
-      ...(params.delay ? { delay: true } : {}),
-    },
-    linkId,
-    nowIso()
-  );
+  const next = withLoopLink(a, newLoopLink(params), linkId, nowIso());
   if (!next.ok) return { added: false as const, reason: next.reason };
   await store.put(next.analysis);
   const loop = next.analysis.loop!;
@@ -399,6 +399,39 @@ async function addLoopLink(store: Store, params: z.infer<typeof AddLoopLinkParam
   };
 }
 
+/** How two things move, and a delay, as the page's list of arrows says them (MOVES_LABEL in its loop-diagram). */
+const MOVES_WORDS = { same: "Same way (+)", opposite: "Opposite ways (−)" } as const;
+
+/**
+ * add_loop_link's confirm card line: the arrow between its two things by
+ * their words on the loop, then how they move and whether it takes time,
+ * in the page's words ("“More pressure” → “Fewer tests” · Same way (+) ·
+ * Takes time"). A thing's id (a short random one, no UUID the card's own
+ * reader would hide) is never shown. Null, for the arguments read one by
+ * one, when the add refuses, by its own check (withLoopLink): no such
+ * analysis, a thing not on the loop, an arrow from a thing to itself, one
+ * drawn already, a full loop, or an analysis too big to save.
+ */
+function addLoopLinkConfirmDetail(p: z.infer<typeof AddLoopLinkParams>): string | null {
+  const raw = (ws().rootCauseAnalyses ?? []).find((a) => a.id === p.analysisId);
+  const a = raw ? readAnalysis(raw) : null;
+  if (!a || !withLoopLink(a, newLoopLink(p), nanoid(8), nowIso()).ok) return null;
+  const nodes = loopOf(a).nodes;
+  const named = (id: string) => {
+    const node = nodes.find((n) => n.id === id);
+    return node ? quotedWords(node.text) || "a thing with no words" : null;
+  };
+  const from = named(p.from);
+  const to = named(p.to);
+  if (!from || !to) return null;
+  const fields: DetailField[] = [
+    ["", `${from} → ${to}`],
+    ["", MOVES_WORDS[p.polarity]],
+  ];
+  if (p.delay) fields.push(["", "Takes time"]);
+  return detailLine(fields);
+}
+
 // ──────── tool.root_cause.add_loop_link ────────
 registry.register({
   id: "tool.root_cause.add_loop_link",
@@ -408,6 +441,7 @@ registry.register({
   requiresConfirmation: false,
   description: `Add an arrow from one thing to another on an analysis's causal loop. Returns {added: true, linkId, loops: {label, kind: 'reinforcing'|'balancing', path}[] (the loops this arrow closes; labels as list_state numbers them)}, or {added: false, reason: 'not_found' | 'unknown_node' (from or to isn't on the loop) | 'self_link' | 'duplicate' (that from→to is drawn already; flip a sign on the page) | 'links_full' (${TOOL_LIST_MAX.loopLinks} arrows at most) | 'too_big'}.`,
   paramsSchema: AddLoopLinkParams,
+  confirmDetail: addLoopLinkConfirmDetail,
   handler: (params) => addLoopLink(browserStore, params),
   mcpHandler: (params, ctx) => addLoopLink(serverStore(ctx.userId), params),
 });

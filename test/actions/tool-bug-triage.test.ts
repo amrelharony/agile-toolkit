@@ -209,6 +209,33 @@ describe("log, triage, close and reopen", () => {
     });
   });
 
+  it("the close card names the bug and the one it repeats by their titles, never their ids", async () => {
+    useWorkspaceStore.setState({
+      bugReports: [
+        bug({ id: "bug_A1b2C3d4", title: "Crash on save" }),
+        bug({ id: "bug_P8sL2vN4", title: "Login fails on Safari" }),
+        bug({ id: "bug_c", status: "closed" }),
+      ],
+    });
+    const detail = (params: Record<string, unknown>) => {
+      const a = registry.get("tool.bug_triage.close")!;
+      return a.confirmDetail!(a.paramsSchema.parse(params));
+    };
+    expect(
+      await detail({ id: "bug_A1b2C3d4", reason: "duplicate", duplicateOf: "bug_P8sL2vN4" })
+    ).toBe("Bug: “Crash on save” · Close as: Duplicate of “Login fails on Safari”");
+    expect(await detail({ id: "bug_A1b2C3d4", reason: "wont-fix" })).toBe(
+      "Bug: “Crash on save” · Close as: Won't fix"
+    );
+    // close would refuse: the card falls back to its own reading.
+    expect(await detail({ id: "bug_A1b2C3d4", reason: "duplicate" })).toBeNull();
+    expect(
+      await detail({ id: "bug_A1b2C3d4", reason: "duplicate", duplicateOf: "bug_gone" })
+    ).toBeNull();
+    expect(await detail({ id: "bug_c", reason: "fixed" })).toBeNull();
+    expect(await detail({ id: "bug_gone", reason: "fixed" })).toBeNull();
+  });
+
   it("reopens a bug where it was: on the grid when it was placed", async () => {
     useWorkspaceStore.setState({
       bugReports: [

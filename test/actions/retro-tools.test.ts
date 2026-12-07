@@ -122,7 +122,13 @@ describe("tool.retro", () => {
         { key: "glad", label: "Glad" },
       ],
       votesPerPerson: 5,
-      byColumn: [{ columnKey: "worries", count: 1 }],
+      // Every column in order, with its label, as the page draws them.
+      byColumn: [
+        { columnKey: "wins", label: "Wins", count: 0 },
+        { columnKey: "worries", label: "Worries", count: 1 },
+        { columnKey: "glad", label: "Glad", count: 0 },
+      ],
+      topLevelCards: 1,
     });
   });
 
@@ -186,6 +192,48 @@ describe("tool.retro", () => {
     });
     expect(added.added).toBe(true);
     expect(current()?.cards[0].text).toHaveLength(500);
+  });
+
+  it("list_state never counts fewer than no votes on a card", async () => {
+    const format = retroFormats[0];
+    const key = format.columns[0].key;
+    const cards = [
+      { id: "a", columnKey: key, text: "a", votes: 2, groupedWith: null },
+      { id: "b", columnKey: key, text: "b", votes: -3, groupedWith: null },
+      { id: "c", columnKey: key, text: "c", votes: "4", groupedWith: null },
+      { id: "d", columnKey: key, text: "d", votes: "lots", groupedWith: null },
+    ] as unknown as RetroCard[];
+    useWorkspaceStore.setState({ retroBoards: [{ ...blankRetroBoard(format), cards }] });
+    const state = await call<{ totalVotes: number; topVoted: { id: string; votes: number }[] }>(
+      "tool.retro.list_state"
+    );
+    expect(state.totalVotes).toBe(6);
+    // Ranked and counted as the page counts them: never -3, "lots" or a text count.
+    expect(state.topVoted.map((t) => [t.id, t.votes])).toEqual([
+      ["c", 4],
+      ["a", 2],
+      ["b", 0],
+      ["d", 0],
+    ]);
+  });
+
+  it("list_state ranks a card written without votes as 0, never out of order", async () => {
+    const format = retroFormats[0];
+    const key = format.columns[0].key;
+    const cards = [
+      { id: "a", columnKey: key, text: "a", votes: 2, groupedWith: null },
+      { id: "b", columnKey: key, text: "b", groupedWith: null },
+      { id: "c", columnKey: key, text: "c", votes: 5, groupedWith: null },
+    ] as unknown as RetroCard[];
+    useWorkspaceStore.setState({ retroBoards: [{ ...blankRetroBoard(format), cards }] });
+    const state = await call<{ topVoted: { id: string; votes: number }[] }>(
+      "tool.retro.list_state"
+    );
+    expect(state.topVoted.map((t) => [t.id, t.votes])).toEqual([
+      ["c", 5],
+      ["a", 2],
+      ["b", 0],
+    ]);
   });
 
   it("list_state reports the board's sprint and its facts", async () => {

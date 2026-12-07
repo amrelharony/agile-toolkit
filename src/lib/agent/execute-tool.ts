@@ -2,6 +2,14 @@ import { z } from "zod";
 import { registry } from "@/lib/actions/registry";
 import { makeContext } from "@/lib/actions/context";
 import type { AnyToolAction } from "@/lib/actions/types";
+import {
+  DETAIL_FIELDS,
+  dateWords,
+  detailLine,
+  isUuidId,
+  quotedWords,
+  type DetailField,
+} from "@/lib/actions/confirm-words";
 import { phrase, toolLabel, verbPhrase } from "./tool-label";
 import type { ConfirmPrompt, ToolResultBlock, ToolUseBlock } from "./types";
 
@@ -182,7 +190,7 @@ export async function executeToolUse(
     (opts.forceConfirmWrites === true && writes);
   const skipConfirm = opts.autoApprove && opts.forceConfirmWrites !== true && !destructive;
   if (needsConfirm && !skipConfirm) {
-    const ok = await opts.confirm(describeAction(action, parsed.data, destructive));
+    const ok = await opts.confirm(await describeAction(action, parsed.data, destructive));
     if (!ok) {
       return {
         type: "tool_result",
@@ -238,10 +246,6 @@ export async function executeToolUse(
 
 // ── The confirm card's words ────────────────────────────────────────────
 
-/** The most arguments the card names; the rest are counted. */
-const DETAIL_FIELDS = 3;
-/** The longest a quoted value runs before it is cut, in characters. */
-const VALUE_MAX = 40;
 /** What the card names a list of ids by: their count, never the ids. */
 const ID_LIST_LABEL = "Items";
 
@@ -325,20 +329,36 @@ const NO_ARTICLE: ReadonlySet<string> = new Set([
  * the verb from tool-label, a question, and the checked arguments humanised.
  * The card, its step caption and a screen reader read these, so nothing here
  * is an action id, a key name or JSON; the raw arguments are only in the
- * owner's Details on the step, never on the card.
+ * owner's Details on the step, never on the card. The detail line is the
+ * action's own confirmDetail when it has one and it gives words, else the
+ * arguments written out one by one, read against the action's wordsSchema
+ * when it has one (a workspace update's patch, by the entity's own fields).
  */
-function describeAction(
+async function describeAction(
   action: AnyToolAction,
   input: unknown,
   destructive: boolean
-): ConfirmPrompt {
+): Promise<ConfirmPrompt> {
   const { confirmLabel, ...words } = confirmWords(action, input);
   return {
     ...words,
-    detail: describeParams(input, action.paramsSchema),
+    detail:
+      (await ownDetail(action, input)) ??
+      describeParams(input, action.wordsSchema ?? action.paramsSchema),
     destructive,
     ...(confirmLabel ? { confirmLabel } : {}),
   };
+}
+
+/** The action's own detail line (confirmDetail), or null when it has none, gives none or throws. */
+async function ownDetail(action: AnyToolAction, input: unknown): Promise<string | null> {
+  if (!action.confirmDetail) return null;
+  try {
+    const written = await action.confirmDetail(input);
+    return typeof written === "string" && written.trim() ? written.trim() : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -422,18 +442,72 @@ function keyWords(key: string): string[] {
   );
 }
 
+/**
+ * Argument names whose words read like a form's field names ("To name") or
+ * say nothing a person knows ("Class", "Odd"), in the words the page uses.
+ */
+const KEY_LABELS: Readonly<Record<string, string>> = {
+  class: "Class of service",
+  fromName: "From",
+  odd: "With an odd number of people",
+  toIndex: "Position",
+  toName: "To",
+};
+
+/** A switch's phrase, and the argument that, when given, makes the switch do nothing. */
+interface SwitchPhrase {
+  readonly phrase: string;
+  readonly unless?: string;
+}
+
+/**
+ * Switches that read as a phrase of their own when on ("Everyone on the
+ * Team page", not "From roster: yes"), and are left out when off: off is
+ * what happens without them. One with `unless` is left out too when that
+ * argument is given, as the action then ignores it (the Team Mixer's
+ * fromRoster with its own people), so the card never says what won't happen.
+ */
+const SWITCH_PHRASES: Readonly<Record<string, SwitchPhrase>> = {
+  force: { phrase: "Replaces any open round" },
+  fresh: { phrase: "Forgets earlier rounds" },
+  fromRoster: { phrase: "Everyone on the Team page", unless: "people" },
+};
+
+/** Arguments that hold a 0-based position: the card counts from 1, as a person does. */
+const ZERO_BASED_KEYS: ReadonlySet<string> = new Set(["toIndex"]);
+
 /** An argument's name in words: "columnKey" → "Column", "capacityPoints" → "Capacity points". */
 function keyLabel(key: string): string {
+  const own = KEY_LABELS[key];
+  if (own) return own;
   const words = keyWords(key);
   // "Key" says nothing a person needs ("columnKey" is the column).
   if (words.length > 1 && words[words.length - 1] === "key") words.pop();
   return phrase(words);
 }
 
-/** Arguments that hold a record's id under a name that doesn't say so. */
-const ID_VALUE_KEYS: ReadonlySet<string> = new Set(["supersededBy"]);
-/** A UUID: an id whatever key holds it ("chosenOption" takes an id or the option's text). */
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/**
+ * Whether the card leaves a value out as an id: a UUID, bare or behind a
+ * short prefix ("list_3f2a…", "role-3f2a…"), under any key. Nothing that
+ * only looks generated is dropped: a service called "order-service2", a
+ * component "checkout-buttons2" or a flag "checkout_v2_rollout" is the one
+ * thing saying what the reader approves. An argument named for an id is
+ * left out by its name (isIdKey). The few that take an id of another form,
+ * or an id or a name (the Picker's list, source and role; the Decision
+ * Log's chosenOption; the Dependency Map's from and to), say what it points
+ * at in their own words (confirmDetail).
+ */
+function hiddenAsId(value: string): boolean {
+  return isUuidId(value);
+}
+
+/**
+ * Arguments that hold a record's id under a name that doesn't say so. Only
+ * names no action uses for anything else: a product canvas line's `links`
+ * hold ids, but a Wardley map's and a causal loop's hold objects, so
+ * update_item names its links in its own confirmDetail instead.
+ */
+const ID_VALUE_KEYS: ReadonlySet<string> = new Set(["supersededBy", "duplicateOf", "mergeInto"]);
 
 /** An id or a list of ids ("id", "sprintId", "parentID", "ids", "item_ids", "supersededBy"): no use to a person. */
 function isIdKey(key: string): boolean {
@@ -468,10 +542,12 @@ function fieldSchema(schema: unknown, key: string): unknown {
 /**
  * A value the schema says is internal, so the card says it in words: one of
  * an enum's values, or a lower-case slug under a `…Key` argument (a retro
- * column's key). Free text and a tracker key ("PAY-12") stay quoted as written.
+ * column's key). Free text, a tracker key ("PAY-12") and a value the enum
+ * doesn't have (an update's patch is checked only later) stay quoted.
  */
 function isInternalValue(schema: unknown, key: string, value: string): boolean {
-  if (unwrapSchema(schema) instanceof z.ZodEnum) return true;
+  const own = unwrapSchema(schema);
+  if (own instanceof z.ZodEnum) return (own.options as readonly unknown[]).includes(value);
   return /(?:Key|_key)$/.test(key) && SLUG.test(value);
 }
 
@@ -481,41 +557,59 @@ function internalWords(value: string): string {
   return phrase(words.filter(Boolean));
 }
 
-/** A string quoted and cut to VALUE_MAX, or "" when it holds no words. */
-function quoted(text: string): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  if (!flat) return "";
-  const cut = flat.length > VALUE_MAX ? `${flat.slice(0, VALUE_MAX - 1).trimEnd()}…` : flat;
-  return `“${cut}”`;
+/** "1 item", "3 items": what a list the card doesn't write out comes to. */
+function itemCount(n: number): string {
+  return `${n} ${n === 1 ? "item" : "items"}`;
 }
 
-/** One value in words: quoted text, a number, yes or no, a short list or a count; "" to leave it out (a UUID too). */
-function valueWords(v: unknown): string {
-  if (typeof v === "string") return UUID.test(v.trim()) ? "" : quoted(v);
+/**
+ * One value in words: quoted text, a date ("8 Dec 2026"), a number, yes or
+ * no, a short list or a count; "" to leave it out (a UUID, bare or prefixed,
+ * whatever key holds it; see hiddenAsId). A list of ids is counted, never
+ * written out.
+ */
+function valueWords(v: unknown, key?: string): string {
+  if (typeof v === "string") return hiddenAsId(v) ? "" : (dateWords(v) ?? quotedWords(v));
   if (typeof v === "number") return Number.isFinite(v) ? String(v) : "";
   if (typeof v === "boolean") return v ? "yes" : "no";
   if (Array.isArray(v)) {
     if (v.length === 0) return "";
     const scalars = v.every((x) => typeof x === "string" || typeof x === "number");
-    if (scalars && v.length <= DETAIL_FIELDS) {
-      return v.map(valueWords).filter(Boolean).join(", ");
+    const ids = v.every((x) => typeof x === "string" && hiddenAsId(x));
+    if (scalars && !ids && v.length <= DETAIL_FIELDS) {
+      return v
+        .map((x) => valueWords(x, key))
+        .filter(Boolean)
+        .join(", ");
     }
-    return `${v.length} ${v.length === 1 ? "item" : "items"}`;
+    return itemCount(v.length);
   }
   return "";
 }
 
+/** One argument's value in words, by its key and its schema (see valueWords). */
+function fieldWords(key: string, value: unknown, schema: unknown): string {
+  if (typeof value === "string" && !hiddenAsId(value) && isInternalValue(schema, key, value)) {
+    return internalWords(value);
+  }
+  if (typeof value === "number" && Number.isInteger(value) && ZERO_BASED_KEYS.has(key)) {
+    return String(value + 1);
+  }
+  return valueWords(value, key);
+}
+
 /**
  * The arguments as [name, value] pairs in words. Ids are left out (a list of
- * them is counted), by their key or, under any key, when the value is a UUID,
+ * them is counted), by their key or, under any key, when the value is one,
  * and an object's own fields stand in for it one level down,
  * so a workspace create's `entity` or an update's `patch` reads as its fields.
  * `schema` is the arguments' schema, so a value it calls internal (an enum's,
- * a column's key) reads as words, unquoted.
+ * a column's key) reads as words, unquoted. A switch with a phrase of its
+ * own (SWITCH_PHRASES) reads as that phrase when on.
  */
-function fieldsOf(input: unknown, schema: unknown, nested = false): Array<[string, string]> {
+function fieldsOf(input: unknown, schema: unknown, nested = false): DetailField[] {
   if (!isPlainObject(input)) return [];
-  const out: Array<[string, string]> = [];
+  const out: DetailField[] = [];
   for (const [key, value] of Object.entries(input)) {
     if (isIdKey(key)) {
       if (Array.isArray(value) && value.length > 0) out.push([ID_LIST_LABEL, String(value.length)]);
@@ -526,10 +620,13 @@ function fieldsOf(input: unknown, schema: unknown, nested = false): Array<[strin
       if (!nested) out.push(...fieldsOf(value, own, true));
       continue;
     }
-    const words =
-      typeof value === "string" && !UUID.test(value.trim()) && isInternalValue(own, key, value)
-        ? internalWords(value)
-        : valueWords(value);
+    const switched = typeof value === "boolean" ? SWITCH_PHRASES[key] : undefined;
+    if (switched) {
+      const ignored = switched.unless !== undefined && input[switched.unless] !== undefined;
+      if (value && !ignored) out.push([switched.phrase, ""]);
+      continue;
+    }
+    const words = fieldWords(key, value, own);
     const name = keyLabel(key);
     if (words && name) out.push([name, words]);
   }
@@ -538,9 +635,5 @@ function fieldsOf(input: unknown, schema: unknown, nested = false): Array<[strin
 
 /** The arguments in a line: `Column: Went well · Text: “flaky CI”`, at most DETAIL_FIELDS, then a count. */
 function describeParams(input: unknown, schema: unknown): string {
-  const fields = fieldsOf(input, schema);
-  const shown = fields.slice(0, DETAIL_FIELDS).map(([name, words]) => `${name}: ${words}`);
-  const more = fields.length - DETAIL_FIELDS;
-  if (more > 0) shown.push(`${more} more`);
-  return shown.join(" · ");
+  return detailLine(fieldsOf(input, schema));
 }

@@ -48,6 +48,7 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import { detailLine, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   serverGetEntity,
@@ -243,6 +244,7 @@ registry.register({
     scaleType: z.string().max(32).optional(),
     votes: z.array(z.string().max(32)).max(100).optional(),
   }),
+  confirmDetail: roundConfirmDetail,
   handler: async (params) => {
     const base = browserDoc() ?? emptyDoc();
     const e = newEstimate(params);
@@ -496,6 +498,35 @@ function browserRound(): PokerRound | null {
   return (ws().pokerRounds ?? []).find((d) => d.id === PR_ID) ?? null;
 }
 
+/** A scale by the name the page gives it ("T-Shirt" for "tshirt"); null for one the page doesn't have. */
+function scaleName(scaleType: string | undefined): string | null {
+  if (!scaleType || !Object.prototype.hasOwnProperty.call(SCALE_LABELS, scaleType)) return null;
+  return SCALE_LABELS[scaleType as ScaleType];
+}
+
+/**
+ * The confirm card line for a new round or a logged estimate, in the page's
+ * words: the story, the estimate, the scale by its name ("T-Shirt", never the
+ * stored "tshirt"; one the page doesn't have is left out), how many votes go
+ * with it, and for a new round whether it replaces the round now open (only
+ * when one is: otherwise the switch changes nothing).
+ */
+function roundConfirmDetail(p: {
+  storyTitle: string;
+  finalEstimate?: string;
+  scaleType?: string;
+  votes?: readonly string[];
+  force?: boolean;
+}): string {
+  const fields: DetailField[] = [["Story", quotedWords(p.storyTitle)]];
+  if (p.finalEstimate) fields.push(["Estimate", quotedWords(p.finalEstimate)]);
+  const scale = scaleName(p.scaleType);
+  if (scale) fields.push(["Scale", scale]);
+  if (p.votes && p.votes.length > 0) fields.push(["Votes", String(p.votes.length)]);
+  if (p.force && isActive(browserRound())) fields.push(["Replaces the open round", ""]);
+  return detailLine(fields, fields.length);
+}
+
 /** get_round response — cards hidden until reveal (blind estimation). */
 function roundView(r: PokerRound | null) {
   if (!isActive(r)) {
@@ -666,6 +697,7 @@ registry.register({
     scaleType: z.string().max(32).optional(),
     force: z.boolean().optional(),
   }),
+  confirmDetail: roundConfirmDetail,
   handler: async (params) => clientApply(txStart(browserRound(), params)),
   mcpHandler: async (params, ctx) =>
     serverApply(ctx.userId, txStart(await serverRound(ctx.userId), params)),

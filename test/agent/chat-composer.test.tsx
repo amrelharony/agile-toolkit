@@ -615,10 +615,15 @@ describe("the mic", () => {
 
   it("moves only the mic as the width crosses 360 px: the box keeps its node, focus and caret", () => {
     const heard: ((e: { matches: boolean }) => void)[] = [];
+    // As in a browser, `.matches` has already flipped when "change" fires:
+    // useMediaQuery reads it again rather than trusting the event.
+    let narrow = false;
     vi.spyOn(window, "matchMedia").mockImplementation(
       (query: string) =>
         ({
-          matches: false,
+          get matches() {
+            return query === NARROW_QUERY && narrow;
+          },
           media: query,
           addEventListener: (_: string, fn: (e: { matches: boolean }) => void) => {
             if (query === NARROW_QUERY) heard.push(fn);
@@ -633,7 +638,10 @@ describe("the mic", () => {
     type("half a thought");
     before.focus();
     before.setSelectionRange(4, 4);
-    act(() => heard.forEach((fn) => fn({ matches: true })));
+    act(() => {
+      narrow = true;
+      heard.forEach((fn) => fn({ matches: true }));
+    });
     expect(box()).toBe(before);
     expect(before).toHaveFocus();
     expect(before.selectionStart).toBe(4);
