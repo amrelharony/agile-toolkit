@@ -17,6 +17,7 @@ import {
   throughputLastWeek,
   weekOf,
 } from "@/lib/flow";
+import { littlesLawByDay } from "@/lib/flow/throughput";
 import { movedCard } from "@/lib/kanban/flow";
 import { card, local } from "./fixtures";
 
@@ -120,6 +121,56 @@ describe("littlesLaw", () => {
       littlesLaw([
         { date: "nope", wip: 2, done: 0 },
         { date: "2026-10-05", wip: 3, done: 2 },
+      ])
+    ).toBeNull();
+  });
+});
+
+describe("littlesLawByDay", () => {
+  it("is littlesLaw over numbered days: the days elapsed, not the number of points", () => {
+    expect(
+      littlesLawByDay([
+        { day: 0, wip: 2, done: 0 },
+        { day: 1, wip: 4, done: 1 },
+        { day: 29, wip: 3, done: 29 },
+      ])
+    ).toEqual({ days: 29, avgWip: 3, throughputPerDay: 1, leadTimeDays: 3 });
+  });
+
+  it("gives what littlesLaw gives for the same points with dates, in any order", () => {
+    const byDay = [
+      { day: 10, wip: 6, done: 10 },
+      { day: 0, wip: 2, done: 0 },
+      { day: 3, wip: 5, done: 2 },
+    ];
+    const dated = byDay.map((p) => ({
+      date: `2026-10-${String(p.day + 1).padStart(2, "0")}`,
+      wip: p.wip,
+      done: p.done,
+    }));
+    expect(littlesLawByDay(byDay)).toEqual(littlesLaw(dated));
+    expect(littlesLawByDay(byDay)?.leadTimeDays).toBeCloseTo(13 / 3 / 1, 6);
+  });
+
+  it("says nothing with fewer than 2 days, no throughput, or numbers that aren't finite", () => {
+    expect(littlesLawByDay([])).toBeNull();
+    expect(littlesLawByDay([{ day: 0, wip: 2, done: 0 }])).toBeNull();
+    expect(
+      littlesLawByDay([
+        { day: 2, wip: 2, done: 0 },
+        { day: 2, wip: 3, done: 4 },
+      ])
+    ).toBeNull();
+    expect(
+      littlesLawByDay([
+        { day: 0, wip: 2, done: 5 },
+        { day: 4, wip: 3, done: 5 },
+      ])
+    ).toBeNull();
+    expect(
+      littlesLawByDay([
+        { day: Number.NaN, wip: 2, done: 0 },
+        { day: 4, wip: 3, done: 2 },
       ])
     ).toBeNull();
   });

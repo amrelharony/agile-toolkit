@@ -32,6 +32,13 @@ import {
   planBallLive,
   planClearExamples,
   planDebriefLinks,
+  planDebtSprint,
+  planDebtSprints,
+  planDebtUndo,
+  planFbChange,
+  planFbDay,
+  planFbRound,
+  planFbUndoDay,
   planFinishRun,
   planOpenRun,
   planPennySettings,
@@ -46,10 +53,12 @@ import {
   roundCount,
   type Plan,
 } from "@/lib/flow-games/model";
+import { roundComplete } from "@/lib/flow-games/featureban";
 import { validatePennyReal } from "@/lib/flow-games/penny";
 import {
   normalizeFlowGamesState,
   type DebriefLine,
+  type DebtSprint,
   type FlowGameRun,
   type FlowGamesState,
 } from "@/lib/flow-games/state";
@@ -66,6 +75,7 @@ import type { HandoffLink } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import { undoable } from "@/lib/utils/undoable";
 import { buildExample } from "./example";
+import type { FbDayResult } from "./featureban-view";
 import { toMarkdown } from "./markdown";
 import { RunView, type RunActions } from "./run-view";
 import { SavedGames } from "./saved-games";
@@ -105,9 +115,10 @@ const focusSoon = (find: () => HTMLElement | null | undefined) =>
 
 /**
  * Flow Games: short team games that show how work flows. Pick a game (the
- * penny game, the dot game or ball pass), name the players and Start game;
- * play its rounds with the docked timer, or let the page work the penny
- * game out; compare the rounds on a chart; Finish game, then keep debrief
+ * penny game, the dot game, coin-flip kanban, debt dice or ball pass), name
+ * the players and Start game; play its rounds with the docked timer, flip
+ * the coins or roll the dice, or let the page work the penny game out;
+ * compare the rounds on a chart; Finish game, then keep debrief
  * questions (Ask Amr or Suggest without AI) and send a takeaway to Retro
  * Actions or the Working Agreement. The games live in the tool's own store,
  * which Amr's verbs read and write too (on the server through the user's
@@ -381,6 +392,79 @@ export function FlowGamesClient() {
           return why;
         },
       },
+      featureban: {
+        startRound: (settings) => {
+          const a = apply((s) => planFbRound(s, r.id, settings, nowIso()));
+          if (!a.ok) return a.reason;
+          log(FLOW_GAMES_ACTIONS.ROUND_STARTED, { game: "featureban", round: a.round });
+          return null;
+        },
+        playDay: (flips) => {
+          // Checked first, so a refusal shows its reason and no Undo.
+          const dry = planFbDay(flowGamesState(), r.id, flips, nowIso());
+          if (!dry.ok) return dry;
+          const before = dry.before;
+          let result: FbDayResult = { ok: false, reason: NO_RUN };
+          undoable({
+            // Each day its own toast, so Undo takes back that day only.
+            id: `fg-undo-day-${r.id}-${before.n}-${before.day + 1}`,
+            label: `Played day ${before.day + 1} of round ${before.n}`,
+            apply: () => {
+              const a = apply((s) => planFbDay(s, r.id, flips, nowIso()));
+              if (!a.ok) {
+                result = a;
+                return;
+              }
+              result = { ok: true, lines: a.lines };
+              // A round is recorded once its last day is played.
+              if (roundComplete(a.after))
+                log(FLOW_GAMES_ACTIONS.ROUND_RECORDED, { game: "featureban", round: a.after.n });
+            },
+            revert: () => {
+              if (!result.ok) return;
+              const b = apply((s) => planFbUndoDay(s, r.id, before, nowIso()));
+              if (!b.ok) setStatus(b.reason);
+            },
+          });
+          return result;
+        },
+        change: (cardId, change) => {
+          const a = apply((s) => planFbChange(s, r.id, cardId, change, nowIso()));
+          return a.ok ? null : a.reason;
+        },
+      },
+      debt: {
+        setSprints: (sprints) => {
+          const a = apply((s) => planDebtSprints(s, r.id, sprints, nowIso()));
+          return a.ok ? null : a.reason;
+        },
+        playSprint: (team, choice, roll) => {
+          // Checked first, so a refusal shows its reason and no Undo.
+          const dry = planDebtSprint(flowGamesState(), r.id, team, choice, roll, nowIso());
+          if (!dry.ok) return dry.reason;
+          const n = dry.sprint.n;
+          let played: DebtSprint | string = NO_RUN;
+          undoable({
+            id: `fg-undo-sprint-${r.id}-${team}-${n}`,
+            label: `Played sprint ${n} for ${short(r.players[team] ?? `Team ${team + 1}`, 30)}`,
+            apply: () => {
+              const a = apply((s) => planDebtSprint(s, r.id, team, choice, roll, nowIso()));
+              if (!a.ok) {
+                played = a.reason;
+                return;
+              }
+              played = a.sprint;
+              log(FLOW_GAMES_ACTIONS.ROUND_RECORDED, { game: "dice-of-debt", round: n });
+            },
+            revert: () => {
+              if (typeof played === "string") return;
+              const b = apply((s) => planDebtUndo(s, r.id, team, n, nowIso()));
+              if (!b.ok) setStatus(b.reason);
+            },
+          });
+          return played;
+        },
+      },
       dots: {
         startRound: (n, minutes) => {
           const claim = startFlowRound(`Dot game round ${n}`, minutes * 60);
@@ -572,7 +656,7 @@ export function FlowGamesClient() {
       {state.runs.length === 0 ? (
         <EmptyState icon={Dices} action={<LoadExampleButton onLoad={loadExample} />}>
           No games yet. Click a game above, add the players and press Start game, or load an example
-          to see two finished games.
+          to see three finished games.
         </EmptyState>
       ) : (
         <SavedGames

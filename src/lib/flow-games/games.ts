@@ -39,11 +39,17 @@ export const GAME_CREDIT: Readonly<Record<FlowGameId, SectionCredit | null>> = {
 };
 
 /**
- * The games this build plays, in the order the page offers them. The
- * coin-flip kanban and the debt dice games come with the next part of the
- * tool; until then they are neither offered nor started.
+ * The games this build plays, in the order the page offers them. A game
+ * left out is neither offered nor started (the page, Amr's start_run and
+ * the ?game= link all read this list).
  */
-export const FLOW_GAMES_BUILT: readonly FlowGameId[] = ["penny", "dots", "ball-point"];
+export const FLOW_GAMES_BUILT: readonly FlowGameId[] = [
+  "penny",
+  "dots",
+  "featureban",
+  "dice-of-debt",
+  "ball-point",
+];
 
 export const isFlowGameId = (v: unknown): v is FlowGameId =>
   typeof v === "string" && (FLOW_GAME_IDS as readonly string[]).includes(v);

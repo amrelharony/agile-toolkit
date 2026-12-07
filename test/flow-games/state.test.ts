@@ -215,6 +215,34 @@ describe("normalizeFlowGamesState", () => {
     expect(rounds[1].cards).toHaveLength(1);
     expect(rounds[0].cycles).toEqual([3, 4]);
   });
+
+  it("keeps a carried card's cycle and age of one day more than the round's days, no more", () => {
+    const run = readRun({
+      ...ball(1),
+      game: "featureban",
+      players: ["Ana", "Ben"],
+      play: {
+        seed: 7,
+        rounds: [
+          {
+            n: 1,
+            days: L.fbDays,
+            limits: { doing: 0, checking: 0 },
+            day: L.fbDays,
+            fresh: false,
+            counts: [],
+            // A card carried in at day 0 and finished on day 15 took 16 days.
+            cycles: [L.fbDays + 1, L.fbDays + 2, 0],
+            unfinished: 1,
+            unfinishedAge: L.fbDays + 1,
+          },
+        ],
+      },
+    })!;
+    const round = run.game === "featureban" ? run.play.rounds[0] : null;
+    expect(round?.cycles).toEqual([L.fbDays + 1]);
+    expect(round?.unfinishedAge).toBe(L.fbDays + 1);
+  });
 });
 
 /** The biggest run a state can hold: a coin-flip kanban game at every cap, in 3-byte text. */

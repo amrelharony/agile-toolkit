@@ -66,10 +66,19 @@ vi.mock("@/lib/auth/auth-provider", () => ({ useAuthOptional: () => null }));
 import { FlowGamesClient } from "@/app/(tools)/flow-games/flow-games-client";
 import { foundLine } from "@/app/(tools)/flow-games/debrief-panel";
 import { buildExample } from "@/app/(tools)/flow-games/example";
+import { runLine } from "@/app/(tools)/flow-games/saved-games";
 import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
 import { RETRO_BOARD_ID } from "@/lib/handoffs/targets/retro-board";
 import { FLOW_GAMES_ACTIONS as A } from "@/lib/history/event-actions";
-import { FLOW_GAMES_INITIAL, type FlowGameRun, type FlowGamesState } from "@/lib/flow-games/state";
+import { sprintFaces } from "@/lib/flow-games/dice-of-debt";
+import { dayFlips, playDay, settle } from "@/lib/flow-games/featureban";
+import {
+  FLOW_GAMES_INITIAL,
+  type FbCard,
+  type FbRound,
+  type FlowGameRun,
+  type FlowGamesState,
+} from "@/lib/flow-games/state";
 import { flowGamesState, hydrateFlowGames, useFlowGames } from "@/lib/flow-games/store";
 import { FLOW_GAMES_AI_LINE } from "@/lib/site/flow-games-disclosure";
 import { useDockTimer } from "@/lib/timer/dock-timer";
@@ -173,11 +182,16 @@ afterEach(() => {
 });
 
 describe("an empty page and the example", () => {
-  it("says what to do, and loads two finished example games that are read-only", async () => {
+  it("says what to do, and loads three finished example games that are read-only", async () => {
     renderPage();
     expect(await screen.findByText(/No games yet/)).toBeInTheDocument();
+    expect(screen.getByText(/to see three finished games/)).toBeInTheDocument();
     click("Load an example");
-    expect(state().runs.map((r) => r.id)).toEqual(["example-fg-penny", "example-fg-ball"]);
+    expect(state().runs.map((r) => r.id)).toEqual([
+      "example-fg-penny",
+      "example-fg-kanban",
+      "example-fg-ball",
+    ]);
     expect(
       await screen.findByRole("heading", { name: "Penny game (example)" })
     ).toBeInTheDocument();
@@ -201,7 +215,7 @@ describe("an empty page and the example", () => {
     expect(state().runs.map((r) => r.id)).toEqual([id(1)]);
     expect(lastUndo().id).toBe("fg-clear-example");
     act(() => lastUndo().revert());
-    expect(state().runs).toHaveLength(3);
+    expect(state().runs).toHaveLength(4);
   });
 
   it("keeps focus on the open game's heading when Clear example goes with one of your own open", async () => {
@@ -827,5 +841,329 @@ describe("the debrief", () => {
     for (const b of sends) expect(b).toBeDisabled();
     expect(screen.getAllByText("Example games can't be sent.")).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Suggest without AI" })).toBeNull();
+  });
+});
+
+/* ── Coin-flip kanban and debt dice ──────────────────────────────────── */
+
+const fbRun = (k: number, over: Partial<FlowGameRun> = {}): FlowGameRun =>
+  ({
+    ...base(k),
+    game: "featureban",
+    players: ["Ana", "Ben"],
+    play: { seed: 7, rounds: [] },
+    ...over,
+  }) as FlowGameRun;
+const debtRun = (k: number, over: Partial<FlowGameRun> = {}): FlowGameRun =>
+  ({
+    ...base(k),
+    game: "dice-of-debt",
+    players: ["Red", "Blue"],
+    play: { seed: 5, sprints: 10, teams: [{ played: [] }, { played: [] }] },
+    ...over,
+  }) as FlowGameRun;
+const fbOf = (rid: string) => runById(rid) as Extract<FlowGameRun, { game: "featureban" }>;
+const debtOf = (rid: string) => runById(rid) as Extract<FlowGameRun, { game: "dice-of-debt" }>;
+const card = (cid: string, owner: number, stage: number): FbCard => ({
+  id: cid,
+  owner,
+  stage,
+  blocked: false,
+  startDay: 0,
+  blockedDays: 0,
+});
+/** A round with cards on the board at day 0. */
+const boardRound = (cards: FbCard[], days = 3): FbRound =>
+  settle({
+    n: 1,
+    days,
+    limits: { doing: 0, checking: 0 },
+    day: 0,
+    fresh: true,
+    counts: [],
+    cycles: [],
+    unfinished: 0,
+    unfinishedAge: 0,
+    cards,
+  });
+
+describe("coin-flip kanban", () => {
+  it("starts a round, plays a day once every player flipped, says it once and undoes it", async () => {
+    seed([fbRun(1)]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Start round 1" }, SLOW));
+    expect(logs).toEqual([{ action: A.ROUND_STARTED, payload: { game: "featureban", round: 1 } }]);
+    // Each Heads and Tails button says whose flip it is.
+    for (const name of ["Heads for Ana", "Tails for Ana", "Heads for Ben", "Tails for Ben"])
+      expect(screen.getAllByRole("button", { name })).toHaveLength(1);
+    click("Heads for Ana");
+    expect(screen.getByRole("button", { name: "Heads for Ana" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(fbOf(id(1)).play.rounds[0].day).toBe(0);
+    click("Tails for Ben");
+    expect(fbOf(id(1)).play.rounds[0].day).toBe(1);
+    expect(lastUndo().id).toBe(`fg-undo-day-${id(1)}-1-1`);
+    expect(screen.getByText("Ana: heads, started A1.")).toBeInTheDocument();
+    expect(screen.getByText("Ben: tails, started B1.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByTestId("live-polite")).toHaveTextContent(
+        "Day 1: Ana: heads, started A1. Ben: tails, started B1."
+      )
+    );
+    // The next day's Flip for everyone takes focus from the gone buttons.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Flip for everyone" }))
+    );
+    act(() => lastUndo().revert());
+    expect(fbOf(id(1)).play.rounds[0].day).toBe(0);
+    // The undone day's moves go with it.
+    expect(screen.queryByText("Ana: heads, started A1.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Heads for Ana" })).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+  });
+
+  it("flips for everyone from the run's seed, on a board whose columns never squeeze", async () => {
+    const round = boardRound([card("A1", 0, 1), card("B1", 1, 2)]);
+    seed([fbRun(1, { play: { seed: 7, rounds: [round] } } as Partial<FlowGameRun>)]);
+    renderPage();
+    const columns = await waitFor(() => {
+      const found = document.querySelectorAll("[data-fb-column]");
+      expect(found).toHaveLength(4);
+      return found;
+    }, SLOW);
+    for (const col of Array.from(columns)) expect(col).toHaveClass("min-w-0");
+    click("Flip for everyone");
+    const expected = playDay(round, dayFlips(7, 1, 1, 2), ["Ana", "Ben"]).round;
+    expect(fbOf(id(1)).play.rounds[0]).toEqual(expected);
+  });
+
+  it("moves a card by hand from its Change menu, and keeps focus on it", async () => {
+    seed([
+      fbRun(1, {
+        play: { seed: 7, rounds: [boardRound([card("A1", 0, 1), card("B1", 1, 2)])] },
+      } as Partial<FlowGameRun>),
+    ]);
+    renderPage();
+    const trigger = await screen.findByRole("button", { name: "Change A1, Ana's card" }, SLOW);
+    // At least 44 px each way on a touch screen, however short the card's id.
+    expect(trigger).toHaveClass("pointer-coarse:min-h-11", "pointer-coarse:min-w-11");
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    expect(screen.getByRole("menuitem", { name: "Block" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move to Done" }));
+    const a1 = fbOf(id(1)).play.rounds[0].cards?.find((c) => c.id === "A1");
+    expect(a1).toMatchObject({ stage: 3, doneDay: 0 });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Change A1, Ana's card" })
+      )
+    );
+  });
+
+  it("greys a move into a full column with the reason, and keeps focus on a card whose change is refused, saying why once", async () => {
+    const round = {
+      ...boardRound([card("A1", 0, 1), card("B1", 1, 2)]),
+      limits: { doing: 0, checking: 1 },
+    };
+    seed([fbRun(1, { play: { seed: 7, rounds: [round] } } as Partial<FlowGameRun>)]);
+    renderPage();
+    const a1 = () => fbOf(id(1)).play.rounds[0].cards?.find((c) => c.id === "A1");
+    const trigger = await screen.findByRole("button", { name: "Change A1, Ana's card" }, SLOW);
+    // The column keeps its capital in the board's heading.
+    expect(
+      screen.getByRole("heading", { name: "Board, round 1: Checking limit 1, day 0 of 3" })
+    ).toBeInTheDocument();
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    // Checking is full: the move is greyed but reachable, named apart from its reason.
+    const full = screen.getByRole("menuitem", { name: "Move to Checking" });
+    expect(full).toHaveAttribute("aria-disabled", "true");
+    expect(full).toHaveAccessibleDescription("Checking is at its limit.");
+    fireEvent.click(full);
+    expect(a1()).toMatchObject({ stage: 1 });
+    // The menu stays open on the reason.
+    expect(screen.getByRole("menuitem", { name: "Move to Done" })).toBeInTheDocument();
+    // A change refused when it's chosen (here the games aren't read back yet).
+    vi.spyOn(useFlowGames.persist, "hasHydrated").mockReturnValue(false);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move to Done" }));
+    expect(a1()).toMatchObject({ stage: 1 });
+    const why = "The games are still loading. Try again in a moment.";
+    expect(screen.getByText(why)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("live-polite")).toHaveTextContent(why));
+    // Focus goes back to the card, never to the page.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Change A1, Ana's card" })
+      )
+    );
+  });
+
+  it("records a round on its last day, shows its results, then starts the next on the same board", async () => {
+    // A round of 3 days (the fewest) with 2 played.
+    let round = boardRound([], 3);
+    for (const day of [1, 2]) round = playDay(round, dayFlips(7, 1, day, 2), ["Ana", "Ben"]).round;
+    seed([fbRun(1, { play: { seed: 7, rounds: [round] } } as Partial<FlowGameRun>)]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Flip for everyone" }, SLOW));
+    expect(fbOf(id(1)).play.rounds[0].day).toBe(3);
+    expect(logs).toEqual([{ action: A.ROUND_RECORDED, payload: { game: "featureban", round: 1 } }]);
+    expect(screen.getByText("Lead time (Little's Law)")).toBeInTheDocument();
+    expect(screen.getByText("Finished cards only")).toBeInTheDocument();
+    const boardChoice = screen.getByRole("radiogroup", { name: "Board" });
+    fireEvent.click(within(boardChoice).getByRole("radio", { name: /Carry on/ }));
+    click("Start round 2");
+    const rounds = fbOf(id(1)).play.rounds;
+    expect(rounds).toHaveLength(2);
+    expect(rounds[0].cards).toBeUndefined();
+    // A later round tries the default limits: Doing at players − 1 (at least 2), Checking at half.
+    expect(rounds[1]).toMatchObject({ n: 2, fresh: false, limits: { doing: 2, checking: 1 } });
+  });
+
+  it("shows the example's two rounds compared, read-only", async () => {
+    seed(buildExample(new Date(NOW)), "example-fg-kanban");
+    renderPage();
+    expect(
+      await screen.findByRole("table", { name: "The rounds compared" }, SLOW)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Round 2 (limits 3 and 2) took about 6.3 days from start to done against 25.5 in round 1, and finished 4 cards instead of 2."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Flip for everyone" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Start round/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Change / })).toBeNull();
+  });
+});
+
+describe("debt dice", () => {
+  it("starts a game with typed team names", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /^Debt dice/ }));
+    expect(screen.getByText("1 to 4.")).toBeInTheDocument();
+    type("textbox", "Team names (optional)", "Red, Blue");
+    click("Start game");
+    expect(state().runs[0]).toMatchObject({ game: "dice-of-debt", players: ["Red", "Blue"] });
+    expect(logs).toEqual([
+      { action: A.RUN_CREATED, payload: { game: "dice-of-debt", players: 2 } },
+    ]);
+  });
+
+  it("disables the choices that break a rule, with the reason, and rolls a sprint with Undo", async () => {
+    seed([debtRun(1)]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^Rush it/ }, SLOW));
+    // Each choice's cost shows once, beside its box, while a sprint is being chosen.
+    expect(screen.getAllByText("Gives 1 extra die this sprint and adds 2 debt.")).toHaveLength(1);
+    expect(screen.queryByText("Before each sprint a team may choose:")).toBeNull();
+    expect(screen.getByRole("checkbox", { name: /^Tidy up the code/ })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: /^Automate the tests/ })).toBeDisabled();
+    expect(screen.getAllByText("Rushing leaves no time to invest.")).toHaveLength(2);
+    expect(screen.getByText("5 dice + 1 to rush = 6 dice")).toBeInTheDocument();
+    click("Roll");
+    const played = debtOf(id(1)).play.teams[0].played;
+    expect(played).toEqual([
+      expect.objectContaining({
+        n: 1,
+        rush: true,
+        rolled: 6,
+        debtAfter: 3,
+        faces: sprintFaces(5, 1),
+      }),
+    ]);
+    expect(logs).toEqual([
+      { action: A.ROUND_RECORDED, payload: { game: "dice-of-debt", round: 1 } },
+    ]);
+    expect(lastUndo().id).toBe(`fg-undo-sprint-${id(1)}-0-1`);
+    await waitFor(() =>
+      expect(screen.getByTestId("live-polite")).toHaveTextContent(
+        /^Red, sprint 1: \d+ from 6 dice\. Debt now 3\.$/
+      )
+    );
+    expect(screen.getByRole("table", { name: "Red: sprints played" })).toBeInTheDocument();
+    act(() => lastUndo().revert());
+    expect(debtOf(id(1)).play.teams[0].played).toEqual([]);
+  });
+
+  it("says when no die would be left, and checks a typed total from N to 6N", async () => {
+    const heavy = {
+      n: 1,
+      tidy: false,
+      automate: false,
+      rush: true,
+      diceBefore: 5,
+      rolled: 6,
+      faces: null,
+      typedTotal: 20,
+      value: 20,
+      debtAfter: 12,
+      automated: false,
+    };
+    seed([
+      debtRun(1, {
+        play: { seed: 5, sprints: 10, teams: [{ played: [heavy] }, { played: [] }] },
+      } as Partial<FlowGameRun>),
+    ]);
+    renderPage();
+    expect(await screen.findByRole("checkbox", { name: /^Tidy up the code/ }, SLOW)).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: /^Automate the tests/ })).toBeDisabled();
+    expect(screen.getAllByText("Not enough dice left.")).toHaveLength(2);
+    expect(screen.getByText("5 dice − 4 for debt = 1 die")).toBeInTheDocument();
+    type("spinbutton", "Or type the total your team rolled", "9");
+    click("Save total");
+    // The reason is the field's own error: marked invalid, described by it and said once.
+    const range = "With 1 die the total is a whole number from 1 to 6.";
+    const totalBox = screen.getByRole("spinbutton", { name: "Or type the total your team rolled" });
+    expect(totalBox).toHaveAttribute("aria-invalid", "true");
+    expect(totalBox).toHaveAccessibleDescription(`1 to 6. ${range}`);
+    expect(screen.getByRole("alert")).toHaveTextContent(range);
+    expect(screen.getAllByText(range)).toHaveLength(1);
+    expect(debtOf(id(1)).play.teams[0].played).toHaveLength(1);
+    type("spinbutton", "Or type the total your team rolled", "4");
+    expect(totalBox).not.toHaveAttribute("aria-invalid");
+    click("Save total");
+    expect(debtOf(id(1)).play.teams[0].played[1]).toMatchObject({
+      n: 2,
+      faces: null,
+      typedTotal: 4,
+      value: 4,
+    });
+  });
+
+  it("says once why a sprint wasn't played", async () => {
+    seed([debtRun(1)]);
+    renderPage();
+    const roll = await screen.findByRole("button", { name: "Roll" }, SLOW);
+    // The games aren't read back yet, so the page refuses the sprint.
+    vi.spyOn(useFlowGames.persist, "hasHydrated").mockReturnValue(false);
+    fireEvent.click(roll);
+    const why = "The games are still loading. Try again in a moment.";
+    expect(debtOf(id(1)).play.teams[0].played).toEqual([]);
+    expect(screen.getByText(why)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("live-polite")).toHaveTextContent(why));
+  });
+
+  it("sets the sprints before any is played, and shows one team at a time", async () => {
+    seed([debtRun(1)]);
+    renderPage();
+    const sprints = await screen.findByRole("radiogroup", { name: "Sprints a team plays" }, SLOW);
+    fireEvent.click(within(sprints).getByRole("radio", { name: "12 sprints" }));
+    expect(debtOf(id(1)).play.sprints).toBe(12);
+    expect(screen.getByText("Sprint 1 of 12. Debt 0.")).toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByRole("radiogroup", { name: "Team" })).getByRole("radio", {
+        name: /^Blue/,
+      })
+    );
+    click("Roll");
+    expect(debtOf(id(1)).play.teams.map((t) => t.played.length)).toEqual([0, 1]);
+    expect(screen.getByRole("table", { name: "Blue: sprints played" })).toBeInTheDocument();
+    // The game's line (under its heading and in the saved games) counts sprints, as the page does.
+    expect(screen.getAllByText("Debt dice · 2 teams · 1 sprint · 1 Dec 2026")).not.toHaveLength(0);
+    expect(screen.queryByText(/· 1 round ·/)).toBeNull();
+    expect(runLine(debtRun(2))).toBe("Debt dice · 2 teams · 0 sprints · 1 Dec 2026");
+    expect(runLine(fbRun(2))).toBe("Coin-flip kanban · 2 players · 0 rounds · 1 Dec 2026");
   });
 });

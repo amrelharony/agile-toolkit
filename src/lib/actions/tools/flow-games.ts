@@ -17,10 +17,14 @@
  *   2. compare_batches — the penny game worked out for any line of
  *                        stations: when the first coins come out and when
  *                        all are done, for each batch size. Pure.
- *   3. start_run       — a new game of the penny game, the dot game or ball
- *                        pass, open on the page.
+ *   3. start_run       — a new game of any of the five, open on the page.
  *   4. record_round    — a ball pass, dot game or real-coin penny round on
  *                        an open game, checked as the page checks it.
+ *   5. compute_coin_flip_kanban — one coin-flip kanban round worked out from a
+ *                        seed: the counts by day, the cards finished,
+ *                        average WIP and the lead time. Pure.
+ *   6. compute_debt    — a debt dice game for one team from a plan of
+ *                        choices, against never investing. Pure.
  *
  * The writes run the planners the page runs (lib/flow-games/model), so they
  * refuse what the page refuses: a 13th game, an example or finished game,
@@ -46,7 +50,20 @@ import type { HandoffRouteId, RetroBoard } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import { WA_ID, WA_KIND, normalizeAgreement } from "@/lib/working-agreement/model";
 import { validateBallRound } from "@/lib/flow-games/ball-point";
+import {
+  DEBT_SPRINTS_RANGE,
+  baselineFor,
+  computeDebt,
+  teamValue,
+} from "@/lib/flow-games/dice-of-debt";
 import { DOT_RULE_NAMES, dotRuleText, validateDotRound } from "@/lib/flow-games/dots";
+import {
+  FB_DAYS_RANGE,
+  newRound,
+  paceLine,
+  playRound,
+  roundMetrics,
+} from "@/lib/flow-games/featureban";
 import {
   FLOW_GAMES_BUILT,
   FLOW_GAME_IDS,
@@ -58,6 +75,7 @@ import {
   FINISHED_RUN,
   NOT_BUILT,
   NO_RUN,
+  TEAMS_FULL,
   TOO_BIG,
   newRunId,
   newSeed,
@@ -81,6 +99,7 @@ import {
   FLOW_GAMES_STORE_KEY,
   normalizeFlowGamesState,
   ownRuns,
+  seatName,
   type FlowGameRun,
   type FlowGamesState,
 } from "@/lib/flow-games/state";
@@ -168,22 +187,51 @@ function roundsOf(run: FlowGameRun): unknown {
     case "ball-point":
       return run.play.rounds;
     case "featureban":
-      return run.play.rounds.map((r) => ({
-        n: r.n,
-        days: r.days,
-        limits: r.limits,
-        day: r.day,
-        finished: r.cycles.length,
-        unfinished: r.unfinished,
-      }));
+      return run.play.rounds.map((r) => {
+        const m = roundMetrics(r);
+        return {
+          n: r.n,
+          days: r.days,
+          limits: r.limits,
+          dayPlayed: r.day,
+          fresh: r.fresh,
+          throughput: m.throughput,
+          avgWip: round2(m.avgWip),
+          leadTimeDays: m.lead === null ? null : round2(m.lead),
+          unfinished: m.unfinished,
+          unfinishedAge: m.unfinishedAge,
+          medianCycleFinishedOnly: m.finishedCycle.median,
+        };
+      });
     case "dice-of-debt":
-      return run.play.teams.map((t, i) => ({
-        team: run.players[i] ?? null,
-        sprints: t.played.length,
-        value: t.played.reduce((sum, s) => sum + s.value, 0),
-      }));
+      return {
+        sprints: run.play.sprints,
+        teams: run.play.teams.map((t, i) => {
+          const base = baselineFor(t);
+          return {
+            team: run.players[i] ?? `Team ${i + 1}`,
+            sprintsPlayed: t.played.length,
+            value: teamValue(t),
+            neverInvests: base.total,
+            neverInvestsExpected: base.expected,
+            debt: t.played[t.played.length - 1]?.debtAfter ?? 0,
+            played: t.played.map((s) => ({
+              n: s.n,
+              tidy: s.tidy,
+              automate: s.automate,
+              rush: s.rush,
+              dice: s.rolled,
+              value: s.value,
+              typed: s.faces === null,
+              debtAfter: s.debtAfter,
+            })),
+          };
+        }),
+      };
   }
 }
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
 
 async function listState(store: Store) {
   const state = await store.state();
@@ -226,7 +274,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise Flow Games. Returns {activeRunId (the game open on the page), ownGames, ownGamesMax (12), runs:{id, example, game ('penny'|'dots'|'featureban'|'dice-of-debt'|'ball-point'), gameName, title, players (stations, players or teams), createdAt, finishedAt|null, roundCount, rounds (penny: {coins, flipSeconds, simulated, batches:{batch, firstOutSeconds, allDoneSeconds, idleSeconds, real|null}}; dots: {n, rule, ruleText, batch?, wip?, minutes, done, inProgress, rejected, note?}[]; ball-point: {n, estimate?, actual?, dropped?, change?}[]), takeaway|null (what changed, in a sentence), debrief:{id, text, sentTo (routes whose target is still there)}[]}[]}.",
+    "Summarise Flow Games. Returns {activeRunId (the game open on the page), ownGames, ownGamesMax (12), runs:{id, example, game ('penny'|'dots'|'featureban'|'dice-of-debt'|'ball-point'), gameName, title, players (stations, players or teams), createdAt, finishedAt|null, roundCount, rounds (penny: {coins, flipSeconds, simulated, batches:{batch, firstOutSeconds, allDoneSeconds, idleSeconds, real|null}}; dots: {n, rule, ruleText, batch?, wip?, minutes, done, inProgress, rejected, note?}[]; featureban: {n, days, limits:{doing, checking} (0 = no limit), dayPlayed, fresh, throughput, avgWip, leadTimeDays|null (Little's Law), unfinished, unfinishedAge, medianCycleFinishedOnly|null}[]; dice-of-debt: {sprints, teams:{team, sprintsPlayed, value, neverInvests, neverInvestsExpected, debt, played:{n, tidy, automate, rush, dice, value, typed, debtAfter}[]}[]}; ball-point: {n, estimate?, actual?, dropped?, change?}[]), takeaway|null (what changed, in a sentence), debrief:{id, text, sentTo (routes whose target is still there)}[]}[]}.",
   paramsSchema: z.object({}),
   handler: () => listState(browserStore),
   mcpHandler: (_p, ctx) => listState(serverStore(ctx.userId)),
@@ -310,7 +358,9 @@ const StartParams = z.object({
   game: z
     .enum(FLOW_GAME_IDS)
     .describe(
-      `Which game: ${FLOW_GAMES_BUILT.map((g) => `'${g}' (${FLOW_GAME_NAMES[g]})`).join(", ")}. The others aren't ready yet.`
+      `Which game: ${FLOW_GAMES_BUILT.map((g) => `'${g}' (${FLOW_GAME_NAMES[g]})`).join(", ")}.${
+        FLOW_GAMES_BUILT.length < FLOW_GAME_IDS.length ? " The others aren't ready yet." : ""
+      }`
     ),
   title: z
     .string()
@@ -323,12 +373,14 @@ const StartParams = z.object({
     .max(FLOW_GAMES_LIMITS.players)
     .optional()
     .describe(
-      "The stations' or players' names, 2 to 8 (fewer than 2: 4 seats named Player 1…). Ball pass has none."
+      "The stations' or players' names, 2 to 8 (fewer than 2: 4 seats named Player 1…); for debt dice the teams' names, 1 to 4 (none: 2 teams named Team 1 and Team 2). Ball pass has none."
     ),
 });
 
 async function startRun(store: Store, p: z.infer<typeof StartParams>) {
   if (!isFlowGameBuilt(p.game)) return { started: false as const, reason: NOT_BUILT };
+  if (p.game === "dice-of-debt" && (p.players?.length ?? 0) > FLOW_GAMES_LIMITS.teams)
+    return { started: false as const, reason: TEAMS_FULL };
   const id = newRunId();
   const now = nowIso();
   const seed = newSeed();
@@ -356,7 +408,7 @@ registry.register({
   name: "start_run",
   category: "write",
   requiresConfirmation: false,
-  description: `Start a Flow Games game, open on the page: the penny game, the dot game or ball pass, with the players' names. Returns {started: true, id, path} or {started: false, reason} (12 of the team's games are saved at most; a game too big to save, or not ready yet, is refused). ${DIRTY_TAB}`,
+  description: `Start a Flow Games game, open on the page: the penny game, the dot game, coin-flip kanban, debt dice or ball pass, with the players' or teams' names. Coin-flip kanban and debt dice are then played on the page. Returns {started: true, id, path} or {started: false, reason} (12 of the team's games are saved at most; more than 4 teams, a game too big to save, or one not ready yet, is refused). ${DIRTY_TAB}`,
   paramsSchema: StartParams,
   handler: (p) => startRun(browserStore, p),
   mcpHandler: (p, ctx) => startRun(serverStore(ctx.userId), p),
@@ -509,4 +561,129 @@ registry.register({
   paramsSchema: RecordParams,
   handler: (p) => recordRound(browserStore, p),
   mcpHandler: (p, ctx) => recordRound(serverStore(ctx.userId), p),
+});
+
+/* ── compute_coin_flip_kanban ───────────────────────────────────────── */
+
+const FeaturebanParams = z.object({
+  players: z
+    .number()
+    .int()
+    .min(2)
+    .max(FLOW_GAMES_LIMITS.players)
+    .describe("How many players flip a coin each day (2–8)."),
+  days: z
+    .number()
+    .int()
+    .min(FB_DAYS_RANGE[0])
+    .max(FB_DAYS_RANGE[1])
+    .describe("Days in the round (3–15)."),
+  limits: z
+    .object({
+      doing: z.number().int().min(0).max(FLOW_GAMES_LIMITS.wipLimit),
+      checking: z.number().int().min(0).max(FLOW_GAMES_LIMITS.wipLimit),
+    })
+    .optional()
+    .describe("Work in progress limits for Doing and Checking (0 = no limit; default none)."),
+  seed: z
+    .number()
+    .int()
+    .min(0)
+    .max(2_147_483_647)
+    .optional()
+    .describe("The coin flips' seed: the same seed gives the same round (default 1)."),
+});
+
+function computeFeatureban(p: z.infer<typeof FeaturebanParams>) {
+  const limits = p.limits ?? { doing: 0, checking: 0 };
+  const names = Array.from({ length: p.players }, (_, i) => seatName("featureban", i));
+  const round = playRound(newRound(1, { days: p.days, limits }), p.seed ?? 1, names);
+  const m = roundMetrics(round);
+  return {
+    computed: true as const,
+    days: round.counts.map((c, day) => ({ day, ...c })),
+    throughput: m.throughput,
+    avgWip: round2(m.avgWip),
+    leadDays: m.lead === null ? null : round2(m.lead),
+    unfinished: m.unfinished,
+    unfinishedAge: m.unfinishedAge,
+    medianCycleFinishedOnly: m.finishedCycle.median,
+    takeaway: paceLine(m),
+  };
+}
+
+registry.register({
+  id: "tool.flow_games.compute_coin_flip_kanban",
+  toolId: "tool.flow_games",
+  name: "compute_coin_flip_kanban",
+  category: "read",
+  description:
+    "Work out one coin-flip kanban round, without saving anything: each day every player flips a coin and the page makes the usual move (heads: unblock, finish, move on, help or start; tails: block your newest card, then start one), within the limits. Returns {computed: true, days:{day, doing, checking, done, blocked}[] (day 0 and the end of each day), throughput (cards finished), avgWip, leadDays|null (Little's Law on Cumulative Flow's rule; null when nothing finished), unfinished, unfinishedAge, medianCycleFinishedOnly|null, takeaway}.",
+  paramsSchema: FeaturebanParams,
+  handler: async (p) => computeFeatureban(p),
+  mcpHandler: async (p) => computeFeatureban(p),
+});
+
+/* ── compute_debt ────────────────────────────────────────────────────── */
+
+const DebtParams = z.object({
+  sprints: z
+    .number()
+    .int()
+    .min(DEBT_SPRINTS_RANGE[0])
+    .max(DEBT_SPRINTS_RANGE[1])
+    .describe("Sprints in the game (6–12)."),
+  plan: z
+    .array(
+      z.object({
+        sprint: z.number().int().min(1).max(DEBT_SPRINTS_RANGE[1]),
+        tidy: z.boolean().optional(),
+        automate: z.boolean().optional(),
+        rush: z.boolean().optional(),
+      })
+    )
+    .max(DEBT_SPRINTS_RANGE[1])
+    .describe(
+      "The choices for the sprints that have any: tidy (1 die, 3 debt off), automate (2 dice, once; debt stops growing) and rush (1 extra die, 2 more debt; not with tidy or automate). Sprints left out make no choice."
+    ),
+  seed: z
+    .number()
+    .int()
+    .min(0)
+    .max(2_147_483_647)
+    .optional()
+    .describe("The dice's seed; without one the values are worked out at 3.5 a die."),
+});
+
+function computeDebtGame(p: z.infer<typeof DebtParams>) {
+  const r = computeDebt(p.sprints, p.plan, p.seed);
+  if (!r.ok) return { computed: false as const, reason: r.reason };
+  return {
+    computed: true as const,
+    sprints: r.played.map((s) => ({
+      n: s.n,
+      tidy: s.tidy,
+      automate: s.automate,
+      rush: s.rush,
+      diceBefore: s.diceBefore,
+      dice: s.rolled,
+      value: s.value,
+      debtAfter: s.debtAfter,
+    })),
+    total: r.total,
+    baselineTotal: r.baselineTotal,
+    expected: r.expected,
+  };
+}
+
+registry.register({
+  id: "tool.flow_games.compute_debt",
+  toolId: "tool.flow_games",
+  name: "compute_debt",
+  category: "read",
+  description:
+    "Work out a debt dice game for one team, without saving anything: a sprint starts with 5 dice, less one for every 3 points of debt (never fewer than 1), and debt grows by 1 a sprint until the tests are automated. Returns {computed: true, sprints:{n, tidy, automate, rush, diceBefore, dice, value, debtAfter}[], total, baselineTotal (never investing, over the same sprints), expected (true when worked out at 3.5 a die)} or {computed: false, reason} (a plan that breaks the rules, in the page's words).",
+  paramsSchema: DebtParams,
+  handler: async (p) => computeDebtGame(p),
+  mcpHandler: async (p) => computeDebtGame(p),
 });

@@ -10,18 +10,20 @@ import { isExampleId } from "@/lib/utils/example-id";
 
 const short = (t: string, max = 50) => (t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t);
 
-/** "Penny game · 4 stations · 2 rounds · 1 Dec 2026" */
+/** "Penny game · 4 stations · 2 rounds · 1 Dec 2026"; a debt dice game counts sprints. */
 export function runLine(run: FlowGameRun): string {
   const word = FLOW_GAME_CARDS[run.game].playerWord;
   const n = run.players.length;
   const rounds = roundCount(run);
+  // Debt dice is played in sprints everywhere else on the page, so here too.
+  const unit = run.game === "dice-of-debt" ? "sprint" : "round";
   const d = new Date(run.createdAt);
   return [
     FLOW_GAME_NAMES[run.game],
     word && n > 0 ? `${n} ${n === 1 ? word : `${word}s`}` : "",
     run.game === "penny" && run.play.simulated && rounds === 0
       ? "simulated"
-      : `${rounds} ${rounds === 1 ? "round" : "rounds"}`,
+      : `${rounds} ${rounds === 1 ? unit : `${unit}s`}`,
     Number.isNaN(d.getTime())
       ? ""
       : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }),

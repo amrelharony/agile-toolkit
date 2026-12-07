@@ -4,13 +4,15 @@ import dynamic from "next/dynamic";
 import { Flag, RotateCcw, X } from "lucide-react";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { Button } from "@/components/ui/button";
-import { FLOW_GAME_CARDS, FLOW_GAME_NAMES } from "@/lib/flow-games/games";
+import { FLOW_GAME_CARDS } from "@/lib/flow-games/games";
 import { debriefInputFor, hasRound } from "@/lib/flow-games/model";
 import type { FlowGameRun } from "@/lib/flow-games/state";
 import { isExampleId } from "@/lib/utils/example-id";
 import type { BallActions } from "./ball-view";
 import type { DebriefActions } from "./debrief-panel";
+import type { DebtActions } from "./debt-view";
 import type { DotsActions } from "./dots-view";
+import type { FbActions } from "./featureban-view";
 import type { PennyActions } from "./penny-view";
 import { runLine } from "./saved-games";
 
@@ -19,12 +21,18 @@ import { runLine } from "./saved-games";
 const loading = () => <WorkspaceLoading>Loading the game…</WorkspaceLoading>;
 const PennyView = dynamic(() => import("./penny-view").then((m) => m.PennyView), { loading });
 const DotsView = dynamic(() => import("./dots-view").then((m) => m.DotsView), { loading });
+const FeaturebanView = dynamic(() => import("./featureban-view").then((m) => m.FeaturebanView), {
+  loading,
+});
+const DebtView = dynamic(() => import("./debt-view").then((m) => m.DebtView), { loading });
 const BallView = dynamic(() => import("./ball-view").then((m) => m.BallView), { loading });
 const DebriefPanel = dynamic(() => import("./debrief-panel").then((m) => m.DebriefPanel));
 
 export interface RunActions {
   penny: PennyActions;
   dots: DotsActions;
+  featureban: FbActions;
+  debt: DebtActions;
   ball: BallActions;
   debrief: DebriefActions;
   finish: () => void;
@@ -96,10 +104,11 @@ export function RunView({ run, actions }: { run: FlowGameRun; actions: RunAction
       {run.game === "ball-point" && (
         <BallView run={run} readOnly={readOnly} actions={actions.ball} />
       )}
-      {(run.game === "featureban" || run.game === "dice-of-debt") && (
-        <p className="text-sm text-sub">
-          {FLOW_GAME_NAMES[run.game]} isn&apos;t ready to play here yet.
-        </p>
+      {run.game === "featureban" && (
+        <FeaturebanView run={run} readOnly={readOnly} actions={actions.featureban} />
+      )}
+      {run.game === "dice-of-debt" && (
+        <DebtView run={run} readOnly={readOnly} actions={actions.debt} />
       )}
 
       {(played || (run.debrief?.length ?? 0) > 0) && (

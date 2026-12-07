@@ -55,7 +55,7 @@ import {
   type FlowGameRun,
   type FlowGamesState,
 } from "@/lib/flow-games/state";
-import { buildExample } from "@/app/(tools)/flow-games/example";
+import { buildExample, exampleKanbanRounds } from "@/app/(tools)/flow-games/example";
 
 const NOW = "2026-12-01T09:00:00.000Z";
 const id = (k: number) => `fg_${String(k).padStart(8, "0")}`;
@@ -139,9 +139,23 @@ describe("planStartRun", () => {
     expect(ok(start("ball-point", FLOW_GAMES_INITIAL, 1, ["Ana"])).run.players).toEqual([]);
   });
 
-  it("refuses a game not built yet, a 13th game of the team's own, and a game too big to save", () => {
-    expect(start("featureban")).toEqual({ ok: false, reason: NOT_BUILT });
-    expect(start("dice-of-debt")).toEqual({ ok: false, reason: NOT_BUILT });
+  it("starts the coin-flip kanban and debt dice games, with 2 teams when nobody named any", () => {
+    const fb = ok(start("featureban", FLOW_GAMES_INITIAL, 1, ["Ana", "Ben", "Chloe"])).run;
+    expect(fb).toMatchObject({ game: "featureban", play: { seed: 7, rounds: [] } });
+    const dice = ok(start("dice-of-debt")).run;
+    expect(dice).toMatchObject({
+      game: "dice-of-debt",
+      players: ["Team 1", "Team 2"],
+      play: { seed: 7, sprints: 10, teams: [{ played: [] }, { played: [] }] },
+    });
+    expect(ok(start("dice-of-debt", FLOW_GAMES_INITIAL, 1, ["Red"])).run.players).toEqual(["Red"]);
+    // Every game is built, so the line naming them lists all five.
+    expect(NOT_BUILT).toBe(
+      "That game isn't ready yet. Choose Penny game, Dot game, Coin-flip kanban, Debt dice or Ball pass."
+    );
+  });
+
+  it("refuses a 13th game of the team's own, and a game too big to save", () => {
     const twelve = withRuns(L.ownRuns);
     expect(start("dots", twelve, 13)).toEqual({ ok: false, reason: RUNS_FULL });
     // Examples never count towards the 12.
@@ -417,13 +431,18 @@ describe("finishing, removing and the examples", () => {
   it("adds the examples open, clears only them, and never removes one on its own", () => {
     const s = withRuns(1);
     const ex = ok(planAddExamples(s, buildExample(new Date(NOW)))).state;
-    expect(ex.runs.map((r) => r.id)).toEqual([id(1), "example-fg-penny", "example-fg-ball"]);
+    expect(ex.runs.map((r) => r.id)).toEqual([
+      id(1),
+      "example-fg-penny",
+      "example-fg-kanban",
+      "example-fg-ball",
+    ]);
     expect(ex.activeRunId).toBe("example-fg-penny");
     expect(planRemoveRun(ex, "example-fg-penny")).toEqual({ ok: false, reason: EXAMPLE_RUN });
     const cleared = ok(planClearExamples(ex));
     expect(cleared.state.runs.map((r) => r.id)).toEqual([id(1)]);
     expect(cleared.state.activeRunId).toBeNull();
-    expect(cleared.removed).toHaveLength(2);
+    expect(cleared.removed).toHaveLength(3);
     // The example data reads back as it was built.
     expect(normalizeFlowGamesState(ex)).toEqual(ex);
     expect(planOpenRun(ex, id(1))).toMatchObject({ ok: true, state: { activeRunId: id(1) } });
@@ -515,7 +534,20 @@ describe("the debrief", () => {
 });
 
 describe("what a game shows", () => {
-  const [penny, ball] = buildExample(new Date(NOW));
+  const [penny, kanban, ball] = buildExample(new Date(NOW));
+
+  it("replays the example coin-flip kanban game: no limits, then a fresh week with limits", () => {
+    expect(exampleKanbanRounds()).toEqual(kanban.game === "featureban" && kanban.play.rounds);
+    const [free, limited] = exampleKanbanRounds();
+    expect(free).toMatchObject({ n: 1, day: 7, fresh: true, limits: { doing: 0, checking: 0 } });
+    expect(free.cards).toBeUndefined();
+    expect(limited).toMatchObject({ n: 2, day: 7, fresh: true, limits: { doing: 3, checking: 2 } });
+    expect(limited.cards?.length).toBeGreaterThan(0);
+    expect(normalizeFlowGamesState({ runs: [kanban] }).runs[0]).toEqual(kanban);
+    expect(runTakeaway(kanban)).toBe(
+      "Round 2 (limits 3 and 2) took about 6.3 days from start to done against 25.5 in round 1, and finished 4 cards instead of 2."
+    );
+  });
 
   it("gives the chart and its table the same rows", () => {
     const chart = runChartData(penny)!;

@@ -7,7 +7,8 @@
  *      what an open page with unsaved changes does
  *   2. the browser path: a game started open on the page, rounds of each
  *      built game recorded as the page checks them, and every refusal
- *   3. compare_batches worked out with no store
+ *   3. compare_batches, compute_coin_flip_kanban and compute_debt worked out with
+ *      no store, and list_state's coin-flip results and debt dice teams
  *   4. the MCP path: the user's synced row patched through the store's own
  *      normaliser, a refusal writing nothing, and list_state's sentTo
  *      dropping a target that was deleted (in the browser and over MCP)
@@ -38,10 +39,11 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 
 import * as serverStore from "@/lib/actions/server-store";
 import { registry } from "@/lib/actions/registry";
+import { readsOnly, toolLabel } from "@/lib/agent/tool-label";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { RetroBoard } from "@/lib/stores/workspace-types";
 import { buildExample } from "@/app/(tools)/flow-games/example";
-import { EXAMPLE_RUN, FINISHED_RUN, NOT_BUILT, NO_RUN, RUNS_FULL } from "@/lib/flow-games/model";
+import { EXAMPLE_RUN, FINISHED_RUN, NO_RUN, RUNS_FULL, TEAMS_FULL } from "@/lib/flow-games/model";
 import {
   FLOW_GAMES_INITIAL,
   FLOW_GAMES_STORE_KEY,
@@ -134,11 +136,26 @@ describe("tool.flow_games: in the browser", () => {
     });
   });
 
-  it("refuses a game not built yet and a 13th game", async () => {
-    expect(await run<Started>("tool.flow_games.start_run", { game: "featureban" })).toEqual({
-      started: false,
-      reason: NOT_BUILT,
+  it("starts the coin-flip kanban and debt dice games, refusing more than 4 teams and a 13th game", async () => {
+    const fb = await run<Started>("tool.flow_games.start_run", { game: "featureban" });
+    expect(fb.started && flowGamesState().runs[0]).toMatchObject({
+      game: "featureban",
+      play: { rounds: [] },
     });
+    const dice = await run<Started>("tool.flow_games.start_run", {
+      game: "dice-of-debt",
+      players: ["Red", "Blue", "Green"],
+    });
+    expect(dice.started && flowGamesState().runs[0]).toMatchObject({
+      game: "dice-of-debt",
+      players: ["Red", "Blue", "Green"],
+    });
+    expect(
+      await run<Started>("tool.flow_games.start_run", {
+        game: "dice-of-debt",
+        players: ["A", "B", "C", "D", "E"],
+      })
+    ).toEqual({ started: false, reason: TEAMS_FULL });
     seed({ runs: Array.from({ length: 12 }, (_, k) => ballRun(k + 1)) });
     expect(await run<Started>("tool.flow_games.start_run", { game: "ball-point" })).toEqual({
       started: false,
@@ -255,9 +272,11 @@ describe("tool.flow_games: in the browser", () => {
     expect(out.ownGames).toBe(0);
     expect(out.runs.map((r) => [r.id, r.example, r.gameName, r.roundCount])).toEqual([
       ["example-fg-penny", true, "Penny game", 2],
+      ["example-fg-kanban", true, "Coin-flip kanban", 2],
       ["example-fg-ball", true, "Ball pass", 5],
     ]);
-    expect(out.runs[1].takeaway).toMatch(/^The best round was round 5/);
+    expect(out.runs[1].takeaway).toMatch(/^Round 2 \(limits 3 and 2\) took about 6\.3 days/);
+    expect(out.runs[2].takeaway).toMatch(/^The best round was round 5/);
   });
 });
 
@@ -292,6 +311,198 @@ describe("tool.flow_games.compare_batches", () => {
     expect(
       await run("tool.flow_games.compare_batches", { stations: 2, coins: 10, batches: [20] })
     ).toMatchObject({ computed: false, reason: "A batch can't hold more than the 10 coins." });
+  });
+});
+
+describe("tool.flow_games: the coin-flip kanban and debt dice figures", () => {
+  it("reads with compute_coin_flip_kanban and compute_debt, in the browser and over MCP", () => {
+    for (const name of ["compute_coin_flip_kanban", "compute_debt"]) {
+      const action = registry.get(`tool.flow_games.${name}`);
+      expect(action?.category, name).toBe("read");
+      expect(action?.mcpHandler, name).toBeTypeOf("function");
+      expect(action?.visitor, name).not.toBe(false);
+    }
+    // The chat and the MCP list show the neutral name, never the one not yet cleared.
+    const label = toolLabel("tool_flow_games_compute_coin_flip_kanban");
+    expect(label.verb).toBe("Compute coin flip kanban");
+    expect(readsOnly(label)).toBe(true);
+    expect(registry.get("tool.flow_games.compute_featureban")).toBeUndefined();
+  });
+
+  it("works a coin-flip kanban round out from its seed, the same every time", async () => {
+    type Fb = {
+      computed: true;
+      days: { day: number; doing: number; checking: number; done: number }[];
+      throughput: number;
+      avgWip: number;
+      leadDays: number | null;
+      unfinished: number;
+      takeaway: string;
+    };
+    const free = await run<Fb>("tool.flow_games.compute_coin_flip_kanban", {
+      players: 4,
+      days: 7,
+      seed: 7,
+    });
+    expect(free.days).toHaveLength(8);
+    expect([free.throughput, free.avgWip, free.leadDays, free.unfinished]).toEqual([
+      2, 7, 25.5, 13,
+    ]);
+    expect(free.takeaway).toBe(
+      "At this pace a card would take about 25.5 days from start to done."
+    );
+    const limited = await runMcp<Fb>("tool.flow_games.compute_coin_flip_kanban", {
+      players: 4,
+      days: 7,
+      seed: 7,
+      limits: { doing: 3, checking: 2 },
+    });
+    expect([limited.throughput, limited.leadDays]).toEqual([3, 6.83]);
+    expect(limited.days.every((d) => d.doing <= 3 && d.checking <= 2)).toBe(true);
+    expect(
+      await run("tool.flow_games.compute_coin_flip_kanban", { players: 4, days: 7, seed: 7 })
+    ).toEqual(free);
+    // Nothing was written: the figures are worked out, never saved.
+    expect(flowGamesState().runs).toEqual([]);
+  });
+
+  it("works a debt dice plan out against never investing, refusing a broken rule", async () => {
+    type Debt =
+      | {
+          computed: true;
+          sprints: { n: number; dice: number; value: number; debtAfter: number }[];
+          total: number;
+          baselineTotal: number;
+          expected: boolean;
+        }
+      | { computed: false; reason: string };
+    const auto = await run<Debt>("tool.flow_games.compute_debt", {
+      sprints: 10,
+      plan: [{ sprint: 1, automate: true }],
+    });
+    expect(auto).toMatchObject({ computed: true, total: 168, baselineTotal: 133, expected: true });
+    expect(auto.computed && auto.sprints[0]).toMatchObject({ n: 1, dice: 3, debtAfter: 0 });
+    const seeded = await runMcp<Debt>("tool.flow_games.compute_debt", {
+      sprints: 6,
+      plan: [],
+      seed: 3,
+    });
+    expect(seeded.computed && seeded.expected).toBe(false);
+    expect(seeded.computed && seeded.total).toBe(seeded.computed && seeded.baselineTotal);
+    expect(
+      await run("tool.flow_games.compute_debt", {
+        sprints: 10,
+        plan: [{ sprint: 2, tidy: true, rush: true }],
+      })
+    ).toEqual({ computed: false, reason: "Sprint 2: Rushing leaves no time to invest." });
+  });
+
+  it("lists a coin-flip round's results and each debt dice team's sprints", async () => {
+    seed({
+      runs: [
+        ballRun(1, {
+          game: "featureban",
+          players: ["Ana", "Ben"],
+          play: {
+            seed: 3,
+            rounds: [
+              {
+                n: 1,
+                days: 3,
+                limits: { doing: 2, checking: 1 },
+                day: 3,
+                fresh: true,
+                counts: [
+                  { doing: 0, checking: 0, done: 0, blocked: 0 },
+                  { doing: 2, checking: 0, done: 0, blocked: 0 },
+                  { doing: 1, checking: 1, done: 0, blocked: 1 },
+                  { doing: 1, checking: 0, done: 2, blocked: 0 },
+                ],
+                cycles: [2, 3],
+                unfinished: 1,
+                unfinishedAge: 2,
+                cards: [],
+              },
+            ],
+          },
+        } as Partial<FlowGameRun>),
+        ballRun(2, {
+          game: "dice-of-debt",
+          players: ["Red"],
+          play: {
+            seed: 5,
+            sprints: 8,
+            teams: [
+              {
+                played: [
+                  {
+                    n: 1,
+                    tidy: false,
+                    automate: false,
+                    rush: false,
+                    diceBefore: 5,
+                    rolled: 5,
+                    faces: null,
+                    typedTotal: 20,
+                    value: 20,
+                    debtAfter: 1,
+                    automated: false,
+                  },
+                ],
+              },
+            ],
+          },
+        } as Partial<FlowGameRun>),
+      ],
+    });
+    const out = await run<{ runs: { game: string; rounds: unknown; takeaway: string | null }[] }>(
+      "tool.flow_games.list_state"
+    );
+    const fb = out.runs.find((r) => r.game === "featureban")!;
+    expect(fb.rounds).toEqual([
+      {
+        n: 1,
+        days: 3,
+        limits: { doing: 2, checking: 1 },
+        dayPlayed: 3,
+        fresh: true,
+        throughput: 2,
+        avgWip: 1.25,
+        leadTimeDays: 2.88,
+        unfinished: 1,
+        unfinishedAge: 2,
+        medianCycleFinishedOnly: 2,
+      },
+    ]);
+    const debt = out.runs.find((r) => r.game === "dice-of-debt")!;
+    expect(debt.rounds).toEqual({
+      sprints: 8,
+      teams: [
+        {
+          team: "Red",
+          sprintsPlayed: 1,
+          value: 20,
+          neverInvests: 17.5,
+          neverInvestsExpected: true,
+          debt: 1,
+          played: [
+            {
+              n: 1,
+              tidy: false,
+              automate: false,
+              rush: false,
+              dice: 5,
+              value: 20,
+              typed: true,
+              debtAfter: 1,
+            },
+          ],
+        },
+      ],
+    });
+    expect(debt.takeaway).toBe(
+      "Red delivered 20 over 1 sprint; never investing would be expected to deliver 17.5."
+    );
   });
 });
 
