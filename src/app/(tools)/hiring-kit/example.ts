@@ -1,10 +1,9 @@
-import { exampleId } from "@/lib/utils/example-id";
 import { bankQuestion } from "@/lib/hiring/bank";
 import { templateCompetencies } from "@/lib/hiring/templates";
 import type { HiringPlan, HiringQuestion } from "@/lib/stores/workspace-types";
+import { EXAMPLE_PLAN_ID } from "./example-ids";
 
-/** The example plan's id: Clear example removes exactly this row. */
-export const EXAMPLE_PLAN_ID = exampleId("hiring-plan");
+export { EXAMPLE_PLAN_ID } from "./example-ids";
 
 /** The weights the example gives the Scrum Master template's first five competencies. */
 const WEIGHTS = [3, 3, 2, 2, 1] as const;

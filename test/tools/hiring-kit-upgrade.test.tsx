@@ -170,8 +170,9 @@ describe("the empty page and the example", () => {
       screen.getByText("No hiring plan yet. Start one for a role, or load an example.")
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    // The example loads on click.
     expect(
-      screen.getByRole("heading", { name: "Scrum Master, payments team" })
+      await screen.findByRole("heading", { name: "Scrum Master, payments team" })
     ).toBeInTheDocument();
     expect(screen.getByText("Example data.")).toBeInTheDocument();
     expect(screen.getByText(HIRING_LOCKED_TEXT)).toBeInTheDocument();

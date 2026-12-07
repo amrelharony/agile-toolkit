@@ -81,10 +81,9 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { HiringPlan } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
-import { buildExampleCandidates } from "./candidates/example";
 import { undoRefused } from "./candidates/undo-refused";
 import { useCandidates, useCandidatesReady } from "./candidates/use-candidates";
-import { EXAMPLE_PLAN_ID, buildExample } from "./example";
+import { EXAMPLE_PLAN_ID } from "./example-ids";
 import { HIRING_TAB, PLAN_GONE, PLAN_LINK_GONE, SELECT_CLASS } from "./fields";
 import type { HiringHandle } from "./hiring-handle";
 import { interviewGuideMarkdown } from "./markdown";
@@ -374,18 +373,22 @@ export function HiringKitClient() {
     handle.log(plan.id, HIRING_KIT_ACTIONS.CANDIDATES_REMOVED, { count: n, reason: "manual" });
   };
 
-  const loadExample = () => {
-    for (const p of buildExample()) ws().upsertHiringPlan(p);
-    // The example's two candidates join it in the kit's own store (a store
-    // still loading, or too full, just leaves them out).
-    writeCandidates((list) => [
-      ...list.filter((c) => !isExampleId(c.id)),
-      ...buildExampleCandidates(),
-    ]);
-    choose(EXAMPLE_PLAN_ID);
-    setStarting(false);
-    setTab("plan");
-  };
+  // The example loads on click, so no visit downloads it otherwise.
+  const loadExample = () =>
+    void Promise.all([import("./example"), import("./candidates/example")]).then(
+      ([{ buildExample }, { buildExampleCandidates }]) => {
+        for (const p of buildExample()) ws().upsertHiringPlan(p);
+        // The example's two candidates join it in the kit's own store (a store
+        // still loading, or too full, just leaves them out).
+        writeCandidates((list) => [
+          ...list.filter((c) => !isExampleId(c.id)),
+          ...buildExampleCandidates(),
+        ]);
+        choose(EXAMPLE_PLAN_ID);
+        setStarting(false);
+        setTab("plan");
+      }
+    );
 
   const clearExample = () => {
     let removed: HiringPlan[] = [];

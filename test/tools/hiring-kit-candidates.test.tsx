@@ -883,7 +883,8 @@ describe("the example", () => {
   it("loads two example candidates with the plan, takes no candidate of your own, and clears both with one Undo", async () => {
     await renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
-    expect(stored().map((c) => c.label)).toEqual(["C-01", "C-02"]);
+    // The example loads on click.
+    await waitFor(() => expect(stored().map((c) => c.label)).toEqual(["C-01", "C-02"]));
     tab("Candidates");
     await screen.findByText(HIRING_CANDIDATES_NOTICE, undefined, LOADED);
     expect(
@@ -905,6 +906,7 @@ describe("the example", () => {
   it("moves focus to the list's heading when the example plan's last candidate is removed", async () => {
     await renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    await waitFor(() => expect(stored()).toHaveLength(2));
     tab("Candidates");
     await screen.findByText(HIRING_CANDIDATES_NOTICE, undefined, LOADED);
     for (const label of ["C-01", "C-02"]) {
