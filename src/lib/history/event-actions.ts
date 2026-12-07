@@ -2014,7 +2014,7 @@ export const FLOW_GAMES_ACTIONS = {
   ROUND_STARTED: "round_started",
   /** Payload: the game and the round. */
   ROUND_RECORDED: "round_recorded",
-  /** Payload: the game and how many runs it simulated. */
+  /** Payload: the game and how many batch sizes it worked out (count). */
   SIMULATION_RUN: "simulation_run",
   /** Payload: the game and how many rounds. */
   RUN_FINISHED: "run_finished", // milestone
