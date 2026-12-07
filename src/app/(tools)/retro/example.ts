@@ -1,7 +1,7 @@
 import { exampleId, isExampleId } from "@/components/tool-frame/example-data";
 import { OVERALL_RETRO_FORMAT, retroFormats } from "@/lib/constants/retro-formats";
 import type { RetroFacts } from "@/lib/retro/facts";
-import { ALL_TEAMS, isOverallRetro } from "@/lib/retro/overall-format";
+import { ALL_TEAMS, OVERALL_EXAMPLE_TEAMS } from "@/lib/retro/overall-format";
 import { sayDoRatio } from "@/lib/sprints/metrics";
 import type { BoardState, RetroCard } from "./types";
 
@@ -57,8 +57,9 @@ export function buildExample(): BoardState {
   };
 }
 
-/** The overall example's teams. */
-export const OVERALL_EXAMPLE_TEAMS = ["Checkout", "Payments", "Data"];
+// The example's teams and the check for its board live in lib (list_state
+// asks it on the server); the page imports them from here.
+export { OVERALL_EXAMPLE_TEAMS, isOverallExampleBoard } from "@/lib/retro/overall-format";
 
 /**
  * Three teams' overall retro, voted and in the Actions phase: Checkout and
@@ -122,22 +123,6 @@ export function buildOverallExample(): BoardState {
     timerRunning: false,
     discussingIndex: 0,
   };
-}
-
-/**
- * Whether a board is the overall example's: an overall retro whose teams
- * are still the example's made-up three (ignoring case and order; there is
- * no control to change a board's teams). Clear example takes such a board
- * whole, the cards added to it too, so those names never become a real
- * overall retro's teams.
- */
-export function isOverallExampleBoard(board: Pick<BoardState, "format" | "teams">): boolean {
-  if (!isOverallRetro(board)) return false;
-  const teams = (Array.isArray(board.teams) ? board.teams : []).map((t) =>
-    typeof t === "string" ? t.trim().toLowerCase() : ""
-  );
-  const example = OVERALL_EXAMPLE_TEAMS.map((t) => t.toLowerCase());
-  return teams.length === example.length && example.every((t) => teams.includes(t));
 }
 
 /** The user's own cards: example cards removed, and own cards grouped under one ungrouped. */

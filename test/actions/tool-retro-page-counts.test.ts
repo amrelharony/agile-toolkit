@@ -8,7 +8,9 @@
  *   2. the phase as the stepper names it, for every phase;
  *   3. byColumn: every column in the board's order with its label and its
  *      badge's number, then keys the format doesn't have;
- *   4. an example board: example flags, and no previous actions;
+ *   4. an example board: example flags (exampleClearsBoard on the overall
+ *      example, whose Clear example takes the whole board), and no
+ *      previous actions;
  *   5. the first 1024 characters of the description (all a visitor's chat
  *      keeps) say how to read the counts and the phase; after them, that
  *      an overall retro's team filter narrows the badges, not the counts;
@@ -41,7 +43,7 @@ import { TEAM_FILTER_LABEL } from "@/lib/retro/overall";
 import { PHASES, phaseDescription } from "@/lib/retro/phases";
 import { retroFormats } from "@/lib/constants/retro-formats";
 import { REQUEST_LIMITS } from "@/lib/visitor-ai/request";
-import { buildExample } from "@/app/(tools)/retro/example";
+import { buildExample, buildOverallExample } from "@/app/(tools)/retro/example";
 import { exampleId } from "@/lib/utils/example-id";
 
 import "@/lib/actions/tools/retro";
@@ -270,6 +272,42 @@ describe("tool.retro.list_state: an example board", () => {
     expect(own).toMatchObject({ example: false, exampleCards: 0 });
     expect(own.previousActions).toEqual([expect.objectContaining({ id: "old-1" })]);
   });
+
+  it("says when Clear example takes the whole board: on the overall example only", async () => {
+    // The overall example with a card of the reader's own added to it.
+    const example = buildOverallExample();
+    const overall: RetroBoard = {
+      ...example,
+      id: RB_ID,
+      cards: [...example.cards, card("mine", "between-us", { team: "Data" })],
+    };
+    useWorkspaceStore.setState({ retroBoards: [overall] });
+    expect(await listState()).toMatchObject({
+      example: true,
+      exampleCards: 9,
+      exampleClearsBoard: true,
+    });
+    // The same on the MCP path, which never loads the page's parts.
+    vi.mocked(serverStore.serverListEntities).mockImplementation((async (
+      _u: string,
+      kind: string
+    ) =>
+      kind === "workspace:retroBoard" ? [overall] : []) as typeof serverStore.serverListEntities);
+    const r = (await registry.get("tool.retro.list_state")!.mcpHandler!({}, ctx)) as State;
+    expect(r.exampleClearsBoard).toBe(true);
+
+    // The ordinary example: Clear example removes only its cards.
+    useWorkspaceStore.setState({ retroBoards: [exampleBoard()] });
+    const ordinary = await listState();
+    expect(ordinary.example).toBe(true);
+    expect(ordinary).not.toHaveProperty("exampleClearsBoard");
+
+    // With no example cards left, the page offers no Clear example.
+    useWorkspaceStore.setState({
+      retroBoards: [{ ...overall, cards: [card("mine", "between-us", { team: "Data" })] }],
+    });
+    expect(await listState()).not.toHaveProperty("exampleClearsBoard");
+  });
 });
 
 describe("tool.retro.list_state: its description", () => {
@@ -290,7 +328,10 @@ describe("tool.retro.list_state: its description", () => {
       "previousActions is then empty",
       "the page shows them only in Write",
       "facts are not the page's",
+      "an overall board has none",
       "topVoted",
+      // The last rule, whole: it ends just inside what the chat keeps.
+      "the page names a leader only among drawn cards with groupedWith null.",
     ]) {
       expect(kept, words).toContain(words);
     }
@@ -298,6 +339,9 @@ describe("tool.retro.list_state: its description", () => {
     expect(description).not.toContain("—");
     // The full field list is still there, after it.
     expect(description).toContain("suggestedFormat");
+    expect(description).toContain(
+      "exampleClearsBoard?: true (the overall example, still with its made-up teams: the page's Clear example removes the whole board, cards added to it included; Undo brings it back)"
+    );
   });
 
   it("says the overall retro's team filter narrows the badges, never list_state's counts", () => {
