@@ -600,6 +600,48 @@ describe("selectTurnToolIds on the real registry", () => {
       }
     });
 
+    // P3.8a: the workshop formats' and runs' verbs and the borrowed wall's
+    // room verbs on Liberating Structures & Workshops' page; Sprint Planning,
+    // Retro Actions, the Retro Board, the Working Agreement and the Hypothesis
+    // Tracker take a run's sends, the Audience Wall and Quick Vote lend their
+    // rooms, and the Ceremony Timer and Squad Session run a format's steps,
+    // but none of them offers Amr the workshop verbs.
+    it("gives Liberating Structures & Workshops' page the workshop verbs and the wall's room verbs, and the pages it reaches none of them", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      expect(own("liberating-structures")).toEqual(
+        expect.arrayContaining([
+          ...[
+            "list_state",
+            "find",
+            "get_run_aids",
+            "toggle_favorite",
+            "start_run",
+            "add_run_items",
+            "mark_items",
+            "set_run_status",
+          ].map((verb) => `tool.liberating_structures.${verb}`),
+          "tool.audience_wall.room_status",
+          "tool.audience_wall.open_round",
+        ])
+      );
+      for (const page of [
+        "sprint-planning",
+        "retro-actions",
+        "retro",
+        "working-agreement",
+        "hypothesis-tracker",
+        "audience-wall",
+        "quick-vote",
+        "ceremony-timer",
+        "squad-session",
+      ]) {
+        expect(
+          own(page).filter((id) => id.startsWith("tool.liberating_structures.")),
+          page
+        ).toEqual([]);
+      }
+    });
+
     // P3.8b: the seven verbs and the borrowed wall's room verbs on their own
     // page; Retro Actions and Sprint Planning take its actions, the Audience
     // Wall lends its room and the page links Facilitator Timers, but none of
