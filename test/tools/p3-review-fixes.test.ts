@@ -1,16 +1,22 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { labelInSentence } from "@/lib/assessments/format";
 import { wrapLabel } from "@/app/(tools)/flow-games/run-chart";
 import { boxLines } from "@/app/(tools)/team-topologies/components/team-map";
 import { markersByBucket } from "@/app/(tools)/cycle-time/charts";
 import { PERCENTILE_MARKERS } from "@/app/(tools)/cycle-time/chart-text";
 import { chartTheme } from "@/components/charts/chart-theme";
+import {
+  loadedOverallPanel,
+  loadedOverallStart,
+  preloadOverall,
+} from "@/app/(tools)/retro/components/overall-chunks";
 
 /**
  * The small helpers behind the Phase 3 browser-pass fixes: a round's label
  * inside a sentence keeps its month's capital, a chart's group label wraps
- * between words, a team box's long name takes two lines, and two cycle-time
- * percentiles in one bucket share one label.
+ * between words, a team box's long name takes two lines, two cycle-time
+ * percentiles in one bucket share one label, and the overall retro's form and
+ * panel are kept once fetched.
  */
 
 describe("labelInSentence", () => {
@@ -72,5 +78,20 @@ describe("markersByBucket", () => {
 
   it("never draws P50 in the bars' colour", () => {
     expect(PERCENTILE_MARKERS[0].color).not.toBe(chartTheme.colors.cyan);
+  });
+});
+
+describe("the overall retro's chunks", () => {
+  it("keeps the form and the panel once fetched, so a board draws them at once", async () => {
+    expect(loadedOverallStart()).toBeNull();
+    expect(loadedOverallPanel()).toBeNull();
+    preloadOverall();
+    await vi.waitFor(
+      () => {
+        expect(loadedOverallStart()).toBeTypeOf("function");
+        expect(loadedOverallPanel()).toBeTypeOf("function");
+      },
+      { timeout: 15000, interval: 50 }
+    );
   });
 });

@@ -43,7 +43,15 @@
  * to the filter and says so.
  */
 
-import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import {
+  useState,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  type ComponentProps,
+  type ComponentType,
+} from "react";
 import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
 import { RotateCcw, Eraser } from "lucide-react";
@@ -93,6 +101,7 @@ import { kudosCards, kudosOnBoard, type SprintKudos } from "../kudos";
 import { THEME_MIN_CARDS, boardThemes, themeCardCount, themesForPrompt } from "../themes";
 import { useBoardFacts } from "../use-board-facts";
 import { retroVerdict } from "../verdict";
+import { loadedOverallPanel } from "./overall-chunks";
 import { PhaseIndicator } from "./phase-indicator";
 import { TimerWidget } from "./timer-widget";
 import { RetroColumnPanel } from "./retro-column-panel";
@@ -127,16 +136,29 @@ import {
 } from "@/lib/retro/overall";
 
 // Only an overall retro shows its teams panel, with its Ask Amr. Its room is
-// held while it loads, so the columns under it don't jump when it arrives.
+// held while it loads (about the example's panel: 868 px on a phone, 589 px
+// wide), so the columns under it don't jump when it arrives.
 const OverallPanel = dynamic(() => import("./overall-panel").then((m) => m.OverallPanel), {
   ssr: false,
   loading: () => (
     <div
-      className="min-h-[25rem] rounded-lg border border-border bg-card sm:min-h-[18rem]"
+      className="min-h-[54rem] rounded-lg border border-border bg-card sm:min-h-[37rem]"
       aria-hidden="true"
     />
   ),
 });
+
+/**
+ * The teams panel: drawn with the columns, in one paint, when the Overall
+ * retro card already fetched its chunk; else through next/dynamic with its
+ * room held. The choice is made once per mount, so the panel never remounts.
+ */
+function OverallPanelSlot(props: ComponentProps<typeof OverallPanel>) {
+  const [Panel] = useState<ComponentType<ComponentProps<typeof OverallPanel>>>(
+    () => loadedOverallPanel() ?? OverallPanel
+  );
+  return <Panel {...props} />;
+}
 
 // Only a Lean Coffee board runs it: it loads with that board, not the page,
 // and its Ask Amr brings the AI kit and the task's schemas along.
@@ -1172,7 +1194,7 @@ export function Board({
 
         {/* ── Overall retro: the teams, their top items, what's shared ── */}
         {overall && teams && (
-          <OverallPanel
+          <OverallPanelSlot
             state={state}
             shownCards={shownCards}
             onUpdate={onUpdate}
