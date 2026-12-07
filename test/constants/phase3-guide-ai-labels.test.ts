@@ -206,6 +206,15 @@ const TOOLS: {
     buttons: ["adkar/components/lean-change.tsx"],
     accept: ["Add"],
   },
+  // P3.8a: a wording of the question is taken with "Use", a reframed problem with "Keep".
+  {
+    id: "liberating-structures",
+    buttons: [
+      "liberating-structures/components/invite-panel.tsx",
+      "liberating-structures/run-reframe.tsx",
+    ],
+    accept: ["Use", "Keep"],
+  },
 ];
 
 describe("the phase 3 guides name the AI buttons as the pages label them", () => {
@@ -421,6 +430,23 @@ describe("the phase 3 guides name the AI buttons as the pages label them", () =>
     );
     expect(step).toContain("Suggest without AI");
     expect(step).toMatch(/\bpress Add\b/);
+  });
+
+  it("pins Liberating Structures & Workshops' own AI labels", () => {
+    expect(aiLabels("liberating-structures/components/invite-panel.tsx")).toEqual([
+      { label: "Ask Amr for the question", fallbackLabel: "Use the card's question" },
+    ]);
+    expect(aiLabels("liberating-structures/run-reframe.tsx")).toEqual([
+      { label: "Ask Amr to reframe", fallbackLabel: "Reframe without AI" },
+    ]);
+    // The guide names each accept word in the same step as its buttons.
+    const steps = GUIDES.find((g) => g.toolId === "liberating-structures")?.steps ?? [];
+    expect(steps.find((x) => x.includes("Ask Amr for the question"))).toMatch(
+      /\bUse the wording you want\b/
+    );
+    const reframe = steps.find((x) => x.includes("Ask Amr to reframe"));
+    expect(reframe).toContain("Reframe without AI");
+    expect(reframe).toMatch(/\bKeep\b/);
   });
 
   it("pins Coaching Studio's own AI labels", () => {

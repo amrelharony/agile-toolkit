@@ -8,10 +8,12 @@ import type {
   Sprint,
   Story,
   Workspace,
+  WorkshopRun,
 } from "@/lib/stores/workspace-types";
 import { blankRetroBoard } from "@/lib/retro/board";
 import { OVERALL_RETRO_FORMAT, retroFormats } from "@/lib/constants/retro-formats";
 import { LS_CATALOG } from "@/lib/liberating-structures/catalog";
+import { buildRunsExample } from "@/app/(tools)/liberating-structures/example";
 
 /**
  * Next steps for the Retrospect & improve tools (Phase 4): each reads the
@@ -240,6 +242,52 @@ describe("liberating-structures", () => {
         ceremonyCadences: [],
       })
     ).toEqual([]);
+  });
+
+  // Workshop runs (P3.8 a2): a done run's lines never sent on, and How-Now-Wow's Wow ideas.
+  const real = (run: WorkshopRun, id: string): WorkshopRun => ({ ...run, id });
+  const [ldj, force, hnw] = buildRunsExample(new Date("2026-12-06T10:00:00Z"));
+
+  it("points a done run's lines never sent on to the run", () => {
+    const run = real(ldj, "wsrun_ldj");
+    const [step] = steps("liberating-structures", { workshopRuns: [run] });
+    expect(step).toMatchObject({
+      id: "ls-run-send-wsrun_ldj",
+      label: "Send the Lightning Decision Jam run's “First steps” on",
+      detail: "3 lines from “Releases slip every sprint” haven't been sent anywhere yet.",
+      href: "/liberating-structures?run=wsrun_ldj",
+    });
+    // Once each line has a link on one of its routes, the run is quiet.
+    const sent = {
+      ...run,
+      sections: {
+        ...run.sections,
+        steps: run.sections.steps.map((i) => ({
+          ...i,
+          sentTo: [{ route: "retro-action" as const, targetId: `c-${i.id}`, at: "2026-12-06" }],
+        })),
+      },
+    };
+    expect(ids("liberating-structures", { workshopRuns: [sent] })).toEqual([]);
+  });
+
+  it("asks to test How-Now-Wow's Wow ideas, and to send its Now ideas on", () => {
+    const run = real(hnw, "wsrun_hnw");
+    const out = steps("liberating-structures", { workshopRuns: [run] });
+    expect(out.map((s) => s.id)).toEqual(["ls-run-test-wow-wsrun_hnw", "ls-run-send-wsrun_hnw"]);
+    expect(out[0]).toMatchObject({
+      label: "Test the Wow ideas in the Hypothesis Tracker",
+      detail: "3 Wow ideas from “Experiments for next quarter” aren't being tested yet.",
+      href: "/liberating-structures?run=wsrun_hnw",
+    });
+    expect(out[1].detail).toBe(
+      "3 lines from “Experiments for next quarter” haven't been sent anywhere yet."
+    );
+  });
+
+  it("never counts an open run or an example run", () => {
+    expect(ids("liberating-structures", { workshopRuns: [real(force, "wsrun_ff")] })).toEqual([]);
+    expect(ids("liberating-structures", { workshopRuns: [ldj, hnw] })).toEqual([]);
   });
 });
 
