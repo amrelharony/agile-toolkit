@@ -465,3 +465,131 @@ export function withoutLines(
   }
   return { ...state, drawWords: state.drawWords.filter((x) => !drop.has(x.id)) };
 }
+
+/* ── Bingo lists (the page's own editor) ─────────────────────────────── */
+
+/** What saving a bingo list's words did. */
+export interface BingoWordsPlan {
+  next: IcebreakerGamesState;
+  /** The list saved (a new one's new id). */
+  listId: string;
+  /** Words that weren't in the list before. */
+  added: number;
+  /** Words the list held before and doesn't now. */
+  removed: number;
+}
+
+/** Why a bingo list can't be saved, and which of its two fields it's about. */
+export type BingoWordsRefusal = AddLinesRefusal & { field: "name" | "words" };
+
+/**
+ * Save a bingo list's words: a list's own (Edit words, `target.id`) or a
+ * new list (`target.name`). Each word is cleaned, an empty one dropped and
+ * a repeat (ignoring case and spaces) kept once; a word over 32 characters
+ * is refused by name rather than cut. Refused (nothing changes) when the
+ * list would hold fewer than 9 or more than 40 words, a new list's name is
+ * empty or taken (ignoring case), there are already 10 lists, the list is
+ * gone, or the store would pass its size.
+ */
+export function planBingoWords(
+  state: IcebreakerGamesState,
+  target: { id: string } | { name: string },
+  lines: readonly string[],
+  makeId: (kind: "bingo") => string = newGameLineId
+): BingoWordsPlan | BingoWordsRefusal {
+  const nameRefusal = (refused: string): BingoWordsRefusal => ({ refused, field: "name" });
+  const wordsRefusal = (refused: string): BingoWordsRefusal => ({ refused, field: "words" });
+  const current = "id" in target ? state.bingoLists.find((x) => x.id === target.id) : undefined;
+  if ("id" in target && !current) return wordsRefusal("That list is gone.");
+  let name = current?.name ?? "";
+  if (!current) {
+    const raw = cleanGameLine("name" in target ? target.name : "", Infinity);
+    if (!raw) return nameRefusal("Give the list a name.");
+    if (raw.length > L.bingoName) {
+      return nameRefusal(`Keep the list's name to ${L.bingoName} characters.`);
+    }
+    if (state.bingoLists.some((x) => lineKey(x.name) === lineKey(raw))) {
+      return nameRefusal(`There's already a list called ${raw}.`);
+    }
+    if (state.bingoLists.length >= L.bingoLists) {
+      return nameRefusal(`There are already ${L.bingoLists} bingo lists. Remove one first.`);
+    }
+    name = raw;
+  }
+  const words: string[] = [];
+  const keys = new Set<string>();
+  for (const line of lines) {
+    const word = cleanGameLine(line, Infinity);
+    if (!word || keys.has(lineKey(word))) continue;
+    if (word.length > L.bingoWord) {
+      return wordsRefusal(
+        `Keep each word to ${L.bingoWord} characters: “${cutForReport(word)}” is longer.`
+      );
+    }
+    keys.add(lineKey(word));
+    words.push(word);
+  }
+  if (words.length < L.bingoWordsMin) {
+    return wordsRefusal(`A bingo list needs at least ${L.bingoWordsMin} words.`);
+  }
+  if (words.length > L.bingoWords) {
+    return wordsRefusal(`A bingo list holds at most ${L.bingoWords} words.`);
+  }
+  const before = new Set((current?.words ?? []).map(lineKey));
+  const added = words.filter((w) => !before.has(lineKey(w))).length;
+  const removed = (current?.words ?? []).filter((w) => !keys.has(lineKey(w))).length;
+  const id = current?.id ?? makeId("bingo");
+  const row: IcebreakerBingoList = { id, name, words };
+  const next: IcebreakerGamesState = {
+    ...state,
+    bingoLists: current
+      ? state.bingoLists.map((x) => (x.id === id ? row : x))
+      : [...state.bingoLists, row],
+  };
+  if (!icebreakerGamesFit(next)) {
+    return wordsRefusal("The game lists are too big to save this. Remove some lines first.");
+  }
+  return { next, listId: id, added, removed };
+}
+
+/** The store without the bingo list `id`. */
+export function withoutBingoList(state: IcebreakerGamesState, id: string): IcebreakerGamesState {
+  return { ...state, bingoLists: state.bingoLists.filter((x) => x.id !== id) };
+}
+
+/**
+ * The store with `list` as it was, back at `index` (Undo of a remove or an
+ * edit): put back in its place, replacing what the list holds now.
+ */
+export function withBingoList(
+  state: IcebreakerGamesState,
+  list: IcebreakerBingoList,
+  index: number
+): IcebreakerGamesState {
+  const rest = state.bingoLists.filter((x) => x.id !== list.id);
+  const at = Math.max(0, Math.min(index, rest.length));
+  return { ...state, bingoLists: [...rest.slice(0, at), list, ...rest.slice(at)] };
+}
+
+/* ── Escape results ──────────────────────────────────────────────────── */
+
+/** How many locks a run opened: the locks with at least one right answer. */
+export function escapeLocksOpened(r: Pick<IcebreakerEscapeResult, "right">): number {
+  return r.right.filter((n) => n > 0).length;
+}
+
+/** The store with one more escape result (the newest 20 are kept). */
+export function withEscapeResult(
+  state: IcebreakerGamesState,
+  result: IcebreakerEscapeResult
+): IcebreakerGamesState {
+  return normalizeIcebreakerGames({
+    ...state,
+    escapeResults: [result, ...state.escapeResults.filter((x) => x.id !== result.id)],
+  });
+}
+
+/** The store without the escape result `id` (Undo of a save). */
+export function withoutEscapeResult(state: IcebreakerGamesState, id: string): IcebreakerGamesState {
+  return { ...state, escapeResults: state.escapeResults.filter((x) => x.id !== id) };
+}

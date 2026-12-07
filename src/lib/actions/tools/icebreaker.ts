@@ -58,6 +58,7 @@ import {
   GAME_LISTS,
   ICEBREAKER_GAMES_STORE_KEY,
   ICEBREAKER_GAME_LIMITS as L,
+  escapeLocksOpened,
   normalizeIcebreakerGames,
   planAddLines,
   type AddLinesPlan,
@@ -159,7 +160,7 @@ function listState({ settings, games, banks }: IcebreakerView) {
       players: r.players,
       seconds: r.seconds,
       hints: r.hints,
-      locksOpened: r.right.filter((n) => n > 0).length,
+      locksOpened: escapeLocksOpened(r),
       day: todayLocalISO(new Date(r.at)),
     })),
   };

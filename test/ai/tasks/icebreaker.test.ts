@@ -1,11 +1,13 @@
 // @vitest-environment node
 /**
- * The golden tests for the Ice Breaker's AI task, icebreaker.prompts: a
+ * The golden tests for the Ice Breaker's AI tasks. icebreaker.prompts: a
  * typical answer reads into pairs, a long or broken one is salvaged or
  * refused, the answer without AI gives the built-in pairs or line-ups on the
  * theme (skipping the list's own), the page drops a line-up end over 30
  * characters, and the largest input fits the route's body in 3-byte text.
- * And the prompt: built on the server, the data inside <user_content>.
+ * icebreaker.words: the same for bingo words and words to draw, the answer
+ * without AI taken from the nearest built-in list. And the prompts: built on
+ * the server, the data inside <user_content>.
  */
 
 import { describe, expect, it } from "vitest";
@@ -14,15 +16,25 @@ import { buildTaskSystem, buildTaskUser } from "@/lib/ai/run-task.server";
 import { TOOL_AI_BODY_BUDGET } from "@/lib/ai/contract";
 import {
   PROMPTS_MAX,
+  WORDS_MAX,
   fallbackPrompts,
+  fallbackWords,
   icebreakerPromptsTask,
+  icebreakerWordsTask,
   promptsInput,
   tagsOfTheme,
   usablePairs,
+  usableWords,
+  wordsInput,
 } from "@/lib/ai/tasks/icebreaker";
-import { icebreakerPromptsPrompt } from "@/lib/ai/tasks/icebreaker.server";
-import { icebreakerPromptsTask as ref } from "@/lib/ai/tasks/icebreaker.lite";
+import { icebreakerPromptsPrompt, icebreakerWordsPrompt } from "@/lib/ai/tasks/icebreaker.server";
+import {
+  icebreakerPromptsTask as ref,
+  icebreakerWordsTask as wordsRef,
+} from "@/lib/ai/tasks/icebreaker.lite";
 import { LINEUPS, RATHER_PAIRS } from "@/lib/icebreaker/decks";
+import { BINGO_LISTS } from "@/lib/icebreaker/bingo-lists";
+import { DRAW_WORDS } from "@/lib/icebreaker/draw-words";
 import { jsonBytes } from "@/lib/utils/json-bytes";
 
 /** A 3-byte character, the dearest a capped string can cost. */
@@ -185,6 +197,129 @@ describe("icebreaker.prompts", () => {
     });
     expect(user).toBe(
       "<user_content>\nKind: lineup\nTheme: Remote work\nNumber to write: 3\nAlready in the list:\n- Call / Message\n</user_content>"
+    );
+  });
+});
+
+describe("icebreaker.words", () => {
+  it("is a quick list task open to visitors, its ref holding the same fallback", () => {
+    expect(icebreakerWordsTask).toMatchObject({
+      id: "icebreaker.words",
+      toolId: "icebreaker",
+      tier: "flash",
+      effort: "low",
+    });
+    expect(icebreakerWordsTask.maxTokens).toBeGreaterThanOrEqual(4096);
+    expect(icebreakerWordsTask.ownerOnly).toBeUndefined();
+    expect(wordsRef.fallback).toBe(icebreakerWordsTask.fallback);
+  });
+
+  it("caps its input and output", () => {
+    const ok = { purpose: "bingo", theme: "Sprint review", count: 40 };
+    expect(icebreakerWordsTask.input.safeParse(ok).success).toBe(true);
+    expect(icebreakerWordsTask.input.safeParse({ ...ok, count: 41 }).success).toBe(false);
+    expect(icebreakerWordsTask.input.safeParse({ ...ok, purpose: "rather" }).success).toBe(false);
+    expect(icebreakerWordsTask.input.safeParse({ ...ok, theme: "x" }).success).toBe(false);
+    expect(
+      icebreakerWordsTask.input.safeParse({ ...ok, avoid: Array(101).fill("a") }).success
+    ).toBe(false);
+    expect(icebreakerWordsTask.input.safeParse({ ...ok, avoid: ["x".repeat(33)] }).success).toBe(
+      false
+    );
+    expect(icebreakerWordsTask.output.safeParse({ words: ["Blocker"] }).success).toBe(true);
+    expect(icebreakerWordsTask.output.safeParse({ words: [] }).success).toBe(false);
+  });
+
+  it("reads a typical answer, and salvages a long one", () => {
+    expect(
+      parseAnswer(
+        '```json\n{"words": [" Blocker ", "Can you hear me?"]}\n```',
+        icebreakerWordsTask.output
+      )
+    ).toEqual({ ok: true, data: { words: ["Blocker", "Can you hear me?"] } });
+    const many = Array.from({ length: 45 }, (_, i) => `word ${i}`);
+    many[2] = "x".repeat(50);
+    const parsed = parseAnswer(JSON.stringify({ words: many }), icebreakerWordsTask.output);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.data.words).toHaveLength(WORDS_MAX.count);
+      expect(parsed.data.words[2]).toHaveLength(WORDS_MAX.word);
+    }
+    expect(parseAnswer("No.", icebreakerWordsTask.output)).toEqual({ ok: false });
+  });
+
+  it("answers bingo without AI from the nearest built-in list, skipping the list's own", () => {
+    const remote = BINGO_LISTS.find((l) => l.id === "remote")!.words;
+    const out = fallbackWords({
+      purpose: "bingo",
+      theme: "remote work from home",
+      count: 10,
+      avoid: [remote[0].toUpperCase()],
+    });
+    expect(out.words).toEqual(remote.slice(1, 11));
+    expect(icebreakerWordsTask.output.safeParse(out).success).toBe(true);
+    // Past the nearest list, the others fill it.
+    const all = fallbackWords({ purpose: "bingo", theme: "remote", count: 40 });
+    expect(all.words).toHaveLength(40);
+    expect(new Set(all.words).size).toBe(40);
+  });
+
+  it("answers words to draw without AI by level, and two themes that name none differ", () => {
+    const agile = DRAW_WORDS.filter((w) => w.level === "agile").map((w) => w.text);
+    const out = fallbackWords({ purpose: "draw", theme: "scrum ceremonies", count: 5 });
+    for (const w of out.words) expect(agile).toContain(w);
+    const a = fallbackWords({ purpose: "draw", theme: "spring", count: 1 }).words[0];
+    const b = fallbackWords({ purpose: "draw", theme: "kindness", count: 1 }).words[0];
+    expect(a).not.toEqual(b);
+    // A list that holds every built-in word still gets one back.
+    const every = DRAW_WORDS.map((w) => w.text);
+    expect(
+      fallbackWords({ purpose: "draw", theme: "work", count: 3, avoid: every }).words
+    ).toHaveLength(1);
+  });
+
+  it("offers only usable words: over 32 dropped, repeats and the list's own left out", () => {
+    expect(
+      usableWords(["Blocker", "blocker", "x".repeat(33), "Demo‮", "Velocity"], ["DEMO"])
+    ).toEqual(["Blocker", "Velocity"]);
+  });
+
+  it("builds its input from the page: the theme, the count and the list's newest 100 words", () => {
+    const list = Array.from({ length: 120 }, (_, i) => `w${i}`);
+    const input = wordsInput("bingo", "  remote‮ calls ", 99, list);
+    expect(input.theme).toBe("remote calls");
+    expect(input.count).toBe(WORDS_MAX.count);
+    expect(input.avoid).toHaveLength(WORDS_MAX.avoid);
+    expect(input.avoid?.[0]).toBe("w20");
+    expect(icebreakerWordsTask.input.safeParse(input).success).toBe(true);
+  });
+
+  it("fits the route's body at its caps in 3-byte text, with no fitter", () => {
+    const largest = {
+      purpose: "bingo" as const,
+      theme: W.repeat(WORDS_MAX.theme),
+      count: WORDS_MAX.count,
+      avoid: Array.from({ length: WORDS_MAX.avoid }, () => W.repeat(WORDS_MAX.word)),
+    };
+    expect(icebreakerWordsTask.input.safeParse(largest).success).toBe(true);
+    const body = jsonBytes({ task: icebreakerWordsTask.id, input: largest });
+    expect(body).toBeGreaterThan(9_500);
+    expect(body).toBeLessThan(TOOL_AI_BODY_BUDGET);
+  });
+
+  it("builds its prompt on the server, with the theme and the list's words as data", () => {
+    const system = buildTaskSystem(icebreakerWordsTask, icebreakerWordsPrompt);
+    expect(system).toContain('purpose "bingo"');
+    expect(system).toContain("anyone can sketch in a minute");
+    expect(system).toContain("Never touch bodies");
+    const user = buildTaskUser(icebreakerWordsPrompt, {
+      purpose: "draw",
+      theme: "Office life",
+      count: 2,
+      avoid: ["Desk"],
+    });
+    expect(user).toBe(
+      "<user_content>\nPurpose: draw\nTheme: Office life\nNumber to write: 2\nAlready in the list:\n- Desk\n</user_content>"
     );
   });
 });

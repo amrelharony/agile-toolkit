@@ -8,9 +8,15 @@ import {
   LIST_FULL,
   NOTHING_NEW,
   TOO_FEW_BINGO_WORDS,
+  escapeLocksOpened,
   icebreakerGamesFit,
   normalizeIcebreakerGames,
   planAddLines,
+  planBingoWords,
+  withBingoList,
+  withEscapeResult,
+  withoutBingoList,
+  withoutEscapeResult,
   withoutLines,
   type AddLinesPlan,
   type IcebreakerGamesState,
@@ -225,5 +231,102 @@ describe("planAddLines", () => {
     const p = ok(planAddLines(GAMES_INITIAL, "statement", ["One.", "Two."], { makeId }));
     const next = withoutLines(p.next, "statement", [p.ids[0]]);
     expect(next.statements.map((s) => s.text)).toEqual(["Two."]);
+  });
+});
+
+describe("the page's bingo list editor (P3.9 B2)", () => {
+  const nine = "abcdefghi".split("");
+
+  it("makes a new list of 9 to 40 words, a word once, and refuses a short, long or named-twice list", () => {
+    const made = planBingoWords(GAMES_INITIAL, { name: "  Sprint  " }, [...nine, "A", ""], makeId);
+    if ("refused" in made) throw new Error(made.refused);
+    expect(made.next.bingoLists).toEqual([{ id: made.listId, name: "Sprint", words: nine }]);
+    expect(made).toMatchObject({ added: 9, removed: 0 });
+
+    expect(planBingoWords(made.next, { name: "SPRINT" }, nine)).toEqual({
+      refused: "There's already a list called SPRINT.",
+      field: "name",
+    });
+    expect(planBingoWords(GAMES_INITIAL, { name: " " }, nine)).toMatchObject({ field: "name" });
+    expect(planBingoWords(GAMES_INITIAL, { name: "Short" }, nine.slice(0, 8))).toEqual({
+      refused: "A bingo list needs at least 9 words.",
+      field: "words",
+    });
+    const many = Array.from({ length: 41 }, (_, i) => `w${i}`);
+    expect(planBingoWords(GAMES_INITIAL, { name: "Long" }, many)).toMatchObject({
+      refused: "A bingo list holds at most 40 words.",
+    });
+    expect(
+      planBingoWords(GAMES_INITIAL, { name: "Wide" }, [...nine, "x".repeat(33)])
+    ).toMatchObject({
+      field: "words",
+      refused: expect.stringContaining("Keep each word to 32 characters"),
+    });
+    const ten = {
+      ...GAMES_INITIAL,
+      bingoLists: Array.from({ length: 10 }, (_, i) => ({
+        id: `bl_${i}`,
+        name: `L${i}`,
+        words: nine,
+      })),
+    };
+    expect(planBingoWords(ten, { name: "Eleven" }, nine)).toMatchObject({ field: "name" });
+  });
+
+  it("edits a list's words, counting what came and went, and puts a list back where it was", () => {
+    const state = {
+      ...GAMES_INITIAL,
+      bingoLists: [
+        { id: "bl_1", name: "One", words: nine },
+        { id: "bl_2", name: "Two", words: nine },
+      ],
+    };
+    const edit = planBingoWords(state, { id: "bl_1" }, [...nine.slice(2), "j", "k", "l"]);
+    if ("refused" in edit) throw new Error(edit.refused);
+    expect(edit).toMatchObject({ listId: "bl_1", added: 3, removed: 2 });
+    expect(edit.next.bingoLists[0].words).toHaveLength(10);
+    expect(planBingoWords(state, { id: "gone" }, nine)).toMatchObject({
+      refused: "That list is gone.",
+    });
+
+    const without = withoutBingoList(state, "bl_1");
+    expect(without.bingoLists.map((l) => l.id)).toEqual(["bl_2"]);
+    expect(withBingoList(without, state.bingoLists[0], 0).bingoLists.map((l) => l.id)).toEqual([
+      "bl_1",
+      "bl_2",
+    ]);
+    // An edit's Undo replaces the list in its place.
+    expect(withBingoList(edit.next, state.bingoLists[0], 0).bingoLists[0].words).toEqual(nine);
+  });
+});
+
+describe("escape results (P3.9 B2)", () => {
+  const result = {
+    id: "er_1",
+    chainId: "stuck-release",
+    mode: "one-screen" as const,
+    players: 4,
+    seconds: 600,
+    hints: 2,
+    right: [1, 1, 0, 1],
+    answered: [1, 1, 1, 1],
+    at: "2026-12-01T10:10:00.000Z",
+  };
+
+  it("keeps a result, newest first, and takes it back", () => {
+    const one = withEscapeResult(GAMES_INITIAL, result);
+    expect(one.escapeResults).toEqual([result]);
+    const two = withEscapeResult(one, { ...result, id: "er_2", at: "2026-12-01T11:00:00.000Z" });
+    expect(two.escapeResults.map((r) => r.id)).toEqual(["er_2", "er_1"]);
+    expect(withoutEscapeResult(two, "er_2").escapeResults.map((r) => r.id)).toEqual(["er_1"]);
+    // A result that doesn't add up is never kept.
+    expect(
+      withEscapeResult(GAMES_INITIAL, { ...result, right: [2, 0, 0, 0] }).escapeResults
+    ).toEqual([]);
+  });
+
+  it("counts a lock as opened when anyone had it right", () => {
+    expect(escapeLocksOpened(result)).toBe(3);
+    expect(escapeLocksOpened({ right: [0, 0, 0, 0] })).toBe(0);
   });
 });

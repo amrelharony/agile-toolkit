@@ -41,6 +41,12 @@ const GAMES: Partial<Record<IcebreakerGame, ComponentType<GameApi>>> = {
     ssr: false,
     loading,
   }),
+  draw: dynamic(() => import("./games/draw").then((m) => m.DrawGame), { ssr: false, loading }),
+  bingo: dynamic(() => import("./games/bingo").then((m) => m.BingoGame), { ssr: false, loading }),
+  escape: dynamic(() => import("./games/escape").then((m) => m.EscapeGame), {
+    ssr: false,
+    loading,
+  }),
 };
 
 /** What would end a live room: another game, Close the game, or a new start. */
@@ -186,7 +192,12 @@ export function GamePanel({
     guard("switch", () => leave(switchTo));
   }, [switchTo, guard, leave]);
 
-  const start = (mode: GameMode, patch: Partial<GameSession>, liveGame?: typeof live) => {
+  const start = (
+    mode: GameMode,
+    patch: Partial<GameSession>,
+    liveGame?: typeof live,
+    then?: () => void
+  ) => {
     const now = new Date().toISOString();
     updateGameSession((s) => ({ ...s, ...patch, startedAt: s.startedAt ?? now, mode }));
     log(ICEBREAKER_ACTIONS.GAME_STARTED, { game: session.game, mode });
@@ -194,6 +205,7 @@ export function GamePanel({
     playFocus.current = mode === "one-screen";
     liveFocus.current = Boolean(liveGame);
     setLive(liveGame ?? null);
+    then?.();
   };
 
   const api: GameApi = {
@@ -213,9 +225,10 @@ export function GamePanel({
       });
     },
     update: updateGameSession,
-    playHere: (patch = {}) => guard("restart", () => start("one-screen", patch)),
-    playLive: (game, patch = {}, onSave) =>
-      guard("restart", () => start("live", patch, { game, onSave })),
+    playHere: (patch = {}, then) =>
+      guard("restart", () => start("one-screen", patch, undefined, then)),
+    playLive: (game, patch = {}, onSave, then) =>
+      guard("restart", () => start("live", patch, { game, onSave }, then)),
     saveRound: (round) => {
       updateGameSession((s) => withRound(s, round));
       const n = useIcebreakerGameTab.getState().session?.log.at(-1)?.n ?? 0;

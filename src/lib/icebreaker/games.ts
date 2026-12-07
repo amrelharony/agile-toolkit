@@ -27,11 +27,14 @@ export const PLAYABLE: Readonly<Record<string, IcebreakerGame>> = Object.freeze(
   "g-11": "escape",
 });
 
-/** The games this build plays. Guess the Drawing, Bingo and Escape the Release come next. */
+/** The games this build plays: all six. */
 export const PLAYABLE_BUILT: readonly IcebreakerGame[] = Object.freeze([
   "two-truths",
   "rather",
   "spectrum",
+  "draw",
+  "bingo",
+  "escape",
 ]);
 
 /** The games that can also run on everyone's phones (the quiz room). */
