@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   backupFilename,
   collectBackup,
@@ -12,7 +12,8 @@ import {
   VISITOR_AI_CONSENT_KEY,
   VISITOR_AI_CONSENT_VERSION,
 } from "@/components/agent/mascot/visitor-ai-consent";
-import { MEMORY_KEY } from "@/lib/agent/mascot/memory";
+import { loadMemory, MEMORY_KEY } from "@/lib/agent/mascot/memory";
+import { __resetMindForTests, feel, getMind } from "@/lib/agent/mascot/mind";
 import { MOTION_ASKED_KEY } from "@/lib/agent/mascot/store";
 import { VOICE_CONSENT_KEY, VOICE_CONSENT_VERSION } from "@/lib/agent/mascot/voice-consent";
 import { LIVE_ROOM_KEY_PREFIX } from "@/lib/realtime/live-visitor-room";
@@ -170,7 +171,8 @@ describe("toolkit backup", () => {
     });
   });
 
-  describe("what Amr remembers of a visitor: cleared with the rest, never in a backup", () => {
+  describe("what Amr remembers of a visitor: it travels in a backup", () => {
+    // Someone he has known a while, on the browser the backup is taken from.
     const memory = JSON.stringify({
       v: 1,
       firstDay: "2026-11-01",
@@ -180,49 +182,130 @@ describe("toolkit backup", () => {
       counts: { pat: 7 },
       recent: ["wave"],
     });
+    // What the browser being restored into holds: he met someone there today.
+    const own = JSON.stringify({
+      v: 1,
+      firstDay: "2026-11-10",
+      lastDay: "2026-11-10",
+      days: 1,
+      streak: 1,
+      counts: { poke: 2 },
+      recent: [],
+    });
+    const file = (keys: Record<string, string>) =>
+      JSON.stringify({ format: "agile-toolkit-backup", version: 1, createdAt: "", keys });
 
-    it("is not a backup key, and neither are his other notes about the browser", () => {
-      expect(isBackupKey(MEMORY_KEY)).toBe(false);
+    afterEach(() => {
+      vi.useRealTimers();
+      __resetMindForTests();
+    });
+
+    it("is a backup key; his notes about the browser and the visit are not", () => {
+      // clear-local-data.ts names the key as a literal. If the memory's key changes, this fails.
+      expect(MEMORY_KEY).toBe("mascot_memory");
+      expect(isBackupKey(MEMORY_KEY)).toBe(true);
       for (const key of ["mascot_last_day", "mascot_greeted", "mascot_helped", "mascot_weather"]) {
         expect(isBackupKey(key)).toBe(false);
       }
-      // LEGACY_APP_KEYS is cleared AND backed up, so of Amr's keys only his look belongs on it.
+      // LEGACY_APP_KEYS is cleared AND backed up: of Amr's keys, his look and his memory.
       expect(LEGACY_APP_KEYS.filter((key) => key.startsWith("mascot_"))).toEqual([
         "mascot_appearance",
+        MEMORY_KEY,
       ]);
       for (const key of LEGACY_APP_KEYS) expect(isBackupKey(key)).toBe(true);
     });
 
-    it("leaves his memory out of an export and drops it from a file", () => {
+    it("goes into an export, without his notes about the browser", () => {
       localStorage.setItem(MEMORY_KEY, memory);
+      localStorage.setItem("mascot_last_day", "2026-11-9");
+      localStorage.setItem("mascot_greeted", "{}");
       localStorage.setItem("agile-toolkit:retro", "{}");
       const backup = collectBackup(localStorage);
-      expect(Object.keys(backup.keys)).toEqual(["agile-toolkit:retro"]);
-      expect(serializeBackup(backup)).not.toContain(MEMORY_KEY);
-
-      localStorage.clear();
-      const parsed = parseBackup(
-        JSON.stringify({
-          format: "agile-toolkit-backup",
-          version: 1,
-          createdAt: "",
-          keys: { [MEMORY_KEY]: memory, "agile-toolkit:retro": "{}" },
-        })
-      );
-      if (!parsed.ok) throw new Error(parsed.error);
-      expect(Object.keys(parsed.backup.keys)).toEqual(["agile-toolkit:retro"]);
-      restoreBackup(parsed.backup, localStorage);
-      expect(localStorage.getItem(MEMORY_KEY)).toBeNull();
+      expect(backup.keys).toEqual({ "agile-toolkit:retro": "{}", [MEMORY_KEY]: memory });
+      expect(serializeBackup(backup)).not.toMatch(/mascot_(last_day|greeted)/);
     });
 
-    it("keeps this browser's own memory through a restore", () => {
+    it("comes back on another browser, in place of what he remembered there", () => {
       localStorage.setItem(MEMORY_KEY, memory);
-      const parsed = parseBackup(
-        JSON.stringify({ format: "agile-toolkit-backup", version: 1, createdAt: "", keys: {} })
-      );
+      const exported = serializeBackup(collectBackup(localStorage));
+
+      localStorage.clear();
+      localStorage.setItem(MEMORY_KEY, own);
+      const parsed = parseBackup(exported);
       if (!parsed.ok) throw new Error(parsed.error);
       restoreBackup(parsed.backup, localStorage);
       expect(localStorage.getItem(MEMORY_KEY)).toBe(memory);
+      // And he can read it: it is the memory he would have saved himself.
+      expect(loadMemory(localStorage)).toEqual(JSON.parse(memory));
+    });
+
+    it("keeps this browser's own memory when the file has none (an older backup)", () => {
+      localStorage.setItem(MEMORY_KEY, own);
+      localStorage.setItem("agile-toolkit:retro", "stale");
+      const parsed = parseBackup(file({ "agile-toolkit:burndown": "{}" }));
+      if (!parsed.ok) throw new Error(parsed.error);
+      // Everything else still ends up as the file has it.
+      expect(restoreBackup(parsed.backup, localStorage)).toEqual({ written: 1, removed: 1 });
+      expect(localStorage.getItem("agile-toolkit:retro")).toBeNull();
+      expect(localStorage.getItem(MEMORY_KEY)).toBe(own);
+    });
+
+    it("a memory in a file that isn't his doesn't stick: he starts over", () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(2026, 10, 10, 12));
+      const parsed = parseBackup(file({ [MEMORY_KEY]: JSON.stringify({ v: 99, days: "many" }) }));
+      if (!parsed.ok) throw new Error(parsed.error);
+      restoreBackup(parsed.backup, localStorage);
+      expect(loadMemory(localStorage)).toBeNull();
+      // The reloaded page meets its visitor for the first time, and saves that.
+      expect(getMind().arrival).toEqual({ kind: "first" });
+      expect(loadMemory(localStorage)).toMatchObject({ firstDay: "2026-11-10", days: 1 });
+    });
+
+    it("a restore forgets what the open page holds, so a save on its way can't undo it", () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(2026, 10, 10, 12));
+      // This browser's Amr has someone in mind, and something has just happened to him.
+      localStorage.setItem(MEMORY_KEY, own);
+      getMind();
+      feel("poke"); // counted now, saved a moment later
+
+      const parsed = parseBackup(file({ [MEMORY_KEY]: memory }));
+      if (!parsed.ok) throw new Error(parsed.error);
+      restoreBackup(parsed.backup, localStorage);
+      // The page hasn't reloaded yet: the save that was on its way doesn't land.
+      vi.advanceTimersByTime(5000);
+      expect(localStorage.getItem(MEMORY_KEY)).toBe(memory);
+
+      // If something happens to him before the reload, it is added to the restored memory.
+      feel("poke");
+      vi.advanceTimersByTime(5000);
+      expect(JSON.parse(localStorage.getItem(MEMORY_KEY)!)).toMatchObject({
+        firstDay: "2026-11-01",
+        lastDay: "2026-11-10",
+        days: 5,
+        streak: 3,
+        counts: { pat: 7, poke: 1 },
+        recent: ["wave"],
+      });
+    });
+
+    it("the same holds when the file has no memory: the one kept is this browser's stored one", () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(2026, 10, 10, 12));
+      localStorage.setItem(MEMORY_KEY, own);
+      getMind();
+      feel("poke");
+      vi.advanceTimersByTime(5000);
+      const stored = localStorage.getItem(MEMORY_KEY)!;
+      expect(JSON.parse(stored).counts).toEqual({ poke: 3 });
+      feel("poke"); // one more, with its save on the way
+
+      const parsed = parseBackup(file({}));
+      if (!parsed.ok) throw new Error(parsed.error);
+      restoreBackup(parsed.backup, localStorage);
+      vi.advanceTimersByTime(5000);
+      expect(localStorage.getItem(MEMORY_KEY)).toBe(stored);
     });
   });
 
