@@ -86,7 +86,7 @@ import { GAMES_INITIAL } from "@/lib/icebreaker/games-state";
 import { useIcebreakerGames } from "@/lib/icebreaker/games-store";
 import { readPlayHash } from "@/lib/icebreaker/play-pack";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { useDockTimer } from "@/lib/timer/dock-timer";
+import { claimDock, countdown, useDockTimer } from "@/lib/timer/dock-timer";
 
 const ib = (id: string) => icebreakers.find((x) => x.id === id)!;
 const LONG = { timeout: 10_000 };
@@ -195,6 +195,8 @@ describe("Escape the Release on one screen", () => {
     expect(
       await screen.findByRole("heading", { name: "Time to talk it over" }, LONG)
     ).toHaveFocus();
+    // The run's clock stopped with it: no line about the dock.
+    expect(screen.queryByText(/docked timer/)).toBeNull();
     expect(screen.getByText(/^Opened 3 of 4 locks in \d+:\d\d, with 1 hint: /)).toBeInTheDocument();
     expect(
       screen.getByText("Who held the piece you needed last, and how did you find out?")
@@ -205,6 +207,27 @@ describe("Escape the Release on one screen", () => {
     act(() => opts.action!.onClick());
     await waitFor(() => expect(results()).toEqual([]));
     expect(tab()?.escape?.finishedAt).toBeUndefined();
+  });
+});
+
+describe("Escape the Release's clock line", () => {
+  it("says when the dock stops timing the run, and when another timer holds it", async () => {
+    await openEscape();
+    fireEvent.click(screen.getByRole("button", { name: "Play on this screen" }));
+    await screen.findByRole("button", { name: "Finish the stand-in" }, LONG);
+    expect(screen.getByText("The clock is on the docked timer.")).toBeInTheDocument();
+
+    // Stopped from the pill: nothing holds the dock, and nothing else is claimed.
+    act(() => useDockTimer.getState().stop());
+    expect(screen.getByText("The docked timer isn't timing this game.")).toBeInTheDocument();
+    expect(screen.queryByText(/another timer holds it/)).toBeNull();
+
+    act(() => {
+      claimDock(countdown("Daily stand-up", "/ceremony-timer", 900));
+    });
+    expect(
+      screen.getByText("The docked timer isn't timing this game: another timer holds it.")
+    ).toBeInTheDocument();
   });
 });
 

@@ -352,17 +352,22 @@ function EveryClue() {
   );
 }
 
-/** Where the run's clock is. */
-function ClockLine({ activity }: { activity: IceBreaker }) {
+/**
+ * Where the run's clock is: on the docked timer, held by another timer, or
+ * nowhere (stopped from the pill, or never started). Once the run is
+ * finished its clock has stopped with it, so an empty dock says nothing.
+ */
+function ClockLine({ activity, run }: { activity: IceBreaker; run: EscapeRun }) {
   const dock = useDockTimer((s) => s.timer);
   const ours = dock?.href === ICEBREAKER_HREF && dock.label === activity.name;
-  return (
-    <p className="text-sm text-sub">
-      {ours
-        ? "The clock is on the docked timer."
-        : "The docked timer isn't timing this game: another timer holds it."}
-    </p>
-  );
+  const text = ours
+    ? "The clock is on the docked timer."
+    : dock
+      ? "The docked timer isn't timing this game: another timer holds it."
+      : run.finishedAt
+        ? null
+        : "The docked timer isn't timing this game.";
+  return text ? <p className="text-sm text-sub">{text}</p> : null;
 }
 
 /** The hints, two a lock, on this screen only. */
@@ -524,7 +529,7 @@ function EscapeHere({ api, run, log }: { api: GameApi; run: EscapeRun; log: Log 
         >
           {chain.title}
         </h3>
-        <ClockLine activity={api.activity} />
+        <ClockLine activity={api.activity} run={run} />
       </div>
       {run.finishedAt ? (
         <EscapeSummary run={run} takeFocus={finishedHere.current} />
@@ -567,7 +572,7 @@ function EscapeLive({ api, run, log }: { api: GameApi; run: EscapeRun; log: Log 
         <h3 id="ib-escape-live" className="break-words font-display text-2xl font-bold text-text">
           {chain.title}
         </h3>
-        <ClockLine activity={api.activity} />
+        <ClockLine activity={api.activity} run={run} />
         <p className="text-sm text-sub">
           The locks are in the room below: open the room, start, and close each lock when the team
           agrees. Save the results at the end to keep the counts.
