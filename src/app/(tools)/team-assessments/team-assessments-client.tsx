@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ListChecks, Radio, ScanHeart } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { ActionRow } from "@/components/shared/action-row";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -525,12 +526,7 @@ export function TeamAssessmentsClient() {
   if (!hydrated) {
     return (
       <ToolPageWrapper toolId="team-assessments" title={TITLE} description={DESCRIPTION}>
-        <p
-          role="status"
-          className="rounded-lg border border-border bg-card px-4 py-10 text-center text-sm text-sub"
-        >
-          Loading the checks…
-        </p>
+        <WorkspaceLoading>Loading the checks…</WorkspaceLoading>
       </ToolPageWrapper>
     );
   }

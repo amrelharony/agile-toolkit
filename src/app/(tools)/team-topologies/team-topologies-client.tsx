@@ -18,6 +18,7 @@ import { useLoadedInstruments } from "@/components/assessments/use-loaded-instru
 import { CellBoard } from "@/components/boards/cell-board";
 import type { EndLiveRoomRef } from "@/components/collab/vote-room/host-vote-room";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { ActionRow } from "@/components/shared/action-row";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -658,12 +659,9 @@ export function TeamTopologiesClient() {
   if (!hydrated) {
     return (
       <ToolPageWrapper toolId="team-topologies" title={TITLE} description={DESCRIPTION}>
-        <p
-          role="status"
-          className="rounded-lg border border-border bg-card px-4 py-10 text-center text-sm text-sub"
-        >
+        <WorkspaceLoading about="Team Types helps you see how your teams are set up: what type each team is, how pairs of teams work together and until when, and how much each one carries.">
           Loading the team map…
-        </p>
+        </WorkspaceLoading>
       </ToolPageWrapper>
     );
   }
