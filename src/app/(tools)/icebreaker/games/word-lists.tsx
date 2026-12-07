@@ -210,6 +210,9 @@ export function DrawWordList() {
 
 const NEW_LIST = "new";
 
+/** Said when suggestions would go to a new list that has no name yet. */
+export const NO_LIST_FOR_SUGGESTIONS = "Type a theme to name the new list, or pick a list.";
+
 /** A new list's name from a theme: one line, sentence case, cut to the cap. */
 export function listNameFromTheme(theme: string): string {
   const t = cleanGameLine(theme, L.bingoName);
@@ -305,30 +308,38 @@ export function BingoLists() {
   const addSuggested = (words: string[], via: AiSource): WordsAddResult => {
     const state = readIcebreakerGames();
     const themeName = listNameFromTheme(aiTheme);
+    const all = words.map((_, i) => i);
     // The list picked, or one already named after the theme (the words then go into it).
     const existing = target
       ? state.bingoLists.find((x) => x.id === target.id)
       : state.bingoLists.find((x) => lineKey(x.name) === lineKey(themeName));
+    // No list and no name: never let the store fall back to "the only list".
+    if (!existing && !themeName) {
+      return { added: 0, refused: all, reason: NO_LIST_FOR_SUGGESTIONS };
+    }
     const name = existing?.name ?? themeName;
     if (!existing && words.length < L.bingoWordsMin) {
       return {
         added: 0,
-        refused: words.map((_, i) => i),
+        refused: all,
         reason: `A new list needs at least ${L.bingoWordsMin} words, so add them all at once with Add all.`,
       };
     }
     const plan = planAddLines(state, "bingo", words, { listName: name });
-    if ("refused" in plan)
-      return { added: 0, refused: words.map((_, i) => i), reason: plan.refused };
-    const index = existing ? state.bingoLists.findIndex((x) => x.id === existing.id) : -1;
+    if ("refused" in plan) return { added: 0, refused: all, reason: plan.refused };
+    // Undo puts back the list the plan really wrote to, as it was, or
+    // removes it when the plan started it.
     const listId = plan.bingoListId!;
+    const index = state.bingoLists.findIndex((x) => x.id === listId);
+    const before = index >= 0 ? state.bingoLists[index] : null;
+    const written = plan.next.bingoLists.find((x) => x.id === listId)?.name ?? name;
     undoable({
-      label: `Added ${plan.added === 1 ? "a word" : `${plan.added} words`} to ${name}`,
+      label: `Added ${plan.added === 1 ? "a word" : `${plan.added} words`} to ${written}`,
       id: `ib-bingo-add-${listId}`,
       apply: () => updateIcebreakerGames(() => plan.next),
       revert: () =>
         updateIcebreakerGames((s) =>
-          existing ? withBingoList(s, existing, index) : withoutBingoList(s, listId)
+          before ? withBingoList(s, before, index) : withoutBingoList(s, listId)
         ),
     });
     log(ICEBREAKER_ACTIONS.DECK_LINES_ADDED, { list: "bingo", count: plan.added, via });
@@ -336,7 +347,7 @@ export function BingoLists() {
     return {
       added: plan.added,
       refused: skippedIndexes(words, plan.skipped),
-      reason: plan.skipped[0] ? skippedText(plan.skipped[0].why, name) : undefined,
+      reason: plan.skipped[0] ? skippedText(plan.skipped[0].why, written) : undefined,
     };
   };
 
