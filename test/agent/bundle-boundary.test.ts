@@ -465,7 +465,11 @@ describe("import graph walk (self-tests)", () => {
 
     // Multi-line named imports.
     expect(importsOf(HEADER).static).toEqual(
-      expect.arrayContaining(["@/components/ui/breadcrumb", "lucide-react", "next/link"])
+      expect.arrayContaining([
+        "@/components/ui/breadcrumb",
+        "lucide-react",
+        "@/components/motion/transition-link",
+      ])
     );
     // next/dynamic with a .then() picker.
     expect(importsOf(APP_SHELL).lazy).toContain("@/components/agent/mascot/mascot-assistant");
