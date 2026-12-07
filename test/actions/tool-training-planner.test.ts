@@ -8,7 +8,8 @@
  *      questions, newest change first; the total leaves examples out; a sent
  *      question whose topic was removed reads as not sent
  *   3. add_module: the default split, parts' minutes as the sum, too_long,
- *      full, unknown objectives and tools, examples refused
+ *      full, unknown objectives and tools, examples refused; the confirm
+ *      card names the objectives it serves by their text, never their ids
  *   4. set_part, log_delivery, add_question: every refusal named
  *   5. the MCP path reads and writes the user's rows
  */
@@ -234,6 +235,46 @@ describe("add_module", () => {
     });
     expect(await add({})).toEqual({ added: false, reason: "full" });
     expect(await add({ planId: exampleId("plan-1") })).toEqual({ added: false, reason: "example" });
+  });
+
+  it("names the module, the objectives it serves by their text and its parts on the confirm card", async () => {
+    const action = registry.get("tool.training_planner.add_module")!;
+    const detail = (params: Record<string, unknown>) =>
+      action.confirmDetail!(
+        action.paramsSchema.parse({ planId: "tplan_a", title: "Why Scrum", ...params }) as never
+      );
+    useWorkspaceStore.setState({
+      trainingPlans: [
+        plan({
+          objectives: [
+            { id: "V1StGXR8", text: "Know the events" },
+            { id: "3aZk9QpL", text: "Run a short retro" },
+            { id: "Qx7Lm2Np", text: "Split a story" },
+          ],
+        }),
+      ],
+    });
+    const served = await detail({ serves: ["V1StGXR8", "3aZk9QpL", "V1StGXR8", "Qx7Lm2Np"] });
+    expect(served).toBe(
+      "Module: “Why Scrum” (30 min) · Serves: “Know the events”, “Run a short retro” and 1 more"
+    );
+    expect(served).not.toMatch(/V1StGXR8|3aZk9QpL/);
+    // Parts given: their minutes as the page lists them, the module's the sum.
+    expect(
+      await detail({
+        serves: ["3aZk9QpL"],
+        parts: [
+          { c: "practice", minutes: 40 },
+          { c: "concepts", minutes: 10 },
+        ],
+      })
+    ).toBe(
+      "Module: “Why Scrum” (50 min) · Serves: “Run a short retro” · Parts: Connections 0 min, Concepts 10 min, Concrete practice 40 min, Conclusions 0 min"
+    );
+    // add_module would refuse: the card falls back to its own reading.
+    expect(await detail({ serves: ["o9"] })).toBeNull();
+    expect(await detail({ planId: "nope" })).toBeNull();
+    expect(await detail({ parts: [{ c: "practice", tool: "kanban" }] })).toBeNull();
   });
 });
 
