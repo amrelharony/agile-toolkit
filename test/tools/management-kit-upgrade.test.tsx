@@ -1018,6 +1018,10 @@ describe("delegation", () => {
   it("never sends from the example board, saying why", async () => {
     await renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    // The example loads on click.
+    await screen.findByRole("button", {
+      name: /^(Agree a level|Change the level): Choosing the tools we use$/,
+    });
     openLevel("Choosing the tools we use");
     expect(screen.getByText("Example boards aren't sent.")).toBeInTheDocument();
     expect(
