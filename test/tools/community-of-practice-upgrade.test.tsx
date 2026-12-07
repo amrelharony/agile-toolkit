@@ -77,6 +77,8 @@ import {
 } from "@/app/(tools)/community-of-practice/community-of-practice-client";
 import { COMMUNITY_TOO_BIG, dayLabel } from "@/lib/community/model";
 import { EXAMPLE_COMMUNITY_ID, buildExample } from "@/app/(tools)/community-of-practice/example";
+import { buildExample as buildTrainingExample } from "@/app/(tools)/training-planner/example";
+import { sourceHref } from "@/lib/handoffs/sources";
 import { communityToMarkdown } from "@/app/(tools)/community-of-practice/markdown";
 import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
 import { POLL_SHORTENED_LINE } from "@/lib/community/poll";
@@ -910,6 +912,24 @@ describe("how it's going, deep links and the export", () => {
     tab("Topics");
     expect(screen.getByRole("link", { name: /From training plan/ })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /^Plan a session on/ })).toBeNull();
+  });
+
+  it("links the example's sent topic to a question Training Planner's example really has", () => {
+    const { community: c } = buildExample();
+    const sent = c.topics.filter((t) => t.sourceRef?.tool === "training-planner");
+    expect(sent).toHaveLength(1);
+    const [topic] = sent;
+    const plan = buildTrainingExample().find((p) => p.id === topic.sourceRef?.doc);
+    expect(plan).toBeDefined();
+    const question = plan?.questions?.find((q) => q.id === topic.sourceRef?.id);
+    expect(question?.text).toBe(topic.title);
+    // Both sides match: the question names the topic it was sent to.
+    expect(question?.sentTo).toEqual([
+      expect.objectContaining({ route: "community-topic", targetId: topic.id }),
+    ]);
+    expect(sourceHref(topic.sourceRef)).toBe(
+      `/training-planner?plan=${encodeURIComponent(plan!.id)}`
+    );
   });
 
   it("shows how each statement moved since the pulse before, both with 3 answers", () => {
