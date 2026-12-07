@@ -88,7 +88,6 @@ import { cutText } from "@/lib/utils/cut-text";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
-import { buildExample } from "./example";
 import { trainingToMarkdown } from "./markdown";
 import { PlanForm } from "./plan-form";
 import type { PlanHandle, PlanWrite } from "./plan-handle";
@@ -390,14 +389,17 @@ export function TrainingPlannerClient() {
     focus.current = neighbour ? "shown" : "start";
   };
 
+  // The example loads on click, so no visit downloads it otherwise.
   const loadExample = () =>
     guard(Boolean(liveRef.current), "example", () => {
-      const example = buildExample(new Date());
-      for (const p of example) ws().upsertTrainingPlan(p);
-      setSelectedId(example[0].id);
-      setCreating(null);
-      setRotiFor(null);
-      focus.current = "shown";
+      void import("./example").then(({ buildExample }) => {
+        const example = buildExample(new Date());
+        for (const p of example) ws().upsertTrainingPlan(p);
+        setSelectedId(example[0].id);
+        setCreating(null);
+        setRotiFor(null);
+        focus.current = "shown";
+      });
     });
 
   const clearExample = () =>
