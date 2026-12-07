@@ -68,4 +68,13 @@ export const QV_OWN_PICTURE_ADDED = "Picture added. It stays on this screen.";
 export const LS_INVITE_NOT_SAVED =
   "Optional. Neither box is saved, but Start a run (where the card offers it) keeps the question below in the run.";
 
+/**
+ * Liberating Structures, beside Ask Amr for a run's question: the run's
+ * input holds its structure, its "What it's about" title and its number of
+ * people, never a group text (Phase 3 integration review; owner approval,
+ * D14).
+ */
+export const LS_RUN_INVITE_AI_SENDS =
+  "Sends the structure, what it's about and the number of people to the AI service. Leave out names.";
+
 // Chains append their own constants below this line.

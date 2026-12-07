@@ -20,7 +20,7 @@ import {
 import { useToolAi } from "@/lib/ai/use-tool-ai";
 import { isRunDay } from "@/lib/liberating-structures/run-head";
 import { RUN_PEOPLE_MAX, RUN_PEOPLE_MIN, oneLine } from "@/lib/liberating-structures/runs";
-import { LS_INVITE_AI_SENDS } from "@/lib/site/workshop-disclosure";
+import { LS_RUN_INVITE_AI_SENDS } from "@/lib/site/workshop-disclosure";
 import { TOOL_TEXT_MAX, WORKSHOP_INVITE_MAX, type WorkshopRun } from "@/lib/stores/workspace-types";
 import { cutText } from "@/lib/utils/cut-text";
 import { undoable } from "@/lib/utils/undoable";
@@ -197,7 +197,7 @@ export function RunHeader({ handle }: { handle: RunHandle }) {
           onResult={(data, meta) => setDrafts({ items: data.invitations, source: meta.source })}
         />
       </div>
-      {sends && <p className="text-xs text-sub">{LS_INVITE_AI_SENDS}</p>}
+      {sends && <p className="text-xs text-sub">{LS_RUN_INVITE_AI_SENDS}</p>}
       {drafts && (
         <AiSuggestions
           items={drafts.items}
