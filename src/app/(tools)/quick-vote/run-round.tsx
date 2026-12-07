@@ -101,6 +101,9 @@ export function RunRound({
   const availability = useVoteRoomsAvailable();
   const [counting, setCounting] = useState(false);
   const [cardsOpen, setCardsOpen] = useState(false);
+  // The room has ended (End room, idle, its limit): its ended panel shows
+  // until Close, so nothing here may call it open.
+  const [roomEnded, setRoomEnded] = useState(false);
   const formatMinN = presetMinN(preset);
   // ESVP and the safety check: each answer stays anonymous, so no hands or
   // cards held up, only paper slips the host collects and counts (the
@@ -129,6 +132,7 @@ export function RunRound({
     onSave,
     renderResults,
     onLiveChange,
+    onRoomEndedChange: setRoomEnded,
     paperOnly: anonymous,
   };
   let panel: VoteRoundPanelProps;
@@ -200,7 +204,7 @@ export function RunRound({
 
   return (
     <div className="space-y-4">
-      {roomMinN !== null && (
+      {roomMinN !== null && !roomEnded && (
         <p role="status" className="text-xs text-sub">
           {tooFewForRoom
             ? `${preset.name} shows results only from ${formatMinN} answers, and the live room you opened here shows them from ${roomMinN}, so its next round stays on the last one. End and close that room, then run a new one for ${preset.name}.`
