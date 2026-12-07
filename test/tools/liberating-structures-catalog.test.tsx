@@ -296,9 +296,11 @@ describe("the run aids on an open card", () => {
 
 // ─────────────────────────────────────────────────────────────
 describe("the question to ask", () => {
-  it("says, from the workshop notices, that neither box is saved", async () => {
+  it("says, from the workshop notices, what is and isn't saved", async () => {
     // Pinned here for the owner's approval of the wording (D14 b).
-    expect(LS_INVITE_NOT_SAVED).toBe("Optional. Neither box is saved.");
+    expect(LS_INVITE_NOT_SAVED).toBe(
+      "Optional. Neither box is saved, but Start a run (where the card offers it) keeps the question below in the run."
+    );
     await mount();
     const card = await open("1-2-4-All");
     expect(within(card).getByLabelText("About the group")).toHaveAccessibleDescription(

@@ -331,6 +331,7 @@ const LEAVES: Record<string, { module: Record<string, unknown>; names: readonly 
       "OPEN_SPACE_GOING_NOTE",
       "STAR_ROOM_NOTE",
       "PRODUCT_GAME_ROOM_NOTE",
+      "LS_INVITE_NOT_SAVED",
     ],
   },
   icebreaker: {

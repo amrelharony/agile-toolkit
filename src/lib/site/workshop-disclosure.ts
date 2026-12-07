@@ -61,8 +61,11 @@ export const QV_OWN_PICTURE_ADDED = "Picture added. It stays on this screen.";
 
 /**
  * Liberating Structures, the hint under "About the group" in the question
- * to ask: neither "What's it for?" nor "About the group" is stored (C21).
+ * to ask: neither box is stored, but Start a run keeps the question shown
+ * (which can hold the "What's it for?" words, or a picked wording echoing
+ * either box) in the new run (C21, C24).
  */
-export const LS_INVITE_NOT_SAVED = "Optional. Neither box is saved.";
+export const LS_INVITE_NOT_SAVED =
+  "Optional. Neither box is saved, but Start a run (where the card offers it) keeps the question below in the run.";
 
 // Chains append their own constants below this line.
