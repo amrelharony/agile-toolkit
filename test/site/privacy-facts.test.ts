@@ -26,7 +26,9 @@ import {
   VISITOR_AI_KEPT,
   VISITOR_AI_SENT,
   VISITOR_ROOM_CONSENT_TEXT,
+  VOICE_INPUT_DISCLOSURE,
   VOTE_ROOM_CONSENT_TEXT,
+  WALL_ROOM_CONSENT_TEXT,
   YOUR_DATA_SAVED_HERE,
 } from "@/lib/site/disclosures";
 import { CONTACT_EMAIL, PRIVACY_PATH } from "@/lib/site/owner";
@@ -81,6 +83,7 @@ describe("the rows of the table", () => {
       "rooms",
       "own-key",
       "amr-ai",
+      "amr-voice",
       "licence",
       "guestbook",
       "book-link",
@@ -93,12 +96,15 @@ describe("the rows of the table", () => {
     const ids = privacyRows().map((r) => r.id);
     expect(ids).not.toContain("rooms");
     expect(ids).not.toContain("amr-ai");
+    expect(ids).not.toContain("amr-voice");
     expect(ids).toHaveLength(8);
     flags(true, false);
     expect(privacyRows().map((r) => r.id)).toContain("rooms");
     expect(privacyRows().map((r) => r.id)).not.toContain("amr-ai");
+    expect(privacyRows().map((r) => r.id)).not.toContain("amr-voice");
     flags(false, true);
     expect(privacyRows().map((r) => r.id)).toContain("amr-ai");
+    expect(privacyRows().map((r) => r.id)).toContain("amr-voice");
     expect(privacyRows().map((r) => r.id)).not.toContain("rooms");
   });
 
@@ -127,8 +133,20 @@ describe("the rows of the table", () => {
 
 describe("each row, against the site", () => {
   it("the tools: nothing leaves, in the words of Your data", () => {
+    // With Amr's AI on (as here), the Ask Amr button is the one way a tool sends anything.
     const tools = row("tools");
-    expect(tools.leaves[0].text).toBe("Nothing you type or make.");
+    expect(tools.leaves[0].text).toBe(
+      "Nothing you type or make, unless you press Ask Amr in a tool. Then the content that button names goes to Amr's AI, as its row below says."
+    );
+    // The visitor route is the one a visitor's Ask Amr reaches, and it is metered
+    // like the chat: the chat's own meter, each use a new turn. (The route test,
+    // test/api/ai-tool-visitor-route.test.ts, checks the call itself.)
+    const visitorRoute = read("src/app/api/ai/tool/visitor/route.ts");
+    expect(visitorRoute).toContain('from "@/lib/visitor-ai/meter"');
+    expect(visitorRoute).toContain("meterVisitor(admin, key, true)");
+    flags(true, false);
+    expect(row("tools").leaves[0].text).toBe("Nothing you type or make.");
+    flags(true, true);
     expect(quoted(tools)).toEqual([`${YOUR_DATA_SAVED_HERE}.`]);
     expect(said(tools)).toContain("backup file");
     // A Share link keeps the copy in the part after #, which a browser never sends.
@@ -173,9 +191,13 @@ describe("each row, against the site", () => {
     );
   });
 
-  it("live rooms and vote rounds: both consent texts, the tools and the limits", () => {
+  it("live rooms, vote rounds and walls: their consent texts, the tools and the limits", () => {
     const rooms = row("rooms");
-    expect(quoted(rooms)).toEqual([VISITOR_ROOM_CONSENT_TEXT, VOTE_ROOM_CONSENT_TEXT]);
+    expect(quoted(rooms)).toEqual([
+      VISITOR_ROOM_CONSENT_TEXT,
+      VOTE_ROOM_CONSENT_TEXT,
+      WALL_ROOM_CONSENT_TEXT,
+    ]);
     for (const id of VISITOR_TOOLS) expect(said(rooms), id).toContain(getToolById(id)!.name);
     expect(said(rooms)).toContain("Live rooms run in Planning Poker and Retro Board.");
     expect(VISITOR_LIMITS.maxMembers).toBe(20);
@@ -202,11 +224,31 @@ describe("each row, against the site", () => {
   it("Amr's AI: what its card says is sent and kept, and the 30-day totals", () => {
     const ai = row("amr-ai");
     expect(quoted(ai)).toEqual([VISITOR_AI_SENT, VISITOR_AI_KEPT]);
+    expect(ai.leaves[0].says).toBe(
+      "The card before your first message or your first Ask Amr says:"
+    );
     expect(said(ai)).toContain("kept for 30 days");
     const migration = read("supabase/migrations/0037_visitor_ai_usage.sql");
     expect(migration).toMatch(
       /visitor_ai_daily\s+site-wide totals per Cairo day, no identifiers; 30 days\./
     );
+  });
+
+  it("dictation in Amr's AI chat: what the voice notice says, and a yes kept per browser", () => {
+    const voice = row("amr-voice");
+    expect(quoted(voice)).toEqual([VOICE_INPUT_DISCLOSURE]);
+    expect(voice.when).toContain("Use voice");
+    expect(said(voice)).toContain("Nothing to this site.");
+    expect(said(voice)).toContain("a backup file never includes that choice");
+    // The notice shows the quoted words, and the yes is kept under a key a
+    // backup leaves out (lib/data/backup names it).
+    expect(read("src/components/agent/mascot/voice-notice.tsx")).toContain(
+      "{VOICE_INPUT_DISCLOSURE}"
+    );
+    expect(read("src/lib/agent/mascot/voice-consent.ts")).toContain(
+      '"agile-toolkit:amr-voice-consent"'
+    );
+    expect(read("src/lib/data/backup.ts")).toContain('"agile-toolkit:amr-voice-consent"');
   });
 
   it("the licence form: every field it asks for, and nothing about the browser", () => {
@@ -367,8 +409,8 @@ describe("who processes what, and where", () => {
     );
   });
 
-  it("names the AI message counts among what Supabase holds only while Amr's AI is on", () => {
-    expect(processors()[1].does).toContain("the daily message counts for Amr's AI");
+  it("names the AI use counts among what Supabase holds only while Amr's AI is on", () => {
+    expect(processors()[1].does).toContain("the daily counts of Amr's AI uses");
     expect(read("supabase/migrations/0037_visitor_ai_usage.sql")).toContain("visitor_ai_usage");
     flags(true, false);
     expect(processors()[1].does).not.toContain("Amr's AI");
@@ -526,6 +568,16 @@ describe("for your security team", () => {
 
   it("is right that the weather request is the one Amr makes, and that it has no body", () => {
     expect(securityChecks()[3].text).toContain("/api/mascot/weather");
+    // With Amr's AI on, Ask Amr is named as the one exception, by the route it reaches.
+    expect(securityChecks()[3].text).toContain(
+      "Pressing Ask Amr in a tool is the one exception: it sends the content it names to /api/ai/tool/visitor."
+    );
+    expect(read("src/lib/ai/contract.ts")).toContain(
+      'TOOL_AI_VISITOR_PATH = "/api/ai/tool/visitor"'
+    );
+    flags(true, false);
+    expect(securityChecks()[3].text).not.toContain("Ask Amr");
+    flags(true, true);
     expect(read("src/app/api/mascot/weather/route.ts")).toContain("export async function GET(");
     expect(read("src/app/api/mascot/weather/route.ts")).not.toContain(
       "export async function POST("

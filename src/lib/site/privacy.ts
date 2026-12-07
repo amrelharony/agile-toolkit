@@ -38,7 +38,9 @@ import {
   VISITOR_AI_KEPT,
   VISITOR_AI_SENT,
   VISITOR_ROOM_CONSENT_TEXT,
+  VOICE_INPUT_DISCLOSURE,
   VOTE_ROOM_CONSENT_TEXT,
+  WALL_ROOM_CONSENT_TEXT,
   YOUR_DATA_SAVED_HERE,
 } from "@/lib/site/disclosures";
 import { CONTACT_EMAIL } from "@/lib/site/owner";
@@ -107,17 +109,22 @@ export function ownKeyProviders(): string[] {
 }
 
 /**
- * The table: one row per part of the site. Live rooms and Amr's AI appear only
- * when this build has them on.
+ * The table: one row per part of the site. Live rooms and Amr's AI (with its
+ * dictation row) appear only when this build has them on.
  */
 export function privacyRows(): PrivacyRow[] {
+  // With Amr's AI on, a tool's Ask Amr button is the one way a tool sends
+  // anything: only when pressed, and only after the card's agreement.
+  const toolsLeave = visitorAiEnabled()
+    ? "Nothing you type or make, unless you press Ask Amr in a tool. Then the content that button names goes to Amr's AI, as its row below says."
+    : "Nothing you type or make.";
   const rows: PrivacyRow[] = [
     {
       id: "tools",
       part: "The tools",
       when: "Always",
       leaves: [
-        { text: "Nothing you type or make." },
+        { text: toolsLeave },
         {
           says: 'Behind "Saved in this browser", beside every tool\'s title, the site says:',
           text: `${YOUR_DATA_SAVED_HERE}.`,
@@ -177,14 +184,15 @@ export function privacyRows(): PrivacyRow[] {
       when: "Only if you start or join one",
       leaves: [
         {
-          text: `What you type in the room, once you have given a name and ticked the consent box. Live rooms run in ${listOf(roomTools("poker", "retro"))}. Vote rounds run in ${listOf(roomTools("vote"))}.`,
+          text: `What you type in the room, once you have given a name and ticked the consent box. Live rooms run in ${listOf(roomTools("poker", "retro"))}. Vote rounds run in ${listOf(roomTools("vote"))}. Show rooms, where only the host shows anything, run in ${listOf(roomTools("show"))}. Wall rooms, where posts show without names, run in ${listOf(roomTools("wall"))}.`,
         },
         { says: "Before a live room opens, the site says:", text: VISITOR_ROOM_CONSENT_TEXT },
         { says: "Before a vote round:", text: VOTE_ROOM_CONSENT_TEXT },
+        { says: "Before a wall room:", text: WALL_ROOM_CONSENT_TEXT },
       ],
       kept: [
         {
-          text: `Nothing by us. A room is a Supabase Realtime channel, and nothing in it is written to a database. The host's own browser keeps the board, or a vote round's totals. A room holds up to ${VISITOR_LIMITS.maxMembers} people and closes after ${hours} hours at most.`,
+          text: `Nothing by us. A room is a Supabase Realtime channel, and nothing in it is written to a database. The host's own browser keeps the board, a vote round's totals, or a wall's posts (as anonymous text, if the host saves them). A room holds up to ${VISITOR_LIMITS.maxMembers} people and closes after ${hours} hours at most.`,
         },
       ],
     });
@@ -212,11 +220,32 @@ export function privacyRows(): PrivacyRow[] {
       id: "amr-ai",
       part: "Amr's AI",
       when: "Only if you agree on the card he shows first",
-      leaves: [{ says: "The card before your first message says:", text: VISITOR_AI_SENT }],
+      leaves: [
+        {
+          says: "The card before your first message or your first Ask Amr says:",
+          text: VISITOR_AI_SENT,
+        },
+      ],
       kept: [
         { says: "The same card says:", text: VISITOR_AI_KEPT },
         {
           text: "Site-wide totals, with nothing that points to a visitor, are kept for 30 days.",
+        },
+      ],
+    });
+    rows.push({
+      id: "amr-voice",
+      part: "Dictation in Amr's AI chat",
+      when: "Only if you choose Use voice in his chat",
+      leaves: [
+        {
+          text: "Nothing to this site. Your browser's own speech recognition hears you, and it may send the sound of your voice to the company that makes the browser.",
+        },
+        { says: "Before your first dictation, the chat says:", text: VOICE_INPUT_DISCLOSURE },
+      ],
+      kept: [
+        {
+          text: "Nothing by us. This browser remembers that you chose Use voice, so the chat asks only once, and a backup file never includes that choice. What the browser's maker keeps is up to it.",
         },
       ],
     });
@@ -314,7 +343,7 @@ const EDGE_CODE =
 export function processors(): Processor[] {
   const { code, place } = hostingRegion();
   const where = place ? `${place} (Vercel region ${code})` : `Vercel region ${code}`;
-  const aiCounts = visitorAiEnabled() ? ", the daily message counts for Amr's AI" : "";
+  const aiCounts = visitorAiEnabled() ? ", the daily counts of Amr's AI uses" : "";
   // Without live rooms, only the owner's devices and invited squad guests use realtime.
   const realtime = visitorRoomsEnabled()
     ? "the realtime channels live rooms pass through"
@@ -387,7 +416,11 @@ export function securityChecks(): LabelledLine[] {
     },
     {
       label: "See it in the Network tab",
-      text: "Open your browser's developer tools, choose Network, then use a tool and type something. No request carries what you typed. Amr's one question to the server, /api/mascot/weather, has no body.",
+      text: `Open your browser's developer tools, choose Network, then use a tool and type something. No request carries what you typed. Amr's one question to the server, /api/mascot/weather, has no body.${
+        visitorAiEnabled()
+          ? " Pressing Ask Amr in a tool is the one exception: it sends the content it names to /api/ai/tool/visitor."
+          : ""
+      }`,
     },
   ];
 }
