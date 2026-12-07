@@ -68,6 +68,7 @@ import {
   describeLoop,
   findLoops,
   loopName,
+  loopOf,
   loopPath,
   loopsUsing,
   withLoopLink,
@@ -373,22 +374,20 @@ const AddLoopLinkParams = z.object({
   delay: z.boolean().optional().describe("True when the effect takes noticeable time."),
 });
 
+/** The arrow add_loop_link draws, as the add and its confirm card both check it. */
+const newLoopLink = (params: z.infer<typeof AddLoopLinkParams>) => ({
+  from: params.from,
+  to: params.to,
+  polarity: params.polarity,
+  ...(params.delay ? { delay: true } : {}),
+});
+
 async function addLoopLink(store: Store, params: z.infer<typeof AddLoopLinkParams>) {
   const raw = await store.get(params.analysisId);
   const a = raw ? readAnalysis(raw) : null;
   if (!a) return { added: false as const, reason: "not_found" as const };
   const linkId = nanoid(8);
-  const next = withLoopLink(
-    a,
-    {
-      from: params.from,
-      to: params.to,
-      polarity: params.polarity,
-      ...(params.delay ? { delay: true } : {}),
-    },
-    linkId,
-    nowIso()
-  );
+  const next = withLoopLink(a, newLoopLink(params), linkId, nowIso());
   if (!next.ok) return { added: false as const, reason: next.reason };
   await store.put(next.analysis);
   const loop = next.analysis.loop!;
@@ -409,11 +408,15 @@ const MOVES_WORDS = { same: "Same way (+)", opposite: "Opposite ways (−)" } as
  * in the page's words ("“More pressure” → “Fewer tests” · Same way (+) ·
  * Takes time"). A thing's id (a short random one, no UUID the card's own
  * reader would hide) is never shown. Null, for the arguments read one by
- * one, when the analysis or either thing isn't there: the add refuses.
+ * one, when the add refuses, by its own check (withLoopLink): no such
+ * analysis, a thing not on the loop, an arrow from a thing to itself, one
+ * drawn already, a full loop, or an analysis too big to save.
  */
 function addLoopLinkConfirmDetail(p: z.infer<typeof AddLoopLinkParams>): string | null {
   const raw = (ws().rootCauseAnalyses ?? []).find((a) => a.id === p.analysisId);
-  const nodes = (raw ? readAnalysis(raw) : null)?.loop?.nodes ?? [];
+  const a = raw ? readAnalysis(raw) : null;
+  if (!a || !withLoopLink(a, newLoopLink(p), nanoid(8), nowIso()).ok) return null;
+  const nodes = loopOf(a).nodes;
   const named = (id: string) => {
     const node = nodes.find((n) => n.id === id);
     return node ? quotedWords(node.text) || "a thing with no words" : null;
