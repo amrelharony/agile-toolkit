@@ -10,7 +10,8 @@
  *      badge's number, then keys the format doesn't have;
  *   4. an example board: example flags, and no previous actions;
  *   5. the first 1024 characters of the description (all a visitor's chat
- *      keeps) say how to read the counts and the phase;
+ *      keeps) say how to read the counts and the phase; after them, that
+ *      an overall retro's team filter narrows the badges, not the counts;
  *   6. the generic workspace.retro_board writes fill the card fields the
  *      page reads, so a card Amr writes there is drawn and counted;
  *   7. add_card and start: their results and confirm cards in the page's
@@ -36,6 +37,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { RetroBoard, RetroCard } from "@/lib/stores/workspace-types";
 import { blankRetroBoard } from "@/lib/retro/board";
 import { retroCardCounts } from "@/lib/retro/cards";
+import { TEAM_FILTER_LABEL } from "@/lib/retro/overall";
 import { PHASES, phaseDescription } from "@/lib/retro/phases";
 import { retroFormats } from "@/lib/constants/retro-formats";
 import { REQUEST_LIMITS } from "@/lib/visitor-ai/request";
@@ -296,6 +298,13 @@ describe("tool.retro.list_state: its description", () => {
     expect(description).not.toContain("—");
     // The full field list is still there, after it.
     expect(description).toContain("suggestedFormat");
+  });
+
+  it("says the overall retro's team filter narrows the badges, never list_state's counts", () => {
+    const description = registry.get("tool.retro.list_state")!.description;
+    expect(description).toContain(
+      `while the page's ${TEAM_FILTER_LABEL} filter picks a team, the columns and their badges show only that team's cards; list_state always counts every card, and overall.byTeam gives each team's number.`
+    );
   });
 });
 
