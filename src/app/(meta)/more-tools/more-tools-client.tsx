@@ -40,10 +40,10 @@ export function MoreToolsClient() {
             </h1>
             <p className="max-w-2xl text-sub">
               The toolkit is built for Scrum masters and agile teams, so these {shelfCount} tools
-              for neighbouring work — AI product management, security, reliability and incident
-              response, developer-experience surveys and strategy frameworks — stay off the home
-              page, the sidebar and search results. Every one still works and keeps its guide; open
-              it from here, or show them all.
+              for work beyond the everyday (AI products, security, reliability, strategy, team
+              design, hiring and more) stay off the home page and the sidebar. Search still finds
+              them, under More tools. Every one still works and keeps its guide; open it from here,
+              or show them all.
             </p>
           </div>
         </div>
