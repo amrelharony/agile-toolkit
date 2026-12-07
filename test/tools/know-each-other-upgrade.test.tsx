@@ -241,6 +241,11 @@ const renderPage = async () => {
   return view;
 };
 const manualsLoaded = () => screen.findByRole("heading", { name: /^Prompts/ }, LOADED);
+/** Load an example: it loads on click, so wait for its four people. */
+const loadExample = async () => {
+  fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+  await waitFor(() => expect(ws().knowProfiles).toHaveLength(4));
+};
 const tab = (name: string) => fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
 const undoLast = () => {
   const opts = toastSpy.mock.calls.at(-1)?.[1] as { action?: { onClick: () => void } } | undefined;
@@ -299,7 +304,7 @@ describe("the empty page and the example", () => {
     expect(
       screen.getByText("Nobody here yet. Add a person, send a fill-in link, or load an example.")
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    await loadExample();
     const people = screen.getByRole("list", { name: "People with entries" });
     for (const name of ["Maya", "Omar", "Lena", "Ravi"]) {
       expect(within(people).getByText(name)).toBeInTheDocument();
@@ -314,7 +319,7 @@ describe("the empty page and the example", () => {
 
   it("shows facts as a count only, never their text", async () => {
     await renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    await loadExample();
     const people = screen.getByRole("list", { name: "People with entries" });
     expect(within(people).getByText(/8 of 8 answers · 5 branches · 2 facts/)).toBeInTheDocument();
     expect(screen.queryByText(/pie-baking contest/)).toBeNull();
@@ -439,7 +444,7 @@ describe("people", () => {
 
   it("names an example row apart from a real one of the same name", async () => {
     await renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    await loadExample();
     addPerson("Maya");
     expect(screen.getByRole("button", { name: "Options for Maya" })).toBeInTheDocument();
     const example = screen.getByRole("button", { name: "Options for Maya (example)" });
@@ -706,7 +711,7 @@ describe("user manuals", () => {
 
   it("never sends an example's answers, saying why once", async () => {
     await renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    await loadExample();
     await manualsLoaded();
     expect(screen.getAllByText("Example lines can't be sent.")).toHaveLength(1);
     for (const b of screen.getAllByRole("button", { name: /^Send to… / })) expect(b).toBeDisabled();
@@ -812,7 +817,7 @@ describe("personal maps", () => {
 
   it("shows things in common across the maps", async () => {
     await renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    await loadExample();
     await openMaps();
     expect(
       screen.getByText("hiking: Maya (What I do for fun), Lena (What I do for fun)")
@@ -969,7 +974,7 @@ describe("links, the export and a live game", () => {
 
   it("exports no game facts and passes no share state, with its note", async () => {
     await renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    await loadExample();
     const md = screen.getByTestId("export-markdown").textContent ?? "";
     expect(md).toContain("## Maya");
     expect(md).not.toContain("pie-baking");
@@ -980,7 +985,7 @@ describe("links, the export and a live game", () => {
 
   it("keeps a game on everyone's phones going: people held, Remove everyone off, asks before Clear example", async () => {
     await renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    await loadExample();
     tab("Game");
     fireEvent.click(await screen.findByRole("button", { name: "Go live" }, LOADED));
     expect(screen.getByRole("tab", { name: "Game · live" })).toBeInTheDocument();
@@ -1076,7 +1081,7 @@ describe("a Johari round and a game on this screen", () => {
 
   it("stops the round when Clear example's ask is confirmed, so the ask is true", async () => {
     await renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    await loadExample();
     await startRound();
     fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
     await answerAsk("Stop this round?", "Stop the round");
@@ -1093,7 +1098,7 @@ describe("a Johari round and a game on this screen", () => {
 
   it("names a game on this screen and a round in one ask, and stops both on yes", async () => {
     await renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    await loadExample();
     tab("Game");
     fireEvent.click(await screen.findByRole("button", { name: "Play here" }, LOADED));
     await startRound();

@@ -84,7 +84,6 @@ import type { KnowProfile, TeamMember } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
 import { unitAfter } from "@/lib/utils/unit-after";
-import { buildExample } from "./example";
 import { KNOW_TAB } from "./fields";
 import type { KnowPageHandle, KnowStopRef } from "./know-handle";
 import { knowToMarkdown } from "./markdown";
@@ -475,10 +474,13 @@ export function KnowEachOtherClient() {
     setPersonId(null);
   };
 
+  // The example loads on click, so no visit downloads it otherwise.
   const loadExample = () =>
     guard(() => {
-      for (const p of buildExample()) ws().upsertKnowProfile(p);
-      choosePerson(exampleId("know-maya"));
+      void import("./example").then(({ buildExample }) => {
+        for (const p of buildExample()) ws().upsertKnowProfile(p);
+        choosePerson(exampleId("know-maya"));
+      });
     });
 
   const clearExample = () =>
