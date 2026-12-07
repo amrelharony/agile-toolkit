@@ -1,18 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { Clock, Filter, Shuffle, Sparkles, Tag, Zap } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ActionRow } from "@/components/shared/action-row";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
+import { OnSearchParams, dropSearchParams } from "@/components/shared/on-search-params";
 import { ExampleNotice, hasExampleItems, isExampleId } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { icebreakers, type IceBreaker } from "@/lib/constants/icebreakers";
 import { ICEBREAKER_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { activityOfGame, gameOfActivity, playsLive } from "@/lib/icebreaker/games";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useDockTimer } from "@/lib/timer/dock-timer";
 import { todayLocalISO } from "@/lib/utils/formatters";
@@ -25,6 +28,7 @@ import { IcebreakerCard } from "./components/icebreaker-card";
 import { PeopleField } from "./components/people-field";
 import { RecentlyUsed } from "./components/recently-used";
 import { EXAMPLE_SELECTED_ID, buildExample } from "./example";
+import { openGameSession, useIcebreakerGameTab } from "./game-store";
 import {
   RECENT_DAYS,
   daysAgoText,
@@ -64,6 +68,12 @@ import { icebreakerVerdict } from "./verdict";
 const byId = new Map(icebreakers.map((ib) => [ib.id, ib]));
 const nameOf = (id: string) => byId.get(id)?.name ?? id;
 
+/** The game panel ("Now playing"), loaded on the first Play it here or a game that was open in this tab. */
+const GamePanel = dynamic(() => import("./game-panel").then((m) => m.GamePanel), {
+  ssr: false,
+  loading: () => <p className="text-sm text-sub">Getting the game ready…</p>,
+});
+
 /** Flashes before Random Pick lands, unless the user asked for less motion. */
 const SPIN_FLASHES = 6;
 
@@ -87,6 +97,7 @@ export function IceBreakerClient() {
   const used = useMemo(() => normalizeUses(rawUsed), [rawUsed]);
   const selectedId = useIcebreakerSession((s) => s.selectedId);
   const sessionRunningId = useIcebreakerSession((s) => s.runningId);
+  const game = useIcebreakerGameTab((s) => s.session);
 
   const dock = useDockTimer((s) => s.timer);
   const ownTimer = dock?.href === ICEBREAKER_HREF ? dock : null;
@@ -96,12 +107,20 @@ export function IceBreakerClient() {
   // This tab's session is read back on mount; until then a docked clock of
   // ours isn't "from an earlier visit" yet.
   const [sessionReady, setSessionReady] = useState(false);
+  const [gameReady, setGameReady] = useState(false);
   useEffect(() => {
     const settings = useIcebreakerSettings.persist;
     const session = useIcebreakerSession.persist;
+    const gameTab = useIcebreakerGameTab.persist;
     void Promise.resolve(session.hasHydrated() ? undefined : session.rehydrate()).finally(() =>
       setSessionReady(true)
     );
+    // The game open in this tab comes back before a ?play= link opens one.
+    void Promise.resolve(gameTab.hasHydrated() ? undefined : gameTab.rehydrate())
+      .catch(() => {
+        /* storage blocked: no game was open */
+      })
+      .finally(() => setGameReady(true));
     // The old favourites move in once the saved settings have loaded, so
     // the move fills gaps instead of writing over them.
     void Promise.resolve(settings.hasHydrated() ? undefined : settings.rehydrate())
@@ -141,7 +160,7 @@ export function IceBreakerClient() {
     favoritesOnly: favoritesOnly && favorites.length > 0,
     hideRecent,
   };
-  // 55 activities: cheap enough to filter on every render.
+  // 56 activities: cheap enough to filter on every render.
   const { matches, hiddenRecent } = filterIcebreakers(
     icebreakers,
     filters,
@@ -265,7 +284,7 @@ export function IceBreakerClient() {
 
   // ── Uses and the timer ────────────────────────────────────
   /** Record that `ib` ran on `usedAt`'s day, with Undo; one use per day. */
-  const recordUse = (ib: IceBreaker, usedAt: string, how: "timer" | "marked") => {
+  const recordUse = (ib: IceBreaker, usedAt: string, how: "timer" | "marked" | "played") => {
     const use: IcebreakerUse = {
       id: crypto.randomUUID(),
       icebreakerId: ib.id,
@@ -332,6 +351,55 @@ export function IceBreakerClient() {
   const restoreUses = (rows: IcebreakerUse[]) =>
     updateUses((list) => [...list, ...rows.filter((r) => !list.some((x) => x.id === r.id))]);
 
+  // ── Games ("Play it here") ────────────────────────────────
+  /** Bumped to move focus to the game panel. */
+  const [gameFocus, setGameFocus] = useState(0);
+  /** An activity asked to play while another game is open: the panel asks or switches. */
+  const [switchTo, setSwitchTo] = useState<IceBreaker | null>(null);
+
+  const play = useCallback((ib: IceBreaker) => {
+    const playable = gameOfActivity(ib.id);
+    if (!playable) return;
+    if (useIcebreakerGameTab.getState().session) {
+      setSwitchTo(ib);
+      return;
+    }
+    openGameSession(playable, ib.id);
+    setGameFocus((n) => n + 1);
+  }, []);
+
+  // ?play=<game> opens a game's setup and ?activity=<id> an activity, once
+  // the tab's own game is back: neither starts a game or records a use.
+  const pendingSearch = useRef<URLSearchParams | null>(null);
+  const applySearch = useCallback(
+    (search: URLSearchParams) => {
+      const playId = activityOfGame(search.get("play"));
+      const activityId = search.get("activity");
+      if (playId) {
+        select(playId, "scroll");
+        play(byId.get(playId)!);
+      } else if (activityId && byId.has(activityId)) {
+        select(activityId, "focus");
+      }
+      if (search.has("play") || search.has("activity")) dropSearchParams(["play", "activity"]);
+    },
+    [play, select]
+  );
+  useEffect(() => {
+    if (!gameReady || !pendingSearch.current) return;
+    const search = pendingSearch.current;
+    pendingSearch.current = null;
+    applySearch(search);
+  }, [gameReady, applySearch]);
+  const onSearch = (search: URLSearchParams) => {
+    if (!search.has("play") && !search.has("activity")) return;
+    if (gameReady) applySearch(search);
+    else pendingSearch.current = search;
+  };
+
+  const gameActivity = game ? (byId.get(game.activityId) ?? null) : null;
+  const shownGame = shown ? gameOfActivity(shown.id) : null;
+
   // ── Example ───────────────────────────────────────────────
   const loadExample = () => {
     const ex = buildExample(new Date());
@@ -346,7 +414,16 @@ export function IceBreakerClient() {
   };
 
   const running = runningId ? (byId.get(runningId) ?? null) : null;
-  const markdown = toMarkdown({ selected: shown, people, favorites, used });
+  const markdown = toMarkdown({
+    selected: shown,
+    people,
+    favorites,
+    used,
+    game:
+      game?.startedAt && gameActivity
+        ? { name: gameActivity.name, mode: game.mode, rounds: game.log }
+        : null,
+  });
 
   return (
     <ToolPageWrapper
@@ -355,6 +432,7 @@ export function IceBreakerClient() {
       description="Find a warm-up that fits your team: filter by people, time, energy and category, skip what you used recently, then run it on the docked timer."
       category="Ceremonies"
     >
+      <OnSearchParams onChange={onSearch} />
       <div className="space-y-8">
         {hasExampleItems(used) && <ExampleNotice onClear={clearExample} />}
 
@@ -493,6 +571,28 @@ export function IceBreakerClient() {
             onStartTimer={() => startTimer(shown)}
             onStopTimer={stopTimer}
             onMarkUsed={(usedAt) => recordUse(shown, usedAt, "marked")}
+            onPlay={shownGame ? () => play(shown) : undefined}
+            playHint={
+              shownGame
+                ? playsLive(shownGame)
+                  ? "On this screen, or on everyone's phones."
+                  : "On this screen."
+                : undefined
+            }
+          />
+        )}
+
+        {/* ── The game open in this tab ──────────────────── */}
+        {game && gameActivity && (
+          <GamePanel
+            session={game}
+            activity={gameActivity}
+            people={people}
+            switchTo={switchTo}
+            onSwitchHandled={() => setSwitchTo(null)}
+            focusRequest={gameFocus}
+            onPlayed={(ib) => recordUse(ib, new Date().toISOString(), "played")}
+            onClosed={() => featuredRef.current?.focus()}
           />
         )}
 

@@ -29,4 +29,26 @@ export const GAME_TAB_ONLY_LINE =
 /** Under Share cards. */
 export const PLAY_LINK_LINE = "Anyone with this link can make a card. Send it only to the players.";
 
+/**
+ * The game lists' saving line (the pair lists, line-ups and statements), an
+ * owner-aware pair shown once useOwnerState() is settled. C29, for owner
+ * approval (D14 b).
+ */
+export const ICEBREAKER_SAVED_LINE: { readonly visitor: string; readonly owner: string } =
+  Object.freeze({
+    visitor: "Your game lists are saved in this browser only.",
+    owner: "Your game lists are saved in this browser and synced to your own account.",
+  });
+
+/** Two Truths and a Lie's setup (P3.9 Wording 7). C29, for owner approval (D14 b). */
+export const TWO_TRUTHS_PRIVATE_LINE =
+  "Each teller tells you their statements and their lie in private; a chat message is fine.";
+
+/**
+ * Two Truths and a Lie's setup, beside the tab-only line: what Play on
+ * everyone's phones sends. C29's fixer, for owner approval (D14 b).
+ */
+export const TWO_TRUTHS_LIVE_LINE =
+  "Play on everyone's phones shows each teller's name and statements on every phone in the room.";
+
 // Chains append their own constants below this line.

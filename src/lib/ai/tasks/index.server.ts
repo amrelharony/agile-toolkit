@@ -25,6 +25,7 @@ import { flowGamesDebriefPrompt } from "./flow-games.server";
 import { flowInsightsClassifyPrompt } from "./flow-insights.server";
 import { hillChartUpdateNotePrompt } from "./hill-chart.server";
 import { hiringDraftQuestionsPrompt, hiringReviewQuestionsPrompt } from "./hiring-kit.server";
+import { icebreakerPromptsPrompt } from "./icebreaker.server";
 import { impactMapDraftPrompt } from "./impact-map.server";
 import { impedimentsClusterPrompt } from "./impediments.server";
 import { improveNextExperimentPrompt } from "./improve.server";
@@ -102,6 +103,7 @@ export const AI_PROMPTS: readonly (AiTaskPrompt<any> & { taskId: string })[] = [
   hillChartUpdateNotePrompt,
   hiringDraftQuestionsPrompt,
   hiringReviewQuestionsPrompt,
+  icebreakerPromptsPrompt,
   impactMapDraftPrompt,
   impedimentsClusterPrompt,
   improveNextExperimentPrompt,

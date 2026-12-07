@@ -25,6 +25,7 @@ import { flowGamesDebriefTask } from "./flow-games";
 import { flowInsightsClassifyTask } from "./flow-insights";
 import { hillChartUpdateNoteTask } from "./hill-chart";
 import { hiringDraftQuestionsTask, hiringReviewQuestionsTask } from "./hiring-kit";
+import { icebreakerPromptsTask } from "./icebreaker";
 import { impactMapDraftTask } from "./impact-map";
 import { impedimentsClusterTask } from "./impediments";
 import { improveNextExperimentTask } from "./improve";
@@ -98,6 +99,7 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   hillChartUpdateNoteTask,
   hiringDraftQuestionsTask,
   hiringReviewQuestionsTask,
+  icebreakerPromptsTask,
   impactMapDraftTask,
   impedimentsClusterTask,
   improveNextExperimentTask,
