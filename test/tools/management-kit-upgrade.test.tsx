@@ -20,6 +20,7 @@ import {
   PERSON_SORT_NOTE,
   TEAM_VALUES_KICKOFF_NOTE,
   VALUES_SORT_NOTE,
+  meritTotalsLine,
 } from "@/lib/site/management-kit-disclosure";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -1376,6 +1377,8 @@ describe("values", () => {
       "A sort with a name says what matters to that person. Save one under a name only if they agree, and delete it when they ask. It's saved in this browser, and in your account too when you're signed in. Amr sees only how many sorts there are and, from 3 sorts with a top five, how many top fives hold each value, never a name or one person's sort."
     );
     expect(VALUES_SORT_NOTE).not.toMatch(/[—–]| - |average order/);
+    expect(meritTotalsLine(4, 3)).toBe("From 4 slips, in name order. They show from 3 slips.");
+    expect(meritTotalsLine(1, 3)).toBe("From 1 slip, in name order. They show from 3 slips.");
     const leaf = readFileSync(
       join(process.cwd(), "src/lib/site/management-kit-disclosure.ts"),
       "utf8"
