@@ -28,12 +28,11 @@ const circle = (cx: number, cy: number, r: number) =>
 const DRAWINGS: Record<PinBackdropId, Omit<PinBackdropDrawing, "id" | "name">> = {
   grid: {
     description: "A plain square with a light grid and nothing drawn on it.",
+    // Lines at a fifth, two fifths, … of the square: on the 5 × 5 cells a
+    // pin round always has, so the drawing never shows a second grid.
     paths: [
-      "M4.6 5L95.4 4.4L95 95.4L4.8 95Z",
-      "M50.4 5.4L49.8 95",
-      "M5 50.6L95 49.6",
-      "M27.8 5.2L27.4 95.2M72.6 4.8L72.2 95.2",
-      "M5 27.6L95.2 27.2M4.8 72.8L95 72.2",
+      "M20.2 1L19.9 99M40.2 1.2L39.9 98.8M60.1 1L59.9 99M80.2 1.2L79.9 98.8",
+      "M1 20.2L99 19.9M1.2 40.1L98.8 39.9M1 60.2L99 59.9M1.2 80.1L98.8 79.9",
     ],
   },
   target: {
