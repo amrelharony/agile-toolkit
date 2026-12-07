@@ -57,8 +57,8 @@ export const BLOCK_LOG_CAP = TOOL_LIST_MAX.blockLog;
  * only from here on, so readers leave items started before it out of their
  * blocked-time numbers.
  */
-// TODO(phase PR): the day Phase 2 reaches master.
-export const BLOCK_TRACKING_SINCE = "2026-11-22";
+// The day Phase 2 reached master (PR #231).
+export const BLOCK_TRACKING_SINCE = "2026-12-08";
 
 /** A row that can be flagged as blocked: a story or a Kanban card. */
 export interface BlockableRow {
