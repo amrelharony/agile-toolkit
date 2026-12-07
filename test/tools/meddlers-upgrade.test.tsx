@@ -203,13 +203,14 @@ afterEach(() => {
 });
 
 describe("the empty state and the example", () => {
-  it("offers a new game and the example; Clear example has Undo and logs nothing", () => {
+  it("offers a new game and the example; Clear example has Undo and logs nothing", async () => {
     renderPage();
     expect(
       screen.getByText("No game yet. Start one below with your team, or load an example.")
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Load an example/ }));
-    expect(screen.getByRole("heading", { name: "Next year's teams" })).toBeInTheDocument();
+    // The example loads on click.
+    expect(await screen.findByRole("heading", { name: "Next year's teams" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Clear example/ }));
     expect(rows()).toEqual([]);
     undo("Cleared the example");

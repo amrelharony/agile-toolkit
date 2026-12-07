@@ -67,7 +67,6 @@ import type { MeddlersGame } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
-import { buildExample } from "./example";
 import { SELECT_CLASS } from "./fields";
 import type { GameHandle, GameWrite } from "./game-handle";
 import { GameOutcome } from "./game-outcome";
@@ -300,13 +299,16 @@ export function MeddlersClient() {
     }
   };
 
+  // The example loads on click, so no visit downloads it otherwise.
   const loadExample = () =>
     guard(Boolean(liveRef.current), "example", () => {
-      for (const g of buildExample(today || new Date().toISOString().slice(0, 10))) {
-        ws().upsertMeddlersGame(g);
-      }
-      setSelectedId(null);
-      setPanel(null);
+      void import("./example").then(({ buildExample }) => {
+        for (const g of buildExample(today || new Date().toISOString().slice(0, 10))) {
+          ws().upsertMeddlersGame(g);
+        }
+        setSelectedId(null);
+        setPanel(null);
+      });
     });
   const clearExample = () =>
     guard(isExampleId(liveRef.current?.gameId), "clear", () => {
