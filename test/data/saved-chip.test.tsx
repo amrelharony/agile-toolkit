@@ -161,6 +161,54 @@ describe("SavedChip: when the last backup was", () => {
   });
 });
 
+describe("SavedChip with the browser's text at 200%", () => {
+  // On a 375 px phone with the default font size doubled, an unbreakable
+  // "Saved in this browser" (and its invisible width copy) ended at x = 385:
+  // the page laid out 401 px wide and the phone zoomed everything out.
+  // jsdom has no layout, so this pins what lets it fit: nothing in the chip
+  // refuses to wrap, and the chip stops at its row's width.
+  // (Headless Chrome at 320/360/375 px, 100% and 200% text, has the rest.)
+  const nowrapInside = (root: Element) =>
+    [root, ...Array.from(root.querySelectorAll("*"))].filter((el) =>
+      el.classList.contains("whitespace-nowrap")
+    );
+
+  it.each([
+    ["the chip", true],
+    ["its placeholder", false],
+  ])("lets %s's lines wrap instead of widening the page", (_, settled) => {
+    owner.settled = settled;
+    const { container } = render(<SavedChip />);
+    const box = container.firstElementChild!;
+    expect(box.tagName).toBe(settled ? "BUTTON" : "SPAN");
+    expect(nowrapInside(box)).toEqual([]);
+    // Never wider than the toolbar row, and its text may shrink inside it.
+    expect(box).toHaveClass("max-w-full");
+    expect(box.querySelector(".grid")).toHaveClass("min-w-0");
+  });
+
+  it("keeps the width copies, so it is still one width whatever it says", () => {
+    render(<SavedChip />);
+    const copies = Array.from(
+      screen.getByRole("button").querySelectorAll('span[aria-hidden="true"].invisible')
+    );
+    expect(copies.map((el) => el.textContent)).toEqual([
+      "Saved in this browser",
+      "Last backup: Backup: 000 days ago",
+    ]);
+    for (const copy of copies) expect(copy).toHaveClass("h-0", "overflow-hidden");
+  });
+
+  it("stays a pill at 32 and 44 px but a rounded box, not an oval, when it wraps tall", () => {
+    render(<SavedChip />);
+    const chip = screen.getByRole("button");
+    // rounded-full on a chip wrapped to six lines was an oval that cut its words.
+    expect(chip).not.toHaveClass("rounded-full");
+    // Half of min-h-11 (2.75rem): a full pill at 44 px, scaled down to one at 32.
+    expect(chip).toHaveClass("rounded-[1.375rem]", "pointer-coarse:min-h-11", "min-h-8");
+  });
+});
+
 describe("SavedChip before auth settles", () => {
   it("holds the chip's place with an invisible, aria-hidden copy that can't be focused", () => {
     owner.settled = false;
