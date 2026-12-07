@@ -1,9 +1,10 @@
 /**
- * Liberating Structures & Workshops' AI task, the server half: the
- * instructions and the user message. The structure's name, purpose and step
- * labels come from the catalog here, so the browser sends only its id and
- * never a prompt. The runner adds the scope rule, the guardrail and the JSON
- * shape, and wraps `user()` in `<user_content>`.
+ * Liberating Structures & Workshops' AI tasks, the server half: the
+ * instructions and the user messages. For the invite, the structure's name,
+ * purpose and step labels come from the catalog here, so the browser sends
+ * only its id and never a prompt; the reframe's message holds only the
+ * problems' ids and words. The runner adds the scope rule, the guardrail and
+ * the JSON shape, and wraps `user()` in `<user_content>`.
  */
 
 import "server-only";
@@ -13,7 +14,9 @@ import {
   LS_INVITE_ITEMS_MAX,
   LS_INVITE_LINE_MAX,
   LS_INVITE_TIP_MAX,
+  LS_REFRAME_LINE_MAX,
   lsInviteTask,
+  lsReframeTask,
 } from "./liberating-structures";
 
 /** The structure from the catalog: its name, what it's for and its steps (never people). */
@@ -44,5 +47,19 @@ export const lsInvitePrompt = defineAiPrompt(lsInviteTask, {
       `What the group is meeting about: ${goal}`,
       `About the group: ${context || "(nothing written)"}`,
       `How many people: ${people ?? "(not given)"}`,
+    ].join("\n"),
+});
+
+export const lsReframePrompt = defineAiPrompt(lsReframeTask, {
+  system: [
+    "You help a facilitator run a Lightning Decision Jam: the group has voted on its problems, and the top ones are now turned into questions that start with “How might we”.",
+    "For each problem, write one open question that starts with “How might we” and asks how to change things so the problem stops, without naming a solution.",
+    `Keep each question under 25 words and at most ${LS_REFRAME_LINE_MAX} characters, in plain everyday words. Give each the id of the problem it reframes, at most one question per problem.`,
+    "No names of people, no blame, no numbering, no quotation marks around it. Never invent facts beyond what the problem says.",
+  ].join(" "),
+  user: ({ problems }) =>
+    [
+      "The problems, most votes first (id: problem):",
+      ...problems.map((p) => `${p.id}: ${p.text}`),
     ].join("\n"),
 });

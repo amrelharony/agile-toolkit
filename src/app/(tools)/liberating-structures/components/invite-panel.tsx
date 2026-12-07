@@ -5,8 +5,11 @@
  * [bracket] filled by what the session is for, Copy the question, and Ask Amr
  * for other ways to word it (or, with AI off, the card's own question). A
  * picked wording replaces the shown question with Undo; picking the card's
- * own question keeps it following "What's it for?". Nothing in this panel is
- * saved. Loaded when a card opens, so the AI kit never rides with the
+ * own question keeps it following "What's it for?". The panel saves
+ * nothing itself, but the question it shows (which can hold the words typed
+ * in "What's it for?", or a picked wording echoing either box) is told to
+ * the page, whose Start a run keeps it in the new run, saved like every
+ * run. Loaded when a card opens, so the AI kit never rides with the
  * catalog.
  */
 

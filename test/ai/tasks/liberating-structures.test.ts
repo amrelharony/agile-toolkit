@@ -20,13 +20,23 @@ import {
   LS_INVITE_GOAL_MAX,
   LS_INVITE_ITEMS_MAX,
   LS_INVITE_LINE_MAX,
+  LS_REFRAME_LINE_MAX,
+  LS_REFRAME_PROBLEMS_MAX,
   lsInviteFallback,
   lsInviteTask,
+  lsReframeFallback,
+  lsReframeTask,
 } from "@/lib/ai/tasks/liberating-structures";
-import { lsInviteTask as lsInviteRef } from "@/lib/ai/tasks/liberating-structures.lite";
-import { lsInvitePrompt } from "@/lib/ai/tasks/liberating-structures.server";
+import {
+  LS_REFRAME_PROBLEM_MAX,
+  hmwFrom,
+  lsInviteTask as lsInviteRef,
+  lsReframeTask as lsReframeRef,
+  reframesFor,
+} from "@/lib/ai/tasks/liberating-structures.lite";
+import { lsInvitePrompt, lsReframePrompt } from "@/lib/ai/tasks/liberating-structures.server";
 import { LS_CATALOG, LS_INVITE_MAX } from "@/lib/liberating-structures/catalog";
-import { WORKSHOP_INVITE_MAX } from "@/lib/stores/workspace-types";
+import { WORKSHOP_INVITE_MAX, WORKSHOP_ITEM_MAX } from "@/lib/stores/workspace-types";
 import { jsonBytes } from "@/lib/utils/json-bytes";
 
 const task = lsInviteTask;
@@ -168,5 +178,133 @@ describe("liberating-structures.invite", () => {
     };
     expect(task.input.safeParse(largest).success).toBe(true);
     expect(jsonBytes({ task: task.id, input: largest })).toBeLessThanOrEqual(TOOL_AI_BODY_BUDGET);
+  });
+});
+
+/*
+ * liberating-structures.reframe (P3.8 a2): a canned answer gives one "How
+ * might we" per problem by id, ids it didn't send are dropped, a malformed
+ * answer is refused, the fallback quotes a 280-character problem and stays
+ * within 200, and the largest input fits in 3-byte text.
+ */
+describe("liberating-structures.reframe", () => {
+  const reframe = lsReframeTask;
+  const input = {
+    problems: [
+      { id: "p1", text: "Release sign-off waits for one person" },
+      { id: "p2", text: "Stories are too big to finish in a sprint" },
+    ],
+  };
+
+  it("is a small, quick task, in the registry with its prompt and ref", () => {
+    expect(reframe).toMatchObject({
+      id: "liberating-structures.reframe",
+      toolId: "liberating-structures",
+      tier: "flash",
+      effort: "low",
+      maxTokens: 4096,
+    });
+    expect(getAiTask(reframe.id)).toBe(reframe);
+    expect(getAiPrompt(reframe.id)).toBe(lsReframePrompt);
+    expect(lsReframeRef.id).toBe(reframe.id);
+    expect(lsReframeRef.fallback).toBe(reframe.fallback);
+    expect(LS_REFRAME_PROBLEM_MAX).toBe(WORKSHOP_ITEM_MAX);
+  });
+
+  it("caps its input: 1 to 12 problems, each an id and up to 280 characters", () => {
+    expect(reframe.input.safeParse(input).success).toBe(true);
+    expect(reframe.input.safeParse({ problems: [] }).success).toBe(false);
+    expect(
+      reframe.input.safeParse({
+        problems: Array.from({ length: LS_REFRAME_PROBLEMS_MAX + 1 }, (_, i) => ({
+          id: `p${i}`,
+          text: "A problem",
+        })),
+      }).success
+    ).toBe(false);
+    expect(
+      reframe.input.safeParse({ problems: [{ id: "p1", text: "x".repeat(281) }] }).success
+    ).toBe(false);
+    expect(reframe.input.safeParse({ problems: [{ id: "", text: "A problem" }] }).success).toBe(
+      false
+    );
+  });
+
+  it("reads a canned answer, and the page keeps only the problems it sent, in order", () => {
+    const parsed = parseAnswer(
+      JSON.stringify({
+        reframes: [
+          { id: "p2", text: "How might we split stories so each fits in a sprint?" },
+          { id: "zz", text: "How might we do something nobody asked about?" },
+          { id: "p1", text: "How might we sign off a release without waiting for one person?" },
+          { id: "p1", text: "How might we answer the same problem twice?" },
+        ],
+      }),
+      reframe.output
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(reframesFor(input, parsed.data)).toEqual([
+      { id: "p1", text: "How might we sign off a release without waiting for one person?" },
+      { id: "p2", text: "How might we split stories so each fits in a sprint?" },
+    ]);
+  });
+
+  it("refuses a malformed answer, so the page falls back", () => {
+    expect(parseAnswer("I can't do that.", reframe.output).ok).toBe(false);
+    expect(parseAnswer('{"reframe": []}', reframe.output).ok).toBe(false);
+  });
+
+  it("answers without AI with our template, one per problem, within 200 characters", () => {
+    const out = reframe.fallback(reframe.input.parse(input));
+    expect(out.reframes).toEqual([
+      {
+        id: "p1",
+        text: "How might we change things so that “Release sign-off waits for one person” stops getting in our way?",
+      },
+      {
+        id: "p2",
+        text: "How might we change things so that “Stories are too big to finish in a sprint” stops getting in our way?",
+      },
+    ]);
+    for (const text of ["x".repeat(280), "界".repeat(280)]) {
+      const long = reframe.fallback(reframe.input.parse({ problems: [{ id: "p1", text }] }));
+      expect(reframe.output.safeParse(long).success).toBe(true);
+      expect(long.reframes[0].text.length).toBeLessThanOrEqual(LS_REFRAME_LINE_MAX);
+      expect(long.reframes[0].text.length).toBeLessThanOrEqual(183);
+      expect(long.reframes[0].text).toContain("…”");
+    }
+    expect(hmwFrom("  Flaky\n tests  ")).toBe(
+      "How might we change things so that “Flaky tests” stops getting in our way?"
+    );
+  });
+
+  it("throws on an input its schema refuses, rather than answer what the schema refuses", () => {
+    expect(() => lsReframeFallback({ problems: [] })).toThrow();
+    expect(() => lsReframeFallback({ problems: [{ id: "p1", text: "   " }] })).toThrow();
+    expect(() => lsReframeFallback({ problems: [{ id: "p1", text: "x".repeat(281) }] })).toThrow();
+  });
+
+  it("sends only the problems' ids and words, inside the block", () => {
+    const system = buildTaskSystem(reframe, lsReframePrompt);
+    expect(system).toContain("How might we");
+    expect(system).toContain("No names of people");
+    const user = buildTaskUser(lsReframePrompt, reframe.input.parse(input));
+    expect(user.startsWith("<user_content>")).toBe(true);
+    expect(user).toContain("p1: Release sign-off waits for one person");
+    expect(user).toContain("p2: Stories are too big to finish in a sprint");
+  });
+
+  it("fits the request budget at its caps in 3-byte text", () => {
+    const largest = {
+      problems: Array.from({ length: LS_REFRAME_PROBLEMS_MAX }, (_, i) => ({
+        id: `${"界".repeat(60)}${String(i).padStart(4, "0")}`,
+        text: "界".repeat(LS_REFRAME_PROBLEM_MAX),
+      })),
+    };
+    expect(reframe.input.safeParse(largest).success).toBe(true);
+    expect(jsonBytes({ task: reframe.id, input: largest })).toBeLessThanOrEqual(
+      TOOL_AI_BODY_BUDGET
+    );
   });
 });
