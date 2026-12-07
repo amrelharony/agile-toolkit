@@ -81,10 +81,27 @@ const SurprisePlanPanel = dynamic(
   { ssr: false, loading: () => <div className="min-h-[44px] md-fine:min-h-9" aria-hidden="true" /> }
 );
 
-// The overall retro's start form loads when its card is pressed.
+// The overall retro's start form loads when its card is pressed, its room
+// held meanwhile, so what sits below it doesn't jump when it arrives.
 const OverallStart = dynamic(() => import("./overall-start").then((m) => m.OverallStart), {
   ssr: false,
+  loading: () => (
+    <div
+      className="min-h-[26rem] rounded-lg border border-border bg-card sm:min-h-[20rem]"
+      aria-hidden="true"
+    />
+  ),
 });
+
+/**
+ * Start fetching the overall retro's form and its board panel as soon as the
+ * card is pointed at or focused, so neither keeps the page waiting (and
+ * jumping) once pressed. Both are fetched once; later calls reuse them.
+ */
+const preloadOverall = () => {
+  void import("./overall-start");
+  void import("./overall-panel");
+};
 
 /** One format's card: its name is a real button stretched over the card. */
 function FormatCard({
@@ -397,7 +414,13 @@ export function FormatSelector({
                     <button
                       ref={overallButton}
                       type="button"
-                      onClick={() => setOverallOpen((o) => !o)}
+                      onClick={() => {
+                        preloadOverall();
+                        setOverallOpen((o) => !o);
+                      }}
+                      onPointerEnter={preloadOverall}
+                      onFocus={preloadOverall}
+                      onTouchStart={preloadOverall}
                       aria-expanded={overallOpen}
                       aria-controls={overallOpen ? overallId : undefined}
                       aria-describedby="retro-format-overall-hint retro-format-overall-desc"

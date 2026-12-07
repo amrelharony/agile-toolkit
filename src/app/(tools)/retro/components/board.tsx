@@ -126,9 +126,16 @@ import {
   teamFilterLabel,
 } from "@/lib/retro/overall";
 
-// Only an overall retro shows its teams panel, with its Ask Amr.
+// Only an overall retro shows its teams panel, with its Ask Amr. Its room is
+// held while it loads, so the columns under it don't jump when it arrives.
 const OverallPanel = dynamic(() => import("./overall-panel").then((m) => m.OverallPanel), {
   ssr: false,
+  loading: () => (
+    <div
+      className="min-h-[25rem] rounded-lg border border-border bg-card sm:min-h-[18rem]"
+      aria-hidden="true"
+    />
+  ),
 });
 
 // Only a Lean Coffee board runs it: it loads with that board, not the page,
