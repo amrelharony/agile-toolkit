@@ -546,13 +546,16 @@ export function KnowEachOtherClient() {
             </p>
           )}
 
-          <ActionRow>
-            <AiPromptGenerator config={promptConfig} />
-            <div className="flex min-w-0 flex-col gap-1 sm:max-w-md sm:items-end">
+          {/* Both buttons on one row, as on the other tools; the export's note under it. */}
+          <div className="space-y-1">
+            <ActionRow className="mb-0">
+              <AiPromptGenerator config={promptConfig} />
               <ExportButton filename="know-each-other" markdown={markdown} />
-              <p className="text-xs text-sub sm:text-right">{KNOW_EXPORT_NOTE}</p>
-            </div>
-          </ActionRow>
+            </ActionRow>
+            <p className="text-xs text-sub sm:ml-auto sm:max-w-md sm:text-right">
+              {KNOW_EXPORT_NOTE}
+            </p>
+          </div>
 
           {profiles.length === 0 && (
             <EmptyState

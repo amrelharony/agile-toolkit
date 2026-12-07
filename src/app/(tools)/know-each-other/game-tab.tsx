@@ -438,9 +438,13 @@ export function GameTab({
     const chosen = deckPeople(profiles);
     if (!chosen) return { problem: deckProblem(profiles), line: null };
     if (chosen.example) {
+      // Only the example's people here: nobody of the team's own to count.
+      const ownPeople = profiles.some((p) => !isExampleId(p.id));
       return {
         problem: null,
-        line: "Fewer than 3 people here have facts, so this game uses the example's. Try it with the example.",
+        line: ownPeople
+          ? "Fewer than 3 people here have facts, so this game uses the example's. Try it with the example."
+          : "This game uses the example's people and facts. Try it with the example.",
       };
     }
     const { fresh, played } = factCounts(chosen.people);
