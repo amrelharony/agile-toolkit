@@ -29,6 +29,7 @@
 import { z } from "zod";
 import { nanoid } from "nanoid";
 import { registry } from "../registry";
+import { detailLine, quotedWords } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import {
@@ -166,6 +167,33 @@ registry.register({
 const ColumnEnum = z.enum(["backlog", "ready", "in_progress", "review", "done"]);
 const ClassEnum = z.enum(["standard", "expedite", "fixed_date", "intangible"]);
 
+/**
+ * Each column as the Flow board heads it (FLOW_COLUMNS in the page's
+ * flow-view.ts, which action code doesn't import; a test of move_card's card
+ * keeps the two the same).
+ */
+const KANBAN_COLUMN_LABELS: Readonly<Record<KanbanColumnId, string>> = {
+  backlog: "Backlog",
+  ready: "Ready",
+  in_progress: "In progress",
+  review: "Review",
+  done: "Done",
+};
+
+/**
+ * move_card's confirm card line: the card by its title, read from the board
+ * (its id says nothing to a person), and the column as the board heads it.
+ * Null, for the arguments read one by one, when the board has no such card.
+ */
+function moveConfirmDetail(params: { cardId: string; column: KanbanColumnId }): string | null {
+  const card = browserBoard()?.cards.find((c) => c.id === params.cardId);
+  if (!card) return null;
+  return detailLine([
+    ["Card", quotedWords(card.title)],
+    ["Column", KANBAN_COLUMN_LABELS[params.column]],
+  ]);
+}
+
 // ──────── tool.kanban.add_card ────────
 registry.register({
   id: "tool.kanban.add_card",
@@ -212,6 +240,7 @@ registry.register({
   requiresConfirmation: false,
   description: `Move a card to a column, stamped as the page does: columnSince always; startedAt on entering in_progress or review (dropped on going back to backlog or ready); completedAt on entering done (dropped on leaving it); entering done clears blocked and closes the card's open blocked spell; the move is appended to the card's history ({column, from, at}, oldest first, the latest ${KANBAN_HISTORY_CAP} kept), which the flow charts read. Returns {updated: true} or {updated: false} when the board/card is unknown.`,
   paramsSchema: z.object({ cardId: z.string(), column: ColumnEnum }),
+  confirmDetail: moveConfirmDetail,
   handler: async (params) => {
     const board = browserBoard();
     if (!board) return { updated: false };

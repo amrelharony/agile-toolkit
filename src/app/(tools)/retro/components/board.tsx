@@ -48,6 +48,7 @@ import { generateRetroPrompts } from "@/lib/ai-prompts/retro";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { retroColumnFor } from "@/lib/handoffs/targets/retro-board";
 import { retroVotes, type RetroVotes } from "@/lib/retro/board";
+import { drawnCards, groupCardUnder, retroCardCounts, voteCount } from "@/lib/retro/cards";
 import { emit as sonify } from "@/lib/sonification/emit";
 import { timesUp } from "@/lib/celebrate/chime";
 import { todayLocalISO } from "@/lib/utils/formatters";
@@ -220,7 +221,7 @@ export function Board({
   const activeVoter =
     (voter && voters.find((n) => n.toLowerCase() === voter.trim().toLowerCase())) || SINGLE_VOTER;
   const votesUsed = activeVoter ? votesCastBy(state.votesBy, activeVoter) : state.userVotes;
-  const hasVotes = state.cards.some((c) => c.votes > 0);
+  const hasVotes = state.cards.some((c) => voteCount(c.votes) > 0);
   // Votes each person has: the board's "Votes each", else 3.
   const budget = retroVotes(state);
   // Which cards each voter voted on this visit, so a vote can be taken back.
@@ -399,12 +400,15 @@ export function Board({
       const used = who ? votesCastBy(state.votesBy, who) : state.userVotes;
       if (used >= budget) return;
       const card = state.cards.find((c) => c.id === id);
-      const nextVoteCount = (card?.votes ?? 0) + 1;
+      const nextVoteCount = voteCount(card?.votes) + 1;
       sonify("retro", "vote");
       onUpdate((prev) => {
         if (prev.phase !== "vote") return prev;
         const limit = retroVotes(prev);
-        const cards = prev.cards.map((c) => (c.id === id ? { ...c, votes: c.votes + 1 } : c));
+        // A count, so a card written without votes never stores NaN (lib/retro/cards).
+        const cards = prev.cards.map((c) =>
+          c.id === id ? { ...c, votes: voteCount(c.votes) + 1 } : c
+        );
         if (!who) {
           if (prev.userVotes >= limit) return prev;
           return { ...prev, userVotes: prev.userVotes + 1, cards };
@@ -447,12 +451,14 @@ export function Board({
       const mine = owns(record, id) ? record[id] : 0;
       const used = who ? votesCastBy(state.votesBy, who) : state.userVotes;
       const card = state.cards.find((c) => c.id === id);
-      if (mine <= 0 || used <= 0 || !card || card.votes <= 0) return;
+      if (mine <= 0 || used <= 0 || !card || voteCount(card.votes) <= 0) return;
       onUpdate((prev) => {
         if (prev.phase !== "vote") return prev;
         const target = prev.cards.find((c) => c.id === id);
-        if (!target || target.votes <= 0) return prev;
-        const cards = prev.cards.map((c) => (c.id === id ? { ...c, votes: c.votes - 1 } : c));
+        if (!target || voteCount(target.votes) <= 0) return prev;
+        const cards = prev.cards.map((c) =>
+          c.id === id ? { ...c, votes: voteCount(c.votes) - 1 } : c
+        );
         if (!who) {
           return prev.userVotes > 0 ? { ...prev, userVotes: prev.userVotes - 1, cards } : prev;
         }
@@ -465,7 +471,7 @@ export function Board({
         };
       });
       setVoteRecord((prev) => stepVoteRecord(prev, who, id, -1));
-      log(RETRO_ACTIONS.CARD_UNVOTED, { cardId: id, voteCount: card.votes - 1 });
+      log(RETRO_ACTIONS.CARD_UNVOTED, { cardId: id, voteCount: voteCount(card.votes) - 1 });
       const left = Math.max(0, budget - (used - 1));
       const votes = `${left} ${left === 1 ? "vote" : "votes"} left`;
       announce(who ? `Took back a vote for ${who}. ${votes}.` : `Took your vote back. ${votes}.`);
@@ -558,27 +564,16 @@ export function Board({
             cards: prev.cards.map((c) => (c.id === id ? { ...c, groupedWith: null } : c)),
           };
         }
-        // Reject self-grouping and reject grouping under a card that doesn't
-        // exist or sits in another column. Walk the parent chain to also
-        // reject cycles — without this, an imported state can produce a
-        // groupedWith loop that the renderer hides but every consumer
-        // (export, AI prompt, multiplayer sync) trips over.
-        const child = prev.cards.find((c) => c.id === id);
-        const parent = prev.cards.find((c) => c.id === parentId);
-        if (!child || !parent || parent.id === id) return prev;
-        if (parent.columnKey !== child.columnKey) return prev;
-        let cursor: string | null = parent.groupedWith;
-        const seen = new Set<string>([parent.id]);
-        while (cursor) {
-          if (cursor === id || seen.has(cursor)) return prev;
-          seen.add(cursor);
-          cursor = prev.cards.find((c) => c.id === cursor)?.groupedWith ?? null;
-        }
+        // Refused for a missing card, the card itself, another column or a
+        // loop in the parent chain (an imported state can hold one that the
+        // renderer hides but every consumer trips over). Cards grouped
+        // under this one move under the new parent with it: the page draws
+        // one level of grouping, so a card under a grouped card would be
+        // drawn nowhere while every count still held it.
+        const cards = groupCardUnder(prev.cards, id, parentId);
+        if (!cards) return prev;
         didGroup = { sourceId: id, targetId: parentId };
-        return {
-          ...prev,
-          cards: prev.cards.map((c) => (c.id === id ? { ...c, groupedWith: parentId } : c)),
-        };
+        return { ...prev, cards };
       });
       if (didGroup) log(RETRO_ACTIONS.CARDS_GROUPED, didGroup);
       else if (didUngroup) log(RETRO_ACTIONS.CARDS_UNGROUPED, didUngroup);
@@ -842,10 +837,17 @@ export function Board({
             ", "
           )} retro${dropsOff.length === 1 ? "" : "s"} will drop off (Undo brings ${dropsOff.length === 1 ? "it" : "them"} back).`;
 
-  const totalCards = state.cards.filter((c) => c.groupedWith === null).length;
-  const actionCount = state.cards.filter((c) => c.isActionItem).length;
+  // The cards drawn at the top of a column, counted by the same rule as
+  // tool.retro.list_state's topLevelCards, so Amr's number is this one.
+  const topLevelCards = retroCardCounts(state).topLevel;
+  // Every other number here counts the cards the page draws (drawnCards), as
+  // list_state's actionItems and totalVotes do: the verdict's "N cards" in
+  // Write is the header's number, and neither counts nor names a card the
+  // page hides.
+  const drawn = drawnCards(state);
+  const actionCount = drawn.filter((c) => c.isActionItem).length;
   const gridClass = columnGridClass(state.format.columns.length);
-  const verdict = retroVerdict(state, facts);
+  const verdict = retroVerdict({ ...state, cards: drawn }, facts);
 
   return (
     <ToolPageWrapper
@@ -865,7 +867,9 @@ export function Board({
               onBack={handleBackPhase}
             />
             <div className="flex flex-wrap items-center gap-3 text-xs text-sub">
-              <span>{totalCards} cards</span>
+              <span>
+                {topLevelCards} card{topLevelCards !== 1 ? "s" : ""}
+              </span>
               {state.phase === "vote" && (
                 <span className="text-accent font-semibold">
                   {activeVoter

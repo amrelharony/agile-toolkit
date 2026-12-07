@@ -161,6 +161,7 @@ import { CATEGORY_MAX, CAUSE_COUNT_MAX } from "@/lib/root-cause/model";
 import { kickoffCatalogProblem } from "@/lib/kickoff/model";
 import { productCanvasWriteProblems } from "@/lib/product-canvas/model";
 import { sourceProblem } from "@/lib/ebm/model";
+import { withRetroCardDefaults } from "@/lib/retro/cards";
 import {
   STORY_STATUSES,
   STORY_SPRINT_HISTORY_CAP,
@@ -4026,6 +4027,10 @@ defineCrudActions<RetroBoard>({
   upsert: (x) => ws().upsertRetroBoard(x),
   remove: (id) => ws().removeRetroBoard(id),
   generateId: () => `retro_${nanoid(8)}`,
+  // The schema takes any card shape, and a card written without groupedWith
+  // (or votes, isActionItem, assignee, discussing) is drawn nowhere on the
+  // page while every count holds it: fill the page's defaults on every card.
+  prepare: (next) => withRetroCardDefaults(next),
 });
 
 defineCrudActions<SprintGoal>({

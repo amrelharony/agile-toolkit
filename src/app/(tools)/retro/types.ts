@@ -69,15 +69,7 @@ export interface BoardState {
   sprintId?: string;
 }
 
-export const PHASES: { key: BoardPhase; label: string; description: string }[] = [
-  { key: "write", label: "Write", description: "Add cards to each column" },
-  { key: "vote", label: "Vote", description: "Vote on cards" },
-  { key: "discuss", label: "Discuss", description: "Work through top-voted cards" },
-  { key: "actions", label: "Actions", description: "Assign action items" },
-];
-
-/** A phase's one-line description; Vote's says how many votes each person has. */
-export function phaseDescription(phase: BoardPhase, votesPerPerson: number): string {
-  if (phase === "vote") return `Vote on cards (${votesPerPerson} votes each)`;
-  return PHASES.find((p) => p.key === phase)?.description ?? "";
-}
+// The phases' names and one-line descriptions live in a plain module, so
+// tool.retro.list_state (which also runs on the server) reads the same words
+// the stepper and the hint show.
+export { PHASES, phaseDescription } from "@/lib/retro/phases";
