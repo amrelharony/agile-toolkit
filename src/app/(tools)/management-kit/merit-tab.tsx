@@ -57,7 +57,7 @@ import { EMPTY_MERIT, type MeritState } from "@/lib/management-kit/merit-state";
 import { allocationAmount } from "@/lib/realtime/vote-room/allocation";
 import { MERIT_POOL_NOTE } from "@/lib/site/management-kit-disclosure";
 import { todayLocalISO } from "@/lib/utils/formatters";
-import { creditLine } from "./markdown";
+import { creditLine } from "./markdown-parts";
 import { MeritSlips } from "./merit-slips";
 
 export function MeritTab({
