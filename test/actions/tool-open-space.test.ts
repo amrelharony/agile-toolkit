@@ -7,7 +7,8 @@
  *   2. list_state: the agenda, the unplaced, the problems, and only the
  *      sends whose target is still there; examples marked and not counted
  *   3. start_event, add_sessions (repeats skipped, the cap), place_session
- *      (by id or by name, a full cell, both or neither), suggest_layout
+ *      (by id or by name, a full cell, both or neither; its confirm card
+ *      says place or take off, with the agenda's labels), suggest_layout
  *      (writes nothing), add_notes, set_status; every refusal named, and
  *      example events never changed
  *   4. the MCP path reads and writes the user's rows
@@ -354,6 +355,43 @@ describe("tool.open_space writes", () => {
       await run("place_session", { eventId: "ospace_1", sessionId: "a", slot: null, space: null })
     ).toMatchObject({ placed: true, slot: null, space: null });
     expect(stored().sessions.find((s) => s.id === "a")).toMatchObject({ col: null, row: null });
+  });
+
+  it("says on the confirm card whether it places or takes off, with the agenda's labels", async () => {
+    const action = registry.get("tool.open_space.place_session")!;
+    const label = (p: Record<string, unknown>) =>
+      (action.confirmLabel as (params: unknown) => string)(p);
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse({ eventId: "ospace_1", ...p }) as never);
+    seed(
+      event({
+        spaces: [
+          { id: "space-1", name: "Big room", seats: 30 },
+          { id: "space-3", name: "Garden", seats: 8 },
+        ],
+        slots: [
+          { id: "slot-1", label: "10:00", start: "10:00" },
+          { id: "slot-2", label: "11:00", start: "11:00" },
+        ],
+        sessions: [session("a", "Tests"), session("b", "Docs", { col: "space-3", row: "slot-1" })],
+      })
+    );
+    // By lane id, as list_state hands them out: the space's name and the slot's label.
+    const place = { sessionId: "a", slot: "slot-2", space: "space-3" };
+    expect(label(place)).toBe("Place this session");
+    expect(await detail(place)).toBe("Session: “Tests” · Space: Garden · Time slot: 11:00");
+    expect(await detail({ sessionId: "a", slot: "11:00", space: "big room" })).toBe(
+      "Session: “Tests” · Space: Big room · Time slot: 11:00"
+    );
+    // Both null: off the agenda, saying where it was, where the card said "Place" and nothing.
+    const off = { sessionId: "b", slot: null, space: null };
+    expect(label(off)).toBe("Take this session off the agenda");
+    expect(await detail(off)).toBe("Session: “Docs” · From: Garden, 10:00");
+    // place_session would refuse: the card falls back to its own reading.
+    expect(await detail({ sessionId: "a", slot: "slot-1", space: "space-3" })).toBeNull();
+    expect(await detail({ sessionId: "a", slot: "slot-1", space: null })).toBeNull();
+    expect(await detail({ sessionId: "a", slot: "noon", space: "space-3" })).toBeNull();
+    expect(await detail({ sessionId: "zz", slot: null, space: null })).toBeNull();
   });
 
   it("suggests a layout and writes nothing", async () => {
