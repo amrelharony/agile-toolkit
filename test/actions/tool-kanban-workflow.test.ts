@@ -397,6 +397,40 @@ describe("set_blocked", () => {
     expect(await detail({ cardId: "example-x", blocked: true })).toBeNull();
   });
 
+  it("the confirm card names a note only where set_blocked keeps it", async () => {
+    const a = registry.get("tool.kanban.set_blocked")!;
+    const detail = (params: Record<string, unknown>) =>
+      a.confirmDetail!(a.paramsSchema.parse(params));
+    useWorkspaceStore.setState({
+      kanbanBoards: [
+        {
+          id: KANBAN_BOARD_ID,
+          wipLimits: LIMITS,
+          cards: [
+            // Blocked since before tracking: no spell to close.
+            card("old", { title: "Old block", blocked: true }),
+            card("b", {
+              title: "Fix login",
+              blocked: true,
+              blockLog: [{ from: "2026-11-02T09:00:00.000Z", cause: "Waiting on keys" }],
+            }),
+          ],
+        },
+      ],
+    });
+    const clearOld = { cardId: "old", blocked: false, cause: "Payments answered" };
+    expect(await detail(clearOld)).toBe("Card: “Old block”");
+    const out = await run<{ ok: boolean; spell: unknown }>("tool.kanban.set_blocked", clearOld);
+    expect(out).toMatchObject({ ok: true, spell: null });
+    // A note goes on the spell it closes, and only the note sent is named.
+    expect(await detail({ cardId: "b", blocked: false, cluster: "Another team" })).toBe(
+      "Card: “Fix login” · Blocker cluster: “Another team”"
+    );
+    expect(await detail({ cardId: "b", blocked: false, cause: "Keys came" })).toBe(
+      "Card: “Fix login” · What blocks it: “Keys came”"
+    );
+  });
+
   it("writes the spell over MCP too", async () => {
     rows.set(`${KIND_BOARD}/${KANBAN_BOARD_ID}`, {
       id: KANBAN_BOARD_ID,

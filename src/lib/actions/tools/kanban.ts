@@ -731,21 +731,26 @@ const SIDE_WORDS = { internal: "inside the team", external: "outside the team" }
 
 /**
  * set_blocked's confirm card line: the card by its title, read from the board
- * as move_card's is, then the note in the block dialog's words. A side is
- * said only with the team's own cluster: a default one sets its own. Null,
- * for the arguments read one by one, when set_blocked would refuse: an
- * example card, a card the board doesn't have, or blocking one in Done.
+ * as move_card's is, then the note in the block dialog's words. It reads
+ * set_blocked's own plan, and the note as the spell keeps it: an unblock of
+ * a card blocked before tracking has no spell to close, so a note sent with
+ * it is never saved and isn't named. A side is said only with the team's
+ * own cluster: a default one sets its own. Null, for the arguments read one
+ * by one, when set_blocked refuses (an example card, a card the board
+ * doesn't have, or blocking one in Done).
  */
 function setBlockedConfirmDetail(params: z.infer<typeof SetBlockedParams>): string | null {
-  if (isExampleId(params.cardId)) return null;
-  const card = browserBoard()?.cards.find((c) => c.id === params.cardId);
-  if (!card || (card.column === "done" && params.blocked)) return null;
-  const fields: DetailField[] = [["Card", quotedWords(card.title)]];
-  const cause = quotedWords(params.cause ?? "");
+  const plan = planSetBlocked(browserBoard(), params);
+  if ("ok" in plan) return null;
+  const fields: DetailField[] = [["Card", quotedWords(plan.card.title)]];
+  const log = plan.card.blockLog ?? [];
+  const spell = log[log.length - 1];
+  // Only what was sent: the spell may hold an older note this call leaves be.
+  const cause = params.cause?.trim() ? quotedWords(spell?.cause ?? "") : "";
   if (cause) fields.push(["What blocks it", cause]);
-  const cluster = params.cluster?.trim();
+  const cluster = params.cluster?.trim() ? spell?.cluster : undefined;
   if (cluster) {
-    const side = !defaultClusterSide(cluster) && params.side;
+    const side = !defaultClusterSide(cluster) && spell?.side;
     const where = side ? `, ${SIDE_WORDS[side]}` : "";
     fields.push(["Blocker cluster", `${quotedWords(cluster)}${where}`]);
   }
