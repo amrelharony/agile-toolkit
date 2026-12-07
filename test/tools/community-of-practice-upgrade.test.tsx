@@ -917,7 +917,7 @@ describe("how it's going, deep links and the export", () => {
 
   it("links the example's sent topic to a question Training Planner's example really has", () => {
     const { community: c } = buildExample();
-    const sent = c.topics.filter((t) => t.sourceRef?.tool === "training-planner");
+    const sent = (c.topics ?? []).filter((t) => t.sourceRef?.tool === "training-planner");
     expect(sent).toHaveLength(1);
     const [topic] = sent;
     const plan = buildTrainingExample().find((p) => p.id === topic.sourceRef?.doc);
