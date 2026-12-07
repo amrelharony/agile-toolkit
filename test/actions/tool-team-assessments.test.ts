@@ -14,7 +14,8 @@
  *      statements held back, the future, a missing sprint and nothing left
  *      refused
  *   5. set_round / remove_round: examples refused, a day in the future
- *      refused, the note cleared, a removal final
+ *      refused, the note cleared, a removal final; set_round's confirm card
+ *      names the round and the one it pairs with, never their ids
  *   6. the MCP path reads and writes the user's rows (the day after the
  *      server's allowed)
  *   7. a coach's own conflict views: what the engine's round CRUD may list
@@ -643,6 +644,49 @@ describe("tool.team_assessments, P3.1b", () => {
       updated: false,
       reason: "That round isn't there any more.",
     });
+  });
+
+  it("names the round and the one it pairs with on the confirm card, never their ids", async () => {
+    const action = registry.get("tool.team_assessments.set_round")!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    ws().upsertAssessmentRound(await zombieTeam({ name: "Team view" }));
+    ws().upsertAssessmentRound(await zombieOut({ name: "Outside view" }));
+    ws().upsertAssessmentRound(await five());
+    ws().upsertAssessmentRound(conflictView(await check("conflict-level"), { l2: [2, 2, 2] }));
+    useWorkspaceStore.setState({ sprints: [{ id: "s1", name: "Sprint 14" } as never] });
+    // Named as the pair section names a round: "Paired with Team view, 1 Nov 2026".
+    const pair = await detail({ roundId: "asmt_out0001", pairWith: "asmt_team0001" });
+    expect(pair).toBe("Round: “Outside view” · Pair with: “Team view”, 1 Nov 2026");
+    expect(pair).not.toContain("asmt_");
+    await run("set_round", { roundId: "asmt_out0001", pairWith: "asmt_team0001" });
+    // null unpairs: the card says from which round, where it used to say nothing.
+    expect(await detail({ roundId: "asmt_team0001", pairWith: null })).toBe(
+      "Round: “Team view” · Unpair from “Outside view”, 2 Nov 2026"
+    );
+    // Already paired with it: nothing about the pair changes, so the card names none.
+    expect(
+      await detail({ roundId: "asmt_team0001", pairWith: "asmt_out0001", sprintId: "s1" })
+    ).toBe("Round: “Team view” · Sprint: “Sprint 14”");
+    expect(
+      await detail({
+        roundId: "asmt_team0001",
+        name: "Sprint 14 check",
+        date: "2026-10-30",
+        note: "",
+      })
+    ).toBe("Round: “Team view” · Round name: “Sprint 14 check” · Taken on: 30 Oct 2026");
+    expect(await detail({ roundId: "asmt_view001", name: "Office move" })).toBe(
+      "Your view: “Release-date disagreement” · The situation: “Office move”"
+    );
+    // set_round would refuse: the card falls back to its own reading.
+    expect(await detail({ roundId: "asmt_team0001", pairWith: "asmt_five0001" })).toBeNull();
+    expect(await detail({ roundId: "asmt_team0001", pairWith: "asmt_gone" })).toBeNull();
+    expect(await detail({ roundId: "asmt_nope", name: "x" })).toBeNull();
+    expect(await detail({ roundId: "asmt_team0001", sprintId: "s9" })).toBeNull();
+    expect(
+      await detail({ roundId: "asmt_team0001", date: addDays(todayLocalISO(), 3) })
+    ).toBeNull();
   });
 
   it("changes a coach's own view and answers with its date and level only", async () => {
