@@ -360,6 +360,54 @@ describe("tool.product_canvas writes", () => {
     expect(stored("pcanvas_1")!.updatedAt).not.toBe(STAMP);
   });
 
+  it("add_items' and set_field's confirm cards name the box by its label and quote its words", async () => {
+    const detail = (name: string, params: Record<string, unknown>) => {
+      const a = registry.get(`tool.product_canvas.${name}`)!;
+      return a.confirmDetail!(a.paramsSchema.parse(params));
+    };
+    expect(
+      await detail("add_items", {
+        canvasId: "pcanvas_1",
+        section: "gains",
+        items: [{ text: "One-click export" }, { text: "Saved filters" }, { text: "Dark mode" }],
+      })
+    ).toBe("Box: What they hope for · Lines: “One-click export”, “Saved filters” and 1 more");
+    expect(
+      await detail("add_items", {
+        canvasId: "pcanvas_1",
+        section: "pains",
+        items: [{ text: "Rent" }],
+      })
+    ).toBe("Box: What gets in the way · Line: “Rent”");
+    expect(
+      await detail("set_field", {
+        canvasId: "pcanvas_pr",
+        field: "launch-date",
+        text: "2099-03-01",
+      })
+    ).toBe("Box: Launch date · Text: 1 Mar 2099");
+    expect(
+      await detail("set_field", {
+        canvasId: "pcanvas_pr",
+        field: "headline",
+        text: "Pay in one tap",
+      })
+    ).toBe("Box: Headline · Text: “Pay in one tap”");
+    expect(
+      await detail("set_field", { canvasId: "pcanvas_1", field: "customer", text: null })
+    ).toBe("Box: The customer group · Clears the box");
+    // The write would be refused: the card falls back to its own reading.
+    for (const [name, params] of [
+      ["add_items", { canvasId: "pcanvas_1", section: "customer", items: [{ text: "x" }] }],
+      ["add_items", { canvasId: "pcanvas_1", section: "nope", items: [{ text: "x" }] }],
+      ["add_items", { canvasId: "nope", section: "pains", items: [{ text: "x" }] }],
+      ["set_field", { canvasId: "pcanvas_pr", field: "launch-date", text: "2020-01-01" }],
+      ["set_field", { canvasId: "pcanvas_1", field: "pains", text: "x" }],
+    ] as const) {
+      expect(await detail(name, params), JSON.stringify(params)).toBeNull();
+    }
+  });
+
   it("refuses an unknown canvas or box, a one-line box and a full box", async () => {
     const add = (params: Record<string, unknown>) =>
       run<{ added: boolean; reason: string }>("tool.product_canvas.add_items", {

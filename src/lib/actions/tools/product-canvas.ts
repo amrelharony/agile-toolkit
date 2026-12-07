@@ -35,7 +35,7 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
-import { detailLine, quotedList, quotedWords, type DetailField } from "../confirm-words";
+import { dateWords, detailLine, quotedList, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   serverGetEntity,
@@ -72,7 +72,7 @@ import { ideasOf, inboxCounts, mergeIdeas, rootOf, unmergeIdea } from "@/lib/pro
 import { HYPOTHESIS_TRACKER_ID, linkedTest } from "@/lib/hypotheses/model";
 import { activeGoal } from "@/lib/product-goal/model";
 import { PRODUCT_GOAL_STORE_KEY, visionFromBlob } from "@/lib/product-goal/prefs";
-import { BUILT_FORMATS, PRODUCT_FORMATS } from "@/lib/product-canvas/formats";
+import { BUILT_FORMATS, PRODUCT_FORMATS, sectionDef } from "@/lib/product-canvas/formats";
 import {
   DETAIL_MAX,
   ITEM_MAX,
@@ -499,6 +499,26 @@ async function addItems(store: Store, p: z.infer<typeof AddItemsParams>) {
   return { added: true as const, ids: w.ids ?? [], lines: itemCount(w.canvas) };
 }
 
+/** A canvas as this browser holds it, read as the verbs read it; null when there is none. */
+const browserCanvas = (id: string) =>
+  readCanvas((ws().productCanvases ?? []).find((c) => c.id === id));
+
+/**
+ * add_items' confirm card line: the box by its label in the canvas's format
+ * and its first lines quoted ("Box: What they hope for · Lines: “One-click
+ * export”, “Saved filters”"), never the box's id. Null, for the arguments
+ * read one by one, when the add would be refused (the model's withItems).
+ */
+function addItemsConfirmDetail(p: z.infer<typeof AddItemsParams>): string | null {
+  const c = browserCanvas(p.canvasId);
+  const def = c ? sectionDef(formatOf(c), p.section) : null;
+  if (!c || !def || !withItems(c, p.section, p.items, nowIso()).ok) return null;
+  return detailLine([
+    ["Box", def.label],
+    [p.items.length === 1 ? "Line" : "Lines", quotedList(p.items.map((i) => i.text))],
+  ]);
+}
+
 // ──────── tool.product_canvas.add_items ────────
 registry.register({
   id: "tool.product_canvas.add_items",
@@ -508,6 +528,7 @@ registry.register({
   requiresConfirmation: false,
   description: `Add up to 12 lines to the end of one list box on a product canvas, all or none. A line takes an answer only in a box that lists questions, and a fact-or-guess mark only in a box that marks them. A one-line or paragraph box is set with set_field. Returns {added: true, ids, lines}, or {added: false, reason: 'not_found' | 'unknown_section' | 'not_a_list' | 'section_full' | 'canvas_full' | 'too_big' | 'blank' | 'too_long', message} (each box holds its own number of lines, and a canvas ${TOOL_LIST_MAX.canvasItems} in all).`,
   paramsSchema: AddItemsParams,
+  confirmDetail: addItemsConfirmDetail,
   handler: (params) => addItems(browserStore, params),
   mcpHandler: (params, ctx) => addItems(serverStore(ctx.userId), params),
 });
@@ -582,7 +603,7 @@ const linkWord = (boxId: string) =>
  * change would be refused (the model's own check, withItemPatch).
  */
 function updateItemConfirmDetail(p: z.infer<typeof UpdateItemParams>): string | null {
-  const c = readCanvas((ws().productCanvases ?? []).find((x) => x.id === p.canvasId));
+  const c = browserCanvas(p.canvasId);
   const found = c ? findItem(c, p.itemId) : null;
   const patch = itemPatch(p);
   if (!c || !found || !withItemPatch(c, p.itemId, patch, nowIso()).ok) return null;
@@ -646,6 +667,28 @@ async function setField(store: Store, p: z.infer<typeof SetFieldParams>) {
   return { set: true as const, cleared: !text?.trim() };
 }
 
+/**
+ * set_field's confirm card line: the box by its label in the canvas's format
+ * and its words, quoted, or a day as a person writes one ("Box: Launch date
+ * · Text: 1 Mar 2027"); "Clears the box" for none. Never the box's id. Null,
+ * for the arguments read one by one, when the set would be refused (a launch
+ * date that isn't a day ahead, or the model's withText).
+ */
+function setFieldConfirmDetail(p: z.infer<typeof SetFieldParams>): string | null {
+  const c = browserCanvas(p.canvasId);
+  const def = c ? sectionDef(formatOf(c), p.field) : null;
+  if (!c || !def) return null;
+  let text = p.text;
+  if (p.field === "launch-date" && text) {
+    const v = validateLaunchDate(text, todayIso(), { typed: true });
+    if (!v.ok) return null;
+    text = v.values;
+  }
+  if (!withText(c, p.field, text, nowIso()).ok) return null;
+  const words = text?.trim() ? (dateWords(text) ?? quotedWords(text)) : "";
+  return detailLine([["Box", def.label], words ? ["Text", words] : ["Clears the box", ""]]);
+}
+
 // ──────── tool.product_canvas.set_field ────────
 registry.register({
   id: "tool.product_canvas.set_field",
@@ -656,6 +699,7 @@ registry.register({
   description:
     "Set or clear a one-line or paragraph box on a product canvas (the vision, a pitch part, the customer group, the business problem, a press release part, the launch date, an idea's problem and our idea, a business case's epic, expectations and costs, a Shape Up pitch's problem and solution). Returns {set: true, cleared}, or {set: false, reason: 'not_found' | 'unknown_section' | 'not_an_answer' | 'too_long' | 'bad_date' | 'canvas_full' | 'too_big', message}.",
   paramsSchema: SetFieldParams,
+  confirmDetail: setFieldConfirmDetail,
   handler: (params) => setField(browserStore, params),
   mcpHandler: (params, ctx) => setField(serverStore(ctx.userId), params),
 });

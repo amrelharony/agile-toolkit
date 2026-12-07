@@ -30,6 +30,7 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import { detailLine, quotedList, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import { browserRiskStore, serverRiskStore } from "./risk-register";
@@ -447,6 +448,39 @@ async function addItems(store: Store, params: z.infer<typeof AddItemsParams>) {
   return { added, skipped: params.items.length - added, ...(reason ? { reason } : {}) };
 }
 
+/**
+ * add_items' confirm card line: the section by its label in the kickoff's
+ * format (KICKOFF_FORMAT_DEFS), never its id, and the first lines quoted
+ * ("Section: What we'll have done together · Lines: “Ship the API”, “Move
+ * the cards”"). A section that holds one answer takes the first line only,
+ * and says when it replaces the answer there. A line with no words but an
+ * owner (the team's people) reads as the owner. Null, for the arguments read
+ * one by one, when the add is refused: no such kickoff or section, an
+ * example, no line with words, or a filled answer with no replace.
+ */
+function addItemsConfirmDetail(params: z.infer<typeof AddItemsParams>): string | null {
+  const k = normalizeKickoff((ws().kickoffs ?? []).find((r) => r.id === params.kickoffId));
+  if (!k || isExampleId(k.id)) return null;
+  const def = kickoffSection(formatOf(k), params.section);
+  if (!def) return null;
+  const lines = params.items.map((i) => i.text || i.owner || "").filter((t) => t.trim());
+  if (lines.length === 0) return null;
+  if (def.kind === "list") {
+    return detailLine([
+      ["Section", def.label],
+      [lines.length === 1 ? "Line" : "Lines", quotedList(lines)],
+    ]);
+  }
+  const filled = itemsOf(k, def.id).length > 0;
+  if (filled && !params.replace) return null;
+  const fields: DetailField[] = [
+    ["Section", def.label],
+    ["Line", quotedWords(lines[0])],
+  ];
+  if (filled) fields.push(["Replaces the answer there", ""]);
+  return detailLine(fields);
+}
+
 // ──────── tool.kickoff.add_items ────────
 registry.register({
   id: "tool.kickoff.add_items",
@@ -457,6 +491,7 @@ registry.register({
   description:
     "Add lines to one section of a kickoff, up to the room it has left; a line it already holds is skipped. For a section that holds one answer, pass replace: true to change the answer there. Owners go only where the section has an owner; for a Team Canvas's 'people', the owner is the person and the text their role. Returns {added, skipped, reason?}: reason 'not_found', 'example' (example kickoffs aren't changed), 'unknown_section', 'full' (some or all didn't fit), 'single_filled' or 'too_large'.",
   paramsSchema: AddItemsParams,
+  confirmDetail: addItemsConfirmDetail,
   handler: (params) => addItems(browserStore, params),
   mcpHandler: (params, ctx) => addItems(serverStore(ctx.userId), params),
 });
