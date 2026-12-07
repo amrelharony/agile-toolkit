@@ -224,6 +224,25 @@ describe("AiButton", () => {
     expect(screen.getAllByText("Type a question first.").length).toBeGreaterThan(0);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("keeps the same button, and its focus, when a reason comes or goes", () => {
+    window.localStorage.setItem(VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION);
+    const props = {
+      task: suggestOptionsTask,
+      input: () => ({ question: QUESTION }),
+      onResult: vi.fn(),
+    };
+    const { rerender } = render(<AiButton {...props} />);
+    const main = screen.getByRole("button", { name: "Ask Amr" });
+    main.focus();
+    // An accept that fills the list gives the button a reason: it isn't replaced.
+    rerender(<AiButton {...props} disabledReason="The list is full." />);
+    expect(screen.getByRole("button", { name: "Ask Amr" })).toBe(main);
+    expect(document.activeElement).toBe(main);
+    rerender(<AiButton {...props} />);
+    expect(screen.getByRole("button", { name: "Ask Amr" })).toBe(main);
+    expect(document.activeElement).toBe(main);
+  });
 });
 
 // ── With a lazy ref (what pages pass, from `@/lib/ai/tasks/<id>.lite`) ─────
