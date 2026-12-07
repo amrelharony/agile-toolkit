@@ -12,7 +12,9 @@ import {
   detailLine,
   isUuidId,
   percentWords,
+  quotedList,
   quotedWords,
+  shownList,
 } from "@/lib/actions/confirm-words";
 
 const UUID = "3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b";
@@ -130,6 +132,15 @@ describe("the other words", () => {
     expect(quotedWords(`${"x".repeat(38)}🇪🇬🇪🇬🇪🇬`)).toBe(`“${"x".repeat(38)}🇪🇬…”`);
     expect(quotedWords(`${"x".repeat(38)}👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧`)).toBe(`“${"x".repeat(38)}👨‍👩‍👧…”`);
     expect(quotedWords("🇪🇬".repeat(40))).toBe(`“${"🇪🇬".repeat(40)}”`);
+  });
+
+  it("quotes the first lines of a list, then counts the rest", () => {
+    expect(quotedList(["Slow checkout", "Lost carts"])).toBe("“Slow checkout”, “Lost carts”");
+    expect(quotedList(["A", " ", "B", "C", "D"])).toBe("“A”, “B” and 2 more");
+    expect(quotedList(["A", "B", "C"], 1)).toBe("“A” and 2 more");
+    expect(quotedList(["", "  "])).toBe("");
+    // Lines already in the card's words keep what follows the quote.
+    expect(shownList(["“A” (Ana)", "", "“B”", "“C”"])).toBe("“A” (Ana), “B” and 1 more");
   });
 
   it("writes a 0..1 share as a percent, to at most 4 decimals, keeping an SLO's nines", () => {

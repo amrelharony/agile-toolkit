@@ -276,6 +276,21 @@ describe("withCardDefaults", () => {
     expect(counts).toMatchObject({ topLevel: 2, grouped: 1, undrawn: 0 });
   });
 
+  it("reads a seismograph card's day as votes are read, and drops one it can't read", () => {
+    const sent = (day: unknown) =>
+      withCardDefaults({ id: "d", columnKey: "highs", text: "x", day } as unknown as RetroCard);
+    // A whole number in range, or one sent as text: stored as the number the chart reads.
+    expect(sent(2).day).toBe(2);
+    expect(sent("6").day).toBe(6);
+    expect(sent(" 0 ").day).toBe(0);
+    // Anything else would only show as "No day": it goes.
+    for (const day of ["Monday", 2.5, -1, 31, "", null, Number.NaN]) {
+      expect(sent(day), String(day)).not.toHaveProperty("day");
+    }
+    // A card with no day gets none.
+    expect(withCardDefaults(card("c", "highs"))).not.toHaveProperty("day");
+  });
+
   it("reads a flag sent as the text true, in any case", () => {
     const sent = [
       { id: "a", columnKey: "start", text: "x", isActionItem: "true", discussing: " TRUE " },

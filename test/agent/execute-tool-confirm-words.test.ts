@@ -106,6 +106,25 @@ describe("the card's own reading of the arguments", () => {
     expect(detail).toBe("End date: “2026-02-30”");
   });
 
+  it("leaves out a bug's or an idea's id kept under a key that doesn't say id", async () => {
+    // Prefixed nanoids, no UUID, under duplicateOf and mergeInto (ID_VALUE_KEYS).
+    expect(
+      await detailOf("workspace_bug_report_update", {
+        id: "bug_A1b2C3d4",
+        patch: { status: "closed", closeReason: "duplicate", duplicateOf: "bug_P8sL2vN4" },
+      })
+    ).toBe("Status: Closed · Close reason: Duplicate");
+    // No such idea, so triage_idea's own line falls back to the card's reading.
+    useWorkspaceStore.setState({ productCanvases: [] });
+    expect(
+      await detailOf("tool_product_canvas_triage_idea", {
+        canvasId: "pcanvas_Id000001",
+        status: "merged",
+        mergeInto: "pcanvas_Zx98Yw76",
+      })
+    ).toBe("Status: Merged");
+  });
+
   it("reads a generated update's patch by the entity's own fields", async () => {
     const sprint = await inZone("Europe/London", () =>
       detailOf("workspace_sprint_update", {
