@@ -77,7 +77,7 @@ import {
   type WorkflowBoard,
   type WorkflowPatch,
 } from "@/lib/kanban/workflow";
-import { stampBoardBlocks, withSpellNote } from "@/lib/flow/block-stamps";
+import { openSpellIndex, stampBoardBlocks, withSpellNote } from "@/lib/flow/block-stamps";
 import { validateTargetSplit, withTargetSplit } from "@/lib/flow/work-types";
 import { defaultClusterSide } from "@/lib/impediments/clusters";
 import { isExampleId } from "@/lib/utils/example-id";
@@ -744,7 +744,10 @@ function setBlockedConfirmDetail(params: z.infer<typeof SetBlockedParams>): stri
   if ("ok" in plan) return null;
   const fields: DetailField[] = [["Card", quotedWords(plan.card.title)]];
   const log = plan.card.blockLog ?? [];
-  const spell = log[log.length - 1];
+  // The spell set_blocked notes: on a block the open one (withSpellNote),
+  // which isn't always the last when an older spell was left without an
+  // end; on an unblock the last, the one it just closed.
+  const spell = params.blocked ? log[openSpellIndex(log)] : log[log.length - 1];
   // Only what was sent: the spell may hold an older note this call leaves be.
   const cause = params.cause?.trim() ? quotedWords(spell?.cause ?? "") : "";
   if (cause) fields.push(["What blocks it", cause]);

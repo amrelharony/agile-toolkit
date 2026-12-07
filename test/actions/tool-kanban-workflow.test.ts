@@ -431,6 +431,41 @@ describe("set_blocked", () => {
     );
   });
 
+  it("the confirm card reads a block's note from the spell set_blocked writes it on", async () => {
+    const a = registry.get("tool.kanban.set_blocked")!;
+    const detail = (params: Record<string, unknown>) =>
+      a.confirmDetail!(a.paramsSchema.parse(params));
+    // An open spell before a closed one, as a sync or a backfill can leave
+    // it: a block notes the open spell, not the last.
+    useWorkspaceStore.setState({
+      kanbanBoards: [
+        {
+          id: KANBAN_BOARD_ID,
+          wipLimits: LIMITS,
+          cards: [
+            card("b", {
+              title: "Fix login",
+              blocked: true,
+              blockLog: [
+                { from: "2026-11-25T09:00:00.000Z" },
+                {
+                  from: "2026-11-23T09:00:00.000Z",
+                  to: "2026-11-24T09:00:00.000Z",
+                  cause: "Old note",
+                },
+              ],
+            }),
+          ],
+        },
+      ],
+    });
+    const params = { cardId: "b", blocked: true, cause: "New note" };
+    expect(await detail(params)).toBe("Card: “Fix login” · What blocks it: “New note”");
+    await run("tool.kanban.set_blocked", params);
+    const saved = useWorkspaceStore.getState().kanbanBoards?.[0].cards[0].blockLog;
+    expect(saved?.[0]).toMatchObject({ cause: "New note" });
+  });
+
   it("writes the spell over MCP too", async () => {
     rows.set(`${KIND_BOARD}/${KANBAN_BOARD_ID}`, {
       id: KANBAN_BOARD_ID,
