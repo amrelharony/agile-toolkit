@@ -86,7 +86,7 @@ import {
   voteCount,
   type RetroColumnCount,
 } from "@/lib/retro/cards";
-import { detailLine, quotedWords } from "../confirm-words";
+import { detailLine, quotedWords, type DetailField } from "../confirm-words";
 import { PHASE_STEPS, phaseDescription, phaseLabel, phaseStep } from "@/lib/retro/phases";
 import { retroFacts } from "@/lib/retro/facts";
 import { targetDoneIn } from "@/lib/retro/actions";
@@ -549,17 +549,46 @@ async function addCard(
  * add_card's confirm line, in the page's words: the column by the name the
  * board gives it (a custom column's own name, not its key) and the text,
  * quoted and cut as the card quotes any argument (confirm-words).
- * Null, so the card falls back to the arguments, when there is no current
- * board or the key isn't one of its columns (add_card then refuses).
+ * On an Emotional Seismograph board it names the day too, as the chart does
+ * ("Day 3"); any other board ignores a day (add_card's dayIgnored), so the
+ * card doesn't say one. Null, so the card falls back to the arguments, when
+ * there is no current board or the key isn't one of its columns (add_card
+ * then refuses).
  */
-async function addCardDetail(params: { columnKey: string; text: string }): Promise<string | null> {
+async function addCardDetail(params: {
+  columnKey: string;
+  text: string;
+  day?: number;
+}): Promise<string | null> {
   const board = await browserStore.getBoard(RETRO_CURRENT_ID);
   if (!board || board.archivedAt) return null;
   const label = columnLabel(board, params.columnKey);
   if (!label) return null;
-  return detailLine([
+  const fields: DetailField[] = [
     ["Column", label],
     ["Text", quotedWords(params.text)],
+  ];
+  if (params.day !== undefined && isSeismograph(board)) fields.push(["", `Day ${params.day}`]);
+  return detailLine(fields);
+}
+
+/**
+ * set_card_day's confirm line: the card by its text (its id is a UUID, which
+ * a card never shows) and the day as the chart names it ("Day 3"), or "No
+ * day" when day is null. Null, so the card falls back to the arguments, when
+ * set_card_day would refuse (no current board, not a seismograph, no such card).
+ */
+async function setCardDayDetail(params: {
+  cardId: string;
+  day: number | null;
+}): Promise<string | null> {
+  const board = await browserStore.getBoard(RETRO_CURRENT_ID);
+  if (!board || board.archivedAt || !isSeismograph(board)) return null;
+  const card = board.cards.find((c) => c.id === params.cardId);
+  if (!card) return null;
+  return detailLine([
+    ["Card", quotedWords(String(card.text ?? ""))],
+    ["", params.day === null ? "No day" : `Day ${params.day}`],
   ]);
 }
 
@@ -814,6 +843,8 @@ registry.register({
   name: "set_card_day",
   category: "write",
   requiresConfirmation: false,
+  // The card names the retro card by its text and the day as the chart does.
+  confirmDetail: setCardDayDetail,
   description:
     "Place a card of the current Emotional Seismograph board on the sprint day it happened, or take its day away with day: null. Returns {updated: true, day, charted, lastDay (the board's last day: its sprint's last, Day 9 with no sprint)}, or {updated: false, reason: 'no_retro' | 'not_seismograph' | 'unknown_card'}. charted is true only when the chart draws the card on that day. It's false with day: null, with a day past lastDay (the card keeps it and list_state lists it under unplaced), and for a card the chart doesn't draw by its own day: an action item, a carried-over action, a card sent from another tool, or a card whose group charts by another card's day.",
   paramsSchema: z.object({
