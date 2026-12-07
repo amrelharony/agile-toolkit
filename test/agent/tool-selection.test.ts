@@ -564,6 +564,37 @@ describe("selectTurnToolIds on the real registry", () => {
       }
     });
 
+    // P3.9a: Flow Games' six verbs on its own page, beside the roster and the
+    // flow reads its players and next steps use. Its next steps go to Kanban
+    // and Flow Insights, and a debrief line goes to Retro Actions or the
+    // Working Agreement, but none of those pages offers Amr its verbs.
+    it("gives Flow Games' page its own verbs and reads, and the pages it reaches none of its verbs", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      const verbs = [
+        "list_state",
+        "compare_batches",
+        "start_run",
+        "record_round",
+        "compute_coin_flip_kanban",
+        "compute_debt",
+      ].map((verb) => `tool.flow_games.${verb}`);
+      expect(own("flow-games")).toEqual(
+        expect.arrayContaining([
+          ...verbs,
+          "workspace.team_member.list",
+          "workspace.kanban_board.list",
+          "workspace.story.list",
+          "workspace.sprint.list",
+        ])
+      );
+      for (const other of ["kanban", "flow-insights", "retro-actions", "working-agreement"]) {
+        expect(
+          own(other).filter((id) => id.startsWith("tool.flow_games.")),
+          other
+        ).toEqual([]);
+      }
+    });
+
     // P3.8c: the product games' five verbs and the borrowed wall's room verbs
     // on Buy-a-Feature's page; the Hypothesis Tracker, Sprint Planning and the
     // Epic Roadmap take its sends, the box asks the room in Quick Vote, the

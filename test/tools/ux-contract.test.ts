@@ -168,6 +168,7 @@ const SHELVED_UPGRADED_TOOLS = [
   "open-space",
   "team-topologies",
   "meddlers",
+  "flow-games",
 ];
 
 /**

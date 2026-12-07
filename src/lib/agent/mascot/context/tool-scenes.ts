@@ -720,6 +720,15 @@ export const TOOL_SCENES: readonly ToolScenes[] = [
   // Choose this one cheers ("meddlers", "agreed") in the same tick as structure_chosen, so the
   // scene keys on the cheer: the team settling on one, as in Planning Poker.
   { toolId: "meddlers", open: [], actions: { amr_cheer: ["poker.agree"] } },
+  // A round started (a dot game or ball pass round on the dock, a coin-flip round, a real-coin
+  // stopwatch) is the timer set, and the dock's round running out plays the timer done, as on
+  // Ice Breaker. Finish game dances ("flow-games", "milestone") with no scene of its own. It
+  // reads no player's or team's name.
+  {
+    toolId: "flow-games",
+    open: [],
+    actions: { round_started: ["timer"], timer_finished: ["timer.done"] },
+  },
 ];
 
 const BY_TOOL = new Map(TOOL_SCENES.map((t) => [t.toolId, t]));

@@ -139,22 +139,37 @@ export interface LittlesLaw {
 export function littlesLaw(
   points: readonly { date: string; wip: number; done: number }[]
 ): LittlesLaw | null {
-  const dated = points
-    .map((p) => ({ n: dayNumber(p.date), wip: p.wip, done: p.done }))
-    .filter(
-      (p): p is { n: number; wip: number; done: number } =>
-        p.n !== null && Number.isFinite(p.wip) && Number.isFinite(p.done)
-    )
-    .sort((a, b) => a.n - b.n);
-  if (dated.length < 2) return null;
-  const first = dated[0];
-  const last = dated[dated.length - 1];
-  const days = last.n - first.n;
-  if (days <= 0) return null;
-  const throughputPerDay = (last.done - first.done) / days;
+  return littlesLawByDay(
+    points.flatMap((p) => {
+      const day = dayNumber(p.date);
+      return day === null ? [] : [{ day, wip: p.wip, done: p.done }];
+    })
+  );
+}
+
+/**
+ * Little's Law's date-free core: the same rule as `littlesLaw`, over
+ * numbered days (in any order) instead of dates, for counts kept by day
+ * number, such as a game's day 0 and the end of each day played. Points
+ * with a day, WIP or done that isn't a finite number are left out. Null with
+ * fewer than 2 distinct days or no throughput (done flat or falling).
+ */
+export function littlesLawByDay(
+  points: readonly { day: number; wip: number; done: number }[]
+): LittlesLaw | null {
+  const days = points
+    .filter((p) => Number.isFinite(p.day) && Number.isFinite(p.wip) && Number.isFinite(p.done))
+    .slice()
+    .sort((a, b) => a.day - b.day);
+  if (days.length < 2) return null;
+  const first = days[0];
+  const last = days[days.length - 1];
+  const elapsed = last.day - first.day;
+  if (elapsed <= 0) return null;
+  const throughputPerDay = (last.done - first.done) / elapsed;
   if (!(throughputPerDay > 0)) return null;
-  const avgWip = dated.reduce((sum, p) => sum + p.wip, 0) / dated.length;
-  return { days, avgWip, throughputPerDay, leadTimeDays: avgWip / throughputPerDay };
+  const avgWip = days.reduce((sum, p) => sum + p.wip, 0) / days.length;
+  return { days: elapsed, avgWip, throughputPerDay, leadTimeDays: avgWip / throughputPerDay };
 }
 
 /**

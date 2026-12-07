@@ -30,6 +30,7 @@ const NEW_TOOL_CATALOGS: readonly string[] = [
   "TEAM_TOPOLOGIES_ACTIONS", // P3.10a
   "RETEAMING_ACTIONS", // P3.10a
   "MEDDLERS_ACTIONS", // P3.10a
+  "FLOW_GAMES_ACTIONS", // P3.9a
 ];
 
 /** The names phase 3 adds to existing tools' catalogs, by catalog and key (appended at each landing). */

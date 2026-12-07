@@ -355,11 +355,11 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Click a game, add the players, and press Start game.",
-      "Penny game: Simulate shows how the batch size changes when the first coins come out, or Play with real coins and press First coins out and All done for each batch size.",
-      "Dot game and Ball pass: Start round runs each round on the timer; then type what got done and what you'll change.",
-      "Coin-flip kanban: press Heads or Tails for each player each day, or Flip for everyone, then play a round with WIP limits and compare.",
-      "Debt dice: each sprint, choose what to spend on tidying up, then Roll, or type the total the team really rolled.",
-      "Finish game, then Ask Amr for debrief questions or Suggest without AI, and send a takeaway to Retro Actions or the Working Agreement.",
+      "Penny game: Simulate shows how the batch size changes when the first coins come out, or Play with real coins and press Start, First coins out and All done for each batch size.",
+      "Dot game: Start round runs the round on the timer; then type the counts and press Save round. Ball pass: Start round, then Next step through Plan, Play (press +1 ball for each ball passed) and Improve, and Finish round.",
+      "Coin-flip kanban: press Start round 1, then Heads or Tails for each player each day, or Flip for everyone. Start the next round With limits and compare the rounds.",
+      "Debt dice: before each sprint, tick Tidy up the code, Automate the tests or Rush it, then press Roll, or type the total your team rolled and press Save total.",
+      "Finish game, then Ask Amr for debrief questions or Suggest without AI, press Keep on the lines that fit, and send a kept line to Retro Actions or the Working Agreement.",
     ],
     tips: [
       "Play first and explain after: people learn more from what they felt than from the rules.",

@@ -21,6 +21,7 @@ import { mapExamplesPrompt, mapQuestionsPrompt, mapRulesPrompt } from "./example
 import { agendaPrompt } from "./facilitator-timers.server";
 import { feedbackStudioSummaryPrompt } from "./feedback-studio.server";
 import { feedbackRewritePrompt } from "./feedback-studio-rewrite.server";
+import { flowGamesDebriefPrompt } from "./flow-games.server";
 import { flowInsightsClassifyPrompt } from "./flow-insights.server";
 import { hillChartUpdateNotePrompt } from "./hill-chart.server";
 import { hiringDraftQuestionsPrompt, hiringReviewQuestionsPrompt } from "./hiring-kit.server";
@@ -96,6 +97,7 @@ export const AI_PROMPTS: readonly (AiTaskPrompt<any> & { taskId: string })[] = [
   agendaPrompt,
   feedbackStudioSummaryPrompt,
   feedbackRewritePrompt,
+  flowGamesDebriefPrompt,
   flowInsightsClassifyPrompt,
   hillChartUpdateNotePrompt,
   hiringDraftQuestionsPrompt,

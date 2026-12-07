@@ -12,6 +12,6 @@
 
 /** Beside the debrief's Ask Amr, shown only while it will send. */
 export const FLOW_GAMES_AI_LINE =
-  "Sends the game, each round's numbers and any round notes you typed to the AI service. The page leaves out the players' and teams' names.";
+  "Sends the game, the numbers of each round or team and any round notes you typed to the AI service. The page leaves out the players' and teams' names.";
 
 // Chains append their own constants below this line.
