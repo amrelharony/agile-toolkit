@@ -101,6 +101,7 @@ vi.mock("@/components/collab/quiz-room/host-quiz-room", () => ({
 import { QuizClient } from "@/app/(tools)/quiz/quiz-client";
 import { EXAMPLE_QUIZ_ID } from "@/app/(tools)/quiz/example";
 import {
+  LIVE_PICKER_CLOSE_REASON,
   LIVE_PICKER_REASON,
   LIVE_WAY_NAMES,
   SCREEN_WHILE_LIVE,
@@ -124,6 +125,7 @@ interface StandInProps {
   onSave?: SaveQuizResult;
   endRoomRef?: { current: (() => Promise<void>) | null };
   onUnsavedChange: (unsaved: boolean) => void;
+  onEndedChange?: (ended: boolean) => void;
   onClosed: () => void;
 }
 
@@ -197,6 +199,11 @@ function StandInRoom(props: StandInProps) {
     props.onUnsavedChange(unsaved);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unsaved]);
+  // As the real one: whether its ended panel shows, now and when that changes.
+  useEffect(() => {
+    props.onEndedChange?.(closed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [closed]);
   const result = (reached = Infinity): QuizRoundResult => ({
     gameId: props.game!.id,
     tool: "quiz",
@@ -448,6 +455,25 @@ describe("the live quiz", () => {
     expect(within(live()).getByLabelText("Questions from")).not.toBeDisabled();
     expect(within(live()).getByRole("button", { name: "Play on one screen" })).not.toBeDisabled();
     expect(within(live()).queryByText(SCREEN_WHILE_LIVE)).toBeNull();
+  });
+
+  it("says only Close is left once the room has ended, never to end it again", async () => {
+    await openLive("quiz_a");
+    await startRoom();
+    expect(within(live()).getByText(LIVE_PICKER_REASON)).toBeInTheDocument();
+    await act(async () => {
+      await (host.latest?.endRoomRef as { current: () => Promise<void> }).current();
+    });
+    expect(screen.getByText("The stand-in room has ended.")).toBeInTheDocument();
+    // Its ended panel still saves the game it held, so the picker holds it until Close.
+    const picker = within(live()).getByLabelText("Questions from") as HTMLSelectElement;
+    expect(picker).toBeDisabled();
+    expect(picker.value).toBe("quiz_a");
+    expect(within(live()).getByText(LIVE_PICKER_CLOSE_REASON)).toBeInTheDocument();
+    expect(within(live()).queryByText(LIVE_PICKER_REASON)).toBeNull();
+    await click(screen.getByRole("button", { name: "Close the stand-in room" }));
+    expect(within(live()).getByLabelText("Questions from")).not.toBeDisabled();
+    expect(within(live()).queryByText(LIVE_PICKER_CLOSE_REASON)).toBeNull();
   });
 
   it("saves counts only, with Undo, then practises what most of the team missed", async () => {
