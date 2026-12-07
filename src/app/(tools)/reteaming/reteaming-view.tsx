@@ -182,7 +182,8 @@ export function ReteamingView({
     );
     const saved = handle.read();
     if (!saved) return;
-    const w = write((cur) => ({ ...cur, appliedAt: new Date().toISOString() }));
+    const appliedAt = new Date().toISOString();
+    const w = write((cur) => ({ ...cur, appliedAt }));
     if (!w.ok) {
       if (w.message) setNote(w.message);
       return;
@@ -199,7 +200,13 @@ export function ReteamingView({
       revert: () => {
         for (const t of was) ws().upsertOrgTeam(t);
         for (const t of added) ws().removeOrgTeam(t.id);
-        handle.restore(saved);
+        // Only the applied mark goes back; edits to the change since stay.
+        write((cur) => {
+          if (cur.appliedAt !== appliedAt) return null;
+          const { appliedAt: _drop, ...rest } = cur;
+          void _drop;
+          return saved.appliedAt ? { ...rest, appliedAt: saved.appliedAt } : rest;
+        });
       },
     });
   };

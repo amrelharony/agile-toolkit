@@ -173,7 +173,6 @@ export function ReteamingClient() {
         ws().upsertReteaming(next);
         return { ok: true, reteaming: next };
       },
-      restore: (saved) => ws().upsertReteaming(saved),
       log: logFor(r.id),
     }),
     [logFor]

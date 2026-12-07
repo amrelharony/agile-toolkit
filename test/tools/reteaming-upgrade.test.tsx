@@ -421,6 +421,33 @@ describe("the checklist", () => {
     expect(byId("reteam_1").checklist).toHaveLength(1);
   });
 
+  it("takes back only its own line removal: a line ticked since stays ticked, an earlier removal stays", () => {
+    seed(
+      change({
+        checklist: [
+          { id: "c1", text: "Agree what each new team will own", when: "before" },
+          { id: "c2", text: "Move the board", when: "before" },
+          { id: "c3", text: "Book the kick-off", when: "after" },
+        ],
+      })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Remove “Move the board”" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove “Agree what each new team will own”" })
+    );
+    fireEvent.click(screen.getByRole("checkbox", { name: /Book the kick-off/ }));
+    expect(byId("reteam_1").checklist).toEqual([
+      { id: "c3", text: "Book the kick-off", when: "after", done: true },
+    ]);
+    undo("Removed “Agree what each new team will own”");
+    expect(byId("reteam_1").checklist).toEqual([
+      { id: "c1", text: "Agree what each new team will own", when: "before" },
+      { id: "c3", text: "Book the kick-off", when: "after", done: true },
+    ]);
+    expect(toastSpy.error).not.toHaveBeenCalled();
+  });
+
   it("saves a line's owner once when the field is left or on Enter, keeping a space as it's typed", () => {
     seed(change());
     renderPage();

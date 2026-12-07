@@ -33,17 +33,27 @@ import {
   oneLine,
   peopleCount,
   peopleFromMap,
+  removedPerson,
+  removedTeam,
   reteamingWarnings,
   splitTargets,
   teamKey,
   teamProblem,
   teamSizes,
+  toMoves,
   withCardPlaced,
+  withMovesUndone,
   withPeopleAdded,
+  withPersonBack,
+  withRenameUndone,
   withSplit,
   withTeamAdded,
+  withTeamBack,
   withTeamRemoved,
   withTeamRenamed,
+  withoutAddedPeople,
+  type RemovedPerson,
+  type RemovedTeam,
 } from "@/lib/reteaming/model";
 import { RETEAMING_MAX, type OrgTeam, type Reteaming } from "@/lib/stores/workspace-types";
 import { hashSeed } from "@/lib/utils/random";
@@ -87,14 +97,15 @@ export function PeopleCard({
       moves: next.people.filter(moves).length,
     });
 
-  /** A change with Undo, which puts the whole change back as it was. */
+  /** A change with Undo, which takes back only this change (`revert`, on the change as it is then). */
   const undoably = (
     label: string,
     toastId: string,
     fn: (cur: Reteaming) => Reteaming | null,
+    revert: (cur: Reteaming) => Reteaming | string | null,
     after?: (next: Reteaming) => void
   ) => {
-    const w = writeWithUndo(handle, { label, id: toastId, change: fn, after });
+    const w = writeWithUndo(handle, { label, id: toastId, change: fn, revert, after });
     if (!w.ok) {
       if (w.message) setNote(w.message);
       return false;
@@ -127,10 +138,18 @@ export function PeopleCard({
       return;
     }
     const old = r.teams[renaming.index];
+    let names: { was: string; now: string } | null = null;
     const done = undoably(
       `Renamed “${short(old ?? "")}”`,
       `reteaming-rename-${r.id}`,
-      (cur) => withTeamRenamed(cur, renaming.index, renaming.name),
+      (cur) => {
+        const was = cur.teams[renaming.index];
+        const next = withTeamRenamed(cur, renaming.index, renaming.name);
+        const now = next.teams[renaming.index];
+        names = was !== undefined && now !== undefined ? { was, now } : null;
+        return next;
+      },
+      (cur) => (names ? withRenameUndone(cur, names.now, names.was) : null),
       () => log(RETEAMING_ACTIONS.RETEAMING_UPDATED, { pattern: r.pattern })
     );
     if (done) setRenaming(null);
@@ -141,10 +160,15 @@ export function PeopleCard({
       setNote("A change needs at least one team. Add another before removing this one.");
       return;
     }
+    let removed: RemovedTeam | null = null;
     const done = undoably(
       `Removed the team “${short(name ?? "")}”`,
       `reteaming-remove-team-${r.id}`,
-      (cur) => withTeamRemoved(cur, index),
+      (cur) => {
+        removed = removedTeam(cur, index);
+        return removed ? withTeamRemoved(cur, index) : null;
+      },
+      (cur) => (removed ? withTeamBack(cur, removed) : null),
       () => log(RETEAMING_ACTIONS.RETEAMING_UPDATED, { pattern: r.pattern })
     );
     if (!done) return;
@@ -158,20 +182,21 @@ export function PeopleCard({
 
   /* ── People ────────────────────────────────────────────────────── */
   const addFromMap = () => {
-    let added = 0;
+    let added: string[] = [];
     undoably(
       `Added ${peopleCount(fromMap.length)} from the team map`,
       `reteaming-people-map-${r.id}`,
       (cur) => {
         const next = withPeopleAdded(cur, fromMap);
-        added = next.added.length;
+        added = next.added;
         return next.reteaming;
       },
+      (cur) => withoutAddedPeople(cur, added),
       (next) => {
         logPeople(next);
-        if (added < fromMap.length) {
+        if (added.length < fromMap.length) {
           setNote(
-            `${peopleCount(fromMap.length - added)} didn't fit: a change lists ${RETEAMING_MAX.people} people at most.`
+            `${peopleCount(fromMap.length - added.length)} didn't fit: a change lists ${RETEAMING_MAX.people} people at most.`
           );
         }
       }
@@ -192,12 +217,18 @@ export function PeopleCard({
       setPersonError(`A change lists ${RETEAMING_MAX.people} people at most.`);
       return;
     }
+    let added: string[] = [];
     const done = undoably(
       `Added ${short(label)}`,
       `reteaming-person-${r.id}`,
-      (cur) =>
-        withPeopleAdded(cur, [{ label, from: person.from || undefined, role: person.role }])
-          .reteaming,
+      (cur) => {
+        const next = withPeopleAdded(cur, [
+          { label, from: person.from || undefined, role: person.role },
+        ]);
+        added = next.added;
+        return next.reteaming;
+      },
+      (cur) => withoutAddedPeople(cur, added),
       logPeople
     );
     if (done) {
@@ -209,10 +240,15 @@ export function PeopleCard({
   const removePerson = (id: string) => {
     const p = r.people.find((x) => x.id === id);
     if (!p) return;
+    let removed: RemovedPerson | null = null;
     undoably(
       `Took ${short(p.label)} off the board`,
       `reteaming-remove-person-${r.id}`,
-      (cur) => ({ ...cur, people: cur.people.filter((x) => x.id !== id) }),
+      (cur) => {
+        removed = removedPerson(cur, id);
+        return removed ? { ...cur, people: cur.people.filter((x) => x.id !== id) } : null;
+      },
+      (cur) => (removed ? withPersonBack(cur, removed) : null),
       logPeople
     );
   };
@@ -231,10 +267,17 @@ export function PeopleCard({
       setNote(outcome.error);
       return;
     }
+    let moved: ReturnType<typeof toMoves> = [];
     undoably(
       `Split ${short(split.from)} into ${short(split.into[0])} and ${short(split.into[1])}`,
       `reteaming-split-${r.id}`,
-      (cur) => withSplit(cur, outcome.groups, split.into),
+      (cur) => {
+        const next = withSplit(cur, outcome.groups, split.into);
+        moved = toMoves(cur, next);
+        return next;
+      },
+      // Only the people still where the split put them go back; a later move stays.
+      (cur) => withMovesUndone(cur, moved),
       () => log(RETEAMING_ACTIONS.SPLIT_SUGGESTED, { people: split.people.length })
     );
   };

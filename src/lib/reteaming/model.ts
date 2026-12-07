@@ -842,3 +842,181 @@ export function doneByQuarter(all: readonly Reteaming[]): { quarter: string; cou
     b.quarter.localeCompare(a.quarter)
   );
 }
+
+/* ── Undo: taking back one change, against the change as it is now ── */
+
+/*
+ * Each Undo takes back only its own edit, against the change as it is when
+ * Undo is pressed: a removed line, person or team goes back at its old
+ * place, an added one goes, and every other edit made in between (a line
+ * ticked, a person moved) stays. A list that's full since, or a name taken
+ * since, says why (shown by the page); an edit that's already gone is
+ * nothing to take back.
+ */
+
+/** What removing a checklist line takes: the line and where it stood. */
+export interface RemovedLine {
+  line: ReteamingCheck;
+  index: number;
+}
+
+/** The line `withoutLines` would take, read before it runs (null: not on the checklist). */
+export function removedLine(r: Reteaming, id: string): RemovedLine | null {
+  const index = r.checklist.findIndex((c) => c.id === id);
+  return index < 0 ? null : { line: r.checklist[index], index };
+}
+
+/** The line back at its place, ticked or not as it was; why not when it's there again or the list is full. */
+export function withLineBack(r: Reteaming, removed: RemovedLine): Reteaming | string {
+  const key = lineKey(removed.line.text);
+  if (r.checklist.some((c) => c.id === removed.line.id || lineKey(c.text) === key)) {
+    return "That line is already on the checklist.";
+  }
+  if (r.checklist.length >= RETEAMING_MAX.checklist) {
+    return `A checklist holds ${RETEAMING_MAX.checklist} lines, so this one can't come back.`;
+  }
+  const checklist = [...r.checklist];
+  checklist.splice(Math.min(removed.index, checklist.length), 0, removed.line);
+  return { ...r, checklist };
+}
+
+/** The lines an add put on taken off again (those still there); null when none is. */
+export function withoutAddedLines(r: Reteaming, ids: readonly string[]): Reteaming | null {
+  const drop = new Set(ids);
+  return r.checklist.some((c) => drop.has(c.id)) ? withoutLines(r, ids) : null;
+}
+
+/** The people an add put on the board taken off again (those still there); null when none is. */
+export function withoutAddedPeople(r: Reteaming, ids: readonly string[]): Reteaming | null {
+  const drop = new Set(ids);
+  if (!r.people.some((p) => drop.has(p.id))) return null;
+  return { ...r, people: r.people.filter((p) => !drop.has(p.id)) };
+}
+
+/** What taking a person off the board takes: the person and where they stood. */
+export interface RemovedPerson {
+  person: ReteamingPerson;
+  index: number;
+}
+
+/** The person a removal would take, read before it runs (null: not on the board). */
+export function removedPerson(r: Reteaming, id: string): RemovedPerson | null {
+  const index = r.people.findIndex((p) => p.id === id);
+  return index < 0 ? null : { person: r.people[index], index };
+}
+
+/**
+ * The person back at their place, in their teams before and after where
+ * those are still the change's teams; why not when someone of that name is
+ * on the board again or it's full.
+ */
+export function withPersonBack(r: Reteaming, removed: RemovedPerson): Reteaming | string {
+  const { from, to, ...rest } = removed.person;
+  if (r.people.some((p) => p.id === rest.id || teamKey(p.label) === teamKey(rest.label))) {
+    return `${rest.label} is already on the board.`;
+  }
+  if (r.people.length >= RETEAMING_MAX.people) {
+    return `A change lists ${RETEAMING_MAX.people} people at most, so ${rest.label} can't come back.`;
+  }
+  const team = (name: string | undefined) => r.teams.find((t) => teamKey(t) === teamKey(name));
+  const before = team(from);
+  const after = team(to);
+  const people = [...r.people];
+  people.splice(Math.min(removed.index, people.length), 0, {
+    ...rest,
+    ...(before ? { from: before } : {}),
+    ...(after ? { to: after } : {}),
+  });
+  return { ...r, people };
+}
+
+/** A rename taken back: the team now called `now` called `was` again, with its people; null when it's gone or renamed since. */
+export function withRenameUndone(
+  r: Reteaming,
+  now: string,
+  was: string
+): Reteaming | string | null {
+  const index = r.teams.findIndex((t) => teamKey(t) === teamKey(now));
+  if (index < 0) return null;
+  if (r.teams.some((t, i) => i !== index && teamKey(t) === teamKey(was))) {
+    return `${was} is already one of this change's teams.`;
+  }
+  return withTeamRenamed(r, index, was);
+}
+
+/** What removing a team takes: its name, its place, and who was in it before and after. */
+export interface RemovedTeam {
+  name: string;
+  index: number;
+  /** The people whose team before was this one. */
+  from: string[];
+  /** The people whose team after was this one. */
+  to: string[];
+}
+
+/** The team `withTeamRemoved` would take, read before it runs (null: no team there). */
+export function removedTeam(r: Reteaming, index: number): RemovedTeam | null {
+  const name = r.teams[index];
+  if (name === undefined) return null;
+  const inIt = (t: string | undefined) => teamKey(t) === teamKey(name);
+  return {
+    name,
+    index,
+    from: r.people.filter((p) => inIt(p.from)).map((p) => p.id),
+    to: r.people.filter((p) => inIt(p.to)).map((p) => p.id),
+  };
+}
+
+/**
+ * The team back at its place, and in it again each person still on the
+ * board who has no team there since; why not when the name is taken again
+ * or the change is full.
+ */
+export function withTeamBack(r: Reteaming, removed: RemovedTeam): Reteaming | string {
+  const { name } = removed;
+  if (r.teams.some((t) => teamKey(t) === teamKey(name))) {
+    return `${name} is already one of this change's teams.`;
+  }
+  if (r.teams.length >= RETEAMING_MAX.teams) {
+    return `A change holds ${RETEAMING_MAX.teams} teams at most, so ${name} can't come back.`;
+  }
+  const teams = [...r.teams];
+  teams.splice(Math.min(removed.index, teams.length), 0, name);
+  const people = r.people.map((p) => {
+    const from = !p.from && removed.from.includes(p.id) ? name : p.from;
+    const to = !p.to && removed.to.includes(p.id) ? name : p.to;
+    if (from === p.from && to === p.to) return p;
+    return { ...p, ...(from ? { from } : {}), ...(to ? { to } : {}) };
+  });
+  return { ...r, teams, people };
+}
+
+/** Whose team after a change moved: each person's `to` before and after it. */
+export function toMoves(
+  before: Reteaming,
+  after: Reteaming
+): { id: string; was?: string; now?: string }[] {
+  return after.people.flatMap((p) => {
+    const old = before.people.find((x) => x.id === p.id);
+    if (!old || teamKey(old.to) === teamKey(p.to)) return [];
+    return [{ id: p.id, ...(old.to ? { was: old.to } : {}), ...(p.to ? { now: p.to } : {}) }];
+  });
+}
+
+/** Those moves taken back, for each person still where the move put them; null when none is. */
+export function withMovesUndone(
+  r: Reteaming,
+  moved: readonly { id: string; was?: string; now?: string }[]
+): Reteaming | null {
+  let changed = false;
+  const people = r.people.map((p) => {
+    const m = moved.find((x) => x.id === p.id);
+    if (!m || teamKey(p.to) !== teamKey(m.now)) return p;
+    const was = r.teams.find((t) => teamKey(t) === teamKey(m.was));
+    changed = true;
+    const { to: _to, ...rest } = p;
+    void _to;
+    return { ...rest, ...(was ? { to: was } : {}) };
+  });
+  return changed ? { ...r, people } : null;
+}
