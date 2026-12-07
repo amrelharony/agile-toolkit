@@ -287,4 +287,74 @@ describe("Escape the Release on everyone's phones", () => {
     await waitFor(() => expect(results()).toEqual([]));
     expect(screen.getByText("This result isn't saved.")).toBeInTheDocument();
   });
+
+  it("closes the hints with a saved run, and saves another game in the room as a run of its own", async () => {
+    await openEscape();
+    fireEvent.click(screen.getByRole("button", { name: "Play on everyone's phones" }));
+    await waitFor(() => expect(host.props?.game?.questions).toHaveLength(4));
+    await screen.findByText(/The locks are in the room below/, undefined, LONG);
+    fireEvent.click(screen.getByRole("button", { name: "Show a hint for Lock 1" }));
+    expect(tab()?.escape?.hints).toEqual({ "lock-1": 1 });
+
+    const items = escapeLockItems("stuck-release");
+    const startedAt = Date.parse(tab()!.escape!.startedAt);
+    const resultAt = (closedAt: number) => ({
+      gameId: "g1",
+      tool: "icebreaker",
+      title: "Escape the Release",
+      closedAt: new Date(closedAt).toISOString(),
+      players: 4,
+      questions: items.map((q) => ({
+        prompt: q.prompt,
+        kind: q.kind,
+        options: q.options,
+        answer: q.answer,
+        answered: 4,
+        right: 4,
+        counts: null,
+      })),
+    });
+    const first = resultAt(startedAt + 600_000);
+    act(() => {
+      host.props!.onSave!(first);
+    });
+    await waitFor(() => expect(results()).toHaveLength(1));
+    expect(results()[0]).toMatchObject({ seconds: 600, hints: 1 });
+    // The run is closed: no more hints for it.
+    expect(screen.queryByRole("button", { name: /^Show a hint for / })).toBeNull();
+    expect(
+      screen.getByText(
+        "Another game in this room is timed from the end of this one, with no hints."
+      )
+    ).toBeInTheDocument();
+
+    // The room's Start another game: timed from the first game's end, with no hints.
+    let undo: unknown;
+    act(() => {
+      undo = host.props!.onSave!(resultAt(startedAt + 900_000));
+    });
+    await waitFor(() => expect(results()).toHaveLength(2));
+    expect(results()[0]).toMatchObject({ seconds: 300, hints: 0 });
+    expect(results()[1]).toMatchObject({ seconds: 600, hints: 1 });
+    expect(logged("escape_finished").at(-1)).toEqual({
+      seconds: 300,
+      hints: 0,
+      opened: 4,
+      players: 4,
+    });
+    expect(tab()?.escape).toMatchObject({
+      startedAt: first.closedAt,
+      hints: {},
+      resultId: results()[0].id,
+    });
+
+    // Undone and saved again, the same game keeps its own run.
+    act(() => (undo as () => void)());
+    await waitFor(() => expect(results()).toHaveLength(1));
+    act(() => {
+      host.props!.onSave!(resultAt(startedAt + 900_000));
+    });
+    await waitFor(() => expect(results()).toHaveLength(2));
+    expect(results()[0]).toMatchObject({ seconds: 300, hints: 0 });
+  });
 });

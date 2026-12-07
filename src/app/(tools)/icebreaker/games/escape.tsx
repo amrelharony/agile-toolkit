@@ -70,6 +70,10 @@ const CHAIN: EscapeChainId = "stuck-release";
 /** Under a finished run's summary once Undo took its saved result back. */
 export const ESCAPE_NOT_SAVED = "This result isn't saved.";
 
+/** Under a room's finished run: what another game in the same room is saved as. */
+export const ESCAPE_ANOTHER_GAME =
+  "Another game in this room is timed from the end of this one, with no hints.";
+
 type Log = HistoryLogger["log"];
 
 /** Seconds from `from` to `to` (ISO), kept to a stored result's range. */
@@ -201,6 +205,23 @@ function EscapeSetup({ api, log }: { api: GameApi; log: Log }) {
   });
 
   const saveLive: SaveQuizResult = (result) => {
+    // The room's Start another game plays the locks again. A game that ended
+    // at another time than the run on the page is a run of its own: timed
+    // from the end of the game before (the room says nothing of its start),
+    // with no hints, since they close with a finished run. A save after Undo
+    // of the same game keeps its run.
+    updateGameSession((s) => {
+      const was = s.escape;
+      if (!was?.finishedAt || was.finishedAt === result.closedAt) return s;
+      const next: EscapeRun = {
+        chainId: was.chainId,
+        players: was.players,
+        minutes: was.minutes,
+        startedAt: was.finishedAt,
+        hints: {},
+      };
+      return { ...s, escape: next };
+    });
     const kept = keepResult(
       "live",
       escapeResultFrom(CHAIN, { room: result }),
@@ -583,8 +604,14 @@ function EscapeLive({ api, run, log }: { api: GameApi; run: EscapeRun; log: Log 
           agrees. Save the results at the end to keep the counts.
         </p>
       </div>
-      {run.finishedAt && <EscapeSummary run={run} takeFocus={false} />}
-      <Hints run={run} />
+      {run.finishedAt ? (
+        <>
+          <EscapeSummary run={run} takeFocus={false} />
+          <p className="text-sm text-sub">{ESCAPE_ANOTHER_GAME}</p>
+        </>
+      ) : (
+        <Hints run={run} />
+      )}
       <ClueOut players={run.players} log={log} />
       <Button type="button" variant="ghost" onClick={api.backToSetup}>
         Back to the setup
