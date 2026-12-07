@@ -27,6 +27,8 @@ export interface RateLiveProps {
   questionnaire: Questionnaire | null;
   onSave: (result: VoteRoundResult) => false | (() => void);
   onLiveChange: (room: LiveVoteRoom | null) => void;
+  /** Whether the open room has ended (its ended panel shows until Close). */
+  onRoomEndedChange?: (ended: boolean) => void;
   endRoomRef: EndLiveRoomRef;
   /** Why no new round can start (the game or challenge has gone); a live room carries on. */
   blockedReason?: string | null;
@@ -38,6 +40,7 @@ export function RateLive({
   questionnaire,
   onSave,
   onLiveChange,
+  onRoomEndedChange,
   endRoomRef,
   blockedReason,
   crypto,
@@ -51,6 +54,7 @@ export function RateLive({
       minN={MIN_SAMPLE.anonymous}
       onSave={onSave}
       onLiveChange={onLiveChange}
+      onRoomEndedChange={onRoomEndedChange}
       endRoomRef={endRoomRef}
       blockedReason={blockedReason ?? null}
       {...(crypto !== undefined ? { crypto } : {})}

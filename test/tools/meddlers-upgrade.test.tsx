@@ -77,6 +77,13 @@ vi.mock("@/app/(tools)/meddlers/rate-live", () => ({
         >
           Open the stand-in room
         </button>
+        {/* The room ending on its own (End room, idle, its limit): its ended panel stays until Close. */}
+        <button type="button" onClick={() => p.onRoomEndedChange?.(true)}>
+          End the stand-in room
+        </button>
+        <button type="button" onClick={() => p.onLiveChange({ minN: 3, unsaved: true })}>
+          Reveal in the stand-in room
+        </button>
       </div>
     );
   },
@@ -590,6 +597,28 @@ describe("rating on phones", () => {
       expect(screen.getByRole("heading", { name: "Other game" })).toBeInTheDocument()
     );
     expect(room.ended).toBe(1);
+  });
+
+  it("never calls an ended round open: its picker waits for Close, and it asks only about the results", async () => {
+    seed(
+      game(),
+      game({ id: "meddlers_2", title: "Other game", updatedAt: "2026-11-01T00:00:00Z" })
+    );
+    renderPage();
+    await openRoom();
+    fireEvent.click(screen.getByRole("button", { name: "Reveal in the stand-in room" }));
+    fireEvent.click(screen.getByRole("button", { name: "End the stand-in room" }));
+    expect(screen.getByLabelText("Challenge to rate")).toBeDisabled();
+    expect(screen.getByText("Close the ended round to change this.")).toBeInTheDocument();
+    expect(screen.queryByText("End the live round to change this.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Other game/ }));
+    const dialog = screen.getByRole("dialog", { name: "Lose the round's results?" });
+    expect(dialog).toHaveTextContent(
+      "The rating round on “Next year's teams” has ended, and its results aren't saved. Showing another game loses them."
+    );
+    expect(dialog).not.toHaveTextContent(/still open|ends it for everyone/);
+    expect(within(dialog).getByRole("button", { name: "Switch anyway" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Keep the results" })).toBeInTheDocument();
   });
 
   it("asks before New game while the room is open", async () => {
