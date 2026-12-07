@@ -762,6 +762,47 @@ describe("VoteRoundPanel: a live round", () => {
   });
 });
 
+describe("VoteRoundPanel: a room that never opens", () => {
+  /** Consent and Start room, without the channel ever connecting. */
+  async function consent(props: Partial<ScaleVoteRoundPanelProps> = {}) {
+    renderPanel(props);
+    fireEvent.click(await screen.findByRole("button", { name: "Run a live round" }));
+    const dialog = screen.getByRole("dialog", { name: "Start a live Health Check room" });
+    fireEvent.change(within(dialog).getByLabelText(/your name/i), { target: { value: "Hana" } });
+    fireEvent.click(within(dialog).getByRole("checkbox"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start room" }));
+    await waitFor(() => expect(fakeRealtime.client.channel).toHaveBeenCalledTimes(1));
+    return fakeRealtime.last();
+  }
+
+  it("offers End room while it connects, and Close after it", async () => {
+    const onLiveChange = vi.fn();
+    const ch = await consent({ onLiveChange });
+    expect(await screen.findByText("Connecting to the room…")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "End room" }));
+    await screen.findByRole("heading", { name: "You ended the live round" });
+    await waitFor(() => expect(ch.removed).toBe(true));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("button", { name: "Run a live round" })).toBeInTheDocument();
+    expect(onLiveChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it("under private rooms, says live rounds aren't available when the server turns it away", async () => {
+    vi.stubEnv("NEXT_PUBLIC_PRIVATE_ROOMS", "1");
+    const onLiveChange = vi.fn();
+    const ch = await consent({ onLiveChange });
+    const status = ch.subscribe.mock.calls[0][0];
+    act(() => status("CHANNEL_ERROR"));
+    expect(
+      await screen.findByRole("heading", { name: "Live rounds aren't available right now" })
+    ).toBeInTheDocument();
+    expect(ch.removed).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("button", { name: "Run a live round" })).toBeInTheDocument();
+    expect(onLiveChange).toHaveBeenLastCalledWith(null);
+  });
+});
+
 describe("VoteRoundPanel: alsoOneScreen, another one-screen way", () => {
   const also = {
     description: "Pass one phone around: each person answers in turn.",

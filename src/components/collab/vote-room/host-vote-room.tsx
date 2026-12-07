@@ -323,9 +323,15 @@ export function HostVoteRoom({
       className="space-y-4 rounded-lg border border-accent/30 bg-card p-3 sm:p-4"
     >
       {status === "preparing" || status === "connecting" || !room.joinPath ? (
-        <p role="status" className="text-sm text-sub">
-          {status === "preparing" ? "Preparing the round…" : "Connecting to the room…"}
-        </p>
+        // End room is here too: a room that never opens must not hold the host.
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <p role="status" className="min-w-0 text-sm text-sub">
+            {status === "preparing" ? "Preparing the round…" : "Connecting to the room…"}
+          </p>
+          <Button type="button" variant="outline" onClick={() => room.end()}>
+            End room
+          </Button>
+        </div>
       ) : (
         <div className="space-y-1">
           <VisitorRoomChip
