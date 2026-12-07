@@ -59,4 +59,10 @@ export const QV_OWN_PICTURE_AGAIN =
 /** Quick Vote, announced once the host's own picture is chosen (C27; owner approval, D14). */
 export const QV_OWN_PICTURE_ADDED = "Picture added. It stays on this screen.";
 
+/**
+ * Liberating Structures, the hint under "About the group" in the question
+ * to ask: neither "What's it for?" nor "About the group" is stored (C21).
+ */
+export const LS_INVITE_NOT_SAVED = "Optional. Neither box is saved.";
+
 // Chains append their own constants below this line.

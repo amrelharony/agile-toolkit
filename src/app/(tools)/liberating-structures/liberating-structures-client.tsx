@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { CalendarDays, Clock, Star, Target, X } from "lucide-react";
+import { BookOpen, CalendarDays, Clock, Star, Target, X } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ActionRow } from "@/components/shared/action-row";
@@ -25,9 +25,12 @@ import { LIBERATING_STRUCTURES_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import {
   LS_CATALOG,
+  LS_FAMILIES,
+  LS_FAMILY_LABEL,
   LS_PURPOSE_LABEL,
   lsPeopleLabel,
   lsStructure,
+  type LsFamily,
   type LsPurpose,
   type LsStructure,
 } from "@/lib/liberating-structures/catalog";
@@ -106,12 +109,13 @@ export function LiberatingStructuresClient() {
   const [purpose, setPurpose] = useState<LsPurpose | null>(null);
   const [ceremony, setCeremony] = useState<CeremonyKind | null>(null);
   const [timing, setTiming] = useState<TimingBucket | null>(null);
+  const [family, setFamily] = useState<LsFamily | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const roster = useTeamRoster();
   const hydrated = useWorkspaceHydrated();
   const teamSize = hydrated && roster.length >= 2 ? roster.length : null;
   const headcount = validatePeople(peopleText);
-  const filters: LsFilters = { people: headcount.value, purpose, ceremony, timing };
+  const filters: LsFilters = { people: headcount.value, purpose, ceremony, timing, family };
   const matches = filterStructures(LS_CATALOG, filters);
   const relax = matches.length === 0 ? relaxLsFilter(LS_CATALOG, filters) : null;
   const verdict = lsVerdict({ matches, filters, relax });
@@ -121,6 +125,7 @@ export function LiberatingStructuresClient() {
     setPurpose(null);
     setCeremony(null);
     setTiming(null);
+    setFamily(null);
   };
 
   // `?structure=ls-troika` opens that card, `?ceremony=retro` picks the ceremony.
@@ -145,6 +150,18 @@ export function LiberatingStructuresClient() {
     scrollTo.current = null;
     document.getElementById(`ls-card-${id}`)?.scrollIntoView?.({ block: "start" });
   }, [expandedId, openCount]);
+
+  /** The question the open card shows (its goal filled in, or a picked wording), never stored. */
+  const [shownQuestion, setShownQuestion] = useState<{
+    structureId: string;
+    text: string;
+  } | null>(null);
+  const onQuestionChange = useCallback((structureId: string, text: string | null) => {
+    setShownQuestion((q) => {
+      if (text === null) return q?.structureId === structureId ? null : q;
+      return q?.structureId === structureId && q.text === text ? q : { structureId, text };
+    });
+  }, []);
 
   const handleExpand = (id: string) => {
     const next = expandedId === id ? null : id;
@@ -337,7 +354,7 @@ export function LiberatingStructuresClient() {
   );
   const promptConfig = useMemo(
     () => ({
-      toolName: "Liberating Structures Picker",
+      toolName: "Liberating Structures & Workshops",
       prompts: generateLiberatingStructuresPrompts(
         {
           catalog: LS_CATALOG.map((s) => ({
@@ -358,19 +375,27 @@ export function LiberatingStructuresClient() {
 
   const selected = lsStructure(expandedId) ?? runStructure ?? null;
   const favoriteStructures = shownFavorites.map((f) => f.structure);
+  // The export writes the question the open card shows, as Copy the question does.
+  const selectedQuestion =
+    selected && shownQuestion?.structureId === selected.id ? shownQuestion.text : null;
 
   return (
     <ToolPageWrapper
       toolId="liberating-structures"
-      title="Liberating Structures Picker"
-      description="Twelve Liberating Structures that get everyone contributing. Filter by people, purpose, Scrum event and timing, open a card to see its steps, and run them on the step timer."
+      title="Liberating Structures & Workshops"
+      description="Liberating Structures and four other workshop formats. Filter by people, purpose, Scrum event, timing and source, open a card for the question to ask and its steps, and run them on the step timer."
       category="Workshops & Facilitation"
     >
       <ActionRow>
         <AiPromptGenerator config={promptConfig} />
         <ExportButton
           filename="liberating-structures"
-          markdown={toMarkdown({ selected, favorites: favoriteStructures, filters })}
+          markdown={toMarkdown({
+            selected,
+            favorites: favoriteStructures,
+            filters,
+            question: selectedQuestion,
+          })}
           csvData={{
             headers: ["Name", "Purpose", "Timing", "People", "Steps", "Source", "Description"],
             rows: favoriteStructures.map((s) => [
@@ -465,6 +490,18 @@ export function LiberatingStructuresClient() {
               logFilter({ timing: t ?? "all" });
             }}
           />
+          <ChipFilter
+            id="ls-filter-family"
+            icon={<BookOpen className="w-3.5 h-3.5" aria-hidden="true" />}
+            label="From"
+            choices={LS_FAMILIES}
+            labelOf={(f) => LS_FAMILY_LABEL[f]}
+            value={family}
+            onChange={(f) => {
+              setFamily(f);
+              logFilter({ family: f ?? "all" });
+            }}
+          />
         </CardContent>
       </Card>
 
@@ -541,6 +578,8 @@ export function LiberatingStructuresClient() {
               }
               otherTimer={otherTimer}
               onStartTimer={() => startTimer(s)}
+              people={headcount.value}
+              onQuestionChange={onQuestionChange}
             />
           ))}
         </div>

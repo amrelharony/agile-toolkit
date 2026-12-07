@@ -1,9 +1,11 @@
 import {
+  LS_FAMILY_LABEL,
   LS_PURPOSE_LABEL,
   lsPeopleLabel,
   stepsMinutes,
   type LsStructure,
 } from "@/lib/liberating-structures/catalog";
+import { creditLine, creditUrl } from "@/lib/sectioned/model";
 import { CEREMONY_LABEL } from "@/lib/sprints/cadence";
 import { durationText, shortClock } from "@/app/(tools)/ceremony-timer/agenda";
 import { TIMING_LABEL, isFiltered, type LsFilters } from "./filters";
@@ -21,20 +23,34 @@ function md(v: unknown): string {
     .trim();
 }
 
-/** "12 people, Ideas, Sprint Retrospective, Under 15 min" (the filters that are set). */
+/**
+ * "12 people, Ideas, Sprint Retrospective, Under 15 min, Other formats" (the
+ * filters that are set).
+ */
 function filtersText(f: LsFilters): string {
   return [
     f.people !== null ? `${f.people} people` : "",
     f.purpose ? LS_PURPOSE_LABEL[f.purpose] : "",
     f.ceremony ? CEREMONY_LABEL[f.ceremony] : "",
     f.timing ? TIMING_LABEL[f.timing] : "",
+    f.family ? LS_FAMILY_LABEL[f.family] : "",
   ]
     .filter(Boolean)
     .join(", ");
 }
 
-/** One structure as a facilitation plan: what it's for, who, and each step's start and length. */
-function plan(s: LsStructure): string[] {
+/** The credit as a plain line, with its link when it has one. */
+function credit(s: LsStructure): string {
+  const url = creditUrl(s.credit);
+  return url ? `${md(creditLine(s.credit))} · ${url}` : md(creditLine(s.credit));
+}
+
+/**
+ * One structure as a facilitation plan: what it's for, who, the question to
+ * ask (as its card shows it when given, else the card's own with its
+ * [bracket]), what to bring, each step's start and length, and its credit.
+ */
+function plan(s: LsStructure, question: string | null): string[] {
   const lines = [
     `## ${md(s.name)}`,
     "",
@@ -47,9 +63,14 @@ function plan(s: LsStructure): string[] {
   if (s.ceremonies.length > 0) {
     lines.push(`- **Fits:** ${s.ceremonies.map((c) => CEREMONY_LABEL[c]).join(", ")}`);
   }
+  lines.push(`- **Question to ask:** ${md(question?.trim() ? question : s.invite)}`);
+  if (s.materials && s.materials.length > 0) {
+    lines.push(`- **Bring:** ${s.materials.map(md).join("; ")}`);
+  }
+  if (s.setup) lines.push(`- **Room:** ${md(s.setup)}`);
   lines.push("", md(s.description), "");
   if (!s.steps) {
-    lines.push("It runs as one open session, at the group's pace.", "");
+    lines.push("It runs as one open session, at the group's pace.", "", credit(s), "");
     return lines;
   }
   let start = 0;
@@ -61,26 +82,37 @@ function plan(s: LsStructure): string[] {
     );
     start += seconds;
   }
-  lines.push("", `Total: ${durationText((stepsMinutes(s) ?? 0) * 60)}.`, "");
+  lines.push("", `Total: ${durationText((stepsMinutes(s) ?? 0) * 60)}.`, "", credit(s), "");
   return lines;
 }
 
 /**
- * The structure on screen as a plan with its timed steps, then the saved
- * favourites: something to paste into the workshop invite or the retro
- * notes. CSV and JSON stay for the favourites list.
+ * The structure on screen as a plan with its question and timed steps, then
+ * the saved favourites: something to paste into the workshop invite or the
+ * retro notes. CSV and JSON stay for the favourites list.
  */
 export function toMarkdown(
   {
     selected,
     favorites,
     filters,
-  }: { selected: LsStructure | null; favorites: readonly LsStructure[]; filters: LsFilters },
+    question = null,
+  }: {
+    selected: LsStructure | null;
+    favorites: readonly LsStructure[];
+    filters: LsFilters;
+    /**
+     * The question `selected`'s open card shows and copies (its [bracket]
+     * filled with what it's for, or a picked wording); without it, the
+     * card's own question.
+     */
+    question?: string | null;
+  },
   now: Date = new Date()
 ): string {
   const lines = [`# Liberating Structures — ${mdDate(now)}`, ""];
   if (isFiltered(filters)) lines.push(`Filtered for: ${filtersText(filters)}.`, "");
-  if (selected) lines.push(...plan(selected));
+  if (selected) lines.push(...plan(selected, question));
 
   lines.push("## Favorites", "");
   if (favorites.length === 0) lines.push("No favorites saved yet.");

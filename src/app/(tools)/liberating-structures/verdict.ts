@@ -1,4 +1,4 @@
-import type { LsPurpose, LsStructure } from "@/lib/liberating-structures/catalog";
+import type { LsFamily, LsPurpose, LsStructure } from "@/lib/liberating-structures/catalog";
 import type { CeremonyKind } from "@/lib/sprints/cadence";
 import { plural } from "@/lib/charts/chart-text";
 import type { LsFilters, RelaxableLsFilter, TimingBucket } from "./filters";
@@ -28,21 +28,31 @@ const TIMING_PHRASE: Record<TimingBucket, string> = {
   "30+ min": "in 30 minutes or more",
 };
 
+const FAMILY_PHRASE: Record<LsFamily, string> = {
+  ls: "from the Liberating Structures",
+  other: "from the other formats",
+};
+
 /** The filters by the names on the page, for "remove the … filter". */
 export const LS_FILTER_NAME: Record<RelaxableLsFilter, string> = {
   people: "People",
   purpose: "Purpose",
   ceremony: "Ceremony",
   timing: "Timing",
+  family: "From",
 };
 
-/** "12 people to generate ideas in a retro in under 15 minutes" (the parts that are set). */
+/**
+ * "12 people to generate ideas in a retro in under 15 minutes from the other
+ * formats" (the parts that are set).
+ */
 function scope(f: LsFilters): string {
   return [
     f.people !== null ? plural(f.people, "person", "people") : "",
     f.purpose ? PURPOSE_PHRASE[f.purpose] : "",
     f.ceremony ? CEREMONY_PHRASE[f.ceremony] : "",
     f.timing ? TIMING_PHRASE[f.timing] : "",
+    f.family ? FAMILY_PHRASE[f.family] : "",
   ]
     .filter(Boolean)
     .join(" ");

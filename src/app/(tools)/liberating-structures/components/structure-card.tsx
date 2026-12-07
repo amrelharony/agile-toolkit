@@ -1,14 +1,18 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { Clock, ExternalLink, Heart, Play, Timer, Users } from "lucide-react";
+import { Clock, Heart, Play, Timer, Users } from "lucide-react";
+import { SectionCreditLine } from "@/components/sectioned/section-credit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { RefFor } from "@/hooks/use-return-focus";
+import { getToolById } from "@/lib/constants/tools";
 import {
+  LS_FAMILY_LABEL,
+  LS_LINK_LEAD,
   LS_PURPOSE_LABEL,
-  LS_SOURCE_URL,
   lsPeopleLabel,
   stepsMinutes,
   type LsStructure,
@@ -16,13 +20,38 @@ import {
 import type { DockedTimer } from "@/lib/timer/dock-timer";
 import { cn } from "@/lib/utils";
 
+/** The question to ask and its AI load when a card opens, never with the catalog. */
+const InvitePanel = dynamic(() => import("./invite-panel").then((m) => m.InvitePanel), {
+  ssr: false,
+  loading: () => <p className="text-xs text-sub">Loading the question to ask…</p>,
+});
+
 /** The Ceremony Timer link for a structure it has an agenda for. */
 export const ceremonyTimerHref = (agenda: string) =>
   `/ceremony-timer?agenda=${encodeURIComponent(agenda)}`;
 
 /**
- * One structure: its purpose, people and timing; opened, how it runs step
- * by step, the step timer, and the source.
+ * The tools a structure links to, by their registry names, each with its
+ * lead-in ("Make the groups in" Team Mixer). A tool the registry doesn't
+ * know, or one with no lead-in, is left out.
+ */
+export function structureLinks(
+  s: LsStructure
+): { toolId: string; lead: string; name: string; href: string }[] {
+  return (s.links ?? []).flatMap((toolId) => {
+    const tool = getToolById(toolId);
+    const lead = LS_LINK_LEAD[toolId];
+    return tool && lead ? [{ toolId, lead, name: tool.name, href: tool.path }] : [];
+  });
+}
+
+const LINK_CLASS =
+  "text-accent underline-offset-2 hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+
+/**
+ * One structure: its purpose, people and timing; opened, the question to
+ * ask, what to bring, the room, how it runs step by step, the step timer,
+ * the tools that help, and the credit.
  *
  * Its title and Start button register with the page's useReturnFocus
  * (`title:<id>`, `start:<id>`): opening it from the favourites strip, and
@@ -39,6 +68,8 @@ export function StructureCard({
   ownRunTitle,
   otherTimer,
   onStartTimer,
+  people,
+  onQuestionChange,
 }: {
   structure: LsStructure;
   refFor: RefFor;
@@ -53,8 +84,13 @@ export function StructureCard({
   /** Another page's timer holding the dock, which this page never replaces. */
   otherTimer: DockedTimer | null;
   onStartTimer: () => void;
+  /** The People filter's headcount, for Ask Amr; null when it isn't set. */
+  people: number | null;
+  /** The question the open card shows, for the page's Markdown export (null when it closes). */
+  onQuestionChange?: (structureId: string, question: string | null) => void;
 }) {
   const total = stepsMinutes(s);
+  const links = expanded ? structureLinks(s) : [];
   return (
     <Card
       id={`ls-card-${s.id}`}
@@ -113,6 +149,11 @@ export function StructureCard({
               {LS_PURPOSE_LABEL[p]}
             </Badge>
           ))}
+          {s.family === "other" && (
+            <Badge variant="outline" className="text-xs bg-bg border-border text-sub">
+              {LS_FAMILY_LABEL.other}
+            </Badge>
+          )}
           {isRunning && (
             <Badge variant="outline" className="text-xs bg-info/10 border-info/30 text-info">
               <Timer className="w-3 h-3 mr-0.5" aria-hidden="true" />
@@ -125,6 +166,29 @@ export function StructureCard({
           // and the buttons clickable.
           <div className="relative z-10 pt-2 border-t border-border space-y-3 cursor-auto">
             <p className="text-xs text-text leading-relaxed">{s.description}</p>
+
+            <InvitePanel structure={s} people={people} onQuestionChange={onQuestionChange} />
+
+            {s.materials && s.materials.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-xs font-semibold uppercase tracking-wider text-sub">
+                  What to bring
+                </p>
+                <ul className="list-disc space-y-0.5 pl-4 text-xs text-text">
+                  {s.materials.map((m) => (
+                    <li key={m} className="min-w-0 break-words">
+                      {m}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {s.setup && (
+              <div className="space-y-1">
+                <p className="text-xs font-semibold uppercase tracking-wider text-sub">The room</p>
+                <p className="text-xs text-text">{s.setup}</p>
+              </div>
+            )}
 
             {s.steps ? (
               <div className="space-y-1.5">
@@ -194,17 +258,27 @@ export function StructureCard({
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <a
-                href={LS_SOURCE_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs text-sub hover:text-accent rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            {links.length > 0 && (
+              <ul
+                className="space-y-1 text-xs text-sub"
+                aria-label={`Tools that help run ${s.name}`}
               >
-                Source: {s.source}
-                <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                <span className="sr-only">(opens in a new tab)</span>
-              </a>
+                {links.map((l) => (
+                  <li key={l.toolId} className="min-w-0">
+                    {l.lead}{" "}
+                    <Link
+                      href={l.href}
+                      className={cn(LINK_CLASS, "inline-flex items-center min-touch-coarse")}
+                    >
+                      {l.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <SectionCreditLine credit={s.credit} className="min-w-0 flex-1 basis-48" />
               <Button
                 type="button"
                 size="sm"

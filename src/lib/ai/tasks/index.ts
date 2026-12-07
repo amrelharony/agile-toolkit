@@ -31,6 +31,7 @@ import { interruptClassifyTask } from "./interrupt-buffer";
 import { kanbanPoliciesTask } from "./kanban";
 import { kickoffDraftTask } from "./kickoff";
 import { knowPromptsTask } from "./know-each-other";
+import { lsInviteTask } from "./liberating-structures";
 import { managementKitAreasTask, managementKitBehavioursTask } from "./management-kit";
 import { meddlersChallengesTask } from "./meddlers";
 import { meetingAuditSuggestTask } from "./meeting-audit";
@@ -102,6 +103,7 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   kanbanPoliciesTask,
   kickoffDraftTask,
   knowPromptsTask,
+  lsInviteTask,
   managementKitAreasTask,
   managementKitBehavioursTask,
   meddlersChallengesTask,
