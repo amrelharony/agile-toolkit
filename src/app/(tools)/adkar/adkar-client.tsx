@@ -99,6 +99,8 @@ const CurveRound = dynamic(() => import("./components/curve-round").then((m) => 
 
 /** While a round is live, every other Ask the group waits for it. */
 const LIVE_REASON = "End the live round to change this.";
+/** The same, once the round has ended: its ended panel still saves for the group it asked. */
+const ENDED_REASON = "Close the ended round to change this.";
 /** The example is the page's own: a room asks real people about a real group. */
 const EXAMPLE_REASON = "Clear the example to ask a real group.";
 /** The round card's group, or its initiative, was deleted while no room was open. */
@@ -118,6 +120,13 @@ const ENDER_CONFIRM: Record<RoomEnder, string> = {
   example: "End it and go on",
   clear: "End it and clear",
   close: "End it and close",
+};
+/** The same, once the room has ended and only its ended panel is left. */
+const ENDED_CONFIRM: Record<RoomEnder, string> = {
+  delete: "Delete anyway",
+  example: "Go on anyway",
+  clear: "Clear anyway",
+  close: "Close anyway",
 };
 
 // Recharts loads with the chart, not the page.
@@ -231,6 +240,10 @@ export function AdkarTool() {
   // (every other Ask the group waits), and held from the room's opening.
   const [asking, setAsking] = useState<CurveSubject | null>(null);
   const [live, setLive] = useState(false);
+  /** Its results not saved yet, as last told (for the question before it goes). */
+  const [unsaved, setUnsaved] = useState(false);
+  /** The room has ended (End room, idle, its limit); its ended panel shows until Close. */
+  const [roomEnded, setRoomEnded] = useState(false);
   const [roundNote, setRoundNote] = useState("");
   const liveRef = useRef(false);
   const unsavedRef = useRef(false);
@@ -270,6 +283,7 @@ export function AdkarTool() {
     liveRef.current = room !== null;
     unsavedRef.current = room?.unsaved ?? false;
     setLive(room !== null);
+    setUnsaved(room?.unsaved ?? false);
   };
 
   /**
@@ -362,7 +376,7 @@ export function AdkarTool() {
 
   const askFor = (i: AdkarInitiative): CurveAsk => ({
     onAsk: (g) => askGroup(i, g),
-    reason: preview ? EXAMPLE_REASON : live ? LIVE_REASON : null,
+    reason: preview ? EXAMPLE_REASON : live ? (roomEnded ? ENDED_REASON : LIVE_REASON) : null,
     askingGroupId: asking?.initiativeId === i.id ? asking.groupId : null,
   });
 
@@ -587,6 +601,30 @@ export function AdkarTool() {
 
   const storedHasData = (stored?.initiatives?.length ?? 0) > 0;
 
+  // The question before the round goes: an ended room only loses results not saved.
+  const ender = pending?.ends ?? "close";
+  const roundAsking = `The round asking ${asking?.groupName ?? "the group"}`;
+  const ask = !roomEnded
+    ? {
+        title: "End the live room?",
+        description: `${roundAsking} is still open. ${ENDER_TEXT[ender]} ends it for every phone in it, and results not saved yet are lost.`,
+        confirm: ENDER_CONFIRM[ender],
+        cancel: "Keep the room",
+      }
+    : unsaved
+      ? {
+          title: "Lose the round's results?",
+          description: `${roundAsking} has ended, and its results aren't saved. ${ENDER_TEXT[ender]} loses them.`,
+          confirm: ENDED_CONFIRM[ender],
+          cancel: "Keep the results",
+        }
+      : {
+          title: "The round has ended",
+          description: `${roundAsking} has ended, with nothing left to save. ${ENDER_TEXT[ender]} closes the round.`,
+          confirm: ENDED_CONFIRM[ender],
+          cancel: "Keep the room",
+        };
+
   return (
     <div className="space-y-6">
       {preview && (
@@ -737,6 +775,7 @@ export function AdkarTool() {
           onSave={saveCurve}
           onSaveCounts={saveCounts}
           onLiveChange={onLiveChange}
+          onRoomEndedChange={setRoomEnded}
           endRoomRef={endCurveRef}
           onClose={closeRound}
           note={roundNote}
@@ -806,12 +845,10 @@ export function AdkarTool() {
         onOpenChange={(open) => {
           if (!open) setPending(null);
         }}
-        title="End the live room?"
-        description={`The round asking ${asking?.groupName ?? "the group"} is still open. ${
-          ENDER_TEXT[pending?.ends ?? "close"]
-        } ends it for every phone in it, and results not saved yet are lost.`}
-        confirmLabel={ENDER_CONFIRM[pending?.ends ?? "close"]}
-        cancelLabel="Keep the room"
+        title={ask.title}
+        description={ask.description}
+        confirmLabel={ask.confirm}
+        cancelLabel={ask.cancel}
         onConfirm={() => {
           const go = pending?.go;
           setPending(null);
