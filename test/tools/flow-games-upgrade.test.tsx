@@ -187,11 +187,14 @@ describe("an empty page and the example", () => {
     expect(await screen.findByText(/No games yet/)).toBeInTheDocument();
     expect(screen.getByText(/to see three finished games/)).toBeInTheDocument();
     click("Load an example");
-    expect(state().runs.map((r) => r.id)).toEqual([
-      "example-fg-penny",
-      "example-fg-kanban",
-      "example-fg-ball",
-    ]);
+    // The example loads on click.
+    await waitFor(() =>
+      expect(state().runs.map((r) => r.id)).toEqual([
+        "example-fg-penny",
+        "example-fg-kanban",
+        "example-fg-ball",
+      ])
+    );
     expect(
       await screen.findByRole("heading", { name: "Penny game (example)" })
     ).toBeInTheDocument();

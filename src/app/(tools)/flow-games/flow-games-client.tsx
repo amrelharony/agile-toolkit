@@ -74,7 +74,6 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import type { HandoffLink } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import { undoable } from "@/lib/utils/undoable";
-import { buildExample } from "./example";
 import type { FbDayResult } from "./featureban-view";
 import { toMarkdown } from "./markdown";
 import { RunView, type RunActions } from "./run-view";
@@ -247,11 +246,13 @@ export function FlowGamesClient() {
 
   /* ── Examples ─────────────────────────────────────────────────────── */
 
-  const loadExample = () => {
-    const a = apply((s) => planAddExamples(s, buildExample()));
-    if (!a.ok) setStatus(a.reason);
-    else setStatus(null);
-  };
+  // The example loads on click, so no visit downloads it otherwise.
+  const loadExample = () =>
+    void import("./example").then(({ buildExample }) => {
+      const a = apply((s) => planAddExamples(s, buildExample()));
+      if (!a.ok) setStatus(a.reason);
+      else setStatus(null);
+    });
   const clearExample = () => {
     let removed: FlowGameRun[] = [];
     undoable({
