@@ -435,19 +435,19 @@ export function WriteTab({
                     <span className="block text-sub">{d.useWhen}</span>
                     {d.credit && (
                       <span className="block break-words text-xs text-sub">
-                        {d.credit.text}
-                        {url && (
-                          <>
-                            {" "}
-                            <a
-                              href={url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-accent underline-offset-2 hover:underline"
-                            >
-                              {new URL(url).hostname.replace(/^www\./, "")}
-                            </a>
-                          </>
+                        {/* The credit itself is the link, as every credit line is. */}
+                        {url ? (
+                          <a
+                            href={url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="underline underline-offset-2 hover:text-text"
+                          >
+                            {d.credit.text}
+                            <span className="sr-only"> (opens in a new tab)</span>
+                          </a>
+                        ) : (
+                          d.credit.text
                         )}
                         {m === "wrap" && ` ${FEEDBACK_WRAP_INDEPENDENT}`}
                       </span>
