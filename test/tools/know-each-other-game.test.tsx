@@ -14,6 +14,7 @@ import type { QuizGame } from "@/lib/quiz/game";
 import { liveQuizStatus, registerLiveQuiz } from "@/lib/quiz/live";
 import { KNOW_DECK_CHANGED, KNOW_DECK_CHANGED_LIVE } from "@/lib/know-each-other/game";
 import { inLiveGame } from "@/lib/know-each-other/live";
+import { isExampleId } from "@/lib/utils/example-id";
 
 /**
  * Know Each Other's Game tab, on the page: the facts hidden until asked for
@@ -187,6 +188,14 @@ const undoLast = () => {
   act(() => opts?.action?.onClick());
 };
 const tab = (name: string) => fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
+/** Load an example: it loads on click, so wait for its people to be in the store. */
+const loadExample = async () => {
+  fireEvent.click(await screen.findByRole("button", { name: "Load an example" }, LOADED));
+  await waitFor(
+    () => expect((ws().knowProfiles ?? []).some((p) => isExampleId(p.id))).toBe(true),
+    LOADED
+  );
+};
 
 const renderGame = async () => {
   render(
@@ -412,7 +421,7 @@ describe("a game on this screen", () => {
         </TooltipProvider>
       </LiveAnnouncerProvider>
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Load an example" }, LOADED));
+    await loadExample();
     tab("Game");
     await screen.findByRole("heading", { name: "Guess the teammate" }, LOADED);
     expect(screen.getByText(/Try it with the example\./)).toBeInTheDocument();
@@ -523,7 +532,7 @@ describe("a deck set up earlier", () => {
         </TooltipProvider>
       </LiveAnnouncerProvider>
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Load an example" }, LOADED));
+    await loadExample();
     tab("Game");
     await screen.findByRole("heading", { name: "Guess the teammate" }, LOADED);
     await setUp();
@@ -602,7 +611,7 @@ describe("a game on everyone's phones", () => {
         </TooltipProvider>
       </LiveAnnouncerProvider>
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Load an example" }, LOADED));
+    await loadExample();
     act(() => {
       for (const p of team()) ws().upsertKnowProfile(p);
     });
