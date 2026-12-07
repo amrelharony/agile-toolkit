@@ -307,6 +307,37 @@ describe("a team's items and our last retro's top 3", () => {
     expect(lastRetroTopItems([overall])).toBeNull();
   });
 
+  it("reads the cards as the page draws them: no groupedWith is top-level, no votes is 0", () => {
+    // As an older write could store them, before master tidied the fields.
+    const without = (c: RetroCard, key: "groupedWith" | "votes") => {
+      const stored: Record<string, unknown> = { ...c };
+      delete stored[key];
+      return stored as unknown as RetroCard;
+    };
+    const ours = teamBoard(
+      [
+        without(card({ id: "quiet", text: "Quiet" }), "votes"),
+        card({ id: "b", text: "B", votes: 2 }),
+        card({ id: "c", text: "C", votes: 1 }),
+        without(card({ id: "kid", text: "Kid", groupedWith: "c" }), "votes"),
+        without(card({ id: "most", text: "Most", votes: 6 }), "groupedWith"),
+      ],
+      { id: "retro:a", archivedAt: "2026-11-01T10:00:00Z" }
+    );
+    expect(lastRetroTopItems([ours])?.items.map((i) => [i.id, i.votes])).toEqual([
+      ["most", 6],
+      ["b", 2],
+      ["c", 1],
+    ]);
+    // The card without votes counts 0 and sorts last, not first.
+    expect(lastRetroTopItems([ours], 4)?.items.map((i) => [i.id, i.votes])).toEqual([
+      ["most", 6],
+      ["b", 2],
+      ["c", 1],
+      ["quiet", 0],
+    ]);
+  });
+
   it("knows a card already on the board for a team", () => {
     const board = overallBoard([card({ team: "Checkout", text: "Flaky  tests" })]);
     expect(onBoardFor(board, "Checkout", "flaky tests")).toBe(true);

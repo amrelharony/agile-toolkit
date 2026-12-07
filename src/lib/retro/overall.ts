@@ -28,6 +28,7 @@ import type { RetroBoard, RetroCard } from "@/lib/stores/workspace-types";
 import { cutText } from "@/lib/utils/cut-text";
 import { isExampleId } from "@/lib/utils/example-id";
 import { RETRO_CARD_MAX, newestArchivedRetro } from "./board";
+import { isGrouped, voteCount } from "./cards";
 import { keywordRecurring } from "./recurring-themes";
 import {
   ALL_TEAMS,
@@ -215,6 +216,8 @@ export interface TopItem {
  * isn't an overall one, its top-level cards that aren't action items or
  * carried-over copies (example cards left out), most votes first (a
  * group's votes added in), then in board order. Null without such a retro.
+ * Cards are read as the page draws them (lib/retro/cards): one stored
+ * without groupedWith is top-level, and votes count through voteCount.
  */
 export function lastRetroTopItems(
   boards: readonly RetroBoard[],
@@ -227,7 +230,7 @@ export function lastRetroTopItems(
     .map((card, index) => ({ card, index }))
     .filter(
       ({ card }) =>
-        card.groupedWith === null &&
+        !isGrouped(card) &&
         !card.isActionItem &&
         !card.carriedFrom &&
         !isExampleId(card.id) &&
@@ -239,10 +242,10 @@ export function lastRetroTopItems(
         id: card.id,
         text: card.text.trim(),
         votes:
-          Math.max(0, card.votes) +
+          voteCount(card.votes) +
           cards
-            .filter((c) => c.groupedWith === card.id)
-            .reduce((sum, c) => sum + Math.max(0, c.votes), 0),
+            .filter((c) => isGrouped(c) && c.groupedWith === card.id)
+            .reduce((sum, c) => sum + voteCount(c.votes), 0),
       },
     }))
     .sort((a, b) => b.item.votes - a.item.votes || a.index - b.index)
