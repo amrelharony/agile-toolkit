@@ -20,7 +20,9 @@
  * keeps the plan it was opened on while it's live or holds a result not
  * saved, and anything that would take it away (another plan, New plan,
  * Load or Clear example, deleting the plan) asks first, then ends the room
- * with the signed end so phones hear "The host ended the room".
+ * with the signed end so phones hear "The host ended the room". Once the
+ * room has ended (End room, idle, its limit), the question says so and
+ * asks only about the results not saved.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -147,6 +149,15 @@ const ENDER_CONFIRM: Record<RoomEnder, string> = {
   clear: "End it and clear",
   close: "End it and close",
 };
+/** The same, once the room has ended and only its ended panel is left. */
+const ENDED_CONFIRM: Record<RoomEnder, string> = {
+  switch: "Switch anyway",
+  delete: "Delete anyway",
+  new: "Start anyway",
+  example: "Load anyway",
+  clear: "Clear anyway",
+  close: "Close anyway",
+};
 
 export function TrainingPlannerClient() {
   const hydrated = useWorkspaceHydrated();
@@ -180,6 +191,8 @@ export function TrainingPlannerClient() {
   const [liveRoom, setLiveRoom] = useState<({ planId: string } & LiveVoteRoom) | null>(null);
   const liveRef = useRef(liveRoom);
   liveRef.current = liveRoom;
+  /** That room has ended (End room, idle, its limit); its ended panel shows until Close. */
+  const [roomEnded, setRoomEnded] = useState(false);
   const endRoomRef = useRef<(() => Promise<void>) | null>(null);
   const [rotiNote, setRotiNote] = useState("");
   const rotiPanelRef = useRef<HTMLDivElement>(null);
@@ -581,6 +594,34 @@ export function TrainingPlannerClient() {
   const rotiOpenHere = selected !== null && rotiPlanId === selected.id;
   const finishedPlan = finished ? plans.find((p) => p.id === finished.planId) : undefined;
 
+  // The question before the ROTI room goes: an ended room only loses results not saved.
+  const ender = pending?.ends ?? "switch";
+  const roundOn = `The ROTI round on “${short(
+    (liveRoom && plans.find((p) => p.id === liveRoom.planId)?.title) || "this plan"
+  )}”`;
+  const ask = !roomEnded
+    ? {
+        title: "End the live round?",
+        description: `${roundOn} is still open. ${ENDER_TEXT[ender]} ends it for everyone in it${
+          liveRoom?.unsaved ? ", and its results aren't saved, so they'd be lost." : "."
+        }`,
+        confirm: ENDER_CONFIRM[ender],
+        cancel: "Keep the round",
+      }
+    : liveRoom?.unsaved
+      ? {
+          title: "Lose the round's results?",
+          description: `${roundOn} has ended, and its results aren't saved. ${ENDER_TEXT[ender]} loses them.`,
+          confirm: ENDED_CONFIRM[ender],
+          cancel: "Keep the results",
+        }
+      : {
+          title: "The round has ended",
+          description: `${roundOn} has ended, with nothing left to save. ${ENDER_TEXT[ender]} closes it.`,
+          confirm: ENDED_CONFIRM[ender],
+          cancel: "Keep the round",
+        };
+
   const startCard = (
     <SectionCard title="Start a training plan" icon={Plus}>
       <div ref={startRef} className="space-y-4">
@@ -799,6 +840,7 @@ export function TrainingPlannerClient() {
                     blockedReason={!rotiPlan && !liveRoom ? ROTI_PLAN_GONE : null}
                     onSave={saveRoti}
                     onLiveChange={onLiveChange}
+                    onRoomEndedChange={setRoomEnded}
                     endRoomRef={endRoomRef}
                   />
                   <p role="status" className={cn("text-sm", rotiNote ? "text-warning" : "sr-only")}>
@@ -822,14 +864,10 @@ export function TrainingPlannerClient() {
             onOpenChange={(open) => {
               if (!open) setPending(null);
             }}
-            title="End the live round?"
-            description={`The ROTI round on “${short(
-              (liveRoom && plans.find((p) => p.id === liveRoom.planId)?.title) || "this plan"
-            )}” is still open. ${ENDER_TEXT[pending?.ends ?? "switch"]} ends it for everyone in it${
-              liveRoom?.unsaved ? ", and its results aren't saved, so they'd be lost." : "."
-            }`}
-            confirmLabel={ENDER_CONFIRM[pending?.ends ?? "switch"]}
-            cancelLabel="Keep the round"
+            title={ask.title}
+            description={ask.description}
+            confirmLabel={ask.confirm}
+            cancelLabel={ask.cancel}
             onConfirm={() => {
               const go = pending?.go;
               setPending(null);
