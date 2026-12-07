@@ -29,7 +29,7 @@
 import { z } from "zod";
 import { nanoid } from "nanoid";
 import { registry } from "../registry";
-import { detailLine, quotedWords } from "../confirm-words";
+import { detailLine, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import {
@@ -726,6 +726,32 @@ export function planSetBlocked(
   };
 }
 
+/** A side as the block dialog says it (SIDE_LABEL in the page's block-note-dialog). */
+const SIDE_WORDS = { internal: "inside the team", external: "outside the team" } as const;
+
+/**
+ * set_blocked's confirm card line: the card by its title, read from the board
+ * as move_card's is, then the note in the block dialog's words. A side is
+ * said only with the team's own cluster: a default one sets its own. Null,
+ * for the arguments read one by one, when set_blocked would refuse: an
+ * example card, a card the board doesn't have, or blocking one in Done.
+ */
+function setBlockedConfirmDetail(params: z.infer<typeof SetBlockedParams>): string | null {
+  if (isExampleId(params.cardId)) return null;
+  const card = browserBoard()?.cards.find((c) => c.id === params.cardId);
+  if (!card || (card.column === "done" && params.blocked)) return null;
+  const fields: DetailField[] = [["Card", quotedWords(card.title)]];
+  const cause = quotedWords(params.cause ?? "");
+  if (cause) fields.push(["What blocks it", cause]);
+  const cluster = params.cluster?.trim();
+  if (cluster) {
+    const side = !defaultClusterSide(cluster) && params.side;
+    const where = side ? `, ${SIDE_WORDS[side]}` : "";
+    fields.push(["Blocker cluster", `${quotedWords(cluster)}${where}`]);
+  }
+  return detailLine(fields);
+}
+
 function setBlockedAnswer(card: KanbanCard) {
   const log = card.blockLog ?? [];
   return { ok: true as const, blocked: Boolean(card.blocked), spell: log[log.length - 1] ?? null };
@@ -741,6 +767,9 @@ registry.register({
   description:
     "Flag a Flow-board card blocked, or clear the flag, stamping its blocked spell as the page does (on: a spell opens now; off: the open one closes). cause (at most 200 characters) and cluster go on the spell (on an unblock, on the spell it just closed); a default cluster also sets its side (inside or outside the team), and the team's own cluster takes side ('internal' | 'external') or clears the side. Refuses example cards and blocking a card in Done. Returns {ok: true, blocked, spell: {from, to?, cause?, cluster?, side?} | null} or {ok: false, error, hint}.",
   paramsSchema: SetBlockedParams,
+  // One verb either way: the button says which will happen.
+  confirmLabel: ({ blocked }) => (blocked ? "Block this card" : "Clear the block"),
+  confirmDetail: setBlockedConfirmDetail,
   handler: async (params) => {
     const plan = planSetBlocked(browserBoard(), params);
     if ("ok" in plan) return plan;
