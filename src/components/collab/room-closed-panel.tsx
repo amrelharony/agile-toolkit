@@ -13,6 +13,15 @@ import { useAnnounce } from "@/components/a11y/live-announcer";
 import { VISITOR_LIMITS } from "@/lib/realtime/visitor-rooms";
 import type { SignedRoomEndReason, SignedRoomStatus } from "@/lib/realtime/use-signed-room";
 
+/**
+ * What a participant is told when the server turned the room away: the
+ * room can't open, whatever browser they use.
+ */
+export const ROOM_REFUSED_COPY = {
+  title: "This live room can't open right now",
+  body: "Ask the host for another way to take part.",
+} as const;
+
 /** What a participant is told when the room is over, by status. */
 export function signedRoomClosedCopy(
   status: SignedRoomStatus,
@@ -45,6 +54,8 @@ export function signedRoomClosedCopy(
         body: "Ask the host to send it again with Copy link.",
       };
     case "unavailable":
+      // The server turned the room away: no browser would do better.
+      if (reason === "refused") return ROOM_REFUSED_COPY;
       return {
         title: "This browser can't take part",
         body: "Live rooms need a secure (HTTPS) page and a current browser, and the realtime service to be reachable. Try another browser, or try again later.",
