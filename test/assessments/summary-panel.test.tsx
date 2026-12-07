@@ -45,6 +45,7 @@ import {
   EXAMPLE_NOT_SENT,
   FOCUS_FULL,
   FOCUS_NEEDS_SUMMARY,
+  NOTHING_NEW_TO_KEEP,
   focusSourceRef,
   keepSuggestions,
   type SummaryAdded,
@@ -221,6 +222,44 @@ describe("AssessmentSummaryPanel: keeping", () => {
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: /Send to… Agree one Sprint Goal/ })).toBeNull()
     );
+  });
+
+  it("offers the summary again when its keep is undone, and Keep all keeps it", async () => {
+    const onAccept = vi.fn<Accept>(() => undefined as unknown as () => void);
+    renderPanel({ initial: lowFocusRound(), onAccept });
+    fireEvent.click(screen.getByRole("button", { name: "Suggest without AI" }));
+    const list = await screen.findByRole("region", { name: "Suggested summary" });
+    fireEvent.click(within(list).getByRole("button", { name: /^Keep: The strongest area/ }));
+    await waitFor(() =>
+      expect(within(list).queryByRole("button", { name: /^Keep: The strongest area/ })).toBeNull()
+    );
+
+    act(() => h.undos.at(-1)?.revert());
+    expect(
+      await within(list).findByRole("button", { name: /^Keep: The strongest area/ })
+    ).toBeInTheDocument();
+
+    fireEvent.click(within(list).getByRole("button", { name: /^Keep all/ }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(onAccept).toHaveBeenCalledTimes(2);
+    const [next, added] = onAccept.mock.calls[1];
+    expect(added[0].kind).toBe("summary");
+    expect(next.text).toMatch(/^The strongest area is Helping each other/);
+  });
+
+  it("says nothing is new when the round already keeps every suggestion", async () => {
+    const onAccept = vi.fn<Accept>(() => undefined as unknown as () => void);
+    renderPanel({ initial: lowFocusRound(), onAccept });
+    fireEvent.click(screen.getByRole("button", { name: "Suggest without AI" }));
+    const list = await screen.findByRole("region", { name: "Suggested summary" });
+    fireEvent.click(within(list).getByRole("button", { name: /^Keep all/ }));
+    expect(onAccept).toHaveBeenCalledTimes(1);
+
+    // Asked again, the same lines come back: nothing to keep, no Keep buttons.
+    fireEvent.click(screen.getByRole("button", { name: "Suggest without AI" }));
+    expect(await screen.findByText(NOTHING_NEW_TO_KEEP)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Keep/ })).toBeNull();
+    expect(onAccept).toHaveBeenCalledTimes(1);
   });
 
   it("refuses a focus line before any summary is kept, keeping it in the list", async () => {
