@@ -232,10 +232,11 @@ export function SetupForm({
             const minErr = errors[`slot-${i}-minutes`];
             return (
               // A phone puts the name and its × on one line, start and minutes
-              // on the next; from sm, one row like the spaces'.
+              // on the next (minutes as narrow as the seats, so the start's
+              // clock fits); from sm, one row like the spaces'.
               <li
                 key={s.id ?? `new-${i}`}
-                className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_8.5rem_5.5rem_auto]"
+                className="grid min-w-0 grid-cols-[minmax(0,1fr)_5.5rem_auto] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_8.5rem_5.5rem_auto]"
               >
                 <div className="col-span-2 min-w-0 space-y-1 sm:col-span-1">
                   <label htmlFor={`${uid}-slot-${i}`} className={FIELD_LABEL}>
