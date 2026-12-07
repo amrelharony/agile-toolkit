@@ -214,17 +214,127 @@ function splitRow(line: string): string[] {
   return cells;
 }
 
+interface TableHead {
+  head: string[];
+  align: TableAlign[];
+  /**
+   * Blank header cells dropped past the separator's count ("| A | B | |"
+   * over "|---|---|"): columns the rows may still fill, which the table
+   * keeps once a row has words in one (parseSegment).
+   */
+  spare: number;
+}
+
 /**
- * Lines `i` and `i + 1` open a table: a header row with a pipe, then a
- * separator row with a pipe and as many cells. Until the separator has
- * arrived in full, a streaming table stays a paragraph.
+ * The header and column alignments of a table that lines `i` and `i + 1`
+ * open, or null when they don't open one: a header row with a pipe, then a
+ * separator row with a pipe whose cells are all dashes (an optional colon at
+ * either end).
+ *
+ * Models miscount cells, so the two rows need not match. Trailing empty
+ * separator cells are dropped, and so is a last cell that is only a colon
+ * (a cell still being written, ":" before ":--"). Trailing empty header
+ * cells beyond the separator's count ("| A | B | |" over "|---|---|") are
+ * dropped too, but counted as `spare`, so a row that fills one keeps it.
+ * A longer separator says how many columns there are: the header gets blank
+ * cells up to its count (drawn with words for a screen reader), so no row
+ * loses a cell the model wrote; each column is aligned by its separator
+ * cell. A shorter separator leaves the header's cells as the columns,
+ * aligned by default where it has no cell.
+ *
+ * Three cases are trusted only once a line follows the separator in the
+ * same block, because while a reply streams the separator is still being
+ * written and the table must not show and then turn back into text or
+ * change its columns: a separator shorter than its header, a header with
+ * spare blank cells past it (the separator may still grow to cover them),
+ * and a header with a pipe inside a cell. The blank
+ * line after a block is never part of a segment, so it doesn't count as
+ * that line: the answer stays the same however the reply is cut.
  */
+function tableHead(lines: string[], i: number): TableHead | null {
+  const headLine = lines[i];
+  const sepLine = lines[i + 1];
+  if (sepLine === undefined || !headLine.includes("|") || !sepLine.includes("|")) return null;
+  const sep = splitRow(sepLine);
+  while (sep.length > 0 && sep[sep.length - 1] === "") sep.pop();
+  if (sep.length > 0 && sep[sep.length - 1] === ":") sep.pop();
+  if (sep.length === 0 || !sep.every((c) => SEP_CELL_RE.test(c))) return null;
+  const head = splitRow(headLine);
+  let spare = 0;
+  while (head.length > sep.length && head[head.length - 1] === "") {
+    head.pop();
+    spare++;
+  }
+  const lineAfter = () => {
+    const after = lines[i + 2];
+    return after !== undefined && !isBlank(after);
+  };
+  // A header cell with a pipe in it is most likely cells a stray backtick
+  // ran together ("it`s | B | `C`"). Short of its separator, as a table it
+  // would hide the columns after it, so it stays text, as it always has.
+  // Not short yet, it waits for the separator to be done, as it may still
+  // grow past the header.
+  if (head.some((c) => c.includes("|"))) {
+    if (head.length < sep.length || !lineAfter()) return null;
+  }
+  while (head.length < sep.length) head.push("");
+  if ((sep.length < head.length || spare > 0) && !lineAfter()) return null;
+  return { head, align: head.map((_, j) => alignOf(sep[j] ?? "")), spare };
+}
+
 function isTableStart(lines: string[], i: number): boolean {
-  const head = lines[i];
-  const sep = lines[i + 1];
-  if (sep === undefined || !head.includes("|") || !sep.includes("|")) return false;
-  const sepCells = splitRow(sep);
-  return sepCells.every((c) => SEP_CELL_RE.test(c)) && sepCells.length === splitRow(head).length;
+  return tableHead(lines, i) !== null;
+}
+
+/**
+ * A cell that opens with an amount once its stars, ticks and spaces are
+ * gone: a digit in any script, after an optional sign, currency, bracket or
+ * "about" mark ("3", "**8**", "-2.5%", "$12", "(5)", "~3", "5 points",
+ * "15 minutes", "5/8", "٥"). Words come first in a header cell, so a cell
+ * like this is data. (Built from a string: the TypeScript target takes no
+ * "u" flag in a literal, as in chat-view's LETTER.)
+ */
+const AMOUNT_CELL_RE = new RegExp("^[(~≈±+\\-−<>≤≥$€£¥]*\\p{Nd}", "u");
+
+/**
+ * Inside a table, whether line `i` opens a new one, so two tables with no
+ * blank line between them stay two. Rows can look like a header and a
+ * separator, so each of these keeps the rows in the table they are in:
+ *
+ * - The separator line isn't done yet: no line follows it in the block. A
+ *   row still being written ("| --- | -2 points |" at "| --- | -") can read
+ *   as a separator, and the table it would start must not show and then go
+ *   again. As in tableHead, the blank line after a block doesn't count.
+ * - The would-be header fits the table it is in (no more cells than
+ *   `room`, the table's widest row) and has a cell that opens with an
+ *   amount, so it is data: models put a separator line above a totals row
+ *   ("| Search | 5 points |" over "|---|---|" over "| **Total** | **8
+ *   points** |"), and may miscount that separator's cells. A would-be header
+ *   wider than the table is a new table's, whatever it holds, so none of its
+ *   columns is cut.
+ * - The would-be separator is written with spaces and has only one or two
+ *   dashes in each cell ("| - | - |", "| -- | -- |"), the usual way to say
+ *   "nothing here". The same short dashes written tight ("|-|-|") are a
+ *   separator, as models write those too.
+ */
+function startsNextTable(lines: string[], i: number, room: number): boolean {
+  const after = lines[i + 2];
+  if (after === undefined || isBlank(after) || !isTableStart(lines, i)) return false;
+  const sepLine = lines[i + 1].trim();
+  const nothingHere =
+    /\s/.test(sepLine) && splitRow(sepLine).every((c) => c === "" || /^-{1,2}$/.test(c));
+  if (nothingHere) return false;
+  const cells = splitRow(lines[i]);
+  while (cells.length > 0 && cells[cells.length - 1] === "") cells.pop();
+  if (cells.length > room) return true;
+  const isAmount = (cell: string) => AMOUNT_CELL_RE.test(cell.replace(/[*_`\s]/g, ""));
+  return !cells.some(isAmount);
+}
+
+/** Whether a line under a table is a list item, which ends the table, rather than a row. */
+function endsTableAsListItem(line: string): boolean {
+  const mk = listMarker(line);
+  return mk !== null && !mk.text.startsWith("|");
 }
 
 function alignOf(cell: string): TableAlign {
@@ -453,25 +563,53 @@ export function parseSegment(src: string): Block[] {
       continue;
     }
 
-    if (isTableStart(lines, i)) {
-      const head = splitRow(line);
-      const align = splitRow(lines[i + 1]).map(alignOf);
-      const rows: string[][] = [];
+    const table = tableHead(lines, i);
+    if (table) {
+      const { spare } = table;
+      let { head, align } = table;
+      // The widest a row may run: the header's cells and its spare blank ones.
+      const room = head.length + spare;
+      let rows: string[][] = [];
       i += 2;
+      // A row needs a pipe. A list item ends the table even with one (GFM),
+      // and so does the next table's header. A "marker" whose text opens
+      // with a pipe is a cell ("- | Daily", a lone dash for "nothing here"
+      // in a table with no edge pipes), since no list item starts that way.
       while (
         i < lines.length &&
         !isBlank(lines[i]) &&
         lines[i].includes("|") &&
         !openFence(lines[i]) &&
         !HEADING_RE.test(lines[i]) &&
-        !QUOTE_RE.test(lines[i])
+        !QUOTE_RE.test(lines[i]) &&
+        !endsTableAsListItem(lines[i]) &&
+        !startsNextTable(lines, i, room)
       ) {
-        // A short row is padded with empty cells; a long one loses its extras (GFM).
-        const cells = splitRow(lines[i]).slice(0, head.length);
-        while (cells.length < head.length) cells.push("");
-        rows.push(cells);
+        // A long row loses its extras past the header's spare cells (GFM).
+        rows.push(splitRow(lines[i]).slice(0, room));
         i++;
       }
+      // A spare blank header cell stays a column when some row fills it,
+      // so no words a row wrote are cut; then every row is padded to the
+      // header with empty cells.
+      let width = head.length;
+      for (const row of rows) {
+        for (let j = row.length - 1; j >= width; j--) {
+          if (row[j] !== "") {
+            width = j + 1;
+            break;
+          }
+        }
+      }
+      if (width > head.length) {
+        head = [...head, ...Array<string>(width - head.length).fill("")];
+        align = [...align, ...Array<TableAlign>(width - align.length).fill(null)];
+      }
+      rows = rows.map((row) => {
+        const cells = row.slice(0, width);
+        while (cells.length < width) cells.push("");
+        return cells;
+      });
       blocks.push({ type: "table", head, align, rows });
       continue;
     }
@@ -509,8 +647,9 @@ export function parseSegment(src: string): Block[] {
  * model numbers every step "1." and puts text between the steps, each step
  * is a one-item list that starts at the same number as the one before:
  * that one carries on the count (1, 2, 3, not 1, 1, 1). Only paragraphs,
- * code and quotes may sit between them. Changed lists are new objects; the
- * parsed ones are never mutated, since the parser's cache shares them.
+ * code, quotes and tables may sit between them. Changed lists are new
+ * objects; the parsed ones are never mutated, since the parser's cache shares
+ * them.
  */
 export function numberLists(blocks: Block[]): Block[] {
   let prev: { written: number; start: number; count: number } | null = null;
@@ -521,7 +660,9 @@ export function numberLists(blocks: Block[]): Block[] {
       prev = { written: b.start, start, count: b.items.length };
       return start === b.start ? b : { ...b, start };
     }
-    if (b.type !== "p" && b.type !== "code" && b.type !== "quote") prev = null;
+    if (b.type !== "p" && b.type !== "code" && b.type !== "quote" && b.type !== "table") {
+      prev = null;
+    }
     return b;
   });
 }
