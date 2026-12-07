@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
 import { ScrumGuideCredit } from "@/components/scrum-guide/scrum-guide-credit";
 import { getToolById } from "@/lib/constants/tools";
 import { GUIDE_2020 } from "@/lib/scrum-guide/guide-2020";
@@ -146,10 +147,16 @@ function Note({ note, title }: { note: GuideNote; title: string }) {
       data-sg-note=""
       className={cn("mt-3 min-w-0 text-xs leading-relaxed text-sub xl:mt-9", NOTE_HIDDEN)}
     >
-      <details className="rounded-lg border border-dashed border-border bg-surface md:hidden">
-        <summary className="flex min-h-11 cursor-pointer items-center px-3 font-medium text-text">
-          {NOTES_LABEL}
-          <span className="sr-only">: {title}</span>
+      <details className="group rounded-lg border border-dashed border-border bg-surface md:hidden">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 font-medium text-text [&::-webkit-details-marker]:hidden">
+          <span>
+            {NOTES_LABEL}
+            <span className="sr-only">: {title}</span>
+          </span>
+          <ChevronDown
+            className="ml-auto h-4 w-4 shrink-0 text-sub transition-transform group-open:rotate-180"
+            aria-hidden="true"
+          />
         </summary>
         <div className="px-3 pb-3">
           <NoteBody note={note} />
@@ -199,9 +206,13 @@ export function GuideReader({ guide = GUIDE_2020 }: { guide?: GuideText }) {
   return (
     <div className="min-w-0 md:grid md:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] md:gap-6">
       <nav aria-label="Contents" className="min-w-0">
-        <details className="mb-4 rounded-lg border border-border bg-card md:hidden">
-          <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm font-medium text-text">
+        <details className="group mb-4 rounded-lg border border-border bg-card md:hidden">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm font-medium text-text [&::-webkit-details-marker]:hidden">
             Contents
+            <ChevronDown
+              className="ml-auto h-4 w-4 shrink-0 text-sub transition-transform group-open:rotate-180"
+              aria-hidden="true"
+            />
           </summary>
           <div className="px-3 pb-3">
             <Contents guide={guide} />
