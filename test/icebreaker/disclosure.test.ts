@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  ICEBREAKER_BINGO_NOTICE,
   ICEBREAKER_SAVED_LINE,
   TWO_TRUTHS_LIVE_LINE,
   TWO_TRUTHS_PRIVATE_LINE,
@@ -11,7 +12,8 @@ import {
 /**
  * The lines C29 appended to Ice Breaker's notice leaf, pinned word for word
  * for the owner's approval (D14 b): the game lists' owner-aware saving line,
- * and Two Truths' setup lines. The leaf's "Chains append" marker stays last.
+ * and Two Truths' setup lines; and the bingo card notice as the lead
+ * reworded it at landing. The leaf's "Chains append" marker stays last.
  */
 
 describe("Ice Breaker's appended notices", () => {
@@ -33,6 +35,15 @@ describe("Ice Breaker's appended notices", () => {
   it("tell the host what Play on everyone's phones sends", () => {
     expect(TWO_TRUTHS_LIVE_LINE).toBe(
       "Play on everyone's phones shows each teller's name and statements on every phone in the room."
+    );
+  });
+
+  // The lead's rewording at P3.9b's landing (C32's follow-up): a card link
+  // for a built-in list names the list, and the phone builds the card from
+  // its own copy, so the card is made "from the link", not from its words.
+  it("say a bingo card is made on the phone from the link, and nothing tapped leaves it", () => {
+    expect(ICEBREAKER_BINGO_NOTICE).toBe(
+      "Your card is made on this device from the link. Nothing you tap leaves this device: your marks are kept in the page's address, so a reload keeps them."
     );
   });
 

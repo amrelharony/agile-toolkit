@@ -10,9 +10,13 @@
  * play page. No imports. Drafts the owner approves (D17 d, D14).
  */
 
-/** The play page, /icebreaker/play, holding a bingo card. */
+/**
+ * The play page, /icebreaker/play, holding a bingo card. "From the link":
+ * a card link carries the round's words, or names a built-in list the
+ * phone holds its own copy of (so the link fits a QR code).
+ */
 export const ICEBREAKER_BINGO_NOTICE =
-  "Your card is made on this device from the words in the link. Nothing you tap leaves this device: your marks are kept in the page's address, so a reload keeps them.";
+  "Your card is made on this device from the link. Nothing you tap leaves this device: your marks are kept in the page's address, so a reload keeps them.";
 
 /** The play page holding a player's escape clues. */
 export const ICEBREAKER_CLUES_NOTICE =
