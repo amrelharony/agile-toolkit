@@ -18,6 +18,8 @@
 
 import type { RetroBoard, RetroCard } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
+// Pure like this module (no store, no React), so the server can still run it.
+import { isCardDay } from "./seismograph-format";
 
 /** What the counts read of a card. `groupedWith` and `votes` may be missing on a card written without them. */
 export interface CountedCard {
@@ -215,17 +217,23 @@ function asFlag(v: unknown): boolean {
  * `groupedWith` null, `isActionItem` false, `assignee` "", `discussing`
  * false, `text` and `columnKey` "" and, when it has none, a new `id`. A
  * value of the wrong kind is converted where it can be (an id, a text or a
- * parent id sent as a number, votes sent as "3", a flag sent as "true"), so
- * nothing a model wrote is lost and a card grouped under another keeps
- * pointing at it; only what can't be read becomes the default. The generic
- * workspace.retro_board writes take any card shape, and a card missing
- * `groupedWith` is drawn nowhere on the page while every count still holds
- * it, so these writes pass through here (withRetroCardDefaults).
+ * parent id sent as a number, votes or a seismograph `day` sent as "3", a
+ * flag sent as "true"), so nothing a model wrote is lost and a card grouped
+ * under another keeps pointing at it; only what can't be read becomes the
+ * default. A `day` that isn't a card's day (isCardDay) is dropped: the
+ * seismograph reads only a whole number in range, and shows "No day" for
+ * anything else. The generic workspace.retro_board writes take any card
+ * shape, and a card missing `groupedWith` is drawn nowhere on the page while
+ * every count still holds it, so these writes pass through here
+ * (withRetroCardDefaults).
  */
 export function withCardDefaults(card: RetroCard): RetroCard {
   const c = card as Partial<Record<keyof RetroCard, unknown>>;
+  const { day: _written, ...rest } = card;
+  void _written;
+  const day = asNumber(c.day);
   return {
-    ...card,
+    ...rest,
     id: asText(c.id) || crypto.randomUUID(),
     columnKey: asText(c.columnKey),
     text: asText(c.text),
@@ -234,6 +242,7 @@ export function withCardDefaults(card: RetroCard): RetroCard {
     isActionItem: asFlag(c.isActionItem),
     assignee: asText(c.assignee),
     discussing: asFlag(c.discussing),
+    ...(isCardDay(day) ? { day } : {}),
   };
 }
 
