@@ -26,6 +26,7 @@ import {
   AI_USE_REVIEW,
   ALLOCATION_ROUND_TOOLS,
   ASSESSMENT_AUDIENCES,
+  ASSESSMENT_ROUND_KIND,
   ASSESSMENT_SOURCES,
   ASSESSMENT_TOOL_IDS,
   BLOCKER_CLUSTER_MAX,
@@ -142,6 +143,7 @@ import {
   STANDUP_FORMATS,
   STRATEGY_MAP_FORMATS,
   STRATEGY_NODE_STATUSES,
+  TEAM_INTERACTION_KIND,
   TEAM_INTERACTION_MODES,
   TEAM_INTERACTION_STATUSES,
   TEAM_TIME_ANSWERS,
@@ -229,6 +231,7 @@ import {
 import { strategyMapProblems } from "@/lib/strategy-map/rules";
 import { SCRUM_PATTERN_IDS } from "@/lib/scrum-patterns/ids";
 import { hiringPlanLockProblem } from "@/lib/hiring/lock";
+import { teamRemoval } from "@/lib/team-topologies/model";
 import { delegationBoardProblems, teamValueSetProblems } from "@/lib/management-kit/rows";
 import { HYPOTHESIS_UNIT_MAX } from "@/lib/hypotheses/model";
 import { isExampleId } from "@/lib/utils/example-id";
@@ -7573,16 +7576,45 @@ async function beforeOrgTeamWrite(
   unlessRefused(next, problems);
 }
 
+/** Rows of a list that are objects (a malformed stored row is skipped, never read). */
+const rowsOnly = <T>(rows: readonly (T | null | undefined)[] | null | undefined): T[] =>
+  (rows ?? []).filter((r): r is T => Boolean(r) && typeof r === "object");
+
+// A team goes with every link it is in and its Team Types load checks, on
+// both transports, as tool.team_topologies.remove_team and the page's
+// Remove do (teamRemoval): a link left behind would still count toward the
+// map's cap on links.
 defineCrudActions<OrgTeam>({
   toolId: "workspace.org_team",
   entityName: "team on the team map (Team Types: its type, purpose, areas and how to reach it)",
   schema: OrgTeamSchema,
   selectAll: () => ws().orgTeams ?? [],
   upsert: (x) => ws().upsertOrgTeam(x),
-  remove: (id) => ws().removeOrgTeam(id),
+  remove: (id) => {
+    const gone = teamRemoval(id, rowsOnly(ws().teamInteractions), rowsOnly(ws().assessmentRounds));
+    for (const l of gone.links) ws().removeTeamInteraction(l.id);
+    for (const r of gone.rounds) ws().removeAssessmentRound(r.id);
+    ws().removeOrgTeam(id);
+  },
   generateId: () => `orgteam_${nanoid(8)}`,
   prepare: (next, current) => stampedTimes(next, current),
   beforeWrite: beforeOrgTeamWrite,
+  cascade: {
+    describe:
+      "Also deletes every link it is in (workspace.team_interaction) and its Team Types load checks, as tool.team_topologies.remove_team does. There is no undo.",
+    server: async (userId, id) => {
+      const [links, rounds] = await Promise.all([
+        serverListEntities<TeamInteraction>(userId, TEAM_INTERACTION_KIND),
+        serverListEntities<AssessmentRound>(userId, ASSESSMENT_ROUND_KIND),
+      ]);
+      const gone = teamRemoval(id, rowsOnly(links), rowsOnly(rounds));
+      await Promise.all([
+        ...gone.links.map((l) => serverDeleteEntity(userId, TEAM_INTERACTION_KIND, l.id)),
+        ...gone.rounds.map((r) => serverDeleteEntity(userId, ASSESSMENT_ROUND_KIND, r.id)),
+      ]);
+      await serverDeleteEntity(userId, ORG_TEAM_KIND, id);
+    },
+  },
 });
 
 const TeamInteractionSchema = z
