@@ -18,8 +18,14 @@
  *     when it was made: the client takes a call it won't run out of the chat
  *     (runVisitorLoop), so naming an action is never a way to be offered it.
  *
- * A plain question ("what is WSJF?", "how do I run a retro?") gets no tools at
- * all (only the history's, when it has any), so Amr just answers.
+ * A plain question ("what is WSJF?", "how do I run a retro?") gets no ranked
+ * matches and no changes, so Amr just answers: only the open page's reads
+ * (and the history's tools, when it has any), so he can still look at the
+ * page when the question turns out to be about it ("how many cards?",
+ * "what's left?", "which step are we on?"). Off a tool page that is nothing.
+ * Telling such a question from one about the method by its words never
+ * holds ("which phase is next?"), and answering from memory about a board he
+ * could have read is the costlier mistake.
  *
  * Two rules come before all of that:
  *
@@ -54,7 +60,8 @@ const QUESTION_LEAD =
 /**
  * Words that point at the visitor's own data or ask for a change: any of these
  * and the question gets tools after all ("what's in my backlog?", "how do I add
- * a card here?").
+ * a card here?"). A question about how the open page stands needs none of
+ * them: a plain question still gets the page's reads (selectVisitorToolIds).
  */
 const ACTS_ON_DATA =
   /\b(my|mine|our|ours|us|here|this|these|current|add|create|make|rename|delete|remove|move|update|edit|change|set|mark|vote|list|show|log|record|save|fill|assign|archive|clear|start|plan|draft|generate|import|summari[sz]e)\b/i;
@@ -105,7 +112,7 @@ export function selectVisitorToolIds(opts: {
   toolId?: string | null;
   /** Dotted ids of the actions the history being sent already called. */
   historyIds?: readonly string[];
-  /** Offer nothing new (a plain question). */
+  /** A plain question: offer only the open page's own reads, nothing ranked and no change. */
   plainQuestion?: boolean;
   max?: number;
 }): string[] {
@@ -120,7 +127,6 @@ export function selectVisitorToolIds(opts: {
   const history = Array.from(new Set(opts.historyIds ?? []))
     .filter(offerable)
     .slice(0, max);
-  if (opts.plainQuestion) return history;
 
   const room = max - history.length;
   const seen = new Set(history);
@@ -131,13 +137,22 @@ export function selectVisitorToolIds(opts: {
     picked.push(id);
   };
 
+  const inGroups = (groups: readonly string[]) =>
+    groups.flatMap((g) => opts.actions.filter((a) => actionGroup(a) === g));
+  const pageOwn = opts.toolId
+    ? inGroups(pageActionGroups(opts.toolId)).filter((a) => isVisitorAction(a))
+    : [];
+
+  if (opts.plainQuestion) {
+    for (const a of pageOwn) if (a.category === "read") add(a.id);
+    return [...picked, ...history];
+  }
+
   const ranked = opts.rankedIds ?? [];
   for (const id of ranked.slice(0, RANKED_FIRST)) add(id);
 
   if (opts.toolId) {
-    const inGroups = (groups: readonly string[]) =>
-      groups.flatMap((g) => opts.actions.filter((a) => actionGroup(a) === g));
-    let own = inGroups(pageActionGroups(opts.toolId)).filter((a) => isVisitorAction(a));
+    let own = pageOwn;
     if (own.length === 0) {
       own = inGroups(CORE_WORKSPACE_GROUPS).filter((a) => a.category === "read");
     }
