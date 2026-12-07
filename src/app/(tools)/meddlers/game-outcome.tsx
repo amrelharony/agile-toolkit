@@ -224,8 +224,12 @@ export function GameOutcome({
                   {game.challenges.length > 0 && (
                     <ul className="space-y-0.5 text-xs text-sub">
                       {game.challenges.map((ch, i) => (
-                        <li key={ch.id} className="break-words">
-                          {i + 1}. {ch.text}: {score(ratingOf(game, s.id, ch.id)?.score)}
+                        // The score stands apart from the sentence, never as "company.: 2".
+                        <li key={ch.id} className="flex min-w-0 items-start justify-between gap-2">
+                          <span className="min-w-0 break-words">
+                            {i + 1}. {ch.text}
+                          </span>
+                          <ChallengeScore value={ratingOf(game, s.id, ch.id)?.score} />
                         </li>
                       ))}
                     </ul>
@@ -336,5 +340,16 @@ export function GameOutcome({
         </p>
       )}
     </div>
+  );
+}
+
+/** A challenge's score beside its sentence, said as a rating to a screen reader. */
+function ChallengeScore({ value }: { value: number | null | undefined }) {
+  const rated = value !== null && value !== undefined;
+  return (
+    <span className="shrink-0 font-data text-text">
+      <span className="sr-only">{rated ? "Rated " : "Not rated"}</span>
+      <span aria-hidden={rated ? undefined : true}>{score(value)}</span>
+    </span>
   );
 }
