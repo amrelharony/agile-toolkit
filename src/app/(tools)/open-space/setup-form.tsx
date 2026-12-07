@@ -15,8 +15,10 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { OPEN_SPACE_MAX } from "@/lib/open-space/model";
+import type { OpenSpaceEvent } from "@/lib/stores/workspace-types";
 import {
   validateOpenSpace,
+  withStoredLanes,
   type SetupDraft,
   type SetupValues,
   type SlotDraft,
@@ -29,6 +31,7 @@ export function SetupForm({
   onSave,
   onCancel,
   editing,
+  stored,
 }: {
   initial: SetupDraft;
   submitLabel: string;
@@ -36,11 +39,16 @@ export function SetupForm({
   onCancel?: () => void;
   /** An event that already has sessions: removing a lane sends its sessions back. */
   editing?: boolean;
+  /**
+   * The event as stored now, read when the draft is checked: a lane added
+   * elsewhere while the form is open keeps its id from the form's new rows.
+   */
+  stored?: () => Pick<OpenSpaceEvent, "spaces" | "slots"> | null;
 }) {
   const uid = useId();
   const form = useItemForm<SetupDraft, SetupValues, string>({
     initial,
-    validate: validateOpenSpace,
+    validate: (d) => validateOpenSpace(withStoredLanes(d, stored?.())),
     onSave: (values) => onSave(values),
     resetOnSave: !editing,
   });

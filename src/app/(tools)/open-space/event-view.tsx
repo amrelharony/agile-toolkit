@@ -181,6 +181,7 @@ export function EventView({
               initial={setupOf(e)}
               submitLabel="Save changes"
               editing
+              stored={handle.read}
               onSave={(v) => {
                 const w = handle.write((ev) => {
                   const { date: _d, ...rest } = ev;

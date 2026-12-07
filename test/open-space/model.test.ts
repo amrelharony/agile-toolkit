@@ -34,7 +34,7 @@ import {
   sessionsFromPosts,
   sessionsFromRound,
 } from "@/lib/open-space/board";
-import { blankSetup, setupOf, validateOpenSpace } from "@/lib/open-space/setup";
+import { blankSetup, setupOf, validateOpenSpace, withStoredLanes } from "@/lib/open-space/setup";
 import { layoutProblems } from "@/lib/boards/model";
 import type { OpenSpaceEvent, OpenSpaceSession } from "@/lib/stores/workspace-types";
 import { buildExample } from "@/app/(tools)/open-space/example";
@@ -487,6 +487,31 @@ describe("now and next, status, setup", () => {
       ["d", null, null],
       ["late", null, null],
     ]);
+  });
+
+  it("never hands a lane added elsewhere while the form was open to a new one", () => {
+    const e = event({
+      spaces: spacesFrom([{ name: "Space A" }, { name: "Space B" }]),
+      slots: slotsFrom([{ label: "10:00" }]),
+    });
+    // The host opens Set up; meanwhile Amr adds space-3 and places a session on it.
+    const d = setupOf(e);
+    const now = event({
+      spaces: [...e.spaces, { id: "space-3", name: "Amr's room" }],
+      slots: e.slots,
+      sessions: [session("amr", "On Amr's room", { col: "space-3", row: "slot-1" })],
+    });
+    const draft = { ...d, spaces: [...d.spaces, { name: "Hall", seats: "" }] };
+    const out = validateOpenSpace(withStoredLanes(draft, now));
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.values.spaces.map((s) => s.id)).toEqual(["space-1", "space-2", "space-4"]);
+    // The session goes back to Not placed yet, not under the host's Hall.
+    expect(readSessions(now.sessions, out.values).map((s) => [s.id, s.col, s.row])).toEqual([
+      ["amr", null, null],
+    ]);
+    // Without a stored event the draft is checked as it is.
+    expect(withStoredLanes(draft, null)).toBe(draft);
   });
 
   it("makes lanes from names, without blanks or repeats", () => {
