@@ -205,7 +205,8 @@ describe("the empty state and the example", () => {
       screen.getByText("No community yet. Start one below, or load an example.")
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Load an example/ }));
-    expect(communities().map((c) => c.id)).toEqual([EXAMPLE_COMMUNITY_ID]);
+    // The example loads on click.
+    await waitFor(() => expect(communities().map((c) => c.id)).toEqual([EXAMPLE_COMMUNITY_ID]));
     expect(sessions()).toHaveLength(4);
     expect(screen.getByRole("heading", { level: 2, name: /Testing guild/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Clear example/ }));

@@ -77,7 +77,6 @@ import { readTrainingPlans, realPlans } from "@/lib/training/read";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import { CommunityView, type CommunityTab } from "./community-view";
-import { buildExample } from "./example";
 import {
   COMMUNITY_GONE,
   PULSE_COMMUNITY_GONE,
@@ -323,17 +322,19 @@ export function CommunityOfPracticeClient() {
     select(neighbour?.id ?? null);
   };
 
+  // The example loads on click, so no visit downloads it otherwise.
   const loadExample = () =>
     guard(
       () => true,
       "example",
-      () => {
-        const { community, sessions: exampleSessions } = buildExample();
-        ws().upsertPracticeCommunity(community);
-        for (const s of exampleSessions) ws().upsertCommunitySession(s);
-        setTab("charter");
-        setSelectedId(community.id);
-      }
+      () =>
+        void import("./example").then(({ buildExample }) => {
+          const { community, sessions: exampleSessions } = buildExample();
+          ws().upsertPracticeCommunity(community);
+          for (const s of exampleSessions) ws().upsertCommunitySession(s);
+          setTab("charter");
+          setSelectedId(community.id);
+        })
     );
 
   const clearExample = () =>
