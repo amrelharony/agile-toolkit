@@ -58,7 +58,10 @@ export function PlayView() {
       description={
         read?.kind === "clues"
           ? "Pick your player number to see your own clues for the team's escape game."
-          : "Your own bingo card for the team's warm-up: tap a square when its word comes up."
+          : read?.kind === "bingo"
+            ? "Your own bingo card for the team's warm-up: tap a square when its word comes up."
+            : // Still reading the link, or it holds no game: it may be either kind.
+              "Your own bingo card or escape clues for a team warm-up, made on this device from the link."
       }
     >
       {hash === null ? (
