@@ -24,6 +24,13 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import {
+  countWords,
+  detailLine,
+  percentWords,
+  quotedWords,
+  type DetailField,
+} from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import {
@@ -211,6 +218,47 @@ const AddParams = z.object({
 
 type AddInput = z.infer<typeof AddParams>;
 
+/** The most of a sample's numbers its confirm card names: the quarter and all four. */
+const SAMPLE_FIELDS = 5;
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * The confirm card line for a sample's numbers, labelled as the page's form
+ * labels them, with the change failure rate as the percent the form takes:
+ * it is stored 0..1, so 0.15 reads "15%", never "0.15". Where the numbers
+ * come from (source, derivedFrom) is left out, as the page shows it as a
+ * mark rather than a value. Null with nothing to say (an update that only
+ * marks the source), for the arguments read one by one.
+ */
+function sampleConfirmDetail(numbers: {
+  quarter?: string;
+  deployFreqPerWeek?: number;
+  leadTimeHours?: number;
+  changeFailRate?: number;
+  mttrHours?: number;
+  description?: string | null;
+}): string | null {
+  const fields: DetailField[] = [];
+  const { quarter, deployFreqPerWeek, leadTimeHours, changeFailRate, mttrHours } = numbers;
+  if (quarter) fields.push(["Quarter", quarter]);
+  if (deployFreqPerWeek !== undefined) {
+    fields.push(["Deploys a week", String(round2(deployFreqPerWeek))]);
+  }
+  if (leadTimeHours !== undefined) {
+    fields.push(["Lead time", countWords(round2(leadTimeHours), "hour")]);
+  }
+  if (changeFailRate !== undefined) {
+    fields.push(["Change failure rate", percentWords(changeFailRate)]);
+  }
+  if (mttrHours !== undefined) {
+    fields.push(["Time to restore", countWords(round2(mttrHours), "hour")]);
+  }
+  const note = numbers.description?.trim();
+  if (note) fields.push(["What changed", quotedWords(note)]);
+  return fields.length > 0 ? detailLine(fields, SAMPLE_FIELDS) : null;
+}
+
 async function addSample(store: DoraStore, params: AddInput) {
   const doc = await store.getDoc();
   const samples = rawSamples(doc);
@@ -259,6 +307,7 @@ registry.register({
   description:
     'Log a quarter\'s DORA sample. quarter = "YYYY-Qn" (a quarter that has started); deployFreqPerWeek = deployments a week; leadTimeHours = commit → production; changeFailRate = 0..1; mttrHours = hours to restore; optional description, and source "derived" + derivedFrom when the numbers came from derive_sample (a count 0 for each number typed instead). One sample per quarter; stamps updatedAt (a quarter still running reads as partial). Creates the doc if absent. Returns {added: true, id}, or {added: false, reason: "duplicate", id (the existing sample: edit it with update_sample), message} or {added: false, reason: "not_started", message}.',
   paramsSchema: AddParams,
+  confirmDetail: sampleConfirmDetail,
   handler: async (params) => addSample(browserStore, params),
   mcpHandler: async (params, ctx) => addSample(serverStore(ctx.userId), params),
 });
@@ -367,6 +416,7 @@ registry.register({
   description:
     'Edit a sample in place: {id, patch: {quarter? ("YYYY-Qn", started, not another sample\'s), deployFreqPerWeek?, leadTimeHours?, changeFailRate? (0..1), mttrHours?, description? (null clears), source? ("manual" | "derived"), derivedFrom? (from derive_sample, 0 for a number typed instead)}}, checked as the page checks it; stamps updatedAt. Without source/derivedFrom, a derived number that changes becomes typed (its count goes to 0; a new quarter makes them all typed; none left: source "manual"), as the editor on the page does. Returns {updated: true, sample}, {updated: false, reason: "not_found"} or {updated: false, reason: "invalid", errors: {field: message}}.',
   paramsSchema: UpdateParams,
+  confirmDetail: (params) => sampleConfirmDetail(params.patch),
   handler: async (params) => updateSample(browserStore, params),
   mcpHandler: async (params, ctx) => updateSample(serverStore(ctx.userId), params),
 });

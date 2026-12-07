@@ -190,6 +190,31 @@ describe("tool.picker.add_names", () => {
     await expect(run("add_names", { names: ["X"], list: "Another" })).rejects.toThrow(/20 lists/);
     await expect(run("add_names", { names: ["X"] }, "mcp")).rejects.toThrow(/in the app/);
   });
+
+  it("refuses a list id it doesn't have, never making a list named after the id", async () => {
+    const gone = "list_3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b";
+    await expect(run("add_names", { names: ["Sam"], list: gone })).rejects.toThrow(
+      /No saved list has that id/
+    );
+    expect(readPicker().lists).toEqual([]);
+    // The example's list after Clear example is gone too, never a new list's name.
+    await expect(run("add_names", { names: ["Sam"], list: "example-list-aurora" })).rejects.toThrow(
+      /No saved list has that id/
+    );
+    expect(readPicker().lists).toEqual([]);
+    // A typed name is a name however it starts: only the example's own id is refused.
+    const typed = await run<{ listName: string; created: boolean }>("add_names", {
+      names: ["Ana"],
+      list: "example-squad",
+    });
+    expect(typed).toMatchObject({ listName: "example-squad", created: true });
+    // A name that only looks generated is a list name like any other.
+    const made = await run<{ listName: string; created: boolean }>("add_names", {
+      names: ["Sam"],
+      list: "team_alpha2x9",
+    });
+    expect(made).toMatchObject({ listName: "team_alpha2x9", created: true });
+  });
 });
 
 describe("tool.picker.rotate_role", () => {

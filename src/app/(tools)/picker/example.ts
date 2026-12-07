@@ -1,6 +1,11 @@
 import { exampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
-import type { PickerList, PickerRecent, PickerRoleTurn } from "@/lib/picker/model";
+import {
+  EXAMPLE_LIST_ID,
+  type PickerList,
+  type PickerRecent,
+  type PickerRoleTurn,
+} from "@/lib/picker/model";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
@@ -16,7 +21,7 @@ const HOUR_MS = 60 * 60 * 1000;
  * Every row carries an `example-` id, so Clear example removes exactly
  * them; the team's own lists and history stay.
  */
-export const EXAMPLE_LIST_ID = exampleId("list-aurora");
+export { EXAMPLE_LIST_ID };
 
 const PEOPLE: [name: string, weight: number][] = [
   ["Amina", 1],
