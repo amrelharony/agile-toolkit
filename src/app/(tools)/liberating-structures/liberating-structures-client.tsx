@@ -52,7 +52,7 @@ import { ChipFilter } from "./components/filter-chips";
 import { PeopleFilter } from "./components/people-filter";
 import { StepTimerPanel } from "./components/step-timer-panel";
 import { StructureCard } from "./components/structure-card";
-import { EXAMPLE_CEREMONY, buildExample, buildRunsExample } from "./example";
+import { EXAMPLE_CEREMONY } from "./example-ids";
 import { catalogFavorites, withFavorite } from "./favorites";
 import {
   CEREMONY_CHIP,
@@ -434,15 +434,17 @@ export function LiberatingStructuresClient() {
   };
 
   // ── Example ───────────────────────────────────────────────
-  const loadExample = () => {
-    const ex = buildExample(new Date());
-    updateFavorites((list) => ex.favorites.reduce(withFavorite, [...list]));
-    const { workshopRuns, upsertWorkshopRun } = useWorkspaceStore.getState();
-    for (const run of buildRunsExample(new Date())) {
-      if (!(workshopRuns ?? []).some((r) => r.id === run.id)) upsertWorkshopRun(run);
-    }
-    setCeremony(ex.ceremony);
-  };
+  // The example loads on click, so no visit downloads it otherwise.
+  const loadExample = () =>
+    void import("./example").then(({ buildExample, buildRunsExample }) => {
+      const ex = buildExample(new Date());
+      updateFavorites((list) => ex.favorites.reduce(withFavorite, [...list]));
+      const { workshopRuns, upsertWorkshopRun } = useWorkspaceStore.getState();
+      for (const run of buildRunsExample(new Date())) {
+        if (!(workshopRuns ?? []).some((r) => r.id === run.id)) upsertWorkshopRun(run);
+      }
+      setCeremony(ex.ceremony);
+    });
   const clearExample = () => {
     const go = () => {
       let favs: LsFavorite[] = [];

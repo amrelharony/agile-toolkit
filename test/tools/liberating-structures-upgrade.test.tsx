@@ -411,11 +411,14 @@ describe("the page", () => {
     await mount();
     expect(screen.getByText(/No favorites yet/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Load an example retro plan" }));
-    expect(favorites().map((f) => f.structureId)).toEqual([
-      "ls-impromptu",
-      "ls-1-2-4-all",
-      "ls-25-10",
-    ]);
+    // The example loads on click.
+    await waitFor(() =>
+      expect(favorites().map((f) => f.structureId)).toEqual([
+        "ls-impromptu",
+        "ls-1-2-4-all",
+        "ls-25-10",
+      ])
+    );
     expect(screen.getByText(/Example data\./)).toBeInTheDocument();
     const retro = within(screen.getByRole("group", { name: "Ceremony" }));
     expect(retro.getByRole("button", { name: "Retro" })).toHaveAttribute("aria-pressed", "true");
