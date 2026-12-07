@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
-import { BookOpen, CalendarDays, ClipboardList, Clock, Star, Target, X } from "lucide-react";
+import { BookOpen, CalendarDays, ClipboardList, Clock, Heart, Target, X } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ActionRow } from "@/components/shared/action-row";
@@ -800,14 +800,15 @@ export function LiberatingStructuresClient() {
       {/* Favorites */}
       <section className="mb-6" aria-labelledby="ls-favorites-heading">
         <div className="flex items-center gap-2 mb-2">
-          <Star className="w-4 h-4 text-accent" aria-hidden="true" />
+          {/* The Heart the cards' Save button uses, so one feature has one icon. */}
+          <Heart className="w-4 h-4 text-accent" aria-hidden="true" />
           <h2 id="ls-favorites-heading" className="text-sm font-semibold text-text">
             Your favorites ({shownFavorites.length})
           </h2>
         </div>
         {shownFavorites.length === 0 ? (
           <EmptyState
-            icon={Star}
+            icon={Heart}
             padding="md"
             action={<LoadExampleButton onLoad={loadExample} label="Load an example retro plan" />}
           >
