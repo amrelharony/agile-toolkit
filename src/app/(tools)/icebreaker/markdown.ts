@@ -1,5 +1,6 @@
 import { icebreakers, type IceBreaker } from "@/lib/constants/icebreakers";
 import { plural } from "@/lib/charts/chart-text";
+import type { GameSession } from "@/lib/icebreaker/session";
 import { daysAgoText } from "./filter";
 import { peopleLabel } from "./sizes";
 import type { IcebreakerUse } from "./store";
@@ -30,6 +31,100 @@ export interface IcebreakerMarkdownInput {
   favorites: readonly string[];
   /** Recorded uses, any order. */
   used: readonly IcebreakerUse[];
+  /** The game played on the page in this tab, if one started. */
+  game?: IcebreakerGameMarkdown | null;
+}
+
+/** The game played here, as the export shows it. */
+export interface IcebreakerGameMarkdown {
+  /** The activity's name. */
+  name: string;
+  mode?: "one-screen" | "live";
+  /** The rounds the session log kept, oldest first. */
+  rounds: readonly { n: number; prompt: string; totals: readonly number[]; note?: string }[];
+  /** Players and their scores, when the game keeps score. */
+  scores?: readonly { name: string; score: number }[];
+  /** Lines about the game as a whole (an escape's time, the bingo words called). */
+  summary?: readonly string[];
+}
+
+/** "12:05" for a number of seconds. */
+export function clockText(seconds: number): string {
+  const s = Math.max(0, Math.round(Number.isFinite(seconds) ? seconds : 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** The built-in escape chain's locks. */
+const ESCAPE_LOCKS = 4;
+/** What a hint adds to an escape's time with hints, in seconds. */
+const HINT_SECONDS = 60;
+
+/**
+ * The game played in this tab, as the export shows it: its rounds, the
+ * drawing game's scores, the bingo words called and an escape's time.
+ */
+export function gameMarkdownOf(session: GameSession, name: string): IcebreakerGameMarkdown {
+  const out: IcebreakerGameMarkdown = { name, mode: session.mode, rounds: session.log };
+  if (session.game === "draw" && session.players.length > 0) {
+    out.scores = session.players.map((p, i) => ({ name: p, score: session.scores[i] ?? 0 }));
+  }
+  const summary: string[] = [];
+  if (session.game === "bingo" && session.bingo) {
+    const b = session.bingo;
+    summary.push(
+      `${b.title ? `${b.title}: ` : ""}${b.called.length} of ${b.words.length} words called, on ${b.size}×${b.size} cards.`
+    );
+  }
+  const run = session.game === "escape" ? session.escape : undefined;
+  if (run?.finishedAt) {
+    const seconds = Math.max(0, (Date.parse(run.finishedAt) - Date.parse(run.startedAt)) / 1000);
+    const hints = Object.values(run.hints).reduce((sum, n) => sum + n, 0);
+    summary.push(
+      `Opened ${run.opened ?? 0} of ${ESCAPE_LOCKS} locks in ${clockText(seconds)} with ${plural(run.players, "player")}${
+        hints > 0
+          ? `, and ${plural(hints, "hint")}: ${clockText(seconds + hints * HINT_SECONDS)} with hints.`
+          : "."
+      }`
+    );
+  }
+  if (summary.length > 0) out.summary = summary;
+  return out;
+}
+
+/** "## Played here": the game's rounds and totals, and the scores. */
+function playedHere(game: IcebreakerGameMarkdown): string[] {
+  const how =
+    game.mode === "live"
+      ? "on everyone's phones"
+      : game.mode === "one-screen"
+        ? "on this screen"
+        : "here";
+  const lines = ["## Played here", "", `${md(game.name)}, ${how}.`, ""];
+  if (game.summary && game.summary.length > 0) lines.push(...game.summary.map(md), "");
+  if (game.rounds.length === 0) {
+    if (!game.summary?.length) lines.push("No rounds saved.", "");
+  } else {
+    lines.push(
+      "| Round | Asked | Counted | Note |",
+      "|---:|---|---|---|",
+      ...game.rounds.map(
+        (r) =>
+          `| ${r.n} | ${md(r.prompt)} | ${
+            r.totals.length > 0 ? r.totals.join(" · ") : "Not counted"
+          } | ${md(r.note)} |`
+      ),
+      ""
+    );
+  }
+  if (game.scores && game.scores.length > 0) {
+    lines.push(
+      "| Player | Score |",
+      "|---|---:|",
+      ...game.scores.map((s) => `| ${md(s.name)} | ${s.score} |`),
+      ""
+    );
+  }
+  return lines;
 }
 
 /**
@@ -38,7 +133,7 @@ export interface IcebreakerMarkdownInput {
  * to paste into the meeting invite or the team's wiki.
  */
 export function toMarkdown(
-  { selected, people, favorites, used }: IcebreakerMarkdownInput,
+  { selected, people, favorites, used, game }: IcebreakerMarkdownInput,
   now: Date = new Date()
 ): string {
   const lines = [`# Icebreaker — ${mdDate(now)}`, ""];
@@ -60,6 +155,8 @@ export function toMarkdown(
   } else {
     lines.push("No activity picked yet.", "");
   }
+
+  if (game) lines.push(...playedHere(game));
 
   const favs = favorites.map((id) => byId.get(id)).filter((ib): ib is IceBreaker => Boolean(ib));
   lines.push("## Favorites", "");

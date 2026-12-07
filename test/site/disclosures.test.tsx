@@ -342,6 +342,9 @@ const LEAVES: Record<string, { module: Record<string, unknown>; names: readonly 
       "ICEBREAKER_AI_LINE",
       "GAME_TAB_ONLY_LINE",
       "PLAY_LINK_LINE",
+      "ICEBREAKER_SAVED_LINE",
+      "TWO_TRUTHS_PRIVATE_LINE",
+      "TWO_TRUTHS_LIVE_LINE",
     ],
   },
   "flow-games": { module: flowGamesLeaf, names: ["FLOW_GAMES_AI_LINE"] },
@@ -418,6 +421,7 @@ describe("the tools plan's phase 3 notices", () => {
       [learningLeaf.SCRUM_GUIDE_SAVED_LINE.visitor, learningLeaf.SCRUM_GUIDE_SAVED_LINE.owner],
       [learningLeaf.QUIZ_SAVED_LINE.visitor, learningLeaf.QUIZ_SAVED_LINE.owner],
       [learningLeaf.SM_GROWTH_SAVED_LINE.visitor, learningLeaf.SM_GROWTH_SAVED_LINE.owner],
+      [icebreakerLeaf.ICEBREAKER_SAVED_LINE.visitor, icebreakerLeaf.ICEBREAKER_SAVED_LINE.owner],
     ] as const;
     for (const [visitor, owner] of pairs) {
       expect(visitor).toContain("saved in this browser only");

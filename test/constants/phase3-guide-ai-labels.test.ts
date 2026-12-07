@@ -40,15 +40,21 @@ function propText(src: string, part: string, prop: string): string | undefined {
   return new RegExp(`\\bconst ${m[2]} = "([^"]+)"`).exec(src)?.[1];
 }
 
-/** Each `<AiButton label="…" fallbackLabel="…">` pair in a page file, in order. */
+/** The AI button's own label, for a page that passes no `label`. */
+const DEFAULT_LABEL = "Ask Amr";
+
+/**
+ * Each `<AiButton label="…" fallbackLabel="…">` pair in a page file, in
+ * order (the kit's default label where a button with a fallback passes none).
+ */
 function aiLabels(file: string): { label: string; fallbackLabel: string }[] {
   const src = read(join("src/app/(tools)", file));
   const pairs: { label: string; fallbackLabel: string }[] = [];
   // Each button's props run to the next button (an arrow's `=>` ends no tag).
   for (const part of src.split(/<AiButton\b/).slice(1)) {
-    const label = propText(src, part, "(?<![-\\w])label");
     const fallbackLabel = propText(src, part, "\\bfallbackLabel");
-    if (label && fallbackLabel) pairs.push({ label, fallbackLabel });
+    const label = propText(src, part, "(?<![-\\w])label") ?? DEFAULT_LABEL;
+    if (fallbackLabel) pairs.push({ label, fallbackLabel });
   }
   return pairs;
 }
@@ -222,6 +228,12 @@ const TOOLS: {
     buttons: ["flow-games/debrief-panel.tsx"],
     accept: ["Keep"],
   },
+  // P3.9b: suggested pairs and line-ups, and bingo and drawing words, are taken with "Add".
+  {
+    id: "icebreaker",
+    buttons: ["icebreaker/games/ask-amr-pairs.tsx", "icebreaker/games/ask-amr-words.tsx"],
+    accept: ["Add", "Add"],
+  },
 ];
 
 describe("the phase 3 guides name the AI buttons as the pages label them", () => {
@@ -236,6 +248,8 @@ describe("the phase 3 guides name the AI buttons as the pages label them", () =>
     expect(read("src/components/ai/ai-suggestions.tsx")).toContain(
       `acceptLabel = "${DEFAULT_ACCEPT}"`
     );
+    // A button that passes no label reads the kit's "Ask Amr".
+    expect(read("src/components/ai/ai-button.tsx")).toContain(`label = "${DEFAULT_LABEL}"`);
   });
 
   it.each(TOOLS.map((t) => [t.id, t] as const))("%s", (id, t) => {
@@ -466,6 +480,24 @@ describe("the phase 3 guides name the AI buttons as the pages label them", () =>
     );
     expect(step).toContain("Suggest without AI");
     expect(step).toMatch(/\bpress Keep\b/);
+  });
+
+  it("pins Ice Breaker's list AI labels", () => {
+    // Both list editors use the kit's own label, Ask Amr.
+    for (const file of [
+      "icebreaker/games/ask-amr-pairs.tsx",
+      "icebreaker/games/ask-amr-words.tsx",
+    ]) {
+      expect(aiLabels(file), file).toEqual([
+        { label: "Ask Amr", fallbackLabel: "Suggest without AI" },
+      ]);
+    }
+    // The guide names both buttons, what they suggest and the Add that takes one, in one step.
+    const step = GUIDES.find((g) => g.toolId === "icebreaker")?.steps.find((x) =>
+      x.includes("Suggest without AI")
+    );
+    expect(step).toMatch(/^Ask Amr suggests pairs, line-ups and words\b/);
+    expect(step).toMatch(/\bclick Add\b/);
   });
 
   it("pins Coaching Studio's own AI labels", () => {

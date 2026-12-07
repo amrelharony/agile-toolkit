@@ -595,6 +595,30 @@ describe("selectTurnToolIds on the real registry", () => {
       }
     });
 
+    // P3.9b: Ice Breaker's three verbs on its own page, beside its pair lists'
+    // CRUD and the reads its headcount and next step use. The page links to
+    // Know Each Other's game and hosts the quiz room, but neither Know Each
+    // Other nor Quiz offers Amr Ice Breaker's verbs.
+    it("gives Ice Breaker's page its own verbs and reads, and the pages it reaches none of its verbs", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      const verbs = ["list_state", "suggest", "add_lines"].map((verb) => `tool.icebreaker.${verb}`);
+      expect(own("icebreaker")).toEqual(
+        expect.arrayContaining([
+          ...verbs,
+          "workspace.quiz_bank.list",
+          "workspace.team_member.list",
+          "workspace.sprint.list",
+          "workspace.ceremony_cadence.list",
+        ])
+      );
+      for (const other of ["know-each-other", "quiz"]) {
+        expect(
+          own(other).filter((id) => id.startsWith("tool.icebreaker.")),
+          other
+        ).toEqual([]);
+      }
+    });
+
     // P3.8c: the product games' five verbs and the borrowed wall's room verbs
     // on Buy-a-Feature's page; the Hypothesis Tracker, Sprint Planning and the
     // Epic Roadmap take its sends, the box asks the room in Quick Vote, the

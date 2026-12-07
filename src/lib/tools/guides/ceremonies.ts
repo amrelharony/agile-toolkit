@@ -132,7 +132,7 @@ export const GUIDES: ToolGuide[] = [
     tips: [
       "Let people pass, and never make sharing personal details mandatory.",
       "Match the energy to the moment: Low before a reflective retro, High to wake up a long workshop.",
-      "Names, statements and scores you type for a game stay in this tab, and go when you close it.",
+      "Names, statements and scores you type for a game stay in this tab, and go when you close it. Played on everyone's phones, Two Truths shows the tellers' names and statements there too.",
       "New here? Load an example, below Browse All, adds a team's past warm-ups, two of them recent. Clear example removes them.",
     ],
     timebox: "2–20 minutes",
