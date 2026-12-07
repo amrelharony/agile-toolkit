@@ -59,6 +59,18 @@ export const RETEAMING_TOO_BIG =
 /** Said when a person's team or a line has gone since the page showed it. */
 export const RETEAMING_GONE = "This change isn't here any more.";
 
+/**
+ * Why nothing goes on the team map while Team Types' example is there: its
+ * teams would mix with yours (a real team named like an example one reads
+ * as "Payments 2", and the map's cap counts both). The Team Structure
+ * Game's Put on the team map says the same.
+ */
+export const EXAMPLE_ON_MAP = "Team Types' example is on the team map: clear it there first.";
+
+/** Whether any row of the stored team map is an example (raw rows: read before the reader). */
+export const mapHasExample = (rows: readonly ({ id?: unknown } | null)[] | null | undefined) =>
+  (rows ?? []).some((t) => typeof t?.id === "string" && isExampleId(t.id));
+
 /** The status names, in the order the page offers them. */
 export const STATUS_LABELS: Readonly<Record<ReteamingStatus, string>> = {
   idea: "Idea",

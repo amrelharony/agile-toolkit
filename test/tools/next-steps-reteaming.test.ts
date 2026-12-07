@@ -126,6 +126,17 @@ describe("reteaming's next steps", () => {
         TODAY
       )
     ).toEqual([]);
+    // Team Types' example beside the real teams: the page's Apply is off, so no step.
+    expect(
+      reteamingSteps(
+        {
+          reteamings: [done],
+          teams: [team(exampleId("t"), "Checkout"), team("t1", "Payments")],
+          rounds: [],
+        },
+        TODAY
+      )
+    ).toEqual([]);
   });
 
   it("never asks to update the map after a done change where nobody moves", () => {

@@ -57,7 +57,7 @@ import { reteamingToMarkdown } from "@/app/(tools)/reteaming/markdown";
 import { validateStart } from "@/app/(tools)/reteaming/start-form";
 import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
 import { RETEAMING_ACTIONS } from "@/lib/history/event-actions";
-import { addDays, normalizeReteaming } from "@/lib/reteaming/model";
+import { EXAMPLE_ON_MAP, addDays, normalizeReteaming } from "@/lib/reteaming/model";
 import { patternOf } from "@/lib/reteaming/patterns";
 import { exampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
@@ -531,6 +531,29 @@ describe("the status, the map and the decision", () => {
       ["Payments", ["Ana", "Sam"]],
     ]);
     expect(byId("reteam_1").appliedAt).toBeUndefined();
+  });
+
+  it("can't apply while Team Types' example is on the map, and says why", () => {
+    const teams = [
+      team({ id: exampleId("t1"), name: "Payments" }),
+      team({ id: "orgteam_1", name: "Payments", members: ["Ana", "Sam"] }),
+    ];
+    useWorkspaceStore.setState({ orgTeams: teams });
+    seed(
+      change({
+        status: "done",
+        date: TODAY,
+        people: [{ id: "p1", label: "Ana", from: "Payments", to: "Cards" }],
+      })
+    );
+    renderPage();
+    const apply = screen.getByRole("button", { name: "Apply to the team map" });
+    expect(apply).toBeDisabled();
+    expect(screen.getByText(EXAMPLE_ON_MAP)).toBeInTheDocument();
+    fireEvent.click(apply);
+    expect(ws().orgTeams).toEqual(teams);
+    expect(byId("reteam_1").appliedAt).toBeUndefined();
+    expect(actions(RETEAMING_ACTIONS.MAP_APPLIED)).toEqual([]);
   });
 
   it("can't apply a change that isn't done, and says why", () => {

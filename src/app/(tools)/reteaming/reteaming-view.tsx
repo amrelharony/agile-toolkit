@@ -27,6 +27,7 @@ import { RETEAMING_ACTIONS } from "@/lib/history/event-actions";
 import { movesBetween } from "@/lib/org/moves";
 import { orgTeamProblems, readOrgTeams, teamByName, withPeopleMoved } from "@/lib/org/teams";
 import {
+  EXAMPLE_ON_MAP,
   RETEAMING_TOOL,
   STATUS_LABELS,
   checkInDay,
@@ -34,6 +35,7 @@ import {
   dayLabel,
   decisionText,
   doneByQuarter,
+  mapHasExample,
   placements,
   realTeams,
   withStatus,
@@ -140,14 +142,22 @@ export function ReteamingView({
     ? "Example changes aren't put on the team map."
     : r.status !== "done"
       ? "Mark the change as done first."
-      : map.length === 0
-        ? "The team map has no teams yet. Add them in Team Types."
-        : moves.length === 0
-          ? "Nobody moves in this change."
-          : null;
+      : mapHasExample(orgTeams)
+        ? EXAMPLE_ON_MAP
+        : map.length === 0
+          ? "The team map has no teams yet. Add them in Team Types."
+          : moves.length === 0
+            ? "Nobody moves in this change."
+            : null;
 
   const apply = () => {
     if (applyReason) return;
+    // Team Types' example may have loaded in another tab since this showed:
+    // its teams would take the names and the places this change needs.
+    if (mapHasExample(ws().orgTeams)) {
+      setNote(EXAMPLE_ON_MAP);
+      return;
+    }
     const before = realTeams(readOrgTeams(ws().orgTeams));
     const { teams: after, added } = withPeopleMoved(before, moves);
     const changed = after.filter((t, i) => i < before.length && t !== before[i]);
