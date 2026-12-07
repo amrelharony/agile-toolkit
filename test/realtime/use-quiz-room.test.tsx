@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import type { HostKeyPair } from "@/lib/realtime/vote-room/crypto";
 import {
   QUIZ_ROOM_EVENTS,
@@ -615,5 +615,62 @@ describe("QuizRoomHost", () => {
     expect(liveQuiz()?.openBoard()).toBe("This quiz shows its leaderboard only at the end.");
     // No countdown of the room-extras kind is ever sent: the quiz carries its own.
     expect(ch.sent(ROOM_TIMER_EVENT)).toEqual([]);
+  });
+
+  it("says when the open room has ended, before Close, and when its ended panel goes", async () => {
+    const onLiveChange = vi.fn();
+    const onRoomEndedChange = vi.fn();
+    render(
+      <LiveAnnouncerProvider>
+        <QuizRoomHost
+          tool="quiz"
+          toolName="Quiz"
+          game={aGame(0)}
+          onLiveChange={onLiveChange}
+          onRoomEndedChange={onRoomEndedChange}
+          crypto={fakeVoteCrypto()}
+        />
+      </LiveAnnouncerProvider>
+    );
+    await flush();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Run a live quiz" }));
+    });
+    const dialog = screen.getByRole("dialog");
+    const name = dialog.querySelector("input:not([type=checkbox])") as HTMLInputElement;
+    await act(async () => {
+      fireEvent.change(name, { target: { value: "Hana Ito" } });
+      fireEvent.click(dialog.querySelector("input[type=checkbox]")!);
+      fireEvent.click(screen.getByRole("button", { name: "Start room" }));
+    });
+    await settle(() => fakeRealtime.channels.length > 0);
+    const ch = fakeRealtime.last();
+    act(() => ch.connect());
+    await flush();
+    const hostId = (ch.track.mock.calls.at(-1) as unknown as [{ id: string }])[0].id;
+    act(() => ch.setPresence([{ ...HOST, id: hostId }, A]));
+    await flush();
+    await tick(600);
+    expect(onLiveChange).toHaveBeenLastCalledWith({ unsaved: false });
+    // Open and live: nothing has ended.
+    expect(onRoomEndedChange).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "End room" }));
+    });
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "End room" }));
+    });
+    await tick(500);
+    // Ended, with its panel still showing: the room is still reported, and has ended.
+    expect(onRoomEndedChange.mock.calls).toEqual([[true]]);
+    expect(onLiveChange).not.toHaveBeenLastCalledWith(null);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    });
+    await flush();
+    expect(onRoomEndedChange.mock.calls).toEqual([[true], [false]]);
+    expect(onLiveChange).toHaveBeenLastCalledWith(null);
   });
 });

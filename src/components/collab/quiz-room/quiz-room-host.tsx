@@ -19,7 +19,9 @@
  * `onLiveChange` hears `{ unsaved }` while the room is open (and again when
  * it changes) and null when it closes, so the page can ask before taking
  * the room away; `endRoomRef` then ends it with the signed end, so phones
- * hear "The host ended the room".
+ * hear "The host ended the room". A room can end before the host closes it
+ * (End room, 30 minutes idle, its 3-hour limit): `onRoomEndedChange` says
+ * so, so the page stops saying it is live while its ended panel shows.
  *
  *   <QuizRoomHost tool="quiz" toolName="Quiz" game={game} onSave={saveRun}
  *     onLiveChange={setLive} endRoomRef={endRoomRef} />
@@ -66,6 +68,15 @@ export interface QuizRoomHostProps {
   onSave?: SaveQuizResult;
   /** `{ unsaved }` while the room is open, null when it closes. */
   onLiveChange?: (live: { unsaved: boolean } | null) => void;
+  /**
+   * Told true once the open room has ended (End room, 30 minutes idle, its
+   * 3-hour limit, or live rooms turned unavailable) while its ended panel
+   * still shows, and false when the host closes that panel or the panel
+   * goes. `onLiveChange` keeps reporting the room until Close, so results
+   * not saved can still be asked about; a page goes by this to stop saying
+   * the room is live, and to stop holding what only a live room needs.
+   */
+  onRoomEndedChange?: (ended: boolean) => void;
   /** Set while the room is open to a function that ends it for every phone (signed). */
   endRoomRef?: EndLiveRoomRef;
   /** The start button's words. */
@@ -88,6 +99,7 @@ export function QuizRoomHost({
   crypto,
   blockedReason = null,
   onLiveChange,
+  onRoomEndedChange,
   ...rest
 }: QuizRoomHostProps) {
   const { tool, toolName, game } = rest;
@@ -118,6 +130,26 @@ export function QuizRoomHost({
   }, [hosting]);
   const onUnsavedChange = useCallback((u: boolean) => setUnsaved(u), []);
 
+  // Tell the tool when the open room has ended, and when that's over.
+  const [ended, setEnded] = useState(false);
+  const onEndedRef = useRef(onRoomEndedChange);
+  onEndedRef.current = onRoomEndedChange;
+  const roomEnded = hosting !== null && ended;
+  const endedReported = useRef(false);
+  useEffect(() => {
+    if (endedReported.current === roomEnded) return;
+    endedReported.current = roomEnded;
+    onEndedRef.current?.(roomEnded);
+  }, [roomEnded]);
+  useEffect(
+    () => () => {
+      if (!endedReported.current) return;
+      endedReported.current = false;
+      onEndedRef.current?.(false);
+    },
+    []
+  );
+
   if (session) {
     return (
       <HostQuizRoom
@@ -127,10 +159,12 @@ export function QuizRoomHost({
         crypto={crypto}
         session={session}
         onUnsavedChange={onUnsavedChange}
+        onEndedChange={setEnded}
         onClosed={() => {
           clearVisitorIdentity(session.code);
           refocus.current = true;
           setUnsaved(false);
+          setEnded(false);
           setSession(null);
         }}
       />
