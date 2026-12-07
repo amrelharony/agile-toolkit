@@ -169,6 +169,14 @@ describe("pageActions", () => {
     expect(sizing.filter((id) => id === "workspace.story.list")).toHaveLength(1);
     expect(sizing.every((id) => id.endsWith(".list"))).toBe(true);
   });
+
+  it("leaves the core reads out when asked, and only those", () => {
+    const noCore = (toolId: string) =>
+      pageActions(toolId, actions, { core: false }).map((a) => a.id);
+    expect(noCore("relative-sizing")).toEqual(["workspace.story.list"]);
+    expect(noCore("comics")).toEqual([]);
+    expect(noCore("retro")).toEqual(ids("retro"));
+  });
 });
 
 describe("selectTurnToolIds", () => {

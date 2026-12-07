@@ -138,16 +138,15 @@ export function selectVisitorToolIds(opts: {
     picked.push(id);
   };
 
-  const inGroups = (groups: readonly string[]) =>
-    groups.flatMap((g) => opts.actions.filter((a) => actionGroup(a) === g));
-  // pageActions orders reads first; a page whose every own action is closed
-  // to visitors still gets the core reads (below).
-  const pageOwn = opts.toolId
-    ? pageActions(opts.toolId, opts.actions).filter((a) => isVisitorAction(a))
-    : [];
-
+  // A plain question reads only what the page itself shows, never the core
+  // workspace reads a page with no actions of its own gets: on /comics,
+  // "who is on the team?" is about the comic's cast, not the visitor's roster.
   if (opts.plainQuestion) {
-    for (const a of pageOwn) if (a.category === "read") add(a.id);
+    if (opts.toolId) {
+      for (const a of pageActions(opts.toolId, opts.actions, { core: false })) {
+        if (a.category === "read") add(a.id);
+      }
+    }
     return [...picked, ...history];
   }
 
@@ -155,7 +154,11 @@ export function selectVisitorToolIds(opts: {
   for (const id of ranked.slice(0, RANKED_FIRST)) add(id);
 
   if (opts.toolId) {
-    let own = pageOwn;
+    const inGroups = (groups: readonly string[]) =>
+      groups.flatMap((g) => opts.actions.filter((a) => actionGroup(a) === g));
+    // pageActions orders reads first; a page whose every own action is closed
+    // to visitors still gets the core reads.
+    let own = pageActions(opts.toolId, opts.actions).filter((a) => isVisitorAction(a));
     if (own.length === 0) {
       own = inGroups(CORE_WORKSPACE_GROUPS).filter((a) => a.category === "read");
     }

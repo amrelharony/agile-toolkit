@@ -353,17 +353,21 @@ function entryOf(table: Readonly<Record<string, readonly string[]>>, toolId: str
  * registry order within one, each action once. A page whose own groups have
  * no actions at all also gets the reads of CORE_WORKSPACE_GROUPS, after its
  * read groups', so "what's in my workspace?" still has something to call.
+ * `{ core: false }` leaves those out: a visitor's plain question on such a
+ * page (/comics, /book) is about the page, never the workspace.
  */
 export function pageActions<A extends { id: string; category: string; toolId?: string }>(
   toolId: string,
-  actions: readonly A[]
+  actions: readonly A[],
+  opts: { core?: boolean } = {}
 ): A[] {
   const inGroups = (groups: readonly string[]) =>
     groups.flatMap((g) => actions.filter((a) => actionGroup(a) === g));
   const isRead = (a: A) => a.category === "read";
   const own = inGroups(pageActionGroups(toolId));
   const reads = inGroups(entryOf(PAGE_READ_GROUPS, toolId)).filter(isRead);
-  const core = own.length === 0 ? inGroups(CORE_WORKSPACE_GROUPS).filter(isRead) : [];
+  const withCore = opts.core !== false && own.length === 0;
+  const core = withCore ? inGroups(CORE_WORKSPACE_GROUPS).filter(isRead) : [];
   const singles = entryOf(PAGE_ACTIONS, toolId).flatMap((id) => actions.filter((a) => a.id === id));
   const seen = new Set<string>();
   const all: A[] = [];

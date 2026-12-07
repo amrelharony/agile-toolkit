@@ -209,6 +209,38 @@ describe("buildVisitorTurnTools on the real registry", () => {
     expect(names("What is WSJF?", null)).toEqual([]);
   });
 
+  // The core workspace reads stand in for a page's own actions on an action
+  // request only: a plain question there is about the page, not the workspace.
+  it("offers a plain question on a page with no actions of its own nothing", () => {
+    expect(names("What is WSJF?", "comics")).toEqual([]);
+    expect(names("Who is on the team?", "comics")).toEqual([]);
+    expect(names("What is a tech radar?", "tech-radar")).toEqual([]);
+  });
+
+  it("keeps only the history's tools for a plain question on such a page", () => {
+    const obscure = "tool.token_cost_tracker.list_state";
+    const history = [
+      user("how much did we spend on tokens", "u0"),
+      assistantCall(claudeNameFromId(obscure)),
+      toolResult("call_a1"),
+    ];
+    expect(names("What is WSJF?", "comics", history)).toEqual([claudeNameFromId(obscure)]);
+  });
+
+  it("still offers a plain question the reads a page borrows from another tool", () => {
+    const offered = names("How does a three-point estimate work?", "estimation-guide");
+    expect(offered).toContain("tool_planning_poker_list_state");
+    expect(offered.every(isRead)).toBe(true);
+    expect(offered.some((n) => n.startsWith("workspace_"))).toBe(false);
+  });
+
+  it("still offers an action request on a page with no actions of its own the core reads", () => {
+    const offered = names("zzqx", "comics");
+    expect(offered).toContain("workspace_team_member_list");
+    expect(offered).toContain("workspace_sprint_list");
+    expect(offered.every(isRead)).toBe(true);
+  });
+
   it.each([
     "How many cards and which phase?",
     "Which phase is the board in?",
