@@ -44,6 +44,7 @@ import {
   COMMUNITY_BRIEF_MAX,
   COMMUNITY_CADENCES,
   COMMUNITY_ITEM_MAX,
+  COMMUNITY_KIND,
   COMMUNITY_KINDS,
   COMMUNITY_MEMBER_ROLES,
   COMMUNITY_PULSE_QUESTION_IDS,
@@ -181,6 +182,7 @@ import {
   serverDeleteEntity,
   serverGetEntity,
   serverListEntities,
+  serverUpsertEntity,
 } from "../server-store";
 import { applyItemPatch, itemPatchChanges, rowsUnlinkedFrom } from "@/lib/prioritization/binding";
 import { savedByEngine } from "@/lib/prioritization/defaults";
@@ -244,6 +246,8 @@ import { isDay } from "@/lib/notebook/model";
 import { CATEGORY_MAX, CAUSE_COUNT_MAX } from "@/lib/root-cause/model";
 import { kickoffCatalogProblem } from "@/lib/kickoff/model";
 import { communityCatalogProblem } from "@/lib/community/charter";
+import { withSessionLogged } from "@/lib/community/model";
+import { readCommunities } from "@/lib/community/read";
 import { productCanvasWriteProblems } from "@/lib/product-canvas/model";
 import { sourceProblem } from "@/lib/ebm/model";
 import {
@@ -6991,7 +6995,8 @@ const CommunitySessionSchema = z.object({
     .min(1)
     .max(64)
     .describe("The community it belongs to (workspace.practice_community id)."),
-  date: CalendarDay,
+  // A session is logged once it has met, as on the page and in log_session.
+  date: PastDay.describe("The day it met: today or before."),
   title: Filled(TOOL_TEXT_MAX.short),
   format: z.enum(COMMUNITY_SESSION_FORMATS),
   host: z.string().max(TOOL_TEXT_MAX.short).optional(),
@@ -6999,7 +7004,9 @@ const CommunitySessionSchema = z.object({
     .array(ItemId)
     .max(TOOL_LIST_MAX.communitySessionTopics)
     .optional()
-    .describe("The community's topics it covered, by id."),
+    .describe(
+      "The community's topics it covered, by id. On create, the open ones are marked done in the community, as tool.community_of_practice.log_session does."
+    ),
   attendees: Count999.optional(),
   notes: z.string().max(TOOL_TEXT_MAX.text).optional(),
   takeaways: z
@@ -7010,6 +7017,20 @@ const CommunitySessionSchema = z.object({
   updatedAt: StampedAt,
 }) as unknown as z.ZodType<CommunitySession>;
 
+/**
+ * The community a session belongs to, read as its page reads it, on the
+ * transport the write runs on: undefined when it isn't stored.
+ */
+async function sessionCommunity(
+  id: string,
+  env: CrudEnv<CommunitySession>
+): Promise<PracticeCommunity | undefined> {
+  const raw = env.userId
+    ? await serverGetEntity<PracticeCommunity>(env.userId, COMMUNITY_KIND, id)
+    : (ws().practiceCommunities ?? []).find((c) => c.id === id);
+  return readCommunities(raw ? [raw] : [])[0];
+}
+
 defineCrudActions<CommunitySession>({
   toolId: "workspace.community_session",
   entityName: "community of practice session",
@@ -7019,6 +7040,23 @@ defineCrudActions<CommunitySession>({
   remove: (id) => ws().removeCommunitySession(id),
   generateId: () => `cops_${nanoid(8)}`,
   prepare: (next, current) => stampedTimes(next, current),
+  // A new session marks the open topics it covered done in its stored
+  // community (withSessionLogged), as the page's log and log_session do, so
+  // the same session gives the same community whichever verb saves it.
+  beforeWrite: async (next, current, env) => {
+    if (current) return;
+    const community = await sessionCommunity(next.communityId, env);
+    if (!community) return;
+    const { community: marked, done } = withSessionLogged(community, next, next.updatedAt);
+    if (done === 0) return;
+    if (!fitsRow(marked)) {
+      throw new Error(
+        `Community ${community.id} would be too big to save with its topics marked done. Nothing was saved.`
+      );
+    }
+    if (env.userId) await serverUpsertEntity<PracticeCommunity>(env.userId, COMMUNITY_KIND, marked);
+    else ws().upsertPracticeCommunity(marked);
+  },
   // Nothing else goes with it: the delete only says what stays.
   cascade: {
     describe:
