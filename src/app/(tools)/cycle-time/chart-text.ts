@@ -3,6 +3,7 @@
  * and the plotted data as tables, built from the data the charts draw.
  */
 
+import { chartTheme } from "@/components/charts/chart-theme";
 import { fmt, plural, type ChartText } from "@/lib/charts/chart-text";
 import type { HistogramDatum, ScatterDatum } from "./types";
 import { SOURCE_LABEL } from "./helpers";
@@ -15,6 +16,18 @@ export interface QuotedPercentiles {
   p85: number | null;
   p95: number | null;
 }
+
+/**
+ * The percentile markers, shared by the charts and the histogram's legend so
+ * their colours match. P50 is green, never the bars' blue, so its line shows.
+ */
+export const PERCENTILE_MARKERS = [
+  { key: "median", label: "P50", color: chartTheme.colors.green },
+  { key: "p85", label: "P85", color: chartTheme.colors.amber },
+  { key: "p95", label: "P95", color: chartTheme.colors.red },
+] as const;
+
+export type PercentileMarker = (typeof PERCENTILE_MARKERS)[number];
 
 export function histogramText(
   bars: readonly HistogramDatum[],

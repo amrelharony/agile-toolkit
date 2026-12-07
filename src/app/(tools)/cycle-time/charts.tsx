@@ -19,18 +19,56 @@ import { CausalLine, type CausalAnnotationData } from "@/components/charts/causa
 import { chartTheme } from "@/components/charts/chart-theme";
 import { isoFromDayNumber } from "@/lib/sprints/calendar";
 import type { HistogramDatum, ScatterDatum } from "./types";
-import type { QuotedPercentiles } from "./chart-text";
+import {
+  PERCENTILE_MARKERS as MARKERS,
+  type PercentileMarker,
+  type QuotedPercentiles,
+} from "./chart-text";
 import { BUCKETS } from "./helpers";
 import { HistogramTooltip, ScatterTooltip } from "./components/chart-tooltips";
 
 const { colors } = chartTheme;
 
-/** The percentile lines, in the theme's colours: median, the usual SLE, the near-worst case. */
-const MARKERS = [
-  { key: "median", label: "P50", color: colors.cyan },
-  { key: "p85", label: "P85", color: colors.amber },
-  { key: "p95", label: "P95", color: colors.red },
-] as const;
+/**
+ * The markers that land in each bucket, in order: two percentiles in one
+ * bucket share a line and one label ("P85 / P95"), so neither hides the other.
+ */
+export function markersByBucket(
+  stats: QuotedPercentiles
+): { bucket: string; marks: PercentileMarker[] }[] {
+  const groups: { bucket: string; marks: PercentileMarker[] }[] = [];
+  for (const m of MARKERS) {
+    const v = stats[m.key];
+    const bucket = v === null ? undefined : BUCKETS.find((b) => v >= b.min && v <= b.max);
+    if (!bucket) continue;
+    const group = groups.find((g) => g.bucket === bucket.label);
+    if (group) group.marks.push(m);
+    else groups.push({ bucket: bucket.label, marks: [m] });
+  }
+  return groups;
+}
+
+/** A bucket line's label above the plot: each percentile in its own colour. */
+function BucketMarkLabel({
+  viewBox,
+  marks,
+}: {
+  viewBox?: { x?: number; y?: number };
+  marks: readonly PercentileMarker[];
+}) {
+  const x = viewBox?.x ?? 0;
+  const y = viewBox?.y ?? 0;
+  return (
+    <text x={x} y={y - 6} textAnchor="middle" fontSize={12}>
+      {marks.map((m, i) => (
+        <tspan key={m.key} fill={m.color}>
+          {i > 0 && <tspan fill={chartTheme.axisColor}> / </tspan>}
+          {m.label}
+        </tspan>
+      ))}
+    </text>
+  );
+}
 
 /** "5 Oct" for a day number on the time axis. */
 export function shortDay(n: number): string {
@@ -52,7 +90,7 @@ export function CycleTimeHistogramChart({
           table, so the SVG mustn't be a tab stop. */}
       <BarChart
         data={histogramData}
-        margin={{ top: 10, right: 20, left: 0, bottom: 0 }}
+        margin={{ top: 24, right: 20, left: 0, bottom: 0 }}
         accessibilityLayer={false}
       >
         <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} />
@@ -77,20 +115,17 @@ export function CycleTimeHistogramChart({
         />
         <Tooltip content={<HistogramTooltip />} />
         <Bar dataKey="count" fill={colors.cyan} fillOpacity={0.8} radius={[4, 4, 0, 0]} />
-        {/* A marker only where its percentile lands in a bucket (and once it may be quoted). */}
-        {MARKERS.map((m) => {
-          const v = stats[m.key];
-          const bucket = v === null ? undefined : BUCKETS.find((b) => v >= b.min && v <= b.max);
-          return bucket ? (
-            <ReferenceLine
-              key={m.key}
-              x={bucket.label}
-              stroke={m.color}
-              strokeDasharray="4 2"
-              label={{ value: m.label, fill: m.color, fontSize: 12 }}
-            />
-          ) : null;
-        })}
+        {/* A marker only where its percentile lands in a bucket (and once it may be quoted);
+            the line takes the highest percentile's colour when two share a bucket. */}
+        {markersByBucket(stats).map((g) => (
+          <ReferenceLine
+            key={g.bucket}
+            x={g.bucket}
+            stroke={g.marks[g.marks.length - 1].color}
+            strokeDasharray="4 2"
+            label={<BucketMarkLabel marks={g.marks} />}
+          />
+        ))}
       </BarChart>
     </ResponsiveContainer>
   );
