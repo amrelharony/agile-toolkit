@@ -753,6 +753,17 @@ describe("Guess the Drawing", () => {
     expect(useIcebreakerSession.getState().runningId).toBe("g-3");
 
     fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+    // Back goes with the list of names: focus returns to Got it.
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("group", { name: "Who guessed it first?" })).getAllByRole(
+          "button"
+        )[0]
+      ).toHaveFocus()
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Got it" })).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
     const who = screen.getByRole("group", { name: "Who guessed it first?" });
     const guesser = artist === "Ana" ? "Ben" : "Ana";
     expect(within(who).queryByRole("button", { name: artist })).toBeNull();
@@ -840,6 +851,10 @@ describe("Agile Jargon Bingo", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Share cards" }));
     expect(logged("play_link_shared")).toEqual([{ game: "bingo" }]);
+    // The button goes once pressed: focus moves to the link's Copy the link.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Copy the link" })).toHaveFocus()
+    );
     const link = screen.getByText(/\/icebreaker\/play#bingo=/).textContent!;
     const read = readPlayHash(link.slice(link.indexOf("#")));
     expect(read).toMatchObject({ kind: "bingo", play: { r: round.roundId, list: "agile" } });

@@ -315,7 +315,12 @@ function ClueOut({ players, log }: { players: number; log: Log }) {
         </Button>
       ) : (
         link && (
-          <ShareLink link={link} qrLabel="QR code for the clue link" shareTitle={chain.title}>
+          <ShareLink
+            link={link}
+            qrLabel="QR code for the clue link"
+            shareTitle={chain.title}
+            focusOnMount
+          >
             Each player opens the link and picks their own number, from 1 to {players}. The link
             deals the clues for {players} players: send it again if that changes.
           </ShareLink>

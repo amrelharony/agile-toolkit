@@ -144,6 +144,10 @@ describe("Escape the Release, set up", () => {
       play: { chain: "stuck-release", players: 3 },
     });
     expect(logged("play_link_shared")).toEqual([{ game: "escape" }]);
+    // The button goes once pressed: focus moves to the link's Copy the link.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Copy the link" })).toHaveFocus()
+    );
     expect(screen.getByRole("button", { name: "Copy the clue cards" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show every clue here" }));
     expect(screen.getByText("Ben spoke straight after Eli.")).toBeInTheDocument();

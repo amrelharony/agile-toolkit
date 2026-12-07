@@ -193,6 +193,7 @@ function BingoPlay({ api, round }: { api: GameApi; round: BingoRound }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [origin, setOrigin] = useState("");
   const [shared, setShared] = useState(false);
+  const tooBigRef = useRef<HTMLParagraphElement>(null);
   const [printText, setPrintText] = useState("8");
   const [checkText, setCheckText] = useState("");
   const [result, setResult] = useState<string | null>(null);
@@ -203,6 +204,12 @@ function BingoPlay({ api, round }: { api: GameApi; round: BingoRound }) {
     setOrigin(window.location.origin);
     if (takeFocus.current()) headingRef.current?.focus();
   }, []);
+
+  // Share cards goes once pressed: the link takes focus (ShareLink), or the
+  // line saying the round is too big for one.
+  useEffect(() => {
+    if (shared) tooBigRef.current?.focus();
+  }, [shared]);
 
   const src = { r: round.roundId, words: round.words, size: round.size, free: round.free };
   const title = round.title || api.activity.name;
@@ -291,11 +298,16 @@ function BingoPlay({ api, round }: { api: GameApi; round: BingoRound }) {
             Share cards
           </Button>
         ) : link ? (
-          <ShareLink link={link} qrLabel="QR code for the bingo card link" shareTitle={title}>
+          <ShareLink
+            link={link}
+            qrLabel="QR code for the bingo card link"
+            shareTitle={title}
+            focusOnMount
+          >
             {PLAY_LINK_LINE}
           </ShareLink>
         ) : (
-          <p className="text-sm text-sub">
+          <p ref={tooBigRef} tabIndex={-1} className="text-sm text-sub focus-visible:outline-none">
             This round is too big for a link. Print the cards instead.
           </p>
         )}

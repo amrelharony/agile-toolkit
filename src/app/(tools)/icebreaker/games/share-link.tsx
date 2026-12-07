@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Share2 } from "lucide-react";
 import { QrCode } from "@/components/collab/qr-code";
 import { Button } from "@/components/ui/button";
@@ -10,12 +10,14 @@ import { CopyButton } from "@/components/ui/copy-button";
  * A play link (bingo cards, escape clues) to hand round: a QR code when the
  * link is short enough for one, Copy the link, and Share where the browser
  * can, with the game's own line under it. Nothing is sent from here: the
- * host passes the link on however they like.
+ * host passes the link on however they like. Shown by a button that goes
+ * away (Share cards, Send clue links), it takes focus on Copy the link.
  */
 export function ShareLink({
   link,
   qrLabel,
   shareTitle,
+  focusOnMount = false,
   children,
 }: {
   link: string;
@@ -23,12 +25,17 @@ export function ShareLink({
   qrLabel: string;
   /** The title the share sheet shows. */
   shareTitle: string;
+  /** Focus Copy the link once it shows (the button that showed it is gone). */
+  focusOnMount?: boolean;
   /** The game's line about the link. */
   children?: ReactNode;
 }) {
   const [canShare, setCanShare] = useState(false);
+  const copyRef = useRef<HTMLButtonElement>(null);
+  const takeFocus = useRef(focusOnMount);
   useEffect(() => {
     setCanShare(typeof navigator !== "undefined" && typeof navigator.share === "function");
+    if (takeFocus.current) copyRef.current?.focus();
   }, []);
 
   const share = () => {
@@ -54,7 +61,7 @@ export function ShareLink({
           {link}
         </p>
         <div className="flex flex-wrap gap-2">
-          <CopyButton text={link} label="Copy the link" announcement="Link copied" />
+          <CopyButton ref={copyRef} text={link} label="Copy the link" announcement="Link copied" />
           {canShare && (
             <Button type="button" variant="outline" size="sm" className="gap-1" onClick={share}>
               <Share2 aria-hidden="true" />

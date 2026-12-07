@@ -200,6 +200,8 @@ function DrawPlay({ api, lists }: { api: GameApi; lists: IcebreakerGamesState })
   const warned = useRef({ ten: false, up: false });
   const headingRef = useRef<HTMLHeadingElement>(null);
   const guessRef = useRef<HTMLFieldSetElement>(null);
+  const gotItRef = useRef<HTMLButtonElement>(null);
+  const backed = useRef(false);
   const moved = useRef(false);
   const takeFocus = useRef(api.takeFocus);
   takeFocus.current = api.takeFocus;
@@ -231,8 +233,11 @@ function DrawPlay({ api, lists }: { api: GameApi; lists: IcebreakerGamesState })
     moved.current = true;
   }, [at?.index]);
 
+  // Got it moves focus to who guessed; Back (which goes with the list) to Got it.
   useEffect(() => {
     if (guessing) guessRef.current?.querySelector<HTMLElement>("button")?.focus();
+    else if (backed.current) gotItRef.current?.focus();
+    backed.current = false;
   }, [guessing]);
 
   const canvas = getToolById("canvas");
@@ -377,14 +382,22 @@ function DrawPlay({ api, lists }: { api: GameApi; lists: IcebreakerGamesState })
                 </Button>
               )
             )}
-            <Button type="button" variant="ghost" size="sm" onClick={() => setGuessing(false)}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                backed.current = true;
+                setGuessing(false);
+              }}
+            >
               Back
             </Button>
           </div>
         </fieldset>
       ) : (
         <div className="flex flex-wrap gap-2">
-          <Button type="button" className="gap-1" onClick={() => setGuessing(true)}>
+          <Button ref={gotItRef} type="button" className="gap-1" onClick={() => setGuessing(true)}>
             <Check aria-hidden="true" />
             Got it
           </Button>
