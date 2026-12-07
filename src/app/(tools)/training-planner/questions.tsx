@@ -21,12 +21,14 @@ import {
   type HandoffRouteId,
   type TrainingQuestion,
 } from "@/lib/stores/workspace-types";
-import { TRAINING_QUESTION_MAX, newTrainingItemId } from "@/lib/training/model";
+import {
+  TRAINING_QUESTION_MAX,
+  newTrainingItemId,
+  questionTopicSource,
+} from "@/lib/training/model";
 import { undoable } from "@/lib/utils/undoable";
 import type { PlanHandle } from "./plan-handle";
 
-/** The tool a question's sourceRef names (the hand-off scan reads it). */
-const TRAINING_TOOL = "training-planner";
 const ROUTES: readonly HandoffRouteId[] = ["community-topic"];
 /** Why an example plan's questions can't be sent, said once. */
 export const EXAMPLE_QUESTION_NOT_SENT = "Example plans' questions can't be sent.";
@@ -144,11 +146,7 @@ export function Questions({ handle }: { handle: PlanHandle }) {
               <div className="flex flex-wrap items-center gap-1">
                 <SendToMenu
                   routes={ROUTES}
-                  item={{
-                    title: q.text,
-                    ...(plan.communityId ? { community: plan.communityId } : {}),
-                    sourceRef: { tool: TRAINING_TOOL, id: q.id, doc: plan.id },
-                  }}
+                  item={questionTopicSource(plan, q)}
                   sentTo={q.sentTo}
                   getLinks={() => linksOf(q.id)}
                   onLinksChange={setLinks(q)}

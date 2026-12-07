@@ -17,6 +17,7 @@
 
 import { nanoid } from "nanoid";
 import { findTopic, readCommunities } from "@/lib/community/read";
+import type { HandoffSource } from "@/lib/handoffs/types";
 import {
   ENTITY_ROW_MAX_BYTES,
   FOUR_CS,
@@ -878,6 +879,23 @@ export function liveQuestionLink(
   return (q.sentTo ?? []).some(
     (l) => l.route === "community-topic" && findTopic(all, l.targetId) !== null
   );
+}
+
+/**
+ * What a question sends as a community topic: its words, the plan's
+ * community (absent: the only one there is) and where it came from. The
+ * page's Send to and the next step build the same source, so the next step
+ * counts a question the route would refuse the way the page greys it.
+ */
+export function questionTopicSource(
+  plan: Pick<TrainingPlan, "id" | "communityId">,
+  q: Pick<TrainingQuestion, "id" | "text">
+): HandoffSource {
+  return {
+    title: q.text,
+    ...(plan.communityId ? { community: plan.communityId } : {}),
+    sourceRef: { tool: "training-planner", id: q.id, doc: plan.id },
+  };
 }
 
 /* ── What an AI draft adds ──────────────────────────────────────────── */

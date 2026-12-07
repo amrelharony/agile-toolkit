@@ -10,9 +10,21 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { getNextStepRule, loadNextStepRule } from "@/lib/tools/next-steps";
 import { trainingPlannerSteps, type TrainingPlannerStepsInput } from "@/lib/training/next-step";
+import { questionTopicSource } from "@/lib/training/model";
+import {
+  COMMUNITY_TOPIC_FULL,
+  COMMUNITY_TOPIC_GONE,
+  COMMUNITY_TOPIC_PICK,
+  COMMUNITY_TOPIC_THERE,
+  COMMUNITY_TOPIC_TOO_BIG,
+  communityTopicProblemIn,
+} from "@/lib/handoffs/targets/community-topic";
 import { SKILLS_MATRIX_ID } from "@/lib/skills/coverage";
 import {
+  ENTITY_ROW_MAX_BYTES,
+  TOOL_LIST_MAX,
   emptyWorkspace,
+  type CommunityTopic,
   type PracticeCommunity,
   type SkillsMatrix,
   type TeamMember,
@@ -137,6 +149,70 @@ describe("take open questions to a community", () => {
     expect(ids({ plans: [sent], communities: [withTopic] })).toEqual([]);
     const steps = trainingPlannerSteps(input({ plans: [sent], communities: [community()] }), TODAY);
     expect(steps[0].label).toBe("Take 1 open question to your community");
+  });
+
+  const topic = (
+    id: string,
+    title: string,
+    over: Partial<CommunityTopic> = {}
+  ): CommunityTopic => ({
+    id,
+    title,
+    votes: 0,
+    status: "open",
+    createdAt: AT,
+    ...over,
+  });
+  /** What the plan page's Send to says about each of `p`'s questions, in this workspace. */
+  const pageSays = (p: TrainingPlan, communities: PracticeCommunity[]) =>
+    (p.questions ?? []).map((q) => communityTopicProblemIn(communities, questionTopicSource(p, q)));
+
+  it("leaves out a question the community already has as a topic, as the page greys it", () => {
+    // Added by hand (or from another tool), in other case and spacing: never sent from the plan.
+    const has = community({ topics: [topic("t9", "  how do we SIZE   spikes? ")] });
+    expect(pageSays(asked, [has])).toEqual([COMMUNITY_TOPIC_THERE, null]);
+    const steps = trainingPlannerSteps(input({ plans: [asked], communities: [has] }), TODAY);
+    expect(steps.map((s) => s.label)).toEqual(["Take 1 open question to your community"]);
+    const both = community({
+      topics: [
+        topic("t8", "How do we size spikes?"),
+        topic("t9", "Who owns the Definition of Done?"),
+      ],
+    });
+    expect(ids({ plans: [asked], communities: [both] })).toEqual([]);
+  });
+
+  it("asks for nothing while the community's topic list is full or its row can't hold another", () => {
+    const full = community({
+      topics: Array.from({ length: TOOL_LIST_MAX.communityTopics }, (_, i) =>
+        topic(`t${i}`, `Topic ${i}`)
+      ),
+    });
+    expect(pageSays(asked, [full])).toEqual([COMMUNITY_TOPIC_FULL, COMMUNITY_TOPIC_FULL]);
+    expect(ids({ plans: [asked], communities: [full] })).toEqual([]);
+    const big = community({
+      topics: [topic("t0", "Old", { detail: "x".repeat(ENTITY_ROW_MAX_BYTES) })],
+    });
+    expect(pageSays(asked, [big])).toEqual([COMMUNITY_TOPIC_TOO_BIG, COMMUNITY_TOPIC_TOO_BIG]);
+    expect(ids({ plans: [asked], communities: [big] })).toEqual([]);
+  });
+
+  it("still asks when the plan only has to pick a community, or another for a removed one", () => {
+    const two = [community(), community({ id: "cop_2", name: "Design chapter" })];
+    expect(pageSays(asked, two)).toEqual([COMMUNITY_TOPIC_PICK, COMMUNITY_TOPIC_PICK]);
+    expect(trainingPlannerSteps(input({ plans: [asked], communities: two }), TODAY)[0].label).toBe(
+      "Take 2 open questions to your community"
+    );
+    const gone = { ...asked, communityId: "cop_removed" };
+    expect(pageSays(gone, [community()])).toEqual([COMMUNITY_TOPIC_GONE, COMMUNITY_TOPIC_GONE]);
+    expect(ids({ plans: [gone], communities: [community()] })).toEqual(["training-questions"]);
+    // The plan's own community is the one checked: a topic another community has doesn't count.
+    const named = { ...asked, communityId: "cop_2" };
+    const elsewhere = [community({ topics: [topic("t9", "How do we size spikes?")] }), two[1]];
+    expect(pageSays(named, elsewhere)).toEqual([null, null]);
+    expect(
+      trainingPlannerSteps(input({ plans: [named], communities: elsewhere }), TODAY)[0].label
+    ).toBe("Take 2 open questions to your community");
   });
 });
 
