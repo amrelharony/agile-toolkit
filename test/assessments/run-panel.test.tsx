@@ -752,6 +752,8 @@ describe("AssessmentRunPanel: the self check", () => {
       label: "Saved your answers",
       id: "assessment-self-saved",
     });
+    // Two saves are two rounds: the newer toast's Undo never takes back the older save.
+    expect(h.undos.at(-1)).toMatchObject({ chain: false });
     // The form starts blank again.
     await waitFor(() =>
       expect(screen.getAllByRole("radio", { name: "Mostly" })[0]).toHaveAttribute(
@@ -759,6 +761,23 @@ describe("AssessmentRunPanel: the self check", () => {
         "false"
       )
     );
+  });
+
+  it("chains a second save's Undo only for a tool that asks for it", async () => {
+    render(
+      <AssessmentRunPanel
+        toolName="Feedback Studio"
+        instrument={{ ...sampleCopy(), respondent: "self", minResponses: 1 }}
+        audience="self"
+        ways={["self"]}
+        onSave={() => () => {}}
+        selfChainUndo
+      />
+    );
+    answerAll("Mostly");
+    fireEvent.click(screen.getByRole("button", { name: "Save my answers" }));
+    await waitFor(() => expect(h.undos).toHaveLength(1));
+    expect(h.undos[0]).toMatchObject({ id: "assessment-self-saved", chain: true });
   });
 
   it("hands back the tool's subject key with the round", async () => {

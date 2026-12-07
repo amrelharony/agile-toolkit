@@ -113,6 +113,12 @@ interface RunPanelBase {
   selfLabel?: string;
   /** Why the self way can't save yet (the tool's own check): shown, and its button is disabled. */
   selfProblem?: string | null;
+  /**
+   * A second self save while its toast is open joins the first one's Undo
+   * (`SelfCheckForm`'s `chainUndo`): for a tool whose second save replaces
+   * the first. Off by default, so each save's Undo takes back that save only.
+   */
+  selfChainUndo?: boolean;
   className?: string;
 }
 
@@ -169,7 +175,8 @@ function RoomResults({
 }
 
 export function AssessmentRunPanel(props: AssessmentRunPanelProps) {
-  const { toolName, onSave, endRoomRef, crypto, selfLabel, selfProblem, className } = props;
+  const { toolName, onSave, endRoomRef, crypto, selfLabel, selfProblem, selfChainUndo, className } =
+    props;
   const tool = props.tool;
   const ways = props.ways as readonly AssessmentWay[];
   const room = Boolean(tool) && ways.includes("room");
@@ -363,6 +370,7 @@ export function AssessmentRunPanel(props: AssessmentRunPanelProps) {
           instrument={current.instrument}
           onSave={(draft) => onSaveRef.current(draft, metaOf(currentRef.current))}
           problem={selfProblem}
+          chainUndo={selfChainUndo}
         />
       )}
 
@@ -386,20 +394,30 @@ function SelfWay({
   instrument,
   onSave,
   problem,
+  chainUndo,
 }: {
   label?: string;
   instrument: AssessmentInstrument;
   onSave: (draft: AssessmentRoundDraft) => (() => void) | false;
   problem?: string | null;
+  chainUndo?: boolean;
 }) {
   const headingId = useId();
-  if (!label) return <SelfCheckForm instrument={instrument} onSave={onSave} problem={problem} />;
+  const form = (
+    <SelfCheckForm
+      instrument={instrument}
+      onSave={onSave}
+      problem={problem}
+      chainUndo={chainUndo}
+    />
+  );
+  if (!label) return form;
   return (
     <section aria-labelledby={headingId} className="min-w-0 space-y-2">
       <p id={headingId} className="text-sm font-semibold text-text">
         {label}
       </p>
-      <SelfCheckForm instrument={instrument} onSave={onSave} problem={problem} />
+      {form}
     </section>
   );
 }

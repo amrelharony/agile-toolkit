@@ -23,6 +23,13 @@ export interface UndoableAction {
    * every change the toast covers, newest first.
    */
   id?: string;
+  /**
+   * Whether a repeat with the same `id` while the toast is open chains the
+   * reverts (default true, see `id`). With false the newer toast's Undo
+   * takes back only its own change: for a pinned id whose label speaks of
+   * one change ("Saved your answers"), where two saves are two rounds.
+   */
+  chain?: boolean;
 }
 
 /**
@@ -49,6 +56,7 @@ export function undoable({
   durationMs = 8000,
   kind = "undo",
   id: toastId,
+  chain = true,
 }: UndoableAction) {
   apply();
   let undone = false;
@@ -56,8 +64,8 @@ export function undoable({
   // place (the executor's dedupe), which replaces its Undo button. Chain the
   // reverts so that Undo still takes back everything the toast covers,
   // newest first: two edits to one backlog item, two hand-offs that share a
-  // title.
-  const chainKey = toastId;
+  // title. `chain: false` keeps each change's Undo to itself.
+  const chainKey = chain ? toastId : undefined;
   const now = Date.now();
   const prev = chainKey !== undefined ? revertChains.get(chainKey) : undefined;
   const fullRevert =

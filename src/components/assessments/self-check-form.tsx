@@ -38,6 +38,13 @@ export interface SelfCheckFormProps {
   /** The tool's reason the answers can't be saved yet ("Name the situation first."): shown, and the button is disabled. */
   problem?: string | null;
   submitLabel?: string;
+  /**
+   * Whether a second save while "Saved your answers" is still open joins
+   * the first one's Undo, so one Undo takes back both, newest first. Off by
+   * default: each save is a round of its own, and the newer toast's Undo
+   * takes back that save only.
+   */
+  chainUndo?: boolean;
   className?: string;
 }
 
@@ -71,6 +78,7 @@ export function SelfCheckForm({
   onSave,
   problem = null,
   submitLabel = SELF_SAVE_LABEL,
+  chainUndo = false,
   className,
 }: SelfCheckFormProps) {
   const submit = async (answers: AnswerDraft): Promise<VoteSubmitResult> => {
@@ -78,12 +86,15 @@ export function SelfCheckForm({
     // Refused: the tool says why, and the answers stay on the form with no
     // line of the form's own (a self check sends nothing).
     if (undo === false) return "kept";
-    // The tool has written the round; the toast only offers its Undo.
+    // The tool has written the round; the toast only offers its Undo. A
+    // second save while the toast is open replaces it, and its Undo takes
+    // back that save only, unless the tool chains them (`chainUndo`).
     undoable({
       label: "Saved your answers",
       apply: () => {},
       revert: undo,
       id: SELF_SAVED_TOAST_ID,
+      chain: chainUndo,
     });
     // "sent" clears the form, so nothing of these answers stays picked.
     return "sent";

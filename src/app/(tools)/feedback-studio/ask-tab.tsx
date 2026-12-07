@@ -748,6 +748,8 @@ function AskView({
                 endRoomRef={endRoomRef}
                 crypto={crypto}
                 selfLabel={ways.length > 1 ? selfLabel : undefined}
+                // A second own view replaces the first: one Undo takes back both.
+                selfChainUndo
               />
               {ways.includes("self") && (
                 <p className="text-xs text-sub">{FEEDBACK_SETUP_LINES.ownView}</p>

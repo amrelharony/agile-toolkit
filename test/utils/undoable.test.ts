@@ -113,6 +113,33 @@ describe("undoable — toast contract (characterization)", () => {
     expect(log).toEqual(["apply1", "apply2", "revert2", "revert1"]);
   });
 
+  it("with chain: false a reused id keeps each Undo to its own change", () => {
+    const log: string[] = [];
+    const run = (n: number) =>
+      undoable({
+        label: "Saved your answers",
+        id: "chain:off",
+        chain: false,
+        apply: () => {},
+        revert: () => log.push(`revert${n}`),
+      });
+    run(1);
+    run(2);
+    expect(toastSpy.mock.calls[1][1].id).toBe("chain:off");
+    // The newer toast replaced the older in place: its Undo takes back the second save only.
+    toastSpy.mock.calls[1][1].action.onClick();
+    expect(log).toEqual(["revert2"]);
+    // And a chained toast with the same id afterwards starts its own chain.
+    undoable({
+      label: "Saved",
+      id: "chain:off",
+      apply: () => {},
+      revert: () => log.push("revert3"),
+    });
+    toastSpy.mock.calls[2][1].action.onClick();
+    expect(log).toEqual(["revert2", "revert3"]);
+  });
+
   it("a closed or undone toast starts a fresh chain", () => {
     const log: string[] = [];
     const run = (n: number) =>
