@@ -354,19 +354,22 @@ export function ReteamingView({
             <h3 id={`${r.id}-decision`} className="text-sm font-medium text-text">
               Record as a decision
             </h3>
-            <SendToMenu
-              routes={["decision"]}
-              item={{
-                title: decision.title,
-                description: decision.description,
-                sourceRef: { tool: RETEAMING_TOOL, id: r.id, doc: r.id },
-              }}
-              sentTo={r.sentTo}
-              getLinks={() => handle.read()?.sentTo}
-              onLinksChange={onLinksChange}
-              itemLabels={{ decision: "Decision Log" }}
-              disabledReason={example ? "Example changes aren't sent anywhere." : null}
-            />
+            {/* A row, so the example's reason sits beside the menu, or under it whole. */}
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+              <SendToMenu
+                routes={["decision"]}
+                item={{
+                  title: decision.title,
+                  description: decision.description,
+                  sourceRef: { tool: RETEAMING_TOOL, id: r.id, doc: r.id },
+                }}
+                sentTo={r.sentTo}
+                getLinks={() => handle.read()?.sentTo}
+                onLinksChange={onLinksChange}
+                itemLabels={{ decision: "Decision Log" }}
+                disabledReason={example ? "Example changes aren't sent anywhere." : null}
+              />
+            </div>
           </section>
 
           <section aria-labelledby={`${r.id}-settle`} className="space-y-1.5">
