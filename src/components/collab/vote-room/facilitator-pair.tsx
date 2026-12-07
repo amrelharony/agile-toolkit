@@ -241,7 +241,9 @@ export function FacilitatorPair({
                     </>
                   )}
                 </legend>
-                <div className="scroll-x-snap">
+                {/* A plain scroller, not .scroll-x-snap: that one bleeds past the card's
+                    padding on phones and left the row labels against the border. */}
+                <div className="relative overflow-x-auto">
                   <table className="text-xs">
                     <thead>
                       <tr>
