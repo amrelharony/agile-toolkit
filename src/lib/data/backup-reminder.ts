@@ -46,11 +46,19 @@ function readTime(storage: Storage, key: string): number | null {
   return Number.isFinite(t) ? t : null;
 }
 
+/**
+ * In a backup, but not work. What Amr remembers of a visitor
+ * (lib/agent/mascot/memory.ts) grows with every visit, and someone who has
+ * only played with him has made nothing to lose yet.
+ */
+const NOT_WORK: readonly string[] = ["mascot_memory"];
+
 function measureWork(storage: Storage): number {
   let bytes = 0;
   for (let i = 0; i < storage.length; i++) {
     const key = storage.key(i);
-    if (key !== null && isBackupKey(key)) bytes += storage.getItem(key)?.length ?? 0;
+    if (key === null || !isBackupKey(key) || NOT_WORK.includes(key)) continue;
+    bytes += storage.getItem(key)?.length ?? 0;
   }
   return bytes;
 }

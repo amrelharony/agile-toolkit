@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { MEMORY_KEY } from "@/lib/agent/mascot/memory";
 import { isBackupKey } from "@/lib/data/backup";
 import {
   BACKUP_STALE_MS,
@@ -66,6 +67,19 @@ describe("backupReminderDue", () => {
     localStorage.setItem("agile-toolkit:backup:first-seen", String(NOW - 60 * DAY));
     localStorage.setItem("agile-toolkit:backup:last", new Date(NOW - DAY).toISOString());
     expect(backupReminderDue(localStorage, NOW)).toBe(false);
+  });
+
+  it("doesn't count what Amr remembers as work: playing with him is nothing to lose yet", () => {
+    // backup-reminder.ts names the key as a literal. If the memory's key changes, this fails.
+    expect(MEMORY_KEY).toBe("mascot_memory");
+    expect(isBackupKey(MEMORY_KEY)).toBe(true);
+    localStorage.setItem(MEMORY_KEY, "x".repeat(MIN_WORK_BYTES * 2));
+    backupReminderDue(localStorage, NOW);
+    const later = NOW + BACKUP_STALE_MS;
+    expect(backupReminderDue(localStorage, later)).toBe(false);
+    // Real work beside it is still worth a nudge.
+    localStorage.setItem("agile-toolkit:workspace", work);
+    expect(backupReminderDue(localStorage, later)).toBe(true);
   });
 
   it("keeps its bookkeeping out of backup files", () => {
