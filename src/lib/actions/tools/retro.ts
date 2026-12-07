@@ -8,8 +8,12 @@
  *                board is one RetroBoard under a fixed id (retro:current);
  *                past retros are archived copies (retro:<time>).
  *
- *   1. list_state — board phase, per-column counts, vote totals, action
- *                   items, and the top-voted cards in one read; the sprint
+ *   1. list_state — board phase with the page's step name and hint
+ *                   (lib/retro/phases), the cards counted as the page draws
+ *                   them (lib/retro/cards: the header's count, grouped and
+ *                   never-drawn cards, each column's badge), vote totals,
+ *                   action items, example cards, and the top-voted cards in
+ *                   one read; the sprint
  *                   the board looks back on (with no board, the one start
  *                   would) and, for it, the facts the page opens with
  *                   (lib/retro/facts) and the one format they call for
@@ -72,6 +76,15 @@ import {
   newCustomFormatId,
   validateCustomFormat,
 } from "@/lib/retro/custom-format";
+import {
+  drawnCards,
+  isGrouped,
+  retroCardCounts,
+  voteCount,
+  type RetroColumnCount,
+} from "@/lib/retro/cards";
+import { detailLine, quotedWords } from "../confirm-words";
+import { PHASE_STEPS, phaseDescription, phaseLabel, phaseStep } from "@/lib/retro/phases";
 import { retroFacts } from "@/lib/retro/facts";
 import { targetDoneIn } from "@/lib/retro/actions";
 import { sprintOver, suggestFormat } from "@/lib/retro/suggest";
@@ -83,6 +96,7 @@ import {
   type RetroActivity,
 } from "@/lib/retro/surprise";
 import { createRng } from "@/lib/utils/random";
+import { hasExampleItems } from "@/lib/utils/example-id";
 
 const KIND_RETRO = "workspace:retroBoard";
 
@@ -148,7 +162,47 @@ const serverStore = (userId: string): RetroStore => ({
   },
 });
 
-/** Build the board summary. Shared by browser + MCP paths. */
+/**
+ * The most undrawn cards list_state names, and how much of each one's text.
+ * A board whose format changed can hold many; the cap keeps them from
+ * pushing the rest of the result past the visitor chat's cut of a result.
+ */
+const UNDRAWN_LIST_MAX = 10;
+const UNDRAWN_TEXT_MAX = 100;
+
+/** A card's text cut to `max` characters, by code points, so an emoji is never cut in half. */
+function cut(text: string, max: number): string {
+  const chars = Array.from(text);
+  return chars.length > max
+    ? `${chars
+        .slice(0, max - 1)
+        .join("")
+        .trimEnd()}…`
+    : text;
+}
+
+/** The column's name on the board, or null for a key its format doesn't have. */
+function columnLabel(board: RetroBoard, columnKey: string): string | null {
+  return (board.format?.columns ?? []).find((c) => c.key === columnKey)?.label ?? null;
+}
+
+type TopVoted = {
+  id: string;
+  text: string;
+  votes: number;
+  columnKey: string;
+  label: string | null;
+  /** The card it is drawn under; null for a card at the top of its column. */
+  groupedWith: string | null;
+  /** False for a card stored but never drawn (one of `undrawn`). */
+  drawn: boolean;
+};
+type Undrawn = { id: string; text: string; columnKey: string };
+
+/**
+ * Build the board summary. Shared by browser + MCP paths. The counts and the
+ * phase come first: the visitor chat keeps the start of a long result.
+ */
 function summarize(board: RetroBoard | null) {
   if (!board) {
     return {
@@ -157,17 +211,33 @@ function summarize(board: RetroBoard | null) {
       columns: [] as { key: string; label: string }[],
       votesPerPerson: null,
       phase: null,
+      phaseLabel: null,
+      phaseStep: null,
+      phaseSteps: PHASE_STEPS,
+      phaseHint: null,
       sprintId: null,
       totalCards: 0,
+      topLevelCards: 0,
+      groupedCards: 0,
+      undrawnCards: 0,
       totalVotes: 0,
       actionItems: 0,
-      byColumn: [] as { columnKey: string; count: number }[],
-      topVoted: [] as { id: string; text: string; votes: number; columnKey: string }[],
+      example: false,
+      exampleCards: 0,
+      byColumn: [] as RetroColumnCount[],
+      undrawn: [] as Undrawn[],
+      topVoted: [] as TopVoted[],
     };
   }
   const cards = board.cards ?? [];
-  const counts = new Map<string, number>();
-  for (const c of cards) counts.set(c.columnKey, (counts.get(c.columnKey) ?? 0) + 1);
+  // The page header's count and the columns' badges, by the page's own rule.
+  const counts = retroCardCounts(board);
+  // Votes and actions over the cards the page draws, as its verdict and its
+  // header count them.
+  const drawn = drawnCards(board);
+  // topVoted ranks every card; the page's verdict names a leader only among
+  // the drawn top-level ones, so each entry says which kind it is.
+  const undrawnSet = new Set<RetroCard>(counts.undrawnCards);
   return {
     exists: true,
     formatId: board.format?.id ?? null,
@@ -175,15 +245,42 @@ function summarize(board: RetroBoard | null) {
     columns: (board.format?.columns ?? []).map((c) => ({ key: c.key, label: c.label })),
     votesPerPerson: retroVotes(board),
     phase: board.phase,
+    phaseLabel: phaseLabel(board.phase),
+    phaseStep: phaseStep(board.phase),
+    phaseSteps: PHASE_STEPS,
+    phaseHint: phaseLabel(board.phase) ? phaseDescription(board.phase, retroVotes(board)) : null,
     sprintId: boardSprintId(board) ?? null,
     totalCards: cards.length,
-    totalVotes: cards.reduce((acc, c) => acc + (c.votes || 0), 0),
-    actionItems: cards.filter((c) => c.isActionItem).length,
-    byColumn: Array.from(counts.entries()).map(([columnKey, count]) => ({ columnKey, count })),
+    topLevelCards: counts.topLevel,
+    groupedCards: counts.grouped,
+    undrawnCards: counts.undrawn,
+    totalVotes: drawn.reduce((acc, c) => acc + voteCount(c.votes), 0),
+    actionItems: drawn.filter((c) => c.isActionItem).length,
+    example: counts.example > 0,
+    exampleCards: counts.example,
+    byColumn: counts.byColumn,
+    undrawn: counts.undrawnCards.slice(0, UNDRAWN_LIST_MAX).map(
+      (c): Undrawn => ({
+        id: c.id,
+        text: cut(String(c.text ?? ""), UNDRAWN_TEXT_MAX),
+        columnKey: c.columnKey,
+      })
+    ),
+    // Ranked and counted by voteCount, as totalVotes and the page's Discuss order read votes.
     topVoted: [...cards]
-      .sort((a, b) => b.votes - a.votes)
+      .sort((a, b) => voteCount(b.votes) - voteCount(a.votes))
       .slice(0, 5)
-      .map((c) => ({ id: c.id, text: c.text, votes: c.votes, columnKey: c.columnKey })),
+      .map(
+        (c): TopVoted => ({
+          id: c.id,
+          text: c.text,
+          votes: voteCount(c.votes),
+          columnKey: c.columnKey,
+          label: columnLabel(board, c.columnKey),
+          groupedWith: isGrouped(c) ? c.groupedWith : null,
+          drawn: !undrawnSet.has(c),
+        })
+      ),
   };
 }
 
@@ -260,7 +357,9 @@ async function listState(store: RetroStore, params: { sprintId?: string }) {
   }
   return {
     ...summarize(board),
-    previousActions: previousActions(board, previous),
+    // A board holding example cards is the example on the page, which shows
+    // no last-retro panel for it: the example has no previous retro.
+    previousActions: board && hasExampleItems(board.cards) ? [] : previousActions(board, previous),
     facts,
     suggestedFormat: suggestFormat(facts, { ended }),
   };
@@ -269,16 +368,7 @@ async function listState(store: RetroStore, params: { sprintId?: string }) {
 /** The name a custom format gets when the agent gives none. */
 const CUSTOM_NAME_DEFAULT = "Custom";
 
-async function start(
-  store: RetroStore,
-  params: {
-    formatId?: string;
-    name?: string;
-    columns?: string[];
-    sprintId?: string;
-    votesPerPerson?: RetroVotes;
-  }
-) {
+async function start(store: RetroStore, params: StartParams) {
   const current = await store.getBoard(RETRO_CURRENT_ID);
   if (current && !current.archivedAt) {
     return { started: false, reason: "already_started" as const, id: RETRO_CURRENT_ID };
@@ -358,15 +448,85 @@ async function setSprint(store: RetroStore, params: { sprintId: string | null })
 async function addCard(store: RetroStore, params: { columnKey: string; text: string }) {
   const board = await store.getBoard(RETRO_CURRENT_ID);
   if (!board || board.archivedAt) return { added: false, reason: "no_retro" as const };
-  const columns = (board.format?.columns ?? []).map((c) => c.key);
-  if (columns.length > 0 && !columns.includes(params.columnKey)) {
+  const columns = (board.format?.columns ?? []).map((c) => ({ key: c.key, label: c.label }));
+  if (columns.length > 0 && !columns.some((c) => c.key === params.columnKey)) {
     return { added: false, reason: "unknown_column" as const, columns };
   }
   const text = params.text.trim().slice(0, RETRO_CARD_MAX);
   if (!text) return { added: false, reason: "empty_text" as const };
   const card = newCard(params.columnKey, text);
-  await store.putBoard({ ...board, cards: [...board.cards, card] });
-  return { added: true, id: card.id };
+  const next = { ...board, cards: [...board.cards, card] };
+  await store.putBoard(next);
+  // The column as the page names it, and the header's count with the new
+  // card, so Amr can say where it went and how many the reader now sees.
+  return {
+    added: true,
+    id: card.id,
+    columnLabel: columnLabel(board, params.columnKey),
+    topLevelCards: retroCardCounts(next).topLevel,
+  };
+}
+
+/**
+ * add_card's confirm line, in the page's words: the column by the name the
+ * board gives it (a custom column's own name, not its key) and the text,
+ * quoted and cut as the card quotes any argument (confirm-words).
+ * Null, so the card falls back to the arguments, when there is no current
+ * board or the key isn't one of its columns (add_card then refuses).
+ */
+async function addCardDetail(params: { columnKey: string; text: string }): Promise<string | null> {
+  const board = await browserStore.getBoard(RETRO_CURRENT_ID);
+  if (!board || board.archivedAt) return null;
+  const label = columnLabel(board, params.columnKey);
+  if (!label) return null;
+  return detailLine([
+    ["Column", label],
+    ["Text", quotedWords(params.text)],
+  ]);
+}
+
+type StartParams = {
+  formatId?: string;
+  name?: string;
+  columns?: string[];
+  sprintId?: string;
+  votesPerPerson?: RetroVotes;
+};
+
+/**
+ * The format `start` would use for `params`, by name, with a custom
+ * format's columns; null when it would refuse them (both kinds, columns the
+ * page's Custom form refuses, an unknown format). Mints nothing.
+ */
+function startFormat(params: StartParams): { name: string; columns: string[] | null } | null {
+  if (params.columns && params.formatId) return null;
+  if (params.columns) {
+    const checked = validateCustomFormat({
+      name: params.name ?? CUSTOM_NAME_DEFAULT,
+      columns: params.columns,
+    });
+    return checked.ok ? { name: checked.values.name, columns: checked.values.columns } : null;
+  }
+  const format = params.formatId
+    ? retroFormats.find((f) => f.id === params.formatId)
+    : retroFormats[0];
+  return format ? { name: format.name, columns: null } : null;
+}
+
+/** start's confirm question and button: "Start a Sailboat retro", or with a custom format's own name. */
+function startLabel(params: StartParams): string {
+  const format = startFormat(params);
+  if (!format) return "";
+  const article = /^[aeiou]/i.test(format.name) ? "an" : "a";
+  return `Start ${article} ${format.name} retro`;
+}
+
+/** start's confirm line: a custom format's columns, and the votes each person gets. */
+function startDetail(params: StartParams): string | null {
+  const format = startFormat(params);
+  if (!format) return null;
+  const votes = `Votes each: ${params.votesPerPerson ?? retroVotes(null)}`;
+  return format.columns ? `Columns: ${format.columns.join(", ")} · ${votes}` : votes;
 }
 
 const SprintIdParam = z.string().min(1).describe("The sprint (Sprint.id) the retro looks back on.");
@@ -381,8 +541,10 @@ registry.register({
   toolId: "tool.retro",
   name: "list_state",
   category: "read",
+  // The visitor chat keeps only a description's first 1024 characters, so
+  // what Amr must know to read the board as the page shows it comes first.
   description:
-    "Summarise the current retro board. Returns {exists, formatId | null (a custom format's starts with 'custom-'), formatName, columns: {key, label}[] (the board's columns in order; add_card takes a key), votesPerPerson: 3 | 5 | 8 | null (the board's Votes each; null with no board), phase, sprintId (the sprint it looks back on) | null, totalCards, totalVotes, actionItems, byColumn: {columnKey, count}[], topVoted: {id, text, votes, columnKey}[] (≤5), previousActions: {id, text, assignee, retroId, carriedOver, done, sentTo: {route, targetId, at}[]}[] (the previous retro's action items), facts: null | {sprintName, goal, goalOutcome, committed, completed, sayDo, burndown: {shape: none|steady|late, lateShare, sentence} | null, impediments: {raised, resolvedInSprint, stillOpen, escalated}, mood: {average | null, checkIns (named check-ins plus anonymous pulse answers), people, anonymous? (pulse answers, when there are some)}, followThrough (the previous retro's actions: agreed, done (ticked, or the impediment, Kanban card or story it was sent to is finished), carried, open, rate) | null, kudos: {toName, fromName, message, sentAt}[]}, suggestedFormat: null | {formatId: mad-sad-glad|sailboat|daki, reason} (a hint for the next retro from the facts: low mood, then a missed goal, then unfinished work once the sprint is over; the page shows it in the format picker and never picks for the team)} — facts for sprintId when given, else the board's sprint, else with no board the sprint tool.retro.start would look back on (facts.sprintId names it).",
+    "Read the current retro board as the page shows it. Read it again before stating a count or the phase: both change as the reader works. topLevelCards is the card count in the page header; groupedCards sit under another card; undrawnCards are never drawn; totalCards counts all. Phases run Write > Vote > Discuss > Actions (phase: write | vote | discuss | actions; phaseLabel, phaseStep of phaseSteps; phaseHint is the page's hint line). Actions is the last step; there is no finished phase. Cards can be added in any phase, and actionItems > 0 does not mean Actions (actions carried over count too). previousActions are the last retro's actions; the page shows them only in Write. example: true means it holds Load an example cards (exampleCards counts them): previousActions is then empty, and facts are not the page's (it shows a sample sprint). byColumn lists every column in order, count as its badge shows. topVoted ranks any card; the page names a leader only among drawn cards with groupedWith null. Returns {exists, formatId | null (a custom format's starts with 'custom-'), formatName, columns: {key, label}[] (the board's columns in order; add_card takes a key), votesPerPerson: 3 | 5 | 8 | null (the board's Votes each; null with no board), phase | null, phaseLabel | null, phaseStep: 1-4 | null, phaseSteps: 4, phaseHint | null, sprintId (the sprint it looks back on) | null, totalCards, topLevelCards, groupedCards, undrawnCards, totalVotes, actionItems (both over drawn cards, as the page counts them), example, exampleCards (cards from Load an example; Clear example removes only them), byColumn: {columnKey, label | null, count (grouped cards too), grouped, orphan?: true (a key the format doesn't have; its cards are not drawn)}[], undrawn: {id, text, columnKey}[] (the first 10), topVoted: {id, text, votes, columnKey, label, groupedWith (the card it sits under) | null, drawn}[] (≤5, grouped and undrawn cards too), previousActions: {id, text, assignee, retroId, carriedOver, done, sentTo: {route, targetId, at}[]}[] (the previous retro's action items), facts: null | {sprintName, goal, goalOutcome, committed, completed, sayDo, burndown: {shape: none|steady|late, lateShare, sentence} | null, impediments: {raised, resolvedInSprint, stillOpen, escalated}, mood: {average | null, checkIns (named check-ins plus anonymous pulse answers), people, anonymous? (pulse answers, when there are some)}, followThrough (the previous retro's actions: agreed, done (ticked, or the impediment, Kanban card or story it was sent to is finished), carried, open, rate) | null, kudos: {toName, fromName, message, sentAt}[]}, suggestedFormat: null | {formatId: mad-sad-glad|sailboat|daki, reason} (a hint for the next retro from the facts: low mood, then a missed goal, then unfinished work once the sprint is over; the page shows it in the format picker and never picks for the team)}. facts are for sprintId when given, else the board's sprint, else with no board the sprint tool.retro.start would look back on (facts.sprintId names it).",
   paramsSchema: z.object({ sprintId: SprintIdParam.optional() }),
   handler: async (params) => listState(browserStore, params),
   mcpHandler: async (params, ctx) => listState(serverStore(ctx.userId), params),
@@ -395,6 +557,9 @@ registry.register({
   name: "start",
   category: "write",
   requiresConfirmation: false,
+  // The card names the format and the votes each, as the picker shows them.
+  confirmLabel: startLabel,
+  confirmDetail: startDetail,
   description: `Start the current retro board, as the page's format picker does: formatId ${retroFormats
     .map((f) => f.id)
     .join(
@@ -449,12 +614,14 @@ registry.register({
   name: "add_card",
   category: "write",
   requiresConfirmation: false,
-  description: `Append a card to a column of the current retro board (text trimmed, at most ${RETRO_CARD_MAX} characters). Returns {added: true, id}, or {added: false, reason: 'no_retro' (start one with tool.retro.start) | 'unknown_column' (with the board's columns) | 'empty_text'}.`,
+  // The card names the column as the board does, not by its key.
+  confirmDetail: addCardDetail,
+  description: `Append a card to a column of the current retro board (text trimmed, at most ${RETRO_CARD_MAX} characters), in any phase. Returns {added: true, id, columnLabel (the column's name on the page), topLevelCards (the page header's card count, the new card included)}, or {added: false, reason: 'no_retro' (start one with tool.retro.start) | 'unknown_column' (with the board's columns: {key, label}[]) | 'empty_text'}.`,
   paramsSchema: z.object({
     columnKey: z
       .string()
       .min(1)
-      .describe("Target column key (see list_state byColumn / the format)."),
+      .describe("A column's key, from list_state columns (the page shows its label)."),
     text: z.string().min(1),
   }),
   handler: async (params) => addCard(browserStore, params),
