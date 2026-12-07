@@ -88,6 +88,7 @@ interface StandInProps {
   game: QuizGame | null;
   onSave?: unknown;
   endRoomRef?: { current: (() => Promise<void>) | null };
+  onEndedChange?: (ended: boolean) => void;
   onClosed: () => void;
 }
 
@@ -143,9 +144,15 @@ function StandInRoom(props: StandInProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
-    <button type="button" onClick={props.onClosed}>
-      Close the stand-in room
-    </button>
+    <>
+      <button type="button" onClick={props.onClosed}>
+        Close the stand-in room
+      </button>
+      {/* The room ending on its own (End room, idle, its limit): its ended panel stays until Close. */}
+      <button type="button" onClick={() => props.onEndedChange?.(true)}>
+        End the stand-in room
+      </button>
+    </>
   );
 }
 
@@ -658,6 +665,48 @@ describe("a game on everyone's phones", () => {
       { action: "game_room_closed", payload: { facts: 0, players: 3 } },
     ]);
     expect(row("know_maya")?.facts?.[0].playedAt).toBeUndefined();
+  });
+
+  it("lets the deck's people go and shows Game over once the room has ended, before Close", async () => {
+    await renderGame();
+    await openRoom();
+    expect(inLiveGame("know_maya")).toBe(true);
+    await act(() => new Promise((r) => setTimeout(r, 1100)));
+    // The room ends (End room, idle, its limit); its ended panel would show until Close.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "End the stand-in room" }));
+    });
+    expect(await screen.findByRole("heading", { name: "Game over" })).toBeInTheDocument();
+    expect(screen.getByText("2 facts played.")).toBeInTheDocument();
+    expect(inLiveGame("know_maya")).toBe(false);
+    expect(screen.getByRole("button", { name: "Remove everyone" })).toBeEnabled();
+    expect(screen.queryByRole("tab", { name: "Game · live" })).toBeNull();
+    expect(logged(KNOW_EACH_OTHER_ACTIONS.GAME_ROOM_CLOSED)).toEqual([
+      { action: "game_room_closed", payload: { facts: 2, players: 3 } },
+    ]);
+  });
+
+  it("says when the room ended before any fact was played", async () => {
+    host.phase = "lobby";
+    host.question = 0;
+    await renderGame();
+    await openRoom();
+    await act(() => new Promise((r) => setTimeout(r, 1100)));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "End the stand-in room" }));
+    });
+    expect(
+      await screen.findByText("The room ended before any fact was played.")
+    ).toBeInTheDocument();
+    expect(inLiveGame("know_maya")).toBe(false);
+    expect(screen.getByRole("button", { name: "Set up again" })).toBeEnabled();
+    expect(screen.queryByText("End the live round to change this.")).toBeNull();
+    // Closing its ended panel afterwards says and logs nothing more.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Close the stand-in room" }));
+    });
+    expect(logged(KNOW_EACH_OTHER_ACTIONS.GAME_ROOM_CLOSED)).toHaveLength(1);
+    expect(screen.queryByText("The room closed before any fact was played.")).toBeNull();
   });
 
   it("shows the kit's reason when live rooms are off, and keeps the one-screen way", async () => {
