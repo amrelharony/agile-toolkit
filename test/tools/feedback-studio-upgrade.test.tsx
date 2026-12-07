@@ -286,6 +286,20 @@ describe("Feedback Studio: the Write tab", () => {
     expect(h.logs).toEqual([]);
   });
 
+  it("loads and clears only its own example rounds, never another tool's", async () => {
+    // The rounds are shared with Team Assessments, SM Growth and Team Types.
+    const other = row({ id: exampleId("ta-round"), toolId: "team-assessments" });
+    useWorkspaceStore.setState({ assessmentRounds: [other] });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Load an example" }));
+    expect(ws().assessmentRounds?.map((r) => r.id)).toContain(other.id);
+    expect(ws().assessmentRounds?.map((r) => r.id)).toContain(EXAMPLE_ROUND_TEAM);
+    fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
+    expect(ws().assessmentRounds?.map((r) => r.id)).toEqual([other.id]);
+    undo("Cleared the example");
+    expect(ws().assessmentRounds).toHaveLength(3);
+  });
+
   it("shows each model's boxes, capped at 500 characters", async () => {
     renderPage();
     expect(await screen.findByRole("textbox", { name: /^Situation/ })).toHaveAttribute(

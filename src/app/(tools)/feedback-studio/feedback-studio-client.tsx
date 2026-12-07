@@ -186,9 +186,11 @@ export function FeedbackStudioClient({ crypto }: { crypto?: VoteCrypto | null } 
         !w.ok && w.reason === "too_large" ? FEEDBACK_TOO_BIG : exampleLeftOutLine(left, "added")
       );
       if (!w.ok || left.asks) return;
+      // The rounds are shared with the other assessment tools: only this
+      // tool's example rounds go.
       const ws = useWorkspaceStore.getState();
       for (const r of ws.assessmentRounds ?? []) {
-        if (isExampleId(r.id)) ws.removeAssessmentRound(r.id);
+        if (r.toolId === TOOL_ID && isExampleId(r.id)) ws.removeAssessmentRound(r.id);
       }
       for (const r of ex.rounds) ws.upsertAssessmentRound(r);
       setShownAskId(EXAMPLE_ASK_UPWARD);
@@ -208,7 +210,7 @@ export function FeedbackStudioClient({ crypto }: { crypto?: VoteCrypto | null } 
           asks: s.asks.filter((a) => !isExampleId(a.id)),
         }));
         const w = useWorkspaceStore.getState();
-        gone = (w.assessmentRounds ?? []).filter((r) => isExampleId(r.id));
+        gone = (w.assessmentRounds ?? []).filter((r) => r.toolId === TOOL_ID && isExampleId(r.id));
         for (const r of gone) w.removeAssessmentRound(r.id);
         setShownAskId((id) => (id && isExampleId(id) ? null : id));
       },
