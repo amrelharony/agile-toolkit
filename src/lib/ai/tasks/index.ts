@@ -21,6 +21,7 @@ import { mapExamplesTask, mapQuestionsTask, mapRulesTask } from "./example-mappi
 import { agendaTask } from "./facilitator-timers";
 import { feedbackStudioSummaryTask } from "./feedback-studio";
 import { feedbackRewriteTask } from "./feedback-studio-rewrite";
+import { flowGamesDebriefTask } from "./flow-games";
 import { flowInsightsClassifyTask } from "./flow-insights";
 import { hillChartUpdateNoteTask } from "./hill-chart";
 import { hiringDraftQuestionsTask, hiringReviewQuestionsTask } from "./hiring-kit";
@@ -92,6 +93,7 @@ export const AI_TASKS: readonly AiTaskDef<any, any>[] = [
   agendaTask,
   feedbackStudioSummaryTask,
   feedbackRewriteTask,
+  flowGamesDebriefTask,
   flowInsightsClassifyTask,
   hillChartUpdateNoteTask,
   hiringDraftQuestionsTask,
