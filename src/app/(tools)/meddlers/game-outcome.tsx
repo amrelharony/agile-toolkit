@@ -18,9 +18,11 @@ import { MEDDLERS_ACTIONS } from "@/lib/history/event-actions";
 import { movesBetween } from "@/lib/org/moves";
 import { orgTeamProblems, readOrgTeams } from "@/lib/org/teams";
 import {
+  EXAMPLE_ON_MAP,
   MEDDLERS_TOOL,
   compareStructures,
   labelOnlyCount,
+  mapHasExample,
   mapTeamsFromChoice,
   peopleCount,
   placementOf,
@@ -125,11 +127,18 @@ export function GameOutcome({
     : [];
   const mapReason = example
     ? "Example games don't go on the team map."
-    : mapTeams.length === 0
-      ? "Every team in this structure is on the team map already."
-      : null;
+    : mapHasExample(storedTeams)
+      ? EXAMPLE_ON_MAP
+      : mapTeams.length === 0
+        ? "Every team in this structure is on the team map already."
+        : null;
   const putOnMap = () => {
     if (mapReason) return;
+    // Team Types' example may have loaded in another tab since this showed.
+    if (mapHasExample(ws().orgTeams)) {
+      setNote(EXAMPLE_ON_MAP);
+      return;
+    }
     const current = readOrgTeams(ws().orgTeams);
     const added = mapTeamsFromChoice(game, current, roster, {
       newId: () => `orgteam_${nanoid(8)}`,

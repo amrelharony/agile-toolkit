@@ -87,7 +87,7 @@ import { buildExample } from "@/app/(tools)/meddlers/example";
 import { gameToMarkdown } from "@/app/(tools)/meddlers/markdown";
 import { MEDDLERS_ACTIONS } from "@/lib/history/event-actions";
 import { CHALLENGE_DECK } from "@/lib/meddlers/deck";
-import { normalizeGame } from "@/lib/meddlers/model";
+import { EXAMPLE_ON_MAP, normalizeGame } from "@/lib/meddlers/model";
 import { COPE_SCALE } from "@/lib/meddlers/rating";
 import { MEDDLERS_LABELS_NOTE, MEDDLERS_ROOM_NOTE } from "@/lib/site/org-disclosure";
 import { exampleId } from "@/lib/utils/example-id";
@@ -700,6 +700,25 @@ describe("choosing and going on", () => {
     ]);
     undo("Put 2 teams on the team map");
     expect(ws().orgTeams).toEqual([]);
+  });
+
+  it("puts nothing on the map while Team Types' example is there, and says why", () => {
+    // The example has a "Buy" too: matched against it, the game's Buy would never go on.
+    const example = { id: exampleId("t1"), name: "Buy", createdAt: AT, updatedAt: AT };
+    useWorkspaceStore.setState({ orgTeams: [example] });
+    seed({ ...rated(), chosenId: "structure-2" });
+    renderPage();
+    const put = screen.getByRole("button", { name: "Put on the team map" });
+    expect(put).toBeDisabled();
+    expect(screen.getByText(EXAMPLE_ON_MAP)).toBeInTheDocument();
+    fireEvent.click(put);
+    expect(ws().orgTeams).toEqual([example]);
+    expect(actions(MEDDLERS_ACTIONS.MAP_CREATED)).toEqual([]);
+    // Once the example is cleared, both of the chosen structure's teams go on.
+    act(() => useWorkspaceStore.setState({ orgTeams: [] }));
+    expect(
+      screen.getByText("Adds 2 teams to Team Types, with their types and the people added by name.")
+    ).toBeInTheDocument();
   });
 
   it("runs the map's own team checks first, adding nothing when a team would lose people", () => {

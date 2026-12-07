@@ -53,6 +53,18 @@ export const MEDDLERS_TOO_BIG =
   "This game is too big to save. Shorten or remove some lines. Nothing was saved.";
 export const MEDDLERS_GONE = "This game isn't here any more.";
 
+/**
+ * Why nothing goes on the team map while Team Types' example is there: its
+ * teams would mix with yours (a real team named like an example one reads
+ * as "Payments 2", and the map's cap counts both). Reteaming's Apply says
+ * the same.
+ */
+export const EXAMPLE_ON_MAP = "Team Types' example is on the team map: clear it there first.";
+
+/** Whether any row of the stored team map is an example (raw rows: read before the reader). */
+export const mapHasExample = (rows: readonly ({ id?: unknown } | null)[] | null | undefined) =>
+  (rows ?? []).some((t) => typeof t?.id === "string" && isExampleId(t.id));
+
 /** The people's sources, as the start form names them. */
 export const SOURCE_LABELS: Readonly<Record<MeddlersPeopleSource, string>> = {
   names: "From the team, by name",
