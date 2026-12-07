@@ -69,6 +69,10 @@ const FINISHED = ["finished item", "finished items"] as const;
 const dayCount = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 const BOARD_WORDS = { sprint: "the Sprint board", flow: "the Flow board" } as const;
 const WEEKS = ["week with a finish", "weeks with a finish"] as const;
+/** An Analysis tab: a label that may wrap, centred, in its phone column. */
+const ANALYSIS_TAB = "gap-2 max-sm:whitespace-normal max-sm:px-1 max-sm:text-center";
+/** Its icon, left out on a phone so the label has the room. */
+const ANALYSIS_TAB_ICON = "h-4 w-4 shrink-0 max-sm:hidden";
 
 const INTERPRETATION: Record<(typeof PERCENTILE_KEYS)[number], string> = {
   50: "Half of items finish within this time",
@@ -487,17 +491,19 @@ export function CycleTimeClient() {
             {rows.length > 0 && (
               <SectionCard title="Analysis" icon={Clock}>
                 <Tabs defaultValue="histogram">
-                  <TabsList className="mb-6 border border-border bg-surface-deep">
-                    <TabsTrigger value="histogram" className="gap-2">
-                      <BarChart3 className="h-4 w-4" aria-hidden="true" />
+                  {/* Three equal columns on a phone, each label wrapping in its own
+                      cell, so SLE is never scrolled out of sight. */}
+                  <TabsList className="mb-6 grid h-auto w-full grid-cols-3 border border-border bg-surface-deep sm:inline-flex sm:w-auto">
+                    <TabsTrigger value="histogram" className={ANALYSIS_TAB}>
+                      <BarChart3 className={ANALYSIS_TAB_ICON} aria-hidden="true" />
                       Histogram
                     </TabsTrigger>
-                    <TabsTrigger value="scatter" className="gap-2">
-                      <Target className="h-4 w-4" aria-hidden="true" />
+                    <TabsTrigger value="scatter" className={ANALYSIS_TAB}>
+                      <Target className={ANALYSIS_TAB_ICON} aria-hidden="true" />
                       By completion date
                     </TabsTrigger>
-                    <TabsTrigger value="sle" className="gap-2">
-                      <Clock className="h-4 w-4" aria-hidden="true" />
+                    <TabsTrigger value="sle" className={ANALYSIS_TAB}>
+                      <Clock className={ANALYSIS_TAB_ICON} aria-hidden="true" />
                       SLE
                     </TabsTrigger>
                   </TabsList>
