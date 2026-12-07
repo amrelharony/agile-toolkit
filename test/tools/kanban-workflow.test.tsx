@@ -15,6 +15,9 @@ import {
   type WorkflowDefinition,
 } from "@/lib/stores/workspace-types";
 import { resetSelectedSprint } from "@/lib/sprints/use-selected-sprint";
+import { todayIso } from "@/lib/sprints/series";
+import { BLOCK_TRACKING_SINCE } from "@/lib/flow/block-stamps";
+import { addDays } from "@/lib/flow";
 import { KANBAN_ACTIONS } from "@/lib/history/event-actions";
 import { sourceHref } from "@/lib/handoffs/sources";
 import { BOARD_VIEW_KEY } from "@/app/(tools)/kanban/board-view";
@@ -591,37 +594,61 @@ describe("How we work: versions", () => {
   });
 
   it("compares the blocked share of cycle time, read from each card's blocked spells", async () => {
-    // Five cards finished before the save, each blocked one day of its four
-    // (all started after blocks were first tracked); none finished since.
-    const blockedDay = (id: string) =>
-      card(id, `Done ${id}`, {
-        column: "done",
-        startedAt: ago(5),
-        completedAt: ago(1),
-        blockLog: [{ from: ago(5), to: ago(4) }],
+    // Cards started 5 days ago must start after blocks were first tracked,
+    // whatever the real date. So the clock (ago(), the save, and the page's
+    // today and now, all read through Date) is shifted to 30 days after that
+    // day. A subclass, not fake timers: it keeps ticking for the page.
+    const RealDate = Date;
+    const shift =
+      new RealDate(`${addDays(BLOCK_TRACKING_SINCE, 30)}T12:00:00`).getTime() - RealDate.now();
+    class Shifted extends RealDate {
+      constructor(...args: ConstructorParameters<typeof Date>) {
+        super(...((args.length ? args : [RealDate.now() + shift]) as [number]));
+      }
+      static now() {
+        return RealDate.now() + shift;
+      }
+    }
+    vi.stubGlobal("Date", Shifted as DateConstructor);
+    try {
+      // Five cards finished before the save, each blocked one day of its four
+      // (all started after blocks were first tracked); none finished since.
+      const blockedDay = (id: string) =>
+        card(id, `Done ${id}`, {
+          column: "done",
+          startedAt: ago(5),
+          completedAt: ago(1),
+          blockLog: [{ from: ago(5), to: ago(4) }],
+        });
+      seed({
+        cards: ["d1", "d2", "d3", "d4", "d5"].map(blockedDay),
+        defs: [{ id: WORKFLOW_DEFINITION_ID, board: "flow" }],
       });
-    seed({
-      cards: ["d1", "d2", "d3", "d4", "d5"].map(blockedDay),
-      defs: [{ id: WORKFLOW_DEFINITION_ID, board: "flow" }],
-    });
-    renderBoard();
-    await openTab("Versions");
-    fireEvent.click(screen.getByRole("button", { name: "Save as version" }));
-    fireEvent.click(screen.getByRole("button", { name: /Compare before and after/ }));
-    const row = within(screen.getByRole("table"))
-      .getByRole("rowheader", { name: "Blocked share of cycle time" })
-      .closest("tr")!;
-    expect(
-      within(row)
-        .getAllByRole("cell")
-        .map((c) => c.textContent)
-    ).toEqual(["25%", "—"]);
-    // The after side has nothing finished yet: it says when the share shows.
-    expect(
-      screen.getByText(
-        /^Blocked share counts items started from \d{1,2} \w+ 2026, and shows once 5/
-      )
-    ).toBeInTheDocument();
+      renderBoard();
+      await openTab("Versions");
+      fireEvent.click(screen.getByRole("button", { name: "Save as version" }));
+      // The save read the shifted clock too (its local day).
+      expect(todayIso(new Date(def()!.versions![0].savedAt))).toBe(
+        addDays(BLOCK_TRACKING_SINCE, 30)
+      );
+      fireEvent.click(screen.getByRole("button", { name: /Compare before and after/ }));
+      const row = within(screen.getByRole("table"))
+        .getByRole("rowheader", { name: "Blocked share of cycle time" })
+        .closest("tr")!;
+      expect(
+        within(row)
+          .getAllByRole("cell")
+          .map((c) => c.textContent)
+      ).toEqual(["25%", "—"]);
+      // The after side has nothing finished yet: it says when the share shows.
+      expect(
+        screen.getByText(
+          /^Blocked share counts items started from \d{1,2} \w+ 2026, and shows once 5/
+        )
+      ).toBeInTheDocument();
+    } finally {
+      vi.stubGlobal("Date", RealDate);
+    }
   });
 });
 
