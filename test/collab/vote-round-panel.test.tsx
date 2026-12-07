@@ -396,6 +396,29 @@ describe("VoteRoundPanel: a live round", () => {
     expect(onLiveChange).toHaveBeenLastCalledWith(null);
   });
 
+  it("says when its room has ended, before Close, and when its ended panel goes", async () => {
+    const onLiveChange = vi.fn();
+    const onRoomEndedChange = vi.fn();
+    const { ch } = await startRound({ onLiveChange, onRoomEndedChange });
+    // Open and live: nothing has ended.
+    expect(onRoomEndedChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "End room" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "End the live room?" })).getByRole("button", {
+        name: "End room",
+      })
+    );
+    await waitFor(() => expect(ch.removed).toBe(true));
+    await screen.findByRole("heading", { name: "You ended the live round" });
+    // Ended, its panel still showing: the room is still reported, and has ended.
+    expect(onRoomEndedChange.mock.calls).toEqual([[true]]);
+    expect(onLiveChange).toHaveBeenLastCalledWith({ minN: 3, unsaved: false });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("button", { name: "Run a live round" })).toBeInTheDocument();
+    expect(onRoomEndedChange.mock.calls).toEqual([[true], [false]]);
+    expect(onLiveChange).toHaveBeenLastCalledWith(null);
+  });
+
   it("asks before New round throws answers away, and before ending the room", async () => {
     const { ch, crypto } = await startRound();
     await answer(ch, crypto!, A, "bid_00000001");

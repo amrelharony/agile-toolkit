@@ -123,6 +123,8 @@ export interface HostVoteRoomProps {
    * after it has ended, until the host closes it.
    */
   onUnsavedChange?: (unsaved: boolean) => void;
+  /** Whether the room has ended (its closed panel shows), now and whenever that changes. */
+  onEndedChange?: (ended: boolean) => void;
 }
 
 /** See `HostVoteRoomProps.endRoomRef`. */
@@ -168,6 +170,7 @@ export function HostVoteRoom({
   endRoomRef,
   askOnce = false,
   onUnsavedChange,
+  onEndedChange,
 }: HostVoteRoomProps) {
   // The round goes in named by its kind; the hook checks the tool runs it.
   const kindAsked = kindProp ?? roundKindOf(tool);
@@ -207,6 +210,12 @@ export function HostVoteRoom({
   useEffect(() => {
     onUnsavedRef.current?.(unsaved);
   }, [unsaved]);
+  // And whether the room has ended, so the tool stops saying it is live.
+  const onEndedRef = useRef(onEndedChange);
+  onEndedRef.current = onEndedChange;
+  useEffect(() => {
+    onEndedRef.current?.(!live);
+  }, [live]);
 
   // The tool's own way to end the room before it takes it away (endRoomRef).
   const endNow = useRef(room.end);
