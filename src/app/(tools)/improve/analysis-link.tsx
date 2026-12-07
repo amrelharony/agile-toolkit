@@ -11,7 +11,7 @@
  */
 
 import { useId } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { ArrowRight, Link2Off, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { rootCauseHref } from "@/lib/handoffs/targets/root-cause";

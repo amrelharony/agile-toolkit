@@ -11,7 +11,7 @@
  * Example rows are never stamped, so they get no button.
  */
 
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MessageSquareText } from "lucide-react";
 import { Button } from "@/components/ui/button";

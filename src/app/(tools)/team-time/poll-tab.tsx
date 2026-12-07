@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { CalendarPlus, Check, Plus, Sparkles, Trash2, Vote, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";

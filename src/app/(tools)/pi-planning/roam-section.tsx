@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { ClipboardList, Pencil, ShieldAlert } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";

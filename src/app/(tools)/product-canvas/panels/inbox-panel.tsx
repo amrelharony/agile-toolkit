@@ -13,7 +13,7 @@
  * inside each.
  */
 
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { Merge, Vote } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PRODUCT_CANVAS_ACTIONS } from "@/lib/history/event-actions";
