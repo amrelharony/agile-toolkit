@@ -33,6 +33,7 @@
 import { z } from "zod";
 import { nanoid } from "nanoid";
 import { registry } from "../registry";
+import { detailLine, quotedWords } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities, serverUpsertEntity } from "../server-store";
 import type { ValueStreamStage } from "@/lib/stores/workspace-types";
@@ -281,12 +282,32 @@ async function moveStageAction(store: StageStore, params: z.infer<typeof MoveSta
   };
 }
 
+/**
+ * move_stage's confirm card line: the stage by its name (its id says
+ * nothing to a person) and where it goes, counted from 1 as the page shows
+ * the map, and clamped to the map as the move is ("Position: 1" for
+ * toIndex 0). Null, for the arguments read one by one, when the map has no
+ * such stage.
+ */
+async function moveConfirmDetail(params: z.infer<typeof MoveStageParams>): Promise<string | null> {
+  const stages = await browserStore.list();
+  const stage = stages.find((s) => s.id === params.id);
+  if (!stage) return null;
+  const inMap = orderedStages(stages, stageState(stage)).length;
+  const position = Math.max(1, Math.min(inMap, Math.trunc(params.toIndex) + 1));
+  return detailLine([
+    ["Stage", quotedWords(stage.name)],
+    ["Position", String(position)],
+  ]);
+}
+
 registry.register({
   id: "tool.value_stream.move_stage",
   toolId: "tool.value_stream",
   name: "move_stage",
   category: "write",
   requiresConfirmation: false,
+  confirmDetail: moveConfirmDetail,
   description:
     "Move a stage to a position in its map (current or future), as the page's Move earlier / later does; the whole map is renumbered so every device shows the same order. Params: id, toIndex (0-based; clamped to the map). Returns {moved (false when it was already there), id, state, index (its position now), order (the map's stage ids in order)}, {moved: false, reason: 'not_found'}, or over MCP {moved: false, reason: 'order_unknown', id, state} when the map was saved before stages kept a position (list_state orderKnown false): the server reads the rows by id and can't tell the user's order, so ask them to press Keep this order (or move a stage) on the page first.",
   paramsSchema: MoveStageParams,

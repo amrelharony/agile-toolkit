@@ -31,24 +31,26 @@ export const LOCAL_DATA_CHANNEL = "agile-toolkit:local-data";
 const APP_KEY_PREFIX = "agile-toolkit:";
 
 /**
- * App-owned keys written before the `agile-toolkit:` prefix convention. They
- * are cleared, and they also travel in a backup (lib/data/backup.ts reads this
- * list), so only a key that should do both belongs here.
+ * App-owned keys outside the `agile-toolkit:` prefix (most were written before
+ * it was the convention). They are cleared, and they also travel in a backup
+ * (lib/data/backup.ts reads this list), so only a key that should do both
+ * belongs here.
  */
 export const LEGACY_APP_KEYS: readonly string[] = [
   "mascot_appearance", // lib/agent/mascot/store.ts
+  "mascot_memory", // what Amr remembers of the visitor (lib/agent/mascot/memory.ts)
   "icebreaker-favorites", // the Icebreaker's old favourites (icebreaker/migrate.ts moves them)
   "canvas:touchGestureHintSeen:v1", // canvas/components/whiteboard-canvas.tsx
 ];
 
 /**
- * Amr's own notes about whoever uses this browser, also outside the prefix.
+ * Amr's notes about this browser and this visit, also outside the prefix.
  * They are cleared with the rest. They are kept apart from LEGACY_APP_KEYS
- * because that list also decides what travels in a backup, and these never
- * have: they are about this browser and this visit, not the visitor's work.
+ * because that list also decides what travels in a backup, and these don't:
+ * another browser has its own last day, greetings and weather. What he
+ * remembers of the visitor does travel, so it is on the list above.
  */
 const MASCOT_NOTE_KEYS: readonly string[] = [
-  "mascot_memory", // what he remembers of the visitor (lib/agent/mascot/memory.ts)
   "mascot_last_day", // the last day he saw anyone (mascot/engine/idle.ts)
   "mascot_greeted", // the greetings he has made today (mascot/engine/interactions/context.ts)
   "mascot_helped", // sessionStorage: where he has offered a hand (mascot/engine/interactions/intent.ts)
@@ -57,16 +59,29 @@ const MASCOT_NOTE_KEYS: readonly string[] = [
 
 /**
  * Resets for in-memory state that a lazily loaded module holds and would
- * write straight back after the sweep. The module registers its own, so this
- * file doesn't have to import it into every page's first load. Today that is
- * Amr's mind (lib/agent/mascot/mind.ts), which saves what he remembers a
- * moment after anything happens to him.
+ * write straight back over this browser's stored data once that is replaced.
+ * The module registers its own, so this file doesn't have to import it into
+ * every page's first load. Today that is Amr's mind (lib/agent/mascot/mind.ts),
+ * which saves what he remembers a moment after anything happens to him.
  */
 const registeredResets = new Set<() => void>();
 
-/** Have `reset` run on every clear, before the storage is swept. */
-export function resetOnLocalDataClear(reset: () => void): void {
+/**
+ * Have `reset` run whenever this browser's stored data is replaced: on every
+ * clear, before the storage is swept, and on a restored backup, before it is
+ * written (lib/data/backup.ts).
+ */
+export function resetOnLocalDataReplaced(reset: () => void): void {
   registeredResets.add(reset);
+}
+
+/**
+ * Run the registered resets. For whatever replaces the stored data while the
+ * page is still open: the reload that follows takes a moment, and a save in
+ * that moment would land over the new data.
+ */
+export function forgetLocalDataInMemory(): void {
+  registeredResets.forEach((reset) => attempt(reset));
 }
 
 type ClearedMessage = { type: "cleared"; at?: number };
@@ -185,7 +200,7 @@ export function clearLocalWorkspaceData(
   attempt(() => useHistoryStore.getState().clearAll());
   attempt(() => useLlmStore.getState().clearAll());
   attempt(() => resetCloudPersistedRegistry());
-  registeredResets.forEach((reset) => attempt(reset));
+  forgetLocalDataInMemory();
   // The menus forget the VIP tools. The access cookie is httpOnly, so it stays:
   // opening /vip on this device puts the hint back.
   attempt(() => clearVipHint());
@@ -233,7 +248,10 @@ export function installLocalDataChannelListener(
     if (!data || typeof data !== "object") return;
     // Another tab restored a backup (lib/data/backup-meta): reload so this
     // tab picks the restored data up instead of writing its old state back.
+    // The reload takes a moment, so what Amr holds in mind is forgotten first:
+    // a save of his in that moment would land over the restored memory.
     if (data.type === "restored") {
+      forgetLocalDataInMemory();
       window.location.reload();
       return;
     }

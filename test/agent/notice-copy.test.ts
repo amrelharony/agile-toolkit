@@ -1,10 +1,11 @@
 /**
  * Every notice the chat shows is narration about Amr, in the third person,
  * never words of his own: none says I, me or my (one Amr voice, DNA §6), and
- * none uses an em or en dash. The strings are collected from the client's
- * exported constants and by calling every builder over the cases it knows,
- * including the round-limit note that stands in for a wrap-up (with and
- * without its follow-up line), and from the visitor's chat: the error when its
+ * none uses an em or en dash, a backtick or an action's wire name. The
+ * strings are collected from the client's exported constants and by calling
+ * every builder over the cases it knows, including the round-limit note that
+ * stands in for a wrap-up (the owner's, with and without its follow-up line,
+ * and the visitor's), and from the visitor's chat: the error when its
  * runtime can't load, the panel's narration notes over the tool finder, the
  * read-only footer's notes, the live-room and Clear chat captions, the busy
  * hours' end and the allowance line.
@@ -44,20 +45,28 @@ import type { VisitorErrorCode } from "@/lib/visitor-ai/contract";
 
 const FIRST_PERSON = /\b(I|I'm|I'll|I've|me|my)\b/i;
 const DASHES = /[–—]/;
+/** An action's wire name or dotted id ("tool_retro_add_card", "workspace.sprint.create"). */
+const WIRE_NAME = /\b(?:tool|workspace|intent)[._]/i;
 
 const at = (id: string, role: ChatMessage["role"], content: ChatMessage["content"]) =>
   ({ id, role, content, createdAt: "" }) as ChatMessage;
 
-/** A turn that ran `ok` reads and `failed` failures of an unknown action, after one question. */
-function turn(ok: number, failed: number): ChatMessage[] {
+/**
+ * A turn after one question: `ok` reads of the retro board that worked,
+ * `failed` cards it couldn't add, and `denied` cards the reader said no to
+ * (execute-tool's own denial, which carries the dotted id).
+ */
+function turn(ok: number, failed: number, denied = 0): ChatMessage[] {
   const msgs: ChatMessage[] = [at("u", "user", [{ type: "text", text: "go" }])];
-  for (let i = 0; i < ok + failed; i++) {
+  for (let i = 0; i < ok + failed + denied; i++) {
+    const reads = i < ok;
+    const said = i >= ok + failed;
     msgs.push(
       at(`a${i}`, "assistant", [
         {
           type: "tool_use",
           id: `c${i}`,
-          name: i < ok ? "tool_any_read" : "tool_any_write",
+          name: reads ? "tool_retro_list_state" : "tool_retro_add_card",
           input: {},
         },
       ]),
@@ -65,8 +74,8 @@ function turn(ok: number, failed: number): ChatMessage[] {
         {
           type: "tool_result",
           tool_use_id: `c${i}`,
-          content: "x",
-          ...(i < ok ? {} : { is_error: true }),
+          content: reads ? "x" : said ? "User denied execution of tool.retro.add_card." : "x",
+          ...(reads ? {} : { is_error: true }),
         },
       ])
     );
@@ -109,13 +118,17 @@ function everyNotice(): string[] {
   }
   for (const rounds of [1, VISITOR_LIMITS.maxToolRounds, 10]) {
     out.push(roundLimitNotice(rounds).text);
-    for (const [ok, failed] of [
-      [0, 0],
-      [1, 0],
-      [3, 2],
+    for (const [ok, failed, denied] of [
+      [0, 0, 0],
+      [1, 0, 0],
+      [3, 2, 0],
+      [1, 0, 1],
+      [2, 5, 2],
     ]) {
-      out.push(roundLimitNote(turn(ok, failed), rounds));
-      out.push(roundLimitNote(turn(ok, failed), rounds, false));
+      // The owner's (with and without its follow-up line) and the visitor's.
+      out.push(roundLimitNote(turn(ok, failed, denied), rounds));
+      out.push(roundLimitNote(turn(ok, failed, denied), rounds, false));
+      out.push(roundLimitNote(turn(ok, failed, denied), rounds, true, true));
     }
   }
   // The visitor's chat: its runtime-load error (a store notice), and the
@@ -163,18 +176,78 @@ describe("every notice the chat shows", () => {
     expect(text).not.toMatch(DASHES);
   });
 
-  it("name Amr in the round-limit lines, in the third person", () => {
+  // The round-limit note goes back to the model as Amr's own words, so code
+  // there would show him writing it.
+  it.each(Array.from(new Set(notices)))("never show code, an id or a wire name: %s", (text) => {
+    expect(text).not.toContain("`");
+    expect(text).not.toMatch(WIRE_NAME);
+  });
+
+  it("name Amr in the round-limit lines, in the third person, and each call in words", () => {
     const text = roundLimitNote(turn(2, 1), 10);
     expect(
       text.startsWith("Amr used all 10 tool rounds for this request before he could sum up.")
     ).toBe(true);
-    // The facts it has always reported stay.
-    expect(text).toContain("This turn ran 3 tool calls; 1 failed (`tool_any_write`).");
+    // The facts it has always reported stay, the call named as the step rows name it.
+    expect(text).toContain("This turn made 3 tool calls; 1 failed (Retro Board: add card).");
     expect(text.endsWith("Send a follow-up and he'll carry on.")).toBe(true);
     // Without its follow-up line (the owner's notice says that), it ends on the facts.
     expect(roundLimitNote(turn(2, 1), 10, false)).toBe(
-      "Amr used all 10 tool rounds for this request before he could sum up. This turn ran 3 tool calls; 1 failed (`tool_any_write`)."
+      "Amr used all 10 tool rounds for this request before he could sum up. This turn made 3 tool calls; 1 failed (Retro Board: add card)."
     );
+  });
+
+  it("count a call the reader said no to apart from the ones that failed", () => {
+    expect(roundLimitNote(turn(1, 0, 1), 10, false)).toBe(
+      "Amr used all 10 tool rounds for this request before he could sum up. This turn made 2 tool calls; none failed, and you said no to 1 (Retro Board: add card)."
+    );
+    expect(roundLimitNote(turn(0, 1, 1), 10, false)).toContain(
+      "2 tool calls; 1 failed (Retro Board: add card), and you said no to 1 (Retro Board: add card)."
+    );
+  });
+
+  it("say it to a visitor without tool talk", () => {
+    expect(roundLimitNote(turn(1, 0, 1), 5, true, true)).toBe(
+      "Amr used all 5 steps he gets for one request before he could sum up. He tried 2 actions: 1 worked and you said no to 1 (Retro Board: add card). Send a follow-up and he'll carry on."
+    );
+    expect(roundLimitNote(turn(3, 2, 1), 5, true, true)).toBe(
+      "Amr used all 5 steps he gets for one request before he could sum up. He tried 6 actions: 3 worked, 2 didn't work (Retro Board: add card) and you said no to 1 (Retro Board: add card). Send a follow-up and he'll carry on."
+    );
+    expect(roundLimitNote(turn(5, 0), 5, true, true)).toBe(
+      "Amr used all 5 steps he gets for one request before he could sum up. He tried 5 actions, and they all worked. Send a follow-up and he'll carry on."
+    );
+    expect(roundLimitNote(turn(2, 2, 1), 5, true, true)).not.toMatch(/tool (?:rounds?|calls?)/);
+  });
+
+  it("count a handler's changed-nothing answer as not working, though it is no error", () => {
+    const msgs = turn(0, 0);
+    msgs.push(
+      at("a0", "assistant", [
+        { type: "tool_use", id: "c0", name: "tool_retro_add_card", input: {} },
+      ]),
+      at("t0", "tool", [
+        { type: "tool_result", tool_use_id: "c0", content: '{"added":false,"reason":"no_retro"}' },
+      ])
+    );
+    expect(roundLimitNote(msgs, 5, true, true)).toContain(
+      "He tried 1 action: 1 didn't work (Retro Board: add card)."
+    );
+  });
+
+  it("name at most three calls in a list, then count the rest", () => {
+    const names = ["tool_retro_add_card", "tool_kanban_add_card", "tool_kudos_post_kudos"];
+    const msgs = turn(0, 0);
+    [...names, "tool_picker_spin", "tool_planning_poker_start_round"].forEach((name, i) => {
+      msgs.push(
+        at(`a${i}`, "assistant", [{ type: "tool_use", id: `c${i}`, name, input: {} }]),
+        at(`t${i}`, "tool", [
+          { type: "tool_result", tool_use_id: `c${i}`, content: "boom", is_error: true },
+        ])
+      );
+    });
+    const text = roundLimitNote(msgs, 5, true, true);
+    expect(text).toMatch(/5 didn't work \([^()]+, [^()]+, [^()]+ and 2 more\)/);
+    expect(text).not.toMatch(WIRE_NAME);
   });
 
   it("put no status code in what the reader sees", () => {

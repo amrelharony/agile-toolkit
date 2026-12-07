@@ -132,6 +132,24 @@ function toolTurn(id: string, extra: unknown[] = []): Response {
   );
 }
 
+/** A round that calls the probe tool with these arguments, sent whole. */
+function argsTurn(id: string, args: Record<string, unknown>): Response {
+  return sse(
+    delta({
+      tool_calls: [
+        {
+          index: 0,
+          id,
+          type: "function",
+          function: { name: PROBE_TOOL, arguments: JSON.stringify(args) },
+        },
+      ],
+    }),
+    delta({}, "tool_calls"),
+    "[DONE]"
+  );
+}
+
 /** Each POST takes the next response, or builds it from the request (to see its signal). */
 let queue: Array<Response | ((init: RequestInit) => Response)>;
 let posts: Body[];
@@ -578,7 +596,7 @@ describe("round-limit wrap-up", () => {
     expect(saved).toEqual([last]);
     // The note keeps to the facts; the notice under it says once that a
     // follow-up carries on, beside its Go on.
-    expect(note.endsWith("This turn ran 10 tool calls; none failed.")).toBe(true);
+    expect(note.endsWith("This turn made 10 tool calls; none failed.")).toBe(true);
     expect(note).not.toContain("Send a follow-up");
     expect(useAgentStore.getState().notice).toEqual(roundLimitNotice());
   });
@@ -603,7 +621,7 @@ describe("round-limit wrap-up", () => {
     expect(useAgentStore.getState().notice?.kind).toBe("round_limit");
   });
 
-  it("names the actions that failed", async () => {
+  it("names the actions that failed, in words", async () => {
     h.executeToolUse.mockImplementation(async (tu: { id: string }) => ({
       type: "tool_result" as const,
       tool_use_id: tu.id,
@@ -614,7 +632,9 @@ describe("round-limit wrap-up", () => {
       tenRoundsThen(sse(delta({}, "stop"), "[DONE]"));
       await send("keep reading the probe state");
       const text = (lastAssistant()!.content[0] as { text: string }).text;
-      expect(text).toContain("10 tool calls; 1 failed (`tool.loop_probe.read_state`)");
+      // The tool's name and the verb, as the step rows say them: never the id.
+      expect(text).toContain("10 tool calls; 1 failed (Loop probe: read state)");
+      expect(text).not.toMatch(/`|loop_probe|read_state/);
     } finally {
       h.executeToolUse.mockReset();
       h.executeToolUse.mockImplementation(async (tu: { id: string }) => ({
@@ -639,7 +659,7 @@ describe("roundLimitNote", () => {
       at("a1", "assistant", [{ type: "tool_use", id: "c1", name: PROBE_TOOL, input: {} }]),
       at("t1", "tool", [{ type: "tool_result", tool_use_id: "c1", content: "ok" }]),
     ];
-    expect(roundLimitNote(msgs)).toContain("This turn ran 1 tool call; none failed.");
+    expect(roundLimitNote(msgs)).toContain("This turn made 1 tool call; none failed.");
   });
 
   it("names a failure from its own round's call when a later round reuses the id", () => {
@@ -652,7 +672,70 @@ describe("roundLimitNote", () => {
       at("a2", "assistant", [{ type: "tool_use", id: "tc_0", name: "tool_gone_away", input: {} }]),
       at("t2", "tool", [{ type: "tool_result", tool_use_id: "tc_0", content: "ok" }]),
     ];
-    expect(roundLimitNote(msgs)).toContain("2 tool calls; 1 failed (`tool.loop_probe.read_state`)");
+    expect(roundLimitNote(msgs)).toContain("2 tool calls; 1 failed (Loop probe: read state)");
+  });
+
+  it("counts a call the reader said no to apart from the failures", () => {
+    const msgs = [
+      at("u1", "user", [{ type: "text", text: "now" }]),
+      at("a1", "assistant", [{ type: "tool_use", id: "c1", name: PROBE_TOOL, input: {} }]),
+      at("t1", "tool", [
+        {
+          type: "tool_result",
+          tool_use_id: "c1",
+          content: "User denied execution of tool.loop_probe.read_state.",
+          is_error: true,
+        },
+      ]),
+    ];
+    expect(roundLimitNote(msgs, 10, false)).toBe(
+      "Amr used all 10 tool rounds for this request before he could sum up. This turn made 1 tool call; none failed, and you said no to 1 (Loop probe: read state)."
+    );
+  });
+
+  it("leaves out a repeat of a change already turned down, which never ran", () => {
+    const msgs = [
+      at("u1", "user", [{ type: "text", text: "now" }]),
+      at("a1", "assistant", [{ type: "tool_use", id: "c1", name: PROBE_TOOL, input: {} }]),
+      at("t1", "tool", [
+        {
+          type: "tool_result",
+          tool_use_id: "c1",
+          content: "User denied execution of tool.loop_probe.read_state.",
+          is_error: true,
+        },
+      ]),
+      at("a2", "assistant", [{ type: "tool_use", id: "c2", name: PROBE_TOOL, input: {} }]),
+      at("t2", "tool", [
+        {
+          type: "tool_result",
+          tool_use_id: "c2",
+          content: `User denied execution of ${PROBE_TOOL}. They already said no to this change in this request: don't ask again, tell them you left it.`,
+          is_error: true,
+        },
+      ]),
+    ];
+    expect(roundLimitNote(msgs, 10, false)).toBe(
+      "Amr used all 10 tool rounds for this request before he could sum up. This turn made 1 tool call; none failed, and you said no to 1 (Loop probe: read state)."
+    );
+  });
+
+  it("still counts a result that only quotes those words (a card holding them, read back)", () => {
+    const quoted = "They already said no to this change in this request: don't ask again";
+    const msgs = [
+      at("u1", "user", [{ type: "text", text: "now" }]),
+      at("a1", "assistant", [{ type: "tool_use", id: "c1", name: PROBE_TOOL, input: {} }]),
+      at("t1", "tool", [
+        { type: "tool_result", tool_use_id: "c1", content: JSON.stringify({ text: quoted }) },
+      ]),
+      at("a2", "assistant", [{ type: "tool_use", id: "c2", name: PROBE_TOOL, input: {} }]),
+      at("t2", "tool", [
+        { type: "tool_result", tool_use_id: "c2", content: `Failed: ${quoted}`, is_error: true },
+      ]),
+    ];
+    expect(roundLimitNote(msgs, 10, false)).toBe(
+      "Amr used all 10 tool rounds for this request before he could sum up. This turn made 2 tool calls; 1 failed (Loop probe: read state)."
+    );
   });
 });
 
@@ -1250,6 +1333,79 @@ describe("the owner's end notes", () => {
       text: "An action kept failing the same way, so Amr stopped. Try asking another way.",
     });
     expect(s.error).toBeNull();
+  });
+
+  it("never counts a Not now as a failure: two in a row don't stop the turn", async () => {
+    const denied = async (tu: { id: string }) => ({
+      type: "tool_result" as const,
+      tool_use_id: tu.id,
+      content: "User denied execution of tool.loop_probe.read_state.",
+      is_error: true,
+    });
+    h.executeToolUse.mockImplementationOnce(denied).mockImplementationOnce(denied);
+    queue = [
+      argsTurn("call_1", { text: "one" }),
+      argsTurn("call_2", { text: "two" }),
+      textTurn("Okay, I'll leave it."),
+    ];
+    await send("read the probe state");
+    const s = useAgentStore.getState();
+    // Two different changes, both asked and both declined.
+    expect(h.executeToolUse).toHaveBeenCalledTimes(2);
+    // The turn went on to the answer, with no note that an action kept failing.
+    expect(posts).toHaveLength(3);
+    expect(s.notice).toBeNull();
+    expect(textOf(s.messages.at(-1))).toBe("Okay, I'll leave it.");
+  });
+
+  it("never asks again for the same change after a Not now in this turn", async () => {
+    h.executeToolUse.mockImplementationOnce(async (tu: { id: string }) => ({
+      type: "tool_result" as const,
+      tool_use_id: tu.id,
+      content: "User denied execution of tool.loop_probe.read_state.",
+      is_error: true,
+    }));
+    queue = [
+      argsTurn("call_1", { text: "one", n: 1 }),
+      // The same change again, its keys in another order.
+      argsTurn("call_2", { n: 1, text: "one" }),
+      textTurn("Okay, I left it."),
+    ];
+    await send("read the probe state");
+    const s = useAgentStore.getState();
+    // Only the first was asked; the repeat was answered as declined.
+    expect(h.executeToolUse).toHaveBeenCalledTimes(1);
+    expect(posts).toHaveLength(3);
+    const repeat = JSON.stringify(posts[2].messages.at(-1));
+    expect(repeat).toContain("User denied execution of");
+    expect(repeat).toContain("already said no to this change");
+    expect(s.notice).toBeNull();
+    expect(textOf(s.messages.at(-1))).toBe("Okay, I left it.");
+  });
+
+  it("stops the turn when Amr asks again for that change after being told", async () => {
+    h.executeToolUse.mockImplementationOnce(async (tu: { id: string }) => ({
+      type: "tool_result" as const,
+      tool_use_id: tu.id,
+      content: "User denied execution of tool.loop_probe.read_state.",
+      is_error: true,
+    }));
+    queue = [
+      argsTurn("call_1", { text: "one" }),
+      argsTurn("call_2", { text: "one" }),
+      argsTurn("call_3", { text: "one" }),
+      textTurn("never sent"),
+    ];
+    await send("read the probe state");
+    const s = useAgentStore.getState();
+    // Asked once; told once that it was turned down; asked again, so it stops.
+    expect(h.executeToolUse).toHaveBeenCalledTimes(1);
+    expect(posts).toHaveLength(3);
+    expect(s.notice).toEqual({
+      tone: "note",
+      kind: "asked_again",
+      text: "Amr kept asking for a change you said no to, so he stopped.",
+    });
   });
 });
 

@@ -46,6 +46,27 @@ export interface ToolAction<P = unknown, R = unknown> {
    */
   confirmLabel?: string | ((params: P) => string);
   /**
+   * The confirm card's detail line, in the page's own words, for an action
+   * whose arguments read badly when written out one by one: a column key
+   * where the page shows the column's label, a code where it shows a name, a
+   * 0-based position, a 0..1 rate the page shows as a percent, or an id that
+   * is the only thing saying what is being changed. Gets the checked params;
+   * may read the store (it runs in the browser, before the card shows).
+   * Return null or an empty string to fall back to the arguments written out
+   * one by one (lib/agent/execute-tool.ts describeParams), which is also what
+   * the card shows if this throws. Never an id, a key or JSON.
+   */
+  confirmDetail?: (params: P) => string | null | undefined | Promise<string | null | undefined>;
+  /**
+   * Where the confirm card reads the arguments' words from, in place of
+   * paramsSchema; it never checks anything. The generated workspace update
+   * takes its patch as a plain record (lib/actions/define-crud.ts checks the
+   * merged record later), so its card would see no field's schema and show a
+   * status as stored ("in_progress"). This one names the entity's own fields
+   * under `patch`, so the card says "In progress".
+   */
+  wordsSchema?: z.ZodType<unknown>;
+  /**
    * Whether Amr may offer this action to a signed-out visitor's chat
    * (visitor AI). Defaults to true: an action runs in the visitor's own tab on
    * their own browser data, and every non-read one asks first. Set false for

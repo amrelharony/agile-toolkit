@@ -289,6 +289,42 @@ describe("clearLocalWorkspaceData", () => {
     uninstall();
   });
 
+  it("when another tab restores a backup, forgets what Amr holds in mind before the reload", async () => {
+    const { installLocalDataChannelListener, LOCAL_DATA_CHANNEL } = await load();
+    const { MEMORY_KEY } = await import("@/lib/agent/mascot/memory");
+    const { feel, getMind } = await import("@/lib/agent/mascot/mind");
+    vi.useFakeTimers();
+    // This tab's Amr has someone in mind, with a save on its way.
+    getMind();
+    feel("pat");
+    // The other tab's restore has already written the backup's memory and work.
+    const restored = JSON.stringify({
+      v: 1,
+      firstDay: "2026-11-01",
+      lastDay: "2026-11-09",
+      days: 4,
+      streak: 2,
+      counts: { highFive: 2 },
+      recent: ["wave"],
+    });
+    localStorage.setItem(MEMORY_KEY, restored);
+    localStorage.setItem("agile-toolkit:retro-board", '{"cards":[1]}');
+
+    // jsdom can't navigate; it reports reload() as not implemented.
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const onCleared = vi.fn();
+    const uninstall = installLocalDataChannelListener(onCleared);
+    new FakeBroadcastChannel(LOCAL_DATA_CHANNEL).postMessage({ type: "restored", at: Date.now() });
+    // The reload is on its way: the old memory's save doesn't land meanwhile.
+    vi.advanceTimersByTime(5000);
+
+    // A restore is not a clear: nothing is swept.
+    expect(onCleared).not.toHaveBeenCalled();
+    expect(localStorage.getItem("agile-toolkit:retro-board")).toBe('{"cards":[1]}');
+    expect(localStorage.getItem(MEMORY_KEY)).toBe(restored);
+    uninstall();
+  });
+
   it("survives blocked storage and a missing BroadcastChannel", async () => {
     vi.stubGlobal("BroadcastChannel", undefined);
     const { clearLocalWorkspaceData, installLocalDataChannelListener } = await load();

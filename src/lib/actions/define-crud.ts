@@ -321,6 +321,11 @@ export function defineCrudActions<T extends { id: string }, L = undefined>(
     id: z.string(),
     patch: z.record(z.string(), z.unknown()),
   });
+  // Only for the confirm card's words, never parsed: the entity's own fields
+  // under `patch`, so a status reads "In progress" rather than as stored.
+  // Not `.partial()`: zod 4 refuses it on an object with refinements, and the
+  // card reads the fields' schemas, never checks the patch against them.
+  const updateWordsSchema = z.object({ id: z.string(), patch: createEntitySchema });
   registry.register({
     id: `${toolId}.update`,
     toolId,
@@ -328,6 +333,7 @@ export function defineCrudActions<T extends { id: string }, L = undefined>(
     category: "write",
     description: `Update a ${entityName} by id (partial patch merged into existing record).`,
     paramsSchema: updateSchema,
+    wordsSchema: updateWordsSchema,
     handler: async (params: {
       id: string;
       patch: Record<string, unknown>;

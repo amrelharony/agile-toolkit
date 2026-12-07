@@ -67,10 +67,17 @@ interface ToolPageWrapperProps {
  *   - Heading: uses Tailwind's fluid clamp() scale (`text-fluid-h2`) so
  *     the title scales smoothly between mobile and desktop without
  *     dragging in three separate breakpoint utilities.
- *   - Toolbar: stacks below the title on viewports narrower than 640 px,
- *     where header crowding made undo/redo + history pills overlap the
- *     description text. From `sm:` upwards the toolbar floats to the
- *     right of the title as before.
+ *   - Toolbar: stacks below the title and description on viewports
+ *     narrower than 64em, and from there up floats to the right of the
+ *     title. The toolbar never shrinks: star, Present, the saved chip and
+ *     History are about 420 px for a visitor. Beside the title from 640 px
+ *     (`sm:`), it left the title 36 to 92 px on a tablet, so the title ran
+ *     under the toolbar and the description went one word per line.
+ *     The breakpoint is in em, not `lg:`'s 1024px. An em in a media query
+ *     is the browser's default text size, so 64em is 1024 px at the usual
+ *     16 px and 2048 px when a reader doubles their text, as the toolbar
+ *     itself doubles. A px breakpoint put a toolbar twice as wide beside
+ *     the title and laid the page out wider than the screen.
  *   - Description: capped at `max-w-prose` (≈ 65ch) so wide monitors get
  *     readable line lengths instead of single 200-char lines.
  *   - Entrance: a CSS translate-only rise. It used to be a framer-motion
@@ -86,6 +93,12 @@ interface ToolPageWrapperProps {
  *     fixed box (44 → 64 → 80 px) that's in the server HTML, so nothing moves
  *     when it inks itself in. The header is its `.ink-host`: hovering it with
  *     a mouse makes the line boil.
+ *   - Large text: stacked (below 64em), a title left less than 8rem beside
+ *     the drawing moves under it, and a word wider than its line breaks.
+ *     At 200% text on a phone the drawing took 40% of the row and nearly
+ *     every tool's title had a word that ran off the screen. At 100% the
+ *     title always has the room and no word is that wide, so neither ever
+ *     happens; beside the toolbar (64em up) words stay whole as before.
  *   - Layering: `isolate` keeps the stacking context the leftover transform
  *     used to give this div, without making it a containing block for fixed
  *     elements. A tool's own z-indexes (the canvas's pins, selection handles
@@ -138,9 +151,10 @@ export function ToolPageWrapper({
       <header
         ref={headerRef}
         data-vt-target=""
-        className="panel ink-host mb-4 sm:mb-6 flex flex-col sm:flex-row sm:items-start sm:gap-4 gap-3 px-4 py-4 sm:px-6 sm:py-5"
+        className="panel ink-host mb-4 sm:mb-6 flex flex-col [@media(min-width:64em)]:flex-row [@media(min-width:64em)]:items-start gap-3 sm:gap-4 px-4 py-4 sm:px-6 sm:py-5"
       >
-        <div className="flex flex-1 min-w-0 items-start gap-3 sm:gap-4">
+        {/* Large text: see the doc comment. */}
+        <div className="flex flex-1 min-w-0 items-start gap-3 sm:gap-4 [@media_not_all_and_(min-width:64em)]:flex-wrap">
           {drawing && (
             <InkArt
               drawing={drawing}
@@ -148,7 +162,7 @@ export function ToolPageWrapper({
               className="h-11 w-11 shrink-0 sm:h-16 sm:w-16 lg:h-20 lg:w-20"
             />
           )}
-          <div className="flex-1 min-w-0">
+          <div className="flex-1 min-w-0 [@media_not_all_and_(min-width:64em)]:min-w-[min(8rem,100%)] [@media_not_all_and_(min-width:64em)]:break-words">
             <h1 className="font-display font-bold text-text leading-tight text-fluid-h2 mb-1 sm:mb-2">
               {title}
             </h1>
