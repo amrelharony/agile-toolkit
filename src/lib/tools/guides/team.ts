@@ -662,7 +662,7 @@ export const GUIDES: ToolGuide[] = [
     tips: [
       "Scores start a conversation. Never use them to rank teams or people.",
       "Results wait for 5 answers on Five layers, Team dynamics, Team stage, Team journey and the Culture check, and for 3 on the rest, so no one's answers can be singled out.",
-      "Levels of conflict is answered by you alone with Save my answers and never opens a room. Your views stay under Just you, are never sent and hide while you present.",
+      "Levels of conflict is answered by you alone with Save my answers and never opens a room. Your views stay under Just you, are never sent to another tool and hide while you present, and Amr sees only their date and level.",
     ],
     timebox: "5 to 10 minutes to answer, 30 to 45 minutes to talk it through",
   },

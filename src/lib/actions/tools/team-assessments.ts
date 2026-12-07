@@ -486,7 +486,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Save the user's own view of a conflict with Levels of conflict (conflict-level), answered alone about what they see and hear; it never opens a room and is never sent anywhere. Params: {name (the situation, ≤80; describe it without people's names), date?: YYYY-MM-DD (not in the future; default today; over MCP the server's UTC day and the day after it are accepted), answers: {statementId: 1 'Not seen' | 2 'Now and then' | 3 'Often'} for every statement get_instrument lists}. Returns {logged: true, roundId, level (1-5, the highest level whose signals show; null: none)} or {logged: false, reason}. Afterwards you see only its date and level.",
+    "Save the user's own view of a conflict with Levels of conflict (conflict-level), answered alone about what they see and hear; it never opens a room and is never sent to another tool. Params: {name (the situation, ≤80; describe it without people's names), date?: YYYY-MM-DD (not in the future; default today; over MCP the server's UTC day and the day after it are accepted), answers: {statementId: 1 'Not seen' | 2 'Now and then' | 3 'Often'} for every statement get_instrument lists}. Returns {logged: true, roundId, level (1-5, the highest level whose signals show; null: none)} or {logged: false, reason}. Afterwards you see only its date and level.",
   paramsSchema: ConflictParams,
   handler: (params) => logConflictView(browserStore, params, false),
   mcpHandler: (params, ctx) => logConflictView(serverStore(ctx.userId), params, true),

@@ -47,6 +47,7 @@ import {
   type RetroBoard,
 } from "@/lib/stores/workspace-types";
 import { CONFLICT_CHECK_NOTE } from "@/lib/site/assessment-disclosure";
+import { GUIDES as TEAM_GUIDES } from "@/lib/tools/guides/team";
 import {
   PRIVATE_VIEW_REFUSAL,
   crudRoundOf,
@@ -474,6 +475,16 @@ describe("tool.team_assessments, P3.1b", () => {
     expect(action.mcpHandler).toBeTypeOf("function");
     expect(action.visitor).not.toBe(false);
     expect(action.description).toContain("you see only its date and level");
+  });
+
+  it("claims for a conflict view only what holds: never sent to another tool, Amr sees its date and level", () => {
+    const action = registry.get("tool.team_assessments.log_conflict_view")!;
+    expect(action.description).toContain("is never sent to another tool");
+    expect(action.description).not.toMatch(/never sent anywhere/);
+    const guide = TEAM_GUIDES.find((g) => g.toolId === "team-assessments")!;
+    const tip = guide.tips?.find((t) => /Levels of conflict/.test(t));
+    expect(tip).toContain("never sent to another tool");
+    expect(tip).toContain("Amr sees only their date and level");
   });
 
   it("lists who answers each check and its ways", async () => {
