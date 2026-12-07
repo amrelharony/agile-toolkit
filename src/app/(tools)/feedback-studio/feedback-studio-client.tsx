@@ -33,7 +33,7 @@ import type { AssessmentRound } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
 import type { AskBusy, AskGuard } from "./ask-tab";
-import { EXAMPLE_ASK_UPWARD, buildExample, exampleLeftOutLine } from "./example";
+import { EXAMPLE_ASK_UPWARD, exampleLeftOutLine } from "./example-ids";
 import { feedbackNotesMarkdown } from "./markdown";
 import { WriteTab } from "./write-tab";
 
@@ -162,38 +162,41 @@ export function FeedbackStudioClient({ crypto }: { crypto?: VoteCrypto | null } 
   const loadExample = () =>
     guard("example", () => {
       releaseRef.current?.();
-      const ex = buildExample(new Date());
-      // Each list takes the example only while it fits: someone's own
-      // notes and rounds are never pushed out by the newest-first cut.
-      const left = { notes: false, asks: false };
-      const w = updateFeedbackStudio((s) => {
-        const notes = prependWithin(
-          s.notes.filter((n) => !isExampleId(n.id)),
-          ex.notes,
-          FEEDBACK_LIMITS.notes
+      // The example loads on click, so no visit downloads it otherwise.
+      void import("./example").then(({ buildExample }) => {
+        const ex = buildExample(new Date());
+        // Each list takes the example only while it fits: someone's own
+        // notes and rounds are never pushed out by the newest-first cut.
+        const left = { notes: false, asks: false };
+        const w = updateFeedbackStudio((s) => {
+          const notes = prependWithin(
+            s.notes.filter((n) => !isExampleId(n.id)),
+            ex.notes,
+            FEEDBACK_LIMITS.notes
+          );
+          const asks = prependWithin(
+            s.asks.filter((a) => !isExampleId(a.id)),
+            ex.asks,
+            FEEDBACK_LIMITS.asks
+          );
+          left.notes = notes === null;
+          left.asks = asks === null;
+          if (!notes && !asks) return null;
+          return { notes: notes ?? s.notes, asks: asks ?? s.asks };
+        });
+        setExampleNote(
+          !w.ok && w.reason === "too_large" ? FEEDBACK_TOO_BIG : exampleLeftOutLine(left, "added")
         );
-        const asks = prependWithin(
-          s.asks.filter((a) => !isExampleId(a.id)),
-          ex.asks,
-          FEEDBACK_LIMITS.asks
-        );
-        left.notes = notes === null;
-        left.asks = asks === null;
-        if (!notes && !asks) return null;
-        return { notes: notes ?? s.notes, asks: asks ?? s.asks };
+        if (!w.ok || left.asks) return;
+        // The rounds are shared with the other assessment tools: only this
+        // tool's example rounds go.
+        const ws = useWorkspaceStore.getState();
+        for (const r of ws.assessmentRounds ?? []) {
+          if (r.toolId === TOOL_ID && isExampleId(r.id)) ws.removeAssessmentRound(r.id);
+        }
+        for (const r of ex.rounds) ws.upsertAssessmentRound(r);
+        setShownAskId(EXAMPLE_ASK_UPWARD);
       });
-      setExampleNote(
-        !w.ok && w.reason === "too_large" ? FEEDBACK_TOO_BIG : exampleLeftOutLine(left, "added")
-      );
-      if (!w.ok || left.asks) return;
-      // The rounds are shared with the other assessment tools: only this
-      // tool's example rounds go.
-      const ws = useWorkspaceStore.getState();
-      for (const r of ws.assessmentRounds ?? []) {
-        if (r.toolId === TOOL_ID && isExampleId(r.id)) ws.removeAssessmentRound(r.id);
-      }
-      for (const r of ex.rounds) ws.upsertAssessmentRound(r);
-      setShownAskId(EXAMPLE_ASK_UPWARD);
     });
 
   const clearExample = () => {

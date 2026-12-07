@@ -272,7 +272,8 @@ describe("Feedback Studio: the Write tab", () => {
   it("loads the example and clears it with Undo", async () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Load an example" }));
-    expect(fs().notes).toHaveLength(3);
+    // The example loads on click.
+    await waitFor(() => expect(fs().notes).toHaveLength(3));
     expect(fs().asks).toHaveLength(2);
     expect(ws().assessmentRounds?.map((r) => r.id)).toContain(EXAMPLE_ROUND_TEAM);
     expect(screen.getByText("Example data.")).toBeInTheDocument();
@@ -292,8 +293,10 @@ describe("Feedback Studio: the Write tab", () => {
     useWorkspaceStore.setState({ assessmentRounds: [other] });
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Load an example" }));
+    await waitFor(() =>
+      expect(ws().assessmentRounds?.map((r) => r.id)).toContain(EXAMPLE_ROUND_TEAM)
+    );
     expect(ws().assessmentRounds?.map((r) => r.id)).toContain(other.id);
-    expect(ws().assessmentRounds?.map((r) => r.id)).toContain(EXAMPLE_ROUND_TEAM);
     fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
     expect(ws().assessmentRounds?.map((r) => r.id)).toEqual([other.id]);
     undo("Cleared the example");
@@ -491,6 +494,7 @@ describe("Feedback Studio: the Write tab", () => {
     renderPage();
     await openAskTab();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    await waitFor(() => expect(fs().asks).toHaveLength(2));
     expect(
       fs()
         .notes.map((n) => n.id)
@@ -508,7 +512,7 @@ describe("Feedback Studio: the Write tab", () => {
   it("brings back only what fits with Clear example's Undo", async () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Load an example" }));
-    fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Clear example" }));
     const mine = Array.from({ length: 40 }, (_, i) =>
       note({ id: `n${i}`, createdAt: new Date(Date.UTC(2026, 8, 1 + i)).toISOString() })
     );
