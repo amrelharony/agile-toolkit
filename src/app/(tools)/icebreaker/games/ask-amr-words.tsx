@@ -30,7 +30,8 @@ export interface WordsAddResult {
  * the built-in lists without AI. Only the theme and the list's own words go
  * with the ask (ICEBREAKER_AI_LINE, shown only while the button will send).
  * Nothing is added until the person clicks Add (or Add all), and the list
- * adds them through its own store, with Undo.
+ * adds them through its own store, with Undo. A change to the theme drops
+ * the suggestions shown, so they never go in under another theme's name.
  */
 export function AskAmrWords({
   purpose,
@@ -79,6 +80,10 @@ export function AskAmrWords({
               onChange={(e) => {
                 setTheme(e.target.value);
                 onThemeChange?.(e.target.value);
+                // Suggestions belong to the theme they were asked for (a new
+                // bingo list takes its name from it): a new theme drops them.
+                setFound(null);
+                setNote(null);
               }}
             />
           )}

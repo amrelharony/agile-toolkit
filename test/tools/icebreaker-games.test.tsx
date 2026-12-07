@@ -985,4 +985,35 @@ describe("Agile Jargon Bingo", () => {
       { id: "bl_remote", name: "Remote calls", words },
     ]);
   });
+
+  it("drops suggestions when the theme changes, so they never go into the only list, and Undo keeps it", async () => {
+    const words = "one two three four five six seven eight nine".split(" ");
+    const review = { id: "bl_review", name: "Sprint review", words };
+    useIcebreakerGames.setState({ ...GAMES_INITIAL, bingoLists: [review] });
+    await mount();
+    await play("ag-6");
+    const theme = () => screen.getByLabelText("A theme for new bingo words");
+    fireEvent.change(theme(), { target: { value: "remote work" } });
+    fireEvent.click(screen.getByRole("button", { name: "Suggest without AI" }));
+    await screen.findByRole("region", { name: "Suggested for Remote work" }, LONG);
+
+    // Clearing the theme takes the suggestions away with it.
+    fireEvent.change(theme(), { target: { value: "" } });
+    expect(screen.queryByRole("region", { name: /^Suggested for / })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Add all \d+$/ })).toBeNull();
+    expect(useIcebreakerGames.getState().bingoLists).toEqual([review]);
+
+    // Asked again, they start a list of their own; Undo takes back only that list.
+    fireEvent.change(theme(), { target: { value: "remote work" } });
+    fireEvent.click(screen.getByRole("button", { name: "Suggest without AI" }));
+    const list = await screen.findByRole("region", { name: "Suggested for Remote work" }, LONG);
+    fireEvent.click(within(list).getByRole("button", { name: /^Add all \d+$/ }));
+    const lists = useIcebreakerGames.getState().bingoLists;
+    expect(lists).toHaveLength(2);
+    expect(lists[0]).toEqual(review);
+    const made = lists[1];
+    expect(made.name).toBe("Remote work");
+    undo(`Added ${made.words.length} words to Remote work`);
+    expect(useIcebreakerGames.getState().bingoLists).toEqual([review]);
+  });
 });
