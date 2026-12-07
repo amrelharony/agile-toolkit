@@ -8,6 +8,54 @@ import { chartTable, type RunChart } from "@/lib/flow-games/model";
 
 const axis = { fill: chartTheme.axisColor, fontSize: 12 };
 
+/** About how wide one character of the 12 px axis text is. */
+const CHAR_PX = 6.5;
+
+/** Words into lines of at most `max` characters; a longer word keeps a line of its own. */
+export function wrapLabel(text: string, max: number): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    if (!line) line = word;
+    else if (line.length + 1 + word.length <= max) line += ` ${word}`;
+    else {
+      lines.push(line);
+      line = word;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+interface TickProps {
+  x?: number | string;
+  y?: number | string;
+  /** The axis's width: the groups share it. */
+  width?: number | string;
+  visibleTicksCount?: number;
+  payload?: { value?: unknown };
+}
+
+/**
+ * A group's name under its bars, wrapped to the group's width: Recharts
+ * drops a label it thinks will overlap, so on a phone the first group
+ * ("Batches of 20") lost its name.
+ */
+function WrapTick({ x = 0, y = 0, width = 0, visibleTicksCount = 1, payload }: TickProps) {
+  const cx = Number(x);
+  const band = Number(width) / Math.max(1, visibleTicksCount);
+  const max = band > 0 ? Math.max(4, Math.floor(band / CHAR_PX)) : Number.POSITIVE_INFINITY;
+  return (
+    <text x={cx} y={Number(y)} textAnchor="middle" fill={axis.fill} fontSize={axis.fontSize}>
+      {wrapLabel(String(payload?.value ?? ""), max).map((line, i) => (
+        <tspan key={i} x={cx} dy={i === 0 ? "0.71em" : "1.2em"}>
+          {line}
+        </tspan>
+      ))}
+    </text>
+  );
+}
+
 /**
  * A game's chart: one group of bars per batch size or round, one bar per
  * series, with the sentence under its heading and "View as table" (the
@@ -45,7 +93,14 @@ export function RunChartView({ chart, summary }: { chart: RunChart; summary: str
                   strokeDasharray="3 3"
                   vertical={false}
                 />
-                <XAxis dataKey="name" tick={axis} axisLine={false} tickLine={false} />
+                <XAxis
+                  dataKey="name"
+                  tick={(props: TickProps) => <WrapTick {...props} />}
+                  interval={0}
+                  height={44}
+                  axisLine={false}
+                  tickLine={false}
+                />
                 <YAxis tick={axis} axisLine={false} tickLine={false} allowDecimals={false} />
                 <Tooltip
                   contentStyle={chartTheme.tooltipStyle}

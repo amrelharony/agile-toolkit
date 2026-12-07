@@ -95,13 +95,23 @@ export function SavedGames({
               <div className="min-w-0 flex-1 basis-56">
                 <p className="break-words text-sm font-medium text-text">
                   {run.title}
+                  {/* Each badge moves to the next line whole, never split mid-word. */}
                   {run.finishedAt && (
-                    <span className="ml-2 text-xs font-normal text-success">Finished</span>
+                    <span className="ml-2 inline-block whitespace-nowrap text-xs font-normal text-success">
+                      Finished
+                    </span>
                   )}
-                  {isExampleId(run.id) && (
-                    <span className="ml-2 text-xs font-normal text-info">Example</span>
+                  {/* The example's title already says "(example)". */}
+                  {isExampleId(run.id) && !/\(example\)$/i.test(run.title.trim()) && (
+                    <span className="ml-2 inline-block whitespace-nowrap text-xs font-normal text-info">
+                      Example
+                    </span>
                   )}
-                  {open && <span className="ml-2 text-xs font-normal text-sub">Showing</span>}
+                  {open && (
+                    <span className="ml-2 inline-block whitespace-nowrap text-xs font-normal text-sub">
+                      Showing
+                    </span>
+                  )}
                 </p>
                 <p className="text-xs text-sub">{runLine(run)}</p>
               </div>
