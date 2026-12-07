@@ -563,7 +563,11 @@ describe("ball pass on the step timer", () => {
       payload: { game: "ball-point", round: 1 },
     });
     // The Improve field and its column are a round note, as the AI line names what it sends.
-    expect(FLOW_GAMES_AI_LINE).toContain("round notes");
+    // Pinned whole for the owner's approval of the wording (D14 a): a debt dice debrief
+    // sends one row per team, so the line names each round's or team's numbers.
+    expect(FLOW_GAMES_AI_LINE).toBe(
+      "Sends the game, the numbers of each round or team and any round notes you typed to the AI service. The page leaves out the players' and teams' names."
+    );
     type("textbox", "Round note: what will you change next round?", "Stand in a circle");
     click("Finish round");
     expect(dock()).toBeNull();
