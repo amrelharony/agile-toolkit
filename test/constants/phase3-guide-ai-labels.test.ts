@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GUIDES as CEREMONIES } from "@/lib/tools/guides/ceremonies";
+import { GUIDES as DELIVERY } from "@/lib/tools/guides/delivery";
 import { GUIDES as LIBRARY } from "@/lib/tools/guides/library";
 import { GUIDES as PRIORITIZE } from "@/lib/tools/guides/prioritize";
 import { GUIDES as TEAM } from "@/lib/tools/guides/team";
@@ -17,7 +18,7 @@ import { GUIDES as TEAM } from "@/lib/tools/guides/team";
  */
 
 /** Every phase 3 guide this test reads, by chunk. Add a chunk's import when a tool in it lands. */
-const GUIDES = [...TEAM, ...LIBRARY, ...CEREMONIES, ...PRIORITIZE];
+const GUIDES = [...TEAM, ...LIBRARY, ...CEREMONIES, ...PRIORITIZE, ...DELIVERY];
 
 const guideText = (id: string) => {
   const g = GUIDES.find((x) => x.toolId === id);
@@ -214,6 +215,12 @@ const TOOLS: {
       "liberating-structures/run-reframe.tsx",
     ],
     accept: ["Use", "Keep"],
+  },
+  // P3.9a: the debrief questions and the takeaway are taken with "Keep".
+  {
+    id: "flow-games",
+    buttons: ["flow-games/debrief-panel.tsx"],
+    accept: ["Keep"],
   },
 ];
 
@@ -447,6 +454,18 @@ describe("the phase 3 guides name the AI buttons as the pages label them", () =>
     const reframe = steps.find((x) => x.includes("Ask Amr to reframe"));
     expect(reframe).toContain("Reframe without AI");
     expect(reframe).toMatch(/\bKeep\b/);
+  });
+
+  it("pins Flow Games' debrief AI labels", () => {
+    expect(aiLabels("flow-games/debrief-panel.tsx")).toEqual([
+      { label: "Ask Amr for debrief questions", fallbackLabel: "Suggest without AI" },
+    ]);
+    // The guide names both buttons and the Keep that takes a line in one step.
+    const step = GUIDES.find((g) => g.toolId === "flow-games")?.steps.find((x) =>
+      x.includes("Ask Amr for debrief questions")
+    );
+    expect(step).toContain("Suggest without AI");
+    expect(step).toMatch(/\bpress Keep\b/);
   });
 
   it("pins Coaching Studio's own AI labels", () => {
