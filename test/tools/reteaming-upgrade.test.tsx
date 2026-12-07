@@ -161,7 +161,7 @@ afterEach(() => {
 });
 
 describe("the empty state and the example", () => {
-  it("offers the five patterns and the example; Clear example has Undo and logs nothing", () => {
+  it("offers the five patterns and the example; Clear example has Undo and logs nothing", async () => {
     renderPage();
     expect(
       screen.getByText("No team change planned. Pick a pattern below, or load an example.")
@@ -170,7 +170,8 @@ describe("the empty state and the example", () => {
       expect(screen.getByRole("button", { name: new RegExp(`^${name}`) })).toBeInTheDocument();
     }
     fireEvent.click(screen.getByRole("button", { name: /Load an example/ }));
-    expect(rows()).toHaveLength(2);
+    // The example loads on click.
+    await waitFor(() => expect(rows()).toHaveLength(2));
     expect(
       screen.getByRole("heading", { name: "Split Payments into Cards and Refunds" })
     ).toBeInTheDocument();
