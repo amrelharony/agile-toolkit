@@ -701,7 +701,7 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Write: pick a model, fill in its boxes and read the checks under them. Press Ask Amr to reword (Tidy without AI when AI is off): nothing changes until you pick Use.",
-      "Save it as a note, and mark it given once you've said it. Amr can add a note when you ask, but never reads them.",
+      "Save it as a note, and mark it given once you've said it. Amr's chat can add a note when you ask, but never reads your notes. Ask Amr to reword sends only the note in the boxes.",
       "Ask: set up a round about you, or about a colleague who asked for it, pick the role and say how many people you'll ask.",
       "Run it: everyone answers on their own phone, you pass one phone round, or someone else counts paper slips. Results show only from 5 answers, and a statement fewer people rated stays hidden. You don't answer your own round: add your own view instead.",
       "Read the strengths and the room to grow beside your own view. Ask Amr for a summary, or press Suggest without AI, and write what you'll try.",
