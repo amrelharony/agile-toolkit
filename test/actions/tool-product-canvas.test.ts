@@ -432,6 +432,45 @@ describe("tool.product_canvas writes", () => {
     ).toMatchObject({ updated: false, reason: "bad_field" });
   });
 
+  it("update_item's confirm card names the line and its links by their words, never their ids", async () => {
+    useWorkspaceStore.setState({
+      productCanvases: [
+        canvas({
+          id: "pcanvas_1",
+          format: "value-proposition",
+          sections: {
+            pains: [
+              item("a1B2c3D4", "Slow checkout"),
+              item("e5F6g7H8", "Lost carts"),
+              item("i9J0k1L2", "No signal"),
+            ],
+            eases: [item("q1W2e3R4", "One-tap pay")],
+          },
+        }),
+      ],
+    });
+    const detail = (params: Record<string, unknown>) => {
+      const a = registry.get("tool.product_canvas.update_item")!;
+      return a.confirmDetail!(a.paramsSchema.parse({ canvasId: "pcanvas_1", ...params }));
+    };
+    expect(await detail({ itemId: "q1W2e3R4", links: ["a1B2c3D4", "e5F6g7H8"] })).toBe(
+      "Line: “One-tap pay” · Eases: “Slow checkout”, “Lost carts”"
+    );
+    expect(await detail({ itemId: "q1W2e3R4", links: ["a1B2c3D4", "e5F6g7H8", "i9J0k1L2"] })).toBe(
+      "Line: “One-tap pay” · Eases: “Slow checkout”, “Lost carts” and 1 more"
+    );
+    expect(await detail({ itemId: "q1W2e3R4", links: [] })).toBe(
+      "Line: “One-tap pay” · Clears its links"
+    );
+    expect(await detail({ itemId: "a1B2c3D4", text: "Slow pay", evidence: "fact" })).toBe(
+      "Line: “Slow checkout” · New words: “Slow pay” · Fact"
+    );
+    // The change would be refused: the card falls back to its own reading.
+    expect(await detail({ itemId: "q1W2e3R4", links: ["gone1234"] })).toBeNull();
+    expect(await detail({ itemId: "a1B2c3D4", detail: "x" })).toBeNull();
+    expect(await detail({ itemId: "gone1234", text: "x" })).toBeNull();
+  });
+
   it("sets and clears a one-line box, and checks a launch date", async () => {
     expect(
       await run("tool.product_canvas.set_field", {

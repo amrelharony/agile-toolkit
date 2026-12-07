@@ -58,6 +58,18 @@ export function quotedWords(text: string): string {
   return `“${cut}”`;
 }
 
+/**
+ * Lines quoted, the first `shown` of them, then how many more ("“Slow
+ * checkout”, “Lost carts” and 2 more"), so a card names what it adds
+ * without running long. Lines with no words are skipped; "" when none has.
+ */
+export function quotedList(texts: readonly string[], shown: number = 2): string {
+  const quoted = texts.map(quotedWords).filter(Boolean);
+  const head = quoted.slice(0, shown).join(", ");
+  const more = quoted.length - shown;
+  return more > 0 ? `${head} and ${more} more` : head;
+}
+
 /** A UUID, bare or behind a short lower-case prefix ("list_…", "role-…"). */
 const UUID_ID =
   /^(?:[a-z][a-z0-9]*[-_])?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

@@ -501,8 +501,13 @@ function hiddenAsId(value: string): boolean {
   return isUuidId(value);
 }
 
-/** Arguments that hold a record's id under a name that doesn't say so. */
-const ID_VALUE_KEYS: ReadonlySet<string> = new Set(["supersededBy"]);
+/**
+ * Arguments that hold a record's id under a name that doesn't say so. Only
+ * names no action uses for anything else: a product canvas line's `links`
+ * hold ids, but a Wardley map's and a causal loop's hold objects, so
+ * update_item names its links in its own confirmDetail instead.
+ */
+const ID_VALUE_KEYS: ReadonlySet<string> = new Set(["supersededBy", "duplicateOf", "mergeInto"]);
 
 /** An id or a list of ids ("id", "sprintId", "parentID", "ids", "item_ids", "supersededBy"): no use to a person. */
 function isIdKey(key: string): boolean {

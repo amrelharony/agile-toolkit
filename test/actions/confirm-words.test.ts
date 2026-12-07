@@ -12,6 +12,7 @@ import {
   detailLine,
   isUuidId,
   percentWords,
+  quotedList,
   quotedWords,
 } from "@/lib/actions/confirm-words";
 
@@ -130,6 +131,13 @@ describe("the other words", () => {
     expect(quotedWords(`${"x".repeat(38)}🇪🇬🇪🇬🇪🇬`)).toBe(`“${"x".repeat(38)}🇪🇬…”`);
     expect(quotedWords(`${"x".repeat(38)}👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧`)).toBe(`“${"x".repeat(38)}👨‍👩‍👧…”`);
     expect(quotedWords("🇪🇬".repeat(40))).toBe(`“${"🇪🇬".repeat(40)}”`);
+  });
+
+  it("quotes the first lines of a list, then counts the rest", () => {
+    expect(quotedList(["Slow checkout", "Lost carts"])).toBe("“Slow checkout”, “Lost carts”");
+    expect(quotedList(["A", " ", "B", "C", "D"])).toBe("“A”, “B” and 2 more");
+    expect(quotedList(["A", "B", "C"], 1)).toBe("“A” and 2 more");
+    expect(quotedList(["", "  "])).toBe("");
   });
 
   it("writes a 0..1 share as a percent, to at most 4 decimals, keeping an SLO's nines", () => {
