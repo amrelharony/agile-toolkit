@@ -269,9 +269,28 @@ describe("the held elements", () => {
     expect(holds(openingTag(timer, 'data-vt-hold="dock-timer"'), "dock-timer")).toBe(true);
   });
 
+  it("marks Amr's stand-in plate, which renders only in his place", () => {
+    const boundary = read("src/components/layout/amr-boundary.tsx");
+    const plate = openingTag(boundary, /^\s+data-amr-stand-in=""$/m);
+    expect(plate.startsWith("<button")).toBe(true);
+    expect(holds(plate, "amr")).toBe(true);
+    // It is the boundary's fallback, so it never renders beside Amr himself.
+    expect(boundary).toMatch(/fallback=\{\(error, tryAgain\) => \(\s*<AmrStandIn\b/);
+  });
+
   it("gives each held name to one element in the app, and no other values", () => {
     expect(Object.keys(holdValues).sort()).toEqual(NAMES);
-    for (const name of NAMES) expect(holdValues[name], name).toHaveLength(1);
+    // Amr's stand-in plate shares his name: the boundary renders it only in his place.
+    const SHARED: Record<string, string[]> = {
+      amr: [
+        "src/components/agent/mascot/mascot-assistant.tsx",
+        "src/components/layout/amr-boundary.tsx",
+      ],
+    };
+    for (const name of NAMES) {
+      if (SHARED[name]) expect(holdValues[name].slice().sort(), name).toEqual(SHARED[name]);
+      else expect(holdValues[name], name).toHaveLength(1);
+    }
     // No element gets one from a variable either.
     expect(holdFromVariable).toEqual([]);
   });
