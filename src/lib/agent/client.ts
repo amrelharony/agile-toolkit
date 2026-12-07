@@ -28,6 +28,8 @@ import {
 } from "./tool-selection";
 import { parseRateLimitHeaders, parseVisitorQuota } from "./rate-limit";
 import { executeToolUse } from "./execute-tool";
+import { toolLabel } from "./tool-label";
+import { classifyResult } from "./tool-result-text";
 import { buildVisitorTurnTools } from "./visitor-tools";
 import { inLiveVisitorRoom } from "@/lib/realtime/live-visitor-room";
 import { appendMessages, deleteMessagesBetween, recordChatUsage } from "./persist";
@@ -101,6 +103,92 @@ export const WRAP_UP_INSTRUCTION =
 const MAX_SAME_ERROR_REPEATS = 2;
 
 /**
+ * Moves an action's count of errors in a row (MAX_SAME_ERROR_REPEATS) by one
+ * call's result: an error adds one, an answer clears it, and a Not now
+ * leaves it as it was. The reader saying no is no failure of the action,
+ * so two of them never stop the turn with a note that it "kept failing".
+ */
+function countRepeat(repeats: Map<string, number>, name: string, result: ToolResultBlock): void {
+  if (!result.is_error) repeats.delete(name);
+  else if (classifyResult(result) !== "denied") repeats.set(name, (repeats.get(name) ?? 0) + 1);
+}
+
+/** A value as JSON with its object keys sorted, so the same arguments in another order match. */
+function sortedJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(sortedJson).join(",")}]`;
+  if (v && typeof v === "object") {
+    const entries = Object.entries(v as Record<string, unknown>).sort(([a], [b]) =>
+      a < b ? -1 : a > b ? 1 : 0
+    );
+    return `{${entries.map(([k, x]) => `${JSON.stringify(k)}:${sortedJson(x)}`).join(",")}}`;
+  }
+  return JSON.stringify(v) ?? "null";
+}
+
+/** A change as a key for askedAlready: the action (its wire name) and its arguments. */
+const changeKey = (tu: ToolUseBlock) => `${claudeNameFromId(tu.name)} ${sortedJson(tu.input)}`;
+
+/** The words askedAlready's answers carry, so the turn's counts tell them from the reader's own Not now. */
+const ASKED_ALREADY = "They already said no to this change in this request";
+
+/**
+ * The rounds a turn may have that repeat a change turned down in an earlier
+ * round, whose Not now the model has already been sent. The first such
+ * answer tells it the change was turned down already; asking again after
+ * that stops the turn ("asked_again"), as an action that keeps failing does,
+ * so a model that ignores the answer can't spend every round on it. A repeat
+ * in the same message as the Not now doesn't count (askedAgainNow): the
+ * model hadn't been told yet.
+ */
+const MAX_ASKED_AGAIN_ROUNDS = 2;
+
+/** Whether `tu` repeats a change turned down in an earlier round (`before`, the round's start). */
+function askedAgainNow(tu: ToolUseBlock, before: ReadonlySet<string>): boolean {
+  return before.has(changeKey(tu));
+}
+
+/**
+ * A call for a change the reader already said no to in this turn (the same
+ * action with the same arguments), answered as a Not now without showing the
+ * card again, or null for any other call. Amr never asks twice in one turn
+ * for a change the reader turned down: a Not now no longer stops the turn as
+ * a failure, so this is what keeps the card from coming back round after
+ * round (the prompts also tell him not to ask again), and
+ * MAX_ASKED_AGAIN_ROUNDS stops a model that asks anyway. A different change,
+ * such as another card, still asks. The answer starts the way a Not now does,
+ * so the step reads "You said no"; the turn's counts (turnOutcome) leave it
+ * out, since it never ran and the reader never saw it.
+ */
+function askedAlready(tu: ToolUseBlock, denied: ReadonlySet<string>): ToolResultBlock | null {
+  if (!denied.has(changeKey(tu))) return null;
+  return {
+    type: "tool_result",
+    tool_use_id: tu.id,
+    content: `User denied execution of ${tu.name}. ${ASKED_ALREADY}: don't ask again, tell them you left it.`,
+    is_error: true,
+  };
+}
+
+/**
+ * Whether a result is askedAlready's answer rather than one the reader gave,
+ * by its whole shape, so a handler's result that only quotes the words (a
+ * card holding them, read back) is never taken for one.
+ */
+function isAskedAgain(result: ToolResultBlock): boolean {
+  return (
+    result.is_error === true &&
+    typeof result.content === "string" &&
+    result.content.startsWith("User denied execution of ") &&
+    result.content.endsWith(`. ${ASKED_ALREADY}: don't ask again, tell them you left it.`)
+  );
+}
+
+/** Notes a change the reader said no to (askedAlready). */
+function noteDenied(denied: Set<string>, tu: ToolUseBlock, result: ToolResultBlock): void {
+  if (classifyResult(result) === "denied") denied.add(changeKey(tu));
+}
+
+/**
  * What a notice is about (AgentNotice.kind): the chat decides from it which
  * button to offer ("Try again" when nothing ran, "Go on" after an answer that
  * stops short) and whether Amr frowns.
@@ -108,7 +196,8 @@ const MAX_SAME_ERROR_REPEATS = 2;
  *  - Notes, gentle: "cut_off" (an answer that stops short), "no_answer" (a
  *    round with no reply), "round_limit" (every tool round used),
  *    "repeated_failure" (an action kept failing, so the turn stopped),
- *    "cant_do_here" and "live_room" (visitors).
+ *    "asked_again" (Amr kept asking for a change the reader said no to, so
+ *    the turn stopped), "cant_do_here" and "live_room" (visitors).
  *  - Errors, real failures: the rest. A refusal of the visitor route keeps
  *    its own code as its kind ("round_limit" is a note there too).
  */
@@ -117,6 +206,7 @@ export type ChatNoticeKind =
   | "no_answer"
   | "round_limit"
   | "repeated_failure"
+  | "asked_again"
   | "cant_do_here"
   | "live_room"
   | "stream_failed"
@@ -187,6 +277,7 @@ export const NOTICE_TEXT = {
   noTime: "Amr ran out of time before he could answer. Try a shorter or simpler question.",
   noAnswer: "Amr didn't manage an answer that time. Try asking again.",
   repeatedFailure: "An action kept failing the same way, so Amr stopped. Try asking another way.",
+  askedAgain: "Amr kept asking for a change you said no to, so he stopped.",
   cantDoHere: "Amr tried something he can't do here. Try asking another way.",
   /**
    * Shown when this browser has a visitor live room open and Amr asks for a
@@ -691,6 +782,9 @@ async function runToolUseLoop(opts: StreamOptions): Promise<void> {
   // model that keeps retrying the same broken tool_use call doesn't burn
   // every round in the budget.
   const errorRepeats = new Map<string, number>();
+  // The changes the reader said no to in this turn: not asked again (askedAlready).
+  const deniedChanges = new Set<string>();
+  let askedAgainRounds = 0;
 
   // Token usage accumulates across the turn's rounds; record_chat_usage SETS the
   // (turn's) row to the running total, so the last write carries the full turn.
@@ -788,22 +882,25 @@ async function runToolUseLoop(opts: StreamOptions): Promise<void> {
     // tool-role message. wireMessages will fan this out to one OpenAI
     // tool-role message per result on the next iteration.
     const results: ToolResultBlock[] = [];
+    let askedAgain = false;
+    const deniedBefore = new Set(deniedChanges);
     for (const tu of toolUses) {
-      const result = await executeToolUse(tu, {
-        userId: opts.userId,
-        confirm: makeConfirmHandler(tu),
-        autoApprove: useAgentStore.getState().autoApprove,
-        signal: opts.signal,
-      });
+      const repeat = askedAlready(tu, deniedChanges);
+      if (repeat && askedAgainNow(tu, deniedBefore)) askedAgain = true;
+      const result =
+        repeat ??
+        (await executeToolUse(tu, {
+          userId: opts.userId,
+          confirm: makeConfirmHandler(tu),
+          autoApprove: useAgentStore.getState().autoApprove,
+          signal: opts.signal,
+        }));
       results.push(result);
-      // Track schema-failure repetition.
-      if (result.is_error) {
-        const n = (errorRepeats.get(tu.name) ?? 0) + 1;
-        errorRepeats.set(tu.name, n);
-      } else {
-        errorRepeats.delete(tu.name);
-      }
+      // Track schema-failure repetition (a Not now is no failure).
+      countRepeat(errorRepeats, tu.name, result);
+      noteDenied(deniedChanges, tu, result);
     }
+    if (askedAgain) askedAgainRounds++;
     const toolMsg: ChatMessage = {
       id: msgId(),
       role: "tool",
@@ -831,6 +928,10 @@ async function runToolUseLoop(opts: StreamOptions): Promise<void> {
     });
     if (wedged) {
       useAgentStore.getState().setNotice(asNote("repeated_failure", NOTICE_TEXT.repeatedFailure));
+      return;
+    }
+    if (askedAgainRounds >= MAX_ASKED_AGAIN_ROUNDS) {
+      useAgentStore.getState().setNotice(asNote("asked_again", NOTICE_TEXT.askedAgain));
       return;
     }
   }
@@ -1168,6 +1269,9 @@ async function runVisitorLoop(opts: StreamOptions): Promise<void> {
   const contextToolId = visitorContextToolId(opts.toolId);
   const rankText = recentUserText(useAgentStore.getState().messages);
   const errorRepeats = new Map<string, number>();
+  // The changes the visitor said no to in this turn: not asked again (askedAlready).
+  const deniedChanges = new Set<string>();
+  let askedAgainRounds = 0;
 
   for (let round = 0; round < VISITOR_LIMITS.maxToolRounds; round++) {
     // As for the owner: a stopped turn sends nothing more from the chat now showing.
@@ -1234,19 +1338,26 @@ async function runVisitorLoop(opts: StreamOptions): Promise<void> {
     // confirmation, so the answer is the one that holds at that moment.
     const isAllowed = (name: string) => !inLiveVisitorRoom() && offered.has(claudeNameFromId(name));
     const results: ToolResultBlock[] = [];
+    let askedAgain = false;
+    const deniedBefore = new Set(deniedChanges);
     for (const tu of toolUses) {
-      const result = await executeToolUse(tu, {
-        userId: opts.userId,
-        confirm: makeConfirmHandler(tu),
-        autoApprove: false,
-        forceConfirmWrites: true,
-        isAllowed,
-        signal: opts.signal,
-      });
+      const repeat = askedAlready(tu, deniedChanges);
+      if (repeat && askedAgainNow(tu, deniedBefore)) askedAgain = true;
+      const result =
+        repeat ??
+        (await executeToolUse(tu, {
+          userId: opts.userId,
+          confirm: makeConfirmHandler(tu),
+          autoApprove: false,
+          forceConfirmWrites: true,
+          isAllowed,
+          signal: opts.signal,
+        }));
       results.push(result);
-      if (result.is_error) errorRepeats.set(tu.name, (errorRepeats.get(tu.name) ?? 0) + 1);
-      else errorRepeats.delete(tu.name);
+      countRepeat(errorRepeats, tu.name, result);
+      noteDenied(deniedChanges, tu, result);
     }
+    if (askedAgain) askedAgainRounds++;
     // The chat was cleared while a tool ran or waited for its confirmation
     // (Clear chat, or the visitor turned out to be the owner): its calls are
     // gone, so their results would only be strays in the new, empty chat.
@@ -1278,61 +1389,149 @@ async function runVisitorLoop(opts: StreamOptions): Promise<void> {
       useAgentStore.getState().setNotice(asNote("repeated_failure", NOTICE_TEXT.repeatedFailure));
       return;
     }
+    if (askedAgainRounds >= MAX_ASKED_AGAIN_ROUNDS) {
+      useAgentStore.getState().setNotice(asNote("asked_again", NOTICE_TEXT.askedAgain));
+      return;
+    }
   }
 
   // Every round ran tools: say what happened instead of asking for a wrap-up.
   // The stand-in says it once, with its follow-up line, and no notice repeats
   // it: a visitor's round_limit offers no Go on (notice-actions).
   if (opts.signal?.aborted) return;
-  withWrapUpText(null, VISITOR_LIMITS.maxToolRounds);
+  withWrapUpText(null, VISITOR_LIMITS.maxToolRounds, true, true);
+}
+
+/** The most calls the round-limit note names in one list; the rest are counted. */
+const NOTE_NAMES = 3;
+
+/**
+ * A call in plain words for the round-limit note: the tool's page name and
+ * the verb from tool-label ("Retro Board: add card"), never an id and never
+ * in backticks. The note goes back to the model as Amr's own words on the
+ * next request (types.ts TextBlock.note), so an id here would show him
+ * writing one, which the reply rules forbid.
+ */
+function callWords(name: string): string {
+  const { tool, verb } = toolLabel(registry.resolve(name)?.id ?? name);
+  if (!verb) return tool;
+  // "Add card" reads "add card" after the colon; "OKR check" keeps its capitals.
+  const lead = /^[A-Z][a-z]/.test(verb) ? verb[0].toLowerCase() + verb.slice(1) : verb;
+  return `${tool}: ${lead}`;
+}
+
+/** "(A, B and 2 more)": the names in brackets, at most NOTE_NAMES, or "" with none. */
+function namesInBrackets(names: readonly string[]): string {
+  if (names.length === 0) return "";
+  const shown = names.slice(0, NOTE_NAMES);
+  const more = names.length - shown.length;
+  return ` (${more > 0 ? `${shown.join(", ")} and ${more} more` : shown.join(", ")})`;
+}
+
+/** "a", "a and b", "a, b and c". */
+function andList(parts: readonly string[]): string {
+  if (parts.length < 2) return parts.join("");
+  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
 
 /**
- * The note shown when a round-limit turn's wrap-up wrote no text: how many
- * tool calls this turn ran and which actions failed, read from the transcript
- * since the last user message. It is narration about Amr, in the third
- * person, not his own words. `followUp` ends it with the line that a
- * follow-up carries on; the owner's turn leaves that to its round-limit
- * notice, so the chat says it once. Exported for tests.
+ * What this turn's calls came to, read from the transcript since the last
+ * user message and sorted the way the step rows show them (classifyResult):
+ * a call the reader said no to (Not now) is not a failure; one that failed,
+ * wasn't available, took too long or was stopped didn't work. A handler that
+ * answered "changed nothing" (`{added: false}`) didn't work either, though
+ * its result is no error. A repeat of a change already turned down
+ * (askedAlready) isn't counted at all: it never ran and the reader never saw
+ * it, so "you said no to N" stays the number of times they did.
  */
-export function roundLimitNote(
-  messages: ChatMessage[],
-  rounds: number = MAX_TOOL_USE_ROUNDS,
-  followUp = true
-): string {
+function turnOutcome(messages: ChatMessage[]): {
+  made: number;
+  didntWork: string[];
+  saidNo: string[];
+  failed: number;
+  denied: number;
+} {
   const turn = messages.slice(lastUserIndex(messages) + 1);
   // As in canRetryLastTurn, each result is named from the calls of the
   // assistant message just before it: an id can come back in a later round.
-  let actionOf = new Map<string, string>();
-  let ran = 0;
+  let nameOf = new Map<string, string>();
+  let made = 0;
   let failed = 0;
-  const failedActions = new Set<string>();
+  let denied = 0;
+  const didntWork = new Set<string>();
+  const saidNo = new Set<string>();
   for (const m of turn) {
     if (m.role === "assistant") {
-      actionOf = new Map();
+      nameOf = new Map();
       for (const c of m.content) {
-        if (c.type === "tool_use") actionOf.set(c.id, registry.resolve(c.name)?.id ?? c.name);
+        if (c.type === "tool_use") nameOf.set(c.id, callWords(c.name));
       }
       continue;
     }
     if (m.role !== "tool") continue;
     for (const c of m.content) {
-      if (c.type !== "tool_result") continue;
-      ran++;
-      if (c.is_error) {
+      if (c.type !== "tool_result" || isAskedAgain(c)) continue;
+      made++;
+      const status = classifyResult(c);
+      if (status === "done") continue;
+      const name = nameOf.get(c.tool_use_id);
+      if (status === "denied") {
+        denied++;
+        if (name) saidNo.add(name);
+      } else {
         failed++;
-        failedActions.add(actionOf.get(c.tool_use_id) ?? "unknown action");
+        if (name) didntWork.add(name);
       }
     }
   }
-  const calls = `${ran} tool call${ran === 1 ? "" : "s"}`;
-  const failures =
-    failed === 0
-      ? "none failed"
-      : `${failed} failed (${Array.from(failedActions)
-          .map((a) => `\`${a}\``)
-          .join(", ")})`;
-  const facts = `Amr used all ${rounds} tool rounds for this request before he could sum up. This turn ran ${calls}; ${failures}.`;
+  return { made, didntWork: Array.from(didntWork), saidNo: Array.from(saidNo), failed, denied };
+}
+
+/**
+ * The note shown when a round-limit turn's wrap-up wrote no text: how many
+ * calls this turn made, which didn't work and which the reader said no to,
+ * each named in plain words (callWords). It is narration about Amr, in the
+ * third person, not his own words, and it reaches the model on the next
+ * request as his text, so it holds no id, no backtick and no wire name.
+ * `followUp` ends it with the line that a follow-up carries on; the owner's
+ * turn leaves that to its round-limit notice, so the chat says it once.
+ *
+ * `visitor` says it without tool talk: "steps" and "actions", as the
+ * visitor's other notes do ("That took Amr too many steps"). The owner's
+ * keeps the "tool rounds" and "tool calls" its round-limit notice also uses.
+ * Exported for tests.
+ */
+export function roundLimitNote(
+  messages: ChatMessage[],
+  rounds: number = MAX_TOOL_USE_ROUNDS,
+  followUp = true,
+  visitor = false
+): string {
+  const { made, didntWork, saidNo, failed, denied } = turnOutcome(messages);
+  const no = denied > 0 ? `you said no to ${denied}${namesInBrackets(saidNo)}` : "";
+  let facts: string;
+  if (visitor) {
+    const actions = `${made} action${made === 1 ? "" : "s"}`;
+    const worked = made - failed - denied;
+    const parts = [
+      ...(worked > 0 ? [`${worked} worked`] : []),
+      ...(failed > 0 ? [`${failed} didn't work${namesInBrackets(didntWork)}`] : []),
+      ...(no ? [no] : []),
+    ];
+    const outcome =
+      made === 0
+        ? ""
+        : failed === 0 && denied === 0
+          ? ` He tried ${actions}, and ${made === 1 ? "it" : "they all"} worked.`
+          : ` He tried ${actions}: ${andList(parts)}.`;
+    facts = `Amr used all ${rounds} steps he gets for one request before he could sum up.${outcome}`;
+  } else {
+    const calls = `${made} tool call${made === 1 ? "" : "s"}`;
+    const failures = failed === 0 ? "none failed" : `${failed} failed${namesInBrackets(didntWork)}`;
+    const outcome = no ? `${failures}, and ${no}` : failures;
+    // "made", not "ran": a call the reader said no to never ran.
+    facts = `Amr used all ${rounds} tool rounds for this request before he could sum up. This turn made ${calls}; ${outcome}.`;
+  }
   return followUp ? `${facts} Send a follow-up and he'll carry on.` : facts;
 }
 
@@ -1340,20 +1539,21 @@ export function roundLimitNote(
  * The wrap-up's message id, made to carry text: its own when the model wrote
  * some, otherwise roundLimitNote — in the wrap-up's message if it is still
  * there, or in a new assistant message when the wrap-up never made one (it
- * failed, or settleAssistant removed it as empty). `followUp` as for
- * roundLimitNote.
+ * failed, or settleAssistant removed it as empty). `followUp` and `visitor`
+ * as for roundLimitNote.
  */
 function withWrapUpText(
   assistantId: string | null,
   rounds: number = MAX_TOOL_USE_ROUNDS,
-  followUp = true
+  followUp = true,
+  visitor = false
 ): string {
   const store = useAgentStore.getState();
   const msg = assistantId ? store.messages.find((m) => m.id === assistantId) : undefined;
   if (msg?.content.some((c) => c.type === "text" && c.text.trim().length > 0)) return msg.id;
   // Narration, not Amr's words: marked, so the chat draws it as a caption.
   const note: ContentBlock[] = [
-    { type: "text", text: roundLimitNote(store.messages, rounds, followUp), note: true },
+    { type: "text", text: roundLimitNote(store.messages, rounds, followUp, visitor), note: true },
   ];
   if (msg) {
     store.patchMessage(msg.id, note);
