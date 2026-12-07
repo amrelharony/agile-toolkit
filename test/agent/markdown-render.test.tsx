@@ -1,6 +1,8 @@
 /**
- * What <Markdown> puts in the DOM for a reply: tables in a labelled region a
- * keyboard can scroll, numbered lists that keep their numbers, one level of
+ * What <Markdown> puts in the DOM for a reply: tables in a region a keyboard
+ * can scroll, named for each table's own columns (numbered when an earlier
+ * table in the reply has the same ones), with a line break tag in a
+ * cell drawn as a break, numbered lists that keep their numbers, one level of
  * nesting, headings as h3, quotes and rules, code that keeps its language,
  * visible code chips, marked external links, `dir="auto"` on text blocks so
  * an Arabic reply reads right to left, and never any HTML from the reply.
@@ -24,9 +26,11 @@ const TABLE = [
 ].join("\n");
 
 describe("<Markdown> tables", () => {
-  it("sits in a focusable region named for scrolling sideways", () => {
+  it("sits in a focusable region named for its columns and for scrolling sideways", () => {
     render(<Markdown source={TABLE} />);
-    const region = screen.getByRole("region", { name: "Table, scrolls sideways" });
+    const region = screen.getByRole("region", {
+      name: "Table: Tool, Use it for, Time, scrolls sideways",
+    });
     expect(region).toHaveAttribute("tabindex", "0");
     expect(classes(region)).toEqual(
       expect.arrayContaining(["overflow-x-auto", "overscroll-x-contain"])
@@ -67,6 +71,125 @@ describe("<Markdown> tables", () => {
   it("orders an English table left to right", () => {
     const { container } = render(<Markdown source={TABLE} />);
     expect(container.querySelector("table")).toHaveAttribute("dir", "ltr");
+  });
+
+  it("gives two tables regions of their own, named in plain words", () => {
+    render(
+      <Markdown
+        source={[
+          "| **Tool** | Use<br>it |",
+          "|---|---|",
+          "| Retro | Look back |",
+          "",
+          "| [Phase](/sprint) | `When` |",
+          "|---|---|",
+          "| Review | Friday |",
+        ].join("\n")}
+      />
+    );
+    const names = screen.getAllByRole("region").map((region) => region.getAttribute("aria-label"));
+    expect(names).toEqual([
+      "Table: Tool, Use it, scrolls sideways",
+      "Table: Phase, When, scrolls sideways",
+    ]);
+  });
+
+  it("numbers a table whose name an earlier table in the reply already has", () => {
+    const pros = (a: string, b: string) => ["| Pros | Cons |", "|---|---|", `| ${a} | ${b} |`];
+    render(
+      <Markdown
+        source={[
+          "Option A:",
+          ...pros("fast", "costly"),
+          "",
+          "| Tool | Use |",
+          "|---|---|",
+          "| Retro | Look back |",
+          "",
+          "Option B:",
+          ...pros("cheap", "slow"),
+          "",
+          "| | |",
+          "|---|---|",
+          "| x | y |",
+          "",
+          "| | |",
+          "|---|---|",
+          "| z | w |",
+        ].join("\n")}
+      />
+    );
+    const names = screen.getAllByRole("region").map((region) => region.getAttribute("aria-label"));
+    expect(names).toEqual([
+      "Table: Pros, Cons, scrolls sideways",
+      "Table: Tool, Use, scrolls sideways",
+      "Table 3: Pros, Cons, scrolls sideways",
+      "Table, scrolls sideways",
+      "Table 5, scrolls sideways",
+    ]);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it("gives a blank header cell words for screen readers, and leaves it out of the name", () => {
+    render(<Markdown source={"| | Mon | Tue |\n|---|---|---|\n| Plan | 2 | 3 |"} />);
+    const headers = screen.getAllByRole("columnheader");
+    expect(headers).toHaveLength(3);
+    const blank = within(headers[0]).getByText("(blank)");
+    expect(blank).toHaveClass("sr-only");
+    expect(screen.getByRole("region", { name: "Table: Mon, Tue, scrolls sideways" })).toBeVisible();
+  });
+
+  it("falls back to the plain name when every header cell is blank", () => {
+    render(<Markdown source={"| | |\n|---|---|\n| a | b |"} />);
+    expect(screen.getByRole("region", { name: "Table, scrolls sideways" })).toBeVisible();
+  });
+
+  it("breaks a cell's line at a line break tag, in any case, and nowhere else", () => {
+    const { container } = render(
+      <Markdown
+        source={[
+          "Use <br> here.",
+          "",
+          "| Tool | Steps |",
+          "|---|---|",
+          "| Retro | Add cards<br>Vote<BR/>Act<br />Done</br>Ship |",
+          "| `<br>` | **one<br>two** <script>x</script> |",
+        ].join("\n")}
+      />
+    );
+    const cells = Array.from(container.querySelectorAll("tbody td"));
+    // "</br>", the closing-slash slip models also write, breaks the same way.
+    expect(cells[1].querySelectorAll("br")).toHaveLength(4);
+    expect(cells[1].textContent).toBe("Add cardsVoteActDoneShip");
+    // Code keeps its tag as text; bold text breaks too; any other tag is text.
+    expect(cells[2].querySelector("code")?.textContent).toBe("<br>");
+    expect(cells[2].querySelectorAll("br")).toHaveLength(0);
+    expect(cells[3].querySelectorAll("strong br")).toHaveLength(1);
+    expect(cells[3].textContent).toBe("onetwo <script>x</script>");
+    expect(container.querySelectorAll("script")).toHaveLength(0);
+    // A paragraph still shows the tag as text.
+    const p = container.querySelector("p") as HTMLElement;
+    expect(p.textContent).toBe("Use <br> here.");
+    expect(p.querySelectorAll("br")).toHaveLength(0);
+  });
+
+  it("breaks a link's words in a cell too, and names its header the way it shows", () => {
+    const { container } = render(
+      <Markdown
+        source={[
+          "| [Open<br>Retro](/retro) | Where |",
+          "|---|---|",
+          "| [See<br>docs](https://example.com/docs) | [Mail<br>us](mailto:team@example.com) |",
+        ].join("\n")}
+      />
+    );
+    const head = container.querySelector("thead th a") as HTMLElement;
+    expect(head.querySelectorAll("br")).toHaveLength(1);
+    expect(head.textContent).toBe("OpenRetro");
+    expect(container.querySelectorAll("tbody td a br")).toHaveLength(2);
+    expect(
+      screen.getByRole("region", { name: "Table: Open Retro, Where, scrolls sideways" })
+    ).toBeVisible();
   });
 });
 

@@ -50,6 +50,7 @@ describe("noticeAction", () => {
   it("offers nothing where asking the same thing again can't help", () => {
     const kinds: ChatNoticeKind[] = [
       "repeated_failure",
+      "asked_again",
       "cant_do_here",
       "live_room",
       "too_large",

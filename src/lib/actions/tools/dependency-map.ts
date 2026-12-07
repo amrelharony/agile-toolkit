@@ -24,6 +24,7 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import { dateWords, detailLine, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverUpsertEntity } from "../server-store";
 import type { DependencyMap, DependencyNode, DependencyEdge } from "@/lib/stores/workspace-types";
@@ -188,6 +189,34 @@ function updateEdge(
   return { map: { ...map, edges }, updated: true };
 }
 
+/**
+ * add_edge's confirm card line: the link in words, its two nodes by their
+ * labels on the map ("“Payments API” blocks “Checkout”"), then its owner
+ * and due day. A node's id (the page makes short random ones, no UUID the
+ * card's own reader would hide) is never shown: a node the map doesn't have
+ * reads as "a node it doesn't have", and the add then says it added nothing.
+ */
+function addEdgeConfirmDetail(p: {
+  from: string;
+  to: string;
+  kind: z.infer<typeof EdgeKind>;
+  owner?: string;
+  due?: string;
+}): string {
+  const nodes = browserMap()?.nodes ?? [];
+  const named = (id: string) => {
+    const label = nodes.find((n) => n.id === id)?.label;
+    return label ? quotedWords(label) || "a node with no name" : "a node it doesn't have";
+  };
+  const due = p.due ? dateWords(p.due) : null;
+  const fields: DetailField[] = [
+    ["", `${named(p.from)} ${p.kind} ${named(p.to)}`],
+    ["Owner", p.owner?.trim() ? quotedWords(p.owner) : ""],
+    ["Due", due ?? ""],
+  ];
+  return detailLine(fields.filter(([, words]) => words));
+}
+
 registry.register({
   id: "tool.dependency_map.add_edge",
   toolId: "tool.dependency_map",
@@ -197,6 +226,7 @@ registry.register({
   description:
     "Add a directed dependency edge between two existing nodes. kind: blocks | needs | informs; optional status (open | at-risk | resolved), owner, due (YYYY-MM-DD) and note. Idempotent; returns {added: false} when an endpoint is unknown, it's a self-edge, or the edge already exists, else {added: true, id}.",
   paramsSchema: z.object({ from: z.string(), to: z.string(), kind: EdgeKind, ...EdgeDetails }),
+  confirmDetail: addEdgeConfirmDetail,
   handler: async ({ from, to, kind, ...details }) => {
     const map = browserMap();
     if (!map) return { added: false };

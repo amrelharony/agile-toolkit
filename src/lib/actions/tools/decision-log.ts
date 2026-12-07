@@ -46,6 +46,7 @@ import { z } from "zod";
 import { nanoid } from "nanoid";
 import { registry } from "../registry";
 import type { ActionContext } from "../context";
+import { dateWords, detailLine, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   serverDeleteEntity,
@@ -571,6 +572,37 @@ const DecideSchema = z.object({
   date: DaySchema.optional().describe("The day it was decided (default today)"),
 });
 
+/** The option `chosen` names, by its id or its exact text, as decide picks it. */
+function findOption(d: Decision, chosen: string) {
+  const options = optionsOf(d);
+  return (
+    options.find((o) => o.id === chosen) ??
+    options.find((o) => o.text.toLowerCase() === chosen.trim().toLowerCase())
+  );
+}
+
+/**
+ * decide's confirm card line: the decision by its title, the outcome, and
+ * the option picked by its words. The model may pass the option's id, which
+ * means nothing to a person and is no UUID the card's own reader would
+ * hide. An option the record doesn't have is left off: decide refuses it
+ * (unknown_option), and it may be an id.
+ */
+async function decideConfirmDetail(p: z.infer<typeof DecideSchema>): Promise<string | null> {
+  const { records } = await browserDecisionStore.list();
+  const d = records.find((r) => r.id === p.id);
+  const option = d && p.chosenOption ? findOption(d, p.chosenOption) : undefined;
+  const date = p.date ? dateWords(p.date) : null;
+  const fields: DetailField[] = [
+    ["Decision", d ? quotedWords(d.title) : ""],
+    ["Outcome", quotedWords(p.outcome)],
+    ["Option", option ? quotedWords(option.text) : ""],
+    ["Decider", p.decider ? quotedWords(p.decider) : ""],
+    ["Date", date ?? ""],
+  ];
+  return detailLine(fields.filter(([, words]) => words)) || null;
+}
+
 async function decideRecord(
   store: DecisionStore,
   p: z.infer<typeof DecideSchema>,
@@ -584,13 +616,9 @@ async function decideRecord(
     const why = futureDay(date, latest);
     if (why) return { refuse: { decided: false, reason: why } };
     if (d.date && date < d.date) return { refuse: { decided: false, reason: "before_raised" } };
-    const options = optionsOf(d);
-    const chosen = p.chosenOption
-      ? (options.find((o) => o.id === p.chosenOption) ??
-        options.find((o) => o.text.toLowerCase() === p.chosenOption!.trim().toLowerCase()))
-      : undefined;
+    const chosen = p.chosenOption ? findOption(d, p.chosenOption) : undefined;
     if (p.chosenOption && !chosen) {
-      return { refuse: { decided: false, reason: "unknown_option", options } };
+      return { refuse: { decided: false, reason: "unknown_option", options: optionsOf(d) } };
     }
     const input = {
       outcome: p.outcome,
@@ -617,6 +645,7 @@ registry.register({
   description:
     "Record a decision: accepts the record with its outcome. Params: id, outcome, chosenOption? (an option id or its exact text), decider? (DACI Approver / RAPID Decide must be named here or already), date? (YYYY-MM-DD, the user's local day; default today, or the record's own later day when the server's today is behind it; not in the future, not before it was raised). Clears a reopen and a replacement. Returns {decided: true, label, decidedAt} or {decided: false, reason: 'not_found' | 'future_day' | 'before_raised' | 'unknown_option' | 'invalid', message?}.",
   paramsSchema: DecideSchema,
+  confirmDetail: decideConfirmDetail,
   handler: async (params) => decideRecord(browserDecisionStore, params, false),
   mcpHandler: async (params, ctx) => decideRecord(serverDecisionStore(ctx.userId), params, true),
 });

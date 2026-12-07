@@ -29,11 +29,20 @@
 import { z } from "zod";
 import { registry } from "../registry";
 import type { ActionContext } from "../context";
+import {
+  DETAIL_FIELDS,
+  detailLine,
+  isUuidId,
+  quotedWords,
+  type DetailField,
+} from "../confirm-words";
 import { serverGetUserStateBlob, serverListEntities } from "../server-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { TeamMember } from "@/lib/stores/workspace-types";
 import { nameKey } from "@/lib/team/names";
 import {
+  DEFAULT_ROLES,
+  EXAMPLE_LIST_ID,
   PICKER_LIMITS,
   TEAM_SOURCE,
   addEntries,
@@ -173,6 +182,96 @@ function summarize({ state, roster, today }: Snapshot) {
 
 const NameSchema = z.string().trim().min(1).max(PICKER_LIMITS.maxNameChars);
 
+/**
+ * Whether the Picker made this saved list's id, so a card that can't find
+ * the list leaves it out and add_names never names a new list after it: a
+ * UUID one ("list_…") or the example's ("example-list-aurora", gone after
+ * Clear example). A typed name is a name, however it starts.
+ */
+function isListId(value: string): boolean {
+  const v = value.trim();
+  return isUuidId(v) || v === EXAMPLE_LIST_ID;
+}
+
+/** Whether the Picker made this role's id: a UUID one ("role-…") or a built-in role's ("role-facilitator"). */
+function isRoleId(value: string): boolean {
+  const v = value.trim();
+  return isUuidId(v) || DEFAULT_ROLES.some((r) => r.id === v);
+}
+
+/**
+ * spin's confirm card line: which names the wheel spins, as the page says
+ * it. "team" is the Team page; a saved list is named by its name, read from
+ * the Picker's store (the model is told it may pass the list's id, which
+ * means nothing to a person). An id the store doesn't have reads as "a saved
+ * list"; a name it doesn't have is shown as asked, and the spin says it
+ * found no such list.
+ */
+async function spinConfirmDetail(params: { source?: string }): Promise<string | null> {
+  const source = params.source?.trim();
+  if (!source) return null;
+  const from = (words: string) => detailLine([["Names from", words]]);
+  if (nameKey(source) === TEAM_SOURCE) return from("Team page");
+  await ensurePickerHydrated();
+  const list = findList(readPicker().lists, source);
+  if (list) return from(quotedWords(list.name));
+  return from(isListId(source) ? "a saved list" : quotedWords(source));
+}
+
+/** Names in words for a confirm line: up to DETAIL_FIELDS quoted, else a count. */
+function namesWords(names: readonly string[]): string {
+  if (names.length > DETAIL_FIELDS) return `${names.length} names`;
+  return names.map(quotedWords).filter(Boolean).join(", ");
+}
+
+/**
+ * add_names' confirm card line: the names, and the saved list they go into
+ * by its name, as the handler picks it (the list asked for, else the list on
+ * the wheel, else a new "Picker list"). A list the store doesn't have is a
+ * new list with that name; an id the store doesn't have (isListId: a
+ * UUID one, or the example's after Clear example) reads as "a saved list",
+ * never as the id (the add then refuses it: it never names a new list after
+ * an id).
+ */
+async function addNamesConfirmDetail(params: {
+  names: string[];
+  list?: string;
+}): Promise<string | null> {
+  await ensurePickerHydrated();
+  const state = readPicker();
+  const wanted =
+    params.list?.trim() || (state.source !== TEAM_SOURCE ? state.source : "Picker list");
+  const existing = findList(state.lists, wanted);
+  const list: DetailField = existing
+    ? ["List", quotedWords(existing.name)]
+    : isListId(wanted)
+      ? ["List", "a saved list"]
+      : ["New list", quotedWords(wanted)];
+  return detailLine([["Names", namesWords(params.names)], list]);
+}
+
+/**
+ * rotate_role's confirm card line: the role by its name on the page (the
+ * model may pass a custom role's id, which means nothing to a person), and
+ * who is away today. A role the store doesn't have is shown as asked, or,
+ * when it is an id, as "a role it doesn't have" (a line with no words would
+ * hand the card to its own reader, which shows a built-in role's id); the
+ * rotation then says there is no such role.
+ */
+async function rotateRoleConfirmDetail(params: {
+  role: string;
+  skip?: string[];
+}): Promise<string | null> {
+  await ensurePickerHydrated();
+  const role = findRole(readPicker(), params.role);
+  const asked = isRoleId(params.role) ? "a role it doesn't have" : quotedWords(params.role);
+  const fields: DetailField[] = [];
+  if (role) fields.push(["Role", role.name]);
+  else if (asked) fields.push(["Role", asked]);
+  if (params.skip?.length) fields.push(["Away today", namesWords(params.skip)]);
+  return detailLine(fields) || null;
+}
+
 // ──────── tool.picker.list_state ────────
 registry.register({
   id: "tool.picker.list_state",
@@ -197,6 +296,7 @@ registry.register({
   paramsSchema: z.object({
     source: z.string().trim().min(1).max(PICKER_LIMITS.maxListNameChars).optional(),
   }),
+  confirmDetail: spinConfirmDetail,
   handler: async (params, ctx) => {
     const snap = await snapshot(ctx);
     let state = snap.state;
@@ -258,6 +358,8 @@ registry.register({
   toolId: "tool.picker",
   name: "add_names",
   category: "write",
+  // The card names the saved list by its name, not by its id.
+  confirmDetail: addNamesConfirmDetail,
   description: `Add names to one of the Picker's saved lists (never to the team on the Team page). list is a saved list's id or name; a name that matches no list makes a new list with it (default "Picker list"). Each name once (repeats are skipped), up to ${PICKER_LIMITS.maxNames} per list. The wheel then spins that list. Returns {listId, listName, created, added, skipped}.`,
   paramsSchema: z.object({
     names: z.array(NameSchema).min(1).max(PICKER_LIMITS.maxNames),
@@ -268,6 +370,12 @@ registry.register({
     const { state } = await snapshot(ctx);
     const wanted = params.list ?? (state.source !== TEAM_SOURCE ? state.source : "Picker list");
     const existing = findList(state.lists, wanted);
+    // An id that matches no list is a list that's gone, never a new list's name.
+    if (!existing && isListId(wanted)) {
+      throw new Error(
+        "No saved list has that id. Read list_state for the lists' ids, or pass a list name."
+      );
+    }
     if (!existing && state.lists.length >= PICKER_LIMITS.maxLists) {
       throw new Error(
         `The Picker holds ${PICKER_LIMITS.maxLists} lists. Delete one on the page, or add to an existing list.`
@@ -294,6 +402,8 @@ registry.register({
   toolId: "tool.picker",
   name: "rotate_role",
   category: "write",
+  // The card names the role as the page does, not by its id.
+  confirmDetail: rotateRoleConfirmDetail,
   description:
     "Give a standing role (Facilitator, Scribe, Timekeeper or the team's own; role is its id or name) to whoever is due among the people who take roles (the team, or the saved list chosen for roles; see list_state rolePeopleFrom): the fewest turns, then the longest since their last, passing over anyone who already has another role today unless nobody else is free. skip names people away today: they are passed over (and stay away for today) without losing their place. Records the turn in the fairness history. Returns {role, person, turns}.",
   paramsSchema: z.object({

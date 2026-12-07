@@ -19,6 +19,7 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import { countWords, detailLine, percentWords, quotedWords } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverUpsertEntity } from "../server-store";
 import type { SloBuilder, SloDefinition, SloBurn } from "@/lib/stores/workspace-types";
@@ -106,6 +107,26 @@ registry.register({
   // No mcpHandler — pure compute runs identically on server and client.
 });
 
+/**
+ * add_slo's confirm card line, as the page's form labels it: the target as
+ * the percent the form takes (it is stored 0..1, so 0.999 reads "99.9%",
+ * never "0.999") and the window in days. The SLI's description comes last,
+ * so the target is never the one counted in "1 more".
+ */
+function addSloConfirmDetail(params: {
+  name: string;
+  sliDescription: string;
+  target: number;
+  windowDays: number;
+}): string {
+  return detailLine([
+    ["Name", quotedWords(params.name)],
+    ["Target", percentWords(params.target)],
+    ["Window", countWords(params.windowDays, "day")],
+    ["SLI description", quotedWords(params.sliDescription)],
+  ]);
+}
+
 // ──────── tool.slo_builder.add_slo ────────
 registry.register({
   id: "tool.slo_builder.add_slo",
@@ -122,6 +143,7 @@ registry.register({
     windowDays: z.number().positive(),
     description: z.string().max(2000).optional(),
   }),
+  confirmDetail: addSloConfirmDetail,
   handler: async (params) => {
     const base = browserDoc() ?? emptyDoc();
     const slo: SloDefinition = { id: crypto.randomUUID(), ...params };

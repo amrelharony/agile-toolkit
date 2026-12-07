@@ -13,6 +13,7 @@
  */
 
 import { nameKey } from "@/lib/team/names";
+import { exampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { weightedPick, type Rng } from "@/lib/utils/random";
 import { PEOPLE_MAX, PERSON_NAME_MAX, rosterNames } from "./people";
@@ -40,6 +41,9 @@ export const PICKER_LIMITS = {
 
 /** The wheel's source when it spins the team on the Team page. */
 export const TEAM_SOURCE = "team";
+
+/** The id of the saved list Load an example adds (app/(tools)/picker/example). */
+export const EXAMPLE_LIST_ID = exampleId("list-aurora");
 
 // ── Types ────────────────────────────────────────────────────────────
 

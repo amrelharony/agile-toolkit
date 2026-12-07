@@ -1472,6 +1472,114 @@ describe("the visitor's tool calls", () => {
     expect(useAgentStore.getState().notice?.text).toMatch(/kept failing/);
   });
 
+  it("never calls the visitor's own Not now a failure, however many times they say it", async () => {
+    // Two cards asked for in one round, the visitor says no to both: no
+    // action failed, so the turn goes on to Amr's answer.
+    queue.push(
+      toolsTurn([
+        { id: "c1", name: "tool_zorblax_add_card", args: { text: "flaky CI" } },
+        { id: "c2", name: "tool_zorblax_add_card", args: { text: "slow review" } },
+      ]),
+      textTurn("Okay, I left both off.")
+    );
+    const turn = askVisitor("add two zorblax cards");
+    (await confirmation()).resolve(false);
+    (await confirmation()).resolve(false);
+    await turn;
+
+    expect(h.added).toEqual([]);
+    expect(calls).toHaveLength(2);
+    const { notice } = useAgentStore.getState();
+    expect(notice?.kind).not.toBe("repeated_failure");
+    expect(notice?.text ?? "").not.toMatch(/kept failing/);
+    expect(JSON.stringify(useAgentStore.getState().messages.at(-1)?.content)).toContain(
+      "Okay, I left both off."
+    );
+  });
+
+  it("never asks again for a change the visitor said no to in this request", async () => {
+    // Round 1 asks for "flaky CI" and gets a Not now; round 2 asks for the
+    // same change (its keys in another order): no second card, it is
+    // answered as denied. Round 3 asks for a different change: that one
+    // still gets its own card.
+    queue.push(
+      toolTurn("c1", "tool_zorblax_add_card", { text: "flaky CI", column: "went_well" }),
+      toolTurn("c2", "tool_zorblax_add_card", { column: "went_well", text: "flaky CI" }),
+      toolTurn("c3", "tool_zorblax_add_card", { text: "slow review" }),
+      textTurn("I left flaky CI off and added slow review.")
+    );
+    const turn = askVisitor("add zorblax cards");
+    const first = await confirmation();
+    expect(first.toolUseId).toBe("c1");
+    first.resolve(false);
+    const next = await confirmation();
+    expect(next.toolUseId).toBe("c3");
+    expect(next.input).toEqual({ text: "slow review" });
+    next.resolve(true);
+    await turn;
+
+    expect(h.added).toEqual(["slow review"]);
+    expect(calls).toHaveLength(4);
+    // The repeat went back to the model as a denial, said in words it can act on.
+    const round3 = posts()[2].messages;
+    const repeat = JSON.stringify(round3.at(-1));
+    expect(repeat).toContain("User denied execution of");
+    expect(repeat).toContain("already said no to this change");
+    const { notice } = useAgentStore.getState();
+    expect(notice?.text ?? "").not.toMatch(/kept failing/);
+  });
+
+  it("stops the turn when Amr asks again for a change after being told it was turned down", async () => {
+    queue.push(
+      toolTurn("c1", "tool_zorblax_add_card", { text: "flaky CI" }),
+      toolTurn("c2", "tool_zorblax_add_card", { text: "flaky CI" }),
+      toolTurn("c3", "tool_zorblax_add_card", { text: "flaky CI" }),
+      textTurn("never sent")
+    );
+    const turn = askVisitor("add a zorblax card saying flaky CI");
+    (await confirmation()).resolve(false);
+    await turn;
+
+    expect(h.added).toEqual([]);
+    // The card showed once; the third request never went out.
+    expect(calls).toHaveLength(3);
+    expect(useAgentStore.getState().notice).toEqual({
+      tone: "note",
+      kind: "asked_again",
+      text: "Amr kept asking for a change you said no to, so he stopped.",
+    });
+    expect(useAgentStore.getState().pendingToolUse).toBeNull();
+  });
+
+  it("never counts a repeat sent beside its own Not now as asking again", async () => {
+    // Each round sends one change twice in one message: the second is
+    // answered from the first's Not now, but the model hadn't been told yet,
+    // so two such rounds don't stop the turn.
+    queue.push(
+      toolsTurn([
+        { id: "a1", name: "tool_zorblax_add_card", args: { text: "A" } },
+        { id: "a2", name: "tool_zorblax_add_card", args: { text: "A" } },
+      ]),
+      toolsTurn([
+        { id: "b1", name: "tool_zorblax_add_card", args: { text: "B" } },
+        { id: "b2", name: "tool_zorblax_add_card", args: { text: "B" } },
+      ]),
+      textTurn("Okay, I left both off.")
+    );
+    const turn = askVisitor("add zorblax cards A and B");
+    (await confirmation()).resolve(false);
+    const second = await confirmation();
+    expect(second.input).toEqual({ text: "B" });
+    second.resolve(false);
+    await turn;
+
+    expect(calls).toHaveLength(3);
+    expect(useAgentStore.getState().notice).toBeNull();
+    expect(JSON.stringify(useAgentStore.getState().messages.at(-1)?.content)).toContain(
+      "Okay, I left both off."
+    );
+  });
+
   it("stops before sending a turn grown past the route's limits", async () => {
     const eight = (round: number) =>
       toolsTurn(
@@ -1583,9 +1691,12 @@ describe("the visitor's tool calls", () => {
     expect(calls).toHaveLength(VISITOR_LIMITS.maxToolRounds);
     const last = useAgentStore.getState().messages.at(-1);
     expect(last?.role).toBe("assistant");
+    // In the visitor's words: steps and actions, never tool rounds.
     expect(JSON.stringify(last?.content)).toContain(
-      `Amr used all ${VISITOR_LIMITS.maxToolRounds} tool rounds`
+      `Amr used all ${VISITOR_LIMITS.maxToolRounds} steps he gets for one request`
     );
+    expect(JSON.stringify(last?.content)).toContain("and they all worked.");
+    expect(JSON.stringify(last?.content)).not.toMatch(/tool (?:rounds?|calls?)/);
     expect(JSON.stringify(last?.content)).toContain("Send a follow-up and he'll carry on.");
     // Narration, not Amr's words: the chat draws it as a caption.
     expect(last?.content[0]).toMatchObject({ type: "text", note: true });
@@ -1594,6 +1705,42 @@ describe("the visitor's tool calls", () => {
     const { notice, error } = useAgentStore.getState();
     expect(notice).toBeNull();
     expect(error).toBeNull();
+  });
+
+  it("says a Not now in words at the round limit, never as an id, and sends it back so", async () => {
+    const WIRE_NAME = /\b(?:tool|workspace|intent)[._]/i;
+    queue.push(toolTurn("c0", "tool_zorblax_add_card", { text: "flaky CI" }));
+    for (let i = 1; i < VISITOR_LIMITS.maxToolRounds; i++) {
+      queue.push(toolTurn(`c${i}`, "tool_zorblax_read_state"));
+    }
+    const turn = askVisitor("add a zorblax card saying flaky CI");
+    (await confirmation()).resolve(false);
+    await turn;
+
+    expect(h.added).toEqual([]);
+    const last = useAgentStore.getState().messages.at(-1);
+    expect(last?.content[0]).toMatchObject({ type: "text", note: true });
+    const note = (last?.content[0] as { text: string }).text;
+    // The visitor's own Not now is not a failure, and the call is named in words.
+    expect(note).toContain(
+      `He tried ${VISITOR_LIMITS.maxToolRounds} actions: ${VISITOR_LIMITS.maxToolRounds - 1} worked and you said no to 1 (Zorblax: add card).`
+    );
+    expect(note).not.toMatch(/failed|didn't work/);
+    expect(note).not.toContain("`");
+    expect(note).not.toMatch(WIRE_NAME);
+
+    // The note goes back to the model as Amr's own words: no id there either.
+    queue.push(textTurn("Okay."));
+    await askVisitor("thanks");
+    const assistantText = posts()
+      .at(-1)!
+      .messages.filter((m) => m.role === "assistant")
+      .map((m) => (m as { content: string | null }).content ?? "");
+    expect(assistantText).toContain(note);
+    for (const text of assistantText) {
+      expect(text).not.toContain("`");
+      expect(text).not.toMatch(WIRE_NAME);
+    }
   });
 });
 
