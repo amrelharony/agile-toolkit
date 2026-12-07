@@ -10,8 +10,8 @@ import {
   RoundAnswerForm,
   RoundBoard,
   SavedRoundResults,
-  roundMarkdown,
 } from "@/components/collab/vote-room/round-views";
+import { roundMarkdown } from "@/components/collab/vote-room/round-markdown";
 import { toPairResult, type PairSheet, type RevealedPair } from "@/lib/realtime/vote-room/pair";
 import type { VoteRoom } from "@/lib/realtime/vote-room/use-vote-room";
 import { QV_OWN_PICTURE_PHONE } from "@/lib/site/workshop-disclosure";

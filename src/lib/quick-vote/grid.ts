@@ -12,20 +12,18 @@
  * the same lines. Which sheets are drawn as grids is the kit's
  * `pair-layout.ts`.
  *
- * Pure and server-safe, with no imports: Amr's actions read saved results
- * through it in a visitor's tab and on the server.
+ * Pure and server-safe, importing only `spot.ts` (as pure): Amr's actions
+ * read saved results through it in a visitor's tab and on the server.
  */
+
+import { pictureSpot, type GridLayout, type GridSpot } from "./spot";
 
 // ── Spots ────────────────────────────────────────────────────────────
 
-/** One spot on the grid: answer indexes, across and up (0 = lowest). */
-export interface GridSpot {
-  across: number;
-  up: number;
-}
-
-/** How a grid round is drawn: a 2×2 or XY plot, or a grid on a picture. */
-export type GridLayout = "grid" | "picture";
+// A spot, its layout, its place on a picture and its accessible name live
+// in `spot.ts`, so the vote kit's count entry can name a cell without
+// loading the rest of this file.
+export { pictureSpot, spotName, type GridLayout, type GridSpot } from "./spot";
 
 /** The joint cell of a spot on a grid of `points` answers a side. */
 export function spotIndex(spot: GridSpot, points: number): number {
@@ -35,28 +33,6 @@ export function spotIndex(spot: GridSpot, points: number): number {
 /** People at a spot. */
 export function spotCount(joint: readonly number[], points: number, spot: GridSpot): number {
   return joint[spotIndex(spot, points)] ?? 0;
-}
-
-/**
- * A picture's spot as people count it on the screen: columns from the left,
- * rows from the top (the highest answer up is row 1).
- */
-export function pictureSpot(spot: GridSpot, points: number): { column: number; row: number } {
-  return { column: spot.across + 1, row: points - spot.up };
-}
-
-/**
- * A cell's accessible name, unique on its item's grid: "Across: High, up:
- * Low" on a grid, "Column 4 of 5, row 2 of 5" on a picture (whose answers
- * are only numbers, never shown as words).
- */
-export function spotName(layout: GridLayout, answers: readonly string[], spot: GridSpot): string {
-  const points = answers.length;
-  if (layout === "picture") {
-    const { column, row } = pictureSpot(spot, points);
-    return `Column ${column} of ${points}, row ${row} of ${points}`;
-  }
-  return `Across: ${answers[spot.across] ?? ""}, up: ${answers[spot.up] ?? ""}`;
 }
 
 /** A spot in a sentence: "High across and Low up", or "row 2, column 4". */

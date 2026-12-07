@@ -38,7 +38,7 @@ import {
 } from "@/lib/realtime/vote-room/pair";
 import { pairLayoutOf } from "@/lib/realtime/vote-room/pair-layout";
 import { VOTE_LIMITS, type PairRoomTool } from "@/lib/realtime/vote-room/protocol";
-import { spotName } from "@/lib/quick-vote/grid";
+import { spotName } from "@/lib/quick-vote/spot";
 import { PairRoundResults } from "./round-views";
 import { announceToolMoment } from "@/lib/agent/mascot/tool-moments";
 import { useSaveRound, type SavePairRound } from "./save-round";

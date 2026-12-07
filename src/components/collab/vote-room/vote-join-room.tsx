@@ -48,8 +48,8 @@ import {
   roomHasRound,
   roomResult,
   roomTitle,
-  roundMarkdown,
 } from "./round-views";
+import { roundMarkdown } from "./round-markdown";
 import { VoteLiveCount } from "./vote-live-count";
 
 export interface VoteJoinRoomProps {

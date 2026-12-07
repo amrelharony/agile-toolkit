@@ -15,8 +15,8 @@ import {
   SavedRoundResults,
   kindSpreadNote,
   resultKeepable,
-  roundMarkdown,
 } from "@/components/collab/vote-room/round-views";
+import { roundMarkdown } from "@/components/collab/vote-room/round-markdown";
 import type { VoteSubmitResult } from "@/lib/realtime/vote-room/use-vote-room";
 import type { ChoiceRoundResult } from "@/lib/realtime/vote-room/choice";
 import type { NumberRoundResult } from "@/lib/realtime/vote-room/number";

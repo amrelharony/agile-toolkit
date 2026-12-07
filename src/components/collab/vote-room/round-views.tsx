@@ -3,7 +3,8 @@
 /**
  * The live room's kind-aware pieces, for the host's and the participant's
  * side alike: the answer form, the revealed results, a closed round's
- * results, its Markdown, and whether it has anything a tool could keep.
+ * results, and whether it has anything a tool could keep (its Markdown,
+ * for the participant's Download only, is `round-markdown.ts`).
  * Each picks the scale, pair, allocation, choice, rank or number component
  * by the round's kind, so `HostVoteRoom` and `VoteJoinRoom` stay one flow
  * for every kind.
@@ -17,16 +18,10 @@
  */
 
 import dynamic from "next/dynamic";
-import { voteRoundMarkdown } from "@/lib/realtime/vote-room/aggregate";
-import { allocationRoundMarkdown } from "@/lib/realtime/vote-room/allocation";
-import { choiceRoundMarkdown } from "@/lib/realtime/vote-room/choice";
-import { numberRoundMarkdown, numberSheetOf } from "@/lib/realtime/vote-room/number";
-import { pairRoundMarkdown, type PairSheet } from "@/lib/realtime/vote-room/pair";
+import { numberSheetOf } from "@/lib/realtime/vote-room/number";
+import type { PairSheet } from "@/lib/realtime/vote-room/pair";
 import { pairLayoutOf } from "@/lib/realtime/vote-room/pair-layout";
-import { pairGridMarkdown } from "@/lib/quick-vote/grid";
 import { VOTE_LIMITS, type VoteRoundKind } from "@/lib/realtime/vote-room/protocol";
-import { pinnedOnLine } from "@/lib/quick-vote/backdrop-ids";
-import { rankRoundMarkdown } from "@/lib/realtime/vote-room/rank";
 import {
   isAllocationResult,
   isChoiceResult,
@@ -163,24 +158,6 @@ export function resultKeepable(r: RoundResult | null): boolean {
   if (isPairResult(r)) return r.items.some((x) => x.joint !== null);
   if ("kind" in r) return true;
   return r.questions.some((q) => q.distribution !== null);
-}
-
-/** The round as Markdown, by its kind (a grid round's tables as its grid shows them). */
-export function roundMarkdown(r: RoundResult): string {
-  if (isAllocationResult(r)) return allocationRoundMarkdown(r);
-  if (isPairResult(r)) {
-    const layout = pairLayoutOf({ id: r.sheetId });
-    if (layout.kind === "grid") return pairGridMarkdown(r, "grid");
-    if (layout.kind === "picture") {
-      const picture = pinnedOnLine(layout.backdrop);
-      return pairGridMarkdown(r, "picture", picture ? { picture } : {});
-    }
-    return pairRoundMarkdown(r);
-  }
-  if (isChoiceResult(r)) return choiceRoundMarkdown(r);
-  if (isRankResult(r)) return rankRoundMarkdown(r);
-  if (isNumberResult(r)) return numberRoundMarkdown(r);
-  return voteRoundMarkdown(r);
 }
 
 /** The open round's form, by its kind. Callers key it by round id. */

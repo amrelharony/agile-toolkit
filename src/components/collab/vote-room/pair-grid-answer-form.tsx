@@ -32,7 +32,7 @@ import { cn } from "@/lib/utils";
 import { focusFirstInvalid } from "@/lib/utils/form";
 import { pairDraftKey, type PairDraft, type PairSheet } from "@/lib/realtime/vote-room/pair";
 import { OWN_PICTURE, pairLayoutOf } from "@/lib/realtime/vote-room/pair-layout";
-import { spotName, type GridSpot } from "@/lib/quick-vote/grid";
+import { spotName, type GridSpot } from "@/lib/quick-vote/spot";
 import type { VoteSubmitResult } from "@/lib/realtime/vote-room/use-vote-room";
 import { QV_OWN_PICTURE_PHONE } from "@/lib/site/workshop-disclosure";
 import { PairAnswerForm } from "./pair-answer-form";
