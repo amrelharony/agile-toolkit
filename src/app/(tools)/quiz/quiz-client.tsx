@@ -53,7 +53,6 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { QuizBank, QuizRun } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
-import { buildQuizExample } from "./example";
 import type { LiveQuizInfo } from "./live-tab";
 import { PractiseTab, type PracticeAsk } from "./practise-tab";
 import { QuizzesTab } from "./quizzes-tab";
@@ -236,13 +235,15 @@ export function QuizClient() {
     return () => window.removeEventListener("hashchange", read);
   }, []);
 
-  const loadExample = () => {
-    const { banks, runs: exampleRuns } = buildQuizExample(new Date());
-    for (const b of banks) ws().upsertQuizBank(b);
-    for (const r of exampleRuns) ws().upsertQuizRun(r);
-    setQuizId(banks[0]?.id ?? null);
-    announce("Loaded the example.");
-  };
+  // The example loads on click, so no visit downloads it otherwise.
+  const loadExample = () =>
+    void import("./example").then(({ buildQuizExample }) => {
+      const { banks, runs: exampleRuns } = buildQuizExample(new Date());
+      for (const b of banks) ws().upsertQuizBank(b);
+      for (const r of exampleRuns) ws().upsertQuizRun(r);
+      setQuizId(banks[0]?.id ?? null);
+      announce("Loaded the example.");
+    });
 
   /**
    * Run `go`, first asking (and ending the room) while an open live quiz
