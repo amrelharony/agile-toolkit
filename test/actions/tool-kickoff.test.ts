@@ -490,6 +490,35 @@ describe("tool.kickoff.add_items", () => {
     expect(
       await detail({ kickoffId: "canvas", section: "people", items: [{ text: "", owner: "Ana" }] })
     ).toBe("Section: Who's here and what they do · Line: “Ana”");
+    // The card says who, as the page writes the line: a person, then their role.
+    expect(
+      await detail({
+        kickoffId: "canvas",
+        section: "people",
+        items: [
+          { text: "Designer", owner: "Ana" },
+          { text: "Developer", owner: "Ben" },
+        ],
+      })
+    ).toBe("Section: Who's here and what they do · Lines: “Ana: Designer”, “Ben: Developer”");
+    // An owned line, its owner after the quote, where a long line can't cut it off.
+    expect(
+      await detail({
+        kickoffId: "map",
+        section: "commitments",
+        items: [{ text: "Build the API and the partner's sandbox, then test it", owner: "Ana" }],
+      })
+    ).toBe(
+      "Section: Who carries which part · Line: “Build the API and the partner's sandbox…” (Ana)"
+    );
+    // An owner where the section has none is dropped, as add_items drops it.
+    expect(
+      await detail({
+        kickoffId: "map",
+        section: "resources",
+        items: [{ text: "A test phone", owner: "Lena" }],
+      })
+    ).toBe("Section: What we'll need · Line: “A test phone”");
     // The add would be refused: the card falls back to its own reading.
     expect(
       await detail({ kickoffId: "map", section: "mission", items: [{ text: "A new aim" }] })

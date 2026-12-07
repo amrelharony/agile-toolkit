@@ -30,7 +30,7 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
-import { detailLine, quotedList, quotedWords, type DetailField } from "../confirm-words";
+import { VALUE_MAX, detailLine, quotedWords, shownList, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import { browserRiskStore, serverRiskStore } from "./risk-register";
@@ -55,7 +55,12 @@ import { HYPOTHESIS_TRACKER_ID } from "@/lib/hypotheses/model";
 import { treeNodes } from "@/lib/opportunity-tree/model";
 import { readAnalyses } from "@/lib/root-cause/model";
 import { WA_ID, WA_KIND, normalizeAgreement } from "@/lib/working-agreement/model";
-import { KICKOFF_FORMAT_DEFS, kickoffSection } from "@/lib/kickoff/formats";
+import {
+  KICKOFF_FORMAT_DEFS,
+  PEOPLE_SECTION,
+  kickoffSection,
+  type KickoffSectionDef,
+} from "@/lib/kickoff/formats";
 import {
   answerOf,
   blankKickoff,
@@ -449,33 +454,51 @@ async function addItems(store: Store, params: z.infer<typeof AddItemsParams>) {
 }
 
 /**
+ * A line on the card as the page writes it (kickoff/markdown's itemLine), so
+ * the visitor sees who as well as what: the team's people as "“Ana:
+ * Designer”", the person first so a long role can't cut the name off; an
+ * owned line as "“Build the API” (Ana)", the owner outside the quote so a
+ * long line can't cut it off. The owner counts only where the section has
+ * one, as add_items keeps it. "" when the line has no words.
+ */
+function lineWords(def: KickoffSectionDef, item: { text: string; owner?: string }): string {
+  const text = oneLine(item.text);
+  const owner = def.owner ? oneLine(item.owner ?? "") : "";
+  if (def.id === PEOPLE_SECTION)
+    return quotedWords(owner && text ? `${owner}: ${text}` : owner || text);
+  if (!owner) return quotedWords(text);
+  if (!text) return quotedWords(owner);
+  return `${quotedWords(text)} (${cutLine(owner, VALUE_MAX)})`;
+}
+
+/**
  * add_items' confirm card line: the section by its label in the kickoff's
- * format (KICKOFF_FORMAT_DEFS), never its id, and the first lines quoted
- * ("Section: What we'll have done together · Lines: “Ship the API”, “Move
- * the cards”"). A section that holds one answer takes the first line only,
- * and says when it replaces the answer there. A line with no words but an
- * owner (the team's people) reads as the owner. Null, for the arguments read
- * one by one, when the add is refused: no such kickoff or section, an
- * example, no line with words, or a filled answer with no replace.
+ * format (KICKOFF_FORMAT_DEFS), never its id, and the first lines as the page
+ * writes them (lineWords: "Section: Who carries which part · Lines: “Ship
+ * the API” (Ana), “Move the cards” (Ben)"). A section that holds one answer
+ * takes the first line only, and says when it replaces the answer there.
+ * Null, for the arguments read one by one, when the add is refused: no such
+ * kickoff or section, an example, no line with words, or a filled answer
+ * with no replace.
  */
 function addItemsConfirmDetail(params: z.infer<typeof AddItemsParams>): string | null {
   const k = normalizeKickoff((ws().kickoffs ?? []).find((r) => r.id === params.kickoffId));
   if (!k || isExampleId(k.id)) return null;
   const def = kickoffSection(formatOf(k), params.section);
   if (!def) return null;
-  const lines = params.items.map((i) => i.text || i.owner || "").filter((t) => t.trim());
+  const lines = params.items.map((i) => lineWords(def, i)).filter(Boolean);
   if (lines.length === 0) return null;
   if (def.kind === "list") {
     return detailLine([
       ["Section", def.label],
-      [lines.length === 1 ? "Line" : "Lines", quotedList(lines)],
+      [lines.length === 1 ? "Line" : "Lines", shownList(lines)],
     ]);
   }
   const filled = itemsOf(k, def.id).length > 0;
   if (filled && !params.replace) return null;
   const fields: DetailField[] = [
     ["Section", def.label],
-    ["Line", quotedWords(lines[0])],
+    ["Line", lines[0]],
   ];
   if (filled) fields.push(["Replaces the answer there", ""]);
   return detailLine(fields);

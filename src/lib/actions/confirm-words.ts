@@ -64,9 +64,18 @@ export function quotedWords(text: string): string {
  * without running long. Lines with no words are skipped; "" when none has.
  */
 export function quotedList(texts: readonly string[], shown: number = 2): string {
-  const quoted = texts.map(quotedWords).filter(Boolean);
-  const head = quoted.slice(0, shown).join(", ");
-  const more = quoted.length - shown;
+  return shownList(texts.map(quotedWords), shown);
+}
+
+/**
+ * Lines already in the card's words (quoted, maybe with more after the
+ * quote: "“Build the API” (Ana)"), the first `shown` of them, then how many
+ * more, as quotedList says them. Empty ones are skipped; "" when all are.
+ */
+export function shownList(words: readonly string[], shown: number = 2): string {
+  const kept = words.filter(Boolean);
+  const head = kept.slice(0, shown).join(", ");
+  const more = kept.length - shown;
   return more > 0 ? `${head} and ${more} more` : head;
 }
 
