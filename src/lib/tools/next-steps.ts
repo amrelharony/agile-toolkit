@@ -1135,7 +1135,8 @@ const RULES: Record<string, NextStepRule<object>> = {
           {
             id: "cycle-time-move-work",
             label: "Move work to Done on the board to see cycle times",
-            detail: `${plural(finished.length, "item")} finished with a start date; a spread needs ${MIN_SAMPLE.distribution}.`,
+            // "On your boards": the page's example never counts, so say whose items these are.
+            detail: `On your boards, ${plural(finished.length, "item")} finished with a start date; a spread needs ${MIN_SAMPLE.distribution}.`,
             href: "/kanban",
           },
         ];
