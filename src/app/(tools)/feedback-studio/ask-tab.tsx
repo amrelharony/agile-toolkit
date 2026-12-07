@@ -31,7 +31,7 @@ import {
   type MutableRefObject,
 } from "react";
 import { Plus, Trash2, Users } from "lucide-react";
-import { useLoadedInstruments } from "@/components/assessments/instrument-picker";
+import { useLoadedInstruments } from "@/components/assessments/use-loaded-instruments";
 import { AssessmentRunPanel } from "@/components/assessments/run-panel";
 import type { EndLiveRoomRef } from "@/components/collab/vote-room/host-vote-room";
 import { EmptyState } from "@/components/shared/empty-state";

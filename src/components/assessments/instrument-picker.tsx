@@ -12,20 +12,23 @@
  * LIVE_PICKER_REASON): every button is disabled and the reason shows once,
  * so the room's check can't change under it.
  *
- * `useLoadedInstruments` loads the checks a tool lists (pages never import
- * an instrument module: `loadInstrument` does, on first use).
+ * `useLoadedInstruments` (loading the checks a tool lists) and
+ * LIVE_PICKER_REASON live in `use-loaded-instruments.ts`, re-exported here:
+ * a page that needs only those imports that module, not the picker's cards.
  */
 
-import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SectionCreditLine } from "@/components/sectioned/section-credit";
-import { loadInstrument } from "@/lib/assessments/catalog";
 import type { AssessmentInstrument } from "@/lib/assessments/types";
 import { cn } from "@/lib/utils";
 
-/** What the picker says while a live round is open. */
-export const LIVE_PICKER_REASON = "End the live round to change this.";
+export {
+  LIVE_PICKER_REASON,
+  useLoadedInstruments,
+  type LoadedInstruments,
+} from "./use-loaded-instruments";
 
 export interface InstrumentPickerProps {
   instruments: readonly AssessmentInstrument[];
@@ -129,52 +132,4 @@ export function InstrumentPicker({
       })}
     </div>
   );
-}
-
-export type LoadedInstruments =
-  | { status: "loading"; instruments: AssessmentInstrument[] }
-  | { status: "ready"; instruments: AssessmentInstrument[] }
-  | { status: "failed"; instruments: AssessmentInstrument[]; retry: () => void };
-
-/**
- * The checks with these ids, loaded on first use and kept in the order
- * given (an id the catalog doesn't hold is left out). A failed load says
- * so, with `retry`.
- */
-export function useLoadedInstruments(ids: readonly string[]): LoadedInstruments {
-  const key = ids.join("|");
-  const [state, setState] = useState<{
-    key: string;
-    status: "loading" | "ready" | "failed";
-    instruments: AssessmentInstrument[];
-  }>({ key, status: "loading", instruments: [] });
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let live = true;
-    const wanted = key ? key.split("|") : [];
-    setState((s) => (s.key === key && s.status === "ready" ? s : { ...s, key, status: "loading" }));
-    Promise.all(wanted.map((id) => loadInstrument(id))).then(
-      (loaded) => {
-        if (!live) return;
-        setState({
-          key,
-          status: "ready",
-          instruments: loaded.filter((i): i is AssessmentInstrument => i !== null),
-        });
-      },
-      () => {
-        if (live) setState((s) => ({ ...s, key, status: "failed" }));
-      }
-    );
-    return () => {
-      live = false;
-    };
-  }, [key, attempt]);
-
-  const retry = useCallback(() => setAttempt((n) => n + 1), []);
-  const instruments = state.key === key ? state.instruments : [];
-  const status = state.key === key ? state.status : "loading";
-  if (status === "failed") return { status, instruments, retry };
-  return { status, instruments };
 }

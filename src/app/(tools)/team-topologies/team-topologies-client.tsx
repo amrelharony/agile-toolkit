@@ -14,7 +14,7 @@ import {
   Trash2,
   Workflow,
 } from "lucide-react";
-import { useLoadedInstruments } from "@/components/assessments/instrument-picker";
+import { useLoadedInstruments } from "@/components/assessments/use-loaded-instruments";
 import { CellBoard } from "@/components/boards/cell-board";
 import type { EndLiveRoomRef } from "@/components/collab/vote-room/host-vote-room";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";

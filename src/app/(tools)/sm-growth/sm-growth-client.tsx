@@ -18,7 +18,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ClipboardCheck, ListTodo, Radar } from "lucide-react";
-import { useLoadedInstruments } from "@/components/assessments/instrument-picker";
+import { useLoadedInstruments } from "@/components/assessments/use-loaded-instruments";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ActionRow } from "@/components/shared/action-row";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
