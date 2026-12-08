@@ -2137,6 +2137,7 @@ export function WhiteboardCanvas({
           // accurate without the layout cost.
           viewportRect={viewportRectRef.current}
           chromeInsets={chromeInsets}
+          getSafeRect={getSafeRect}
           onPublish={(text) => publish({ chatBubble: { text, expiresAt: Date.now() + 6_000 } })}
           onClose={() => setChatComposerScreen(null)}
         />

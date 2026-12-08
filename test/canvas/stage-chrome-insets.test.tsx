@@ -230,6 +230,49 @@ describe("the align bar and the cursor chat beside the tool rail and the toolbar
     expect(box().style.top).toBe("320px");
     expect(box().style.left).toBe("64px");
   });
+
+  it("keeps the cursor-chat field in the board's room, above the keyboard as it comes up", () => {
+    // The board's room: 400 x 300, then 400 x 180 once a keyboard is up.
+    let room = { x: 0, y: 0, w: 400, h: 300 };
+    const listeners = new Map<string, () => void>();
+    Object.defineProperty(window, "visualViewport", {
+      configurable: true,
+      value: {
+        height: 600,
+        offsetTop: 0,
+        addEventListener: (type: string, fn: () => void) => listeners.set(type, fn),
+        removeEventListener: (type: string) => listeners.delete(type),
+      },
+    });
+    const frames = stubFrames();
+    try {
+      const getSafeRect = () => room;
+      render(
+        <ChatComposer
+          screen={{ x: 390, y: 290 }}
+          viewportRect={{ left: 0, top: 0 }}
+          chromeInsets={{ top: 54, left: 56 }}
+          getSafeRect={getSafeRect}
+          onPublish={() => {}}
+          onClose={() => {}}
+        />
+      );
+      const box = () => screen.getByRole("textbox", { name: "Cursor chat" }).parentElement!;
+      // Its 220 x 32 field kept 8 px inside the room: 400 - 220 - 8, 300 - 32 - 8.
+      expect(box().style.left).toBe("172px");
+      expect(box().style.top).toBe("260px");
+      room = { x: 0, y: 0, w: 400, h: 180 };
+      act(() => {
+        listeners.get("resize")?.();
+        frames.run(1);
+      });
+      expect(box().style.top).toBe("140px");
+      expect(box().style.left).toBe("172px");
+    } finally {
+      frames.restore();
+      Reflect.deleteProperty(window, "visualViewport");
+    }
+  });
 });
 
 describe("measureChromeInsets", () => {
