@@ -254,6 +254,54 @@ describe("the touch reveal", () => {
     expect(useCanvasStore.getState().camera).toEqual({ x: 0, y: 0, zoom: 1 });
   });
 
+  describe("in Select more", () => {
+    // One sticky far off to the left, out of view; the shape in view.
+    const far = { ...s1, x: -900 };
+    beforeEach(() => {
+      stubChrome(() => null);
+      useBoardChromeStore.setState({ selectMore: true });
+      useWorkspaceStore.setState({ whiteboardObjects: [far, r1] });
+    });
+    afterEach(() => useBoardChromeStore.setState({ selectMore: false }));
+
+    it("reveals only what a tap adds, so the camera doesn't jump to the whole selection", () => {
+      renderBoard();
+      act(() => useCanvasStore.getState().setSelection(["s1"]));
+      tap(objectEl("r1"), 450, 150);
+      expect(useCanvasStore.getState().selection).toEqual(["s1", "r1"]);
+      act(() => frames.run(2));
+      // The shape stays under the finger.
+      expect(useCanvasStore.getState().camera).toEqual({ x: 0, y: 0, zoom: 1 });
+    });
+
+    it("reveals nothing when a tap takes one out", () => {
+      renderBoard();
+      act(() => useCanvasStore.getState().setSelection(["s1", "r1"]));
+      tap(objectEl("r1"), 450, 150);
+      expect(useCanvasStore.getState().selection).toEqual(["s1"]);
+      act(() => frames.run(2));
+      expect(useCanvasStore.getState().camera).toEqual({ x: 0, y: 0, zoom: 1 });
+    });
+
+    it("with the Style peek open, reveals only what joins the selection", () => {
+      renderBoard();
+      act(() => useCanvasStore.getState().setSelection(["r1"]));
+      openStyle();
+      act(() => frames.run(2));
+      expect(useCanvasStore.getState().camera).toEqual({ x: 0, y: 0, zoom: 1 });
+      // Joined from off screen (a long-press's lasso, Select all): revealed.
+      act(() => useCanvasStore.getState().setSelection(["r1", "s1"]));
+      act(() => frames.run(2));
+      expect(useCanvasStore.getState().camera.x).toBe(-908);
+      // Back to the shape, with both selected: a tap on it changes nothing
+      // there, and the camera doesn't go to the pair.
+      act(() => useCanvasStore.getState().setCamera({ x: 0, y: 0, zoom: 1 }));
+      act(() => useCanvasStore.getState().setSelection(["r1", "s1"].reverse()));
+      act(() => frames.run(2));
+      expect(useCanvasStore.getState().camera).toEqual({ x: 0, y: 0, zoom: 1 });
+    });
+  });
+
   it("keeps the selection clear of the Style peek as it opens", () => {
     // The peek takes the board's bottom 200 px.
     stubChrome((el) => (el.getAttribute("role") === "dialog" ? [0, 400, 800, 600] : null));

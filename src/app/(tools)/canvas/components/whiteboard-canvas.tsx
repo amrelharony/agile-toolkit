@@ -1531,27 +1531,34 @@ export function WhiteboardCanvas({
   // leaves (lib/board-safe-rect: the top bar, the bottom row, Amr, an open
   // Style peek), so the selection bar and the peek never sit over what
   // they act on. A pan only, the least that does it: never a zoom, and
-  // nothing when it is in view already.
-  const revealSelection = useCallback(() => {
-    const viewport = viewportRef.current;
-    if (!viewport || !isCompactBoardViewport()) return;
-    const s = useCanvasStore.getState();
-    if (s.drag || s.resize || s.rotation || s.presentationFrameIndex !== null) return;
-    const byId = objectsByIdRef.current;
-    let bbox: Rect | null = null;
-    for (const id of s.selection) {
-      const o = byId.get(id);
-      if (!o) continue;
-      bbox = bbox ? rectUnion(bbox, normalizedRect(o)) : normalizedRect(o);
-    }
-    if (!bbox) return;
-    const next = panRectIntoView(s.camera, bbox, readBoardSafeRect(viewport, size, true));
-    if (next !== s.camera) setCamera(next);
-  }, [viewportRef, size, setCamera]);
-  // A tap: a finger that went down and up in place and changed the
-  // selection. Read a frame after it lifts, once the press's own handlers
-  // have set the selection. A drag moves the selection itself, and a
-  // second finger makes a pinch: neither reveals.
+  // nothing when it is in view already. `ids`: only those of it (what a
+  // tap just added), not the whole selection.
+  const revealSelection = useCallback(
+    (ids?: readonly string[]) => {
+      const viewport = viewportRef.current;
+      if (!viewport || !isCompactBoardViewport()) return;
+      const s = useCanvasStore.getState();
+      if (s.drag || s.resize || s.rotation || s.presentationFrameIndex !== null) return;
+      const byId = objectsByIdRef.current;
+      let bbox: Rect | null = null;
+      for (const id of ids ?? s.selection) {
+        const o = byId.get(id);
+        if (!o) continue;
+        bbox = bbox ? rectUnion(bbox, normalizedRect(o)) : normalizedRect(o);
+      }
+      if (!bbox) return;
+      const next = panRectIntoView(s.camera, bbox, readBoardSafeRect(viewport, size, true));
+      if (next !== s.camera) setCamera(next);
+    },
+    [viewportRef, size, setCamera]
+  );
+  // A tap: a finger that went down and up in place and added to the
+  // selection, or chose another. What it added is revealed, not the rest:
+  // in Select more the camera mustn't jump to the whole selection on each
+  // add (the new one slides out from under the finger), nor at all when a
+  // tap takes one out. Read a frame after it lifts, once the press's own
+  // handlers have set the selection. A drag moves the selection itself,
+  // and a second finger makes a pinch: neither reveals.
   useEffect(() => {
     const viewport = viewportRef.current;
     if (!compactBoard || !viewport) return;
@@ -1576,10 +1583,9 @@ export function WhiteboardCanvas({
       if (pastDragSlop(e.clientX - p.x, e.clientY - p.y, DRAG_SLOP_PX.touch)) return;
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        const now = useCanvasStore.getState().selection;
-        const same =
-          now.length === p.selection.length && now.every((id, i) => id === p.selection[i]);
-        if (now.length > 0 && !same) revealSelection();
+        const before = new Set(p.selection);
+        const added = useCanvasStore.getState().selection.filter((id) => !before.has(id));
+        if (added.length > 0) revealSelection(added);
       });
     };
     viewport.addEventListener("pointerdown", onDown, true);
@@ -1595,10 +1601,24 @@ export function WhiteboardCanvas({
   // The Style peek, as it opens and as another object takes it over: its
   // selection kept clear of it once it is laid out and has slid in (read
   // mid-slide, it is most of its height lower than where it settles).
+  // While it stays open, only what joins the selection is revealed, as
+  // for a tap.
   const selectionKey = selection.join(",");
+  // What it has revealed since it opened (null: closed, or nothing yet).
+  const peekRevealedRef = useRef<ReadonlySet<string> | null>(null);
   useEffect(() => {
-    if (boardSheet !== "style" || !compactBoard || !selectionKey) return;
-    return afterBoardChromeSettles(() => revealSelection());
+    if (boardSheet !== "style" || !compactBoard || !selectionKey) {
+      peekRevealedRef.current = null;
+      return;
+    }
+    const now = useCanvasStore.getState().selection;
+    const before = peekRevealedRef.current;
+    const ids = before ? now.filter((id) => !before.has(id)) : undefined;
+    if (ids?.length === 0) return;
+    return afterBoardChromeSettles(() => {
+      peekRevealedRef.current = new Set(now);
+      revealSelection(ids);
+    });
   }, [boardSheet, compactBoard, selectionKey, revealSelection]);
 
   // The board menu's rows, at the point the finger was held.
