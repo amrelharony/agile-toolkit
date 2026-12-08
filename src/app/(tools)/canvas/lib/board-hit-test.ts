@@ -2,12 +2,17 @@ import { normalizedRect, type Rect, type Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 
 /**
- * World-space hit tests for the touch model. A finger's gesture is read
- * from what lies under it on the board, not from the DOM element the
- * press landed on: a double-tap that ends on a sticky edits it, one that
- * ends on bare board fits, and a frame's body counts as bare board until
- * the frame is selected (so a finger on a big frame pans the board
- * instead of dragging the frame away).
+ * Hit tests for the touch model. A finger's gesture is read from what
+ * lies under it on the board: a double-tap that ends on a sticky edits
+ * it, one that ends on bare board fits, and a frame's body counts as
+ * bare board until the frame is selected (so a finger on a big frame
+ * pans the board instead of dragging the frame away).
+ *
+ * The element a press landed on answers first when it belongs to an
+ * object (objects' elements carry their id, a label tab its container's):
+ * what's drawn there can differ from the stored geometry, as a text box
+ * grows with its lines, a connector is a routed stroke and a label tab
+ * is as wide as its text. Otherwise the board is tested in world space.
  */
 
 /** Containers whose body is board to a finger until they're selected. */
@@ -32,7 +37,8 @@ export function isTextBearing(o: WhiteboardObject): boolean {
   );
 }
 
-/** Thin strokes with no body a fingertip could reliably land on. */
+/** Thin strokes, with no body a point could reliably land on: only their
+ * elements find them (doubleTapTarget). */
 const isStroke = (o: WhiteboardObject) =>
   o.type === "connector" || o.type === "line" || o.type === "arrow" || o.type === "freehand";
 
@@ -110,6 +116,15 @@ export function titleTabOf(target: EventTarget | null): string | null {
   return target.closest(`[${TITLE_TAB_ATTR}]`)?.getAttribute(TITLE_TAB_ATTR) ?? null;
 }
 
+/** Marks an object's element (a connector's stroke and label too) with its id. */
+export const OBJECT_ID_ATTR = "data-canvas-object-id";
+
+/** The object whose element `target` (a press's element) is in, or null. */
+export function objectIdOf(target: EventTarget | null): string | null {
+  if (typeof Element === "undefined" || !(target instanceof Element)) return null;
+  return target.closest(`[${OBJECT_ID_ATTR}]`)?.getAttribute(OBJECT_ID_ATTR) ?? null;
+}
+
 /** Whether `world` lies on `o` (a container's label tab included). */
 export function hitsObject(o: WhiteboardObject, world: Vec2): boolean {
   if (isStroke(o)) return false;
@@ -135,6 +150,24 @@ export function objectAtPoint(
   }
   if (!top) return null;
   return pansAsBoard(top, isTitleTab(top, world), selection) ? null : top;
+}
+
+/**
+ * What a double-tap landed on: the object whose element its second press
+ * hit (`pressed`), else the topmost at `world`. Null is bare board, as is
+ * an unselected frame's or kanban's body.
+ */
+export function doubleTapTarget(
+  objects: readonly WhiteboardObject[],
+  world: Vec2,
+  selection: readonly string[],
+  pressed: EventTarget | null
+): WhiteboardObject | null {
+  const tab = titleTabOf(pressed);
+  const id = tab ?? objectIdOf(pressed);
+  const o = id === null ? undefined : objects.find((x) => x.id === id);
+  if (o) return pansAsBoard(o, tab === o.id, selection) ? null : o;
+  return objectAtPoint(objects, world, selection);
 }
 
 /**

@@ -37,6 +37,7 @@ export function TextObject({
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       data-canvas-object-kind="text"
+      data-canvas-object-id={o.id}
       onPointerDown={editing ? undefined : handle}
       onDoubleClick={dblClick}
       style={{

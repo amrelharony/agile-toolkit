@@ -28,6 +28,7 @@ export function KanbanObject({
   return (
     <div
       data-canvas-object-kind="kanban"
+      data-canvas-object-id={o.id}
       onPointerDown={handle}
       style={{
         position: "absolute",

@@ -175,9 +175,12 @@ function ConnectorLayerImpl({
           <g key={c.id}>
             {/* Invisible wide hit target. Stroke is `transparent` (not
                 "none") so the SVG hit-tester treats it as fillable for
-                pointer events. 12px is comfortable on touch screens. */}
+                pointer events. 12px is comfortable on touch screens. It
+                carries the connector's id, as objects' elements do, so a
+                double-tap on it edits the label (lib/board-hit-test). */}
             {interactive && (
               <path
+                data-canvas-object-id={c.id}
                 d={path.d}
                 fill="none"
                 stroke="transparent"
@@ -220,6 +223,7 @@ function ConnectorLayerImpl({
               />
             ) : c.label ? (
               <text
+                data-canvas-object-id={c.id}
                 x={(path.start.x + path.end.x) / 2}
                 y={(path.start.y + path.end.y) / 2 - 4}
                 fontSize={12}

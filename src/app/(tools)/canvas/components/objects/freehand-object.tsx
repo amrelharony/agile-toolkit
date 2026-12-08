@@ -71,6 +71,7 @@ export function FreehandObject({
     <div
       onPointerDown={handle}
       data-canvas-object-kind="freehand"
+      data-canvas-object-id={o.id}
       style={{
         position: "absolute",
         left: 0,

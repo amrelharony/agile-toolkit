@@ -44,6 +44,7 @@ export function EmbedObject({
     <div
       onPointerDown={handle}
       data-canvas-object-kind="embed"
+      data-canvas-object-id={o.id}
       style={{
         position: "absolute",
         left: 0,

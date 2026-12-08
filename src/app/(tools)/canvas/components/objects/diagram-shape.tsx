@@ -98,6 +98,7 @@ export function DiagramShape({
         onDoubleClick?.();
       }}
       data-canvas-object-kind="diagramShape"
+      data-canvas-object-id={object.id}
       style={{
         position: "absolute",
         left: 0,

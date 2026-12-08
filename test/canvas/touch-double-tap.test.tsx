@@ -15,6 +15,7 @@ import {
   imageFixture,
   stickyFixture,
   tableFixture,
+  textFixture,
 } from "./object-fixtures";
 import { GestureHarness, pointerAt, stubBoardLayout, touchPointer } from "./touch-harness";
 
@@ -30,7 +31,7 @@ vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import type { WhiteboardConnector, WhiteboardObject } from "@/lib/stores/workspace-types";
 
 afterEach(() => {
   cleanup();
@@ -176,9 +177,66 @@ describe("a double-tap on the board edits", () => {
 
   it("a frame: its name, from the name tab", () => {
     renderBoard([frameFixture({ id: "f", boardId: BOARD, x: 100, y: 100, w: 300, h: 200 })]);
-    tapTwice(objectEl("frame"), 150, 90);
+    const tab = document.querySelector('[data-canvas-title-tab="f"]') as HTMLElement;
+    tapTwice(tab, 150, 90);
     expect(useCanvasStore.getState().editingObjectId).toBe("f");
     expect(screen.getByRole("textbox", { name: "Frame name" })).toBeInTheDocument();
+  });
+
+  it("a text box: on a line it grew below its stored height, over a sticky", () => {
+    // 240 x 40 stored; three lines of 18 px text draw it about 80 tall,
+    // over a sticky whose top is at y 130.
+    const before = useCanvasStore.getState().camera;
+    renderBoard([
+      stickyFixture({ id: "s", boardId: BOARD, x: 100, y: 130, w: 100, h: 100, z: 1 }),
+      textFixture({ id: "t", boardId: BOARD, x: 100, y: 100, w: 240, h: 40, z: 2 }),
+    ]);
+    tapTwice(objectEl("text"), 150, 170);
+    expect(useCanvasStore.getState().editingObjectId).toBe("t");
+    expect(useCanvasStore.getState().selection).toEqual(["t"]);
+    // No fit either.
+    expect(useCanvasStore.getState().camera).toBe(before);
+  });
+
+  it("a connector: its label, from its stroke", () => {
+    const before = useCanvasStore.getState().camera;
+    const connector: WhiteboardConnector = {
+      id: "c",
+      boardId: BOARD,
+      type: "connector",
+      x: 0,
+      y: 0,
+      w: 0,
+      h: 0,
+      z: 3,
+      version: 1,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      fromId: "a",
+      toId: "b",
+      routing: "straight",
+      stroke: "#94a3b8",
+      strokeWidth: 2,
+      label: "depends on",
+    };
+    renderBoard([
+      stickyFixture({ id: "a", boardId: BOARD, x: 100, y: 100, w: 100, h: 100, z: 1 }),
+      stickyFixture({ id: "b", boardId: BOARD, x: 400, y: 100, w: 100, h: 100, z: 2 }),
+      connector,
+    ]);
+    const stroke = document.querySelector('path[data-canvas-object-id="c"]') as Element;
+    tapTwice(stroke, 300, 150);
+    expect(useCanvasStore.getState().editingObjectId).toBe("c");
+    expect(screen.getByRole("textbox", { name: "Connector label" })).toHaveValue("depends on");
+    expect(useCanvasStore.getState().camera).toBe(before);
+  });
+
+  it("an unselected frame's body: fits, even right below its name", () => {
+    renderBoard([frameFixture({ id: "f", boardId: BOARD, x: 100, y: 100, w: 300, h: 200 })]);
+    const before = useCanvasStore.getState().camera;
+    tapTwice(objectEl("frame"), 150, 105);
+    expect(useCanvasStore.getState().editingObjectId).toBeNull();
+    expect(useCanvasStore.getState().camera).not.toEqual(before);
   });
 
   it("a table: the cell under the finger", () => {

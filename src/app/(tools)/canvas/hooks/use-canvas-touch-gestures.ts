@@ -12,7 +12,7 @@ import {
   LONG_PRESS_SLOP_PX,
   TOUCH_DBLCLICK_SHADOW_MS,
 } from "../lib/gesture-constants";
-import { objectAtPoint } from "../lib/board-hit-test";
+import { doubleTapTarget } from "../lib/board-hit-test";
 
 /**
  * Multi-touch gestures for the canvas viewport.
@@ -50,8 +50,9 @@ import { objectAtPoint } from "../lib/board-hit-test";
  * A long-press asks `onLongPress` first: the pointer machine takes one
  * on bare board (its menu opens on release). Anything else gets the
  * marked `contextmenu` the object menu opens on. A double-tap is read
- * from what lies under the finger on the board (lib/board-hit-test): an
- * object goes to `onObjectDoubleTap` (it edits), bare board fits.
+ * from what lies under the finger (lib/board-hit-test: the element its
+ * second press hit, else the board in world space): an object goes to
+ * `onObjectDoubleTap` (it edits), bare board fits.
  *
  * The double-tap and long-press thresholds live in lib/gesture-constants.
  */
@@ -286,7 +287,13 @@ export function useCanvasTouchGestures(params: {
   // synthesis. So we listen for pointerdown / pointerup directly and
   // measure timings here. The press lives in refs so `cancelPress` (the
   // pointer machine's pinch cancel) can drop it from outside.
-  const pressRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
+  const pressRef = useRef<{
+    x: number;
+    y: number;
+    pointerId: number;
+    /** The element the press landed on. */
+    target: EventTarget | null;
+  } | null>(null);
   const timerRef = useRef<number | null>(null);
   const lastTapRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const cancelPress = useCallback(() => {
@@ -335,15 +342,16 @@ export function useCanvasTouchGestures(params: {
     };
 
     // A double-tap edits the object under the finger, or fits on bare
-    // board. Read from the board, not the element the tap ended on: a
-    // frame's body is bare board until the frame is selected.
-    const onDoubleTap = (clientX: number, clientY: number) => {
+    // board. Read from what its second press landed on (a connector's
+    // stroke, a text box grown past its stored height), else the board:
+    // a frame's body is bare board until the frame is selected.
+    const onDoubleTap = (clientX: number, clientY: number, pressed: EventTarget | null) => {
       const onObject = onObjectDoubleTapRef.current;
       if (onObject) {
         const rect = viewportRectRef.current ?? el.getBoundingClientRect();
         const cam = getCameraRef.current?.() ?? cameraRef.current;
         const world = screenToWorld({ x: clientX - rect.left, y: clientY - rect.top }, cam);
-        const hit = objectAtPoint(objectsRef.current, world, selectionRef.current);
+        const hit = doubleTapTarget(objectsRef.current, world, selectionRef.current ?? [], pressed);
         if (hit) {
           onObject(hit.id, world);
           return;
@@ -373,7 +381,12 @@ export function useCanvasTouchGestures(params: {
         return;
       }
       clearLongPress();
-      pressRef.current = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+      pressRef.current = {
+        x: e.clientX,
+        y: e.clientY,
+        pointerId: e.pointerId,
+        target: e.target,
+      };
       const pressTarget = e.target;
       timerRef.current = window.setTimeout(() => {
         timerRef.current = null;
@@ -433,7 +446,7 @@ export function useCanvasTouchGestures(params: {
         if (Math.hypot(ddx, ddy) <= DOUBLE_TAP_PX) {
           lastTapRef.current = null;
           lastDoubleTap = now;
-          onDoubleTap(e.clientX, e.clientY);
+          onDoubleTap(e.clientX, e.clientY, origin.target);
           return;
         }
       }

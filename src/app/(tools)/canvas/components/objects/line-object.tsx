@@ -39,6 +39,7 @@ export function LineObject({
     <div
       onPointerDown={handle}
       data-canvas-object-kind={o.type}
+      data-canvas-object-id={o.id}
       style={{
         position: "absolute",
         left: 0,

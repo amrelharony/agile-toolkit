@@ -293,6 +293,7 @@ export function TableObject({
       ref={rootRef}
       onPointerDown={onPointerDown}
       data-canvas-object-kind="table"
+      data-canvas-object-id={object.id}
       style={{
         position: "absolute",
         left: 0,
