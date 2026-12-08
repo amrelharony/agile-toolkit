@@ -48,6 +48,7 @@ import type { Validation } from "@/lib/utils/form";
 import { AGENDA_MAX, AgendaItemRow, STATUS_TONE } from "./agenda-item";
 import { CadenceSection } from "./cadence-section";
 import { DetailsForm } from "./details-form";
+import { FromCoaching } from "./from-coaching";
 import { buildExample, type OneOnOneExample } from "./example";
 import { oneOnOnesToMarkdown } from "./markdown";
 import {
@@ -563,6 +564,7 @@ export function OneOnOneClient() {
           <div className="text-xs uppercase tracking-wider text-sub mb-2">Agenda</div>
           <div className="mb-3">
             <AgendaAddForm onAdd={(text) => addAgendaItem(activeMeeting, text)} />
+            <FromCoaching meeting={activeMeeting} preview={preview} onAdd={addAgendaItem} />
           </div>
 
           {activeMeeting.agenda.length === 0 ? (
@@ -635,7 +637,9 @@ export function OneOnOneClient() {
                       ) : (
                         <ChevronRight className="w-3.5 h-3.5 text-sub" aria-hidden="true" />
                       )}
-                      <span className="text-sm text-text truncate">
+                      {/* Wraps on a phone rather than cut the report's name off; one
+                          line, cut short, from sm up where there's room. */}
+                      <span className="min-w-0 break-words text-sm text-text sm:truncate">
                         {m.date || "No date"} · {m.manager} ↔ {m.report}
                       </span>
                       <span className="text-xs text-sub shrink-0">

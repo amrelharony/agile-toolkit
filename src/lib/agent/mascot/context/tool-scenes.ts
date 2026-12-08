@@ -625,6 +625,110 @@ export const TOOL_SCENES: readonly ToolScenes[] = [
     actions: { sprint_committed: ["ship.rocket"], stories_returned: ["x104"] },
   },
   { toolId: "kudos", open: [], actions: { kudos_sent: ["kudos"] } },
+  // A feedback note saved is a note written, as in the 1:1 chair; a round's totals saved is the team under one shield.
+  {
+    toolId: "feedback-studio",
+    open: ["chat"],
+    actions: { note_saved: ["chat.note"], round_saved: ["shield.together"] },
+  },
+  // Amr notes a new coaching talk and thinks along as lines go in; session_done and agreement_agreed cheer in the same tick: no scene.
+  {
+    toolId: "coaching-studio",
+    open: ["chat"],
+    actions: { session_started: ["chat.note"], lines_added: ["sticky.think"] },
+  },
+  // A team check's totals saved is the team cared for, as in Health Check; its room's reveal plays the health reveal.
+  {
+    toolId: "team-assessments",
+    open: ["health"],
+    actions: { round_saved: ["health.care"], round_revealed: ["health.reveal"] },
+  },
+  // A session logged (typed or from its ROTI round) cheers in the same tick as delivery_logged, so the scene keys on the cheer: Amr teaches, as in the Skills Matrix.
+  {
+    toolId: "training-planner",
+    open: ["skills"],
+    actions: { amr_cheer: ["skills.teach"] },
+  },
+  // A community session logged cheers in the same tick as session_logged, so the scene keys on the cheer: the community under one shield.
+  {
+    toolId: "community-of-practice",
+    open: ["shield"],
+    actions: { amr_cheer: ["shield.together"] },
+  },
+  // A scorecard submitted is an interview's notes taken, as in User Interviews. The page
+  // cheers nothing, so the scene keys on the logged name; it reads no candidate or score.
+  {
+    toolId: "hiring-kit",
+    open: ["interview"],
+    actions: { scorecard_submitted: ["interview.note"] },
+  },
+  // A note on a pattern makes him think along; a pattern sent to the next retro is a to-do
+  // taken, as in the Parking Lot. Trying to Using cheers ("scrum-guide", "milestone") in the
+  // same tick as pattern_adopted: no scene.
+  {
+    toolId: "scrum-guide",
+    open: [],
+    actions: { pattern_note_saved: ["sticky.think"], pattern_sent: ["todo.take"] },
+  },
+  // A delegation, motivators or values round saved turns the cards face up, and a level
+  // agreed is the team settling on a card, as in Planning Poker; a sort saved is a note
+  // written, as in the 1:1 chair. board_agreed and values_agreed cheer ("management-kit",
+  // "agreed") in the same tick: no scene. It reads no name, order or level.
+  {
+    toolId: "management-kit",
+    open: [],
+    actions: {
+      round_saved: ["poker.reveal"],
+      level_agreed: ["poker.agree"],
+      sort_saved: ["chat.note"],
+    },
+  },
+  // A live quiz opening is Amr presenting, as at a Sprint Review; a game finished alone or
+  // on one screen is a goal hit, as in the Sprint Goal. The room's own end cheers from the
+  // base's room host, not this page, so it gets no scene. Nothing reads a name or an answer.
+  {
+    toolId: "quiz",
+    open: [],
+    actions: {
+      live_started: ["demo.present"],
+      practice_finished: ["goal.hit"],
+      screen_finished: ["goal.hit"],
+    },
+  },
+  // An audit line sent to the next retro is a to-do taken, as in the Parking Lot; evidence
+  // added is a note written, as in the 1:1 chair. A step done cheers ("sm-growth", "done")
+  // in the same tick as step_done, so the scene keys on the cheer: the plan grows.
+  {
+    toolId: "sm-growth",
+    open: [],
+    actions: {
+      audit_line_sent: ["todo.take"],
+      evidence_added: ["chat.note"],
+      amr_cheer: ["tree.grow"],
+    },
+  },
+  // Closing an open space is the event shipped, as a release is. Close the event dances
+  // ("open-space", "milestone") in the same tick as event_closed, and the dance outranks
+  // the action's scene, so the scene keys on the dance. It reads no title or name.
+  { toolId: "open-space", open: [], actions: { amr_dance: ["ship"] } },
+  // A team's load check saved cheers ("team-topologies", "result") in the same tick as
+  // load_recorded, so the scene keys on the cheer: the team cared for, as in Team Assessments.
+  { toolId: "team-topologies", open: [], actions: { amr_cheer: ["health.care"] } },
+  // A change marked Done cheers ("reteaming", "done") in the same tick as reteaming_done, so
+  // the scene keys on the cheer: the new teams under one shield. It reads no name or team.
+  { toolId: "reteaming", open: [], actions: { amr_cheer: ["shield.together"] } },
+  // Choose this one cheers ("meddlers", "agreed") in the same tick as structure_chosen, so the
+  // scene keys on the cheer: the team settling on one, as in Planning Poker.
+  { toolId: "meddlers", open: [], actions: { amr_cheer: ["poker.agree"] } },
+  // A round started (a dot game or ball pass round on the dock, a coin-flip round, a real-coin
+  // stopwatch) is the timer set, and the dock's round running out plays the timer done, as on
+  // Ice Breaker. Finish game dances ("flow-games", "milestone") with no scene of its own. It
+  // reads no player's or team's name.
+  {
+    toolId: "flow-games",
+    open: [],
+    actions: { round_started: ["timer"], timer_finished: ["timer.done"] },
+  },
 ];
 
 const BY_TOOL = new Map(TOOL_SCENES.map((t) => [t.toolId, t]));

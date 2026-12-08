@@ -124,6 +124,7 @@ afterEach(() => {
 // ─────────────────────────────────────────────────────────────
 describe("the catalog", () => {
   it("keeps every saved structure id", () => {
+    // The twelve first, in today's order; the fourteen of P3.8 appended after.
     expect(LS_CATALOG.map((x) => x.id)).toEqual([
       "ls-1-2-4-all",
       "ls-impromptu",
@@ -137,6 +138,20 @@ describe("the catalog", () => {
       "ls-cafe",
       "ls-triz",
       "ls-open-space",
+      "ls-15-percent",
+      "ls-min-specs",
+      "ls-what-so-what",
+      "ls-wicked-questions",
+      "ls-critical-uncertainties",
+      "ls-appreciative-interviews",
+      "ls-heard-seen-respected",
+      "ls-purpose-to-practice",
+      "ls-star",
+      "ls-social-network-webbing",
+      "ws-lightning-decision-jam",
+      "ws-how-now-wow",
+      "ws-sparring",
+      "ws-force-field",
     ]);
     expect(isLsStructureId("ls-troika")).toBe(true);
     expect(isLsStructureId("1-2-4")).toBe(false);
@@ -191,11 +206,25 @@ describe("filters", () => {
   it("filters by purpose, ceremony and timing", () => {
     const ids = (f: Partial<typeof NO_FILTERS>) =>
       filterStructures(LS_CATALOG, { ...NO_FILTERS, ...f }).map((x) => x.id);
-    expect(ids({ purpose: "get-help" })).toEqual(["ls-wise-crowds", "ls-troika"]);
-    expect(ids({ purpose: "prioritize" })).toEqual(["ls-25-10"]);
-    expect(ids({ ceremony: "refinement" })).toEqual(["ls-1-2-4-all", "ls-wise-crowds"]);
+    expect(ids({ purpose: "get-help" })).toEqual([
+      "ls-wise-crowds",
+      "ls-troika",
+      "ls-15-percent",
+      "ws-sparring",
+    ]);
+    expect(ids({ purpose: "prioritize" })).toEqual([
+      "ls-25-10",
+      "ws-lightning-decision-jam",
+      "ws-how-now-wow",
+    ]);
+    expect(ids({ ceremony: "refinement" })).toEqual([
+      "ls-1-2-4-all",
+      "ls-wise-crowds",
+      "ws-how-now-wow",
+      "ws-sparring",
+    ]);
     expect(ids({ ceremony: "retro", timing: "under 15 min" })).toEqual(["ls-1-2-4-all"]);
-    expect(ids({ purpose: "ideas", people: 6 })).toEqual(["ls-1-2-4-all"]);
+    expect(ids({ purpose: "ideas", people: 6 })).toEqual(["ls-1-2-4-all", "ws-how-now-wow"]);
     expect([14, 15, 30, 31].map(bucketFor)).toEqual([
       "under 15 min",
       "15-30 min",
@@ -230,17 +259,18 @@ describe("filters", () => {
     );
     const retro = { ...NO_FILTERS, ceremony: "retro" as const };
     expect(lsVerdict({ matches: filterStructures(LS_CATALOG, retro), filters: retro })).toBe(
-      "8 structures fit in a retro; 1-2-4-All is the quickest (12 min)."
+      "18 structures fit in a retro; 1-2-4-All is the quickest (12 min)."
     );
     expect(lsVerdict({ matches: LS_CATALOG, filters: NO_FILTERS })).toBe(
-      "12 structures to choose from; 1-2-4-All is the quickest (12 min)."
+      "26 structures to choose from; 1-2-4-All is the quickest (12 min)."
     );
-    const none = { ...NO_FILTERS, people: 3, purpose: "prioritize" as const };
+    const none = { ...NO_FILTERS, people: 2, purpose: "prioritize" as const };
     const relax = relaxLsFilter(LS_CATALOG, none);
-    // Three people can run 9 Whys and Troika; 25/10 needs ten.
-    expect(relax).toEqual({ filter: "purpose", count: 2 });
+    // Two people can run 9 Whys, 15% Solutions, What So What and Force Field;
+    // every prioritizing format needs three or more.
+    expect(relax).toEqual({ filter: "purpose", count: 4 });
     expect(lsVerdict({ matches: [], filters: none, relax })).toBe(
-      "No structure fits 3 people to prioritize. Remove the Purpose filter to see 2."
+      "No structure fits 2 people to prioritize. Remove the Purpose filter to see 4."
     );
     expect(relaxLsFilter(LS_CATALOG, NO_FILTERS)).toBeNull();
   });
@@ -381,11 +411,14 @@ describe("the page", () => {
     await mount();
     expect(screen.getByText(/No favorites yet/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Load an example retro plan" }));
-    expect(favorites().map((f) => f.structureId)).toEqual([
-      "ls-impromptu",
-      "ls-1-2-4-all",
-      "ls-25-10",
-    ]);
+    // The example loads on click.
+    await waitFor(() =>
+      expect(favorites().map((f) => f.structureId)).toEqual([
+        "ls-impromptu",
+        "ls-1-2-4-all",
+        "ls-25-10",
+      ])
+    );
     expect(screen.getByText(/Example data\./)).toBeInTheDocument();
     const retro = within(screen.getByRole("group", { name: "Ceremony" }));
     expect(retro.getByRole("button", { name: "Retro" })).toHaveAttribute("aria-pressed", "true");
@@ -460,13 +493,27 @@ describe("the page", () => {
         name: "Get help",
       })
     );
-    expect(shownNames()).toEqual(["Wise Crowds", "Troika Consulting"]);
+    expect(shownNames()).toEqual(["Wise Crowds", "Troika Consulting", "15% Solutions", "Sparring"]);
     fireEvent.change(screen.getByLabelText(/People/), { target: { value: "2" } });
+    // 15% Solutions runs from two people.
     expect(
-      screen.getAllByText(/No structure fits 2 people to get help with a challenge/).length
+      screen.getByText(
+        "1 structure fits 2 people to get help with a challenge: 15% Solutions (20 min)."
+      )
+    ).toBeInTheDocument();
+    // TRIZ and Min Specs both need four.
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Purpose" })).getByRole("button", {
+        name: "Stop doing",
+      })
+    );
+    expect(
+      screen.getAllByText(
+        "No structure fits 2 people to stop what holds you back. Remove the Purpose filter to see 4."
+      ).length
     ).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
-    expect(shownNames()).toHaveLength(12);
+    expect(shownNames()).toHaveLength(26);
   });
 
   it("follows ?structure= and ?ceremony= links", async () => {

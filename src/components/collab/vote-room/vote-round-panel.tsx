@@ -35,6 +35,9 @@
  * entry is the only option and shows on its own, with a one-line reason.
  * With `paperOnly` a scale round is counted from paper slips, never hands,
  * for a round where nobody's answer may be seen (Quick Vote's safety check).
+ * A scale round may add its own one-screen way beside count entry
+ * (`alsoOneScreen`), and may be asked only once (`askOnce`: no New round
+ * after the reveal, no "Start over").
  *
  * Live rounds run for every host, the owner included (see
  * `vote-room/protocol.ts`); squad guests count by hand, and so does a
@@ -161,9 +164,26 @@ interface VoteRoundPanelBase {
    * room shows results from (fixed for its life, whatever `minN` does
    * later), and told null when the host closes it. A tool that changes its
    * round while a room is open (Quick Vote) uses it to keep a stricter
-   * round out of a room that would show results sooner.
+   * round out of a room that would show results sooner. `unsaved`: revealed
+   * results the host hasn't saved, told again whenever it changes (also
+   * after the room has ended, until the host closes it), so the tool can
+   * ask before taking the room or its results away.
+   *
+   * So one room can bring several non-null calls (opened, results shown,
+   * saved): only the first after null is the room opening. A tool that
+   * does something once per room (logs that a round started, snapshots its
+   * subject) keeps whether it was already open and acts only on that one.
    */
-  onLiveChange?: (room: { minN: number } | null) => void;
+  onLiveChange?: (room: LiveVoteRoom | null) => void;
+  /**
+   * Told true once the room this panel hosts has ended (End room, 30
+   * minutes idle, its time limit, or live rooms turned unavailable) while
+   * its ended panel still shows, and false when the host closes that panel
+   * or the panel goes. `onLiveChange` keeps reporting the room until Close,
+   * so results not saved can still be asked about; a tool goes by this to
+   * stop saying the round is still open, or that leaving ends it.
+   */
+  onRoomEndedChange?: (ended: boolean) => void;
   /**
    * Set while a live room this panel hosts is open to a function that ends
    * it for every phone and resolves once the end has gone out: for a tool
@@ -177,6 +197,13 @@ interface VoteRoundPanelBase {
    * around it say; the other kinds' count entries already ask for paper.
    */
   paperOnly?: boolean;
+}
+
+/** See `onLiveChange`: the open room's minN and whether its results are unsaved. */
+export interface LiveVoteRoom {
+  minN: number;
+  /** Revealed results not saved yet. */
+  unsaved: boolean;
 }
 
 /**
@@ -203,6 +230,21 @@ export type ScaleVoteRoundPanelProps = VoteRoundPanelBase &
     onSave: SaveVoteRound;
     /** Shown under the results, before Save round. */
     renderResults?: (result: VoteRoundResult) => ReactNode;
+    /**
+     * Another "One screen" way beside count entry (an assessment's "pass
+     * one device around"): its description joins the One screen card under
+     * count entry's and its action sits in the same wrapping row; when
+     * live rooms are off, or the questions can't be shared, both sit above
+     * the count entry.
+     */
+    alsoOneScreen?: RunModeOption;
+    /**
+     * The round may be asked only once (a sensitive questionnaire): once
+     * its results are revealed there is no New round, and never "Start
+     * over with a new round", so nobody's answers can be singled out by
+     * asking the same people twice. Count entry is unchanged.
+     */
+    askOnce?: boolean;
   };
 
 /**
@@ -437,17 +479,53 @@ export function VoteRoundPanel(props: VoteRoundPanelProps) {
   }, [live]);
 
   // Tell the tool when its room opens, with the minN the room took when it
-  // mounted (this render's), and when it closes or the panel goes.
+  // mounted (this render's), again whenever its results turn unsaved or
+  // saved, and null when it closes or the panel goes.
+  const [unsaved, setUnsaved] = useState(false);
   const hosting = live && lastRound.current ? live.code : null;
   const needRef = useRef(need);
   needRef.current = need;
+  const unsavedRef = useRef(unsaved);
+  unsavedRef.current = unsaved;
   const onLiveChangeRef = useRef(props.onLiveChange);
   onLiveChangeRef.current = props.onLiveChange;
+  const reported = useRef<Required<LiveVoteRoom> | null>(null);
   useEffect(() => {
     if (hosting === null) return;
-    onLiveChangeRef.current?.({ minN: needRef.current });
-    return () => onLiveChangeRef.current?.(null);
+    const room = { minN: needRef.current, unsaved: unsavedRef.current };
+    reported.current = room;
+    onLiveChangeRef.current?.({ ...room });
+    return () => {
+      reported.current = null;
+      onLiveChangeRef.current?.(null);
+    };
   }, [hosting]);
+  useEffect(() => {
+    const room = reported.current;
+    if (!room || room.unsaved === unsaved) return;
+    room.unsaved = unsaved;
+    onLiveChangeRef.current?.({ ...room });
+  }, [unsaved]);
+
+  // Tell the tool when the hosted room has ended, and when that's over.
+  const [ended, setEnded] = useState(false);
+  const onEndedRef = useRef(props.onRoomEndedChange);
+  onEndedRef.current = props.onRoomEndedChange;
+  const roomEnded = hosting !== null && ended;
+  const endedReported = useRef(false);
+  useEffect(() => {
+    if (endedReported.current === roomEnded) return;
+    endedReported.current = roomEnded;
+    onEndedRef.current?.(roomEnded);
+  }, [roomEnded]);
+  useEffect(
+    () => () => {
+      if (!endedReported.current) return;
+      endedReported.current = false;
+      onEndedRef.current?.(false);
+    },
+    []
+  );
 
   if (live && lastRound.current) {
     return (
@@ -463,9 +541,14 @@ export function VoteRoundPanel(props: VoteRoundPanelProps) {
         renderResults={renderAny}
         crypto={crypto}
         endRoomRef={props.endRoomRef}
+        askOnce={isScalePanel(props) ? props.askOnce : undefined}
+        onUnsavedChange={setUnsaved}
+        onEndedChange={setEnded}
         onClosed={() => {
           clearVisitorIdentity(live.code);
           refocus.current = true;
+          setUnsaved(false);
+          setEnded(false);
           setLive(null);
         }}
       />
@@ -511,6 +594,8 @@ export function VoteRoundPanel(props: VoteRoundPanelProps) {
 
   // Checked before any consent: a round that can't start is never offered.
   const problem = roundProblem(props, round);
+  // A scale panel's other one-screen way (an assessment's pass-the-device).
+  const also = isScalePanel(props) ? (props.alsoOneScreen ?? null) : null;
 
   if ((!availability.available && !pending) || problem) {
     return (
@@ -526,6 +611,12 @@ export function VoteRoundPanel(props: VoteRoundPanelProps) {
                 : `This round can't be shared live: ${problem} Collect paper answers and enter them here.`
             : reason}
         </p>
+        {also && (
+          <div className="space-y-2">
+            <div className="text-sm text-sub">{also.description}</div>
+            <div className="flex flex-wrap items-center gap-2">{also.action}</div>
+          </div>
+        )}
         <CountEntry props={props} round={round} need={need} ledIn />
       </div>
     );
@@ -556,27 +647,41 @@ export function VoteRoundPanel(props: VoteRoundPanelProps) {
       </Button>
     ),
   };
+  const countDescription =
+    kind === "scale"
+      ? props.paperOnly
+        ? "Collect paper slips, so nobody's answer is seen, count them, then enter the totals here."
+        : "Count hands or collect paper answers, then enter the totals here."
+      : "Collect paper answers, then enter them here.";
+  const countAction = (
+    <Button
+      type="button"
+      variant="outline"
+      className="gap-1.5"
+      aria-expanded={tally}
+      onClick={() => setTally((t) => !t)}
+    >
+      <Calculator className="h-4 w-4" aria-hidden="true" />
+      {tally ? "Hide count entry" : "Enter counts"}
+    </Button>
+  );
   const oneScreen: RunModeOption | null = counted
-    ? {
-        description:
-          kind === "scale"
-            ? props.paperOnly
-              ? "Collect paper slips, so nobody's answer is seen, count them, then enter the totals here."
-              : "Count hands or collect paper answers, then enter the totals here."
-            : "Collect paper answers, then enter them here.",
-        action: (
-          <Button
-            type="button"
-            variant="outline"
-            className="gap-1.5"
-            aria-expanded={tally}
-            onClick={() => setTally((t) => !t)}
-          >
-            <Calculator className="h-4 w-4" aria-hidden="true" />
-            {tally ? "Hide count entry" : "Enter counts"}
-          </Button>
-        ),
-      }
+    ? also
+      ? {
+          description: (
+            <div className="space-y-1">
+              <p>{countDescription}</p>
+              <div>{also.description}</div>
+            </div>
+          ),
+          action: (
+            <>
+              {countAction}
+              {also.action}
+            </>
+          ),
+        }
+      : { description: countDescription, action: countAction }
     : (props.oneScreen ?? null);
 
   return (

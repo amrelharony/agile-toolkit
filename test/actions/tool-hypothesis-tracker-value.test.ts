@@ -3,7 +3,8 @@
  * over MCP: list_state's valueChecks and per-row valueCheck,
  * list_value_candidates, add_value_check (checked as the page's form),
  * set_measured_by, read_measure (read only) and use_ab_result (the result
- * sentence into what we learned; the number only when the test is in).
+ * sentence into what we learned; the number only when the test is in);
+ * and add_hypothesis's check of the tracker's one row, beside theirs.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -368,6 +369,55 @@ describe("list_value_candidates and add_value_check", () => {
       reason: "too_large",
     });
     expect(serverDoc()).toEqual([big]);
+  });
+});
+
+describe("add_hypothesis and the tracker's one row", () => {
+  // Phase 2 follow-up 10: add_hypothesis wrote without the size check.
+  const params = {
+    believe: "shorter onboarding keeps more teams",
+    willDo: "cut the tour to three steps",
+    toLearn: "whether week-2 retention moves",
+    successMetric: "week-2 retention",
+  };
+
+  it("refuses a hypothesis that would take the tracker past its one row, in the browser and over MCP", async () => {
+    const big = nearlyFull();
+    seed([big]);
+    expect(await run("add_hypothesis", params)).toEqual({
+      added: false,
+      reason: "too_large",
+      message: TRACKER_FULL,
+    });
+    expect(list()).toEqual([big]);
+    server.rows.set(`workspace:hypothesisTracker/${HYPOTHESIS_TRACKER_ID}`, {
+      id: HYPOTHESIS_TRACKER_ID,
+      hypotheses: [big],
+    } as HypothesisTracker);
+    expect(await run("add_hypothesis", params, true)).toEqual({
+      added: false,
+      reason: "too_large",
+      message: TRACKER_FULL,
+    });
+    expect(serverDoc()).toEqual([big]);
+  });
+
+  it("adds one that fits, in the browser and over MCP", async () => {
+    const big = nearlyFull([], 2_000);
+    seed([big]);
+    const local = await run<{ added: boolean; id: string }>("add_hypothesis", params);
+    expect(local.added).toBe(true);
+    expect(list().map((h) => h.id)).toEqual([local.id, "big"]);
+    server.rows.set(`workspace:hypothesisTracker/${HYPOTHESIS_TRACKER_ID}`, {
+      id: HYPOTHESIS_TRACKER_ID,
+      hypotheses: [big],
+    } as HypothesisTracker);
+    const remote = await run<{ added: boolean; id: string }>("add_hypothesis", params, true);
+    expect(remote.added).toBe(true);
+    expect(serverDoc().map((h) => h.id)).toEqual([remote.id, "big"]);
+    expect(jsonBytes({ id: HYPOTHESIS_TRACKER_ID, hypotheses: serverDoc() })).toBeLessThanOrEqual(
+      ENTITY_ROW_MAX_BYTES
+    );
   });
 });
 

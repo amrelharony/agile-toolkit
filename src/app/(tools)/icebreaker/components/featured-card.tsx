@@ -3,7 +3,7 @@
 import { forwardRef, useEffect, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { motion } from "framer-motion";
-import { CalendarCheck, Clock, History, Play, Star, Tag, Users, Zap } from "lucide-react";
+import { CalendarCheck, Clock, Gamepad2, History, Play, Star, Tag, Users, Zap } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -45,6 +45,10 @@ export const FeaturedCard = forwardRef<
     onStartTimer: () => void;
     onStopTimer: () => void;
     onMarkUsed: (usedAt: string) => void;
+    /** Opens its game below ("Play it here"), for the activities the page can play. */
+    onPlay?: () => void;
+    /** What Play it here offers, under the button: "On this screen or on everyone's phones." */
+    playHint?: string;
   }
 >(function FeaturedCard(
   {
@@ -59,6 +63,8 @@ export const FeaturedCard = forwardRef<
     onStartTimer,
     onStopTimer,
     onMarkUsed,
+    onPlay,
+    playHint,
   },
   headingRef
 ) {
@@ -140,6 +146,15 @@ export const FeaturedCard = forwardRef<
           </div>
 
           <div className="space-y-3 border-t border-border pt-4">
+            {onPlay && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <Button type="button" variant="toolkit" className="gap-1" onClick={onPlay}>
+                  <Gamepad2 aria-hidden="true" />
+                  Play it here
+                </Button>
+                {playHint && <span className="min-w-0 text-xs text-sub">{playHint}</span>}
+              </div>
+            )}
             {ownTimer ? (
               <DockClock
                 timer={ownTimer}

@@ -164,7 +164,7 @@ export function CadenceSection({
                   }
                   aria-label={`Cadence for ${r.name}`}
                   className={cn(
-                    "h-9 rounded-md border border-input bg-background px-2 text-sm text-text",
+                    "h-9 rounded-md border border-input bg-background px-2 text-sm text-text pointer-coarse:h-11",
                     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   )}
                 >

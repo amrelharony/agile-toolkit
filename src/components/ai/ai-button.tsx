@@ -188,16 +188,15 @@ export function AiButton<I, O>({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        {blockedReason ? (
-          <TooltipProvider delayDuration={300}>
-            <Tooltip>
-              <TooltipTrigger asChild>{button}</TooltipTrigger>
-              <TooltipContent>{blockedReason}</TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-        ) : (
-          button
-        )}
+        {/* Always wrapped, so the button stays the same element when a
+            reason comes or goes (an accept that fills the list): focus
+            returned to it is never left on a button that is replaced. */}
+        <TooltipProvider delayDuration={300}>
+          <Tooltip>
+            <TooltipTrigger asChild>{button}</TooltipTrigger>
+            {blockedReason && <TooltipContent>{blockedReason}</TooltipContent>}
+          </Tooltip>
+        </TooltipProvider>
         {running && (
           <Button
             type="button"

@@ -12,10 +12,13 @@
  * wording lives in this plain one. Change a sentence here and the dialog and
  * the page change together.
  *
- * One text lives in a module of its own and is re-exported here: the voice
- * notice's (./voice-disclosure). Several chunks carry this module, the comics
- * pages' first load among them, and a bundler keeps in it every text some
- * chunk uses, so a text only a lazily loaded part shows stays apart.
+ * Some texts live in modules of their own and are re-exported here: the voice
+ * notice's (./voice-disclosure), and the tools plan's phase 3 lines, one leaf
+ * per tool or family (./quiz-disclosure, ./assessment-disclosure and the
+ * others below). Several chunks carry this module, the comics pages' first
+ * load among them, and a bundler keeps in it every text some chunk uses, so
+ * a text only a lazily loaded part shows stays apart. Components import a
+ * leaf's text from the leaf, never through this module.
  *
  * No other imports and no browser or server APIs: safe in either bundle.
  */
@@ -145,6 +148,151 @@ export const VISITOR_AI_CONSENT_TEXT: readonly string[] = [
 // in ./voice-disclosure: only the notice, loaded on the mic's first press,
 // shows it (see the file comment).
 export { VOICE_INPUT_DISCLOSURE } from "./voice-disclosure";
+
+// ── The tools plan's phase 3: each tool's own lines, kept in its leaf ─────
+// For the privacy page and the tests. A chain's constant appended to a leaf
+// after the base is re-exported here only when it belongs on the privacy
+// page (the lead's follow-up).
+
+export {
+  QUIZ_ROOM_CONSENT_TEXT,
+  QUIZ_ROOM_CHECKBOX,
+  QUIZ_DRAFT_AI_SENDS,
+  GUESS_FACT_LINE,
+} from "./quiz-disclosure";
+export {
+  ASSESSMENT_AI_SENDS,
+  PASS_DEVICE_NOTE,
+  passDeviceNote,
+  ASSESSMENT_SENSITIVE_HOST_NOTE,
+  SELF_CHECK_SAVED_VISITOR,
+  SELF_CHECK_SAVED_OWNER,
+  TEAM_ASSESSMENT_HONESTY_LINE,
+  teamAssessmentRoomNote,
+  TEAM_ASSESSMENT_STAKEHOLDER_NOTE,
+  CONFLICT_CHECK_NOTE,
+} from "./assessment-disclosure";
+export {
+  COACHING_RECORDS_NOTICE,
+  COACHING_TALK_NOTICE,
+  COACH_TALK_AI_LINE,
+  PRACTICE_AI_LINE,
+  COACH_SELF_ONLY_LINE,
+  COACHING_SUPPORT_LINE,
+  STANCE_ROUND_LINE,
+  COACHING_AI_PAUSED_LINE,
+  PRACTICE_AI_PAUSED_LINE,
+} from "./coaching-disclosure";
+export {
+  FEEDBACK_NOTES_SAVED_VISITOR,
+  FEEDBACK_NOTES_SAVED_OWNER,
+  FEEDBACK_REWRITE_AI_SENDS,
+  FEEDBACK_ROUNDS_LINE,
+  FEEDBACK_COLLEAGUE_TICK,
+  FEEDBACK_COLLEAGUE_HELP,
+  FEEDBACK_HOSTING_LINE,
+  FEEDBACK_ANSWER_TOO_LINE,
+  FEEDBACK_PAPER_LINE,
+  FEEDBACK_TITLE_LINE,
+  FEEDBACK_SETUP_LINES,
+} from "./feedback-disclosure";
+export {
+  KNOW_KEPT_TEXT_VISITOR,
+  KNOW_KEPT_TEXT_OWNER,
+  KNOW_REMOVE_TEXT_VISITOR,
+  KNOW_REMOVE_TEXT_OWNER,
+  KNOW_REMOVE_ALL_TEXT_VISITOR,
+  KNOW_REMOVE_ALL_TEXT_OWNER,
+  KNOW_FILL_NOTICE,
+  KNOW_REPLY_WARNING,
+  KNOW_JOHARI_PASS_NOTE,
+  KNOW_JOHARI_PAPER_NOTE,
+  KNOW_GAME_LIVE_NOTE,
+  KNOW_EXPORT_NOTE,
+  KNOW_FILL_LINK_LINE,
+  KNOW_FILL_KEPT_LINE,
+  KNOW_ADD_HINT,
+  KNOW_PROMPTS_AI_SENDS,
+} from "./know-disclosure";
+export {
+  PATTERN_MATCH_AI_SENDS,
+  SCRUM_GUIDE_SAVED_LINE,
+  QUIZ_SAVED_LINE,
+  QUIZ_LIVE_NAMES_LINE,
+  SM_GROWTH_SAVED_LINE,
+  QUIZ_SCREEN_TEAMS_LINE,
+  type SavedLine,
+} from "./learning-disclosure";
+export { TRAINING_OUTLINE_AI_LINE, TRAINING_MODULE_AI_LINE } from "./training-disclosure";
+export {
+  COMMUNITY_CHARTER_AI_LINE,
+  COMMUNITY_TOPICS_AI_LINE,
+  COMMUNITY_PULSE_LINE,
+} from "./community-disclosure";
+export {
+  HIRING_CANDIDATES_NOTICE,
+  HIRING_FAIRNESS_NOTE,
+  HIRING_PRACTICE_LINE,
+  HIRING_QUESTIONS_AI_LINE,
+  HIRING_REVIEW_AI_LINE,
+  HIRING_CLOSE_OFFER_LINE,
+  HIRING_REMOVED_ROLE_LINE,
+  HIRING_REMOVE_PLAN_LINE,
+} from "./hiring-disclosure";
+export {
+  AREAS_AI_LINE,
+  BEHAVIOURS_AI_LINE,
+  MERIT_POOL_NOTE,
+  MERIT_SLIPS_NOTE,
+  PERSON_SORT_NOTE,
+  TEAM_VALUES_KICKOFF_NOTE,
+  VALUES_SORT_NOTE,
+} from "./management-kit-disclosure";
+export {
+  LS_INVITE_AI_SENDS,
+  LS_REFRAME_AI_SENDS,
+  OPEN_SPACE_BOARD_KEEPS,
+  OPEN_SPACE_BOARD_NOTE,
+  OPEN_SPACE_AI_SENDS,
+  LOOK_BACK_AI_SENDS,
+  QV_OWN_PICTURE_NOTE,
+  QV_OWN_PICTURE_PHONE,
+  QV_OWN_PICTURE_AGAIN,
+  QV_OWN_PICTURE_ADDED,
+  OPEN_SPACE_GOING_NOTE,
+  STAR_ROOM_NOTE,
+  PRODUCT_GAME_ROOM_NOTE,
+  LS_INVITE_NOT_SAVED,
+  LS_RUN_INVITE_AI_SENDS,
+} from "./workshop-disclosure";
+export {
+  ICEBREAKER_BINGO_NOTICE,
+  ICEBREAKER_CLUES_NOTICE,
+  ICEBREAKER_AI_LINE,
+  GAME_TAB_ONLY_LINE,
+  PLAY_LINK_LINE,
+  ICEBREAKER_SAVED_LINE,
+  TWO_TRUTHS_PRIVATE_LINE,
+  TWO_TRUTHS_LIVE_LINE,
+} from "./icebreaker-disclosure";
+export { FLOW_GAMES_AI_LINE } from "./flow-games-disclosure";
+export {
+  TEAM_TYPES_AI_SENDS,
+  RETEAMING_AI_SENDS,
+  MEDDLERS_AI_SENDS,
+  MEDDLERS_LABELS_NOTE,
+  MEDDLERS_ROOM_NOTE,
+  ADKAR_AI_SENDS,
+  ADKAR_CURVE_ROOM_NOTE,
+  OVERALL_RETRO_AI_SENDS,
+  OVERALL_RETRO_AI_ROOM_OWNER,
+  OVERALL_RETRO_ROOM_NOTE,
+  TOP_ITEMS_ROOM_NOTE,
+  REFINEMENT_TEAMS_AI_SENDS,
+  KUDOS_SCREEN_NOTE,
+  KUDOS_SCREEN_ASK,
+  KUDOS_SCREEN_EXAMPLES,
+} from "./org-disclosure";
 
 // ── The count note (components/visits/visit-recorder.tsx) ─────────────────
 

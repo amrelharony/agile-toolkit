@@ -20,6 +20,15 @@
  *   5. advance           — move it a stage on, dated.
  *   6. step_back         — move it a stage back, dated (adoption slipped).
  *   7. remove_initiative — delete it.
+ *   8. set_kotter_step   — one of Kotter's 8 steps: Not yet, Partly or Done.
+ *   9. add_lean_item     — a Lean Change insight, option or experiment.
+ *  10. move_experiment   — an experiment's stage, what was learned, the decision.
+ *  11. set_curve         — where a group is on the change curve.
+ *
+ * Every write goes through update(), which carries the old blob's waiting
+ * initiatives as the first verbs do, and refuses a write that would grow
+ * the document past ENTITY_ROW_MAX_BYTES (`too_big`); a write that doesn't
+ * grow it still goes through, so a large document stays editable.
  *
  * The tool's old blob ("agile-toolkit:adkar") moves into the doc the first
  * time the page opens (it stays as the backup). Until then the agent reads
@@ -39,17 +48,44 @@ import {
   serverListEntities,
   serverUpsertEntity,
 } from "../server-store";
-import type {
-  AdkarDoc,
-  AdkarInitiative,
-  AdkarScore,
-  TeamMember,
+import {
+  CHANGE_CURVE_STAGES,
+  ENTITY_ROW_MAX_BYTES,
+  KOTTER_STATUSES,
+  KOTTER_STEPS,
+  LEAN_CHANGE_DECISIONS,
+  LEAN_CHANGE_STAGES,
+  type AdkarDoc,
+  type AdkarInitiative,
+  type AdkarScore,
+  type TeamMember,
 } from "@/lib/stores/workspace-types";
 import { findRosterMember, nameKey } from "@/lib/team/names";
 import { todayLocalISO } from "@/lib/utils/formatters";
+import { jsonBytes } from "@/lib/utils/json-bytes";
+import { kotterDayError, kotterStatusOf, kotterSummary, withKotterStep } from "@/lib/adkar/kotter";
+import {
+  LEAN_CAPS,
+  isOverdue,
+  leanAddProblem,
+  leanAddText,
+  leanOf,
+  withExperiment,
+  withLeanItem,
+} from "@/lib/adkar/lean-change";
+import {
+  CURVE_TOO_OLD,
+  curveDayError,
+  latestReading,
+  readingKept,
+  withGroup,
+  withReading,
+} from "@/lib/adkar/curve";
+import { cleanDay } from "@/lib/adkar/read";
 import {
   ADKAR_DOC_ID,
   ADKAR_ELEMENTS,
+  ADKAR_TOO_BIG,
   ADKAR_KIND,
   ADKAR_LEGACY_KEY,
   ADKAR_MOVED_KEY,
@@ -153,9 +189,15 @@ type Result = Record<string, unknown>;
 /** The old blob and its moved-ids record, as stored. */
 type Legacy = { blob: unknown; moved: unknown };
 
-/** Change the doc with `fn` (no `doc`: nothing written). */
+/**
+ * Change the doc with `fn` (no `doc`: nothing written). A write that would
+ * grow the document past ENTITY_ROW_MAX_BYTES is refused with
+ * `{[flag]: false, reason: "too_big", message}`; one that doesn't grow it
+ * goes through, so a large document stays editable.
+ */
 async function update(
   store: AdkarStore,
+  flag: string,
   fn: (
     doc: AdkarDoc,
     today: string,
@@ -166,11 +208,30 @@ async function update(
   const today = todayLocalISO();
   const { doc, legacy } = await load(store, today);
   const out = fn(doc, today, await store.roster(), legacy);
-  if (out.doc) await store.putDoc({ ...out.doc, id: ADKAR_DOC_ID });
+  if (out.doc) {
+    const next = { ...out.doc, id: ADKAR_DOC_ID };
+    const size = jsonBytes(next);
+    if (size > ENTITY_ROW_MAX_BYTES && size > jsonBytes(doc)) {
+      return { [flag]: false, reason: "too_big", message: ADKAR_TOO_BIG };
+    }
+    await store.putDoc(next);
+  }
   return out.result;
 }
 
 const find = (doc: AdkarDoc, id: string) => doc.initiatives.find((i) => i.id === id);
+
+/**
+ * The latest day a Kotter check or a curve reading may carry. Over MCP
+ * "today" is the server's day (UTC on a typical deploy), not the caller's,
+ * so the day after it is allowed too: a caller ahead of UTC can pass their
+ * own today. In the browser it is the person's own today.
+ */
+function latestDay(today: string, onServer: boolean): string {
+  if (!onServer) return today;
+  const t = Date.parse(`${today}T00:00:00Z`);
+  return new Date(t + 86_400_000).toISOString().slice(0, 10);
+}
 
 /* ── list_state ─────────────────────────────────────────────────────── */
 
@@ -186,20 +247,51 @@ function initiativeRow(i: AdkarInitiative, today: string) {
     completedStages: completedStages(i),
     daysInStage: daysInStage(i, today),
     stageDurations: stageDurations(i, today),
-    groups: (i.groups ?? []).map((g) => ({
-      id: g.id,
-      name: g.name,
-      scores: g.scores,
-      assessedAt: g.assessedAt ?? null,
-      note: g.note ?? null,
-      barrier: barrierPoint(g.scores),
-    })),
+    groups: (i.groups ?? []).map((g) => {
+      const latest = latestReading(g.curve);
+      return {
+        id: g.id,
+        name: g.name,
+        scores: g.scores,
+        assessedAt: g.assessedAt ?? null,
+        note: g.note ?? null,
+        barrier: barrierPoint(g.scores),
+        curve: latest ? { stage: latest.stage, on: latest.on, source: latest.source } : null,
+      };
+    }),
     barrier: initiativeBarrier(i),
     pastBarrier: pastBarrier(i).map((p) => ({
       groupId: p.group.id,
       groupName: p.group.name,
       barrier: p.barrier,
       score: p.score,
+    })),
+    kotter: {
+      ...kotterSummary(i.kotter),
+      steps: Object.fromEntries(KOTTER_STEPS.map((s) => [s, kotterStatusOf(i.kotter, s)])),
+    },
+    leanChange: leanRow(i, today),
+  };
+}
+
+/** An initiative's Lean Change lists, as list_state gives them. */
+function leanRow(i: AdkarInitiative, today: string) {
+  const lean = leanOf(i);
+  return {
+    insights: lean.insights.map((x) => ({ id: x.id, text: x.text })),
+    options: lean.options.map((o) => ({
+      id: o.id,
+      text: o.text,
+      value: o.value ?? null,
+      cost: o.cost ?? null,
+    })),
+    experiments: lean.experiments.map((e) => ({
+      id: e.id,
+      text: e.text,
+      stage: e.stage,
+      reviewOn: e.reviewOn ?? null,
+      overdue: isOverdue(e, today),
+      decision: e.decision ?? null,
     })),
   };
 }
@@ -236,7 +328,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise the ADKAR change initiatives, as the page does. A group's barrier point is the first element (Awareness, Desire, Knowledge, Ability, Reinforcement) scored 3 or lower; an unscored element before it leaves it unknown (unscoredBefore). Returns {exists, pendingLegacy (initiatives still in the old blob, included below), initiatives: {id, name, owner, startDate, description, currentStage, stage, completedStages, daysInStage, stageDurations: {stage, from, to (null = current), days}[], groups: {id, name, scores (element -> 1-5; missing = not scored), assessedAt, note, barrier: {element, score?, unscoredBefore?}}[], barrier: null | {element, groupId, groupName, score} (the earliest across groups), pastBarrier: {groupId, groupName, barrier, score}[] (groups whose barrier is before the current stage)}[], counts (initiatives per current stage), held (initiatives with a barrier), unknownBarriers: {initiativeId, initiativeName, groupId, groupName, element (score it next)}[] (groups not scored far enough to tell; never read them as not held), stuck (ids in the same stage 30+ days; Reinforcement, which has no exit, left out), medianDaysInStage: {days (null below 3 finished stages), periods}, longestInCurrentStage: null | {id, name, stage, days} (Reinforcement left out), verdict}.",
+    "Summarise the ADKAR change initiatives, as the page does. A group's barrier point is the first element (Awareness, Desire, Knowledge, Ability, Reinforcement) scored 3 or lower; an unscored element before it leaves it unknown (unscoredBefore). Returns {exists, pendingLegacy (initiatives still in the old blob, included below), initiatives: {id, name, owner, startDate, description, currentStage, stage, completedStages, daysInStage, stageDurations: {stage, from, to (null = current), days}[], groups: {id, name, scores (element -> 1-5; missing = not scored), assessedAt, note, barrier: {element, score?, unscoredBefore?}, curve: null | {stage, on, source} (the latest change curve reading)}[], barrier: null | {element, groupId, groupName, score} (the earliest across groups), pastBarrier: {groupId, groupName, barrier, score}[] (groups whose barrier is before the current stage), kotter: {done, partly, firstGap (the first of Kotter's 8 steps not done; null when all are), steps (step -> not-yet | partly | done)}, leanChange: {insights: {id, text}[], options: {id, text, value, cost}[], experiments: {id, text, stage (prepare | introduce | review | done), reviewOn, overdue (past its look-back day and not done), decision}[]}}[], counts (initiatives per current stage), held (initiatives with a barrier), unknownBarriers: {initiativeId, initiativeName, groupId, groupName, element (score it next)}[] (groups not scored far enough to tell; never read them as not held), stuck (ids in the same stage 30+ days; Reinforcement, which has no exit, left out), medianDaysInStage: {days (null below 3 finished stages), periods}, longestInCurrentStage: null | {id, name, stage, days} (Reinforcement left out), verdict}.",
   paramsSchema: z.object({}),
   handler: async () => listState(browserStore),
   mcpHandler: async (_params, ctx) => listState(serverStore(ctx.userId)),
@@ -271,7 +363,7 @@ function ownerName(
 }
 
 async function addInitiative(store: AdkarStore, p: z.infer<typeof AddParams>) {
-  return update(store, (doc, today, roster) => {
+  return update(store, "added", (doc, today, roster) => {
     const error = nameError(p.name);
     if (error) return { result: { added: false, reason: "invalid_name", message: error } };
     const startDate = p.startDate ?? today;
@@ -300,7 +392,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Add a change initiative at Awareness, entered on its start date (default today; never in the future). It goes first in the list, as on the page. Returns {added: false, reason: 'invalid_name' | 'invalid_date', message} or {added: true, id}.",
+    "Add a change initiative at Awareness, entered on its start date (default today; never in the future). It goes first in the list, as on the page. Returns {added: false, reason: 'invalid_name' | 'invalid_date' | 'too_big', message} or {added: true, id}.",
   paramsSchema: AddParams,
   handler: async (params) => addInitiative(browserStore, params),
   mcpHandler: async (params, ctx) => addInitiative(serverStore(ctx.userId), params),
@@ -320,7 +412,7 @@ const UpdateParams = z.object({
 });
 
 async function updateInitiative(store: AdkarStore, p: z.infer<typeof UpdateParams>) {
-  return update(store, (doc, today, roster) => {
+  return update(store, "updated", (doc, today, roster) => {
     const i = find(doc, p.id);
     if (!i) return { result: { updated: false, reason: "not_found" } };
     if (p.name !== undefined) {
@@ -348,7 +440,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Edit an initiative in place: name, owner, description (null clears the last two), or the start date (also the day it entered Awareness; not after today or its first move). Returns {updated: false, reason: 'not_found' | 'invalid_name' | 'invalid_date', message?} or {updated: true}.",
+    "Edit an initiative in place: name, owner, description (null clears the last two), or the start date (also the day it entered Awareness; not after today or its first move). Returns {updated: false, reason: 'not_found' | 'invalid_name' | 'invalid_date' | 'too_big', message?} or {updated: true}.",
   paramsSchema: UpdateParams,
   handler: async (params) => updateInitiative(browserStore, params),
   mcpHandler: async (params, ctx) => updateInitiative(serverStore(ctx.userId), params),
@@ -357,7 +449,7 @@ registry.register({
 const IdParams = z.object({ id: z.string() });
 
 async function removeInitiative(store: AdkarStore, { id }: z.infer<typeof IdParams>) {
-  return update(store, (doc, today, _roster, legacy) => {
+  return update(store, "removed", (doc, today, _roster, legacy) => {
     if (!find(doc, id)) return { result: { removed: false } };
     const initiatives = doc.initiatives.filter((i) => i.id !== id);
     // The page's one-time move would bring it back from the old blob: the
@@ -427,7 +519,7 @@ const GroupParams = z.object({
 });
 
 async function setGroupScores(store: AdkarStore, p: z.infer<typeof GroupParams>) {
-  return update(store, (doc, today) => {
+  return update(store, "set", (doc, today) => {
     const i = find(doc, p.id);
     if (!i) return { result: { set: false, reason: "not_found" } };
     let groups = i.groups ?? [];
@@ -476,7 +568,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Score a group affected by an initiative on the five elements (1-5; null clears one). Pass groupId, or a name to find the group (case-insensitive) or add it. Returns {set: false, reason: 'not_found' | 'group_not_found' | 'invalid_name' | 'invalid_date', message?} or {set: true, groupId, scores, barrier: {element, score?, unscoredBefore?}, initiativeBarrier}.",
+    "Score a group affected by an initiative on the five elements (1-5; null clears one). Pass groupId, or a name to find the group (case-insensitive) or add it. Returns {set: false, reason: 'not_found' | 'group_not_found' | 'invalid_name' | 'invalid_date' | 'too_big', message?} or {set: true, groupId, scores, barrier: {element, score?, unscoredBefore?}, initiativeBarrier}.",
   paramsSchema: GroupParams,
   handler: async (params) => setGroupScores(browserStore, params),
   mcpHandler: async (params, ctx) => setGroupScores(serverStore(ctx.userId), params),
@@ -496,7 +588,7 @@ async function move(
   p: z.infer<typeof MoveParams>,
   direction: "advance" | "back"
 ) {
-  return update(store, (doc, today) => {
+  return update(store, "moved", (doc, today) => {
     const i = find(doc, p.id);
     if (!i) return { result: { moved: false, reason: "not_found" } };
     const on = p.on ?? today;
@@ -534,7 +626,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Move an initiative to the next stage, entered on `on` (default today; backdatable, not before its last move). pastBarrier lists groups whose barrier it has now moved past. Returns {moved: false, reason: 'not_found' | 'invalid_date' | 'at_final_stage', message?} or {moved: true, from, stage, enteredAt, pastBarrier}.",
+    "Move an initiative to the next stage, entered on `on` (default today; backdatable, not before its last move). pastBarrier lists groups whose barrier it has now moved past. Returns {moved: false, reason: 'not_found' | 'invalid_date' | 'at_final_stage' | 'too_big', message?} or {moved: true, from, stage, enteredAt, pastBarrier}.",
   paramsSchema: MoveParams,
   handler: async (params) => move(browserStore, params, "advance"),
   mcpHandler: async (params, ctx) => move(serverStore(ctx.userId), params, "advance"),
@@ -547,8 +639,240 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Move an initiative back a stage when adoption slipped, from `on` (default today; not before its last move). The history keeps both moves. Returns {moved: false, reason: 'not_found' | 'invalid_date' | 'at_first_stage', message?} or {moved: true, from, stage, enteredAt, pastBarrier}.",
+    "Move an initiative back a stage when adoption slipped, from `on` (default today; not before its last move). The history keeps both moves. Returns {moved: false, reason: 'not_found' | 'invalid_date' | 'at_first_stage' | 'too_big', message?} or {moved: true, from, stage, enteredAt, pastBarrier}.",
   paramsSchema: MoveParams,
   handler: async (params) => move(browserStore, params, "back"),
   mcpHandler: async (params, ctx) => move(serverStore(ctx.userId), params, "back"),
+});
+
+/* ── The lenses (the tools plan's phase 3, P3.10) ──────────────────── */
+
+/* set_kotter_step */
+
+const KotterParams = z.object({
+  initiativeId: z.string(),
+  step: z
+    .enum(KOTTER_STEPS)
+    .describe(
+      "One of Kotter's 8 steps, in order: urgency, coalition, vision, volunteers, barriers, wins, momentum, anchor."
+    ),
+  status: z.enum(KOTTER_STATUSES).describe("not-yet, partly or done."),
+  note: z
+    .string()
+    .max(300)
+    .nullable()
+    .optional()
+    .describe("Up to 300 characters; null or empty clears it, left out keeps it."),
+  on: IsoDay.optional().describe("The day it was checked; defaults to today, never in the future."),
+});
+
+async function setKotterStep(store: AdkarStore, p: z.infer<typeof KotterParams>, onServer = false) {
+  return update(store, "set", (doc, today) => {
+    const i = find(doc, p.initiativeId);
+    if (!i) return { result: { set: false, reason: "not_found" } };
+    const on = p.on ?? today;
+    const error = kotterDayError(on, latestDay(today, onServer));
+    if (error) {
+      return {
+        result: {
+          set: false,
+          reason: cleanDay(on) ? "future_date" : "invalid_date",
+          message: error,
+        },
+      };
+    }
+    const next = withKotterStep(i, p.step, { status: p.status, note: p.note, on });
+    return {
+      doc: withInitiative(doc, i.id, () => next),
+      result: { set: true, kotter: kotterSummary(next.kotter) },
+    };
+  });
+}
+
+registry.register({
+  id: "tool.adkar.set_kotter_step",
+  toolId: "tool.adkar",
+  name: "set_kotter_step",
+  category: "write",
+  requiresConfirmation: false,
+  description:
+    "Check an initiative against one of Kotter's 8 steps for leading a change (the page's Kotter check): not-yet, partly or done, with an optional note. Returns {set: false, reason: 'not_found' | 'invalid_date' | 'future_date' | 'too_big', message?} or {set: true, kotter: {done, partly, firstGap}}.",
+  paramsSchema: KotterParams,
+  handler: async (params) => setKotterStep(browserStore, params),
+  mcpHandler: async (params, ctx) => setKotterStep(serverStore(ctx.userId), params, true),
+});
+
+/* add_lean_item */
+
+const LeanParams = z.object({
+  initiativeId: z.string(),
+  kind: z
+    .enum(["insight", "option", "experiment"])
+    .describe(
+      "insight: something learned; option: a way the change could go; experiment: a small try."
+    ),
+  text: z
+    .string()
+    .trim()
+    .min(1)
+    .max(300)
+    .describe("Up to 300 characters for an insight, 200 for an option or an experiment."),
+  value: z.number().int().min(1).max(5).optional().describe("An option's value, 1–5."),
+  cost: z.number().int().min(1).max(5).optional().describe("An option's cost, 1–5."),
+  expect: z.string().max(200).optional().describe("An experiment's expected result."),
+});
+
+async function addLeanItem(store: AdkarStore, p: z.infer<typeof LeanParams>) {
+  return update(store, "added", (doc, today) => {
+    const i = find(doc, p.initiativeId);
+    if (!i) return { result: { added: false, reason: "not_found" } };
+    const problem = leanAddProblem(leanOf(i), p.kind, p.text);
+    if (problem) {
+      return { result: { added: false, reason: problem, message: leanAddText(problem, p.kind) } };
+    }
+    const id = `lean_${crypto.randomUUID().slice(0, 12)}`;
+    const next = withLeanItem(
+      i,
+      p.kind,
+      {
+        text: p.text,
+        ...(p.kind === "option" ? { value: p.value, cost: p.cost } : {}),
+        ...(p.kind === "experiment" ? { expect: p.expect } : {}),
+      },
+      id,
+      today
+    );
+    return { doc: withInitiative(doc, i.id, () => next), result: { added: true, id } };
+  });
+}
+
+registry.register({
+  id: "tool.adkar.add_lean_item",
+  toolId: "tool.adkar",
+  name: "add_lean_item",
+  category: "write",
+  requiresConfirmation: false,
+  description: `Add a Lean Change insight, option (with value and cost, 1–5) or experiment (it starts at prepare, the page's Getting ready) to an initiative. A list holds ${LEAN_CAPS.insight.items} insights, ${LEAN_CAPS.option.items} options or ${LEAN_CAPS.experiment.items} experiments; a line already on its list (case ignored) is refused. Returns {added: false, reason: 'not_found' | 'empty' | 'too_long' | 'full' | 'duplicate' | 'too_big', message?} or {added: true, id}.`,
+  paramsSchema: LeanParams,
+  handler: async (params) => addLeanItem(browserStore, params),
+  mcpHandler: async (params, ctx) => addLeanItem(serverStore(ctx.userId), params),
+});
+
+/* move_experiment */
+
+const ExperimentParams = z.object({
+  initiativeId: z.string(),
+  experimentId: z.string(),
+  stage: z
+    .enum(LEAN_CHANGE_STAGES)
+    .describe("prepare (Getting ready), introduce (Trying it), review (Looking back) or done."),
+  learned: z
+    .string()
+    .max(300)
+    .nullable()
+    .optional()
+    .describe("What was learned; null or empty clears it, left out keeps it."),
+  decision: z
+    .enum(LEAN_CHANGE_DECISIONS)
+    .nullable()
+    .optional()
+    .describe("keep, adapt or drop; null clears it."),
+  reviewOn: IsoDay.nullable()
+    .optional()
+    .describe("The day to look back on it (any real day); null clears it."),
+});
+
+async function moveExperiment(store: AdkarStore, p: z.infer<typeof ExperimentParams>) {
+  return update(store, "moved", (doc, today) => {
+    const i = find(doc, p.initiativeId);
+    if (!i) return { result: { moved: false, reason: "not_found" } };
+    if (!leanOf(i).experiments.some((e) => e.id === p.experimentId)) {
+      return { result: { moved: false, reason: "unknown_experiment" } };
+    }
+    if (p.reviewOn && !cleanDay(p.reviewOn)) {
+      return { result: { moved: false, reason: "invalid_date", message: "Pick a real day." } };
+    }
+    const next = withExperiment(
+      i,
+      p.experimentId,
+      {
+        stage: p.stage,
+        ...(p.learned !== undefined ? { learned: p.learned } : {}),
+        ...(p.decision !== undefined ? { decision: p.decision } : {}),
+        ...(p.reviewOn !== undefined ? { reviewOn: p.reviewOn } : {}),
+      },
+      today
+    );
+    return {
+      doc: withInitiative(doc, i.id, () => next),
+      result: { moved: true, stage: p.stage },
+    };
+  });
+}
+
+registry.register({
+  id: "tool.adkar.move_experiment",
+  toolId: "tool.adkar",
+  name: "move_experiment",
+  category: "write",
+  requiresConfirmation: false,
+  description:
+    "Move a Lean Change experiment to a stage, and note what was learned, the decision and the day to look back on it. Its first move past prepare dates when it started. Returns {moved: false, reason: 'not_found' | 'unknown_experiment' | 'invalid_date' | 'too_big', message?} or {moved: true, stage}.",
+  paramsSchema: ExperimentParams,
+  handler: async (params) => moveExperiment(browserStore, params),
+  mcpHandler: async (params, ctx) => moveExperiment(serverStore(ctx.userId), params),
+});
+
+/* set_curve */
+
+const CurveParams = z.object({
+  initiativeId: z.string(),
+  groupId: z.string(),
+  stage: z
+    .enum(CHANGE_CURVE_STAGES)
+    .describe(
+      "Where the group is now: surprised, resisting (pushing back), frustrated, low (low point), trying, deciding or owning (making it ours)."
+    ),
+  on: IsoDay.optional().describe("The day; defaults to today, never in the future."),
+});
+
+async function setCurve(store: AdkarStore, p: z.infer<typeof CurveParams>, onServer = false) {
+  return update(store, "set", (doc, today) => {
+    const i = find(doc, p.initiativeId);
+    if (!i) return { result: { set: false, reason: "not_found" } };
+    const group = (i.groups ?? []).find((g) => g.id === p.groupId);
+    if (!group) return { result: { set: false, reason: "unknown_group" } };
+    const on = p.on ?? today;
+    const error = curveDayError(on, latestDay(today, onServer));
+    if (error) {
+      return {
+        result: {
+          set: false,
+          reason: cleanDay(on) ? "future_date" : "invalid_date",
+          message: error,
+        },
+      };
+    }
+    const id = `curve_${crypto.randomUUID().slice(0, 12)}`;
+    const reading = { id, stage: p.stage, on: on.slice(0, 10), source: "typed" as const };
+    // Older than every kept reading: it would drop off at once, so nothing is written.
+    if (!readingKept(group, reading)) {
+      return { result: { set: false, reason: "too_old", message: CURVE_TOO_OLD } };
+    }
+    const next = withGroup(i, group.id, (g) => withReading(g, reading));
+    return { doc: withInitiative(doc, i.id, () => next), result: { set: true, id } };
+  });
+}
+
+registry.register({
+  id: "tool.adkar.set_curve",
+  toolId: "tool.adkar",
+  name: "set_curve",
+  category: "write",
+  requiresConfirmation: false,
+  description:
+    "Record where a group affected by an initiative is on the change curve (the page's Where are they now?). A group keeps its latest 24 readings; the oldest goes, and a reading dated before all 24 kept ones is refused (too_old), as on the page. Readings collected from phones are the page's own (Ask the group). Returns {set: false, reason: 'not_found' | 'unknown_group' | 'invalid_date' | 'future_date' | 'too_old' | 'too_big', message?} or {set: true, id}.",
+  paramsSchema: CurveParams,
+  handler: async (params) => setCurve(browserStore, params),
+  mcpHandler: async (params, ctx) => setCurve(serverStore(ctx.userId), params, true),
 });

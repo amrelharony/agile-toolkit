@@ -11,6 +11,14 @@ import {
   type MoodPoint,
   type SeismographDay,
 } from "@/lib/retro/seismograph";
+import {
+  celebrationGridCreditLine,
+  celebrationGridMarkdown,
+  gridCells,
+  isCelebrationGrid,
+} from "@/lib/retro/celebration-grid";
+import { actionTeamText, overallMarkdown } from "@/lib/retro/overall";
+import { boardTeams } from "@/lib/retro/overall-format";
 
 /** "18 Oct 2026" */
 function mdDate(d: Date): string {
@@ -116,13 +124,16 @@ function themesSection(themes: readonly KeywordTheme[], cards: readonly RetroCar
  * common words, the actions with their owners), the facts the retro opened
  * with (when the board has a sprint), one section per column (most-voted
  * first, grouped cards nested under their parent), on an Emotional
- * Seismograph board its cards day by day, the action items with their
- * owners, then the common words across the cards. The visitor room
- * calls it with the board and its common words (no sprint or facts), and
- * gets the same summary.
+ * Seismograph board its cards day by day, on a Celebration Grid its cells
+ * with the practice's credit, on an overall retro its teams with the cards
+ * each raised and what more than one team raised, the action items with
+ * their owners (and, on an overall retro, the team that takes each), then
+ * the common words across the cards. The visitor room calls it with the
+ * board and its common words (no sprint, facts or teams), and gets the
+ * same summary.
  */
 export function toMarkdown(
-  state: Pick<BoardState, "format" | "cards">,
+  state: Pick<BoardState, "format" | "cards" | "teams">,
   now: Date = new Date(),
   extra: MarkdownExtra = {}
 ): string {
@@ -130,7 +141,8 @@ export function toMarkdown(
   const title = `# Retro — ${sprint ? `${sprint} — ` : ""}${mdDate(now)} (${oneLine(state.format.name)})`;
   const facts = extra.facts && extra.facts.length > 0 ? factsSection(extra.facts) : [];
   if (state.cards.length === 0) {
-    return `${[title, ...facts].join("\n")}\n\nNo cards on the board yet.\n`;
+    const credit = isCelebrationGrid(state) ? `\n${celebrationGridCreditLine()}\n` : "";
+    return `${[title, ...facts].join("\n")}\n\nNo cards on the board yet.\n${credit}`;
   }
 
   const lines = [title, ...summarySection(state, extra.themes ?? []), ...facts];
@@ -160,12 +172,19 @@ export function toMarkdown(
     }
   }
 
+  if (isCelebrationGrid(state)) lines.push(...celebrationGridMarkdown(gridCells(state)));
+
+  // An overall retro's teams and what more than one of them raised.
+  const overall = boardTeams(state) !== null;
+  if (overall) lines.push(...overallMarkdown(state));
+
   const actions = sortedByVotes(state.cards.filter((c) => c.isActionItem));
   lines.push("", "## Action items", "");
   if (actions.length === 0) lines.push("No action items yet.");
   for (const a of actions) {
     const owner = oneLine(a.assignee);
-    lines.push(`- ${oneLine(a.text)} — ${owner ? `Owner: ${owner}` : "No owner yet"}`);
+    const team = overall ? ` — Team: ${oneLine(actionTeamText(a, state))}` : "";
+    lines.push(`- ${oneLine(a.text)} — ${owner ? `Owner: ${owner}` : "No owner yet"}${team}`);
   }
   if (extra.themes && extra.themes.length > 0) {
     lines.push(...themesSection(extra.themes, state.cards));

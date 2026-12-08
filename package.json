@@ -12,6 +12,7 @@
     "build": "node scripts/next-build.mjs",
     "start": "next start",
     "lint": "next lint",
+    "typecheck": "node scripts/typecheck.mjs",
     "check:ui": "node scripts/check-ui-classes.mjs",
     "check:built-css": "node scripts/check-built-css.mjs",
     "format": "prettier --write .",

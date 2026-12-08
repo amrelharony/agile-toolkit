@@ -21,12 +21,22 @@ export function otherDock(timer: DockedTimer | null): DockedTimer | null {
   return timer && timer.href !== ICEBREAKER_HREF ? timer : null;
 }
 
-/** Start `ib`'s time-box on the dock, running from `now`, unless another page holds it. */
+/**
+ * Start `ib`'s time-box on the dock, running from `now`, unless another page
+ * holds it. `opts.minutes` times it for another length than the catalog's
+ * (a game's own clock); the label stays the activity's name, so
+ * `runningIdFor` still shows it.
+ */
 export function startIcebreakerTimer(
   ib: IceBreaker,
-  now: number = Date.now()
+  now: number = Date.now(),
+  opts: { minutes?: number } = {}
 ): { ok: true } | { ok: false; holder: DockedTimer } {
-  const clock = countdown(ib.name, ICEBREAKER_HREF, ib.timeMinutes * 60);
+  const minutes =
+    typeof opts.minutes === "number" && Number.isFinite(opts.minutes) && opts.minutes > 0
+      ? opts.minutes
+      : ib.timeMinutes;
+  const clock = countdown(ib.name, ICEBREAKER_HREF, Math.round(minutes * 60));
   return claimDock({ ...clock, endsAt: now + clock.totalSeconds * 1000 });
 }
 

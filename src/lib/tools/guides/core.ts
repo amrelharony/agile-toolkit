@@ -8,12 +8,11 @@ export const CORE_GUIDES: ToolGuide[] = [
       "Run the retrospective for one sprint. The board opens with what the toolkit knows about that sprint, then the team writes, votes, discusses and agrees a few actions, each with an owner.",
     whenToUse: [
       "At the end of every sprint, before planning the next one.",
-      "After a release, a hard week or any event the team wants to learn from.",
       "When the Sprint Cockpit says No retro for this sprint yet: its link picks that sprint for you.",
     ],
     steps: [
       "Under Retro for, check the sprint this retro looks back on, or press Unlink. Choose a format, Quick Start or Custom (2 to 6 columns of your own, kept in this browser), or press Surprise me for one your last three retros didn't use, with an opening and a closing activity. Load an example shows a finished board.",
-      "In Write, read Facts from your sprint (goal, say/do, burndown, impediments, mood, kudos), each linked to its tool. Under Actions from the last retro, Carry over the ones still open, and add the sprint's kudos as cards.",
+      "In Write, read Facts from your sprint, each linked to its tool. Under Actions from the last retro, Carry over the ones still open, and add the sprint's kudos as cards.",
       "Add cards to each column; pasting several lines adds one card per line. Click a card's text to fix it. Group with… puts a card under a similar one, and the bin deletes a card, with Undo. From 10 cards, Common words rings the cards that share a word.",
       "Press Next Phase to vote. Everyone gets 3, 5 or 8 votes (Votes each); on a shared screen, pick who is voting under Voting as. Take my vote back returns one.",
       "In Discuss the cards are sorted by votes. Click one to discuss it and timebox it with the timer. On a Lean Coffee board, merge duplicate topics first, then start them in vote order, 7 minutes each; at time's up, the room's thumbs up keeps going and thumbs down moves on.",
@@ -24,8 +23,8 @@ export const CORE_GUIDES: ToolGuide[] = [
       "On an Emotional Seismograph board, give each card the sprint day it happened to chart the highs and lows.",
       "Fewer, owned actions beat a long list nobody follows up.",
       "Example cards can't be sent to other tools; Clear example removes only them.",
-      "Past retros keep the latest 52.",
       "Everyone on their own device puts the board on everyone's phone. Until Vote each person sees only their own cards (Hide cards while writing).",
+      "For several teams, pick Overall retro: each team adds its top items, and Raised by more than one team shows what they share.",
     ],
     timebox: "45 minutes for a one-week sprint, up to 90 for a month",
   },
@@ -83,7 +82,7 @@ export const CORE_GUIDES: ToolGuide[] = [
       "Type WIP limits in the column headers. A column over its limit shows a warning but never blocks a move.",
       "On the Flow board, type a New card title and click Add; paste several lines to add one card per line. Pick each card's type (it reads No type until set) for Flow Insights.",
       "Under How we work, write the Definition of Workflow: what one item is, when work enters and leaves each column, the pull and blocker policies and an SLE. Draft policies asks Amr, and Start from a template works without AI. Its policies fold under the columns of the board it describes.",
-      "Design it (STATIK) walks seven steps; Versions saves the workflow and compares cycle time and throughput before and after.",
+      "Design it (STATIK) walks seven steps; Versions saves the workflow and compares cycle time, throughput, WIP and the blocked share before and after.",
     ],
     tips: [
       "The two boards share their WIP limits: the Sprint board's To do uses the Flow board's Ready limit.",

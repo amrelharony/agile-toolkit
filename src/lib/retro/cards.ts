@@ -40,7 +40,14 @@ export interface RetroColumnCount {
   columnKey: string;
   /** The column's name on the page; null for a key the format doesn't have. */
   label: string | null;
-  /** Every card stored in the column, grouped ones too: the number on the column's badge. */
+  /**
+   * Every card stored in the column, grouped ones too: the number on the
+   * column's badge. On an overall retro, while the page's Show cards from
+   * filter picks a team, the columns and their badges show only the groups
+   * (a card and the cards under it) that hold one of that team's cards
+   * (cardsForTeam); this count still takes every card, and list_state's
+   * overall.byTeam counts each team's own cards across the board.
+   */
   count: number;
   /** Of those, the cards drawn indented under a top-level card of the column. */
   grouped: number;

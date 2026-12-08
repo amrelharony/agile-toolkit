@@ -23,17 +23,29 @@ import type { LicenceField } from "@/lib/comics/licence";
 import { PROVIDER_IDS, PROVIDER_META } from "@/lib/llm/registry";
 import {
   VISITOR_LIMITS,
-  VISITOR_ROOM_KIND,
-  VISITOR_TOOLS,
+  roomToolIds,
   visitorRoomsEnabled,
   type VisitorRoomKind,
 } from "@/lib/realtime/visitor-rooms";
 import { CSP_HOSTS, cspDirective } from "@/lib/site/csp.mjs";
 import {
+  ASSESSMENT_AI_SENDS,
+  ASYNC_ESTIMATE_NOTICE,
+  COACH_TALK_AI_LINE,
   COUNT_DISCLOSURE,
   GUESTBOOK_FORM_NOTE,
+  ICEBREAKER_BINGO_NOTICE,
+  ICEBREAKER_CLUES_NOTICE,
+  KNOW_FILL_KEPT_LINE,
+  KNOW_FILL_LINK_LINE,
+  KNOW_FILL_NOTICE,
   LICENCE_FORM_NOTE,
   OWN_KEY_DISCLOSURE,
+  PASS_DEVICE_NOTE,
+  PATTERN_MATCH_AI_SENDS,
+  PRACTICE_AI_LINE,
+  QUIZ_DRAFT_AI_SENDS,
+  QUIZ_ROOM_CONSENT_TEXT,
   STORY_COUNT_DISCLOSURE,
   VISITOR_AI_KEPT,
   VISITOR_AI_SENT,
@@ -72,12 +84,19 @@ function listOf(names: readonly string[], last: "and" | "or" = "and"): string {
   return `${names.slice(0, -1).join(", ")} ${last} ${names[names.length - 1]}`;
 }
 
-/** The names of the tools that run a live room of one of these kinds. */
+/**
+ * The names of the tools that run a live room of one of these kinds: the
+ * room's owners, then the tools that borrow it (ROOM_LENDERS), each once.
+ */
 function roomTools(...kinds: VisitorRoomKind[]): string[] {
-  return VISITOR_TOOLS.filter((id) => kinds.includes(VISITOR_ROOM_KIND[id])).map(
-    (id) => getToolById(id)?.name ?? id
-  );
+  return roomToolIds(...kinds).map((id) => getToolById(id)?.name ?? id);
 }
+
+/**
+ * A link page's notice as its page shows it when the link names nobody:
+ * `{name}` becomes "the facilitator" (as estimatorNotice does).
+ */
+const asShownUnnamed = (text: string) => text.split("{name}").join("the facilitator");
 
 /**
  * What the licence form asks for, in the form's order. Keyed by the form's own
@@ -132,11 +151,25 @@ export function privacyRows(): PrivacyRow[] {
         {
           text: "A Share link carries a read-only copy inside the link itself, after the # sign, and browsers never send that part to a server.",
         },
+        // The pages someone opens from a link a facilitator sent, each quoted as
+        // it reads when the link names nobody.
+        {
+          says: "Before an estimate without a meeting, the estimator's page says:",
+          text: asShownUnnamed(ASYNC_ESTIMATE_NOTICE),
+        },
+        {
+          says: "On a Know Each Other fill-in page:",
+          text: asShownUnnamed(KNOW_FILL_NOTICE),
+        },
+        { text: KNOW_FILL_LINK_LINE },
+        { says: "On an Ice Breaker bingo card from a link:", text: ICEBREAKER_BINGO_NOTICE },
+        { says: "On an Ice Breaker player's escape clues:", text: ICEBREAKER_CLUES_NOTICE },
       ],
       kept: [
         {
           text: 'Nothing on our side. Your work stays in this browser until you clear its site data. "Saved in this browser" gives you a backup file to keep.',
         },
+        { text: KNOW_FILL_KEPT_LINE },
       ],
     },
     {
@@ -184,15 +217,16 @@ export function privacyRows(): PrivacyRow[] {
       when: "Only if you start or join one",
       leaves: [
         {
-          text: `What you type in the room, once you have given a name and ticked the consent box. Live rooms run in ${listOf(roomTools("poker", "retro"))}. Vote rounds run in ${listOf(roomTools("vote"))}. Show rooms, where only the host shows anything, run in ${listOf(roomTools("show"))}. Wall rooms, where posts show without names, run in ${listOf(roomTools("wall"))}.`,
+          text: `What you type in the room, once you have given a name and ticked the consent box. Live rooms run in ${listOf(roomTools("poker", "retro"))}. Vote rounds run in ${listOf(roomTools("vote"))}. Show rooms, where only the host shows anything, run in ${listOf(roomTools("show"))}. Wall rooms, where posts show without names, run in ${listOf(roomTools("wall"))}. Quiz rooms, where answers are scored under each person's name, run in ${listOf(roomTools("quiz"))}.`,
         },
         { says: "Before a live room opens, the site says:", text: VISITOR_ROOM_CONSENT_TEXT },
         { says: "Before a vote round:", text: VOTE_ROOM_CONSENT_TEXT },
         { says: "Before a wall room:", text: WALL_ROOM_CONSENT_TEXT },
+        { says: "Before a quiz room:", text: QUIZ_ROOM_CONSENT_TEXT },
       ],
       kept: [
         {
-          text: `Nothing by us. A room is a Supabase Realtime channel, and nothing in it is written to a database. The host's own browser keeps the board, a vote round's totals, or a wall's posts (as anonymous text, if the host saves them). A room holds up to ${VISITOR_LIMITS.maxMembers} people and closes after ${hours} hours at most.`,
+          text: `Nothing by us. A room is a Supabase Realtime channel, and nothing in it is written to a database. The host keeps the board, a vote round's totals, a wall's posts (as anonymous text, if the host saves them), or how many got each quiz question right, without names, if the host saves it: in the host's browser, and for the signed-in owner, their account. A room holds up to ${VISITOR_LIMITS.maxMembers} people and closes after ${hours} hours at most.`,
         },
       ],
     });
@@ -225,6 +259,17 @@ export function privacyRows(): PrivacyRow[] {
           says: "The card before your first message or your first Ask Amr says:",
           text: VISITOR_AI_SENT,
         },
+        // What a tool's own Ask Amr line names, where the tools plan's phase 3
+        // sends more than a tool's own entries.
+        { says: "Beside a check's Ask Amr for a summary:", text: ASSESSMENT_AI_SENDS },
+        {
+          says: "Before one phone is passed round for a check:",
+          text: PASS_DEVICE_NOTE.split("{minN}").join("enough"),
+        },
+        { says: "Beside Quiz's Ask Amr to draft questions:", text: QUIZ_DRAFT_AI_SENDS },
+        { says: "Beside Ask Amr in Scrum Guide & Patterns:", text: PATTERN_MATCH_AI_SENDS },
+        { says: "Under Coaching Studio's Talk it through:", text: COACH_TALK_AI_LINE },
+        { says: "Under Coaching Studio's practice:", text: PRACTICE_AI_LINE },
       ],
       kept: [
         { says: "The same card says:", text: VISITOR_AI_KEPT },

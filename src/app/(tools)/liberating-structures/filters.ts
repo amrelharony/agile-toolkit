@@ -3,6 +3,7 @@ import {
   LS_PURPOSES,
   fitsGroup,
   isLsStructureId,
+  type LsFamily,
   type LsPurpose,
   type LsStructure,
 } from "@/lib/liberating-structures/catalog";
@@ -10,8 +11,9 @@ import { CEREMONY_KINDS, type CeremonyKind } from "@/lib/sprints/cadence";
 
 /**
  * Choosing a structure: by the number of people, what the group should
- * leave with, the Scrum event it's for and how long there is. Pure: the
- * page holds the filters, these pieces apply them.
+ * leave with, the Scrum event it's for, how long there is and where it comes
+ * from (the Liberating Structures or the other formats). Pure: the page
+ * holds the filters, these pieces apply them.
  */
 
 export type TimingBucket = "under 15 min" | "15-30 min" | "30+ min";
@@ -36,15 +38,27 @@ export interface LsFilters {
   purpose: LsPurpose | null;
   ceremony: CeremonyKind | null;
   timing: TimingBucket | null;
+  /**
+   * The Liberating Structures or the other formats; null for both. Last, so
+   * relaxLsFilter (which keeps the first best) still prefers the others on a tie.
+   */
+  family: LsFamily | null;
 }
 
-export const NO_FILTERS: LsFilters = { people: null, purpose: null, ceremony: null, timing: null };
+export const NO_FILTERS: LsFilters = {
+  people: null,
+  purpose: null,
+  ceremony: null,
+  timing: null,
+  family: null,
+};
 
 export function matchesFilters(s: LsStructure, f: LsFilters): boolean {
   if (!fitsGroup(s, f.people)) return false;
   if (f.purpose !== null && !s.purposes.includes(f.purpose)) return false;
   if (f.ceremony !== null && !s.ceremonies.includes(f.ceremony)) return false;
   if (f.timing !== null && bucketFor(s.timingMinutes) !== f.timing) return false;
+  if (f.family !== null && s.family !== f.family) return false;
   return true;
 }
 
@@ -53,7 +67,11 @@ export function filterStructures(list: readonly LsStructure[], f: LsFilters): Ls
 }
 
 export const isFiltered = (f: LsFilters) =>
-  f.people !== null || f.purpose !== null || f.ceremony !== null || f.timing !== null;
+  f.people !== null ||
+  f.purpose !== null ||
+  f.ceremony !== null ||
+  f.timing !== null ||
+  f.family !== null;
 
 /** The purposes some structure serves, in the order the chips show them. */
 export const LS_FILTER_PURPOSES: readonly LsPurpose[] = LS_PURPOSES.filter((p) =>

@@ -26,7 +26,9 @@
  * "what's left?", "which step are we on?"). Off a tool page that is nothing.
  * Telling such a question from one about the method by its words never
  * holds ("which phase is next?"), and answering from memory about a board he
- * could have read is the costlier mistake.
+ * could have read is the costlier mistake. One that names the Scrum Guide
+ * also gets the Guide's two reads (SCRUM_GUIDE_READS), first, on any page,
+ * so Amr answers from the Guide's text and its credit, not from memory.
  *
  * Two rules come before all of that:
  *
@@ -68,9 +70,19 @@ const ACTS_ON_DATA =
   /\b(my|mine|our|ours|us|here|this|these|current|add|create|make|rename|delete|remove|move|update|edit|change|set|mark|vote|list|show|log|record|save|fill|assign|archive|clear|start|plan|draft|generate|import|summari[sz]e)\b/i;
 
 /**
+ * A plain question that names the Scrum Guide still gets the Guide's two
+ * reads, so Amr answers from the text and its credit, not from memory.
+ */
+const NAMES_SCRUM_GUIDE = /\bscrum guide\b/i;
+export const SCRUM_GUIDE_READS = [
+  "tool.scrum_guide.search_guide",
+  "tool.scrum_guide.read_section",
+] as const;
+
+/**
  * True for a plain question about agile or the toolkit: it reads as a question
- * and names nothing of the visitor's to read or change. Such a message is
- * answered without tools.
+ * and names nothing of the visitor's to read or change. Such a message gets
+ * no ranked matches and no changes (selectVisitorToolIds).
  */
 export function isPlainQuestion(text: string): boolean {
   const t = text.replace(/\s+/g, " ").trim();
@@ -115,6 +127,8 @@ export function selectVisitorToolIds(opts: {
   historyIds?: readonly string[];
   /** A plain question: offer only the open page's own reads, nothing ranked and no change. */
   plainQuestion?: boolean;
+  /** A plain question that names the Scrum Guide (offered the Guide's two reads first). */
+  guideReads?: boolean;
   max?: number;
 }): string[] {
   const max = Math.min(opts.max ?? VISITOR_LIMITS.maxTools, VISITOR_LIMITS.maxTools);
@@ -141,7 +155,9 @@ export function selectVisitorToolIds(opts: {
   // A plain question reads only what the page itself shows, never the core
   // workspace reads a page with no actions of its own gets: on /comics,
   // "who is on the team?" is about the comic's cast, not the visitor's roster.
+  // One that names the Scrum Guide reads the Guide first, on any page.
   if (opts.plainQuestion) {
+    if (opts.guideReads) for (const id of SCRUM_GUIDE_READS) add(id);
     if (opts.toolId) {
       for (const a of pageActions(opts.toolId, opts.actions, { core: false })) {
         if (a.category === "read") add(a.id);
@@ -208,7 +224,8 @@ export function buildVisitorTurnTools(
 ): VisitorWireTool[] {
   if (inLiveVisitorRoom()) return [];
   const actions = registry.list();
-  const plainQuestion = isPlainQuestion(latestUserText(messages));
+  const latest = latestUserText(messages);
+  const plainQuestion = isPlainQuestion(latest);
   const historyIds = toolNamesInHistory(messages).map((name) => registry.resolve(name)?.id ?? name);
   const rankedIds = !plainQuestion && rankText ? rankedActionIds(rankText) : [];
   const ids = selectVisitorToolIds({
@@ -217,6 +234,7 @@ export function buildVisitorTurnTools(
     toolId: resolvePageTool(toolId)?.id ?? toolId ?? null,
     historyIds,
     plainQuestion,
+    guideReads: NAMES_SCRUM_GUIDE.test(latest),
   });
   return ids.flatMap((id) => {
     const a = registry.get(id);

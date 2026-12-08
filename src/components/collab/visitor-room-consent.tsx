@@ -20,11 +20,19 @@ import {
   VOTE_ROOM_CONSENT_TEXT,
   WALL_ROOM_CONSENT_TEXT,
 } from "@/lib/site/disclosures";
+import { QUIZ_ROOM_CHECKBOX, QUIZ_ROOM_CONSENT_TEXT } from "@/lib/site/quiz-disclosure";
 
 // What the dialog tells people before any channel opens, per variant. The
-// wording is lib/site/disclosures.ts's, which the privacy page quotes too;
-// re-exported here for the tests and callers that read it beside the dialog.
-export { VISITOR_ROOM_CONSENT_TEXT, VOTE_ROOM_CONSENT_TEXT, WALL_ROOM_CONSENT_TEXT };
+// wording is lib/site/disclosures.ts's (the quiz room's lives in its leaf,
+// lib/site/quiz-disclosure.ts, which disclosures.ts re-exports), and the
+// privacy page quotes it too; re-exported here for the tests and callers
+// that read it beside the dialog.
+export {
+  QUIZ_ROOM_CONSENT_TEXT,
+  VISITOR_ROOM_CONSENT_TEXT,
+  VOTE_ROOM_CONSENT_TEXT,
+  WALL_ROOM_CONSENT_TEXT,
+};
 
 /** The box people tick, per variant. */
 const CONSENT_CHECKBOX = {
@@ -32,6 +40,7 @@ const CONSENT_CHECKBOX = {
   vote: "I understand that everyone in the room sees my name and whether I've answered.",
   show: "I understand that everyone in the room sees my name.",
   wall: "I understand that everyone in the room sees my posts, without my name, and the host may keep them.",
+  quiz: QUIZ_ROOM_CHECKBOX,
 } as const;
 
 /** The notice per variant: a show room's participants type nothing but their name. */
@@ -40,6 +49,7 @@ const CONSENT_TEXT = {
   vote: VOTE_ROOM_CONSENT_TEXT,
   show: VISITOR_ROOM_CONSENT_TEXT,
   wall: WALL_ROOM_CONSENT_TEXT,
+  quiz: QUIZ_ROOM_CONSENT_TEXT,
 } as const;
 
 export type VisitorRoomConsentVariant = keyof typeof CONSENT_TEXT;
@@ -58,6 +68,7 @@ export interface VisitorRoomConsentProps {
    * "vote": an anonymous vote round, where only encrypted numbers are.
    * "show": a show room, where only the host shows anything.
    * "wall": a wall room, where posts are shared without names.
+   * "quiz": a live quiz, where picks are scored under the name given here.
    */
   variant?: VisitorRoomConsentVariant;
   /** A line about this room in particular, under the notice (the Retro room's "no author"). */

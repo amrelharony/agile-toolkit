@@ -403,6 +403,414 @@ describe("selectTurnToolIds on the real registry", () => {
       }
     });
 
+    it("gives the tools plan's phase 3 pages their own CRUDs, the reads they need and their room verbs", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      expect(own("scrum-guide")).toContain("workspace.scrum_pattern_log.update");
+      expect(own("open-space")).toContain("workspace.open_space_event.create");
+      expect(own("meddlers")).toEqual(
+        expect.arrayContaining([
+          "workspace.meddlers_game.create",
+          "workspace.reteaming.create",
+          "workspace.org_team.create",
+          "workspace.team_member.list",
+        ])
+      );
+      expect(own("management-kit")).toEqual(
+        expect.arrayContaining([
+          "workspace.delegation_board.update",
+          "workspace.team_value_set.update",
+          "workspace.working_agreement.list",
+          "tool.retro.start",
+        ])
+      );
+      expect(own("management-kit")).not.toContain("workspace.working_agreement.update");
+      for (const page of ["open-space", "liberating-structures", "buy-a-feature"]) {
+        for (const verb of ["room_status", "open_round", "set_open", "reveal", "lower_hands"]) {
+          expect(own(page), `${page} ${verb}`).toContain(`tool.audience_wall.${verb}`);
+        }
+      }
+      expect(own("buy-a-feature")).toContain("workspace.product_game.create");
+      expect(own("refinement")).toEqual(
+        expect.arrayContaining([
+          "workspace.multi_team_refinement.create",
+          "workspace.org_team.list",
+          "tool.refinement.list_sessions",
+          "tool.refinement.set_story_team",
+        ])
+      );
+      expect(own("retro")).toContain("workspace.org_team.list");
+      expect(own("retro")).toContain("tool.retro.set_card_team");
+      expect(own("retro")).not.toContain("workspace.org_team.create");
+      expect(own("know-each-other")).toContain("workspace.team_member.list");
+      // Coaching Studio lists no one: its reads would hand the team's names to the AI.
+      expect(PAGE_READ_GROUPS["coaching-studio"]).toBeUndefined();
+    });
+
+    it("gives the assessment pages the rounds' CRUD, and Reteaming its reads only", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      for (const page of ["team-assessments", "feedback-studio", "sm-growth", "team-topologies"]) {
+        expect(own(page), page).toEqual(
+          expect.arrayContaining([
+            "workspace.assessment_round.list",
+            "workspace.assessment_round.create",
+            "workspace.assessment_round.update",
+          ])
+        );
+      }
+      expect(own("reteaming")).toContain("workspace.assessment_round.list");
+      expect(own("reteaming")).not.toContain("workspace.assessment_round.create");
+      expect(own("reteaming")).not.toContain("workspace.assessment_round.update");
+    });
+
+    // P3.1: the six verbs on their own page; the DORA Scorecard shows the
+    // culture and AI capabilities line read-only and offers Amr none of them.
+    it("gives Team Assessments' page its own verbs, and the DORA Scorecard none of them", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      expect(own("team-assessments")).toEqual(
+        expect.arrayContaining(
+          [
+            "list_state",
+            "get_instrument",
+            "log_round",
+            "log_conflict_view",
+            "set_round",
+            "remove_round",
+          ].map((verb) => `tool.team_assessments.${verb}`)
+        )
+      );
+      expect(own("dora-scorecard").filter((id) => id.startsWith("tool.team_assessments."))).toEqual(
+        []
+      );
+    });
+
+    // P3.2: the six verbs on their own page; the 1:1 page shows coaching
+    // actions under From coaching but offers Amr none of them.
+    it("gives Coaching Studio's page its own verbs, and the 1:1 page none of them", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      expect(own("coaching-studio")).toEqual(
+        expect.arrayContaining(
+          [
+            "list_state",
+            "suggest_questions",
+            "start_session",
+            "add_lines",
+            "set_status",
+            "log_stances",
+          ].map((verb) => `tool.coaching_studio.${verb}`)
+        )
+      );
+      expect(own("one-on-one").filter((id) => id.startsWith("tool.coaching_studio."))).toEqual([]);
+    });
+
+    // P3.10a: each tool's verbs on its own page. Team Types plans a change in
+    // Reteaming and Reteaming checks load in Team Types, the game plans the
+    // move in Reteaming and puts teams on the map, Reteaming records a decision
+    // in the Decision Log and suggests a split through Team Mixer, and the game
+    // rates on Quick Vote's room, but no page offers Amr another's verbs.
+    it("gives Team Types, Reteaming and the Team Structure Game their own verbs, and the pages they reach none of another's", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      const verbs: Record<string, string[]> = {
+        "team-topologies": [
+          "list_state",
+          "add_team",
+          "update_team",
+          "set_interaction",
+          "end_interaction",
+          "record_load",
+          "remove_team",
+        ].map((verb) => `tool.team_topologies.${verb}`),
+        reteaming: [
+          "list_state",
+          "plan",
+          "set_people",
+          "set_status",
+          "check_item",
+          "remove_reteaming",
+        ].map((verb) => `tool.reteaming.${verb}`),
+        meddlers: [
+          "list_state",
+          "start_game",
+          "add_structure",
+          "set_placements",
+          "add_challenge",
+          "rate",
+          "choose",
+          "remove_game",
+        ].map((verb) => `tool.meddlers.${verb}`),
+      };
+      for (const [page, mine] of Object.entries(verbs)) {
+        expect(own(page), page).toEqual(expect.arrayContaining(mine));
+        for (const other of [
+          ...Object.keys(verbs).filter((p) => p !== page),
+          "decision-log",
+          "team-mixer",
+          "quick-vote",
+        ]) {
+          expect(
+            own(other).filter((id) => mine.includes(id)),
+            `${page} on ${other}`
+          ).toEqual([]);
+        }
+      }
+    });
+
+    // P3.10c: ADKAR's four lens verbs on its own page, beside its first ones.
+    // Its next steps go to the Stakeholder Map, 1:1s, Kudos and the retro, and
+    // Ask the group borrows Quick Vote's room, but none of those pages offers
+    // Amr the lens verbs.
+    it("gives ADKAR's page its lens verbs, and the pages it reaches none of them", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      const verbs = ["set_kotter_step", "add_lean_item", "move_experiment", "set_curve"].map(
+        (verb) => `tool.adkar.${verb}`
+      );
+      expect(own("adkar")).toEqual(expect.arrayContaining(["tool.adkar.list_state", ...verbs]));
+      for (const other of ["quick-vote", "kudos", "stakeholder-map", "one-on-one", "retro"]) {
+        expect(
+          own(other).filter((id) => verbs.includes(id)),
+          other
+        ).toEqual([]);
+      }
+    });
+
+    // P3.9a: Flow Games' six verbs on its own page, beside the roster and the
+    // flow reads its players and next steps use. Its next steps go to Kanban
+    // and Flow Insights, and a debrief line goes to Retro Actions or the
+    // Working Agreement, but none of those pages offers Amr its verbs.
+    it("gives Flow Games' page its own verbs and reads, and the pages it reaches none of its verbs", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      const verbs = [
+        "list_state",
+        "compare_batches",
+        "start_run",
+        "record_round",
+        "compute_coin_flip_kanban",
+        "compute_debt",
+      ].map((verb) => `tool.flow_games.${verb}`);
+      expect(own("flow-games")).toEqual(
+        expect.arrayContaining([
+          ...verbs,
+          "workspace.team_member.list",
+          "workspace.kanban_board.list",
+          "workspace.story.list",
+          "workspace.sprint.list",
+        ])
+      );
+      for (const other of ["kanban", "flow-insights", "retro-actions", "working-agreement"]) {
+        expect(
+          own(other).filter((id) => id.startsWith("tool.flow_games.")),
+          other
+        ).toEqual([]);
+      }
+    });
+
+    // P3.9b: Ice Breaker's three verbs on its own page, beside its pair lists'
+    // CRUD and the reads its headcount and next step use. The page links to
+    // Know Each Other's game and hosts the quiz room, but neither Know Each
+    // Other nor Quiz offers Amr Ice Breaker's verbs.
+    it("gives Ice Breaker's page its own verbs and reads, and the pages it reaches none of its verbs", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      const verbs = ["list_state", "suggest", "add_lines"].map((verb) => `tool.icebreaker.${verb}`);
+      expect(own("icebreaker")).toEqual(
+        expect.arrayContaining([
+          ...verbs,
+          "workspace.quiz_bank.list",
+          "workspace.team_member.list",
+          "workspace.sprint.list",
+          "workspace.ceremony_cadence.list",
+        ])
+      );
+      for (const other of ["know-each-other", "quiz"]) {
+        expect(
+          own(other).filter((id) => id.startsWith("tool.icebreaker.")),
+          other
+        ).toEqual([]);
+      }
+    });
+
+    // P3.8c: the product games' five verbs and the borrowed wall's room verbs
+    // on Buy-a-Feature's page; the Hypothesis Tracker, Sprint Planning and the
+    // Epic Roadmap take its sends, the box asks the room in Quick Vote, the
+    // Audience Wall lends its room and a box links Product Canvas, but none of
+    // them offers Amr the product games' verbs.
+    it("gives Buy-a-Feature's page the product games' verbs and the wall's room verbs, and the pages it reaches none of them", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      const verbs = [
+        "list_product_games",
+        "start_product_game",
+        "add_product_game_items",
+        "move_leaf",
+        "set_box",
+      ].map((verb) => `tool.buy_a_feature.${verb}`);
+      expect(own("buy-a-feature")).toEqual(
+        expect.arrayContaining([
+          ...verbs,
+          "tool.audience_wall.room_status",
+          "tool.audience_wall.open_round",
+        ])
+      );
+      for (const page of [
+        "hypothesis-tracker",
+        "sprint-planning",
+        "epic-roadmap",
+        "quick-vote",
+        "audience-wall",
+        "product-canvas",
+      ]) {
+        expect(
+          own(page).filter((id) => verbs.includes(id)),
+          page
+        ).toEqual([]);
+      }
+    });
+
+    // P3.8a: the workshop formats' and runs' verbs and the borrowed wall's
+    // room verbs on Liberating Structures & Workshops' page; Sprint Planning,
+    // Retro Actions, the Retro Board, the Working Agreement and the Hypothesis
+    // Tracker take a run's sends, the Audience Wall and Quick Vote lend their
+    // rooms, and the Ceremony Timer and Squad Session run a format's steps,
+    // but none of them offers Amr the workshop verbs.
+    it("gives Liberating Structures & Workshops' page the workshop verbs and the wall's room verbs, and the pages it reaches none of them", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      expect(own("liberating-structures")).toEqual(
+        expect.arrayContaining([
+          ...[
+            "list_state",
+            "find",
+            "get_run_aids",
+            "toggle_favorite",
+            "start_run",
+            "add_run_items",
+            "mark_items",
+            "set_run_status",
+          ].map((verb) => `tool.liberating_structures.${verb}`),
+          "tool.audience_wall.room_status",
+          "tool.audience_wall.open_round",
+        ])
+      );
+      for (const page of [
+        "sprint-planning",
+        "retro-actions",
+        "retro",
+        "working-agreement",
+        "hypothesis-tracker",
+        "audience-wall",
+        "quick-vote",
+        "ceremony-timer",
+        "squad-session",
+      ]) {
+        expect(
+          own(page).filter((id) => id.startsWith("tool.liberating_structures.")),
+          page
+        ).toEqual([]);
+      }
+    });
+
+    // P3.8b: the seven verbs and the borrowed wall's room verbs on their own
+    // page; Retro Actions and Sprint Planning take its actions, the Audience
+    // Wall lends its room and the page links Facilitator Timers, but none of
+    // them offers Amr Open Space's verbs.
+    it("gives Open Space's page its own verbs and the wall's room verbs, and the pages it reaches none of its own", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      expect(own("open-space")).toEqual(
+        expect.arrayContaining([
+          ...[
+            "list_state",
+            "start_event",
+            "add_sessions",
+            "place_session",
+            "suggest_layout",
+            "add_notes",
+            "set_status",
+          ].map((verb) => `tool.open_space.${verb}`),
+          "tool.audience_wall.room_status",
+          "tool.audience_wall.open_round",
+        ])
+      );
+      for (const page of [
+        "retro-actions",
+        "sprint-planning",
+        "audience-wall",
+        "facilitator-timers",
+      ]) {
+        expect(
+          own(page).filter((id) => id.startsWith("tool.open_space.")),
+          page
+        ).toEqual([]);
+      }
+    });
+
+    // P3.5b: the six verbs on their own page; the audit's lines go to the
+    // retro, and the page links Coaching Studio's stances and Feedback
+    // Studio, but none of them offers Amr Scrum Master Growth's verbs.
+    it("gives Scrum Master Growth's page its own verbs, and the retro and the studios none of them", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      expect(own("sm-growth")).toEqual(
+        expect.arrayContaining(
+          ["list_state", "get_step", "record_check", "record_audit", "add_step", "set_step"].map(
+            (verb) => `tool.sm_growth.${verb}`
+          )
+        )
+      );
+      for (const page of ["retro", "retro-actions", "coaching-studio", "feedback-studio"]) {
+        expect(
+          own(page).filter((id) => id.startsWith("tool.sm_growth.")),
+          page
+        ).toEqual([]);
+      }
+    });
+
+    // P3.7: the four verbs on their own page; the Retro Board runs the
+    // Celebration Grid, and the Working Agreement takes its rules, but
+    // neither offers Amr the kit's verbs.
+    it("gives the Management Kit's page its own verbs, and Retro and the Working Agreement none of them", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      expect(own("management-kit")).toEqual(
+        expect.arrayContaining(
+          ["list_state", "create_board", "add_areas", "set_level"].map(
+            (verb) => `tool.management_kit.${verb}`
+          )
+        )
+      );
+      for (const page of ["retro", "working-agreement"]) {
+        expect(
+          own(page).filter((id) => id.startsWith("tool.management_kit.")),
+          page
+        ).toEqual([]);
+      }
+    });
+
+    it("gives Quiz and Ice Breaker the quizzes' CRUD, and Know Each Other none", () => {
+      const own = (page: string) => pageActions(page, all).map((a) => a.id);
+      for (const page of ["quiz", "icebreaker"]) {
+        expect(own(page), page).toEqual(
+          expect.arrayContaining(["workspace.quiz_bank.list", "workspace.quiz_bank.create"])
+        );
+      }
+      expect(own("quiz")).toContain("workspace.quiz_run.create");
+      // Guess the teammate is built in memory from each person's facts.
+      expect(own("know-each-other").some((id) => id.startsWith("workspace.quiz_bank."))).toBe(
+        false
+      );
+    });
+
+    it("gives the pages that host a quiz room Amr's room verbs, and nothing else of Quiz's", () => {
+      const verbs = ["room_status", "next", "reveal", "open_board", "close_question", "add_time"];
+      for (const page of ["quiz", "icebreaker", "know-each-other"]) {
+        const own = pageActions(page, all).map((a) => a.id);
+        for (const verb of verbs) expect(own, `${page} ${verb}`).toContain(`tool.quiz.${verb}`);
+      }
+      for (const page of ["icebreaker", "know-each-other"]) {
+        expect(PAGE_ACTIONS[page], page).toEqual(verbs.map((v) => `tool.quiz.${v}`));
+        // Only the room verbs: every tool.quiz action they get is one of them.
+        const quiz = pageActions(page, all).filter((a) => a.id.startsWith("tool.quiz."));
+        expect(quiz.map((a) => a.id).sort(), page).toEqual(
+          verbs.map((v) => `tool.quiz.${v}`).sort()
+        );
+      }
+      // A vague ask on Ice Breaker still offers them.
+      expect(pick({ toolId: "icebreaker" })).toContain("tool.quiz.reveal");
+    });
+
     it("gives Quick Vote the reads of its options' places, and none of their writes", () => {
       const own = pageActions("quick-vote", all).map((a) => a.id);
       const sources = ["workspace.backlog_item", "workspace.story", "workspace.retro_board"];

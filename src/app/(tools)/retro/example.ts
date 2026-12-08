@@ -1,6 +1,7 @@
 import { exampleId, isExampleId } from "@/components/tool-frame/example-data";
-import { retroFormats } from "@/lib/constants/retro-formats";
+import { OVERALL_RETRO_FORMAT, retroFormats } from "@/lib/constants/retro-formats";
 import type { RetroFacts } from "@/lib/retro/facts";
+import { ALL_TEAMS, OVERALL_EXAMPLE_TEAMS } from "@/lib/retro/overall-format";
 import { sayDoRatio } from "@/lib/sprints/metrics";
 import type { BoardState, RetroCard } from "./types";
 
@@ -8,7 +9,7 @@ type Row = [
   columnKey: string,
   text: string,
   votes: number,
-  extra?: Partial<Pick<RetroCard, "isActionItem" | "assignee" | "groupedWith">>,
+  extra?: Partial<Pick<RetroCard, "isActionItem" | "assignee" | "groupedWith" | "team">>,
 ];
 
 /**
@@ -40,6 +41,74 @@ export function buildExample(): BoardState {
     phase: "actions",
     cards: ROWS.map(([columnKey, text, votes, extra], i) => ({
       id: exampleId(`retro-${i + 1}`),
+      columnKey,
+      text,
+      votes,
+      groupedWith: null,
+      isActionItem: false,
+      assignee: "",
+      discussing: false,
+      ...extra,
+    })),
+    userVotes: 0,
+    timerSeconds: 300,
+    timerRunning: false,
+    discussingIndex: 0,
+  };
+}
+
+// The example's teams and the check for its board live in lib (list_state
+// asks it on the server); the page imports them from here.
+export { OVERALL_EXAMPLE_TEAMS, isOverallExampleBoard } from "@/lib/retro/overall-format";
+
+/**
+ * Three teams' overall retro, voted and in the Actions phase: Checkout and
+ * Payments both raised the test environments (the one theme they share),
+ * and the two actions are one all teams take and one Data takes.
+ */
+const OVERALL_ROWS: Row[] = [
+  [
+    "between-us",
+    "Test environments are booked out the week before a release",
+    4,
+    { team: "Checkout" },
+  ],
+  [
+    "between-us",
+    "We queue for free test environments to try the card flow",
+    3,
+    { team: "Payments" },
+  ],
+  ["between-us", "Schema changes reach us without warning", 3, { team: "Data" }],
+  ["across-helps", "Payments answered our questions within the hour", 2, { team: "Checkout" }],
+  ["across-helps", "The shared dashboard shows every squad's error rate", 2, { team: "Data" }],
+  ["across-helps", "Pairing sessions with Data on the fraud model", 1, { team: "Payments" }],
+  ["system", "One owner for each shared library", 1, { team: "Data" }],
+  [
+    "system",
+    "Book test environments from one calendar every team can see",
+    0,
+    { isActionItem: true, assignee: "Ana (Checkout)", team: ALL_TEAMS },
+  ],
+  [
+    "between-us",
+    "Post schema changes in the shared channel a week ahead",
+    0,
+    { isActionItem: true, assignee: "Lee (Data)", team: "Data" },
+  ],
+];
+
+/**
+ * The overall example board: three teams, nine cards, every card id
+ * `example-…`. Offered from the Overall retro card; never sent or counted.
+ */
+export function buildOverallExample(): BoardState {
+  return {
+    format: OVERALL_RETRO_FORMAT,
+    phase: "actions",
+    teams: [...OVERALL_EXAMPLE_TEAMS],
+    cards: OVERALL_ROWS.map(([columnKey, text, votes, extra], i) => ({
+      id: exampleId(`overall-${i + 1}`),
       columnKey,
       text,
       votes,

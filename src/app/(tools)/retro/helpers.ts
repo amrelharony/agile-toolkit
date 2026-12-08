@@ -10,6 +10,7 @@ import { retroFormats, type RetroFormat } from "@/lib/constants/retro-formats";
 import { retroVotes } from "@/lib/retro/board";
 import { slug } from "@/lib/retro/custom-format";
 import { isCardDay, isSeismograph } from "@/lib/retro/seismograph-format";
+import { OVERALL_RETRO_FORMAT_ID, boardTeams, teamIn } from "@/lib/retro/overall-format";
 import type { BoardState, RetroCard } from "./types";
 
 export function makeId() {
@@ -28,7 +29,11 @@ export function formatTimer(s: number) {
   return `${m}:${sec.toString().padStart(2, "0")}`;
 }
 
-/** Tailwind grid classes for a board with `count` columns. */
+/**
+ * Tailwind grid classes for a board with `count` columns. Six columns (a
+ * Celebration Grid, or six of the team's own) stay three across from `lg`,
+ * two even rows, rather than five and one left alone.
+ */
 export function columnGridClass(count: number): string {
   return count <= 2
     ? "grid-cols-1 sm:grid-cols-2"
@@ -36,7 +41,9 @@ export function columnGridClass(count: number): string {
       ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
       : count === 4
         ? "grid-cols-1 sm:grid-cols-2 xl:grid-cols-4"
-        : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5";
+        : count === 6
+          ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
+          : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5";
 }
 
 export function sortedByVotes(cards: RetroCard[]) {
@@ -155,39 +162,62 @@ export function restoreRemovedCards(
  * room save the same name. "retro-custom" when the name gives nothing.
  */
 export function retroFileStem(format: Pick<RetroFormat, "id" | "name">): string {
-  if (retroFormats.some((f) => f.id === format.id)) return `retro-${format.id}`;
+  if (retroFormats.some((f) => f.id === format.id) || format.id === OVERALL_RETRO_FORMAT_ID) {
+    return `retro-${format.id}`;
+  }
   const name = slug(format.name);
   // A room format without a name from the host is called "Retro".
   return `retro-${name && name !== "retro" ? name : "custom"}`;
 }
 
-/** The JSON export: a card's sprint day goes along only on an Emotional Seismograph board. */
-export function buildExportJson(state: Pick<BoardState, "format" | "cards" | "votesPerPerson">) {
+/**
+ * The JSON export: a card's sprint day goes along only on an Emotional
+ * Seismograph board, and the teams and each card's team (ALL_TEAMS, "*",
+ * for an action all teams take) only on an overall retro.
+ */
+export function buildExportJson(
+  state: Pick<BoardState, "format" | "cards" | "votesPerPerson" | "teams">
+) {
   const days = isSeismograph(state);
+  const teams = boardTeams(state);
   return {
     format: state.format.name,
     votesPerPerson: retroVotes(state),
     date: new Date().toISOString(),
+    ...(teams ? { teams } : {}),
     columns: state.format.columns.map((col) => ({
       label: col.label,
       cards: state.cards
         .filter((c) => c.columnKey === col.key)
-        .map((c) => ({
-          text: c.text,
-          votes: c.votes,
-          isActionItem: c.isActionItem,
-          assignee: c.assignee || undefined,
-          ...(days && isCardDay(c.day) ? { day: c.day } : {}),
-        })),
+        .map((c) => {
+          const team = teams ? teamIn(c, teams) : undefined;
+          return {
+            text: c.text,
+            votes: c.votes,
+            isActionItem: c.isActionItem,
+            assignee: c.assignee || undefined,
+            ...(days && isCardDay(c.day) ? { day: c.day } : {}),
+            ...(team ? { team } : {}),
+          };
+        }),
     })),
   };
 }
 
 /**
  * What the board's share link carries (Export's "Copy link"): the format, a
- * custom one included, the cards and Votes each, so the copy someone
- * imports (lib/share/snapshot-import's readRetro) keeps all three.
+ * custom one included, the cards and Votes each, and an overall retro's
+ * teams, so the copy someone imports (lib/share/snapshot-import's
+ * readRetro) keeps them all.
  */
-export function buildShareState(state: Pick<BoardState, "format" | "cards" | "votesPerPerson">) {
-  return { format: state.format, cards: state.cards, votesPerPerson: retroVotes(state) };
+export function buildShareState(
+  state: Pick<BoardState, "format" | "cards" | "votesPerPerson" | "teams">
+) {
+  const teams = boardTeams(state);
+  return {
+    format: state.format,
+    cards: state.cards,
+    votesPerPerson: retroVotes(state),
+    ...(teams ? { teams } : {}),
+  };
 }

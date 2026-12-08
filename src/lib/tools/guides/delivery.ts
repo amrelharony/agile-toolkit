@@ -64,14 +64,14 @@ export const GUIDES: ToolGuide[] = [
       "Finding work open longer than usual, before it's late.",
     ],
     steps: [
-      "Move work to Done on the Sprint or Flow board: each story or card with a start shows here. With nothing yet, click Load an example; it is not saved.",
+      "Move work to Done on the Sprint or Flow board: each story or card with a start shows here. With nothing yet, click Load an example (not saved).",
       "For work tracked elsewhere, fill in Item, Started and Finished under Type an item and click Add item; edit or delete it in Finished items.",
-      "Pick what counts with the Include chips, then read the sentence at the top: your SLE and how many items in progress are already older than it.",
+      "Pick what counts with the Include chips, then read the sentence at the top: your SLE and how many items in progress are older than it.",
       "Read the tiles: Average from 3 finished items; Median (50th %ile), 85th percentile and Spread (std dev) from 5.",
-      "In Analysis, Histogram shows the spread and By completion date plots each finish. On the SLE tab, pick a percentile under Stated at and type a Target (days) to see how many made it.",
+      "In Analysis, Histogram shows the spread and By completion date plots each finish. On the SLE tab, set Stated at and Target (days) to see how many made it, or click Use the workflow's SLE to copy Kanban's.",
       "Check Ageing work in progress: items in progress or in review, oldest first, tinted once older than the 85th percentile. On a Blocked one, Send to… then Impediment raises it.",
       "Time in each status gives each status's Median, P85 and Share, and a bar per item. Flow efficiency is the share spent in active statuses; mark the rest under Statuses where work waits (Review and Done start marked).",
-      "Export gives a Markdown report, a CSV or JSON.",
+      "Export gives Markdown, CSV or JSON.",
     ],
     tips: [
       "Days count the start and the finish, so a same-day item took 1 day.",
@@ -343,5 +343,28 @@ export const GUIDES: ToolGuide[] = [
       "A guess comes from a story's Fix or Bug title, its tags or the tool it came from; pick a type to make it yours.",
     ],
     timebox: "Ten minutes a sprint.",
+  },
+  // ── Phase 44: Flow Games (Track delivery) ──
+  {
+    toolId: "flow-games",
+    summary:
+      "Flow Games are short team games that show how work flows: why small batches deliver sooner, why limiting work in progress finishes more, how shortcuts pile up debt, and how a team gets better round by round. Play with coins, sticky notes, dice or balls, or let the page work it out, then compare the rounds on a chart.",
+    whenToUse: [
+      "Showing a team why small batches and WIP limits help, by letting people feel it.",
+      "A retro or a training where the team should see how its work flows.",
+    ],
+    steps: [
+      "Click a game, add the players, and press Start game.",
+      "Penny game: Simulate shows how the batch size changes when the first coins come out, or Play with real coins and press Start, First coins out and All done for each batch size.",
+      "Dot game: Start round runs the round on the timer; then type the counts and press Save round. Ball pass: Start round, then Next step through Plan, Play (press +1 ball for each ball passed) and Improve, and Finish round.",
+      "Coin-flip kanban: press Start round 1, then Heads or Tails for each player each day, or Flip for everyone. Start the next round With limits and compare the rounds.",
+      "Debt dice: before each sprint, tick Tidy up the code, Automate the tests or Rush it, then press Roll, or type the total your team rolled and press Save total.",
+      "Finish game, then Ask Amr for debrief questions or Suggest without AI, press Keep on the lines that fit, and send a kept line to Retro Actions or the Working Agreement.",
+    ],
+    tips: [
+      "Play first and explain after: people learn more from what they felt than from the rules.",
+      "Present shows a game large on the shared screen, and Load an example shows finished games.",
+    ],
+    timebox: "20–45 minutes a game",
   },
 ];

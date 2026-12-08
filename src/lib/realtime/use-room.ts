@@ -46,8 +46,10 @@ export interface UseRoomResult<T> {
   /**
    * Private rooms only (`NEXT_PUBLIC_PRIVATE_ROOMS=1`): the server would
    * not issue a token for this room (not configured, no invite, offline),
-   * so the hook stays local-only rather than join a public channel. Always
-   * false with the flag off.
+   * so the hook stays local-only rather than join a public channel. A
+   * visitor room, which needs no token, reads the same when the server
+   * turns its private channel away before it ever joined (CHANNEL_ERROR):
+   * the hook leaves rather than retry. Always false with the flag off.
    */
   authFailed: boolean;
   roomId: string | null;
@@ -372,9 +374,14 @@ export function useRoom<T>(
     // a visitor turned away from a full room can let the screen sleep at once.
     let letScreenSleep: (() => void) | null = null;
 
-    /** Wire up `channel`, subscribe, and return its teardown. */
-    const joinChannel = (channel: RealtimeChannel): (() => void) => {
+    /**
+     * Wire up `channel`, subscribe, and return its teardown. `onJoinRefused`
+     * runs, after the channel is left, when the server turns the channel
+     * away (CHANNEL_ERROR) before it was ever joined.
+     */
+    const joinChannel = (channel: RealtimeChannel, onJoinRefused?: () => void): (() => void) => {
       let memberCount = 0;
+      let joined = false;
       let joinSignalled = false;
       let partySignalled = false;
       // Capture into a local that the cleanup closure can use safely —
@@ -529,6 +536,7 @@ export function useRoom<T>(
         // A visitor that already left (room full) must not take a seat.
         if (visitor && left) return;
         if (status === "SUBSCRIBED") {
+          joined = true;
           setIsConnected(true);
           emitRtEvent("room-connected");
           void channel.track({
@@ -539,6 +547,12 @@ export function useRoom<T>(
           });
         } else {
           setIsConnected(false);
+          // Turned away before it ever joined: leave rather than let the
+          // client retry a channel the server won't open.
+          if (status === "CHANNEL_ERROR" && !joined && onJoinRefused && !left) {
+            leave();
+            onJoinRefused();
+          }
         }
       });
 
@@ -600,7 +614,18 @@ export function useRoom<T>(
       leaveChannel = joinChannel(
         supabase.channel(channelName, {
           config: { private: true, presence: { key: me.id } },
-        })
+        }),
+        // A visitor room needs no token, so the server's channel policy is
+        // where it is refused (a tool its migration doesn't list yet): read
+        // as a refused token, so the caller's room closes as unavailable and
+        // its one-screen ways come back, instead of connecting for ever.
+        visitor
+          ? () => {
+              if (cancelled) return;
+              leaveLiveRoom?.();
+              setAuthFailedFor(failKey);
+            }
+          : undefined
       );
     });
     return () => {

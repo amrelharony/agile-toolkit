@@ -21,6 +21,7 @@ const KIND_WORD: Record<QuickVotePreset["kind"], string> = {
   choice: "Choice",
   rank: "Ranking",
   number: "Number",
+  pair: "Grid",
 };
 
 export function PresetPicker({

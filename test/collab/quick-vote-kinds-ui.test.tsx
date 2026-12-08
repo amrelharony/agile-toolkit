@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import {
   ChoiceAnswerForm,
@@ -15,8 +15,8 @@ import {
   SavedRoundResults,
   kindSpreadNote,
   resultKeepable,
-  roundMarkdown,
 } from "@/components/collab/vote-room/round-views";
+import { roundMarkdown } from "@/components/collab/vote-room/round-markdown";
 import type { VoteSubmitResult } from "@/lib/realtime/vote-room/use-vote-room";
 import type { ChoiceRoundResult } from "@/lib/realtime/vote-room/choice";
 import type { NumberRoundResult } from "@/lib/realtime/vote-room/number";
@@ -129,6 +129,32 @@ describe("RankAnswerForm", () => {
     expect(onSubmit).toHaveBeenCalledWith({ cost: 0, speed: 1, quality: 2, joy: 3 });
     expect(screen.getByText("Nothing placed yet.")).toBeInTheDocument();
     expect(ordinal(2)).toBe("2nd");
+  });
+
+  it("says what a refused send means in the vote kit's words, unless the caller words it", async () => {
+    const placeAll = async () => {
+      for (const name of [/Fewer bugs/, /Happier team/, /Ship faster/, /Lower cost/]) {
+        await click(
+          within(screen.getByRole("list", { name: "Still to place" })).getByRole("button", {
+            name,
+          })
+        );
+      }
+      await click(screen.getByRole("button", { name: "Send my order" }));
+    };
+    wrap(<RankAnswerForm sheet={RANK_SHEET} onSubmit={async () => "closed"} />);
+    await placeAll();
+    expect(screen.getByRole("alert")).toHaveTextContent("This round has closed.");
+    cleanup();
+    wrap(
+      <RankAnswerForm
+        sheet={RANK_SHEET}
+        onSubmit={async () => "closed"}
+        errorText={(r) => (r === "closed" ? "Gone." : null)}
+      />
+    );
+    await placeAll();
+    expect(screen.getByRole("alert")).toHaveTextContent("Gone.");
   });
 });
 

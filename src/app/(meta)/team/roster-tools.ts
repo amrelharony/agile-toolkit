@@ -73,8 +73,14 @@ export const ROSTER_TOOLS: readonly { toolId: string; use: string }[] = [
     toolId: "premortem",
     use: "Offers teammates as each cause's owner, and sets the dot-voting budget from how many people are on the team.",
   },
-  { toolId: "icebreaker", use: "Counts the team for how many people play." },
-  { toolId: "liberating-structures", use: "Offers the team's size to pick a structure that fits." },
+  {
+    toolId: "icebreaker",
+    use: "Offers teammates as players and tellers, and counts the team for how many will play.",
+  },
+  {
+    toolId: "liberating-structures",
+    use: "Offers the team's size to pick a structure that fits, and teammates as owners of a run's next steps.",
+  },
   { toolId: "adkar", use: "Offers teammates as each initiative's owner." },
   { toolId: "bug-triage", use: "Offers teammates to pick who found each bug." },
   { toolId: "dependency-map", use: "Offers teammates as each dependency's owner." },
@@ -102,4 +108,46 @@ export const ROSTER_TOOLS: readonly { toolId: string; use: string }[] = [
   },
   { toolId: "strategy-tree", use: "Offers teammates as owners on the levels with an Owner field." },
   { toolId: "test-sessions", use: "Offers teammates as each session's tester." },
+  // Phase 44, the tools plan's phase 3
+  {
+    toolId: "coaching-studio",
+    use: "Offers teammates as the person you coach and as an agreement's sponsor, and swaps their names out of anything sent to Amr's AI.",
+  },
+  {
+    toolId: "feedback-studio",
+    use: "Offers teammates as who a note is for and who a round is about, and counts the team for how many people to ask.",
+  },
+  {
+    toolId: "know-each-other",
+    use: "Offers teammates to start a user manual, map and game facts for, gives a pasted reply from someone on the team their Team page name, and flags the entries of people no longer on the team.",
+  },
+  {
+    toolId: "community-of-practice",
+    use: "Offers teammates as members and coordinators, as who proposed a topic and as a session's host; people from other teams can be typed in.",
+  },
+  {
+    toolId: "hiring-kit",
+    use: "Offers teammates as interviewers on a panel. Candidates are never picked from the team list.",
+  },
+  {
+    toolId: "management-kit",
+    use: "Offers teammates as whose motivators or values a sort is, and as the people Merit Money splits points among.",
+  },
+  {
+    toolId: "open-space",
+    use: "Offers teammates as conveners and as owners of a session's actions.",
+  },
+  { toolId: "flow-games", use: "Offers teammates as a game's players and stations." },
+  {
+    toolId: "team-topologies",
+    use: "Offers teammates as the people in your own team on the map.",
+  },
+  {
+    toolId: "reteaming",
+    use: "Offers teammates as the people who move, and as owners of checklist lines.",
+  },
+  {
+    toolId: "meddlers",
+    use: "Fills a game with the team, by name or by role, so you can place them in each structure.",
+  },
 ];

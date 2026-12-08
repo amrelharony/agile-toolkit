@@ -1,0 +1,17 @@
+{
+  "//": "tsc for the tests outside tsconfig.test-ui.json's folders, and the scripts. npm run typecheck runs the app and both halves, one after the other.",
+  "extends": "./tsconfig.json",
+  "include": ["next-env.d.ts", "test/**/*.ts", "test/**/*.tsx", "scripts/**/*.ts"],
+  "exclude": [
+    "node_modules",
+    "design-system",
+    "mcp-server",
+    "test/collab",
+    "test/components",
+    "test/home",
+    "test/join",
+    "test/layout",
+    "test/tools",
+    "test/ui"
+  ]
+}

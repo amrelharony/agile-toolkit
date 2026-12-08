@@ -109,7 +109,11 @@ export function SectionCard({
               // keeps its line and the actions wrap below it once both don't
               // fit; when they do fit, nothing changes. `min-w-0` still lets
               // a title longer than the whole card truncate on its own line.
-              "font-display text-text flex items-center gap-2 min-w-0 flex-auto"
+              "font-display text-text flex items-center gap-2 min-w-0 flex-auto",
+              // A suffix ("5 of 6 areas agreed", a badge) never squeezes the
+              // title to "Checkout squ…": when both don't fit on one line,
+              // the suffix moves under the title.
+              titleSuffix && "flex-wrap gap-y-1"
             )}
           >
             {Icon && (

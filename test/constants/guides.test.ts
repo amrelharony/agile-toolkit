@@ -42,6 +42,10 @@ describe("tool guides", () => {
     expect((await getGuide("dod-builder"))?.toolId).toBe("dod-builder");
     expect((await getGuide("dora-scorecard"))?.toolId).toBe("dora-scorecard");
     expect((await getGuide("model-card"))?.toolId).toBe("model-card");
+    // The Library's tools load from its own chunk; its reading has no guide.
+    expect((await getGuide("scrum-guide"))?.toolId).toBe("scrum-guide");
+    expect((await getGuide("quiz"))?.toolId).toBe("quiz");
+    expect(await getGuide("comics")).toBeUndefined();
     expect(await getGuide("not-a-tool")).toBeUndefined();
   });
 });

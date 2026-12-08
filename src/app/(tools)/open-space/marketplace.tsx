@@ -1,0 +1,598 @@
+"use client";
+
+/**
+ * The marketplace: every session proposed for the event, most wanted
+ * first, each with its convener, its detail, how many are going and where
+ * it sits on the agenda. Add one by hand (`useItemForm`), edit it, merge
+ * two that say the same (the higher Going stays, "(also: …)" joins the
+ * detail) or delete one, each change with Undo. Proposals from phones come
+ * through the live board below the list, loaded only when asked for.
+ */
+
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
+import { Combine, MessagesSquare, Pencil, Plus, Trash2 } from "lucide-react";
+import { useAnnounce } from "@/components/a11y/live-announcer";
+import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { SectionCard } from "@/components/shared/section-card";
+import { PersonPicker } from "@/components/team/person-picker";
+import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { OPEN_SPACE_ACTIONS } from "@/lib/history/event-actions";
+import {
+  OPEN_SPACE_MAX,
+  goingOf,
+  hasTitle,
+  mergeSessions,
+  newSession,
+  newSessionId,
+  oneLine,
+  placeName,
+  quoted,
+  withSession,
+  withoutSession,
+} from "@/lib/open-space/model";
+import type { OpenSpaceEvent, OpenSpaceSession } from "@/lib/stores/workspace-types";
+import type { FormErrors, Validation } from "@/lib/utils/form";
+import { undoable } from "@/lib/utils/undoable";
+import type { OpenSpaceHandle } from "./event-handle";
+import type { LiveBoardState } from "./live-board";
+
+/** The live board, an Audience Wall room: it loads only when asked for. */
+const LiveBoard = dynamic(() => import("./live-board").then((m) => m.LiveBoard), {
+  ssr: false,
+  loading: () => (
+    <p role="status" className="text-sm text-sub">
+      Loading the live board…
+    </p>
+  ),
+});
+
+/** A session as the add and edit forms hold it. */
+export interface SessionDraft {
+  title: string;
+  convener: string;
+  detail: string;
+  /** As typed: "" for nobody counted yet. */
+  going: string;
+}
+
+export interface SessionValues {
+  title: string;
+  convener: string;
+  detail: string;
+  going?: number;
+}
+
+const EMPTY: SessionDraft = { title: "", convener: "", detail: "", going: "" };
+
+/**
+ * A session's fields checked: a title (one the event doesn't hold yet, and
+ * room for one more when it's new), and Going a whole number 0–999 or
+ * empty. The caps are the CRUD's.
+ */
+export function validateSession(
+  d: SessionDraft,
+  e: OpenSpaceEvent,
+  editingId?: string
+): Validation<SessionValues, keyof SessionDraft> {
+  const errors: FormErrors<keyof SessionDraft> = {};
+  const title = oneLine(d.title);
+  if (!title) errors.title = "Give the session a title.";
+  else if (title.length > OPEN_SPACE_MAX.title) {
+    errors.title = `Keep the title to ${OPEN_SPACE_MAX.title} characters.`;
+  } else if (hasTitle(e, title, editingId)) {
+    errors.title = "A session with this title is already in the marketplace.";
+  } else if (!editingId && e.sessions.length >= OPEN_SPACE_MAX.sessions) {
+    errors.title = `An open space holds ${OPEN_SPACE_MAX.sessions} sessions. Merge or delete one first.`;
+  }
+  if (oneLine(d.convener).length > OPEN_SPACE_MAX.owner) {
+    errors.convener = `Keep the name to ${OPEN_SPACE_MAX.owner} characters.`;
+  }
+  if (d.detail.trim().length > OPEN_SPACE_MAX.detail) {
+    errors.detail = `Keep the detail to ${OPEN_SPACE_MAX.detail} characters.`;
+  }
+  const raw = d.going.trim();
+  const going = raw ? (/^\d+$/.test(raw) ? Number(raw) : Number.NaN) : undefined;
+  if (going !== undefined && !(going >= 0 && going <= OPEN_SPACE_MAX.going)) {
+    errors.going = `Going is a whole number from 0 to ${OPEN_SPACE_MAX.going}, or empty.`;
+  }
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  return {
+    ok: true,
+    values: {
+      title,
+      convener: oneLine(d.convener),
+      detail: d.detail.trim(),
+      ...(going !== undefined ? { going } : {}),
+    },
+  };
+}
+
+const draftOf = (s: OpenSpaceSession): SessionDraft => ({
+  title: s.text,
+  convener: s.owner ?? "",
+  detail: s.note ?? "",
+  going: s.interest !== undefined ? String(s.interest) : "",
+});
+
+/** Matches <Input>: 44 px / 16 px on touch, 36 px / 14 px for a mouse at md+. */
+const SELECT_CLASS =
+  "flex h-11 pointer-fine:md:h-9 w-full min-w-0 rounded-md border border-input bg-card px-3 py-1 text-base pointer-fine:md:text-sm text-text shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
+
+function SessionFields({
+  draft,
+  update,
+  errors,
+  example,
+}: {
+  draft: SessionDraft;
+  update: (patch: Partial<SessionDraft>) => void;
+  errors: FormErrors<keyof SessionDraft>;
+  example: boolean;
+}) {
+  return (
+    <>
+      <Field label="Title" error={errors.title} required className="min-w-0">
+        {(p) => (
+          <Input
+            {...p}
+            value={draft.title}
+            maxLength={OPEN_SPACE_MAX.title}
+            placeholder="e.g. Flaky tests"
+            onChange={(e) => update({ title: e.target.value })}
+          />
+        )}
+      </Field>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,8rem)]">
+        <PersonPicker
+          label="Convener"
+          value={draft.convener}
+          onChange={(convener) => update({ convener })}
+          error={errors.convener}
+          placeholder="e.g. Ana"
+          offerAddToRoster={!example}
+          hideExamples
+          className="min-w-0"
+        />
+        <Field
+          label="Going"
+          hint="How many said they'd go."
+          error={errors.going}
+          className="min-w-0"
+        >
+          {(p) => (
+            <Input
+              {...p}
+              inputMode="numeric"
+              value={draft.going}
+              placeholder="e.g. 12"
+              onChange={(e) => update({ going: e.target.value })}
+            />
+          )}
+        </Field>
+      </div>
+      <Field label="Detail" error={errors.detail} className="min-w-0">
+        {(p) => (
+          <Textarea
+            {...p}
+            rows={2}
+            value={draft.detail}
+            maxLength={OPEN_SPACE_MAX.detail}
+            placeholder="e.g. What we'd try first"
+            onChange={(e) => update({ detail: e.target.value })}
+          />
+        )}
+      </Field>
+    </>
+  );
+}
+
+function AddSessionForm({ handle }: { handle: OpenSpaceHandle }) {
+  const announce = useAnnounce();
+  const [problem, setProblem] = useState<string | null>(null);
+  const form = useItemForm<SessionDraft, SessionValues, keyof SessionDraft>({
+    initial: EMPTY,
+    validate: (d) => validateSession(d, handle.event),
+    onSave: (v) => {
+      const w = handle.write((e) => ({
+        ...e,
+        sessions: [
+          ...e.sessions,
+          newSession(e, {
+            id: newSessionId(),
+            title: v.title,
+            convener: v.convener,
+            detail: v.detail,
+            going: v.going,
+          }),
+        ],
+      }));
+      if (!w.ok) {
+        setProblem(w.message ?? "The session couldn't be added.");
+        return;
+      }
+      setProblem(null);
+      handle.log(OPEN_SPACE_ACTIONS.SESSION_ADDED, {
+        eventId: w.event.id,
+        sessions: w.event.sessions.length,
+      });
+      announce(`Added ${quoted(v.title)} to the marketplace.`);
+    },
+  });
+  return (
+    <ItemForm form={form} submitLabel="Add session" submitIcon={<Plus aria-hidden="true" />}>
+      <SessionFields
+        draft={form.draft}
+        update={form.update}
+        errors={form.errors}
+        example={handle.example}
+      />
+      {problem && (
+        <p role="alert" className="text-sm text-danger">
+          {problem}
+        </p>
+      )}
+    </ItemForm>
+  );
+}
+
+function EditSessionForm({
+  handle,
+  session,
+  onDone,
+}: {
+  handle: OpenSpaceHandle;
+  session: OpenSpaceSession;
+  onDone: () => void;
+}) {
+  const [problem, setProblem] = useState<string | null>(null);
+  const form = useItemForm<SessionDraft, SessionValues, keyof SessionDraft>({
+    initial: () => draftOf(session),
+    validate: (d) => validateSession(d, handle.event, session.id),
+    resetOnSave: false,
+    onSave: (v) => {
+      const w = handle.write((e) => ({
+        ...e,
+        sessions: withSession(e, session.id, (s) => {
+          const { owner: _o, note: _n, interest: _i, ...rest } = s;
+          void _o;
+          void _n;
+          void _i;
+          return {
+            ...rest,
+            text: v.title,
+            ...(v.convener ? { owner: v.convener } : {}),
+            ...(v.detail ? { note: v.detail } : {}),
+            ...(v.going !== undefined ? { interest: v.going } : {}),
+          };
+        }),
+      }));
+      if (!w.ok && w.message) {
+        setProblem(w.message);
+        return;
+      }
+      onDone();
+    },
+  });
+  return (
+    <ItemForm form={form} submitLabel="Save session" onCancel={onDone} className="mt-2">
+      <SessionFields
+        draft={form.draft}
+        update={form.update}
+        errors={form.errors}
+        example={handle.example}
+      />
+      {problem && (
+        <p role="alert" className="text-sm text-danger">
+          {problem}
+        </p>
+      )}
+    </ItemForm>
+  );
+}
+
+function MergeForm({
+  handle,
+  session,
+  onDone,
+}: {
+  handle: OpenSpaceHandle;
+  session: OpenSpaceSession;
+  onDone: (mergedInto?: string) => void;
+}) {
+  const id = useId();
+  const others = handle.event.sessions.filter((s) => s.id !== session.id);
+  const [into, setInto] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const selectRef = useRef<HTMLSelectElement>(null);
+  useEffect(() => selectRef.current?.focus(), []);
+
+  const merge = () => {
+    const target = others.find((s) => s.id === into);
+    if (!target) {
+      setProblem("Pick the session to merge it into.");
+      selectRef.current?.focus();
+      return;
+    }
+    const before = handle.read();
+    const kept = before?.sessions.find((s) => s.id === target.id);
+    const gone = before?.sessions.find((s) => s.id === session.id);
+    const at = before?.sessions.findIndex((s) => s.id === session.id) ?? -1;
+    if (!before || !kept || !gone || !mergeSessions(before, target.id, session.id)) return;
+    let ok = false;
+    undoable({
+      id: `os-merge-${session.id}`,
+      label: `Merged ${quoted(session.text)} into ${quoted(target.text)}`,
+      apply: () => {
+        const w = handle.write((e) => {
+          const sessions = mergeSessions(e, target.id, session.id);
+          return sessions ? { ...e, sessions } : null;
+        });
+        ok = w.ok;
+        if (!w.ok && w.message) setProblem(w.message);
+      },
+      revert: () => {
+        handle.write((e) => {
+          const back = e.sessions.map((s) => (s.id === kept.id ? kept : s));
+          if (back.some((s) => s.id === gone.id)) return { ...e, sessions: back };
+          const sessions = [...back];
+          sessions.splice(Math.min(Math.max(at, 0), sessions.length), 0, gone);
+          return { ...e, sessions };
+        });
+      },
+    });
+    if (!ok) return;
+    onDone(target.id);
+  };
+
+  return (
+    <div className="mt-2 space-y-2 rounded-md border border-border bg-surface-deep p-2">
+      <label htmlFor={id} className="block text-sm font-medium text-text">
+        Merge {quoted(session.text)} into
+      </label>
+      <select
+        id={id}
+        ref={selectRef}
+        className={SELECT_CLASS}
+        value={into}
+        aria-invalid={problem ? true : undefined}
+        aria-describedby={problem ? `${id}-problem` : `${id}-hint`}
+        onChange={(e) => {
+          setInto(e.target.value);
+          setProblem(null);
+        }}
+      >
+        <option value="">Pick a session</option>
+        {others.map((s) => (
+          <option key={s.id} value={s.id}>
+            {oneLine(s.text) || "Untitled session"}
+          </option>
+        ))}
+      </select>
+      {problem ? (
+        <p id={`${id}-problem`} role="alert" className="text-sm text-danger">
+          {problem}
+        </p>
+      ) : (
+        <p id={`${id}-hint`} className="text-xs text-sub">
+          The higher Going stays, and this title joins the other&apos;s detail.
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" onClick={merge}>
+          Merge
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => onDone()}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export function Marketplace({
+  handle,
+  onBoardChange,
+  boardOpen,
+  onOpenBoard,
+}: {
+  handle: OpenSpaceHandle;
+  /** The live board's state for the page (null once it ends). */
+  onBoardChange: (state: LiveBoardState | null) => void;
+  /** The live board was asked for (it stays once loaded). */
+  boardOpen: boolean;
+  onOpenBoard: () => void;
+}) {
+  const { event: e, example } = handle;
+  const headingId = useId();
+  const [editing, setEditing] = useState<string | null>(null);
+  const [merging, setMerging] = useState<string | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const focusNext = useRef<string | null>(null);
+
+  // Most wanted first; ties in the order they were proposed.
+  const shown = useMemo(
+    () =>
+      e.sessions
+        .map((s, i) => ({ s, i }))
+        .sort((a, b) => goingOf(b.s) - goingOf(a.s) || a.i - b.i)
+        .map((x) => x.s),
+    [e.sessions]
+  );
+
+  useEffect(() => {
+    const want = focusNext.current;
+    if (want === null) return;
+    focusNext.current = null;
+    const el =
+      (want && listRef.current?.querySelector<HTMLElement>(`[data-session="${want}"] button`)) ||
+      headingRef.current;
+    el?.focus();
+  });
+
+  const remove = (s: OpenSpaceSession) => {
+    const at = shown.findIndex((x) => x.id === s.id);
+    const next = shown[at + 1] ?? shown[at - 1];
+    const before = handle.read();
+    const saved = before?.sessions.find((x) => x.id === s.id);
+    const index = before?.sessions.findIndex((x) => x.id === s.id) ?? -1;
+    if (!saved) return;
+    undoable({
+      id: `os-session-remove-${s.id}`,
+      label: `Deleted ${quoted(s.text)}`,
+      apply: () => {
+        handle.write((ev) => ({ ...ev, sessions: withoutSession(ev, s.id) }));
+      },
+      revert: () => {
+        handle.write((ev) => {
+          if (ev.sessions.some((x) => x.id === saved.id)) return null;
+          const sessions = [...ev.sessions];
+          sessions.splice(Math.min(Math.max(index, 0), sessions.length), 0, saved);
+          return { ...ev, sessions };
+        });
+      },
+    });
+    focusNext.current = next?.id ?? "";
+  };
+
+  return (
+    <div className="space-y-4">
+      <SectionCard title="Add a session" icon={Plus}>
+        <AddSessionForm handle={handle} />
+      </SectionCard>
+
+      <section aria-labelledby={headingId} className="space-y-2">
+        <h3
+          id={headingId}
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-base font-semibold text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          Marketplace ({e.sessions.length} of {OPEN_SPACE_MAX.sessions})
+        </h3>
+        {shown.length === 0 ? (
+          <p className="text-sm text-sub">
+            No sessions yet. Add the first one above, or open a live board so people propose their
+            own.
+          </p>
+        ) : (
+          <ul ref={listRef} className="space-y-2">
+            {shown.map((s) => {
+              const name = oneLine(s.text) || "Untitled session";
+              const place = placeName(e, s);
+              const extras: ReactNode[] = [];
+              if (s.owner) extras.push(<span key="o">Convener {s.owner}</span>);
+              extras.push(<span key="g">{goingOf(s)} going</span>);
+              extras.push(<span key="p">{place}</span>);
+              return (
+                <li
+                  key={s.id}
+                  data-session={s.id}
+                  className="min-w-0 rounded-lg border border-border bg-card p-3"
+                >
+                  <p className="break-words font-medium text-text">{name}</p>
+                  <p className="mt-0.5 flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 text-xs text-sub">
+                    {extras}
+                  </p>
+                  {s.note && (
+                    <p className="mt-1 whitespace-pre-line break-words text-sm text-sub">
+                      {s.note}
+                    </p>
+                  )}
+                  {editing === s.id ? (
+                    <EditSessionForm
+                      handle={handle}
+                      session={s}
+                      onDone={() => {
+                        setEditing(null);
+                        focusNext.current = s.id;
+                      }}
+                    />
+                  ) : merging === s.id ? (
+                    <MergeForm
+                      handle={handle}
+                      session={s}
+                      onDone={(into) => {
+                        setMerging(null);
+                        focusNext.current = into ?? s.id;
+                      }}
+                    />
+                  ) : (
+                    <div className="mt-2 flex min-w-0 flex-wrap gap-1">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="min-touch-coarse gap-1"
+                        aria-label={`Edit ${name}`}
+                        onClick={() => {
+                          setMerging(null);
+                          setEditing(s.id);
+                        }}
+                      >
+                        <Pencil aria-hidden="true" />
+                        Edit
+                      </Button>
+                      {e.sessions.length > 1 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="min-touch-coarse gap-1"
+                          aria-label={`Merge ${name} into another session`}
+                          onClick={() => {
+                            setEditing(null);
+                            setMerging(s.id);
+                          }}
+                        >
+                          <Combine aria-hidden="true" />
+                          Merge…
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="min-touch-coarse gap-1 text-sub hover:text-danger"
+                        aria-label={`Delete ${name}`}
+                        onClick={() => remove(s)}
+                      >
+                        <Trash2 aria-hidden="true" />
+                        Delete
+                      </Button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <SectionCard title="Proposals from phones" icon={MessagesSquare} contentClassName="space-y-3">
+        {example ? (
+          <p className="text-sm text-sub">
+            Start your own open space to open a live board: the example keeps nothing.
+          </p>
+        ) : boardOpen ? (
+          <LiveBoard handle={handle} onBoardChange={onBoardChange} />
+        ) : (
+          <>
+            <p className="text-sm text-sub">
+              People propose sessions and upvote the ones they&apos;d go to, from their phones,
+              without names.
+            </p>
+            <Button type="button" variant="outline" className="gap-1.5" onClick={onOpenBoard}>
+              <MessagesSquare className="h-4 w-4" aria-hidden="true" />
+              Open a live board
+            </Button>
+          </>
+        )}
+      </SectionCard>
+    </div>
+  );
+}

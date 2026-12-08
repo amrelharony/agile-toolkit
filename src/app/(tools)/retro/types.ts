@@ -40,6 +40,13 @@ export interface RetroCard {
    * doesn't carry it: the host places the days.
    */
   day?: number;
+  /**
+   * On an overall retro: the team that raised the card or, on an action
+   * item, the team that takes it (ALL_TEAMS for all of them). Read it
+   * through lib/retro/overall-format's `teamOf`. Host-local: a live room's
+   * snapshot never carries it, so phones never see the tags.
+   */
+  team?: string;
 }
 
 export interface BoardState {
@@ -67,6 +74,11 @@ export interface BoardState {
    * a visitor room's snapshot doesn't carry it.
    */
   sprintId?: string;
+  /**
+   * An overall retro's teams, 2 to 12 (`boardTeams` reads them); absent on
+   * a single team's retro. Host-local, as the cards' tags are.
+   */
+  teams?: string[];
 }
 
 // The phases' names and one-line descriptions live in a plain module, so

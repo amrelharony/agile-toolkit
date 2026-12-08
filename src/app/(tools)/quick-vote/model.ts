@@ -19,15 +19,21 @@ import {
   type ChoiceSheet,
 } from "@/lib/realtime/vote-room/choice";
 import { numberRoundMarkdown, type NumberRoundResult } from "@/lib/realtime/vote-room/number";
+import type { PairRoundResult } from "@/lib/realtime/vote-room/pair";
+import { pairGridMarkdown } from "@/lib/quick-vote/grid";
 import { rankRoundMarkdown, type RankRoundResult } from "@/lib/realtime/vote-room/rank";
 import type { VoteRoundResult } from "@/lib/realtime/vote-room/aggregate";
 import type { RoundResult } from "@/lib/realtime/vote-room/kinds";
 import type { HandoffSource } from "@/lib/handoffs/types";
 import { readSheetId } from "@/lib/quick-vote/sheets";
 import { isPresetId, presetById, type PresetId } from "@/lib/quick-vote/presets";
+import { pinnedOnLine } from "@/lib/quick-vote/backdrop-ids";
 import {
   choiceLeaders,
+  gridLayoutOf,
   normalizeRoundResult,
+  pairRoundLine,
+  presetForKind,
   resultKind,
   resultSummary,
   scaleMean,
@@ -35,6 +41,7 @@ import {
   type SavedResult,
   type StoredChoiceResult,
   type StoredNumberResult,
+  type StoredPairResult,
   type StoredRankResult,
   type StoredRoundResult,
   type StoredScaleResult,
@@ -54,12 +61,18 @@ export interface ComposerSources {
   items: { id: string; name: string }[];
 }
 
-/** The kit's results Quick Vote runs (it never runs pair or allocation rounds). */
+/**
+ * The kit's results Quick Vote runs (never allocation rounds). A rank round
+ * is Quick Vote's own: the Management Kit runs rank rounds too, under its
+ * own id, and never through this page. So is a pair round (its 2×2 and XY
+ * plot, and pin on a picture): Kano runs Kano's under its own id.
+ */
 export type QuickVoteKitResult =
   | VoteRoundResult
   | ChoiceRoundResult
-  | RankRoundResult
-  | NumberRoundResult;
+  | (RankRoundResult & { tool: "quick-vote" })
+  | NumberRoundResult
+  | (PairRoundResult & { tool: "quick-vote" });
 
 /** A saved result as the kit's own, for its views and Markdown. Checked by the compiler. */
 export function asKitResult(r: StoredRoundResult): QuickVoteKitResult {
@@ -78,7 +91,7 @@ export const QUICK_VOTE_TOOL = "quick-vote";
  * A round the kit handed to `onSave`, filed as a saved result: totals only,
  * the format read from the sheet id (or `fallback`, the format on screen),
  * value poker's backlog item from it too. Null for a result that isn't a
- * Quick Vote round the page can keep (another tool's, a pair round).
+ * Quick Vote round the page can keep (another tool's, Kano's).
  */
 export function savedFromRound(
   result: RoundResult,
@@ -93,7 +106,8 @@ export function savedFromRound(
   const named =
     fromId.presetId && presetById(fromId.presetId)?.kind === kind ? fromId.presetId : null;
   const presetId: PresetId =
-    named ?? (isPresetId(fallback) && presetById(fallback)?.kind === kind ? fallback : "poll");
+    named ??
+    (isPresetId(fallback) && presetById(fallback)?.kind === kind ? fallback : presetForKind(kind));
   const saved: SavedResult = {
     id: `qvr-${nanoid(10)}`,
     presetId,
@@ -133,6 +147,11 @@ export function resultHeadline(saved: SavedResult): string {
       const n = r as StoredNumberResult;
       return `Median ${withUnit(n.median, n.unit)}`;
     }
+    case "pair": {
+      const line = pairRoundLine(r as StoredPairResult);
+      // The sentence without its full stop: the title adds its own.
+      return line ? line.replace(/\.$/, "") : "Too few answers to show";
+    }
   }
 }
 
@@ -149,7 +168,9 @@ export function resultTitle(saved: SavedResult): string {
 /**
  * What "Send to" hands over: the question with its headline as the title,
  * the summary as the description; a choice or rank round's options in
- * order, its leader as the recommendation, for a decision record.
+ * order, its leader as the recommendation, for a decision record. A grid
+ * round sends no options: an order of its items means nothing when one of
+ * its scales is a cost.
  */
 export function resultHandoff(saved: SavedResult): HandoffSource {
   const r = saved.result;
@@ -175,6 +196,16 @@ export function resultHandoff(saved: SavedResult): HandoffSource {
   return src;
 }
 
+/**
+ * A grid round as Markdown: the kit's grid tables, and the picture it was
+ * pinned on. Its items' headings go a level down, under the round's own.
+ */
+function gridMarkdown(r: StoredPairResult): string {
+  const layout = gridLayoutOf(r);
+  const picture = layout === "picture" ? pinnedOnLine(readSheetId(r.sheetId).backdrop) : null;
+  return pairGridMarkdown(r, layout, picture ? { picture } : {}).replace(/^## /gm, "### ");
+}
+
 /** A saved result as Markdown: the kit's table under a heading of its own, plus what was added. */
 export function savedResultMarkdown(saved: SavedResult): string {
   const kit = asKitResult(saved.result);
@@ -184,7 +215,9 @@ export function savedResultMarkdown(saved: SavedResult): string {
         ? choiceRoundMarkdown(kit)
         : kit.kind === "rank"
           ? rankRoundMarkdown(kit)
-          : numberRoundMarkdown(kit)
+          : kit.kind === "pair"
+            ? gridMarkdown(saved.result as StoredPairResult)
+            : numberRoundMarkdown(kit)
       : voteRoundMarkdown(kit);
   // The kit's "# title" becomes a section under the page's own heading.
   const lines = [

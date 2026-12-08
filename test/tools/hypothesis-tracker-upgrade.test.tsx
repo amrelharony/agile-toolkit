@@ -281,6 +281,36 @@ describe("adding a hypothesis", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add hypothesis" }));
     expect(stored()[0]).toMatchObject({ status: "validated", resolvedAt: ago(2) });
   });
+
+  it("keeps a new hypothesis out of a full tracker, saying so and keeping what was typed", () => {
+    // A row that leaves 100 bytes in the tracker's one synced row: too few for another.
+    const pad = (padding: string) => ({ ...hyp("big", { believe: "a big one" }), padding });
+    const used = jsonBytes({ id: HYPOTHESIS_TRACKER_ID, hypotheses: [pad("")] });
+    const big = pad("x".repeat(ENTITY_ROW_MAX_BYTES - 100 - used)) as Hypothesis;
+    seed(big);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "New hypothesis" }));
+    for (const [label, value] of [
+      [/^We believe/, "shorter onboarding keeps more teams"],
+      [/^We will/, "cut the tour to three steps"],
+      [/^To learn/, "whether week-2 retention moves"],
+      [/^Success looks like/, "week-2 retention"],
+    ] as const) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    }
+    const before = logs.length;
+    fireEvent.click(screen.getByRole("button", { name: "Add hypothesis" }));
+    expect(stored()).toEqual([big]);
+    expect(screen.getByRole("alert")).toHaveTextContent(TRACKER_FULL);
+    expect(screen.getByLabelText(/^We believe/)).toHaveValue("shorter onboarding keeps more teams");
+    expect(logs.length).toBe(before);
+    // Cancel closes the form and its message; New hypothesis opens a fresh one.
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "New hypothesis" }));
+    expect(screen.getByLabelText(/^We believe/)).toHaveValue("");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });
 
 describe("a card", () => {
@@ -475,6 +505,10 @@ describe("a card", () => {
     renderPage();
     fireEvent.click(within(card("second")).getByRole("button", { name: "Delete second" }));
     expect(stored().map((h) => h.id)).toEqual(["a", "c"]);
+    // History holds the id only, never what we believed (typed text).
+    expect(logs.filter((l) => l.action === "hypothesis_removed").map((l) => l.payload)).toEqual([
+      { hypothesisId: "b" },
+    ]);
     undoLast();
     expect(stored().map((h) => h.id)).toEqual(["a", "b", "c"]);
   });

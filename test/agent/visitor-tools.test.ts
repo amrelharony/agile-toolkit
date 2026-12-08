@@ -31,6 +31,7 @@ import {
   enterLiveVisitorRoom,
   inLiveVisitorRoom,
 } from "@/lib/realtime/live-visitor-room";
+import { pageActions } from "@/lib/agent/tool-selection";
 import { VISITOR_LIMITS } from "@/lib/visitor-ai/contract";
 import type { ChatMessage } from "@/lib/agent/types";
 
@@ -72,8 +73,8 @@ describe("isVisitorAction", () => {
   /**
    * Besides the canvas, the verbs that run a live room on the page (they
    * reach the people in it), each named here so a new one is a decision:
-   * Audience Wall's room controls, and the round an open Quick Vote room
-   * asks next.
+   * Audience Wall's room controls, the round an open Quick Vote room
+   * asks next, and the live quiz room's controls.
    */
   const LIVE_ROOM_VERBS = [
     "tool.audience_wall.room_status",
@@ -83,6 +84,12 @@ describe("isVisitorAction", () => {
     "tool.audience_wall.lower_hands",
     "tool.audience_wall.scoring",
     "tool.quick_vote.start_round",
+    "tool.quiz.room_status",
+    "tool.quiz.next",
+    "tool.quiz.reveal",
+    "tool.quiz.open_board",
+    "tool.quiz.close_question",
+    "tool.quiz.add_time",
   ];
 
   it("leaves only the canvas actions and the live-room verbs closed to visitors", () => {
@@ -161,7 +168,10 @@ describe("buildVisitorTurnTools on the real registry", () => {
   it("falls back to the page's actions when the words rank nothing", () => {
     const offered = names("zzqx", "retro");
     expect(offered).toContain("tool_retro_add_card");
-    expect(offered.every((n) => /retro/.test(n))).toBe(true);
+    // Only the page's own actions and the reads it needs (an overall retro reads the team map).
+    const own = new Set(pageActions("retro", registry.list()).map((a) => claudeNameFromId(a.id)));
+    expect(offered.filter((n) => !own.has(n))).toEqual([]);
+    expect(offered.filter((n) => !/retro/.test(n))).toEqual(["workspace_org_team_list"]);
     // Off a tool page, nothing to fall back on: no tools.
     expect(names("zzqx", null)).toEqual([]);
   });
@@ -204,9 +214,21 @@ describe("buildVisitorTurnTools on the real registry", () => {
     const offered = names("How do I run a retro?", "retro");
     expect(offered).toContain("tool_retro_list_state");
     expect(offered.every(isRead)).toBe(true);
-    expect(offered.every((n) => /retro/.test(n))).toBe(true);
+    // The page's own reads: the retro's, and the team map it reads an
+    // overall retro's teams from.
+    expect(offered.every((n) => /retro|org_team/.test(n))).toBe(true);
     expect(offered).not.toContain("tool_retro_add_card");
     expect(names("What is WSJF?", null)).toEqual([]);
+  });
+
+  it("offers the Scrum Guide's two reads to a plain question that names the Guide, first", () => {
+    const reads = ["tool_scrum_guide_search_guide", "tool_scrum_guide_read_section"];
+    expect(names("What does the Scrum Guide say about the Sprint Goal?", null)).toEqual(reads);
+    // On a tool page the page's own reads follow them, and nothing that changes.
+    const onRetro = names("what does the scrum guide say about done?", "retro");
+    expect(onRetro.slice(0, 2)).toEqual(reads);
+    expect(onRetro).toContain("tool_retro_list_state");
+    expect(onRetro.every(isRead)).toBe(true);
   });
 
   // The core workspace reads stand in for a page's own actions on an action
@@ -409,5 +431,19 @@ describe("selectVisitorToolIds", () => {
       historyIds: ["tool.x.closed", "tool.gone"],
     });
     expect(picked).toEqual(["tool.fake.a0"]);
+  });
+
+  it("still offers the Scrum Guide's two reads to a plain question that names the Guide", () => {
+    const actions = [
+      { id: "tool.scrum_guide.search_guide", category: "read", toolId: "tool.scrum_guide" },
+      { id: "tool.scrum_guide.read_section", category: "read", toolId: "tool.scrum_guide" },
+      { id: "tool.retro.list_state", category: "read", toolId: "tool.retro" },
+    ];
+    expect(selectVisitorToolIds({ actions, plainQuestion: true, guideReads: true })).toEqual([
+      "tool.scrum_guide.search_guide",
+      "tool.scrum_guide.read_section",
+    ]);
+    expect(selectVisitorToolIds({ actions, plainQuestion: true })).toEqual([]);
+    expect(isPlainQuestion("What does the Scrum Guide say about the Sprint Goal?")).toBe(true);
   });
 });

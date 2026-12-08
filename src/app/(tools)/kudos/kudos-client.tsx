@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "@/components/motion/transition-link";
-import { Check, MessageSquarePlus, Settings, Sparkles, Wifi, WifiOff } from "lucide-react";
+import { Check, MessageSquarePlus, Settings, Sparkles, Tv, Wifi, WifiOff } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
@@ -18,6 +19,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { getHandoffRoute } from "@/lib/handoffs/registry";
 import { lastDaysWindow, notThanked, sprintWindow, RECENT_DAYS } from "@/lib/kudos/recognition";
+import { screenShownPayload } from "@/lib/kudos/screen";
 import { RETRO_CURRENT_ID } from "@/lib/retro/board";
 import { todayIso } from "@/lib/sprints/series";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
@@ -62,6 +64,12 @@ import { KUDOS_ENTITY_ID, KUDOS_TOOL_ID } from "./types";
 import { EXAMPLE_ROSTER, buildExample } from "./example";
 import { kudosCsv, kudosToMarkdown } from "./markdown";
 import { NotThankedSection, type WindowMode } from "./not-thanked-section";
+
+// The owner's screen (its picker and the wall view) loads on the first
+// click of Show on a screen: visitors never download it.
+const KudosScreen = dynamic(() => import("./components/kudos-screen").then((m) => m.KudosScreen), {
+  ssr: false,
+});
 
 /**
  * Owner-side Kudos client.
@@ -517,6 +525,15 @@ export function KudosClient() {
   };
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Show on a screen: the owner's only. The picker mounts on the first click
+  // and stays, so its screen can outlive the dialog; the picks are its own.
+  const [screenLoaded, setScreenLoaded] = useState(false);
+  const [screenPicker, setScreenPicker] = useState(false);
+  const screenButtonRef = useRef<HTMLButtonElement>(null);
+  const openScreenPicker = () => {
+    setScreenLoaded(true);
+    setScreenPicker(true);
+  };
   // Subscribed: this one gates render, so it must re-render on change.
   const beaconAmbient = useKudosSettingsStore((s) => s.beaconAmbient);
   const { addReaction } = useKudosReactions();
@@ -762,6 +779,19 @@ export function KudosClient() {
             jsonData={ownKudos}
             targetRef={wallRef}
           />
+          {authSettled && isOwner && (
+            <Button
+              ref={screenButtonRef}
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={openScreenPicker}
+              className="border-border text-sub hover:text-text gap-1.5"
+            >
+              <Tv className="h-4 w-4" aria-hidden="true" />
+              Show on a screen
+            </Button>
+          )}
           <SessionShareButton
             toolId={KUDOS_TOOL_ID}
             entityId={KUDOS_ENTITY_ID}
@@ -863,6 +893,18 @@ export function KudosClient() {
       </div>
 
       <KudosSettings open={settingsOpen} onOpenChange={setSettingsOpen} />
+      {screenLoaded && authSettled && isOwner && (
+        <KudosScreen
+          open={screenPicker}
+          onOpenChange={setScreenPicker}
+          kudos={room.kudos}
+          sprintWindow={selectedWindow}
+          onShown={(count, showFrom) =>
+            log(KUDOS_ACTIONS.SCREEN_SHOWN, screenShownPayload(count, showFrom))
+          }
+          returnFocus={screenButtonRef}
+        />
+      )}
       {/* Ambient beacon — the settings dialog's "Ambient beacon" switch
           is the only thing that hides it; before this it rendered
           unconditionally and the toggle did nothing. */}

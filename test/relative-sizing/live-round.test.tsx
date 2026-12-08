@@ -169,6 +169,24 @@ describe("Relative Sizing's live round", () => {
     expect(r.board.items.find((i) => i.id === "c4")?.contested).toBe(true);
   });
 
+  it("logs the round's start once per room, not again on Reveal results or Save round", async () => {
+    const { ch, crypto, rerender } = await startRound(() => () => {});
+    expect(onStart).toHaveBeenCalledTimes(1);
+    await answer(ch, crypto, A, "bid_00000001", [4, 0, 2]);
+    await answer(ch, crypto, B, "bid_00000002", [4, 0, 6]);
+    await answer(ch, crypto, C, "bid_00000003", [4, -1, 2]);
+    const reveal = await screen.findByRole("button", { name: "Reveal results" });
+    await waitFor(() => expect(reveal).toBeEnabled());
+    fireEvent.click(reveal);
+    await screen.findByRole("list", { name: "Where the room placed each story" });
+    fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    // Save round placed the stories: nothing is left to ask about.
+    rerender(allPlaced());
+    await screen.findByText(/Every story is placed\./);
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(onStart).toHaveBeenCalledWith(3);
+  });
+
   it("keeps an open room until the host ends it, even once every story is placed", async () => {
     const { rerender } = await startRound(() => () => {});
     expect(screen.getByRole("region", { name: "Live Relative Sizing round" })).toBeInTheDocument();

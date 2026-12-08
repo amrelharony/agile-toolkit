@@ -35,6 +35,12 @@
  *                   a format the last three retros didn't use, an opening
  *                   and a closing activity. Reads only.
  *   7. set_card_day — an Emotional Seismograph card's sprint day (or none).
+ *   8. set_card_team — an overall retro card's team: the team that raised
+ *                   it, or on an action item the team that takes it (or
+ *                   all of them); `start` begins an overall retro with its
+ *                   teams (lib/retro/overall), `add_card` takes a team, and
+ *                   list_state reports the teams and what more than one
+ *                   of them raised.
  *
  * Entity kind is "workspace:retroBoard" (camelCase via kindFromToolId),
  * matching the browser sync engine so MCP-written cards round-trip.
@@ -59,7 +65,26 @@ import type {
   Story,
 } from "@/lib/stores/workspace-types";
 import { MOOD_PULSE_KIND, RETRO_CARD_DAY_MAX } from "@/lib/stores/workspace-types";
-import { retroFormats, type RetroFormat } from "@/lib/constants/retro-formats";
+import {
+  OVERALL_RETRO_FORMAT,
+  retroFormats,
+  type RetroFormat,
+} from "@/lib/constants/retro-formats";
+import {
+  ALL_TEAMS,
+  OVERALL_RETRO_FORMAT_ID,
+  OVERALL_TEAMS_MAX,
+  OVERALL_TEAMS_MIN,
+  TEAM_NAME_MAX,
+  boardTeams,
+  isOverallExampleBoard,
+  isOverallRetro,
+  matchTeam,
+  overallSummary,
+  overallTeamsProblem,
+  readTeams,
+  teamLabel,
+} from "@/lib/retro/overall";
 import { todayIso } from "@/lib/sprints/series";
 import {
   RETRO_CARD_MAX,
@@ -269,6 +294,11 @@ function summarize(board: RetroBoard | null) {
     actionItems: drawn.filter((c) => c.isActionItem).length,
     example: counts.example > 0,
     exampleCards: counts.example,
+    // On the overall example the page's Clear example takes the whole board,
+    // the reader's own cards too (its teams are made up), not just these.
+    ...(counts.example > 0 && isOverallExampleBoard(board)
+      ? { exampleClearsBoard: true as const }
+      : {}),
     byColumn: counts.byColumn,
     undrawn: counts.undrawnCards.slice(0, UNDRAWN_LIST_MAX).map(
       (c): Undrawn => ({
@@ -364,10 +394,18 @@ interface PreviousAction {
   sentTo: HandoffLink[];
 }
 
-/** The retro the current board follows (previousRetroId), else the newest archive. */
-function previousRetro(boards: readonly RetroBoard[], previousRetroId?: string): RetroBoard | null {
+/**
+ * The retro the current board follows (previousRetroId), else the newest
+ * archive: an overall board follows the last overall retro, any other
+ * board the team's own last retro.
+ */
+function previousRetro(
+  boards: readonly RetroBoard[],
+  previousRetroId: string | undefined,
+  overall: boolean
+): RetroBoard | null {
   const found = previousRetroId ? boards.find((b) => b.id === previousRetroId) : undefined;
-  return (found?.archivedAt ? found : newestArchivedRetro(boards)) ?? null;
+  return (found?.archivedAt ? found : newestArchivedRetro(boards, { overall })) ?? null;
 }
 
 function previousActions(board: RetroBoard | null, previous: RetroBoard | null): PreviousAction[] {
@@ -389,11 +427,13 @@ function previousActions(board: RetroBoard | null, previous: RetroBoard | null):
 async function listState(store: RetroStore, params: { sprintId?: string }) {
   const boards = await store.listBoards();
   const board = boards.find((b) => b.id === RETRO_CURRENT_ID && !b.archivedAt) ?? null;
-  const previous = previousRetro(boards, board?.previousRetroId);
+  const overall = board ? isOverallRetro(board) : false;
+  const previous = previousRetro(boards, board?.previousRetroId, overall);
   const today = todayIso();
   // The sprint asked about, else the board's, else (with no board) the one
-  // `start` would look back on, as the page's format picker reads it.
-  const named = params.sprintId ?? (board ? boardSprintId(board) : undefined);
+  // `start` would look back on, as the page's format picker reads it. An
+  // overall retro looks back on no sprint.
+  const named = params.sprintId ?? (board && !overall ? boardSprintId(board) : undefined);
   let facts = null;
   let ended = false;
   // A seismograph board draws its sprint's days, so it reads the sprints too.
@@ -424,12 +464,14 @@ async function listState(store: RetroStore, params: { sprintId?: string }) {
   }
   return {
     ...summarize(board),
+    ...(overall ? { sprintId: null } : {}),
     // A board holding example cards is the example on the page, which shows
     // no last-retro panel for it: the example has no previous retro.
     previousActions: board && hasExampleItems(board.cards) ? [] : previousActions(board, previous),
     facts,
     suggestedFormat: suggestFormat(facts, { ended }),
     seismograph: seismographSummary(board, sprints),
+    overall: board ? overallSummary(board) : null,
   };
 }
 
@@ -444,6 +486,7 @@ async function start(store: RetroStore, params: StartParams) {
   if (params.columns && params.formatId) {
     return { started: false, reason: "format_or_columns" as const };
   }
+  if (params.formatId === OVERALL_RETRO_FORMAT_ID) return startOverall(store, params);
   let format: RetroFormat | undefined;
   if (params.columns) {
     // Checked as the page's Custom form checks it: 2 to 6 named, distinct columns.
@@ -462,7 +505,7 @@ async function start(store: RetroStore, params: StartParams) {
     return {
       started: false,
       reason: "unknown_format" as const,
-      formats: retroFormats.map((f) => f.id),
+      formats: [...retroFormats.map((f) => f.id), OVERALL_RETRO_FORMAT_ID],
     };
   }
   const sprints = await store.listSprints();
@@ -486,6 +529,43 @@ async function start(store: RetroStore, params: StartParams) {
     formatId: format.id,
     columns: format.columns.map((c) => ({ key: c.key, label: c.label })),
     votesPerPerson: params.votesPerPerson ?? retroVotes(null),
+    // Teams belong to an overall retro only.
+    ...(params.teams ? { teamsIgnored: true } : {}),
+  };
+}
+
+/**
+ * An overall retro across teams, as the format picker's Overall retro card
+ * starts one: 2 to 12 teams, following the last overall retro, looking
+ * back on no sprint (a team's retro, never this, is a sprint's).
+ */
+async function startOverall(
+  store: RetroStore,
+  params: { sprintId?: string; votesPerPerson?: RetroVotes; teams?: string[] }
+) {
+  const raw = params.teams ?? [];
+  if (raw.length < OVERALL_TEAMS_MIN) {
+    return { started: false, reason: "teams_needed" as const };
+  }
+  const problem = overallTeamsProblem(raw);
+  if (problem) return { started: false, reason: "invalid_teams" as const, problem };
+  const boards = await store.listBoards();
+  const previous = newestArchivedRetro(boards, { overall: true });
+  const board = blankRetroBoard(OVERALL_RETRO_FORMAT, {
+    ...(previous ? { previousRetroId: previous.id } : {}),
+    ...(params.votesPerPerson ? { votesPerPerson: params.votesPerPerson } : {}),
+    teams: raw,
+  });
+  await store.putBoard(board);
+  return {
+    started: true,
+    id: RETRO_CURRENT_ID,
+    sprintId: null,
+    formatId: OVERALL_RETRO_FORMAT.id,
+    columns: OVERALL_RETRO_FORMAT.columns.map((c) => ({ key: c.key, label: c.label })),
+    votesPerPerson: params.votesPerPerson ?? retroVotes(null),
+    teams: board.teams ?? [],
+    ...(params.sprintId ? { sprintIgnored: true } : {}),
   };
 }
 
@@ -499,6 +579,10 @@ async function setVotes(store: RetroStore, params: { votesPerPerson: RetroVotes 
 async function setSprint(store: RetroStore, params: { sprintId: string | null }) {
   const board = await store.getBoard(RETRO_CURRENT_ID);
   if (!board || board.archivedAt) return { updated: false, reason: "no_retro" as const };
+  // An overall retro is several teams', never one sprint's.
+  if (params.sprintId !== null && isOverallRetro(board)) {
+    return { updated: false, reason: "overall_retro" as const };
+  }
   if (params.sprintId === null) {
     const { sprintId, ...rest } = board;
     void sprintId;
@@ -515,7 +599,7 @@ async function setSprint(store: RetroStore, params: { sprintId: string | null })
 
 async function addCard(
   store: RetroStore,
-  params: { columnKey: string; text: string; day?: number }
+  params: { columnKey: string; text: string; day?: number; team?: string }
 ) {
   const board = await store.getBoard(RETRO_CURRENT_ID);
   if (!board || board.archivedAt) return { added: false, reason: "no_retro" as const };
@@ -525,11 +609,19 @@ async function addCard(
   }
   const text = params.text.trim().slice(0, RETRO_CARD_MAX);
   if (!text) return { added: false, reason: "empty_text" as const };
+  // Only an overall retro keeps a card's team, and only one of its teams:
+  // the card isn't an action, so ALL_TEAMS isn't one.
+  const teams = boardTeams(board);
+  const team = params.team !== undefined && teams ? matchTeam(teams, params.team) : undefined;
+  if (params.team !== undefined && teams && !team) {
+    return { added: false, reason: "unknown_team" as const, teams };
+  }
   // Only an Emotional Seismograph board keeps a card's day.
   const keepsDay = params.day !== undefined && isSeismograph(board);
   const card: RetroCard = {
     ...newCard(params.columnKey, text),
     ...(keepsDay ? { day: params.day } : {}),
+    ...(team ? { team } : {}),
   };
   const next = { ...board, cards: [...board.cards, card] };
   await store.putBoard(next);
@@ -542,7 +634,82 @@ async function addCard(
     topLevelCards: retroCardCounts(next).topLevel,
     ...(keepsDay ? await chartedOn(store, next, card.id) : {}),
     ...(params.day !== undefined && !keepsDay ? { dayIgnored: true } : {}),
+    ...(team ? { team } : {}),
+    ...(params.team !== undefined && !teams ? { teamIgnored: true } : {}),
   };
+}
+
+/**
+ * What set_card_team would do: the card and the team it would get (as the
+ * board spells it; ALL_TEAMS on an action item all teams take; null for
+ * none), or why it refuses. Its confirm line reads the same plan.
+ */
+function planCardTeam(
+  board: RetroBoard | null,
+  params: { cardId: string; team: string | null }
+):
+  | { ok: true; board: RetroBoard; card: RetroCard; team: string | null }
+  | {
+      ok: false;
+      reason: "no_retro" | "unknown_card" | "not_overall" | "not_action" | "unknown_team";
+      teams?: string[];
+    } {
+  if (!board || board.archivedAt) return { ok: false, reason: "no_retro" };
+  const card = board.cards.find((c) => c.id === params.cardId);
+  if (!card) return { ok: false, reason: "unknown_card" };
+  const teams = boardTeams(board);
+  if (!teams) return { ok: false, reason: "not_overall" };
+  if (params.team === ALL_TEAMS) {
+    return card.isActionItem
+      ? { ok: true, board, card, team: ALL_TEAMS }
+      : { ok: false, reason: "not_action" };
+  }
+  if (params.team === null) return { ok: true, board, card, team: null };
+  const match = matchTeam(teams, params.team);
+  return match
+    ? { ok: true, board, card, team: match }
+    : { ok: false, reason: "unknown_team", teams };
+}
+
+/**
+ * An overall retro card's team: one of the board's teams, ALL_TEAMS on an
+ * action item (all teams take it), or null for none.
+ */
+async function setCardTeam(store: RetroStore, params: { cardId: string; team: string | null }) {
+  const plan = planCardTeam(await store.getBoard(RETRO_CURRENT_ID), params);
+  if (!plan.ok) {
+    return plan.reason === "unknown_team"
+      ? { set: false, reason: plan.reason, teams: plan.teams ?? [] }
+      : { set: false, reason: plan.reason };
+  }
+  const { board, team } = plan;
+  const cards = board.cards.map((c) => {
+    if (c.id !== params.cardId) return c;
+    const next = { ...c };
+    if (team === null) delete next.team;
+    else next.team = team;
+    return next;
+  });
+  await store.putBoard({ ...board, cards });
+  return { set: true, team };
+}
+
+/**
+ * set_card_team's confirm line: the card by its text (its id is a UUID,
+ * which a card never shows) and the team as the board tags it ("All teams"
+ * for ALL_TEAMS), or "No team" when team is null. Null, so the card falls
+ * back to the arguments, when set_card_team would refuse.
+ */
+async function setCardTeamDetail(params: {
+  cardId: string;
+  team: string | null;
+}): Promise<string | null> {
+  const plan = planCardTeam(await browserStore.getBoard(RETRO_CURRENT_ID), params);
+  if (!plan.ok) return null;
+  return detailLine([
+    ["Card", quotedWords(String(plan.card.text ?? ""))],
+    ["Team", plan.team === null ? "No team" : teamLabel(plan.team)],
+  ]);
 }
 
 /**
@@ -551,14 +718,17 @@ async function addCard(
  * quoted and cut as the card quotes any argument (confirm-words).
  * On an Emotional Seismograph board it names the day too, as the chart does
  * ("Day 3"); any other board ignores a day (add_card's dayIgnored), so the
- * card doesn't say one. Null, so the card falls back to the arguments, when
- * there is no current board or the key isn't one of its columns (add_card
- * then refuses).
+ * card doesn't say one. On an overall retro it names the team as the board
+ * spells it; any other board ignores a team (teamIgnored). Null, so the card
+ * falls back to the arguments, when there is no current board, the key isn't
+ * one of its columns or the team isn't one of its teams (add_card then
+ * refuses).
  */
 async function addCardDetail(params: {
   columnKey: string;
   text: string;
   day?: number;
+  team?: string;
 }): Promise<string | null> {
   const board = await browserStore.getBoard(RETRO_CURRENT_ID);
   if (!board || board.archivedAt) return null;
@@ -569,6 +739,12 @@ async function addCardDetail(params: {
     ["Text", quotedWords(params.text)],
   ];
   if (params.day !== undefined && isSeismograph(board)) fields.push(["", `Day ${params.day}`]);
+  const teams = boardTeams(board);
+  if (params.team !== undefined && teams) {
+    const team = matchTeam(teams, params.team);
+    if (!team) return null;
+    fields.push(["Team", team]);
+  }
   return detailLine(fields);
 }
 
@@ -598,15 +774,25 @@ type StartParams = {
   columns?: string[];
   sprintId?: string;
   votesPerPerson?: RetroVotes;
+  teams?: string[];
 };
 
 /**
  * The format `start` would use for `params`, by name, with a custom
- * format's columns; null when it would refuse them (both kinds, columns the
- * page's Custom form refuses, an unknown format). Mints nothing.
+ * format's columns or an overall retro's teams (as the board keeps them);
+ * null when it would refuse them (both kinds, columns the page's Custom form
+ * refuses, too few or unfit teams, an unknown format). Mints nothing.
  */
-function startFormat(params: StartParams): { name: string; columns: string[] | null } | null {
+function startFormat(
+  params: StartParams
+): { name: string; columns: string[] | null; teams?: string[] } | null {
   if (params.columns && params.formatId) return null;
+  if (params.formatId === OVERALL_RETRO_FORMAT_ID) {
+    const raw = params.teams ?? [];
+    if (raw.length < OVERALL_TEAMS_MIN || overallTeamsProblem(raw)) return null;
+    const teams = readTeams(raw);
+    return teams ? { name: OVERALL_RETRO_FORMAT.name, columns: null, teams } : null;
+  }
   if (params.columns) {
     const checked = validateCustomFormat({
       name: params.name ?? CUSTOM_NAME_DEFAULT,
@@ -620,19 +806,28 @@ function startFormat(params: StartParams): { name: string; columns: string[] | n
   return format ? { name: format.name, columns: null } : null;
 }
 
-/** start's confirm question and button: "Start a Sailboat retro", or with a custom format's own name. */
+/**
+ * start's confirm question and button: "Start a Sailboat retro", with a
+ * custom format's own name, or "Start an overall retro" as the page's
+ * button says.
+ */
 function startLabel(params: StartParams): string {
   const format = startFormat(params);
   if (!format) return "";
+  if (format.teams) return "Start an overall retro";
   const article = /^[aeiou]/i.test(format.name) ? "an" : "a";
   return `Start ${article} ${format.name} retro`;
 }
 
-/** start's confirm line: a custom format's columns, and the votes each person gets. */
+/**
+ * start's confirm line: a custom format's columns or an overall retro's
+ * teams, and the votes each person gets.
+ */
 function startDetail(params: StartParams): string | null {
   const format = startFormat(params);
   if (!format) return null;
   const votes = `Votes each: ${params.votesPerPerson ?? retroVotes(null)}`;
+  if (format.teams) return `Teams: ${format.teams.join(", ")} · ${votes}`;
   return format.columns ? `Columns: ${format.columns.join(", ")} · ${votes}` : votes;
 }
 
@@ -684,7 +879,7 @@ registry.register({
   // The visitor chat keeps only a description's first 1024 characters, so
   // what Amr must know to read the board as the page shows it comes first.
   description:
-    "Read the current retro board as the page shows it. Read it again before stating a count or the phase: both change as the reader works. topLevelCards is the card count in the page header; groupedCards sit under another card; undrawnCards are never drawn; totalCards counts all. Phases run Write > Vote > Discuss > Actions (phase: write | vote | discuss | actions; phaseLabel, phaseStep of phaseSteps; phaseHint is the page's hint line). Actions is the last step; there is no finished phase. Cards can be added in any phase, and actionItems > 0 does not mean Actions (actions carried over count too). previousActions are the last retro's actions; the page shows them only in Write. example: true means it holds Load an example cards (exampleCards counts them): previousActions is then empty, and facts are not the page's (it shows a sample sprint). byColumn lists every column in order, count as its badge shows. topVoted ranks any card; the page names a leader only among drawn cards with groupedWith null. Returns {exists, formatId | null (a custom format's starts with 'custom-'), formatName, columns: {key, label}[] (the board's columns in order; add_card takes a key), votesPerPerson: 3 | 5 | 8 | null (the board's Votes each; null with no board), phase | null, phaseLabel | null, phaseStep: 1-4 | null, phaseSteps: 4, phaseHint | null, sprintId (the sprint it looks back on) | null, totalCards, topLevelCards, groupedCards, undrawnCards, totalVotes, actionItems (both over drawn cards, as the page counts them), example, exampleCards (cards from Load an example; Clear example removes only them), byColumn: {columnKey, label | null, count (grouped cards too), grouped, orphan?: true (a key the format doesn't have; its cards are not drawn)}[], undrawn: {id, text, columnKey}[] (the first 10), topVoted: {id, text, votes, columnKey, label, groupedWith (the card it sits under) | null, drawn}[] (≤5, grouped and undrawn cards too), previousActions: {id, text, assignee, retroId, carriedOver, done, sentTo: {route, targetId, at}[]}[] (the previous retro's action items), facts: null | {sprintName, goal, goalOutcome, committed, completed, sayDo, burndown: {shape: none|steady|late, lateShare, sentence} | null, impediments: {raised, resolvedInSprint, stillOpen, escalated}, mood: {average | null, checkIns (named check-ins plus anonymous pulse answers), people, anonymous? (pulse answers, when there are some)}, followThrough (the previous retro's actions: agreed, done (ticked, or the impediment, Kanban card or story it was sent to is finished), carried, open, rate) | null, kudos: {toName, fromName, message, sentAt}[]}, suggestedFormat: null | {formatId: mad-sad-glad|sailboat|daki, reason} (a hint for the next retro from the facts: low mood, then a missed goal, then unfinished work once the sprint is over; the page shows it in the format picker and never picks for the team), seismograph: null (not an Emotional Seismograph board) | {days: {day, date | null}[] (Day 0 is the sprint's first day; Day 0–9 with no sprint), placed: {cardId, text, band: high|steady|low, day, votes}[], unplaced: {cardId, text, band, day | null (a day past the sprint's last stays here), votes}[] (the team's own cards, one per group; action items, carried actions and cards from other tools don't chart), read: string[] (up to 3 plain lines from the cards only, not the team's mood)}}. facts are for sprintId when given, else the board's sprint, else with no board the sprint tool.retro.start would look back on (facts.sprintId names it).",
+    "Read the current retro board as the page shows it. Read it again before stating a count or the phase: the reader changes both. topLevelCards is the card count in the page header; groupedCards sit under another card; undrawnCards are never drawn; totalCards counts all. Phases run Write > Vote > Discuss > Actions (phase: write | vote | discuss | actions; phaseLabel, phaseStep of phaseSteps; phaseHint is the page's hint line). Actions is the last step; there is no finished phase. Cards can be added in any phase, and actionItems > 0 does not mean Actions (actions carried over count too). previousActions are the last retro's actions; the page shows them only in Write. example: true means it holds Load an example cards: previousActions is then empty, and facts are not the page's (a sample sprint; an overall board has none). byColumn lists every column in order, count as its badge shows unless Show cards from picks a team. topVoted ranks any card; the page names a leader only among drawn cards with groupedWith null. Returns {exists, formatId | null (a custom format's starts with 'custom-'), formatName, columns: {key, label}[] (the board's columns in order; add_card takes a key), votesPerPerson: 3 | 5 | 8 | null (the board's Votes each; null with no board), phase | null, phaseLabel | null, phaseStep: 1-4 | null, phaseSteps: 4, phaseHint | null, sprintId (the sprint it looks back on) | null, totalCards, topLevelCards, groupedCards, undrawnCards, totalVotes, actionItems (both over drawn cards, as the page counts them), example, exampleCards (cards from Load an example; Clear example removes only them, unless exampleClearsBoard), exampleClearsBoard?: true (the overall example, still with its made-up teams: the page's Clear example removes the whole board, cards added to it included; Undo brings it back), byColumn: {columnKey, label | null, count (grouped cards too), grouped, orphan?: true (a key the format doesn't have; its cards are not drawn)}[], undrawn: {id, text, columnKey}[] (the first 10), topVoted: {id, text, votes, columnKey, label, groupedWith (the card it sits under) | null, drawn}[] (≤5, grouped and undrawn cards too), previousActions: {id, text, assignee, retroId, carriedOver, done, sentTo: {route, targetId, at}[]}[] (the previous retro's action items), facts: null | {sprintName, goal, goalOutcome, committed, completed, sayDo, burndown: {shape: none|steady|late, lateShare, sentence} | null, impediments: {raised, resolvedInSprint, stillOpen, escalated}, mood: {average | null, checkIns (named check-ins plus anonymous pulse answers), people, anonymous? (pulse answers, when there are some)}, followThrough (the previous retro's actions: agreed, done (ticked, or the impediment, Kanban card or story it was sent to is finished), carried, open, rate) | null, kudos: {toName, fromName, message, sentAt}[]}, suggestedFormat: null | {formatId: mad-sad-glad|sailboat|daki, reason} (a hint for the next retro from the facts: low mood, then a missed goal, then unfinished work once the sprint is over; the page shows it in the format picker and never picks for the team), seismograph: null (not an Emotional Seismograph board) | {days: {day, date | null}[] (Day 0 is the sprint's first day; Day 0–9 with no sprint), placed: {cardId, text, band: high|steady|low, day, votes}[], unplaced: {cardId, text, band, day | null (a day past the sprint's last stays here), votes}[] (the team's own cards, one per group; action items, carried actions and cards from other tools don't chart), read: string[] (up to 3 plain lines from the cards only, not the team's mood)}, overall: null (not an overall retro) | {teams: string[], byTeam: {team: string | null ('*' = actions all teams take, null = cards with no team), cards}[], shared: {name, teams, cardIds}[] (what more than one team raised: a word cards of two or more teams share, each card in one theme; action items and cards with no team left out)}}. facts are for sprintId when given, else the board's sprint, else with no board the sprint tool.retro.start would look back on (facts.sprintId names it). An overall retro looks back on no sprint (sprintId null, no facts unless sprintId is given). On an overall retro, while the page's Show cards from filter picks a team, the columns and their badges show only the groups (a card and the cards under it) that hold one of that team's cards; list_state always counts every card, and overall.byTeam counts each team's own cards across the board.",
   paramsSchema: z.object({ sprintId: SprintIdParam.optional() }),
   handler: async (params) => listState(browserStore, params),
   mcpHandler: async (params, ctx) => listState(serverStore(ctx.userId), params),
@@ -704,7 +899,7 @@ registry.register({
     .map((f) => f.id)
     .join(
       " | "
-    )} (default the first), or columns: ${CUSTOM_COLUMNS_MIN} to ${CUSTOM_COLUMNS_MAX} names of your own (a custom format called name, default 'Custom'; each name up to 40 characters and different from the others; not added to the page's saved Custom formats), never both. votesPerPerson ${RETRO_VOTE_OPTIONS.join(" | ")} (default 3). Looks back on sprintId (default: the sprint whose retro window holds today, of those whose retro isn't archived yet), following the newest archived retro. Returns {started: true, id, sprintId | null, formatId, columns: {key, label}[], votesPerPerson}, or {started: false, reason: 'already_started' | 'format_or_columns' | 'invalid_columns' (with errors by field: name, columns, column0…) | 'unknown_format' | 'unknown_sprint'}.`,
+    )} (default the first), or columns: ${CUSTOM_COLUMNS_MIN} to ${CUSTOM_COLUMNS_MAX} names of your own (a custom format called name, default 'Custom'; each name up to 40 characters and different from the others; not added to the page's saved Custom formats), never both. votesPerPerson ${RETRO_VOTE_OPTIONS.join(" | ")} (default 3). Looks back on sprintId (default: the sprint whose retro window holds today, of those whose retro isn't archived yet), following the newest archived retro of the team's own. formatId '${OVERALL_RETRO_FORMAT_ID}' starts an overall retro across teams instead (columns ${OVERALL_RETRO_FORMAT.columns.map((c) => c.key).join(", ")}): it needs teams, ${OVERALL_TEAMS_MIN} to ${OVERALL_TEAMS_MAX} names (each up to ${TEAM_NAME_MAX} characters with a letter or digit, none twice ignoring case), looks back on no sprint (sprintIgnored: true when one was given) and follows the last overall retro. Returns {started: true, id, sprintId | null, formatId, columns: {key, label}[], votesPerPerson, teams? (an overall retro's), teamsIgnored?: true (teams given for another format)}, or {started: false, reason: 'already_started' | 'format_or_columns' | 'invalid_columns' (with errors by field: name, columns, column0…) | 'unknown_format' | 'unknown_sprint' | 'teams_needed' (an overall retro with fewer than ${OVERALL_TEAMS_MIN} teams) | 'invalid_teams' (with problem, one sentence)}.`,
   paramsSchema: z.object({
     formatId: z.string().min(1).optional(),
     name: z.string().optional().describe("A custom format's name (with columns)."),
@@ -714,6 +909,13 @@ registry.register({
       .describe("A custom format's column names, in order (instead of formatId)."),
     sprintId: SprintIdParam.optional(),
     votesPerPerson: VotesParam.optional(),
+    teams: z
+      .array(z.string().max(200))
+      .max(OVERALL_TEAMS_MAX)
+      .optional()
+      .describe(
+        `An overall retro's teams (formatId '${OVERALL_RETRO_FORMAT_ID}'), ${OVERALL_TEAMS_MIN} to ${OVERALL_TEAMS_MAX} names.`
+      ),
   }),
   handler: async (params) => start(browserStore, params),
   mcpHandler: async (params, ctx) => start(serverStore(ctx.userId), params),
@@ -727,7 +929,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Say which sprint the current retro board looks back on (the cockpit and the facts then use it), or unlink it with sprintId: null (it is then placed by date). Returns {updated: true}, or {updated: false, reason: 'no_retro' | 'unknown_sprint'}.",
+    "Say which sprint the current retro board looks back on (the cockpit and the facts then use it), or unlink it with sprintId: null (it is then placed by date). Returns {updated: true}, or {updated: false, reason: 'no_retro' | 'unknown_sprint' | 'overall_retro' (an overall retro across teams looks back on no sprint)}.",
   paramsSchema: z.object({ sprintId: SprintIdParam.nullable() }),
   handler: async (params) => setSprint(browserStore, params),
   mcpHandler: async (params, ctx) => setSprint(serverStore(ctx.userId), params),
@@ -754,9 +956,10 @@ registry.register({
   name: "add_card",
   category: "write",
   requiresConfirmation: false,
-  // The card names the column as the board does, not by its key.
+  // The card names the column as the board does, not by its key, and an
+  // overall retro's team as the board spells it.
   confirmDetail: addCardDetail,
-  description: `Append a card to a column of the current retro board (text trimmed, at most ${RETRO_CARD_MAX} characters), in any phase. On an Emotional Seismograph board (formatId seismograph: columns highs, steady, lows) give day, the sprint day it happened. Returns {added: true, id, columnLabel (the column's name on the page), topLevelCards (the page header's card count, the new card included), charted?, lastDay? (with a day on a seismograph board: whether the chart draws the card on it, false for a day past lastDay, the board's last day; the card keeps the day), dayIgnored?: true (day was given but this board isn't a seismograph)}, or {added: false, reason: 'no_retro' (start one with tool.retro.start) | 'unknown_column' (with the board's columns: {key, label}[]) | 'empty_text'}.`,
+  description: `Append a card to a column of the current retro board (text trimmed, at most ${RETRO_CARD_MAX} characters), in any phase. On an Emotional Seismograph board (formatId seismograph: columns highs, steady, lows) give day, the sprint day it happened. On an overall retro give team, the team that raised it (one of list_state's overall.teams, any case). Returns {added: true, id, columnLabel (the column's name on the page), topLevelCards (the page header's card count, the new card included), charted?, lastDay? (with a day on a seismograph board: whether the chart draws the card on it, false for a day past lastDay, the board's last day; the card keeps the day), dayIgnored?: true (day was given but this board isn't a seismograph), team? (as the board spells it), teamIgnored?: true (team was given but this board isn't an overall retro)}, or {added: false, reason: 'no_retro' (start one with tool.retro.start) | 'unknown_column' (with the board's columns: {key, label}[]) | 'empty_text' | 'unknown_team' (with the board's teams; '*' is for action items, through set_card_team)}.`,
   paramsSchema: z.object({
     columnKey: z
       .string()
@@ -764,6 +967,12 @@ registry.register({
       .describe("A column's key, from list_state columns (the page shows its label)."),
     text: z.string().min(1),
     day: CardDayParam.optional(),
+    team: z
+      .string()
+      .min(1)
+      .max(200)
+      .optional()
+      .describe("On an overall retro: the team that raised the card."),
   }),
   handler: async (params) => addCard(browserStore, params),
   mcpHandler: async (params, ctx) => addCard(serverStore(ctx.userId), params),
@@ -853,4 +1062,29 @@ registry.register({
   }),
   handler: async (params) => setCardDay(browserStore, params),
   mcpHandler: async (params, ctx) => setCardDay(serverStore(ctx.userId), params),
+});
+
+// ──────── tool.retro.set_card_team ────────
+registry.register({
+  id: "tool.retro.set_card_team",
+  toolId: "tool.retro",
+  name: "set_card_team",
+  category: "write",
+  requiresConfirmation: false,
+  // The card names the retro card by its text and the team as the board tags it.
+  confirmDetail: setCardTeamDetail,
+  description: `Set a card's team on the current overall retro (formatId '${OVERALL_RETRO_FORMAT_ID}'): on any card the team that raised it, on an action item the team that takes it, or '${ALL_TEAMS}' when all teams take it (action items only); team: null clears it. A team is one of list_state's overall.teams, any case. Team tags stay on the board: a live room's phones never see them. Returns {set: true, team: string | null (as the board spells it)}, or {set: false, reason: 'no_retro' | 'unknown_card' | 'not_overall' (this board isn't an overall retro) | 'unknown_team' (with the board's teams) | 'not_action' ('${ALL_TEAMS}' on a card that isn't an action item)}.`,
+  paramsSchema: z.object({
+    cardId: z.string().min(1).describe("The card's id (see list_state)."),
+    team: z
+      .string()
+      .min(1)
+      .max(200)
+      .nullable()
+      .describe(
+        `A team's name, '${ALL_TEAMS}' for all teams (action items only), or null for none.`
+      ),
+  }),
+  handler: async (params) => setCardTeam(browserStore, params),
+  mcpHandler: async (params, ctx) => setCardTeam(serverStore(ctx.userId), params),
 });

@@ -137,6 +137,11 @@ const UPGRADED_TOOLS = [
   "kickoff",
   "improve",
   "team-time",
+  // Tools plan, phase 3 (visible, Decision D12).
+  "feedback-studio",
+  "coaching-studio",
+  "scrum-guide",
+  "reteaming",
   // Book readers: the Squad Session Kit. Meet the Cast and Which Colleague hold no
   // team data, so there's nothing to load, export or undo in them.
   "squad-session",
@@ -151,6 +156,19 @@ const SHELVED_UPGRADED_TOOLS = [
   "relative-sizing",
   "strategy-tree",
   "ab-calculator",
+  // Tools plan, phase 3 (shelved, Decision D12).
+  "team-assessments",
+  "know-each-other",
+  "training-planner",
+  "community-of-practice",
+  "quiz",
+  "hiring-kit",
+  "management-kit",
+  "sm-growth",
+  "open-space",
+  "team-topologies",
+  "meddlers",
+  "flow-games",
 ];
 
 /**

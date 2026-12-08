@@ -1,7 +1,7 @@
 import { ring } from "../../pen";
 import { SPOT_VIEWBOX, type InkDrawing } from "../../types";
 
-/** Liberating Structures Picker: a birdcage with its door swung open and the bird flying free. */
+/** Liberating Structures & Workshops: a birdcage with its door swung open and the bird flying free. */
 const art: InkDrawing = {
   name: "liberating-structures",
   viewBox: SPOT_VIEWBOX,

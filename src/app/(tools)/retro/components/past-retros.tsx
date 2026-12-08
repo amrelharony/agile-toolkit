@@ -8,11 +8,15 @@
  * Up to two years of them are kept (RETRO_ARCHIVE_LIMIT), so the list shows
  * the latest few and keeps the rest behind "Show all": the page stays short
  * for the retro about to start, and nothing is hidden for good.
+ *
+ * An overall retro across teams carries an "Overall" chip: it is several
+ * teams' retro, not one of this team's sprints.
  */
 
 import { useState } from "react";
 import { ChevronDown, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { isOverallRetro } from "@/lib/retro/overall-format";
 import type { RetroBoard } from "@/lib/stores/workspace-types";
 import { retroActionItems } from "../archive";
 
@@ -61,6 +65,11 @@ export function PastRetros({
               <details open={i === 0} className="group rounded-lg border border-border bg-card">
                 <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm [&::-webkit-details-marker]:hidden">
                   <span className="font-medium text-text">{date}</span>
+                  {isOverallRetro(retro) && (
+                    <span className="shrink-0 rounded-md border border-border bg-cardH px-1.5 py-0.5 text-xs font-semibold text-sub">
+                      Overall
+                    </span>
+                  )}
                   <span className="min-w-0 text-sub">
                     {sprint ? `· ${sprint} ` : ""}· {retro.format.name} · {retro.cards.length} card
                     {retro.cards.length !== 1 ? "s" : ""} · {actions.length} action

@@ -46,8 +46,8 @@ import { cycleStats } from "@/lib/kanban/flow";
 import { impedimentStatus } from "@/lib/impediments/model";
 import { RETRO_CURRENT_ID, collectRetroActions, followThroughByRetro } from "@/lib/retro/actions";
 import { hasOwnCards } from "@/lib/retro/board";
+import { isOverallRetro } from "@/lib/retro/overall-format";
 import { LS_DOC_ID } from "@/lib/liberating-structures/doc";
-import { lsStructure } from "@/lib/liberating-structures/catalog";
 import { KANBAN_BOARD_ID, STORY_MAP_ID } from "@/lib/stores/workspace-types";
 import type { CeremonyCadenceDoc, SprintSeries } from "@/lib/stores/workspace-types";
 import { cadenceCalendar } from "@/lib/sprints/cadence";
@@ -123,6 +123,7 @@ import {
   stageIndex,
   stuckInitiatives,
 } from "@/lib/adkar/model";
+import { adkarLensSteps } from "@/lib/adkar/next-step";
 import {
   HEALTH_CHECK_ID,
   QUALITY_DIMENSIONS,
@@ -1134,7 +1135,8 @@ const RULES: Record<string, NextStepRule<object>> = {
           {
             id: "cycle-time-move-work",
             label: "Move work to Done on the board to see cycle times",
-            detail: `${plural(finished.length, "item")} finished with a start date; a spread needs ${MIN_SAMPLE.distribution}.`,
+            // "On your boards": the page's example never counts, so say whose items these are.
+            detail: `On your boards, ${plural(finished.length, "item")} finished with a start date; a spread needs ${MIN_SAMPLE.distribution}.`,
             href: "/kanban",
           },
         ];
@@ -1466,12 +1468,18 @@ const RULES: Record<string, NextStepRule<object>> = {
   }),
 
   refinement: rule({
-    select: (ws) => ({ stories: ws.stories, logs: ws.pokerEstimationLogs }),
-    steps: ({ stories, logs }) => {
+    select: (ws) => ({
+      stories: ws.stories,
+      logs: ws.pokerEstimationLogs,
+      asyncRounds: ws.pokerAsyncRounds,
+    }),
+    steps: ({ stories, logs, asyncRounds }) => {
       const steps: NextStep[] = [];
-      const queued = real(
+      const queue = real(
         (logs ?? []).find((d) => d.id === "pokerEstimationLog:current")?.queue ?? []
-      ).length;
+      );
+      // Queued stories an estimate-without-a-meeting round holds aren't waiting.
+      const queued = queue.length - heldQueueCount(queue, asyncRounds);
       if (queued > 0) {
         steps.push({
           id: "refinement-poker",
@@ -2183,7 +2191,13 @@ const RULES: Record<string, NextStepRule<object>> = {
         });
       }
       const next = nextPlannedSprint(sprints);
-      if (next && current && hasOwnCards(current) && current.phase === "actions") {
+      if (
+        next &&
+        current &&
+        hasOwnCards(current) &&
+        current.phase === "actions" &&
+        !isOverallRetro(current)
+      ) {
         steps.push({
           id: "retro-plan-next",
           label: `Plan ${next.name}`,
@@ -2270,34 +2284,39 @@ const RULES: Record<string, NextStepRule<object>> = {
     },
   }),
 
-  "liberating-structures": rule({
+  // The catalog and the workshop runs' steps load with the rule.
+  "liberating-structures": lazyRule(() => import("@/lib/liberating-structures/next-step"), {
     select: (ws) => ({
       docs: ws.liberatingStructures,
       sprints: ws.sprints,
       cadences: ws.ceremonyCadences,
+      runs: ws.workshopRuns,
     }),
-    steps: ({ docs, sprints, cadences }) => {
-      const sprint = activeSprint(sprints);
-      const doc = (docs ?? []).find((d) => d.id === LS_DOC_ID);
-      if (!sprint || !doc) return [];
-      const now = new Date();
-      const cadence = normalizeCadence(selectCadenceDoc({ ceremonyCadences: cadences }));
-      const [next] = nextCeremonies(sprint, cadence, now, 1);
-      if (!next || next.at.getTime() - now.getTime() > STRUCTURE_LEAD_MS) return [];
-      const fits = real(doc.favorites)
-        .map((f) => lsStructure(f.structureId))
-        .find((st) => st?.ceremonies.includes(next.kind));
-      if (!fits) return [];
-      return [
-        {
-          id: "ls-use-in-ceremony",
-          label: `Use ${fits.name} in the ${CEREMONY_LABEL[next.kind]}`,
-          detail: `It's ${whenLabel(next.at, now)}, and your saved structure suits it.`,
-          href: fits.ceremonyTimerAgenda
-            ? `/ceremony-timer?agenda=${fits.ceremonyTimerAgenda}`
-            : sprintHref(CEREMONY_HREF[next.kind], sprint.id),
-        },
-      ];
+    steps: ({ docs, sprints, cadences, runs }, { lsStructure, workshopRunSteps }) => {
+      const ceremonySteps = (): NextStep[] => {
+        const sprint = activeSprint(sprints);
+        const doc = (docs ?? []).find((d) => d.id === LS_DOC_ID);
+        if (!sprint || !doc) return [];
+        const now = new Date();
+        const cadence = normalizeCadence(selectCadenceDoc({ ceremonyCadences: cadences }));
+        const [next] = nextCeremonies(sprint, cadence, now, 1);
+        if (!next || next.at.getTime() - now.getTime() > STRUCTURE_LEAD_MS) return [];
+        const fits = real(doc.favorites)
+          .map((f) => lsStructure(f.structureId))
+          .find((st) => st?.ceremonies.includes(next.kind));
+        if (!fits) return [];
+        return [
+          {
+            id: "ls-use-in-ceremony",
+            label: `Use ${fits.name} in the ${CEREMONY_LABEL[next.kind]}`,
+            detail: `It's ${whenLabel(next.at, now)}, and your saved structure suits it.`,
+            href: fits.ceremonyTimerAgenda
+              ? `/ceremony-timer?agenda=${fits.ceremonyTimerAgenda}`
+              : sprintHref(CEREMONY_HREF[next.kind], sprint.id),
+          },
+        ];
+      };
+      return [...ceremonySteps(), ...workshopRunSteps(runs, todayIso())];
     },
   }),
 
@@ -2872,62 +2891,67 @@ const RULES: Record<string, NextStepRule<object>> = {
     },
   }),
 
-  "buy-a-feature": rule({
+  // The product games' steps (feature tree, design the box, future look-back) load with the rule.
+  "buy-a-feature": lazyRule(() => import("@/lib/buy-a-feature/next-step"), {
     select: (ws) => ({
       rows: ws.prioritizations,
       games: ws.buyAFeatureGames,
       stories: ws.stories,
+      productGames: ws.productGames,
     }),
-    steps: ({ rows, games, stories }) => {
-      const features = featureRows(real(rows)).map((row) => ({ row, f: featureLedger(row) }));
-      const storyIds = new Set((stories ?? []).map((s) => s.id));
-      const steps: NextStep[] = [];
-      const unsent = features.filter(
-        ({ row, f }) => isFunded(f) && !linkedTo(row.sentTo, "backlog-story", storyIds)
-      ).length;
-      if (unsent > 0) {
-        steps.push({
-          id: "buy-a-feature-push",
-          label: "Push the funded features to the backlog",
-          detail: `${plural(unsent, "funded feature")} ${unsent === 1 ? "isn't" : "aren't"} on the backlog yet. “Add ${plural(unsent, "funded feature")} to the backlog” under Funded makes ${unsent === 1 ? "it a story" : "each one a story"}.`,
-          href: "/buy-a-feature",
-        });
-      }
-      const unsized = real(stories).filter(
-        (s) => fromTool(s, "buy-a-feature") && inBacklog(s) && unestimated(s)
-      ).length;
-      if (unsized > 0) {
-        steps.push({
-          id: "buy-a-feature-size",
-          label: "Size the funded stories",
-          detail: `${plural(unsized, "story", "stories")} from Buy-a-Feature ${unsized === 1 ? "has" : "have"} no points yet.`,
-          href: "/planning-poker",
-        });
-      }
-      // Setting the game up: prices first, then a pool that can't buy everything.
-      const ledgers = features.map((x) => x.f);
-      const unpriced = ledgers.filter((f) => f.price === null).length;
-      const game = (games ?? []).find((g) => g.id === BUY_A_FEATURE_ID) ?? null;
-      const check = gameCheck(game, ledgers);
-      const problem = check && budgetProblem(check, unitOf(game));
-      if (unpriced > 0) {
-        steps.push({
-          id: "buy-a-feature-price",
-          label: `Price ${plural(unpriced, "feature")}`,
-          detail: `${unpriced === 1 ? "It has" : "They have"} no whole price, so ${unpriced === 1 ? "it's" : "they're"} left out of rounds and the budget check.`,
-          href: "/buy-a-feature",
-        });
-      } else if (pricesOf(ledgers).length >= 2 && (!check || problem)) {
-        steps.push({
-          id: "buy-a-feature-pool",
-          label: "Set the players and their budget",
-          detail:
-            problem ||
-            "The pool is the players times each one's budget. Keep it to about half of the prices, so nobody can have everything.",
-          href: "/buy-a-feature",
-        });
-      }
-      return steps;
+    steps: ({ rows, games, stories, productGames }, { productGameSteps }) => {
+      const gameSteps = (): NextStep[] => {
+        const features = featureRows(real(rows)).map((row) => ({ row, f: featureLedger(row) }));
+        const storyIds = new Set((stories ?? []).map((s) => s.id));
+        const steps: NextStep[] = [];
+        const unsent = features.filter(
+          ({ row, f }) => isFunded(f) && !linkedTo(row.sentTo, "backlog-story", storyIds)
+        ).length;
+        if (unsent > 0) {
+          steps.push({
+            id: "buy-a-feature-push",
+            label: "Push the funded features to the backlog",
+            detail: `${plural(unsent, "funded feature")} ${unsent === 1 ? "isn't" : "aren't"} on the backlog yet. “Add ${plural(unsent, "funded feature")} to the backlog” under Funded makes ${unsent === 1 ? "it a story" : "each one a story"}.`,
+            href: "/buy-a-feature",
+          });
+        }
+        const unsized = real(stories).filter(
+          (s) => fromTool(s, "buy-a-feature") && inBacklog(s) && unestimated(s)
+        ).length;
+        if (unsized > 0) {
+          steps.push({
+            id: "buy-a-feature-size",
+            label: "Size the funded stories",
+            detail: `${plural(unsized, "story", "stories")} from Buy-a-Feature ${unsized === 1 ? "has" : "have"} no points yet.`,
+            href: "/planning-poker",
+          });
+        }
+        // Setting the game up: prices first, then a pool that can't buy everything.
+        const ledgers = features.map((x) => x.f);
+        const unpriced = ledgers.filter((f) => f.price === null).length;
+        const game = (games ?? []).find((g) => g.id === BUY_A_FEATURE_ID) ?? null;
+        const check = gameCheck(game, ledgers);
+        const problem = check && budgetProblem(check, unitOf(game));
+        if (unpriced > 0) {
+          steps.push({
+            id: "buy-a-feature-price",
+            label: `Price ${plural(unpriced, "feature")}`,
+            detail: `${unpriced === 1 ? "It has" : "They have"} no whole price, so ${unpriced === 1 ? "it's" : "they're"} left out of rounds and the budget check.`,
+            href: "/buy-a-feature",
+          });
+        } else if (pricesOf(ledgers).length >= 2 && (!check || problem)) {
+          steps.push({
+            id: "buy-a-feature-pool",
+            label: "Set the players and their budget",
+            detail:
+              problem ||
+              "The pool is the players times each one's budget. Keep it to about half of the prices, so nobody can have everything.",
+            href: "/buy-a-feature",
+          });
+        }
+        return steps;
+      };
+      return [...gameSteps(), ...productGameSteps(productGames, stories)];
     },
   }),
 
@@ -3657,6 +3681,8 @@ const RULES: Record<string, NextStepRule<object>> = {
           href: "/retro",
         });
       }
+      // The lenses (P3.10): an experiment past its look-back day, a group at the low point.
+      steps.push(...adkarLensSteps(initiatives, today));
       return steps;
     },
   }),
@@ -4431,6 +4457,114 @@ const RULES: Record<string, NextStepRule<object>> = {
     }),
     steps: (s, m) =>
       m.teamTimeSteps(s, new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone),
+  }),
+
+  // The tools plan's phase 3: each tool's rule over its own module (a stub
+  // until its builder fills it). The selects read only workspace store values.
+  "team-assessments": lazyRule(() => import("@/lib/team-assessments/next-steps"), {
+    select: (ws) => ({
+      rounds: ws.assessmentRounds,
+      boards: ws.retroBoards,
+      impediments: ws.impediments,
+      kanbanBoards: ws.kanbanBoards,
+      stories: ws.stories,
+    }),
+    steps: (s, m) => m.teamAssessmentSteps(s, todayIso()),
+  }),
+  "coaching-studio": lazyRule(() => import("@/lib/coaching/next-steps"), {
+    select: (ws) => ({
+      sessions: ws.coachingSessions,
+      agreements: ws.coachingAgreements,
+      readings: ws.stanceReadings,
+    }),
+    steps: (s, m) => m.coachingSteps(s, todayIso()),
+  }),
+  "feedback-studio": lazyRule(() => import("@/lib/feedback-studio/next-step"), {
+    select: (ws) => ({ rounds: ws.assessmentRounds }),
+    steps: (s, m) => m.feedbackStudioNextSteps(s, todayIso()),
+  }),
+  "know-each-other": lazyRule(() => import("@/lib/know-each-other/next-step"), {
+    select: (ws) => ({ profiles: ws.knowProfiles, members: ws.teamMembers }),
+    steps: (s, m) => m.knowEachOtherNextSteps(s),
+  }),
+  "scrum-guide": lazyRule(() => import("@/lib/scrum-patterns/next-step"), {
+    select: (ws) => ({ logs: ws.scrumPatternLogs, boards: ws.retroBoards }),
+    steps: (s, m) => m.scrumGuideNextSteps(s, todayIso()),
+  }),
+  quiz: lazyRule(() => import("@/lib/quiz-tool/next-step"), {
+    select: (ws) => ({ banks: ws.quizBanks, runs: ws.quizRuns }),
+    steps: (s, m) => m.quizNextSteps(s, todayIso()),
+  }),
+  "sm-growth": lazyRule(() => import("@/lib/sm-growth/next-step"), {
+    select: (ws) => ({
+      rounds: ws.assessmentRounds,
+      audits: ws.smAudits,
+      steps: ws.smGrowthSteps,
+      boards: ws.retroBoards,
+    }),
+    steps: (s, m) => m.smGrowthNextSteps(s, todayIso()),
+  }),
+  "training-planner": lazyRule(() => import("@/lib/training/next-step"), {
+    select: (ws) => ({
+      plans: ws.trainingPlans,
+      communities: ws.practiceCommunities,
+      matrices: ws.skillsMatrices,
+      members: ws.teamMembers,
+    }),
+    steps: (s, m) => m.trainingPlannerSteps(s, todayIso()),
+  }),
+  "community-of-practice": lazyRule(() => import("@/lib/community/next-step"), {
+    select: (ws) => ({
+      communities: ws.practiceCommunities,
+      sessions: ws.communitySessions,
+      plans: ws.trainingPlans,
+    }),
+    steps: (s, m) => m.communitySteps(s, todayIso()),
+  }),
+  "hiring-kit": lazyRule(() => import("@/lib/hiring/next-step"), {
+    select: (ws) => ({ plans: ws.hiringPlans }),
+    steps: (s, m) => m.hiringSteps(s),
+  }),
+  "management-kit": lazyRule(() => import("@/lib/management-kit/next-step"), {
+    select: (ws) => ({
+      boards: ws.delegationBoards,
+      sets: ws.teamValueSets,
+      agreements: ws.workingAgreements,
+    }),
+    steps: (s, m) => m.managementKitSteps(s, todayIso()),
+  }),
+  "open-space": lazyRule(() => import("@/lib/open-space/next-step"), {
+    select: (ws) => ({ events: ws.openSpaceEvents }),
+    steps: (s, m) => m.openSpaceNextSteps(s, todayIso()),
+  }),
+  "flow-games": lazyRule(() => import("@/lib/flow-games/next-steps"), {
+    select: (ws) => ({
+      boards: ws.kanbanBoards,
+      stories: ws.stories,
+      sprints: ws.sprints,
+      members: ws.teamMembers,
+    }),
+    steps: (s, m) => m.flowGamesSteps(s),
+  }),
+  "team-topologies": lazyRule(() => import("@/lib/team-topologies/next-step"), {
+    select: (ws) => ({
+      teams: ws.orgTeams,
+      links: ws.teamInteractions,
+      rounds: ws.assessmentRounds,
+    }),
+    steps: (s, m) => m.teamTopologySteps(s, todayIso()),
+  }),
+  reteaming: lazyRule(() => import("@/lib/reteaming/next-step"), {
+    select: (ws) => ({
+      reteamings: ws.reteamings,
+      teams: ws.orgTeams,
+      rounds: ws.assessmentRounds,
+    }),
+    steps: (s, m) => m.reteamingSteps(s, todayIso()),
+  }),
+  meddlers: lazyRule(() => import("@/lib/meddlers/next-step"), {
+    select: (ws) => ({ games: ws.meddlersGames, reteamings: ws.reteamings }),
+    steps: (s, m) => m.meddlersSteps(s),
   }),
 };
 

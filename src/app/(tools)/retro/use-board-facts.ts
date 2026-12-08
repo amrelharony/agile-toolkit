@@ -21,6 +21,7 @@ import { hasExampleItems, isExampleId } from "@/components/tool-frame/example-da
 import { getHandoffRoute } from "@/lib/handoffs/registry";
 import { followThroughByRetro } from "@/lib/retro/actions";
 import { RETRO_CURRENT_ID, newestArchivedRetro } from "@/lib/retro/board";
+import { isOverallRetro } from "@/lib/retro/overall-format";
 import { retroFacts, type RetroFacts } from "@/lib/retro/facts";
 import { sayDoRatio } from "@/lib/sprints/metrics";
 import { sprintsNewestFirst, todayIso } from "@/lib/sprints/series";
@@ -77,16 +78,18 @@ export function withClosedSprintSayDo(facts: RetroFacts, sprint: Sprint): RetroF
  * The retro a board follows: the archive its `previousRetroId` names (the
  * newest one when the board was started; the one its actions are carried
  * from), else the one the facts quote for its sprint, else, with no sprint,
- * the newest archive.
+ * the newest archive: of the overall retros for an overall board
+ * (`overall`), of the team's own retros for any other.
  */
 export function followedRetroId(
   archives: readonly RetroBoard[],
   previousRetroId: string | undefined,
-  facts: RetroFacts | null
+  facts: RetroFacts | null,
+  overall = false
 ): string | null {
   if (previousRetroId && archives.some((b) => b.id === previousRetroId)) return previousRetroId;
   if (facts) return facts.followThrough?.boardId ?? null;
-  return newestArchivedRetro(archives)?.id ?? null;
+  return newestArchivedRetro(archives, { overall })?.id ?? null;
 }
 
 export function useBoardFacts(
@@ -110,17 +113,21 @@ export function useBoardFacts(
   // Example cards decide it, not the sprint: an example board that names a
   // sprint (an agent's set_sprint) still never reads that sprint's data.
   const example = hasExampleItems(board.cards);
+  // An overall retro looks back across teams, never on one sprint: it has
+  // no sprint facts (the example's included), and follows the last overall
+  // retro.
+  const overall = isOverallRetro(board);
   const named = board.sprintId ? allSprints.find((s) => s.id === board.sprintId) : undefined;
-  const sprint = example ? undefined : named;
+  const sprint = example || overall ? undefined : named;
   const today = todayIso();
   const impedimentsRecorded = impediments.some((i) => !isExampleId(i.id));
 
   const { facts, previousRetroId } = useMemo(() => {
-    if (example) return { facts: EXAMPLE_FACTS, previousRetroId: null };
+    if (example) return { facts: overall ? null : EXAMPLE_FACTS, previousRetroId: null };
     if (!sprint) {
       return {
         facts: null,
-        previousRetroId: followedRetroId(archives, board.previousRetroId, null),
+        previousRetroId: followedRetroId(archives, board.previousRetroId, null, overall),
       };
     }
     // The current board takes part for the carried copies of the last
@@ -169,6 +176,7 @@ export function useBoardFacts(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     example,
+    overall,
     sprint,
     allSprints,
     stories,
@@ -188,7 +196,7 @@ export function useBoardFacts(
   return {
     sprints,
     sprint,
-    sprintGone: !example && Boolean(board.sprintId) && !named,
+    sprintGone: !example && !overall && Boolean(board.sprintId) && !named,
     facts,
     example,
     previousRetroId,

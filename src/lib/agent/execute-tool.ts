@@ -507,7 +507,12 @@ function hiddenAsId(value: string): boolean {
  * hold ids, but a Wardley map's and a causal loop's hold objects, so
  * update_item names its links in its own confirmDetail instead.
  */
-const ID_VALUE_KEYS: ReadonlySet<string> = new Set(["supersededBy", "duplicateOf", "mergeInto"]);
+const ID_VALUE_KEYS: ReadonlySet<string> = new Set([
+  "supersededBy",
+  "duplicateOf",
+  "mergeInto",
+  "pairWith",
+]);
 
 /** An id or a list of ids ("id", "sprintId", "parentID", "ids", "item_ids", "supersededBy"): no use to a person. */
 function isIdKey(key: string): boolean {

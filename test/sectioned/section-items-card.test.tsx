@@ -615,7 +615,10 @@ describe("a single or long answer", () => {
       />
     );
     const field = screen.getByRole("textbox", { name: "Our aim" });
-    expect(field.tagName).toBe("INPUT");
+    // One line that wraps (follow-up 21), so a long answer shows whole on a phone.
+    expect(field.tagName).toBe("TEXTAREA");
+    expect(field).toHaveAttribute("rows", "1");
+    expect(field).toHaveClass("resize-none", "min-h-11");
     expect(field).toHaveAttribute("maxLength", "40");
     expect(field).toHaveAttribute("placeholder", "We want [what] by [when]");
     expect(screen.queryByText(/of 1/)).not.toBeInTheDocument();
@@ -623,6 +626,28 @@ describe("a single or long answer", () => {
     fireEvent.blur(field);
     expect(spy.mock.calls[0][0]).toEqual([{ id: "aim_1", text: "Ship tap to pay by May" }]);
     expect(screen.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
+  });
+
+  it("keeps a single answer on one line: Enter saves it, a pasted line break is a space", () => {
+    const spy = vi.fn();
+    wrap(
+      <Harness
+        def={SINGLE}
+        initial={[]}
+        itemMax={40}
+        spy={spy}
+        makeItem={(text) => ({ id: "aim_1", text })}
+      />
+    );
+    const field = screen.getByRole("textbox", { name: "Our aim" });
+    field.focus();
+    fireEvent.change(field, { target: { value: "Ship tap\nto pay" } });
+    expect(field).toHaveValue("Ship tap to pay");
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(field).not.toHaveFocus();
+    // Leaving the field (as Enter does) saves it.
+    fireEvent.blur(field);
+    expect(spy.mock.calls[0][0]).toEqual([{ id: "aim_1", text: "Ship tap to pay" }]);
   });
 
   it("changes the one answer and keeps its other fields", () => {

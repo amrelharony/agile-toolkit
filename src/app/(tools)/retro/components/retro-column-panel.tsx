@@ -90,6 +90,8 @@ export function RetroColumnPanel({
   myVotes,
   onUnvote,
   unvoteLabel,
+  teams,
+  onTeamChange,
 }: {
   column: RetroColumn;
   cards: RetroCard[];
@@ -136,6 +138,10 @@ export function RetroColumnPanel({
   onUnvote?: (id: string) => void;
   /** The take-back button's name (default "Take my vote back"). */
   unvoteLabel?: string;
+  /** An overall retro's teams: each card gets a team select (the host's board only). */
+  teams?: readonly string[] | null;
+  /** Set a card's team (null for none). */
+  onTeamChange?: (id: string, team: string | null) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const form = useItemForm<CardDraft, string, "text">({
@@ -269,6 +275,8 @@ export function RetroColumnPanel({
                     myVotes={votesOn(card.id)}
                     onUnvote={onUnvote}
                     unvoteLabel={unvoteLabel}
+                    teams={teams}
+                    onTeamChange={onTeamChange}
                   />
                   {children.map((child) => (
                     <RetroCardItem
@@ -294,6 +302,8 @@ export function RetroColumnPanel({
                       myVotes={votesOn(child.id)}
                       onUnvote={onUnvote}
                       unvoteLabel={unvoteLabel}
+                      teams={teams}
+                      onTeamChange={onTeamChange}
                     />
                   ))}
                 </div>

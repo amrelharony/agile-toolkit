@@ -29,10 +29,11 @@ import { KANBAN_BOARD_ID, type KanbanCard, type Story } from "@/lib/stores/works
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { todayIso } from "@/lib/sprints/series";
 import { parseNumber } from "@/lib/utils/form";
-import { removeWithUndo } from "@/lib/utils/undoable";
+import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import { useCycleTimeStore } from "./use-cycle-time-store";
 import { SLE_PERCENTILES, type CycleSource, type SlePercentile, type WorkItem } from "./types";
+import { SLE_TARGET_DAYS, workflowSle } from "./workflow-sle";
 import {
   PERCENTILE_KEYS,
   SOURCE_LABEL,
@@ -65,7 +66,13 @@ const NO_STORIES: Story[] = [];
 const NO_CARDS: KanbanCard[] = [];
 const ALL_SOURCES: readonly CycleSource[] = ["story", "card", "typed"];
 const FINISHED = ["finished item", "finished items"] as const;
+const dayCount = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
+const BOARD_WORDS = { sprint: "the Sprint board", flow: "the Flow board" } as const;
 const WEEKS = ["week with a finish", "weeks with a finish"] as const;
+/** An Analysis tab: a label that may wrap, centred, in its phone column. */
+const ANALYSIS_TAB = "gap-2 max-sm:whitespace-normal max-sm:px-1 max-sm:text-center";
+/** Its icon, left out on a phone so the label has the room. */
+const ANALYSIS_TAB_ICON = "h-4 w-4 shrink-0 max-sm:hidden";
 
 const INTERPRETATION: Record<(typeof PERCENTILE_KEYS)[number], string> = {
   50: "Half of items finish within this time",
@@ -103,6 +110,9 @@ export function CycleTimeClient() {
   const stories = useWorkspaceStore((s) => s.stories) ?? NO_STORIES;
   const kanbanBoards = useWorkspaceStore((s) => s.kanbanBoards);
   const cards = (kanbanBoards ?? []).find((b) => b.id === KANBAN_BOARD_ID)?.cards ?? NO_CARDS;
+  // The SLE in Kanban's Definition of Workflow, which the SLE tab offers.
+  const workflowDefinitions = useWorkspaceStore((s) => s.workflowDefinitions);
+  const flowSle = useMemo(() => workflowSle(workflowDefinitions), [workflowDefinitions]);
   const {
     items,
     targetPct,
@@ -260,8 +270,10 @@ export function CycleTimeClient() {
     if (n === undefined) {
       setSleTargetDays(null);
       setTargetError(null);
-    } else if (!Number.isInteger(n) || n < 1 || n > 365) {
-      setTargetError("A target is a whole number of days, from 1 to 365.");
+    } else if (!Number.isInteger(n) || n < SLE_TARGET_DAYS.min || n > SLE_TARGET_DAYS.max) {
+      setTargetError(
+        `A target is a whole number of days, from ${SLE_TARGET_DAYS.min} to ${SLE_TARGET_DAYS.max}.`
+      );
       return;
     } else {
       setSleTargetDays(n);
@@ -269,6 +281,38 @@ export function CycleTimeClient() {
     }
     setTargetDraft(null);
   };
+  /**
+   * Stated at the Definition of Workflow's percentile, with its days as the
+   * target. It overwrites both saved settings in one tap, so Undo puts the
+   * page's own back.
+   */
+  const applyWorkflowSle = () => {
+    if (!flowSle) return;
+    const prevPct = targetPct;
+    const prevDays = sleTargetDays;
+    const { pct, days } = flowSle;
+    undoable({
+      label: "Used the workflow's SLE",
+      id: "cycle-time-workflow-sle",
+      apply: () => {
+        setTargetPct(pct);
+        setSleTargetDays(days);
+      },
+      revert: () => {
+        setTargetPct(prevPct);
+        setSleTargetDays(prevDays);
+      },
+    });
+    setTargetDraft(null);
+    setTargetError(null);
+    announce(
+      `Stated at the ${flowSle.pct}th percentile, with a target of ${dayCount(flowSle.days)}, as in your Definition of Workflow.`
+    );
+    // The button goes once the two match: focus moves on to the setting it changed.
+    requestAnimationFrame(() => document.getElementById(pctId)?.focus());
+  };
+  const matchesWorkflow =
+    flowSle !== null && targetPct === flowSle.pct && sleTargetDays === flowSle.days;
   const attained = sleTargetDays !== null ? withinTarget(rows, sleTargetDays) : null;
   const pastTarget =
     sleTargetDays !== null ? ageing.filter((a) => a.ageDays > sleTargetDays).length : 0;
@@ -447,17 +491,19 @@ export function CycleTimeClient() {
             {rows.length > 0 && (
               <SectionCard title="Analysis" icon={Clock}>
                 <Tabs defaultValue="histogram">
-                  <TabsList className="mb-6 border border-border bg-surface-deep">
-                    <TabsTrigger value="histogram" className="gap-2">
-                      <BarChart3 className="h-4 w-4" aria-hidden="true" />
+                  {/* Three equal columns on a phone, each label wrapping in its own
+                      cell, so SLE is never scrolled out of sight. */}
+                  <TabsList className="mb-6 grid h-auto w-full grid-cols-3 border border-border bg-surface-deep sm:inline-flex sm:w-auto">
+                    <TabsTrigger value="histogram" className={ANALYSIS_TAB}>
+                      <BarChart3 className={ANALYSIS_TAB_ICON} aria-hidden="true" />
                       Histogram
                     </TabsTrigger>
-                    <TabsTrigger value="scatter" className="gap-2">
-                      <Target className="h-4 w-4" aria-hidden="true" />
+                    <TabsTrigger value="scatter" className={ANALYSIS_TAB}>
+                      <Target className={ANALYSIS_TAB_ICON} aria-hidden="true" />
                       By completion date
                     </TabsTrigger>
-                    <TabsTrigger value="sle" className="gap-2">
-                      <Clock className="h-4 w-4" aria-hidden="true" />
+                    <TabsTrigger value="sle" className={ANALYSIS_TAB}>
+                      <Clock className={ANALYSIS_TAB_ICON} aria-hidden="true" />
                       SLE
                     </TabsTrigger>
                   </TabsList>
@@ -514,7 +560,7 @@ export function CycleTimeClient() {
                               onChange={(e) =>
                                 setTargetPct(Number(e.target.value) as SlePercentile)
                               }
-                              className="flex h-9 rounded-md border border-input bg-background px-3 text-sm text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              className="flex h-9 rounded-md border border-input bg-background px-3 text-sm text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
                             >
                               {SLE_PERCENTILES.map((p) => (
                                 <option key={p} value={p}>
@@ -549,6 +595,31 @@ export function CycleTimeClient() {
                             )}
                           </Field>
                         </div>
+                        {/* The team's own SLE on Kanban, offered here; never with the example open. */}
+                        {flowSle && !preview && (
+                          <div
+                            className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-3"
+                            data-workflow-sle=""
+                          >
+                            <p className="min-w-0 flex-1 basis-56 text-sm text-text">
+                              {matchesWorkflow
+                                ? "Stated at and Target (days) match your Definition of Workflow's SLE"
+                                : "Your Definition of Workflow's SLE"}
+                              {flowSle.board ? ` for ${BOARD_WORDS[flowSle.board]}` : ""}:{" "}
+                              {flowSle.pct}% of items finish within {dayCount(flowSle.days)}.
+                            </p>
+                            {!matchesWorkflow && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={applyWorkflowSle}
+                              >
+                                Use the workflow&apos;s SLE
+                              </Button>
+                            )}
+                          </div>
+                        )}
                         {attained && sleTargetDays !== null && (
                           <p className="text-sm text-text">
                             {attained.within} of {attained.total} finished items (

@@ -15,6 +15,7 @@ import {
   type PersonaFromNotesOutput,
 } from "@/lib/ai/tasks/persona-library.lite";
 import type { AiSource } from "@/lib/ai/task-types";
+import { useToolAi } from "@/lib/ai/use-tool-ai";
 import { interviewNotes } from "@/lib/personas/interviews";
 import {
   EVIDENCE_LABEL,
@@ -94,6 +95,11 @@ export function PersonaForm({
   onRemovePoint,
 }: PersonaFormProps) {
   const { draft, update, errors } = form;
+  // Both draft buttons run this task: their lines about what reaches Amr show
+  // only while a press sends to the AI service (or may, while that is still
+  // being worked out). Without AI the draft is written here and nothing leaves.
+  const draftAi = useToolAi(personaFromNotesTask);
+  const aiSends = draftAi.available || draftAi.reason === "loading";
   const [notes, setNotes] = useState("");
   const aiNames = names.slice(0, 30).map((x) => x.slice(0, 200));
   const notesText = draftableNotes(notes);
@@ -163,7 +169,7 @@ export function PersonaForm({
                   : null
               }
             />
-            <p className="text-xs text-sub">{NOTES_AI_LINE}</p>
+            {aiSends && <p className="text-xs text-sub">{NOTES_AI_LINE}</p>}
           </div>
         </div>
       </details>
@@ -348,7 +354,7 @@ export function PersonaForm({
                       : null
                 }
               />
-              <p className="text-xs text-sub">{INTERVIEWS_AI_LINE}</p>
+              {aiSends && <p className="text-xs text-sub">{INTERVIEWS_AI_LINE}</p>}
             </div>
           </fieldset>
         )}

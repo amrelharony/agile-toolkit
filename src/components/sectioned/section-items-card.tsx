@@ -10,8 +10,9 @@
  *   Delete (with Undo). Below `sm` the actions sit under the text, so a
  *   phone never scrolls sideways. A field at the end adds a line on Enter
  *   (or Add), up to the section's `max`; a full section says so.
- * - A single or long answer: one field (a growing box for long), saved when
- *   the field is left. Clearing it removes the answer, with Undo.
+ * - A single or long answer: one field, saved when the field is left (a
+ *   single answer is one line that wraps, and Enter saves it; a long one a
+ *   growing box). Clearing it removes the answer, with Undo.
  *
  * The card holds no document state: `items` in, `onChange(next)` out. The
  * tool's store write may refuse a change by returning a sentence (say, the
@@ -39,13 +40,14 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import { nanoid } from "nanoid";
 import { Plus, Trash2 } from "lucide-react";
 import { SectionCard } from "@/components/shared/section-card";
-import { BlurInput, BlurTextarea } from "@/components/shared/blur-fields";
+import { BlurTextarea, ONE_LINE_AREA, oneLineText } from "@/components/shared/blur-fields";
 import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item-editor";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
-import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { roomLeft, type SectionDef } from "@/lib/sectioned/model";
 import type { SectionItem } from "@/lib/stores/workspace-types";
+import { cn } from "@/lib/utils";
 import { cutText } from "@/lib/utils/cut-text";
 import { toast } from "@/lib/utils/toast";
 import { removeWithUndo } from "@/lib/utils/undoable";
@@ -313,7 +315,7 @@ function ListBody<I extends SectionItem>({
   onDelete: (item: I) => void;
 }) {
   const [draft, setDraft] = useState("");
-  const addRef = useRef<HTMLInputElement>(null);
+  const addRef = useRef<HTMLTextAreaElement>(null);
   const fullId = useId();
   const keys = useMemo(() => rowKeys(list), [list]);
   const full = roomLeft(def, list) === 0;
@@ -354,8 +356,11 @@ function ListBody<I extends SectionItem>({
       )}
       {!disabled && (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <Input
+          {/* One line that wraps, so a section's template ("[Role or team]
+              who want to [what they need]") shows whole, even on a phone. */}
+          <Textarea
             ref={addRef}
+            rows={1}
             value={draft}
             readOnly={full}
             maxLength={itemMax}
@@ -363,13 +368,13 @@ function ListBody<I extends SectionItem>({
             aria-label={`Add to ${def.label}`}
             aria-describedby={describedBy || undefined}
             placeholder={full ? "This section is full" : (def.starter ?? "Add a line")}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => setDraft(oneLineText(e.target.value))}
             onKeyDown={(e) => {
               if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
               e.preventDefault();
               add();
             }}
-            className="min-w-0 sm:flex-1"
+            className={cn(ONE_LINE_AREA, "min-w-0 sm:flex-1")}
           />
           <Button
             type="button"
@@ -502,8 +507,13 @@ function ItemRow<I extends SectionItem>({
         </div>
         {extras != null && extras !== false && <div data-slot="extras">{extras}</div>}
       </div>
+      {/* Never wider than about half the row: a send's reason beside its
+          menu wraps under it rather than squeezing the line's words. */}
       {(actions != null && actions !== false) || !disabled ? (
-        <div data-slot="actions" className="flex flex-wrap items-center gap-1 sm:shrink-0">
+        <div
+          data-slot="actions"
+          className="flex flex-wrap items-center gap-1 sm:max-w-[45%] sm:shrink-0"
+        >
           {actions}
           {!disabled && (
             <IconButton
@@ -566,7 +576,9 @@ function AnswerBody<I extends SectionItem>({
               aria-label={def.label}
             />
           ) : (
-            <BlurInput
+            // One line that wraps, so a long answer shows whole on a phone.
+            <BlurTextarea
+              oneLine
               id={fieldId}
               value={first?.text ?? ""}
               onCommit={onCommit}
@@ -585,7 +597,10 @@ function AnswerBody<I extends SectionItem>({
             </div>
           )}
           {actions != null && actions !== false && (
-            <div data-slot="actions" className="flex flex-wrap items-center gap-1 sm:shrink-0">
+            <div
+              data-slot="actions"
+              className="flex flex-wrap items-center gap-1 sm:max-w-[45%] sm:shrink-0"
+            >
               {actions}
             </div>
           )}

@@ -6,6 +6,7 @@ import {
   type HandoffLink,
   type HandoffRouteId,
   type KanbanCard,
+  type PracticeCommunity,
   type Risk,
   type TreeNode,
 } from "@/lib/stores/workspace-types";
@@ -131,8 +132,23 @@ function targetEverywhere(route: HandoffRouteId, id: string): boolean[] {
           .find((d) => d.id === WA_ID)
           ?.rules.some((r) => r.id === id) ?? false,
       ];
+    case "community-topic":
+      return [
+        (ws().practiceCommunities ?? []).some((c) => (c.topics ?? []).some((t) => t.id === id)),
+      ];
   }
 }
+
+/** The one community the community-topic route sends to (it refuses with none). */
+const COMMUNITY: PracticeCommunity = {
+  id: "cop_guild",
+  name: "Testing guild",
+  kind: "guild",
+  status: "active",
+  sections: {},
+  createdAt: "2026-11-30T09:00:00.000Z",
+  updatedAt: "2026-11-30T09:00:00.000Z",
+};
 
 /** The running sprint the interrupt route logs into (it refuses with none). */
 const ACTIVE_SPRINT: Sprint = {
@@ -165,6 +181,8 @@ beforeEach(() => {
     workingAgreements: [],
     // The interrupt route needs a running sprint, or it refuses every send.
     sprints: [ACTIVE_SPRINT],
+    // The community-topic route needs a community, or it refuses every send.
+    practiceCommunities: [COMMUNITY],
   });
 });
 
@@ -443,6 +461,7 @@ describe("source back-links", () => {
         "bug",
         "epic",
         "interrupt",
+        "community-topic",
       ].sort()
     );
     expect(sourceHref({ tool: "root-cause", id: "rca_1" })).toBe("/root-cause?analysis=rca_1");

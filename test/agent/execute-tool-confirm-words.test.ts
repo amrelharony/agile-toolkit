@@ -123,6 +123,15 @@ describe("the card's own reading of the arguments", () => {
         mergeInto: "pcanvas_Zx98Yw76",
       })
     ).toBe("Status: Merged");
+    // No such round, so set_round's own line falls back: its partner's id stays off it.
+    useWorkspaceStore.setState({ assessmentRounds: [] });
+    expect(
+      await detailOf("tool_team_assessments_set_round", {
+        roundId: "asmt_Ab12Cd34",
+        name: "Q3 check",
+        pairWith: "asmt_Qr56St78",
+      })
+    ).toBe("Name: “Q3 check”");
   });
 
   it("reads a generated update's patch by the entity's own fields", async () => {

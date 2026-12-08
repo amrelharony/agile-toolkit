@@ -90,6 +90,7 @@ export const GUIDES: ToolGuide[] = [
       "Don't count or rank kudos. They are thanks, not a scoreboard, and never feed into performance reviews.",
       "Replies thank the sender and don't count as kudos for anyone.",
       "Example kudos are never posted, shared with the room or added to the retro.",
+      "Signed in, Show on a screen puts the kudos you tick on a TV; who sent each one stays hidden unless you show it.",
     ],
   },
   {
@@ -373,6 +374,7 @@ export const GUIDES: ToolGuide[] = [
     steps: [
       "Under Start a new 1:1, pick the Manager and the Report from the team (or type them) and the Date (backdate it to log a past 1:1), then click Start meeting. Open items and Actions from your last 1:1 with the same person carry over.",
       "Add agenda items before or during the meeting. Let the report bring most of them.",
+      "Actions from a coaching session with the same person show under From coaching; Add to agenda puts one on this 1:1.",
       "Pick each item's status. For an Action, fill in the action, Owner and due date. Done records today; change Done on to backdate it.",
       "Click an item's text to edit it, use Edit details for the people, date or description, and write Notes (saved when you click out of the box).",
       "Under Cadence per report, pick each report's Cadence (every 1 to 4 weeks). Without one, their usual gap counts once they've had four 1:1s. A late 1:1 shows “→ N days overdue”, and the timeline shows the rhythm.",
@@ -419,6 +421,7 @@ export const GUIDES: ToolGuide[] = [
       "A concern still counts as consent; one objection means the rule doesn't have everyone's consent.",
       "Edit a template's rule by hand and it becomes your own: applying the template again leaves it alone.",
       "A rule not working, or only partly, in the last check-in can go to the retro with Send to… → Retro topic.",
+      "Rules sent from other tools, such as Kickoff or the Management Kit, arrive under Other with nobody's consent yet.",
     ],
     timebox: "60–90 minutes for the first version",
   },
@@ -478,6 +481,7 @@ export const GUIDES: ToolGuide[] = [
       "Read the barrier: a group's first element scored 3 or lower is its barrier point, named on the card. Work on it before the later elements; an unscored element before it needs a score first.",
       "When most people have reached the next stage, set Moved on to the day it happened and click Advance stage. If adoption slips, click Step back. Undo takes a move back.",
       "Review every few weeks. Stage history shows the days spent in each stage, and the cards say how long each change has been in its stage. Click Edit to change an initiative's details.",
+      "Each change also has Kotter check (how the change is led), Lean Change (insights, options and experiments to try and look back on; Ask Amr for options or Suggest without AI drafts some, and nothing is added until you press Add) and Change curve (where each group is now; Ask the group lets people pick on their own phones or on paper slips you count).",
       "Keep going until Reinforcement, and keep reinforcing after that so people don't slip back.",
     ],
     scales: [
@@ -613,5 +617,288 @@ export const GUIDES: ToolGuide[] = [
       "Ask Amr writes a short note on the schedule with tips, and the page's own summary works without AI. Follow-the-sun hand-overs live in the Async Standup.",
     ],
     timebox: "Ten minutes to set up.",
+  },
+  // ── Phase 44: coaching, learning, assessments, scaling and games (Team & people) ──
+  {
+    toolId: "sm-growth",
+    summary:
+      "Scrum Master Growth helps you grow in the job: rate yourself in eight areas, check how your Scrum runs, and plan steps, keeping evidence of what you tried. It's for you alone: nothing goes to a live room.",
+    whenToUse: [
+      "Once a quarter, to see where you're growing.",
+      "Before a talk with your manager or mentor about your growth.",
+      "When you're new in the role and want a plan.",
+    ],
+    steps: [
+      "My check: rate the 32 statements, then Save my answers. The radar shows your areas beside your last check.",
+      "Ask Amr for a summary, or Suggest without AI. Each focus line you Keep goes on your growth plan as a step.",
+      "Scrum audit: answer Yes, Partly, No or Not sure for each line, then Save the audit. Send a line that needs work on with Fix at the next retro or Talk about it at the retro.",
+      "Growth plan: Add step, or Show the ideas for an area and Add one. Then Start it, mark it Done, and Add evidence of what you tried.",
+      "Export your latest check, your latest audit and your plan.",
+    ],
+    tips: [
+      "Rate what you do, not what you know.",
+      "To hear how your team sees your work, run an upward round in Feedback Studio.",
+    ],
+    timebox: "15 minutes for the check, 10 for the audit",
+  },
+  {
+    toolId: "team-assessments",
+    summary:
+      "Team Assessments runs short checks on how a team works, each built on a known model and written in our own words: teamwork, the team's stage, culture, Zombie Scrum, fluency, AI capabilities and the Agile Manifesto. Only the totals are saved.",
+    whenToUse: [
+      "Once a quarter, or when the team changes or gets stuck.",
+      "Before a retro that needs a deeper look than a health check.",
+      "Beside your DORA numbers, to look at culture and AI capabilities.",
+      "When a conflict is heating up: Levels of conflict is yours alone.",
+    ],
+    steps: [
+      "Press Use on a check, then give the round a name, the day it was taken on and, if you like, a sprint.",
+      "Run a live round on everyone's phones, Enter counts from paper, or Pass one phone round. On the Zombie Scrum check, Who answers picks the team or its stakeholders, and Pair with the team's round links the two.",
+      "Reveal results, then Save round. A statement with too few answers is held back.",
+      "Read the results, and pick an earlier round under Compare with, or see the team beside its stakeholders under Team and stakeholders.",
+      "Ask Amr for a summary, or Suggest without AI. Nothing is added until you press Keep.",
+      "Use Send to… on a kept focus line for a Retro topic, a Retro action or an Impediment, or on the round for Talk about it at the retro, and export.",
+    ],
+    tips: [
+      "Scores start a conversation. Never use them to rank teams or people.",
+      "Results wait for 5 answers on Five layers, Team dynamics, Team stage, Team journey and the Culture check, and for 3 on the rest, so no one's answers can be singled out.",
+      "Levels of conflict is answered by you alone with Save my answers and never opens a room. Your views stay under Just you, are never sent to another tool and hide while you present, and Amr sees only their date and level.",
+    ],
+    timebox: "5 to 10 minutes to answer, 30 to 45 minutes to talk it through",
+  },
+  {
+    toolId: "coaching-studio",
+    summary:
+      "Coaching Studio helps you hold coaching talks and get better at them. Walk a GROW, OSKAR or Clean Language talk step by step, agree how you'll work with someone you coach, practise a hard conversation, and see where your days go across the Scrum Master stances.",
+    whenToUse: [
+      "About to coach a teammate, or thinking a work situation through on your own.",
+      "A hard conversation coming up.",
+      "Starting to coach someone.",
+      "Wondering whether your days go on coaching or on admin.",
+    ],
+    steps: [
+      "Sessions: under New session, pick GROW, OSKAR or Clean Language, say who it's about and press Start session. Each step shows what it's for and questions to ask, and GROW's and OSKAR's steps show More from Card Decks. Add what's said, give actions a date, and press Mark done at the end.",
+      "On a session about your own situation, the Talk it through card asks one question at a time: Ask Amr, or Next guide question without AI. Ask Amr to sum up, or Sum up without AI, offers lines; Add puts one in the session.",
+      "Agreements: write how you'll work with the person you coach, tick Agreed for each person, then press Mark agreed. Set a review day and press Log a review when you meet.",
+      "Practise: describe the talk and how they may react, press Save and practise, then type a line and press Say it. Hint checks a line before you send it. Ask Amr to debrief, or Debrief without AI, and keep what helps.",
+      "Stances: spread 20 points over where your time went and press Log reading. Ask the team runs an anonymous dot vote that shows results from 5 answers.",
+      "Actions from a session with someone show in your 1:1 with them, under From coaching.",
+    ],
+    tips: [
+      "The talk and the practice aren't saved: they stay in the tab until you close it. Only the lines you add are kept.",
+      "Describe people by their role. Names on your team list are swapped out before anything goes to the AI.",
+    ],
+    timebox: "20 to 40 minutes for a coaching talk; 10 minutes to practise a hard one.",
+  },
+  {
+    toolId: "feedback-studio",
+    summary:
+      "Feedback Studio helps you give feedback people can act on, and ask for it safely. Write it as Situation, behaviour, impact, COIN or a Feedback Wrap. Then run a round where people rate a few statements about you, or about a colleague who asked, and see only totals, from five answers.",
+    whenToUse: [
+      "Before a 1:1 where you need to say something hard, or thank someone well.",
+      "Every few months, to ask your team how you're doing as their Scrum Master, Product Owner or lead.",
+      "When a colleague asks you to run a 360 for them.",
+    ],
+    steps: [
+      "Write: pick a model, fill in its boxes and read the checks under them. Press Ask Amr to reword (Tidy without AI when AI is off): nothing changes until you pick Use.",
+      "Save it as a note, and mark it given once you've said it. Amr's chat can add a note when you ask, but never reads your notes. Ask Amr to reword sends only the note in the boxes.",
+      "Ask: set up a round about you, or about a colleague who asked for it, pick the role and say how many people you'll ask.",
+      "Run it: everyone answers on their own phone, you pass one phone round, or someone else counts paper slips. Results show only from 5 answers, and a statement fewer people rated stays hidden. You don't answer your own round: add your own view instead.",
+      "Read the strengths and the room to grow beside your own view. Ask Amr for a summary, or press Suggest without AI, and write what you'll try.",
+    ],
+    tips: [
+      "With fewer than 5 people, one person's answers could show: ask face to face instead.",
+      "For a round about you, step out and let a teammate run it, so nobody at the host's device can see single answers.",
+    ],
+    timebox: "10 minutes to write a note; 10 minutes for a round in a meeting.",
+  },
+  {
+    toolId: "know-each-other",
+    summary:
+      "Know Each Other helps a team learn how each person likes to work: a user manual each, a personal map, a Johari window of the words others pick for you, and a game of guessing whose fact is whose.",
+    whenToUse: [
+      "A new team, or someone joining one.",
+      "Before a kickoff or a working agreement.",
+      "A remote team that rarely talks beyond the work.",
+    ],
+    steps: [
+      "Add a person, or Copy fill-in link and send it so people write their own. Paste replies brings their answers in.",
+      "In User manuals, answer the prompts. Side by side shows everyone's answers to one prompt, and Send to… proposes a line as a Working Agreement rule.",
+      "In Personal maps, add a few things on each branch. Things in common shows what people share.",
+      "In Johari, Hand the screen to the person, who picks their own words and presses Save my words. Then Pass the phone and Show the window, or Enter counts from paper and Save counts. A button such as Show Maya's window opens the four panes.",
+      "In Game, add up to 3 facts a person under Game facts. Set up the game, then Play on this screen or Play on everyone's phones. Game over offers Keep the facts for another game or Delete the facts we played.",
+      "Ask Amr for prompts, or Suggest without AI, offers prompt ideas. Nothing is added until you press Add, and nobody's answers are sent.",
+      "In a person's options, Remove Maya's entries takes out everything saved here about them. Rules sent to the Working Agreement stay there.",
+    ],
+    tips: [
+      "Every prompt is optional.",
+      "Game facts stay hidden until you play them, and never go in the export.",
+    ],
+    timebox: "10 minutes a person to fill in; 20 to 30 minutes for the game.",
+  },
+  {
+    toolId: "training-planner",
+    summary:
+      "Training Planner helps you plan a session that people learn by doing. Each module has four timed parts, the 4Cs: Connections, Concepts, Concrete practice and Conclusions. Run a module on a step timer, then log how it went.",
+    whenToUse: [
+      "Teaching the team something new, such as Scrum, splitting stories or a tool.",
+      "A skill nobody on the team can do yet, or a topic your community of practice wants a session on.",
+      "Turning a talk into a session where people try the idea for themselves.",
+    ],
+    steps: [
+      "Start a plan with its title, who it's for, the time you have and up to six objectives. Or start from a skill nobody on your Team Skills Matrix can do yet, or from a community of practice topic.",
+      "Press Ask Amr for an outline, or Outline without AI, for a list of modules. Nothing is added until you press Add.",
+      "Fill each module's four parts: Pick an idea, or press Ask Amr to draft the parts, or Draft without AI, then Use the parts you want. Change the minutes as you like; a module runs 240 minutes at most.",
+      "Read What to check: an objective no module serves, an empty part, practice shorter than concepts, no break in a long plan, or more minutes than you have.",
+      "Run a module on the step timer. At the end, Ask the room for a ROTI: Run a live round on everyone's phones, or Enter counts, then Save round. Results show from 3 answers.",
+      "Log a session with how many came, the ROTI and what to change next time, and send its open questions to a community of practice. Export gives the plan as Markdown.",
+    ],
+    tips: [
+      "Keep concepts short and give practice the most time. The starting split is 15, 25, 45 and 15 per cent of a module, and you can change it.",
+      "The timer run stays in this tab. Add to calendar needs the plan's date and start time.",
+    ],
+    timebox: "30 minutes to plan a 90-minute session; a module runs as long as its parts.",
+  },
+  {
+    toolId: "community-of-practice",
+    summary:
+      "The Community of Practice Kit helps you run a guild, chapter or community across teams: a charter of what it cares about, who it's for and what it shares, its members, a topic backlog the group votes on, sessions, and a pulse of how it's going.",
+    whenToUse: [
+      "Starting a guild or chapter for a craft shared across teams, such as testing or product.",
+      "A community that meets, but nobody remembers why it exists or what it decided.",
+    ],
+    steps: [
+      "Charter: write what the community cares about, why it matters now, who it's for, what it shares and how it runs. Ask Amr to draft the charter, or Draft without AI; nothing is added until you press Add.",
+      "People and rhythm: add coordinators and members with their team and role, set how often you meet, and Add the next six sessions to your calendar.",
+      "Topics: add them and count their votes, or Vote in Quick Vote. Ask Amr for topic ideas, or Ideas without AI. Open questions from Training Planner arrive here too, and Plan a session on this opens Training Planner.",
+      "Sessions: log each one with the topics it covered, how many came and its takeaways. Send a takeaway on as a decision, a Working Agreement rule or an impediment.",
+      "Take the pulse: Run a live round on everyone's phones, or Enter counts, then Save round. Results show from 3 answers.",
+      "How it's going flags late sessions, falling attendance, too few core members, topics waiting too long and a pulse that dropped.",
+    ],
+    tips: [
+      "Write who it's for as roles and teams, not names.",
+      "Members come from many teams: type a name that isn't on your team list.",
+    ],
+    timebox: "An hour to start a community; ten minutes after each session.",
+  },
+  {
+    toolId: "hiring-kit",
+    summary:
+      "The Hiring Kit helps you hire for a role the same way for every candidate: the competencies you're looking for, questions about real work, a scoring guide, a scorecard for each interviewer and a debrief that starts from the evidence.",
+    whenToUse: [
+      "Opening a role, such as a Scrum Master or a Product Owner.",
+      "When interviews depend on who is asking rather than on the role.",
+      "Practising for an interview, one question at a time.",
+    ],
+    steps: [
+      "Plan: name the role, pick a template or start blank, and give each competency a weight and what weak and strong answers look like. Skills nobody on the team has yet are offered as competencies.",
+      "Add questions about real work for each competency: Write a question, Add from the bank, or press Ask Amr for questions or Questions from the bank, then Add the ones you want. Check the questions flags closed, leading or unfair ones; Use takes a rewrite Amr suggests.",
+      "Set the stages, with their interviewers and questions. The first submitted scorecard locks the competencies and questions, so every candidate gets the same; Save a copy to change them.",
+      "Candidates: add each one by initials or a code. Each interviewer fills in a scorecard alone, with evidence for every score, and presses Submit.",
+      "The debrief opens once everyone has scored, or with Open the debrief anyway. Start where the panel is furthest apart, then record the decision and why.",
+      "When the role is filled, close it and remove its candidates. Each candidate is also removed the first time the Hiring Kit opens more than 90 days after their last change.",
+    ],
+    tips: [
+      "Score the answer, not the person: write what they said or did.",
+      "Practice draws one question at a time, with a timer, and nothing you do there is saved.",
+    ],
+    scales: [
+      {
+        name: "Score 1–4",
+        values: [
+          { value: "1", meaning: "No evidence of this" },
+          { value: "2", meaning: "Some evidence, with gaps" },
+          { value: "3", meaning: "Clear evidence" },
+          { value: "4", meaning: "Strong evidence, beyond what the role needs" },
+        ],
+      },
+    ],
+    timebox: "An hour to set up a role; 15 minutes per scorecard; 30 minutes per debrief.",
+  },
+  {
+    toolId: "management-kit",
+    summary:
+      "The Management Kit helps a team share leadership on purpose: agree who decides what, see what drives each person, share out peer points and pick the values you work by. Its cards and words are our own.",
+    whenToUse: [
+      "A new team, manager or Product Owner, and nobody is sure who decides what.",
+      "A change is coming and you want to know how it lands for each person.",
+      "The team wants to name its values, or thank each other fairly.",
+    ],
+    steps: [
+      "Delegation: add the decisions that matter. Ask Amr for decision areas suggests more, and Suggest without AI picks from our starter list; nothing is added until you press Add.",
+      "Click Run a live round so everyone picks a level at once on their phone, from 1 (the leader decides) to 7 (the team decides), or hold up fingers and use Enter counts. Talk about the widest spreads first.",
+      "Click Agree a level on an area, set the Agreed level and a Check again by date, then use Send to… and Working Agreement rule, so the team can consent to it there.",
+      "Motivators: put the ten cards in order, the one that matters most at the top, then mark how a coming change moves each one. Save a sort under a name only if that person agrees. For the team's view, order the cards together live, or click Merge saved sorts once 3 people have saved one.",
+      "Merit Money: everyone splits the same points among their teammates on a paper slip, leaving themselves out. Type each slip and click Add slip. The page shows the totals and saves none of it.",
+      "Values: sort the cards into Matters most, Matters some and Matters less, and keep your top five. Then make the team's shortlist (Make the shortlist fills it from 3 people's sorts), vote on it live or with Count hands, click Agree these values, then Ask Amr what it looks like or Use the cards' lines, and press Add on the lines you want.",
+      "Celebration Grid: pick it as the format in the Retro Board. Its tab here shows where your cards landed.",
+    ],
+    tips: [
+      "The talk after the reveal matters more than the number.",
+      "Check delegation levels again when the team or the work changes.",
+    ],
+    timebox: "20 minutes for a delegation round, 10 for a motivator sort, 30 for team values.",
+  },
+  {
+    toolId: "team-topologies",
+    summary:
+      "Team Types helps you see how your teams are set up: what type each team is, how pairs of teams work together and until when, and how much each one carries.",
+    whenToUse: [
+      "Teams keep waiting on each other, or one team carries too much.",
+      "Before a reorg or a new team, to see how the teams are set up today.",
+    ],
+    steps: [
+      "Press Add a team, or Add teams from other tools, then place each team by type with Move to… on its card.",
+      "Add how pairs of teams work together with Add link: collaborating, as a service or facilitating. Collaborating and facilitating are meant to end, so give them an Until day.",
+      "Check load: pick the team under Which team? (or press Check load on its card), then Run a live round on its people's phones, Pass one phone round, or Enter counts. Results show from 3 answers; then Save round.",
+      "Read What to look at, then press Ask Amr to review, or Review without AI. Nothing is added to a team's list until you press Add.",
+      "On a saved check, press Ask Amr for a summary (or Suggest without AI) and Keep it. Send its focus lines to the retro, Retro Actions or the Impediment Tracker, or press Plan a change on a card to plan it in Reteaming.",
+      "Export gives the teams, how they work together and their load checks as Markdown.",
+    ],
+    tips: [
+      "This checks a team's load. For how each person's own work feels, run the DevEx Survey.",
+    ],
+    timebox: "An hour to map the teams; ten minutes per load check",
+  },
+  {
+    toolId: "reteaming",
+    summary:
+      "Reteaming helps you plan and follow a change to who is in which team, from one person joining to a split or a merge, so people know what's happening and the new teams settle.",
+    whenToUse: [
+      "Someone joins or leaves a team.",
+      "A team has grown too big to work as one, or two teams should merge.",
+      "People are switching between teams.",
+    ],
+    steps: [
+      "Pick a pattern, such as One by one, Grow and split or Merging, give the change a title, why it's happening, a day and its teams, then press Start planning.",
+      "Put people on the board with Add the people from the map or Add a person, and move each one to the team they'll be in with Move to…. For a split, Suggest a split spreads a big team over two empty ones. The sizes before and after show under the board.",
+      "Checklist: Add the pattern's lines, or Ask Amr for more (Suggest lines without AI works with AI off), then give each line an owner and a due day. Nothing is added until you press Add.",
+      "Under Record as a decision, press Send to… and pick Decision Log to put the change in the Decision Log.",
+      "When it has happened, set the status to Done and press Apply to the team map, so Team Types shows who is in which team now.",
+      "On the check-in day, see how the new teams are doing with a load check in Team Types.",
+    ],
+    tips: [
+      "Kickoff, the Working Agreement and the Onboarding Tracker help a new or merged team start.",
+    ],
+  },
+  {
+    toolId: "meddlers",
+    summary:
+      "The Team Structure Game is for trying out team structures with your own team: build two to four ways to set up the teams, test each against challenges, and choose one to move to.",
+    whenToUse: [
+      "Before a reorg, so the people in it can try the options for themselves.",
+      "When teams are growing and nobody agrees how to split them.",
+    ],
+    steps: [
+      "Start a game with the team by name or by role, typed names, or placeholders.",
+      "Build up to four structures: add teams and place each person with Move to…, or Spread people evenly. Tick This is how it is today on one, and Copy this structure to start the next.",
+      "Add challenges: Draw a challenge, write your own, or Ask Amr for challenges (Draw three without AI works with AI off). Nothing is added until you press Add.",
+      "Rate how well each structure copes with each challenge under Rate by hand, or press Rate on phones, then Run a live round on everyone's phones or Enter counts.",
+      "Compare the structures, then press Choose this one.",
+      "Plan the move turns it into a reteaming from today's structure to the chosen one, and Put on the team map adds its teams to Team Types.",
+    ],
+    tips: [
+      "A role only one person has still names them. Use placeholders if names or roles would make people feel exposed.",
+    ],
   },
 ];

@@ -8,6 +8,8 @@ import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { isExampleId } from "@/lib/utils/example-id";
+import type { TeamMember } from "@/lib/stores/workspace-types";
 import {
   addToRoster,
   findRosterMember,
@@ -16,9 +18,14 @@ import {
   useWorkspaceHydrated,
 } from "@/lib/team/use-team-roster";
 
+/** The roster as a picker offers it: without example members under `hideExamples`. */
+function offeredRoster(roster: TeamMember[], hideExamples: boolean): TeamMember[] {
+  return hideExamples ? roster.filter((m) => !isExampleId(m.id)) : roster;
+}
+
 /** The roster's names as <datalist> suggestions under one input. */
-function RosterOptions({ id }: { id: string }) {
-  const roster = useTeamRoster();
+function RosterOptions({ id, hideExamples }: { id: string; hideExamples: boolean }) {
+  const roster = offeredRoster(useTeamRoster(), hideExamples);
   return (
     <datalist id={id}>
       {roster.map((m) => (
@@ -36,17 +43,20 @@ function RosterNote({
   name,
   offerAdd,
   onAdded,
+  hideExamples,
 }: {
   name: string;
   offerAdd: boolean;
   onAdded: (name: string) => void;
+  hideExamples: boolean;
 }) {
   const roster = useTeamRoster();
   const hydrated = useWorkspaceHydrated();
   if (!hydrated) return null;
   const typed = name.trim();
 
-  if (roster.length === 0 && !typed) {
+  // With only example members (left out here), there is nobody to pick yet.
+  if (offeredRoster(roster, hideExamples).length === 0 && !typed) {
     // On touch the link's tap area grows from 16 px to 26 px without moving
     // a line: negative margins cancel the padding. Each side grows no more
     // than the smallest gap next to the note, because an overflowing link
@@ -98,6 +108,8 @@ export interface PersonPickerProps {
   placeholder?: string;
   /** Offer "Add to the team" for a name that isn't on the roster (default true). */
   offerAddToRoster?: boolean;
+  /** Leave the Team page's example members out of the suggestions (default false). */
+  hideExamples?: boolean;
   className?: string;
 }
 
@@ -120,6 +132,7 @@ export function PersonPicker({
   hideLabel,
   placeholder,
   offerAddToRoster = true,
+  hideExamples = false,
   className,
 }: PersonPickerProps) {
   const listId = useId();
@@ -137,8 +150,13 @@ export function PersonPicker({
           />
         )}
       </Field>
-      <RosterOptions id={listId} />
-      <RosterNote name={value} offerAdd={offerAddToRoster} onAdded={onChange} />
+      <RosterOptions id={listId} hideExamples={hideExamples} />
+      <RosterNote
+        name={value}
+        offerAdd={offerAddToRoster}
+        onAdded={onChange}
+        hideExamples={hideExamples}
+      />
     </div>
   );
 }
@@ -154,6 +172,11 @@ export interface PeoplePickerProps {
   /** Offer "Add everyone on the team" while someone on the roster is missing. */
   offerEveryone?: boolean;
   offerAddToRoster?: boolean;
+  /**
+   * Leave the Team page's example members out of the suggestions and of
+   * "Add everyone on the team" (default false).
+   */
+  hideExamples?: boolean;
   className?: string;
 }
 
@@ -171,15 +194,19 @@ export function PeoplePicker({
   placeholder = "Type a name",
   offerEveryone = false,
   offerAddToRoster = true,
+  hideExamples = false,
   className,
 }: PeoplePickerProps) {
-  const roster = useTeamRoster();
+  const fullRoster = useTeamRoster();
+  // A typed name is still spelt as the team has it; only what is offered
+  // (the suggestions, "Add everyone") leaves the example members out.
+  const roster = offeredRoster(fullRoster, hideExamples);
   const listId = useId();
   const [typed, setTyped] = useState("");
   const picked = new Set(values.map(nameKey));
 
   const add = (name: string) => {
-    const clean = (findRosterMember(roster, name)?.name ?? name).trim();
+    const clean = (findRosterMember(fullRoster, name)?.name ?? name).trim();
     if (!clean || picked.has(nameKey(clean))) {
       setTyped("");
       return;
@@ -248,7 +275,12 @@ export function PeoplePicker({
           <option key={m.id} value={m.name} />
         ))}
       </datalist>
-      <RosterNote name={typed} offerAdd={offerAddToRoster} onAdded={add} />
+      <RosterNote
+        name={typed}
+        offerAdd={offerAddToRoster}
+        onAdded={add}
+        hideExamples={hideExamples}
+      />
       {offerEveryone && missing.length > 0 && values.length < roster.length && (
         <button
           type="button"

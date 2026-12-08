@@ -152,6 +152,27 @@ interface CrudOptions<T extends { id: string }, L = undefined> {
    */
   beforeDelete?: (id: string, env: CrudEnv<T>) => Promise<void>;
   /**
+   * What `list` hands back of the stored records, on both transports, for
+   * an entity whose rows a page keeps partly private (a coach's own
+   * conflict view among the assessment rounds): those rows listed cut
+   * down. Without it, list returns every stored record as it is.
+   */
+  listAs?: (items: readonly T[]) => readonly unknown[];
+  /**
+   * The confirm card's detail line for create and update (see
+   * ToolAction.confirmDetail), for an entity whose fields the card would
+   * otherwise show as ids of a form it can't hide (a Team Types link's
+   * teams). Gets the fields the call sends (create's entity, update's
+   * patch) and, on update, the record the tab stores; undefined on create.
+   * Not called, and the card reads the fields one by one, when the write
+   * would be refused here anyway: a create with an id already stored, an
+   * update of a record the tab doesn't store. Null to fall back the same way.
+   */
+  confirmDetail?: (
+    sent: Readonly<Record<string, unknown>>,
+    current: T | undefined
+  ) => string | null;
+  /**
    * For an entity whose store `remove` takes other rows with it (a weighted
    * matrix's options and criteria): `describe` says what goes, in the delete
    * verb's description, and `server` does the same on the MCP transport —
@@ -171,6 +192,7 @@ export function defineCrudActions<T extends { id: string }, L = undefined>(
 ): void {
   const { toolId, schema, entityName, selectAll, upsert, remove } = opts;
   const prepare = opts.prepare ?? ((next: T) => next);
+  const ownDetail = opts.confirmDetail;
   // C1: server-side counterpart key for MCP. e.g. "workspace.sprint"
   // → "workspace:sprint" in user_entities. An explicit `serverKind`
   // overrides the derived value for collections whose registered sync
@@ -248,6 +270,15 @@ export function defineCrudActions<T extends { id: string }, L = undefined>(
     category: "write",
     description: `Create a ${entityName}.`,
     paramsSchema: createSchema,
+    ...(ownDetail
+      ? {
+          confirmDetail: (params: { entity: T }) => {
+            const id = params.entity.id;
+            const taken = typeof id === "string" && id && selectAll().some((e) => e.id === id);
+            return taken ? null : ownDetail(params.entity, undefined);
+          },
+        }
+      : {}),
     handler: async (params: { entity: T }): Promise<{ id: string }> => {
       const entity = params.entity;
       const hadExplicitId = typeof entity.id === "string" && entity.id.length > 0;
@@ -306,12 +337,13 @@ export function defineCrudActions<T extends { id: string }, L = undefined>(
     category: "read",
     description: `List all ${entityName} records in the workspace.`,
     paramsSchema: z.object({}),
-    handler: async (): Promise<{ items: readonly T[] }> => {
-      return { items: selectAll() };
+    handler: async (): Promise<{ items: readonly unknown[] }> => {
+      const items = selectAll();
+      return { items: opts.listAs ? opts.listAs(items) : items };
     },
     mcpHandler: async (_params, ctx) => {
       const items = await serverListEntities<T>(ctx.userId, serverKind);
-      return { items };
+      return { items: opts.listAs ? opts.listAs(items) : items };
     },
   });
 
@@ -334,6 +366,14 @@ export function defineCrudActions<T extends { id: string }, L = undefined>(
     description: `Update a ${entityName} by id (partial patch merged into existing record).`,
     paramsSchema: updateSchema,
     wordsSchema: updateWordsSchema,
+    ...(ownDetail
+      ? {
+          confirmDetail: (params: { id: string; patch: Record<string, unknown> }) => {
+            const stored = selectAll().find((e) => e.id === params.id);
+            return stored ? ownDetail(params.patch, stored) : null;
+          },
+        }
+      : {}),
     handler: async (params: {
       id: string;
       patch: Record<string, unknown>;

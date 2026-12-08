@@ -112,6 +112,8 @@ const ENTITY_WORDS: Readonly<Record<string, string>> = { scalars: "settings" };
  */
 const VERB_PHRASES: Readonly<Record<string, string>> = {
   "classify and persist": "Classify and save",
+  // Know Each Other: the link a teammate fills their entries in from.
+  "get fill link": "Get the fill-in link",
   "list state": "Read",
   "next round": "Start the next round",
   "persist options": "Save options",
@@ -232,12 +234,14 @@ const READ_VERBS: ReadonlySet<string> = new Set([
  * figure named as a noun ("Room status", "Weekly summary", "Risk",
  * "Predictability", "Sample size", "Three point"), a pick ("Surprise me",
  * "Similar stories"), a look ("Check goal", where "Check in" is a change), a
- * draft the caller saves elsewhere ("Draft notes"), and the order worked out
+ * draft the caller saves elsewhere ("Draft notes", and Feedback Studio's
+ * "Compose", a note the person sends themselves), and the order worked out
  * from the scores ("Decide order"). Keyed in lower case.
  */
 const READ_NAMES: ReadonlySet<string> = new Set([
   "by stage",
   "check goal",
+  "compose",
   "decide order",
   "draft notes",
   "meeting cost",

@@ -41,9 +41,11 @@ const runnable = (id: (typeof PRESET_IDS)[number]) =>
   draftOf(id, presetById(id)!.editable === "options" ? { optionsText: "Alpha\nBeta\nGamma" } : {});
 
 describe("the formats", () => {
-  it("lists every format once, in the picker's order, with the brief's sixteen", () => {
+  it("lists every format once, in the picker's order: the brief's sixteen, then 2×2 and pin", () => {
     expect(QUICK_VOTE_PRESETS.map((p) => p.id)).toEqual([...PRESET_IDS]);
-    expect(new Set(PRESET_IDS).size).toBe(16);
+    expect(new Set(PRESET_IDS).size).toBe(18);
+    // Appended, so every existing format keeps its place.
+    expect(PRESET_IDS.slice(16)).toEqual(["xy", "pin"]);
   });
 
   it("gives each format a kind Quick Vote runs, a question, a blurb and a tip", () => {
@@ -124,11 +126,16 @@ describe("every format's round is one the vote kit takes as it is", () => {
     expect(readSheetId("qv:value-poker:bi_42")).toEqual({
       presetId: "value-poker",
       backlogItemId: "bi_42",
+      backdrop: null,
     });
     // An id the kit can't carry is left off; the round still runs.
     const odd = validateRoundDraft(draftOf("value-poker", { backlogItemId: "item with spaces" }));
     expect(odd.ok && sheetIdFor(odd.values)).toBe("qv:value-poker");
-    expect(readSheetId("not-ours")).toEqual({ presetId: null, backlogItemId: null });
+    expect(readSheetId("not-ours")).toEqual({
+      presetId: null,
+      backlogItemId: null,
+      backdrop: null,
+    });
   });
 });
 

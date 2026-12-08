@@ -382,7 +382,7 @@ describe("VoteRoundPanel: a live round", () => {
     const onLiveChange = vi.fn();
     const { ch } = await startRound({ minN: 5, onLiveChange });
     expect(onLiveChange).toHaveBeenCalledTimes(1);
-    expect(onLiveChange).toHaveBeenLastCalledWith({ minN: 5 });
+    expect(onLiveChange).toHaveBeenLastCalledWith({ minN: 5, unsaved: false });
     fireEvent.click(screen.getByRole("button", { name: "End room" }));
     fireEvent.click(
       within(screen.getByRole("dialog", { name: "End the live room?" })).getByRole("button", {
@@ -393,6 +393,29 @@ describe("VoteRoundPanel: a live round", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(await screen.findByRole("button", { name: "Run a live round" })).toBeInTheDocument();
     expect(onLiveChange).toHaveBeenCalledTimes(2);
+    expect(onLiveChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it("says when its room has ended, before Close, and when its ended panel goes", async () => {
+    const onLiveChange = vi.fn();
+    const onRoomEndedChange = vi.fn();
+    const { ch } = await startRound({ onLiveChange, onRoomEndedChange });
+    // Open and live: nothing has ended.
+    expect(onRoomEndedChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "End room" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "End the live room?" })).getByRole("button", {
+        name: "End room",
+      })
+    );
+    await waitFor(() => expect(ch.removed).toBe(true));
+    await screen.findByRole("heading", { name: "You ended the live round" });
+    // Ended, its panel still showing: the room is still reported, and has ended.
+    expect(onRoomEndedChange.mock.calls).toEqual([[true]]);
+    expect(onLiveChange).toHaveBeenLastCalledWith({ minN: 3, unsaved: false });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("button", { name: "Run a live round" })).toBeInTheDocument();
+    expect(onRoomEndedChange.mock.calls).toEqual([[true], [false]]);
     expect(onLiveChange).toHaveBeenLastCalledWith(null);
   });
 
@@ -628,5 +651,209 @@ describe("VoteRoundPanel: a live round", () => {
     await answer(ch, crypto!, D, "bid_00000004");
     await answer(ch, crypto!, E, "bid_00000005");
     expect(screen.getByRole("button", { name: "Reveal results" })).toBeEnabled();
+  });
+
+  it("tells the tool when revealed results are unsaved, saved, and still unsaved after the end", async () => {
+    const onLiveChange = vi.fn();
+    const { ch, crypto } = await startRound({ onLiveChange });
+    expect(onLiveChange).toHaveBeenLastCalledWith({ minN: 3, unsaved: false });
+    await revealThree(ch, crypto!);
+    await waitFor(() => expect(onLiveChange).toHaveBeenLastCalledWith({ minN: 3, unsaved: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    await waitFor(() => expect(onLiveChange).toHaveBeenLastCalledWith({ minN: 3, unsaved: false }));
+    // Told only when it changes: three reports so far.
+    expect(onLiveChange).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps reporting unsaved results after the room ends, until the host closes them", async () => {
+    const onLiveChange = vi.fn();
+    const { ch, crypto } = await startRound({ onLiveChange });
+    await revealThree(ch, crypto!);
+    fireEvent.click(screen.getByRole("button", { name: "End room" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "End the live room?" })).getByRole("button", {
+        name: "End room",
+      })
+    );
+    await screen.findByRole("heading", { name: "You ended the live round" });
+    expect(onLiveChange).toHaveBeenLastCalledWith({ minN: 3, unsaved: true });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Close without saving?" })).getByRole("button", {
+        name: "Close without saving",
+      })
+    );
+    expect(await screen.findByRole("button", { name: "Run a live round" })).toBeInTheDocument();
+    expect(onLiveChange).toHaveBeenLastCalledWith(null);
+    // A new room starts with nothing unsaved.
+    onLiveChange.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Run a live round" }));
+    const dialog = screen.getByRole("dialog", { name: "Start a live Health Check room" });
+    fireEvent.change(within(dialog).getByLabelText(/your name/i), { target: { value: "Hana" } });
+    fireEvent.click(within(dialog).getByRole("checkbox"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start room" }));
+    await waitFor(() => expect(onLiveChange).toHaveBeenCalled());
+    expect(onLiveChange.mock.calls[0]).toEqual([{ minN: 3, unsaved: false }]);
+  });
+
+  it("askOnce: no Start over, and after the reveal no New round but the asked-once line", async () => {
+    const { ch, crypto } = await startRound({ askOnce: true });
+    await answer(ch, crypto!, A, "bid_00000001");
+    expect(screen.getByText(/^1 person has answered\./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Start over with a new round" })).toBeNull();
+    await answer(ch, crypto!, B, "bid_00000002");
+    await answer(ch, crypto!, C, "bid_00000003");
+    fireEvent.click(screen.getByRole("button", { name: "Reveal results" }));
+    await screen.findByRole("heading", { name: "Results" });
+    expect(screen.getByRole("button", { name: "Save round" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New round" })).toBeNull();
+    expect(
+      screen.getByText("This round can be asked once. End the room when you're done.")
+    ).toBeInTheDocument();
+    // Saving doesn't bring New round back.
+    fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    expect(screen.getByRole("button", { name: "Round saved" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "New round" })).toBeNull();
+  });
+
+  it("askOnce: the duplicate warning says not to save the totals", async () => {
+    const { ch, crypto } = await startRound({ askOnce: true });
+    await answer(ch, crypto!, A, "bid_00000001");
+    await answer(ch, crypto!, A, "bid_00000009");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "To be safe, don't save these totals: end the room and set up a new round."
+    );
+    expect(screen.getByRole("alert")).not.toHaveTextContent(/share a new link/);
+  });
+
+  it("without askOnce, offers Start over before the reveal and New round after it, without the line", async () => {
+    const { ch, crypto } = await startRound();
+    await answer(ch, crypto!, A, "bid_00000001");
+    expect(screen.getByRole("button", { name: "Start over with a new round" })).toBeInTheDocument();
+    await answer(ch, crypto!, B, "bid_00000002");
+    await answer(ch, crypto!, C, "bid_00000003");
+    fireEvent.click(screen.getByRole("button", { name: "Reveal results" }));
+    await screen.findByRole("heading", { name: "Results" });
+    expect(screen.getByRole("button", { name: "New round" })).toBeInTheDocument();
+    expect(screen.queryByText(/can be asked once/)).toBeNull();
+  });
+
+  it("askOnce: the answered-twice warning says not to save the totals, not to start again", async () => {
+    // Alex again from a second tab: a new id under the same name.
+    const A2: FakeMember = { ...A, id: "alice_1111111111", joinedAt: "2026-10-26T09:06:00Z" };
+    const { ch, crypto } = await startRound({ askOnce: true }, [A, B, C, A2]);
+    await answer(ch, crypto!, A, "bid_00000001");
+    await answer(ch, crypto!, B, "bid_00000002");
+    await answer(ch, crypto!, C, "bid_00000003");
+    await answer(ch, crypto!, A2, "bid_00000004");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "If the totals look wrong, don't save these totals: end the room and set up a new round."
+    );
+    expect(screen.getByRole("alert")).not.toHaveTextContent(/start a new round/);
+  });
+
+  it("without askOnce, the duplicate warning still says to share a new link", async () => {
+    const { ch, crypto } = await startRound();
+    await answer(ch, crypto!, A, "bid_00000001");
+    await answer(ch, crypto!, A, "bid_00000009");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "To be safe, end the room and share a new link."
+    );
+  });
+});
+
+describe("VoteRoundPanel: a room that never opens", () => {
+  /** Consent and Start room, without the channel ever connecting. */
+  async function consent(props: Partial<ScaleVoteRoundPanelProps> = {}) {
+    renderPanel(props);
+    fireEvent.click(await screen.findByRole("button", { name: "Run a live round" }));
+    const dialog = screen.getByRole("dialog", { name: "Start a live Health Check room" });
+    fireEvent.change(within(dialog).getByLabelText(/your name/i), { target: { value: "Hana" } });
+    fireEvent.click(within(dialog).getByRole("checkbox"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start room" }));
+    await waitFor(() => expect(fakeRealtime.client.channel).toHaveBeenCalledTimes(1));
+    return fakeRealtime.last();
+  }
+
+  it("offers End room while it connects, and Close after it", async () => {
+    const onLiveChange = vi.fn();
+    const ch = await consent({ onLiveChange });
+    expect(await screen.findByText("Connecting to the room…")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "End room" }));
+    await screen.findByRole("heading", { name: "You ended the live round" });
+    await waitFor(() => expect(ch.removed).toBe(true));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("button", { name: "Run a live round" })).toBeInTheDocument();
+    expect(onLiveChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it("under private rooms, says live rounds aren't available when the server turns it away", async () => {
+    vi.stubEnv("NEXT_PUBLIC_PRIVATE_ROOMS", "1");
+    const onLiveChange = vi.fn();
+    const ch = await consent({ onLiveChange });
+    const status = ch.subscribe.mock.calls[0][0];
+    act(() => status("CHANNEL_ERROR"));
+    expect(
+      await screen.findByRole("heading", { name: "Live rounds aren't available right now" })
+    ).toBeInTheDocument();
+    expect(ch.removed).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("button", { name: "Run a live round" })).toBeInTheDocument();
+    expect(onLiveChange).toHaveBeenLastCalledWith(null);
+  });
+});
+
+describe("VoteRoundPanel: alsoOneScreen, another one-screen way", () => {
+  const also = {
+    description: "Pass one phone around: each person answers in turn.",
+    action: (
+      <button type="button" className="h-11">
+        Pass one device around
+      </button>
+    ),
+  };
+
+  it("joins the One screen card, under count entry's words, its button in the same row", async () => {
+    renderPanel({ alsoOneScreen: also });
+    const choice = await screen.findByRole("group", { name: "How will you run it?" });
+    const one = within(choice).getByRole("group", { name: "One screen" });
+    expect(one).toHaveTextContent(
+      "Count hands or collect paper answers, then enter the totals here.Pass one phone around: each person answers in turn."
+    );
+    const enter = within(one).getByRole("button", { name: "Enter counts" });
+    const pass = within(one).getByRole("button", { name: "Pass one device around" });
+    expect(enter.parentElement).toBe(pass.parentElement);
+    expect(enter.parentElement).toHaveClass("flex-wrap");
+    const own = within(choice).getByRole("group", { name: "Everyone on their own device" });
+    expect(within(own).queryByRole("button", { name: "Pass one device around" })).toBeNull();
+  });
+
+  it("sits above the count entry when live rounds are off", async () => {
+    vi.stubEnv("NEXT_PUBLIC_VISITOR_ROOMS", "");
+    renderPanel({ alsoOneScreen: also });
+    const totals = await screen.findByRole("button", { name: "Show totals" });
+    const pass = screen.getByRole("button", { name: "Pass one device around" });
+    expect(screen.getByText(also.description)).toBeInTheDocument();
+    expect(pass.compareDocumentPosition(totals) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "How will you run it?" })).toBeNull();
+  });
+
+  it("sits above the count entry when the questions can't be shared live", async () => {
+    renderPanel({
+      alsoOneScreen: also,
+      questionnaire: {
+        ...QUESTIONNAIRE,
+        questions: [...QUESTIONNAIRE.questions, { id: "blank", text: "   " }],
+      },
+    });
+    expect(await screen.findByRole("button", { name: "Show totals" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pass one device around" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Run a live round" })).toBeNull();
+  });
+
+  it("changes nothing without it: One screen holds count entry alone", async () => {
+    renderPanel();
+    const one = await screen.findByRole("group", { name: "One screen" });
+    expect(within(one).getAllByRole("button")).toHaveLength(1);
   });
 });

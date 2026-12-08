@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "@/components/motion/transition-link";
 import {
   Check,
@@ -71,6 +71,17 @@ export function PointsBadge({ story }: { story: Story }) {
   );
 }
 
+/** A story's likely team in a session with several teams, read only. */
+function TeamChip({ team }: { team: string | undefined }) {
+  if (!team) return null;
+  return (
+    <Badge variant="outline" className="max-w-full break-words text-xs">
+      <span className="sr-only">Likely team: </span>
+      {team}
+    </Badge>
+  );
+}
+
 /** "3/8" criteria met, or nothing when the story was never checked. */
 function metLabel(story: Story, criteria: readonly Criterion[]): string | null {
   if (!story.readiness || criteria.length === 0) return null;
@@ -125,6 +136,12 @@ export interface StoryCheckPanelProps {
    * shown.
    */
   similar?: SimilarSource;
+  /**
+   * The story's Team row while a session with several teams is open: its
+   * likely team, what else it needs and a question (multi-team-row.tsx,
+   * loaded on first use). Absent: no session, nothing shown.
+   */
+  teamRow?: ReactNode;
 }
 
 /**
@@ -158,6 +175,7 @@ export function StoryCheckPanel({
   onRemoveFromSprint,
   storyCheck,
   similar,
+  teamRow,
 }: StoryCheckPanelProps) {
   const headingId = useId();
   const errorId = useId();
@@ -302,6 +320,10 @@ export function StoryCheckPanel({
           </span>
         )}
       </div>
+
+      {/* Outside the readiness form: a team picked here is saved at once,
+          and Enter in its question never marks the story ready. */}
+      {teamRow}
 
       {/* The story first when read top to bottom (a phone, a screen reader);
           beside the ticks once the panel is wide enough for two columns.
@@ -488,6 +510,7 @@ export function StoryQueue({
   focusId,
   queued,
   sprintNames,
+  teams,
   onSelect,
 }: {
   stories: readonly Story[];
@@ -495,6 +518,8 @@ export function StoryQueue({
   focusId: string | null;
   queued: ReadonlySet<string>;
   sprintNames: ReadonlyMap<string, string>;
+  /** Each story's likely team while a session with several teams is open. */
+  teams?: ReadonlyMap<string, string>;
   onSelect: (id: string) => void;
 }) {
   return (
@@ -532,6 +557,7 @@ export function StoryQueue({
                     Queued
                   </Badge>
                 )}
+                <TeamChip team={teams?.get(s.id)} />
                 {sprint && <span className="text-xs text-sub">{sprint}</span>}
               </span>
             </button>
@@ -546,10 +572,13 @@ export function StoryQueue({
 export function ReadyList({
   stories,
   criteria,
+  teams,
   onRecheck,
 }: {
   stories: readonly Story[];
   criteria: readonly Criterion[];
+  /** Each story's likely team while a session with several teams is open. */
+  teams?: ReadonlyMap<string, string>;
   onRecheck: (id: string) => void;
 }) {
   return (
@@ -567,6 +596,7 @@ export function ReadyList({
             <span className="flex flex-wrap items-center gap-2 text-xs text-sub">
               <PointsBadge story={s} />
               {metText && <span className="font-mono">{metText}</span>}
+              <TeamChip team={teams?.get(s.id)} />
               {when && <span>Checked {when}</span>}
             </span>
             <Button
