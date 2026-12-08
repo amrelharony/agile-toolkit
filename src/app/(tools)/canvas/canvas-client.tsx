@@ -764,6 +764,8 @@ export function CanvasClient() {
                 presenting && "hidden"
               )}
               data-canvas-export-ignore="true"
+              // The selection's bars keep below it (use-stage-chrome-insets).
+              data-board-chrome="top"
             >
               <VoiceInputButton voice={voice} />
             </div>
@@ -779,6 +781,7 @@ export function CanvasClient() {
           {readOnly && !presenting && (
             <div
               data-canvas-export-ignore="true"
+              data-board-chrome="top"
               className={`absolute top-3 left-3 ${BOARD_Z.roleBadge} text-xs uppercase font-bold tracking-wider px-2 py-1 rounded ${
                 mode === "commenter" ? "bg-accent/10 text-accent" : "bg-warning/10 text-warning"
               }`}

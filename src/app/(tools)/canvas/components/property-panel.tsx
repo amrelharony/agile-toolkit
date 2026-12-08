@@ -22,6 +22,7 @@ import { CopyPlus, Trash2, Dices } from "lucide-react";
 import type { Camera, Rect } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { CanvasObjectActions } from "../hooks/use-canvas-shortcuts";
+import { NO_CHROME_INSETS, type ChromeInsets } from "../hooks/use-stage-chrome-insets";
 import { BOARD_Z } from "../lib/layers";
 import { PropertySections } from "./property-sections";
 
@@ -51,6 +52,10 @@ interface PropertyPanelProps {
   /** Primary pointer is touch: the bar's touch-size buttons make it
    * taller, so it sits higher above the selection (see anchorScreenY). */
   isCoarse?: boolean;
+  /** How far the stage's chrome (board toolbar, tag row, tool rail) reaches
+   * into the board: the bar keeps out of it, as the chrome paints over the
+   * board (useStageChromeInsets). */
+  chromeInsets?: ChromeInsets;
 }
 
 /** Room the bar takes above the selection: its height plus a margin. */
@@ -72,18 +77,20 @@ export const BAR_EDGE_MARGIN = 8;
 /**
  * Horizontal centre for the bar: the selection's centre, moved just far
  * enough that the whole bar stays inside the stage with `margin` to
- * spare. A bar too wide for that is centred on the stage (its width cap
- * keeps it inside). Without a measured width or stage it returns the
- * centre unchanged.
+ * spare, and right of the tool rail (`leftInset`, the rail's right edge).
+ * A bar too wide for that is centred on the stage (its width cap keeps
+ * it inside). Without a measured width or stage it returns the centre
+ * unchanged.
  */
 export function clampBarCenterX(
   centerX: number,
   barWidth: number,
   stageWidth: number,
-  margin = BAR_EDGE_MARGIN
+  margin = BAR_EDGE_MARGIN,
+  leftInset = 0
 ): number {
   if (!(barWidth > 0) || !(stageWidth > 0)) return centerX;
-  const min = margin + barWidth / 2;
+  const min = leftInset + margin + barWidth / 2;
   const max = stageWidth - margin - barWidth / 2;
   if (min >= max) return stageWidth / 2;
   return Math.min(max, Math.max(min, centerX));
@@ -112,23 +119,29 @@ function useElementWidth(): [(el: HTMLElement | null) => void, number] {
   return [attach, width];
 }
 
-/** Project a world rect to the screen-anchor point for the panel. */
-function anchorScreenY(
+/**
+ * Project a world rect to the screen-anchor point for the panel. It keeps
+ * 8 px under the stage's top chrome (`topInset`: the board toolbar and the
+ * tag row reach that far into the board, and paint over it).
+ */
+export function anchorScreenY(
   bbox: Rect,
   camera: Camera,
   viewportHeight: number,
-  coarse = false
+  coarse = false,
+  topInset = 0
 ): { top: number; below: boolean } {
+  const floor = topInset + BAR_EDGE_MARGIN;
   const top = (bbox.y - camera.y) * camera.zoom;
   // Panel height + margin. If above-the-bbox doesn't fit, render below
   // instead.
   const above = top - (coarse ? BAR_SPACE_COARSE : BAR_SPACE_FINE);
-  if (above >= 8) return { top: above, below: false };
+  if (above >= floor) return { top: above, below: false };
   const below = top + bbox.h * camera.zoom + 8;
   const belowSpace = coarse ? BAR_BELOW_COARSE : BAR_SPACE_FINE;
-  if (below + belowSpace <= viewportHeight) return { top: below, below: true };
-  // Last-resort: clamp to viewport top.
-  return { top: 8, below: false };
+  if (below >= floor && below + belowSpace <= viewportHeight) return { top: below, below: true };
+  // Last resort: just under the top chrome, over the selection.
+  return { top: floor, below: false };
 }
 
 function PropertyPanelImpl({
@@ -142,6 +155,7 @@ function PropertyPanelImpl({
   objectActions,
   onPickRandomSticky,
   isCoarse = false,
+  chromeInsets = NO_CHROME_INSETS,
 }: PropertyPanelProps) {
   const [barRef, barWidth] = useElementWidth();
   if (selection.length === 0) return null;
@@ -150,8 +164,20 @@ function PropertyPanelImpl({
   // the stage so neither end is clipped.
   const selectionCenterX =
     (selectionBbox.x - camera.x) * camera.zoom + (selectionBbox.w * camera.zoom) / 2;
-  const screenLeft = clampBarCenterX(selectionCenterX, barWidth, viewportWidth);
-  const { top: screenTop } = anchorScreenY(selectionBbox, camera, viewportHeight, isCoarse);
+  const screenLeft = clampBarCenterX(
+    selectionCenterX,
+    barWidth,
+    viewportWidth,
+    BAR_EDGE_MARGIN,
+    chromeInsets.left
+  );
+  const { top: screenTop } = anchorScreenY(
+    selectionBbox,
+    camera,
+    viewportHeight,
+    isCoarse,
+    chromeInsets.top
+  );
 
   return (
     <div

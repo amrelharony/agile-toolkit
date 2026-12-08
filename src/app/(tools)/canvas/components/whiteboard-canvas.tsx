@@ -88,6 +88,7 @@ import {
 import { SelectMorePill } from "./select-more-pill";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useAiPanel, useAiPanelSync } from "../hooks/use-ai-panel";
+import { useStageChromeInsets } from "../hooks/use-stage-chrome-insets";
 import type { TouchLongPress } from "../hooks/use-canvas-touch-gestures";
 
 interface WhiteboardCanvasProps {
@@ -471,6 +472,13 @@ export function WhiteboardCanvas({
     }
     return bbox;
   }, [selection, objectsById]);
+  // The stage's chrome (board toolbar, tag row, tool rail) paints over the
+  // board, so the selection's bars keep out of its reach: measured while
+  // they're up.
+  const chromeInsets = useStageChromeInsets(
+    viewportRef,
+    !!selectionBbox && tool === "select" && !drag && !resize && !marquee
+  );
 
   // Frames sorted by their position (top-to-bottom, left-to-right) so
   // presentation order is predictable on a complex board. Memoised
@@ -1593,6 +1601,7 @@ export function WhiteboardCanvas({
             canDistribute={selection.length >= 3}
             onAlign={onAlign}
             onDistribute={onDistribute}
+            topInset={chromeInsets.top}
           />
         )}
 
@@ -1620,6 +1629,7 @@ export function WhiteboardCanvas({
             objectActions={readOnly ? undefined : objectActions}
             onPickRandomSticky={randomStickies.length >= 2 ? onPickRandomSticky : undefined}
             isCoarse={inputClass.isCoarse}
+            chromeInsets={chromeInsets}
           />
         )}
 

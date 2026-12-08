@@ -93,6 +93,8 @@ export function ToolbarLeft({ clearBoardBar = false }: ToolbarLeftProps = {}) {
       // PNG export filters out anything carrying this attribute so the
       // exported image shows the board, not the toolbar overlay.
       data-canvas-export-ignore="true"
+      // The property bar keeps right of it (use-stage-chrome-insets).
+      data-board-chrome="left"
     >
       {TOOL_GROUPS.map((group, gi) => (
         <div key={group.id} className="contents">

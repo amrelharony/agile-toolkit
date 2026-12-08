@@ -108,6 +108,8 @@ export function ToolbarTop() {
       className={`absolute left-2 top-2 w-max max-w-[calc(100%-4.5rem)] sm:inset-x-0 sm:mx-auto sm:top-3 sm:max-w-[calc(100%-9rem)] flex items-center bg-surface/95 border border-border rounded-lg shadow-lg backdrop-blur-sm ${BOARD_Z.boardToolbar}`}
       // PNG export filters out anything carrying this attribute.
       data-canvas-export-ignore="true"
+      // The selection's bars keep below it (use-stage-chrome-insets).
+      data-board-chrome="top"
     >
       <div
         ref={stripRef}

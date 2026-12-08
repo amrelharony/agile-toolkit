@@ -39,6 +39,9 @@ interface AlignToolbarProps {
   canDistribute: boolean;
   onAlign: (op: AlignOp) => void;
   onDistribute: (op: DistributeOp) => void;
+  /** How far the stage's top chrome reaches into the board, px: the bar
+   * stays under it (the chrome paints over the board). */
+  topInset?: number;
 }
 
 const BTN =
@@ -50,6 +53,7 @@ function AlignToolbarImpl({
   canDistribute,
   onAlign,
   onDistribute,
+  topInset = 0,
 }: AlignToolbarProps) {
   // Anchor BELOW the selection bbox (12 px gap) so the property panel
   // can claim the above-the-bbox slot uncontested. Both panels are
@@ -60,7 +64,9 @@ function AlignToolbarImpl({
   const screenW = selectionBbox.w * camera.zoom;
   const screenH = selectionBbox.h * camera.zoom;
   const left = screenX + screenW / 2;
-  const top = screenY + screenH + 12;
+  // Never under the stage's top chrome (a selection mostly above it).
+  const below = screenY + screenH + 12;
+  const top = topInset > 0 ? Math.max(below, topInset + 8) : below;
 
   return (
     <div
