@@ -8,6 +8,7 @@ import {
   ImagePlus,
   Info,
   Magnet,
+  Map as MapIcon,
   MessageCircle,
   Pencil,
   PlayCircle,
@@ -135,8 +136,9 @@ export interface BoardMenuSheetProps {
  *
  *  - Board: Rename, New, Delete (asks first), Templates, Import, Export,
  *    Share, Activity, and a photo or image from the device.
- *  - View: snapping and the grid, Fit, Find, Present frames, the frames
- *    and comments lists (a pick fits it into the board's safe rect).
+ *  - View: snapping, the grid and the mini-map, Fit, Find, Present
+ *    frames, the frames and comments lists (a pick fits it into the
+ *    board's safe rect).
  *  - Filter by tag: the tag row's chips.
  *  - Page: Favorite, Present page, Saved, the page's history, and About
  *    (How this works, insights, the next step, related tools).
@@ -166,6 +168,8 @@ export function BoardMenuSheet({
   const setSnapToObjects = useCanvasStore((s) => s.setSnapToObjects);
   const showGrid = useCanvasStore((s) => s.showGrid);
   const setShowGrid = useCanvasStore((s) => s.setShowGrid);
+  const showMiniMap = useCanvasStore((s) => s.showMiniMap);
+  const setShowMiniMap = useCanvasStore((s) => s.setShowMiniMap);
   const setPresentationFrameIndex = useCanvasStore((s) => s.setPresentationFrameIndex);
   const openCommentThread = useBoardChromeStore((s) => s.openCommentThread);
   const upsertThread = useWorkspaceStore((s) => s.upsertWhiteboardCommentThread);
@@ -326,6 +330,15 @@ export function BoardMenuSheet({
             label="Show grid"
             pressed={showGrid}
             onClick={() => setShowGrid(!showGrid)}
+          />
+          {/* Where the map shows (from sm: a landscape phone): the board
+            toolbar's toggle isn't on a compact board. */}
+          <Row
+            icon={MapIcon}
+            label="Mini-map"
+            pressed={showMiniMap}
+            onClick={() => setShowMiniMap(!showMiniMap)}
+            className="hidden sm:flex"
           />
           <Row
             icon={actions.fit.icon}
