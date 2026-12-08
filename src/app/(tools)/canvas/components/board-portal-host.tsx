@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 
@@ -23,7 +23,8 @@ export const TOUCH_INPUT_FONT_FLOOR =
 /** Marks the host element (tests and devtools find it by this). */
 export const BOARD_PORTAL_HOST_ATTR = "data-board-portal-host";
 
-const BoardPortalContext = createContext<HTMLElement | null>(null);
+/** A host around the board, and its element once it's in the page (null till then). */
+const BoardPortalContext = createContext<{ host: HTMLElement | null } | null>(null);
 
 /**
  * Where the board's surfaces go: its sheets, drawers and dialogs, and the
@@ -44,8 +45,9 @@ export function BoardPortalHost({ children }: { children: ReactNode }) {
   const [mounted, setMounted] = useState(false);
   // createPortal needs document: the host goes in once the page has mounted.
   useEffect(() => setMounted(true), []);
+  const value = useMemo(() => ({ host }), [host]);
   return (
-    <BoardPortalContext.Provider value={host}>
+    <BoardPortalContext.Provider value={value}>
       {children}
       {mounted &&
         createPortal(
@@ -68,16 +70,30 @@ export function BoardPortalHost({ children }: { children: ReactNode }) {
  * fallback for anything that must keep the board's theme).
  */
 export function useBoardPortal(): HTMLElement | null {
-  return useContext(BoardPortalContext);
+  return useContext(BoardPortalContext)?.host ?? null;
+}
+
+/**
+ * The host, and whether a surface must wait for it: there is a host
+ * around the board, but it isn't in the page yet (the page's first
+ * render). A surface open from the start (the AI panel restored on load)
+ * renders nothing until then, rather than in place and then again in the
+ * host: mounted twice, and its first copy's leaving would move focus.
+ */
+export function useBoardPortalState(): { host: HTMLElement | null; waiting: boolean } {
+  const ctx = useContext(BoardPortalContext);
+  return { host: ctx?.host ?? null, waiting: ctx !== null && ctx.host === null };
 }
 
 /**
  * Renders a board surface into the portal host, out of the board viewport
  * (an isolated stacking context that would keep it under the board's
  * chrome). The surface stays the board's in React: its state and handlers
- * live where it's rendered. In place when no host is mounted.
+ * live where it's rendered. In place when no host is mounted; nothing
+ * while the host is on its way (useBoardPortalState).
  */
 export function BoardSurface({ children }: { children: ReactNode }) {
-  const host = useBoardPortal();
+  const { host, waiting } = useBoardPortalState();
+  if (waiting) return null;
   return host ? createPortal(children, host) : <>{children}</>;
 }

@@ -8,7 +8,7 @@
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, render, renderHook, screen } from "@testing-library/react";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import {
   BOARD_PORTAL_HOST_ATTR,
   BoardPortalHost,
@@ -79,6 +79,27 @@ describe("BoardSurface", () => {
     const dialog = screen.getByRole("dialog", { name: "Card details" });
     expect(host()!.contains(dialog)).toBe(true);
     expect(screen.getByTestId("viewport").contains(dialog)).toBe(false);
+  });
+
+  it("waits for the host rather than rendering in place first", () => {
+    let mounts = 0;
+    function Probe() {
+      useEffect(() => {
+        mounts += 1;
+      }, []);
+      return <div role="dialog" aria-label="Card details" />;
+    }
+    render(
+      <BoardPortalHost>
+        <div data-testid="viewport">
+          <BoardSurface>
+            <Probe />
+          </BoardSurface>
+        </div>
+      </BoardPortalHost>
+    );
+    expect(host()!.contains(screen.getByRole("dialog", { name: "Card details" }))).toBe(true);
+    expect(mounts).toBe(1);
   });
 
   it("renders in place where there's no host", () => {

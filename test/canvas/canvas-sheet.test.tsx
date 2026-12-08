@@ -10,7 +10,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
   CanvasSheet,
   SHEET_BOTTOM,
@@ -672,5 +672,29 @@ describe("CanvasSheet in the board's portal host", () => {
     expect(host.contains(sheet)).toBe(true);
     expect(host.contains(screen.getByTestId("canvas-sheet-scrim"))).toBe(true);
     expect(screen.getByTestId("page").contains(sheet)).toBe(false);
+  });
+
+  it("one open as the page loads waits for the host: it mounts once, there, and moves no focus", async () => {
+    let mounts = 0;
+    function Probe() {
+      useEffect(() => {
+        mounts += 1;
+      }, []);
+      return <p>Probe</p>;
+    }
+    render(
+      <BoardPortalHost>
+        <div data-canvas-board="" tabIndex={0} data-testid="board" />
+        <Sheet autoFocus={false}>
+          <Probe />
+        </Sheet>
+      </BoardPortalHost>
+    );
+    const sheet = await screen.findByRole("dialog");
+    // Past any focus handed back by a copy that left.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(document.querySelector("[data-board-portal-host]")!.contains(sheet)).toBe(true);
+    expect(mounts).toBe(1);
+    expect(document.activeElement).not.toBe(screen.getByTestId("board"));
   });
 });

@@ -28,7 +28,7 @@ import {
   isTextEntryTarget,
 } from "@/lib/whiteboard/keyboard";
 import { BOARD_Z } from "../lib/layers";
-import { useBoardPortal } from "./board-portal-host";
+import { useBoardPortalState } from "./board-portal-host";
 
 /**
  * How much of the board a sheet takes: a peek (a strip over the board,
@@ -297,7 +297,7 @@ export interface CanvasSheetProps {
  *   or renders in place where there is none.
  */
 export function CanvasSheet({
-  open,
+  open: openProp,
   onOpenChange,
   title,
   label,
@@ -314,7 +314,11 @@ export function CanvasSheet({
   bodyClassName,
   "data-testid": testId,
 }: CanvasSheetProps) {
-  const host = useBoardPortal();
+  const portal = useBoardPortalState();
+  const host = portal.host;
+  // Open, and in the page: a sheet open as the page first renders waits
+  // for the board's host rather than rendering in place first.
+  const open = openProp && !portal.waiting;
   const compact = useCompactBoard();
   const landscape = useMediaQuery("(orientation: landscape)");
   const amrCorner = useMascotStore((s) => s.corner);
