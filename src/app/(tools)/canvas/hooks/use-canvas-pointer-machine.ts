@@ -44,6 +44,7 @@ import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { resetToolAfterUse } from "../lib/tool-catalog";
 import { advanceGesture } from "../lib/gesture-step";
+import { dragSlopPx, pastDragSlop } from "../lib/gesture-constants";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
@@ -87,7 +88,7 @@ export type PointerMachineRefs = {
  *
  *  - `isPanningRef` — pan latch (middle-mouse / hand / space-hold)
  *  - `lastPointerRef` — last client x/y for ad-hoc UI at cursor
- *  - `createStartRef` — pointer-down world coord for drag-to-create
+ *  - `createStartRef` — pointer-down point and slop for drag-to-create
  *  - `lassoPointsRef` / `lastLassoWorldRef` / `lassoRafRef` —
  *    rAF-batched lasso polygon append + hit-test
  *  - `dragSnapIndexRef` — pre-built snap candidate index, populated
@@ -248,8 +249,17 @@ export function useCanvasPointerMachine(params: {
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
   // Drag-to-create origin: pointer-down world point so the move
   // handler can re-derive the rect even when the user drags up/left
-  // and the rect flips around the origin.
-  const createStartRef = useRef<{ x: number; y: number } | null>(null);
+  // and the rect flips around the origin. The press's client point and
+  // slop too: the draft doesn't grow until the pointer passes the slop,
+  // and a create that ends inside it is a tap, placing the default size.
+  const createStartRef = useRef<{
+    x: number;
+    y: number;
+    clientX: number;
+    clientY: number;
+    slopPx: number;
+    sizing: boolean;
+  } | null>(null);
   // Snap candidate index built at drag-start.
   const dragSnapIndexRef = useRef<SpatialIndex | null>(null);
   // Lasso fast-path: per-pointer-move append into a ref (no re-render),
@@ -706,7 +716,14 @@ export function useCanvasPointerMachine(params: {
           draft = { ...baseProps, type: "card", title: "New card", color: "#00f0ff" };
         }
         if (draft) {
-          createStartRef.current = { x: world.x, y: world.y };
+          createStartRef.current = {
+            x: world.x,
+            y: world.y,
+            clientX: e.clientX,
+            clientY: e.clientY,
+            slopPx: dragSlopPx(e.pointerType),
+            sizing: false,
+          };
           setDrawing(draft);
           viewportRef.current?.setPointerCapture(e.pointerId);
           return;
@@ -788,8 +805,14 @@ export function useCanvasPointerMachine(params: {
             drawing.type === "frame" ||
             drawing.type === "card")
         ) {
-          const sx = createStartRef.current.x;
-          const sy = createStartRef.current.y;
+          const start = createStartRef.current;
+          if (!start.sizing) {
+            if (!pastDragSlop(e.clientX - start.clientX, e.clientY - start.clientY, start.slopPx))
+              return;
+            start.sizing = true;
+          }
+          const sx = start.x;
+          const sy = start.y;
           let dx = world.x - sx;
           let dy = world.y - sy;
           if (e.shiftKey) {
@@ -1461,9 +1484,12 @@ export function useCanvasPointerMachine(params: {
             drawing.type === "card");
 
         if (isShapeCreate && !readOnly) {
-          const sx = createStartRef.current!.x;
-          const sy = createStartRef.current!.y;
-          const trivial = drawing.w < 4 && drawing.h < 4;
+          const { x: sx, y: sy, slopPx } = createStartRef.current!;
+          // A tap: barely dragged in the board, or (touch, pen) no further
+          // on screen than the slop, as a finger's wobble.
+          const trivial =
+            (drawing.w < 4 && drawing.h < 4) ||
+            Math.hypot(drawing.w, drawing.h) * camera.zoom <= slopPx;
           let committed: WhiteboardObject = drawing;
           if (trivial) {
             const DEFAULT_SIZE: Record<string, { w: number; h: number }> = {
@@ -1546,6 +1572,7 @@ export function useCanvasPointerMachine(params: {
     [
       cancelForPinch,
       tool,
+      camera.zoom,
       marquee,
       drag,
       resize,

@@ -3,7 +3,8 @@
  * object or a handle changes nothing until the pointer has travelled past
  * its slop: 8 px for a finger, 4 for a pen, none for a mouse. A finger's
  * tap stays a tap, and the undo step is recorded on the first move past
- * the slop rather than on the press.
+ * the slop rather than on the press. Drag-to-create that ends inside the
+ * slop is a tap too, and places the default size.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
@@ -20,6 +21,7 @@ vi.mock("@/lib/utils/toast", () => ({
 vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { STICKY_DEFAULT } from "@/app/(tools)/canvas/constants";
 import { useOpenCanvasActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useUndoAvailability } from "@/app/(tools)/canvas/use-undo-stack";
@@ -174,5 +176,65 @@ describe("the selection handles", () => {
     expect(find("s1")?.rotation).toBe(90);
     expect(canUndo()).toBe(true);
     lift("touch", 300, 180);
+  });
+});
+
+describe("drag-to-create", () => {
+  const created = () =>
+    (useWorkspaceStore.getState().whiteboardObjects ?? []).filter((o) => o.id !== "s1");
+  /** Where a default-size sticky tapped at (x, y) in the board lands. */
+  const tappedAt = (x: number, y: number) => ({
+    type: "sticky",
+    x: x - STICKY_DEFAULT.w / 2,
+    y: y - STICKY_DEFAULT.h / 2,
+    w: STICKY_DEFAULT.w,
+    h: STICKY_DEFAULT.h,
+  });
+  const pickSticky = () => act(() => useCanvasStore.getState().setTool("sticky"));
+
+  it("6 px of finger jitter is a tap: a default-size sticky at the press point", () => {
+    renderBoard();
+    pickSticky();
+    press(board(), "touch", 500, 400);
+    move("touch", 503, 402);
+    move("touch", 506, 400);
+    lift("touch", 506, 400);
+    expect(created()).toEqual([expect.objectContaining(tappedAt(500, 400))]);
+  });
+
+  it("past the slop, the drag sizes it", () => {
+    renderBoard();
+    pickSticky();
+    press(board(), "touch", 500, 300);
+    move("touch", 520, 320);
+    move("touch", 600, 420);
+    lift("touch", 600, 420);
+    expect(created()).toEqual([
+      expect.objectContaining({ type: "sticky", x: 500, y: 300, w: 100, h: 120 }),
+    ]);
+  });
+
+  it("a finger that comes back to within the slop on screen still taps, at any zoom", () => {
+    renderBoard();
+    pickSticky();
+    // Zoomed out to half: client (500, 400) is board (1000, 800).
+    act(() => useCanvasStore.getState().setCamera({ x: 0, y: 0, zoom: 0.5 }));
+    press(board(), "touch", 500, 400);
+    move("touch", 530, 400);
+    // 7 px on screen, 14 in the board.
+    move("touch", 507, 400);
+    lift("touch", 507, 400);
+    expect(created()).toEqual([expect.objectContaining(tappedAt(1000, 800))]);
+  });
+
+  it("a mouse drag of 6 px still makes a small sticky, as before", () => {
+    renderBoard();
+    pickSticky();
+    press(board(), "mouse", 500, 400);
+    move("mouse", 506, 400);
+    lift("mouse", 506, 400);
+    expect(created()).toEqual([
+      expect.objectContaining({ type: "sticky", x: 500, y: 400, w: 40, h: 30 }),
+    ]);
   });
 });
