@@ -755,13 +755,15 @@ export function CanvasClient() {
             (top-2), which stops short of it there. It keeps this one
             place in the tree at every width: a remount (rotating a
             phone across a breakpoint) would abort a dictation. For that
-            reason it's hidden, not unmounted, while presenting. */}
+            reason it's made invisible, not unmounted, while presenting;
+            an open mic's Listening pill and announcements stay on show
+            (they're `visible` in VoiceInputButton). */}
           {!readOnly && activeBoardId && (
             <div
               className={cn(
                 "absolute top-2 right-2 sm:top-3 sm:right-3 bg-surface/95 border border-border rounded-lg p-0.5 shadow-md backdrop-blur-sm",
                 BOARD_Z.voiceCorner,
-                presenting && "hidden"
+                presenting && "invisible"
               )}
               data-canvas-export-ignore="true"
               // The selection's bars keep below it (use-stage-chrome-insets).

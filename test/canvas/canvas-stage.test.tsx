@@ -66,7 +66,7 @@ vi.mock("@/app/(tools)/canvas/components/activity-stream", () => ({
 }));
 vi.mock("@/app/(tools)/canvas/components/tag-filter-row", () => ({ TagFilterRow: () => null }));
 vi.mock("@/app/(tools)/canvas/components/voice-input-button", () => ({
-  VoiceInputButton: () => null,
+  VoiceInputButton: () => <span data-testid="mic" />,
 }));
 
 import { CanvasClient } from "@/app/(tools)/canvas/canvas-client";
@@ -338,5 +338,49 @@ describe("CanvasClient's board surfaces and presenting", () => {
     act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
     expect(screen.getByRole("button", { name: "Full-screen board" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Start your board" })).toBeInTheDocument();
+  });
+
+  it("keeps the mic's corner mounted while presenting, only invisible", async () => {
+    useCanvasStore.setState({ presentationFrameIndex: 0 });
+    render(<CanvasClient />);
+    await findStage();
+    // display:none would take an open mic's pill and live region with it.
+    const corner = screen.getByTestId("mic").parentElement as HTMLElement;
+    expect(corner).toHaveClass("invisible");
+    expect(corner).not.toHaveClass("hidden");
+    act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
+    expect(screen.getByTestId("mic").parentElement).not.toHaveClass("invisible");
+  });
+});
+
+describe("VoiceInputButton over the slides", () => {
+  it("keeps an open mic's pill (and its Stop) and its announcements visible in an invisible corner", async () => {
+    const { VoiceInputButton: Mic } = await vi.importActual<
+      typeof import("@/app/(tools)/canvas/components/voice-input-button")
+    >("@/app/(tools)/canvas/components/voice-input-button");
+    const state = {
+      connecting: false,
+      listening: true,
+      liveText: "hello",
+      interim: "",
+      error: null,
+    };
+    const voice = {
+      supported: true,
+      readOnly: false,
+      start: vi.fn(),
+      stop: vi.fn(),
+      dismissError: vi.fn(),
+      subscribe: () => () => {},
+      getState: () => state,
+    };
+    render(
+      <div className="invisible">
+        <Mic voice={voice} />
+      </div>
+    );
+    expect(screen.getByText("Listening").parentElement).toHaveClass("visible");
+    expect(screen.getByRole("status")).toHaveClass("visible");
+    expect(screen.getByRole("status")).toHaveTextContent("Listening: hello");
   });
 });
