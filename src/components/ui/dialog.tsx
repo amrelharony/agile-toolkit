@@ -44,13 +44,19 @@ interface DialogContentProps extends React.ComponentPropsWithoutRef<
    * command palette's input row) can pass `bg-transparent`.
    */
   closeClassName?: string;
+  /**
+   * Where the dialog (and its overlay) is portalled. Left out it goes to
+   * <body>; a board passes its own host so the dialog takes the board's
+   * theme and input sizes.
+   */
+  container?: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Portal>["container"];
 }
 
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   DialogContentProps
->(({ className, bodyClassName, closeClassName, children, ...props }, ref) => (
-  <DialogPortal>
+>(({ className, bodyClassName, closeClassName, container, children, ...props }, ref) => (
+  <DialogPortal container={container}>
     <DialogOverlay />
     <DialogPrimitive.Content
       ref={ref}
