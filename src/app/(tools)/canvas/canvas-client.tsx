@@ -275,6 +275,21 @@ export function CanvasClient() {
   // isolated layer under the stage's chrome (lib/layers.ts): the chrome
   // isn't rendered while presenting, or it would paint over the slides.
   const presenting = useCanvasStore((s) => s.presentationFrameIndex !== null);
+  // That takes the Present button with it: a keyboard user who started
+  // the slides from it is left on <body>. When they end, focus goes back
+  // to the button (or the board), unless it has found a place of its own.
+  const wasPresentingRef = useRef(presenting);
+  useEffect(() => {
+    const ended = wasPresentingRef.current && !presenting;
+    wasPresentingRef.current = presenting;
+    if (!ended) return;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const back =
+      document.querySelector<HTMLElement>('[aria-label="Enter presentation mode"]') ??
+      document.querySelector<HTMLElement>("[data-canvas-board]");
+    back?.focus({ preventScroll: true });
+  }, [presenting]);
   const boards = useWorkspaceStore((s) => s.whiteboards ?? []);
   const upsertBoard = useWorkspaceStore((s) => s.upsertWhiteboard);
   const activeBoardId = useCanvasStore((s) => s.activeBoardId);

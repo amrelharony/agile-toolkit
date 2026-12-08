@@ -42,7 +42,14 @@ vi.mock("@/app/(tools)/canvas/components/whiteboard-canvas", () => ({
   WhiteboardCanvas: () => <div data-testid="whiteboard" />,
 }));
 vi.mock("@/app/(tools)/canvas/components/toolbar-left", () => ({ ToolbarLeft: () => null }));
-vi.mock("@/app/(tools)/canvas/components/toolbar-top", () => ({ ToolbarTop: () => null }));
+vi.mock("@/app/(tools)/canvas/components/toolbar-top", () => ({
+  // Its Present button, where focus comes back to after the slides.
+  ToolbarTop: () => (
+    <button type="button" aria-label="Enter presentation mode">
+      Present
+    </button>
+  ),
+}));
 vi.mock("@/app/(tools)/canvas/components/zoom-controls", () => ({
   // Stands in for the touch row's toggle (tested in canvas-zoom-controls).
   ZoomControls: (props: Record<string, unknown>) => {
@@ -350,6 +357,32 @@ describe("CanvasClient's board surfaces and presenting", () => {
     expect(corner).not.toHaveClass("hidden");
     act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
     expect(screen.getByTestId("mic").parentElement).not.toHaveClass("invisible");
+  });
+
+  it("gives focus back to the Present button when the slides end", async () => {
+    render(<CanvasClient />);
+    await findStage();
+    const present = screen.getByRole("button", { name: "Enter presentation mode" });
+    present.focus();
+    // The toolbar goes with the slides, and focus with it.
+    act(() => useCanvasStore.setState({ presentationFrameIndex: 0 }));
+    expect(present).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(document.body);
+    act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Enter presentation mode" })
+    );
+  });
+
+  it("leaves focus where it is after the slides when it has a place", async () => {
+    render(<CanvasClient />);
+    await findStage();
+    act(() => useCanvasStore.setState({ presentationFrameIndex: 0 }));
+    const full = screen.getByTestId("whiteboard");
+    full.tabIndex = -1;
+    full.focus();
+    act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
+    expect(document.activeElement).toBe(full);
   });
 });
 
