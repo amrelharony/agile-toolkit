@@ -4,6 +4,7 @@ import { useCallback, type RefObject } from "react";
 import { wbId } from "@/lib/whiteboard/clipboard";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { CanvasTool } from "../use-canvas-store";
+import { resetToolAfterUse } from "../lib/tool-catalog";
 import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
 import { MIND_MAP_NODE_DEFAULT } from "@/lib/whiteboard/mind-map-layout";
 import { DIAGRAM_SHAPE_DEFAULT, DIAGRAM_SHAPE_KINDS } from "../components/objects/diagram-shape";
@@ -247,7 +248,7 @@ export function useAddObjectAt(params: {
         upsert(obj);
         logActivity("added", `Created ${obj.type}`);
         // Revert to select so we don't keep spawning more.
-        setTool("select");
+        resetToolAfterUse(setTool, { tool });
         // Auto-enter edit mode for text-bearing objects so the user
         // can type immediately after creation (Miro/Figma convention).
         if (

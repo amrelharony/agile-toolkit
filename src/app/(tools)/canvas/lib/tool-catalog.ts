@@ -1,0 +1,175 @@
+import {
+  MousePointer2,
+  StickyNote,
+  Square,
+  Circle,
+  Diamond,
+  Triangle,
+  Slash,
+  ArrowRight,
+  Type,
+  PenTool,
+  GitBranch,
+  Frame,
+  Hand,
+  MessageCircle,
+  CreditCard,
+  Timer as TimerIcon,
+  Vote,
+  Columns,
+  Table as TableIcon,
+  Network,
+  Boxes,
+  type LucideIcon,
+} from "lucide-react";
+import type { CanvasTool } from "../use-canvas-store";
+
+/**
+ * Every board tool, in one list.
+ *
+ * The tool rail (ToolbarLeft) draws its buttons from here, and the phone's
+ * dock and Tools sheet will too, so a tool's label, icon and shortcut
+ * can't drift apart between them. The shortcut letters are the ones
+ * defaultCanvasShortcuts binds (lib/whiteboard/keyboard).
+ */
+export interface ToolDef {
+  id: CanvasTool;
+  label: string;
+  icon: LucideIcon;
+  /** The key that picks it, as the rail's tooltip shows it; "" for none. */
+  shortcut: string;
+  /**
+   * On touch and pen the tool stays armed after a stroke, so a second
+   * line or a few pen strokes don't each need the tool picked again
+   * (the drawing tools). With a mouse every tool goes back to Select.
+   */
+  touchArmed: boolean;
+}
+
+/** A run of related tools; the rail puts a hairline between groups. */
+export interface ToolGroup {
+  id: string;
+  label: string;
+  tools: readonly ToolDef[];
+}
+
+const tool = (
+  id: CanvasTool,
+  label: string,
+  icon: LucideIcon,
+  shortcut = "",
+  touchArmed = false
+): ToolDef => ({ id, label, icon, shortcut, touchArmed });
+
+/**
+ * Tool groups, chunked by purpose so a known tool is quick to find:
+ *
+ *   1. Cursor — Select + Pan (modes, not creation tools)
+ *   2. Notes — Sticky + Card (the two text-bearing primitives)
+ *   3. Shapes — Rectangle / Ellipse / Diamond / Triangle
+ *   4. Lines — Line / Arrow / Connector
+ *   5. Text & Pen — Text / Pen
+ *   6. Containers — Frame / Kanban / Table / Mind map
+ *   7. Interactive — Timer / Vote / Comment
+ *
+ * Without the grouping every tool sat in a single column with no visual
+ * hierarchy, making it harder to find a known tool quickly and creating
+ * decision overload for new users.
+ */
+export const TOOL_GROUPS: readonly ToolGroup[] = [
+  {
+    id: "cursor",
+    label: "Cursor",
+    tools: [tool("select", "Select", MousePointer2, "V"), tool("hand", "Pan", Hand, "H")],
+  },
+  {
+    id: "notes",
+    label: "Notes",
+    tools: [tool("sticky", "Sticky", StickyNote, "N"), tool("card", "Card", CreditCard, "K")],
+  },
+  {
+    id: "shapes",
+    label: "Shapes",
+    tools: [
+      tool("rect", "Rectangle", Square, "R"),
+      tool("ellipse", "Ellipse", Circle, "O"),
+      tool("diamond", "Diamond", Diamond),
+      tool("triangle", "Triangle", Triangle),
+    ],
+  },
+  {
+    id: "lines",
+    label: "Lines",
+    tools: [
+      tool("line", "Line", Slash, "L", true),
+      tool("arrow", "Arrow", ArrowRight, "A", true),
+      tool("connector", "Connector", GitBranch, "C", true),
+    ],
+  },
+  {
+    id: "text",
+    label: "Text & pen",
+    tools: [tool("text", "Text", Type, "T"), tool("freehand", "Pen", PenTool, "P", true)],
+  },
+  {
+    id: "containers",
+    label: "Containers",
+    tools: [
+      tool("frame", "Frame", Frame, "F"),
+      tool("kanban", "Kanban", Columns),
+      tool("table", "Table", TableIcon),
+      tool("mindMap", "Mind map", Network),
+    ],
+  },
+  {
+    id: "interactive",
+    label: "Interactive",
+    tools: [
+      tool("timer", "Timer", TimerIcon),
+      tool("voting", "Vote", Vote),
+      tool("comment", "Comment", MessageCircle),
+    ],
+  },
+];
+
+/**
+ * The diagram shapes. Picking it opens the shape picker, which arms the
+ * tool with the chosen kind, so it sits apart from the groups.
+ */
+export const DIAGRAM_TOOL: ToolDef = tool("diagramShape", "Diagram shapes", Boxes);
+
+/** Every tool: the grouped ones in order, then the diagram shapes. */
+export const TOOL_CATALOG: readonly ToolDef[] = [
+  ...TOOL_GROUPS.flatMap((g) => g.tools),
+  DIAGRAM_TOOL,
+];
+
+const byId = new Map<CanvasTool, ToolDef>(TOOL_CATALOG.map((t) => [t.id, t]));
+
+/** The catalog entry for a tool. */
+export function toolDef(id: CanvasTool): ToolDef {
+  return byId.get(id) ?? TOOL_CATALOG[0];
+}
+
+/** The tool that has just placed or committed something, and how. */
+export interface ToolUse {
+  tool: CanvasTool;
+  /** The pointer that used it ("mouse" | "touch" | "pen"), when one did. */
+  pointerType?: string;
+}
+
+/**
+ * Puts the board back on Select after a tool has been used. Every place
+ * that does so (a comment dropped, a shape, line or stroke committed, a
+ * click-created widget, a connector's second click) calls this, so the
+ * rule for which tools stay armed lives in one place.
+ *
+ * Today every tool goes back to Select, whatever the pointer. The use is
+ * passed so armed tools on touch (`touchArmed`) and "Keep tool selected"
+ * can decide here later without touching the call sites.
+ */
+export const resetToolAfterUse: (setTool: (t: CanvasTool) => void, use: ToolUse) => void = (
+  setTool
+) => {
+  setTool("select");
+};

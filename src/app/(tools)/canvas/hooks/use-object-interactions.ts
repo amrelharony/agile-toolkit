@@ -10,6 +10,7 @@ import { normalizedRect } from "@/lib/geometry/bbox";
 import type { Rect } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { CanvasTool, ResizeHandle } from "../use-canvas-store";
+import { resetToolAfterUse } from "../lib/tool-catalog";
 import {
   isLiveContainer,
   isSprintBoard,
@@ -215,7 +216,7 @@ export function useObjectInteractions(params: {
         log(CANVAS_ACTIONS.OBJECT_ADDED, { id: newId, type: "connector" });
         setPendingConnectorFromId(null);
         setSelection([newId]);
-        setTool("select");
+        resetToolAfterUse(setTool, { tool, pointerType: e.pointerType });
         return;
       }
 

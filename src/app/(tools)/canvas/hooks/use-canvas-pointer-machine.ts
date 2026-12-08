@@ -36,6 +36,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { CanvasTool } from "../use-canvas-store";
+import { resetToolAfterUse } from "../lib/tool-catalog";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
@@ -651,7 +652,7 @@ export function useCanvasPointerMachine(params: {
           comments: [],
         });
         setActiveCommentThreadId(threadId);
-        setTool("select");
+        resetToolAfterUse(setTool, { tool, pointerType: e.pointerType });
         return;
       }
 
@@ -1516,7 +1517,7 @@ export function useCanvasPointerMachine(params: {
           if (viewportRef.current?.hasPointerCapture?.(e.pointerId)) {
             viewportRef.current.releasePointerCapture(e.pointerId);
           }
-          setTool("select");
+          resetToolAfterUse(setTool, { tool, pointerType: e.pointerType });
           return;
         }
 
@@ -1537,7 +1538,7 @@ export function useCanvasPointerMachine(params: {
         if (drawing.type === "freehand") wetInkApiRef.current?.reset();
         createStartRef.current = null;
         setDrawing(null);
-        setTool("select");
+        resetToolAfterUse(setTool, { tool, pointerType: e.pointerType });
       }
       // Same guard as above — pointer-up can fire without a matching
       // capture (e.g. when a click never crosses any gesture threshold).
@@ -1547,6 +1548,7 @@ export function useCanvasPointerMachine(params: {
     },
     [
       cancelForPinch,
+      tool,
       marquee,
       drag,
       resize,
