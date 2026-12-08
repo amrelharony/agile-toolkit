@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { Check } from "lucide-react";
+import { CANVAS_BOARD_ATTR, keepBoardFocus } from "@/lib/whiteboard/keyboard";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { announceOnBoard } from "../hooks/use-board-announcer";
 import { BOARD_Z } from "../lib/layers";
@@ -37,7 +38,19 @@ export function SelectMorePill() {
       <span>Selecting more</span>
       <button
         type="button"
-        onClick={() => setSelectMore(false)}
+        // A click or tap leaves focus on the board, so its keys still work
+        // once the pill is gone.
+        onMouseDown={keepBoardFocus}
+        onClick={(e) => {
+          // Pressed from the keyboard (or a screen reader), the button has
+          // focus as it goes: hand it to the board, not <body>.
+          if (document.activeElement === e.currentTarget) {
+            document
+              .querySelector<HTMLElement>(`[${CANVAS_BOARD_ATTR}]`)
+              ?.focus({ preventScroll: true });
+          }
+          setSelectMore(false);
+        }}
         className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full px-3 font-semibold text-accent hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent"
       >
         <Check aria-hidden="true" className="h-4 w-4" />

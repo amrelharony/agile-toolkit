@@ -134,6 +134,21 @@ describe("Select more", () => {
     expect(screen.queryByTestId("select-more-pill")).not.toBeInTheDocument();
   });
 
+  it("leaves focus on the board when Done goes", () => {
+    turnOn();
+    const done = within(screen.getByTestId("select-more-pill")).getByRole("button", {
+      name: "Done",
+    });
+    // A click or tap doesn't take focus off the board.
+    act(() => board().focus());
+    expect(fireEvent.mouseDown(done)).toBe(false);
+    // Pressed from the keyboard, focus goes back to the board, not <body>.
+    act(() => done.focus());
+    fireEvent.click(done);
+    expect(screen.queryByTestId("select-more-pill")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(board());
+  });
+
   it("ends when the tool leaves Select", () => {
     turnOn();
     act(() => state().setTool("sticky"));
