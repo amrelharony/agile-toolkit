@@ -29,6 +29,7 @@
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { registry } from "../registry";
+import { dateWords, detailLine, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import { DORA_DOC_ID } from "@/lib/dora/samples";
@@ -51,7 +52,7 @@ import {
   type Story,
   type TechDebtItem,
 } from "@/lib/stores/workspace-types";
-import { HYPOTHESIS_TRACKER_ID } from "@/lib/hypotheses/model";
+import { HYPOTHESIS_TRACKER_ID, formatMetric } from "@/lib/hypotheses/model";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { latestCheckInDay } from "@/lib/okrs/progress";
 import { isExampleId } from "@/lib/utils/example-id";
@@ -360,9 +361,16 @@ registry.register({
 // ──────── tool.ebm_dashboard.accept_source_reading ────────
 const AcceptParams = z.object({ measureId: z.string().min(1).max(200) });
 
-async function acceptSourceReading(store: EbmStore, p: z.infer<typeof AcceptParams>) {
-  const all = await store.metrics();
-  const m = all.find((x) => x.id === p.measureId);
+/**
+ * What accept_source_reading writes, or why not: the measure, its source's
+ * reading today and the measure with it; refused when there is no such
+ * measure, it reads no source, the source has no reading yet (or one dated
+ * after the last day a reading may take), or the reading is older than all
+ * the measure keeps. Shared with its confirm line, so the card reads the
+ * rules the write does.
+ */
+async function planAccept(store: EbmStore, p: z.infer<typeof AcceptParams>) {
+  const m = (await store.metrics()).find((x) => x.id === p.measureId);
   if (!m) return { recorded: false as const, reason: "not_found" as const };
   if (!m.source) return { recorded: false as const, reason: "no_source" as const };
   const today = todayLocalISO();
@@ -377,6 +385,13 @@ async function acceptSourceReading(store: EbmStore, p: z.infer<typeof AcceptPara
     new Date().toISOString()
   );
   if (!kept) return { recorded: false as const, reason: "older_than_kept" as const };
+  return { measure: m, reading, metric, replaced };
+}
+
+async function acceptSourceReading(store: EbmStore, p: z.infer<typeof AcceptParams>) {
+  const plan = await planAccept(store, p);
+  if ("reason" in plan) return plan;
+  const { reading, metric, replaced } = plan;
   await store.putMetric(metric);
   return {
     recorded: true as const,
@@ -387,6 +402,25 @@ async function acceptSourceReading(store: EbmStore, p: z.infer<typeof AcceptPara
   };
 }
 
+/**
+ * accept_source_reading's confirm card line: the measure by its name and the
+ * reading as the measure's row shows it ("2 days on 8 Dec 2026"), and that it
+ * takes the place of the one already on that day. Never the measure's id.
+ * Null, for the arguments read one by one, when the write would refuse.
+ */
+async function acceptConfirmDetail(p: z.infer<typeof AcceptParams>): Promise<string | null> {
+  const plan = await planAccept(browserStore, p);
+  if ("reason" in plan) return null;
+  const { measure, reading, replaced } = plan;
+  const day = dateWords(reading.date) ?? reading.date;
+  const fields: DetailField[] = [
+    ["Measure", quotedWords(measure.name)],
+    ["Reading", `${formatMetric(reading.value, measure.unit)} on ${day}`],
+  ];
+  if (replaced) fields.push(["Replaces that day's reading", ""]);
+  return detailLine(fields);
+}
+
 registry.register({
   id: "tool.ebm_dashboard.accept_source_reading",
   toolId: "tool.ebm_dashboard",
@@ -395,6 +429,7 @@ registry.register({
   description:
     "Write a measure's toolkit reading (its source's number today, as read_sources gives it) as a reading on the measure; a reading already on that day is replaced. Returns {recorded: true, date, value, basis, replaced} or {recorded: false, reason: not_found | no_source | no_reading | older_than_kept (older than all 52 readings kept, so nothing was saved)}.",
   paramsSchema: AcceptParams,
+  confirmDetail: acceptConfirmDetail,
   handler: async (p) => acceptSourceReading(browserStore, p),
   mcpHandler: async (p, ctx) => acceptSourceReading(serverStore(ctx.userId), p),
 });
