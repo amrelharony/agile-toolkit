@@ -545,3 +545,108 @@ describe("list_state", () => {
     expect(h.checks.some((c) => c.includes("catchball"))).toBe(true);
   });
 });
+
+describe("confirm cards", () => {
+  const action = (name: string) => registry.get(`tool.strategy_tree.${name}`)!;
+  const detail = (name: string, p: Record<string, unknown>) =>
+    action(name).confirmDetail!(action(name).paramsSchema.parse(p) as never);
+
+  it("create_tree names the shape and the root by the page's words, null for a blank root", async () => {
+    expect(
+      await detail("create_tree", { format: "dibb", root: "4 in 10 cancel after a price change" })
+    ).toBe("Shape: DIBB · Data: “4 in 10 cancel after a price change”");
+    expect(
+      await detail("create_tree", {
+        format: "lean-value-tree",
+        root: "Good dinners without the planning",
+        title: "Dinners",
+      })
+    ).toBe(
+      "Shape: Lean Value Tree · Vision: “Good dinners without the planning” · Title: “Dinners”"
+    );
+    expect(await detail("create_tree", { format: "hoshin", root: "   " })).toBeNull();
+  });
+
+  it("add_node names the tree, the parent and the new part by their levels", async () => {
+    expect(
+      await detail("add_node", {
+        treeId: "strategyMap_l",
+        parentId: "g",
+        text: "Reorder in one tap",
+        measure: "Reorders a week",
+      })
+    ).toBe(
+      "Tree: “Good dinners without the planning” · Goal: “Customers order again within a month” · Bet: “Reorder in one tap” · Measure: “Reorders a week”"
+    );
+    // Under the root, which names the tree, the parent is left out.
+    expect(
+      await detail("add_node", { treeId: "strategyMap_d", parentId: "da", text: "Prices jump" })
+    ).toBe("Tree: “Cancellations” · Insight: “Prices jump”");
+    expect(
+      await detail("add_node", {
+        treeId: "strategyMap_h",
+        parentId: "pri",
+        text: "Fewer leave",
+        owner: "Product team",
+        status: "agreed",
+      })
+    ).toBe(
+      "Tree: “Repeat customers” · Improvement priority: “Make skipping easy” · Target: “Fewer leave” · Owner: “Product team” · Status: Agreed"
+    );
+    // Refused: a field the level lacks, under the last level, no such parent,
+    // an example, a row too big.
+    const add = { treeId: "strategyMap_d", parentId: "da", text: "x" };
+    expect(await detail("add_node", { ...add, measure: "m" })).toBeNull();
+    expect(await detail("add_node", { ...add, parentId: "bet" })).toBeNull();
+    expect(await detail("add_node", { ...add, parentId: "nope" })).toBeNull();
+    useWorkspaceStore.setState({
+      strategyMaps: [{ ...dibb(), id: "example-strategy-tree-dibb" }, nearlyFull(lvt())],
+    });
+    expect(await detail("add_node", { ...add, treeId: "example-strategy-tree-dibb" })).toBeNull();
+    expect(
+      await detail("add_node", { treeId: "strategyMap_l", parentId: "g", text: "Another bet" })
+    ).toBeNull();
+  });
+
+  it("set_status names the part, the status as the page says it and the note", async () => {
+    const pri = { treeId: "strategyMap_h", nodeId: "pri" };
+    expect(
+      await detail("set_status", {
+        ...pri,
+        status: "questioned",
+        note: "Who owns win-back emails?",
+      })
+    ).toBe(
+      "Tree: “Repeat customers” · Improvement priority: “Make skipping easy” · Status: Has questions · Note: “Who owns win-back emails?”"
+    );
+    expect(await detail("set_status", { ...pri, status: "agreed", note: "" })).toBe(
+      "Tree: “Repeat customers” · Improvement priority: “Make skipping easy” · Status: Agreed"
+    );
+    await run("set_status", { ...pri, status: "questioned", note: "Who owns win-back emails?" });
+    expect(await detail("set_status", { ...pri, status: "agreed", note: "" })).toBe(
+      "Tree: “Repeat customers” · Improvement priority: “Make skipping easy” · Status: Agreed · Clears the note"
+    );
+    expect(await detail("set_status", { ...pri, nodeId: "zz", status: "agreed" })).toBeNull();
+    useWorkspaceStore.setState({ strategyMaps: [{ ...lvt(), id: "example-x" }] });
+    expect(
+      await detail("set_status", { treeId: "example-x", nodeId: "b", status: "agreed" })
+    ).toBeNull();
+  });
+
+  it("send names the part and where it goes as the Send to… menu does", async () => {
+    expect(await detail("send", { treeId: "strategyMap_l", nodeId: "b", to: "hypothesis" })).toBe(
+      "Tree: “Good dinners without the planning” · Bet: “A favourites list makes reordering easy” · To: Hypothesis"
+    );
+    expect(await detail("send", { treeId: "strategyMap_h", nodeId: "pri", to: "epic" })).toBe(
+      "Tree: “Repeat customers” · Improvement priority: “Make skipping easy” · To: Epic on the roadmap"
+    );
+    // Refused: a level the route doesn't take, or a full Hypothesis Tracker.
+    expect(
+      await detail("send", { treeId: "strategyMap_d", nodeId: "bel", to: "hypothesis" })
+    ).toBeNull();
+    useWorkspaceStore.setState({ hypothesisTrackers: [fullTracker()] });
+    expect(
+      await detail("send", { treeId: "strategyMap_l", nodeId: "b", to: "hypothesis" })
+    ).toBeNull();
+  });
+});
