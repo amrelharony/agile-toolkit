@@ -29,6 +29,9 @@ import { BOARD_Z } from "../lib/layers";
  */
 export const ZOOM_CONTROLS_TOUCH_LEFT = "pointer-coarse:right-auto pointer-coarse:left-[4.5rem]";
 
+/** Hidden on a compact board, whose bottom row takes their place. */
+export const ZOOM_CONTROLS_COMPACT = "compact-board:!hidden";
+
 interface ZoomControlsProps {
   onFit?: () => void;
   viewportSize?: { w: number; h: number };
@@ -62,8 +65,10 @@ export function ZoomControls({ onFit, viewportSize, fillScreen, commenter }: Zoo
       // touch the whole stack sits bottom-left, clear of Amr (see
       // ZOOM_CONTROLS_TOUCH_LEFT). Clicks pass through the empty space
       // around the bars. With a mouse only the zoom bar renders, at the
-      // bottom-right, so desktop is unchanged.
-      className={`pointer-events-none absolute right-3 bottom-3 ${BOARD_Z.zoomControls} flex flex-col items-start gap-2 sm:flex-row sm:items-end ${ZOOM_CONTROLS_TOUCH_LEFT}`}
+      // bottom-right, so desktop is unchanged. A compact board has none of
+      // it: its bottom row (thumb-dock) has the utility pill (Undo, Redo,
+      // the zoom menu) and a commenter's Comment toggle in their dock.
+      className={`pointer-events-none absolute right-3 bottom-3 ${BOARD_Z.zoomControls} flex flex-col items-start gap-2 sm:flex-row sm:items-end ${ZOOM_CONTROLS_TOUCH_LEFT} ${ZOOM_CONTROLS_COMPACT}`}
       // PNG export filters out anything carrying this attribute.
       data-canvas-export-ignore="true"
       // A compact board's bottom row: fits keep above it (board-safe-rect).

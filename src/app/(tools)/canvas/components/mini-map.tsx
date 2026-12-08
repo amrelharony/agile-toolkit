@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useDeferredValue, useMemo } from "react";
+import { memo, useDeferredValue, useMemo, useRef } from "react";
 import type { Camera } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { BOARD_Z } from "../lib/layers";
@@ -111,7 +111,10 @@ function MiniMapImpl({ objects, camera, viewportSize, onPan }: MiniMapProps) {
     };
   })();
 
-  const handleClick = (e: React.MouseEvent<SVGSVGElement>) => {
+  // A press pans there, and the drag goes on panning while it holds the
+  // pointer (captured, so a finger sliding off the small map keeps going).
+  const dragging = useRef<number | null>(null);
+  const panTo = (e: React.PointerEvent<SVGSVGElement>) => {
     if (!onPan) return;
     const rect = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
     // A short touch board draws the map smaller (MINI_MAP_TOUCH_SIZE):
@@ -123,10 +126,30 @@ function MiniMapImpl({ objects, camera, viewportSize, onPan }: MiniMapProps) {
     const worldY = my / scale + worldBbox.y;
     onPan(worldX, worldY);
   };
+  const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!onPan || (e.pointerType === "mouse" && e.button !== 0)) return;
+    // The board under the map mustn't start a pan or a marquee of its own.
+    e.stopPropagation();
+    dragging.current = e.pointerId;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    panTo(e);
+  };
+  const onPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (dragging.current === e.pointerId) panTo(e);
+  };
+  const endDrag = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (dragging.current !== e.pointerId) return;
+    dragging.current = null;
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  };
 
   return (
     <div
-      className={`absolute right-3 bottom-14 ${BOARD_Z.miniMap} select-none hidden sm:block ${MINI_MAP_TOUCH_PLACE}`}
+      // A compact board has no mini-map: its bottom row (the dock and the
+      // utility pill) has the board's bottom corners.
+      className={`absolute right-3 bottom-14 ${BOARD_Z.miniMap} select-none hidden sm:block compact-board:!hidden ${MINI_MAP_TOUCH_PLACE}`}
       data-canvas-export-ignore="true"
     >
       <svg
@@ -136,7 +159,10 @@ function MiniMapImpl({ objects, camera, viewportSize, onPan }: MiniMapProps) {
         // still one pixel; on touch the drawing scales with the map.
         viewBox={`0 0 ${MINIMAP_W - 2 * MINIMAP_BORDER} ${MINIMAP_H - 2 * MINIMAP_BORDER}`}
         className={MINI_MAP_TOUCH_SIZE}
-        onMouseDown={handleClick}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
         role="img"
         aria-label="Mini-map — click to pan the camera"
         style={{
@@ -145,6 +171,8 @@ function MiniMapImpl({ objects, camera, viewportSize, onPan }: MiniMapProps) {
           borderRadius: 6,
           backdropFilter: "blur(8px)",
           cursor: "pointer",
+          // The drag pans the map's camera, not the page.
+          touchAction: "none",
         }}
       >
         {deferredObjects.map((o) => {

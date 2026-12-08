@@ -17,6 +17,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 
 import {
   ZoomControls,
+  ZOOM_CONTROLS_COMPACT,
   ZOOM_CONTROLS_TOUCH_LEFT,
 } from "@/app/(tools)/canvas/components/zoom-controls";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
@@ -107,9 +108,20 @@ describe("ZoomControls on touch", () => {
     render(<ZoomControls onFit={() => {}} fillScreen={{ on: true, toggle: () => {} }} />);
     const button = screen.getByRole("button", { name: "Full-screen board" });
     expect(button.parentElement).toHaveClass("compact-board:hidden");
-    // The zoom bar itself stays.
-    const bar = screen.getByRole("toolbar", { name: "Zoom controls" });
-    expect(bar.closest(".compact-board\\:hidden")).toBeNull();
+  });
+
+  it("hides the whole stack on a compact board, where the bottom row takes over", () => {
+    // Mobile-first Canvas PR 8: the utility pill has Undo, Redo and the
+    // zoom menu there, and a commenter's dock has Comment. Important, so a
+    // pointer or width variant's display can't bring it back.
+    render(
+      <ZoomControls onFit={() => {}} fillScreen={{ on: false, toggle: () => {} }} commenter />
+    );
+    expect(ZOOM_CONTROLS_COMPACT).toBe("compact-board:!hidden");
+    const stack = stackOf(screen.getByRole("toolbar", { name: "Zoom controls" }));
+    expect(stack).toHaveClass(ZOOM_CONTROLS_COMPACT);
+    // Desktop and tablets are as they were.
+    expect(stack).toHaveClass("absolute", "right-3", "bottom-3", "flex");
   });
 
   it("is the board's bottom row that fits keep above", () => {

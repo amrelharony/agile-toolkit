@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { pointerAt } from "./touch-harness";
 
 /**
  * The board's mini-map on touch screens.
@@ -130,11 +131,48 @@ describe("MiniMap on touch", () => {
       } as DOMRect);
     // Full size (a mouse): the old mapping. An empty board maps 1:4 from 0,0.
     at(200, 140);
-    fireEvent.mouseDown(svg, { clientX: 10 + 100, clientY: 20 + 70 });
+    fireEvent(svg, pointerAt("pointerdown", "mouse", 10 + 100, 20 + 70, { button: 0 }));
+    fireEvent(svg, pointerAt("pointerup", "mouse", 10 + 100, 20 + 70));
     expect(onPan).toHaveBeenLastCalledWith(400, 280);
     // Half size (a short touch board): the same spot on the map, same point.
     at(100, 70);
-    fireEvent.mouseDown(svg, { clientX: 10 + 50, clientY: 20 + 35 });
+    fireEvent(svg, pointerAt("pointerdown", "touch", 10 + 50, 20 + 35));
     expect(onPan).toHaveBeenLastCalledWith(400, 280);
+  });
+
+  it("goes on panning while a finger drags across it, holding the pointer", () => {
+    const { svg, onPan } = renderMap();
+    vi.spyOn(svg, "getBoundingClientRect").mockReturnValue({
+      left: 10,
+      top: 20,
+      right: 210,
+      bottom: 160,
+      width: 200,
+      height: 140,
+      x: 10,
+      y: 20,
+      toJSON: () => ({}),
+    } as DOMRect);
+    const captured = new Set<number>();
+    svg.setPointerCapture = (id: number) => void captured.add(id);
+    svg.releasePointerCapture = (id: number) => void captured.delete(id);
+    svg.hasPointerCapture = (id: number) => captured.has(id);
+    fireEvent(svg, pointerAt("pointerdown", "touch", 10 + 50, 20 + 35));
+    expect(captured.has(1)).toBe(true);
+    expect(onPan).toHaveBeenLastCalledWith(200, 140);
+    // Off the map's edge too: it's captured.
+    fireEvent(svg, pointerAt("pointermove", "touch", 10 + 250, 20 + 35));
+    expect(onPan).toHaveBeenLastCalledWith(1000, 140);
+    fireEvent(svg, pointerAt("pointerup", "touch", 10 + 250, 20 + 35));
+    expect(captured.size).toBe(0);
+    // Moves after the lift don't pan.
+    const calls = onPan.mock.calls.length;
+    fireEvent(svg, pointerAt("pointermove", "touch", 10 + 20, 20 + 20));
+    expect(onPan).toHaveBeenCalledTimes(calls);
+  });
+
+  it("isn't on a compact board, whose bottom row has its corner", () => {
+    const { wrapper } = renderMap();
+    expect(wrapper).toHaveClass("compact-board:!hidden");
   });
 });
