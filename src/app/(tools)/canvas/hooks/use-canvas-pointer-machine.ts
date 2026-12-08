@@ -62,6 +62,9 @@ import {
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
+/** Frames are being presented: the camera stays on the current one. */
+const isPresenting = () => useCanvasStore.getState().presentationFrameIndex !== null;
+
 /**
  * Refs returned by `useCanvasPointerMachine` that cross-cut into
  * external gesture initiators (object click, resize/rotate handle
@@ -119,7 +122,8 @@ export type PointerMachineRefs = {
  *    tap clears the selection, a drag past the slop pans, and a hold
  *    (use-canvas-touch-gestures' long-press, `onTouchLongPress`) opens
  *    the board menu on release, or draws a marquee from the press point
- *    if the finger then moves. Mouse and pen keep the marquee.
+ *    if the finger then moves. Mouse and pen keep the marquee. While
+ *    frames are presented it only taps: the camera stays on the frame.
  *  - Pointer-move continues the active gesture: pan, drawing,
  *    marquee/lasso hit-test, drag with snap-to-grid / snap-to-object,
  *    rotation (atan2 + Shift snap to 15°), resize (union-bbox scale).
@@ -641,6 +645,12 @@ export function useCanvasPointerMachine(params: {
     (p: { pointerId: number; clientX: number; clientY: number }) => {
       const press = touchPressRef.current;
       if (press && press.pointerId === p.pointerId && press.mode === "press") {
+        // Presenting has no board menu: the hold ends the press, so no
+        // ring, no buzz, and the lift isn't a tap either.
+        if (isPresenting()) {
+          endTouchPress();
+          return true;
+        }
         press.mode = "held";
         onHoldRef.current?.({ clientX: press.clientX, clientY: press.clientY });
         return true;
@@ -707,8 +717,9 @@ export function useCanvasPointerMachine(params: {
           return;
         }
         // A viewer's left-button drag pans: there's nothing else for it
-        // to do on a board they can only look at.
-        if (!canComment && e.button === 0 && onEmpty) {
+        // to do on a board they can only look at. Not while presenting,
+        // which holds the camera on the frame.
+        if (!canComment && e.button === 0 && onEmpty && !isPresenting()) {
           isPanningRef.current = true;
           lastPointerRef.current = { x: e.clientX, y: e.clientY };
           viewportRef.current?.setPointerCapture(e.pointerId);
@@ -1257,6 +1268,13 @@ export function useCanvasPointerMachine(params: {
         const dy = e.clientY - press.clientY;
         if (press.mode !== "pan") {
           if (!pastDragSlop(dx, dy, DRAG_SLOP_PX.touch)) return;
+          // Presenting holds the camera on the frame (the wheel, a pinch
+          // and the double-tap fit leave it be too): a finger that moves
+          // on is no tap, and pans nothing.
+          if (isPresenting()) {
+            endTouchPress();
+            return;
+          }
           if (press.mode === "held" && !readOnly) {
             // Held, then moved: a marquee from where the finger landed,
             // adding to the selection in Select more.

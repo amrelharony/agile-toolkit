@@ -43,6 +43,7 @@ beforeEach(() => {
     camera: { x: 0, y: 0, zoom: 1 },
     drag: null,
     marquee: null,
+    presentationFrameIndex: null,
   });
 });
 
@@ -133,6 +134,16 @@ describe("a mouse on a read-only board", () => {
     act(() => frames.run());
     fire(board(), "pointerup", 630, 500, "mouse");
     expect(state().camera).toEqual({ x: -30, y: 0, zoom: 1 });
+  });
+
+  it("leaves a viewer's camera on the frame while presenting", () => {
+    useCanvasStore.setState({ presentationFrameIndex: 0 });
+    render(<WhiteboardCanvas boardId={BOARD} readOnly />);
+    fire(board(), "pointerdown", 600, 500, "mouse");
+    fire(board(), "pointermove", 630, 500, "mouse");
+    act(() => frames.run());
+    fire(board(), "pointerup", 630, 500, "mouse");
+    expect(state().camera).toEqual({ x: 0, y: 0, zoom: 1 });
   });
 
   it("still drops a commenter's comment on a click", () => {

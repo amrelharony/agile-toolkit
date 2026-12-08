@@ -191,3 +191,42 @@ describe("a hold on bare board", () => {
     expect(state().selection).toEqual(["s1"]);
   });
 });
+
+describe("while frames are presented", () => {
+  // Presenting holds the camera on the frame: the wheel, a pinch and the
+  // double-tap fit leave it alone, and so does a finger on the board.
+  beforeEach(() => {
+    act(() => useCanvasStore.setState({ presentationFrameIndex: 0 }));
+  });
+
+  it("a drag pans nothing, and isn't a tap", () => {
+    at("pointerdown", 600, 500);
+    at("pointermove", 650, 520);
+    act(() => frames.run());
+    at("pointermove", 700, 540);
+    act(() => frames.run());
+    at("pointerup", 700, 540);
+    expect(state().camera).toEqual({ x: 0, y: 0, zoom: 1 });
+    expect(state().marquee).toBeNull();
+    expect(state().selection).toEqual(["s1"]);
+  });
+
+  it("a tap still clears the selection", () => {
+    at("pointerdown", 600, 500);
+    at("pointerup", 600, 500);
+    expect(state().selection).toEqual([]);
+  });
+
+  it("a hold shows no ring, buzzes nothing and opens no menu", () => {
+    vi.useFakeTimers();
+    at("pointerdown", 600, 500);
+    act(() => {
+      vi.advanceTimersByTime(LONG_PRESS_MS);
+    });
+    expect(screen.queryByTestId("board-hold-ring")).not.toBeInTheDocument();
+    expect(haptics.fire).not.toHaveBeenCalled();
+    at("pointerup", 600, 500);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(state().selection).toEqual(["s1"]);
+  });
+});
