@@ -924,7 +924,15 @@ describe("the edit bar", () => {
 });
 
 describe("the edited object kept above the keyboard", () => {
-  /** The edit bar's box on screen, 48 px tall over a keyboard from 300 down. */
+  /**
+   * The edit bar's box on screen, 48 px tall, where its style puts it now:
+   * its bottom its lift above the board's (600), as laid out.
+   */
+  function barBoxNow(bar: HTMLElement): [number, number, number, number] {
+    const lift = /(\d+)px\)$/.exec(bar.parentElement?.style.bottom ?? "");
+    const bottom = 600 - (lift ? Number(lift[1]) : 8);
+    return [0, bottom - 48, 800, bottom];
+  }
   function stubChrome() {
     return vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
       this: HTMLElement
@@ -932,7 +940,7 @@ describe("the edited object kept above the keyboard", () => {
       const chrome = this.hasAttribute("data-board-chrome");
       const bar = chrome && this.getAttribute("data-testid") === "edit-accessory-bar";
       const [left, top, right, bottom] = bar
-        ? [0, 244, 800, 292]
+        ? barBoxNow(this)
         : chrome
           ? [0, 0, 0, 0]
           : [0, 0, 800, 600];
@@ -988,7 +996,9 @@ describe("the edited object kept above the keyboard", () => {
     const cam = state().camera;
     expect(cam.zoom).toBe(1);
     expect(cam.x).toBe(0);
-    // Its bottom (400) 8 px over the bar's top (244).
+    // Its bottom (400) 8 px over the bar's top (244), the bar 8 px over
+    // the keyboard (from 300).
+    expect(editBar().parentElement!.style.bottom).toContain("308px");
     expect(400 - cam.y).toBe(236);
   });
 
@@ -1000,15 +1010,19 @@ describe("the edited object kept above the keyboard", () => {
     select("s1");
     tap(objectEl("s1"), 150, 350);
     act(() => frames.run(2));
-    // A taller keyboard (400 px): its top, 200, is over the bar now.
+    // A taller keyboard (400 px): its top, 200, is over the bar's old
+    // place. The bar rises to 8 px over it (144 to 192), and the sticky
+    // is revealed again from there, not from where the bar was a frame
+    // ago (which counted for less than the keyboard: 8 px over 200).
     keyboard(200);
     act(() => {
       fire("resize");
       frames.run(2);
     });
+    expect(editBar().parentElement!.style.bottom).toContain("408px");
     const cam = state().camera;
     expect(cam.zoom).toBe(1);
-    expect(400 - cam.y).toBe(192);
+    expect(400 - cam.y).toBe(136);
   });
 
   it("on a wider touch screen too, from the keyboard alone; not for a mouse's edit", () => {

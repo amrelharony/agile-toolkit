@@ -1682,9 +1682,12 @@ export function WhiteboardCanvas({
   // The object being edited, kept clear of the keyboard and the edit bar
   // (both off the safe rect, lib/board-safe-rect): as its edit opens, and
   // again as the keyboard comes up or moves (the visual viewport's resize
-  // and scroll), once the chrome is where it settles. A pan only, never a
-  // zoom. On a compact board, or for an edit a finger or a pen opened (a
-  // tablet's keyboard covers its board too): a mouse's leaves the view be.
+  // and scroll) and as the edit bar rises with it (onEditBarPlaced: read
+  // before the bar has moved, it counts for less than the keyboard and
+  // the object lands under it), once the chrome is where it settles. A
+  // pan only, never a zoom. On a compact board, or for an edit a finger or
+  // a pen opened (a tablet's keyboard covers its board too): a mouse's
+  // leaves the view be.
   const revealEditing = useCallback(
     (id: string) => {
       const viewport = viewportRef.current;
@@ -1701,6 +1704,7 @@ export function WhiteboardCanvas({
     },
     [viewportRef, size, compactBoard, setCamera]
   );
+  const revealEditingAgainRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (editingObjectId === null || (!compactBoard && !lastPressWasTouch())) return;
     const id = editingObjectId;
@@ -1710,15 +1714,18 @@ export function WhiteboardCanvas({
       cancel = afterBoardChromeSettles(() => revealEditing(id));
     };
     reveal();
+    revealEditingAgainRef.current = reveal;
     const vv = window.visualViewport;
     vv?.addEventListener("resize", reveal);
     vv?.addEventListener("scroll", reveal);
     return () => {
       cancel();
+      if (revealEditingAgainRef.current === reveal) revealEditingAgainRef.current = null;
       vv?.removeEventListener("resize", reveal);
       vv?.removeEventListener("scroll", reveal);
     };
   }, [editingObjectId, compactBoard, revealEditing]);
+  const onEditBarPlaced = useCallback(() => revealEditingAgainRef.current?.(), []);
 
   // A compact board's edit bar (edit-accessory-bar), in the bottom row's
   // place while an object's text is edited. Done ends the edit as a tap
@@ -2130,6 +2137,7 @@ export function WhiteboardCanvas({
           objectsById={objectsById}
           onDone={finishEdit}
           onStyle={styleFromEdit}
+          onPlaced={onEditBarPlaced}
         />
       ) : (
         <BoardStatusSlot status={boardStatus} onAction={onStatusAction} />

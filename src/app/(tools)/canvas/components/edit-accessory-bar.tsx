@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import {
   BetweenHorizontalEnd,
   Bold,
@@ -50,6 +51,10 @@ export function editBarLift(viewportBottom: number, clientHeight: number, areaBo
  * prevented), so the keyboard stays up through them and what's typed goes
  * on where it was. Style is the exception: the peek takes focus, so the
  * edit finishes first and the peek opens on the object.
+ *
+ * `onPlaced` is called each time it has moved, once it stands in its new
+ * place: what keeps clear of it (the edited object's reveal) reads it
+ * there, not where it was a keyboard ago.
  */
 export function EditAccessoryBar({
   viewportRef,
@@ -57,6 +62,7 @@ export function EditAccessoryBar({
   objectsById,
   onDone,
   onStyle,
+  onPlaced,
 }: {
   /** The board viewport, which the bar is placed in. */
   viewportRef: RefObject<HTMLElement | null>;
@@ -67,27 +73,33 @@ export function EditAccessoryBar({
   onDone: () => void;
   /** Finishes the edit and opens the selection's Style peek. */
   onStyle: () => void;
+  /** It stands in a new place (above a keyboard that moved), laid out. */
+  onPlaced?: () => void;
 }) {
   const session = useEditSessionStore((s) => s.session);
   const marks = useEditSessionStore((s) => s.marks);
   const probeRef = useRef<HTMLSpanElement>(null);
   const [lift, setLift] = useState<number | null>(null);
 
-  // Placed before it paints, and again a frame after the keyboard moves.
+  // Placed before it paints, and again a frame after the keyboard moves:
+  // then in the page at once (flushSync), not a render later, so what reads
+  // it in that frame (the edited object's reveal) finds it where it is.
   useLayoutEffect(() => {
-    const measure = () => {
+    const measure = (now: boolean) => {
       const viewport = viewportRef.current;
       if (!viewport) return;
       const area = measureVisibleArea(probeRef.current);
       const clientHeight = document.documentElement.clientHeight || window.innerHeight;
       const next = editBarLift(viewport.getBoundingClientRect().bottom, clientHeight, area.bottom);
-      setLift((prev) => (prev === next ? prev : next));
+      const place = () => setLift((prev) => (prev === next ? prev : next));
+      if (now) flushSync(place);
+      else place();
     };
-    measure();
+    measure(false);
     let frame = 0;
     const later = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(measure);
+      frame = requestAnimationFrame(() => measure(true));
     };
     const vv = window.visualViewport;
     vv?.addEventListener("resize", later);
@@ -100,6 +112,11 @@ export function EditAccessoryBar({
       window.removeEventListener("resize", later);
     };
   }, [viewportRef]);
+  const onPlacedRef = useRef(onPlaced);
+  onPlacedRef.current = onPlaced;
+  useLayoutEffect(() => {
+    if (lift !== null) onPlacedRef.current?.();
+  }, [lift]);
 
   const box: CSSProperties = {
     left: "var(--board-row-left, 0.5rem)",
