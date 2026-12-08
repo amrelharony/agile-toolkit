@@ -14,7 +14,14 @@
 import { z } from "zod";
 import { nanoid } from "nanoid";
 import { defineCrudActions, type CrudEnv } from "../define-crud";
-import { countWords, dateWords, detailLine, quotedWords, type DetailField } from "../confirm-words";
+import {
+  countWords,
+  dateWords,
+  detailLine,
+  quotedList,
+  quotedWords,
+  type DetailField,
+} from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   AARRR_STAGES,
@@ -237,6 +244,7 @@ import { hiringPlanLockProblem } from "@/lib/hiring/lock";
 import { linkConfirmLine, teamRemoval } from "@/lib/team-topologies/model";
 import { charterSentence } from "@/lib/test-sessions/model";
 import { delegationBoardProblems, teamValueSetProblems } from "@/lib/management-kit/rows";
+import { valueName } from "@/lib/management-kit/sorts";
 import { HYPOTHESIS_UNIT_MAX } from "@/lib/hypotheses/model";
 import { isExampleId } from "@/lib/utils/example-id";
 import { isTimeZone } from "@/lib/team-time/zones";
@@ -6500,6 +6508,32 @@ const AssessmentRoundSchema = z
   })
   .refine(fitsRow, tooBigToSave("assessment round")) as unknown as z.ZodType<AssessmentRound>;
 
+/**
+ * An assessment round's write on the confirm card, when it names the team a
+ * Team Types round is about: the round, then the team by its name on the
+ * team map, never its id. Null otherwise, so the fields read one by one
+ * (nothing else on a round is an id the card would show), and where the
+ * write is refused: a merged round the schema turns down, or a coach's own
+ * conflict view, which is never changed here.
+ */
+function assessmentRoundDetail(
+  sent: Readonly<Record<string, unknown>>,
+  current: AssessmentRound | undefined
+): string | null {
+  if (sent.subject === undefined || (current && isPrivateView(current))) return null;
+  const parsed = AssessmentRoundSchema.safeParse({ ...current, ...sent, id: current?.id ?? "new" });
+  if (!parsed.success) return null;
+  const round = parsed.data;
+  const team = (ws().orgTeams ?? []).find((t) => t?.id === round.subject);
+  const fields: DetailField[] = [
+    ["Round", quotedWords(round.name)],
+    team ? ["Team", quotedWords(team.name)] : ["A team not on the team map", ""],
+  ];
+  if (sent.date !== undefined) fields.push(["Taken", dateWords(round.date) ?? ""]);
+  if (sent.responses !== undefined) fields.push(["Responses", String(round.responses)]);
+  return detailLine(fields);
+}
+
 defineCrudActions<AssessmentRound>({
   toolId: "workspace.assessment_round",
   entityName: "assessment round (totals per statement, never anyone's answers)",
@@ -6515,6 +6549,7 @@ defineCrudActions<AssessmentRound>({
   beforeWrite: async (_next, current) => {
     if (current && isPrivateView(current)) throw new Error(PRIVATE_VIEW_REFUSAL);
   },
+  confirmDetail: assessmentRoundDetail,
   confirmName: (r) => deleteName("Round", r.name, ["Taken", dateWords(r.date)]),
 });
 
@@ -7392,6 +7427,48 @@ const TeamValueSetSchema = z
   )
   .refine(fitsRow, tooBigToSave("set of team values")) as unknown as z.ZodType<TeamValueSet>;
 
+/**
+ * A team values write on the confirm card: the set by its title, then the
+ * values by the names the page shows (a deck card's title, or the team's
+ * own value's name), never their ids ("openness", "own-1"). Null, for the
+ * fields read one by one, where the write is refused: a merged set the
+ * schema or teamValueSetProblems turns down.
+ */
+function teamValueSetDetail(
+  sent: Readonly<Record<string, unknown>>,
+  current: TeamValueSet | undefined
+): string | null {
+  const parsed = TeamValueSetSchema.safeParse({ ...current, ...sent, id: current?.id ?? "new" });
+  if (!parsed.success || teamValueSetProblems(parsed.data, current).length > 0) return null;
+  const set = parsed.data;
+  const names = (ids: readonly string[]) => quotedList(ids.map((id) => valueName(id, set.custom)));
+  const fields: DetailField[] = [
+    [sent.title !== undefined || !current ? "Title" : "Values", quotedWords(set.title)],
+  ];
+  // A list sent empty clears what the set had; on a new set it says nothing.
+  if (set.agreed.length && sent.agreed !== undefined) fields.push(["Agreed", names(set.agreed)]);
+  else if (sent.agreed !== undefined && current?.agreed.length) {
+    fields.push(["Clears the agreed values", ""]);
+  }
+  if (sent.shortlist !== undefined) fields.push(["Shortlist", names(set.shortlist)]);
+  const own = quotedList((set.custom ?? []).map((c) => c.name));
+  if (own && sent.custom !== undefined) fields.push(["Own values", own]);
+  else if (sent.custom !== undefined && current?.custom?.length) {
+    fields.push(["Clears the team's own values", ""]);
+  }
+  if (sent.lines !== undefined) {
+    fields.push(["What each looks like at work", countWords(set.lines?.length ?? 0, "line")]);
+  }
+  if (["points", "counts", "ballots", "source"].some((k) => sent[k] !== undefined)) {
+    fields.push(["The ranking", ""]);
+  }
+  if (sent.date !== undefined) fields.push(["Date", dateWords(set.date) ?? ""]);
+  if (typeof sent.note === "string" && sent.note.trim())
+    fields.push(["Note", quotedWords(sent.note)]);
+  else if (sent.note !== undefined && current?.note) fields.push(["Clears the note", ""]);
+  return detailLine(fields);
+}
+
 defineCrudActions<TeamValueSet>({
   toolId: "workspace.team_value_set",
   entityName: "team values (the values a team agreed and what each looks like at work)",
@@ -7402,6 +7479,7 @@ defineCrudActions<TeamValueSet>({
   generateId: () => `tvs_${nanoid(8)}`,
   prepare: (next, current) =>
     stampedTimes(unlessRefused(next, teamValueSetProblems(next, current)), current),
+  confirmDetail: teamValueSetDetail,
   confirmName: (v) => deleteName("Values", v.title),
 });
 
