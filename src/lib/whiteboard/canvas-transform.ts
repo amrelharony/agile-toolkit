@@ -121,8 +121,14 @@ export function fitToRects(
 
 /** The camera's x (or y) that brings [lo, hi] into [safeLo, safeHi], or `at`. */
 function panAxis(at: number, lo: number, hi: number, safeLo: number, safeHi: number): number {
-  // Larger than the room: its centre goes to the room's centre.
-  if (hi - lo > safeHi - safeLo) return at + (lo + hi) / 2 - (safeLo + safeHi) / 2;
+  if (hi - lo > safeHi - safeLo) {
+    // Larger than the room: it fills the room, by the least pan that does
+    // (its near edge to the room's edge), and where it already does, it
+    // stays (a frame tapped by its name keeps that name under the finger).
+    if (lo > safeLo) return at + lo - safeLo;
+    if (hi < safeHi) return at + hi - safeHi;
+    return at;
+  }
   if (lo < safeLo) return at + lo - safeLo;
   if (hi > safeHi) return at + hi - safeHi;
   return at;
@@ -132,9 +138,10 @@ function panAxis(at: number, lo: number, hi: number, safeLo: number, safeHi: num
  * Pan (never zoom) just far enough to bring `rect` (world units) inside
  * `safe` (viewport px, e.g. lib board-safe-rect's rect clear of the
  * chrome), less `margin` px on each side. Already inside: the camera as it
- * is. Along an axis it's larger than the room, its centre goes to the
- * room's centre. A touch selection is revealed this way, with the view
- * the person chose kept as it was.
+ * is. Along an axis it's larger than the room, it is made to fill the
+ * room by the least pan, and left where it already does. A touch
+ * selection is revealed this way, with the view the person chose kept as
+ * it was.
  */
 export function panRectIntoView(cam: Camera, rect: Rect, safe: Rect, margin = 8): Camera {
   const z = safeZoom(cam.zoom);

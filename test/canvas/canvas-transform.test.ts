@@ -141,10 +141,23 @@ describe("panRectIntoView", () => {
     expect(worldToScreen({ x: 10, y: 20 }, next).y).toBeCloseTo(64);
   });
 
-  it("centres a rect larger than the room along that axis", () => {
-    const next = panRectIntoView(cam(0, 0, 1), { x: 0, y: 0, w: 1000, h: 100 }, safe);
-    expect(next.zoom).toBe(1);
-    expect(worldToScreen({ x: 500, y: 0 }, next).x).toBeCloseTo(200);
+  it("leaves a rect larger than the room where it already fills the room along that axis", () => {
+    // A frame wider than the board, tapped by its name near the left edge.
+    const c = cam(0, 0, 1);
+    expect(panRectIntoView(c, { x: 4, y: 100, w: 1000, h: 100 }, safe)).toBe(c);
+    // Taller than the room too, filling it: still nothing to do.
+    expect(panRectIntoView(c, { x: 4, y: -50, w: 1000, h: 700 }, safe)).toBe(c);
+  });
+
+  it("brings a rect larger than the room to fill it by the least pan", () => {
+    // Its left edge in the room, leaving room empty: that edge to the room's.
+    const right = panRectIntoView(cam(0, 0, 1), { x: 100, y: 100, w: 1000, h: 100 }, safe);
+    expect(right.zoom).toBe(1);
+    expect(worldToScreen({ x: 100, y: 100 }, right).x).toBeCloseTo(8);
+    expect(right.y).toBe(0);
+    // Its right edge in the room: that edge to the room's.
+    const left = panRectIntoView(cam(0, 0, 1), { x: -800, y: 100, w: 1000, h: 100 }, safe);
+    expect(worldToScreen({ x: 200, y: 100 }, left).x).toBeCloseTo(392);
   });
 
   it("returns the camera for non-finite input", () => {
