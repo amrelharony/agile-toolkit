@@ -313,6 +313,133 @@ describe("mark_items and set_run_status", () => {
   });
 });
 
+describe("confirm cards", () => {
+  const action = (name: string) => registry.get(`tool.liberating_structures.${name}`)!;
+  const detail = (name: string, p: Record<string, unknown>) =>
+    action(name).confirmDetail!(action(name).paramsSchema.parse(p) as never);
+
+  it("start_run names the structure, then the run under the run header's labels", async () => {
+    expect(
+      await detail("start_run", {
+        structureId: "ls-star",
+        title: "How we work together",
+        invite: "What makes us strong?",
+        date: "2026-12-06",
+        people: 6,
+      })
+    ).toBe(
+      "Structure: Generative Relationships STAR · What it's about: “How we work together” · The question: “What makes us strong?” · 2 more"
+    );
+    expect(
+      await detail("start_run", {
+        structureId: "ws-force-field",
+        title: "Pair by default",
+        date: "2026-12-06",
+      })
+    ).toBe("Structure: Force Field · What it's about: “Pair by default” · Day: 6 Dec 2026");
+    // start_run would refuse a format that keeps nothing: the card falls back.
+    expect(await detail("start_run", { structureId: "ls-impromptu", title: "x" })).toBeNull();
+  });
+
+  it("add_run_items names the run, the section by its label and the lines that go in", async () => {
+    ws().upsertWorkshopRun(own(EX_FF, "wsrun_ff"));
+    ws().upsertWorkshopRun(EX_FF);
+    const items = (...texts: string[]) => texts.map((text) => ({ text }));
+    expect(
+      await detail("add_run_items", {
+        runId: "wsrun_ff",
+        section: "push",
+        items: items(
+          "Faster feedback from the pipeline",
+          "Management backs it",
+          "Short stories",
+          "Good tests"
+        ),
+      })
+    ).toBe(
+      "Run: “Move to trunk-based development” · Section: Pushing for it · Lines: “Management backs it”, “Short stories” and 1 more"
+    );
+    expect(
+      await detail("add_run_items", {
+        runId: "wsrun_ff",
+        section: "do",
+        items: items("Flag every change"),
+        replace: true,
+      })
+    ).toBe(
+      "Run: “Move to trunk-based development” · Section: What we'll do · Replaces its lines with: “Flag every change”"
+    );
+    // add_run_items would refuse: the card falls back to its own reading.
+    const refused = [
+      { runId: "nope", section: "do" },
+      { runId: EX_FF.id, section: "do" },
+      { runId: "wsrun_ff", section: "nope" },
+      { runId: "wsrun_ff", section: "change" },
+    ];
+    for (const p of refused) {
+      expect(await detail("add_run_items", { ...p, items: items("A line") }), p.section).toBeNull();
+    }
+    expect(
+      await detail("add_run_items", {
+        runId: "wsrun_ff",
+        section: "push",
+        items: items("faster feedback from the pipeline"),
+      })
+    ).toBeNull();
+  });
+
+  it("mark_items names the run and each line's marks in the run's words, never a skipped one", async () => {
+    ws().upsertWorkshopRun(own(EX_HNW, "wsrun_hnw"));
+    ws().upsertWorkshopRun(own(EX_LDJ, "wsrun_ldj"));
+    ws().upsertWorkshopRun(EX_HNW);
+    expect(
+      await detail("mark_items", {
+        runId: "wsrun_hnw",
+        marks: [
+          { itemId: "ex-hnw-6", colour: "wow" },
+          { itemId: "ex-hnw-1", votes: 3 },
+          { itemId: "ex-hnw-2", colour: null },
+        ],
+      })
+    ).toBe(
+      "Run: “Experiments for next quarter” · Marks: “Rewrite the app for watches” (Wow), “A weekly changelog email” (no colour)"
+    );
+    expect(
+      await detail("mark_items", {
+        runId: "wsrun_ldj",
+        marks: [
+          { itemId: "ex-ldj-i1", votes: 7, effort: 2, impact: null },
+          { itemId: "ex-ldj-p1", votes: 1 },
+          { itemId: "ex-ldj-p2", votes: 0 },
+        ],
+      })
+    ).toBe(
+      "Run: “Releases slip every sprint” · Marks: “Two people can sign off, not one” (7 votes, effort 2/5, no impact), “Release sign-off waits for one person” (1 vote) and 1 more"
+    );
+    // mark_items would refuse: the card falls back to its own reading.
+    const mark = [{ itemId: "ex-hnw-6", colour: "now" }];
+    expect(await detail("mark_items", { runId: EX_HNW.id, marks: mark })).toBeNull();
+    expect(await detail("mark_items", { runId: "nope", marks: mark })).toBeNull();
+    expect(
+      await detail("mark_items", { runId: "wsrun_hnw", marks: [{ itemId: "nope", colour: "now" }] })
+    ).toBeNull();
+  });
+
+  it("set_run_status names the run, and says whether it marks it done or reopens it", async () => {
+    ws().upsertWorkshopRun(own(EX_FF, "wsrun_ff"));
+    ws().upsertWorkshopRun(EX_FF);
+    const label = (p: Record<string, unknown>) =>
+      (action("set_run_status").confirmLabel as (params: unknown) => string)(p);
+    expect(label({ runId: "wsrun_ff", status: "done" })).toBe("Mark this run done");
+    expect(label({ runId: "wsrun_ff", status: "open" })).toBe("Reopen this run");
+    expect(await detail("set_run_status", { runId: "wsrun_ff", status: "open" })).toBe(
+      "Run: “Move to trunk-based development”"
+    );
+    expect(await detail("set_run_status", { runId: EX_FF.id, status: "done" })).toBeNull();
+    expect(await detail("set_run_status", { runId: "nope", status: "done" })).toBeNull();
+  });
+});
+
 describe("over MCP", () => {
   it("reads and writes the user's rows, and reads the targets there", async () => {
     const run = own(EX_LDJ, "wsrun_ldj");
