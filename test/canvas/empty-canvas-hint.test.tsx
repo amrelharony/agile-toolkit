@@ -10,6 +10,7 @@ import { render, screen } from "@testing-library/react";
  */
 
 import {
+  BOARD_BOTTOM_NOTE_VAR,
   CONNECTOR_BANNER_PLACE,
   ConnectorBanner,
   EmptyCanvasHint,
@@ -81,12 +82,20 @@ describe("ConnectorBanner", () => {
     render(<ConnectorBanner tool="connector" pendingConnectorFromId={null} />);
     const banner = screen.getByTestId("connector-banner");
     for (const c of CONNECTOR_BANNER_PLACE.split(" ")) expect(banner).toHaveClass(c);
-    expect(banner).toHaveClass("absolute", "bottom-3", "left-1/2", BOARD_Z.connectorBanner);
-    expect(banner.className).not.toMatch(/(^|\s)top-/);
-    // Over the zoom bar's row with a mouse on a narrow window; in the
-    // hint's place on touch, wrapping inside the board.
+    // 12 px up, over a note the page keeps there (the guest board's
+    // local-only alert).
     expect(banner).toHaveClass(
-      "pointer-fine:[@media(max-width:639px)]:bottom-16",
+      "absolute",
+      "bottom-[calc(0.75rem+var(--board-bottom-note,0px))]",
+      "left-1/2",
+      BOARD_Z.connectorBanner
+    );
+    expect(BOARD_BOTTOM_NOTE_VAR).toBe("--board-bottom-note");
+    expect(banner.className).not.toMatch(/(^|\s)top-/);
+    // Over the zoom bar's row with a mouse on a narrow window (and that
+    // note); in the hint's place on touch, wrapping inside the board.
+    expect(banner).toHaveClass(
+      "pointer-fine:[@media(max-width:639px)]:bottom-[max(4rem,calc(0.75rem+var(--board-bottom-note,0px)))]",
       "pointer-coarse:bottom-[8.5rem]",
       "sm:pointer-coarse:bottom-[4.75rem]",
       "pointer-coarse:left-[4.5rem]",

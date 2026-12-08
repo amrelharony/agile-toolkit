@@ -43,6 +43,17 @@ import { useFitToContent } from "@/app/(tools)/canvas/hooks/use-fit-to-content";
 import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
 import { isRealtimeAvailable } from "@/lib/realtime/supabase-client";
+import { cn } from "@/lib/utils";
+
+/**
+ * The room the "Realtime is not configured" alert takes from the board's
+ * bottom edge: its own offset (its `bottom-[…]`) and its height, one line
+ * of text (two below sm, where it wraps). It sits bottom-centre, where the
+ * connector banner goes too: the banner keeps above it
+ * (BOARD_BOTTOM_NOTE_VAR).
+ */
+const REALTIME_ALERT_ROOM =
+  "[--board-bottom-note:calc(max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))+1.875rem)] max-sm:[--board-bottom-note:calc(max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))+2.875rem)]";
 
 interface Props {
   boardId: string;
@@ -179,7 +190,7 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
           </div>
         </header>
 
-        <div className="relative flex-1 min-h-0">
+        <div className={cn("relative flex-1 min-h-0", !realtimeOn && REALTIME_ALERT_ROOM)}>
           {/* A full-size box, like the zoom controls' below, so the rail
             places itself against the board as it does on /canvas. A 0x0
             box at left-2 top-2 offset it twice and gave its height (a

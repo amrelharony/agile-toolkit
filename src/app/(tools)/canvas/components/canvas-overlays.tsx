@@ -184,16 +184,26 @@ export function SpotlightCutout(props: {
 }
 
 /**
- * Where the connector banner sits: bottom-centre. It used to be
- * top-centre, which is the board toolbar's place: the board viewport is
- * its own stacking context now (lib/layers.ts), so the toolbar, out on the
- * stage, would paint over it. Below `sm` with a mouse it sits above the
- * zoom bar in the bottom-right corner; on a touch screen it takes the
- * empty-board hint's place, above the zoom controls on the left
- * (EMPTY_HINT_TOUCH_PLACE), and wraps rather than run off the board.
+ * A note the page keeps at the board's bottom-centre (the guest board's
+ * "Realtime is not configured" alert) sets this custom property on an
+ * element around the board to the room it takes from the board's bottom
+ * edge. The connector banner, bottom-centre too, keeps above it: the note
+ * is out of the board viewport, so it would paint over the banner.
+ */
+export const BOARD_BOTTOM_NOTE_VAR = "--board-bottom-note";
+
+/**
+ * Where the connector banner sits: bottom-centre, above a page's note
+ * there (BOARD_BOTTOM_NOTE_VAR). It used to be top-centre, which is the
+ * board toolbar's place: the board viewport is its own stacking context
+ * now (lib/layers.ts), so the toolbar, out on the stage, would paint over
+ * it. Below `sm` with a mouse it sits above the zoom bar in the
+ * bottom-right corner; on a touch screen it takes the empty-board hint's
+ * place, above the zoom controls on the left (EMPTY_HINT_TOUCH_PLACE),
+ * and wraps rather than run off the board.
  */
 export const CONNECTOR_BANNER_PLACE =
-  "bottom-3 left-1/2 -translate-x-1/2 pointer-fine:[@media(max-width:639px)]:bottom-16 pointer-coarse:bottom-[8.5rem] sm:pointer-coarse:bottom-[4.75rem] pointer-coarse:left-[4.5rem] pointer-coarse:right-3 pointer-coarse:translate-x-0";
+  "bottom-[calc(0.75rem+var(--board-bottom-note,0px))] left-1/2 -translate-x-1/2 pointer-fine:[@media(max-width:639px)]:bottom-[max(4rem,calc(0.75rem+var(--board-bottom-note,0px)))] pointer-coarse:bottom-[8.5rem] sm:pointer-coarse:bottom-[4.75rem] pointer-coarse:left-[4.5rem] pointer-coarse:right-3 pointer-coarse:translate-x-0";
 
 /**
  * Tiny instructional banner when the connector tool is active
