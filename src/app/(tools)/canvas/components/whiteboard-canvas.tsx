@@ -99,7 +99,7 @@ import {
   type ScreenBox,
 } from "../lib/board-safe-rect";
 import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
-import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
+import { useBoardChromeStore, type BoardSheetId } from "../hooks/use-board-chrome-store";
 import { useAiPanel, useAiPanelSync } from "../hooks/use-ai-panel";
 import { useStageChromeInsets } from "../hooks/use-stage-chrome-insets";
 import type { TouchLongPress } from "../hooks/use-canvas-touch-gestures";
@@ -113,6 +113,16 @@ import { KeyboardProxy } from "./keyboard-proxy";
 import { EditAccessoryBar } from "./edit-accessory-bar";
 import { beginTouchEdit, lastPressWasTouch, useEditOnTouch } from "../hooks/use-edit-on-touch";
 import { isTextEntryTarget } from "@/lib/whiteboard/keyboard";
+
+/**
+ * The sheets that stay open beside a compact board, which stays in use
+ * under them (not modal: no scrim): they give way to an edit as it opens.
+ */
+const SHEETS_BESIDE_THE_BOARD: ReadonlySet<BoardSheetId> = new Set<BoardSheetId>([
+  "style",
+  "pen",
+  "ai",
+]);
 
 interface WhiteboardCanvasProps {
   boardId: string;
@@ -1656,6 +1666,18 @@ export function WhiteboardCanvas({
       revealSelection(ids, ids ? "keep" : "fill");
     });
   }, [boardSheet, compactBoard, selectionKey, revealSelection]);
+
+  // An edit on a compact board has its bottom, and the keyboard, to
+  // itself: a sheet that stays open beside the board (the selection's
+  // Style peek, the Pen's, the AI insights) gives way as one opens. Left
+  // open, it rises with the keyboard over the edit bar (both sit on it, the
+  // sheet a layer above) and over the object being typed in. The edit
+  // bar's Style brings the peek back once the edit is done.
+  useEffect(() => {
+    if (!compactBoard || editingObjectId === null) return;
+    const chrome = useBoardChromeStore.getState();
+    if (chrome.sheet && SHEETS_BESIDE_THE_BOARD.has(chrome.sheet)) chrome.closeSheet();
+  }, [compactBoard, editingObjectId]);
 
   // The object being edited, kept clear of the keyboard and the edit bar
   // (both off the safe rect, lib/board-safe-rect): as its edit opens, and

@@ -831,6 +831,27 @@ describe("the edit bar", () => {
     expect(state().editingObjectId).toBe("m2");
   });
 
+  it("is never under a sheet left open beside the board: the sheet gives way as the edit opens", () => {
+    renderBoard();
+    select("r1");
+    tapButton(within(selectionBar()).getByRole("button", { name: "Style" }));
+    expect(useBoardChromeStore.getState().sheet).toBe("style");
+    expect(screen.getByTestId("style-sheet")).toBeInTheDocument();
+    // The peek leaves the board in use: a tap again on the object edits it.
+    tap(objectEl("r1"), 350, 150);
+    expect(state().editingObjectId).toBe("r1");
+    expect(useBoardChromeStore.getState().sheet).toBeNull();
+    expect(screen.queryByTestId("style-sheet")).toBeNull();
+    expect(editBar()).toBeInTheDocument();
+    // The Pen's peek and the AI insights, the other two, the same.
+    for (const sheet of ["pen", "ai"] as const) {
+      endEdit();
+      act(() => useBoardChromeStore.getState().openSheet(sheet, { focus: false }));
+      act(() => state().setEditingObjectId("r1"));
+      expect(useBoardChromeStore.getState().sheet).toBeNull();
+    }
+  });
+
   it("Style finishes the edit, keeping the text, and opens the Style peek", () => {
     renderBoard();
     select("r1");
