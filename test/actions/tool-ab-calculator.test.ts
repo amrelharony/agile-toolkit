@@ -297,6 +297,64 @@ describe("record_counts", () => {
   });
 });
 
+describe("the confirm cards", () => {
+  const detail = (verb: string, p: Record<string, unknown>) =>
+    action(verb).confirmDetail!(action(verb).paramsSchema.parse(p) as never);
+
+  it("name the test, and each version's counts as the counts form asks for them", async () => {
+    useWorkspaceStore.setState({
+      abTests: [
+        test({
+          variants: [
+            { id: "a", name: "Long form", visitors: 0, conversions: 0 },
+            { id: "b", name: " ", visitors: 0, conversions: 0 },
+          ],
+        }),
+      ],
+    });
+    expect(
+      await detail("record_counts", {
+        testId: "t1",
+        variants: [
+          { id: "b", visitors: 2000, conversions: 240 },
+          { id: "a", visitors: 2010, conversions: 201 },
+        ],
+      })
+    ).toBe(
+      "A/B test: “Shorter form” · Long form: 2,010 visitors, 201 conversions · B: 2,000 visitors, 240 conversions"
+    );
+    // The card writes nothing.
+    expect(stored("t1")?.variants[0].visitors).toBe(0);
+  });
+
+  it("name the test and the decision as its buttons do, and the note", async () => {
+    useWorkspaceStore.setState({ abTests: [test({ name: "  " })] });
+    expect(await detail("set_decision", { testId: "t1", decision: "ship", note: "B wins." })).toBe(
+      "A/B test: “Untitled test” · Decision: Ship B · Note: “B wins.”"
+    );
+    expect(await detail("set_decision", { testId: "t1", decision: "rerun" })).toBe(
+      "A/B test: “Untitled test” · Decision: Run it again"
+    );
+    expect(await detail("set_decision", { testId: "t1", decision: null, note: "" })).toBe(
+      "A/B test: “Untitled test” · Clears the decision · Clears the note"
+    );
+  });
+
+  it("fall back to the arguments when the verb would refuse", async () => {
+    useWorkspaceStore.setState({ abTests: [test()] });
+    const counts = (a: string, b: string) => [
+      { id: a, visitors: 1, conversions: 0 },
+      { id: b, visitors: 1, conversions: 0 },
+    ];
+    expect(
+      await detail("record_counts", { testId: "nope", variants: counts("a", "b") })
+    ).toBeNull();
+    expect(await detail("record_counts", { testId: "t1", variants: counts("a", "a") })).toBeNull();
+    expect(await detail("record_counts", { testId: "t1", variants: counts("a", "c") })).toBeNull();
+    expect(await detail("set_decision", { testId: "nope", decision: "keep" })).toBeNull();
+  });
+});
+
 describe("set_decision", () => {
   it("records the decision with a note, and clears both", async () => {
     useWorkspaceStore.setState({ abTests: [test({ note: "old" })] });
