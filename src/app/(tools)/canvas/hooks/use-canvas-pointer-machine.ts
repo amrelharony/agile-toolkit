@@ -1599,21 +1599,29 @@ export function useCanvasPointerMachine(params: {
         setDrag(null);
         if ((dragGuidesRef.current?.length ?? 0) > 0) setDragGuides([]);
       }
+      // A resize or rotation that never passed its slop (a tap on a handle
+      // or the knob) changed nothing, so it goes in no log: the activity
+      // stream is stored and sent to everyone on the board. One without a
+      // step (set up elsewhere) logs as before.
       if (resize) {
-        log(CANVAS_ACTIONS.OBJECT_UPDATED, { id: resize.objectId, action: "resize" });
-        const count = resize.initialRects ? Object.keys(resize.initialRects).length : 1;
-        logActivity(
-          "resized",
-          count === 1
-            ? `Resized ${objectsById.get(resize.objectId)?.type ?? "object"}`
-            : `Resized ${count} objects`
-        );
+        if (resize.step?.started ?? true) {
+          log(CANVAS_ACTIONS.OBJECT_UPDATED, { id: resize.objectId, action: "resize" });
+          const count = resize.initialRects ? Object.keys(resize.initialRects).length : 1;
+          logActivity(
+            "resized",
+            count === 1
+              ? `Resized ${objectsById.get(resize.objectId)?.type ?? "object"}`
+              : `Resized ${count} objects`
+          );
+        }
         setResize(null);
       }
       if (rotation) {
-        const count = Object.keys(rotation.initialRotations).length;
-        log(CANVAS_ACTIONS.OBJECT_UPDATED, { count, action: "rotate" });
-        logActivity("rotated", count === 1 ? `Rotated 1 object` : `Rotated ${count} objects`);
+        if (rotation.step?.started ?? true) {
+          const count = Object.keys(rotation.initialRotations).length;
+          log(CANVAS_ACTIONS.OBJECT_UPDATED, { count, action: "rotate" });
+          logActivity("rotated", count === 1 ? `Rotated 1 object` : `Rotated ${count} objects`);
+        }
         setRotation(null);
       }
       // Commit drawing-in-progress.

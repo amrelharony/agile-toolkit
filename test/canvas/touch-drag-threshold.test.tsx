@@ -36,7 +36,7 @@ let restoreLayout: () => void;
 
 beforeEach(() => {
   restoreLayout = stubBoardLayout();
-  useWorkspaceStore.setState({ whiteboardObjects: [s1] });
+  useWorkspaceStore.setState({ whiteboardObjects: [s1], whiteboardActivityLog: [] });
   useCanvasStore.setState({
     selection: [],
     tool: "select",
@@ -64,6 +64,9 @@ const find = (id: string) =>
   (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id) as
     | WhiteboardObject
     | undefined;
+/** The board's activity stream, as everyone on the board sees it. */
+const activity = () =>
+  (useWorkspaceStore.getState().whiteboardActivityLog ?? []).map((e) => e.summary);
 
 /** Press `el`, then move and lift on the board, as the captured pointer does. */
 const press = (el: Element, type: string, x: number, y: number) =>
@@ -176,6 +179,33 @@ describe("the selection handles", () => {
     expect(find("s1")?.rotation).toBe(90);
     expect(canUndo()).toBe(true);
     lift("touch", 300, 180);
+  });
+
+  it("a tap on a handle or the knob changes nothing, and goes in no log", () => {
+    const { canUndo } = renderBoard();
+    selectSticky();
+    press(document.querySelector('[style*="cursor: ew-resize"]')!, "touch", 300, 180);
+    move("touch", 305, 180);
+    lift("touch", 305, 180);
+    press(screen.getByRole("slider", { name: "Rotate selection" }), "touch", 200, 76);
+    move("touch", 203, 79);
+    lift("touch", 203, 79);
+    expect(find("s1")).toEqual(s1);
+    expect(canUndo()).toBe(false);
+    // The activity stream is stored and sent to everyone on the board.
+    expect(activity()).toEqual([]);
+  });
+
+  it("a resize and a rotation past the slop are logged, as before", () => {
+    renderBoard();
+    selectSticky();
+    press(document.querySelector('[style*="cursor: ew-resize"]')!, "touch", 300, 180);
+    move("touch", 330, 180);
+    lift("touch", 330, 180);
+    press(screen.getByRole("slider", { name: "Rotate selection" }), "touch", 200, 76);
+    move("touch", 300, 180);
+    lift("touch", 300, 180);
+    expect(activity()).toEqual(["Resized sticky", "Rotated 1 object"]);
   });
 });
 
