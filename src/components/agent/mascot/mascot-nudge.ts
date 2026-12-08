@@ -72,10 +72,11 @@ export const CONTROL_SELECTOR = [
 
 /**
  * Marks a surface whose content he never steps aside for: a board's own
- * objects and their controls (the canvas viewport) move with the board and
- * sit under him only until it's panned, so standing aside for a vote's
- * button would send him hopping about as the board moves. Its chrome, out
- * of the marked element, still counts.
+ * objects and their controls (the canvas's world layer and its comment
+ * pins) move with the board and sit under him only until it's panned, so
+ * standing aside for a vote's button would send him hopping about as the
+ * board moves. The board's chrome, out of the marked elements (its
+ * toolbars, the selection's bars, its status line), still counts.
  */
 export const AMR_PASS_ATTR = "data-amr-pass";
 

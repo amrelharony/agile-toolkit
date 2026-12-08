@@ -318,15 +318,15 @@ describe("chooseNudge", () => {
   });
 
   describe("board content ([data-amr-pass])", () => {
-    // The canvas board's viewport carries AMR_PASS_ATTR: its objects (a
+    // The canvas board's world layer carries AMR_PASS_ATTR: its objects (a
     // vote's button, a timer's Start) move as the board pans, so he stays
-    // in his corner over them. The board's chrome, out of the viewport,
-    // still counts. (Mobile-first Canvas PR 7.)
+    // in his corner over them. The board's chrome, out of that layer,
+    // still counts. (Mobile-first Canvas PR 7; test/canvas/board-amr-pass
+    // checks where the board puts it.)
     function board() {
-      const viewport = document.createElement("div");
-      viewport.setAttribute(AMR_PASS_ATTR, "");
-      viewport.setAttribute("role", "application");
-      return viewport;
+      const world = document.createElement("div");
+      world.setAttribute(AMR_PASS_ATTR, "");
+      return world;
     }
 
     it("looks through a button on the board, and stays home", () => {
@@ -342,7 +342,7 @@ describe("chooseNudge", () => {
       expect(chooseNudge(input())).toEqual(HOME);
     });
 
-    it("still steps aside for the board's chrome out of the viewport", () => {
+    it("still steps aside for the board's chrome out of the marked layer", () => {
       setup();
       const viewport = place(board(), { left: 0, top: 56, width: 360, height: 584 });
       place(

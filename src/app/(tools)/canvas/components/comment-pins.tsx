@@ -55,6 +55,9 @@ function CommentPinsImpl({ threads, objectsById, camera, activeThreadId, onPinCl
           <button
             key={t.id}
             type="button"
+            // Board content, which moves with the camera: Amr doesn't step
+            // aside for it (canvas-world-layer).
+            data-amr-pass=""
             onClick={(e) => {
               e.stopPropagation();
               onPinClick(t.id);

@@ -55,24 +55,42 @@ export function CanvasWorldLayer(props: {
   onObjectDoubleClick: (id: string) => void;
   onCommitObjectEdit: (id: string, text: string) => void;
   onObjectMutate: (id: string, patch: Partial<WhiteboardObject>) => void;
-  onMindMapStructural?: (id: string, action: "child" | "sibling" | "promote", committedText: string) => void;
+  onMindMapStructural?: (
+    id: string,
+    action: "child" | "sibling" | "promote",
+    committedText: string
+  ) => void;
 }) {
   const {
-    camera, objects, visibleObjects, selection, selectionSet,
-    pendingConnectorFromId, previewCursor, viewportWorld,
-    drawing, editingObjectId, tagFilter, tagFilterSet, selfId,
-    onConnectorPointerDown, onObjectPointerDown, onObjectDoubleClick,
-    onCommitObjectEdit, onObjectMutate, onMindMapStructural,
+    camera,
+    objects,
+    visibleObjects,
+    selection,
+    selectionSet,
+    pendingConnectorFromId,
+    previewCursor,
+    viewportWorld,
+    drawing,
+    editingObjectId,
+    tagFilter,
+    tagFilterSet,
+    selfId,
+    onConnectorPointerDown,
+    onObjectPointerDown,
+    onObjectDoubleClick,
+    onCommitObjectEdit,
+    onObjectMutate,
+    onMindMapStructural,
   } = props;
 
   // Whether the currently-edited object is a connector. ConnectorLayer
   // reads this to switch a connector from `<text>` label to the inline
   // `<foreignObject>` editor. Lifted from the editingObjectId + a
   // type-lookup so ConnectorLayer doesn't need the full object map.
-  const editingConnectorId = editingObjectId
-    && objects.find((o) => o.id === editingObjectId)?.type === "connector"
-    ? editingObjectId
-    : null;
+  const editingConnectorId =
+    editingObjectId && objects.find((o) => o.id === editingObjectId)?.type === "connector"
+      ? editingObjectId
+      : null;
 
   // Precompute "which mind-map nodes have at least one child" so
   // ObjectRenderer doesn't walk the object list per render to decide
@@ -90,6 +108,12 @@ export function CanvasWorldLayer(props: {
 
   return (
     <div
+      // Amr never steps aside for the board's own objects: they move with
+      // the camera (mascot-nudge's AMR_PASS_ATTR). Only this layer and the
+      // comment pins carry it, not the viewport: the selection's bars, the
+      // status slot and the rest of the board's chrome inside the viewport
+      // still count for him.
+      data-amr-pass=""
       style={{
         position: "absolute",
         left: 0,
@@ -146,10 +170,7 @@ export function CanvasWorldLayer(props: {
           }
           const dimmed = !(o.tags ?? []).some((t) => tagFilterSet.has(t));
           return (
-            <div
-              key={o.id}
-              style={dimmed ? DIMMED_WRAPPER_STYLE : undefined}
-            >
+            <div key={o.id} style={dimmed ? DIMMED_WRAPPER_STYLE : undefined}>
               <ObjectRenderer
                 object={o}
                 selected={selectionSet.has(o.id)}
@@ -168,13 +189,7 @@ export function CanvasWorldLayer(props: {
         {/* In-progress drawing preview — rendered through the same
             renderer as committed objects so what-you-see-is-what-you-
             get during drag. */}
-        {drawing && (
-          <ObjectRenderer
-            key="drawing-preview"
-            object={drawing}
-            selected={false}
-          />
-        )}
+        {drawing && <ObjectRenderer key="drawing-preview" object={drawing} selected={false} />}
       </div>
     </div>
   );
