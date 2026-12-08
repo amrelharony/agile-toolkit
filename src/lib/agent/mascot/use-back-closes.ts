@@ -43,6 +43,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { replaceUrl } from "@/components/shared/on-search-params";
+import { closeWatcherCtor, watchClose } from "@/lib/layout/close-watcher";
 import type { PanelCloseReason } from "./use-panel-focus";
 
 /** The key the marker entry's history state carries (its value is the marker's token). */
@@ -53,31 +54,6 @@ export const URL_CHECK_MS = 250;
 
 /** How long a close waits for its own history.back() to land before letting the marker go. */
 export const OWN_BACK_WAIT_MS = 1000;
-
-/** The part of CloseWatcher used here (TypeScript's DOM types don't have it yet). */
-interface CloseWatcherLike {
-  onclose: ((event: Event) => void) | null;
-  destroy(): void;
-}
-type CloseWatcherCtor = new () => CloseWatcherLike;
-
-/** The browser's CloseWatcher, or null where there is none. */
-function closeWatcherCtor(): CloseWatcherCtor | null {
-  if (typeof window === "undefined") return null;
-  const ctor = (window as Window & { CloseWatcher?: unknown }).CloseWatcher;
-  return typeof ctor === "function" ? (ctor as CloseWatcherCtor) : null;
-}
-
-/** A watcher whose close (Back, or an Escape nothing took) calls `onClose`; null if it can't be made. */
-function watch(ctor: CloseWatcherCtor, onClose: () => void): CloseWatcherLike | null {
-  try {
-    const watcher = new ctor();
-    watcher.onclose = () => onClose();
-    return watcher;
-  } catch {
-    return null;
-  }
-}
 
 /** The history state as an object to spread (Next's own is one; anything else is dropped). */
 function stateObject(): Record<string, unknown> {
@@ -159,13 +135,13 @@ export function useBackCloses({
   const watching = active && ctor !== null;
   useEffect(() => {
     if (!watching || !ctor) return;
-    const watcher = watch(ctor, () => latest.current.onBack());
+    const watcher = watchClose(ctor, () => latest.current.onBack());
     return () => watcher?.destroy();
   }, [watching, ctor]);
   const watchingHistory = watching && inHistory;
   useEffect(() => {
     if (!watchingHistory || !ctor) return;
-    const watcher = watch(ctor, () => latest.current.onLeaveHistory());
+    const watcher = watchClose(ctor, () => latest.current.onLeaveHistory());
     return () => watcher?.destroy();
   }, [watchingHistory, ctor]);
 
