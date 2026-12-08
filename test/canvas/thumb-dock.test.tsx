@@ -41,7 +41,7 @@ import {
 import { useBoardBottomRow } from "@/app/(tools)/canvas/hooks/use-board-bottom-row";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { PEN_DEFAULTS, useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
-import { PEN_WIDTHS } from "@/app/(tools)/canvas/components/tools-sheet";
+import { PEN_WIDTHS, TILE_GRID } from "@/app/(tools)/canvas/components/tools-sheet";
 import { DIAGRAM_SHAPE_KINDS } from "@/app/(tools)/canvas/components/objects/diagram-shape";
 import type { AmrCorner } from "@/components/agent/mascot/amr-geometry";
 
@@ -295,6 +295,14 @@ describe("ThumbDock", () => {
     }
     const rect = within(sheet).getByRole("button", { name: "Rectangle" });
     expect(rect).toHaveClass("min-h-11");
+    // At a large text size the names wrap, never cut to "Rec…", and the
+    // grid reflows to fewer, wider tiles.
+    for (const name of sheet.querySelectorAll("button[aria-pressed] > span")) {
+      expect(name).not.toHaveClass("truncate");
+      expect(name).toHaveClass("break-words");
+    }
+    expect(rect.parentElement).toHaveClass(...TILE_GRID.split(" "));
+    expect(TILE_GRID).toContain("grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))]");
     fireEvent.click(rect);
     expect(useCanvasStore.getState().tool).toBe("rect");
     expect(useBoardChromeStore.getState().sheet).toBeNull();

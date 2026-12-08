@@ -12,16 +12,26 @@ import { DIAGRAM_SHAPE_KINDS } from "./objects/diagram-shape";
 import { ImagePickerInput } from "./image-picker-input";
 import { PAINT_COLORS } from "./property-sections/shared";
 
-/** A labelled 44 px tile: an icon over its name. */
+/**
+ * A labelled 44 px tile: an icon over its name, which wraps rather than
+ * being cut short (TILE_NAME): at a large text size the names, not their
+ * ellipses, still tell the tools apart.
+ */
 const TILE =
   "flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 text-center text-xs text-text hover:bg-surface-deep focus-visible:outline-2 focus-visible:outline-accent";
 const TILE_ON = "bg-accent/15 text-accent ring-1 ring-accent/50";
+const TILE_NAME = "w-full break-words leading-tight";
+/**
+ * The tiles' grid: as many 4.5rem columns as fit (four on a phone held
+ * upright), so larger text reflows to fewer, wider tiles.
+ */
+export const TILE_GRID = "grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-1";
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="space-y-1">
       <h3 className="px-1 pt-3 text-xs font-semibold uppercase tracking-wider text-sub">{title}</h3>
-      <div className="grid grid-cols-4 gap-1">{children}</div>
+      <div className={TILE_GRID}>{children}</div>
     </section>
   );
 }
@@ -78,7 +88,7 @@ export function ToolsSheet() {
                 className={cn(TILE, on && TILE_ON)}
               >
                 <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-                <span className="w-full truncate">{t.label}</span>
+                <span className={TILE_NAME}>{t.label}</span>
               </button>
             );
           })}
@@ -100,7 +110,7 @@ export function ToolsSheet() {
               className={cn(TILE, on && TILE_ON)}
             >
               <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <span className="w-full truncate">{def.label}</span>
+              <span className={TILE_NAME}>{def.label}</span>
             </button>
           );
         })}
