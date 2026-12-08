@@ -10,7 +10,7 @@ import {
   type CSSProperties,
 } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { LayoutTemplate, FileInput, Share2, Activity, Sparkles, Maximize2 } from "lucide-react";
+import { LayoutTemplate, FileInput, Sparkles } from "lucide-react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
@@ -41,6 +41,7 @@ import { VoiceInputButton } from "./components/voice-input-button";
 import { ExportMenu } from "./components/export-menu";
 import { useLiveBoards } from "./hooks/use-live-boards";
 import { useFitToContent } from "./hooks/use-fit-to-content";
+import { useBoardActions, type BoardAction } from "./hooks/use-board-actions";
 import { useBoardExport } from "./hooks/use-board-export";
 import { useVoiceInput } from "./hooks/use-voice-input";
 import {
@@ -206,6 +207,31 @@ function stripShareParams(): boolean {
   } catch {
     return false;
   }
+}
+
+/** One of the board's actions in the action bar: icon-only below sm. */
+function BoardActionButton({
+  action,
+  className = "gap-1.5",
+}: {
+  action: BoardAction;
+  className?: string;
+}) {
+  const Icon = action.icon;
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={action.run}
+      disabled={action.disabled}
+      className={className}
+      title={action.hint}
+      aria-label={action.name}
+    >
+      <Icon className="w-4 h-4" />
+      <span className="hidden sm:inline">{action.label}</span>
+    </Button>
+  );
 }
 
 export function CanvasClient() {
@@ -620,12 +646,12 @@ export function CanvasClient() {
     readOnly,
   });
 
-  // ─── Template / Import / Export wiring ───────────────────────────────
-  const [showTemplates, setShowTemplates] = useState(false);
-  const [showImport, setShowImport] = useState(false);
-  const [showFindBar, setShowFindBar] = useState(false);
-  const [showShare, setShowShare] = useState(false);
-  const [showActivity, setShowActivity] = useState(false);
+  // ─── Template / Import / Share / Activity / Find wiring ──────────────
+  const { panels, openPanel, closePanel, actions } = useBoardActions({
+    hasBoard: !!activeBoardId,
+    objectCount: objects.length,
+    onFit,
+  });
   const canvasViewportRef = useRef<HTMLDivElement | null>(null);
   // Touch only (the toggle sits in the touch row of ZoomControls).
   const fillScreen = useBoardFillScreen(canvasViewportRef);
@@ -633,30 +659,6 @@ export function CanvasClient() {
   // Selection setter pulled from canvas store so the find-bar can
   // select an object after panning to it.
   const setSelection = useCanvasStore((s) => s.setSelection);
-
-  // Cmd+F / Ctrl+F opens the find bar. Captured at the window level
-  // so it works regardless of focus inside the canvas. We deliberately
-  // intercept before the browser's native find shortcut would scroll
-  // the page — for an infinite canvas the native browser find is
-  // useless anyway since most text lives in SVGs and absolutely-
-  // positioned divs outside the document flow.
-  //
-  // INPUT/TEXTAREA/contentEditable guard: while a user is editing a
-  // sticky / card title / comment textarea, Cmd+F is text-input
-  // territory (some browsers offer in-field find, and we shouldn't
-  // hijack typed input). Without this, hitting Cmd+F while editing a
-  // sticky would yank focus away from the editor.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!((e.metaKey || e.ctrlKey) && (e.key === "f" || e.key === "F"))) return;
-      const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
-      e.preventDefault();
-      setShowFindBar(true);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
 
   const exportBoard = useBoardExport({
     board: activeBoard,
@@ -687,70 +689,17 @@ export function CanvasClient() {
       <div className="flex items-center gap-1.5 sm:gap-2 mb-3 flex-wrap">
         {/* Cluster 1 — content actions (create / fill the board) */}
         <AiPromptGenerator config={promptConfig} />
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setShowTemplates(true)}
-          className="gap-1.5"
-          title="Browse templates"
-          aria-label="Browse templates"
-        >
-          <LayoutTemplate className="w-4 h-4" />
-          <span className="hidden sm:inline">Templates</span>
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setShowImport(true)}
-          className="gap-1.5"
-          title="Import from another tool"
-          aria-label="Import from another tool"
-        >
-          <FileInput className="w-4 h-4" />
-          <span className="hidden sm:inline">Import</span>
-        </Button>
+        <BoardActionButton action={actions.templates} />
+        <BoardActionButton action={actions.import} />
         <ExportMenu onExport={exportBoard} />
         {/* Cluster 2 — share + observe (less-frequent ops) */}
         <div className="w-px h-5 bg-border mx-1 hidden sm:block" aria-hidden="true" />
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setShowShare(true)}
-          disabled={!activeBoardId}
-          className="gap-1.5"
-          title="Share this board"
-          aria-label="Share this board"
-        >
-          <Share2 className="w-4 h-4" />
-          <span className="hidden sm:inline">Share</span>
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setShowActivity((v) => !v)}
-          disabled={!activeBoardId}
-          className="gap-1.5"
-          title="Show activity stream"
-          aria-label="Show activity stream"
-        >
-          <Activity className="w-4 h-4" />
-          <span className="hidden sm:inline">Activity</span>
-        </Button>
+        <BoardActionButton action={actions.share} />
+        <BoardActionButton action={actions.activity} />
         {/* Cluster 3 — view utility, pushed right (auto-spaced from the
             cluster above by `ml-auto` so it sits on the opposite edge of
             the action bar — natural home for view-control actions). */}
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onFit}
-          disabled={objects.length === 0}
-          className="ml-auto gap-1.5"
-          title="Pan and zoom so every object fits the viewport"
-          aria-label="Fit to content"
-        >
-          <Maximize2 className="w-4 h-4" />
-          <span className="hidden sm:inline">Fit to content</span>
-        </Button>
+        <BoardActionButton action={actions.fit} className="ml-auto gap-1.5" />
       </div>
 
       <div
@@ -830,13 +779,13 @@ export function CanvasClient() {
             {mode === "commenter" ? "Commenter view — drop comments only" : "Read-only view"}
           </div>
         )}
-        {showFindBar && (
+        {panels.find && (
           <FindBar
             objects={objects}
             viewportSize={viewportSize}
             onPanToRect={setCamera}
             onSelect={setSelection}
-            onClose={() => setShowFindBar(false)}
+            onClose={() => closePanel("find")}
           />
         )}
         {/* Empty-state — only on an editor's first encounter with an
@@ -887,7 +836,7 @@ export function CanvasClient() {
               <div className="flex items-center justify-center gap-2">
                 <Button
                   size="sm"
-                  onClick={() => setShowTemplates(true)}
+                  onClick={() => openPanel("templates")}
                   className="pointer-events-auto gap-1.5 bg-accent text-bg hover:bg-accent/90 font-semibold"
                 >
                   <LayoutTemplate className="w-3.5 h-3.5" />
@@ -896,7 +845,7 @@ export function CanvasClient() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setShowImport(true)}
+                  onClick={() => openPanel("import")}
                   className="pointer-events-auto gap-1.5"
                 >
                   <FileInput className="w-3.5 h-3.5" />
@@ -944,28 +893,28 @@ export function CanvasClient() {
       {/* No box of its own (the dialogs are fixed overlays); it only
           carries the touch input-size floor to their fields. */}
       <div className={cn("contents", TOUCH_INPUT_FONT_FLOOR)}>
-        {showTemplates && activeBoardId && (
+        {panels.templates && activeBoardId && (
           <TemplateGallery
             boardId={activeBoardId}
-            onClose={() => setShowTemplates(false)}
+            onClose={() => closePanel("templates")}
             onApplied={(rect) => {
               const camera = fitToRects([rect], viewportSize.w, viewportSize.h, 0.1);
               if (camera) setCamera(camera);
             }}
           />
         )}
-        {showImport && activeBoardId && (
-          <ImportModal boardId={activeBoardId} onClose={() => setShowImport(false)} />
+        {panels.import && activeBoardId && (
+          <ImportModal boardId={activeBoardId} onClose={() => closePanel("import")} />
         )}
-        {showShare && activeBoardId && activeBoard && (
+        {panels.share && activeBoardId && activeBoard && (
           <ShareModal
             boardId={activeBoardId}
             boardName={activeBoard.name}
-            onClose={() => setShowShare(false)}
+            onClose={() => closePanel("share")}
           />
         )}
-        {showActivity && activeBoardId && (
-          <ActivityStream boardId={activeBoardId} onClose={() => setShowActivity(false)} />
+        {panels.activity && activeBoardId && (
+          <ActivityStream boardId={activeBoardId} onClose={() => closePanel("activity")} />
         )}
       </div>
     </ToolPageWrapper>
