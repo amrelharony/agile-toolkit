@@ -7,6 +7,10 @@
  *
  * With `slack` 0 the row has no room for one more send's link (85 bytes or
  * more); with 120 it holds a link but not a drafted branch.
+ *
+ * That is about 130 full-size parts, which jsdom draws again on every click:
+ * a page test with such a map has come close to vitest's 5 s default on a
+ * loaded CI runner, so those tests give themselves 15 s.
  */
 
 import {

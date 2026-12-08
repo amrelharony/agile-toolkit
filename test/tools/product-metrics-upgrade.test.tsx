@@ -59,6 +59,7 @@ vi.mock("@/components/presentation/wall-view", () => ({
 import { ProductMetricsClient } from "@/app/(tools)/product-metrics/product-metrics-client";
 import { PRODUCT_METRICS_ACTIONS } from "@/lib/history/event-actions";
 import { todayIso } from "@/lib/sprints/series";
+import { toolsWithNextSteps } from "@/lib/tools/next-steps";
 
 const NOW = "2026-11-01T00:00:00.000Z";
 const metric = (over: Partial<ProductMetric> = {}): ProductMetric => ({
@@ -699,8 +700,7 @@ describe("more of the contract", () => {
     expect(screen.queryByRole("button", { name: "Add an input" })).toBeNull();
   });
 
-  it("declares a next step", async () => {
-    const { toolsWithNextSteps } = await import("@/lib/tools/next-steps");
+  it("declares a next step", () => {
     expect(toolsWithNextSteps()).toContain("product-metrics");
   });
 });

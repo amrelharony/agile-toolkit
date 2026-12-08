@@ -169,8 +169,8 @@ const lastToast = () => {
 };
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 const group = (name: string | RegExp) => screen.getByRole("group", { name });
-const openSendTo = (name: RegExp) =>
-  fireEvent.keyDown(screen.getByRole("button", { name }), { key: "Enter" });
+const openSendTo = (name: RegExp, scope: HTMLElement = document.body) =>
+  fireEvent.keyDown(within(scope).getByRole("button", { name }), { key: "Enter" });
 /** The cards' titles in the order the tree draws them. */
 const drawn = () =>
   Array.from(document.querySelectorAll("article h3")).map((h) =>
@@ -819,19 +819,26 @@ describe("sends, each with Undo", () => {
     expect(screen.getByRole("button", { name: /^Test this impact: Skip a week/ })).toBeEnabled();
   });
 
+  // A nearly full row: 15 s (see nearlyFull).
   it("leaves no story, epic or hypothesis and logs no send when the row can't hold the link", async () => {
     const full = nearlyFull(map());
     seed([full]);
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: /^Test this impact: Skip a week/ }));
+    // Ask under Busy parents: a button query over the whole page names the
+    // buttons of all 130 parts each time.
+    const branch = () => screen.getByRole("list", { name: "Under Busy parents" });
+    await waitFor(branch);
+    fireEvent.click(
+      within(branch()).getByRole("button", { name: /^Test this impact: Skip a week/ })
+    );
     expect(hypotheses()).toEqual([]);
     expect(screen.getByText(TOO_BIG)).toBeInTheDocument();
     expect(toastSpy).not.toHaveBeenCalled();
     // Send to… asks the page first (canLink): nothing is made, and no "Added" toast shows.
-    openSendTo(/^Send to… Pause instead of cancel/);
+    openSendTo(/^Send to… Pause instead of cancel/, branch());
     fireEvent.click(screen.getByRole("menuitem", { name: "Backlog story" }));
     expect(ws().stories).toEqual([]);
-    openSendTo(/^Send to… Pause instead of cancel/);
+    openSendTo(/^Send to… Pause instead of cancel/, branch());
     fireEvent.click(screen.getByRole("menuitem", { name: "Epic on the roadmap" }));
     expect((ws().epicRoadmaps ?? []).flatMap((d) => d.epics)).toEqual([]);
     expect(toastSpy).not.toHaveBeenCalled();
@@ -839,7 +846,7 @@ describe("sends, each with Undo", () => {
     expect(logged(IMPACT_MAP_ACTIONS.IMPACT_TESTED)).toEqual([]);
     expect(logged(IMPACT_MAP_ACTIONS.DELIVERABLE_SENT)).toEqual([]);
     expect(stored()).toEqual(full);
-  });
+  }, 15_000);
 
   it("says the Hypothesis Tracker is full instead of a click that does nothing", async () => {
     const filler = (believe: string): HypothesisTracker => ({
@@ -908,6 +915,7 @@ describe("drafting the map", () => {
     expect(stored()!.nodes[1]).toMatchObject({ level: 1, text: "Maya", personaId: "persona_1" });
   });
 
+  // 150 parts, drawn again on each click: 15 s, as for a nearly full row.
   it("adds all up to the map's cap and says how many parts were left out", async () => {
     const nodes = [node("g", null, 0, "Grow repeat orders")];
     for (let n = 1; n < 140; n++) nodes.push(node(`x${n}`, "g", 1, `Actor ${n}`));
@@ -919,8 +927,9 @@ describe("drafting the map", () => {
     expect(stored()!.nodes).toHaveLength(150);
     expect(screen.getByText("6 parts were left out: a map holds at most 150.")).toBeInTheDocument();
     expect(strategyMapProblems(stored()!, undefined)).toEqual([]);
-  });
+  }, 15_000);
 
+  // A nearly full row: 15 s (see nearlyFull).
   it("adds nothing, says nothing was added and logs nothing when the draft won't fit the row", async () => {
     // Room for a link, not for a drafted actor.
     const full = nearlyFull(map({ nodes: [node("g", null, 0, "Grow repeat orders")] }), 120);
@@ -935,7 +944,7 @@ describe("drafting the map", () => {
     expect(screen.getByText(TOO_BIG)).toBeInTheDocument();
     expect(toastSpy).not.toHaveBeenCalled();
     expect(logged(IMPACT_MAP_ACTIONS.DRAFT_ACCEPTED)).toEqual([]);
-  });
+  }, 15_000);
 
   it("shows Amr's draft as his, linking a persona only on its exact name", async () => {
     vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "1");

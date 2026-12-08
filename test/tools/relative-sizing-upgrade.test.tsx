@@ -596,8 +596,11 @@ describe("talking about a story, the export and deleting", () => {
       ],
     });
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Split it without AI" }));
-    fireEvent.click(screen.getAllByRole("button", { name: /^Add: / })[0]);
+    // Ask inside Talk about it: a button query over the whole page names all
+    // 100 cards' buttons each time, and timed out at 5 s on a loaded CI runner.
+    const talk = await screen.findByRole("region", { name: "Talk about it" });
+    fireEvent.click(await within(talk).findByRole("button", { name: "Split it without AI" }));
+    fireEvent.click(within(talk).getAllByRole("button", { name: /^Add: / })[0]);
     expect(theBoard().items).toHaveLength(100);
     expect(undo.all).toEqual([]);
     statusSays(/A board holds 100 stories at most/);
