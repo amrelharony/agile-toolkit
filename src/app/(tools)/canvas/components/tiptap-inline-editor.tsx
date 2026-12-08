@@ -11,7 +11,7 @@ import StarterKit from "@tiptap/starter-kit";
 // Configure Link via `StarterKit.configure({ link: { ... } })` below.
 import { sanitizeRichHtml } from "@/lib/utils/safe-html";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { TOUCH_EDITOR_MIN_FONT_PX, editorFontFit } from "../lib/touch-text";
+import { TOUCH_EDITOR_MIN_FONT_PX, editorFontFit, returnAddsLine } from "../lib/touch-text";
 
 /**
  * Rich-text inline editor for sticky / text objects. Wraps Tiptap's
@@ -32,7 +32,9 @@ import { TOUCH_EDITOR_MIN_FONT_PX, editorFontFit } from "../lib/touch-text";
  *
  * Behaviour we match from the plain-text InlineEditor:
  *   - Auto-focus + select-all on mount
- *   - Enter commits, Shift+Enter inserts a newline
+ *   - Enter commits, Shift+Enter inserts a newline; on a touch screen,
+ *     whose keyboard has no Shift+Enter, Enter inserts a newline and Done
+ *     on the edit bar, or a tap outside, commits (returnAddsLine)
  *   - Esc commits (no "cancel" path — discarding the user's typing
  *     without an undo affordance feels hostile)
  *   - Blur commits
@@ -129,13 +131,16 @@ export function TiptapInlineEditor({
         role: "textbox",
         "aria-multiline": "true",
         "aria-label": label,
+        // A touch keyboard's Return key says what it does here.
+        enterkeyhint: coarse ? "enter" : "done",
         ...(ownFont ? { "data-own-font": "" } : {}),
       },
       handleKeyDown(_view, event) {
         // Enter commits unless Shift is held (Tiptap default: Enter
         // adds a new paragraph). We pre-empt and commit so the
-        // canvas convention ("Enter = done") wins.
-        if (event.key === "Enter" && !event.shiftKey) {
+        // canvas convention ("Enter = done") wins, but for a touch
+        // screen's Return, which has no Shift to go with it.
+        if (event.key === "Enter" && !event.shiftKey && !returnAddsLine(true)) {
           event.preventDefault();
           onCommit(sanitizeRichHtml(latestRef.current));
           return true;

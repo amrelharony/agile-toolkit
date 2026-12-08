@@ -127,6 +127,7 @@ export function ShapeObject({
             initialText={o.content ?? ""}
             onCommit={commitEdit}
             label="Shape text"
+            multiline
             color="#e5e7eb"
             fontSize={shapeFontSize}
             align="center"
