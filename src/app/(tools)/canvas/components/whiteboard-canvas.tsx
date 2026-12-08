@@ -473,11 +473,12 @@ export function WhiteboardCanvas({
     return bbox;
   }, [selection, objectsById]);
   // The stage's chrome (board toolbar, tag row, tool rail) paints over the
-  // board, so the selection's bars keep out of its reach: measured while
-  // they're up.
+  // board, so the selection's bars and the cursor-chat field keep out of
+  // its reach: measured while they're up.
   const chromeInsets = useStageChromeInsets(
     viewportRef,
-    !!selectionBbox && tool === "select" && !drag && !resize && !marquee
+    (!!selectionBbox && tool === "select" && !drag && !resize && !marquee) ||
+      chatComposerScreen !== null
   );
 
   // Frames sorted by their position (top-to-bottom, left-to-right) so
@@ -1602,8 +1603,9 @@ export function WhiteboardCanvas({
             canDistribute={selection.length >= 3}
             onAlign={onAlign}
             onDistribute={onDistribute}
-            topInset={chromeInsets.top}
+            chromeInsets={chromeInsets}
             viewportHeight={size.h}
+            viewportWidth={size.w}
             propertyBar={
               editingObjectId
                 ? null
@@ -1699,6 +1701,7 @@ export function WhiteboardCanvas({
           // refreshed on ResizeObserver + window scroll, so it stays
           // accurate without the layout cost.
           viewportRect={viewportRectRef.current}
+          chromeInsets={chromeInsets}
           onPublish={(text) => publish({ chatBubble: { text, expiresAt: Date.now() + 6_000 } })}
           onClose={() => setChatComposerScreen(null)}
         />

@@ -28,8 +28,9 @@ import {
 } from "lucide-react";
 import type { Camera, Rect } from "@/lib/geometry/bbox";
 import type { AlignOp, DistributeOp } from "@/lib/whiteboard/align";
+import { NO_CHROME_INSETS, type ChromeInsets } from "../hooks/use-stage-chrome-insets";
 import { BOARD_Z } from "../lib/layers";
-import { BAR_EDGE_MARGIN } from "./property-panel";
+import { BAR_EDGE_MARGIN, clampBarCenterX, useElementWidth } from "./property-panel";
 
 interface AlignToolbarProps {
   /** Union bbox of the current selection, in WORLD coords. The toolbar
@@ -40,11 +41,15 @@ interface AlignToolbarProps {
   canDistribute: boolean;
   onAlign: (op: AlignOp) => void;
   onDistribute: (op: DistributeOp) => void;
-  /** How far the stage's top chrome reaches into the board, px: the bar
-   * stays under it (the chrome paints over the board). */
-  topInset?: number;
+  /** How far the stage's chrome (board toolbar, tag row, tool rail)
+   * reaches into the board, px: the bar stays under it and right of the
+   * rail, as the chrome paints over the board (useStageChromeInsets). */
+  chromeInsets?: ChromeInsets;
   /** The board's height, px. */
   viewportHeight?: number;
+  /** The board's width, px. When given, the bar is kept inside it, right
+   * of the tool rail (the board clips overflow). */
+  viewportWidth?: number;
   /** The property bar's band (propertyBarSpan), while it shows: the bar
    * keeps out of it. */
   propertyBar?: { top: number; bottom: number } | null;
@@ -96,10 +101,12 @@ function AlignToolbarImpl({
   canDistribute,
   onAlign,
   onDistribute,
-  topInset = 0,
+  chromeInsets = NO_CHROME_INSETS,
   viewportHeight = Infinity,
+  viewportWidth = 0,
   propertyBar = null,
 }: AlignToolbarProps) {
+  const [barRef, barWidth] = useElementWidth();
   // Anchor BELOW the selection bbox (12 px gap) so the property panel
   // can claim the above-the-bbox slot uncontested. Both panels are
   // visible simultaneously on a multi-select, so keeping them on
@@ -107,11 +114,20 @@ function AlignToolbarImpl({
   // above, the two stack (alignBarTop).
   const screenX = (selectionBbox.x - camera.x) * camera.zoom;
   const screenW = selectionBbox.w * camera.zoom;
-  const left = screenX + screenW / 2;
-  const top = alignBarTop(selectionBbox, camera, viewportHeight, topInset, propertyBar);
+  // Centred on the selection, moved inside the board and right of the
+  // tool rail, as the property bar is.
+  const left = clampBarCenterX(
+    screenX + screenW / 2,
+    barWidth,
+    viewportWidth,
+    BAR_EDGE_MARGIN,
+    chromeInsets.left
+  );
+  const top = alignBarTop(selectionBbox, camera, viewportHeight, chromeInsets.top, propertyBar);
 
   return (
     <div
+      ref={barRef}
       role="toolbar"
       aria-label="Align and distribute"
       data-canvas-export-ignore="true"

@@ -10,11 +10,11 @@
  * the align bar then goes under it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stickyFixture } from "./object-fixtures";
-import { stubBoardLayout, stubFrames } from "./touch-harness";
+import { pointerAt, stubBoardLayout, stubFrames } from "./touch-harness";
 
 vi.mock("@/lib/auth/auth-provider", () => ({
   useAuthOptional: () => ({ status: "anonymous", user: null }),
@@ -30,7 +30,12 @@ import {
   clampBarCenterX,
   propertyBarSpan,
 } from "@/app/(tools)/canvas/components/property-panel";
-import { ALIGN_BAR_H, alignBarTop } from "@/app/(tools)/canvas/components/align-toolbar";
+import {
+  ALIGN_BAR_H,
+  AlignToolbar,
+  alignBarTop,
+} from "@/app/(tools)/canvas/components/align-toolbar";
+import { ChatComposer } from "@/app/(tools)/canvas/components/chat-composer";
 import {
   BOARD_CHROME_ATTR,
   measureChromeInsets,
@@ -147,6 +152,83 @@ describe("the align bar beside the property bar", () => {
     );
     // Editing: no property bar.
     expect(alignBarTop({ ...two, y: 80 }, camera, 600, 52, null)).toBe(192);
+  });
+});
+
+describe("the align bar and the cursor chat beside the tool rail and the toolbar", () => {
+  const camera = { x: 0, y: 0, zoom: 1 };
+  let width: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    // The align bar is about 250 px wide.
+    width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return this.getAttribute("aria-label") === "Align and distribute" ? 250 : 0;
+    });
+  });
+  afterEach(() => width.mockRestore());
+
+  it("keeps the align bar right of the rail and inside the board", () => {
+    // Centred 130 px from the board's left: its first buttons would sit
+    // under a rail reaching 56 px in.
+    const near = { x: 30, y: 200, w: 200, h: 100 };
+    const props = {
+      selectionBbox: near,
+      camera,
+      canDistribute: true,
+      onAlign: () => {},
+      onDistribute: () => {},
+      viewportHeight: 600,
+      viewportWidth: 800,
+    };
+    const { rerender } = render(<AlignToolbar {...props} chromeInsets={{ top: 54, left: 56 }} />);
+    const bar = screen.getByRole("toolbar", { name: "Align and distribute" });
+    // 56 + 8 + 125.
+    expect(bar.style.left).toBe("189px");
+    rerender(
+      <AlignToolbar
+        {...props}
+        selectionBbox={{ ...near, x: 680 }}
+        chromeInsets={{ top: 54, left: 56 }}
+      />
+    );
+    // 800 - 8 - 125.
+    expect(bar.style.left).toBe("667px");
+    // Clear of the rail already: centred on the selection.
+    rerender(
+      <AlignToolbar
+        {...props}
+        selectionBbox={{ ...near, x: 300 }}
+        chromeInsets={{ top: 54, left: 56 }}
+      />
+    );
+    expect(bar.style.left).toBe("400px");
+  });
+
+  it("opens the cursor-chat field below the toolbar and right of the rail", () => {
+    const { rerender } = render(
+      <ChatComposer
+        screen={{ x: 300, y: 20 }}
+        viewportRect={{ left: 0, top: 0 }}
+        chromeInsets={{ top: 54, left: 56 }}
+        onPublish={() => {}}
+        onClose={() => {}}
+      />
+    );
+    const box = () => screen.getByRole("textbox", { name: "Cursor chat" }).parentElement!;
+    expect(box().style.top).toBe("62px");
+    expect(box().style.left).toBe("320px");
+    rerender(
+      <ChatComposer
+        screen={{ x: 10, y: 300 }}
+        viewportRect={{ left: 0, top: 0 }}
+        chromeInsets={{ top: 54, left: 56 }}
+        onPublish={() => {}}
+        onClose={() => {}}
+      />
+    );
+    expect(box().style.top).toBe("320px");
+    expect(box().style.left).toBe("64px");
   });
 });
 
@@ -269,5 +351,32 @@ describe("the property bar on the board, under the stage's toolbar", () => {
         { top: alignTop, bottom: alignTop + ALIGN_BAR_H }
       )
     ).toBe(false);
+  });
+
+  it("opens the cursor chat below the toolbar, with nothing selected", () => {
+    useCanvasStore.setState({
+      selection: [],
+      tool: "select",
+      editingObjectId: null,
+      drag: null,
+      resize: null,
+      marquee: null,
+      presentationFrameIndex: null,
+      camera: { x: 0, y: 0, zoom: 1 },
+    });
+    render(
+      <div>
+        <WhiteboardCanvas boardId={BOARD} />
+        <div data-testid="toolbar" data-board-chrome="top" />
+      </div>
+    );
+    const board = screen.getByRole("application");
+    // The pointer just left of the toolbar, 20 px down; then "/".
+    act(() => {
+      board.dispatchEvent(pointerAt("pointermove", "mouse", 150, 20));
+    });
+    fireEvent.keyDown(board, { key: "/" });
+    const field = screen.getByRole("textbox", { name: "Cursor chat" });
+    expect(field.parentElement!.style.top).toBe("62px");
   });
 });
