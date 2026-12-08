@@ -16,16 +16,120 @@
  * Auto-closes on Esc (also commits any unsaved camera focus to the
  * last hit). Esc is marked handled so the canvas-level Esc handler
  * doesn't also clear the selection at the same time.
+ *
+ * It stays open beside the board's sheets, and keeps clear of one that
+ * stands beside the board (findBarPlace).
  */
 
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Search, X, ChevronDown, ChevronUp } from "lucide-react";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { searchObjects, type SearchHit } from "@/lib/whiteboard/search";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import type { Camera } from "@/lib/geometry/bbox";
+import { useMascotStore } from "@/lib/agent/mascot/store";
+import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { BOARD_Z } from "../lib/layers";
+
+/** The bar's gap from the stage's edges (its `top-3 right-3`), and from a sheet beside it, px. */
+const FIND_EDGE = 12;
+const FIND_GAP = 8;
+/**
+ * The narrowest it gets beside a sheet, px: the field on one row, the
+ * count and buttons wrapped under it.
+ */
+export const FIND_MIN_W = 144;
+
+/** A box on screen (a DOMRect's edges). */
+type Box = Pick<DOMRect, "left" | "right" | "top" | "bottom" | "width" | "height">;
+
+/**
+ * Where the bar sits in the stage: its right edge's distance from the
+ * stage's, px, and a cap on its width (null: its own, 20rem).
+ */
+export interface FindBarPlace {
+  right: number;
+  maxWidth: number | null;
+}
+
+/** Its own place, in the stage's top-right corner. */
+export const FIND_BAR_HOME: FindBarPlace = { right: FIND_EDGE, maxWidth: null };
+
+/**
+ * The sheets that stand beside the board (CanvasSheet's placement): the
+ * panels on wider screens (AI insights, a comment thread, Activity) and a
+ * landscape phone's side sheets. A bottom sheet or a dialog is over the
+ * board, not beside it.
+ */
+const SIDE_SHEETS = ["panel", "left", "right"]
+  .map((p) => `[data-sheet-placement="${p}"]`)
+  .join(", ");
+
+/**
+ * Where the bar goes in the stage `stage` (its box on screen) with the
+ * board's side sheets `sheets` open. The sheets are out in the board's
+ * portal host, a layer over the whole page (lib/layers.ts): a bar under
+ * one can't be seen or used. So its right edge keeps left of a sheet on
+ * the stage's right-hand side, and it is no wider than the room left
+ * between that and a sheet on the left (or the stage's own edge), down to
+ * FIND_MIN_W. With none over the stage it keeps its own place.
+ */
+export function findBarPlace(stage: Box, sheets: readonly Box[]): FindBarPlace {
+  let right = stage.right - FIND_EDGE;
+  let left = stage.left + FIND_EDGE;
+  let beside = false;
+  const middle = (stage.left + stage.right) / 2;
+  for (const s of sheets) {
+    if (s.width <= 0 || s.height <= 0) continue;
+    if (s.right <= stage.left || s.left >= stage.right) continue;
+    if (s.bottom <= stage.top || s.top >= stage.bottom) continue;
+    beside = true;
+    if ((s.left + s.right) / 2 >= middle) right = Math.min(right, s.left - FIND_GAP);
+    else left = Math.max(left, s.right + FIND_GAP);
+  }
+  if (!beside) return FIND_BAR_HOME;
+  return {
+    right: Math.round(stage.right - right),
+    maxWidth: Math.max(FIND_MIN_W, Math.floor(right - left)),
+  };
+}
+
+/**
+ * findBarPlace for the bar in `barRef`, kept current as a sheet opens or
+ * closes (the board's one sheet), moves (a landscape phone's side sheet
+ * goes to the side away from Amr) or changes size, and as the stage does.
+ */
+function useFindBarPlace(barRef: RefObject<HTMLElement | null>): FindBarPlace {
+  const sheet = useBoardChromeStore((s) => s.sheet);
+  const amrCorner = useMascotStore((s) => s.corner);
+  const [place, setPlace] = useState<FindBarPlace>(FIND_BAR_HOME);
+  // Before paint, so the bar doesn't show under a sheet for a frame.
+  useLayoutEffect(() => {
+    const stage = barRef.current?.parentElement;
+    if (!stage) return;
+    const sheetEls = Array.from(document.querySelectorAll<HTMLElement>(SIDE_SHEETS));
+    const read = () => {
+      const next = findBarPlace(
+        stage.getBoundingClientRect(),
+        sheetEls.map((el) => el.getBoundingClientRect())
+      );
+      setPlace((prev) =>
+        prev.right === next.right && prev.maxWidth === next.maxWidth ? prev : next
+      );
+    };
+    read();
+    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(read);
+    resize?.observe(stage);
+    sheetEls.forEach((el) => resize?.observe(el));
+    window.addEventListener("resize", read);
+    return () => {
+      resize?.disconnect();
+      window.removeEventListener("resize", read);
+    };
+  }, [barRef, sheet, amrCorner]);
+  return place;
+}
 
 interface FindBarProps {
   objects: readonly WhiteboardObject[];
@@ -37,6 +141,8 @@ interface FindBarProps {
 
 function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: FindBarProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const place = useFindBarPlace(barRef);
   const [query, setQuery] = useState("");
   // Debounced version of `query` — `searchObjects` runs against ALL
   // objects on every change. At 1000+ objects + fast typing this can
@@ -164,13 +270,22 @@ function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: 
 
   return (
     <div
+      ref={barRef}
       role="search"
       aria-label="Find on board"
       data-find-bar=""
       className={`absolute top-3 right-3 ${BOARD_Z.findBar} flex flex-col bg-surface/95 border border-border rounded-lg shadow-xl backdrop-blur-sm w-[min(20rem,calc(100vw-1.5rem))]`}
+      // Beside a sheet that stands beside the board (findBarPlace).
+      style={
+        place === FIND_BAR_HOME
+          ? undefined
+          : { right: place.right, maxWidth: place.maxWidth ?? undefined }
+      }
       data-canvas-export-ignore="true"
     >
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-border">
+      {/* In a bar narrowed beside a sheet, the count and buttons wrap
+          under the field. */}
+      <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-border">
         <Search className="w-4 h-4 text-sub flex-shrink-0" aria-hidden="true" />
         <input
           ref={inputRef}
@@ -191,7 +306,7 @@ function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: 
           aria-activedescendant={
             cursor >= 0 && hits[cursor] ? `find-bar-hit-${hits[cursor].id}` : undefined
           }
-          className="flex-1 bg-transparent text-sm text-text outline-none placeholder:text-sub"
+          className="flex-1 min-w-[4.5rem] bg-transparent text-sm text-text outline-none placeholder:text-sub"
           onKeyDown={(e) => {
             // Enter cycles forward; Shift+Enter cycles backward.
             // ↓/↑ also navigate (matches browser find / VS Code).
