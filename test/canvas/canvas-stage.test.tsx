@@ -70,6 +70,7 @@ vi.mock("@/app/(tools)/canvas/components/voice-input-button", () => ({
 }));
 
 import { CanvasClient } from "@/app/(tools)/canvas/canvas-client";
+import { BOARD_PORTAL_HOST_ATTR } from "@/app/(tools)/canvas/components/board-portal-host";
 import {
   BOARD_FILL_H,
   BOARD_MAX_H,
@@ -310,5 +311,15 @@ describe("CanvasClient text fields on touch", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Templates" }));
     const holder = screen.getByRole("dialog", { name: "Templates" }).parentElement!;
     expect(holder).toHaveClass("contents", FLOOR);
+  });
+});
+
+describe("CanvasClient's board surfaces", () => {
+  it("renders the board's portal host for its sheets and menus", async () => {
+    render(<CanvasClient />);
+    await findStage();
+    const host = document.querySelector(`[${BOARD_PORTAL_HOST_ATTR}]`);
+    expect(host).not.toBeNull();
+    expect(host).toHaveClass("contents", "board-stage");
   });
 });

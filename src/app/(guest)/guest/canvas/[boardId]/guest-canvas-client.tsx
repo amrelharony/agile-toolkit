@@ -41,6 +41,7 @@ import { ZoomControls } from "@/app/(tools)/canvas/components/zoom-controls";
 import { ToolbarLeft } from "@/app/(tools)/canvas/components/toolbar-left";
 import { useFitToContent } from "@/app/(tools)/canvas/hooks/use-fit-to-content";
 import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
+import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
 import { isRealtimeAvailable } from "@/lib/realtime/supabase-client";
 
 interface Props {
@@ -134,88 +135,92 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 flex flex-col bg-bg">
-      <header className="flex items-center justify-between gap-3 px-3 py-2 border-b border-border bg-surface/80 backdrop-blur">
-        <div className="flex items-center gap-2 min-w-0">
-          <Link
-            href="/guest"
-            className="min-touch-coarse inline-flex items-center gap-1 -mx-1 px-1 rounded text-xs text-sub hover:text-text"
-            aria-label="Back to guest home"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-            Back
-          </Link>
-          <span className="text-sub">·</span>
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span
-              className="w-2 h-2 rounded-full shrink-0"
-              style={{ backgroundColor: profile.color }}
-              aria-hidden="true"
-            />
-            <span className="text-xs text-text truncate">{profile.displayName}</span>
-            <span
-              className={`text-xs uppercase font-bold ${
-                role === "editor"
-                  ? "text-warning"
-                  : role === "commenter"
-                    ? "text-success"
-                    : "text-accent"
-              }`}
+    // The board's sheets, menus and dialogs portal into its host (with the
+    // board's theme and the touch input-size floor), as on /canvas.
+    <BoardPortalHost>
+      <div className="fixed inset-0 flex flex-col bg-bg">
+        <header className="flex items-center justify-between gap-3 px-3 py-2 border-b border-border bg-surface/80 backdrop-blur">
+          <div className="flex items-center gap-2 min-w-0">
+            <Link
+              href="/guest"
+              className="min-touch-coarse inline-flex items-center gap-1 -mx-1 px-1 rounded text-xs text-sub hover:text-text"
+              aria-label="Back to guest home"
             >
-              {role}
-            </span>
+              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              Back
+            </Link>
+            <span className="text-sub">·</span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: profile.color }}
+                aria-hidden="true"
+              />
+              <span className="text-xs text-text truncate">{profile.displayName}</span>
+              <span
+                className={`text-xs uppercase font-bold ${
+                  role === "editor"
+                    ? "text-warning"
+                    : role === "commenter"
+                      ? "text-success"
+                      : "text-accent"
+                }`}
+              >
+                {role}
+              </span>
+            </div>
           </div>
-        </div>
-        <div className="flex items-center gap-1.5 text-xs text-sub">
-          <Users className="w-3 h-3" aria-hidden="true" />
-          {realtimeOn ? "Live" : "Local-only"}
-        </div>
-      </header>
+          <div className="flex items-center gap-1.5 text-xs text-sub">
+            <Users className="w-3 h-3" aria-hidden="true" />
+            {realtimeOn ? "Live" : "Local-only"}
+          </div>
+        </header>
 
-      <div className="relative flex-1 min-h-0">
-        {/* A full-size box, like the zoom controls' below, so the rail
+        <div className="relative flex-1 min-h-0">
+          {/* A full-size box, like the zoom controls' below, so the rail
             places itself against the board as it does on /canvas. A 0x0
             box at left-2 top-2 offset it twice and gave its height (a
             bottom-2 on phones, a 100% cap from sm) nothing to measure, so
             the rail collapsed. Presses pass through to the board. */}
-        {!readOnly && (
-          <div className={`pointer-events-none absolute inset-0 ${BOARD_Z.guestChrome}`}>
-            <ToolbarLeft />
-          </div>
-        )}
-        {/* A full-size box so ZoomControls (absolute right-3 bottom-3)
+          {!readOnly && (
+            <div className={`pointer-events-none absolute inset-0 ${BOARD_Z.guestChrome}`}>
+              <ToolbarLeft />
+            </div>
+          )}
+          {/* A full-size box so ZoomControls (absolute right-3 bottom-3)
             sits at the board's bottom-right. The old 0x0 top-right box
             put it above the board, over the header, and the touch Undo /
             Redo bar stacked over it landed off-screen. Clicks pass
             through: ZoomControls only takes them on its own bars. */}
-        <div className={`pointer-events-none absolute inset-0 ${BOARD_Z.guestChrome}`}>
-          <ZoomControls
-            onFit={onFit}
-            viewportSize={viewportSize}
-            commenter={role === "commenter"}
-          />
-        </div>
-        <div className="board-stage absolute inset-0 bg-bg">
-          <WhiteboardCanvas
-            boardId={boardId}
-            onViewportSize={setViewportSize}
-            readOnly={readOnly}
-            canComment={canComment}
-            presenceName={profile.displayName}
-            presenceColor={profile.color}
-            isGuest
-          />
-        </div>
-        {!realtimeOn && (
-          <div
-            role="alert"
-            className="absolute left-1/2 bottom-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] -translate-x-1/2 flex items-center gap-2 border border-warning/40 bg-warning/10 rounded px-3 py-1.5 text-xs text-warning shadow-lg max-w-[calc(100vw-1rem)]"
-          >
-            <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
-            Realtime is not configured. You won&apos;t see other participants&apos; edits.
+          <div className={`pointer-events-none absolute inset-0 ${BOARD_Z.guestChrome}`}>
+            <ZoomControls
+              onFit={onFit}
+              viewportSize={viewportSize}
+              commenter={role === "commenter"}
+            />
           </div>
-        )}
+          <div className="board-stage absolute inset-0 bg-bg">
+            <WhiteboardCanvas
+              boardId={boardId}
+              onViewportSize={setViewportSize}
+              readOnly={readOnly}
+              canComment={canComment}
+              presenceName={profile.displayName}
+              presenceColor={profile.color}
+              isGuest
+            />
+          </div>
+          {!realtimeOn && (
+            <div
+              role="alert"
+              className="absolute left-1/2 bottom-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] -translate-x-1/2 flex items-center gap-2 border border-warning/40 bg-warning/10 rounded px-3 py-1.5 text-xs text-warning shadow-lg max-w-[calc(100vw-1rem)]"
+            >
+              <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+              Realtime is not configured. You won&apos;t see other participants&apos; edits.
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+    </BoardPortalHost>
   );
 }

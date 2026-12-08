@@ -8,6 +8,10 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
  * it collapsed. It now gets a full-size, click-through box like the zoom
  * controls beside it. And the zoom controls get the board's objects and
  * size, as on /canvas: Fit was missing, and zoom pivoted on the corner.
+ *
+ * Parity with /canvas (PR 6 of the mobile-first plan): the guest board
+ * renders the board's portal host too, so its sheets, drawers and menus
+ * get the board's theme and the input floor.
  */
 
 const h = vi.hoisted(() => ({ size: { w: 800, h: 600 } }));
@@ -32,6 +36,10 @@ vi.mock("@/app/(tools)/canvas/components/whiteboard-canvas", async () => {
 
 import { GuestCanvasClient } from "@/app/(guest)/guest/canvas/[boardId]/guest-canvas-client";
 import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
+import {
+  BOARD_PORTAL_HOST_ATTR,
+  TOUCH_INPUT_FONT_FLOOR,
+} from "@/app/(tools)/canvas/components/board-portal-host";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { stickyFixture } from "./object-fixtures";
@@ -43,7 +51,7 @@ function renderGuest(role: "editor" | "viewer" | "commenter" = "editor") {
 }
 
 beforeEach(() => {
-  useCanvasStore.setState({ camera: { x: 0, y: 0, zoom: 1 } });
+  useCanvasStore.setState({ camera: { x: 0, y: 0, zoom: 1 }, presentationFrameIndex: null });
 });
 
 afterEach(() => {
@@ -102,5 +110,16 @@ describe("guest board chrome", () => {
     expect(camera.zoom).toBeGreaterThan(1);
     expect(camera.x + h.size.w / 2 / camera.zoom).toBeCloseTo(h.size.w / 2);
     expect(camera.y + h.size.h / 2 / camera.zoom).toBeCloseTo(h.size.h / 2);
+  });
+});
+
+describe("guest board parity with /canvas", () => {
+  it("renders the board's portal host, with the board's theme and the input floor", async () => {
+    renderGuest();
+    await screen.findByTestId("whiteboard");
+    const host = document.querySelector(`[${BOARD_PORTAL_HOST_ATTR}]`);
+    expect(host).not.toBeNull();
+    expect(host!.parentElement).toBe(document.body);
+    expect(host).toHaveClass("contents", "board-stage", TOUCH_INPUT_FONT_FLOOR);
   });
 });
