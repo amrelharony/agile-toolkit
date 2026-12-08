@@ -987,6 +987,10 @@ function TagsEditor({
             if (e.key !== "Escape") return;
             // Keep the board's Esc (clear selection) from also firing —
             // it would unmount this panel and drop focus to <body>.
+            // preventDefault marks it handled for the panels' document
+            // listeners (Find, the comment drawer), which stopPropagation
+            // can't reach: the app's React root is document itself.
+            e.preventDefault();
             e.stopPropagation();
             setOpen(false);
             triggerRef.current?.focus();

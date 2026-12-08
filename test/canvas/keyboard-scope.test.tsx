@@ -25,6 +25,7 @@ import { ToolbarLeft } from "@/app/(tools)/canvas/components/toolbar-left";
 import { ActivityStream } from "@/app/(tools)/canvas/components/activity-stream";
 import { ExportMenu } from "@/app/(tools)/canvas/components/export-menu";
 import { FindBar } from "@/app/(tools)/canvas/components/find-bar";
+import { PropertyPanel } from "@/app/(tools)/canvas/components/property-panel";
 import { useCanvasStore, type CanvasTool } from "@/app/(tools)/canvas/use-canvas-store";
 import { stickyFixture, tableFixture } from "./object-fixtures";
 
@@ -406,6 +407,26 @@ describe("one Escape, one layer", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(cancel).not.toHaveBeenCalled();
     cleanup();
+  });
+
+  it("the Tags popover marks its Escape handled, so Find and the drawer stay open", () => {
+    render(
+      <PropertyPanel
+        selection={[stickyFixture({ tags: ["alpha"] })]}
+        selectionBbox={{ x: 100, y: 200, w: 200, h: 160 }}
+        camera={{ x: 0, y: 0, zoom: 1 }}
+        viewportHeight={600}
+        onPatch={vi.fn()}
+      />
+    );
+    const tagsButton = screen.getByRole("button", { name: "Tags" });
+    fireEvent.click(tagsButton);
+    const remove = screen.getByRole("button", { name: "Remove tag alpha" });
+    remove.focus();
+    // fireEvent returns false when a handler called preventDefault().
+    expect(fireEvent.keyDown(remove, { key: "Escape" })).toBe(false);
+    expect(screen.queryByRole("dialog", { name: "Tags" })).toBeNull();
+    expect(document.activeElement).toBe(tagsButton);
   });
 });
 
