@@ -15,7 +15,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { Check, Pencil, Save, Trash2, X } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { EmptyState } from "@/components/shared/empty-state";

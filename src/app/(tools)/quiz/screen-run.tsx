@@ -18,7 +18,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { Check, RotateCcw } from "lucide-react";
 import { PracticeRunner } from "@/components/quiz/practice-runner";
 import { TOUCH_LINK } from "@/components/ui/touch-target";

@@ -13,7 +13,7 @@
  * else at the foot of this tab.
  */
 
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { useMemo } from "react";
 import { ArrowRight, Grid2X2 } from "lucide-react";
 import { CelebrationGridSummary } from "@/components/retro/celebration-grid-summary";

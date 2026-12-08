@@ -30,7 +30,7 @@
  * anyone typed or a name. Example rows are never sent or logged.
  */
 
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, FolderOpen, Gem, Pencil, Plus, Trash2 } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";

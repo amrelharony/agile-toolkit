@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { ExternalLink, Trash2 } from "lucide-react";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { Button } from "@/components/ui/button";

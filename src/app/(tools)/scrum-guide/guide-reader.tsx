@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import type { ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { ScrumGuideCredit } from "@/components/scrum-guide/scrum-guide-credit";

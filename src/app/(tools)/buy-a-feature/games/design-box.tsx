@@ -12,7 +12,7 @@
  */
 
 import { useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { Package, Pencil, Plus, Trash2, Vote } from "lucide-react";
 import { SectionItemsCard } from "@/components/sectioned/section-items-card";
 import { SendToMenu } from "@/components/handoff/send-to-menu";

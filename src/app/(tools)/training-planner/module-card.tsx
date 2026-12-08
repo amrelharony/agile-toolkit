@@ -11,7 +11,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { ArrowDown, ArrowUp, ExternalLink, Lightbulb, Play, Trash2 } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { Button } from "@/components/ui/button";

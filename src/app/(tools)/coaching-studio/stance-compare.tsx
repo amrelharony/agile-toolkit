@@ -13,7 +13,7 @@
  */
 
 import { useId } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { TOUCH_LINK } from "@/components/ui/touch-target";
 import { listAnd, type ChartTable } from "@/lib/charts/chart-text";

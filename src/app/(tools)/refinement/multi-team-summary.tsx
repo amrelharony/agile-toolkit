@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { ArrowRight, Shuffle, Square, Users } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { SendToMenu } from "@/components/handoff/send-to-menu";

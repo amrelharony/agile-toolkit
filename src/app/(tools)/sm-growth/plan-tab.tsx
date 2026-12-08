@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useId, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { Lightbulb, ListTodo, Plus, Trash2 } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
