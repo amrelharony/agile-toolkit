@@ -11,6 +11,13 @@ interface Options {
   velocityThreshold?: number;
   /** Disables the hook without unmounting it (e.g., when drawer is closed). */
   enabled?: boolean;
+  /**
+   * Whether a pointercancel that has travelled far enough closes too, as a
+   * lift would (the default). A board sheet passes false: the browser
+   * cancels a pointer when it takes the gesture over, and that is never a
+   * swipe the person finished.
+   */
+  closeOnCancel?: boolean;
   onClose: () => void;
 }
 
@@ -26,7 +33,14 @@ interface Options {
  */
 export function useSwipeToClose(
   ref: RefObject<HTMLElement | null>,
-  { direction = "left", threshold = 60, velocityThreshold = 0.3, enabled = true, onClose }: Options
+  {
+    direction = "left",
+    threshold = 60,
+    velocityThreshold = 0.3,
+    enabled = true,
+    closeOnCancel = true,
+    onClose,
+  }: Options
 ) {
   // Keep the latest onClose in a ref so the effect doesn't re-register
   // listeners on every render (the closure inside the effect captures
@@ -95,6 +109,7 @@ export function useSwipeToClose(
         velocity = dy / dt;
       }
 
+      if (e.type === "pointercancel" && !closeOnCancel) return;
       if (travel > threshold || velocity > velocityThreshold) onCloseRef.current();
     };
 
@@ -110,5 +125,5 @@ export function useSwipeToClose(
     };
     // onClose intentionally excluded — captured via ref, see BUG-W33.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ref, direction, threshold, velocityThreshold, enabled]);
+  }, [ref, direction, threshold, velocityThreshold, enabled, closeOnCancel]);
 }
