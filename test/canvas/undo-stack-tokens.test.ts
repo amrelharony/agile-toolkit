@@ -63,27 +63,51 @@ describe("undo tokens", () => {
     expect(x()).toBe(0);
   });
 
-  it("no token when nothing was recorded: no board, or nothing changed since the last step", () => {
-    const none = renderHook(() => useCanvasUndoStack(null));
+  it("no token without an open board", () => {
+    const { result } = renderHook(() => useCanvasUndoStack(null));
     let token: number | null = 0;
     act(() => {
-      token = none.result.current.pushSnapshot();
-    });
-    expect(token).toBeNull();
-    none.unmount();
-
-    const { result } = renderHook(() => useCanvasUndoStack(BOARD));
-    let first: number | null = null;
-    act(() => {
-      first = result.current.pushSnapshot();
       token = result.current.pushSnapshot();
     });
     expect(token).toBeNull();
-    // The step before stands for both.
-    expect(result.current.isTopSnapshot(first)).toBe(true);
-    // ...and isn't the second caller's to discard.
-    expect(result.current.discardSnapshot(token)).toBe(false);
-    expect(result.current.canUndo()).toBe(true);
+  });
+
+  it("nothing changed since the newest step: the edit takes it over, with a new token", () => {
+    const { result } = renderHook(() => useCanvasUndoStack(BOARD));
+    let pressed: number | null = null;
+    let deleted: number | null = null;
+    // A press on an object records a step and moves nothing; then Delete
+    // finds the board as that step holds it, so the step stands for it.
+    act(() => {
+      pressed = result.current.pushSnapshot();
+      deleted = result.current.pushSnapshot();
+    });
+    expect(deleted).toBeGreaterThan(pressed!);
+    edit(100, 2);
+    // Delete's "Undo" toast can check its step; the press's token is spent.
+    expect(result.current.isTopSnapshot(deleted)).toBe(true);
+    expect(result.current.isTopSnapshot(pressed)).toBe(false);
+    expect(result.current.discardSnapshot(pressed)).toBe(false);
+    // Still one step, and it takes the edit back.
+    act(() => result.current.undo());
+    expect(x()).toBe(0);
+    expect(result.current.canUndo()).toBe(false);
+  });
+
+  it("a step taken over that way can be discarded by its new holder, restoring nothing", () => {
+    const { result } = renderHook(() => useCanvasUndoStack(BOARD));
+    let drag: number | null = null;
+    act(() => {
+      result.current.pushSnapshot();
+      drag = result.current.pushSnapshot();
+    });
+    let discarded = false;
+    act(() => {
+      discarded = result.current.discardSnapshot(drag);
+    });
+    expect(discarded).toBe(true);
+    expect(result.current.canUndo()).toBe(false);
+    expect(x()).toBe(0);
   });
 
   it("isTopSnapshot: only the newest step, which keeps its token through undo and redo", () => {

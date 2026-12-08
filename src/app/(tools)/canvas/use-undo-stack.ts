@@ -75,8 +75,8 @@ const openBoards = new Map<string, () => UndoToken | null>();
  * Record an undo step on `boardId`'s canvas, if it is open, before
  * changing the board's objects from outside it. Without one, Cmd+Z right
  * after would restore the snapshot from before the previous edit: the
- * change and that earlier edit would both go. Returns the step's token,
- * or null when nothing was recorded (see `pushSnapshot`).
+ * change and that earlier edit would both go. Returns the step's token
+ * (see `pushSnapshot`), or null when the board isn't open.
  */
 export function pushBoardSnapshot(boardId: string): UndoToken | null {
   return openBoards.get(boardId)?.() ?? null;
@@ -225,10 +225,10 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
 
   /**
    * Snapshot the board before an edit; `effect` is what the edit changes
-   * elsewhere. Returns the step's token, or null when nothing was
-   * recorded: no board is open, or the board hasn't changed since the
-   * newest step was recorded, which then stands for this edit too (and
-   * isn't this caller's to discard).
+   * elsewhere. Returns the token of the step that undoes the edit, or
+   * null when no board is open. When the board hasn't changed since the
+   * newest step was recorded, that step stands for this edit too: it is
+   * handed over with a new token, and the one it had is spent.
    */
   const pushSnapshot = useCallback(
     (effect?: CanvasUndoEffect): UndoToken | null => {
@@ -241,7 +241,14 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
       // before reaching a real edit. Never when either step changes
       // something elsewhere: that's a step of its own.
       const top = undoStack.current[undoStack.current.length - 1];
-      if (!effect && top?.slice && !top.effect && snapshotsEqual(slice, top.slice)) return null;
+      if (!effect && top?.slice && !top.effect && snapshotsEqual(slice, top.slice)) {
+        // Undoing it now would change nothing, so the edit about to be
+        // made owns it: its "Undo" toast can check it, a cancelled
+        // gesture discard it. Whoever held the old token can do neither.
+        lastUndoId += 1;
+        top.id = lastUndoId;
+        return top.id;
+      }
       return push({ slice, effect });
     },
     [activeBoardId, push]
