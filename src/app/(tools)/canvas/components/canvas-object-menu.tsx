@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, type RefObject } from "react";
-import { BringToFront, Copy, CopyPlus, Lock, LockOpen, SendToBack, Trash2 } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,6 +10,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { CanvasObjectActions } from "../hooks/use-canvas-shortcuts";
 import { isCanvasLongPress } from "../hooks/use-canvas-touch-gestures";
+import {
+  OBJECT_MENU_ACTIONS,
+  useSelectionActions,
+  type SelectionAction,
+} from "../hooks/use-selection-actions";
 import { BOARD_Z } from "../lib/layers";
 
 interface CanvasObjectMenuProps {
@@ -29,6 +33,21 @@ interface CanvasObjectMenuProps {
 
 /** Touch rows reach 44 px; desktop never opens this menu. */
 const ITEM = "pointer-coarse:min-h-11";
+/** Delete, set apart in the danger colour. */
+const DESTRUCTIVE_ITEM = `${ITEM} text-danger focus:bg-danger/10 focus:text-danger`;
+
+function MenuItem({ action }: { action: SelectionAction }) {
+  const Icon = action.icon;
+  return (
+    <DropdownMenuItem
+      className={action.destructive ? DESTRUCTIVE_ITEM : ITEM}
+      onSelect={action.run}
+    >
+      <Icon aria-hidden="true" />
+      {action.label}
+    </DropdownMenuItem>
+  );
+}
 
 /** The menu's height with 44 px rows: six rows, a separator, padding. */
 const TOUCH_MENU_HEIGHT = 290;
@@ -53,7 +72,8 @@ export function objectMenuSide(clientY: number, viewportHeight: number): "top" |
  * on an object selects it (the pointer machine) and, after the hold,
  * use-canvas-touch-gestures dispatches a marked `contextmenu` at the
  * touch point; this opens a menu there with the actions a keyboard user
- * reaches by shortcut. Every item calls the same handler as its key.
+ * reaches by shortcut. Every item calls the same handler as its key; the
+ * items and their labels come from useSelectionActions.
  *
  * A mouse right-click isn't marked, so it keeps the browser's own menu
  * and desktop behaves exactly as before.
@@ -68,6 +88,8 @@ export function CanvasObjectMenu({
   // Where the menu is anchored, in viewport px, and on which side of
   // the finger it opens; null while closed.
   const [at, setAt] = useState<{ x: number; y: number; side: "top" | "right" } | null>(null);
+  const items = useSelectionActions(actions, { allLocked });
+  const menu = OBJECT_MENU_ACTIONS.map((id) => items[id]);
 
   useEffect(() => {
     const el = viewportRef.current;
@@ -134,34 +156,17 @@ export function CanvasObjectMenu({
           viewportRef.current?.focus({ preventScroll: true });
         }}
       >
-        <DropdownMenuItem className={ITEM} onSelect={actions.duplicate}>
-          <CopyPlus aria-hidden="true" />
-          Duplicate
-        </DropdownMenuItem>
-        <DropdownMenuItem className={ITEM} onSelect={actions.copy}>
-          <Copy aria-hidden="true" />
-          Copy
-        </DropdownMenuItem>
-        <DropdownMenuItem className={ITEM} onSelect={actions.bringToFront}>
-          <BringToFront aria-hidden="true" />
-          Bring to front
-        </DropdownMenuItem>
-        <DropdownMenuItem className={ITEM} onSelect={actions.sendToBack}>
-          <SendToBack aria-hidden="true" />
-          Send to back
-        </DropdownMenuItem>
-        <DropdownMenuItem className={ITEM} onSelect={actions.toggleLock}>
-          {allLocked ? <LockOpen aria-hidden="true" /> : <Lock aria-hidden="true" />}
-          {allLocked ? "Unlock" : "Lock"}
-        </DropdownMenuItem>
+        {menu
+          .filter((a) => !a.destructive)
+          .map((a) => (
+            <MenuItem key={a.id} action={a} />
+          ))}
         <DropdownMenuSeparator />
-        <DropdownMenuItem
-          className={`${ITEM} text-danger focus:bg-danger/10 focus:text-danger`}
-          onSelect={actions.deleteSelected}
-        >
-          <Trash2 aria-hidden="true" />
-          Delete
-        </DropdownMenuItem>
+        {menu
+          .filter((a) => a.destructive)
+          .map((a) => (
+            <MenuItem key={a.id} action={a} />
+          ))}
       </DropdownMenuContent>
     </DropdownMenu>
   );
