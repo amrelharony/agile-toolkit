@@ -659,7 +659,7 @@ export function useCanvasPointerMachine(params: {
       if (d?.tap) setDrag({ ...d, tap: undefined });
       return false;
     },
-    [setDrag]
+    [endTouchPress, setDrag]
   );
 
   // ─── Pointer down on empty canvas ────────────────────────────────────
