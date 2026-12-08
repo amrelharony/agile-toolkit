@@ -46,6 +46,10 @@ export type BoardSheetId =
  *    used: then a finger's photo or embed keeps its shape and the
  *    rest don't; true or false is the user's choice, for every object
  *    (lib/resize-proportions).
+ *  - `boardPointer` — the pointer type of the board's last press
+ *    ("touch", "pen" or "mouse"; null before one): the pointer working
+ *    it, whose resize the More sheet's switch shows until it's used. A
+ *    screen's primary pointer can be another (a touch laptop's mouse).
  *  - `sheet` — the one sheet or panel open over the board. They used to
  *    be separate flags, so the drawers opened over each other and one
  *    Escape closed all of them; now opening one closes the one before,
@@ -62,6 +66,7 @@ interface BoardChromeState {
   selectMore: boolean;
   keepToolLocked: boolean;
   keepProportions: boolean | null;
+  boardPointer: string | null;
   sheet: BoardSheetId | null;
   sheetFocus: boolean;
   commentThreadId: string | null;
@@ -70,6 +75,7 @@ interface BoardChromeState {
   setSelectMore: (v: boolean) => void;
   setKeepToolLocked: (v: boolean) => void;
   setKeepProportions: (v: boolean | null) => void;
+  setBoardPointer: (pointerType: string) => void;
   /** Open `id` as the board's one sheet, closing whatever was open. */
   openSheet: (id: BoardSheetId, opts?: { focus?: boolean }) => void;
   /** Close the open sheet; with an id, only if that one is open. */
@@ -92,11 +98,15 @@ export const useBoardChromeStore = create<BoardChromeState>()((set, get) => ({
   selectMore: false,
   keepToolLocked: false,
   keepProportions: null,
+  boardPointer: null,
   ...NO_SHEET,
   findOpen: false,
   setSelectMore: (v) => set({ selectMore: v }),
   setKeepToolLocked: (v) => set({ keepToolLocked: v }),
   setKeepProportions: (v) => set({ keepProportions: v }),
+  setBoardPointer: (pointerType) => {
+    if (get().boardPointer !== pointerType) set({ boardPointer: pointerType });
+  },
   openSheet: (id, opts) => {
     const focus = opts?.focus ?? true;
     const s = get();

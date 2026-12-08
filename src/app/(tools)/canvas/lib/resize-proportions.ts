@@ -45,12 +45,13 @@ export function keepsProportions(input: {
 
 /**
  * What the More sheet's switch shows for `objects`: the user's choice, or
- * else what a finger's resize would do (`coarse`: a touch screen's).
+ * else what a resize by the pointer working the board would do (`touch`:
+ * a finger's).
  */
 export function keepProportionsShown(
   choice: boolean | null,
   objects: readonly Typed[],
-  coarse: boolean
+  touch: boolean
 ): boolean {
-  return choice ?? (coarse && keepsShapeByDefault(objects));
+  return choice ?? (touch && keepsShapeByDefault(objects));
 }

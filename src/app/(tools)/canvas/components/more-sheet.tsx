@@ -165,10 +165,13 @@ export function MoreSheet({
   const closeSheet = useBoardChromeStore((s) => s.closeSheet);
   const keepChoice = useBoardChromeStore((s) => s.keepProportions);
   const setKeepProportions = useBoardChromeStore((s) => s.setKeepProportions);
-  // Until it's switched, it shows what a finger's resize does: a photo or
-  // an embed keeps its shape (lib/resize-proportions).
+  // Until it's switched, it shows what a resize by the pointer working
+  // the board does (its last press; before one, the screen's): a finger
+  // keeps a photo's or an embed's shape (lib/resize-proportions).
+  const boardPointer = useBoardChromeStore((s) => s.boardPointer);
   const coarse = useMediaQuery("(pointer: coarse)");
-  const keepProportions = keepProportionsShown(keepChoice, selection, coarse);
+  const touch = boardPointer ? boardPointer === "touch" : coarse;
+  const keepProportions = keepProportionsShown(keepChoice, selection, touch);
   const selectMore = useBoardChromeStore((s) => s.selectMore);
   const setSelectMore = useBoardChromeStore((s) => s.setSelectMore);
   const bookmarks = useCanvasStore((s) => s.frameBookmarks?.[boardId]);
@@ -306,7 +309,7 @@ export function MoreSheet({
             <SwitchRow
               label="Keep proportions"
               hint={
-                coarse && keepsShapeByDefault(selection)
+                touch && keepsShapeByDefault(selection)
                   ? "A corner handle keeps the shape. Photos and embeds keep theirs unless this is off."
                   : "A corner handle keeps the shape, as Shift does with a keyboard."
               }

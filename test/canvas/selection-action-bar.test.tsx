@@ -75,6 +75,7 @@ beforeEach(() => {
     selectMore: false,
     keepToolLocked: false,
     keepProportions: null,
+    boardPointer: null,
     sheet: null,
   });
   useWorkspaceStore.setState({ whiteboardObjects: [s1, r1, img, root, frame, card] });
@@ -552,6 +553,31 @@ describe("the More sheet", () => {
     } finally {
       window.matchMedia = realMatchMedia;
     }
+  });
+
+  it("shows Keep proportions as the pointer working the board resizes, not the screen's", () => {
+    // A touch laptop in a narrow window: a fine primary pointer
+    // (setup's matchMedia matches nothing) on a compact board.
+    renderBoard();
+    select("img");
+    const keep = () => within(sheet()).getByRole("switch", { name: /Keep proportions/ });
+    const photo = document.querySelector('[data-canvas-object-id="img"]')!;
+    const board = screen.getByRole("application");
+    const tapPhoto = (type: string) => {
+      fireEvent(photo, pointerAt("pointerdown", type, 150, 450));
+      fireEvent(board, pointerAt("pointerup", type, 150, 450));
+    };
+    // Its mouse stretches a photo: off.
+    tapPhoto("mouse");
+    openMore();
+    expect(keep()).toHaveAttribute("aria-checked", "false");
+    act(() => useBoardChromeStore.getState().closeSheet("more"));
+    // Its finger keeps the photo's shape: on, as the finger's resize goes.
+    tapPhoto("touch");
+    openMore();
+    expect(keep()).toHaveAttribute("aria-checked", "true");
+    expect(keep()).toHaveAccessibleName(/Photos and embeds keep theirs unless this is off/);
+    expect(useBoardChromeStore.getState().keepProportions).toBeNull();
   });
 
   it("leaves the AI insights off the guest board", () => {

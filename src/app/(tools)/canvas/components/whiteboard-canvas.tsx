@@ -1635,6 +1635,17 @@ export function WhiteboardCanvas({
     });
   }, [boardSheet, compactBoard, selectionKey, revealSelection]);
 
+  // The pointer working the board, as its last press says: the More
+  // sheet's Keep proportions shows what that pointer's resize does.
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const onDown = (e: PointerEvent) =>
+      useBoardChromeStore.getState().setBoardPointer(e.pointerType);
+    viewport.addEventListener("pointerdown", onDown, true);
+    return () => viewport.removeEventListener("pointerdown", onDown, true);
+  }, [viewportRef]);
+
   // The selection's resize handles: fewer as it gets small on screen, a
   // tiny one's single corner the one farthest from the chrome.
   const shownHandles = useHandleSubset({

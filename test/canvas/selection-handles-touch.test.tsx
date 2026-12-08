@@ -293,6 +293,7 @@ beforeEach(() => {
     selectMore: false,
     keepToolLocked: false,
     keepProportions: null,
+    boardPointer: null,
     sheet: null,
   });
   useCanvasStore.setState({
@@ -782,6 +783,7 @@ describe("keeping a photo's shape", () => {
   });
 
   it("shows the More sheet's switch as a finger's resize would go, until it's used", () => {
+    // `touch`: the pointer working the board is a finger.
     expect(keepProportionsShown(null, [{ type: "image" }], true)).toBe(true);
     expect(keepProportionsShown(null, [{ type: "image" }], false)).toBe(false);
     expect(keepProportionsShown(null, [{ type: "sticky" }], true)).toBe(false);
