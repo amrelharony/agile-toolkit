@@ -2,13 +2,16 @@
  * Undo tokens (PR 3 of the mobile-first Canvas plan): every step pushed
  * on the canvas's undo stack has an id, handed back as a token, so the
  * code that recorded it can ask whether it is still the newest step (an
- * "Undo" toast) or take it back off unused (a drag cancelled by a pinch).
+ * "Undo" toast) or take it back off unused (a drag cancelled by a pinch),
+ * and a store says whether there is anything to undo or redo, for buttons
+ * outside the board.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import {
   pushBoardSnapshot,
   useCanvasUndoStack,
+  useUndoAvailability,
   type CanvasUndoEffect,
 } from "@/app/(tools)/canvas/use-undo-stack";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -204,5 +207,85 @@ describe("undo tokens", () => {
       result.current.pushSnapshot();
     });
     expect(result.current.isTopSnapshot(token)).toBe(false);
+  });
+});
+
+describe("useUndoAvailability", () => {
+  it("follows push, undo, redo and discard", () => {
+    const stack = renderHook(() => useCanvasUndoStack(BOARD));
+    const avail = renderHook(() => useUndoAvailability(BOARD));
+    expect(avail.result.current).toEqual({ canUndo: false, canRedo: false });
+    let token: number | null = null;
+    act(() => {
+      token = stack.result.current.pushSnapshot();
+    });
+    expect(avail.result.current).toEqual({ canUndo: true, canRedo: false });
+    edit(100, 2);
+    act(() => stack.result.current.undo());
+    expect(avail.result.current).toEqual({ canUndo: false, canRedo: true });
+    act(() => stack.result.current.redo());
+    expect(avail.result.current).toEqual({ canUndo: true, canRedo: false });
+    act(() => {
+      stack.result.current.discardSnapshot(token);
+    });
+    expect(avail.result.current).toEqual({ canUndo: false, canRedo: false });
+  });
+
+  it("only re-renders when the answer changes", () => {
+    const stack = renderHook(() => useCanvasUndoStack(BOARD));
+    const avail = renderHook(() => useUndoAvailability(BOARD));
+    act(() => {
+      stack.result.current.pushSnapshot();
+    });
+    const first = avail.result.current;
+    edit(100, 2);
+    act(() => {
+      stack.result.current.pushSnapshot();
+    });
+    expect(avail.result.current).toBe(first);
+  });
+
+  it("goes back to nothing on a board switch and when the board closes; other boards read nothing", () => {
+    const stack = renderHook(({ id }) => useCanvasUndoStack(id), {
+      initialProps: { id: BOARD },
+    });
+    const here = renderHook(() => useUndoAvailability(BOARD));
+    const there = renderHook(() => useUndoAvailability(OTHER));
+    const none = renderHook(() => useUndoAvailability(null));
+    act(() => {
+      stack.result.current.pushSnapshot();
+    });
+    expect(here.result.current.canUndo).toBe(true);
+    expect(there.result.current.canUndo).toBe(false);
+    expect(none.result.current.canUndo).toBe(false);
+
+    stack.rerender({ id: OTHER });
+    expect(here.result.current.canUndo).toBe(false);
+    act(() => {
+      stack.result.current.pushSnapshot();
+    });
+    expect(there.result.current.canUndo).toBe(true);
+
+    stack.unmount();
+    expect(there.result.current).toEqual({ canUndo: false, canRedo: false });
+  });
+
+  it("an older canvas closing leaves the newer one's answer", () => {
+    const older = renderHook(() => useCanvasUndoStack(BOARD));
+    const newer = renderHook(() => useCanvasUndoStack(BOARD));
+    const avail = renderHook(() => useUndoAvailability(BOARD));
+    act(() => {
+      newer.result.current.pushSnapshot();
+    });
+    // The older canvas's own steps don't speak for the board.
+    act(() => {
+      older.result.current.pushSnapshot();
+      older.result.current.undo();
+    });
+    expect(avail.result.current).toEqual({ canUndo: true, canRedo: false });
+    older.unmount();
+    expect(avail.result.current.canUndo).toBe(true);
+    newer.unmount();
+    expect(avail.result.current.canUndo).toBe(false);
   });
 });

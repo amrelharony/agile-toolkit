@@ -28,7 +28,7 @@
  * cancelled by a pinch, after putting back what it touched itself).
  */
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 
@@ -82,6 +82,57 @@ export function pushBoardSnapshot(boardId: string): UndoToken | null {
   return openBoards.get(boardId)?.() ?? null;
 }
 
+/** Whether a board has a step to undo, and one to redo. */
+export interface UndoAvailability {
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+}
+
+const NOTHING_TO_UNDO: UndoAvailability = Object.freeze({ canUndo: false, canRedo: false });
+
+// Undo / Redo availability for each open board, kept beside `openBoards`
+// for buttons rendered outside the canvas (the phone's utility pill): the
+// stacks are refs, which re-render nothing. Each board's entry belongs to
+// the canvas that last opened it; like `openBoards`, only that one can
+// change or clear it.
+const availability = new Map<string, UndoAvailability>();
+const availabilityOwners = new Map<string, object>();
+const availabilityListeners = new Set<() => void>();
+
+function setAvailability(boardId: string, next: UndoAvailability | null) {
+  const current = availability.get(boardId);
+  if (next === null) {
+    if (!current) return;
+    availability.delete(boardId);
+  } else {
+    // Same answer, same object: readers re-render only on a change.
+    if (current && current.canUndo === next.canUndo && current.canRedo === next.canRedo) return;
+    availability.set(boardId, next);
+  }
+  availabilityListeners.forEach((listener) => listener());
+}
+
+function subscribeAvailability(listener: () => void) {
+  availabilityListeners.add(listener);
+  return () => {
+    availabilityListeners.delete(listener);
+  };
+}
+
+/**
+ * Whether `boardId`'s open canvas has something to undo and to redo, for
+ * disabling Undo / Redo buttons. Updates on every push, undo, redo and
+ * discard, and goes back to nothing when the canvas switches board or
+ * closes. Nothing for a board that isn't open.
+ */
+export function useUndoAvailability(boardId: string | null | undefined): UndoAvailability {
+  return useSyncExternalStore(
+    subscribeAvailability,
+    () => (boardId ? (availability.get(boardId) ?? NOTHING_TO_UNDO) : NOTHING_TO_UNDO),
+    () => NOTHING_TO_UNDO
+  );
+}
+
 /**
  * Deep-clone a list of whiteboard objects.
  *
@@ -133,22 +184,44 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
   // applied externally. `pushSnapshot()` is called from edit pointer-up,
   // delete, paste, etc.
 
+  // This canvas's claim on its board's availability entry.
+  const owner = useRef({}).current;
+  const publishAvailability = useCallback(() => {
+    if (!activeBoardId || availabilityOwners.get(activeBoardId) !== owner) return;
+    setAvailability(activeBoardId, {
+      canUndo: undoStack.current.length > 0,
+      canRedo: redoStack.current.length > 0,
+    });
+  }, [activeBoardId, owner]);
+
   // Reset stacks when switching boards — undo from another board is
   // meaningless on this one.
   useEffect(() => {
     undoStack.current = [];
     redoStack.current = [];
-  }, [activeBoardId]);
+    if (!activeBoardId) return;
+    availabilityOwners.set(activeBoardId, owner);
+    setAvailability(activeBoardId, NOTHING_TO_UNDO);
+    return () => {
+      if (availabilityOwners.get(activeBoardId) !== owner) return;
+      availabilityOwners.delete(activeBoardId);
+      setAvailability(activeBoardId, null);
+    };
+  }, [activeBoardId, owner]);
 
-  const push = useCallback((entry: Omit<UndoEntry, "id" | "prevRedo">): UndoToken => {
-    lastUndoId += 1;
-    // Any new edit invalidates the redo stack. Kept on the step, in
-    // case the step is discarded unused.
-    undoStack.current.push({ ...entry, id: lastUndoId, prevRedo: redoStack.current });
-    if (undoStack.current.length > STACK_LIMIT) undoStack.current.shift();
-    redoStack.current = [];
-    return lastUndoId;
-  }, []);
+  const push = useCallback(
+    (entry: Omit<UndoEntry, "id" | "prevRedo">): UndoToken => {
+      lastUndoId += 1;
+      // Any new edit invalidates the redo stack. Kept on the step, in
+      // case the step is discarded unused.
+      undoStack.current.push({ ...entry, id: lastUndoId, prevRedo: redoStack.current });
+      if (undoStack.current.length > STACK_LIMIT) undoStack.current.shift();
+      redoStack.current = [];
+      publishAvailability();
+      return lastUndoId;
+    },
+    [publishAvailability]
+  );
 
   /**
    * Snapshot the board before an edit; `effect` is what the edit changes
@@ -199,15 +272,19 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
    * is left as it is. The redo steps its push cleared come back. Returns
    * whether the step was discarded.
    */
-  const discardSnapshot = useCallback((token: UndoToken | null | undefined): boolean => {
-    const top = undoStack.current[undoStack.current.length - 1];
-    if (token == null || top?.id !== token) return false;
-    undoStack.current.pop();
-    // Only into an empty redo stack: steps undone since the push are
-    // newer than the ones it cleared.
-    if (redoStack.current.length === 0) redoStack.current = top.prevRedo;
-    return true;
-  }, []);
+  const discardSnapshot = useCallback(
+    (token: UndoToken | null | undefined): boolean => {
+      const top = undoStack.current[undoStack.current.length - 1];
+      if (token == null || top?.id !== token) return false;
+      undoStack.current.pop();
+      // Only into an empty redo stack: steps undone since the push are
+      // newer than the ones it cleared.
+      if (redoStack.current.length === 0) redoStack.current = top.prevRedo;
+      publishAvailability();
+      return true;
+    },
+    [publishAvailability]
+  );
 
   useEffect(() => {
     if (!activeBoardId) return;
@@ -228,9 +305,10 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
       effect: previous.effect,
       prevRedo: [],
     });
+    publishAvailability();
     if (previous.slice) applyBoardSlice(activeBoardId, previous.slice);
     previous.effect?.undo();
-  }, [activeBoardId]);
+  }, [activeBoardId, publishAvailability]);
 
   const redo = useCallback(() => {
     if (!activeBoardId || redoStack.current.length === 0) return;
@@ -242,9 +320,10 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
       effect: next.effect,
       prevRedo: [],
     });
+    publishAvailability();
     if (next.slice) applyBoardSlice(activeBoardId, next.slice);
     next.effect?.redo();
-  }, [activeBoardId]);
+  }, [activeBoardId, publishAvailability]);
 
   const canUndo = useCallback(() => undoStack.current.length > 0, []);
   const canRedo = useCallback(() => redoStack.current.length > 0, []);
