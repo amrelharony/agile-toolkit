@@ -166,7 +166,8 @@ function AlignToolbarImpl({
         transform: "translateX(-50%)",
         zIndex: BOARD_Z.alignToolbar,
       }}
-      className="flex items-center gap-0.5 bg-surface/95 border border-border rounded-lg px-1 py-1 shadow-lg backdrop-blur-sm"
+      // A compact board's selection bar has these in its More sheet.
+      className="flex items-center gap-0.5 bg-surface/95 border border-border rounded-lg px-1 py-1 shadow-lg backdrop-blur-sm compact-board:!hidden"
     >
       <button
         type="button"

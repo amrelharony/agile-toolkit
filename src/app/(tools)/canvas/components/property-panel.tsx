@@ -220,7 +220,8 @@ function PropertyPanelImpl({
       // shrink-wraps), capped at 640 px and at the STAGE width less 8 px
       // a side — the old `95vw` cap was wider than a phone's stage,
       // which clips it. `left` is clamped to match (clampBarCenterX).
-      className="flex w-max items-center gap-0.5 bg-surface/95 border border-border rounded-lg px-1.5 py-0.5 shadow-lg backdrop-blur-sm flex-nowrap max-w-[min(calc(100%-1rem),640px)] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      // A compact board has the selection bar and its Style peek instead.
+      className="flex w-max items-center gap-0.5 bg-surface/95 border border-border rounded-lg px-1.5 py-0.5 shadow-lg backdrop-blur-sm flex-nowrap max-w-[min(calc(100%-1rem),640px)] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden compact-board:!hidden"
     >
       <PropertySections
         selection={selection}

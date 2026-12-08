@@ -1302,6 +1302,9 @@ export function WhiteboardCanvas({
     if (useCanvasStore.getState().drag) setDrag(null);
     fire("long-press-confirm");
   }, [setDrag]);
+  // On a compact board the selection bar's More sheet stands in for that
+  // menu: it has the menu's actions and the rest.
+  const openMoreSheet = useCallback(() => useBoardChromeStore.getState().openSheet("more"), []);
   const selectionAllLocked = useMemo(
     () => selection.length > 0 && selection.every((id) => objectsById.get(id)?.locked),
     [selection, objectsById]
@@ -1821,7 +1824,8 @@ export function WhiteboardCanvas({
           />
         )}
 
-      {/* Touch long-press menu for the selection (editors only). */}
+      {/* Touch long-press menu for the selection (editors only); on a
+          compact board, the selection bar's More sheet instead. */}
       {!readOnly && (
         <CanvasObjectMenu
           viewportRef={viewportRef}
@@ -1829,6 +1833,7 @@ export function WhiteboardCanvas({
           canOpen={canOpenObjectMenu}
           allLocked={selectionAllLocked}
           onOpen={onObjectMenuOpen}
+          onCompactMenu={openMoreSheet}
         />
       )}
 

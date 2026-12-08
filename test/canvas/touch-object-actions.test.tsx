@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
@@ -21,6 +22,9 @@ import {
 } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
 import { PropertyPanel } from "@/app/(tools)/canvas/components/property-panel";
 import { ZoomControls } from "@/app/(tools)/canvas/components/zoom-controls";
+import { CanvasObjectMenu } from "@/app/(tools)/canvas/components/canvas-object-menu";
+import { dispatchCanvasLongPress } from "@/app/(tools)/canvas/hooks/use-canvas-touch-gestures";
+import { FORCE_COMPACT_ATTR } from "@/lib/layout/breakpoints";
 import { GestureHarness, touchPointer } from "./touch-harness";
 
 afterEach(() => {
@@ -263,6 +267,87 @@ describe("Delete and Cut offer an Undo", () => {
     const empty = renderHook(() => useCanvasShortcuts(none));
     act(() => empty.result.current.deleteSelected());
     expect(none.onUndoable).not.toHaveBeenCalled();
+  });
+});
+
+describe("the object menu on a compact board", () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute(FORCE_COMPACT_ATTR);
+  });
+
+  function MenuHarness(props: {
+    onCompactMenu?: () => void;
+    onOpen?: () => void;
+    canOpen?: () => boolean;
+  }) {
+    const viewportRef = useRef<HTMLDivElement>(null);
+    const noop = () => {};
+    return (
+      <div ref={viewportRef} data-testid="viewport">
+        <div data-testid="object" data-canvas-object-id="s1" />
+        <div data-testid="bare" />
+        <CanvasObjectMenu
+          viewportRef={viewportRef}
+          actions={{
+            deleteSelected: noop,
+            duplicate: noop,
+            copy: noop,
+            bringToFront: noop,
+            sendToBack: noop,
+            toggleLock: noop,
+            undo: noop,
+            redo: noop,
+          }}
+          canOpen={props.canOpen ?? (() => true)}
+          allLocked={false}
+          onOpen={props.onOpen}
+          onCompactMenu={props.onCompactMenu}
+        />
+      </div>
+    );
+  }
+
+  it("opens More, not the menu, on a long-press", () => {
+    document.documentElement.setAttribute(FORCE_COMPACT_ATTR, "");
+    const onCompactMenu = vi.fn();
+    const onOpen = vi.fn();
+    render(<MenuHarness onCompactMenu={onCompactMenu} onOpen={onOpen} />);
+    act(() => dispatchCanvasLongPress(screen.getByTestId("object"), 50, 60));
+    expect(onCompactMenu).toHaveBeenCalledTimes(1);
+    // The drag the press began still ends.
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("opens More on a mouse's right-click on an object, and leaves bare board's to the browser", () => {
+    document.documentElement.setAttribute(FORCE_COMPACT_ATTR, "");
+    const onCompactMenu = vi.fn();
+    render(<MenuHarness onCompactMenu={onCompactMenu} />);
+    // fireEvent returns false when a handler called preventDefault().
+    expect(fireEvent.contextMenu(screen.getByTestId("object"))).toBe(false);
+    expect(onCompactMenu).toHaveBeenCalledTimes(1);
+    expect(fireEvent.contextMenu(screen.getByTestId("bare"))).toBe(true);
+    expect(onCompactMenu).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens nothing when nothing can (another tool, an editor open)", () => {
+    document.documentElement.setAttribute(FORCE_COMPACT_ATTR, "");
+    const onCompactMenu = vi.fn();
+    render(<MenuHarness onCompactMenu={onCompactMenu} canOpen={() => false} />);
+    act(() => dispatchCanvasLongPress(screen.getByTestId("object"), 50, 60));
+    expect(fireEvent.contextMenu(screen.getByTestId("object"))).toBe(true);
+    expect(onCompactMenu).not.toHaveBeenCalled();
+  });
+
+  it("keeps the menu on a wider board, and a mouse's right-click as before", () => {
+    const onCompactMenu = vi.fn();
+    render(<MenuHarness onCompactMenu={onCompactMenu} />);
+    expect(fireEvent.contextMenu(screen.getByTestId("object"))).toBe(true);
+    act(() => dispatchCanvasLongPress(screen.getByTestId("object"), 50, 60));
+    expect(onCompactMenu).not.toHaveBeenCalled();
+    const menu = screen.getByRole("menu");
+    // Out of sight on a compact board, should one open there.
+    expect(menu).toHaveClass("compact-board:!hidden");
   });
 });
 

@@ -329,3 +329,41 @@ describe("the align bar", () => {
     expect(alignBarTop(tall, camera, 600)).toBe(592);
   });
 });
+
+describe("on a compact board", () => {
+  it("hides the property bar: the selection bar and its Style peek stand in", () => {
+    render(
+      <PropertyPanel
+        selection={[stickyFixture()]}
+        selectionBbox={{ x: 100, y: 200, w: 200, h: 160 }}
+        camera={{ x: 0, y: 0, zoom: 1 }}
+        viewportHeight={600}
+        onPatch={vi.fn()}
+      />
+    );
+    // Important: the variant sorts before the bar's own `flex`.
+    expect(screen.getByRole("toolbar", { name: "Object properties" })).toHaveClass(
+      "flex",
+      "compact-board:!hidden"
+    );
+  });
+
+  it("hides the align bar: the More sheet has its actions", () => {
+    render(
+      <AlignToolbar
+        selectionBbox={{ x: 100, y: 100, w: 300, h: 100 }}
+        camera={{ x: 0, y: 0, zoom: 1 }}
+        canDistribute
+        onAlign={vi.fn()}
+        onDistribute={vi.fn()}
+        viewportHeight={600}
+        viewportWidth={800}
+        isCoarse
+      />
+    );
+    expect(screen.getByRole("toolbar", { name: "Align and distribute" })).toHaveClass(
+      "flex",
+      "compact-board:!hidden"
+    );
+  });
+});
