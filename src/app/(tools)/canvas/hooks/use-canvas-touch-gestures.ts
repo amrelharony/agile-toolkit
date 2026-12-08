@@ -13,6 +13,7 @@ import {
   TOUCH_DBLCLICK_SHADOW_MS,
 } from "../lib/gesture-constants";
 import { doubleTapTarget } from "../lib/board-hit-test";
+import { fingerOnlyPans, inPalmWindow } from "../lib/palm-rejection";
 
 /**
  * Multi-touch gestures for the canvas viewport.
@@ -39,8 +40,10 @@ import { doubleTapTarget } from "../lib/board-hit-test";
  *
  * Mouse and pen events are not consumed by the gesture recognizers:
  * every callback bails when `event.pointerType !== "touch"`. Pinch + pan
- * are also gated on `anyPenActive === 0` so accidental palm touches
- * during stylus inking don't zoom / pan the board.
+ * are also gated on no pen being down, nor lifted under 500 ms ago
+ * (lib/palm-rejection), so accidental palm touches during stylus inking
+ * don't zoom / pan the board. Once a pen has been seen, a finger's press
+ * starts neither the long-press nor a double-tap: the pen does those.
  *
  * `eventOptions: { passive: false }` is required so the recognizers can
  * preventDefault and stop the OS from scrolling / page-pinching the
@@ -210,7 +213,7 @@ export function useCanvasTouchGestures(params: {
     {
       onPinch: ({ origin, offset: [scale], event, first, memo }) => {
         if (presentationRef.current !== null) return memo;
-        if (anyPenActiveRef.current.size > 0) return memo;
+        if (anyPenActiveRef.current.size > 0 || inPalmWindow()) return memo;
         const pt = (event as PointerEvent)?.pointerType;
         if (pt && pt !== "touch") return memo;
         const rect = viewportRectRef.current;
@@ -255,7 +258,7 @@ export function useCanvasTouchGestures(params: {
       onDrag: ({ delta: [dx, dy], touches, event, pinching }) => {
         if (presentationRef.current !== null) return;
         if (pinching) return;
-        if (anyPenActiveRef.current.size > 0) return;
+        if (anyPenActiveRef.current.size > 0 || inPalmWindow()) return;
         const pt = (event as PointerEvent)?.pointerType;
         if (pt && pt !== "touch") return;
         if (touches !== 2) return;
@@ -376,7 +379,9 @@ export function useCanvasTouchGestures(params: {
         cancelPress();
         return;
       }
-      if (isBoardControl(e.target)) {
+      // The board's controls have their own; and once a pen has been seen,
+      // a finger only moves the board (lib/palm-rejection).
+      if (isBoardControl(e.target) || fingerOnlyPans(e.pointerType)) {
         lastTapRef.current = null;
         return;
       }

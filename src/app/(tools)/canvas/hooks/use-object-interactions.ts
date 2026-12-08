@@ -30,6 +30,7 @@ import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import { isInlineEditable } from "./use-contextual-shortcuts";
 import { useBoardChromeStore } from "./use-board-chrome-store";
 import { isTextBearing, pansAsBoard, titleTabOf } from "../lib/board-hit-test";
+import { fingerOnlyPans, ignoresTouch } from "../lib/palm-rejection";
 import { canReconnectTo, isConnectable, newConnector } from "../lib/connector-pick";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { BoardTap } from "./use-canvas-pointer-machine";
@@ -43,6 +44,22 @@ type LogFn = ReturnType<typeof useHistoryLogger>["log"];
  */
 const isPinchFinger = (e: React.PointerEvent, multiTouchRef: RefObject<boolean>) =>
   e.pointerType === "touch" && multiTouchRef.current === true;
+
+/**
+ * Palm rejection (lib/palm-rejection) for a press on an object, a
+ * connector or a handle: a palm under a pen presses nothing, and a finger,
+ * once a pen has been seen, only moves the board (a board press whose tap
+ * does nothing). True when it took the press.
+ */
+function palmTook(
+  e: React.PointerEvent,
+  onBoardPress: ((e: React.PointerEvent, tap?: BoardTap) => void) | undefined
+): boolean {
+  if (ignoresTouch(e.pointerType)) return true;
+  if (!fingerOnlyPans(e.pointerType)) return false;
+  onBoardPress?.(e, null);
+  return true;
+}
 
 /**
  * Object-level event handlers wired into `<ObjectRenderer>`,
@@ -231,6 +248,7 @@ export function useObjectInteractions(params: {
       if (!readOnly && drawsOverObjects({ tool, pointerType: e.pointerType })) return;
       e.stopPropagation();
       if (isPinchFinger(e, multiTouchRef)) return;
+      if (palmTook(e, onBoardPress)) return;
       // Read-only: allow selection (so viewers can highlight things
       // to talk about in chat) but block every mutating side-effect.
       // A finger pans for them instead, and selects on a tap.
@@ -641,7 +659,7 @@ export function useObjectInteractions(params: {
       // Over a connector too (onObjectPointerDown).
       if (!readOnly && drawsOverObjects({ tool, pointerType: e.pointerType })) return;
       e.stopPropagation();
-      if (isPinchFinger(e, multiTouchRef)) return;
+      if (isPinchFinger(e, multiTouchRef) || palmTook(e, onBoardPress)) return;
       if (!readOnly && useCanvasStore.getState().reconnecting) {
         pickForReconnect(e, id);
         return;
@@ -654,12 +672,22 @@ export function useObjectInteractions(params: {
         setSelection([id]);
       }
     },
-    [tool, readOnly, selection, setSelection, toggleSelection, multiTouchRef, pickForReconnect]
+    [
+      tool,
+      readOnly,
+      selection,
+      setSelection,
+      toggleSelection,
+      multiTouchRef,
+      onBoardPress,
+      pickForReconnect,
+    ]
   );
 
   const onResizeHandlePointerDown = useCallback(
     (handle: ResizeHandle, e: React.PointerEvent) => {
       if (isPinchFinger(e, multiTouchRef) || selection.length === 0) return;
+      if (palmTook(e, onBoardPress)) return;
       // Collect every (non-locked) selected object's initial rect so
       // multi-object resize scales each one proportionally to the
       // union bbox change. Locked objects excluded — toolbar still
@@ -718,6 +746,7 @@ export function useObjectInteractions(params: {
       upsertMany,
       viewportRef,
       multiTouchRef,
+      onBoardPress,
     ]
   );
 
@@ -752,6 +781,7 @@ export function useObjectInteractions(params: {
   const onRotateStart = useCallback(
     (e: React.PointerEvent) => {
       if (isPinchFinger(e, multiTouchRef)) return;
+      if (palmTook(e, onBoardPress)) return;
       const objs = selection
         .map((id) => objectsById.get(id))
         .filter((o): o is WhiteboardObject => !!o && !o.locked);
@@ -798,6 +828,7 @@ export function useObjectInteractions(params: {
       upsertMany,
       viewportRef,
       multiTouchRef,
+      onBoardPress,
     ]
   );
 

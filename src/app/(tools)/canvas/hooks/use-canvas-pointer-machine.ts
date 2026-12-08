@@ -66,6 +66,7 @@ import {
   readVisibleClientRect,
   type EdgeRect,
 } from "../lib/edge-auto-pan";
+import { fingerOnlyPans, ignoresTouch } from "../lib/palm-rejection";
 import { appendStrokeSamples, samplePressure, strokeSamples } from "../lib/freehand-sampling";
 import { connectorTargetAt, newConnector } from "../lib/connector-pick";
 
@@ -76,10 +77,11 @@ const isPresenting = () => useCanvasStore.getState().presentationFrameIndex !== 
 
 /**
  * What a touch press on the board does if it ends as a tap: select an
- * object (its id) or run a pick (Reconnect's). Left out, it's a tap on
- * bare board (onCanvasPointerUp).
+ * object (its id), run a pick (Reconnect's), or nothing (null: a finger
+ * that only moves the board, lib/palm-rejection). Left out, it's a tap
+ * on bare board (onCanvasPointerUp).
  */
-export type BoardTap = string | (() => void);
+export type BoardTap = string | (() => void) | null;
 
 /**
  * Refs returned by `useCanvasPointerMachine` that cross-cut into
@@ -139,6 +141,9 @@ export type PointerMachineRefs = {
  *    let go on, a dashed line following the pointer and the board
  *    panning near its edge. A finger on bare board pans, and its tap
  *    drops the source. A mouse keeps its two clicks.
+ *  - Palm rejection (lib/palm-rejection): a touch under a pen, or just
+ *    after it lifts, does nothing; once a pen has been seen, a finger
+ *    only pans (its tap does nothing).
  *  - A finger on bare board with the Select tool (and on the board, or
  *    an object, for read-only users) is a touch press, not a marquee: a
  *    tap clears the selection, a drag past the slop pans, and a hold
@@ -348,6 +353,9 @@ export function useCanvasPointerMachine(params: {
     slopPx: number;
     sizing: boolean;
   } | null>(null);
+  // What draws the drawing in progress (its pointerType): a pinch takes
+  // a finger's back, not a pen's.
+  const drawingPointerRef = useRef<string | null>(null);
   // Snap candidate index built at drag-start.
   const dragSnapIndexRef = useRef<SpatialIndex | null>(null);
   // Lasso fast-path: per-pointer-move append into a ref (no re-render),
@@ -488,7 +496,9 @@ export function useCanvasPointerMachine(params: {
       lastLassoWorldRef.current = null;
       setMarquee(null);
     }
-    if (s.drawing) {
+    // A finger's stroke goes; a pen's goes on, as the palm under it is
+    // what touched (lib/palm-rejection).
+    if (s.drawing && drawingPointerRef.current !== "pen") {
       setDrawing(null);
       wetInkApiRef.current?.reset();
     }
@@ -680,8 +690,9 @@ export function useCanvasPointerMachine(params: {
   const onBoardPress = useCallback(
     (e: React.PointerEvent, tap?: BoardTap) => {
       if (e.pointerType !== "touch" || multiTouchRef.current) return;
-      // A resting palm while a pen is down (see the palm rejection below).
-      if (anyPenActiveRef.current.size > 0) return;
+      // A resting palm while a pen is down or just lifted (see the palm
+      // rejection below).
+      if (anyPenActiveRef.current.size > 0 || ignoresTouch(e.pointerType)) return;
       endTouchPress();
       touchPressRef.current = {
         pointerId: e.pointerId,
@@ -782,7 +793,12 @@ export function useCanvasPointerMachine(params: {
       // comment thread. Two-finger / pinch gestures are picked up by
       // @use-gesture/react on the viewport and aren't routed through
       // this handler, so navigation still works with palm down.
-      if (anyPenActiveRef.current.size > 0 && e.pointerType === "touch") {
+      // The same for a palm still down just after the pen lifts
+      // (lib/palm-rejection).
+      if (
+        (anyPenActiveRef.current.size > 0 && e.pointerType === "touch") ||
+        ignoresTouch(e.pointerType)
+      ) {
         return;
       }
       // Read-only mode — allow pan via middle-mouse but no other
@@ -812,7 +828,9 @@ export function useCanvasPointerMachine(params: {
         // commenter drops a thread with it only with the Comment tool
         // (the toggle by the zoom buttons), so a pan never leaves a pin.
         if (e.pointerType === "touch") {
-          if (onEmpty && canComment && tool === "comment") {
+          if (fingerOnlyPans(e.pointerType)) {
+            if (onEmpty) onBoardPress(e, null);
+          } else if (onEmpty && canComment && tool === "comment") {
             const world = clientToWorld(e.clientX, e.clientY);
             const threadId = wbId("wbc");
             upsertCommentThread({ id: threadId, boardId, x: world.x, y: world.y, comments: [] });
@@ -869,6 +887,13 @@ export function useCanvasPointerMachine(params: {
         return;
       }
 
+      // Once a pen has been seen, a finger only moves the board: it pans,
+      // and its tap does nothing (lib/palm-rejection).
+      if (fingerOnlyPans(e.pointerType)) {
+        onBoardPress(e, null);
+        return;
+      }
+
       const middleButton = e.button === 1;
       const shouldPan = tool === "hand" || middleButton || spaceHeldRef.current;
       if (shouldPan) {
@@ -918,6 +943,9 @@ export function useCanvasPointerMachine(params: {
       const world = clientToWorld(e.clientX, e.clientY);
 
       // ─── Drag-to-draw: line / arrow / freehand ───────────────────────
+      if (tool === "line" || tool === "arrow" || tool === "freehand") {
+        drawingPointerRef.current = e.pointerType;
+      }
       if (tool === "line" || tool === "arrow") {
         const id = wbId("wb");
         const now = new Date().toISOString();
@@ -1068,6 +1096,7 @@ export function useCanvasPointerMachine(params: {
           draft = { ...baseProps, type: "card", title: "New card", color: "#00f0ff" };
         }
         if (draft) {
+          drawingPointerRef.current = e.pointerType;
           createStartRef.current = {
             x: world.x,
             y: world.y,
@@ -1796,6 +1825,7 @@ export function useCanvasPointerMachine(params: {
           return;
         }
         const tap = press.tap;
+        if (tap === null) return;
         if (typeof tap === "function") {
           tap();
           return;
@@ -2190,6 +2220,7 @@ export function useCanvasPointerMachine(params: {
             : drawing.type === "freehand"
               ? drawing.points.length < 6
               : false;
+        drawingPointerRef.current = null;
         if (!isTrivial && !readOnly) {
           pushSnapshot();
           upsert(drawing);

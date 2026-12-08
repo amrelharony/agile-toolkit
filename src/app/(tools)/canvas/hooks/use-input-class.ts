@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { notePenDown, notePenUp, penHasBeenSeen } from "../lib/palm-rejection";
 
 /**
  * Input-class detection for tablet / stylus optimisation.
@@ -21,6 +22,9 @@ import { useEffect, useRef, useState } from "react";
  * Window-level tracking is the load-bearing piece: handlers attached
  * to the viewport miss pointerups whose capture moved to a child, which
  * would otherwise leak the counter and lock palm rejection on forever.
+ * The same listeners tell lib/palm-rejection about the pen, for the rule
+ * that outlasts a pen's contact (a palm just after it lifts, a finger
+ * once a pen has been seen).
  */
 export interface InputClass {
   isCoarse: boolean;
@@ -32,7 +36,7 @@ export interface InputClass {
 export function useInputClass(): InputClass {
   const anyPenActiveRef = useRef<Set<number>>(new Set());
   const [isCoarse, setIsCoarse] = useState(false);
-  const [hasPen, setHasPen] = useState(false);
+  const [hasPen, setHasPen] = useState(penHasBeenSeen);
 
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return;
@@ -60,11 +64,17 @@ export function useInputClass(): InputClass {
     const onDown = (e: PointerEvent) => {
       if (e.pointerType === "pen") {
         anyPenActiveRef.current.add(e.pointerId);
+        notePenDown(e.pointerId);
         setHasPen(true);
       }
     };
     const onRelease = (e: PointerEvent) => {
-      if (e.pointerType === "pen") anyPenActiveRef.current.delete(e.pointerId);
+      if (e.pointerType !== "pen") return;
+      anyPenActiveRef.current.delete(e.pointerId);
+      // A pen still touching as it leaves an element (this listener sees
+      // every element's leave) is no lift for the palm's wait.
+      if (e.type === "pointerleave" && e.buttons !== 0) return;
+      notePenUp(e.pointerId);
     };
     // pointerleave catches the case where the OS revokes the pen mid-air
     // (battery drop, etc.) without firing pointerup or pointercancel.
