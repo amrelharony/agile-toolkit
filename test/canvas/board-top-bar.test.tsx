@@ -125,11 +125,14 @@ describe("BoardTopBar", () => {
   it.each([
     ["viewer", "Read-only"],
     ["commenter", "Commenter"],
-  ] as const)("shows a %s their role instead of the switcher, with no mic", (mode, label) => {
+  ] as const)("shows a %s their role instead of the switcher, with no mic or AI", (mode, label) => {
     render(<BoardTopBar mode={mode} voice={voice()} />);
     expect(within(bar()).getByText(label)).toBeInTheDocument();
     expect(within(bar()).queryByRole("button", { name: /Switch board/ })).toBeNull();
     expect(within(bar()).queryByRole("button", { name: /voice input/ })).toBeNull();
+    // What the AI makes can't be added to a read-only board (the board
+    // toolbar, editors only, is where wider screens have it).
+    expect(within(bar()).queryByRole("button", { name: "AI insights" })).toBeNull();
     // The Board menu is theirs too (its Page and Export sections).
     expect(within(bar()).getByRole("button", { name: "Board menu" })).toBeInTheDocument();
   });

@@ -68,8 +68,8 @@ function PresenceStack({ peers, onOpen }: { peers: readonly BoardPeer[]; onOpen:
  * The board switcher opens the Boards sheet (a viewer or commenter sees
  * their role there instead); the presence stack opens the People sheet;
  * the mic is the board's one dictation on this layout (shown only where
- * the browser can dictate); AI opens the insights sheet; "..." the Board
- * menu. Shown only on a compact board, where it replaces the board
+ * the browser can dictate); AI opens the insights sheet (editors only,
+ * like the mic); "..." the Board menu. Shown only on a compact board, where it replaces the board
  * toolbar, the tag row, the presence chips and the role badge, and it
  * steps aside while Find has its place. The stack collapses to a count
  * in a bar narrower than 22rem (a container query: the bar's own width).
@@ -131,16 +131,20 @@ export function BoardTopBar({
         {voice && voice.supported && !readOnly && (
           <VoiceTrigger voice={voice} className="h-11 w-11 rounded-lg" />
         )}
-        <button
-          type="button"
-          onClick={toggleAi}
-          onMouseDown={keepBoardFocus}
-          aria-pressed={aiOpen}
-          aria-label="AI insights"
-          className={cn(CONTROL, aiOpen && "bg-accent/20 text-accent")}
-        >
-          <Sparkles className="h-4 w-4" aria-hidden="true" />
-        </button>
+        {/* Editors only, as the board toolbar's AI is: what it makes
+          can't be added to a read-only board. */}
+        {!readOnly && (
+          <button
+            type="button"
+            onClick={toggleAi}
+            onMouseDown={keepBoardFocus}
+            aria-pressed={aiOpen}
+            aria-label="AI insights"
+            className={cn(CONTROL, aiOpen && "bg-accent/20 text-accent")}
+          >
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
         <button
           type="button"
           onClick={() => openSheet("board")}
