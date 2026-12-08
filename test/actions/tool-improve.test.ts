@@ -38,6 +38,7 @@ import {
   type RetroBoard,
 } from "@/lib/stores/workspace-types";
 import { todayIso } from "@/lib/sprints/series";
+import { dateWords } from "@/lib/actions/confirm-words";
 
 import "@/lib/actions/tools/improve";
 
@@ -307,6 +308,112 @@ describe("tool.improve.add_obstacle", () => {
       added: false,
       reason: "not_kata",
     });
+  });
+});
+
+describe("tool.improve: the confirm cards", () => {
+  const detail = (name: string, p: Record<string, unknown>) => {
+    const a = registry.get(`tool.improve.${name}`)!;
+    return a.confirmDetail!(a.paramsSchema.parse(p) as never);
+  };
+
+  it("name the improvement by its title, and the step as the page heads it", async () => {
+    useWorkspaceStore.setState({
+      improvements: [
+        kata({ target: { text: "Under 8 h", value: 8, unit: "h" } }),
+        improvement({
+          id: "improve_a",
+          steps: [{ id: "c1", text: "Release on Tuesdays", status: "planned" }],
+        }),
+      ],
+    });
+    expect(
+      await detail("add_step", {
+        itemId: "improve_k",
+        text: "Pair on payment reviews",
+        expect: "Same-morning reviews",
+        obstacleId: "o1",
+      })
+    ).toBe(
+      "Improvement Kata: “Reviews wait too long” · Experiment 2: “Pair on payment reviews” · What we expect: “Same-morning reviews” · 1 more"
+    );
+    expect(
+      await detail("add_step", {
+        itemId: "improve_a",
+        text: "Automate the checklist",
+        owner: "Priya",
+      })
+    ).toBe(
+      "A3: “Releases wait six days” · Countermeasure 2: “Automate the checklist” · Owner: Priya"
+    );
+    expect(
+      await detail("record_result", {
+        itemId: "improve_k",
+        stepId: "s1",
+        status: "done",
+        result: "It fell",
+      })
+    ).toBe(
+      "Improvement Kata: “Reviews wait too long” · Experiment 1: “Review slot” · Status: Done · 1 more"
+    );
+    expect(await detail("record_result", { itemId: "improve_a", stepId: "c1", learned: "" })).toBe(
+      "A3: “Releases wait six days” · Countermeasure 1: “Release on Tuesdays” · Clears what we learned"
+    );
+    expect(
+      await detail("log_reading", {
+        itemId: "improve_k",
+        date: "2026-11-20",
+        value: 11,
+        note: "After the slot",
+      })
+    ).toBe(
+      "Improvement Kata: “Reviews wait too long” · Reading: 11 h on 20 Nov 2026 · Note: “After the slot”"
+    );
+    expect(await detail("log_reading", { itemId: "improve_a", value: 4 })).toBe(
+      `A3: “Releases wait six days” · Reading: 4 on ${dateWords(todayIso())}`
+    );
+    expect(await detail("add_obstacle", { itemId: "improve_k", text: "Big pull requests" })).toBe(
+      "Improvement Kata: “Reviews wait too long” · Obstacle: “Big pull requests”"
+    );
+    // The cards write nothing.
+    expect(stored("improve_k")!.steps).toHaveLength(1);
+    expect(stored("improve_k")!.obstacles).toHaveLength(1);
+  });
+
+  it("fall back to the arguments when the verb would refuse", async () => {
+    useWorkspaceStore.setState({
+      improvements: [
+        kata({ steps: [{ id: "s1", text: "Look", status: "planned" }] }),
+        improvement({ id: "improve_a" }),
+      ],
+    });
+    expect(await detail("add_step", { itemId: "nope", text: "x" })).toBeNull();
+    expect(
+      await detail("add_step", { itemId: "improve_k", text: "x", obstacleId: "o9" })
+    ).toBeNull();
+    expect(
+      await detail("record_result", { itemId: "improve_k", stepId: "s1", status: "running" })
+    ).toBeNull();
+    expect(
+      await detail("record_result", { itemId: "improve_k", stepId: "nope", result: "x" })
+    ).toBeNull();
+    expect(
+      await detail("log_reading", { itemId: "improve_k", date: "2999-01-01", value: 8 })
+    ).toBeNull();
+    expect(await detail("log_reading", { itemId: "nope", value: 1 })).toBeNull();
+    expect(await detail("add_obstacle", { itemId: "improve_a", text: "x" })).toBeNull();
+    useWorkspaceStore.setState({
+      improvements: [
+        kata({
+          steps: Array.from({ length: TOOL_LIST_MAX.improveSteps }, (_, i) => ({
+            id: `s${i}`,
+            text: "x",
+            status: "planned" as const,
+          })),
+        }),
+      ],
+    });
+    expect(await detail("add_step", { itemId: "improve_k", text: "One more" })).toBeNull();
   });
 });
 
