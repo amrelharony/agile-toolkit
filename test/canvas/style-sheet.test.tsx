@@ -267,4 +267,87 @@ describe("the touch reveal", () => {
     // Its bottom (460) now 8 px over the peek (400).
     expect(460 - cam.y).toBe(392);
   });
+
+  describe("while the peek slides in", () => {
+    // jsdom has no Web Animations: the peek's motion-safe slide-in, given
+    // by hand. Its box is read with the slide's transform.
+    type Anims = { getAnimations?: () => unknown[] };
+    const proto = Element.prototype as unknown as Anims;
+    const previous = proto.getAnimations;
+    let sliding: boolean;
+    let finish: () => void;
+    beforeEach(() => {
+      sliding = true;
+      const finished = new Promise<void>((resolve) => {
+        finish = () => {
+          sliding = false;
+          resolve();
+        };
+      });
+      proto.getAnimations = function (this: Element) {
+        if (!sliding || this.getAttribute("role") !== "dialog") return [];
+        return [
+          {
+            playState: "running",
+            finished,
+            effect: { getComputedTiming: () => ({ endTime: 150 }) },
+          },
+        ];
+      };
+    });
+    afterEach(() => {
+      if (previous) proto.getAnimations = previous;
+      else delete proto.getAnimations;
+    });
+
+    it("keeps the selection clear of where the peek settles, not where it is mid-slide", async () => {
+      // Its first frame: translated down its whole height, off the board.
+      // Settled: the board's bottom 200 px.
+      stubChrome((el) =>
+        el.getAttribute("role") !== "dialog"
+          ? null
+          : sliding
+            ? [0, 600, 800, 800]
+            : [0, 400, 800, 600]
+      );
+      useWorkspaceStore.setState({ whiteboardObjects: [{ ...s1, y: 300 }, r1] });
+      renderBoard();
+      act(() => useCanvasStore.getState().setSelection(["s1"]));
+      openStyle();
+      act(() => frames.run(2));
+      // Mid-slide it covers nothing yet: no pan on that reading.
+      expect(useCanvasStore.getState().camera).toEqual({ x: 0, y: 0, zoom: 1 });
+      await act(async () => {
+        finish();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      const cam = useCanvasStore.getState().camera;
+      expect(cam.zoom).toBe(1);
+      // Its bottom (460) 8 px over the settled peek (400).
+      expect(460 - cam.y).toBe(392);
+    });
+
+    it("leaves the camera be if the peek closes mid-slide", async () => {
+      stubChrome((el) =>
+        el.getAttribute("role") !== "dialog"
+          ? null
+          : sliding
+            ? [0, 600, 800, 800]
+            : [0, 400, 800, 600]
+      );
+      useWorkspaceStore.setState({ whiteboardObjects: [{ ...s1, y: 300 }, r1] });
+      renderBoard();
+      act(() => useCanvasStore.getState().setSelection(["s1"]));
+      openStyle();
+      act(() => frames.run(2));
+      act(() => useBoardChromeStore.getState().closeSheet("style"));
+      await act(async () => {
+        finish();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(useCanvasStore.getState().camera).toEqual({ x: 0, y: 0, zoom: 1 });
+    });
+  });
 });

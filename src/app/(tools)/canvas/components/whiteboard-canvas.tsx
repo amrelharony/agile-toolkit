@@ -91,6 +91,7 @@ import { BoardStatusSlot, useBoardStatus, useSayBoardStatus } from "./board-stat
 import type { BoardStatusId } from "../lib/pick-status";
 import type { VoiceInput } from "../hooks/use-voice-input";
 import {
+  afterBoardChromeSettles,
   readBoardInsets,
   readBoardSafeClientRect,
   readBoardSafeRect,
@@ -1592,12 +1593,12 @@ export function WhiteboardCanvas({
     };
   }, [compactBoard, viewportRef, revealSelection]);
   // The Style peek, as it opens and as another object takes it over: its
-  // selection kept clear of it, a frame on, once it is laid out.
+  // selection kept clear of it once it is laid out and has slid in (read
+  // mid-slide, it is most of its height lower than where it settles).
   const selectionKey = selection.join(",");
   useEffect(() => {
     if (boardSheet !== "style" || !compactBoard || !selectionKey) return;
-    const frame = requestAnimationFrame(revealSelection);
-    return () => cancelAnimationFrame(frame);
+    return afterBoardChromeSettles(() => revealSelection());
   }, [boardSheet, compactBoard, selectionKey, revealSelection]);
 
   // The board menu's rows, at the point the finger was held.

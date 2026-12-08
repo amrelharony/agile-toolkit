@@ -161,6 +161,43 @@ export function readBoardInsets(
   return boardInsets(box, chrome, kb > 0 ? layoutH - kb : null);
 }
 
+/** An animation that ends: not a spinner's or a pulse's, which run forever. */
+function ends(a: Animation): boolean {
+  const end = a.effect?.getComputedTiming().endTime;
+  return a.playState === "running" && Number.isFinite(Number(end));
+}
+
+/**
+ * Runs `then` once the board's chrome stands where it comes to rest: a
+ * frame on, or, while a piece of it is still sliding in (a sheet's
+ * motion-safe animate-in), once that ends. Boxes are read with their
+ * transforms, so read mid-slide a sheet is short of where it settles by
+ * most of its height, or off the board altogether. Returns a cancel.
+ */
+export function afterBoardChromeSettles(then: () => void): () => void {
+  let cancelled = false;
+  const frame = requestAnimationFrame(() => {
+    if (cancelled) return;
+    const sliding: Animation[] = [];
+    document.querySelectorAll<HTMLElement>(SAFE_RECT_CHROME).forEach((el) => {
+      if (typeof el.getAnimations !== "function") return;
+      sliding.push(...el.getAnimations().filter(ends));
+    });
+    if (sliding.length === 0) {
+      then();
+      return;
+    }
+    // Cancelled (the sheet closed mid-slide) counts as done.
+    void Promise.allSettled(sliding.map((a) => a.finished)).then(() => {
+      if (!cancelled) then();
+    });
+  });
+  return () => {
+    cancelled = true;
+    cancelAnimationFrame(frame);
+  };
+}
+
 /** The board's safe rect now, in its viewport's px, for a viewport of `size`. */
 export function readBoardSafeRect(
   viewport: HTMLElement | null,
