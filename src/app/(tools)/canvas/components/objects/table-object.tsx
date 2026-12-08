@@ -133,15 +133,28 @@ export function TableObject({
 
   const moveEditingTo = (row: number, col: number) => {
     // Bound the indices so Tab past the last cell wraps to the next
-    // row, and past the last cell of the last row stops there.
-    if (row < 0) row = 0;
-    if (col < 0) col = numCols - 1;
+    // row, and past the last cell of the last row stops there; Shift+Tab
+    // (Prev cell) before a row's first cell goes back to the end of the
+    // row above, and at the table's first cell stays in it.
+    if (col < 0) {
+      col = numCols - 1;
+      row -= 1;
+    }
     if (col >= numCols) {
       col = 0;
       row += 1;
     }
+    if (row < 0) {
+      row = 0;
+      col = 0;
+    }
     if (row >= rows.length) {
       setEditing(null);
+      return;
+    }
+    // Staying in the same cell: its field stays, and keeps focus.
+    if (editing?.row === row && editing.col === col) {
+      setEditing({ row, col });
       return;
     }
     // The cell's field goes as the next one mounts: a touch screen's

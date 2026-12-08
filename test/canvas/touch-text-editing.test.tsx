@@ -424,31 +424,38 @@ describe("the keyboard proxy", () => {
     });
 
     it("the next and the previous table cell, from the edit bar and from Tab", () => {
+      const cell = (name: string) => screen.getByRole("textbox", { name });
+      const prevCell = () =>
+        focusedDuring(() =>
+          tapButton(within(editBar()).getByRole("button", { name: "Prev cell" }))
+        );
       renderBoard();
       tap(objectEl("t1"), 420, 310);
       tap(objectEl("t1"), 420, 310);
-      const first = screen.getByRole("textbox", { name: "Header, column 1" });
-      expect(document.activeElement).toBe(first);
+      expect(document.activeElement).toBe(cell("Header, column 1"));
       let seen = focusedDuring(() =>
         tapButton(within(editBar()).getByRole("button", { name: "Next cell" }))
       );
       // The cell's field goes as the next mounts: the proxy holds the keyboard over it.
       expect(seen[0]).toBe(proxy());
-      expect(document.activeElement).toBe(
-        screen.getByRole("textbox", { name: "Header, column 2" })
-      );
-      seen = focusedDuring(() =>
-        tapButton(within(editBar()).getByRole("button", { name: "Prev cell" }))
-      );
-      expect(seen[0]).toBe(proxy());
-      expect(document.activeElement).toBe(
-        screen.getByRole("textbox", { name: "Header, column 1" })
-      );
+      expect(document.activeElement).toBe(cell("Header, column 2"));
       seen = focusedDuring(() => fireEvent.keyDown(document.activeElement!, { key: "Tab" }));
       expect(seen[0]).toBe(proxy());
-      expect(document.activeElement).toBe(
-        screen.getByRole("textbox", { name: "Header, column 2" })
-      );
+      // Past a row's last cell: the next row's first.
+      expect(document.activeElement).toBe(cell("Row 1, column 1"));
+
+      // Before a row's first cell: the end of the row above.
+      seen = prevCell();
+      expect(seen[0]).toBe(proxy());
+      expect(document.activeElement).toBe(cell("Header, column 2"));
+      prevCell();
+      expect(document.activeElement).toBe(cell("Header, column 1"));
+      // The table's first cell: it stays there, its field keeping focus.
+      const first = cell("Header, column 1");
+      seen = prevCell();
+      expect(seen).not.toContain(proxy());
+      expect(document.activeElement).toBe(first);
+      expect(state().editingObjectId).toBe("t1");
       // Each cell committed once, as it was left.
       expect(find("t1")).toMatchObject({
         rows: [
