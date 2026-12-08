@@ -31,7 +31,7 @@
  *     The original storage is restored on unmount.
  */
 
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { ArrowLeft, Loader2, Users, AlertTriangle } from "lucide-react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -66,6 +66,19 @@ const REALTIME_ALERT_ROOM =
  */
 const REALTIME_ALERT_COMPACT =
   "compact-board:!bottom-[calc(var(--board-chrome-bottom,0px)+0.5rem)]";
+
+/**
+ * The compact bottom row's box on this page, the screen's safe areas
+ * counted once. The page is fixed to the whole screen, so the board's box
+ * runs under the home indicator and, held sideways, the notch; /canvas's
+ * stage stops short of them (its fill height, the page's side padding).
+ * Amr isn't on this route, so the row has no side of his to keep.
+ */
+const GUEST_ROW_BOX = {
+  "--board-row-left": "calc(0.5rem + env(safe-area-inset-left, 0px))",
+  "--board-row-right": "calc(0.5rem + env(safe-area-inset-right, 0px))",
+  "--board-row-bottom": "calc(0.5rem + env(safe-area-inset-bottom, 0px))",
+} as CSSProperties;
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -230,7 +243,7 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
         <div
           ref={setBoardBox}
           className={cn("relative flex-1 min-h-0", !realtimeOn && REALTIME_ALERT_ROOM)}
-          style={bottomRow.vars}
+          style={{ ...bottomRow.vars, ...GUEST_ROW_BOX }}
         >
           {/* A full-size box, like the zoom controls' below, so the rail
             places itself against the board as it does on /canvas. A 0x0

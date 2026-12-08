@@ -175,8 +175,18 @@ describe("guest board on a compact screen", () => {
     expect(row()).toHaveAttribute("data-amr-side", "none");
     const box = board.closest(".relative") as HTMLElement;
     expect(box.style.getPropertyValue("--board-amr-reserve")).toBe("0px");
-    expect(box.style.getPropertyValue("--board-row-left")).toBe("0.5rem");
-    expect(box.style.getPropertyValue("--board-row-right")).toBe("0.5rem");
+    // The page is fixed to the whole screen, so the row counts the safe
+    // areas itself (the home indicator; the notch, held sideways), once.
+    expect(box.style.getPropertyValue("--board-row-left")).toBe(
+      "calc(0.5rem + env(safe-area-inset-left, 0px))"
+    );
+    expect(box.style.getPropertyValue("--board-row-right")).toBe(
+      "calc(0.5rem + env(safe-area-inset-right, 0px))"
+    );
+    expect(box.style.getPropertyValue("--board-row-bottom")).toBe(
+      "calc(0.5rem + env(safe-area-inset-bottom, 0px))"
+    );
+    expect(box.closest(".fixed")).not.toHaveClass("pb-safe");
     // Over the board, in the click-through chrome box.
     expect(row()!.closest(".inset-0")).toHaveClass("pointer-events-none", BOARD_Z.guestChrome);
   });
