@@ -103,7 +103,7 @@ import { useAiPanel, useAiPanelSync } from "../hooks/use-ai-panel";
 import { useStageChromeInsets } from "../hooks/use-stage-chrome-insets";
 import type { TouchLongPress } from "../hooks/use-canvas-touch-gestures";
 import { useUndoToast } from "../hooks/use-undo-toast";
-import { panRectIntoView } from "@/lib/whiteboard/canvas-transform";
+import { panRectIntoView, type OversizeReveal } from "@/lib/whiteboard/canvas-transform";
 import { DRAG_SLOP_PX, pastDragSlop } from "../lib/gesture-constants";
 import { titleTabBox } from "../lib/board-hit-test";
 import { StyleSheet } from "./style-sheet";
@@ -1533,9 +1533,12 @@ export function WhiteboardCanvas({
   // Style peek), so the selection bar and the peek never sit over what
   // they act on. A pan only, the least that does it: never a zoom, and
   // nothing when it is in view already. `ids`: only those of it (what a
-  // tap just added), not the whole selection.
+  // tap just added), not the whole selection. `oversize`: what one larger
+  // than the room does (canvas-transform's OversizeReveal): a finger's tap
+  // keeps what it tapped where it is; the Style peek opening, with no
+  // finger on it, makes it fill the room the peek leaves.
   const revealSelection = useCallback(
-    (ids?: readonly string[]) => {
+    (ids: readonly string[] | undefined, oversize: OversizeReveal) => {
       const viewport = viewportRef.current;
       if (!viewport || !isCompactBoardViewport()) return;
       const s = useCanvasStore.getState();
@@ -1555,7 +1558,9 @@ export function WhiteboardCanvas({
         bbox = bbox ? rectUnion(bbox, box) : box;
       }
       if (!bbox) return;
-      const next = panRectIntoView(s.camera, bbox, readBoardSafeRect(viewport, size, true));
+      const next = panRectIntoView(s.camera, bbox, readBoardSafeRect(viewport, size, true), {
+        oversize,
+      });
       if (next !== s.camera) setCamera(next);
     },
     [viewportRef, size, setCamera]
@@ -1593,7 +1598,7 @@ export function WhiteboardCanvas({
       frame = requestAnimationFrame(() => {
         const before = new Set(p.selection);
         const added = useCanvasStore.getState().selection.filter((id) => !before.has(id));
-        if (added.length > 0) revealSelection(added);
+        if (added.length > 0) revealSelection(added, "keep");
       });
     };
     viewport.addEventListener("pointerdown", onDown, true);
@@ -1610,7 +1615,7 @@ export function WhiteboardCanvas({
   // selection kept clear of it once it is laid out and has slid in (read
   // mid-slide, it is most of its height lower than where it settles).
   // While it stays open, only what joins the selection is revealed, as
-  // for a tap.
+  // for a tap (and kept where it is: a tap may have joined it).
   const selectionKey = selection.join(",");
   // What it has revealed since it opened (null: closed, or nothing yet).
   const peekRevealedRef = useRef<ReadonlySet<string> | null>(null);
@@ -1625,7 +1630,7 @@ export function WhiteboardCanvas({
     if (ids?.length === 0) return;
     return afterBoardChromeSettles(() => {
       peekRevealedRef.current = new Set(now);
-      revealSelection(ids);
+      revealSelection(ids, ids ? "keep" : "fill");
     });
   }, [boardSheet, compactBoard, selectionKey, revealSelection]);
 

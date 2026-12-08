@@ -119,16 +119,34 @@ export function fitToRects(
   return { x, y, zoom };
 }
 
+/**
+ * What panRectIntoView does along an axis a rect is larger than the room,
+ * where it can't all show. "fill": it fills the room, by the least pan
+ * that does (its near edge to the room's edge), and stays where it fills
+ * it already. "keep": it stays where any of it is in the room, as the
+ * person put it (a frame tapped by its name keeps that name under the
+ * finger, a big image the part the finger is on). Either way, one out of
+ * the room altogether comes in, its near edge to the room's edge.
+ */
+export type OversizeReveal = "fill" | "keep";
+
 /** The camera's x (or y) that brings [lo, hi] into [safeLo, safeHi], or `at`. */
-function panAxis(at: number, lo: number, hi: number, safeLo: number, safeHi: number): number {
+function panAxis(
+  at: number,
+  lo: number,
+  hi: number,
+  safeLo: number,
+  safeHi: number,
+  oversize: OversizeReveal
+): number {
   if (hi - lo > safeHi - safeLo) {
-    // Larger than the room, so it can't all show: where any of it is in the
-    // room it stays, as the person put it (a frame tapped by its name keeps
-    // that name under the finger, a big image the part the finger is on).
-    // Only one out of the room altogether comes in, its near edge to the
-    // room's edge, filling it.
-    if (lo >= safeHi) return at + lo - safeLo;
-    if (hi <= safeLo) return at + hi - safeHi;
+    if (oversize === "keep") {
+      if (lo >= safeHi) return at + lo - safeLo;
+      if (hi <= safeLo) return at + hi - safeHi;
+      return at;
+    }
+    if (lo > safeLo) return at + lo - safeLo;
+    if (hi < safeHi) return at + hi - safeHi;
     return at;
   }
   if (lo < safeLo) return at + lo - safeLo;
@@ -136,16 +154,28 @@ function panAxis(at: number, lo: number, hi: number, safeLo: number, safeHi: num
   return at;
 }
 
+export interface PanIntoViewOptions {
+  /** Screen px kept clear inside `safe`, on each side (default 8). */
+  margin?: number;
+  /** Along an axis the rect is larger than the room (default "fill"). */
+  oversize?: OversizeReveal;
+}
+
 /**
  * Pan (never zoom) just far enough to bring `rect` (world units) inside
  * `safe` (viewport px, e.g. lib board-safe-rect's rect clear of the
  * chrome), less `margin` px on each side. Already inside: the camera as it
- * is. Along an axis it's larger than the room, it is left where any of it
- * is in the room, and brought in to fill the room (its near edge to the
- * room's) only from out of it altogether. A touch selection is revealed
- * this way, with the view the person chose kept as it was.
+ * is. Along an axis it's larger than the room, as `oversize` says. A touch
+ * selection is revealed this way, with the view the person chose kept as
+ * it was: a finger's tap with "keep", the Style peek opening with "fill".
  */
-export function panRectIntoView(cam: Camera, rect: Rect, safe: Rect, margin = 8): Camera {
+export function panRectIntoView(
+  cam: Camera,
+  rect: Rect,
+  safe: Rect,
+  opts: PanIntoViewOptions = {}
+): Camera {
+  const { margin = 8, oversize = "fill" } = opts;
   const z = safeZoom(cam.zoom);
   const values = [rect.x, rect.y, rect.w, rect.h, safe.x, safe.y, safe.w, safe.h, cam.x, cam.y];
   if (!values.every(Number.isFinite)) return cam;
@@ -155,8 +185,8 @@ export function panRectIntoView(cam: Camera, rect: Rect, safe: Rect, margin = 8)
   const top = cam.y + safe.y / z + m;
   const right = cam.x + (safe.x + safe.w) / z - m;
   const bottom = cam.y + (safe.y + safe.h) / z - m;
-  const x = panAxis(cam.x, rect.x, rect.x + rect.w, left, right);
-  const y = panAxis(cam.y, rect.y, rect.y + rect.h, top, bottom);
+  const x = panAxis(cam.x, rect.x, rect.x + rect.w, left, right, oversize);
+  const y = panAxis(cam.y, rect.y, rect.y + rect.h, top, bottom, oversize);
   if (x === cam.x && y === cam.y) return cam;
   return { x, y, zoom: cam.zoom };
 }

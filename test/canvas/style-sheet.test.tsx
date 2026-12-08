@@ -367,6 +367,47 @@ describe("the touch reveal", () => {
     expect(460 - cam.y).toBe(392);
   });
 
+  describe("an object taller than the room the peek leaves", () => {
+    // The top bar's 44 px and a peek settled at 330..600 (45% of 600): the
+    // room (less its 8 px margin) runs from 52 to 322, 270 px.
+    const big = shapeFixture("rect", { id: "b1", boardId: BOARD, x: 400, y: 200, w: 300, h: 300 });
+    beforeEach(() => {
+      stubChrome((el) => {
+        if (el.getAttribute("data-board-chrome") === "top") return [0, 0, 800, 44];
+        return el.getAttribute("role") === "dialog" ? [0, 330, 800, 600] : null;
+      });
+    });
+
+    it("fills the room as the peek opens, its top to the room's top", () => {
+      useWorkspaceStore.setState({ whiteboardObjects: [s1, big] });
+      render(<div data-board-chrome="top" />);
+      renderBoard();
+      act(() => useCanvasStore.getState().setSelection(["b1"]));
+      openStyle();
+      act(() => frames.run(2));
+      // 200 - 52: it shows from the room's top down to the peek, not 130
+      // of its 300 px over the peek.
+      expect(useCanvasStore.getState().camera).toEqual({ x: 0, y: 148, zoom: 1 });
+    });
+
+    it("stays under the finger that taps it while the peek is open", () => {
+      useWorkspaceStore.setState({ whiteboardObjects: [s1, big] });
+      render(<div data-board-chrome="top" />);
+      renderBoard();
+      act(() => useCanvasStore.getState().setSelection(["s1"]));
+      openStyle();
+      act(() => frames.run(2));
+      expect(useCanvasStore.getState().camera).toEqual({ x: 0, y: 0, zoom: 1 });
+      // Tapped where it shows above the peek: the peek goes to it, the
+      // camera stays.
+      tap(objectEl("b1"), 450, 250);
+      expect(useCanvasStore.getState().selection).toEqual(["b1"]);
+      act(() => frames.run(4));
+      expect(peek()).toBeInTheDocument();
+      expect(useCanvasStore.getState().camera).toEqual({ x: 0, y: 0, zoom: 1 });
+    });
+  });
+
   describe("while the peek slides in", () => {
     // jsdom has no Web Animations: the peek's motion-safe slide-in, given
     // by hand. Its box is read with the slide's transform.
