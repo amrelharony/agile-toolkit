@@ -39,9 +39,9 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { RetroBoard, RetroCard } from "@/lib/stores/workspace-types";
 import { blankRetroBoard } from "@/lib/retro/board";
 import { retroCardCounts } from "@/lib/retro/cards";
-import { TEAM_FILTER_LABEL } from "@/lib/retro/overall";
+import { TEAM_FILTER_LABEL, cardsForTeam } from "@/lib/retro/overall";
 import { PHASES, phaseDescription } from "@/lib/retro/phases";
-import { retroFormats } from "@/lib/constants/retro-formats";
+import { OVERALL_RETRO_FORMAT, retroFormats } from "@/lib/constants/retro-formats";
 import { REQUEST_LIMITS } from "@/lib/visitor-ai/request";
 import { buildExample, buildOverallExample } from "@/app/(tools)/retro/example";
 import { exampleId } from "@/lib/utils/example-id";
@@ -344,11 +344,30 @@ describe("tool.retro.list_state: its description", () => {
     );
   });
 
-  it("says the overall retro's team filter narrows the badges, never list_state's counts", () => {
+  it("says the overall retro's team filter narrows the badges to whole groups, never list_state's counts", async () => {
     const description = registry.get("tool.retro.list_state")!.description;
     expect(description).toContain(
-      `while the page's ${TEAM_FILTER_LABEL} filter picks a team, the columns and their badges show only that team's cards; list_state always counts every card, and overall.byTeam gives each team's number.`
+      `while the page's ${TEAM_FILTER_LABEL} filter picks a team, the columns and their badges show only the groups (a card and the cards under it) that hold one of that team's cards; list_state always counts every card, and overall.byTeam counts each team's own cards across the board.`
     );
+
+    // Why groups: a Payments card grouped under a Checkout card comes in
+    // with it, so with Checkout picked the column's badge reads 2, while
+    // list_state counts the column's 3 cards and Checkout's own 1.
+    const teams = ["Checkout", "Payments"];
+    const cards = [
+      card("p", "between-us", { team: "Checkout" }),
+      card("kid", "between-us", { team: "Payments", groupedWith: "p" }),
+      card("q", "between-us", { team: "Payments" }),
+    ];
+    useWorkspaceStore.setState({
+      retroBoards: [{ ...blankRetroBoard(OVERALL_RETRO_FORMAT, { teams }), id: RB_ID, cards }],
+    });
+    const state = (await listState()) as State & {
+      overall: { byTeam: { team: string | null; cards: number }[] };
+    };
+    expect(cardsForTeam(cards, teams, "Checkout").map((c) => c.id)).toEqual(["p", "kid"]);
+    expect(state.byColumn.find((c) => c.columnKey === "between-us")?.count).toBe(3);
+    expect(state.overall.byTeam).toContainEqual({ team: "Checkout", cards: 1 });
   });
 });
 
