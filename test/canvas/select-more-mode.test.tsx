@@ -24,6 +24,7 @@ vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { SELECT_MORE_ANNOUNCEMENT } from "@/app/(tools)/canvas/components/select-more-pill";
+import { TOUCH_NAV_HINT } from "@/app/(tools)/canvas/components/canvas-overlays";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { LONG_PRESS_MS } from "@/app/(tools)/canvas/lib/gesture-constants";
@@ -147,6 +148,19 @@ describe("Select more", () => {
     fireEvent.click(done);
     expect(screen.queryByTestId("select-more-pill")).not.toBeInTheDocument();
     expect(document.activeElement).toBe(board());
+  });
+
+  it("takes the empty-board hint's place while it's on", () => {
+    // Same spot on touch (EMPTY_HINT_TOUCH_PLACE): the hint stands aside.
+    cleanup();
+    useWorkspaceStore.setState({ whiteboardObjects: [] });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    expect(screen.getByText(TOUCH_NAV_HINT)).toBeInTheDocument();
+    turnOn();
+    expect(screen.getByTestId("select-more-pill")).toBeInTheDocument();
+    expect(screen.queryByText(TOUCH_NAV_HINT)).not.toBeInTheDocument();
+    act(() => useBoardChromeStore.getState().setSelectMore(false));
+    expect(screen.getByText(TOUCH_NAV_HINT)).toBeInTheDocument();
   });
 
   it("ends when the tool leaves Select", () => {
