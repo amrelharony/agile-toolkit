@@ -482,6 +482,14 @@ export function WhiteboardCanvas({
     for (const o of objects) m.set(o.id, o);
     return m;
   }, [objects]);
+  // The selected objects still on the board, for the property bar, the
+  // status slot's count and a compact board's Style and More sheets. The
+  // selection can keep ids whose objects went (Cmd+Z doesn't touch it, a
+  // collaborator can delete one): they count for nothing.
+  const selectedObjects = useMemo(
+    () => selection.map((id) => objectsById.get(id)).filter((o): o is WhiteboardObject => !!o),
+    [selection, objectsById]
+  );
   // Top z across the board — refreshed only when the object array
   // identity changes. Replaces the prior `nextZAbove(objects)` calls,
   // which were O(n) per invocation and got hot on pointer-down for
@@ -584,7 +592,7 @@ export function WhiteboardCanvas({
       ? (members.find((m) => m.id === followUserId)?.name ?? "someone")
       : null,
     spotlight: shownSpotlight !== null,
-    selectionCount: selection.length,
+    selectionCount: selectedObjects.length,
     presenting: presentationFrameIndex !== null,
   });
   useSayBoardStatus(boardStatus);
@@ -1498,21 +1506,17 @@ export function WhiteboardCanvas({
     },
   });
 
-  // The selected objects, for the property bar and a compact board's
-  // Style and More sheets.
-  const selectedObjects = useMemo(
-    () => selection.map((id) => objectsById.get(id)).filter((o): o is WhiteboardObject => !!o),
-    [selection, objectsById]
-  );
   // A compact board's Style and More are the selection's: they close as it
-  // clears, and when the board stops being compact or editable, the tool
-  // leaves Select or the slides start.
+  // clears (its objects all gone counts: an Undo of what made them, a
+  // collaborator's delete), and when the board stops being compact or
+  // editable, the tool leaves Select or the slides start.
   const boardSheet = useBoardChromeStore((s) => s.sheet);
   const selectionSheet = boardSheet === "style" || boardSheet === "more" ? boardSheet : null;
+  const nothingSelected = selectedObjects.length === 0;
   useEffect(() => {
     if (!selectionSheet) return;
     if (
-      selection.length === 0 ||
+      nothingSelected ||
       !compactBoard ||
       readOnly ||
       tool !== "select" ||
@@ -1520,7 +1524,7 @@ export function WhiteboardCanvas({
     ) {
       useBoardChromeStore.getState().closeSheet(selectionSheet);
     }
-  }, [selectionSheet, selection.length, compactBoard, readOnly, tool, presentationFrameIndex]);
+  }, [selectionSheet, nothingSelected, compactBoard, readOnly, tool, presentationFrameIndex]);
 
   // A compact board brings a finger's selection into the room its chrome
   // leaves (lib/board-safe-rect: the top bar, the bottom row, Amr, an open

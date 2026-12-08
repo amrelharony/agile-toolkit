@@ -9,7 +9,15 @@
  * rest, grouped by what the selection is.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  within,
+} from "@testing-library/react";
 import {
   cardFixture,
   frameFixture,
@@ -38,6 +46,7 @@ import {
 } from "@/app/(tools)/canvas/components/selection-action-bar";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
+import { useOpenCanvasActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { ROVING_TOOLBAR_ATTR } from "@/lib/whiteboard/keyboard";
@@ -265,6 +274,36 @@ describe("the selection bar on a compact board", () => {
     boardEl.focus();
     select();
     expect(document.activeElement).toBe(boardEl);
+  });
+
+  it("gives the row back to the dock when its objects go, though their ids stay selected", () => {
+    const edit = renderHook(() => useOpenCanvasActions());
+    renderBoard();
+    select("s1");
+    fireEvent.click(within(bar()).getByRole("button", { name: "Duplicate" }));
+    // The copy is the selection now; Undo takes it off the board, and
+    // Cmd+Z leaves the selection as it is.
+    const [copy] = useCanvasStore.getState().selection;
+    expect(copy).not.toBe("s1");
+    act(() => edit.result.current!.undo());
+    expect(ids()).not.toContain(copy);
+    expect(useCanvasStore.getState().selection).toEqual([copy]);
+    expect(queryBar()).toBeNull();
+    expect(dock()).not.toBeNull();
+    // Nor does the status slot count what isn't there.
+    expect(screen.queryByTestId("board-status-slot")?.textContent ?? "").not.toMatch(/selected/);
+  });
+
+  it("closes the Style peek and brings the row back when a collaborator deletes its object", () => {
+    renderBoard();
+    select("s1");
+    fireEvent.click(within(bar()).getByRole("button", { name: "Style" }));
+    expect(document.querySelector("[data-board-dock-row]")).toHaveClass("hidden");
+    act(() => useWorkspaceStore.getState().removeWhiteboardObjects(["s1"]));
+    expect(useBoardChromeStore.getState().sheet).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Style" })).toBeNull();
+    expect(document.querySelector("[data-board-dock-row]")).toHaveClass("flex");
+    expect(dock()).not.toBeNull();
   });
 
   it("isn't there for another tool", () => {

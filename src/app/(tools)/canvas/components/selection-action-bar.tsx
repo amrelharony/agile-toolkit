@@ -61,6 +61,20 @@ export function useSelectedObjects(): WhiteboardObject[] {
 }
 
 /**
+ * Whether any selected object is still on the board. The selection can
+ * hold ids whose objects went (an Undo of a Duplicate, a collaborator's
+ * delete): those count for nothing, as useSelectedObjects drops them. A
+ * yes or no, so a drag's moves don't render the row again.
+ */
+export function useHasSelectedObjects(): boolean {
+  const selection = useCanvasStore((s) => s.selection);
+  const ids = useMemo(() => new Set(selection), [selection]);
+  return useWorkspaceStore(
+    (s) => ids.size > 0 && (s.whiteboardObjects ?? []).some((o) => ids.has(o.id))
+  );
+}
+
+/**
  * Whether a compact board's bottom row has the selection bar in place of
  * the thumb dock: something is selected with the Select tool, on a board
  * this person can edit (a commenter or a viewer gets no edit actions;
@@ -68,7 +82,7 @@ export function useSelectedObjects(): WhiteboardObject[] {
  */
 export function useSelectionBarShown(): boolean {
   const edit = useOpenCanvasActions();
-  const selected = useCanvasStore((s) => s.selection.length > 0);
+  const selected = useHasSelectedObjects();
   const select = useCanvasStore((s) => s.tool === "select");
   return edit !== null && selected && select;
 }
