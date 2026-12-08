@@ -1,0 +1,317 @@
+"use client";
+
+import type { ReactNode } from "react";
+import {
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignEndHorizontal,
+  AlignEndVertical,
+  AlignHorizontalDistributeCenter,
+  AlignStartHorizontal,
+  AlignStartVertical,
+  AlignVerticalDistributeCenter,
+  Bookmark,
+  ClipboardPaste,
+  CreditCard,
+  Dices,
+  GitBranchPlus,
+  Group,
+  IndentDecrease,
+  ListPlus,
+  Scissors,
+  SquareDashedMousePointer,
+  Sparkles,
+  Ungroup,
+  type LucideIcon,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import type { AlignOp, DistributeOp } from "@/lib/whiteboard/align";
+import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
+import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
+import { NO_SELECTION_ACTIONS, useSelectionActions } from "../hooks/use-selection-actions";
+import { mindMapActionChangesTree } from "../hooks/use-mind-map-structural";
+import { useCanvasStore } from "../use-canvas-store";
+import { CanvasSheet } from "./canvas-sheet";
+import { TILE, TILE_GRID, TILE_NAME, TILE_ON } from "./tools-sheet";
+
+const ALIGN_TILES: readonly { op: AlignOp; label: string; icon: LucideIcon }[] = [
+  { op: "align-left", label: "Align left", icon: AlignStartVertical },
+  { op: "align-center-x", label: "Align centre", icon: AlignCenterVertical },
+  { op: "align-right", label: "Align right", icon: AlignEndVertical },
+  { op: "align-top", label: "Align top", icon: AlignStartHorizontal },
+  { op: "align-center-y", label: "Align middle", icon: AlignCenterHorizontal },
+  { op: "align-bottom", label: "Align bottom", icon: AlignEndHorizontal },
+];
+
+const DISTRIBUTE_TILES: readonly { op: DistributeOp; label: string; icon: LucideIcon }[] = [
+  { op: "distribute-h", label: "Space across", icon: AlignHorizontalDistributeCenter },
+  { op: "distribute-v", label: "Space down", icon: AlignVerticalDistributeCenter },
+];
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="space-y-1">
+      <h3 className="px-1 pt-3 text-xs font-semibold uppercase tracking-wider text-sub">{title}</h3>
+      <div className={TILE_GRID}>{children}</div>
+    </section>
+  );
+}
+
+function Tile({
+  label,
+  icon: Icon,
+  onClick,
+  disabled = false,
+  pressed,
+}: {
+  label: string;
+  icon: LucideIcon;
+  onClick: () => void;
+  disabled?: boolean;
+  /** A tile that turns something on and off (Bookmark), on now or not. */
+  pressed?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(TILE, pressed && TILE_ON, "disabled:opacity-40 disabled:hover:bg-transparent")}
+    >
+      <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+      <span className={TILE_NAME}>{label}</span>
+    </button>
+  );
+}
+
+/** A 44 px row that switches a mode on and off, as the Tools sheet's. */
+function SwitchRow({
+  label,
+  hint,
+  on,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  on: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      onClick={() => onChange(!on)}
+      className="flex w-full min-h-11 items-center gap-3 rounded-lg px-2 text-left text-sm text-text hover:bg-surface-deep"
+    >
+      <span className="min-w-0 flex-1">
+        {label}
+        <span className="block text-xs text-sub">{hint}</span>
+      </span>
+      <span
+        aria-hidden="true"
+        className={cn(
+          "relative h-6 w-10 shrink-0 rounded-full border transition-colors",
+          on ? "border-accent bg-accent/40" : "border-border bg-surface-deep"
+        )}
+      >
+        <span
+          className={cn(
+            "absolute top-0.5 h-4 w-4 rounded-full bg-text transition-[left]",
+            on ? "left-5" : "left-0.5"
+          )}
+        />
+      </span>
+    </button>
+  );
+}
+
+/**
+ * A compact board's More sheet, opened from the selection bar's More, a
+ * long-press on an object, or a mouse's right-click on one: everything
+ * else that can be done to the selection, in groups. Arrange, Clipboard
+ * and Group always; Align with two objects or more, Distribute with three;
+ * a frame's bookmark, a card's details and a mind-map node's Add child,
+ * Add sibling and Promote for one of those; Keep proportions and Select
+ * more; a random sticky's pick and the AI insights where they are offered.
+ * Each tile runs the board's own handler (the edit API, the align bar's)
+ * and closes the sheet; the switches leave it open.
+ */
+export function MoreSheet({
+  boardId,
+  selection,
+  objectsById,
+  onAlign,
+  onDistribute,
+  onPickRandomSticky,
+  onOpenAi,
+}: {
+  boardId: string;
+  /** The selected objects. */
+  selection: readonly WhiteboardObject[];
+  objectsById: ReadonlyMap<string, WhiteboardObject>;
+  onAlign: (op: AlignOp) => void;
+  onDistribute: (op: DistributeOp) => void;
+  /** Two stickies or more to pick from (the property bar's dice). */
+  onPickRandomSticky?: () => void;
+  /** The AI insights (not on the guest board). */
+  onOpenAi?: () => void;
+}) {
+  const open = useBoardChromeStore((s) => s.sheet === "more");
+  const closeSheet = useBoardChromeStore((s) => s.closeSheet);
+  const keepProportions = useBoardChromeStore((s) => s.keepProportions);
+  const setKeepProportions = useBoardChromeStore((s) => s.setKeepProportions);
+  const selectMore = useBoardChromeStore((s) => s.selectMore);
+  const setSelectMore = useBoardChromeStore((s) => s.setSelectMore);
+  const bookmarks = useCanvasStore((s) => s.frameBookmarks?.[boardId]);
+  const edit = useOpenCanvasActions();
+  const allLocked = selection.length > 0 && selection.every((o) => o.locked);
+  const actions = useSelectionActions(edit ?? NO_SELECTION_ACTIONS, { allLocked });
+  const close = () => closeSheet("more");
+  // Closed first, in the same update: the sheet gives focus back as it
+  // goes, to the More slot, or to the board when the action took the
+  // selection (and with it the bar) away.
+  const run = (fn: () => void) => () => {
+    close();
+    fn();
+  };
+
+  const one = selection.length === 1 ? selection[0] : null;
+  const frame = one?.type === "frame" ? one : null;
+  const card = one?.type === "card" ? one : null;
+  const node = one?.type === "mindMapNode" ? one : null;
+  const grouped = selection.some((o) => o.groupId);
+  const bookmarked = !!frame && (bookmarks ?? []).includes(frame.id);
+
+  return (
+    <CanvasSheet
+      open={open && edit !== null && selection.length > 0}
+      onOpenChange={(next) => {
+        if (!next) close();
+      }}
+      size="half"
+      title="More"
+      label={selection.length === 1 ? "More actions" : `More actions, ${selection.length} selected`}
+      closeLabel="Close more actions"
+      data-testid="more-sheet"
+      bodyClassName="px-3 pb-4"
+    >
+      {edit && (
+        <>
+          <Section title="Arrange">
+            {[actions.duplicate, actions.bringToFront, actions.sendToBack, actions.toggleLock].map(
+              (a) => (
+                <Tile key={a.id} label={a.label} icon={a.icon} onClick={run(a.run)} />
+              )
+            )}
+          </Section>
+          <Section title="Clipboard">
+            <Tile label={actions.copy.label} icon={actions.copy.icon} onClick={run(edit.copy)} />
+            <Tile label="Cut" icon={Scissors} onClick={run(edit.cut)} />
+            <Tile label="Paste" icon={ClipboardPaste} onClick={run(() => edit.paste())} />
+            <Tile
+              label="Select all"
+              icon={SquareDashedMousePointer}
+              onClick={run(edit.selectAll)}
+            />
+          </Section>
+          {(selection.length >= 2 || grouped) && (
+            <Section title="Group">
+              {selection.length >= 2 && (
+                <Tile label="Group" icon={Group} onClick={run(edit.group)} />
+              )}
+              {grouped && <Tile label="Ungroup" icon={Ungroup} onClick={run(edit.ungroup)} />}
+            </Section>
+          )}
+          {selection.length >= 2 && (
+            <Section title="Align">
+              {ALIGN_TILES.map((t) => (
+                <Tile key={t.op} label={t.label} icon={t.icon} onClick={run(() => onAlign(t.op))} />
+              ))}
+            </Section>
+          )}
+          {selection.length >= 3 && (
+            <Section title="Distribute">
+              {DISTRIBUTE_TILES.map((t) => (
+                <Tile
+                  key={t.op}
+                  label={t.label}
+                  icon={t.icon}
+                  onClick={run(() => onDistribute(t.op))}
+                />
+              ))}
+            </Section>
+          )}
+          {frame && (
+            <Section title="Frame">
+              <Tile
+                label="Bookmark"
+                icon={Bookmark}
+                pressed={bookmarked}
+                onClick={run(() => edit.toggleFrameBookmark(frame.id))}
+              />
+            </Section>
+          )}
+          {card && (
+            <Section title="Card">
+              <Tile
+                label="Card details"
+                icon={CreditCard}
+                onClick={run(() => edit.openCardDetail(card.id))}
+              />
+            </Section>
+          )}
+          {node && (
+            <Section title="Mind map">
+              <Tile
+                label="Add child"
+                icon={GitBranchPlus}
+                disabled={!!node.locked}
+                onClick={run(() => edit.mindMapStructural(node.id, "child"))}
+              />
+              <Tile
+                label="Add sibling"
+                icon={ListPlus}
+                disabled={!!node.locked || !mindMapActionChangesTree(node, "sibling", objectsById)}
+                onClick={run(() => edit.mindMapStructural(node.id, "sibling"))}
+              />
+              <Tile
+                label="Promote"
+                icon={IndentDecrease}
+                disabled={!!node.locked || !mindMapActionChangesTree(node, "promote", objectsById)}
+                onClick={run(() => edit.mindMapStructural(node.id, "promote"))}
+              />
+            </Section>
+          )}
+          {onPickRandomSticky && (
+            <Section title="Stickies">
+              <Tile label="Pick a random sticky" icon={Dices} onClick={run(onPickRandomSticky)} />
+            </Section>
+          )}
+          {onOpenAi && (
+            <Section title="AI">
+              {/* Takes the board's one sheet slot from this one. */}
+              <Tile label="AI insights" icon={Sparkles} onClick={onOpenAi} />
+            </Section>
+          )}
+          <div className="mt-4 space-y-1 border-t border-border pt-3">
+            <SwitchRow
+              label="Keep proportions"
+              hint="A corner handle keeps the shape, as Shift does with a keyboard."
+              on={keepProportions}
+              onChange={setKeepProportions}
+            />
+            <SwitchRow
+              label="Select more"
+              hint="Each tap adds an object to the selection, or takes it out."
+              on={selectMore}
+              onChange={setSelectMore}
+            />
+          </div>
+        </>
+      )}
+    </CanvasSheet>
+  );
+}

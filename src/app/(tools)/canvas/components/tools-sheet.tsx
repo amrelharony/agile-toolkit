@@ -17,10 +17,10 @@ import { PAINT_COLORS, colorName, onColor } from "./property-sections/shared";
  * being cut short (TILE_NAME): at a large text size the names, not their
  * ellipses, still tell the tools apart.
  */
-const TILE =
+export const TILE =
   "flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 text-center text-xs text-text hover:bg-surface-deep focus-visible:outline-2 focus-visible:outline-accent";
-const TILE_ON = "bg-accent/15 text-accent ring-1 ring-accent/50";
-const TILE_NAME = "w-full break-words leading-tight";
+export const TILE_ON = "bg-accent/15 text-accent ring-1 ring-accent/50";
+export const TILE_NAME = "w-full break-words leading-tight";
 /**
  * The tiles' grid: as many 4.5rem columns as fit (four on a phone held
  * upright), so larger text reflows to fewer, wider tiles.

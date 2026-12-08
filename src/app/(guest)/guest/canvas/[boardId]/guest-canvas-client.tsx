@@ -42,7 +42,9 @@ import { ToolbarLeft } from "@/app/(tools)/canvas/components/toolbar-left";
 import { useFitToContent } from "@/app/(tools)/canvas/hooks/use-fit-to-content";
 import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
-import { BoardBottomRow, ThumbDock } from "@/app/(tools)/canvas/components/thumb-dock";
+import { BoardBottomRow } from "@/app/(tools)/canvas/components/thumb-dock";
+import { BottomRowBar } from "@/app/(tools)/canvas/components/selection-action-bar";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { UtilityPill } from "@/app/(tools)/canvas/components/utility-pill";
 import { useBoardBottomRow } from "@/app/(tools)/canvas/hooks/use-board-bottom-row";
 import { useCompactBoard } from "@/hooks/use-compact-board";
@@ -112,6 +114,7 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
   const compact = useCompactBoard();
   const [boardBox, setBoardBox] = useState<HTMLDivElement | null>(null);
   const boardBoxRef = useMemo(() => ({ current: boardBox }), [boardBox]);
+  const styleOpen = useBoardChromeStore((s) => s.sheet === "style");
   const bottomRow = useBoardBottomRow(boardBoxRef, {
     compact,
     active: !presenting,
@@ -269,12 +272,14 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
               />
             </div>
           )}
-          {/* A compact board's thumb dock and utility pill, in place of the
-            rail and the zoom bars (hidden there by CSS). */}
+          {/* A compact board's thumb dock (the selection bar while a guest
+            editor has something selected) and utility pill, in place of
+            the rail and the zoom bars (hidden there by CSS). The
+            selection's Style peek takes the row's place. */}
           {compact && !presenting && (
             <div className={`pointer-events-none absolute inset-0 ${BOARD_Z.guestChrome}`}>
-              <BoardBottomRow side={bottomRow.side}>
-                {role !== "viewer" && <ThumbDock commenter={role === "commenter"} />}
+              <BoardBottomRow side={bottomRow.side} hidden={styleOpen}>
+                <BottomRowBar role={role} />
                 <UtilityPill boardId={boardId} className="ml-auto" />
               </BoardBottomRow>
             </div>

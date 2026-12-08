@@ -50,7 +50,8 @@ import { BoardTopBar } from "./components/board-top-bar";
 import { BoardsSheet } from "./components/boards-sheet";
 import { PeopleSheet } from "./components/people-sheet";
 import { BoardMenuSheet } from "./components/board-menu-sheet";
-import { BoardBottomRow, ThumbDock } from "./components/thumb-dock";
+import { BoardBottomRow } from "./components/thumb-dock";
+import { BottomRowBar } from "./components/selection-action-bar";
 import { UtilityPill } from "./components/utility-pill";
 import { useBoardBottomRow } from "./hooks/use-board-bottom-row";
 import { BoardInsightsList } from "./components/board-insights-list";
@@ -929,11 +930,12 @@ export function CanvasClient() {
             />
           )}
           {/* A compact board's bottom row, in place of the tool rail and
-            the zoom bars: the thumb dock (none for a viewer) and the
-            utility pill. */}
+            the zoom bars: the thumb dock, or the selection bar while an
+            editor has something selected (none for a viewer), and the
+            utility pill. The selection's Style peek takes its place. */}
           {compact && !presenting && activeBoardId && (
-            <BoardBottomRow side={bottomRow.side}>
-              {mode !== "viewer" && <ThumbDock commenter={mode === "commenter"} />}
+            <BoardBottomRow side={bottomRow.side} hidden={sheet === "style"}>
+              <BottomRowBar role={mode} />
               <UtilityPill
                 boardId={activeBoardId}
                 className={bottomRow.side === "left" ? "mr-auto" : "ml-auto"}

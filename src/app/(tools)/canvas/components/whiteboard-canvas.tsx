@@ -102,6 +102,8 @@ import { useAiPanel, useAiPanelSync } from "../hooks/use-ai-panel";
 import { useStageChromeInsets } from "../hooks/use-stage-chrome-insets";
 import type { TouchLongPress } from "../hooks/use-canvas-touch-gestures";
 import { useUndoToast } from "../hooks/use-undo-toast";
+import { StyleSheet } from "./style-sheet";
+import { MoreSheet } from "./more-sheet";
 
 interface WhiteboardCanvasProps {
   boardId: string;
@@ -279,7 +281,7 @@ export function WhiteboardCanvas({
   // The AI insights: the synced flag on wider screens, a sheet held here
   // on a compact board (use-ai-panel). The clusters and insights are
   // worked out only while it's open.
-  const { open: showAIPanel, close: closeAIPanel } = useAiPanel();
+  const { open: showAIPanel, close: closeAIPanel, toggle: toggleAIPanel } = useAiPanel();
   useAiPanelSync();
   const aiAutoFocus = useBoardChromeStore((s) => s.sheetFocus);
   const showMiniMap = useCanvasStore((s) => s.showMiniMap);
@@ -358,6 +360,9 @@ export function WhiteboardCanvas({
       setBoardMenu(null);
       setHoldAt(null);
       setSelectMore(false);
+      // The selection's sheets go with the board.
+      useBoardChromeStore.getState().closeSheet("style");
+      useBoardChromeStore.getState().closeSheet("more");
     };
   }, [boardId, setSelectMore, setCardDetailId, setActiveCommentThreadId]);
   useEffect(() => {
@@ -1488,6 +1493,30 @@ export function WhiteboardCanvas({
     },
   });
 
+  // The selected objects, for the property bar and a compact board's
+  // Style and More sheets.
+  const selectedObjects = useMemo(
+    () => selection.map((id) => objectsById.get(id)).filter((o): o is WhiteboardObject => !!o),
+    [selection, objectsById]
+  );
+  // A compact board's Style and More are the selection's: they close as it
+  // clears, and when the board stops being compact or editable, the tool
+  // leaves Select or the slides start.
+  const boardSheet = useBoardChromeStore((s) => s.sheet);
+  const selectionSheet = boardSheet === "style" || boardSheet === "more" ? boardSheet : null;
+  useEffect(() => {
+    if (!selectionSheet) return;
+    if (
+      selection.length === 0 ||
+      !compactBoard ||
+      readOnly ||
+      tool !== "select" ||
+      presentationFrameIndex !== null
+    ) {
+      useBoardChromeStore.getState().closeSheet(selectionSheet);
+    }
+  }, [selectionSheet, selection.length, compactBoard, readOnly, tool, presentationFrameIndex]);
+
   // The board menu's rows, at the point the finger was held.
   const boardMenuActions = useMemo<BoardMenuActions>(() => {
     const at = boardMenu;
@@ -1778,9 +1807,7 @@ export function WhiteboardCanvas({
         !marquee &&
         !editingObjectId && (
           <PropertyPanel
-            selection={selection
-              .map((id) => objectsById.get(id))
-              .filter((o): o is WhiteboardObject => !!o)}
+            selection={selectedObjects}
             selectionBbox={selectionBbox}
             camera={camera}
             viewportHeight={size.h}
@@ -1803,6 +1830,28 @@ export function WhiteboardCanvas({
           allLocked={selectionAllLocked}
           onOpen={onObjectMenuOpen}
         />
+      )}
+
+      {/* A compact board's selection sheets, opened from its selection bar
+          (the page's bottom row): editors only, the guest board's too. */}
+      {!readOnly && (
+        <>
+          <StyleSheet
+            selection={selectedObjects}
+            onPatch={onPatchStyles}
+            onOpenCardDetail={setCardDetailId}
+          />
+          <MoreSheet
+            boardId={boardId}
+            selection={selectedObjects}
+            objectsById={objectsById}
+            onAlign={onAlign}
+            onDistribute={onDistribute}
+            onPickRandomSticky={randomStickies.length >= 2 ? onPickRandomSticky : undefined}
+            // The guest board has no AI insights to open.
+            onOpenAi={isGuest ? undefined : toggleAIPanel}
+          />
+        </>
       )}
 
       {/* Touch long-press menu for bare board (every role, its own rows). */}

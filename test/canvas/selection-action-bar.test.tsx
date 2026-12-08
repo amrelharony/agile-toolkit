@@ -1,0 +1,427 @@
+/**
+ * A compact board's selection bar (PR 9 of the mobile-first Canvas plan).
+ * While an editor has something selected with the Select tool, it takes
+ * the thumb dock's slot on the bottom row: [Style] [Edit] [Duplicate]
+ * [More], set apart [Delete]; a mind-map node has Add child where
+ * Duplicate goes, and several objects have no Edit. Its slots run the
+ * board's own handlers. Focus moves across the swap both ways, never to
+ * <body>. Commenters and viewers never get it. Its More sheet has the
+ * rest, grouped by what the selection is.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  cardFixture,
+  frameFixture,
+  imageFixture,
+  mindMapNodeFixture,
+  shapeFixture,
+  stickyFixture,
+} from "./object-fixtures";
+import { pointerAt, stubBoardLayout } from "./touch-harness";
+
+vi.mock("@/lib/auth/auth-provider", () => ({
+  useAuthOptional: () => ({ status: "anonymous", user: null }),
+}));
+vi.mock("@/lib/utils/toast", () => ({
+  toast: Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
+}));
+vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
+
+import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { BoardBottomRow } from "@/app/(tools)/canvas/components/thumb-dock";
+import {
+  BottomRowBar,
+  SELECTION_SLOT_SHOW,
+  canEditSelection,
+  selectionBarSlots,
+} from "@/app/(tools)/canvas/components/selection-action-bar";
+import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
+import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { ROVING_TOOLBAR_ATTR } from "@/lib/whiteboard/keyboard";
+import { FORCE_COMPACT_ATTR, FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
+import type { AmrSide } from "@/components/agent/mascot/amr-geometry";
+
+const BOARD = "board-bar";
+const s1 = stickyFixture({ id: "s1", boardId: BOARD, x: 100, y: 100 });
+const r1 = shapeFixture("rect", { id: "r1", boardId: BOARD, x: 400, y: 100, w: 100, h: 100 });
+const img = imageFixture({ id: "img", boardId: BOARD, x: 100, y: 400 });
+const root = mindMapNodeFixture({ id: "m1", boardId: BOARD, x: 500, y: 400, mindMapId: "m1" });
+const frame = frameFixture({ id: "f1", boardId: BOARD, x: 900, y: 100 });
+const card = cardFixture({ id: "c1", boardId: BOARD, x: 900, y: 500 });
+
+let restoreLayout: () => void;
+
+beforeEach(() => {
+  restoreLayout = stubBoardLayout();
+  localStorage.clear();
+  localStorage.setItem(FORCE_COMPACT_STORAGE_KEY, "1");
+  useBoardChromeStore.setState({
+    selectMore: false,
+    keepToolLocked: false,
+    keepProportions: false,
+    sheet: null,
+  });
+  useWorkspaceStore.setState({ whiteboardObjects: [s1, r1, img, root, frame, card] });
+  useCanvasStore.setState({
+    activeBoardId: BOARD,
+    selection: [],
+    tool: "select",
+    editingObjectId: null,
+    camera: { x: 0, y: 0, zoom: 1 },
+    drag: null,
+    resize: null,
+    rotation: null,
+    marquee: null,
+    drawing: null,
+    presentationFrameIndex: null,
+    frameBookmarks: {},
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  document.documentElement.removeAttribute(FORCE_COMPACT_ATTR);
+  useBoardChromeStore.setState({ sheet: null });
+  restoreLayout();
+});
+
+/** The page's compact bottom row, as canvas-client lays it out. */
+function Row({ role, side }: { role: "editor" | "commenter" | "viewer"; side: AmrSide | null }) {
+  const styleOpen = useBoardChromeStore((s) => s.sheet === "style");
+  return (
+    <BoardBottomRow side={side} hidden={styleOpen}>
+      <BottomRowBar role={role} />
+    </BoardBottomRow>
+  );
+}
+
+function renderBoard(role: "editor" | "commenter" | "viewer" = "editor", side: AmrSide = "right") {
+  return render(
+    <BoardPortalHost>
+      <div data-testid="stage">
+        <WhiteboardCanvas
+          boardId={BOARD}
+          readOnly={role !== "editor"}
+          canComment={role === "commenter"}
+        />
+        <Row role={role} side={side} />
+      </div>
+    </BoardPortalHost>
+  );
+}
+
+const select = (...ids: string[]) => act(() => useCanvasStore.getState().setSelection(ids));
+const bar = () => screen.getByRole("toolbar", { name: "Selection" });
+const queryBar = () => screen.queryByRole("toolbar", { name: "Selection" });
+const dock = () => screen.queryByRole("toolbar", { name: "Board tools" });
+const slotNames = () =>
+  within(bar())
+    .getAllByRole("button")
+    .map((b) => b.getAttribute("aria-label"));
+const ids = () => (useWorkspaceStore.getState().whiteboardObjects ?? []).map((o) => o.id);
+
+describe("selectionBarSlots", () => {
+  it("gives one object Style, Edit, Duplicate, More and Delete", () => {
+    expect(selectionBarSlots([s1])).toEqual(["style", "edit", "duplicate", "more", "delete"]);
+  });
+  it("puts Add child in Duplicate's place for a mind-map node", () => {
+    expect(selectionBarSlots([root])).toEqual(["style", "edit", "addChild", "more", "delete"]);
+  });
+  it("has no Edit for several objects", () => {
+    expect(selectionBarSlots([s1, r1])).toEqual(["style", "duplicate", "more", "delete"]);
+  });
+  it("lets Edit open only one unlocked object with text", () => {
+    expect(canEditSelection([s1])).toBe(true);
+    expect(canEditSelection([img])).toBe(false);
+    expect(canEditSelection([{ ...s1, locked: true }])).toBe(false);
+    expect(canEditSelection([s1, r1])).toBe(false);
+  });
+});
+
+describe("the selection bar on a compact board", () => {
+  it("takes the dock's slot while something is selected, and gives it back", () => {
+    renderBoard();
+    expect(dock()).not.toBeNull();
+    expect(queryBar()).toBeNull();
+    select("s1");
+    expect(dock()).toBeNull();
+    const b = bar();
+    // The dock's place in the row, as a roving toolbar, its room counted.
+    expect(b.parentElement).toHaveAttribute("data-board-dock-row");
+    expect(b).toHaveAttribute(ROVING_TOOLBAR_ATTR);
+    expect(b).toHaveAttribute("data-board-chrome", "bottom");
+    expect(slotNames()).toEqual(["Style", "Edit", "Duplicate", "More", "Delete"]);
+    // 44 px slots with their names under the icons.
+    for (const slot of within(b).getAllByRole("button")) {
+      expect(slot).toHaveClass("w-11", "h-12");
+      expect(slot).toHaveTextContent(slot.getAttribute("aria-label")!);
+    }
+    // Delete is set apart, in the danger colour.
+    expect(within(b).getByRole("button", { name: "Delete" })).toHaveClass("ml-1", "text-danger");
+    // The status slot says what's selected, with the way out.
+    expect(screen.getByTestId("board-status-slot")).toHaveTextContent("1 selected");
+    select();
+    expect(queryBar()).toBeNull();
+    expect(dock()).not.toBeNull();
+  });
+
+  it("stays clear of Amr as the dock does, mirrored when he's bottom-left", () => {
+    renderBoard("editor", "left");
+    select("s1");
+    const row = bar().parentElement!;
+    expect(row).toHaveAttribute("data-amr-side", "left");
+    expect(row).toHaveClass("flex-row-reverse");
+    expect(row.style.left).toBe("var(--board-row-left, 0.5rem)");
+    expect(row.style.right).toBe("var(--board-row-right, 0.5rem)");
+  });
+
+  it("drops Edit, then Duplicate, as the row narrows, as the dock drops its slots", () => {
+    renderBoard();
+    select("s1");
+    expect(within(bar()).getByRole("button", { name: "Edit" })).toHaveClass(
+      ...SELECTION_SLOT_SHOW.edit.split(" ")
+    );
+    expect(within(bar()).getByRole("button", { name: "Duplicate" })).toHaveClass(
+      ...SELECTION_SLOT_SHOW.middle.split(" ")
+    );
+    for (const name of ["Style", "More", "Delete"]) {
+      expect(within(bar()).getByRole("button", { name })).toHaveClass("flex");
+    }
+  });
+
+  it("has Add child for a mind-map node, and it adds one", () => {
+    renderBoard();
+    select("m1");
+    expect(slotNames()).toEqual(["Style", "Edit", "Add child", "More", "Delete"]);
+    const before = ids().length;
+    fireEvent.click(within(bar()).getByRole("button", { name: "Add child" }));
+    expect(ids().length).toBe(before + 1);
+  });
+
+  it("has no Edit for several objects, and Duplicate copies them", () => {
+    renderBoard();
+    select("s1", "r1");
+    expect(slotNames()).toEqual(["Style", "Duplicate", "More", "Delete"]);
+    expect(screen.getByTestId("board-status-slot")).toHaveTextContent("2 selected");
+    const before = ids().length;
+    fireEvent.click(within(bar()).getByRole("button", { name: "Duplicate" }));
+    expect(ids().length).toBe(before + 2);
+  });
+
+  it("disables Edit for an object with no text, and opens the editor for one with text", () => {
+    renderBoard();
+    select("img");
+    expect(within(bar()).getByRole("button", { name: "Edit" })).toBeDisabled();
+    select("s1");
+    fireEvent.click(within(bar()).getByRole("button", { name: "Edit" }));
+    expect(useCanvasStore.getState().editingObjectId).toBe("s1");
+  });
+
+  it("opens the Style peek and the More sheet, saying so", () => {
+    renderBoard();
+    select("s1");
+    const style = within(bar()).getByRole("button", { name: "Style" });
+    expect(style).toHaveAttribute("aria-haspopup", "dialog");
+    expect(style).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(style);
+    expect(useBoardChromeStore.getState().sheet).toBe("style");
+    // The peek takes the row's place.
+    expect(bar().parentElement).toHaveClass("hidden");
+    expect(bar().parentElement).not.toHaveClass("flex");
+    act(() => useBoardChromeStore.getState().closeSheet());
+    fireEvent.click(within(bar()).getByRole("button", { name: "More" }));
+    expect(useBoardChromeStore.getState().sheet).toBe("more");
+    expect(screen.getByRole("dialog", { name: "More actions" })).toBeInTheDocument();
+  });
+
+  it("Delete runs the board's delete, and focus moves to the dock that comes back", () => {
+    renderBoard();
+    select("s1");
+    const del = within(bar()).getByRole("button", { name: "Delete" });
+    del.focus();
+    fireEvent.click(del);
+    expect(ids()).not.toContain("s1");
+    expect(queryBar()).toBeNull();
+    // The dock's first slot, not <body>.
+    expect(document.activeElement).toBe(within(dock()!).getByRole("button", { name: "Select" }));
+  });
+
+  it("takes focus from the dock as a selection brings it in", () => {
+    renderBoard();
+    const selectSlot = within(dock()!).getByRole("button", { name: "Select" });
+    selectSlot.focus();
+    select("s1");
+    expect(document.activeElement).toBe(within(bar()).getByRole("button", { name: "Style" }));
+  });
+
+  it("leaves focus be when it wasn't in the bar", () => {
+    renderBoard();
+    select("s1");
+    const boardEl = screen.getByRole("application");
+    boardEl.focus();
+    select();
+    expect(document.activeElement).toBe(boardEl);
+  });
+
+  it("isn't there for another tool", () => {
+    renderBoard();
+    select("s1");
+    act(() => useCanvasStore.getState().setTool("hand"));
+    expect(queryBar()).toBeNull();
+    expect(dock()).not.toBeNull();
+  });
+});
+
+describe("the selection bar and the other roles", () => {
+  it("a commenter keeps their dock: no edit actions", () => {
+    renderBoard("commenter");
+    select("s1");
+    expect(queryBar()).toBeNull();
+    expect(screen.getByRole("toolbar", { name: "Commenting" })).toBeInTheDocument();
+  });
+
+  it("a viewer has neither", () => {
+    renderBoard("viewer");
+    select("s1");
+    expect(queryBar()).toBeNull();
+    expect(dock()).toBeNull();
+    expect(screen.queryByRole("toolbar", { name: "Commenting" })).toBeNull();
+  });
+});
+
+describe("the More sheet", () => {
+  const openMore = () => fireEvent.click(within(bar()).getByRole("button", { name: "More" }));
+  const sheet = () => screen.getByTestId("more-sheet");
+  const groups = () =>
+    within(sheet())
+      .getAllByRole("region")
+      .map((g) => g.getAttribute("aria-label"));
+  const tile = (name: string) => within(sheet()).getByRole("button", { name });
+  const find = (id: string) =>
+    (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id);
+
+  it("groups one object's actions, Duplicate among them, with the two switches", () => {
+    renderBoard();
+    select("s1");
+    openMore();
+    expect(screen.getByRole("dialog", { name: "More actions" })).toBeInTheDocument();
+    expect(groups()).toEqual(["Arrange", "Clipboard", "AI"]);
+    expect(tile("Duplicate")).toBeInTheDocument();
+    expect(tile("Cut")).toBeInTheDocument();
+    expect(within(sheet()).getByRole("switch", { name: /Keep proportions/ })).toHaveAttribute(
+      "aria-checked",
+      "false"
+    );
+    expect(within(sheet()).getByRole("switch", { name: /Select more/ })).toBeInTheDocument();
+  });
+
+  it("aligns two objects or more, and spaces three, closing as it runs", () => {
+    renderBoard();
+    select("s1", "img");
+    openMore();
+    expect(screen.getByRole("dialog", { name: "More actions, 2 selected" })).toBeInTheDocument();
+    expect(groups()).toEqual(["Arrange", "Clipboard", "Group", "Align", "AI"]);
+    fireEvent.click(tile("Align top"));
+    expect(find("img")).toMatchObject({ y: 100 });
+    expect(useBoardChromeStore.getState().sheet).toBeNull();
+    select("s1", "r1", "img");
+    openMore();
+    expect(groups()).toContain("Distribute");
+    expect(tile("Space across")).toBeInTheDocument();
+  });
+
+  it("has a frame's bookmark, a card's details and a mind-map node's moves", () => {
+    renderBoard();
+    select("f1");
+    openMore();
+    expect(tile("Bookmark")).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(tile("Bookmark"));
+    expect(useCanvasStore.getState().frameBookmarks[BOARD]).toEqual(["f1"]);
+
+    select("c1");
+    openMore();
+    fireEvent.click(tile("Card details"));
+    expect(useBoardChromeStore.getState()).toMatchObject({
+      sheet: "cardDetail",
+      cardDetailId: "c1",
+    });
+    act(() => useBoardChromeStore.getState().closeSheet());
+
+    // A root has no sibling to add, nor a parent to go up to.
+    select("m1");
+    openMore();
+    expect(tile("Add child")).toBeEnabled();
+    expect(tile("Add sibling")).toBeDisabled();
+    expect(tile("Promote")).toBeDisabled();
+  });
+
+  it("switches Keep proportions and Select more, staying open", () => {
+    renderBoard();
+    select("s1");
+    openMore();
+    fireEvent.click(within(sheet()).getByRole("switch", { name: /Keep proportions/ }));
+    fireEvent.click(within(sheet()).getByRole("switch", { name: /Select more/ }));
+    expect(useBoardChromeStore.getState()).toMatchObject({
+      keepProportions: true,
+      selectMore: true,
+      sheet: "more",
+    });
+  });
+
+  it("leaves the AI insights off the guest board", () => {
+    render(
+      <BoardPortalHost>
+        <WhiteboardCanvas boardId={BOARD} isGuest />
+        <Row role="editor" side="right" />
+      </BoardPortalHost>
+    );
+    select("s1");
+    openMore();
+    expect(groups()).not.toContain("AI");
+  });
+});
+
+describe("Keep proportions", () => {
+  // The sticky's bottom-right corner handle, at (300, 260).
+  const corner = () =>
+    document.querySelectorAll('[style*="cursor: nwse-resize"]')[1] as HTMLElement;
+  const board = () => screen.getByRole("application");
+  function dragCorner(type: string) {
+    fireEvent(corner(), pointerAt("pointerdown", type, 300, 260));
+    fireEvent(board(), pointerAt("pointermove", type, 350, 265));
+    fireEvent(board(), pointerAt("pointermove", type, 400, 270));
+    fireEvent(board(), pointerAt("pointerup", type, 400, 270));
+  }
+  const size = () => {
+    const o = (useWorkspaceStore.getState().whiteboardObjects ?? []).find((x) => x.id === "s1")!;
+    return { w: o.w, h: o.h };
+  };
+
+  it("keeps a corner resize's shape on a compact board, as Shift does", () => {
+    renderBoard();
+    select("s1");
+    act(() => useBoardChromeStore.getState().setKeepProportions(true));
+    dragCorner("touch");
+    expect(size()).toEqual({ w: 300, h: 240 });
+  });
+
+  it("is off by default", () => {
+    renderBoard();
+    select("s1");
+    dragCorner("touch");
+    expect(size()).toEqual({ w: 300, h: 170 });
+  });
+
+  it("does nothing off a compact board, where Shift does it", () => {
+    localStorage.removeItem(FORCE_COMPACT_STORAGE_KEY);
+    renderBoard();
+    select("s1");
+    act(() => useBoardChromeStore.getState().setKeepProportions(true));
+    dragCorner("mouse");
+    expect(size()).toEqual({ w: 300, h: 170 });
+  });
+});

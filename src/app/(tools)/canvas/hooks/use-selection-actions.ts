@@ -42,10 +42,23 @@ export const OBJECT_MENU_ACTIONS: readonly SelectionActionId[] = [
   "delete",
 ];
 
+const noop = () => {};
+/** Actions that do nothing: useSelectionActions' input before a board's edit API is up. */
+export const NO_SELECTION_ACTIONS: CanvasObjectActions = {
+  deleteSelected: noop,
+  duplicate: noop,
+  copy: noop,
+  bringToFront: noop,
+  sendToBack: noop,
+  toggleLock: noop,
+  undo: noop,
+  redo: noop,
+};
+
 /**
  * The selection's actions, with their labels and icons, for every surface
- * that offers them: the long-press object menu now, and the phone's
- * selection bar and More sheet later. Each one runs the board's own
+ * that offers them: the long-press object menu, and a compact board's
+ * selection bar and More sheet. Each one runs the board's own
  * handler (useCanvasShortcuts), so a menu item and its key can't drift.
  *
  * `allLocked`: everything selected is locked, so the lock action reads
