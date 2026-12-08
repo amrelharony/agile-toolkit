@@ -22,6 +22,7 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useEditSessionStore } from "../hooks/use-edit-session";
 import { mindMapActionChangesTree, type MindMapAction } from "../hooks/use-mind-map-structural";
 import { BOARD_Z } from "../lib/layers";
+import { SAFE_RECT_AMR } from "../lib/board-safe-rect";
 import { BOTTOM_BAR, DOCK_SLOT_CLASSES as S } from "./thumb-dock";
 
 /**
@@ -35,17 +36,94 @@ export function editBarLift(viewportBottom: number, clientHeight: number, areaBo
 }
 
 /**
+ * The bar's keys for what's being edited, in order: Done first, then the
+ * keys a touch keyboard lacks for it (a mind-map node's, a table cell's,
+ * rich text's bold and italic), then Style. Text with no bold or italic
+ * (a shape's, a title) has neither key: two that could never be used
+ * took room the others need.
+ */
+export type EditBarKeySet = "plain" | "rich" | "mindMap" | "table";
+export const EDIT_BAR_KEYS: Readonly<Record<EditBarKeySet, readonly string[]>> = {
+  plain: ["Done", "Style"],
+  rich: ["Done", "Bold", "Italic", "Style"],
+  mindMap: ["Done", "Child", "Sibling", "Promote", "Style"],
+  table: ["Done", "Prev cell", "Next cell", "Add row", "Style"],
+};
+
+/**
+ * The bar measured in rem, as the dock is (lib/thumb-dock-layout): a key
+ * is 44 px wide, its icon over its name, and one whose name runs longer
+ * (EDIT_BAR_WIDE_KEYS) 60 px while names show. Names show while the bar
+ * has room for them all (EDIT_BAR_NAMES_FROM, the container queries that
+ * do it); with less, each key is a 44 px icon named by its aria-label,
+ * and with less than that (large text) the keys wrap onto a second row
+ * rather than run out of sight.
+ */
+export const EDIT_BAR_WIDE_KEYS: ReadonlySet<string> = new Set([
+  "Promote",
+  "Prev cell",
+  "Next cell",
+  "Add row",
+]);
+const KEY_REM = 2.75;
+const WIDE_KEY_REM = 3.75;
+/** The gap between keys (gap-0.5). */
+const KEY_GAP_REM = 0.125;
+/** The bar's padding (p-1, both ends) and its 1 px border (both ends, as rem at 16 px). */
+const BAR_FRAME_REM = 0.5 + 0.125;
+
+/** The bar's width with `keys`, their names shown or not, rem. */
+export function editBarWidthRem(keys: readonly string[], named: boolean): number {
+  const width = keys.reduce(
+    (sum, key) => sum + (named && EDIT_BAR_WIDE_KEYS.has(key) ? WIDE_KEY_REM : KEY_REM),
+    0
+  );
+  return width + (keys.length - 1) * KEY_GAP_REM + BAR_FRAME_REM;
+}
+
+/**
+ * From what container width (the bar's box) each set's names show, and
+ * its longer keys widen for them: editBarWidthRem(keys, true), written out
+ * so the content scan sees the classes (test/canvas/touch-text-editing
+ * checks them against it). Short screens (a landscape phone) never show
+ * names, as the dock doesn't.
+ */
+export const EDIT_BAR_NAMES_FROM: Readonly<Record<EditBarKeySet, { name: string; wide: string }>> =
+  {
+    plain: { name: "hidden @[6.25rem]:block", wide: "" },
+    rich: { name: "hidden @[12rem]:block", wide: "" },
+    mindMap: { name: "hidden @[15.875rem]:block", wide: "@[15.875rem]:w-[3.75rem]" },
+    table: { name: "hidden @[17.875rem]:block", wide: "@[17.875rem]:w-[3.75rem]" },
+  };
+
+/**
+ * Amr stands wholly under the on-screen keyboard: he's fixed to the
+ * bottom of the layout viewport, which the keyboard covers (iOS, and
+ * Chrome on Android by default), so the room kept for him beside the
+ * bottom row is free above it. Not while he's in a top corner, or the
+ * keyboard is a short one that leaves part of him in view.
+ */
+export function amrUnderKeyboard(
+  amr: { top: number; height: number } | null | undefined,
+  keyboardTop: number,
+  keyboardUp: boolean
+): boolean {
+  return keyboardUp && !!amr && amr.height > 0 && amr.top >= keyboardTop - 1;
+}
+
+/**
  * A compact board's bar while an object's text is being edited: in the
  * bottom row's place (the dock or the selection bar, the utility pill and
  * the status slot step aside), standing just above the on-screen
  * keyboard and moving with it (the visual viewport's resize and scroll),
- * clear of Amr as the row is. A touch keyboard has no Shift+Return, no
- * Tab and no Esc: [Done] finishes the edit, [B] [I] set rich text's bold
- * and italic (off where the text has none), [Style] opens the selection's
- * style peek; a mind-map node adds [Child] [Sibling] [Promote] (Sibling
- * and Promote off where its tree can't take them, as in More: a root has
- * no siblings, and neither it nor a first-level node goes higher), a
- * table's cell [Prev cell] [Next cell] [Add row].
+ * clear of Amr as the row is (or the full width while he's under the
+ * keyboard). A touch keyboard has no Shift+Return, no Tab and no Esc:
+ * [Done] finishes the edit and [Style] opens the selection's style peek;
+ * between them, rich text has [B] [I] (bold and italic), a mind-map node
+ * [Child] [Sibling] [Promote] (Sibling and Promote off where its tree
+ * can't take them, as in More: a root has no siblings, and neither it
+ * nor a first-level node goes higher), a table's cell [Prev cell]
+ * [Next cell] [Add row] (EDIT_BAR_KEYS).
  *
  * Its buttons never take focus from the editor (their press's default is
  * prevented), so the keyboard stays up through them and what's typed goes
@@ -80,6 +158,7 @@ export function EditAccessoryBar({
   const marks = useEditSessionStore((s) => s.marks);
   const probeRef = useRef<HTMLSpanElement>(null);
   const [lift, setLift] = useState<number | null>(null);
+  const [overAmr, setOverAmr] = useState(false);
 
   // Placed before it paints, and again a frame after the keyboard moves:
   // then in the page at once (flushSync), not a render later, so what reads
@@ -91,7 +170,12 @@ export function EditAccessoryBar({
       const area = measureVisibleArea(probeRef.current);
       const clientHeight = document.documentElement.clientHeight || window.innerHeight;
       const next = editBarLift(viewport.getBoundingClientRect().bottom, clientHeight, area.bottom);
-      const place = () => setLift((prev) => (prev === next ? prev : next));
+      const amr = document.querySelector(SAFE_RECT_AMR)?.getBoundingClientRect();
+      const wide = amrUnderKeyboard(amr, clientHeight - area.kb, area.keyboardUp);
+      const place = () => {
+        setLift((prev) => (prev === next ? prev : next));
+        setOverAmr(wide);
+      };
       if (now) flushSync(place);
       else place();
     };
@@ -119,8 +203,8 @@ export function EditAccessoryBar({
   }, [lift]);
 
   const box: CSSProperties = {
-    left: "var(--board-row-left, 0.5rem)",
-    right: "var(--board-row-right, 0.5rem)",
+    left: overAmr ? "0.5rem" : "var(--board-row-left, 0.5rem)",
+    right: overAmr ? "0.5rem" : "var(--board-row-right, 0.5rem)",
     bottom:
       lift === null
         ? "var(--board-row-bottom, 0.5rem)"
@@ -129,6 +213,11 @@ export function EditAccessoryBar({
   const rich = session?.rich;
   const mindMap = session?.mindMap;
   const table = session?.table;
+  // A sticky's and a text box's text is rich from the start: B and I are
+  // there (off) while its editor is still coming up, so nothing shifts.
+  const richText = !!rich || editing?.type === "sticky" || editing?.type === "text";
+  const set: EditBarKeySet = mindMap ? "mindMap" : table ? "table" : richText ? "rich" : "plain";
+  const fit = EDIT_BAR_NAMES_FROM[set];
   // Whether a mind-map move changes the tree: one that can't would only
   // commit the text and end the edit, the keyboard going down with it.
   const node = editing?.type === "mindMapNode" ? editing : null;
@@ -138,7 +227,8 @@ export function EditAccessoryBar({
   return (
     <div
       data-canvas-export-ignore="true"
-      className={cn("pointer-events-none absolute flex", BOARD_Z.editAccessoryBar)}
+      // The container its keys' names show by (EDIT_BAR_NAMES_FROM).
+      className={cn("@container pointer-events-none absolute flex", BOARD_Z.editAccessoryBar)}
       style={box}
     >
       <span
@@ -161,32 +251,21 @@ export function EditAccessoryBar({
         data-testid="edit-accessory-bar"
         // Fits and the edit's own reveal keep above it (board-safe-rect).
         data-board-chrome="bottom"
-        className={cn(BOTTOM_BAR, "max-w-full overflow-x-auto")}
+        className={cn(BOTTOM_BAR, "max-w-full flex-wrap")}
       >
-        <BarButton label="Done" icon={Check} onPress={onDone} />
-        <BarButton
-          label="Bold"
-          icon={Bold}
-          pressed={!!rich && marks.bold}
-          disabled={!rich}
-          title={rich ? "Bold" : "No bold in this text"}
-          onPress={() => rich?.toggle("bold")}
-        />
-        <BarButton
-          label="Italic"
-          icon={Italic}
-          pressed={!!rich && marks.italic}
-          disabled={!rich}
-          title={rich ? "Italic" : "No italic in this text"}
-          onPress={() => rich?.toggle("italic")}
-        />
-        <BarButton label="Style" icon={Palette} onPress={onStyle} />
-        {mindMap && (
+        <BarButton label="Done" icon={Check} fit={fit} onPress={onDone} />
+        {mindMap ? (
           <>
-            <BarButton label="Child" icon={GitBranchPlus} onPress={() => mindMap.run("child")} />
+            <BarButton
+              label="Child"
+              icon={GitBranchPlus}
+              fit={fit}
+              onPress={() => mindMap.run("child")}
+            />
             <BarButton
               label="Sibling"
               icon={ListPlus}
+              fit={fit}
               disabled={!moves("sibling")}
               title={moves("sibling") ? undefined : "The central topic has no siblings"}
               onPress={() => mindMap.run("sibling")}
@@ -194,19 +273,56 @@ export function EditAccessoryBar({
             <BarButton
               label="Promote"
               icon={CornerLeftUp}
+              fit={fit}
               disabled={!moves("promote")}
               title={moves("promote") ? undefined : "Already at the top level"}
               onPress={() => mindMap.run("promote")}
             />
           </>
-        )}
-        {table && (
+        ) : table ? (
           <>
-            <BarButton label="Prev cell" icon={ChevronLeft} onPress={() => table.move("prev")} />
-            <BarButton label="Next cell" icon={ChevronRight} onPress={() => table.move("next")} />
-            <BarButton label="Add row" icon={BetweenHorizontalEnd} onPress={table.addRow} />
+            <BarButton
+              label="Prev cell"
+              icon={ChevronLeft}
+              fit={fit}
+              onPress={() => table.move("prev")}
+            />
+            <BarButton
+              label="Next cell"
+              icon={ChevronRight}
+              fit={fit}
+              onPress={() => table.move("next")}
+            />
+            <BarButton
+              label="Add row"
+              icon={BetweenHorizontalEnd}
+              fit={fit}
+              onPress={table.addRow}
+            />
           </>
+        ) : (
+          richText && (
+            <>
+              <BarButton
+                label="Bold"
+                icon={Bold}
+                fit={fit}
+                pressed={!!rich && marks.bold}
+                disabled={!rich}
+                onPress={() => rich?.toggle("bold")}
+              />
+              <BarButton
+                label="Italic"
+                icon={Italic}
+                fit={fit}
+                pressed={!!rich && marks.italic}
+                disabled={!rich}
+                onPress={() => rich?.toggle("italic")}
+              />
+            </>
+          )
         )}
+        <BarButton label="Style" icon={Palette} fit={fit} onPress={onStyle} />
       </div>
     </div>
   );
@@ -218,14 +334,17 @@ const keepFocus = (e: { preventDefault(): void }) => e.preventDefault();
 function BarButton({
   label,
   icon: Icon,
+  fit,
   title,
   pressed,
   disabled = false,
   onPress,
 }: {
-  /** Its name: shown under the icon, and its aria-label. */
+  /** Its name: shown under the icon while there's room, and its aria-label. */
   label: string;
   icon: LucideIcon;
+  /** When its name shows, and (a longer name) it widens for it. */
+  fit: { name: string; wide: string };
   title?: string;
   /** A mark that's on (Bold, Italic); undefined for a plain button. */
   pressed?: boolean;
@@ -246,13 +365,21 @@ function BarButton({
       className={cn(
         "flex",
         S.slot,
-        "min-w-11 px-1.5",
+        S.width,
+        EDIT_BAR_WIDE_KEYS.has(label) && fit.wide,
         pressed ? S.on : S.off,
         "disabled:opacity-40 disabled:hover:bg-transparent"
       )}
     >
       <Icon className="h-5 w-5" aria-hidden="true" />
-      <span aria-hidden="true" className={S.name}>
+      <span
+        aria-hidden="true"
+        className={cn(
+          "text-xs leading-none whitespace-nowrap",
+          fit.name,
+          "[@media(max-height:400px)]:!hidden"
+        )}
+      >
         {label}
       </span>
     </button>
