@@ -102,7 +102,9 @@ export function BoardStatusSlot({
   onAction: (id: BoardStatusId) => void;
 }) {
   const said = useRef<string | null>(null);
-  const key = status ? `${status.id}:${status.text}` : null;
+  // What is said, not what shows: Select more's count changes with each
+  // tap, and saying its instruction again would talk over the selection.
+  const key = status ? `${status.id}:${status.announce}` : null;
   useEffect(() => {
     if (key === said.current) return;
     said.current = key;
