@@ -189,7 +189,11 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
             Redo bar stacked over it landed off-screen. Clicks pass
             through: ZoomControls only takes them on its own bars. */}
         <div className={`pointer-events-none absolute inset-0 ${BOARD_Z.guestChrome}`}>
-          <ZoomControls onFit={onFit} viewportSize={viewportSize} />
+          <ZoomControls
+            onFit={onFit}
+            viewportSize={viewportSize}
+            commenter={role === "commenter"}
+          />
         </div>
         <div className="board-stage absolute inset-0 bg-bg">
           <WhiteboardCanvas

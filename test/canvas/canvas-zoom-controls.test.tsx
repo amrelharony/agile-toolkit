@@ -10,12 +10,16 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
  *   and the bar is tightened so Fit stops short of him even at 360 px.
  * - Mobile audit #23: the touch row carries the page's full-screen board
  *   switch (the board is capped below the screen's height otherwise).
+ * - The touch model (mobile-first Canvas PR 5): a finger on the board pans,
+ *   so a commenter's tap no longer drops a comment. The touch row gives
+ *   them a Comment toggle for the Comment tool instead.
  */
 
 import {
   ZoomControls,
   ZOOM_CONTROLS_TOUCH_LEFT,
 } from "@/app/(tools)/canvas/components/zoom-controls";
+import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 
 function stackOf(zoomBar: HTMLElement) {
   return zoomBar.parentElement as HTMLElement;
@@ -95,5 +99,27 @@ describe("ZoomControls on touch", () => {
     expect(screen.queryByRole("button", { name: "Full-screen board" })).not.toBeInTheDocument();
     const stack = stackOf(screen.getByRole("toolbar", { name: "Zoom controls" }));
     expect(stack.children).toHaveLength(1);
+  });
+});
+
+describe("the commenter's Comment toggle", () => {
+  it("is a 44 px switch for the Comment tool, in the touch row", () => {
+    useCanvasStore.setState({ tool: "select" });
+    render(<ZoomControls commenter />);
+    const toggle = screen.getByRole("button", { name: "Comment" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(toggle).toHaveClass("h-11", "min-w-11");
+    // Touch only, like the rest of its row.
+    expect(toggle.parentElement!.parentElement).toHaveClass("hidden", "pointer-coarse:flex");
+    fireEvent.click(toggle);
+    expect(useCanvasStore.getState().tool).toBe("comment");
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(toggle);
+    expect(useCanvasStore.getState().tool).toBe("select");
+  });
+
+  it("isn't there for anyone else", () => {
+    render(<ZoomControls />);
+    expect(screen.queryByRole("button", { name: "Comment" })).not.toBeInTheDocument();
   });
 });
