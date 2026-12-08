@@ -43,6 +43,10 @@ interface SelectionHandlesProps {
   /** True on touch/stylus devices: each handle is a 12 px dot in a 44 px
    * target, and the rotation knob sits further out (lib/handle-subset). */
   isCoarse?: boolean;
+  /** The rotation knob hangs under the bottom edge instead of over the
+   * top one, as far out (lib/handle-subset knobGoesUnder: a finger's knob
+   * the board's top chrome would cover). */
+  knobUnder?: boolean;
 }
 
 const HANDLES: { id: ResizeHandle; cursor: string; pos: (b: Rect) => { x: number; y: number } }[] =
@@ -67,6 +71,7 @@ function SelectionHandlesImpl({
   currentRotationDeg,
   onRotateByDelta,
   isCoarse,
+  knobUnder = false,
 }: SelectionHandlesProps) {
   // On touch devices a transparent 44 px target is drawn around each
   // handle's 12 px dot, so a finger lands it without pixel-perfect aim.
@@ -80,6 +85,8 @@ function SelectionHandlesImpl({
   const y = (bbox.y - camera.y) * camera.zoom;
   const w = bbox.w * camera.zoom;
   const h = bbox.h * camera.zoom;
+  // The knob's centre, rotateOffset px out of the top edge or the bottom.
+  const knobY = knobUnder ? y + h + rotateOffset : y - rotateOffset;
   return (
     <>
       <div
@@ -158,8 +165,9 @@ function SelectionHandlesImpl({
         })}
 
       {/* Rotation handle — circle anchored rotateOffset px (24, or 36 on
-          touch) above the top-centre. Press + drag to rotate every selected
-          object around the union centre. Hold Shift during drag to
+          touch) above the top-centre, or below the bottom-centre when the
+          board's top chrome would cover it. Press + drag to rotate every
+          selected object around the union centre. Hold Shift during drag to
           snap to 15° increments; a finger or a pen is drawn onto a step
           as it nears one (snapAngle in lib/whiteboard/snap).
           A11y: role="slider" + aria-valuenow/min/max so screen readers
@@ -197,7 +205,7 @@ function SelectionHandlesImpl({
             // we inflate left/top/width/height with `knobPad * 2` extra to
             // grow the hit area transparently around it, to 44 px.
             left: x + w / 2 - KNOB_SIZE / 2 - knobPad,
-            top: y - rotateOffset - KNOB_SIZE / 2 - knobPad,
+            top: knobY - KNOB_SIZE / 2 - knobPad,
             width: KNOB_SIZE + knobPad * 2,
             height: KNOB_SIZE + knobPad * 2,
             background: knobPad === 0 ? "#0b0f17" : "transparent",
@@ -239,14 +247,14 @@ function SelectionHandlesImpl({
           )}
         </div>
       )}
-      {/* Tether line from rotation handle to top edge — pure visual cue. */}
+      {/* Tether line from rotation handle to its edge — pure visual cue. */}
       {showResizeHandles && onRotateStart && (
         <div
           aria-hidden="true"
           style={{
             position: "absolute",
             left: x + w / 2 - 0.5,
-            top: y - rotateOffset,
+            top: knobUnder ? y + h : knobY,
             width: 1,
             height: rotateOffset,
             background: "var(--accent)",
@@ -282,6 +290,7 @@ export const SelectionHandles = memo(SelectionHandlesImpl, (prev, next) => {
     prev.onRotateStart === next.onRotateStart &&
     prev.onRotateByDelta === next.onRotateByDelta &&
     prev.currentRotationDeg === next.currentRotationDeg &&
-    prev.isCoarse === next.isCoarse
+    prev.isCoarse === next.isCoarse &&
+    prev.knobUnder === next.knobUnder
   );
 });

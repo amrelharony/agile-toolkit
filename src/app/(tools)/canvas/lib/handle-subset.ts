@@ -74,6 +74,24 @@ export function withHandleReach(box: Rect, zoom: number): Rect {
   };
 }
 
+/**
+ * Whether a finger's rotation knob goes under the selection instead of
+ * over it: `box` is the selection on screen and `safe` the board's safe
+ * rect (both in the viewport's px). Over it, as anywhere else, unless
+ * more of its 44 px target shows inside the safe rect under it, as for a
+ * selection just under a compact board's top bar: its knob stays in
+ * reach there without the board moving. Under it, the target reaches the
+ * same 58 px out of the bottom edge as it does over the top one.
+ */
+export function knobGoesUnder(box: Rect, safe: Rect | null): boolean {
+  if (!safe) return false;
+  const shown = (from: number) =>
+    Math.max(0, Math.min(from + HANDLE_HIT_COARSE, safe.y + safe.h) - Math.max(from, safe.y));
+  const over = shown(box.y - HANDLE_REACH_COARSE.above);
+  const under = shown(box.y + box.h + HANDLE_REACH_COARSE.above - HANDLE_HIT_COARSE);
+  return under > over;
+}
+
 export const ALL_HANDLES: readonly ResizeHandle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 export const CORNER_HANDLES: readonly ResizeHandle[] = ["nw", "ne", "se", "sw"];
 /** The ends of a wide selection's longer side, and of a tall one's. */

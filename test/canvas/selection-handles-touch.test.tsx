@@ -56,6 +56,7 @@ import {
   farthestCorner,
   handleSubset,
   handleTier,
+  knobGoesUnder,
 } from "@/app/(tools)/canvas/lib/handle-subset";
 import {
   keepProportionsShown,
@@ -173,6 +174,32 @@ describe("the one corner, farthest from the chrome", () => {
   });
 });
 
+describe("a finger's rotation knob, over the selection or under it", () => {
+  // The same room: 44 to 520. The knob's target is 58 to 14 px over the
+  // top edge, or 14 to 58 px under the bottom one.
+  const safe = { x: 0, y: 44, w: 800, h: 476 };
+
+  it("stays over it with nothing to measure, and where both fit", () => {
+    expect(knobGoesUnder({ x: 100, y: 60, w: 200, h: 160 }, null)).toBe(false);
+    expect(knobGoesUnder({ x: 100, y: 200, w: 200, h: 160 }, safe)).toBe(false);
+    // Its target just fits under the top bar.
+    expect(knobGoesUnder({ x: 100, y: 102, w: 200, h: 160 }, safe)).toBe(false);
+  });
+
+  it("goes under one just under the top bar, or half under it", () => {
+    expect(knobGoesUnder({ x: 100, y: 101, w: 200, h: 160 }, safe)).toBe(true);
+    expect(knobGoesUnder({ x: 100, y: 64, w: 240, h: 40 }, safe)).toBe(true);
+    expect(knobGoesUnder({ x: 100, y: 20, w: 200, h: 160 }, safe)).toBe(true);
+  });
+
+  it("stays over it when less of it would show under it, over the bottom row", () => {
+    // Over: 32 of its 44 px show; under (504 to 548): 16.
+    expect(knobGoesUnder({ x: 100, y: 90, w: 200, h: 400 }, safe)).toBe(false);
+    // Over: 32; under: all 44 (446 to 490).
+    expect(knobGoesUnder({ x: 100, y: 90, w: 200, h: 342 }, safe)).toBe(true);
+  });
+});
+
 describe("the handles' size", () => {
   const bbox = { x: 100, y: 100, w: 200, h: 160 };
   const camera = { x: 0, y: 0, zoom: 1 };
@@ -220,6 +247,31 @@ describe("the handles' size", () => {
     // Its target ends where the property bar's room begins.
     expect(100 - px(k.style.top)).toBe(HANDLE_REACH_COARSE.above);
     expect(ROTATE_OFFSET_COARSE).toBe(36);
+  });
+
+  it("on touch, under the selection: the knob's target as far out of the bottom edge", () => {
+    render(
+      <SelectionHandles
+        bbox={bbox}
+        camera={camera}
+        showResizeHandles
+        onHandlePointerDown={vi.fn()}
+        onRotateStart={vi.fn()}
+        isCoarse
+        knobUnder
+      />
+    );
+    const k = knob();
+    // The bottom edge is at 260.
+    expect(px(k.style.top) + HANDLE_HIT_COARSE / 2).toBe(260 + ROTATE_OFFSET_COARSE);
+    expect(px(k.style.left) + HANDLE_HIT_COARSE / 2).toBe(200);
+    expect(px(k.style.top) + px(k.style.height) - 260).toBe(HANDLE_REACH_COARSE.above);
+    // Its tether runs down from the bottom edge to it.
+    const tether = Array.from(document.querySelectorAll<HTMLElement>('[aria-hidden="true"]')).find(
+      (el) => el.style.width === "1px"
+    )!;
+    expect(px(tether.style.top)).toBe(260);
+    expect(px(tether.style.height)).toBe(ROTATE_OFFSET_COARSE);
   });
 
   it("with a mouse: the 8 px squares and the knob 24 px out, as before", () => {
@@ -642,6 +694,110 @@ describe("a tiny selection's one corner, as a sheet slides in", () => {
     });
     // Settled 100 px under the sticky: a top corner, clear of it.
     expect(handleIds()).toEqual(["ne"]);
+  });
+});
+
+/** A 44 px top bar over the 800 x 600 board, and no other chrome. */
+function stubTopBar() {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: HTMLElement
+  ) {
+    const edge = this.getAttribute("data-board-chrome");
+    const [left, top, right, bottom] =
+      edge === "top" ? [0, 0, 800, 44] : edge ? [0, 0, 0, 0] : [0, 0, 800, 600];
+    return {
+      x: left,
+      y: top,
+      left,
+      top,
+      right,
+      bottom,
+      width: right - left,
+      height: bottom - top,
+      toJSON: () => ({}),
+    } as DOMRect;
+  });
+  return <div data-board-chrome="top" />;
+}
+
+describe("a finger's rotation knob by the top bar", () => {
+  let frames: ReturnType<typeof stubFrames>;
+  beforeEach(() => {
+    frames = stubFrames();
+  });
+  afterEach(() => frames.restore());
+
+  const camera = () => useCanvasStore.getState().camera;
+  /** The knob's target's top, from its centre: over the top edge or under the bottom. */
+  const knobTop = () => px(knob().style.top);
+  // A sticky 38 px under the bar: its knob's target over it (58 px out)
+  // would start under the bar, under it (250 + 14 to 250 + 58) fits.
+  const nearBar = () => stickyFixture({ id: "s", boardId: BOARD, x: 100, y: 90, w: 200, h: 160 });
+
+  it("goes under a selection on a compact board, and the board stays where it is", () => {
+    stubPointer(true);
+    localStorage.setItem(FORCE_COMPACT_STORAGE_KEY, "1");
+    renderBoard([nearBar()], stubTopBar());
+    select("s");
+    expect(knobTop()).toBe(250 + ROTATE_OFFSET_COARSE - HANDLE_HIT_COARSE / 2);
+    expect(camera()).toEqual({ x: 0, y: 0, zoom: 1 });
+    // A finger turns it from there.
+    const k = knob();
+    press(k, "touch", 200, 286);
+    move("touch", 120, 330);
+    move("touch", 100, 250);
+    lift("touch", 100, 250);
+    expect(find("s").rotation).not.toBe(0);
+  });
+
+  it("stays over a selection with room for it under the bar", () => {
+    stubPointer(true);
+    localStorage.setItem(FORCE_COMPACT_STORAGE_KEY, "1");
+    renderBoard(
+      [stickyFixture({ id: "s", boardId: BOARD, x: 100, y: 200, w: 200, h: 160 })],
+      stubTopBar()
+    );
+    select("s");
+    expect(knobTop()).toBe(200 - HANDLE_REACH_COARSE.above);
+  });
+
+  it("stays on its side while the selection is dragged, and picks again where it lands", () => {
+    stubPointer(true);
+    localStorage.setItem(FORCE_COMPACT_STORAGE_KEY, "1");
+    renderBoard(
+      [stickyFixture({ id: "s", boardId: BOARD, x: 100, y: 300, w: 200, h: 160 })],
+      stubTopBar()
+    );
+    select("s");
+    expect(knobTop()).toBe(300 - HANDLE_REACH_COARSE.above);
+    press(document.querySelector('[data-canvas-object-id="s"]')!, "touch", 200, 380);
+    move("touch", 200, 370);
+    move("touch", 200, 170);
+    expect(find("s")).toMatchObject({ x: 100, y: 90 });
+    // Still over it, 32 px from the board's top.
+    expect(knobTop()).toBe(90 - HANDLE_REACH_COARSE.above);
+    lift("touch", 200, 170);
+    expect(knobTop()).toBe(250 + ROTATE_OFFSET_COARSE - HANDLE_HIT_COARSE / 2);
+  });
+
+  it.each([
+    ["a mouse", false, true, false],
+    ["a tablet's finger, off a compact board", true, false, false],
+    ["a viewer's finger, by the property bar it keeps", true, true, true],
+  ])("stays over the selection for %s", (_name, coarse, compact, readOnly) => {
+    stubPointer(coarse);
+    if (compact) localStorage.setItem(FORCE_COMPACT_STORAGE_KEY, "1");
+    const chrome = stubTopBar();
+    useWorkspaceStore.setState({ whiteboardObjects: [nearBar()], whiteboardActivityLog: [] });
+    render(
+      <>
+        <WhiteboardCanvas boardId={BOARD} readOnly={readOnly} />
+        {chrome}
+      </>
+    );
+    select("s");
+    const offset = coarse ? HANDLE_REACH_COARSE.above : 24 + 6;
+    expect(knobTop()).toBe(90 - offset);
   });
 });
 

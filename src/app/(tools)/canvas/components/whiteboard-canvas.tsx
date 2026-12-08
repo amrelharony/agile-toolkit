@@ -1662,8 +1662,11 @@ export function WhiteboardCanvas({
   }, [viewportRef]);
 
   // The selection's resize handles: fewer as it gets small on screen, a
-  // tiny one's single corner the one farthest from the chrome.
-  const shownHandles = useHandleSubset({
+  // tiny one's single corner the one farthest from the chrome. A finger's
+  // rotation knob on a compact board goes under the selection where the
+  // top bar would cover it (a phone's only way to turn it); not for a
+  // viewer, whose property bar stays by the selection there.
+  const { handles: shownHandles, knobUnder } = useHandleSubset({
     bbox: selectionBbox,
     camera,
     viewportRef,
@@ -1671,7 +1674,9 @@ export function WhiteboardCanvas({
     selectionKey,
     resizing: resize?.handle ?? null,
     moving: !!drag,
+    rotating: !!rotation,
     coarse: inputClass.isCoarse,
+    knobMayGoUnder: inputClass.isCoarse && compactBoard && !readOnly,
   });
 
   // The board menu's rows, at the point the finger was held.
@@ -1909,6 +1914,7 @@ export function WhiteboardCanvas({
           camera={camera}
           showResizeHandles={selection.length >= 1}
           handles={shownHandles}
+          knobUnder={knobUnder}
           onHandlePointerDown={onResizeHandlePointerDown}
           onRotateStart={onRotateStart}
           onRotateByDelta={onRotateByDelta}
