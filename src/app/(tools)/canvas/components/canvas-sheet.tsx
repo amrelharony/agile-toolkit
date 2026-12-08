@@ -173,18 +173,22 @@ const SWIPE: Record<Exclude<CanvasSheetPlacement, "panel">, "down" | "left" | "r
 };
 
 /**
- * The 44 px handle and the header: the only part a swipe closes the sheet
- * from, in the sheet's own direction. Bound here, not on the whole sheet,
- * so a scroll in the body never reads as a swipe; a pointercancel (the
- * browser taking a gesture over) never closes it either. A component of
- * its own so the swipe binds once the portalled sheet is in the page.
+ * The header, under a 44 px handle on a bottom sheet: the only part a
+ * swipe closes the sheet from, in the sheet's own direction. Bound here,
+ * not on the whole sheet, so a scroll in the body never reads as a swipe;
+ * a pointercancel (the browser taking a gesture over) never closes it
+ * either. A side sheet has no handle row: a landscape phone is short, and
+ * its header takes the swipe. A component of its own so the swipe binds
+ * once the portalled sheet is in the page.
  */
 function SheetGrab({
   direction,
+  handle,
   onClose,
   children,
 }: {
   direction: "down" | "left" | "right";
+  handle: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -192,9 +196,11 @@ function SheetGrab({
   useSwipeToClose(ref, { direction, onClose, closeOnCancel: false });
   return (
     <div ref={ref} data-sheet-grab="" className="shrink-0 touch-none select-none">
-      <div aria-hidden="true" className="flex h-11 items-center justify-center">
-        <span className="h-1.5 w-10 rounded-full bg-sub/40" />
-      </div>
+      {handle && (
+        <div aria-hidden="true" className="flex h-11 items-center justify-center">
+          <span className="h-1.5 w-10 rounded-full bg-sub/40" />
+        </div>
+      )}
       {children}
     </div>
   );
@@ -325,6 +331,10 @@ export function CanvasSheet({
   const placement = sheetPlacement(compact, landscape, amrCorner);
   const modal = placement !== "panel" && size !== "peek" && modalProp !== false;
   const kb = useKeyboardInset(open && placement !== "panel");
+  const side = placement === "left" || placement === "right";
+  // A side sheet's footer stays in view while there's room for it; with
+  // the keyboard up there isn't, and it scrolls with the body.
+  const footerPinned = !side || kb === 0;
   const titleId = useId();
   const descriptionId = useId();
 
@@ -368,6 +378,16 @@ export function CanvasSheet({
   // control since): only then does closing hand it back. A sheet that
   // opened by itself and was never used leaves focus be as it goes.
   const hadFocusRef = useRef(false);
+
+  // The keyboard up on a side sheet: its footer stops being pinned, so the
+  // field being typed in is brought back into the sheet's view.
+  useEffect(() => {
+    if (footerPinned) return;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && contentRef.current?.contains(active)) {
+      active.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [footerPinned]);
 
   // Focus in as it opens; back to what opened it (or the board) as it
   // closes, once the sheet has left the page.
@@ -529,7 +549,7 @@ export function CanvasSheet({
       {placement === "panel" ? (
         header
       ) : (
-        <SheetGrab direction={SWIPE[placement]} onClose={close}>
+        <SheetGrab direction={SWIPE[placement]} handle={!side} onClose={close}>
           {header}
         </SheetGrab>
       )}
@@ -538,13 +558,37 @@ export function CanvasSheet({
           {description}
         </p>
       )}
+      {/* The body scrolls, under its footer. On a side sheet (a landscape
+          phone, short, and shorter with the keyboard up) the body and the
+          footer scroll as one, the footer pinned at the bottom while it
+          fits: a reply field and its buttons can always be reached. One
+          shape at every placement, so turning the phone keeps both. */}
       <div
-        data-sheet-body=""
-        className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain-strict", bodyClassName)}
+        data-sheet-scroll=""
+        className={cn(
+          "flex min-h-0 flex-1 flex-col",
+          side && "overflow-y-auto overscroll-contain-strict"
+        )}
       >
-        {children}
+        <div
+          data-sheet-body=""
+          className={cn(
+            "flex-1",
+            !side && "min-h-0 overflow-y-auto overscroll-contain-strict",
+            bodyClassName
+          )}
+        >
+          {children}
+        </div>
+        {footer && (
+          <div
+            data-sheet-footer=""
+            className={cn("shrink-0", side && footerPinned && "sticky bottom-0 bg-surface")}
+          >
+            {footer}
+          </div>
+        )}
       </div>
-      {footer}
     </div>
   );
 

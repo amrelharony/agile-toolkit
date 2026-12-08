@@ -9,7 +9,7 @@
  * to the board.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
   CanvasSheet,
@@ -318,6 +318,114 @@ describe("CanvasSheet on a phone", () => {
       if (realHeight) Object.defineProperty(document.documentElement, "clientHeight", realHeight);
       else delete (document.documentElement as { clientHeight?: unknown }).clientHeight;
     }
+  });
+});
+
+/** A phone's visual viewport `height` px tall, the keyboard taking it from below. */
+function phoneViewport(height: number) {
+  const listeners = new Set<() => void>();
+  const vv = {
+    height,
+    offsetTop: 0,
+    scale: 1,
+    addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+    removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
+  };
+  const realVv = Object.getOwnPropertyDescriptor(window, "visualViewport");
+  const realHeight = Object.getOwnPropertyDescriptor(document.documentElement, "clientHeight");
+  Object.defineProperty(window, "visualViewport", { value: vv, configurable: true });
+  Object.defineProperty(document.documentElement, "clientHeight", {
+    value: height,
+    configurable: true,
+  });
+  return {
+    keyboard(px: number) {
+      vv.height = height - px;
+      act(() => listeners.forEach((fn) => fn()));
+    },
+    restore() {
+      if (realVv) Object.defineProperty(window, "visualViewport", realVv);
+      else delete (window as { visualViewport?: unknown }).visualViewport;
+      if (realHeight) Object.defineProperty(document.documentElement, "clientHeight", realHeight);
+      else delete (document.documentElement as { clientHeight?: unknown }).clientHeight;
+    },
+  };
+}
+
+describe("a side sheet on a landscape phone (812x375)", () => {
+  const footer = (
+    <div className="p-3">
+      <textarea aria-label="Reply" className="h-16" />
+      <button type="button">Send</button>
+    </div>
+  );
+
+  it("has no handle row: its header takes the swipe", () => {
+    phonePortrait();
+    const { unmount } = render(<Sheet />);
+    expect(document.querySelector("[data-sheet-grab] .h-11")).not.toBeNull();
+    unmount();
+
+    phoneLandscape();
+    const onOpenChange = vi.fn();
+    render(<Sheet onOpenChange={onOpenChange} />);
+    const sheet = screen.getByRole("dialog");
+    expect(sheet).toHaveAttribute("data-sheet-placement", "left");
+    const grab = sheet.querySelector<HTMLElement>("[data-sheet-grab]")!;
+    expect(grab.querySelector(".h-11")).toBeNull();
+    expect(within(grab).getByRole("heading", { name: "Thread" })).toBeInTheDocument();
+    // A swipe left across the header closes it.
+    grab.dispatchEvent(touchPointer("pointerdown", { clientX: 200, clientY: 80 }));
+    grab.dispatchEvent(touchPointer("pointerup", { clientX: 60, clientY: 80 }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("scrolls its body and footer as one, the footer pinned until the keyboard leaves no room", () => {
+    phoneLandscape();
+    const phone = phoneViewport(375);
+    try {
+      render(<Sheet footer={footer} />);
+      const sheet = screen.getByRole("dialog");
+      const scroll = sheet.querySelector<HTMLElement>("[data-sheet-scroll]")!;
+      const body = sheet.querySelector<HTMLElement>("[data-sheet-body]")!;
+      const reply = screen.getByRole("textbox", { name: "Reply" });
+      const foot = reply.closest<HTMLElement>("[data-sheet-footer]")!;
+      // The footer is in the sheet's one scroller, after the body (which
+      // doesn't scroll on its own): it can't be pushed below the sheet.
+      expect(scroll).toHaveClass("overflow-y-auto", "min-h-0", "flex-1");
+      expect(scroll.contains(foot)).toBe(true);
+      expect(body.contains(foot)).toBe(false);
+      expect(body).not.toHaveClass("overflow-y-auto");
+      expect(foot).toHaveClass("sticky", "bottom-0");
+
+      reply.focus();
+      const into = vi.fn();
+      reply.scrollIntoView = into;
+      // A 190 px keyboard: the sheet is 375 - 56 - 190 = 129 px, less than
+      // its header and footer. The footer scrolls with the body.
+      phone.keyboard(190);
+      expect(sheet.style.bottom).toBe(`max(${SHEET_BOTTOM}, 190px)`);
+      expect(foot).not.toHaveClass("sticky");
+      expect(into).toHaveBeenCalledWith({ block: "nearest" });
+
+      phone.keyboard(0);
+      expect(foot).toHaveClass("sticky", "bottom-0");
+    } finally {
+      phone.restore();
+    }
+  });
+
+  it("a bottom sheet keeps its footer under its own scrolling body", () => {
+    phonePortrait();
+    render(<Sheet footer={footer} />);
+    const sheet = screen.getByRole("dialog");
+    const scroll = sheet.querySelector<HTMLElement>("[data-sheet-scroll]")!;
+    const body = sheet.querySelector<HTMLElement>("[data-sheet-body]")!;
+    const foot = screen.getByRole("textbox", { name: "Reply" }).closest("[data-sheet-footer]")!;
+    expect(scroll).not.toHaveClass("overflow-y-auto");
+    expect(body).toHaveClass("overflow-y-auto", "min-h-0", "flex-1");
+    expect(body.contains(foot)).toBe(false);
+    expect(foot).not.toHaveClass("sticky");
   });
 });
 
