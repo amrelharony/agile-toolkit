@@ -31,7 +31,7 @@
  *     The original storage is restored on unmount.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Loader2, Users, AlertTriangle } from "lucide-react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -39,6 +39,7 @@ import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { ZoomControls } from "@/app/(tools)/canvas/components/zoom-controls";
 import { ToolbarLeft } from "@/app/(tools)/canvas/components/toolbar-left";
+import { useFitToContent } from "@/app/(tools)/canvas/hooks/use-fit-to-content";
 import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
 import { isRealtimeAvailable } from "@/lib/realtime/supabase-client";
 
@@ -53,6 +54,16 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
   const [realtimeOn, setRealtimeOn] = useState(false);
   const readOnly = role !== "editor";
   const canComment = role !== "viewer";
+  // ZoomControls' Fit and its zoom steps need the board's objects and size,
+  // as on /canvas. Without them the guest board had no Fit button, and
+  // zoom in / out pivoted on its top-left corner instead of its centre.
+  const [viewportSize, setViewportSize] = useState({ w: 0, h: 0 });
+  const allObjects = useWorkspaceStore((s) => s.whiteboardObjects);
+  const objects = useMemo(
+    () => (allObjects ?? []).filter((o) => o.boardId === boardId),
+    [allObjects, boardId]
+  );
+  const onFit = useFitToContent(objects, viewportSize);
 
   useEffect(() => {
     // Rehydrate persisted stores (workspace + canvas UI). On a fresh
@@ -162,8 +173,13 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
       </header>
 
       <div className="relative flex-1 min-h-0">
+        {/* A full-size box, like the zoom controls' below, so the rail
+            places itself against the board as it does on /canvas. A 0x0
+            box at left-2 top-2 offset it twice and gave its height (a
+            bottom-2 on phones, a 100% cap from sm) nothing to measure, so
+            the rail collapsed. Presses pass through to the board. */}
         {!readOnly && (
-          <div className={`absolute left-2 top-2 ${BOARD_Z.guestChrome}`}>
+          <div className={`pointer-events-none absolute inset-0 ${BOARD_Z.guestChrome}`}>
             <ToolbarLeft />
           </div>
         )}
@@ -173,11 +189,12 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
             Redo bar stacked over it landed off-screen. Clicks pass
             through: ZoomControls only takes them on its own bars. */}
         <div className={`pointer-events-none absolute inset-0 ${BOARD_Z.guestChrome}`}>
-          <ZoomControls />
+          <ZoomControls onFit={onFit} viewportSize={viewportSize} />
         </div>
         <div className="board-stage absolute inset-0 bg-bg">
           <WhiteboardCanvas
             boardId={boardId}
+            onViewportSize={setViewportSize}
             readOnly={readOnly}
             canComment={canComment}
             presenceName={profile.displayName}

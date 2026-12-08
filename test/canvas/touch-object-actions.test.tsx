@@ -234,7 +234,7 @@ describe("ZoomControls Undo / Redo", () => {
       "utf8"
     );
     expect(src).toMatch(
-      /<div className=\{`pointer-events-none absolute inset-0 \$\{BOARD_Z\.guestChrome\}`\}>\s*<ZoomControls \/>/
+      /<div className=\{`pointer-events-none absolute inset-0 \$\{BOARD_Z\.guestChrome\}`\}>\s*<ZoomControls\b/
     );
   });
 

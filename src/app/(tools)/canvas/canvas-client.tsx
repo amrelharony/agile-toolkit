@@ -49,6 +49,7 @@ import { TagFilterRow } from "./components/tag-filter-row";
 import { VoiceInputButton } from "./components/voice-input-button";
 import { ExportMenu, type BoardExportFormat } from "./components/export-menu";
 import { useLiveBoards } from "./hooks/use-live-boards";
+import { useFitToContent } from "./hooks/use-fit-to-content";
 import {
   BOARD_FILL_H,
   BOARD_MAX_H,
@@ -604,12 +605,7 @@ export function CanvasClient() {
     [activeBoard, objects, comments, insights, clusters, workspace]
   );
 
-  const onFit = () => {
-    if (objects.length === 0 || viewportSize.w === 0) return;
-    const rects = objects.map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h }));
-    const camera = fitToRects(rects, viewportSize.w, viewportSize.h, 0.1);
-    if (camera) setCamera(camera);
-  };
+  const onFit = useFitToContent(objects, viewportSize);
 
   // World-space centre of the current viewport — passed into the voice
   // input button so dictated stickies land where the user is looking
