@@ -137,6 +137,10 @@ describe("a hold on bare board", () => {
     expect(ring).toHaveAttribute("aria-hidden", "true");
     expect(ring).toHaveStyle({ left: "600px", top: "500px" });
     expect(ring).toHaveClass("motion-safe:animate-in", "motion-safe:zoom-in-50");
+    // Centred on the finger by its margins (half its 3.5rem): the grow-in
+    // sets `transform`, so a translate there would be lost while it runs.
+    expect(ring).toHaveClass("h-14", "w-14", "-ml-7", "-mt-7");
+    expect(ring.className).not.toMatch(/translate/);
     expect(haptics.fire).toHaveBeenCalledWith("long-press-confirm");
     // Not before the finger lifts.
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();

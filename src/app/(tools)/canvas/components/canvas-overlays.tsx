@@ -254,6 +254,9 @@ export function EmptyCanvasHint(props: { objectCount: number }) {
  * The ring under a finger held on bare board: the long-press took, and
  * lifting there opens the board menu (moving on draws a marquee). At
  * the point in viewport px. It grows in only when motion is allowed.
+ * Centred by its margins, not a transform: the grow-in's keyframes set
+ * `transform`, which would drop a translate while they run and slide
+ * the ring in from beside the finger.
  */
 export function HoldRing(props: { at: { x: number; y: number } | null }) {
   if (!props.at) return null;
@@ -262,7 +265,7 @@ export function HoldRing(props: { at: { x: number; y: number } | null }) {
       aria-hidden="true"
       data-canvas-export-ignore="true"
       data-testid="board-hold-ring"
-      className="pointer-events-none absolute h-14 w-14 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent bg-accent/10 motion-safe:animate-in motion-safe:zoom-in-50"
+      className="pointer-events-none absolute -ml-7 -mt-7 h-14 w-14 rounded-full border-2 border-accent bg-accent/10 motion-safe:animate-in motion-safe:zoom-in-50"
       style={{ left: props.at.x, top: props.at.y, zIndex: BOARD_Z.holdRing }}
     />
   );
