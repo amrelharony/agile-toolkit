@@ -476,7 +476,7 @@ describe("tool.kickoff.add_items", () => {
         items: [{ text: "Two shops live" }, { text: "Three shops live" }, { text: "Ten" }],
       })
     ).toBe(
-      "Section: What we'll have done together · Lines: “Two shops live”, “Three shops live” and 1 more"
+      "Kickoff: “Payments liftoff” · Section: What we'll have done together · Lines: “Two shops live”, “Three shops live” and 1 more"
     );
     expect(
       await detail({
@@ -485,11 +485,13 @@ describe("tool.kickoff.add_items", () => {
         items: [{ text: "A new aim" }],
         replace: true,
       })
-    ).toBe("Section: Our aim, and by when · Line: “A new aim” · Replaces the answer there");
+    ).toBe(
+      "Kickoff: “Payments liftoff” · Section: Our aim, and by when · Line: “A new aim” · Replaces the answer there"
+    );
     // A person with no role yet reads as the person.
     expect(
       await detail({ kickoffId: "canvas", section: "people", items: [{ text: "", owner: "Ana" }] })
-    ).toBe("Section: Who's here and what they do · Line: “Ana”");
+    ).toBe("Kickoff: “Payments liftoff” · Section: Who's here and what they do · Line: “Ana”");
     // The card says who, as the page writes the line: a person, then their role.
     expect(
       await detail({
@@ -500,7 +502,9 @@ describe("tool.kickoff.add_items", () => {
           { text: "Developer", owner: "Ben" },
         ],
       })
-    ).toBe("Section: Who's here and what they do · Lines: “Ana: Designer”, “Ben: Developer”");
+    ).toBe(
+      "Kickoff: “Payments liftoff” · Section: Who's here and what they do · Lines: “Ana: Designer”, “Ben: Developer”"
+    );
     // An owned line, its owner after the quote, where a long line can't cut it off.
     expect(
       await detail({
@@ -509,7 +513,7 @@ describe("tool.kickoff.add_items", () => {
         items: [{ text: "Build the API and the partner's sandbox, then test it", owner: "Ana" }],
       })
     ).toBe(
-      "Section: Who carries which part · Line: “Build the API and the partner's sandbox…” (Ana)"
+      "Kickoff: “Payments liftoff” · Section: Who carries which part · Line: “Build the API and the partner's sandbox…” (Ana)"
     );
     // An owner where the section has none is dropped, as add_items drops it.
     expect(
@@ -518,7 +522,7 @@ describe("tool.kickoff.add_items", () => {
         section: "resources",
         items: [{ text: "A test phone", owner: "Lena" }],
       })
-    ).toBe("Section: What we'll need · Line: “A test phone”");
+    ).toBe("Kickoff: “Payments liftoff” · Section: What we'll need · Line: “A test phone”");
     // The add would be refused: the card falls back to its own reading.
     expect(
       await detail({ kickoffId: "map", section: "mission", items: [{ text: "A new aim" }] })
@@ -543,7 +547,9 @@ describe("tool.kickoff.add_items", () => {
     // A line the section holds already, or one sent twice, isn't named.
     expect(
       await detail(objectives([{ text: "a  pilot" }, { text: "Two shops" }, { text: "two shops" }]))
-    ).toBe("Section: What we'll have done together · Line: “Two shops”");
+    ).toBe(
+      "Kickoff: “Payments liftoff” · Section: What we'll have done together · Line: “Two shops”"
+    );
     // Every line is there already: nothing is added.
     expect(await detail(objectives([{ text: "a  pilot" }]))).toBeNull();
     expect(await run("tool.kickoff.add_items", objectives([{ text: "a  pilot" }]))).toEqual({
@@ -562,7 +568,9 @@ describe("tool.kickoff.add_items", () => {
       objectives(Array.from({ length: 10 }, (_, i) => ({ text: `Result ${i}` })))
     );
     const last = objectives([{ text: "Result 10" }, { text: "Result 11" }]);
-    expect(await detail(last)).toBe("Section: What we'll have done together · Line: “Result 10”");
+    expect(await detail(last)).toBe(
+      "Kickoff: “Payments liftoff” · Section: What we'll have done together · Line: “Result 10”"
+    );
     expect(await run("tool.kickoff.add_items", last)).toEqual({
       added: 1,
       skipped: 1,
@@ -683,6 +691,82 @@ describe("tool.kickoff.set_sliders and set_status", () => {
       await run("tool.kickoff.set_status", { kickoffId: "settled", status: "agreed" })
     ).toEqual({ updated: true, status: "agreed" });
     expect(stored("settled")).toEqual(settled);
+  });
+
+  it("the sliders card names the kickoff and the trade-offs, holds firm first", async () => {
+    const action = registry.get("tool.kickoff.set_sliders")!;
+    const detail = (kickoffId: string, order: string[]) =>
+      action.confirmDetail!(action.paramsSchema.parse({ kickoffId, order }) as never);
+    expect(await detail("t", ["date", "Easy to use"])).toBe(
+      "Kickoff: “Payments liftoff” · Trade-offs, holds firm first: Date, then Easy to use, then Scope, then Cost"
+    );
+    // Refused: no sliders in the format, a repeat, too many, an example, no such kickoff.
+    expect(await detail("map", ["Scope", "Date"])).toBeNull();
+    expect(await detail("t", ["Scope", "scope"])).toBeNull();
+    expect(await detail("t", ["A", "B", "C", "D", "E", "F"])).toBeNull();
+    expect(await detail(exampleId("t"), ["Scope", "Date"])).toBeNull();
+    expect(await detail("nope", ["Scope", "Date"])).toBeNull();
+  });
+
+  it("the status card says which way it goes and names the kickoff", async () => {
+    const action = registry.get("tool.kickoff.set_status")!;
+    const parse = (kickoffId: string, status: string) =>
+      action.paramsSchema.parse({ kickoffId, status }) as never;
+    const detail = (kickoffId: string, status: string) =>
+      action.confirmDetail!(parse(kickoffId, status));
+    const label = action.confirmLabel as (p: never) => string;
+    expect(label(parse("map", "agreed"))).toBe("Agree this kickoff");
+    expect(label(parse("map", "draft"))).toBe("Put this kickoff back to draft");
+    expect(await detail("map", "agreed")).toBe("Kickoff: “Payments liftoff”");
+    expect(await detail("map", "draft")).toBe("Kickoff: “Payments liftoff” · A draft already");
+    useWorkspaceStore.setState({
+      kickoffs: [
+        kickoff({
+          id: "changed",
+          format: "alignment-map",
+          status: "agreed",
+          agreedAt: AT,
+          updatedAt: LATER,
+        }),
+        kickoff({
+          id: "settled",
+          format: "alignment-map",
+          status: "agreed",
+          agreedAt: LATER,
+          updatedAt: LATER,
+        }),
+        kickoff({ id: exampleId("t"), format: "trade-offs" }),
+      ],
+    });
+    expect(await detail("changed", "agreed")).toBe(
+      "Kickoff: “Payments liftoff” · Agreed again: its words changed since"
+    );
+    expect(await detail("settled", "agreed")).toBe("Kickoff: “Payments liftoff” · Agreed already");
+    expect(await detail("settled", "draft")).toBe("Kickoff: “Payments liftoff”");
+    // Refused: an example, or no such kickoff.
+    expect(await detail(exampleId("t"), "agreed")).toBeNull();
+    expect(await detail("nope", "agreed")).toBeNull();
+  });
+});
+
+describe("tool.kickoff.start confirm card", () => {
+  it("names the format as the page does, then the name, the brief and the day", () => {
+    const action = registry.get("tool.kickoff.start")!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    expect(
+      detail({
+        format: "alignment-map",
+        title: "Payments liftoff",
+        brief: "Card payments by spring",
+        date: "2026-12-08",
+      })
+    ).toBe(
+      "Format: Team Alignment Map · Name: “Payments liftoff” · Brief: “Card payments by spring” · Date: 8 Dec 2026"
+    );
+    expect(detail({ format: "trade-offs", title: "Checkout" })).toBe(
+      "Format: Trade-off sliders · Name: “Checkout”"
+    );
   });
 });
 
