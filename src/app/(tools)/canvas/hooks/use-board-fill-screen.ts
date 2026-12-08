@@ -44,16 +44,33 @@ function cssPx(name: string): number {
   return Number.isFinite(v) ? v : 0;
 }
 
+export interface BoardFillScreen {
+  /** The board fills the screen now (forced or chosen). */
+  on: boolean;
+  /** The switch is on: the visitor chose it. */
+  chosen: boolean;
+  toggle: () => void;
+}
+
 /**
  * "Board fills the screen" for phones. The stage stays where it is in the
  * page (so nothing remounts and no `position: fixed` has to fight the tool
  * page's transformed wrapper or the sidebar); it grows to BOARD_FILL_H,
  * the page scrolls its top up under the header, and the page stops
- * scrolling until it's switched off. A rotation re-aligns it.
+ * scrolling (and stops a scroll chaining out of it) until it's switched
+ * off. A rotation re-aligns it.
+ *
+ * `forced` is a compact board, where the board is the page: it fills the
+ * screen with no switch, for as long as the board stays compact.
  */
-export function useBoardFillScreen(stageRef: RefObject<HTMLElement | null>) {
-  const [on, setOn] = useState(false);
-  const toggle = useCallback(() => setOn((v) => !v), []);
+export function useBoardFillScreen(
+  stageRef: RefObject<HTMLElement | null>,
+  opts: { forced?: boolean } = {}
+): BoardFillScreen {
+  const forced = opts.forced ?? false;
+  const [chosen, setChosen] = useState(false);
+  const toggle = useCallback(() => setChosen((v) => !v), []);
+  const on = forced || chosen;
 
   useIsomorphicLayoutEffect(() => {
     if (!on) return;
@@ -67,28 +84,33 @@ export function useBoardFillScreen(stageRef: RefObject<HTMLElement | null>) {
     };
     align();
     const prevOverflow = root.style.overflow;
+    const prevOverscroll = root.style.overscrollBehavior;
     root.style.overflow = "hidden";
+    root.style.overscrollBehavior = "none";
     window.addEventListener("resize", align);
     return () => {
       window.removeEventListener("resize", align);
       root.style.overflow = prevOverflow;
+      root.style.overscrollBehavior = prevOverscroll;
     };
   }, [on, stageRef]);
 
   // The switch shows only while the primary pointer is coarse. When that
   // stops (a 2-in-1 leaving tablet mode, a tablet gaining a trackpad) the
   // switch goes, and the page would stay locked under a full-screen board
-  // with no way back short of a reload. So full screen ends with it.
+  // with no way back short of a reload. So a chosen full screen ends with
+  // it. A forced one has no switch to lose: it ends when the board stops
+  // being compact.
   useEffect(() => {
-    if (!on || typeof window.matchMedia !== "function") return;
+    if (!chosen || typeof window.matchMedia !== "function") return;
     const coarse = window.matchMedia(COARSE_POINTER);
     if (typeof coarse.addEventListener !== "function") return;
     const onChange = (e: MediaQueryListEvent) => {
-      if (!e.matches) setOn(false);
+      if (!e.matches) setChosen(false);
     };
     coarse.addEventListener("change", onChange);
     return () => coarse.removeEventListener("change", onChange);
-  }, [on]);
+  }, [chosen]);
 
-  return { on, toggle };
+  return { on, chosen, toggle };
 }

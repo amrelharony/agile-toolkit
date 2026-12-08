@@ -100,6 +100,23 @@ describe("ZoomControls on touch", () => {
     const stack = stackOf(screen.getByRole("toolbar", { name: "Zoom controls" }));
     expect(stack.children).toHaveLength(1);
   });
+
+  it("drops the switch on a compact board, which is the whole screen already", () => {
+    // Mobile-first Canvas PR 7: there the board is the page, with no page
+    // to give back; hidden by CSS from the first paint.
+    render(<ZoomControls onFit={() => {}} fillScreen={{ on: true, toggle: () => {} }} />);
+    const button = screen.getByRole("button", { name: "Full-screen board" });
+    expect(button.parentElement).toHaveClass("compact-board:hidden");
+    // The zoom bar itself stays.
+    const bar = screen.getByRole("toolbar", { name: "Zoom controls" });
+    expect(bar.closest(".compact-board\\:hidden")).toBeNull();
+  });
+
+  it("is the board's bottom row that fits keep above", () => {
+    render(<ZoomControls onFit={() => {}} />);
+    const stack = stackOf(screen.getByRole("toolbar", { name: "Zoom controls" }));
+    expect(stack).toHaveAttribute("data-board-chrome", "bottom");
+  });
 });
 
 describe("the commenter's Comment toggle", () => {
