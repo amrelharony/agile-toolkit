@@ -31,6 +31,7 @@ import type { Camera, Rect } from "@/lib/geometry/bbox";
 import type { AlignOp, DistributeOp } from "@/lib/whiteboard/align";
 import { NO_CHROME_INSETS, type ChromeInsets } from "../hooks/use-stage-chrome-insets";
 import { BOARD_Z } from "../lib/layers";
+import { HANDLE_REACH_COARSE } from "../lib/handle-subset";
 import { BAR_EDGE_MARGIN, clampBarCenterX, useElementWidth } from "./property-panel";
 
 interface AlignToolbarProps {
@@ -66,6 +67,15 @@ export const ALIGN_BAR_H_COARSE = 54;
 const BARS_GAP = 8;
 /** Gap kept between it and the selection, px. */
 const SELECTION_GAP = 12;
+/**
+ * The same on touch, where it keeps clear of the selection's handle
+ * targets too (over it in z): 22 px out under the selection, the rotation
+ * knob's 58 px over it, plus 4.
+ */
+export const SELECTION_GAP_COARSE = {
+  above: HANDLE_REACH_COARSE.above + 4,
+  below: HANDLE_REACH_COARSE.below + 4,
+} as const;
 
 /** A bar `barH` tall at `top` would meet the property bar's band. */
 function meetsBand(top: number, band: { top: number; bottom: number }, barH: number): boolean {
@@ -73,7 +83,8 @@ function meetsBand(top: number, band: { top: number; bottom: number }, barH: num
 }
 
 /**
- * The bar's top, px from the board's top: 12 px under the selection, so
+ * The bar's top, px from the board's top: 12 px under the selection (on
+ * touch, past its handles' targets: SELECTION_GAP_COARSE), so
  * the property bar can take the slot above it, and never under the
  * stage's top chrome (`topInset`; a selection mostly above it). With no
  * room under the selection (it reaches the board's bottom), it flips
@@ -94,15 +105,16 @@ export function alignBarTop(
   coarse = false
 ): number {
   const barH = coarse ? ALIGN_BAR_H_COARSE : ALIGN_BAR_H;
+  const gap = coarse ? SELECTION_GAP_COARSE : { above: SELECTION_GAP, below: SELECTION_GAP };
   const selTop = (bbox.y - camera.y) * camera.zoom;
-  const below = selTop + bbox.h * camera.zoom + SELECTION_GAP;
+  const below = selTop + bbox.h * camera.zoom + gap.below;
   const floor = topInset + BAR_EDGE_MARGIN;
   const bottomEdge = viewportHeight - BAR_EDGE_MARGIN;
   const top = topInset > 0 ? Math.max(below, floor) : below;
   if (top + barH > bottomEdge) {
     // Above the selection, and above the property bar where that is.
     const overBar = propertyBar && propertyBar.bottom <= selTop ? propertyBar.top - BARS_GAP : null;
-    const above = (overBar ?? selTop - SELECTION_GAP) - barH;
+    const above = (overBar ?? selTop - gap.above) - barH;
     if (above >= floor && !(propertyBar && meetsBand(above, propertyBar, barH))) return above;
   }
   if (!propertyBar || !meetsBand(top, propertyBar, barH)) return top;

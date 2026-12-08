@@ -21,6 +21,7 @@ import {
   type CanvasObjectActions,
 } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
 import { PropertyPanel } from "@/app/(tools)/canvas/components/property-panel";
+import { HANDLE_REACH_COARSE } from "@/app/(tools)/canvas/lib/handle-subset";
 import { ZoomControls } from "@/app/(tools)/canvas/components/zoom-controls";
 import { CanvasObjectMenu } from "@/app/(tools)/canvas/components/canvas-object-menu";
 import { dispatchCanvasLongPress } from "@/app/(tools)/canvas/hooks/use-canvas-touch-gestures";
@@ -160,9 +161,9 @@ describe("PropertyPanel object actions", () => {
 
   it("sits higher on touch, clear of the rotation handle", () => {
     // The bbox top is at y 200. With a mouse the bar keeps its 56 px
-    // slot; on touch its 44 px buttons make it ~50 px tall, and with 56
-    // the rotation handle (24 px above the object, over the bar in z)
-    // landed on the middle of it.
+    // slot; on touch its 44 px buttons make it ~50 px tall, and it ends
+    // 4 px over the rotation knob's 44 px target (36 px above the object,
+    // over the bar in z), which would otherwise take its taps.
     const props = {
       selection: [stickyFixture()],
       selectionBbox: { x: 100, y: 200, w: 200, h: 160 },
@@ -174,12 +175,13 @@ describe("PropertyPanel object actions", () => {
     const bar = screen.getByRole("toolbar", { name: "Object properties" });
     expect(bar.style.top).toBe("144px");
     rerender(<PropertyPanel {...props} isCoarse />);
-    expect(bar.style.top).toBe("116px");
-    // No room above on touch: below the selection instead.
+    expect(bar.style.top).toBe(`${200 - HANDLE_REACH_COARSE.above - 4 - 50}px`);
+    // No room above on touch: below the selection instead, past the
+    // bottom handles' 22 px reach.
     rerender(
       <PropertyPanel {...props} isCoarse selectionBbox={{ x: 100, y: 60, w: 200, h: 160 }} />
     );
-    expect(bar.style.top).toBe(`${60 + 160 + 8}px`);
+    expect(bar.style.top).toBe(`${60 + 160 + HANDLE_REACH_COARSE.below + 4}px`);
   });
 
   it("has no object actions without handlers (read-only views)", () => {

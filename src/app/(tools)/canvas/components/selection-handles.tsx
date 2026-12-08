@@ -5,13 +5,17 @@ import { RotateCw } from "lucide-react";
 import type { Camera, Rect } from "@/lib/geometry/bbox";
 import type { ResizeHandle } from "../use-canvas-store";
 import { BOARD_Z } from "../lib/layers";
+import {
+  HANDLE_DOT_COARSE,
+  HANDLE_HIT_COARSE,
+  HANDLE_SIZE_FINE,
+  ROTATE_OFFSET_COARSE,
+  ROTATE_OFFSET_FINE,
+} from "../lib/handle-subset";
 
-const HANDLE_SIZE = 8;
-// Touch-friendly hit area: the visual square stays 8 px (no UI regression
-// on desktop) but the invisible touch surface expands to TOUCH_HIT_SIZE
-// so a finger or stylus tip can land it without precision aiming.
-const TOUCH_HIT_SIZE = 22;
-const ROTATION_HANDLE_OFFSET = 24; // px above the top edge in screen space
+const HANDLE_SIZE = HANDLE_SIZE_FINE;
+/** The rotation knob's circle, at every pointer. */
+const KNOB_SIZE = HANDLE_SIZE + 4;
 
 interface SelectionHandlesProps {
   /** World-space union bbox of the selection. */
@@ -30,8 +34,8 @@ interface SelectionHandlesProps {
   /** Called with a delta angle in degrees when the user presses ←/→
    * with the rotation handle focused. Allows keyboard-only rotation. */
   onRotateByDelta?: (deltaDeg: number) => void;
-  /** True on touch/stylus devices — expands the invisible hit area without
-   * changing the visual handle size. */
+  /** True on touch/stylus devices: each handle is a 12 px dot in a 44 px
+   * target, and the rotation knob sits further out (lib/handle-subset). */
   isCoarse?: boolean;
 }
 
@@ -57,10 +61,13 @@ function SelectionHandlesImpl({
   onRotateByDelta,
   isCoarse,
 }: SelectionHandlesProps) {
-  // On touch devices we keep the 8 px visual but render a transparent
-  // padded box around it so a finger can land the handle without
-  // pixel-perfect aim. Hit-area scaling delta (one-sided extra pad).
-  const hitPad = isCoarse ? Math.max(0, (TOUCH_HIT_SIZE - HANDLE_SIZE) / 2) : 0;
+  // On touch devices a transparent 44 px target is drawn around each
+  // handle's 12 px dot, so a finger lands it without pixel-perfect aim.
+  // A mouse's 8 px square is its own target, as before.
+  const hitPad = isCoarse ? (HANDLE_HIT_COARSE - HANDLE_DOT_COARSE) / 2 : 0;
+  const dot = isCoarse ? HANDLE_DOT_COARSE : HANDLE_SIZE;
+  const knobPad = isCoarse ? (HANDLE_HIT_COARSE - KNOB_SIZE) / 2 : 0;
+  const rotateOffset = isCoarse ? ROTATE_OFFSET_COARSE : ROTATE_OFFSET_FINE;
   // Outline rendered in screen space so border thickness is 1px at every zoom.
   const x = (bbox.x - camera.x) * camera.zoom;
   const y = (bbox.y - camera.y) * camera.zoom;
@@ -87,12 +94,13 @@ function SelectionHandlesImpl({
         HANDLES.map(({ id, cursor, pos }) => {
           const p = pos({ x, y, w, h });
           // Wrapper carries the pointer event + the inflated hit area on
-          // touch devices; the visible square is a centered child that
-          // keeps the 8 px look. On desktop the wrapper IS the visual.
-          const outerSize = HANDLE_SIZE + hitPad * 2;
+          // touch devices; the visible dot is a centered child. On
+          // desktop the wrapper IS the visual.
+          const outerSize = dot + hitPad * 2;
           return (
             <div
               key={id}
+              data-resize-handle={id}
               onPointerDown={(e) => {
                 e.stopPropagation();
                 onHandlePointerDown(id, e);
@@ -127,12 +135,13 @@ function SelectionHandlesImpl({
               {hitPad > 0 && (
                 <div
                   aria-hidden="true"
+                  data-handle-dot=""
                   style={{
-                    width: HANDLE_SIZE,
-                    height: HANDLE_SIZE,
+                    width: dot,
+                    height: dot,
                     background: "#0b0f17",
                     border: "1.5px solid var(--accent)",
-                    borderRadius: 2,
+                    borderRadius: "50%",
                     pointerEvents: "none",
                   }}
                 />
@@ -141,8 +150,8 @@ function SelectionHandlesImpl({
           );
         })}
 
-      {/* Rotation handle — circle anchored ROTATION_HANDLE_OFFSET px
-          above the top-centre. Press + drag to rotate every selected
+      {/* Rotation handle — circle anchored rotateOffset px (24, or 36 on
+          touch) above the top-centre. Press + drag to rotate every selected
           object around the union centre. Hold Shift during drag to
           snap to 15° increments.
           A11y: role="slider" + aria-valuenow/min/max so screen readers
@@ -177,14 +186,14 @@ function SelectionHandlesImpl({
           style={{
             position: "absolute",
             // Visual rotation handle stays the same physical size; on touch
-            // we inflate left/top/width/height with `hitPad * 2` extra to
-            // grow the hit area transparently around it.
-            left: x + w / 2 - (HANDLE_SIZE + 4) / 2 - hitPad,
-            top: y - ROTATION_HANDLE_OFFSET - (HANDLE_SIZE + 4) / 2 - hitPad,
-            width: HANDLE_SIZE + 4 + hitPad * 2,
-            height: HANDLE_SIZE + 4 + hitPad * 2,
-            background: hitPad === 0 ? "#0b0f17" : "transparent",
-            border: hitPad === 0 ? "1.5px solid var(--accent)" : "none",
+            // we inflate left/top/width/height with `knobPad * 2` extra to
+            // grow the hit area transparently around it, to 44 px.
+            left: x + w / 2 - KNOB_SIZE / 2 - knobPad,
+            top: y - rotateOffset - KNOB_SIZE / 2 - knobPad,
+            width: KNOB_SIZE + knobPad * 2,
+            height: KNOB_SIZE + knobPad * 2,
+            background: knobPad === 0 ? "#0b0f17" : "transparent",
+            border: knobPad === 0 ? "1.5px solid var(--accent)" : "none",
             borderRadius: "50%",
             cursor: "grab",
             zIndex: BOARD_Z.handles,
@@ -200,12 +209,12 @@ function SelectionHandlesImpl({
             // browser's default focus ring is now allowed through.
           }}
         >
-          {hitPad > 0 ? (
+          {knobPad > 0 ? (
             <div
               aria-hidden="true"
               style={{
-                width: HANDLE_SIZE + 4,
-                height: HANDLE_SIZE + 4,
+                width: KNOB_SIZE,
+                height: KNOB_SIZE,
                 background: "#0b0f17",
                 border: "1.5px solid var(--accent)",
                 borderRadius: "50%",
@@ -229,9 +238,9 @@ function SelectionHandlesImpl({
           style={{
             position: "absolute",
             left: x + w / 2 - 0.5,
-            top: y - ROTATION_HANDLE_OFFSET,
+            top: y - rotateOffset,
             width: 1,
-            height: ROTATION_HANDLE_OFFSET,
+            height: rotateOffset,
             background: "var(--accent)",
             opacity: 0.4,
             pointerEvents: "none",

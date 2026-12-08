@@ -34,10 +34,12 @@ import {
   ALIGN_BAR_H,
   ALIGN_BAR_H_COARSE,
   AlignToolbar,
+  SELECTION_GAP_COARSE,
   alignBarTop,
 } from "@/app/(tools)/canvas/components/align-toolbar";
-import { propertyBarSpan } from "@/app/(tools)/canvas/components/property-panel";
+import { anchorScreenY, propertyBarSpan } from "@/app/(tools)/canvas/components/property-panel";
 import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
+import { HANDLE_REACH_COARSE } from "@/app/(tools)/canvas/lib/handle-subset";
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -334,7 +336,30 @@ describe("the align bar", () => {
     // less 8 px; a 54 px one would end at 506.
     const sel = { x: 300, y: 340, w: 300, h: 100 };
     expect(alignBarTop(sel, camera, 505, 0, null, false)).toBe(452);
-    expect(alignBarTop(sel, camera, 505, 0, null, true)).toBe(340 - 12 - ALIGN_BAR_H_COARSE);
+    expect(alignBarTop(sel, camera, 505, 0, null, true)).toBe(
+      340 - SELECTION_GAP_COARSE.above - ALIGN_BAR_H_COARSE
+    );
+  });
+
+  it("keeps both bars clear of a finger's handle targets, which are over them", () => {
+    const sel = { x: 300, y: 200, w: 300, h: 100 };
+    // The property bar ends 4 px over the rotation knob's 44 px target,
+    // 36 px over the selection.
+    const property = propertyBarSpan(sel, camera, 600, true, 0);
+    expect(property.bottom).toBe(200 - HANDLE_REACH_COARSE.above - 4);
+    // The align bar starts 4 px past the bottom handles' 22 px reach.
+    expect(alignBarTop(sel, camera, 600, 0, property, true)).toBe(
+      300 + HANDLE_REACH_COARSE.below + 4
+    );
+    // With no room over it, the property bar goes under, past them too.
+    expect(anchorScreenY({ ...sel, y: 50 }, camera, 600, true)).toEqual({
+      top: 150 + HANDLE_REACH_COARSE.below + 4,
+      below: true,
+    });
+    // A mouse's handles reach no further than before: its bars are where they were.
+    expect(propertyBarSpan(sel, camera, 600, false, 0)).toEqual({ top: 144, bottom: 178 });
+    expect(alignBarTop(sel, camera, 600, 0, null, false)).toBe(312);
+    expect(anchorScreenY({ ...sel, y: 50 }, camera, 600, false)).toEqual({ top: 158, below: true });
   });
 
   it("stays under a selection that fills the board, with no room either side", () => {
