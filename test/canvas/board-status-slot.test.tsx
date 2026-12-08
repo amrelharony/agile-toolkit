@@ -24,12 +24,27 @@ import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
 import { describeSelection } from "@/lib/whiteboard/search";
+import type { VoiceInput } from "@/app/(tools)/canvas/hooks/use-voice-input";
 
 const BOARD = "board-1";
 const a = stickyFixture({ id: "a", boardId: BOARD, x: 100, y: 100, w: 100, h: 100, z: 1 });
 const b = stickyFixture({ id: "b", boardId: BOARD, x: 300, y: 100, w: 100, h: 100, z: 2 });
 
 let restoreLayout: () => void;
+
+/** The page's dictation, with the mic open. */
+function openMic(): VoiceInput {
+  const state = { connecting: false, listening: true, liveText: "", interim: "", error: null };
+  return {
+    supported: true,
+    readOnly: false,
+    start: vi.fn(),
+    stop: vi.fn(),
+    dismissError: vi.fn(),
+    subscribe: () => () => {},
+    getState: () => state,
+  } as unknown as VoiceInput;
+}
 
 beforeEach(() => {
   restoreLayout = stubBoardLayout();
@@ -101,5 +116,19 @@ describe("the status slot on a compact board", () => {
     tap(stickyEl(1), 350, 150);
     expect(slot()).toHaveTextContent("Selecting more · 2");
     expect(liveRegion()).toHaveTextContent(describeSelection([a, b]));
+  });
+
+  it("keeps off the slides while presenting, but for an open mic", () => {
+    const { rerender } = render(<WhiteboardCanvas boardId={BOARD} />);
+    tap(stickyEl(0), 150, 150);
+    expect(slot()).toHaveTextContent("1 selected");
+    act(() => useCanvasStore.getState().setPresentationFrameIndex(0));
+    expect(slot()).toBeNull();
+    // An open mic still shows: nothing else does on a compact board.
+    rerender(<WhiteboardCanvas boardId={BOARD} voice={openMic()} />);
+    expect(slot()).toHaveTextContent("Listening");
+    act(() => useCanvasStore.getState().setPresentationFrameIndex(null));
+    rerender(<WhiteboardCanvas boardId={BOARD} />);
+    expect(slot()).toHaveTextContent("1 selected");
   });
 });

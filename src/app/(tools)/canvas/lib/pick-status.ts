@@ -14,7 +14,8 @@
  *
  * Each has one action (Cancel, Stop, Done, Clear). Wider screens keep
  * their own banner, pill and chips, so there only Select more shows here,
- * as its pill always did.
+ * as its pill always did. While presenting, the slides are the board: only
+ * an open mic shows.
  *
  * Pure: the slot works the input out and announces what this returns.
  */
@@ -39,6 +40,12 @@ export interface BoardStatusInput {
   armedTool: string | null;
   /** The tags the board is filtered by. */
   tagFilter: readonly string[];
+  /**
+   * Presentation mode is on: the slides are all the board shows, so the
+   * slot keeps off them, but for an open mic (nothing else shows it on a
+   * compact board).
+   */
+  presenting?: boolean;
 }
 
 export type BoardStatusId =
@@ -80,7 +87,9 @@ export function pickStatus(
   opts: { compact: boolean }
 ): BoardStatus | null {
   const { compact } = opts;
-  if (compact && input.connector && !input.readOnly) {
+  const micOpen = compact && input.voice !== null && !input.readOnly;
+  if (input.presenting && !micOpen) return null;
+  if (compact && input.connector && !input.readOnly && !input.presenting) {
     const text = input.connector.from
       ? "Now tap the target object"
       : "Tap the source object, then the target";
@@ -91,7 +100,7 @@ export function pickStatus(
       announce: text,
     };
   }
-  if (compact && input.voice && !input.readOnly) {
+  if (micOpen) {
     return {
       id: "voice",
       text: input.voice === "connecting" ? "Opening mic" : "Listening",

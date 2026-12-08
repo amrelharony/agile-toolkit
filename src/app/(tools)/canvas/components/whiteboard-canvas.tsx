@@ -564,6 +564,7 @@ export function WhiteboardCanvas({
       : null,
     spotlight: shownSpotlight !== null,
     selectionCount: selection.length,
+    presenting: presentationFrameIndex !== null,
   });
   const onStatusAction = useCallback(
     (id: BoardStatusId) => {

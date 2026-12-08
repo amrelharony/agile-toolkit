@@ -45,9 +45,19 @@ export function useBoardStatus(params: {
   following: string | null;
   spotlight: boolean;
   selectionCount: number;
+  /** Presentation mode is on (only an open mic shows over the slides). */
+  presenting: boolean;
 }): BoardStatus | null {
-  const { readOnly, tool, pendingConnectorFromId, voice, following, spotlight, selectionCount } =
-    params;
+  const {
+    readOnly,
+    tool,
+    pendingConnectorFromId,
+    voice,
+    following,
+    spotlight,
+    selectionCount,
+    presenting,
+  } = params;
   const compact = useCompactBoard();
   const selectMore = useBoardChromeStore((s) => s.selectMore);
   const tagFilter = useCanvasStore((s) => s.tagFilter);
@@ -66,6 +76,7 @@ export function useBoardStatus(params: {
           selectionCount,
           armedTool,
           tagFilter,
+          presenting,
         },
         { compact }
       ),
@@ -80,6 +91,7 @@ export function useBoardStatus(params: {
       selectionCount,
       armedTool,
       tagFilter,
+      presenting,
       compact,
     ]
   );

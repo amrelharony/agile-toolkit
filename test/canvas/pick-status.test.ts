@@ -152,6 +152,16 @@ describe("pickStatus on a compact board", () => {
     expect(pickStatus({ ...NONE, voice: "listening" }, compact)?.announce).toBeNull();
   });
 
+  it("keeps off the slides while presenting, but for an open mic", () => {
+    // Nothing else shows an open mic on a compact board.
+    expect(pickStatus({ ...ALL, presenting: true }, compact)).toMatchObject({
+      id: "voice",
+      text: "Listening",
+    });
+    expect(pickStatus({ ...ALL, voice: null, presenting: true }, compact)).toBeNull();
+    expect(pickStatus({ ...ALL, presenting: true }, { compact: false })).toBeNull();
+  });
+
   it("gives a viewer only what they can stop", () => {
     const viewer = { ...ALL, readOnly: true, selectMore: false, selectionCount: 0 };
     const order: string[] = [];
