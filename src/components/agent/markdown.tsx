@@ -39,7 +39,7 @@
  */
 
 import { Fragment } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { parseBlocks, tokenizeInline } from "@/lib/agent/markdown";
 import { memo, useMemo, useState, type ReactNode } from "react";
 import { ExternalLink } from "lucide-react";

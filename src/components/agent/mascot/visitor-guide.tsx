@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode, type Ref } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { usePathname } from "next/navigation";
 import { ArrowRight, ChevronDown, KeyRound, MessageCircle, Search } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";

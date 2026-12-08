@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 
 /**
  * For a room that stays empty: someone who typed a bare code at `/join`

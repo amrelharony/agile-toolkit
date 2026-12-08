@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, useState, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { Check, CircleHelp, ListChecks, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item-editor";
