@@ -63,7 +63,7 @@ import {
   useSpaceHoldPan,
   useWheelZoom,
 } from "../hooks/use-pan-zoom-controls";
-import { useCanvasShortcuts } from "../hooks/use-canvas-shortcuts";
+import { useCanvasShortcuts, usePublishBoardViewApi } from "../hooks/use-canvas-shortcuts";
 import { useAlignDistribute } from "../hooks/use-align-distribute";
 import { useCanvasImports } from "../hooks/use-canvas-imports";
 import { useAddObjectAt } from "../hooks/use-add-object-at";
@@ -470,6 +470,9 @@ export function WhiteboardCanvas({
   useFocusBoardOnMount(viewportRef);
   // Cmd/Ctrl + = / - / 0 / 1 — wired into useCanvasShortcuts below.
   const zoomActions = useKeyboardZoomActions({ camera, setCamera, size, objectsRef });
+  // The same moves, and fitting a rect, for controls outside the board;
+  // viewers too.
+  usePublishBoardViewApi({ zoomActions, setCamera, size });
 
   // rAF-throttled setCamera so wheel + pan don't thrash React.
   const throttledSetCamera = useRef(rafThrottle(setCamera)).current;

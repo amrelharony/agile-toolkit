@@ -23,6 +23,8 @@ import {
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import type { Camera, Rect } from "@/lib/geometry/bbox";
+import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import type { CanvasTool } from "../use-canvas-store";
 import type { CanvasUndoEffect } from "../use-undo-stack";
 import type { KeyboardZoomActions } from "./use-pan-zoom-controls";
@@ -138,6 +140,84 @@ export function useOpenCanvasActions(): BoardEditApi | null {
     () => openActions,
     () => null
   );
+}
+
+/**
+ * What anyone on the open board can do to their own view of it, viewers
+ * included: the zoom bar's moves (the Cmd/Ctrl + = / - / 0 / 1 handlers),
+ * and fitting a rect into view (Find, the frames and comments lists).
+ * Controls outside the board use it instead of doing the camera maths
+ * against a viewport size of their own.
+ */
+export interface BoardViewApi extends KeyboardZoomActions {
+  /**
+   * Fits `rect` (world units) into view, with `padding` (a fraction of
+   * its size, 0.1 by default) around it. Does nothing before the board
+   * has been measured.
+   */
+  fitRect: (rect: Rect, padding?: number) => void;
+}
+
+// The open board's view API; the same newest-mount-wins slot as the
+// edit API's, but published for read-only boards too.
+let openView: BoardViewApi | null = null;
+const openViewListeners = new Set<() => void>();
+
+function setOpenView(next: BoardViewApi | null) {
+  openView = next;
+  openViewListeners.forEach((listener) => listener());
+}
+
+function subscribeOpenView(listener: () => void) {
+  openViewListeners.add(listener);
+  return () => {
+    openViewListeners.delete(listener);
+  };
+}
+
+/** The open board's view API, or null while no board is open. */
+export function useBoardViewApi(): BoardViewApi | null {
+  return useSyncExternalStore(
+    subscribeOpenView,
+    () => openView,
+    () => null
+  );
+}
+
+/**
+ * Publishes the board's view API while it is mounted (WhiteboardCanvas),
+ * and returns it. Its functions are stable and read the latest camera
+ * moves and viewport size when called.
+ */
+export function usePublishBoardViewApi(params: {
+  zoomActions: KeyboardZoomActions;
+  setCamera: (camera: Camera) => void;
+  /** The board viewport's size in screen px. */
+  size: { w: number; h: number };
+}): BoardViewApi {
+  const latest = useRef(params);
+  latest.current = params;
+  const view = useMemo<BoardViewApi>(
+    () => ({
+      zoomIn: () => latest.current.zoomActions.zoomIn(),
+      zoomOut: () => latest.current.zoomActions.zoomOut(),
+      resetZoom: () => latest.current.zoomActions.resetZoom(),
+      fitToContent: () => latest.current.zoomActions.fitToContent(),
+      fitRect: (rect, padding = 0.1) => {
+        const { size, setCamera } = latest.current;
+        const camera = fitToRects([rect], size.w, size.h, padding);
+        if (camera) setCamera(camera);
+      },
+    }),
+    []
+  );
+  useEffect(() => {
+    setOpenView(view);
+    return () => {
+      if (openView === view) setOpenView(null);
+    };
+  }, [view]);
+  return view;
 }
 
 /**

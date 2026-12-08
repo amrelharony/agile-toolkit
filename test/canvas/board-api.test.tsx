@@ -1,8 +1,10 @@
 /**
- * The board's edit API (PR 3 of the mobile-first Canvas plan): what the
- * open board lets controls outside it do, without a keyboard or a
- * gesture on it. It is the keymap's own handlers plus the board's edits
- * (useOpenCanvasActions), for editors only.
+ * The board API (PR 3 of the mobile-first Canvas plan): what the open
+ * board lets controls outside it do, without a keyboard or a gesture on
+ * it. The edit API (useOpenCanvasActions) is the keymap's own handlers
+ * plus the board's edits, for editors only; the view API
+ * (useBoardViewApi) is the zoom bar's camera moves and fitting a rect,
+ * for viewers too.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
@@ -23,12 +25,15 @@ vi.mock("@/lib/utils/toast", () => ({
 
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import {
+  useBoardViewApi,
   useOpenCanvasActions,
   type BoardEditApi,
+  type BoardViewApi,
 } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 
 const BOARD = "board-1";
 const s1 = stickyFixture({ id: "s1", x: 0, y: 0, w: 100, h: 100, color: "#ffd166" });
@@ -49,17 +54,32 @@ const objects = () =>
   (useWorkspaceStore.getState().whiteboardObjects ?? []).filter((o) => o.boardId === BOARD);
 const find = (id: string) => objects().find((o) => o.id === id);
 
-/** The published API, read the way a control outside the board reads it. */
+/** The published APIs, read the way a control outside the board reads them. */
 function readApis() {
   const edit = renderHook(() => useOpenCanvasActions());
+  const view = renderHook(() => useBoardViewApi());
   return {
     edit: () => edit.result.current as BoardEditApi,
     editOrNull: () => edit.result.current,
+    view: () => view.result.current as BoardViewApi,
+    viewOrNull: () => view.result.current,
   };
 }
 
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", NoResize);
+  // jsdom measures nothing: give the board a size to fit against.
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+    x: 0,
+    y: 0,
+    left: 0,
+    top: 0,
+    right: 800,
+    bottom: 600,
+    width: 800,
+    height: 600,
+    toJSON: () => ({}),
+  } as DOMRect);
   useWorkspaceStore.setState({ whiteboardObjects: seed });
   useCanvasStore.setState({
     selection: [],
@@ -233,9 +253,50 @@ describe("the board's edit API", () => {
     expect(useCanvasStore.getState().frameBookmarks[BOARD] ?? []).toEqual([]);
   });
 
-  it("isn't published for a read-only board", () => {
+  it("isn't published for a read-only board, which still gets the view API", () => {
     const apis = readApis();
     render(<WhiteboardCanvas boardId={BOARD} readOnly canComment />);
     expect(apis.editOrNull()).toBeNull();
+    expect(apis.viewOrNull()).not.toBeNull();
+  });
+});
+
+describe("the board's view API", () => {
+  it("zooms about the board's centre, resets, and fits the board or a rect against its size", () => {
+    const apis = readApis();
+    const { unmount } = render(<WhiteboardCanvas boardId={BOARD} readOnly />);
+    const view = apis.view();
+    act(() => view.zoomIn());
+    const zoomed = useCanvasStore.getState().camera;
+    expect(zoomed.zoom).toBeCloseTo(1.2);
+    // About the centre of the 800 x 600 board: (400, 300) stays put.
+    expect(zoomed.x + 400 / zoomed.zoom).toBeCloseTo(400);
+    expect(zoomed.y + 300 / zoomed.zoom).toBeCloseTo(300);
+    act(() => view.zoomOut());
+    expect(useCanvasStore.getState().camera.zoom).toBeCloseTo(1);
+
+    act(() => useCanvasStore.getState().setCamera({ x: 50, y: 60, zoom: 3 }));
+    act(() => view.resetZoom());
+    expect(useCanvasStore.getState().camera).toEqual({ x: 0, y: 0, zoom: 1 });
+
+    const rect = { x: 900, y: 900, w: 300, h: 200 };
+    act(() => view.fitRect(rect));
+    expect(useCanvasStore.getState().camera).toEqual(fitToRects([rect], 800, 600, 0.1));
+    act(() => view.fitRect(rect, 0.6));
+    expect(useCanvasStore.getState().camera).toEqual(fitToRects([rect], 800, 600, 0.6));
+
+    act(() => view.fitToContent());
+    expect(useCanvasStore.getState().camera).toEqual(
+      fitToRects(
+        seed.map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h })),
+        800,
+        600,
+        0.1
+      )
+    );
+    // Same functions throughout, and gone with the board.
+    expect(apis.view()).toBe(view);
+    unmount();
+    expect(apis.viewOrNull()).toBeNull();
   });
 });
