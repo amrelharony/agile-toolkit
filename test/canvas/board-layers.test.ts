@@ -39,15 +39,15 @@ function isComment(line: string): boolean {
 /** Literal z values on one line, as "match" strings. */
 function literalLayers(line: string): string[] {
   if (isComment(line)) return [];
-  const found = [
-    ...[...line.matchAll(ARBITRARY_Z)].map((m) => m[0]),
-    ...[...line.matchAll(ARBITRARY_PROPERTY_Z)].map((m) => m[0]),
-    ...[...line.matchAll(APP_Z)].map((m) => m[0]),
+  const all = (re: RegExp) => Array.from(line.matchAll(re));
+  return [
+    ...all(ARBITRARY_Z).map((m) => m[0]),
+    ...all(ARBITRARY_PROPERTY_Z).map((m) => m[0]),
+    ...all(APP_Z).map((m) => m[0]),
+    ...all(INLINE_Z)
+      .filter((m) => Number(m[1]) >= 100)
+      .map((m) => m[0]),
   ];
-  for (const m of line.matchAll(INLINE_Z)) {
-    if (Number(m[1]) >= 100) found.push(m[0]);
-  }
-  return found;
 }
 
 describe("board layers", () => {
