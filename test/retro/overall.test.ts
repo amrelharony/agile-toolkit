@@ -53,6 +53,7 @@ import {
   nextRetroSprint,
   retroFor,
 } from "@/lib/retro/board";
+import { retroCardCounts } from "@/lib/retro/cards";
 import { archivedCards, archivedRetroCount } from "@/lib/retro/recurring-themes";
 import { formatsFromBoards, recentFormatIds } from "@/lib/retro/surprise";
 import { retroFacts } from "@/lib/retro/facts";
@@ -93,6 +94,13 @@ const teamBoard = (cards: RetroCard[], over: Partial<RetroBoard> = {}): RetroBoa
   cards,
   ...over,
 });
+
+/**
+ * A card in teamBoard's first column (Start), where the page draws it;
+ * card()'s "between-us" is a column a team format doesn't have.
+ */
+const teamCard = (over: Partial<RetroCard> = {}): RetroCard =>
+  card({ columnKey: retroFormats[0].columns[0].key, ...over });
 
 describe("the format", () => {
   it("is its own export, out of the team formats, with colours from the palette", () => {
@@ -283,12 +291,12 @@ describe("a team's items and our last retro's top 3", () => {
   it("offers the three most-voted cards of our newest team retro, not actions", () => {
     const ours = teamBoard(
       [
-        card({ id: "low", text: "Low", votes: 1 }),
-        card({ id: "top", text: "Top", votes: 2 }),
-        card({ id: "child", text: "Child", votes: 3, groupedWith: "low" }),
-        card({ id: "act", text: "Act", votes: 9, isActionItem: true }),
-        card({ id: "mid", text: "Mid", votes: 2 }),
-        card({ id: "zero", text: "Zero" }),
+        teamCard({ id: "low", text: "Low", votes: 1 }),
+        teamCard({ id: "top", text: "Top", votes: 2 }),
+        teamCard({ id: "child", text: "Child", votes: 3, groupedWith: "low" }),
+        teamCard({ id: "act", text: "Act", votes: 9, isActionItem: true }),
+        teamCard({ id: "mid", text: "Mid", votes: 2 }),
+        teamCard({ id: "zero", text: "Zero" }),
       ],
       { id: "retro:a", archivedAt: "2026-11-01T10:00:00Z" }
     );
@@ -316,11 +324,11 @@ describe("a team's items and our last retro's top 3", () => {
     };
     const ours = teamBoard(
       [
-        without(card({ id: "quiet", text: "Quiet" }), "votes"),
-        card({ id: "b", text: "B", votes: 2 }),
-        card({ id: "c", text: "C", votes: 1 }),
-        without(card({ id: "kid", text: "Kid", groupedWith: "c" }), "votes"),
-        without(card({ id: "most", text: "Most", votes: 6 }), "groupedWith"),
+        without(teamCard({ id: "quiet", text: "Quiet" }), "votes"),
+        teamCard({ id: "b", text: "B", votes: 2 }),
+        teamCard({ id: "c", text: "C", votes: 1 }),
+        without(teamCard({ id: "kid", text: "Kid", groupedWith: "c" }), "votes"),
+        without(teamCard({ id: "most", text: "Most", votes: 6 }), "groupedWith"),
       ],
       { id: "retro:a", archivedAt: "2026-11-01T10:00:00Z" }
     );
@@ -335,6 +343,28 @@ describe("a team's items and our last retro's top 3", () => {
       ["b", 2],
       ["c", 1],
       ["quiet", 0],
+    ]);
+  });
+
+  it("leaves out the cards the page never draws, and their votes", () => {
+    const ours = teamBoard(
+      [
+        teamCard({ id: "a", text: "A", votes: 2 }),
+        card({ id: "b", columnKey: "stop", text: "B", votes: 3 }),
+        // A column the format doesn't have: stored, never drawn.
+        card({ id: "orph", columnKey: "gone", text: "Orphan", votes: 9 }),
+        // Under A, but in another column: never drawn, so A doesn't get its votes.
+        card({ id: "far", columnKey: "continue", text: "Far", votes: 5, groupedWith: "a" }),
+        // Under A in A's column: drawn under it, so its votes count.
+        teamCard({ id: "near", text: "Near", votes: 4, groupedWith: "a" }),
+      ],
+      { id: "retro:a", archivedAt: "2026-11-01T10:00:00Z" }
+    );
+    // The page's own reader agrees on which cards it never draws.
+    expect(retroCardCounts(ours).undrawnCards.map((c) => c.id)).toEqual(["orph", "far"]);
+    expect(lastRetroTopItems([ours])?.items.map((i) => [i.id, i.votes])).toEqual([
+      ["a", 6],
+      ["b", 3],
     ]);
   });
 

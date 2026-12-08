@@ -28,7 +28,7 @@ import type { RetroBoard, RetroCard } from "@/lib/stores/workspace-types";
 import { cutText } from "@/lib/utils/cut-text";
 import { isExampleId } from "@/lib/utils/example-id";
 import { RETRO_CARD_MAX, newestArchivedRetro } from "./board";
-import { isGrouped, voteCount } from "./cards";
+import { drawnCards } from "./cards";
 import { keywordRecurring } from "./recurring-themes";
 import {
   ALL_TEAMS,
@@ -216,8 +216,10 @@ export interface TopItem {
  * isn't an overall one, its top-level cards that aren't action items or
  * carried-over copies (example cards left out), most votes first (a
  * group's votes added in), then in board order. Null without such a retro.
- * Cards are read as the page draws them (lib/retro/cards): one stored
- * without groupedWith is top-level, and votes count through voteCount.
+ * Cards are read as the page draws them (drawnCards in lib/retro/cards): a
+ * card it never draws (in a column the format doesn't have, or under a card
+ * it can't sit under) neither ranks nor adds its votes; one stored without
+ * groupedWith is top-level, and votes count through voteCount.
  */
 export function lastRetroTopItems(
   boards: readonly RetroBoard[],
@@ -225,12 +227,13 @@ export function lastRetroTopItems(
 ): { retro: RetroBoard; items: TopItem[] } | null {
   const retro = newestArchivedRetro(boards);
   if (!retro) return null;
-  const cards = retro.cards ?? [];
+  // groupedWith is null at the top and votes are counts here (withDrawnFields).
+  const cards = drawnCards(retro);
   const items = cards
     .map((card, index) => ({ card, index }))
     .filter(
       ({ card }) =>
-        !isGrouped(card) &&
+        card.groupedWith === null &&
         !card.isActionItem &&
         !card.carriedFrom &&
         !isExampleId(card.id) &&
@@ -242,10 +245,8 @@ export function lastRetroTopItems(
         id: card.id,
         text: card.text.trim(),
         votes:
-          voteCount(card.votes) +
-          cards
-            .filter((c) => isGrouped(c) && c.groupedWith === card.id)
-            .reduce((sum, c) => sum + voteCount(c.votes), 0),
+          card.votes +
+          cards.filter((c) => c.groupedWith === card.id).reduce((sum, c) => sum + c.votes, 0),
       },
     }))
     .sort((a, b) => b.item.votes - a.item.votes || a.index - b.index)
