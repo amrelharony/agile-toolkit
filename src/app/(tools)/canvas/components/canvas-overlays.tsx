@@ -3,6 +3,7 @@
 import type { Camera, Rect } from "@/lib/geometry/bbox";
 import type { CanvasTool } from "../use-canvas-store";
 import { BOARD_Z } from "../lib/layers";
+import { bringPeersToView, spotlightForPeers } from "../hooks/use-board-presence";
 
 type PeerMember = {
   id: string;
@@ -101,16 +102,7 @@ export function PresenceChips(props: {
       )}
       <button
         type="button"
-        onClick={() => {
-          if (size.w === 0) return;
-          broadcastFocus("snap", {
-            x: camera.x,
-            y: camera.y,
-            w: size.w / Math.max(0.001, camera.zoom),
-            h: size.h / Math.max(0.001, camera.zoom),
-          });
-          logActivity("focus", "Brought peers to my view");
-        }}
+        onClick={() => bringPeersToView(camera, size, broadcastFocus, logActivity)}
         aria-label="Bring everyone to my view"
         title="Bring everyone to me"
         className="ml-1 text-xs uppercase font-mono text-sub hover:text-text px-2 py-1 rounded bg-surface/95 border border-border"
@@ -119,21 +111,16 @@ export function PresenceChips(props: {
       </button>
       <button
         type="button"
-        onClick={() => {
-          const target = selectionBbox ?? {
-            x: camera.x,
-            y: camera.y,
-            w: size.w / Math.max(0.001, camera.zoom),
-            h: size.h / Math.max(0.001, camera.zoom),
-          };
-          broadcastFocus("spotlight", target);
-          logActivity(
-            "spotlight",
-            selectionBbox
-              ? `Spotlighted ${selection.length} object${selection.length === 1 ? "" : "s"}`
-              : "Spotlighted my view"
-          );
-        }}
+        onClick={() =>
+          spotlightForPeers(
+            camera,
+            size,
+            selectionBbox,
+            selection.length,
+            broadcastFocus,
+            logActivity
+          )
+        }
         aria-label="Spotlight"
         title="Spotlight (8s flash on peer screens)"
         className="ml-1 text-xs uppercase font-mono text-sub hover:text-text px-2 py-1 rounded bg-surface/95 border border-border"

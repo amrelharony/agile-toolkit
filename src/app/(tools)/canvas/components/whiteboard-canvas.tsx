@@ -9,7 +9,6 @@ import type { Rect } from "@/lib/geometry/bbox";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { wbId } from "@/lib/whiteboard/clipboard";
 import { claimNextZ, claimZRange } from "@/lib/whiteboard/z-order";
-import { describeSelection } from "@/lib/whiteboard/search";
 import { STICKY_DEFAULT } from "../constants";
 import { makeActivityId } from "../lib/whiteboard-utils";
 import { layoutMindMap, MIND_MAP_NODE_DEFAULT } from "@/lib/whiteboard/mind-map-layout";
@@ -46,6 +45,8 @@ import { CanvasModals } from "./canvas-modals";
 import { useRemoteFocusReceiver } from "../hooks/use-remote-focus-receiver";
 import { useViewportSize } from "../hooks/use-viewport-size";
 import { useFollowMode } from "../hooks/use-follow-mode";
+import { usePublishBoardPresence } from "../hooks/use-board-presence";
+import { useBoardAnnouncer } from "../hooks/use-board-announcer";
 import { usePresentationMode } from "../hooks/use-presentation-mode";
 import { useTabNavigation } from "../hooks/use-tab-navigation";
 import { useArrowKeyNudge } from "../hooks/use-arrow-key-nudge";
@@ -449,6 +450,21 @@ export function WhiteboardCanvas({
 
   useFollowMode(followUserId, members, setCamera);
 
+  // Who is here and Follow / Bring all / Spotlight, for controls outside
+  // the board (the phone's top bar). This board's channel is the only one.
+  usePublishBoardPresence({
+    members,
+    selfId: self.id,
+    followUserId,
+    setFollowUserId,
+    camera,
+    size,
+    broadcastFocus,
+    selectionBbox,
+    selection,
+    logActivity,
+  });
+
   useSpaceHoldPan(spaceHeldRef, viewportRef);
   useFocusBoardOnMount(viewportRef);
   // Cmd/Ctrl + = / - / 0 / 1 — wired into useCanvasShortcuts below.
@@ -483,18 +499,8 @@ export function WhiteboardCanvas({
   });
   useCardDetailShortcut({ selection, objectsById, cardDetailId, setCardDetailId, readOnly });
 
-  // Spoken selection. Objects are pointer surfaces, not focus targets —
-  // Tab moves the selection while focus stays on the board — so without
-  // a live region a screen-reader user hears nothing as they cycle
-  // (WCAG 4.1.2). Drags rebuild the string but leave its text unchanged,
-  // so they don't re-announce.
-  const selectionAnnouncement = useMemo(
-    () =>
-      describeSelection(
-        selection.map((id) => objectsById.get(id)).filter((o): o is WhiteboardObject => !!o)
-      ),
-    [selection, objectsById]
-  );
+  // Spoken selection (and any message announced from outside the board).
+  const selectionAnnouncement = useBoardAnnouncer(selection, objectsById);
 
   // Hand focus back to the board when an inline editor closes with
   // Enter / Esc. The editor unmounts while focused, focus drops to
