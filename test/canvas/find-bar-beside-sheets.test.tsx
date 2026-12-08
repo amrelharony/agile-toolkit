@@ -163,6 +163,37 @@ describe("the Find bar with the AI panel open", () => {
     expect(bar.style.maxWidth).toBe("");
   });
 
+  it("measures the sheet again once its slide-in ends", () => {
+    // A side sheet slides in with a transform, which no ResizeObserver
+    // sees: measured as it opens it's still off to the side, so the bar
+    // stayed in its corner, under the sheet once it came to rest.
+    let sliding = true;
+    spy.mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute("data-testid") === "stage") return STAGE;
+      if (this.hasAttribute("data-sheet-placement")) {
+        return sliding ? rect(STAGE.right + 40, PANEL.top, PANEL.width, PANEL.height) : PANEL;
+      }
+      return rect(0, 0, 0, 0);
+    });
+    renderBoard();
+    const bar = screen.getByRole("search", { name: "Find on board" });
+    act(() => useBoardChromeStore.getState().openSheet("ai", { focus: false }));
+    const panel = screen.getByTestId("ai-insights-panel");
+    // Off the board while it slides: the bar keeps its place.
+    expect(bar.style.right).toBe("");
+    sliding = false;
+    // An animation inside the sheet isn't the sheet's own.
+    act(() => {
+      panel.firstElementChild?.dispatchEvent(new Event("animationend", { bubbles: true }));
+    });
+    expect(bar.style.right).toBe("");
+    act(() => {
+      panel.dispatchEvent(new Event("animationend", { bubbles: true }));
+    });
+    expect(meet(barBox(bar), PANEL)).toBe(false);
+    expect(barBox(bar).right).toBeLessThanOrEqual(PANEL.left - 8);
+  });
+
   it("wraps its count and buttons under the field when it's narrowed", () => {
     renderBoard();
     const field = screen.getByRole("combobox", { name: "Find on board query" });
