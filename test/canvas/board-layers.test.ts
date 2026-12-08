@@ -140,6 +140,8 @@ describe("board layers", () => {
       voiceListening: "z-[9999]",
       modal: "z-modal",
       guestChrome: "z-overlay",
+      boardScrim: "z-[39]",
+      boardSheet: "z-40",
     });
   });
 });

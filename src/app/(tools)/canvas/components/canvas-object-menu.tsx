@@ -15,6 +15,7 @@ import {
   useSelectionActions,
   type SelectionAction,
 } from "../hooks/use-selection-actions";
+import { useBoardPortal } from "./board-portal-host";
 import { BOARD_Z } from "../lib/layers";
 
 interface CanvasObjectMenuProps {
@@ -90,6 +91,7 @@ export function CanvasObjectMenu({
   const [at, setAt] = useState<{ x: number; y: number; side: "top" | "right" } | null>(null);
   const items = useSelectionActions(actions, { allLocked });
   const menu = OBJECT_MENU_ACTIONS.map((id) => items[id]);
+  const host = useBoardPortal();
 
   useEffect(() => {
     const el = viewportRef.current;
@@ -134,8 +136,9 @@ export function CanvasObjectMenu({
         />
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        // Over the board's own layers (selection handles and the property
-        // bar sit at z 9997–9999), not under them. Inline: cn() doesn't
+        // Into the board's portal host (its theme, out of the viewport).
+        container={host ?? undefined}
+        // Over the board's own layers, not under them. Inline: cn() doesn't
         // know the theme's named z values, so a class would sit beside
         // the menu's z-modal and win only by stylesheet order. Radix
         // copies this onto its positioning wrapper.

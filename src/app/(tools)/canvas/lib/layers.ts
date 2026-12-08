@@ -110,4 +110,8 @@ export const BOARD_Z = {
   modal: "z-modal",
   /** The guest board's tool rail and zoom controls. */
   guestChrome: "z-overlay",
+  /** The scrim under a half or full board sheet (a tap on it closes the sheet). */
+  boardScrim: "z-[39]",
+  /** A board sheet or panel (CanvasSheet), in the board's portal host. */
+  boardSheet: "z-40",
 } as const;
