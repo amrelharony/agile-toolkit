@@ -1,6 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { frameFixture, shapeFixture, stickyFixture } from "./object-fixtures";
+import { stubBoardLayout } from "./touch-harness";
+
+// For the whole board (WhiteboardCanvas), in the align bar's touch case.
+vi.mock("@/lib/auth/auth-provider", () => ({
+  useAuthOptional: () => ({ status: "anonymous", user: null }),
+}));
+vi.mock("@/lib/utils/toast", () => ({
+  toast: Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
+}));
+vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 
 /**
  * The selection property bar on phones (mobile audit #21, #24). It was
@@ -28,6 +38,9 @@ import {
 } from "@/app/(tools)/canvas/components/align-toolbar";
 import { propertyBarSpan } from "@/app/(tools)/canvas/components/property-panel";
 import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
+import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 
 describe("clampBarCenterX", () => {
   const STAGE = 336; // the 360 px phone's stage
@@ -327,6 +340,77 @@ describe("the align bar", () => {
   it("stays under a selection that fills the board, with no room either side", () => {
     const tall = { x: 300, y: 20, w: 300, h: 560 };
     expect(alignBarTop(tall, camera, 600)).toBe(592);
+  });
+});
+
+describe("the board's align bar on a touch screen", () => {
+  // A tablet: a coarse pointer, not a compact board.
+  const realMatchMedia = window.matchMedia;
+  let restoreLayout: () => void;
+  const BOARD = "board-align";
+  // Two objects whose bottom is 65 px over the 600 px board's: under them
+  // a 38 px bar fits, a 54 px one doesn't.
+  const a = stickyFixture({ id: "a", boardId: BOARD, x: 100, y: 435, w: 150, h: 100 });
+  const b = shapeFixture("rect", { id: "b", boardId: BOARD, x: 400, y: 435, w: 100, h: 100 });
+  const bbox = { x: 100, y: 435, w: 400, h: 100 };
+  const camera = { x: 0, y: 0, zoom: 1 };
+
+  function stubPointer(coarse: boolean) {
+    window.matchMedia = ((query: string) => ({
+      matches: coarse && query === "(pointer: coarse)",
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+  }
+
+  beforeEach(() => {
+    restoreLayout = stubBoardLayout();
+    useWorkspaceStore.setState({ whiteboardObjects: [a, b] });
+    useCanvasStore.setState({
+      activeBoardId: BOARD,
+      selection: [],
+      tool: "select",
+      editingObjectId: null,
+      camera,
+      drag: null,
+      resize: null,
+      rotation: null,
+      marquee: null,
+      drawing: null,
+      presentationFrameIndex: null,
+    });
+  });
+  afterEach(() => {
+    cleanup();
+    window.matchMedia = realMatchMedia;
+    restoreLayout();
+    act(() => useCanvasStore.setState({ selection: [] }));
+  });
+
+  const barTop = () =>
+    parseFloat(screen.getByRole("toolbar", { name: "Align and distribute" }).style.top);
+
+  it("is told the pointer is coarse, so its 54 px bar flips above the selection in time", () => {
+    stubPointer(true);
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setSelection(["a", "b"]));
+    const property = propertyBarSpan(bbox, camera, 600, true, 0);
+    expect(barTop()).toBe(alignBarTop(bbox, camera, 600, 0, property, true));
+    // Above the selection (and the property bar over it), not under it.
+    expect(barTop() + ALIGN_BAR_H_COARSE).toBeLessThanOrEqual(property.top);
+  });
+
+  it("stays under the selection with a mouse, where its 38 px bar fits", () => {
+    stubPointer(false);
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setSelection(["a", "b"]));
+    expect(barTop()).toBe(547);
+    expect(barTop() + ALIGN_BAR_H).toBeLessThanOrEqual(600 - BAR_EDGE_MARGIN);
   });
 });
 
