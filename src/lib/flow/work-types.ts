@@ -29,6 +29,11 @@ export const WORK_TYPE_MEANING: Record<WorkType, string> = {
 /** A target mix: a whole-number share for each kind of work, adding up to 100. */
 export type TargetSplit = Record<WorkType, number>;
 
+/** A target mix in words, all four: "Feature 60%, Defect 20%, Debt 10%, Risk 10%". */
+export function targetSplitWords(split: TargetSplit): string {
+  return WORK_TYPES.map((t) => `${WORK_TYPE_LABEL[t]} ${split[t]}%`).join(", ");
+}
+
 /** A split as typed into a form: one value per kind of work, blank or a number. */
 export type TargetSplitDraft = Partial<Record<WorkType, string | number | null | undefined>>;
 

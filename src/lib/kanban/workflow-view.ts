@@ -70,11 +70,27 @@ export function stagePolicy(
   return (def?.policies ?? []).find((p) => p.stage === stage);
 }
 
+/** "85% within 8 days": an SLE as the Definition of Workflow says it. */
+export function sleWords(sle: { pct: number; days: number }): string {
+  return `${sle.pct}% within ${sle.days} ${sle.days === 1 ? "day" : "days"}`;
+}
+
 /** "SLE: 85% within 8 days" */
 export function sleText(sle: WorkflowDefinition["sle"]): string | null {
   if (!sle) return null;
-  return `SLE: ${sle.pct}% within ${sle.days} ${sle.days === 1 ? "day" : "days"}`;
+  return `SLE: ${sleWords(sle)}`;
 }
+
+/** The definition's plain text fields as its editor labels them, in the editor's order. */
+export const WORKFLOW_TEXT_LABEL = {
+  workItem: "What one work item is",
+  startPoint: "Work starts when",
+  finishPoint: "Work is finished when",
+  wipPolicy: "WIP policy",
+  pullPolicy: "Pull policy",
+  blockerPolicy: "Blocker policy",
+} as const;
+export type WorkflowTextKey = keyof typeof WORKFLOW_TEXT_LABEL;
 
 /** The Sprint board's columns share the Flow board's limits: To do uses Ready's. */
 const WIP_COLUMNS: Record<WorkflowBoard, { key: KanbanColumnId; label: string }[]> = {

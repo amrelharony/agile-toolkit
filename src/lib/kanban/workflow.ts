@@ -68,11 +68,13 @@ export {
   describedBoard,
   isWorkflowBoard,
   policyStages,
+  WORKFLOW_TEXT_LABEL,
   sleText,
+  sleWords,
   stagePolicy,
   wipColumns,
 } from "./workflow-view";
-export type { WorkflowBoard } from "./workflow-view";
+export type { WorkflowBoard, WorkflowTextKey } from "./workflow-view";
 
 /* ── Caps (the CRUD schema's, so a page save is always one an agent can update) ── */
 
