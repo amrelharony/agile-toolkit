@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 import { useBoardChromeStore } from "./use-board-chrome-store";
 
-/** The board's panels opened from its actions (one of the board's sheets each). */
+/** The board's panels opened from its actions (one of the board's sheets
+ *  each, and the Find bar beside them). */
 export type BoardPanel = "templates" | "import" | "find" | "share" | "activity";
 
 export type BoardActionId = "templates" | "import" | "share" | "activity" | "fit" | "find";
@@ -32,7 +33,7 @@ export interface BoardAction {
 }
 
 export interface BoardActions {
-  /** Which panels are open (one at most). */
+  /** Which panels are open (one sheet at most, and Find). */
   panels: Record<BoardPanel, boolean>;
   openPanel: (panel: BoardPanel) => void;
   closePanel: (panel: BoardPanel) => void;
@@ -50,6 +51,7 @@ export interface BoardActions {
  * The panels are the board's sheets (board chrome store): one open at a
  * time, the AI panel, a comment thread and a card's details included, so
  * opening one closes the one before and one Escape closes just that one.
+ * Find is a bar beside them, open or not on its own (`findOpen`).
  */
 export function useBoardActions(params: {
   /** A board is open (Share and Activity need one). */
@@ -61,27 +63,37 @@ export function useBoardActions(params: {
 }): BoardActions {
   const { hasBoard, objectCount, onFit } = params;
   const sheet = useBoardChromeStore((s) => s.sheet);
+  const findOpen = useBoardChromeStore((s) => s.findOpen);
   const panels = useMemo<Record<BoardPanel, boolean>>(
     () => ({
       templates: sheet === "templates",
       import: sheet === "import",
-      find: sheet === "find",
+      find: findOpen,
       share: sheet === "share",
       activity: sheet === "activity",
     }),
-    [sheet]
+    [sheet, findOpen]
   );
-  const openPanel = useCallback(
-    (panel: BoardPanel) => useBoardChromeStore.getState().openSheet(panel),
+  const openPanel = useCallback((panel: BoardPanel) => {
+    const chrome = useBoardChromeStore.getState();
+    if (panel === "find") chrome.setFindOpen(true);
+    else chrome.openSheet(panel);
+  }, []);
+  const closePanel = useCallback((panel: BoardPanel) => {
+    const chrome = useBoardChromeStore.getState();
+    if (panel === "find") chrome.setFindOpen(false);
+    else chrome.closeSheet(panel);
+  }, []);
+  // The store outlives the page: a sheet (or Find) left open doesn't come
+  // back with it. (The AI panel on a wider screen does, from its synced flag.)
+  useEffect(
+    () => () => {
+      const chrome = useBoardChromeStore.getState();
+      chrome.closeSheet();
+      chrome.setFindOpen(false);
+    },
     []
   );
-  const closePanel = useCallback(
-    (panel: BoardPanel) => useBoardChromeStore.getState().closeSheet(panel),
-    []
-  );
-  // The store outlives the page: a sheet left open doesn't come back with
-  // it. (The AI panel on a wider screen does, from its synced flag.)
-  useEffect(() => () => useBoardChromeStore.getState().closeSheet(), []);
 
   // Cmd+F / Ctrl+F opens the find bar. Captured at the window level
   // so it works regardless of focus inside the canvas. We deliberately

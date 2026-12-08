@@ -1,12 +1,13 @@
 /**
  * The board chrome store's one `sheet`: the board's sheets and panels open
- * one at a time (AI, a comment thread, a card's details, Activity, Find,
- * Share, Import, Templates). A comment thread and a card's details carry
- * their id with it; closing the sheet clears them.
+ * one at a time (AI, a comment thread, a card's details, Activity, Share,
+ * Import, Templates). A comment thread and a card's details carry their id
+ * with it; closing the sheet clears them. Find is a bar beside them.
  *
  * And the AI insights on top of it (use-ai-panel): the synced showAIPanel
- * on wider screens, kept in step with the sheet; on a compact board a
- * sheet of its own that never reads the synced flag.
+ * on wider screens, kept in step with the sheet (another sheet hides the
+ * panel, never turns the flag off); on a compact board a sheet of its own
+ * that never reads the synced flag.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act, renderHook } from "@testing-library/react";
@@ -38,6 +39,7 @@ function reset() {
     commentThreadId: null,
     cardDetailId: null,
     selectMore: false,
+    findOpen: false,
   });
   useCanvasStore.setState({ showAIPanel: false });
 }
@@ -61,8 +63,20 @@ describe("useBoardChromeStore: one sheet at a time", () => {
   it("opening a sheet closes the one before", () => {
     act(() => chrome().openSheet("activity"));
     expect(chrome().sheet).toBe("activity");
-    act(() => chrome().openSheet("find"));
-    expect(chrome().sheet).toBe("find");
+    act(() => chrome().openSheet("share"));
+    expect(chrome().sheet).toBe("share");
+  });
+
+  it("keeps Find beside the sheet: opening it closes nothing, and a sheet leaves it open", () => {
+    act(() => chrome().openSheet("ai"));
+    act(() => chrome().setFindOpen(true));
+    expect(chrome()).toMatchObject({ sheet: "ai", findOpen: true });
+    act(() => chrome().openCommentThread("t1"));
+    expect(chrome()).toMatchObject({ sheet: "comments", findOpen: true });
+    act(() => chrome().closeSheet());
+    expect(chrome().findOpen).toBe(true);
+    act(() => chrome().setFindOpen(false));
+    expect(chrome().findOpen).toBe(false);
   });
 
   it("closes the open sheet; with an id, only that one", () => {
@@ -118,7 +132,7 @@ describe("useBoardChromeStore: one sheet at a time", () => {
 });
 
 describe("useAiPanel on a wider screen", () => {
-  it("is the synced flag, and its toggle sets the flag and the sheet together", () => {
+  it("is the AI's sheet, and its toggle sets the flag and the sheet together", () => {
     const { result } = renderHook(() => useAiPanel());
     expect(result.current.open).toBe(false);
     act(() => result.current.toggle());
@@ -136,14 +150,34 @@ describe("useAiPanel on a wider screen", () => {
     expect(chrome()).toMatchObject({ sheet: "ai", sheetFocus: false });
   });
 
-  it("sync: another sheet opening turns the flag off; the flag turned on elsewhere opens it", () => {
+  it("sync: another sheet hides the panel and leaves the flag on; it comes back as that one closes", () => {
     useCanvasStore.setState({ showAIPanel: true });
-    renderHook(() => useAiPanelSync());
+    const { result } = renderHook(() => {
+      useAiPanelSync();
+      return useAiPanel();
+    });
+    expect(result.current.open).toBe(true);
     act(() => chrome().openSheet("activity"));
-    expect(useCanvasStore.getState().showAIPanel).toBe(false);
+    expect(result.current.open).toBe(false);
     expect(chrome().sheet).toBe("activity");
-    // Turned on from the user's other screen.
+    // The flag the user's other screens follow stays on.
+    expect(useCanvasStore.getState().showAIPanel).toBe(true);
+    act(() => chrome().closeSheet("activity"));
+    expect(chrome()).toMatchObject({ sheet: "ai", sheetFocus: false });
+    expect(result.current.open).toBe(true);
+    // Asked for while another sheet holds the slot, it takes it.
+    act(() => chrome().openSheet("share"));
+    act(() => result.current.toggle());
+    expect(chrome()).toMatchObject({ sheet: "ai", sheetFocus: true });
+  });
+
+  it("sync: the flag turned on elsewhere waits for an open sheet to close, never replacing it", () => {
+    renderHook(() => useAiPanelSync());
+    act(() => chrome().openCardDetail("c1"));
+    // Turned on from the user's other screen: the card's details stay.
     act(() => useCanvasStore.setState({ showAIPanel: true }));
+    expect(chrome()).toMatchObject({ sheet: "cardDetail", cardDetailId: "c1" });
+    act(() => chrome().openCardDetail(null));
     expect(chrome()).toMatchObject({ sheet: "ai", sheetFocus: false });
     // And off from there.
     act(() => useCanvasStore.setState({ showAIPanel: false }));

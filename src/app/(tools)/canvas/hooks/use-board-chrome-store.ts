@@ -4,15 +4,15 @@ import { create } from "zustand";
 
 /**
  * The board's sheets and panels, one open at a time: the AI insights, a
- * comment thread, a card's details, Activity, Find, and the Share, Import
- * and Templates dialogs. Later PRs add the phone's own sheets here.
+ * comment thread, a card's details, Activity, and the Share, Import and
+ * Templates dialogs. Later PRs add the phone's own sheets here. Not Find:
+ * a small bar, not a sheet, which stays open beside whichever one is.
  */
 export type BoardSheetId =
   | "ai"
   | "comments"
   | "cardDetail"
   | "activity"
-  | "find"
   | "share"
   | "import"
   | "templates";
@@ -37,6 +37,9 @@ export type BoardSheetId =
  *    setting one opens its sheet, and closing the sheet clears it.
  *    `sheetFocus` is false when the sheet opened without the user asking
  *    (the AI panel coming back on load), so it leaves focus where it is.
+ *  - `findOpen` — the Find bar, open or not. Beside the one sheet rather
+ *    than in its slot: opening Find closes nothing, and a sheet opening
+ *    (a comment pin found with it) leaves the search as it was.
  */
 interface BoardChromeState {
   selectMore: boolean;
@@ -46,6 +49,7 @@ interface BoardChromeState {
   sheetFocus: boolean;
   commentThreadId: string | null;
   cardDetailId: string | null;
+  findOpen: boolean;
   setSelectMore: (v: boolean) => void;
   setKeepToolLocked: (v: boolean) => void;
   setKeepProportions: (v: boolean) => void;
@@ -57,6 +61,7 @@ interface BoardChromeState {
   openCommentThread: (threadId: string | null) => void;
   /** Open a card's details, or close them with null. */
   openCardDetail: (cardId: string | null) => void;
+  setFindOpen: (open: boolean) => void;
 }
 
 const NO_SHEET = {
@@ -71,6 +76,7 @@ export const useBoardChromeStore = create<BoardChromeState>()((set, get) => ({
   keepToolLocked: false,
   keepProportions: false,
   ...NO_SHEET,
+  findOpen: false,
   setSelectMore: (v) => set({ selectMore: v }),
   setKeepToolLocked: (v) => set({ keepToolLocked: v }),
   setKeepProportions: (v) => set({ keepProportions: v }),
@@ -103,5 +109,8 @@ export const useBoardChromeStore = create<BoardChromeState>()((set, get) => ({
       return;
     }
     set({ sheet: "cardDetail", sheetFocus: true, cardDetailId: cardId, commentThreadId: null });
+  },
+  setFindOpen: (open) => {
+    if (get().findOpen !== open) set({ findOpen: open });
   },
 }));

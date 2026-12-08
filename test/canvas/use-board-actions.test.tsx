@@ -17,6 +17,7 @@ afterEach(() => {
     sheetFocus: true,
     commentThreadId: null,
     cardDetailId: null,
+    findOpen: false,
   });
 });
 
@@ -103,8 +104,16 @@ describe("useBoardActions", () => {
     // The AI panel, a comment thread and a card's details share the slot.
     act(() => useBoardChromeStore.getState().openCommentThread("t1"));
     expect(Object.values(result.current.panels)).not.toContain(true);
+    // Find is a bar beside the sheet: it opens without closing the thread.
     act(() => result.current.actions.find.run());
-    expect(useBoardChromeStore.getState()).toMatchObject({ sheet: "find", commentThreadId: null });
+    expect(result.current.panels.find).toBe(true);
+    expect(useBoardChromeStore.getState()).toMatchObject({
+      sheet: "comments",
+      commentThreadId: "t1",
+    });
+    act(() => result.current.closePanel("find"));
+    expect(result.current.panels.find).toBe(false);
+    expect(useBoardChromeStore.getState().sheet).toBe("comments");
   });
 
   it("closePanel leaves a different open panel alone", () => {
@@ -117,8 +126,9 @@ describe("useBoardActions", () => {
   it("closes the open sheet when the page goes, so it doesn't come back with it", () => {
     const { result, unmount } = setup();
     act(() => result.current.openPanel("activity"));
+    act(() => result.current.openPanel("find"));
     unmount();
-    expect(useBoardChromeStore.getState().sheet).toBeNull();
+    expect(useBoardChromeStore.getState()).toMatchObject({ sheet: null, findOpen: false });
   });
 
   it("Activity toggles: the button that opens the stream closes it", () => {

@@ -78,6 +78,7 @@ beforeEach(() => {
     commentThreadId: null,
     cardDetailId: null,
     selectMore: false,
+    findOpen: false,
   });
 });
 
@@ -100,7 +101,7 @@ describe("the board's drawers, one at a time", () => {
     expect(chrome()).toMatchObject({ sheet: "cardDetail", commentThreadId: null });
   });
 
-  it("closes the AI panel (and its synced flag) when another sheet opens", () => {
+  it("hides the AI panel under another sheet, its synced flag left on, and brings it back after", () => {
     useCanvasStore.setState({ showAIPanel: true });
     render(<WhiteboardCanvas boardId={BOARD} />);
     expect(aiSheet()).toBeInTheDocument();
@@ -109,7 +110,9 @@ describe("the board's drawers, one at a time", () => {
     act(() => chrome().openCommentThread("t1"));
     expect(aiSheet()).toBeNull();
     expect(commentSheet()).toBeInTheDocument();
-    expect(useCanvasStore.getState().showAIPanel).toBe(false);
+    expect(useCanvasStore.getState().showAIPanel).toBe(true);
+    act(() => chrome().openCommentThread(null));
+    expect(aiSheet()).toBeInTheDocument();
   });
 
   it("Escape closes the thread and keeps the selection", () => {
