@@ -29,6 +29,8 @@ export interface GestureStep {
   readonly pointerType: string;
   /** Whether the gesture has started: its pointer went past the slop. */
   readonly started: boolean;
+  /** The undo step it recorded as it started (null before, or once reverted). */
+  readonly token: UndoToken | null;
   /** Whether a pointer now at (clientX, clientY) has gone past the press's slop. */
   pastSlop(clientX: number, clientY: number): boolean;
   /**
@@ -106,6 +108,9 @@ export function createGestureStep(options: {
     pointerType: options.press.pointerType,
     get started() {
       return started;
+    },
+    get token() {
+      return reverted ? null : token;
     },
     pastSlop: (clientX, clientY) => pastDragSlop(clientX - pressX, clientY - pressY, slopPx),
     start() {

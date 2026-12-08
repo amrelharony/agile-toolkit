@@ -249,6 +249,23 @@ describe("ZoomControls Undo / Redo", () => {
   });
 });
 
+describe("Delete and Cut offer an Undo", () => {
+  it("hands the step they recorded to onUndoable, with what they did", () => {
+    const onUndoable = vi.fn();
+    const params = shortcutParams({ pushSnapshot: vi.fn(() => 7), onUndoable });
+    const { result } = renderHook(() => useCanvasShortcuts(params));
+    act(() => result.current.deleteSelected());
+    expect(onUndoable).toHaveBeenLastCalledWith("Deleted 1 object", 7);
+    act(() => result.current.cut());
+    expect(onUndoable).toHaveBeenLastCalledWith("Cut 1 object", 7);
+    // Nothing selected: nothing done, nothing offered.
+    const none = shortcutParams({ selection: [], onUndoable: vi.fn() });
+    const empty = renderHook(() => useCanvasShortcuts(none));
+    act(() => empty.result.current.deleteSelected());
+    expect(none.onUndoable).not.toHaveBeenCalled();
+  });
+});
+
 describe("board controls aren't board gestures", () => {
   it("two quick taps on Duplicate don't also fit the board, nor does holding it", () => {
     vi.useFakeTimers();

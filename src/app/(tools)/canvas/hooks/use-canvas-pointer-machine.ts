@@ -44,7 +44,8 @@ import {
 } from "../use-canvas-store";
 import { liveDrop, type StoryMove } from "../lib/live-boards";
 import { moveSprintStories } from "../lib/live-card-writer";
-import type { CanvasUndoEffect } from "../use-undo-stack";
+import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
+import { countObjects } from "./use-canvas-shortcuts";
 import { toast } from "@/lib/utils/toast";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
@@ -229,6 +230,8 @@ export function useCanvasPointerMachine(params: {
   pushSnapshot: () => void;
   /** Records a change made elsewhere (a live card's story move) as a Cmd+Z step. */
   pushUndoEffect?: (effect: CanvasUndoEffect) => void;
+  /** Offers an Undo for a finger's move of several objects (useUndoToast). */
+  onUndoable?: (label: string, token: UndoToken | null) => void;
   log: LogFn;
   logActivity: (kind: string, summary: string) => void;
 }): {
@@ -297,6 +300,7 @@ export function useCanvasPointerMachine(params: {
     openBoardMenu,
     pushSnapshot,
     pushUndoEffect,
+    onUndoable,
     log,
     logActivity,
   } = params;
@@ -1838,6 +1842,19 @@ export function useCanvasPointerMachine(params: {
             }
           }
         }
+        // A finger's move of several objects: easily made when a pan was
+        // meant, and the whole selection goes, so offer its Undo.
+        const movedSelected = useCanvasStore
+          .getState()
+          .selection.filter((id) => id in drag.initialRects).length;
+        if (
+          movedAny &&
+          movedSelected >= 2 &&
+          drag.step?.pointerType === "touch" &&
+          e.type !== "pointercancel"
+        ) {
+          onUndoable?.(`Moved ${countObjects(movedSelected)}`, drag.step.token);
+        }
         // Release the spatial index so the candidate rects can be GC'd;
         // next drag-start rebuilds with fresh objects.
         dragSnapIndexRef.current = null;
@@ -2008,6 +2025,7 @@ export function useCanvasPointerMachine(params: {
       setDragGuides,
       pushSnapshot,
       pushUndoEffect,
+      onUndoable,
       objectsById,
       objects,
       readOnly,

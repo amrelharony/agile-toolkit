@@ -101,6 +101,7 @@ import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useAiPanel, useAiPanelSync } from "../hooks/use-ai-panel";
 import { useStageChromeInsets } from "../hooks/use-stage-chrome-insets";
 import type { TouchLongPress } from "../hooks/use-canvas-touch-gestures";
+import { useUndoToast } from "../hooks/use-undo-toast";
 
 interface WhiteboardCanvasProps {
   boardId: string;
@@ -327,7 +328,11 @@ export function WhiteboardCanvas({
   // Who's on the board, for that menu's rows.
   const boardRole: BoardRole = readOnly ? (canComment ? "commenter" : "viewer") : "editor";
   const { log } = useHistoryLogger("canvas");
-  const { pushSnapshot, pushUndoEffect, discardSnapshot, undo, redo } = useCanvasUndoStack(boardId);
+  const { pushSnapshot, pushUndoEffect, discardSnapshot, isTopSnapshot, undo, redo } =
+    useCanvasUndoStack(boardId);
+  // "Deleted 3 objects · Undo" after Delete and Cut, and after a finger's
+  // move of several objects.
+  const offerUndo = useUndoToast({ boardId, isTopSnapshot, undo });
 
   // Ephemeral interaction state (drag / resize / marquee / drawing /
   // pendingConnectorFromId / dragGuides) is keyed implicitly by boardId.
@@ -1252,6 +1257,7 @@ export function WhiteboardCanvas({
     getEdgePanRect,
     pushSnapshot,
     pushUndoEffect,
+    onUndoable: offerUndo,
     log,
     logActivity,
   });
@@ -1460,6 +1466,7 @@ export function WhiteboardCanvas({
     pushSnapshot,
     undo,
     redo,
+    onUndoable: offerUndo,
     log,
     logActivity,
     readOnly,
