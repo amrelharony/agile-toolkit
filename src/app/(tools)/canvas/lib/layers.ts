@@ -15,7 +15,8 @@
  *  - The board's surfaces, in the portal host at the end of <body>
  *    (components/board-portal-host): its sheets, drawers and the card's
  *    details over the page, an open mic's pill over them, all under Amr
- *    (z-50) and the site header; its menus over everything, as before.
+ *    (z-50) and the site header (the pill goes over his phone sheet, at
+ *    the top); its menus over everything, as before.
  *
  * Presentation mode is a lightbox inside the viewport, so the stage's
  * chrome isn't rendered while presenting (it would paint over it).
@@ -123,6 +124,12 @@ export const BOARD_Z = {
    * of sight, and under Amr (z-50), who is never painted over.
    */
   voiceListening: "z-[45]",
+  /**
+   * The same while Amr's phone sheet is open (z-50, the site header's z-100
+   * while compact): over it, at the top where the toasts go, as he docks at
+   * its foot.
+   */
+  voiceOverAmrSheet: "z-[9999]",
   /** The object menu (long-press / right-click). */
   objectMenu: 10000,
   /** The board's long-press menu (Paste, Add sticky here, Fit …). */

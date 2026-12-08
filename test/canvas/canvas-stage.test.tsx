@@ -444,17 +444,26 @@ describe("VoiceStatus", () => {
       expect(pill()).toHaveClass("compact-board:hidden");
       act(() => useBoardChromeStore.getState().openSheet("board"));
       expect(pill()).not.toHaveClass("compact-board:hidden");
+      // At the foot, over the sheet and under Amr.
+      expect(pill()).toHaveClass(BOARD_Z.voiceListening);
+      expect(pill().className).toMatch(/(^|\s)bottom-\[/);
       act(() => useBoardChromeStore.getState().closeSheet());
       expect(pill()).toHaveClass("compact-board:hidden");
-      // Amr's own sheet covers the page too.
+      // Amr's own sheet covers the page too, its foot included, where he
+      // docks: the pill goes where the toasts go over it, at the top, on a
+      // layer over his sheet.
       await act(async () => {
         document.documentElement.setAttribute("data-amr-sheet", "");
       });
       expect(pill()).not.toHaveClass("compact-board:hidden");
+      expect(pill()).toHaveClass(BOARD_Z.voiceOverAmrSheet);
+      expect(pill()).not.toHaveClass(BOARD_Z.voiceListening);
+      expect(pill().className).toMatch(/(^|\s)top-\[var\(--amr-toast-top,/);
+      expect(pill().className).not.toMatch(/(^|\s)bottom-\[/);
       await act(async () => {
         document.documentElement.removeAttribute("data-amr-sheet");
       });
-      expect(pill()).toHaveClass("compact-board:hidden");
+      expect(pill()).toHaveClass("compact-board:hidden", BOARD_Z.voiceListening);
     } finally {
       document.documentElement.removeAttribute("data-amr-sheet");
       act(() => useBoardChromeStore.getState().closeSheet());

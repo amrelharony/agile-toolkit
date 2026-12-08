@@ -138,6 +138,7 @@ describe("board layers", () => {
       boardSheet: "z-40",
       cardDetail: "z-40",
       voiceListening: "z-[45]",
+      voiceOverAmrSheet: "z-[9999]",
       objectMenu: 10000,
       boardMenu: 10000,
     });
@@ -173,7 +174,7 @@ describe("board layers", () => {
     expect(BOARD_Z.boardMenu).toBeGreaterThanOrEqual(10000);
   });
 
-  it("puts an open mic's pill over the board's sheets, and under Amr", () => {
+  it("puts an open mic's pill over the board's sheets, under Amr, and over his sheet", () => {
     // On a compact board the status slot and the top bar's mic say the mic
     // is open; a sheet covers both, so the pill shows over it instead.
     const z = (v: string) => Number(/\d+/.exec(v)?.[0]);
@@ -182,5 +183,8 @@ describe("board layers", () => {
       expect(pill, name).toBeGreaterThan(z(BOARD_Z[name]));
     }
     expect(pill).toBeLessThan(50);
+    // Over Amr's phone sheet: z-50, and the site header's z-header (100)
+    // while it's compact.
+    expect(z(BOARD_Z.voiceOverAmrSheet)).toBeGreaterThan(100);
   });
 });

@@ -126,6 +126,17 @@ const AT_FOOT = cn(
 );
 
 /**
+ * While Amr's phone sheet is open: it covers the page, foot included, and
+ * he docks in its bottom corner, so they go where the toasts go over it
+ * (layout/app-toaster's SHEET_OFFSET, `--amr-toast-top`): at the top, over
+ * the site header's row, on a layer over his sheet.
+ */
+const OVER_AMR_SHEET = cn(
+  "top-[var(--amr-toast-top,max(8px,env(safe-area-inset-top,0px)))]",
+  BOARD_Z.voiceOverAmrSheet
+);
+
+/**
  * What an open mic shows: its live region, the Listening pill with Stop,
  * and why the last dictation failed. Rendered once, wherever the trigger
  * is. On a compact board the board's status slot shows Listening and
@@ -146,6 +157,7 @@ export function VoiceStatus({ voice }: Props) {
   const boardSheetOpen = useBoardChromeStore((s) => s.sheet !== null);
   const amrSheetOpen = useSyncExternalStore(subscribeAmrSheet, isAmrSheetOpen, () => false);
   const covered = boardSheetOpen || amrSheetOpen;
+  const spot = amrSheetOpen ? OVER_AMR_SHEET : AT_FOOT;
 
   return (
     <BoardSurface>
@@ -161,7 +173,7 @@ export function VoiceStatus({ voice }: Props) {
         <div
           className={cn(
             "fixed left-1/2 -translate-x-1/2 bg-surface border border-danger/40 rounded-full px-4 py-2 shadow-xl flex items-center gap-2 max-w-[80vw]",
-            AT_FOOT,
+            spot,
             !covered && "compact-board:hidden"
           )}
           data-canvas-export-ignore="true"
@@ -203,7 +215,7 @@ export function VoiceStatus({ voice }: Props) {
           role="alert"
           className={cn(
             "fixed left-1/2 -translate-x-1/2 bg-surface border border-warning/40 rounded-full px-4 py-2 shadow-xl",
-            AT_FOOT
+            spot
           )}
           data-canvas-export-ignore="true"
         >
