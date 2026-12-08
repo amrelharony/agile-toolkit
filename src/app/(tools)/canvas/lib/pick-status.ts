@@ -55,7 +55,10 @@ export interface BoardStatus {
   id: BoardStatusId;
   /** What the slot says. */
   text: string;
-  /** Its one button: the visible label, and its accessible name. */
+  /**
+   * Its one button: the visible label, and its accessible name. The name
+   * starts with the label (WCAG 2.5.3), so "tap Done" works by voice.
+   */
   action: { label: string; name: string };
   /**
    * What the board's live region says once as it appears, or null where
@@ -129,7 +132,7 @@ export function pickStatus(
     return {
       id: "selection",
       text: `${input.selectionCount} selected`,
-      action: { label: "Done", name: "Clear the selection" },
+      action: { label: "Done", name: "Done, clear the selection" },
       announce: null,
     };
   }
@@ -138,7 +141,7 @@ export function pickStatus(
     return {
       id: "tool",
       text,
-      action: { label: "Done", name: `Put ${input.armedTool} away` },
+      action: { label: "Done", name: `Done, put ${input.armedTool} away` },
       announce: text,
     };
   }

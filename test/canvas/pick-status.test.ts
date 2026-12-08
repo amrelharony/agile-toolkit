@@ -94,17 +94,45 @@ describe("pickStatus on a compact board", () => {
     expect(pickStatus({ ...NONE, spotlight: true }, compact)?.action.label).toBe("Dismiss");
     expect(pickStatus({ ...NONE, selectionCount: 3 }, compact)).toMatchObject({
       text: "3 selected",
-      action: { label: "Done", name: "Clear the selection" },
+      action: { label: "Done", name: "Done, clear the selection" },
     });
     expect(pickStatus({ ...NONE, armedTool: "Pen" }, compact)).toMatchObject({
       text: "Pen on",
-      action: { label: "Done", name: "Put Pen away" },
+      action: { label: "Done", name: "Done, put Pen away" },
     });
     expect(pickStatus({ ...NONE, tagFilter: ["risk"] }, compact)?.text).toBe("Filtered by risk");
     expect(pickStatus({ ...NONE, tagFilter: ["a", "b"] }, compact)).toMatchObject({
       text: "Filtered by 2 tags",
       action: { label: "Clear" },
     });
+  });
+
+  it("names each button starting with what it says (WCAG 2.5.3, label in name)", () => {
+    // A voice-control user says the word they see: "tap Done".
+    let input = { ...ALL };
+    const seen: string[] = [];
+    for (;;) {
+      const status = pickStatus(input, compact);
+      if (!status) break;
+      seen.push(status.id);
+      expect(status.action.name.startsWith(status.action.label)).toBe(true);
+      input = {
+        ...input,
+        ...(
+          {
+            connector: { connector: null },
+            voice: { voice: null },
+            following: { following: null },
+            spotlight: { spotlight: false },
+            selectMore: { selectMore: false },
+            selection: { selectionCount: 0 },
+            tool: { armedTool: null },
+            tagFilter: { tagFilter: [] },
+          } as Record<string, Partial<BoardStatusInput>>
+        )[status.id],
+      };
+    }
+    expect(seen).toHaveLength(8);
   });
 
   it("counts the selection inside Select more", () => {
