@@ -24,7 +24,7 @@ export const STATUS_SLOT_WIDTH =
  * properties.
  */
 export const STATUS_SLOT_COMPACT =
-  "compact-board:!bottom-[calc(var(--board-dock-room,3.875rem)+0.5rem)] compact-board:!left-[var(--board-row-left,0.5rem)] compact-board:!right-auto compact-board:!translate-x-0 compact-board:!max-w-[calc(100%-var(--board-row-left,0.5rem)-var(--board-row-right,0.5rem))]";
+  "compact-board:!bottom-[calc(var(--board-dock-room,4.125rem)+0.5rem)] compact-board:!left-[var(--board-row-left,0.5rem)] compact-board:!right-auto compact-board:!translate-x-0 compact-board:!max-w-[calc(100%-var(--board-row-left,0.5rem)-var(--board-row-right,0.5rem))]";
 
 const noSubscribe = () => () => {};
 const noVoice = () => null;

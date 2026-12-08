@@ -29,9 +29,20 @@ export const DOCK_SLOT_SHOW: Readonly<Record<"text" | "freehand" | "sticky", str
   sticky: "hidden @[9.125rem]:flex",
 };
 
-/** A dock slot: 44 px square (rem, so it grows with the text size). */
+/**
+ * A dock slot: its icon over its name, in rem, so it grows with the text
+ * size (lib/thumb-dock-layout's DOCK_SLOT_H_REM tall). On a short screen
+ * (a landscape phone, its board about 330 px tall or less) the names go,
+ * leaving a 44 px square named by its aria-label.
+ */
 const SLOT =
-  "h-11 w-11 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-accent";
+  "h-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-accent [@media(max-height:400px)]:h-11";
+/** An editor's slot: 44 px wide, as lib/thumb-dock-layout counts it. */
+const SLOT_W = "w-11";
+/** A commenter's two slots: as wide as "Comment" needs, 44 px at least. */
+const SLOT_W_WIDE = "min-w-11 px-1.5";
+/** A slot's name, under its icon (the slot's aria-label says it too). */
+const SLOT_NAME = "text-xs leading-none whitespace-nowrap [@media(max-height:400px)]:hidden";
 const SLOT_ON = "bg-accent/20 text-accent";
 const SLOT_OFF = "text-sub hover:text-text hover:bg-surface-deep";
 /** The dock's and the pill's bar. */
@@ -129,12 +140,14 @@ export function ThumbDock({ commenter = false }: { commenter?: boolean }) {
           label={pan.label}
           icon={pan.icon}
           pressed={!commenting}
+          wide
           onClick={() => setTool("select")}
         />
         <Slot
           label={comment.label}
           icon={comment.icon}
           pressed={commenting}
+          wide
           title={commenting ? "Stop commenting" : "Tap the board to comment"}
           onClick={() => setTool(commenting ? "select" : "comment")}
         />
@@ -185,9 +198,12 @@ export function ThumbDock({ commenter = false }: { commenter?: boolean }) {
           aria-expanded={toolsOpen}
           onMouseDown={keepBoardFocus}
           onClick={() => (toolsOpen ? closeSheet("tools") : openSheet("tools"))}
-          className={cn("flex", SLOT, toolsOpen || elsewhere ? SLOT_ON : SLOT_OFF)}
+          className={cn("flex", SLOT, SLOT_W, toolsOpen || elsewhere ? SLOT_ON : SLOT_OFF)}
         >
           <LayoutGrid className="h-5 w-5" aria-hidden="true" />
+          <span aria-hidden="true" className={SLOT_NAME}>
+            Tools
+          </span>
         </button>
       </Dock>
       <ToolsSheet />
@@ -223,14 +239,18 @@ function Slot({
   pressed,
   title,
   className,
+  wide = false,
   onClick,
 }: {
   id?: string;
+  /** Its name: shown under the icon, and its aria-label. */
   label: string;
   icon: LucideIcon;
   pressed: boolean;
   title?: string;
   className?: string;
+  /** As wide as its name needs (the commenter's dock), not 44 px. */
+  wide?: boolean;
   onClick: () => void;
 }) {
   return (
@@ -242,9 +262,17 @@ function Slot({
       title={title ?? label}
       onMouseDown={keepBoardFocus}
       onClick={onClick}
-      className={cn(className ?? "flex", SLOT, pressed ? SLOT_ON : SLOT_OFF)}
+      className={cn(
+        className ?? "flex",
+        SLOT,
+        wide ? SLOT_W_WIDE : SLOT_W,
+        pressed ? SLOT_ON : SLOT_OFF
+      )}
     >
       <Icon className="h-5 w-5" aria-hidden="true" />
+      <span aria-hidden="true" className={SLOT_NAME}>
+        {label}
+      </span>
     </button>
   );
 }

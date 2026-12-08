@@ -4,8 +4,9 @@ import { amrReservePx, type AmrReserveInput } from "./amr-reserve";
 /**
  * The compact board's thumb dock, measured in rem.
  *
- * The dock is a row of 44 px slots along the board's bottom edge: Select,
- * Sticky, Text, Pen and Tools (which opens every other tool). It runs from
+ * The dock is a row of 44 px wide slots, each its icon over its name, along
+ * the board's bottom edge: Select, Sticky, Text, Pen and Tools (which opens
+ * every other tool). It runs from
  * the board's edge to Amr's reserve (lib/amr-reserve), and where that's too
  * narrow for all five, Text goes into Tools first, then Pen, then Sticky.
  * The slots are sized in rem, so larger text drops slots too. The dock's
@@ -23,8 +24,13 @@ export const DOCK_SLOTS: readonly DockSlotId[] = ["select", "sticky", "text", "f
 /** The slots that go into Tools as the dock narrows, first to go first. */
 export const DOCK_DROP_ORDER = ["text", "freehand", "sticky"] as const;
 
-/** A slot's side: 44 px at a 16 px root. */
+/** A slot's width: 44 px at a 16 px root. */
 export const DOCK_SLOT_REM = 2.75;
+/**
+ * A slot's height, its icon over its name: 48 px at a 16 px root (h-12).
+ * On a short screen the names go and it's DOCK_SLOT_REM, a 44 px square.
+ */
+export const DOCK_SLOT_H_REM = 3;
 /** The gap between slots (gap-0.5). */
 const SLOT_GAP_REM = 0.125;
 /** The dock's padding (p-1, both ends) and its 1 px border (both ends, as rem at 16 px). */

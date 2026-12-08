@@ -21,6 +21,7 @@ import {
 } from "@/app/(tools)/canvas/lib/amr-reserve";
 import {
   DOCK_EDGE_REM,
+  DOCK_SLOT_H_REM,
   DOCK_SLOT_REM,
   dockPlacement,
   dockWidthRem,
@@ -145,7 +146,10 @@ function amrHit(vw: number, vh: number, corner: AmrCorner, figure: boolean, remP
 
 /** The utility pill: Undo, Redo and the zoom (min-w 3.5rem), as the dock's bar. */
 const PILL_REM = 2 * DOCK_SLOT_REM + 3.5 + 2 * 0.125 + 0.625;
-const BAR_H_REM = DOCK_SLOT_REM + 0.625;
+/** The pill's height: 44 px buttons, its padding and border. */
+const PILL_H_REM = DOCK_SLOT_REM + 0.625;
+/** The dock's: its slots' names under their icons, gone on a short screen. */
+const dockHRem = (vh: number) => (vh <= 400 ? DOCK_SLOT_REM : DOCK_SLOT_H_REM) + 0.625;
 
 /** The dock's and the pill's boxes on a compact board filling the screen. */
 function bottomRow(vw: number, vh: number, corner: AmrCorner, remPx: number): Rect[] {
@@ -162,15 +166,17 @@ function bottomRow(vw: number, vh: number, corner: AmrCorner, remPx: number): Re
     : 0.5 * remPx;
   const dockW = dockWidthRem(place.slots.length) * remPx;
   const pillW = PILL_REM * remPx;
-  const barH = BAR_H_REM * remPx;
+  const dockH = dockHRem(vh) * remPx;
+  const pillH = PILL_H_REM * remPx;
   const gap = 0.5 * remPx;
   const sameLine = dockW + gap + pillW <= right - left;
   // The dock at the row's start, away from him; the pill at its end, by him.
   const dockLeft = side === "left" ? right - dockW : left;
   const pillLeft = side === "left" ? left : right - pillW;
-  const dock = { left: dockLeft, top: vh - bottom - barH, width: dockW, height: barH };
-  const pillBottom = sameLine ? bottom : bottom + barH + gap;
-  const pill = { left: pillLeft, top: vh - pillBottom - barH, width: pillW, height: barH };
+  // Bottoms aligned on one line; else the pill on a line above the dock.
+  const dock = { left: dockLeft, top: vh - bottom - dockH, width: dockW, height: dockH };
+  const pillBottom = sameLine ? bottom : bottom + dockH + gap;
+  const pill = { left: pillLeft, top: vh - pillBottom - pillH, width: pillW, height: pillH };
   return [dock, pill];
 }
 
@@ -240,14 +246,16 @@ describe("Amr and a compact board's bottom row", () => {
    * row's box (TOUCH_TIPS_COMPACT's --board-row-left / -right), its
    * Dismiss button (44 px, at the top of the card's end) is clear of him;
    * across the board it would be under him. The card is one to three
-   * lines of text-xs and its padding: 44 to 72 px.
+   * lines of text-xs and its padding: 44 to 72 px. The row is the pill
+   * alone (a viewer's) or the commenter's labelled dock beside it.
    */
   function tipsDismiss(
     vw: number,
     vh: number,
     corner: AmrCorner,
     rowWide: boolean,
-    cardH: number
+    cardH: number,
+    rowHRem: number
   ): Rect {
     const amr = compactAt(vw, corner, vh);
     const reserve = amrReservePx(amr, 16);
@@ -255,8 +263,8 @@ describe("Amr and a compact board's bottom row", () => {
     const edge = DOCK_EDGE_REM * 16;
     const left = rowWide && side === "left" ? reserve : edge;
     const right = vw - (rowWide && side === "right" ? reserve : edge);
-    // One bar 8 px up: the room the stage publishes; the card 8 px over it.
-    const tipsBottom = 0.5 * 16 + BAR_H_REM * 16 + 0.5 * 16;
+    // One line 8 px up: the room the stage publishes; the card 8 px over it.
+    const tipsBottom = 0.5 * 16 + rowHRem * 16 + 0.5 * 16;
     // The card is centred in its box, at most 24rem wide; Dismiss at its end.
     const cardW = Math.min(right - left, 384);
     const cardRight = left + (right - left + cardW) / 2;
@@ -267,8 +275,8 @@ describe("Amr and a compact board's bottom row", () => {
     for (const { vw, vh } of SCREENS.slice(0, 3)) {
       for (const corner of ["bottomLeft", "bottomRight"] as const) {
         const home = amrHit(vw, vh, corner, true, 16);
-        const nudgeFor = (rowWide: boolean, cardH: number) => {
-          const bars = controls([tipsDismiss(vw, vh, corner, rowWide, cardH)]);
+        const nudgeFor = (rowWide: boolean, cardH: number, rowHRem = PILL_H_REM) => {
+          const bars = controls([tipsDismiss(vw, vh, corner, rowWide, cardH, rowHRem)]);
           return chooseNudge({
             home,
             current: HOME,
@@ -279,7 +287,9 @@ describe("Amr and a compact board's bottom row", () => {
           });
         };
         for (const cardH of [44, 56, 72]) {
-          expect(nudgeFor(true, cardH), `${vw}x${vh} ${corner} ${cardH}px`).toBe(HOME);
+          for (const rowHRem of [PILL_H_REM, dockHRem(vh)]) {
+            expect(nudgeFor(true, cardH, rowHRem), `${vw}x${vh} ${corner} ${cardH}px`).toBe(HOME);
+          }
         }
         // Across the board (left-2 right-2), a one- or two-line card's
         // Dismiss button, at its right end, is under him bottom-right.

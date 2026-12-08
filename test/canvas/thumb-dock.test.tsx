@@ -32,6 +32,7 @@ import {
 import {
   DOCK_DROP_ORDER,
   DOCK_SHOW_FROM,
+  DOCK_SLOT_H_REM,
   DOCK_SLOTS,
   dockPlacement,
   dockSlotsFor,
@@ -210,7 +211,20 @@ describe("ThumbDock", () => {
       "Pen",
       "Tools",
     ]);
-    for (const b of buttons) expect(b).toHaveClass("h-11", "w-11", "shrink-0");
+    for (const b of buttons) {
+      // 44 px wide (what lib/thumb-dock-layout counts), its name shown
+      // under its icon: a first-time user can read what each one is, and
+      // touch shows no tooltip.
+      expect(b).toHaveClass("w-11", "h-12", "shrink-0", "flex-col");
+      const name = b.querySelector("span")!;
+      expect(name).toHaveTextContent(b.getAttribute("aria-label")!);
+      expect(name).toHaveAttribute("aria-hidden", "true");
+      expect(name).toHaveClass("text-xs");
+      // On a short screen (a landscape phone) the names go: 44 px squares.
+      expect(b).toHaveClass("[@media(max-height:400px)]:h-11");
+      expect(name).toHaveClass("[@media(max-height:400px)]:hidden");
+    }
+    expect(DOCK_SLOT_H_REM).toBe(3);
     // The tool slots say which is on; Tools says it opens a sheet.
     expect(slot("Select")).toHaveAttribute("aria-pressed", "true");
     expect(slot("Sticky")).toHaveAttribute("aria-pressed", "false");
@@ -331,6 +345,11 @@ describe("ThumbDock", () => {
     const [pan, comment] = within(bar).getAllByRole("button");
     expect(pan).toHaveAccessibleName("Pan");
     expect(comment).toHaveAccessibleName("Comment");
+    // Named on screen too, as wide as "Comment" needs.
+    expect(pan).toHaveTextContent("Pan");
+    expect(comment).toHaveTextContent("Comment");
+    expect(comment).toHaveClass("min-w-11");
+    expect(comment).not.toHaveClass("w-11");
     expect(pan).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(comment);
     expect(useCanvasStore.getState().tool).toBe("comment");

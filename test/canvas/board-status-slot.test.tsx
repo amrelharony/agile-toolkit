@@ -114,7 +114,7 @@ describe("the status slot on a compact board", () => {
     const el = slot()!;
     expect(el).toHaveClass(...STATUS_SLOT_COMPACT.split(" "));
     expect(STATUS_SLOT_COMPACT).toContain(
-      "compact-board:!bottom-[calc(var(--board-dock-room,3.875rem)+0.5rem)]"
+      "compact-board:!bottom-[calc(var(--board-dock-room,4.125rem)+0.5rem)]"
     );
     expect(STATUS_SLOT_COMPACT).toContain("compact-board:!left-[var(--board-row-left,0.5rem)]");
     // Every class there is compact-only and important (the touch and
