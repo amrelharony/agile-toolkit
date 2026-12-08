@@ -16,7 +16,7 @@
  */
 
 import { useRef } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { BlurTextarea } from "@/components/shared/blur-fields";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { SectionItemsCard } from "@/components/sectioned/section-items-card";

@@ -38,7 +38,7 @@
  *
  * No router: Next's own popstate handling restores the entry, and
  * replaceUrl() keeps the app router in step (wave T's link coverage pins who
- * holds useRouter()).
+ * holds the router hook).
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";

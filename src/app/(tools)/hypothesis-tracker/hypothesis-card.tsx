@@ -12,7 +12,7 @@
  * and no day lands in the future or before the day it was raised.
  */
 
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { useEffect, useId, useRef, useState } from "react";
 import { CheckCircle2, FlaskConical, Gauge, PackageCheck, Pencil, Trash2 } from "lucide-react";
 import { SourceLink } from "@/components/handoff/source-link";

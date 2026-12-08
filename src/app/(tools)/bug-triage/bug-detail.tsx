@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { CheckCircle2, ListPlus, Pencil, RotateCcw, Trash2, X, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SourceLink } from "@/components/handoff/source-link";

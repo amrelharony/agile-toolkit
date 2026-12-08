@@ -12,7 +12,7 @@
  */
 
 import { useState } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { Vote } from "lucide-react";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";

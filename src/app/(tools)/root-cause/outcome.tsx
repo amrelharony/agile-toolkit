@@ -21,7 +21,7 @@
 
 import { useId, useMemo, useRef, useState } from "react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { ArrowRight, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BlurTextarea } from "@/components/shared/blur-fields";

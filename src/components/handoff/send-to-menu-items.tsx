@@ -19,7 +19,7 @@
  */
 
 import { useId } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { getHandoffRoute, liveLink } from "@/lib/handoffs/registry";
 import { sendHandoff } from "@/lib/handoffs/send";

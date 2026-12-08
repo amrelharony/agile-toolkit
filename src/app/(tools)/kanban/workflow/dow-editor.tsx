@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { Save, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";

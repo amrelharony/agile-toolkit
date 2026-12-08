@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { nanoid } from "nanoid";
 import { Check, FlaskConical, Map as MapIcon, Plus, Trash2, TreeDeciduous } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";

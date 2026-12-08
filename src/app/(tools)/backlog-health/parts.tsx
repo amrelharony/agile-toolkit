@@ -7,7 +7,7 @@
  */
 
 import { useEffect, useId, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { ChevronDown, Scissors, Trash2 } from "lucide-react";
 import { AiSuggestions } from "@/components/ai";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
