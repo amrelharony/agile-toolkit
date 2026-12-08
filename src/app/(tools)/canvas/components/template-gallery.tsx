@@ -14,7 +14,8 @@ import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import type { Rect } from "@/lib/geometry/bbox";
 import { withoutLiveChildren } from "../lib/live-boards";
 import { LiveBoardTemplates, matchingLiveBoards } from "./live-board-templates";
-import { BOARD_Z } from "../lib/layers";
+import { useCompactBoard } from "@/hooks/use-compact-board";
+import { BoardDialogFrame } from "./board-dialog-frame";
 
 interface Props {
   boardId: string;
@@ -224,128 +225,121 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
   };
 
   // R10-deferred: focus-trap so Tab cycles inside the dialog (WCAG 2.4.3).
+  const compact = useCompactBoard();
   const dialogRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(dialogRef, { active: true });
+  // On wider screens; a compact board's sheet has a trap of its own.
+  useFocusTrap(dialogRef, { active: !compact });
 
   return (
-    // Backdrop: clicking outside the panel closes (Esc does the same from
-    // the keyboard). The dialog role sits on the panel itself.
-    <div
-      role="presentation"
-      className={`fixed inset-0 ${BOARD_Z.modal} flex items-center justify-center bg-bg/80 backdrop-blur-sm p-3`}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <BoardDialogFrame
+      label="Template gallery"
+      title="Templates"
+      closeLabel="Close templates"
+      onClose={onClose}
+      dialogRef={dialogRef}
+      className="relative bg-surface border border-border rounded-xl p-4 sm:p-6 w-[min(48rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain-strict"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Template gallery"
-        ref={dialogRef}
-        className="relative bg-surface border border-border rounded-xl p-4 sm:p-6 w-[min(48rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain-strict"
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Close template gallery"
+        className="compact-board:hidden absolute top-3 right-3 text-sub hover:text-text min-touch-coarse inline-flex items-center justify-center"
       >
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close template gallery"
-          className="absolute top-3 right-3 text-sub hover:text-text min-touch-coarse inline-flex items-center justify-center"
-        >
-          <X className="w-5 h-5" />
-        </button>
-        <h2 className="text-lg font-semibold text-text flex items-center gap-2 mb-1">
-          <Sparkles className="w-5 h-5 text-accent" />
-          Templates
-        </h2>
-        <p className="text-sm text-sub mb-3">
-          Click a template to add it to the active board.{" "}
-          {objects.length > 0 && (
-            <span className="text-warning">
-              {" "}
-              The board has content, so a template asks for a second click: it adds to the board,
-              never replaces. Live boards go beside your content, with Undo.
-            </span>
-          )}
-        </p>
-
-        {/* Search + category filter (Phase 31). */}
-        <div className="flex items-center gap-2 mb-3">
-          <div className="relative flex-1">
-            <Search
-              className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-sub"
-              aria-hidden="true"
-            />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search templates…"
-              aria-label="Search templates"
-              className="w-full bg-surface-deep border border-border rounded pl-7 pr-2 py-1.5 text-xs text-text focus:outline-none focus:border-accent"
-            />
-          </div>
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value as typeof category)}
-            aria-label="Filter by category"
-            className="bg-surface-deep border border-border rounded px-2 py-1.5 text-xs text-text focus:outline-none focus:border-accent"
-          >
-            <option value="all">All ({allTemplates.length})</option>
-            <option value="custom">Custom ({savedTemplates.length})</option>
-            <option value="retro">Retro</option>
-            <option value="planning">Planning</option>
-            <option value="strategy">Strategy</option>
-            <option value="brainstorm">Brainstorm</option>
-          </select>
-        </div>
-
-        {showLive && (
-          <LiveBoardTemplates
-            boardId={boardId}
-            query={search}
-            onAdded={(rect) => {
-              onApplied?.(rect);
-              onClose();
-            }}
-          />
+        <X className="w-5 h-5" />
+      </button>
+      <h2 className="text-lg font-semibold text-text flex items-center gap-2 mb-1">
+        <Sparkles className="w-5 h-5 text-accent" />
+        Templates
+      </h2>
+      <p className="text-sm text-sub mb-3">
+        Click a template to add it to the active board.{" "}
+        {objects.length > 0 && (
+          <span className="text-warning">
+            {" "}
+            The board has content, so a template asks for a second click: it adds to the board,
+            never replaces. Live boards go beside your content, with Undo.
+          </span>
         )}
+      </p>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-          {/* Only when the live boards above don't match either. */}
-          {filteredTemplates.length === 0 && liveMatches === 0 && (
-            <div className="col-span-full text-xs text-sub italic py-4 text-center">
-              No templates match your search.
-            </div>
-          )}
-          {filteredTemplates.map((t) => {
-            const armed = confirm === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => apply(t.id)}
-                className={`text-left border rounded-lg p-4 transition-colors relative ${
-                  armed
-                    ? "border-warning bg-warning/10"
-                    : "border-border bg-surface-deep hover:border-accent/40 hover:bg-accent/5"
-                }`}
-              >
-                {t.kind === "saved" && (
-                  <span className="absolute top-2 right-2 text-xs uppercase font-bold text-accent bg-accent/10 px-1.5 py-0.5 rounded">
-                    Custom
-                  </span>
-                )}
-                <div className="font-semibold text-sm text-text mb-1 pr-12">{t.name}</div>
-                <div className="text-xs text-sub line-clamp-3">{t.description}</div>
-                {armed && (
-                  <div className="text-xs text-warning mt-2">
-                    Click again to confirm — will add to existing content
-                  </div>
-                )}
-              </button>
-            );
-          })}
+      {/* Search + category filter (Phase 31). */}
+      <div className="flex items-center gap-2 mb-3">
+        <div className="relative flex-1">
+          <Search
+            className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-sub"
+            aria-hidden="true"
+          />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search templates…"
+            aria-label="Search templates"
+            className="w-full bg-surface-deep border border-border rounded pl-7 pr-2 py-1.5 text-xs text-text focus:outline-none focus:border-accent"
+          />
         </div>
+        <select
+          value={category}
+          onChange={(e) => setCategory(e.target.value as typeof category)}
+          aria-label="Filter by category"
+          className="bg-surface-deep border border-border rounded px-2 py-1.5 text-xs text-text focus:outline-none focus:border-accent"
+        >
+          <option value="all">All ({allTemplates.length})</option>
+          <option value="custom">Custom ({savedTemplates.length})</option>
+          <option value="retro">Retro</option>
+          <option value="planning">Planning</option>
+          <option value="strategy">Strategy</option>
+          <option value="brainstorm">Brainstorm</option>
+        </select>
       </div>
-    </div>
+
+      {showLive && (
+        <LiveBoardTemplates
+          boardId={boardId}
+          query={search}
+          onAdded={(rect) => {
+            onApplied?.(rect);
+            onClose();
+          }}
+        />
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+        {/* Only when the live boards above don't match either. */}
+        {filteredTemplates.length === 0 && liveMatches === 0 && (
+          <div className="col-span-full text-xs text-sub italic py-4 text-center">
+            No templates match your search.
+          </div>
+        )}
+        {filteredTemplates.map((t) => {
+          const armed = confirm === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => apply(t.id)}
+              className={`text-left border rounded-lg p-4 transition-colors relative ${
+                armed
+                  ? "border-warning bg-warning/10"
+                  : "border-border bg-surface-deep hover:border-accent/40 hover:bg-accent/5"
+              }`}
+            >
+              {t.kind === "saved" && (
+                <span className="absolute top-2 right-2 text-xs uppercase font-bold text-accent bg-accent/10 px-1.5 py-0.5 rounded">
+                  Custom
+                </span>
+              )}
+              <div className="font-semibold text-sm text-text mb-1 pr-12">{t.name}</div>
+              <div className="text-xs text-sub line-clamp-3">{t.description}</div>
+              {armed && (
+                <div className="text-xs text-warning mt-2">
+                  Click again to confirm — will add to existing content
+                </div>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </BoardDialogFrame>
   );
 }
