@@ -26,7 +26,7 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { Camera, Rect, Vec2 } from "@/lib/geometry/bbox";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import { fitRectsInto } from "../lib/board-safe-rect";
-import type { CanvasTool } from "../use-canvas-store";
+import { useCanvasStore, type CanvasTool } from "../use-canvas-store";
 import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import type { KeyboardZoomActions } from "./use-pan-zoom-controls";
 import { mindMapActionChangesTree, type MindMapAction } from "./use-mind-map-structural";
@@ -267,8 +267,8 @@ export function countObjects(n: number): string {
  * user can cancel (Esc) and then press undo again.
  *
  * `cancel` (Esc) walks the gesture chain in priority order:
- * drawing → pendingConnector → drag → resize → rotation → marquee →
- * clear-selection. The marquee branch additionally cancels any
+ * drawing → pendingConnector → Reconnect → drag → resize → rotation →
+ * marquee → clear-selection. The marquee branch additionally cancels any
  * in-flight lasso rAF and restores the selection that existed before
  * the marquee began.
  *
@@ -603,6 +603,11 @@ export function useCanvasShortcuts(params: {
         }
         if (pendingConnectorFromId) {
           setPendingConnectorFromId(null);
+          return;
+        }
+        // A Reconnect waiting for its object (the connector stays selected).
+        if (useCanvasStore.getState().reconnecting) {
+          useCanvasStore.getState().setReconnecting(null);
           return;
         }
         if (drag) {

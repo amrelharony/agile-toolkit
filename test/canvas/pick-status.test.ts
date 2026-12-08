@@ -80,9 +80,11 @@ describe("pickStatus on a compact board", () => {
       text: "Tap the source object, then the target",
       action: { label: "Cancel", name: "Cancel the connector" },
     });
-    expect(pickStatus({ ...NONE, connector: { from: true } }, compact)?.text).toBe(
-      "Now tap the target object"
-    );
+    // The source is ringed on the board (PR 12): what's left is the second.
+    expect(pickStatus({ ...NONE, connector: { from: true } }, compact)).toMatchObject({
+      text: "Tap a second object",
+      action: { label: "Cancel", name: "Cancel the connector" },
+    });
     expect(pickStatus({ ...NONE, voice: "connecting" }, compact)).toMatchObject({
       text: "Opening mic",
       action: { label: "Stop", name: "Stop voice input" },
@@ -189,5 +191,29 @@ describe("pickStatus on wider screens", () => {
       text: "Selecting more",
       action: { label: "Done" },
     });
+  });
+});
+
+describe("pickStatus for a Reconnect (mobile-first PR 12)", () => {
+  it("asks for the new end's object, first of all, with a Cancel", () => {
+    expect(pickStatus({ ...ALL, reconnect: "start" }, compact)).toMatchObject({
+      id: "reconnect",
+      text: "Tap the new start object",
+      action: { label: "Cancel", name: "Cancel the reconnect" },
+      announce: "Tap the new start object",
+    });
+    expect(pickStatus({ ...NONE, reconnect: "end" }, compact)?.text).toBe("Tap the new end object");
+  });
+
+  it("shows on wider screens too: there's no banner for it", () => {
+    expect(pickStatus({ ...NONE, reconnect: "end" }, { compact: false })).toMatchObject({
+      id: "reconnect",
+      text: "Tap the new end object",
+    });
+  });
+
+  it("not for a viewer, nor over the slides", () => {
+    expect(pickStatus({ ...NONE, reconnect: "end", readOnly: true }, compact)).toBeNull();
+    expect(pickStatus({ ...NONE, reconnect: "end", presenting: true }, compact)).toBeNull();
   });
 });

@@ -66,11 +66,19 @@ import {
   readVisibleClientRect,
   type EdgeRect,
 } from "../lib/edge-auto-pan";
+import { connectorTargetAt, newConnector } from "../lib/connector-pick";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
 /** Frames are being presented: the camera stays on the current one. */
 const isPresenting = () => useCanvasStore.getState().presentationFrameIndex !== null;
+
+/**
+ * What a touch press on the board does if it ends as a tap: select an
+ * object (its id) or run a pick (Reconnect's). Left out, it's a tap on
+ * bare board (onCanvasPointerUp).
+ */
+export type BoardTap = string | (() => void);
 
 /**
  * Refs returned by `useCanvasPointerMachine` that cross-cut into
@@ -124,6 +132,12 @@ export type PointerMachineRefs = {
  *  - Pointer-down dispatches per tool: pan → marquee/lasso →
  *    line/arrow/freehand draft → connector cancel → comment thread →
  *    drag-to-create draft → fall-through `addObjectAt` click-create.
+ *  - A finger or a pen on an object with the Connector tool
+ *    (onConnectorPress): a tap picks the source, or connects it to this
+ *    one; a drag past the slop pulls a connector out to the object it's
+ *    let go on, a dashed line following the pointer and the board
+ *    panning near its edge. A finger on bare board pans, and its tap
+ *    drops the source. A mouse keeps its two clicks.
  *  - A finger on bare board with the Select tool (and on the board, or
  *    an object, for read-only users) is a touch press, not a marquee: a
  *    tap clears the selection, a drag past the slop pans, and a hold
@@ -246,10 +260,16 @@ export function useCanvasPointerMachine(params: {
   /**
    * Starts a touch press as if the finger were on bare board: an object
    * the touch model treats as board (an unselected frame's body), or
-   * any object for a read-only user. `tapSelect` is selected if the
-   * press ends as a tap.
+   * any object for a read-only user. `tap` is what the press does if it
+   * ends as a tap (BoardTap).
    */
-  onBoardPress: (e: React.PointerEvent, tapSelect?: string) => void;
+  onBoardPress: (e: React.PointerEvent, tap?: BoardTap) => void;
+  /**
+   * A finger's or a pen's press on an object with the Connector tool: a
+   * tap picks it as the source (or, with a source picked, connects the
+   * two), a drag pulls a connector from it to the object it is let go on.
+   */
+  onConnectorPress: (e: React.PointerEvent, id: string) => void;
   /** use-canvas-touch-gestures' long-press: true when a board press took it. */
   onTouchLongPress: (p: { pointerId: number; clientX: number; clientY: number }) => boolean;
 } & PointerMachineRefs {
@@ -345,8 +365,22 @@ export function useCanvasPointerMachine(params: {
     world: Vec2;
     mode: "press" | "pan" | "held";
     panFrom: Camera | null;
-    /** Selected on a tap (a read-only user's press on an object). */
-    tapSelect?: string;
+    /** What a tap does (BoardTap); left out, a tap on bare board's. */
+    tap?: BoardTap;
+  } | null>(null);
+  // A finger's or a pen's press on an object with the Connector tool
+  // (onConnectorPress). Past the pointer's slop it drags a connector
+  // out: the object is the source (ringed), a dashed line runs from it to
+  // the pointer, and the board pans near an edge. `before` is the source
+  // picked before the press, which a pinch puts back.
+  const connectorPressRef = useRef<{
+    pointerId: number;
+    pointerType: string;
+    fromId: string;
+    before: string | null;
+    clientX: number;
+    clientY: number;
+    dragging: boolean;
   } | null>(null);
   // The latest callbacks, for the cleanups and the long-press handler.
   const onHoldRef = useRef(onHold);
@@ -456,6 +490,14 @@ export function useCanvasPointerMachine(params: {
       setDrawing(null);
       wetInkApiRef.current?.reset();
     }
+    // A finger's connector, tapped or pulled out, goes back to the source
+    // picked before it; a pen's just ends, its source kept.
+    const cp = connectorPressRef.current;
+    if (cp) {
+      connectorPressRef.current = null;
+      if (cp.pointerType === "touch") setPendingConnectorFromId(cp.before);
+      setPreviewCursor(null);
+    }
     createStartRef.current = null;
     dragSnapIndexRef.current = null;
     isPanningRef.current = false;
@@ -476,6 +518,8 @@ export function useCanvasPointerMachine(params: {
     setDrawing,
     setDragGuides,
     setSelection,
+    setPendingConnectorFromId,
+    setPreviewCursor,
     dragGuidesRef,
     wetInkApiRef,
   ]);
@@ -536,6 +580,8 @@ export function useCanvasPointerMachine(params: {
       lastLassoWorldRef.current = null;
       isPanningRef.current = false;
       endTouchPress();
+      connectorPressRef.current = null;
+      useCanvasStore.getState().setReconnecting(null);
       createStartRef.current = null;
       dragSnapIndexRef.current = null;
       lastPointerRef.current = null;
@@ -578,6 +624,7 @@ export function useCanvasPointerMachine(params: {
       // ephemeral state machine.
       stopEdgePan();
       endTouchPress();
+      connectorPressRef.current = null;
       if (drag) setDrag(null);
       if (resize) setResize(null);
       if (rotation) setRotation(null);
@@ -629,7 +676,7 @@ export function useCanvasPointerMachine(params: {
 
   /** Starts a touch press (touchPressRef) at `e`. */
   const onBoardPress = useCallback(
-    (e: React.PointerEvent, tapSelect?: string) => {
+    (e: React.PointerEvent, tap?: BoardTap) => {
       if (e.pointerType !== "touch" || multiTouchRef.current) return;
       // A resting palm while a pen is down (see the palm rejection below).
       if (anyPenActiveRef.current.size > 0) return;
@@ -641,11 +688,56 @@ export function useCanvasPointerMachine(params: {
         world: clientToWorld(e.clientX, e.clientY),
         mode: "press",
         panFrom: null,
-        ...(tapSelect ? { tapSelect } : {}),
+        ...(tap !== undefined ? { tap } : {}),
       };
       viewportRef.current?.setPointerCapture?.(e.pointerId);
     },
     [anyPenActiveRef, clientToWorld, endTouchPress, viewportRef]
+  );
+
+  /**
+   * Makes the connector from `fromId` to `toId`, as the mouse's second
+   * click does (use-object-interactions), unless the source has gone (it
+   * can be deleted while picked).
+   */
+  const connect = useCallback(
+    (fromId: string, toId: string, pointerType: string) => {
+      setPendingConnectorFromId(null);
+      const live = useWorkspaceStore.getState().whiteboardObjects ?? [];
+      if (!live.some((o) => o.id === fromId) || !live.some((o) => o.id === toId)) return;
+      const connector = newConnector({
+        id: wbId("wb"),
+        boardId,
+        fromId,
+        toId,
+        z: claimNextZ(topZRef),
+      });
+      upsert(connector);
+      log(CANVAS_ACTIONS.OBJECT_ADDED, { id: connector.id, type: "connector" });
+      // An armed Connector (touch and pen) leaves the new one unselected:
+      // the next press picks the next source, not this connector's box.
+      if (resetToolAfterUse(setTool, { tool: "connector", pointerType })) {
+        setSelection([connector.id]);
+      }
+    },
+    [boardId, topZRef, upsert, log, setPendingConnectorFromId, setTool, setSelection]
+  );
+
+  const onConnectorPress = useCallback(
+    (e: React.PointerEvent, id: string) => {
+      if (e.pointerType === "touch" && multiTouchRef.current) return;
+      connectorPressRef.current = {
+        pointerId: e.pointerId,
+        pointerType: e.pointerType,
+        fromId: id,
+        before: useCanvasStore.getState().pendingConnectorFromId,
+        clientX: e.clientX,
+        clientY: e.clientY,
+        dragging: false,
+      };
+      viewportRef.current?.setPointerCapture?.(e.pointerId);
+    },
+    [viewportRef]
   );
 
   /**
@@ -784,6 +876,15 @@ export function useCanvasPointerMachine(params: {
         return;
       }
 
+      // Reconnect waits for a tap on an object: a press on bare board ends
+      // it. A finger's tap there does (onCanvasPointerUp), so it can pan to
+      // find the object first.
+      if (useCanvasStore.getState().reconnecting) {
+        if (e.pointerType === "touch") onBoardPress(e);
+        else useCanvasStore.getState().setReconnecting(null);
+        return;
+      }
+
       if (tool === "select") {
         // A finger on bare board taps, pans or holds (touchPressRef); a
         // mouse or a pen still draws a marquee.
@@ -879,6 +980,12 @@ export function useCanvasPointerMachine(params: {
       }
 
       // ─── Connector tool — click empty canvas cancels the pending source.
+      // A finger pans there instead, and its tap cancels it
+      // (onCanvasPointerUp).
+      if (tool === "connector" && e.pointerType === "touch") {
+        onBoardPress(e);
+        return;
+      }
       if (tool === "connector" && pendingConnectorFromId) {
         setPendingConnectorFromId(null);
         return;
@@ -1255,7 +1362,8 @@ export function useCanvasPointerMachine(params: {
       const s = useCanvasStore.getState();
       const at = edgePanPointerRef.current;
       const rect = viewportRectRef.current;
-      if (!at || !rect || (!s.drag && !s.resize)) {
+      const pulling = connectorPressRef.current?.dragging === true;
+      if (!at || !rect || (!s.drag && !s.resize && !pulling)) {
         stopEdgePan();
         return;
       }
@@ -1269,10 +1377,11 @@ export function useCanvasPointerMachine(params: {
       const byId = new Map(
         (useWorkspaceStore.getState().whiteboardObjects ?? []).map((o) => [o.id, o])
       );
-      if (s.drag) applyDrag(s.drag, world, at.gridFlip, byId);
+      if (pulling) setPreviewCursor(world);
+      else if (s.drag) applyDrag(s.drag, world, at.gridFlip, byId);
       else if (s.resize) applyResize(s.resize, world, at.shiftKey, byId);
     },
-    [viewportRectRef, setCamera, stopEdgePan, applyDrag, applyResize]
+    [viewportRectRef, setCamera, stopEdgePan, applyDrag, applyResize, setPreviewCursor]
   );
   useEffect(() => {
     edgePanFrameRef.current = edgePanFrame;
@@ -1292,6 +1401,26 @@ export function useCanvasPointerMachine(params: {
       // chat composer + emoji reactions can still spawn at cursor.
       const prev = lastPointerRef.current;
       lastPointerRef.current = { x: e.clientX, y: e.clientY };
+
+      // ─── A connector pulled out by a finger or a pen ─────────────────
+      const cp = connectorPressRef.current;
+      if (cp && e.pointerId === cp.pointerId) {
+        if (!cp.dragging) {
+          if (
+            !pastDragSlop(
+              e.clientX - cp.clientX,
+              e.clientY - cp.clientY,
+              dragSlopPx(cp.pointerType)
+            )
+          )
+            return;
+          cp.dragging = true;
+          setPendingConnectorFromId(cp.fromId);
+        }
+        setPreviewCursor(clientToWorld(e.clientX, e.clientY));
+        trackEdgePan(e, false);
+        return;
+      }
 
       // ─── A finger on the board: tap, pan or hold ─────────────────────
       const press = touchPressRef.current;
@@ -1585,6 +1714,7 @@ export function useCanvasPointerMachine(params: {
       rotation,
       drawing,
       pendingConnectorFromId,
+      setPendingConnectorFromId,
       objects,
       objectsById,
       selection,
@@ -1619,10 +1749,38 @@ export function useCanvasPointerMachine(params: {
         }
         return;
       }
+      // A finger's or a pen's press on an object with the Connector tool
+      // lifting. Pulled out, the connector ends on the object it's let go
+      // on; let go on nothing (or its source), the source stays picked
+      // for a tap on the target. A tap picks the source, or with a source
+      // picked connects the two (the same object again drops it).
+      const cp = connectorPressRef.current;
+      if (cp && e.pointerId === cp.pointerId) {
+        connectorPressRef.current = null;
+        if (viewportRef.current?.hasPointerCapture?.(e.pointerId)) {
+          viewportRef.current.releasePointerCapture(e.pointerId);
+        }
+        setPreviewCursor(null);
+        if (e.type === "pointercancel") {
+          setPendingConnectorFromId(cp.before);
+          return;
+        }
+        if (cp.dragging) {
+          const target = connectorTargetAt(objects, clientToWorld(e.clientX, e.clientY));
+          if (target && target.id !== cp.fromId) connect(cp.fromId, target.id, cp.pointerType);
+          return;
+        }
+        const from = useCanvasStore.getState().pendingConnectorFromId;
+        const live = useWorkspaceStore.getState().whiteboardObjects ?? [];
+        if (from === cp.fromId) setPendingConnectorFromId(null);
+        else if (from && live.some((o) => o.id === from)) connect(from, cp.fromId, cp.pointerType);
+        else setPendingConnectorFromId(cp.fromId);
+        return;
+      }
       // A finger on the board lifting: a pan just ends; a hold opens the
-      // board menu where it began; a tap selects what a read-only press
-      // was on, or clears the selection (not in Select more, which
-      // collects). A cancelled touch (the browser took it) does nothing.
+      // board menu where it began; a tap does what the press was for
+      // (BoardTap), or is a tap on bare board.
+      // A cancelled touch (the browser took it) does nothing.
       const press = touchPressRef.current;
       if (press && e.pointerId === press.pointerId) {
         endTouchPress();
@@ -1634,12 +1792,28 @@ export function useCanvasPointerMachine(params: {
           openBoardMenu?.({ clientX: press.clientX, clientY: press.clientY, world: press.world });
           return;
         }
-        if (press.tapSelect) {
-          setSelection([press.tapSelect]);
-        } else if (
-          !useBoardChromeStore.getState().selectMore &&
-          useCanvasStore.getState().selection.length > 0
-        ) {
+        const tap = press.tap;
+        if (typeof tap === "function") {
+          tap();
+          return;
+        }
+        if (typeof tap === "string") {
+          setSelection([tap]);
+          return;
+        }
+        // On bare board a tap ends a Reconnect, drops the Connector's
+        // source, or clears the selection (not in Select more, which
+        // collects).
+        const live = useCanvasStore.getState();
+        if (live.reconnecting) {
+          live.setReconnecting(null);
+          return;
+        }
+        if (tool === "connector") {
+          if (live.pendingConnectorFromId) setPendingConnectorFromId(null);
+          return;
+        }
+        if (!useBoardChromeStore.getState().selectMore && live.selection.length > 0) {
           clearSelection();
         }
         return;
@@ -2040,6 +2214,10 @@ export function useCanvasPointerMachine(params: {
       endTouchPress,
       openBoardMenu,
       clearSelection,
+      connect,
+      clientToWorld,
+      setPendingConnectorFromId,
+      setPreviewCursor,
       tool,
       camera.zoom,
       marquee,
@@ -2077,6 +2255,7 @@ export function useCanvasPointerMachine(params: {
     onCanvasPointerMove,
     onCanvasPointerUp,
     onBoardPress,
+    onConnectorPress,
     onTouchLongPress,
     dragSnapIndexRef,
     lastPointerRef,

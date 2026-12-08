@@ -10,6 +10,8 @@ import {
   AlignStartHorizontal,
   AlignStartVertical,
   AlignVerticalDistributeCenter,
+  ArrowLeftToLine,
+  ArrowRightToLine,
   Bookmark,
   ClipboardPaste,
   CreditCard,
@@ -135,8 +137,9 @@ function SwitchRow({
  * long-press on an object, or a mouse's right-click on one: everything
  * else that can be done to the selection, in groups. Arrange, Clipboard
  * and Group always; Align with two objects or more, Distribute with three;
- * a frame's bookmark, a card's details and a mind-map node's Add child,
- * Add sibling and Promote for one of those; Keep proportions and Select
+ * a frame's bookmark, a card's details, a connector's Reconnect start and
+ * end, and a mind-map node's Add child, Add sibling and Promote for one
+ * of those; Keep proportions and Select
  * more; a random sticky's pick and the AI insights where they are offered.
  * Each tile runs the board's own handler (the edit API, the align bar's)
  * and closes the sheet; the switches leave it open.
@@ -191,6 +194,8 @@ export function MoreSheet({
   const frame = one?.type === "frame" ? one : null;
   const card = one?.type === "card" ? one : null;
   const node = one?.type === "mindMapNode" ? one : null;
+  const connector = one?.type === "connector" ? one : null;
+  const setReconnecting = useCanvasStore((s) => s.setReconnecting);
   const grouped = selection.some((o) => o.groupId);
   const bookmarked = !!frame && (bookmarks ?? []).includes(frame.id);
 
@@ -269,6 +274,23 @@ export function MoreSheet({
                 label="Card details"
                 icon={CreditCard}
                 onClick={run(() => edit.openCardDetail(card.id))}
+              />
+            </Section>
+          )}
+          {connector && (
+            // Each waits for a tap on the object that end goes to.
+            <Section title="Connector">
+              <Tile
+                label="Reconnect start"
+                icon={ArrowLeftToLine}
+                disabled={!!connector.locked}
+                onClick={run(() => setReconnecting({ connectorId: connector.id, end: "from" }))}
+              />
+              <Tile
+                label="Reconnect end"
+                icon={ArrowRightToLine}
+                disabled={!!connector.locked}
+                onClick={run(() => setReconnecting({ connectorId: connector.id, end: "to" }))}
               />
             </Section>
           )}

@@ -71,6 +71,7 @@ export function useBoardStatus(params: {
   const compact = useCompactBoard();
   const selectMore = useBoardChromeStore((s) => s.selectMore);
   const tagFilter = useCanvasStore((s) => s.tagFilter);
+  const reconnectEnd = useCanvasStore((s) => s.reconnecting?.end ?? null);
   const voicePhase = useVoicePhase(voice);
   // Pan too ("Pan on · Done"): on a compact board it's picked from Tools,
   // and with it on a tap pans rather than selects.
@@ -81,6 +82,7 @@ export function useBoardStatus(params: {
         {
           readOnly,
           connector: tool === "connector" ? { from: pendingConnectorFromId !== null } : null,
+          reconnect: reconnectEnd === null ? null : reconnectEnd === "from" ? "start" : "end",
           voice: voicePhase,
           following,
           spotlight,
@@ -96,6 +98,7 @@ export function useBoardStatus(params: {
       readOnly,
       tool,
       pendingConnectorFromId,
+      reconnectEnd,
       voicePhase,
       following,
       spotlight,

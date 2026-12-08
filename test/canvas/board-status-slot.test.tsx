@@ -65,6 +65,8 @@ beforeEach(() => {
     marquee: null,
     tagFilter: [],
     presentationFrameIndex: null,
+    reconnecting: null,
+    pendingConnectorFromId: null,
   });
 });
 
@@ -225,6 +227,26 @@ describe("the status slot's button", () => {
     act(() => useCanvasStore.getState().setTool("connector"));
     press("Cancel the connector");
     expect(useCanvasStore.getState().tool).toBe("select");
+    expect(slot()).toBeNull();
+  });
+
+  it("with a source picked, Cancel drops it and the tool stays on", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("connector"));
+    act(() => useCanvasStore.getState().setPendingConnectorFromId("a"));
+    expect(slot()).toHaveTextContent("Tap a second object");
+    press("Cancel the connector");
+    expect(useCanvasStore.getState().pendingConnectorFromId).toBeNull();
+    expect(useCanvasStore.getState().tool).toBe("connector");
+    expect(slot()).toHaveTextContent("Tap the source object, then the target");
+  });
+
+  it("Cancel ends a Reconnect", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setReconnecting({ connectorId: "c1", end: "to" }));
+    expect(slot()).toHaveTextContent("Tap the new end object");
+    press("Cancel the reconnect");
+    expect(useCanvasStore.getState().reconnecting).toBeNull();
     expect(slot()).toBeNull();
   });
 

@@ -46,6 +46,12 @@ export type CanvasTool =
 /** 8 resize handles + 1 rotation handle (rotation comes in a later PR). */
 export type ResizeHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
+/** Which end of which connector a Reconnect is picking a new object for. */
+export interface Reconnecting {
+  connectorId: string;
+  end: "from" | "to";
+}
+
 /** Ephemeral drag-state — never persisted. Lives only while pointer is down. */
 export interface DragState {
   /** Pointer-down position in WORLD coords. */
@@ -137,6 +143,11 @@ interface CanvasUiState {
   /** First click of a connector — set when the user clicks the source.
    * Second click on a target object commits the connector. */
   pendingConnectorFromId: string | null;
+  /**
+   * Reconnect start / end (the More sheet's, the object menu's): the next
+   * object tapped becomes that end of this connector. Null when not.
+   */
+  reconnecting: Reconnecting | null;
   /** Alignment guides to render during drag — refreshed on every move. */
   dragGuides: AlignmentGuide[];
   /** Snap-to-grid toggle. Hold Cmd/Ctrl during drag to temporarily flip. */
@@ -191,6 +202,7 @@ interface CanvasUiState {
   setMarquee: (m: MarqueeState | null) => void;
   setDrawing: (o: WhiteboardObject | null) => void;
   setPendingConnectorFromId: (id: string | null) => void;
+  setReconnecting: (r: Reconnecting | null) => void;
   setDragGuides: (g: AlignmentGuide[]) => void;
   setSnapToGrid: (v: boolean) => void;
   setSnapToObjects: (v: boolean) => void;
@@ -223,6 +235,7 @@ export const useCanvasStore = create<CanvasUiState>()(
       marquee: null,
       drawing: null,
       pendingConnectorFromId: null,
+      reconnecting: null,
       dragGuides: [],
       snapToGrid: false,
       snapToObjects: true,
@@ -260,6 +273,7 @@ export const useCanvasStore = create<CanvasUiState>()(
       setMarquee: (m) => set({ marquee: m }),
       setDrawing: (o) => set({ drawing: o }),
       setPendingConnectorFromId: (id) => set({ pendingConnectorFromId: id }),
+      setReconnecting: (r) => set({ reconnecting: r }),
       setDragGuides: (g) => set({ dragGuides: g }),
       setSnapToGrid: (v) => set({ snapToGrid: v }),
       setSnapToObjects: (v) => set({ snapToObjects: v }),

@@ -106,6 +106,12 @@ export function CanvasWorldLayer(props: {
     return out;
   }, [objects]);
 
+  // The connector's source, ringed while the Connector tool waits for
+  // its target (a finger's tap or drag picked it, or a mouse's click).
+  const connectorSource = pendingConnectorFromId
+    ? objects.find((o) => o.id === pendingConnectorFromId)
+    : undefined;
+
   return (
     <div
       // Amr never steps aside for the board's own objects: they move with
@@ -186,6 +192,25 @@ export function CanvasWorldLayer(props: {
             </div>
           );
         })}
+        {connectorSource && (
+          <div
+            data-testid="connector-source-ring"
+            aria-hidden
+            className="pointer-events-none rounded-md"
+            style={{
+              position: "absolute",
+              left: 0,
+              top: 0,
+              width: Math.abs(connectorSource.w),
+              height: Math.abs(connectorSource.h),
+              transform: `translate3d(${connectorSource.x}px, ${connectorSource.y}px, 0)${connectorSource.rotation ? ` rotate(${connectorSource.rotation}deg)` : ""}`,
+              // As wide on screen at any zoom, just outside the object.
+              outline: `${3 / camera.zoom}px solid var(--accent)`,
+              outlineOffset: 4 / camera.zoom,
+              zIndex: connectorSource.z,
+            }}
+          />
+        )}
         {/* In-progress drawing preview — rendered through the same
             renderer as committed objects so what-you-see-is-what-you-
             get during drag. */}

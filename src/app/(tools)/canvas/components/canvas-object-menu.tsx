@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type RefObject } from "react";
+import { ArrowLeftToLine, ArrowRightToLine } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -38,6 +39,11 @@ interface CanvasObjectMenuProps {
    * (after onOpen). Left out, a compact board opens the menu as any other.
    */
   onCompactMenu?: () => void;
+  /**
+   * With one connector selected: Reconnect start ("from") or end ("to"),
+   * which then waits for a tap on the object that end goes to.
+   */
+  reconnect?: (end: "from" | "to") => void;
 }
 
 /** Touch rows reach 44 px; desktop never opens this menu. */
@@ -59,7 +65,9 @@ function MenuItem({ action }: { action: SelectionAction }) {
 }
 
 /** The menu's height with 44 px rows: six rows, a separator, padding. */
-const TOUCH_MENU_HEIGHT = 290;
+export const TOUCH_MENU_HEIGHT = 290;
+/** With a connector's two Reconnect rows and their separator. */
+export const CONNECTOR_MENU_HEIGHT = TOUCH_MENU_HEIGHT + 2 * 44 + 9;
 /** The gap to the finger (sideOffset) plus the collision padding. */
 const MENU_GAP = 12 + 8;
 
@@ -71,9 +79,13 @@ const MENU_GAP = 12 + 8;
  * so it opens beside the finger instead: Radix slides it up or down to
  * fit and flips it to the left near the right edge.
  */
-export function objectMenuSide(clientY: number, viewportHeight: number): "top" | "right" {
+export function objectMenuSide(
+  clientY: number,
+  viewportHeight: number,
+  menuHeight: number = TOUCH_MENU_HEIGHT
+): "top" | "right" {
   const room = Math.max(clientY, viewportHeight - clientY) - MENU_GAP;
-  return room >= TOUCH_MENU_HEIGHT ? "top" : "right";
+  return room >= menuHeight ? "top" : "right";
 }
 
 /**
@@ -82,7 +94,8 @@ export function objectMenuSide(clientY: number, viewportHeight: number): "top" |
  * use-canvas-touch-gestures dispatches a marked `contextmenu` at the
  * touch point; this opens a menu there with the actions a keyboard user
  * reaches by shortcut. Every item calls the same handler as its key; the
- * items and their labels come from useSelectionActions.
+ * items and their labels come from useSelectionActions. A connector's
+ * menu adds Reconnect start and end (`reconnect`).
  *
  * A mouse right-click isn't marked, so it keeps the browser's own menu
  * and desktop behaves exactly as before. On a compact board both open
@@ -96,6 +109,7 @@ export function CanvasObjectMenu({
   allLocked,
   onOpen,
   onCompactMenu,
+  reconnect,
 }: CanvasObjectMenuProps) {
   // Where the menu is anchored, in viewport px, and on which side of
   // the finger it opens; null while closed.
@@ -123,13 +137,17 @@ export function CanvasObjectMenu({
       setAt({
         x: e.clientX - rect.left,
         y: e.clientY - rect.top,
-        side: objectMenuSide(e.clientY, window.innerHeight),
+        side: objectMenuSide(
+          e.clientY,
+          window.innerHeight,
+          reconnect ? CONNECTOR_MENU_HEIGHT : TOUCH_MENU_HEIGHT
+        ),
       });
       onOpen?.();
     };
     el.addEventListener("contextmenu", onContextMenu);
     return () => el.removeEventListener("contextmenu", onContextMenu);
-  }, [viewportRef, canOpen, onOpen, onCompactMenu]);
+  }, [viewportRef, canOpen, onOpen, onCompactMenu, reconnect]);
 
   return (
     <DropdownMenu
@@ -186,6 +204,19 @@ export function CanvasObjectMenu({
           .map((a) => (
             <MenuItem key={a.id} action={a} />
           ))}
+        {reconnect && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className={ITEM} onSelect={() => reconnect("from")}>
+              <ArrowLeftToLine aria-hidden="true" />
+              Reconnect start
+            </DropdownMenuItem>
+            <DropdownMenuItem className={ITEM} onSelect={() => reconnect("to")}>
+              <ArrowRightToLine aria-hidden="true" />
+              Reconnect end
+            </DropdownMenuItem>
+          </>
+        )}
         <DropdownMenuSeparator />
         {menu
           .filter((a) => a.destructive)
