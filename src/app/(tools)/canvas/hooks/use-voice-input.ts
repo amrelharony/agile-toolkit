@@ -22,7 +22,9 @@
  *
  * One owner: canvas-client calls this once and hands the result to the
  * mic's views, so a second trigger (the phone's top bar, say) can never
- * open a second recognizer. The recognizer lives as long as the board
+ * open a second recognizer. The views read the live state through
+ * useVoiceInputState, so a dictation re-renders them, not the board
+ * page that owns it. The recognizer lives as long as the board
  * page; it is dropped, uncommitted, when the board goes read-only or
  * away, as it was when the mic button unmounted.
  *
@@ -31,7 +33,7 @@
  * — anyone can dictate their own card without context-switching.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject, WhiteboardSticky } from "@/lib/stores/workspace-types";
 import { emitSignal } from "@/lib/signals/signal-bus";
@@ -101,27 +103,79 @@ export interface VoiceInputOptions {
   readOnly?: boolean;
 }
 
-/** The one dictation: its state, and the calls its views make. */
-export interface VoiceInput {
-  /** The browser can dictate (known once mounted; false on the server). */
-  supported: boolean;
-  /** Dictation is disabled (viewer / share-link mode). */
-  readOnly: boolean;
-  /** Tapped, waiting for the mic to open (permission prompt, driver). */
+/**
+ * What the dictation is doing now. It changes several times a second
+ * while someone talks (every interim hypothesis), so it lives in a small
+ * store that only the mic's views subscribe to (useVoiceInputState):
+ * the owner, canvas-client, renders the whole board and never re-renders
+ * for it.
+ */
+export interface VoiceInputState {
+  /** Tapped, waiting for the mic to open (permission prompt, driver).
+   * We do NOT claim "Listening" until the recognizer fires `onstart`. */
   connecting: boolean;
   /** The mic is open. */
   listening: boolean;
-  /** Connecting or listening: a tap now stops it. */
-  active: boolean;
-  /** The final transcript so far. */
+  /** The final transcript so far: a React-visible mirror, so the
+   * `aria-live` region re-renders when new finals arrive. */
   liveText: string;
   /** The words not yet final. */
   interim: string;
   /** Why the last dictation failed, until dismissed or started again. */
   error: string | null;
+}
+
+const IDLE: VoiceInputState = {
+  connecting: false,
+  listening: false,
+  liveText: "",
+  interim: "",
+  error: null,
+};
+
+/** The one dictation, as its owner holds it: what rarely changes, and the
+ * calls its views make. The live state is read with useVoiceInputState. */
+export interface VoiceInput {
+  /** The browser can dictate (known once mounted; false on the server). */
+  supported: boolean;
+  /** Dictation is disabled (viewer / share-link mode). */
+  readOnly: boolean;
   start: () => void;
   stop: () => void;
   dismissError: () => void;
+  /** The live state's store (for useVoiceInputState). */
+  subscribe: (listener: () => void) => () => void;
+  getState: () => VoiceInputState;
+}
+
+function createVoiceStore() {
+  let state = IDLE;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => state,
+    /** Merges a patch; listeners hear only a real change. */
+    set: (patch: Partial<VoiceInputState>) => {
+      const keys = Object.keys(patch) as (keyof VoiceInputState)[];
+      if (keys.every((k) => patch[k] === state[k])) return;
+      state = { ...state, ...patch };
+      listeners.forEach((listener) => listener());
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+/** A mic view's read of the dictation; re-renders only that view. */
+export function useVoiceInputState(voice: VoiceInput): VoiceInputState & {
+  /** Connecting or listening: a tap now stops it. */
+  active: boolean;
+} {
+  const state = useSyncExternalStore(voice.subscribe, voice.getState, () => IDLE);
+  return { ...state, active: state.listening || state.connecting };
 }
 
 export function useVoiceInput({
@@ -133,18 +187,7 @@ export function useVoiceInput({
   const setSelection = useCanvasStore((s) => s.setSelection);
 
   const [supported, setSupported] = useState(false);
-  // `connecting` is the brief window between user-tap and the mic
-  // actually opening (permission prompt + driver warm-up). We do NOT
-  // claim "Listening" until the recognizer fires `onstart`.
-  const [connecting, setConnecting] = useState(false);
-  const [listening, setListening] = useState(false);
-  const [interim, setInterim] = useState("");
-  // React-tracked mirror of the live transcript so the `aria-live`
-  // region actually re-renders when new finals arrive. Refs are not
-  // observed by React, so screen readers never heard the original
-  // ref-backed version.
-  const [liveText, setLiveText] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [store] = useState(createVoiceStore);
   const recognizerRef = useRef<MinimalSpeechRecognition | null>(null);
   const transcriptRef = useRef("");
   // Captured at start() time so commit lands where the user hit the
@@ -248,13 +291,11 @@ export function useVoiceInput({
     if (!enabled) return;
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
-      setError("Voice input not supported in this browser.");
+      store.set({ error: "Voice input not supported in this browser." });
       return;
     }
-    setError(null);
     transcriptRef.current = "";
-    setLiveText("");
-    setInterim("");
+    store.set({ error: null, liveText: "", interim: "" });
     // Snapshot the drop point NOW. The user's mental model is "the
     // sticky drops where I hit the mic," not "wherever the viewport
     // ends up 30 seconds later."
@@ -274,9 +315,11 @@ export function useVoiceInput({
       // captured `connecting`/`listening` (which would be stale by the
       // time the timer fires).
       if (recognizerRef.current === r) {
-        setError("Microphone failed to open. Try again.");
-        setConnecting(false);
-        setListening(false);
+        store.set({
+          error: "Microphone failed to open. Try again.",
+          connecting: false,
+          listening: false,
+        });
         try {
           r.abort();
         } catch {
@@ -299,18 +342,14 @@ export function useVoiceInput({
         if (top.isFinal) final += top.transcript;
         else live += top.transcript;
       }
-      if (final) {
-        transcriptRef.current += final;
-        // Mirror into state so aria-live actually announces it.
-        setLiveText(transcriptRef.current);
-      }
-      setInterim(live);
+      if (final) transcriptRef.current += final;
+      // Mirror into state so aria-live actually announces it.
+      store.set({ liveText: transcriptRef.current, interim: live });
     };
     r.onstart = () => {
       // Mic is actually open now — promote connecting → listening.
       clearTimeout(startTimer);
-      setConnecting(false);
-      setListening(true);
+      store.set({ connecting: false, listening: true });
     };
     r.onerror = (e) => {
       clearTimeout(startTimer);
@@ -320,28 +359,23 @@ export function useVoiceInput({
           : e.error === "no-speech"
             ? "No speech detected."
             : `Voice input error${e.message ? `: ${e.message}` : ""}.`;
-      setError(msg);
       // Clear both, since onerror can fire before onstart promotes us.
-      setConnecting(false);
-      setListening(false);
+      store.set({ error: msg, connecting: false, listening: false });
     };
     r.onend = () => {
       clearTimeout(startTimer);
-      setConnecting(false);
-      setListening(false);
       // Commit the accumulated FINAL transcript only. Read fresh state
       // via the ref — the closure-captured `commitSticky` at install
       // time may be stale by now.
       commitStickyRef.current(transcriptRef.current);
       transcriptRef.current = "";
-      setLiveText("");
-      setInterim("");
+      store.set({ connecting: false, listening: false, liveText: "", interim: "" });
       startWorldRef.current = null;
       recognizerRef.current = null;
     };
     // Flip connecting BEFORE start() so the UI shows feedback during
     // the permission prompt. Do NOT flip listening yet — onstart will.
-    setConnecting(true);
+    store.set({ connecting: true });
     try {
       r.start();
       // Only adopt the recognizer if start() didn't throw — otherwise
@@ -352,11 +386,13 @@ export function useVoiceInput({
       // browsers, or if the user denied permission previously.
       clearTimeout(startTimer);
       recognizerRef.current = null;
-      setConnecting(false);
-      setListening(false);
-      setError(err instanceof Error ? err.message : "Voice input failed to start.");
+      store.set({
+        connecting: false,
+        listening: false,
+        error: err instanceof Error ? err.message : "Voice input failed to start.",
+      });
     }
-  }, [enabled, worldCenter]);
+  }, [enabled, worldCenter, store]);
 
   // Drops the recognizer without committing. Critically, the handlers are
   // nulled BEFORE aborting — abort() still fires onend synchronously on
@@ -386,30 +422,25 @@ export function useVoiceInput({
     drop();
     transcriptRef.current = "";
     startWorldRef.current = null;
-    setConnecting(false);
-    setListening(false);
-    setInterim("");
-    setLiveText("");
-    setError(null);
-  }, [enabled, drop]);
+    store.set(IDLE);
+  }, [enabled, drop, store]);
 
   // Stop the recognizer on unmount to avoid leaking an active mic
   // session if the user navigates away mid-recording.
   useEffect(() => drop, [drop]);
 
-  const dismissError = useCallback(() => setError(null), []);
+  const dismissError = useCallback(() => store.set({ error: null }), [store]);
 
-  return {
-    supported,
-    readOnly,
-    connecting,
-    listening,
-    active: listening || connecting,
-    liveText,
-    interim,
-    error,
-    start,
-    stop,
-    dismissError,
-  };
+  return useMemo(
+    () => ({
+      supported,
+      readOnly,
+      start,
+      stop,
+      dismissError,
+      subscribe: store.subscribe,
+      getState: store.get,
+    }),
+    [supported, readOnly, start, stop, dismissError, store]
+  );
 }

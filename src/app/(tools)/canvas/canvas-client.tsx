@@ -639,7 +639,9 @@ export function CanvasClient() {
       y: viewportSize.h > 0 ? camera.y + viewportSize.h / 2 / camera.zoom : camera.y + 300,
     };
   }, [viewportSize.w, viewportSize.h]);
-  // The board's one dictation; the mic button is a view of it.
+  // The board's one dictation; the mic button is a view of it. Only the
+  // views subscribe to its live state, so talking never re-renders this
+  // page (and the board inside it).
   const voice = useVoiceInput({
     boardId: activeBoardId,
     worldCenter: voiceWorldCenter,

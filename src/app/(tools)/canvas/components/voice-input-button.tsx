@@ -11,7 +11,7 @@
 import { useEffect } from "react";
 import { Mic, MicOff } from "lucide-react";
 import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
-import type { VoiceInput } from "../hooks/use-voice-input";
+import { useVoiceInputState, type VoiceInput } from "../hooks/use-voice-input";
 import { BOARD_Z } from "../lib/layers";
 
 interface Props {
@@ -20,19 +20,8 @@ interface Props {
 }
 
 export function VoiceInputButton({ voice }: Props) {
-  const {
-    supported,
-    readOnly,
-    connecting,
-    listening,
-    active,
-    liveText,
-    interim,
-    error,
-    start,
-    stop,
-    dismissError,
-  } = voice;
+  const { supported, readOnly, start, stop, dismissError } = voice;
+  const { connecting, listening, active, liveText, interim, error } = useVoiceInputState(voice);
 
   // Esc key cancels and commits whatever we have. Bubble phase so that
   // any open modal / inline editor / form field gets first shot at the
