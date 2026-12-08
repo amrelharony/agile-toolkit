@@ -208,8 +208,9 @@ export function ConnectorBanner(props: {
   );
 }
 
-/** How a touch screen moves around the board (use-canvas-touch-gestures). */
-export const TOUCH_NAV_HINT = "Pinch to zoom · drag with two fingers to pan";
+/** How a touch screen moves around the board (the touch model: one
+ * finger pans bare board, a hold opens the board menu). */
+export const TOUCH_NAV_HINT = "Drag to pan · pinch to zoom · long-press for more";
 
 /**
  * Where the hint sits on a touch screen: just above the zoom controls,

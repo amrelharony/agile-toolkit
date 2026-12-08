@@ -35,7 +35,8 @@ describe("EmptyCanvasHint", () => {
   it("gives touch gestures on a touch screen, above the zoom controls", () => {
     render(<EmptyCanvasHint objectCount={0} />);
     const touch = screen.getByText(TOUCH_NAV_HINT);
-    expect(TOUCH_NAV_HINT).toBe("Pinch to zoom · drag with two fingers to pan");
+    // One finger pans bare board now; two pinch; a hold opens its menu.
+    expect(TOUCH_NAV_HINT).toBe("Drag to pan · pinch to zoom · long-press for more");
     expect(touch).toHaveClass("hidden", "pointer-coarse:inline");
     const hint = touch.parentElement!;
     for (const c of EMPTY_HINT_TOUCH_PLACE.split(" ")) expect(hint).toHaveClass(c);

@@ -27,11 +27,11 @@ afterEach(() => {
 describe("CanvasTouchTips", () => {
   it("promises only gestures that work", () => {
     expect(touchTipsCopy(false)).toMatchInlineSnapshot(
-      `"Pinch to zoom · Drag with two fingers to pan · Long-press an item for actions"`
+      `"Drag to pan · Pinch to zoom · Long-press for more · Double-tap an item to edit"`
     );
-    // Viewers get no actions menu.
+    // Viewers edit nothing; the board menu is theirs too.
     expect(touchTipsCopy(true)).toMatchInlineSnapshot(
-      `"Pinch to zoom · Drag with two fingers to pan"`
+      `"Drag to pan · Pinch to zoom · Long-press for more"`
     );
   });
 
