@@ -62,10 +62,12 @@ interface UndoEntry {
   slice: WhiteboardObject[] | null;
   effect?: CanvasUndoEffect;
   /**
-   * The redo steps this step's push cleared, given back if it is
-   * discarded. Only the newest step keeps them (see `push`).
+   * What this step's push took off the stacks, given back if it is
+   * discarded: the redo steps it cleared, and the oldest step it pushed
+   * out of a full stack. Only the newest step keeps them (see `push`).
    */
   prevRedo: UndoEntry[];
+  evicted?: UndoEntry;
 }
 
 /**
@@ -213,18 +215,23 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
   }, [activeBoardId, owner]);
 
   const push = useCallback(
-    (entry: Omit<UndoEntry, "id" | "prevRedo">): UndoToken => {
+    (entry: Pick<UndoEntry, "slice" | "effect">): UndoToken => {
       lastUndoId += 1;
       // A step is discarded straight after its own push (a gesture
       // cancelled part-way), so once a newer one is recorded the step
       // below lets go of what its push took off. Kept longer, every step
       // would hold up to a stack's worth of board copies.
       const below = undoStack.current[undoStack.current.length - 1];
-      if (below) below.prevRedo = [];
+      if (below) {
+        below.prevRedo = [];
+        below.evicted = undefined;
+      }
       // Any new edit invalidates the redo stack. Kept on the step, in
-      // case the step is discarded unused.
-      undoStack.current.push({ ...entry, id: lastUndoId, prevRedo: redoStack.current });
-      if (undoStack.current.length > STACK_LIMIT) undoStack.current.shift();
+      // case the step is discarded unused; so is the step a full stack
+      // drops to make room.
+      const step: UndoEntry = { ...entry, id: lastUndoId, prevRedo: redoStack.current };
+      undoStack.current.push(step);
+      if (undoStack.current.length > STACK_LIMIT) step.evicted = undoStack.current.shift();
       redoStack.current = [];
       publishAvailability();
       return lastUndoId;
@@ -285,7 +292,8 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
    * newest; any other step stays. Nothing is restored: the caller has
    * already put back what its edit touched (only those objects, so a
    * collaborator's edits in the meantime stay), and an effect's change
-   * is left as it is. The redo steps its push cleared come back. Returns
+   * is left as it is. The stacks are as before the push: the redo steps
+   * it cleared and the oldest step it pushed out come back. Returns
    * whether the step was discarded.
    */
   const discardSnapshot = useCallback(
@@ -293,6 +301,7 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
       const top = undoStack.current[undoStack.current.length - 1];
       if (token == null || top?.id !== token) return false;
       undoStack.current.pop();
+      if (top.evicted) undoStack.current.unshift(top.evicted);
       // Only into an empty redo stack: steps undone since the push are
       // newer than the ones it cleared.
       if (redoStack.current.length === 0) redoStack.current = top.prevRedo;

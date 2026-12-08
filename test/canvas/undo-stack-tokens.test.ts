@@ -217,6 +217,32 @@ describe("undo tokens", () => {
     expect(result.current.canRedo()).toBe(false);
   });
 
+  it("on a full stack, a discarded step puts back the oldest step its push dropped", () => {
+    const { result } = renderHook(() => useCanvasUndoStack(BOARD));
+    // 50 edits: the stack is full.
+    for (let i = 1; i <= 50; i++) {
+      act(() => {
+        result.current.pushSnapshot();
+      });
+      edit(i, i + 1);
+    }
+    // A drag records a 51st step, which pushes the oldest out; a pinch
+    // cancels it, putting back what it moved.
+    let drag: number | null = null;
+    act(() => {
+      drag = result.current.pushSnapshot();
+    });
+    edit(999, 52);
+    edit(50, 53);
+    act(() => {
+      result.current.discardSnapshot(drag);
+    });
+    // All 50 steps are there, the oldest included.
+    for (let i = 0; i < 50; i++) act(() => result.current.undo());
+    expect(x()).toBe(0);
+    expect(result.current.canUndo()).toBe(false);
+  });
+
   it("discarding a step with a change elsewhere doesn't run its undo", () => {
     const { result } = renderHook(() => useCanvasUndoStack(BOARD));
     const effect: CanvasUndoEffect = { undo: vi.fn(), redo: vi.fn() };
