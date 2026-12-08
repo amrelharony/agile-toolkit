@@ -30,7 +30,7 @@ vi.mock("@/app/(tools)/canvas/use-undo-stack", async (importOriginal) => ({
   useUndoAvailability: () => ({ canUndo: h.canUndo, canRedo: h.canRedo }),
 }));
 
-import { UtilityPill } from "@/app/(tools)/canvas/components/utility-pill";
+import { PILL_UNDER_BOTTOM_SHEET, UtilityPill } from "@/app/(tools)/canvas/components/utility-pill";
 import {
   BOARD_PORTAL_HOST_ATTR,
   BoardPortalHost,
@@ -124,6 +124,13 @@ describe("UtilityPill", () => {
     fireEvent.click(within(menu()!).getByRole("button", { name: "100%" }));
     expect(h.view.resetZoom).toHaveBeenCalledTimes(1);
     expect(menu()).toBeNull();
+  });
+
+  it("goes out of view, its box kept, while a bottom sheet is open", () => {
+    renderPill();
+    const pill = screen.getByTestId("utility-pill");
+    expect(pill.className).toContain(PILL_UNDER_BOTTOM_SHEET);
+    expect(PILL_UNDER_BOTTOM_SHEET).toBe("[html:has([data-sheet-placement=bottom])_&]:invisible");
   });
 
   it("is the zoom alone for anyone who can't edit", () => {

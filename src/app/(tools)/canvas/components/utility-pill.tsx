@@ -42,6 +42,16 @@ function ZoomRow({
 }
 
 /**
+ * Out of view while a bottom sheet is open (a CanvasSheet tells its
+ * placement on data-sheet-placement). Bottom sheets stop above Amr's band
+ * and the pill stands over the dock, so its foot would show under the
+ * sheet's edge: a strip of a bar no one can use (a modal sheet's scrim is
+ * over it, a peek takes the row's place). Its box stays, so the row's room
+ * isn't measured again; side sheets (a landscape phone) leave it be.
+ */
+export const PILL_UNDER_BOTTOM_SHEET = "[html:has([data-sheet-placement=bottom])_&]:invisible";
+
+/**
  * A compact board's utility pill, at the end of its bottom row by Amr:
  * Undo and Redo (no Cmd+Z on a phone; greyed out with nothing to undo or
  * redo, from the board's own history), and the zoom as a percentage,
@@ -81,7 +91,7 @@ export function UtilityPill({
       // Fits keep above it (board-safe-rect); the toasts go over it.
       data-board-chrome="bottom"
       data-canvas-export-ignore="true"
-      className={cn(BOTTOM_BAR, className)}
+      className={cn(BOTTOM_BAR, PILL_UNDER_BOTTOM_SHEET, className)}
     >
       {history && (
         <>
