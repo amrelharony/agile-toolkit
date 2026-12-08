@@ -251,6 +251,109 @@ describe("in the browser", () => {
   });
 });
 
+describe("confirm cards", () => {
+  const detail = (name: string, params: Record<string, unknown>) => {
+    const a = registry.get(`tool.relative_sizing.${name}`)!;
+    return a.confirmDetail!(a.paramsSchema.parse(params) as never);
+  };
+
+  it("create_board names the board, the bucket set as the form does and the stories it sizes", async () => {
+    useWorkspaceStore.setState({ stories: [story("a"), story("b", { points: 3 }), story("c")] });
+    expect(
+      await detail("create_board", {
+        title: "Backlog",
+        bucketSet: "tshirt",
+        fromUnsizedBacklog: true,
+      })
+    ).toBe("Board: “Backlog” · Buckets: T-shirt sizes · Stories: “Story a”, “Story c”");
+    expect(
+      await detail("create_board", {
+        title: "Mine",
+        bucketSet: "custom",
+        buckets: ["S", "M", "L"],
+        titles: ["One", "Two", "Three"],
+      })
+    ).toBe("Board: “Mine” · Buckets: Your own (S, M, L) · Stories: “One”, “Two” and 1 more");
+    // The planner would refuse: the card falls back to its own reading.
+    expect(
+      await detail("create_board", {
+        title: "X",
+        bucketSet: "custom",
+        buckets: ["S", "s"],
+        titles: ["One"],
+      })
+    ).toBeNull();
+    useWorkspaceStore.setState({ stories: [] });
+    expect(
+      await detail("create_board", { title: "X", bucketSet: "fibonacci", fromUnsizedBacklog: true })
+    ).toBeNull();
+    expect(relativeSizingState().boards).toEqual([]);
+  });
+
+  it("place says whether it places or takes out, naming the board, the story and the bucket", async () => {
+    const start = board();
+    const five = start.buckets.find((b) => b.label === "5")!;
+    // Story b sits in 5, one move short of the board's limit.
+    const items = start.items.map((i) =>
+      i.id === "c2" ? { ...i, bucketId: five.id, moves: start.moveLimit - 1 } : i
+    );
+    useRelativeSizing.setState({ ...withBoard(), boards: [{ ...start, items }] });
+    const label = (p: Record<string, unknown>) =>
+      (registry.get("tool.relative_sizing.place")!.confirmLabel as (p: unknown) => string)(p);
+    const toFive = { boardId: "sizing_a", itemId: "c1", bucket: "5" };
+    expect(label(toFive)).toBe("Place this story");
+    expect(await detail("place", toFive)).toBe("Board: “Checkout” · Story: “Story a” · Bucket: 5");
+    const out = { boardId: "sizing_a", itemId: "c2", bucket: null };
+    expect(label(out)).toBe("Take this story out of its bucket");
+    expect(await detail("place", out)).toBe(
+      "Board: “Checkout” · Story: “Story b” · To: Not placed"
+    );
+    expect(await detail("place", { boardId: "sizing_a", itemId: "c2", bucket: "8" })).toBe(
+      "Board: “Checkout” · Story: “Story b” · Bucket: 8 · Goes to Talk about it"
+    );
+    // place would refuse: the card falls back to its own reading.
+    expect(await detail("place", { ...toFive, bucket: "XL" })).toBeNull();
+    expect(await detail("place", { ...toFive, itemId: "zz" })).toBeNull();
+    expect(await detail("place", { ...toFive, boardId: "nope" })).toBeNull();
+    expect(relativeSizingState().boards[0].items).toEqual(items);
+  });
+
+  it("set_bucket_points and apply_sizes name the board, the bucket and how many stories get points", async () => {
+    useWorkspaceStore.setState({ stories: [story("a"), story("b")] });
+    useRelativeSizing.setState({
+      ...withBoard(),
+      boards: [{ ...board(), bucketSet: "tshirt", buckets: bucketsFor("tshirt") }],
+    });
+    await run("tool.relative_sizing.place", { boardId: "sizing_a", itemId: "c1", bucket: "M" });
+    expect(await detail("apply_sizes", { boardId: "sizing_a" })).toBe(
+      "Board: “Checkout” · No story gets points · 3 skipped"
+    );
+    expect(await detail("set_bucket_points", { boardId: "sizing_a", bucket: "m", points: 5 })).toBe(
+      "Board: “Checkout” · Bucket: M · Points: 5"
+    );
+    expect(
+      await detail("set_bucket_points", { boardId: "sizing_a", bucket: "M", points: null })
+    ).toBe("Board: “Checkout” · Bucket: M · Clears its points");
+    await run("tool.relative_sizing.set_bucket_points", {
+      boardId: "sizing_a",
+      bucket: "M",
+      points: 5,
+    });
+    expect(await detail("apply_sizes", { boardId: "sizing_a" })).toBe(
+      "Board: “Checkout” · 1 story gets points · 2 skipped"
+    );
+    // The write would refuse: the card falls back to its own reading.
+    expect(
+      await detail("set_bucket_points", { boardId: "sizing_a", bucket: "5", points: 5 })
+    ).toBeNull();
+    expect(
+      await detail("set_bucket_points", { boardId: "nope", bucket: "M", points: 5 })
+    ).toBeNull();
+    expect(await detail("apply_sizes", { boardId: "nope" })).toBeNull();
+    expect(ws().stories.find((s) => s.id === "a")?.points).toBeUndefined();
+  });
+});
+
 describe("over MCP", () => {
   it("creates a board in the user's synced row, as the whole normalised blob", async () => {
     vi.mocked(serverStore.serverListEntities).mockResolvedValue([story("a"), story("b")] as never);
