@@ -38,11 +38,16 @@ export function touchTipsCopy(readOnly: boolean, dock: TouchTipsDock = null): st
 /**
  * On a compact board: right over its bottom row (the dock, the utility
  * pill and the status slot, whose room the stage publishes as
- * --board-chrome-bottom), across the board, pointing to the dock. There is
- * no tool rail there, and the top bar has the top.
+ * --board-chrome-bottom), pointing to the dock. There is no tool rail
+ * there, and the top bar has the top. As wide as the row (its box,
+ * --board-row-left / -right), not the board: a one-line row (a commenter's
+ * or a viewer's) is lower than Amr's figure, and a card across the board
+ * would reach into his corner, its Dismiss button under him. Above a
+ * page's note at the bottom too (the guest board's local-only alert,
+ * --board-bottom-note).
  */
 export const TOUCH_TIPS_COMPACT =
-  "compact-board:!top-auto compact-board:!bottom-[calc(var(--board-chrome-bottom,0px)+0.5rem)] compact-board:!left-2 compact-board:!right-2";
+  "compact-board:!top-auto compact-board:!bottom-[calc(var(--board-chrome-bottom,0px)+var(--board-bottom-note,0px)+0.5rem)] compact-board:!left-[var(--board-row-left,0.5rem)] compact-board:!right-[var(--board-row-right,0.5rem)]";
 
 function rememberSeen() {
   try {

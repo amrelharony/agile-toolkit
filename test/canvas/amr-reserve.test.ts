@@ -233,6 +233,65 @@ describe("Amr and a compact board's bottom row", () => {
     }
   });
 
+  /**
+   * The first-visit touch tips over a one-line row (a commenter's [Pan]
+   * [Comment] and the zoom, or a viewer's zoom alone): the row is lower
+   * than his figure, so the card stands in his band. Laid out in the
+   * row's box (TOUCH_TIPS_COMPACT's --board-row-left / -right), its
+   * Dismiss button (44 px, at the top of the card's end) is clear of him;
+   * across the board it would be under him. The card is one to three
+   * lines of text-xs and its padding: 44 to 72 px.
+   */
+  function tipsDismiss(
+    vw: number,
+    vh: number,
+    corner: AmrCorner,
+    rowWide: boolean,
+    cardH: number
+  ): Rect {
+    const amr = compactAt(vw, corner, vh);
+    const reserve = amrReservePx(amr, 16);
+    const side = amrReserve(amr).side;
+    const edge = DOCK_EDGE_REM * 16;
+    const left = rowWide && side === "left" ? reserve : edge;
+    const right = vw - (rowWide && side === "right" ? reserve : edge);
+    // One bar 8 px up: the room the stage publishes; the card 8 px over it.
+    const tipsBottom = 0.5 * 16 + BAR_H_REM * 16 + 0.5 * 16;
+    // The card is centred in its box, at most 24rem wide; Dismiss at its end.
+    const cardW = Math.min(right - left, 384);
+    const cardRight = left + (right - left + cardW) / 2;
+    return { left: cardRight - 44, top: vh - tipsBottom - cardH, width: 44, height: 44 };
+  }
+
+  it("keeps the touch tips over a one-line row out of his corner", () => {
+    for (const { vw, vh } of SCREENS.slice(0, 3)) {
+      for (const corner of ["bottomLeft", "bottomRight"] as const) {
+        const home = amrHit(vw, vh, corner, true, 16);
+        const nudgeFor = (rowWide: boolean, cardH: number) => {
+          const bars = controls([tipsDismiss(vw, vh, corner, rowWide, cardH)]);
+          return chooseNudge({
+            home,
+            current: HOME,
+            edge: "bottom",
+            viewport: { width: vw, height: vh, minTop: 56 },
+            elementsFromPoint: (x, y) => bars.filter((b) => inside(b.r, x, y)).map((b) => b.el),
+            ignore: () => false,
+          });
+        };
+        for (const cardH of [44, 56, 72]) {
+          expect(nudgeFor(true, cardH), `${vw}x${vh} ${corner} ${cardH}px`).toBe(HOME);
+        }
+        // Across the board (left-2 right-2), a one- or two-line card's
+        // Dismiss button, at its right end, is under him bottom-right.
+        if (corner === "bottomRight") {
+          for (const cardH of [44, 56]) {
+            expect(nudgeFor(false, cardH), `${vw}x${vh} across ${cardH}px`).not.toBe(HOME);
+          }
+        }
+      }
+    }
+  });
+
   it("would have him step aside without the reserve (the test sees an overlap)", () => {
     // The same check, with the dock run under his corner: he moves.
     const vw = 360;

@@ -45,7 +45,9 @@ import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
 import {
   BOARD_BOTTOM_NOTE_VAR,
   CONNECTOR_BANNER_PLACE,
+  EMPTY_HINT_COMPACT,
 } from "@/app/(tools)/canvas/components/canvas-overlays";
+import { TOUCH_TIPS_COMPACT } from "@/app/(tools)/canvas/components/canvas-touch-tips";
 import {
   BOARD_PORTAL_HOST_ATTR,
   TOUCH_INPUT_FONT_FLOOR,
@@ -201,9 +203,18 @@ describe("guest board on a compact screen", () => {
     h.realtime = false;
     renderGuest();
     await screen.findByTestId("whiteboard");
-    expect(screen.getByRole("alert")).toHaveClass(
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveClass(
       "compact-board:!bottom-[calc(var(--board-chrome-bottom,0px)+0.5rem)]"
     );
+    // The empty board's hint and the touch tips stand over the bottom row
+    // too: they keep above the alert by the room its box says it takes
+    // (more than the alert's own height and gap), not on top of it.
+    expect(alert.parentElement!.className).toContain(`[${BOARD_BOTTOM_NOTE_VAR}:`);
+    const overAlert =
+      "bottom-[calc(var(--board-chrome-bottom,0px)+var(--board-bottom-note,0px)+0.5rem)]";
+    expect(EMPTY_HINT_COMPACT.split(" ")).toContain(`compact-board:!${overAlert}`);
+    expect(TOUCH_TIPS_COMPACT.split(" ")).toContain(`compact-board:!${overAlert}`);
   });
 });
 

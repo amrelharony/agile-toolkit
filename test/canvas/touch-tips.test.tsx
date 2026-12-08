@@ -152,10 +152,12 @@ describe("CanvasTouchTips", () => {
       const { unmount } = render(<CanvasTouchTips enabled readOnly={false} />);
       const note = screen.getByRole("note");
       expect(note).toHaveTextContent(touchTipsCopy(false, "tools"));
-      // Over the bottom row (its room, as the stage publishes it), across
-      // the board: no rail to clear, and the top bar has the top.
+      // Over the bottom row (its room, as the stage publishes it), and over
+      // a page's note there (the guest's local-only alert): no rail to
+      // clear, and the top bar has the top. As wide as the row, not the
+      // board, so a one-line row's tips stay out of Amr's corner.
       expect(TOUCH_TIPS_COMPACT).toBe(
-        "compact-board:!top-auto compact-board:!bottom-[calc(var(--board-chrome-bottom,0px)+0.5rem)] compact-board:!left-2 compact-board:!right-2"
+        "compact-board:!top-auto compact-board:!bottom-[calc(var(--board-chrome-bottom,0px)+var(--board-bottom-note,0px)+0.5rem)] compact-board:!left-[var(--board-row-left,0.5rem)] compact-board:!right-[var(--board-row-right,0.5rem)]"
       );
       expect(note).toHaveClass(...TOUCH_TIPS_COMPACT.split(" "));
       unmount();
