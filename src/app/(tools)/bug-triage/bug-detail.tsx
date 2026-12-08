@@ -16,6 +16,7 @@ import {
   CELL_ADVICE,
   CLOSE_REASON_LABEL,
   PRIORITY_LABEL,
+  ROUTE_BUTTON,
   ROUTE_PLACE,
   SEVERITY_LABEL,
   STATUS_LABEL,
@@ -134,7 +135,7 @@ export function SendButtons({
           onClick={() => onSend(route)}
         >
           {route === "interrupt" ? <Zap aria-hidden="true" /> : <ListPlus aria-hidden="true" />}
-          {route === "interrupt" ? "Log as an interrupt" : "Add to the backlog"}
+          {ROUTE_BUTTON[route]}
         </Button>
         {noSprint && !example && (
           <Button
