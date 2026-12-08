@@ -22,6 +22,7 @@ import { AMR_SHEET_ATTR, isAmrSheetOpen } from "@/lib/layout/amr-sheet";
 import { useVoiceInputState, type VoiceInput } from "../hooks/use-voice-input";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { BOARD_Z } from "../lib/layers";
+import { BoardSurface } from "./board-portal-host";
 
 interface Props {
   /** The board's dictation (useVoiceInput in canvas-client). */
@@ -114,6 +115,17 @@ function subscribeAmrSheet(onChange: () => void) {
 }
 
 /**
+ * Where the pill and the error notice stand: centred at the foot of the
+ * screen, and on a phone above Amr's band (`--amr-band-bottom`, which
+ * counts the home indicator), as the toasts sit, so a pill over a sheet
+ * never reaches his corner. Without a band, as it always was.
+ */
+const AT_FOOT = cn(
+  "bottom-[max(1.5rem,calc(0.75rem+var(--amr-band-bottom,env(safe-area-inset-bottom,0px))))]",
+  BOARD_Z.voiceListening
+);
+
+/**
  * What an open mic shows: its live region, the Listening pill with Stop,
  * and why the last dictation failed. Rendered once, wherever the trigger
  * is. On a compact board the board's status slot shows Listening and
@@ -121,6 +133,12 @@ function subscribeAmrSheet(onChange: () => void) {
  * it's on. A sheet over the board (one of its own, or Amr's) covers both,
  * so while one is open the pill shows there too: an open mic is never out
  * of sight.
+ *
+ * It renders into the board's portal host, beside the sheets. In the page
+ * it would be held in the tool page's own stacking context (its root is
+ * `isolate`) under every sheet whatever its layer, and in `main`, which
+ * Amr's phone sheet makes inert. An open mic is sensitive state: one
+ * hidden behind a sheet is one people forget is still recording.
  */
 export function VoiceStatus({ voice }: Props) {
   const { stop, dismissError } = voice;
@@ -130,7 +148,7 @@ export function VoiceStatus({ voice }: Props) {
   const covered = boardSheetOpen || amrSheetOpen;
 
   return (
-    <>
+    <BoardSurface>
       {/* aria-live region announces transcript progress for screen readers. */}
       <span className="sr-only" role="status" aria-live="polite">
         {connecting
@@ -141,14 +159,9 @@ export function VoiceStatus({ voice }: Props) {
       </span>
       {active && (
         <div
-          // z-[9999] (not z-50) so the listening indicator stays
-          // visible while a card-detail modal or comment drawer is
-          // open — those use z-[9999]. An open mic is sensitive
-          // state; hiding it behind a modal makes users forget they
-          // are still recording.
           className={cn(
-            "fixed bottom-[max(1.5rem,calc(env(safe-area-inset-bottom)+0.75rem))] left-1/2 -translate-x-1/2 bg-surface border border-danger/40 rounded-full px-4 py-2 shadow-xl flex items-center gap-2 max-w-[80vw]",
-            BOARD_Z.voiceListening,
+            "fixed left-1/2 -translate-x-1/2 bg-surface border border-danger/40 rounded-full px-4 py-2 shadow-xl flex items-center gap-2 max-w-[80vw]",
+            AT_FOOT,
             !covered && "compact-board:hidden"
           )}
           data-canvas-export-ignore="true"
@@ -188,7 +201,10 @@ export function VoiceStatus({ voice }: Props) {
       {error && (
         <div
           role="alert"
-          className={`fixed bottom-[max(1.5rem,calc(env(safe-area-inset-bottom)+0.75rem))] left-1/2 -translate-x-1/2 ${BOARD_Z.modal} bg-surface border border-warning/40 rounded-full px-4 py-2 shadow-xl`}
+          className={cn(
+            "fixed left-1/2 -translate-x-1/2 bg-surface border border-warning/40 rounded-full px-4 py-2 shadow-xl",
+            AT_FOOT
+          )}
           data-canvas-export-ignore="true"
         >
           <span className="text-xs text-warning">{error}</span>
@@ -201,6 +217,6 @@ export function VoiceStatus({ voice }: Props) {
           </button>
         </div>
       )}
-    </>
+    </BoardSurface>
   );
 }

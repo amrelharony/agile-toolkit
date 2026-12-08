@@ -14,8 +14,8 @@
  *    out of the viewport, into the board's portal host.
  *  - The board's surfaces, in the portal host at the end of <body>
  *    (components/board-portal-host): its sheets, drawers and the card's
- *    details over the page, under Amr (z-50) and the site header; its
- *    menus over everything, as before.
+ *    details over the page, an open mic's pill over them, all under Amr
+ *    (z-50) and the site header; its menus over everything, as before.
  *
  * Presentation mode is a lightbox inside the viewport, so the stage's
  * chrome isn't rendered while presenting (it would paint over it).
@@ -49,9 +49,7 @@ export const BOARD_Z = {
   findBar: "z-30",
   /** The Diagrams shape menu beside the tool rail (inside the rail's own layer). */
   diagramPicker: 60,
-  /** The "Listening" pill while the mic is open (fixed, over the board's sheets). */
-  voiceListening: "z-[9999]",
-  /** Hand-built canvas dialogs (Share, Import, Templates) and voice errors. */
+  /** Hand-built canvas dialogs (Share, Import, Templates). */
   modal: "z-modal",
   /** The guest board's tool rail and zoom controls. */
   guestChrome: "z-overlay",
@@ -119,6 +117,12 @@ export const BOARD_Z = {
   boardSheet: "z-40",
   /** The card detail dialog. */
   cardDetail: "z-40",
+  /**
+   * An open mic's "Listening" pill and its errors (voice-input-button): over
+   * the board's sheets and the card's details, so an open mic is never out
+   * of sight, and under Amr (z-50), who is never painted over.
+   */
+  voiceListening: "z-[45]",
   /** The object menu (long-press / right-click). */
   objectMenu: 10000,
   /** The board's long-press menu (Paste, Add sticky here, Fit …). */

@@ -107,7 +107,6 @@ describe("board layers", () => {
       roleBadge: "z-20",
       findBar: "z-30",
       diagramPicker: 60,
-      voiceListening: "z-[9999]",
       modal: "z-modal",
       guestChrome: "z-overlay",
       touchTips: "z-[1]",
@@ -138,6 +137,7 @@ describe("board layers", () => {
       boardScrim: "z-[39]",
       boardSheet: "z-40",
       cardDetail: "z-40",
+      voiceListening: "z-[45]",
       objectMenu: 10000,
       boardMenu: 10000,
     });
@@ -171,5 +171,16 @@ describe("board layers", () => {
     );
     expect(BOARD_Z.objectMenu).toBeGreaterThanOrEqual(10000);
     expect(BOARD_Z.boardMenu).toBeGreaterThanOrEqual(10000);
+  });
+
+  it("puts an open mic's pill over the board's sheets, and under Amr", () => {
+    // On a compact board the status slot and the top bar's mic say the mic
+    // is open; a sheet covers both, so the pill shows over it instead.
+    const z = (v: string) => Number(/\d+/.exec(v)?.[0]);
+    const pill = z(BOARD_Z.voiceListening);
+    for (const name of ["boardScrim", "boardSheet", "cardDetail"] as const) {
+      expect(pill, name).toBeGreaterThan(z(BOARD_Z[name]));
+    }
+    expect(pill).toBeLessThan(50);
   });
 });

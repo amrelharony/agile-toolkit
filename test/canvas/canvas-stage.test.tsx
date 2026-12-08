@@ -82,7 +82,11 @@ vi.mock("@/app/(tools)/canvas/components/board-top-bar", () => ({ BoardTopBar: (
 
 import { BOARD_COMPACT_ATTR, CanvasClient } from "@/app/(tools)/canvas/canvas-client";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
-import { BOARD_PORTAL_HOST_ATTR } from "@/app/(tools)/canvas/components/board-portal-host";
+import {
+  BOARD_PORTAL_HOST_ATTR,
+  BoardPortalHost,
+} from "@/app/(tools)/canvas/components/board-portal-host";
+import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
 import {
   BOARD_FILL_H,
   BOARD_MAX_H,
@@ -393,11 +397,17 @@ describe("CanvasClient's board surfaces and presenting", () => {
 });
 
 describe("VoiceStatus", () => {
-  async function renderStatus(listening: boolean) {
+  async function renderStatus(
+    listening: boolean,
+    {
+      error = null,
+      wrap = (status) => status,
+    }: { error?: string | null; wrap?: (status: ReactNode) => ReactNode } = {}
+  ) {
     const { VoiceStatus } = await vi.importActual<
       typeof import("@/app/(tools)/canvas/components/voice-input-button")
     >("@/app/(tools)/canvas/components/voice-input-button");
-    const state = { connecting: false, listening, liveText: "hello", interim: "", error: null };
+    const state = { connecting: false, listening, liveText: "hello", interim: "", error };
     const voice = {
       supported: true,
       readOnly: false,
@@ -407,7 +417,7 @@ describe("VoiceStatus", () => {
       subscribe: () => () => {},
       getState: () => state,
     };
-    render(<VoiceStatus voice={voice} />);
+    render(<>{wrap(<VoiceStatus voice={voice} />)}</>);
     return voice;
   }
 
@@ -448,6 +458,32 @@ describe("VoiceStatus", () => {
     } finally {
       document.documentElement.removeAttribute("data-amr-sheet");
       act(() => useBoardChromeStore.getState().closeSheet());
+    }
+  });
+
+  it("stands in the board's portal host, out of the page under the sheets", async () => {
+    // The tool page's root is `isolate`: in it, no layer could reach over
+    // the board's sheets (in the host at the end of <body>), and it is in
+    // main, which Amr's phone sheet makes inert.
+    await renderStatus(true, {
+      error: "Microphone blocked",
+      wrap: (status) => (
+        <div data-testid="page" className="isolate">
+          <BoardPortalHost>{status}</BoardPortalHost>
+        </div>
+      ),
+    });
+    const pill = await screen.findByTestId("voice-listening-pill");
+    const page = screen.getByTestId("page");
+    const host = document.querySelector(`[${BOARD_PORTAL_HOST_ATTR}]`);
+    for (const el of [pill, screen.getByRole("alert"), screen.getByRole("status")]) {
+      expect(host).toContainElement(el);
+      expect(page).not.toContainElement(el);
+    }
+    // Over the sheets there, under Amr, and above his band on a phone.
+    for (const el of [pill, screen.getByRole("alert")]) {
+      expect(el).toHaveClass(BOARD_Z.voiceListening);
+      expect(el.className).toMatch(/(^|\s)bottom-\[[^\s]*var\(--amr-band-bottom,/);
     }
   });
 
