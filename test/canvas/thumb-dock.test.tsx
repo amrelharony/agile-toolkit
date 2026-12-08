@@ -324,6 +324,27 @@ describe("ThumbDock", () => {
     }
   });
 
+  it("opens the Pen's colour and width from Tools, for when the dock has no Pen", () => {
+    // At 200% text (a 32 px root) on a phone, the row is too narrow for Pen.
+    for (const w of [360, 375, 390]) {
+      expect(dockPlacement(w, 32, phone(w, 667)).slots).not.toContain("freehand");
+    }
+    render(<ThumbDock />);
+    fireEvent.click(slot("Tools"));
+    const way = within(screen.getByTestId("tools-sheet")).getByRole("button", {
+      name: "Pen colour and width",
+    });
+    expect(way).toHaveAttribute("aria-haspopup", "dialog");
+    fireEvent.click(way);
+    // The Pen armed, and its peek in Tools' place.
+    expect(useCanvasStore.getState().tool).toBe("freehand");
+    expect(useBoardChromeStore.getState().sheet).toBe("pen");
+    const peek = screen.getByTestId("pen-peek-sheet");
+    fireEvent.click(within(peek).getByRole("button", { name: `Pen width ${PEN_WIDTHS[0]} px` }));
+    expect(useCanvasStore.getState().penWidth).toBe(PEN_WIDTHS[0]);
+    expect(screen.queryByTestId("tools-sheet")).toBeNull();
+  });
+
   it("picks a diagram shape in place, and keeps a tool selected when asked", () => {
     render(<ThumbDock />);
     fireEvent.click(slot("Tools"));

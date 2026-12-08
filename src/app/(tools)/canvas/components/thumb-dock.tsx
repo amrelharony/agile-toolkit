@@ -106,7 +106,8 @@ const ROW_BOX: CSSProperties = {
  * (Text, then Pen, then Sticky go into Tools when the row is narrow:
  * DOCK_SLOT_SHOW). A roving toolbar: Tab reaches it once and the arrows
  * move along it. Pen stays armed between strokes; a tap on it while it's
- * armed opens its colour and width (PenPeekSheet). Tools opens every tool
+ * armed opens its colour and width (PenPeekSheet; Tools has a way in too,
+ * for when the dock has no room for Pen). Tools opens every tool
  * (ToolsSheet); it lights up while a tool without a slot here is armed.
  *
  * A commenter gets [Pan] [Comment]: a finger pans the board, and with
