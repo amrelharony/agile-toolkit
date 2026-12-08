@@ -11,7 +11,7 @@ import {
 } from "@/lib/whiteboard/keyboard";
 import { useCanvasStore, type CanvasTool } from "../use-canvas-store";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
-import { DOCK_ROW_ATTR } from "../hooks/use-board-bottom-row";
+import { DOCK_ROW_ATTR, DOCK_ROW_HIDDEN_ATTR } from "../hooks/use-board-bottom-row";
 import { useBottomBarFocus } from "../hooks/use-bottom-bar-focus";
 import { BOARD_Z } from "../lib/layers";
 import { toolDef } from "../lib/tool-catalog";
@@ -86,9 +86,10 @@ export function BoardBottomRow({
   /** The side Amr stands at (useBoardBottomRow's `side`), or null. */
   side: AmrSide | null;
   /**
-   * A peek stands in for it (the selection's Style): out of view and out
-   * of the room it takes, still mounted, so focus goes back to the slot
-   * that opened the peek as it closes.
+   * A peek stands in for it (the selection's Style): out of view, still
+   * mounted, so focus goes back to the slot that opened the peek as it
+   * closes. Marked, so the room it takes is measured again as it comes
+   * back (useBoardBottomRow), and not while it's gone.
    */
   hidden?: boolean;
   children: ReactNode;
@@ -96,6 +97,7 @@ export function BoardBottomRow({
   return (
     <div
       {...{ [DOCK_ROW_ATTR]: "" }}
+      {...{ [DOCK_ROW_HIDDEN_ATTR]: hidden ? "" : undefined }}
       data-amr-side={side ?? "none"}
       data-canvas-export-ignore="true"
       className={cn(

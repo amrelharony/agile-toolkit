@@ -17,6 +17,7 @@ import {
   CHROME_BOTTOM_VAR,
   DOCK_ROOM_VAR,
   DOCK_ROW_ATTR,
+  DOCK_ROW_HIDDEN_ATTR,
   useBoardBottomRow,
   type BottomRowInput,
 } from "@/app/(tools)/canvas/hooks/use-board-bottom-row";
@@ -48,6 +49,7 @@ function piece(attrs: Record<string, string>, top: number, bottom: number) {
 
 const realInnerHeight = window.innerHeight;
 let stage: HTMLElement;
+let row: HTMLElement;
 let status: HTMLElement;
 let frames: ReturnType<typeof stubFrames>;
 
@@ -57,7 +59,7 @@ beforeEach(() => {
   window.innerHeight = 800;
   stage = boxed(document.createElement("div"), 100, 700);
   // The row (the dock and the pill in it) from 620: 80 px of room.
-  const row = piece({ [DOCK_ROW_ATTR]: "" }, 620, 692);
+  row = piece({ [DOCK_ROW_ATTR]: "" }, 620, 692);
   row.append(
     piece({ "data-board-chrome": "bottom" }, 634, 692),
     piece({ "data-board-chrome": "bottom" }, 620, 692)
@@ -114,6 +116,41 @@ describe("useBoardBottomRow's measures", () => {
     });
     expect(stageVar(CHROME_BOTTOM_VAR)).toBe("80px");
     expect(rootVar()).toBe("180px");
+  });
+
+  it("keeps the row's room while a peek stands in for it, and measures it again as it comes back", async () => {
+    renderHook((p: BottomRowInput) => useBoardBottomRow({ current: stage }, p), {
+      initialProps: input(),
+    });
+    expect(stageVar(DOCK_ROOM_VAR)).toBe("80px");
+    // The Style peek: the row is display:none, so it and its bars have no box.
+    const bars = Array.from(row.children) as HTMLElement[];
+    await act(async () => {
+      row.setAttribute(DOCK_ROW_HIDDEN_ATTR, "");
+      for (const el of [row, ...bars]) boxed(el, 0, 0);
+      await Promise.resolve();
+      frames.run(1);
+    });
+    // A change in the stage while it's gone (a colour picked in the peek
+    // redraws the hidden property bar's check mark) measures nothing.
+    await act(async () => {
+      stage.append(document.createElement("span"));
+      await Promise.resolve();
+      frames.run(1);
+    });
+    expect(stageVar(DOCK_ROOM_VAR)).toBe("80px");
+    expect(stageVar(CHROME_BOTTOM_VAR)).toBe("140px");
+    // Back, by its class alone: the mark coming off measures it again.
+    boxed(row, 600, 692);
+    boxed(bars[0], 600, 692);
+    boxed(bars[1], 614, 692);
+    await act(async () => {
+      row.removeAttribute(DOCK_ROW_HIDDEN_ATTR);
+      await Promise.resolve();
+      frames.run(1);
+    });
+    expect(stageVar(DOCK_ROOM_VAR)).toBe("100px");
+    expect(rootVar()).toBe("240px");
   });
 
   it("takes all three off once the row stops showing (presenting) or the board goes", () => {

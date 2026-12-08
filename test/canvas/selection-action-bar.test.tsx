@@ -47,6 +47,7 @@ import {
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { useOpenCanvasActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
+import { DOCK_ROW_HIDDEN_ATTR } from "@/app/(tools)/canvas/hooks/use-board-bottom-row";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { ROVING_TOOLBAR_ATTR } from "@/lib/whiteboard/keyboard";
@@ -238,10 +239,13 @@ describe("the selection bar on a compact board", () => {
     expect(style).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(style);
     expect(useBoardChromeStore.getState().sheet).toBe("style");
-    // The peek takes the row's place.
+    // The peek takes the row's place, marked so its room is measured
+    // again as it comes back.
     expect(bar().parentElement).toHaveClass("hidden");
     expect(bar().parentElement).not.toHaveClass("flex");
+    expect(bar().parentElement).toHaveAttribute(DOCK_ROW_HIDDEN_ATTR);
     act(() => useBoardChromeStore.getState().closeSheet());
+    expect(bar().parentElement).not.toHaveAttribute(DOCK_ROW_HIDDEN_ATTR);
     fireEvent.click(within(bar()).getByRole("button", { name: "More" }));
     expect(useBoardChromeStore.getState().sheet).toBe("more");
     expect(screen.getByRole("dialog", { name: "More actions" })).toBeInTheDocument();
