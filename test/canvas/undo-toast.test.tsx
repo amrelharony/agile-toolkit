@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
-import { shapeFixture, stickyFixture } from "./object-fixtures";
+import { cardFixture, kanbanFixture, shapeFixture, stickyFixture } from "./object-fixtures";
 import { pointerAt, stubBoardLayout } from "./touch-harness";
 
 const toastApi = vi.hoisted(() => {
@@ -216,6 +216,34 @@ describe("the board's undo toasts", () => {
     expect(lastUndo().label).toBe("Cut 1 object");
     act(() => lastUndo().action.onClick());
     expect(find("r1")).toBeDefined();
+  });
+
+  it("counts what was chosen: a live board that goes with its cards is one object", () => {
+    const sprintBoard = kanbanFixture({
+      id: "k1",
+      boardId: BOARD,
+      x: 0,
+      y: 400,
+      w: 600,
+      h: 300,
+      sourceRef: { tool: "sprint", entityId: "sprint-7" },
+    });
+    const cards = ["a", "b", "c"].map((part) =>
+      cardFixture({ id: `k1__${part}`, boardId: BOARD, x: 20, y: 450, frameId: "k1" })
+    );
+    useWorkspaceStore.setState({ whiteboardObjects: [s1, r1, sprintBoard, ...cards] });
+    const edit = renderBoard();
+    act(() => useCanvasStore.getState().setSelection(["k1"]));
+    act(() => edit().deleteSelected());
+    // Its cards went with it.
+    expect(find("k1__a")).toBeUndefined();
+    expect(lastUndo().label).toBe("Deleted 1 object");
+    act(() => lastUndo().action.onClick());
+    expect(find("k1__a")).toBeDefined();
+    act(() => useCanvasStore.getState().setSelection(["k1", "s1"]));
+    act(() => edit().cut());
+    expect(find("k1__b")).toBeUndefined();
+    expect(lastUndo().label).toBe("Cut 2 objects");
   });
 
   it("does nothing after a newer edit on the board", () => {
