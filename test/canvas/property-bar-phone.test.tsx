@@ -16,6 +16,11 @@ import {
   PropertyPanel,
   clampBarCenterX,
 } from "@/app/(tools)/canvas/components/property-panel";
+import {
+  BOARD_PORTAL_HOST_ATTR,
+  BoardPortalHost,
+} from "@/app/(tools)/canvas/components/board-portal-host";
+import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
 
 describe("clampBarCenterX", () => {
   const STAGE = 336; // the 360 px phone's stage
@@ -225,5 +230,40 @@ describe("PropertyPanel colour swatches", () => {
       "aria-pressed",
       "true"
     );
+  });
+});
+
+describe("PropertyPanel Tags popover", () => {
+  it("opens in the board's portal host, out of the bar's sideways scroll", () => {
+    const onPatch = vi.fn();
+    render(
+      <BoardPortalHost>
+        <PropertyPanel
+          selection={[stickyFixture({ tags: ["alpha"] })]}
+          selectionBbox={{ x: 100, y: 200, w: 200, h: 160 }}
+          camera={{ x: 0, y: 0, zoom: 1 }}
+          viewportHeight={600}
+          onPatch={onPatch}
+        />
+      </BoardPortalHost>
+    );
+    const trigger = screen.getByRole("button", { name: "Tags" });
+    expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+    fireEvent.click(trigger);
+    const popover = screen.getByRole("dialog", { name: "Tags" });
+    const host = document.querySelector(`[${BOARD_PORTAL_HOST_ATTR}]`);
+    expect(host).not.toBeNull();
+    expect(host!.contains(popover)).toBe(true);
+    // Not inside the bar, whose overflow cut the old popover off.
+    expect(trigger.closest("[class*='overflow-x-auto']")?.contains(popover)).toBe(false);
+    expect(popover.style.zIndex).toBe(String(BOARD_Z.tagsPopover));
+    // The input takes focus, as before; a new tag goes on the selection.
+    const input = within(popover).getByRole("textbox", { name: "Add tag" });
+    expect(document.activeElement).toBe(input);
+    fireEvent.change(input, { target: { value: "beta" } });
+    fireEvent.submit(input.closest("form")!);
+    expect(onPatch).toHaveBeenCalledWith([
+      expect.objectContaining({ patch: { tags: ["alpha", "beta"] } }),
+    ]);
   });
 });
