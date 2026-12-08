@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -163,6 +163,13 @@ async function openRun(title: string) {
   // The first open loads the run panel's module: give it time on a busy machine.
   return screen.findByRole("region", { name: title }, { timeout: 5000 });
 }
+// A card's question panel and the run load with next/dynamic. Warm them, so
+// the first test to open one does not pay the cold import inside its wait.
+beforeAll(async () => {
+  await import("@/app/(tools)/liberating-structures/components/invite-panel");
+  await import("@/app/(tools)/liberating-structures/run-panel");
+});
+
 beforeEach(() => {
   toastSpy.mockReset();
   logSpy.mockReset();
