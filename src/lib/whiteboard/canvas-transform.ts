@@ -77,7 +77,7 @@ export function fitToRects(
   rects: readonly Rect[],
   screenW: number,
   screenH: number,
-  padding = 0.1,
+  padding = 0.1
 ): Camera | null {
   if (rects.length === 0 || screenW <= 0 || screenH <= 0) return null;
   // Filter rects to finite + non-negative dimensions. Without this, a
@@ -86,9 +86,12 @@ export function fitToRects(
   // canvas blanks out until the user manually resets the camera.
   const valid = rects.filter(
     (r) =>
-      Number.isFinite(r.x) && Number.isFinite(r.y) &&
-      Number.isFinite(r.w) && Number.isFinite(r.h) &&
-      r.w >= 0 && r.h >= 0,
+      Number.isFinite(r.x) &&
+      Number.isFinite(r.y) &&
+      Number.isFinite(r.w) &&
+      Number.isFinite(r.h) &&
+      r.w >= 0 &&
+      r.h >= 0
   );
   if (valid.length === 0) return null;
   let union = valid[0];
@@ -114,6 +117,39 @@ export function fitToRects(
   // collapse to NaN if any of the divisions produced subnormal results.
   if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(zoom)) return null;
   return { x, y, zoom };
+}
+
+/** The camera's x (or y) that brings [lo, hi] into [safeLo, safeHi], or `at`. */
+function panAxis(at: number, lo: number, hi: number, safeLo: number, safeHi: number): number {
+  // Larger than the room: its centre goes to the room's centre.
+  if (hi - lo > safeHi - safeLo) return at + (lo + hi) / 2 - (safeLo + safeHi) / 2;
+  if (lo < safeLo) return at + lo - safeLo;
+  if (hi > safeHi) return at + hi - safeHi;
+  return at;
+}
+
+/**
+ * Pan (never zoom) just far enough to bring `rect` (world units) inside
+ * `safe` (viewport px, e.g. lib board-safe-rect's rect clear of the
+ * chrome), less `margin` px on each side. Already inside: the camera as it
+ * is. Along an axis it's larger than the room, its centre goes to the
+ * room's centre. A touch selection is revealed this way, with the view
+ * the person chose kept as it was.
+ */
+export function panRectIntoView(cam: Camera, rect: Rect, safe: Rect, margin = 8): Camera {
+  const z = safeZoom(cam.zoom);
+  const values = [rect.x, rect.y, rect.w, rect.h, safe.x, safe.y, safe.w, safe.h, cam.x, cam.y];
+  if (!values.every(Number.isFinite)) return cam;
+  const m = Math.max(0, Math.min(margin, safe.w / 2, safe.h / 2)) / z;
+  // The safe rect in world units under the camera as it is.
+  const left = cam.x + safe.x / z + m;
+  const top = cam.y + safe.y / z + m;
+  const right = cam.x + (safe.x + safe.w) / z - m;
+  const bottom = cam.y + (safe.y + safe.h) / z - m;
+  const x = panAxis(cam.x, rect.x, rect.x + rect.w, left, right);
+  const y = panAxis(cam.y, rect.y, rect.y + rect.h, top, bottom);
+  if (x === cam.x && y === cam.y) return cam;
+  return { x, y, zoom: cam.zoom };
 }
 
 /** Convenience for the "reset view" button — back to (0, 0) at 100%. */

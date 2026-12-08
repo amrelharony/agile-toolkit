@@ -7,6 +7,7 @@ import {
   panBy,
   centerOn,
   fitToRects,
+  panRectIntoView,
   resetCamera,
 } from "@/lib/whiteboard/canvas-transform";
 import { worldToScreen, type Camera } from "@/lib/geometry/bbox";
@@ -104,6 +105,51 @@ describe("fitToRects", () => {
     expect(tl.y).toBeGreaterThanOrEqual(-1);
     expect(br.x).toBeLessThanOrEqual(801);
     expect(br.y).toBeLessThanOrEqual(601);
+  });
+});
+
+describe("panRectIntoView", () => {
+  // A phone's board: 400 x 700 px, its bottom 140 px under the dock.
+  const safe = { x: 0, y: 0, w: 400, h: 560 };
+
+  it("leaves the camera as it is when the rect is already inside", () => {
+    const c = cam(0, 0, 1);
+    expect(panRectIntoView(c, { x: 50, y: 50, w: 100, h: 100 }, safe)).toBe(c);
+  });
+
+  it("pans just far enough to bring a rect under the dock up into the room", () => {
+    const c = cam(0, 0, 1);
+    const next = panRectIntoView(c, { x: 50, y: 600, w: 100, h: 80 }, safe);
+    expect(next.zoom).toBe(1);
+    expect(next.x).toBe(0);
+    // Its bottom (680) lands 8 px above the room's bottom (560).
+    expect(worldToScreen({ x: 50, y: 680 }, next).y).toBeCloseTo(552);
+  });
+
+  it("pans in screen px at the camera's zoom, never changing the zoom", () => {
+    const c = cam(100, 100, 2);
+    // Left of the view: screen x of 60 is -80 px.
+    const next = panRectIntoView(c, { x: 60, y: 150, w: 20, h: 20 }, safe);
+    expect(next.zoom).toBe(2);
+    expect(worldToScreen({ x: 60, y: 150 }, next).x).toBeCloseTo(8);
+    expect(next.y).toBe(100);
+  });
+
+  it("keeps clear of a safe rect that doesn't start at the board's corner", () => {
+    const inset = { x: 0, y: 56, w: 400, h: 504 };
+    const next = panRectIntoView(cam(0, 0, 1), { x: 10, y: 20, w: 40, h: 40 }, inset);
+    expect(worldToScreen({ x: 10, y: 20 }, next).y).toBeCloseTo(64);
+  });
+
+  it("centres a rect larger than the room along that axis", () => {
+    const next = panRectIntoView(cam(0, 0, 1), { x: 0, y: 0, w: 1000, h: 100 }, safe);
+    expect(next.zoom).toBe(1);
+    expect(worldToScreen({ x: 500, y: 0 }, next).x).toBeCloseTo(200);
+  });
+
+  it("returns the camera for non-finite input", () => {
+    const c = cam(0, 0, 1);
+    expect(panRectIntoView(c, { x: NaN, y: 0, w: 10, h: 10 }, safe)).toBe(c);
   });
 });
 
