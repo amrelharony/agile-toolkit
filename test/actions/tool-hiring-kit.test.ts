@@ -41,7 +41,8 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { HIRING_PLAN_KIND, type HiringPlan } from "@/lib/stores/workspace-types";
 import { exampleId } from "@/lib/utils/example-id";
 import { HIRING_LOCKED_TEXT } from "@/lib/hiring/lock";
-import { bankFor } from "@/lib/hiring/bank";
+import { bankFor, bankQuestion } from "@/lib/hiring/bank";
+import { quotedWords } from "@/lib/actions/confirm-words";
 import * as serverStore from "@/lib/actions/server-store";
 
 import "@/lib/actions/tools/hiring-kit";
@@ -272,6 +273,58 @@ describe("add_questions", () => {
     expect(ws().hiringPlans!.find((p) => p.id === "hire_l")!.questions).toHaveLength(1);
   });
 
+  it("names the role, the competency and the questions that go in on the confirm card", async () => {
+    const action = registry.get(`${T}.add_questions`)!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    useWorkspaceStore.setState({ hiringPlans: [plan(), lockedPlan(), examplePlan()] });
+    // A repeat and a question about something that isn't the work are left out, as the write leaves them.
+    expect(
+      await detail({
+        planId: "hire_a",
+        competencyId: "c2",
+        questions: [
+          {
+            text: "Tell me about your family and how it affects your hours.",
+            kind: "past",
+            lookFor: ["x"],
+          },
+          { text: "Do you like running meetings?", kind: "past", lookFor: ["x"] },
+          { text: "Tell me about a hard disagreement.", kind: "past", lookFor: ["x"] },
+          { text: "Walk me through a hard retro.", kind: "situation", lookFor: ["x"] },
+          { text: "Tell me about a team you calmed down.", kind: "past", lookFor: ["x"] },
+        ],
+      })
+    ).toBe(
+      "Role: “Scrum Master” · Competency: “Handling conflict” · Questions: “Tell me about a hard disagreement.”, “Walk me through a hard retro.” and 1 more"
+    );
+    // A bank question by its words, never its bank id.
+    expect(
+      await detail({ planId: "hire_a", competencyId: "c1", bankIds: ["sm-facilitation-1"] })
+    ).toBe(
+      `Role: “Scrum Master” · Competency: “Facilitation” · Questions: ${quotedWords(bankQuestion("sm-facilitation-1")!.text)}`
+    );
+    // The card reads the plan only: nothing is written.
+    expect(ws().hiringPlans!.find((p) => p.id === "hire_a")!.questions).toHaveLength(1);
+    // add_questions would refuse: the card falls back to its own reading.
+    const q = [{ text: "Tell me about a meeting you rescued.", kind: "past", lookFor: ["x"] }];
+    for (const [planId, competencyId] of [
+      ["hire_l", "c1"],
+      [exampleId("hiring-plan"), "c1"],
+      ["hire_a", "zz"],
+      ["nope", "c1"],
+    ]) {
+      expect(await detail({ planId, competencyId, questions: q }), planId).toBeNull();
+    }
+    expect(
+      await detail({
+        planId: "hire_a",
+        competencyId: "c1",
+        questions: [{ text: "Do you like running meetings?", kind: "past", lookFor: ["x"] }],
+      })
+    ).toBeNull();
+  });
+
   it("refuses a full plan", async () => {
     const full = plan({
       questions: Array.from({ length: 40 }, (_, i) => ({
@@ -291,6 +344,16 @@ describe("add_questions", () => {
         bankIds: ["sm-facilitation-1"],
       })
     ).toEqual({ added: false, reason: "full" });
+    const action = registry.get(`${T}.add_questions`)!;
+    expect(
+      await action.confirmDetail!(
+        action.paramsSchema.parse({
+          planId: "hire_a",
+          competencyId: "c1",
+          bankIds: ["sm-facilitation-1"],
+        }) as never
+      )
+    ).toBeNull();
   });
 
   it("writes the user's row over MCP, and refuses a locked one there too", async () => {
@@ -425,6 +488,22 @@ describe("set_status", () => {
       set: false,
       reason: "not_found",
     });
+  });
+
+  it("names the plan by its role on the confirm card, with the status as the page labels it", async () => {
+    const action = registry.get(`${T}.set_status`)!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    useWorkspaceStore.setState({ hiringPlans: [plan(), examplePlan()] });
+    expect(await detail({ planId: "hire_a", status: "closed" })).toBe(
+      "Role: “Scrum Master” · Status: Closed"
+    );
+    expect(await detail({ planId: "hire_a", status: "draft" })).toBe(
+      "Role: “Scrum Master” · Status: Draft"
+    );
+    // set_status would refuse: the card falls back to its own reading.
+    expect(await detail({ planId: exampleId("hiring-plan"), status: "closed" })).toBeNull();
+    expect(await detail({ planId: "nope", status: "closed" })).toBeNull();
   });
 });
 
