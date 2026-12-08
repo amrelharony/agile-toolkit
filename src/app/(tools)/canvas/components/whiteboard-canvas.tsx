@@ -383,11 +383,15 @@ export function WhiteboardCanvas({
   // `drawing` here — those have an active pointer capture, and their
   // pointer-up handler is the right place to finalise them.
   // Also exits text edit mode — switching tools means the user has moved
-  // on from the textarea.
+  // on from the textarea. Not an edit the same press opened as it put the
+  // tool back to Select (a new sticky's or text box's), which this used
+  // to close the moment it opened.
+  const editingAtToolRef = useRef(editingObjectId);
   useEffect(() => {
     setMarquee(null);
     setPendingConnectorFromId(null);
-    setEditingObjectId(null);
+    const editing = useCanvasStore.getState().editingObjectId;
+    if (editing === null || editing === editingAtToolRef.current) setEditingObjectId(null);
     // Close the cursor-chat composer when the user switches tools.
     // Without this, an open chat composer survives a tool change and
     // floats over the new tool's affordances (e.g. switching from
@@ -396,6 +400,11 @@ export function WhiteboardCanvas({
     setChatComposerScreen(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool]);
+  // After the effect above, so it sees the edit as it was before a change
+  // that set both.
+  useEffect(() => {
+    editingAtToolRef.current = editingObjectId;
+  }, [editingObjectId]);
 
   // ─── Multiplayer: realtime diff-sync + presence (cursors / selection)
   // Mounting both hooks is a no-op when Supabase env vars aren't set
