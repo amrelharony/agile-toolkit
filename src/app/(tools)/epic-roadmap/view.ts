@@ -11,6 +11,7 @@ import {
   currentQuarterIndex,
 } from "@/lib/roadmap/quarters";
 import {
+  epicName,
   epicRollup,
   epicSchedule,
   linkedStories,
@@ -18,14 +19,8 @@ import {
   type EpicSchedule,
 } from "@/lib/roadmap/rollup";
 
-/**
- * The epic's name as the page shows and announces it. The old blur editor
- * saved a blank title, which left rows, bars and button names ("Edit ")
- * with nothing to say.
- */
-export function epicName(epic: Pick<Epic, "title">): string {
-  return (epic.title ?? "").trim() || "Untitled epic";
-}
+/** The epic's name as the page shows and announces it (kept in the lib, where Amr's actions read it too). */
+export { epicName };
 
 /** Whether the epic's quarters can be read and run forwards, so it can be drawn. */
 export function hasValidQuarters(epic: Pick<Epic, "startQuarter" | "endQuarter">): boolean {

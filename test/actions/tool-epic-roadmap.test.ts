@@ -119,6 +119,65 @@ describe("tool.epic_roadmap rolls progress up from stories", () => {
     expect(c() && "epicId" in c()!).toBe(false);
   });
 
+  it("the link, unlink and horizon cards name the story and the epic, never their ids", async () => {
+    useWorkspaceStore.setState({
+      epicRoadmaps: [
+        {
+          id: "epicRoadmap:current",
+          epics: [
+            {
+              id: "3f2a9c1e-0b7d-4e5f-8a6b-1c2d3e4f5a6b",
+              title: "Checkout",
+              startQuarter: "2026 Q4",
+              endQuarter: "2026 Q4",
+              progress: 0,
+            },
+            { id: "e2", title: "  ", startQuarter: "2027 Q1", endQuarter: "2027 Q1", progress: 0 },
+          ],
+        },
+      ],
+      stories: [
+        story("s-pay", 3, "todo"),
+        {
+          ...story("s-card", 2, "todo", "3f2a9c1e-0b7d-4e5f-8a6b-1c2d3e4f5a6b"),
+          title: "Pay by card",
+        },
+        { ...story("s-old", 1, "todo", "gone"), title: "Old link" },
+      ],
+    });
+    const E1 = "3f2a9c1e-0b7d-4e5f-8a6b-1c2d3e4f5a6b";
+    const detail = (name: string, p: Record<string, unknown>) => {
+      const a = registry.get(`tool.epic_roadmap.${name}`)!;
+      return a.confirmDetail!(a.paramsSchema.parse(p) as never);
+    };
+    expect(await detail("link_story", { storyId: "s-pay", epicId: E1 })).toBe(
+      "Story: “s-pay” · Epic: “Checkout”"
+    );
+    expect(await detail("link_story", { storyId: "s-pay", epicId: "e2" })).toBe(
+      "Story: “s-pay” · Epic: “Untitled epic”"
+    );
+    expect(await detail("unlink_story", { storyId: "s-card", epicId: E1 })).toBe(
+      "Story: “Pay by card” · Epic: “Checkout”"
+    );
+    // An epic no longer on the roadmap: the story alone.
+    expect(await detail("unlink_story", { storyId: "s-old", epicId: "gone" })).toBe(
+      "Story: “Old link”"
+    );
+    // Nothing would change: the card falls back to its own reading.
+    expect(await detail("link_story", { storyId: "s-card", epicId: E1 })).toBeNull();
+    expect(await detail("link_story", { storyId: "s-pay", epicId: "nope" })).toBeNull();
+    expect(await detail("link_story", { storyId: "nope", epicId: E1 })).toBeNull();
+    expect(await detail("unlink_story", { storyId: "s-pay", epicId: E1 })).toBeNull();
+
+    expect(await detail("set_horizon", { epicId: E1, horizon: "next" })).toBe(
+      "Epic: “Checkout” · Move to: Next"
+    );
+    expect(await detail("set_horizon", { epicId: E1, horizon: null })).toBe(
+      "Epic: “Checkout” · Follows its quarters again"
+    );
+    expect(await detail("set_horizon", { epicId: "nope", horizon: "now" })).toBeNull();
+  });
+
   it("normalises quarters and rejects a reversed range or an unknown colour", async () => {
     const schema = registry.get("tool.epic_roadmap.add_epic")!.paramsSchema;
     expect(
