@@ -28,6 +28,14 @@
 import { z } from "zod";
 import { nanoid } from "nanoid";
 import { registry } from "../registry";
+import {
+  countWords,
+  dateWords,
+  detailLine,
+  quotedList,
+  quotedWords,
+  type DetailField,
+} from "../confirm-words";
 import { serverListEntities, serverUpsertEntity } from "../server-store";
 import {
   browserDecisionStore,
@@ -242,6 +250,23 @@ const NOT_FOUND = {
   message: "No meeting note with that id (see list_state).",
 };
 
+/**
+ * A note on a confirm card, as the page heads it (its meeting, then its
+ * day): "“Sprint Review”, 20 Nov 2026", or the day alone when the meeting
+ * has no name.
+ */
+function noteWords(note: Pick<MeetingNote, "meeting" | "date">): string {
+  const day = dateWords(note.date) ?? note.date;
+  const meeting = quotedWords(note.meeting ?? "");
+  return meeting ? `${meeting}, ${day}` : day;
+}
+
+/** An item on a confirm card: its kind as the page names one, and its words. */
+const itemField = (item: Pick<MeetingNoteItem, "kind" | "text">): DetailField => [
+  KIND_ONE[item.kind],
+  quotedWords(item.text),
+];
+
 /** The running sprint's last day, for "end of sprint". */
 async function sprintEndOf(store: NotesStore): Promise<string | undefined> {
   const active = (await store.sprints()).find((s) => s.status === "active" && !isExampleId(s.id));
@@ -417,15 +442,23 @@ const KeepParams = z.object({
     .max(20),
 });
 
-async function keepItems(store: NotesStore, params: z.infer<typeof KeepParams>): Promise<Out> {
-  const note = await findNote(store, params.noteId);
-  if (!note) return { kept: 0, ...NOT_FOUND };
-  const roster = await store.roster();
-  const at = new Date().toISOString();
+/**
+ * What keep_items keeps on a note, and how many it skips: each item open,
+ * with the roster's spelling of its owner, a due date only on or after the
+ * meeting and a quote only while it is a line of the notes; one already
+ * kept, and any past the note's room, skipped. Stores nothing: shared by
+ * the write and its confirm card.
+ */
+function planKeep(
+  note: MeetingNote,
+  roster: readonly TeamMember[],
+  items: z.infer<typeof KeepParams>["items"],
+  at: string
+): { kept: MeetingNoteItem[]; skipped: number } {
   const haystack = normalized(note.text);
   const kept: MeetingNoteItem[] = [];
   let skipped = 0;
-  for (const raw of params.items) {
+  for (const raw of items) {
     const found: FoundItem = {
       kind: raw.kind,
       text: raw.text,
@@ -447,8 +480,38 @@ async function keepItems(store: NotesStore, params: z.infer<typeof KeepParams>):
     }
     kept.push(keptItem(found, `${NOTE_ITEM_ID_PREFIX}${nanoid(8)}`, at));
   }
+  return { kept, skipped };
+}
+
+async function keepItems(store: NotesStore, params: z.infer<typeof KeepParams>): Promise<Out> {
+  const note = await findNote(store, params.noteId);
+  if (!note) return { kept: 0, ...NOT_FOUND };
+  const at = new Date().toISOString();
+  const { kept, skipped } = planKeep(note, await store.roster(), params.items, at);
   if (kept.length > 0) await store.put(stamped({ ...note, items: [...note.items, ...kept] }, at));
   return { kept: kept.length, skipped, itemIds: kept.map((i) => i.id) };
+}
+
+/**
+ * keep_items' confirm card line: the note as the page heads it and the
+ * first items it keeps by their words ("Notes: “Sprint Review”, 20 Nov
+ * 2026 · Items: “Update the copy”, “Fix the export” · 1 skipped"), read from
+ * keep_items' own plan, so an item already kept isn't named. Null, for the
+ * arguments read one by one, when it would keep nothing: no such note, or
+ * every item already kept or past the note's room.
+ */
+async function keepItemsDetail(params: z.infer<typeof KeepParams>): Promise<string | null> {
+  const note = await findNote(browserStore, params.noteId);
+  if (!note) return null;
+  const at = new Date().toISOString();
+  const { kept, skipped } = planKeep(note, await browserStore.roster(), params.items, at);
+  if (kept.length === 0) return null;
+  const fields: DetailField[] = [
+    ["Notes", noteWords(note)],
+    [kept.length === 1 ? "Item" : "Items", quotedList(kept.map((i) => i.text))],
+  ];
+  if (skipped > 0) fields.push([`${skipped} skipped`, ""]);
+  return detailLine(fields);
 }
 
 registry.register({
@@ -460,6 +523,7 @@ registry.register({
   description:
     "Keep items on a note, as the page's Keep does: each open, stamped, with the roster's spelling of its owner; a due date before the meeting and a quote that isn't a line of the notes are left off. One already kept (same kind, and the same words or the same quoted line) and any past the note's 50 are skipped. Params: noteId, items: {kind, text, detail?, owner?, due?, quote?}[] (1–20). Returns {kept, skipped, itemIds}.",
   paramsSchema: KeepParams,
+  confirmDetail: keepItemsDetail,
   handler: async (params) => keepItems(browserStore, params),
   mcpHandler: async (params, ctx) => keepItems(serverStore(ctx.userId), params),
 });
@@ -476,40 +540,60 @@ const SendParams = z.object({
     ),
 });
 
-async function send(store: NotesStore, params: z.infer<typeof SendParams>): Promise<Out> {
+/**
+ * What send sends, or why not (every refusal send makes before it makes the
+ * target). Writes nothing: shared by the write and its confirm card.
+ */
+async function planSend(
+  store: NotesStore,
+  params: z.infer<typeof SendParams>
+): Promise<{ note: MeetingNote; item: MeetingNoteItem; route: NoteRoute } | { refused: Out }> {
   const note = await findNote(store, params.noteId);
-  if (!note) return { sent: false, ...NOT_FOUND };
+  if (!note) return { refused: { sent: false, ...NOT_FOUND } };
   const item = note.items.find((i) => i.id === params.itemId);
-  if (!item) return { sent: false, reason: "item_not_found" };
-  if (isExampleId(note.id)) return { sent: false, reason: "example" };
+  if (!item) return { refused: { sent: false, reason: "item_not_found" } };
+  if (isExampleId(note.id)) return { refused: { sent: false, reason: "example" } };
   // As on the page: a dropped item isn't sent until it is opened again.
   if (item.status === "dropped") {
     return {
-      sent: false,
-      reason: "dropped",
-      message:
-        "It was dropped: open it again first (its status back to open, through workspace.meeting_note.update).",
+      refused: {
+        sent: false,
+        reason: "dropped",
+        message:
+          "It was dropped: open it again first (its status back to open, through workspace.meeting_note.update).",
+      },
     };
   }
   const route = routeOf(item.kind);
   if (!route) {
     return {
-      sent: false,
-      reason: "question",
-      message: "A question is never sent: mark it answered, or drop it.",
+      refused: {
+        sent: false,
+        reason: "question",
+        message: "A question is never sent: mark it answered, or drop it.",
+      },
     };
   }
   if (route !== params.route) {
     return {
-      sent: false,
-      reason: "wrong_route",
-      message: `A ${KIND_ONE[item.kind].toLowerCase()} goes to ${route}. Change its kind first (workspace.meeting_note.update) to send it elsewhere.`,
+      refused: {
+        sent: false,
+        reason: "wrong_route",
+        message: `A ${KIND_ONE[item.kind].toLowerCase()} goes to ${route}. Change its kind first (workspace.meeting_note.update) to send it elsewhere.`,
+      },
     };
   }
   const existing = (item.sentTo ?? []).find((l) => l.route === route);
   if (existing && (await store.target(existing)) !== "gone") {
-    return { sent: false, reason: "already_sent", targetId: existing.targetId };
+    return { refused: { sent: false, reason: "already_sent", targetId: existing.targetId } };
   }
+  return { note, item, route };
+}
+
+async function send(store: NotesStore, params: z.infer<typeof SendParams>): Promise<Out> {
+  const plan = await planSend(store, params);
+  if ("refused" in plan) return plan.refused;
+  const { note, item, route } = plan;
   const targetId = await store.send(route, itemSource(note, item));
   const at = new Date().toISOString();
   const link: HandoffLink = { route, targetId, at };
@@ -533,6 +617,18 @@ async function send(store: NotesStore, params: z.infer<typeof SendParams>): Prom
   };
 }
 
+/**
+ * send's confirm card line: the item by its kind and words, and where it
+ * goes as the page's Send menu names it ("Action: “Update the copy” · To:
+ * Retro Actions"), never a route's key. Null, for the arguments read one by
+ * one, when send would refuse (its own plan).
+ */
+async function sendDetail(params: z.infer<typeof SendParams>): Promise<string | null> {
+  const plan = await planSend(browserStore, params);
+  if ("refused" in plan) return null;
+  return detailLine([itemField(plan.item), ["To", ROUTE_PLACE[plan.route]]]);
+}
+
 registry.register({
   id: "tool.notes_to_actions.send",
   toolId: "tool.notes_to_actions",
@@ -542,6 +638,7 @@ registry.register({
   description:
     "Send a kept item where its kind goes, as the page's Send does: an action to Retro Actions with its owner and due date (retro-action; a retro is started if none is open), a decision to the Decision Log as a proposed record whose recommendation is what the meeting agreed, numbered next in the log (decision), a blocker to Impediments (impediment), a story to the backlog (backlog-story), a bug to Bug Triage (bug). The quote is never sent. The new item links back (sourceRef notes-to-actions) and the item turns 'sent'. Questions and example notes are never sent, and a dropped item isn't sent until it is opened again. Params: noteId, itemId, route. Returns {sent: true, route, targetId, href, place, noteDone} or {sent: false, reason: 'not_found' | 'item_not_found' | 'example' | 'dropped' | 'question' | 'wrong_route' | 'already_sent', message?, targetId?}.",
   paramsSchema: SendParams,
+  confirmDetail: sendDetail,
   handler: async (params) => send(browserStore, params),
   mcpHandler: async (params, ctx) => send(serverStore(ctx.userId), params),
 });
@@ -553,25 +650,44 @@ const ItemParams = z.object({
   itemId: z.string().min(1).max(64),
 });
 
+/**
+ * The item drop or answer changes, or why not: no such note or item, an
+ * answer for anything but a question, or an item no longer open. Shared by
+ * the write and its confirm card.
+ */
+function planStatus(
+  note: MeetingNote | null,
+  params: z.infer<typeof ItemParams>,
+  status: "dropped" | "answered"
+): { note: MeetingNote; item: MeetingNoteItem } | { refused: Out } {
+  if (!note) return { refused: { updated: false, ...NOT_FOUND } };
+  const item = note.items.find((i) => i.id === params.itemId);
+  if (!item) return { refused: { updated: false, reason: "item_not_found" } };
+  if (status === "answered" && item.kind !== "question") {
+    return {
+      refused: {
+        updated: false,
+        reason: "not_a_question",
+        message: "Only a question is answered.",
+      },
+    };
+  }
+  if (item.status !== "open") {
+    return {
+      refused: { updated: false, reason: "not_open", message: `It is ${item.status} already.` },
+    };
+  }
+  return { note, item };
+}
+
 async function setStatus(
   store: NotesStore,
   params: z.infer<typeof ItemParams>,
   status: "dropped" | "answered"
 ): Promise<Out> {
-  const note = await findNote(store, params.noteId);
-  if (!note) return { updated: false, ...NOT_FOUND };
-  const item = note.items.find((i) => i.id === params.itemId);
-  if (!item) return { updated: false, reason: "item_not_found" };
-  if (status === "answered" && item.kind !== "question") {
-    return { updated: false, reason: "not_a_question", message: "Only a question is answered." };
-  }
-  if (item.status !== "open") {
-    return {
-      updated: false,
-      reason: "not_open",
-      message: `It is ${item.status} already.`,
-    };
-  }
+  const plan = planStatus(await findNote(store, params.noteId), params, status);
+  if ("refused" in plan) return plan.refused;
+  const { note, item } = plan;
   const next = stamped({
     ...note,
     items: note.items.map((i) => (i.id === item.id ? { ...i, status } : i)),
@@ -579,6 +695,20 @@ async function setStatus(
   await store.put(next);
   return { updated: true, status, noteDone: isNoteDone(next) };
 }
+
+/**
+ * drop's and answer's confirm card line: the item by its kind and words,
+ * then the note it was kept from as the page heads it ("Question: “Staging
+ * or live?” · Notes: “Sprint Review”, 20 Nov 2026"). Null, for the
+ * arguments read one by one, when the change would be refused (planStatus).
+ */
+const statusDetail =
+  (status: "dropped" | "answered") =>
+  async (params: z.infer<typeof ItemParams>): Promise<string | null> => {
+    const plan = planStatus(await findNote(browserStore, params.noteId), params, status);
+    if ("refused" in plan) return null;
+    return detailLine([itemField(plan.item), ["Notes", noteWords(plan.note)]]);
+  };
 
 registry.register({
   id: "tool.notes_to_actions.drop",
@@ -589,6 +719,7 @@ registry.register({
   description:
     "Drop an open item kept from a note: it isn't real, or no longer needed. Params: noteId, itemId. Returns {updated: true, status: 'dropped', noteDone} or {updated: false, reason: 'not_found' | 'item_not_found' | 'not_open', message?}.",
   paramsSchema: ItemParams,
+  confirmDetail: statusDetail("dropped"),
   handler: async (params) => setStatus(browserStore, params, "dropped"),
   mcpHandler: async (params, ctx) => setStatus(serverStore(ctx.userId), params, "dropped"),
 });
@@ -602,18 +733,43 @@ registry.register({
   description:
     "Mark an open question kept from a note answered: it needs no tool. Params: noteId, itemId. Returns {updated: true, status: 'answered', noteDone} or {updated: false, reason: 'not_found' | 'item_not_found' | 'not_a_question' | 'not_open', message?}.",
   paramsSchema: ItemParams,
+  confirmDetail: statusDetail("answered"),
   handler: async (params) => setStatus(browserStore, params, "answered"),
   mcpHandler: async (params, ctx) => setStatus(serverStore(ctx.userId), params, "answered"),
 });
 
 /* ── tool.notes_to_actions.forget_text ───────────────────────────────── */
 
+/** The note forget_text clears, or why not: no such note, or its text already forgotten. */
+function planForget(note: MeetingNote | null): { note: MeetingNote } | { refused: Out } {
+  if (!note) return { refused: { forgotten: false, ...NOT_FOUND } };
+  if (note.forgottenAt && !note.text) {
+    return { refused: { forgotten: false, reason: "already_forgotten" } };
+  }
+  return { note };
+}
+
 async function forget(store: NotesStore, params: z.infer<typeof NoteParams>): Promise<Out> {
-  const note = await findNote(store, params.noteId);
-  if (!note) return { forgotten: false, ...NOT_FOUND };
-  if (note.forgottenAt && !note.text) return { forgotten: false, reason: "already_forgotten" };
+  const plan = planForget(await findNote(store, params.noteId));
+  if ("refused" in plan) return plan.refused;
+  const { note } = plan;
   await store.put(stamped(forgetText(note, new Date().toISOString())));
   return { forgotten: true, itemsKept: note.items.length };
+}
+
+/**
+ * forget_text's confirm card line: the note as the page heads it, and the
+ * items it keeps ("Notes: “Sprint Review”, 20 Nov 2026 · Keeps its 6
+ * items"). Null, for the arguments read one by one, when there is no such
+ * note or its text is forgotten already.
+ */
+async function forgetDetail(params: z.infer<typeof NoteParams>): Promise<string | null> {
+  const plan = planForget(await findNote(browserStore, params.noteId));
+  if ("refused" in plan) return null;
+  const kept = plan.note.items.length;
+  const fields: DetailField[] = [["Notes", noteWords(plan.note)]];
+  if (kept > 0) fields.push([`Keeps its ${countWords(kept, "item")}`, ""]);
+  return detailLine(fields);
 }
 
 registry.register({
@@ -625,6 +781,7 @@ registry.register({
   description:
     "Forget a note's pasted text, as the page's 'Forget the notes' does: the text and every item's quote go; the items kept, their details and where they were sent stay. Params: noteId. Returns {forgotten: true, itemsKept} or {forgotten: false, reason: 'not_found' | 'already_forgotten'}.",
   paramsSchema: NoteParams,
+  confirmDetail: forgetDetail,
   handler: async (params) => forget(browserStore, params),
   mcpHandler: async (params, ctx) => forget(serverStore(ctx.userId), params),
 });
