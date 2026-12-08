@@ -14,6 +14,7 @@
 import { z } from "zod";
 import { nanoid } from "nanoid";
 import { defineCrudActions, type CrudEnv } from "../define-crud";
+import { countWords, dateWords, detailLine, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   AARRR_STAGES,
@@ -234,6 +235,7 @@ import { strategyMapProblems } from "@/lib/strategy-map/rules";
 import { SCRUM_PATTERN_IDS } from "@/lib/scrum-patterns/ids";
 import { hiringPlanLockProblem } from "@/lib/hiring/lock";
 import { linkConfirmLine, teamRemoval } from "@/lib/team-topologies/model";
+import { charterSentence } from "@/lib/test-sessions/model";
 import { delegationBoardProblems, teamValueSetProblems } from "@/lib/management-kit/rows";
 import { HYPOTHESIS_UNIT_MAX } from "@/lib/hypotheses/model";
 import { isExampleId } from "@/lib/utils/example-id";
@@ -5010,6 +5012,45 @@ const ItemId = z.string().min(1).max(64);
 /** Where an item was sent: one link per route, as every hand-off source records it. */
 const SentTo = z.array(HandoffLinkSchema).optional();
 
+/**
+ * A record on its delete card (confirmName), as its page names it:
+ * "Persona: “Busy Brenda”", then what else says which one ("Day: 8 Dec
+ * 2026", "4 questions"; a field with no words is left out). Null, so the
+ * card falls back to its own reading, when the record has no words to be
+ * named by.
+ */
+function deleteName(
+  label: string,
+  text: string | null | undefined,
+  ...more: readonly (readonly [string, string | null | undefined])[]
+): string | null {
+  const words = label ? quotedWords(text ?? "") : (text ?? "").trim();
+  if (!words) return null;
+  const fields: DetailField[] = [[label, words]];
+  for (const [name, said] of more) if (said) fields.push([name, said]);
+  return detailLine(fields);
+}
+
+/** "4 questions", or "" for none: a count a delete card names only when there is one. */
+const countOf = (n: number, unit: string): string => (n > 0 ? countWords(n, unit) : "");
+
+/**
+ * A team's delete card: the team by name, then the links and load checks
+ * the delete takes with it (teamRemoval, as remove does), so the card says
+ * all that goes.
+ */
+function orgTeamDeleteName(team: OrgTeam): string | null {
+  const gone = teamRemoval(
+    team.id,
+    rowsOnly(ws().teamInteractions),
+    rowsOnly(ws().assessmentRounds)
+  );
+  const also = [countOf(gone.links.length, "link"), countOf(gone.rounds.length, "load check")]
+    .filter(Boolean)
+    .join(" and ");
+  return deleteName("Team", team.name, ["", also && `Also removes its ${also}`]);
+}
+
 /* P2.1 — Example Mapping. Planning Poker's estimates without a meeting
  * (pokerAsyncRounds) have no CRUD: their replies hold other people's names
  * and notes. */
@@ -5092,6 +5133,7 @@ defineCrudActions<ExampleMap>({
   remove: (id) => ws().removeExampleMap(id),
   generateId: () => `exmap_${nanoid(8)}`,
   prepare: (next, current) => stampedTimes(next, current),
+  confirmName: (m) => deleteName("Story", m.title),
 });
 
 /* P2.2 — Bug Triage, Hill Chart, Test Sessions and Notes to Actions. */
@@ -5141,6 +5183,7 @@ defineCrudActions<BugReport>({
   remove: (id) => ws().removeBugReport(id),
   generateId: () => `bug_${nanoid(8)}`,
   prepare: (next, current) => stampedTimes(next, current),
+  confirmName: (b) => deleteName("Bug", b.title),
 });
 
 /** A spot on the hill: a whole number from 0 (just started) to 100 (done); 50 is the top. */
@@ -5197,6 +5240,7 @@ defineCrudActions<HillChart>({
   remove: (id) => ws().removeHillChart(id),
   generateId: () => `hill_${nanoid(8)}`,
   prepare: (next, current) => stampedTimes(next, current),
+  confirmName: (c) => deleteName("Hill chart", c.title),
 });
 
 /** A whole percent. */
@@ -5257,6 +5301,7 @@ defineCrudActions<TestSession>({
   remove: (id) => ws().removeTestSession(id),
   generateId: () => `tsess_${nanoid(8)}`,
   prepare: (next, current) => stampedTimes(next, current),
+  confirmName: (s) => deleteName("Charter", charterSentence(s.charter)),
 });
 
 const MeetingNoteSchema = z
@@ -5304,6 +5349,9 @@ defineCrudActions<MeetingNote>({
   remove: (id) => ws().removeMeetingNote(id),
   generateId: () => `mnote_${nanoid(8)}`,
   prepare: (next, current) => stampedTimes(next, current),
+  confirmName: (n) =>
+    deleteName("Meeting", n.meeting, ["Day", dateWords(n.date)]) ??
+    deleteName("Notes", n.text, ["Day", dateWords(n.date)]),
 });
 
 /* P2.3 — Product Canvas. Its items are the sectioned kit's, keyed by the
@@ -5397,6 +5445,7 @@ defineCrudActions<ProductCanvas>({
   generateId: () => `pcanvas_${nanoid(8)}`,
   prepare: (next, current) =>
     stampedTimes(unlessRefused(next, productCanvasWriteProblems(next, current)), current),
+  confirmName: (c) => deleteName("Canvas", c.title),
 });
 
 /* P2.4 — Impact Map and Strategy Tree (one StrategyMap entity, by format)
@@ -5460,6 +5509,7 @@ defineCrudActions<StrategyMap>({
   generateId: () => `strategyMap_${nanoid(8)}`,
   prepare: (next, current) =>
     stampedTimes(unlessRefused(next, strategyMapProblems(next, current)), current),
+  confirmName: (m) => deleteName("Tree", m.title),
 });
 
 /** A persona's goals, frustrations or habits: short points, at most TOOL_LIST_MAX.personaPoints. */
@@ -5496,6 +5546,7 @@ defineCrudActions<Persona>({
   remove: (id) => ws().removePersona(id),
   generateId: () => `persona_${nanoid(8)}`,
   prepare: (next, current) => stampedTimes(next, current),
+  confirmName: (p) => deleteName("Persona", p.name),
 });
 
 /* P2.5 — Product Metrics, the A/B Calculator and the EBM Dashboard. */
@@ -5632,6 +5683,7 @@ defineCrudActions<ProductMetric>({
   generateId: () => `metric_${nanoid(8)}`,
   prepare: prepareProductMetric,
   beforeWrite: beforeProductMetricWrite,
+  confirmName: (m) => deleteName("Metric", m.name),
 });
 
 /** A whole-number count, 0 or more. */
@@ -5704,6 +5756,7 @@ defineCrudActions<AbTest>({
   remove: (id) => ws().removeAbTest(id),
   generateId: () => `abtest_${nanoid(8)}`,
   prepare: (next, current) => stampedTimes(next, current),
+  confirmName: (t) => deleteName("Test", t.name),
 });
 
 /** A key value area's score, from 0 to 1. */
@@ -5741,6 +5794,9 @@ defineCrudActions<EbmBoard>({
   upsert: (x) => ws().upsertEbmBoard(x),
   remove: (id) => ws().removeEbmBoard(id),
   prepare: (next, current) => stampedTimes(next, current),
+  confirmName: (b) =>
+    deleteName("Strategic goal", b.strategicGoal, ["", countOf(b.reviews.length, "review")]) ??
+    deleteName("", countOf(b.reviews.length, "review")),
 });
 
 /* P2.6 — Kanban's Definition of Workflow, one document. Flow Insights reads
@@ -5855,6 +5911,7 @@ defineCrudActions<WorkflowDefinition>({
   upsert: (x) => ws().upsertWorkflowDefinition(x),
   remove: (id) => ws().removeWorkflowDefinition(id),
   prepare: (next, current) => stampedTimes(next, current),
+  confirmName: (d) => deleteName("Work item", d.workItem),
 });
 
 /* P2.7 — Improve: an A3 or an Improvement Kata. Root Cause's causal loop
@@ -6001,6 +6058,7 @@ defineCrudActions<Improvement>({
   generateId: () => `improve_${nanoid(8)}`,
   prepare: prepareImprovement,
   beforeWrite: beforeImprovementWrite,
+  confirmName: (i) => deleteName("Improvement", i.title),
 });
 
 /* P2.8 — Kickoff. Its items are the sectioned kit's (sectionsSchema), with a
@@ -6080,6 +6138,7 @@ defineCrudActions<Kickoff>({
     if (problem) throw new Error(`${problem} Nothing was saved.`);
     return stampedTimes(next, current);
   },
+  confirmName: (k) => deleteName("Kickoff", k.title),
 });
 
 /* P2.9 — Team Time: people, meeting-time polls and rotations. The rules a
@@ -6151,6 +6210,7 @@ defineCrudActions<TeamTimePerson>({
   generateId: () => `ttp_${nanoid(8)}`,
   prepare: (next, current) => stampedTimes(unlessRefused(next, personProblems(next)), current),
   beforeWrite: beforeTeamTimePersonWrite,
+  confirmName: (p) => deleteName("Person", p.name),
 });
 
 const TeamTimePollSchema = z.object({
@@ -6188,6 +6248,7 @@ defineCrudActions<TeamTimePoll>({
   remove: (id) => ws().removeTeamTimePoll(id),
   generateId: () => `ttpoll_${nanoid(8)}`,
   prepare: (next, current) => stampedTimes(unlessRefused(next, pollProblems(next)), current),
+  confirmName: (p) => deleteName("Poll", p.title),
 });
 
 const TeamTimeRotationSchema = z.object({
@@ -6244,6 +6305,7 @@ defineCrudActions<TeamTimeRotation>({
   remove: (id) => ws().removeTeamTimeRotation(id),
   generateId: () => `ttrot_${nanoid(8)}`,
   prepare: (next, current) => stampedTimes(unlessRefused(next, rotationProblems(next)), current),
+  confirmName: (r) => deleteName("Meeting", r.meeting),
 });
 
 /* ────────────────────────────────────────────────────────────────────
@@ -6453,6 +6515,7 @@ defineCrudActions<AssessmentRound>({
   beforeWrite: async (_next, current) => {
     if (current && isPrivateView(current)) throw new Error(PRIVATE_VIEW_REFUSAL);
   },
+  confirmName: (r) => deleteName("Round", r.name, ["Taken", dateWords(r.date)]),
 });
 
 /** A question's time limit in seconds, one of QUIZ_SECONDS_CHOICES (0: no time limit). */
@@ -6584,6 +6647,7 @@ defineCrudActions<QuizBank>({
       throw new Error("A quiz keeps the tool it was made in. Nothing was saved.");
     }
   },
+  confirmName: (q) => deleteName("Quiz", q.title, ["", countOf(q.questions.length, "question")]),
 });
 
 /* P3.5 — Scrum Guide & Patterns (the patterns the team uses), Quiz (results,
@@ -6629,6 +6693,7 @@ defineCrudActions<ScrumPatternLog>({
   upsert: (x) => ws().upsertScrumPatternLog(x),
   remove: (id) => ws().removeScrumPatternLog(id),
   prepare: (next, current) => stampedTimes(next, current),
+  confirmName: (l) => deleteName("", countOf(l.marks.length, "marked pattern")),
 });
 
 const QuizRunQuestionSchema = z
@@ -6683,6 +6748,7 @@ defineCrudActions<QuizRun>({
   remove: (id) => ws().removeQuizRun(id),
   generateId: () => `qrun_${nanoid(8)}`,
   prepare: (next, current) => stampedTimes(next, current),
+  confirmName: (r) => deleteName("Quiz", r.title, ["Played", dateWords(r.day)]),
 });
 
 /** An audit line's or a growth area's id: a lowercase letter, then up to 23 lowercase letters, digits or hyphens. */
@@ -6719,6 +6785,11 @@ defineCrudActions<SmAudit>({
   remove: (id) => ws().removeSmAudit(id),
   generateId: () => `saud_${nanoid(8)}`,
   prepare: (next, current) => stampedTimes(next, current),
+  confirmName: (a) =>
+    deleteName("", a.day && `Audit of ${dateWords(a.day) ?? a.day}`, [
+      "",
+      countOf(a.lines.length, "answer"),
+    ]),
 });
 
 const SM_STEP_OPEN: readonly SmGrowthStep["status"][] = ["todo", "doing"];
@@ -6771,6 +6842,7 @@ defineCrudActions<SmGrowthStep, number>({
       );
     }
   },
+  confirmName: (s) => deleteName("Step", s.text),
 });
 
 /* P3.6 — Training Planner (4Cs training plans), the Community of Practice
@@ -6895,6 +6967,7 @@ defineCrudActions<TrainingPlan>({
   remove: (id) => ws().removeTrainingPlan(id),
   generateId: () => `tplan_${nanoid(8)}`,
   prepare: (next, current) => stampedTimes(next, current),
+  confirmName: (p) => deleteName("Plan", p.title),
 });
 
 const PracticeCommunitySchema = z
@@ -6991,6 +7064,7 @@ defineCrudActions<PracticeCommunity>({
     if (problem) throw new Error(`${problem} Nothing was saved.`);
     return stampedTimes(next, current);
   },
+  confirmName: (c) => deleteName("Community", c.name),
 });
 
 const CommunitySessionSchema = z.object({
@@ -7068,6 +7142,7 @@ defineCrudActions<CommunitySession>({
       "The topics it covered stay done in their community, which shows them as done in a removed session.",
     server: (userId, id) => serverDeleteEntity(userId, COMMUNITY_SESSION_KIND, id),
   },
+  confirmName: (s) => deleteName("Session", s.title, ["Met", dateWords(s.date)]),
 });
 
 /** A hiring plan's look-for, follow-up or score anchor, at most this many characters. */
@@ -7165,6 +7240,7 @@ defineCrudActions<HiringPlan>({
       "Deleting a plan here leaves its candidates in the Hiring Kit, under Candidates of a removed role, until they're removed there or expire.",
     server: (userId, id) => serverDeleteEntity(userId, HIRING_PLAN_KIND, id),
   },
+  confirmName: (p) => deleteName("Role", p.role),
 });
 
 /* P3.7 — the Management Kit: delegation boards and team value sets. Its
@@ -7229,6 +7305,7 @@ defineCrudActions<DelegationBoard>({
   generateId: () => `dlg_${nanoid(8)}`,
   prepare: (next, current) =>
     stampedTimes(unlessRefused(next, delegationBoardProblems(next, current)), current),
+  confirmName: (b) => deleteName("Board", b.title),
 });
 
 /** A value's id: a deck value's, or one of the team's own ("own-1" … "own-10"). */
@@ -7325,6 +7402,7 @@ defineCrudActions<TeamValueSet>({
   generateId: () => `tvs_${nanoid(8)}`,
   prepare: (next, current) =>
     stampedTimes(unlessRefused(next, teamValueSetProblems(next, current)), current),
+  confirmName: (v) => deleteName("Values", v.title),
 });
 
 /* P3.8 — workshop runs (Liberating Structures & Workshops), Open Space
@@ -7377,6 +7455,7 @@ defineCrudActions<WorkshopRun>({
   remove: (id) => ws().removeWorkshopRun(id),
   generateId: () => `wsrun_${nanoid(8)}`,
   prepare: (next, current) => stampedTimes(next, current),
+  confirmName: (r) => deleteName("Run", r.title),
 });
 
 const OpenSpaceSessionSchema = boardCardSchema({
@@ -7453,6 +7532,7 @@ defineCrudActions<OpenSpaceEvent>({
   remove: (id) => ws().removeOpenSpaceEvent(id),
   generateId: () => `ospace_${nanoid(8)}`,
   prepare: (next, current) => stampedTimes(next, current),
+  confirmName: (e) => deleteName("Event", e.title),
 });
 
 /** A look-back's answer, at most this many characters (a wall post's, WALL_LIMITS.maxPostChars). */
@@ -7532,6 +7612,7 @@ defineCrudActions<ProductGame>({
   remove: (id) => ws().removeProductGame(id),
   generateId: () => `pgame_${nanoid(8)}`,
   prepare: (next, current) => stampedTimes(next, current),
+  confirmName: (g) => deleteName("Game", g.title),
 });
 
 /* P3.10 — Team Types (the team map: its teams and how they work together),
@@ -7658,6 +7739,7 @@ defineCrudActions<OrgTeam>({
       await serverDeleteEntity(userId, ORG_TEAM_KIND, id);
     },
   },
+  confirmName: orgTeamDeleteName,
 });
 
 const TeamInteractionSchema = z
@@ -7735,6 +7817,7 @@ defineCrudActions<TeamInteraction, readonly OrgTeam[]>({
     }
   },
   confirmDetail: teamInteractionDetail,
+  confirmName: (l) => linkConfirmLine(l, {}, ws().orgTeams ?? []),
 });
 
 const ReteamingSchema = z
@@ -7814,6 +7897,7 @@ defineCrudActions<Reteaming>({
   remove: (id) => ws().removeReteaming(id),
   generateId: () => `reteam_${nanoid(8)}`,
   prepare: (next, current) => stampedTimes(next, current),
+  confirmName: (r) => deleteName("Reteaming", r.title),
 });
 
 const MeddlersGameSchema = z
@@ -7921,6 +8005,7 @@ defineCrudActions<MeddlersGame>({
   remove: (id) => ws().removeMeddlersGame(id),
   generateId: () => `meddlers_${nanoid(8)}`,
   prepare: (next, current) => stampedTimes(next, current),
+  confirmName: (g) => deleteName("Game", g.title),
 });
 
 const MultiTeamRefinementSchema = z
@@ -7990,4 +8075,5 @@ defineCrudActions<MultiTeamRefinement>({
       ]);
     }
   },
+  confirmName: (s) => deleteName("Session", s.title, ["Day", dateWords(s.date)]),
 });
