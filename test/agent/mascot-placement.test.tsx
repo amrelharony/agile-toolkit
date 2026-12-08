@@ -311,12 +311,12 @@ describe("safe areas", () => {
 });
 
 describe("his panel stays on screen when he has stepped aside", () => {
-  // [screen, phone?, box height]: the phone figure is 96×104, larger screens 132×143.
+  // [screen, box height]: the phone figure is 96×104, larger screens 132×143.
   const screens = [
-    { name: "360x640", h: 640, phone: true, boxH: 104 },
-    { name: "375x812", h: 812, phone: true, boxH: 104 },
-    { name: "812x375 landscape", h: 375, phone: false, boxH: 143 },
-    { name: "768x1024 tablet", h: 1024, phone: false, boxH: 143 },
+    { name: "360x640", h: 640, boxH: 104 },
+    { name: "375x812", h: 812, boxH: 104 },
+    { name: "812x375 landscape", h: 375, boxH: 143 },
+    { name: "768x1024 tablet", h: 1024, boxH: 143 },
   ];
   const lifts = [0, 48, 96, 144];
 
@@ -325,7 +325,7 @@ describe("his panel stays on screen when he has stepped aside", () => {
       it(`${s.name}${insetBottom ? " with a home indicator" : ""}: below the header, above the edge`, () => {
         for (const lift of lifts) {
           for (const corner of ["bottomRight", "bottomLeft", "topRight", "topLeft"] as Corner[]) {
-            const box = panelBox(panelPos(corner, true, s.boxH, s.phone, lift), s.h, insetBottom);
+            const box = panelBox(panelPos(corner, true, s.boxH, lift), s.h, insetBottom);
             const where = `${corner} lift ${lift}`;
             // Its title row (Close, New chat, History) clears the header...
             expect(box.top, where).toBeGreaterThanOrEqual(HEADER_H + 8 - 0.01);
@@ -341,10 +341,10 @@ describe("his panel stays on screen when he has stepped aside", () => {
 
   it("follows him up while there's room, getting shorter instead of leaving the screen", () => {
     // 360x640, bottom right: at home the panel is its usual height above his head.
-    const home = panelBox(panelPos("bottomRight", true, 104, true, 0), 640);
+    const home = panelBox(panelPos("bottomRight", true, 104, 0), 640);
     expect(home.height).toBeCloseTo(0.68 * 640);
     // Stepped up 144 px: still right above his head (it moved up 144 px), only shorter.
-    const lifted = panelBox(panelPos("bottomRight", true, 104, true, 144), 640);
+    const lifted = panelBox(panelPos("bottomRight", true, 104, 144), 640);
     expect(lifted.bottom).toBeCloseTo(home.bottom - 144);
     expect(lifted.top).toBeCloseTo(HEADER_H + 8);
     expect(lifted.height).toBeLessThan(home.height);
@@ -352,21 +352,19 @@ describe("his panel stays on screen when he has stepped aside", () => {
 
   it("is unchanged on a desktop and on phones at home", () => {
     // 1440x900 desktop: the usual 560 px panel right above him, as before.
-    const desktop = panelBox(panelPos("bottomRight", true, 143, false, 0), 900);
+    const desktop = panelBox(panelPos("bottomRight", true, 143, 0), 900);
     expect(desktop.height).toBe(560);
     expect(900 - desktop.bottom).toBeCloseTo(131.6875);
     // Phones at home: the usual min(68vh, 560px).
-    expect(panelBox(panelPos("bottomRight", true, 104, true, 0), 640).height).toBeCloseTo(
-      0.68 * 640
-    );
-    expect(panelBox(panelPos("bottomRight", true, 104, true, 0), 915).height).toBe(560);
+    expect(panelBox(panelPos("bottomRight", true, 104, 0), 640).height).toBeCloseTo(0.68 * 640);
+    expect(panelBox(panelPos("bottomRight", true, 104, 0), 915).height).toBe(560);
   });
 
   it("takes its usual size from PANEL_SIZE, the one source for its style and its room", () => {
     // The usual card, as before the revamp (the numbers above rest on it).
     expect(PANEL_SIZE.normal).toEqual({ width: "min(92vw, 380px)", height: "min(68vh, 560px)" });
     // Enlarged on a 1440x900 desktop: still right above him, as tall as fits under the header.
-    const large = panelBox(panelPos("bottomRight", true, 143, false, 0, "large"), 900, 0, "large");
+    const large = panelBox(panelPos("bottomRight", true, 143, 0, "large"), 900, 0, "large");
     expect(900 - large.bottom).toBeCloseTo(131.6875);
     expect(large.top).toBeCloseTo(HEADER_H + 8);
     expect(large.height).toBeGreaterThan(560);
@@ -380,7 +378,7 @@ describe("his panel stays on screen when he has stepped aside", () => {
     it(`${s.name}: the enlarged panel stays below the header and on screen`, () => {
       for (const lift of [0, 48, 144]) {
         for (const corner of ["bottomRight", "bottomLeft", "topRight", "topLeft"] as Corner[]) {
-          const box = panelBox(panelPos(corner, true, 143, false, lift, "large"), s.h, 0, "large");
+          const box = panelBox(panelPos(corner, true, 143, lift, "large"), s.h, 0, "large");
           const where = `${corner} lift ${lift}`;
           expect(box.top, where).toBeGreaterThanOrEqual(HEADER_H + 8 - 0.01);
           expect(box.bottom, where).toBeLessThanOrEqual(s.h + 0.01);
@@ -1072,7 +1070,7 @@ describe("his panel doesn't jump when his figure arrives (audit critic2-5)", () 
       const at = { bottom: before.style.bottom, maxHeight: before.style.maxHeight };
       // It already stands where he will: right above his figure's head.
       expect(panelBox(at, s.h).bottom).toBeCloseTo(
-        panelBox(panelPos("bottomRight", true, s.boxH, s.phone), s.h).bottom
+        panelBox(panelPos("bottomRight", true, s.boxH), s.h).bottom
       );
 
       act(() => {

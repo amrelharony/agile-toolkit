@@ -74,9 +74,10 @@ export function launcherPlateCss(axis: "w" | "h"): string {
   return `max(${LAUNCHER_PLATE[axis]}px, ${LAUNCHER_PLATE_REM[axis]}rem, var(${measured}, 0px))`;
 }
 /**
- * How much of the empty box (in sheet px) may sit past the screen edge: all the
- * space below his feet when parked at the bottom, most of the headroom when
- * parked at the top. A margin is left there because he jumps into it.
+ * How much of the empty box (in sheet px) may sit past his edge: all the space
+ * below his feet past the screen's bottom when parked at the bottom, most of the
+ * headroom under the header when parked at the top. A margin is left there
+ * because he jumps into it.
  */
 export const FEET_TRIM = SHEET.cellH - FIGURE_BOTTOM;
 export const HEAD_TRIM = 16;

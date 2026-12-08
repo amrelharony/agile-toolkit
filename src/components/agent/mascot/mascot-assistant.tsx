@@ -387,18 +387,15 @@ function phoneBandHeight(c: Corner, figure: boolean, boxH: number): number {
 }
 
 /**
- * What his corner's offset is measured from on a phone: the header's bottom (the
- * header publishes its height, top safe area included, as --header-h), or the
- * home indicator.
+ * Offset from his edge, on every screen: a top corner hangs from the header's
+ * bottom (the header publishes its height, top safe area included, as
+ * --header-h), a bottom one stands clear of the home indicator. Never from the
+ * screen's top: the sticky header stacks above him, so there it hid his head
+ * and its buttons took the taps meant for him.
  */
-function phoneEdge(c: Corner): string {
-  return c.startsWith("top") ? "var(--header-h, 56px)" : "env(safe-area-inset-bottom, 0px)";
-}
-
-/** Offset from his edge: a phone's strip, or the screen clear of the home indicator. */
-function edgeOffset(c: Corner, px: number, phone: boolean): string | number {
-  if (phone) return `calc(${px}px + ${phoneEdge(c)})`;
-  return c.startsWith("top") ? px : `calc(${px}px + env(safe-area-inset-bottom, 0px))`;
+function edgeOffset(c: Corner, px: number): string {
+  const edge = c.startsWith("top") ? "var(--header-h, 56px)" : "env(safe-area-inset-bottom, 0px)";
+  return `calc(${px}px + ${edge})`;
 }
 
 /**
@@ -433,14 +430,8 @@ function readRail(): number | null {
  * Fixed-position style for the float button at a corner (default ≈ bottom-1
  * right-2). `lift` moves him off his edge when he steps aside for a control.
  */
-function buttonPos(
-  c: Corner,
-  figure: boolean,
-  boxH: number,
-  phone: boolean,
-  lift = 0
-): CSSProperties {
-  const offset = edgeOffset(c, edgeInset(c, figure, boxH) + lift, phone);
+function buttonPos(c: Corner, figure: boolean, boxH: number, lift = 0): CSSProperties {
+  const offset = edgeOffset(c, edgeInset(c, figure, boxH) + lift);
   return {
     position: "fixed",
     ...(c.startsWith("top") ? { top: offset } : { bottom: offset }),
@@ -478,7 +469,6 @@ export function panelPos(
   c: Corner,
   figure: boolean,
   boxH: number,
-  phone: boolean,
   lift = 0,
   size: PanelSizeName = "normal"
 ): CSSProperties {
@@ -494,8 +484,7 @@ export function panelPos(
       inset + bottom + PANEL_GAP
     : // Parked at the bottom: clear its head.
       inset + (height - top) + PANEL_GAP;
-  const raw = edgeOffset(c, px, phone);
-  const offset = typeof raw === "number" ? `${raw}px` : raw;
+  const offset = edgeOffset(c, px);
   // From the edge it's anchored to across to where it must stop: the header for a
   // bottom corner, the bottom of the screen (past the home indicator) for a top one.
   const room = atTop
@@ -560,12 +549,11 @@ function sidePlace(c: Corner, phone: boolean, figure: boolean): StyleWithVars {
  * end at his edge (its bottom for a bottom corner), where his button and the
  * panel are both measured from, so the safe area falls out.
  */
-function sideTailAt(c: Corner, boxH: number, lift: number, phone: boolean): string {
+function sideTailAt(c: Corner, boxH: number, lift: number): string {
   const scale = boxH / SHEET.cellH;
   const middle = ((FIGURE_TOP + FIGURE_BOTTOM) / 2) * scale;
   const atTop = c.startsWith("top");
-  const raw = edgeOffset(c, edgeInset(c, true, boxH) + lift, phone);
-  const button = typeof raw === "number" ? `${raw}px` : raw;
+  const button = edgeOffset(c, edgeInset(c, true, boxH) + lift);
   const panel = atTop ? "var(--amr-vv-top, 0px)" : "var(--amr-vv-bottom, 0px)";
   const fromEdge = atTop ? middle : boxH - middle;
   return `calc(${button} + ${fromEdge.toFixed(2)}px - ${panel} - 0.4rem - var(--panel-w))`;
@@ -1368,7 +1356,7 @@ function useStepAside({
         insets,
         elementsFromPoint: (x, y) => document.elementsFromPoint(x, y),
         ignore: own,
-        // The sticky header stacks above him (a top corner tucks him under it).
+        // The sticky header stacks above him (his headroom reaches under it in a top corner).
         above: (el) => !!el.closest("[data-chrome='header']"),
       });
       if (sameNudge(next, current)) return;
@@ -2256,7 +2244,7 @@ export function MascotAssistant({
       ? {
           tail: amrSide(placed),
           from: amrEdge(placed),
-          at: sideTailAt(placed, figureBox.h, nudge.lift, isPhone),
+          at: sideTailAt(placed, figureBox.h, nudge.lift),
         }
       : cornerTail && {
           tail: cornerTail.tail,
@@ -2293,7 +2281,7 @@ export function MascotAssistant({
             // to him, or as his figure is tried again (until then it stands
             // where he will). Only a figure that can't load, with no try left,
             // puts it back by the plate.
-            ...panelPos(placed, !figureFailed, box.h, isPhone, nudge.lift, panelSize.size),
+            ...panelPos(placed, !figureFailed, box.h, nudge.lift, panelSize.size),
             // Its size, read by its w-/h- classes: as variables, a layout rule
             // in CSS can still replace them, which an inline width or height
             // would beat. Its width never takes it under the app's rail, or
@@ -2553,7 +2541,7 @@ export function MascotAssistant({
             ? { position: "fixed", left: dragPos.left, top: dragPos.top }
             : docked
               ? dockStyle
-              : buttonPos(placed, showFigure, figureBox.h, isPhone, nudge.lift)),
+              : buttonPos(placed, showFigure, figureBox.h, nudge.lift)),
           // The plate's box, as amr-geometry has it (larger text grows it).
           ...(!showFigure && { minWidth: LAUNCHER_PLATE.w, minHeight: LAUNCHER_PLATE.h }),
         }}
