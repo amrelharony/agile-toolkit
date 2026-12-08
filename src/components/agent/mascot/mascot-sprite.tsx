@@ -55,7 +55,7 @@ import { createGestureTracker } from "./engine/interactions/gestures";
 import { leanFor, restingFrame, skidFor } from "./engine/interactions/sensors";
 import { MOOD_DRONE, MOOD_SPEED, moodFor, type MoodName } from "./engine/mood";
 import { createPackLoader, wantsSharp } from "./engine/packs";
-import { createProceduralAnim } from "./engine/procedural-anim";
+import { createProceduralAnim, springAdvance, type Spring } from "./engine/procedural-anim";
 import { createReactionFx, type MicroName } from "./engine/reactions";
 import { installSenses } from "./engine/senses";
 import {
@@ -215,7 +215,8 @@ export default function MascotSprite({
     let painted = "";
     let movedX = 0;
     let swingVx = 0;
-    const swing = { angle: 0, vel: 0 };
+    // The pendulum's angle, in degrees.
+    const swing: Spring = { value: 0, velocity: 0, target: 0, stiffness: 90, damping: 7 };
     let shownSwing = "";
     let lastPointer: { x: number; y: number; t: number } | null = null;
     let lastStartle = -Infinity;
@@ -228,9 +229,10 @@ export default function MascotSprite({
 
     // The phone's pose, written by his senses and read in the tick below.
     const motion = restingFrame();
-    const lean = { angle: 0, vel: 0 };
+    // His lean against the tilt, in degrees, and his skid toward the low side, in px.
+    const lean: Spring = { value: 0, velocity: 0, target: 0, stiffness: 60, damping: 9 };
     let shownLean = "";
-    const skid = { x: 0, vel: 0 };
+    const skid: Spring = { value: 0, velocity: 0, target: 0, stiffness: 40, damping: 10 };
     let skidPx = 0;
     let skidRoom: { left: number; right: number; at: number } | null = null;
     let shownSlant = 0;
@@ -554,12 +556,13 @@ export default function MascotSprite({
       swingVx += (vx - swingVx) * 0.3;
       paintClip(now);
 
-      // The pendulum: he swings from the collar while carried, and settles after.
+      // Every spring below steps through springAdvance, which splits a slow
+      // frame into short steps so none of them can blow up.
       const dt = Math.min(elapsed, 0.1);
-      const target = drag ? Math.max(-9, Math.min(9, swingVx * 0.008)) : 0;
-      swing.vel += ((target - swing.angle) * 90 - swing.vel * 7) * dt;
-      swing.angle += swing.vel * dt;
-      const rot = Math.abs(swing.angle) < 0.05 ? "" : `rotate(${swing.angle.toFixed(2)}deg)`;
+      // The pendulum: he swings from the collar while carried, and settles after.
+      swing.target = drag ? Math.max(-9, Math.min(9, swingVx * 0.008)) : 0;
+      springAdvance(swing, dt);
+      const rot = Math.abs(swing.value) < 0.05 ? "" : `rotate(${swing.value.toFixed(2)}deg)`;
       if (rot !== shownSwing && swingRef.current) {
         shownSwing = rot;
         swingRef.current.style.transform = rot;
@@ -568,10 +571,9 @@ export default function MascotSprite({
       // The phone's tilt. He leans against it from his feet to stay upright...
       const tilted = motion.live && Date.now() - motion.at < MOTION_STALE_MS;
       const roll = tilted ? motion.roll : 0;
-      const leanTo = drag ? 0 : leanFor(roll);
-      lean.vel += ((leanTo - lean.angle) * 60 - lean.vel * 9) * dt;
-      lean.angle += lean.vel * dt;
-      const leaning = Math.abs(lean.angle) < 0.05 ? "" : `rotate(${lean.angle.toFixed(2)}deg)`;
+      lean.target = drag ? 0 : leanFor(roll);
+      springAdvance(lean, dt);
+      const leaning = Math.abs(lean.value) < 0.05 ? "" : `rotate(${lean.value.toFixed(2)}deg)`;
       if (leaning !== shownLean && leanRef.current) {
         shownLean = leaning;
         leanRef.current.style.transform = leaning;
@@ -590,9 +592,9 @@ export default function MascotSprite({
         const room = roomToSkid(now);
         skidTo = Math.max(-room.left, Math.min(room.right, share * latestRef.current.width));
       }
-      skid.vel += ((skidTo - skid.x) * 40 - skid.vel * 10) * dt;
-      skid.x += skid.vel * dt;
-      skidBy(Math.abs(skid.x) < 0.3 ? 0 : Math.round(skid.x * 2) / 2);
+      skid.target = skidTo;
+      springAdvance(skid, dt);
+      skidBy(Math.abs(skid.value) < 0.3 ? 0 : Math.round(skid.value * 2) / 2);
       // ...and looks where it tips. A cursor has his eye first, then a finger on
       // the screen, then the tilt, then a field just entered or the page scrolling by.
       if (now - lastMouseAt > LOOK_HOLD_MS) {

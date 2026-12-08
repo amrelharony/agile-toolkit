@@ -8,7 +8,8 @@
  * `update()` returns the per-frame offsets; the caller applies them to the
  * sprite's position + scale (keeping this module free of React).
  *
- * Pure `springStep` is unit-tested.
+ * Pure `springStep` and `springAdvance` are unit-tested, including frame gaps
+ * long enough to break a single step.
  */
 
 export interface Spring {
@@ -19,11 +20,45 @@ export interface Spring {
   damping: number;
 }
 
-/** Semi-implicit spring integration (source springStep 3271-3276). */
+/**
+ * Semi-implicit spring integration (source springStep 3271-3276): one step of
+ * `dt` seconds. It is only stable while `k·dt² + 2·c·dt < 4`; callers with a
+ * frame gap of unknown length use `springAdvance`, which splits it.
+ * A spring that has gone NaN or infinite snaps back to its target at rest.
+ */
 export function springStep(s: Spring, dt: number): number {
   const force = (s.target - s.value) * s.stiffness - s.velocity * s.damping;
   s.velocity += force * dt;
   s.value += s.velocity * dt;
+  if (!Number.isFinite(s.value) || !Number.isFinite(s.velocity)) {
+    s.value = s.target;
+    s.velocity = 0;
+  }
+  return s.value;
+}
+
+/**
+ * The longest single spring step, in seconds. The stiffest spring Amr has, the
+ * squash (k 200, c 14), is stable up to about 0.088 s, so this keeps every
+ * step well inside every spring's limit. His ~30 fps tick (31-50 ms) is still
+ * one step, so his motion at normal frame rates is exactly what it was.
+ */
+export const MAX_SPRING_STEP_S = 0.05;
+/** At most this many steps per frame: a longer gap drops the time past it. */
+export const MAX_SPRING_STEPS = 8;
+
+/** How a frame gap splits into equal steps no longer than `MAX_SPRING_STEP_S`. */
+export function springSteps(dt: number): { count: number; step: number } {
+  if (!(dt > 0)) return { count: 0, step: 0 };
+  const total = Math.min(dt, MAX_SPRING_STEP_S * MAX_SPRING_STEPS);
+  const count = Math.ceil(total / MAX_SPRING_STEP_S);
+  return { count, step: total / count };
+}
+
+/** Advance a spring by a whole frame gap of any length without blowing up. */
+export function springAdvance(s: Spring, dt: number): number {
+  const { count, step } = springSteps(dt);
+  for (let i = 0; i < count; i++) springStep(s, step);
   return s.value;
 }
 
@@ -106,15 +141,10 @@ export function createProceduralAnim(): ProceduralAnim {
     elapsed: 0,
   };
 
+  // Squash/stretch multipliers, resting at 1.
   const squash = {
-    scaleY: 1.0,
-    scaleXZ: 1.0,
-    targetY: 1.0,
-    targetXZ: 1.0,
-    velY: 0,
-    velXZ: 0,
-    stiffness: 200,
-    damping: 14,
+    y: { ...mkSpring(200, 14), value: 1, target: 1 },
+    xz: { ...mkSpring(200, 14), value: 1, target: 1 },
   };
 
   const FIDGET_TYPES: Fidget[] = [
@@ -189,10 +219,17 @@ export function createProceduralAnim(): ProceduralAnim {
       return { bodyLean: 0, bobY: 0, breathScale: 0, scaleY: 1, scaleXZ: 1 };
     }
 
-    springStep(sp.headTilt, dt);
-    springStep(sp.bodyLean, dt);
-    springStep(sp.breathScale, dt);
-    springStep(sp.bobY, dt);
+    // Every spring, in steps short enough to stay stable however long the
+    // frame took (the squash used to grow x1.64 a frame at 0.1 s).
+    const { count, step } = springSteps(dt);
+    for (let i = 0; i < count; i++) {
+      springStep(sp.headTilt, step);
+      springStep(sp.bodyLean, step);
+      springStep(sp.breathScale, step);
+      springStep(sp.bobY, step);
+      springStep(squash.y, step);
+      springStep(squash.xz, step);
+    }
 
     // Fidget state machine — only fire when truly idle.
     if (!fidget.active) {
@@ -214,46 +251,37 @@ export function createProceduralAnim(): ProceduralAnim {
       }
     }
 
-    // Squash/stretch spring.
-    const fy = (squash.targetY - squash.scaleY) * squash.stiffness - squash.velY * squash.damping;
-    squash.velY += fy * dt;
-    squash.scaleY += squash.velY * dt;
-    const fxz =
-      (squash.targetXZ - squash.scaleXZ) * squash.stiffness - squash.velXZ * squash.damping;
-    squash.velXZ += fxz * dt;
-    squash.scaleXZ += squash.velXZ * dt;
-
     return {
       bodyLean: sp.bodyLean.value,
       bobY: sp.bobY.value,
       breathScale: sp.breathScale.value,
-      scaleY: squash.scaleY,
-      scaleXZ: squash.scaleXZ,
+      scaleY: squash.y.value,
+      scaleXZ: squash.xz.value,
     };
   }
 
   function triggerSquashStretch(type: SquashType): void {
     switch (type) {
       case "land":
-        squash.targetY = 0.88;
-        squash.targetXZ = 1.07;
+        squash.y.target = 0.88;
+        squash.xz.target = 1.07;
         break;
       case "jump":
-        squash.targetY = 1.1;
-        squash.targetXZ = 0.93;
+        squash.y.target = 1.1;
+        squash.xz.target = 0.93;
         break;
       case "bounce":
-        squash.targetY = 0.94;
-        squash.targetXZ = 1.03;
+        squash.y.target = 0.94;
+        squash.xz.target = 1.03;
         break;
       case "react":
-        squash.targetY = 1.04;
-        squash.targetXZ = 0.98;
+        squash.y.target = 1.04;
+        squash.xz.target = 0.98;
         break;
     }
     setTimeout(() => {
-      squash.targetY = 1.0;
-      squash.targetXZ = 1.0;
+      squash.y.target = 1.0;
+      squash.xz.target = 1.0;
     }, 150);
   }
 
