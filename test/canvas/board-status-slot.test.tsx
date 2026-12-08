@@ -209,6 +209,17 @@ describe("the status slot's button", () => {
     expect(slot()).toBeNull();
   });
 
+  it("says when Pan is on, and Done puts it away", () => {
+    // Picked from a compact board's Tools sheet, Pan makes a tap pan, not
+    // select: the slot says why, and how out.
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("hand"));
+    expect(slot()).toHaveTextContent("Pan on");
+    press("Done, put Pan away");
+    expect(useCanvasStore.getState().tool).toBe("select");
+    expect(slot()).toBeNull();
+  });
+
   it("Cancel ends the connector", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
     act(() => useCanvasStore.getState().setTool("connector"));

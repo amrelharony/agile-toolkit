@@ -166,7 +166,9 @@ export function ThumbDock({ commenter = false }: { commenter?: boolean }) {
         label={def.label}
         icon={def.icon}
         pressed={armed}
-        title={pen && armed ? "Pen colour and width" : def.label}
+        // Armed, the Pen opens its colour and width rather than toggling
+        // off: say so, as Tools does.
+        popup={pen && armed ? { label: "Pen colour and width", open: sheet === "pen" } : undefined}
         className={id === "select" ? undefined : DOCK_SLOT_SHOW[id]}
         onClick={() => {
           if (pen && armed) {
@@ -180,7 +182,8 @@ export function ThumbDock({ commenter = false }: { commenter?: boolean }) {
     );
   };
   const toolsOpen = sheet === "tools";
-  const elsewhere = !DOCK_TOOLS.has(tool) && tool !== "hand";
+  // Pan included: picked from Tools by mistake, it's why taps stop selecting.
+  const elsewhere = !DOCK_TOOLS.has(tool);
 
   return (
     <>
@@ -238,6 +241,7 @@ function Slot({
   icon: Icon,
   pressed,
   title,
+  popup,
   className,
   wide = false,
   onClick,
@@ -248,6 +252,8 @@ function Slot({
   icon: LucideIcon;
   pressed: boolean;
   title?: string;
+  /** It opens a sheet now, named `label` (its aria-label and title). */
+  popup?: { label: string; open: boolean };
   className?: string;
   /** As wide as its name needs (the commenter's dock), not 44 px. */
   wide?: boolean;
@@ -257,9 +263,11 @@ function Slot({
     <button
       type="button"
       data-dock-slot={id}
-      aria-label={label}
+      aria-label={popup?.label ?? label}
       aria-pressed={pressed}
-      title={title ?? label}
+      aria-haspopup={popup ? "dialog" : undefined}
+      aria-expanded={popup ? popup.open : undefined}
+      title={popup?.label ?? title ?? label}
       onMouseDown={keepBoardFocus}
       onClick={onClick}
       className={cn(

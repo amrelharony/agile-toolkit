@@ -260,8 +260,16 @@ describe("ThumbDock", () => {
     fireEvent.click(slot("Pen"));
     expect(useCanvasStore.getState().tool).toBe("freehand");
     expect(useBoardChromeStore.getState().sheet).toBeNull();
-    fireEvent.click(slot("Pen"));
+    // Armed, it says it opens a sheet now, rather than toggling off; its
+    // shown name, "Pen", starts its accessible one.
+    const pen = slot("Pen colour and width");
+    expect(pen).toHaveAttribute("aria-pressed", "true");
+    expect(pen).toHaveAttribute("aria-haspopup", "dialog");
+    expect(pen).toHaveAttribute("aria-expanded", "false");
+    expect(pen).toHaveTextContent("Pen");
+    fireEvent.click(pen);
     expect(useBoardChromeStore.getState().sheet).toBe("pen");
+    expect(pen).toHaveAttribute("aria-expanded", "true");
     const peek = screen.getByTestId("pen-peek-sheet");
     // Its picks are the Pen's own, for every stroke after.
     fireEvent.click(within(peek).getByRole("button", { name: "Pen colour #f87171" }));
@@ -291,7 +299,21 @@ describe("ThumbDock", () => {
     expect(useCanvasStore.getState().tool).toBe("rect");
     expect(useBoardChromeStore.getState().sheet).toBeNull();
     // A tool with no slot of its own lights Tools up.
-    expect(slot("Tools (Rectangle on)")).toBeInTheDocument();
+    expect(slot("Tools (Rectangle on)")).toHaveClass("text-accent");
+  });
+
+  it("lights Tools up for Pan, which has no slot either", () => {
+    render(<ThumbDock />);
+    // An unarmed Pen slot is a plain toggle.
+    expect(slot("Pen")).not.toHaveAttribute("aria-haspopup");
+    fireEvent.click(slot("Tools"));
+    fireEvent.click(within(screen.getByTestId("tools-sheet")).getByRole("button", { name: "Pan" }));
+    expect(useCanvasStore.getState().tool).toBe("hand");
+    // No dock slot is pressed, so Tools says what's on.
+    expect(slot("Tools (Pan on)")).toHaveClass("text-accent");
+    for (const name of ["Select", "Sticky", "Text", "Pen"]) {
+      expect(slot(name)).toHaveAttribute("aria-pressed", "false");
+    }
   });
 
   it("picks a diagram shape in place, and keeps a tool selected when asked", () => {

@@ -97,7 +97,8 @@ describe("an armed Pen on a compact board", () => {
     expect(strokes()).toHaveLength(2);
     expect(useCanvasStore.getState().selection).toEqual([]);
     expect(useCanvasStore.getState().tool).toBe("freehand");
-    expect(within(dock()).getByRole("button", { name: "Pen" })).toHaveAttribute(
+    // Still pressed (armed, it opens its colour and width: its name says so).
+    expect(within(dock()).getByRole("button", { name: /^Pen/ })).toHaveAttribute(
       "aria-pressed",
       "true"
     );

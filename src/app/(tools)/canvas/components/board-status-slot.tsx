@@ -72,7 +72,9 @@ export function useBoardStatus(params: {
   const selectMore = useBoardChromeStore((s) => s.selectMore);
   const tagFilter = useCanvasStore((s) => s.tagFilter);
   const voicePhase = useVoicePhase(voice);
-  const armedTool = tool === "select" || tool === "hand" ? null : toolDef(tool).label;
+  // Pan too ("Pan on · Done"): on a compact board it's picked from Tools,
+  // and with it on a tap pans rather than selects.
+  const armedTool = tool === "select" ? null : toolDef(tool).label;
   return useMemo(
     () =>
       pickStatus(
