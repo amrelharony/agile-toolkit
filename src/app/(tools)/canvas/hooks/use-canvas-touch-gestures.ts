@@ -5,6 +5,12 @@ import { useGesture } from "@use-gesture/react";
 import { panBy, zoomAt, fitToRects } from "@/lib/whiteboard/canvas-transform";
 import type { Camera, Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import {
+  DOUBLE_TAP_MS,
+  DOUBLE_TAP_PX,
+  LONG_PRESS_MS,
+  LONG_PRESS_SLOP_PX,
+} from "../lib/gesture-constants";
 
 /**
  * Multi-touch gestures for the canvas viewport.
@@ -36,11 +42,9 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
  * preventDefault and stop the OS from scrolling / page-pinching the
  * board (useBoardPinchGuard does the same for Safari's own pinch events;
  * the rest of the page keeps browser zoom).
+ *
+ * The double-tap and long-press thresholds live in lib/gesture-constants.
  */
-const DOUBLE_TAP_MS = 300; // max gap between two taps to count as double
-const DOUBLE_TAP_PX = 24; // max screen-space distance between two taps
-const LONG_PRESS_MS = 500; // hold time to trigger long-press menu
-const LONG_PRESS_SLOP_PX = 8; // finger movement that cancels a long-press
 
 /** Where a pinch began: the camera then and the pinch centre (viewport px). */
 export interface PinchStart {
