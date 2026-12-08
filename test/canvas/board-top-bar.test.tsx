@@ -56,7 +56,8 @@ afterEach(() => {
 });
 
 function bar() {
-  return screen.getByRole("toolbar", { name: "Board" });
+  // A group: it has no arrow-key movement, so it doesn't claim to be a toolbar.
+  return screen.getByRole("group", { name: "Board" });
 }
 
 describe("BoardTopBar", () => {
@@ -65,6 +66,7 @@ describe("BoardTopBar", () => {
     expect(bar()).toHaveClass("hidden", "compact-board:flex", "absolute", "top-2", "h-11");
     expect(bar()).toHaveAttribute("data-board-chrome", "top");
     expect(bar()).toHaveAttribute("data-canvas-export-ignore", "true");
+    expect(screen.queryByRole("toolbar", { name: "Board" })).toBeNull();
   });
 
   it("opens the Boards sheet from the board's name", () => {

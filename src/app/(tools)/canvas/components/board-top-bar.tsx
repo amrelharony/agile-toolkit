@@ -90,8 +90,10 @@ export function BoardTopBar({
   const readOnly = mode !== "editor";
 
   return (
+    // A group, not a toolbar: a toolbar promises arrow-key movement, and
+    // these few buttons are reached with Tab (as in ToolPageWrapper's header).
     <div
-      role="toolbar"
+      role="group"
       aria-label="Board"
       data-testid="board-top-bar"
       data-canvas-export-ignore="true"
