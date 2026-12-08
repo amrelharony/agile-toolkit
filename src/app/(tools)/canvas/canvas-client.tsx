@@ -50,6 +50,7 @@ import { VoiceInputButton } from "./components/voice-input-button";
 import { ExportMenu, type BoardExportFormat } from "./components/export-menu";
 import { useLiveBoards } from "./hooks/use-live-boards";
 import { useFitToContent } from "./hooks/use-fit-to-content";
+import { useVoiceInput } from "./hooks/use-voice-input";
 import {
   BOARD_FILL_H,
   BOARD_MAX_H,
@@ -608,11 +609,11 @@ export function CanvasClient() {
   const onFit = useFitToContent(objects, viewportSize);
 
   // World-space centre of the current viewport — passed into the voice
-  // input button so dictated stickies land where the user is looking
-  // when they tapped the mic. Memoised so the prop identity stays
-  // stable across renders that don't change viewport size (otherwise
-  // VoiceInputButton's `start` callback re-creates on every render,
-  // invalidating refs the recognizer's lifetime handlers rely on).
+  // input so dictated stickies land where the user is looking when they
+  // tapped the mic. Memoised so the identity stays stable across renders
+  // that don't change viewport size (otherwise useVoiceInput's `start`
+  // callback re-creates on every render, invalidating refs the
+  // recognizer's lifetime handlers rely on).
   const voiceWorldCenter = useCallback(() => {
     const camera = useCanvasStore.getState().camera;
     return {
@@ -620,6 +621,12 @@ export function CanvasClient() {
       y: viewportSize.h > 0 ? camera.y + viewportSize.h / 2 / camera.zoom : camera.y + 300,
     };
   }, [viewportSize.w, viewportSize.h]);
+  // The board's one dictation; the mic button is a view of it.
+  const voice = useVoiceInput({
+    boardId: activeBoardId,
+    worldCenter: voiceWorldCenter,
+    readOnly,
+  });
 
   // ─── Template / Import / Export wiring ───────────────────────────────
   const [showTemplates, setShowTemplates] = useState(false);
@@ -922,7 +929,7 @@ export function CanvasClient() {
             className={`absolute top-2 right-2 sm:top-3 sm:right-3 ${BOARD_Z.voiceCorner} bg-surface/95 border border-border rounded-lg p-0.5 shadow-md backdrop-blur-sm`}
             data-canvas-export-ignore="true"
           >
-            <VoiceInputButton boardId={activeBoardId} worldCenter={voiceWorldCenter} />
+            <VoiceInputButton voice={voice} />
           </div>
         )}
         <ZoomControls onFit={onFit} viewportSize={viewportSize} fillScreen={fillScreen} />
