@@ -1,6 +1,6 @@
 "use client";
 
-import { X, Sparkles, AlertTriangle } from "lucide-react";
+import { Sparkles, AlertTriangle } from "lucide-react";
 import type { ClusterResult } from "@/lib/whiteboard/cluster-bridge";
 import type { BoardInsight } from "@/lib/analytics/board-insights";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
@@ -9,7 +9,7 @@ import { AiClusterSummarize } from "./ai-cluster-summarize";
 import { AiCatchupSection } from "./ai-catchup-section";
 import { AiSelectionActions, type ActionItem } from "./ai-selection-actions";
 import { AiMindMapSection, type MindMapTreeNode } from "./ai-mind-map-section";
-import { BOARD_Z } from "../lib/layers";
+import { CanvasSheet } from "./canvas-sheet";
 
 interface Props {
   boardId: string;
@@ -38,6 +38,9 @@ interface Props {
   /** Called when AI mind-map generation completes. Parent builds the
    * mindMapNode hierarchy + auto-layout. */
   onApplyMindMapTree: (root: MindMapTreeNode) => void;
+  /** Move focus into the panel as it opens (it was asked for). False when
+   * it opens by itself: restored on load, or turned on from another screen. */
+  autoFocus?: boolean;
 }
 
 const CLUSTER_COLORS = ["#00f0ff", "#a78bfa", "#34d399", "#f59e0b", "#f87171", "#60a5fa"];
@@ -55,6 +58,7 @@ export function AIInsightsPanel({
   onApplyTextUpdates,
   onApplyActionItems,
   onApplyMindMapTree,
+  autoFocus = true,
 }: Props) {
   // Pre-build a Map<id, object> so each cluster's summarize button
   // can resolve its members in O(1) without re-walking the full
@@ -62,118 +66,122 @@ export function AIInsightsPanel({
   const objectsById = new Map<string, WhiteboardObject>();
   for (const o of objects) objectsById.set(o.id, o);
   return (
-    <div
-      className={`fixed right-3 top-[calc(5rem+var(--amr-band-top,0px))] bottom-[calc(0.75rem+var(--amr-band-bottom,0px))] w-[min(20rem,calc(100vw-1.5rem))] ${BOARD_Z.aiPanel} bg-surface border border-border rounded-lg shadow-xl flex flex-col pr-safe pb-safe`}
-      data-canvas-export-ignore="true"
-    >
-      <div className="flex items-center justify-between p-3 border-b border-border">
-        <h3 className="text-sm font-semibold text-text flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-accent" />
+    // The board's panel on wider screens, kept clear of Amr's phone strip
+    // at either end (the strip is a layer above the board's sheets and
+    // would cover its ends). On a phone, a half sheet that isn't modal: the
+    // board stays in view and in use under it, so a cluster picked here can
+    // be seen selected.
+    <CanvasSheet
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      size="half"
+      modal={false}
+      autoFocus={autoFocus}
+      title={
+        <>
+          <Sparkles className="w-4 h-4 text-accent" aria-hidden="true" />
           AI Insights
-        </h3>
-        <button
-          onClick={onClose}
-          aria-label="Close AI insights"
-          className="text-sub hover:text-text min-touch-coarse inline-flex items-center justify-center"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+        </>
+      }
+      closeLabel="Close AI insights"
+      panelClassName="top-[calc(5rem+var(--amr-band-top,0px))] bottom-[calc(0.75rem+var(--amr-band-bottom,0px))]"
+      bodyClassName="p-3 space-y-4"
+      data-testid="ai-insights-panel"
+    >
+      <AiCatchupSection boardId={boardId} />
 
-      <div className="flex-1 overflow-auto overscroll-contain-strict p-3 space-y-4">
-        <AiCatchupSection boardId={boardId} />
+      <AiSelectionActions
+        selection={selection}
+        onApplyTextUpdates={onApplyTextUpdates}
+        onApplyActionItems={onApplyActionItems}
+      />
 
-        <AiSelectionActions
-          selection={selection}
-          onApplyTextUpdates={onApplyTextUpdates}
-          onApplyActionItems={onApplyActionItems}
-        />
+      <AiBrainstormSection onApplyStickies={onApplyStickies} />
 
-        <AiBrainstormSection onApplyStickies={onApplyStickies} />
+      <AiMindMapSection onApplyTree={onApplyMindMapTree} />
 
-        <AiMindMapSection onApplyTree={onApplyMindMapTree} />
-
-        <section>
-          <h4 className="text-xs uppercase tracking-wider text-sub mb-2">Detected clusters</h4>
-          {clusters.length === 0 ? (
-            <p className="text-xs text-sub italic">
-              Add at least 4 stickies to detect clusters automatically.
-            </p>
-          ) : (
-            <ul className="space-y-2">
-              {clusters.map((c) => {
-                const color = CLUSTER_COLORS[c.id % CLUSTER_COLORS.length];
-                const memberObjects = c.objectIds
-                  .map((id) => objectsById.get(id))
-                  .filter((o): o is WhiteboardObject => !!o);
-                return (
-                  <li key={c.id} className="space-y-1.5">
-                    <button
-                      type="button"
-                      onClick={() => onSelectCluster(c.objectIds)}
-                      className="w-full flex items-center justify-between p-2 rounded border border-border bg-surface-deep hover:bg-accent/5 text-left"
-                    >
-                      <span className="flex items-center gap-2">
-                        <span
-                          className="w-2.5 h-2.5 rounded-full"
-                          style={{ background: color }}
-                          aria-hidden="true"
-                        />
-                        <span className="text-xs text-text font-medium">Cluster {c.id + 1}</span>
-                      </span>
-                      <span className="text-xs text-sub font-mono">
-                        {c.objectIds.length} item{c.objectIds.length === 1 ? "" : "s"}
-                      </span>
-                    </button>
-                    <AiClusterSummarize
-                      cluster={c}
-                      memberObjects={memberObjects}
-                      onApplySummary={onApplyClusterSummary}
-                    />
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <p className="text-xs text-sub italic mt-2">
-            Click a cluster to select its objects, or Summarize to distil it into a single sticky.
+      <section>
+        <h4 className="text-xs uppercase tracking-wider text-sub mb-2">Detected clusters</h4>
+        {clusters.length === 0 ? (
+          <p className="text-xs text-sub italic">
+            Add at least 4 stickies to detect clusters automatically.
           </p>
-        </section>
-
-        <section>
-          <h4 className="text-xs uppercase tracking-wider text-sub mb-2 flex items-center gap-1.5">
-            <AlertTriangle className="w-3.5 h-3.5 text-warning" />
-            Board hygiene
-          </h4>
-          {insights.length === 0 ? (
-            <p className="text-xs text-success">No anti-patterns detected. Board is healthy.</p>
-          ) : (
-            <ul className="space-y-2">
-              {insights.map((i) => (
-                <li key={i.id} className="text-xs border border-border bg-surface-deep rounded p-2">
-                  <div className="flex items-baseline justify-between mb-1">
-                    <span className="text-text font-medium">{i.title}</span>
-                    <span
-                      // Higher-contrast palette — see canvas-client for
-                      // rationale. Was text-*-300 on bg-*-500/20.
-                      className={`text-xs uppercase font-bold px-1 py-0.5 rounded ${
-                        i.severity === "critical"
-                          ? "bg-danger/10 text-danger"
-                          : i.severity === "warn"
-                            ? "bg-warning/10 text-warning"
-                            : "bg-accent/10 text-accent"
-                      }`}
-                    >
-                      {i.severity}
+        ) : (
+          <ul className="space-y-2">
+            {clusters.map((c) => {
+              const color = CLUSTER_COLORS[c.id % CLUSTER_COLORS.length];
+              const memberObjects = c.objectIds
+                .map((id) => objectsById.get(id))
+                .filter((o): o is WhiteboardObject => !!o);
+              return (
+                <li key={c.id} className="space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onSelectCluster(c.objectIds)}
+                    className="w-full flex items-center justify-between p-2 rounded border border-border bg-surface-deep hover:bg-accent/5 text-left"
+                  >
+                    <span className="flex items-center gap-2">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full"
+                        style={{ background: color }}
+                        aria-hidden="true"
+                      />
+                      <span className="text-xs text-text font-medium">Cluster {c.id + 1}</span>
                     </span>
-                  </div>
-                  <p className="text-sub">{i.detail}</p>
+                    <span className="text-xs text-sub font-mono">
+                      {c.objectIds.length} item{c.objectIds.length === 1 ? "" : "s"}
+                    </span>
+                  </button>
+                  <AiClusterSummarize
+                    cluster={c}
+                    memberObjects={memberObjects}
+                    onApplySummary={onApplyClusterSummary}
+                  />
                 </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
-    </div>
+              );
+            })}
+          </ul>
+        )}
+        <p className="text-xs text-sub italic mt-2">
+          Click a cluster to select its objects, or Summarize to distil it into a single sticky.
+        </p>
+      </section>
+
+      <section>
+        <h4 className="text-xs uppercase tracking-wider text-sub mb-2 flex items-center gap-1.5">
+          <AlertTriangle className="w-3.5 h-3.5 text-warning" />
+          Board hygiene
+        </h4>
+        {insights.length === 0 ? (
+          <p className="text-xs text-success">No anti-patterns detected. Board is healthy.</p>
+        ) : (
+          <ul className="space-y-2">
+            {insights.map((i) => (
+              <li key={i.id} className="text-xs border border-border bg-surface-deep rounded p-2">
+                <div className="flex items-baseline justify-between mb-1">
+                  <span className="text-text font-medium">{i.title}</span>
+                  <span
+                    // Higher-contrast palette — see canvas-client for
+                    // rationale. Was text-*-300 on bg-*-500/20.
+                    className={`text-xs uppercase font-bold px-1 py-0.5 rounded ${
+                      i.severity === "critical"
+                        ? "bg-danger/10 text-danger"
+                        : i.severity === "warn"
+                          ? "bg-warning/10 text-warning"
+                          : "bg-accent/10 text-accent"
+                    }`}
+                  >
+                    {i.severity}
+                  </span>
+                </div>
+                <p className="text-sub">{i.detail}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </CanvasSheet>
   );
 }

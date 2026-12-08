@@ -256,9 +256,7 @@ describe("Escape in the canvas's own panels", () => {
     "template-gallery.tsx",
     "find-bar.tsx",
     "card-detail-modal.tsx",
-    "comment-drawer.tsx",
     "diagram-shape-picker.tsx",
-    "activity-stream.tsx",
     "voice-input-button.tsx",
   ])("%s", (file) => {
     const src = readFileSync(
@@ -269,6 +267,19 @@ describe("Escape in the canvas's own panels", () => {
     expect(src).not.toContain('window.addEventListener("keydown", onKey)');
     expect(src).toContain("claimPanelEscape(e);");
     expect(src).toContain("escapeTakenAbove(e)");
+  });
+
+  // The drawers are board sheets now (CanvasSheet, a Radix dialog): Radix
+  // closes the topmost layer on Escape and marks the key handled, which is
+  // what the board's Escape and the closers above stand down for. A closer
+  // of their own would close them under a menu or a newer sheet.
+  it.each(["comment-drawer.tsx", "activity-stream.tsx", "ai-insights-panel.tsx"])("%s", (file) => {
+    const src = readFileSync(
+      join(process.cwd(), "src/app/(tools)/canvas/components", file),
+      "utf8"
+    );
+    expect(src).toContain("<CanvasSheet");
+    expect(src).not.toContain('addEventListener("keydown"');
   });
 });
 

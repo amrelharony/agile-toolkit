@@ -23,6 +23,7 @@ vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { LONG_PRESS_MS } from "@/app/(tools)/canvas/lib/gesture-constants";
 
@@ -122,6 +123,18 @@ describe("a commenter on touch", () => {
     expect(threads()).toHaveLength(1);
     expect(threads()[0]).toMatchObject({ x: 600, y: 500 });
     expect(state().tool).toBe("select");
+    // Its thread opens as the board's sheet, ready for the first reply.
+    expect(useBoardChromeStore.getState()).toMatchObject({
+      sheet: "comments",
+      commentThreadId: threads()[0].id,
+    });
+    const sheet = screen.getByRole("dialog", { name: "Comment thread" });
+    expect(within(sheet).getByRole("textbox", { name: "Reply" })).toBeInTheDocument();
+    // Closing it leaves the comment on the board.
+    fireEvent.click(within(sheet).getByRole("button", { name: "Close thread" }));
+    expect(screen.queryByRole("dialog", { name: "Comment thread" })).toBeNull();
+    expect(useBoardChromeStore.getState().commentThreadId).toBeNull();
+    expect(threads()).toHaveLength(1);
   });
 });
 

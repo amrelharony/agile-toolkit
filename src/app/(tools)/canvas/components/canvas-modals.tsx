@@ -15,6 +15,7 @@ import { MiniMap } from "./mini-map";
 import { AIInsightsPanel } from "./ai-insights-panel";
 import { CommentDrawer } from "./comment-drawer";
 import { CardDetailModal } from "./card-detail-modal";
+import { BoardSurface } from "./board-portal-host";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { toast } from "@/lib/utils/toast";
 import { isSprintBoard, liveContainerOf, liveLockNote } from "../lib/live-boards";
@@ -34,6 +35,13 @@ const SPRINT_STATUS_CHOICES = SPRINT_COLUMNS.map((c) => ({ value: c.status, labe
  * parent's render JSX shorter and to keep all the "panels and
  * modals" code in one place.
  *
+ * The mini-map stays in the board viewport. The others are the board's
+ * surfaces: they render into the board's portal host, out of the
+ * viewport's own stacking context (so the board's chrome can't paint over
+ * them), while their state stays here. The drawers are CanvasSheets, which
+ * portal themselves; the card's details go through BoardSurface. Which one
+ * is open is the board chrome store's one `sheet`.
+ *
  * Card detail uses `key={cardDetailId}` so React remounts whenever
  * the focused card changes — without that, its useState form fields
  * would keep the previous card's in-progress edits when the user
@@ -50,6 +58,8 @@ export function CanvasModals(props: {
   boardId: string;
   selection: readonly string[];
   showAIPanel: boolean;
+  /** Move focus into the AI panel as it opens (false when it opens by itself). */
+  aiAutoFocus?: boolean;
   clusters: readonly ClusterResult[];
   insights: readonly BoardInsight[];
   setSelection: (ids: string[]) => void;
@@ -81,6 +91,7 @@ export function CanvasModals(props: {
     boardId,
     selection,
     showAIPanel,
+    aiAutoFocus,
     clusters,
     insights,
     setSelection,
@@ -142,6 +153,7 @@ export function CanvasModals(props: {
           onApplyTextUpdates={onApplyTextUpdates}
           onApplyActionItems={onApplyActionItems}
           onApplyMindMapTree={onApplyMindMapTree}
+          autoFocus={aiAutoFocus}
         />
       )}
 
@@ -161,38 +173,40 @@ export function CanvasModals(props: {
           const live = liveContainerOf(card.id, objectsById);
           const sprintCard = live !== null && isSprintBoard(live);
           return (
-            <CardDetailModal
-              // `key` forces React to remount the modal whenever the
-              // focused card changes, so its useState form fields
-              // re-initialise from the new `card` prop. Without this a
-              // Cmd+E swap between cards would keep the previous card's
-              // in-progress form state.
-              key={cardDetailId}
-              card={card}
-              // A Sprint board card's title, points, assignee and status
-              // are its story's: they're saved there, the rest on the card,
-              // and Cmd+Z takes both back in one step.
-              onPatch={(id, patch) => {
-                if (!sprintCard) {
-                  onPatchStyles([{ id, patch }]);
-                  return;
+            <BoardSurface>
+              <CardDetailModal
+                // `key` forces React to remount the modal whenever the
+                // focused card changes, so its useState form fields
+                // re-initialise from the new `card` prop. Without this a
+                // Cmd+E swap between cards would keep the previous card's
+                // in-progress form state.
+                key={cardDetailId}
+                card={card}
+                // A Sprint board card's title, points, assignee and status
+                // are its story's: they're saved there, the rest on the card,
+                // and Cmd+Z takes both back in one step.
+                onPatch={(id, patch) => {
+                  if (!sprintCard) {
+                    onPatchStyles([{ id, patch }]);
+                    return;
+                  }
+                  const edit = writeLiveCardEdit(card, patch as Partial<WhiteboardCard>);
+                  const own = edit.patch as Partial<WhiteboardObject>;
+                  if (Object.keys(own).length === 0) return;
+                  if (edit.effect) onPatchStyles([{ id, patch: own }], edit.effect);
+                  else onPatchStyles([{ id, patch: own }]);
+                }}
+                onClose={() => setCardDetailId(null)}
+                linkNote={
+                  sprintCard
+                    ? "This card shows a story in the sprint: its title, points, assignee and status are saved to the story."
+                    : undefined
                 }
-                const edit = writeLiveCardEdit(card, patch as Partial<WhiteboardCard>);
-                const own = edit.patch as Partial<WhiteboardObject>;
-                if (Object.keys(own).length === 0) return;
-                if (edit.effect) onPatchStyles([{ id, patch: own }], edit.effect);
-                else onPatchStyles([{ id, patch: own }]);
-              }}
-              onClose={() => setCardDetailId(null)}
-              linkNote={
-                sprintCard
-                  ? "This card shows a story in the sprint: its title, points, assignee and status are saved to the story."
-                  : undefined
-              }
-              // Only the board's columns: a status outside them (backlog, a
-              // custom one, none) has no column to show the card in.
-              statusChoices={sprintCard ? SPRINT_STATUS_CHOICES : undefined}
-            />
+                // Only the board's columns: a status outside them (backlog, a
+                // custom one, none) has no column to show the card in.
+                statusChoices={sprintCard ? SPRINT_STATUS_CHOICES : undefined}
+              />
+            </BoardSurface>
           );
         })()}
     </>

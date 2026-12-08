@@ -5,6 +5,7 @@ import { Plus, Trash2, Sparkles, Map, Magnet, Grid3X3, PlayCircle, Pencil } from
 import { cn } from "@/lib/utils";
 import { keepBoardFocus } from "@/lib/whiteboard/keyboard";
 import { useCanvasStore } from "../use-canvas-store";
+import { useAiPanel } from "../hooks/use-ai-panel";
 import { useBoardManagement } from "../hooks/use-board-management";
 import {
   COARSE_SCROLL_FADE,
@@ -17,8 +18,8 @@ import { BOARD_Z } from "../lib/layers";
 export function ToolbarTop() {
   const { boards, board, switchBoard, createBoard, renameBoard, deleteBoard } =
     useBoardManagement();
-  const showAIPanel = useCanvasStore((s) => s.showAIPanel);
-  const setShowAIPanel = useCanvasStore((s) => s.setShowAIPanel);
+  // The synced flag on wider screens, a sheet of its own on a compact board.
+  const { open: showAIPanel, toggle: toggleAIPanel } = useAiPanel();
   const setPresentationFrameIndex = useCanvasStore((s) => s.setPresentationFrameIndex);
   const showMiniMap = useCanvasStore((s) => s.showMiniMap);
   const setShowMiniMap = useCanvasStore((s) => s.setShowMiniMap);
@@ -273,7 +274,7 @@ export function ToolbarTop() {
           </button>
           <button
             type="button"
-            onClick={() => setShowAIPanel(!showAIPanel)}
+            onClick={toggleAIPanel}
             onMouseDown={keepBoardFocus}
             aria-pressed={showAIPanel}
             aria-label="Show AI insights panel"
