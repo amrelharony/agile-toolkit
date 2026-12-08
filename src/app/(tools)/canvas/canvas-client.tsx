@@ -271,6 +271,10 @@ export function CanvasClient() {
   // open. Solo edit sessions with the panel closed pay nothing. (On a
   // compact board that's its sheet, not the synced flag: use-ai-panel.)
   const showAIPanel = useAiPanel().open;
+  // Presentation mode is a lightbox inside the board's viewport, an
+  // isolated layer under the stage's chrome (lib/layers.ts): the chrome
+  // isn't rendered while presenting, or it would paint over the slides.
+  const presenting = useCanvasStore((s) => s.presentationFrameIndex !== null);
   const boards = useWorkspaceStore((s) => s.whiteboards ?? []);
   const upsertBoard = useWorkspaceStore((s) => s.upsertWhiteboard);
   const activeBoardId = useCanvasStore((s) => s.activeBoardId);
@@ -742,30 +746,37 @@ export function CanvasClient() {
               Pick or create a board to start.
             </div>
           )}
-          {!readOnly && <ToolbarLeft clearBoardBar />}
-          {!readOnly && <ToolbarTop />}
-          {!readOnly && <TagFilterRow objects={objects} />}
+          {!readOnly && !presenting && <ToolbarLeft clearBoardBar />}
+          {!readOnly && !presenting && <ToolbarTop />}
+          {!readOnly && !presenting && <TagFilterRow objects={objects} />}
           {/* Voice input button — pinned to top-right next to ZoomControls
             so it stays one click away during retros / standups.
             Phase 33. Below `sm` it lines up with the board toolbar
             (top-2), which stops short of it there. It keeps this one
             place in the tree at every width: a remount (rotating a
-            phone across a breakpoint) would abort a dictation. */}
+            phone across a breakpoint) would abort a dictation. For that
+            reason it's hidden, not unmounted, while presenting. */}
           {!readOnly && activeBoardId && (
             <div
-              className={`absolute top-2 right-2 sm:top-3 sm:right-3 ${BOARD_Z.voiceCorner} bg-surface/95 border border-border rounded-lg p-0.5 shadow-md backdrop-blur-sm`}
+              className={cn(
+                "absolute top-2 right-2 sm:top-3 sm:right-3 bg-surface/95 border border-border rounded-lg p-0.5 shadow-md backdrop-blur-sm",
+                BOARD_Z.voiceCorner,
+                presenting && "hidden"
+              )}
               data-canvas-export-ignore="true"
             >
               <VoiceInputButton voice={voice} />
             </div>
           )}
-          <ZoomControls
-            onFit={onFit}
-            viewportSize={viewportSize}
-            fillScreen={fillScreen}
-            commenter={mode === "commenter"}
-          />
-          {readOnly && (
+          {!presenting && (
+            <ZoomControls
+              onFit={onFit}
+              viewportSize={viewportSize}
+              fillScreen={fillScreen}
+              commenter={mode === "commenter"}
+            />
+          )}
+          {readOnly && !presenting && (
             <div
               data-canvas-export-ignore="true"
               className={`absolute top-3 left-3 ${BOARD_Z.roleBadge} text-xs uppercase font-bold tracking-wider px-2 py-1 rounded ${
@@ -775,7 +786,7 @@ export function CanvasClient() {
               {mode === "commenter" ? "Commenter view — drop comments only" : "Read-only view"}
             </div>
           )}
-          {panels.find && (
+          {panels.find && !presenting && (
             <FindBar
               objects={objects}
               viewportSize={viewportSize}
@@ -796,7 +807,7 @@ export function CanvasClient() {
             Only its two buttons take touches: the rest of the card lets a
             tap through to the board, so an armed tool (Sticky, say) still
             places its object under the card's middle. */}
-          {!readOnly && activeBoardId && objects.length === 0 && (
+          {!readOnly && !presenting && activeBoardId && objects.length === 0 && (
             <div
               className={cn(
                 "absolute inset-0 flex items-center justify-center pointer-events-none",

@@ -65,6 +65,9 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
     [allObjects, boardId]
   );
   const onFit = useFitToContent(objects, viewportSize);
+  // The board's chrome isn't rendered while presenting, as on /canvas:
+  // the presentation is a lightbox inside the board, under it.
+  const presenting = useCanvasStore((s) => s.presentationFrameIndex !== null);
 
   useEffect(() => {
     // Rehydrate persisted stores (workspace + canvas UI). On a fresh
@@ -182,7 +185,7 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
             box at left-2 top-2 offset it twice and gave its height (a
             bottom-2 on phones, a 100% cap from sm) nothing to measure, so
             the rail collapsed. Presses pass through to the board. */}
-          {!readOnly && (
+          {!readOnly && !presenting && (
             <div className={`pointer-events-none absolute inset-0 ${BOARD_Z.guestChrome}`}>
               <ToolbarLeft />
             </div>
@@ -192,13 +195,15 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
             put it above the board, over the header, and the touch Undo /
             Redo bar stacked over it landed off-screen. Clicks pass
             through: ZoomControls only takes them on its own bars. */}
-          <div className={`pointer-events-none absolute inset-0 ${BOARD_Z.guestChrome}`}>
-            <ZoomControls
-              onFit={onFit}
-              viewportSize={viewportSize}
-              commenter={role === "commenter"}
-            />
-          </div>
+          {!presenting && (
+            <div className={`pointer-events-none absolute inset-0 ${BOARD_Z.guestChrome}`}>
+              <ZoomControls
+                onFit={onFit}
+                viewportSize={viewportSize}
+                commenter={role === "commenter"}
+              />
+            </div>
+          )}
           <div className="board-stage absolute inset-0 bg-bg">
             <WhiteboardCanvas
               boardId={boardId}

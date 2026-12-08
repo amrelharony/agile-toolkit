@@ -70,6 +70,7 @@ vi.mock("@/app/(tools)/canvas/components/voice-input-button", () => ({
 }));
 
 import { CanvasClient } from "@/app/(tools)/canvas/canvas-client";
+import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { BOARD_PORTAL_HOST_ATTR } from "@/app/(tools)/canvas/components/board-portal-host";
 import {
   BOARD_FILL_H,
@@ -314,12 +315,28 @@ describe("CanvasClient text fields on touch", () => {
   });
 });
 
-describe("CanvasClient's board surfaces", () => {
+describe("CanvasClient's board surfaces and presenting", () => {
+  afterEach(() => {
+    act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
+  });
+
   it("renders the board's portal host for its sheets and menus", async () => {
     render(<CanvasClient />);
     await findStage();
     const host = document.querySelector(`[${BOARD_PORTAL_HOST_ATTR}]`);
     expect(host).not.toBeNull();
     expect(host).toHaveClass("contents", "board-stage");
+  });
+
+  it("doesn't render the stage's chrome while presenting", async () => {
+    useCanvasStore.setState({ presentationFrameIndex: 0 });
+    render(<CanvasClient />);
+    await findStage();
+    // The zoom controls (their stand-in) and the empty-board card.
+    expect(screen.queryByRole("button", { name: "Full-screen board" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Start your board" })).toBeNull();
+    act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
+    expect(screen.getByRole("button", { name: "Full-screen board" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Start your board" })).toBeInTheDocument();
   });
 });

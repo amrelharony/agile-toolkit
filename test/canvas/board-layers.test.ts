@@ -11,7 +11,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
+import { BOARD_Z, IN_VIEWPORT_LAYERS } from "@/app/(tools)/canvas/lib/layers";
 
 const ROOT = path.resolve(__dirname, "../..");
 const DIRS = ["src/app/(tools)/canvas", "src/app/(guest)/guest/canvas"];
@@ -93,55 +93,83 @@ describe("board layers", () => {
     }
   });
 
-  it("keeps every value the call sites used before (phase 1 names them, moves nothing)", () => {
-    // Phase 2 makes the viewport a stacking context and compresses the
-    // in-viewport values; update this table with it.
+  it("pins the table: the stage, the viewport's own 1-20, and the portal host", () => {
+    // Phase 2 made the viewport a stacking context and compressed the
+    // in-viewport values (9990-10000 before) to 1-20, in the same order.
+    // The drawers left the viewport for the portal host (boardSheet).
     expect(BOARD_Z).toEqual({
       emptyCard: "z-[5]",
-      touchTips: "z-[6]",
       toolRail: "z-10",
       boardToolbar: "z-10",
       tagFilter: "z-10",
       zoomControls: "z-10",
-      miniMap: "z-10",
       voiceCorner: "z-20",
       roleBadge: "z-20",
-      presenceChips: "z-20",
-      connectorBanner: "z-20",
       findBar: "z-30",
-      aiPanel: "z-30",
-      activityPanel: "z-40",
-      presentationEmpty: "z-40",
-      commentDrawer: "z-[60]",
-      presentation: 40,
       diagramPicker: 60,
-      commentPins: 9990,
-      spotlight: 9993,
-      remoteSelection: 9994,
-      chatComposer: 9994,
-      remoteCursor: 9995,
-      wetInk: 9995,
-      reactions: 9996,
-      clusters: 9996,
-      alignGuides: 9997,
-      alignToolbar: 9997,
-      propertyPanel: 9997,
-      selectMorePill: 9997,
-      selectionOutline: 9998,
-      marquee: 9999,
-      holdRing: 9999,
-      rotationStem: 9999,
-      handles: 10000,
-      lassoFullNote: 10000,
-      objectMenu: 10000,
-      boardMenu: 10000,
-      tagsPopover: "z-[9998]",
-      cardDetail: "z-[9999]",
       voiceListening: "z-[9999]",
       modal: "z-modal",
       guestChrome: "z-overlay",
+      touchTips: "z-[1]",
+      miniMap: "z-[2]",
+      presenceChips: "z-[3]",
+      connectorBanner: "z-[3]",
+      presentation: 4,
+      presentationEmpty: "z-[4]",
+      commentPins: 5,
+      spotlight: 6,
+      remoteSelection: 7,
+      chatComposer: 7,
+      remoteCursor: 8,
+      wetInk: 8,
+      reactions: 9,
+      clusters: 9,
+      alignGuides: 10,
+      alignToolbar: 10,
+      propertyPanel: 10,
+      selectMorePill: 10,
+      tagsPopover: "z-10",
+      selectionOutline: 11,
+      marquee: 12,
+      holdRing: 12,
+      rotationStem: 12,
+      handles: 13,
+      lassoFullNote: 13,
       boardScrim: "z-[39]",
       boardSheet: "z-40",
+      cardDetail: "z-40",
+      objectMenu: 10000,
+      boardMenu: 10000,
     });
+  });
+
+  it("keeps every layer inside the board viewport within 1-20", () => {
+    const value = (v: string | number) =>
+      typeof v === "number" ? v : Number(/\d+/.exec(v)?.[0] ?? NaN);
+    for (const name of IN_VIEWPORT_LAYERS) {
+      const z = value(BOARD_Z[name]);
+      expect(z, name).toBeGreaterThanOrEqual(1);
+      expect(z, name).toBeLessThanOrEqual(20);
+    }
+    // Under the stage's chrome only because the viewport is isolated.
+    const canvas = readFileSync(
+      path.join(ROOT, "src/app/(tools)/canvas/components/whiteboard-canvas.tsx"),
+      "utf8"
+    );
+    const viewport = /role="application"[\s\S]*?className="([^"]+)"/.exec(canvas)?.[1] ?? "";
+    expect(viewport.split(/\s+/)).toContain("isolate");
+  });
+
+  it("puts the board's sheets under Amr (z-50) and the site header, its menus over all", () => {
+    for (const name of ["boardScrim", "boardSheet", "cardDetail"] as const) {
+      const z = Number(/\d+/.exec(BOARD_Z[name])?.[0]);
+      expect(z, name).toBeLessThan(50);
+      expect(z, name).toBeGreaterThan(30);
+    }
+    expect(Number(/\d+/.exec(BOARD_Z.boardScrim)?.[0])).toBeLessThan(
+      Number(/\d+/.exec(BOARD_Z.boardSheet)?.[0])
+    );
+    expect(BOARD_Z.objectMenu).toBeGreaterThanOrEqual(10000);
+    expect(BOARD_Z.boardMenu).toBeGreaterThanOrEqual(10000);
   });
 });

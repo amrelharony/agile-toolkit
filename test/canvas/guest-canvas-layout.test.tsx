@@ -11,7 +11,9 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
  *
  * Parity with /canvas (PR 6 of the mobile-first plan): the guest board
  * renders the board's portal host too, so its sheets, drawers and menus
- * get the board's theme and the input floor.
+ * get the board's theme and the input floor, and its chrome isn't
+ * rendered while presenting (the presentation is inside the board, under
+ * the chrome).
  */
 
 const h = vi.hoisted(() => ({ size: { w: 800, h: 600 } }));
@@ -121,5 +123,18 @@ describe("guest board parity with /canvas", () => {
     expect(host).not.toBeNull();
     expect(host!.parentElement).toBe(document.body);
     expect(host).toHaveClass("contents", "board-stage", TOUCH_INPUT_FONT_FLOOR);
+  });
+
+  it("doesn't render its chrome while presenting", async () => {
+    useCanvasStore.setState({ presentationFrameIndex: 0 });
+    renderGuest();
+    await screen.findByTestId("whiteboard");
+    expect(screen.queryByRole("toolbar", { name: "Canvas tools" })).toBeNull();
+    expect(screen.queryByRole("toolbar", { name: "Zoom controls" })).toBeNull();
+    act(() => {
+      useCanvasStore.setState({ presentationFrameIndex: null });
+    });
+    expect(screen.getByRole("toolbar", { name: "Canvas tools" })).toBeInTheDocument();
+    expect(screen.getByRole("toolbar", { name: "Zoom controls" })).toBeInTheDocument();
   });
 });
