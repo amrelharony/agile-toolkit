@@ -136,6 +136,35 @@ describe("the board's drawers, one at a time", () => {
     expect(commentSheet()).toBeInTheDocument();
   });
 
+  it("an Escape in the AI panel's topic field leaves the panel (and its synced flag) on", () => {
+    useCanvasStore.setState({ showAIPanel: true });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    const topic = within(aiSheet()!).getByRole("textbox", { name: "Brainstorm topic" });
+    act(() => topic.focus());
+    fireEvent.change(topic, { target: { value: "Q3 retro themes" } });
+    fireEvent.keyDown(topic, { key: "Escape" });
+    expect(aiSheet()).toBeInTheDocument();
+    expect(topic).toHaveValue("Q3 retro themes");
+    expect(useCanvasStore.getState().showAIPanel).toBe(true);
+  });
+
+  it("with the AI panel open, an Escape on the board is the board's: it clears the selection", () => {
+    useCanvasStore.setState({ showAIPanel: true, selection: ["s1"] });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    const board = screen.getByRole("application");
+    act(() => board.focus());
+    fireEvent.keyDown(board, { key: "Escape" });
+    expect(useCanvasStore.getState().selection).toEqual([]);
+    expect(aiSheet()).toBeInTheDocument();
+    expect(useCanvasStore.getState().showAIPanel).toBe(true);
+    // From inside the panel it closes the panel.
+    const close = within(aiSheet()!).getByRole("button", { name: "Close AI insights" });
+    act(() => close.focus());
+    fireEvent.keyDown(close, { key: "Escape" });
+    expect(aiSheet()).toBeNull();
+    expect(useCanvasStore.getState().showAIPanel).toBe(false);
+  });
+
   it("closes the thread and the card's details when the board changes", () => {
     const { rerender } = render(<WhiteboardCanvas boardId={BOARD} />);
     act(() => chrome().openCommentThread("t1"));

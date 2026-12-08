@@ -2,14 +2,15 @@
 
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCompactBoard } from "@/hooks/use-compact-board";
@@ -20,7 +21,12 @@ import { useMascotStore, type MascotCorner } from "@/lib/agent/mascot/store";
 import { AMR_SHEET_ATTR, closeAmrSheet } from "@/lib/layout/amr-sheet";
 import { useCloseWatcher } from "@/lib/layout/use-close-watcher";
 import { keyboardHeight } from "@/lib/layout/use-visible-area";
-import { CANVAS_BOARD_ATTR, isTextEntryTarget } from "@/lib/whiteboard/keyboard";
+import {
+  CANVAS_BOARD_ATTR,
+  claimPanelEscape,
+  escapeTakenAbove,
+  isTextEntryTarget,
+} from "@/lib/whiteboard/keyboard";
 import { BOARD_Z } from "../lib/layers";
 import { useBoardPortal } from "./board-portal-host";
 
@@ -59,6 +65,59 @@ const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : us
 
 /** Amr and what he opens: they stay in reach while a sheet is open. */
 const AMR_SELECTOR = "[data-amr-button], [data-agent-sheet-root]";
+
+/**
+ * Where a modal sheet's trap leaves focus be: Amr, the site header (a
+ * layer above the scrim, still in reach) and another layer opened over
+ * the sheet (a menu, a popover, a dialog). Pulling focus back from one of
+ * those would fight its own focus handling: a modal menu's trap and ours
+ * would bounce focus between them, and a popover would close as it opens.
+ */
+const FOCUS_LEFT_TO = [
+  AMR_SELECTOR,
+  '[data-chrome="header"]',
+  '[role="dialog"]',
+  '[role="alertdialog"]',
+  '[role="menu"]',
+  '[role="listbox"]',
+  "[data-radix-popper-content-wrapper]",
+].join(", ");
+
+const TABBABLE =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex], [contenteditable]:not([contenteditable="false"])';
+
+/** Hidden by CSS, up to (not including) `box`. */
+function isHidden(el: HTMLElement, box: HTMLElement): boolean {
+  if (getComputedStyle(el).visibility === "hidden") return true;
+  for (let node: HTMLElement | null = el; node && node !== box; node = node.parentElement) {
+    if (getComputedStyle(node).display === "none") return true;
+  }
+  return false;
+}
+
+/** The first and last control Tab reaches in `box` (null for none). */
+function tabEdges(box: HTMLElement): [HTMLElement | null, HTMLElement | null] {
+  const all = Array.from(box.querySelectorAll<HTMLElement>(TABBABLE)).filter(
+    (el) => el.tabIndex >= 0 && !el.closest("[hidden], [inert]")
+  );
+  const first = all.find((el) => !isHidden(el, box)) ?? null;
+  const last = [...all].reverse().find((el) => !isHidden(el, box)) ?? null;
+  return [first, last];
+}
+
+/**
+ * A text field, or one that was: an editor that committed on this very key
+ * and unmounted before the key reached the document (a sticky's rich-text
+ * editor) is out of the page, where isContentEditable reads false, but it
+ * still carries its attribute.
+ */
+function inTextField(target: EventTarget | null): boolean {
+  if (isTextEntryTarget(target)) return true;
+  return (
+    target instanceof Element &&
+    target.closest('[contenteditable]:not([contenteditable="false"])') !== null
+  );
+}
 
 /** The placement for a board of this kind, with Amr parked in `amrCorner`. */
 export function sheetPlacement(
@@ -194,8 +253,15 @@ export interface CanvasSheetProps {
   autoFocus?: boolean;
   /** Classes for the panel on wider screens (its width, top and bottom). */
   panelClassName?: string;
-  /** An Escape the sheet may leave alone: preventDefault keeps it open. */
-  onEscapeKeyDown?: (e: KeyboardEvent) => void;
+  /**
+   * Escape closes it wherever focus is, not only from inside it: what the
+   * drawers (a comment thread, Activity) always did. A sheet that isn't
+   * modal and stays open beside the board (the AI insights) leaves an
+   * Escape from outside it to the board, which cancels a gesture or clears
+   * the selection with it. A modal sheet keeps focus inside, so it closes
+   * either way.
+   */
+  escapeAnywhere?: boolean;
   /** The scrolling body's own classes (padding, spacing). */
   bodyClassName?: string;
   "data-testid"?: string;
@@ -203,16 +269,27 @@ export interface CanvasSheetProps {
 
 /**
  * The board's sheet: the one surface its drawers, panels and phone sheets
- * open in. Non-modal Radix dialog (modal={false}) with its own scrim, focus
- * trap and scroll lock, so nothing outside is hidden from screen readers or
- * made inert: Amr is never aria-hidden and stays tappable over the scrim.
+ * open in. A dialog of its own (role="dialog", never aria-modal) with its
+ * own scrim, focus trap and scroll lock, so nothing outside is hidden from
+ * screen readers or made inert: Amr is never aria-hidden and stays
+ * tappable over the scrim. Not a Radix dialog: Radix takes every Escape on
+ * the page for its topmost layer, ahead of everything else, and loops Tab
+ * inside a panel that isn't modal.
  *
  * - Outside presses and focus never dismiss it (a board tap can't close a
  *   peek); a half or full sheet closes from its scrim instead.
- * - Escape: Radix closes it and marks the key handled, so the board's own
- *   Escape (clear the selection) and the panels' Escape closers stand down
- *   (escapeTakenAbove); a field being typed in on the board keeps its own.
+ * - Escape, as the drawers always took it: from document, after the
+ *   layers above it (a menu, a popover, Amr's panel, a field's own
+ *   handler) and ahead of the board's. Anything above that used it wins
+ *   (escapeTakenAbove); a text field, in the sheet or on the board, keeps
+ *   it (it ends an edit, clears a field, closes the browser's own
+ *   autocomplete) and the sheet stays open; otherwise it closes and marks
+ *   the key a panel's (claimPanelEscape), so the board's Escape (clear the
+ *   selection) stands down and the other panels still close on it. From
+ *   outside the sheet only with `escapeAnywhere` or a modal sheet.
  *   Back closes it too (a CloseWatcher).
+ * - Tab: a modal sheet keeps it inside, wrapping at the ends; a panel lets
+ *   it out, to the board, or back to what opened it on Shift+Tab.
  * - Amr: opening it closes his phone sheet, and his sheet opening closes it
  *   (one sheet at a time, his included), leaving focus to him.
  * - Focus goes back to what opened it, or to the board when that is gone.
@@ -233,7 +310,7 @@ export function CanvasSheet({
   children,
   autoFocus = true,
   panelClassName,
-  onEscapeKeyDown,
+  escapeAnywhere = false,
   bodyClassName,
   "data-testid": testId,
 }: CanvasSheetProps) {
@@ -244,10 +321,15 @@ export function CanvasSheet({
   const placement = sheetPlacement(compact, landscape, amrCorner);
   const modal = placement !== "panel" && size !== "peek" && modalProp !== false;
   const kb = useKeyboardInset(open && placement !== "panel");
+  const titleId = useId();
+  const descriptionId = useId();
 
   const onOpenChangeRef = useRef(onOpenChange);
   onOpenChangeRef.current = onOpenChange;
   const close = () => onOpenChangeRef.current(false);
+  // Read when a key or focus event comes, so a change doesn't re-add listeners.
+  const optionsRef = useRef({ modal, escapeAnywhere, autoFocus });
+  optionsRef.current = { modal, escapeAnywhere, autoFocus };
 
   // What had focus as it opened, to give it back. A layout effect, so it's
   // read before the sheet's own autofocus (an effect) moves focus in.
@@ -275,36 +357,151 @@ export function CanvasSheet({
   useCloseWatcher(open, close);
   useBodyScrollLock(open && modal);
 
-  // The focus trap's memory: the last thing focused inside.
   const contentRef = useRef<HTMLDivElement>(null);
+  // The focus trap's memory: the last thing focused inside.
   const lastFocusedRef = useRef<HTMLElement | null>(null);
+  // Whether focus was in the sheet (it moved in, and not on to another
+  // control since): only then does closing hand it back. A sheet that
+  // opened by itself and was never used leaves focus be as it goes.
+  const hadFocusRef = useRef(false);
 
-  const scrim =
-    open && modal ? (
-      // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
-      <div
-        aria-hidden="true"
-        data-testid="canvas-sheet-scrim"
-        data-canvas-export-ignore="true"
-        className={cn(
-          "fixed inset-0 bg-black/40 motion-safe:animate-in motion-safe:fade-in-0",
-          BOARD_Z.boardScrim
-        )}
-        onClick={close}
-      />
-    ) : null;
+  // Focus in as it opens; back to what opened it (or the board) as it
+  // closes, once the sheet has left the page.
+  useEffect(() => {
+    if (!open) return;
+    hadFocusRef.current = false;
+    const box = contentRef.current;
+    if (optionsRef.current.autoFocus && box && !box.contains(document.activeElement)) {
+      (tabEdges(box)[0] ?? box).focus({ preventScroll: true });
+    }
+    return () => {
+      // Amr's sheet took over: focus is his to place.
+      if (closedForAmrRef.current || !hadFocusRef.current) return;
+      // Focus already went somewhere (another sheet, a control the person
+      // moved to): leave it there.
+      const active = document.activeElement;
+      if (active && active !== document.body) return;
+      const trigger = triggerRef.current;
+      const target =
+        trigger && trigger.isConnected && trigger !== document.body
+          ? trigger
+          : document.querySelector<HTMLElement>(`[${CANVAS_BOARD_ATTR}]`);
+      target?.focus({ preventScroll: true });
+    };
+  }, [open]);
+
+  // Escape (see above). On document, in the bubble phase: after React's
+  // handlers (Amr's panel, the Tags popover; the app's React root is
+  // document, so they run first), and ahead of the board's window listener.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing || e.keyCode === 229) return;
+      if (escapeTakenAbove(e)) return;
+      if (inTextField(e.target)) {
+        // The field's, and the sheet stays open. Marked, as a panel's, so
+        // the browser doesn't take an Escape nothing used for a close
+        // request (the CloseWatcher would close the sheet) while the other
+        // panels' closers still see it as theirs to act on.
+        claimPanelEscape(e);
+        return;
+      }
+      const inside = e.target instanceof Node && !!contentRef.current?.contains(e.target);
+      const { modal: isModal, escapeAnywhere: anywhere } = optionsRef.current;
+      if (!inside && !isModal && !anywhere) return;
+      claimPanelEscape(e);
+      onOpenChangeRef.current(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  // The trap of a modal sheet: focus that lands on the page under the
+  // scrim comes back. Not focus that goes to a layer above it.
+  useEffect(() => {
+    if (!open || !modal) return;
+    const onFocusIn = (e: FocusEvent) => {
+      const box = contentRef.current;
+      const to = e.target;
+      if (!box || !(to instanceof Element) || box.contains(to)) return;
+      if (to.closest(FOCUS_LEFT_TO)) return;
+      const last = lastFocusedRef.current;
+      (last && box.contains(last) ? last : box).focus({ preventScroll: true });
+    };
+    document.addEventListener("focusin", onFocusIn, true);
+    return () => document.removeEventListener("focusin", onFocusIn, true);
+  }, [open, modal]);
+
+  /** Where Tab goes out of a panel: the board, or back to what opened it. */
+  const exitFocus = (back: boolean): HTMLElement | null => {
+    const box = contentRef.current;
+    const board = document.querySelector<HTMLElement>(`[${CANVAS_BOARD_ATTR}]`);
+    const t = triggerRef.current;
+    const trigger = t && t.isConnected && t !== document.body && !box?.contains(t) ? t : null;
+    return back ? (trigger ?? board) : (board ?? trigger);
+  };
+
+  const onContentKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Tab" || e.altKey || e.ctrlKey || e.metaKey) return;
+    const box = contentRef.current;
+    if (!box) return;
+    const [first, last] = tabEdges(box);
+    const active = document.activeElement;
+    const atEdge = e.shiftKey
+      ? !first || active === first || active === box
+      : !last || active === last;
+    if (!atEdge) return;
+    if (modal) {
+      // Kept inside: round to the other end.
+      e.preventDefault();
+      ((e.shiftKey ? last : first) ?? box).focus();
+      return;
+    }
+    const out = exitFocus(e.shiftKey);
+    if (!out) return;
+    e.preventDefault();
+    out.focus();
+  };
+
+  if (!open) return null;
+
+  const scrim = modal ? (
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+    <div
+      aria-hidden="true"
+      data-testid="canvas-sheet-scrim"
+      data-canvas-export-ignore="true"
+      className={cn(
+        "fixed inset-0 bg-black/40 motion-safe:animate-in motion-safe:fade-in-0",
+        BOARD_Z.boardScrim
+      )}
+      onClick={close}
+    />
+  ) : null;
+
+  const header = (
+    <SheetHeader
+      titleId={titleId}
+      title={title}
+      closeLabel={closeLabel}
+      extra={headerExtra}
+      onClose={close}
+    />
+  );
 
   const content = (
-    <DialogPrimitive.Content
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    <div
       ref={contentRef}
+      role="dialog"
+      tabIndex={-1}
+      aria-labelledby={label ? undefined : titleId}
+      aria-label={label}
+      aria-describedby={description ? descriptionId : undefined}
       data-testid={testId}
       data-sheet-size={size}
       data-sheet-placement={placement}
       data-canvas-export-ignore="true"
-      // Radix links a Description when there is one; none, no link.
-      {...(description ? {} : { "aria-describedby": undefined })}
-      // A label of its own replaces the title as the name.
-      {...(label ? { "aria-label": label, "aria-labelledby": undefined } : {})}
       className={cn(
         "fixed flex flex-col bg-surface shadow-xl outline-none",
         BOARD_Z.boardSheet,
@@ -312,61 +509,30 @@ export function CanvasSheet({
         placement === "panel" && panelClassName
       )}
       style={sheetStyle(placement, size, kb)}
-      onFocusCapture={(e) => {
+      onFocus={(e) => {
         lastFocusedRef.current = e.target as HTMLElement;
+        hadFocusRef.current = true;
       }}
-      onOpenAutoFocus={(e) => {
-        if (!autoFocus) e.preventDefault();
-      }}
-      onCloseAutoFocus={(e) => {
-        e.preventDefault();
-        // Amr's sheet took over: focus is his to place.
-        if (closedForAmrRef.current) return;
-        // Focus already went somewhere (another sheet, a control the
-        // person moved to): leave it there.
-        const active = document.activeElement;
-        if (active && active !== document.body) return;
-        const trigger = triggerRef.current;
-        const target =
-          trigger && trigger.isConnected && trigger !== document.body
-            ? trigger
-            : document.querySelector<HTMLElement>(`[${CANVAS_BOARD_ATTR}]`);
-        target?.focus({ preventScroll: true });
-      }}
-      onEscapeKeyDown={(e) => {
-        // A field outside the sheet (a sticky being edited on the board)
-        // keeps its Escape: it ends the edit, and the sheet stays open.
-        if (isTextEntryTarget(e.target) && !contentRef.current?.contains(e.target as Node)) {
-          e.preventDefault();
-          return;
+      onBlur={(e) => {
+        // On to another control outside: no longer the sheet's to give back.
+        const to = e.relatedTarget;
+        if (to instanceof Node && to.isConnected && !contentRef.current?.contains(to)) {
+          hadFocusRef.current = false;
         }
-        onEscapeKeyDown?.(e);
       }}
-      // Outside presses and focus never dismiss it: a board tap leaves a
-      // peek open, and a half or full sheet closes from its scrim.
-      onPointerDownOutside={(e) => e.preventDefault()}
-      onInteractOutside={(e) => e.preventDefault()}
-      onFocusOutside={(e) => {
-        e.preventDefault();
-        if (!modal) return;
-        // The trap: focus that leaves comes back, unless it went to Amr.
-        const to = e.detail.originalEvent.target as Element | null;
-        if (to?.closest?.(AMR_SELECTOR)) return;
-        const box = contentRef.current;
-        const last = lastFocusedRef.current;
-        const back = last && box?.contains(last) ? last : box;
-        back?.focus({ preventScroll: true });
-      }}
+      onKeyDown={onContentKeyDown}
     >
       {placement === "panel" ? (
-        <SheetHeader title={title} closeLabel={closeLabel} extra={headerExtra} />
+        header
       ) : (
         <SheetGrab direction={SWIPE[placement]} onClose={close}>
-          <SheetHeader title={title} closeLabel={closeLabel} extra={headerExtra} />
+          {header}
         </SheetGrab>
       )}
       {description && (
-        <DialogPrimitive.Description className="sr-only">{description}</DialogPrimitive.Description>
+        <p id={descriptionId} className="sr-only">
+          {description}
+        </p>
       )}
       <div
         data-sheet-body=""
@@ -375,47 +541,48 @@ export function CanvasSheet({
         {children}
       </div>
       {footer}
-    </DialogPrimitive.Content>
+    </div>
   );
 
-  return (
-    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange} modal={false}>
-      {host ? (
-        <>
-          {scrim && createPortal(scrim, host)}
-          <DialogPrimitive.Portal container={host}>{content}</DialogPrimitive.Portal>
-        </>
-      ) : (
-        <>
-          {scrim}
-          {open && content}
-        </>
-      )}
-    </DialogPrimitive.Root>
+  const nodes = (
+    <>
+      {scrim}
+      {content}
+    </>
   );
+  return host ? createPortal(nodes, host) : nodes;
 }
 
 function SheetHeader({
+  titleId,
   title,
   closeLabel,
   extra,
+  onClose,
 }: {
+  titleId: string;
   title: ReactNode;
   closeLabel: string;
   extra?: ReactNode;
+  onClose: () => void;
 }) {
   return (
     <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-      <DialogPrimitive.Title className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold text-text">
+      <h2
+        id={titleId}
+        className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold text-text"
+      >
         {title}
-      </DialogPrimitive.Title>
+      </h2>
       {extra}
-      <DialogPrimitive.Close
+      <button
+        type="button"
         aria-label={closeLabel}
+        onClick={onClose}
         className="min-touch-coarse inline-flex h-8 w-8 shrink-0 items-center justify-center rounded text-sub hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <X className="h-4 w-4" aria-hidden="true" />
-      </DialogPrimitive.Close>
+      </button>
     </div>
   );
 }

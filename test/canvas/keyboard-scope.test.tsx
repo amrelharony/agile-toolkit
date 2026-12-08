@@ -258,6 +258,8 @@ describe("Escape in the canvas's own panels", () => {
     "card-detail-modal.tsx",
     "diagram-shape-picker.tsx",
     "voice-input-button.tsx",
+    // The board's sheets (the comment thread, Activity, the AI insights).
+    "canvas-sheet.tsx",
   ])("%s", (file) => {
     const src = readFileSync(
       join(process.cwd(), "src/app/(tools)/canvas/components", file),
@@ -269,10 +271,8 @@ describe("Escape in the canvas's own panels", () => {
     expect(src).toContain("escapeTakenAbove(e)");
   });
 
-  // The drawers are board sheets now (CanvasSheet, a Radix dialog): Radix
-  // closes the topmost layer on Escape and marks the key handled, which is
-  // what the board's Escape and the closers above stand down for. A closer
-  // of their own would close them under a menu or a newer sheet.
+  // The drawers are board sheets now: CanvasSheet's closer (above) is
+  // theirs, so they keep no keydown listener of their own.
   it.each(["comment-drawer.tsx", "activity-stream.tsx", "ai-insights-panel.tsx"])("%s", (file) => {
     const src = readFileSync(
       join(process.cwd(), "src/app/(tools)/canvas/components", file),
@@ -421,14 +421,18 @@ describe("one Escape, one layer", () => {
   });
 
   it("the Tags popover marks its Escape handled, so Find and the drawer stay open", () => {
+    const closeDrawer = vi.fn();
     render(
-      <PropertyPanel
-        selection={[stickyFixture({ tags: ["alpha"] })]}
-        selectionBbox={{ x: 100, y: 200, w: 200, h: 160 }}
-        camera={{ x: 0, y: 0, zoom: 1 }}
-        viewportHeight={600}
-        onPatch={vi.fn()}
-      />
+      <>
+        <ActivityStream boardId="b1" onClose={closeDrawer} />
+        <PropertyPanel
+          selection={[stickyFixture({ tags: ["alpha"] })]}
+          selectionBbox={{ x: 100, y: 200, w: 200, h: 160 }}
+          camera={{ x: 0, y: 0, zoom: 1 }}
+          viewportHeight={600}
+          onPatch={vi.fn()}
+        />
+      </>
     );
     const tagsButton = screen.getByRole("button", { name: "Tags" });
     fireEvent.click(tagsButton);
@@ -438,6 +442,7 @@ describe("one Escape, one layer", () => {
     expect(fireEvent.keyDown(remove, { key: "Escape" })).toBe(false);
     expect(screen.queryByRole("dialog", { name: "Tags" })).toBeNull();
     expect(document.activeElement).toBe(tagsButton);
+    expect(closeDrawer).not.toHaveBeenCalled();
   });
 });
 

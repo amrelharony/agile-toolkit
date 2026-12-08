@@ -49,10 +49,11 @@ function ActivityStreamImpl({ boardId, onClose }: Props) {
 
   return (
     // The panel beside the board on wider screens; a half sheet on a phone.
-    // Escape, Back and the close button close it (CanvasSheet), and the
-    // board keeps its selection.
+    // Escape (from anywhere, as it always did), Back and the close button
+    // close it (CanvasSheet), and the board keeps its selection.
     <CanvasSheet
       open
+      escapeAnywhere
       onOpenChange={(open) => {
         if (!open) onClose();
       }}

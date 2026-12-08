@@ -135,19 +135,6 @@ export function CommentDrawer({ thread, onClose }: Props) {
   }, []);
   const author = getAuthor();
 
-  // A text field keeps its Escape (IME composition, the browser's own
-  // autocomplete): the drawer stays open, as before. Anywhere else in it,
-  // Escape closes it (CanvasSheet), and the board keeps its selection.
-  const keepEscapeInField = (e: KeyboardEvent) => {
-    const target = e.target as HTMLElement | null;
-    if (
-      target &&
-      (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
-    ) {
-      e.preventDefault();
-    }
-  };
-
   const sendReply = () => {
     const text = draft.trim();
     if (!text) return;
@@ -271,7 +258,10 @@ export function CommentDrawer({ thread, onClose }: Props) {
       }
       label={`Comment thread${thread.resolved ? " (resolved)" : ""}`}
       closeLabel="Close thread"
-      onEscapeKeyDown={keepEscapeInField}
+      // Escape closes it from anywhere but a text field, as it always did
+      // (the reply field keeps its own: the drawer stays open), and the
+      // board keeps its selection (CanvasSheet).
+      escapeAnywhere
       bodyClassName="p-3 space-y-3"
       data-testid="comment-drawer"
       footer={

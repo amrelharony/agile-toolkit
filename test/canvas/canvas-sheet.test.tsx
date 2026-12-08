@@ -1,14 +1,16 @@
 /**
  * CanvasSheet: the board's one sheet (its drawers, panels and phone
- * sheets). A non-modal Radix dialog with its own scrim, so Amr is never
- * hidden from screen readers nor made inert, and stays tappable over it;
- * swipe-to-close only from its handle and header, never from a scroll in
- * its body; Escape closes it and keeps the board's selection; Back closes
- * it (CloseWatcher); focus goes back to what opened it, or to the board.
+ * sheets). A dialog of its own (never aria-modal) with its own scrim, so
+ * Amr is never hidden from screen readers nor made inert, and stays
+ * tappable over it; swipe-to-close only from its handle and header, never
+ * from a scroll in its body; Escape closes it and keeps the board's
+ * selection, after every layer above it has had the key; Back closes it
+ * (CloseWatcher); Tab leaves a panel; focus goes back to what opened it, or
+ * to the board.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useState } from "react";
+import { useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
   CanvasSheet,
   SHEET_BOTTOM,
@@ -21,7 +23,13 @@ import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
 import { useMascotStore } from "@/lib/agent/mascot/store";
 import { AMR_SHEET_ATTR, AMR_SHEET_CLOSE_EVENT } from "@/lib/layout/amr-sheet";
 import { COMPACT_BOARD_MEDIA } from "@/lib/layout/breakpoints";
-import { defaultCanvasShortcuts, makeShortcutHandler } from "@/lib/whiteboard/keyboard";
+import {
+  claimPanelEscape,
+  defaultCanvasShortcuts,
+  escapeTakenAbove,
+  makeShortcutHandler,
+} from "@/lib/whiteboard/keyboard";
+import { TiptapInlineEditor } from "@/app/(tools)/canvas/components/tiptap-inline-editor";
 import { touchPointer } from "./touch-harness";
 
 const realMatchMedia = window.matchMedia;
@@ -310,6 +318,239 @@ describe("CanvasSheet on a phone", () => {
       if (realHeight) Object.defineProperty(document.documentElement, "clientHeight", realHeight);
       else delete (document.documentElement as { clientHeight?: unknown }).clientHeight;
     }
+  });
+});
+
+/** The board's Escape (cancel, else clear the selection), on window. */
+function boardEscape() {
+  const cancel = vi.fn();
+  const handler = makeShortcutHandler(defaultCanvasShortcuts({ cancel }));
+  window.addEventListener("keydown", handler);
+  return { cancel, cleanup: () => window.removeEventListener("keydown", handler) };
+}
+
+/** Amr's desktop panel, as mascot-assistant writes its Escape (panelEscape). */
+function AmrPanel({ onClose }: { onClose: () => void }) {
+  const panelEscape = (e: ReactKeyboardEvent) => {
+    if (e.key !== "Escape" || e.nativeEvent.defaultPrevented) return;
+    e.preventDefault();
+    onClose();
+  };
+  return (
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    <div role="dialog" aria-label="Amr" data-agent-sheet-root="" onKeyDown={panelEscape}>
+      <textarea aria-label="Ask Amr anything" />
+      <button type="button">History</button>
+    </div>
+  );
+}
+
+describe("CanvasSheet's Escape waits for the layers above it", () => {
+  it("lets a sticky's rich-text editor commit on Escape, staying open", async () => {
+    const onCommit = vi.fn();
+    const onOpenChange = vi.fn();
+    render(
+      <>
+        <TiptapInlineEditor initialText="Ship it" onCommit={onCommit} label="Sticky text" />
+        <Sheet onOpenChange={onOpenChange} autoFocus={false} />
+      </>
+    );
+    const editor = await screen.findByRole("textbox", { name: "Sticky text" });
+    fireEvent.keyDown(editor, { key: "Escape" });
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("leaves Amr's panel its Escape, from his chat field or a button in it", () => {
+    const closeAmr = vi.fn();
+    const onOpenChange = vi.fn();
+    render(
+      <>
+        <AmrPanel onClose={closeAmr} />
+        <Sheet onOpenChange={onOpenChange} escapeAnywhere autoFocus={false} />
+      </>
+    );
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Ask Amr anything" }), {
+      key: "Escape",
+    });
+    expect(closeAmr).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(screen.getByRole("button", { name: "History" }), { key: "Escape" });
+    expect(closeAmr).toHaveBeenCalledTimes(2);
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("keeps an Escape in its own text field in the field, staying open", () => {
+    const onOpenChange = vi.fn();
+    render(
+      <Sheet onOpenChange={onOpenChange}>
+        <input aria-label="Brainstorm topic" />
+      </Sheet>
+    );
+    const field = screen.getByRole("textbox", { name: "Brainstorm topic" });
+    act(() => field.focus());
+    fireEvent.keyDown(field, { key: "Escape" });
+    // And one an input method is composing with.
+    fireEvent.keyDown(field, { key: "Escape", isComposing: true });
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("leaves an Escape a menu or popover above it took to that layer", () => {
+    const onOpenChange = vi.fn();
+    const { cancel, cleanup: done } = boardEscape();
+    const radixMenu = (e: KeyboardEvent) => e.preventDefault();
+    document.addEventListener("keydown", radixMenu, true);
+    try {
+      render(<Sheet onOpenChange={onOpenChange} />);
+      const inside = screen.getByRole("button", { name: "Inside" });
+      act(() => inside.focus());
+      fireEvent.keyDown(inside, { key: "Escape" });
+      expect(onOpenChange).not.toHaveBeenCalled();
+      expect(cancel).not.toHaveBeenCalled();
+    } finally {
+      document.removeEventListener("keydown", radixMenu, true);
+      done();
+    }
+  });
+
+  it("a panel leaves an Escape from the board to the board, and to the other panels", () => {
+    const onOpenChange = vi.fn();
+    const closePicker = vi.fn();
+    const picker = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || escapeTakenAbove(e)) return;
+      claimPanelEscape(e);
+      closePicker();
+    };
+    const { cancel, cleanup: done } = boardEscape();
+    try {
+      render(
+        <>
+          <div data-canvas-board="" tabIndex={0} data-testid="board" />
+          <Sheet onOpenChange={onOpenChange} autoFocus={false} />
+        </>
+      );
+      const board = screen.getByTestId("board");
+      act(() => board.focus());
+      fireEvent.keyDown(board, { key: "Escape" });
+      expect(cancel).toHaveBeenCalledTimes(1);
+      // The Diagrams picker (a panel closer, added after the sheet's).
+      document.addEventListener("keydown", picker);
+      fireEvent.keyDown(board, { key: "Escape" });
+      expect(closePicker).toHaveBeenCalledTimes(1);
+      expect(onOpenChange).not.toHaveBeenCalled();
+    } finally {
+      document.removeEventListener("keydown", picker);
+      done();
+    }
+  });
+
+  it("with escapeAnywhere, an Escape from the board closes it and the other panels, keeping the selection", () => {
+    const onOpenChange = vi.fn();
+    const closePicker = vi.fn();
+    const picker = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || escapeTakenAbove(e)) return;
+      claimPanelEscape(e);
+      closePicker();
+    };
+    const { cancel, cleanup: done } = boardEscape();
+    try {
+      render(
+        <>
+          <div data-canvas-board="" tabIndex={0} data-testid="board" />
+          <Sheet onOpenChange={onOpenChange} escapeAnywhere autoFocus={false} />
+        </>
+      );
+      document.addEventListener("keydown", picker);
+      fireEvent.keyDown(screen.getByTestId("board"), { key: "Escape" });
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+      expect(closePicker).toHaveBeenCalledTimes(1);
+      expect(cancel).not.toHaveBeenCalled();
+    } finally {
+      document.removeEventListener("keydown", picker);
+      done();
+    }
+  });
+});
+
+describe("CanvasSheet and Tab", () => {
+  function Panel() {
+    return (
+      <>
+        <button type="button">AI toggle</button>
+        <div data-canvas-board="" tabIndex={0} data-testid="board" />
+        <Sheet>
+          <button type="button">First action</button>
+          <button type="button">Last action</button>
+        </Sheet>
+      </>
+    );
+  }
+
+  it("lets Tab out of a panel: to the board, or back to what opened it", async () => {
+    const toggle = document.createElement("button");
+    toggle.textContent = "Opener";
+    document.body.append(toggle);
+    toggle.focus();
+    render(<Panel />);
+    const sheet = screen.getByRole("dialog");
+    await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));
+    // No invisible focus guards added to the page.
+    expect(document.querySelector("[data-radix-focus-guard]")).toBeNull();
+
+    const last = screen.getByRole("button", { name: "Last action" });
+    act(() => last.focus());
+    expect(fireEvent.keyDown(last, { key: "Tab" })).toBe(false);
+    expect(document.activeElement).toBe(screen.getByTestId("board"));
+
+    const close = screen.getByRole("button", { name: "Close thread" });
+    act(() => close.focus());
+    expect(fireEvent.keyDown(close, { key: "Tab", shiftKey: true })).toBe(false);
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  it("leaves Tab between its own controls alone", () => {
+    render(<Panel />);
+    const first = screen.getByRole("button", { name: "First action" });
+    act(() => first.focus());
+    expect(fireEvent.keyDown(first, { key: "Tab" })).toBe(true);
+  });
+
+  it("keeps Tab inside a modal sheet, wrapping at the ends", () => {
+    phonePortrait();
+    render(<Panel />);
+    const close = screen.getByRole("button", { name: "Close thread" });
+    const last = screen.getByRole("button", { name: "Last action" });
+    act(() => last.focus());
+    fireEvent.keyDown(last, { key: "Tab" });
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(close, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(last);
+  });
+});
+
+describe("a modal sheet's trap and the layers above it", () => {
+  it("leaves focus to the site header and to a menu or dialog opened over it", async () => {
+    phonePortrait();
+    render(
+      <>
+        <header data-chrome="header">
+          <button type="button">Account</button>
+        </header>
+        <div role="menu" aria-label="Account menu" tabIndex={-1} data-testid="menu" />
+        <button type="button">Elsewhere</button>
+        <Sheet />
+      </>
+    );
+    const sheet = screen.getByRole("dialog", { name: "Thread" });
+    await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));
+    const account = screen.getByRole("button", { name: "Account" });
+    act(() => account.focus());
+    expect(document.activeElement).toBe(account);
+    const menu = screen.getByTestId("menu");
+    act(() => menu.focus());
+    expect(document.activeElement).toBe(menu);
+    // The page under the scrim still can't keep it.
+    act(() => screen.getByRole("button", { name: "Elsewhere" }).focus());
+    expect(sheet.contains(document.activeElement)).toBe(true);
   });
 });
 

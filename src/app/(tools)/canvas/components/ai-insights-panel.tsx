@@ -70,7 +70,9 @@ export function AIInsightsPanel({
     // at either end (the strip is a layer above the board's sheets and
     // would cover its ends). On a phone, a half sheet that isn't modal: the
     // board stays in view and in use under it, so a cluster picked here can
-    // be seen selected.
+    // be seen selected. It stays open beside the board, so Escape closes
+    // it only from inside it (and never from its topic fields): one on the
+    // board is the board's (cancel a gesture, clear the selection).
     <CanvasSheet
       open
       onOpenChange={(open) => {
