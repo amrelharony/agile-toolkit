@@ -42,7 +42,10 @@ export type BoardSheetId =
  *    (where the switch is; lib/tool-catalog's toolStaysArmed).
  *  - `keepProportions` — the More sheet's "Keep proportions": a resize
  *    handle keeps the object's shape, as Shift does with a mouse, while
- *    the board is compact (where the switch is).
+ *    the board is compact (where the switch is). Null until the switch is
+ *    used: then a finger's or pen's photo or embed keeps its shape and the
+ *    rest don't; true or false is the user's choice, for every object
+ *    (lib/resize-proportions).
  *  - `sheet` — the one sheet or panel open over the board. They used to
  *    be separate flags, so the drawers opened over each other and one
  *    Escape closed all of them; now opening one closes the one before,
@@ -58,7 +61,7 @@ export type BoardSheetId =
 interface BoardChromeState {
   selectMore: boolean;
   keepToolLocked: boolean;
-  keepProportions: boolean;
+  keepProportions: boolean | null;
   sheet: BoardSheetId | null;
   sheetFocus: boolean;
   commentThreadId: string | null;
@@ -66,7 +69,7 @@ interface BoardChromeState {
   findOpen: boolean;
   setSelectMore: (v: boolean) => void;
   setKeepToolLocked: (v: boolean) => void;
-  setKeepProportions: (v: boolean) => void;
+  setKeepProportions: (v: boolean | null) => void;
   /** Open `id` as the board's one sheet, closing whatever was open. */
   openSheet: (id: BoardSheetId, opts?: { focus?: boolean }) => void;
   /** Close the open sheet; with an id, only if that one is open. */
@@ -88,7 +91,7 @@ const NO_SHEET = {
 export const useBoardChromeStore = create<BoardChromeState>()((set, get) => ({
   selectMore: false,
   keepToolLocked: false,
-  keepProportions: false,
+  keepProportions: null,
   ...NO_SHEET,
   findOpen: false,
   setSelectMore: (v) => set({ selectMore: v }),

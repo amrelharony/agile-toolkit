@@ -74,7 +74,7 @@ beforeEach(() => {
   useBoardChromeStore.setState({
     selectMore: false,
     keepToolLocked: false,
-    keepProportions: false,
+    keepProportions: null,
     sheet: null,
   });
   useWorkspaceStore.setState({ whiteboardObjects: [s1, r1, img, root, frame, card] });
@@ -525,6 +525,35 @@ describe("the More sheet", () => {
     });
   });
 
+  it("shows Keep proportions on for a photo on a touch screen, until it's switched off", () => {
+    const realMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query === "(pointer: coarse)",
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+    try {
+      renderBoard();
+      select("img");
+      openMore();
+      const keep = () => within(sheet()).getByRole("switch", { name: /Keep proportions/ });
+      // Untouched, it shows what a finger's resize does: a photo keeps its shape.
+      expect(useBoardChromeStore.getState().keepProportions).toBeNull();
+      expect(keep()).toHaveAttribute("aria-checked", "true");
+      expect(keep()).toHaveAccessibleName(/Photos and embeds keep theirs unless this is off/);
+      fireEvent.click(keep());
+      expect(useBoardChromeStore.getState().keepProportions).toBe(false);
+      expect(keep()).toHaveAttribute("aria-checked", "false");
+    } finally {
+      window.matchMedia = realMatchMedia;
+    }
+  });
+
   it("leaves the AI insights off the guest board", () => {
     render(
       <BoardPortalHost>
@@ -562,7 +591,7 @@ describe("Keep proportions", () => {
     expect(size()).toEqual({ w: 300, h: 240 });
   });
 
-  it("is off by default", () => {
+  it("is off by default for a sticky", () => {
     renderBoard();
     select("s1");
     dragCorner("touch");

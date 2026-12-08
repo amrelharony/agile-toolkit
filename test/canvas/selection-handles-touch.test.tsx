@@ -1,15 +1,17 @@
 /**
- * The selection's handles (PR 10 of the mobile-first Canvas plan). On a
- * touch screen each resize handle is a 12 px dot in a 44 px target and the
- * rotation knob sits 36 px out; a mouse keeps its 8 px squares. The
- * targets stay inside the board's isolated viewport, under the bottom row
- * and the status slot. For every pointer, a selection small on screen gets
- * fewer handles: one corner (the one farthest from the board's chrome)
- * under 64 px, the four corners under 120 px, all eight from there.
+ * The selection's handles and transforms (PR 10 of the mobile-first Canvas
+ * plan). On a touch screen each resize handle is a 12 px dot in a 44 px
+ * target and the rotation knob sits 36 px out; a mouse keeps its 8 px
+ * squares. The targets stay inside the board's isolated viewport, under
+ * the bottom row and the status slot. For every pointer, a selection small
+ * on screen gets fewer handles: one corner (the one farthest from the
+ * board's chrome) under 64 px, the four corners under 120 px, all eight
+ * from there. A finger or a pen keeps a photo's or an embed's shape as it
+ * resizes it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
-import { stickyFixture } from "./object-fixtures";
+import { embedFixture, imageFixture, stickyFixture } from "./object-fixtures";
 import { pointerAt, stubBoardLayout } from "./touch-harness";
 
 vi.mock("@/lib/auth/auth-provider", () => ({
@@ -41,6 +43,10 @@ import {
   handleSubset,
   handleTier,
 } from "@/app/(tools)/canvas/lib/handle-subset";
+import {
+  keepProportionsShown,
+  keepsProportions,
+} from "@/app/(tools)/canvas/lib/resize-proportions";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { FORCE_COMPACT_ATTR, FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
@@ -244,7 +250,7 @@ beforeEach(() => {
   useBoardChromeStore.setState({
     selectMore: false,
     keepToolLocked: false,
-    keepProportions: false,
+    keepProportions: null,
     sheet: null,
   });
   useCanvasStore.setState({
@@ -269,7 +275,7 @@ afterEach(() => {
   window.matchMedia = realMatchMedia;
   localStorage.clear();
   document.documentElement.removeAttribute(FORCE_COMPACT_ATTR);
-  useBoardChromeStore.setState({ sheet: null });
+  useBoardChromeStore.setState({ sheet: null, keepProportions: null });
   restoreLayout();
 });
 
@@ -473,5 +479,115 @@ describe("a resize by a finger, with the touch targets", () => {
     lift("touch", 360, 300);
     expect(find("s1")).toMatchObject({ x: 100, y: 100, w: 200, h: 160 });
     expect(canUndo()).toBe(false);
+  });
+});
+
+describe("keeping a photo's shape", () => {
+  it("decides from Shift, the switch on a compact board, and else a finger's photo or embed", () => {
+    const photo = [{ type: "image" as const }];
+    const video = [{ type: "embed" as const }];
+    const sticky = [{ type: "sticky" as const }];
+    const base = { shiftKey: false, choice: null, compact: false };
+    expect(keepsProportions({ ...base, pointerType: "touch", objects: photo })).toBe(true);
+    expect(keepsProportions({ ...base, pointerType: "pen", objects: video })).toBe(true);
+    expect(keepsProportions({ ...base, pointerType: "touch", objects: sticky })).toBe(false);
+    // A photo among stickies keeps it: the union scales evenly.
+    expect(
+      keepsProportions({ ...base, pointerType: "touch", objects: [...sticky, ...photo] })
+    ).toBe(true);
+    // The mouse as before: only Shift.
+    expect(keepsProportions({ ...base, pointerType: "mouse", objects: photo })).toBe(false);
+    expect(
+      keepsProportions({ ...base, shiftKey: true, pointerType: "mouse", objects: sticky })
+    ).toBe(true);
+    // The switch, once used, on a compact board: off is off, even for a photo.
+    const compact = { ...base, compact: true };
+    expect(
+      keepsProportions({ ...compact, choice: false, pointerType: "touch", objects: photo })
+    ).toBe(false);
+    expect(
+      keepsProportions({ ...compact, choice: true, pointerType: "mouse", objects: sticky })
+    ).toBe(true);
+    // Off a compact board the switch counts for nothing.
+    expect(keepsProportions({ ...base, choice: false, pointerType: "touch", objects: photo })).toBe(
+      true
+    );
+    // Shift wins over an off switch.
+    expect(
+      keepsProportions({
+        ...compact,
+        choice: false,
+        shiftKey: true,
+        pointerType: "touch",
+        objects: sticky,
+      })
+    ).toBe(true);
+  });
+
+  it("shows the More sheet's switch as a finger's resize would go, until it's used", () => {
+    expect(keepProportionsShown(null, [{ type: "image" }], true)).toBe(true);
+    expect(keepProportionsShown(null, [{ type: "image" }], false)).toBe(false);
+    expect(keepProportionsShown(null, [{ type: "sticky" }], true)).toBe(false);
+    expect(keepProportionsShown(false, [{ type: "image" }], true)).toBe(false);
+    expect(keepProportionsShown(true, [{ type: "sticky" }], false)).toBe(true);
+  });
+
+  const photo = imageFixture({ id: "p", boardId: BOARD, x: 100, y: 100, w: 200, h: 160 });
+  /** The bottom-right corner, at (300, 260), pulled out 100 px and down 10. */
+  function pullCorner(type: string, init?: PointerEventInit) {
+    press(document.querySelector('[data-resize-handle="se"]')!, type, 300, 260, init);
+    move(type, 350, 265, init);
+    move(type, 400, 270, init);
+    lift(type, 400, 270);
+  }
+  const size = (id: string) => ({ w: find(id).w, h: find(id).h });
+
+  it.each(["touch", "pen"])("a %s keeps a photo's shape on a tablet", (type) => {
+    stubPointer(true);
+    renderBoard([photo]);
+    select("p");
+    pullCorner(type);
+    expect(size("p")).toEqual({ w: 300, h: 240 });
+  });
+
+  it("a finger keeps an embed's shape too, and stretches a sticky", () => {
+    stubPointer(true);
+    const video = embedFixture({ id: "v", boardId: BOARD, x: 100, y: 100, w: 200, h: 160 });
+    renderBoard([video]);
+    select("v");
+    pullCorner("touch");
+    expect(size("v")).toEqual({ w: 300, h: 240 });
+    cleanup();
+    renderBoard([stickyFixture({ id: "s", boardId: BOARD, x: 100, y: 100, w: 200, h: 160 })]);
+    select("s");
+    pullCorner("touch");
+    expect(size("s")).toEqual({ w: 300, h: 170 });
+  });
+
+  it("a mouse stretches a photo unless Shift is held, as before", () => {
+    renderBoard([photo]);
+    select("p");
+    pullCorner("mouse");
+    expect(size("p")).toEqual({ w: 300, h: 170 });
+    act(() => useWorkspaceStore.setState({ whiteboardObjects: [photo] }));
+    pullCorner("mouse", { shiftKey: true });
+    expect(size("p")).toEqual({ w: 300, h: 240 });
+  });
+
+  it("on a compact board, the switch turned off lets a finger stretch a photo", () => {
+    stubPointer(true);
+    localStorage.setItem(FORCE_COMPACT_STORAGE_KEY, "1");
+    renderBoard([photo]);
+    select("p");
+    act(() => useBoardChromeStore.getState().setKeepProportions(false));
+    pullCorner("touch");
+    expect(size("p")).toEqual({ w: 300, h: 170 });
+    // Untouched (null), the photo keeps its shape there too.
+    act(() => {
+      useBoardChromeStore.getState().setKeepProportions(null);
+      useWorkspaceStore.setState({ whiteboardObjects: [photo] });
+    });
+    pullCorner("touch");
+    expect(size("p")).toEqual({ w: 300, h: 240 });
   });
 });

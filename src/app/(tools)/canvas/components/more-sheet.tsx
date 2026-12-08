@@ -25,6 +25,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { AlignOp, DistributeOp } from "@/lib/whiteboard/align";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
@@ -32,6 +33,7 @@ import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
 import { NO_SELECTION_ACTIONS, useSelectionActions } from "../hooks/use-selection-actions";
 import { mindMapActionChangesTree } from "../hooks/use-mind-map-structural";
 import { useCanvasStore } from "../use-canvas-store";
+import { keepProportionsShown, keepsShapeByDefault } from "../lib/resize-proportions";
 import { CanvasSheet } from "./canvas-sheet";
 import { TILE, TILE_GRID, TILE_NAME, TILE_ON } from "./tools-sheet";
 
@@ -161,8 +163,12 @@ export function MoreSheet({
 }) {
   const open = useBoardChromeStore((s) => s.sheet === "more");
   const closeSheet = useBoardChromeStore((s) => s.closeSheet);
-  const keepProportions = useBoardChromeStore((s) => s.keepProportions);
+  const keepChoice = useBoardChromeStore((s) => s.keepProportions);
   const setKeepProportions = useBoardChromeStore((s) => s.setKeepProportions);
+  // Until it's switched, it shows what a finger's resize does: a photo or
+  // an embed keeps its shape (lib/resize-proportions).
+  const coarse = useMediaQuery("(pointer: coarse)");
+  const keepProportions = keepProportionsShown(keepChoice, selection, coarse);
   const selectMore = useBoardChromeStore((s) => s.selectMore);
   const setSelectMore = useBoardChromeStore((s) => s.setSelectMore);
   const bookmarks = useCanvasStore((s) => s.frameBookmarks?.[boardId]);
@@ -299,7 +305,11 @@ export function MoreSheet({
           <div className="mt-4 space-y-1 border-t border-border pt-3">
             <SwitchRow
               label="Keep proportions"
-              hint="A corner handle keeps the shape, as Shift does with a keyboard."
+              hint={
+                coarse && keepsShapeByDefault(selection)
+                  ? "A corner handle keeps the shape. Photos and embeds keep theirs unless this is off."
+                  : "A corner handle keeps the shape, as Shift does with a keyboard."
+              }
               on={keepProportions}
               onChange={setKeepProportions}
             />

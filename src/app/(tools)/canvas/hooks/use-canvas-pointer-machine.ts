@@ -56,6 +56,7 @@ import { objectIdOf } from "../lib/board-hit-test";
 import { advanceGesture } from "../lib/gesture-step";
 import { DRAG_SLOP_PX, dragSlopPx, pastDragSlop } from "../lib/gesture-constants";
 import { useBoardChromeStore } from "./use-board-chrome-store";
+import { keepsProportions } from "../lib/resize-proportions";
 import {
   clipEdgeRect,
   createEdgeAutoPan,
@@ -1135,10 +1136,15 @@ export function useCanvasPointerMachine(params: {
         unh = Math.max(20, union.h - dy);
         uny = union.y + (union.h - unh);
       }
-      // Or a compact board's "Keep proportions" (the More sheet), a
-      // finger's Shift.
-      const keep =
-        shiftKey || (useBoardChromeStore.getState().keepProportions && isCompactBoardViewport());
+      // Or a finger's or pen's photo or embed, or a compact board's "Keep
+      // proportions" (the More sheet) either way: lib/resize-proportions.
+      const keep = keepsProportions({
+        shiftKey,
+        pointerType: resize.step?.pointerType,
+        objects: Object.keys(initRects).flatMap((id) => byId.get(id) ?? []),
+        choice: useBoardChromeStore.getState().keepProportions,
+        compact: isCompactBoardViewport(),
+      });
       if (keep && union.w > 0 && union.h > 0) {
         const sxR = unw / union.w;
         const syR = unh / union.h;
