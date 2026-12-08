@@ -104,8 +104,10 @@ const ROW_BOX: CSSProperties = {
 /**
  * The thumb dock: Select, Sticky, Text, Pen and Tools, in reach of a thumb
  * (Text, then Pen, then Sticky go into Tools when the row is narrow:
- * DOCK_SLOT_SHOW). A roving toolbar: Tab reaches it once and the arrows
- * move along it. Pen stays armed between strokes; a tap on it while it's
+ * DOCK_SLOT_SHOW). A roving toolbar, as the tool rail is: the arrows move
+ * along it, past the slots the row has no room for, and each slot is still
+ * a Tab stop of its own (no roving tabindex: Tab cycling on touch waits,
+ * by plan). Pen stays armed between strokes; a tap on it while it's
  * armed opens its colour and width (PenPeekSheet; Tools has a way in too,
  * for when the dock has no room for Pen). Tools opens every tool
  * (ToolsSheet); it lights up while a tool without a slot here is armed.

@@ -14,8 +14,8 @@ import {
  * Text, Pen and Tools along the board's bottom edge, in a thumb's reach,
  * stopping short of Amr. Which slots fit follows the room beside him and
  * the text size (lib/thumb-dock-layout, mirrored by the dock's container
- * queries); the rest are in Tools. A roving toolbar: Tab reaches it once,
- * the arrows move along it.
+ * queries); the rest are in Tools. A roving toolbar, as the rail is: the
+ * arrows move along it, and each slot is a Tab stop of its own.
  */
 
 const h = vi.hoisted(() => ({ importImages: vi.fn() }));
@@ -235,6 +235,14 @@ describe("ThumbDock", () => {
     expect(slot("Pen")).toHaveClass("hidden", "@[12rem]:flex");
     expect(slot("Sticky")).toHaveClass("hidden", "@[9.125rem]:flex");
     expect(slot("Select")).toHaveClass("flex");
+  });
+
+  it("keeps each slot a Tab stop of its own, in the dock's order", () => {
+    render(<ThumbDock />);
+    const buttons = within(dock()).getAllByRole("button");
+    // No roving tabindex (as on the rail): Tab goes slot by slot.
+    for (const b of buttons) expect(b.tabIndex).toBe(0);
+    expect(buttons.map((b) => b.getAttribute("data-dock-slot"))).toEqual(DOCK_SLOTS);
   });
 
   it("moves focus along with the arrows, Home and End", () => {
