@@ -105,6 +105,7 @@ import type { TouchLongPress } from "../hooks/use-canvas-touch-gestures";
 import { useUndoToast } from "../hooks/use-undo-toast";
 import { panRectIntoView } from "@/lib/whiteboard/canvas-transform";
 import { DRAG_SLOP_PX, pastDragSlop } from "../lib/gesture-constants";
+import { titleTabBox } from "../lib/board-hit-test";
 import { StyleSheet } from "./style-sheet";
 import { MoreSheet } from "./more-sheet";
 
@@ -1544,7 +1545,14 @@ export function WhiteboardCanvas({
       for (const id of ids ?? s.selection) {
         const o = byId.get(id);
         if (!o) continue;
-        bbox = bbox ? rectUnion(bbox, normalizedRect(o)) : normalizedRect(o);
+        const r = normalizedRect(o);
+        // A frame's or kanban's name tab stands over its top edge, and is
+        // what a finger picks it by: counted in, so the pan never leaves
+        // that name under the top bar. Its height only (its width is an
+        // estimate, lib/board-hit-test).
+        const tab = titleTabBox(o);
+        const box = tab ? { ...r, y: r.y + tab.y, h: r.h - tab.y } : r;
+        bbox = bbox ? rectUnion(bbox, box) : box;
       }
       if (!bbox) return;
       const next = panRectIntoView(s.camera, bbox, readBoardSafeRect(viewport, size, true));

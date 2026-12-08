@@ -285,6 +285,24 @@ describe("the touch reveal", () => {
       tapName(frameFixture({ id: "f1", boardId: BOARD, x: 100, y: 200, w: 600, h: 900 }));
       expect(useCanvasStore.getState().camera).toEqual({ x: 0, y: 0, zoom: 1 });
     });
+
+    it("doesn't push its name under the top bar to bring its bottom up", () => {
+      // 470 px fits the room, but not with the name over it: its bottom
+      // (570) brought up over the row would take the name (74) under the
+      // bar. Name and all are taller than the room, so it stays.
+      tapName(frameFixture({ id: "f1", boardId: BOARD, x: 100, y: 100, w: 600, h: 470 }));
+      expect(useCanvasStore.getState().camera).toEqual({ x: 0, y: 0, zoom: 1 });
+    });
+
+    it("brings a name half under the top bar out from under it", () => {
+      // The tab from 34, the bar down to 44.
+      tapName(frameFixture({ id: "f1", boardId: BOARD, x: 100, y: 60, w: 300, h: 200 }));
+      const cam = useCanvasStore.getState().camera;
+      expect(cam.zoom).toBe(1);
+      expect(cam.x).toBe(0);
+      // The tab's top now at the room's (52).
+      expect(34 - cam.y).toBe(52);
+    });
   });
 
   describe("in Select more", () => {
