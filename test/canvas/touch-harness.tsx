@@ -9,7 +9,8 @@
  * pointer listeners and run as-is.
  *
  * Suites that mount the whole board (WhiteboardCanvas) use
- * `stubBoardLayout` and drive it with `pointerAt` events.
+ * `stubBoardLayout` and drive it with `pointerAt` events, and
+ * `stubFrames` to run its animation frames one by one.
  */
 
 import { useRef } from "react";
@@ -114,5 +115,44 @@ export function stubBoardLayout(): () => void {
       if (previous) Object.defineProperty(Element.prototype, name, previous);
       else Reflect.deleteProperty(Element.prototype, name);
     });
+  };
+}
+
+type FrameGlobals = {
+  requestAnimationFrame: (cb: FrameRequestCallback) => number;
+  cancelAnimationFrame: (id: number) => void;
+};
+
+/**
+ * Animation frames that run only when a test says so. `run(n, ms)` runs
+ * n frames, ms apart; what a frame asks for runs in the next one.
+ */
+export function stubFrames() {
+  const g = globalThis as unknown as FrameGlobals;
+  const previous = { request: g.requestAnimationFrame, cancel: g.cancelAnimationFrame };
+  const queue = new Map<number, FrameRequestCallback>();
+  let nextId = 1;
+  let now = 0;
+  g.requestAnimationFrame = (cb) => {
+    const id = nextId++;
+    queue.set(id, cb);
+    return id;
+  };
+  g.cancelAnimationFrame = (id) => {
+    queue.delete(id);
+  };
+  return {
+    run(n = 1, ms = 16) {
+      for (let i = 0; i < n; i++) {
+        now += ms;
+        const due = Array.from(queue.values());
+        queue.clear();
+        for (const cb of due) cb(now);
+      }
+    },
+    restore() {
+      g.requestAnimationFrame = previous.request;
+      g.cancelAnimationFrame = previous.cancel;
+    },
   };
 }

@@ -1676,6 +1676,7 @@ function dropDrag(objects: readonly WhiteboardObject[], ids: string[]) {
       anyPenActiveRef: { current: new Set<number>() },
       wetInkApiRef: { current: null },
       throttledSetCamera: noop,
+      setCamera: noop,
       clientToWorld: (x, y) => ({ x, y }),
       publish: noop,
       setPreviewCursor: noop,

@@ -1009,6 +1009,7 @@ export function WhiteboardCanvas({
     anyPenActiveRef: inputClass.anyPenActiveRef,
     wetInkApiRef,
     throttledSetCamera,
+    setCamera,
     clientToWorld,
     publish,
     setPreviewCursor,

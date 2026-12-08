@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { Camera } from "@/lib/geometry/bbox";
 
 /**
@@ -23,10 +23,21 @@ vi.mock("@/lib/whiteboard/canvas-transform", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/whiteboard/canvas-transform")>();
   return { ...actual, panBy: vi.fn(actual.panBy) };
 });
+// For the whole board below.
+vi.mock("@/lib/auth/auth-provider", () => ({
+  useAuthOptional: () => ({ status: "anonymous", user: null }),
+}));
+vi.mock("@/lib/utils/toast", () => ({
+  toast: Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
+}));
 
 import { panBy } from "@/lib/whiteboard/canvas-transform";
 import { pinchCamera } from "@/app/(tools)/canvas/hooks/use-canvas-touch-gestures";
-import { GestureHarness } from "./touch-harness";
+import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { stickyFixture } from "./object-fixtures";
+import { GestureHarness, pointerAt, stubBoardLayout, stubFrames } from "./touch-harness";
 
 const touch = { pointerType: "touch" };
 
@@ -128,5 +139,55 @@ describe("useCanvasTouchGestures: two-finger pan", () => {
       first: true,
     });
     expect(throttledSetCamera).not.toHaveBeenCalled();
+  });
+});
+
+describe("a pinch that takes over a drag at the board's edge", () => {
+  it("stops the edge pan: from then on only the fingers move the board", () => {
+    const restoreLayout = stubBoardLayout();
+    const frames = stubFrames();
+    try {
+      useCanvasStore.setState({
+        selection: [],
+        tool: "select",
+        camera: { x: 0, y: 0, zoom: 1 },
+        snapToGrid: false,
+        snapToObjects: false,
+        drag: null,
+      });
+      const s1 = stickyFixture({ id: "s1", boardId: "board-1", x: 600, y: 200, w: 160, h: 120 });
+      useWorkspaceStore.setState({ whiteboardObjects: [s1] });
+      render(<WhiteboardCanvas boardId="board-1" />);
+      const board = screen.getByRole("application");
+      const sticky = document.querySelector('[data-canvas-object-kind="sticky"]')!;
+
+      // One finger drags the sticky to the right edge: the board pans.
+      fireEvent(sticky, pointerAt("pointerdown", "touch", 650, 250));
+      fireEvent(board, pointerAt("pointermove", "touch", 790, 250));
+      act(() => frames.run(5));
+      const panned = useCanvasStore.getState().camera;
+      expect(panned.x).toBeGreaterThan(0);
+
+      // A second finger lands, and the two slide 100 px left together.
+      fireEvent(
+        board,
+        pointerAt("pointerdown", "touch", 600, 300, { pointerId: 2, isPrimary: false })
+      );
+      const onPinch = gesture.handlers!.onPinch;
+      act(() => {
+        const memo = onPinch({ origin: [700, 280], offset: [1, 0], event: touch, first: true });
+        onPinch({ origin: [600, 280], offset: [1, 0], event: touch, first: false, memo });
+        frames.run(5);
+      });
+      const pinched = { x: panned.x + 100, y: panned.y, zoom: 1 };
+      expect(useCanvasStore.getState().camera).toEqual(pinched);
+      // The first finger stays at the edge: the board doesn't drift on.
+      act(() => frames.run(10));
+      expect(useCanvasStore.getState().camera).toEqual(pinched);
+    } finally {
+      cleanup();
+      frames.restore();
+      restoreLayout();
+    }
   });
 });

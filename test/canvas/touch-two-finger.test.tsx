@@ -106,6 +106,7 @@ function MachineHarness(props: {
     anyPenActiveRef,
     wetInkApiRef,
     throttledSetCamera: props.throttledSetCamera ?? noop,
+    setCamera: s.setCamera,
     clientToWorld: (x, y) => ({ x, y }),
     publish: noop,
     setPreviewCursor: noop,

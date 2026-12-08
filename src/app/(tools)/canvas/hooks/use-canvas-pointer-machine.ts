@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, type RefObject, type MutableRefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+  type MutableRefObject,
+} from "react";
 import { panBy } from "@/lib/whiteboard/canvas-transform";
 import {
   aabbIntersect,
@@ -45,6 +52,7 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { resetToolAfterUse } from "../lib/tool-catalog";
 import { advanceGesture } from "../lib/gesture-step";
 import { dragSlopPx, pastDragSlop } from "../lib/gesture-constants";
+import { createEdgeAutoPan, type EdgeRect } from "../lib/edge-auto-pan";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
@@ -105,7 +113,8 @@ export type PointerMachineRefs = {
  *    rotation (atan2 + Shift snap to 15°), resize (union-bbox scale).
  *    A drag, resize or rotate changes nothing until its pointer passes
  *    the press's slop, and records its undo step on that first move
- *    (lib/gesture-step).
+ *    (lib/gesture-step). A finger or pen dragging or resizing near the
+ *    board's edge pans the board that way (lib/edge-auto-pan).
  *  - Pointer-up commits or finalises the gesture, including the
  *    kanban drop-into-column snap (Phase 26) and the bidirectional
  *    card↔story status sync.
@@ -176,6 +185,14 @@ export function useCanvasPointerMachine(params: {
   } | null>;
   // Camera / coords
   throttledSetCamera: (cam: Camera) => void;
+  /** Moves the camera now: the edge pan runs in its own animation frames. */
+  setCamera: (cam: Camera) => void;
+  /**
+   * The area whose edges pan the board while a finger or pen drags or
+   * resizes near one (client px, read on every frame; null: none). The
+   * viewport's rect when not given.
+   */
+  getEdgePanRect?: () => EdgeRect | null;
   clientToWorld: (clientX: number, clientY: number) => { x: number; y: number };
   // Multiplayer + helpers
   publish: (patch: { cursor?: { x: number; y: number } }) => void;
@@ -233,6 +250,8 @@ export function useCanvasPointerMachine(params: {
     anyPenActiveRef,
     wetInkApiRef,
     throttledSetCamera,
+    setCamera,
+    getEdgePanRect,
     clientToWorld,
     publish,
     setPreviewCursor,
@@ -268,6 +287,38 @@ export function useCanvasPointerMachine(params: {
   const lassoRafRef = useRef<number | null>(null);
   const lastLassoWorldRef = useRef<{ x: number; y: number } | null>(null);
 
+  // Edge pan (lib/edge-auto-pan): a finger or pen dragging or resizing
+  // near the board's edge pans the board, and the gesture follows as if
+  // the pointer had moved over the board. Where that pointer is, with its
+  // last move's modifiers; null while no gesture is tracked.
+  const edgePanPointerRef = useRef<{
+    clientX: number;
+    clientY: number;
+    gridFlip: boolean;
+    shiftKey: boolean;
+  } | null>(null);
+  const getEdgePanRectRef = useRef(getEdgePanRect);
+  // The latest render's frame step (below), so a frame never runs an old one.
+  const edgePanFrameRef = useRef<(dx: number, dy: number) => void>(() => {});
+  const [edgePan] = useState(() =>
+    createEdgeAutoPan({
+      getEdgeRect: () => {
+        const get = getEdgePanRectRef.current;
+        return get ? get() : viewportRectRef.current;
+      },
+      onPan: (dx, dy) => edgePanFrameRef.current(dx, dy),
+    })
+  );
+  useEffect(() => {
+    getEdgePanRectRef.current = getEdgePanRect;
+  }, [getEdgePanRect]);
+  const stopEdgePan = useCallback(() => {
+    edgePan.stop();
+    edgePanPointerRef.current = null;
+  }, [edgePan]);
+  // No frame may pan a board that's gone.
+  useEffect(() => stopEdgePan, [stopEdgePan]);
+
   // Two fingers are the pinch's (use-canvas-touch-gestures): it zooms
   // and pans the board. Each finger still reaches this machine as its own
   // pointer, so the first finger's one-finger gesture kept running under
@@ -284,6 +335,8 @@ export function useCanvasPointerMachine(params: {
   const touchStartSelectionRef = useRef<string[] | null>(null);
 
   const cancelForPinch = useCallback(() => {
+    // The pinch moves the camera now.
+    stopEdgePan();
     const s = useCanvasStore.getState();
     // Only the objects the gesture touched are written back, never the
     // board's snapshot: a collaborator's edits in the meantime stay, and
@@ -317,6 +370,7 @@ export function useCanvasPointerMachine(params: {
       setSelection([...before]);
     }
   }, [
+    stopEdgePan,
     setDrag,
     setResize,
     setRotation,
@@ -367,6 +421,7 @@ export function useCanvasPointerMachine(params: {
   // would otherwise leak into the new one.
   useEffect(() => {
     return () => {
+      stopEdgePan();
       setDrag(null);
       setResize(null);
       setRotation(null);
@@ -396,6 +451,7 @@ export function useCanvasPointerMachine(params: {
     };
   }, [
     boardId,
+    stopEdgePan,
     setDrag,
     setResize,
     setRotation,
@@ -420,6 +476,7 @@ export function useCanvasPointerMachine(params: {
       // partial edits stay where they are (the drag handler already
       // mutated positions as the pointer moved). We just clear the
       // ephemeral state machine.
+      stopEdgePan();
       if (drag) setDrag(null);
       if (resize) setResize(null);
       if (rotation) setRotation(null);
@@ -451,6 +508,7 @@ export function useCanvasPointerMachine(params: {
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, [
+    stopEdgePan,
     drag,
     resize,
     rotation,
@@ -759,6 +817,266 @@ export function useCanvasPointerMachine(params: {
     ]
   );
 
+  // ─── Applying a drag or a resize ─────────────────────────────────────
+  // A pointer move applies them, and so does an edge-pan frame (the board
+  // moved under a still finger). `world` is the pointer's board point;
+  // `byId` gives the objects as they are now.
+
+  /** Moves the dragged objects by the press-to-`world` delta, snapped. */
+  const applyDrag = useCallback(
+    (
+      drag: DragState,
+      world: { x: number; y: number },
+      // Cmd/Ctrl held: the grid setting flipped for this move.
+      gridFlip: boolean,
+      byId: ReadonlyMap<string, WhiteboardObject>
+    ) => {
+      let dx = world.x - drag.startWorld.x;
+      let dy = world.y - drag.startWorld.y;
+      const ids = Object.keys(drag.initialRects);
+
+      // Union of the proposed (post-delta) rects. Inline min/max
+      // normalisation (allocation-free on this hot path): line/arrow
+      // rects carry SIGNED w/h, and treating those as extents skewed
+      // the union that feeds grid/object snapping whenever the drag
+      // included a line drawn toward the top-left.
+      const first = drag.initialRects[ids[0]];
+      let minX = (first.w < 0 ? first.x + first.w : first.x) + dx,
+        minY = (first.h < 0 ? first.y + first.h : first.y) + dy;
+      let maxX = minX + Math.abs(first.w),
+        maxY = minY + Math.abs(first.h);
+      for (let i = 1; i < ids.length; i++) {
+        const r = drag.initialRects[ids[i]];
+        const nx = (r.w < 0 ? r.x + r.w : r.x) + dx;
+        const ny = (r.h < 0 ? r.y + r.h : r.y) + dy;
+        if (nx < minX) minX = nx;
+        if (ny < minY) minY = ny;
+        if (nx + Math.abs(r.w) > maxX) maxX = nx + Math.abs(r.w);
+        if (ny + Math.abs(r.h) > maxY) maxY = ny + Math.abs(r.h);
+      }
+      const proposedUnion = { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+
+      const gridActive = snapToGridEnabled !== gridFlip;
+      if (gridActive) {
+        const snapped = snapToGridFn({ x: proposedUnion.x, y: proposedUnion.y }, DEFAULT_GRID_SIZE);
+        dx += snapped.x - proposedUnion.x;
+        dy += snapped.y - proposedUnion.y;
+        proposedUnion.x = snapped.x;
+        proposedUnion.y = snapped.y;
+      }
+
+      if (snapToObjectsEnabled) {
+        const zoomAdjustedTol = Math.max(2, DEFAULT_GUIDE_TOLERANCE / (camera.zoom || 1));
+        let others;
+        if (dragSnapIndexRef.current) {
+          others = dragSnapIndexRef.current.nearby(proposedUnion, zoomAdjustedTol);
+        } else {
+          const draggingSet = new Set(ids);
+          others = objects
+            .filter((o) => !draggingSet.has(o.id))
+            .map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h }));
+        }
+        const { rect: snappedRect, guides } = snapToObjectsFn(
+          proposedUnion,
+          others,
+          zoomAdjustedTol
+        );
+        dx += snappedRect.x - proposedUnion.x;
+        dy += snappedRect.y - proposedUnion.y;
+        if (guides.length > 0 || (dragGuidesRef.current?.length ?? 0) > 0) setDragGuides(guides);
+      } else if ((dragGuidesRef.current?.length ?? 0) > 0) {
+        setDragGuides([]);
+      }
+
+      const updates: WhiteboardObject[] = [];
+      const now = new Date().toISOString();
+      for (const id of ids) {
+        const initial = drag.initialRects[id];
+        const obj = byId.get(id);
+        if (!obj) continue;
+        const nx = initial.x + dx;
+        const ny = initial.y + dy;
+        // Freehand ink lives in world-absolute `points`; translate
+        // them by the same delta or the bbox moves while the ink
+        // stays put. Delta is taken vs the CURRENT position (not the
+        // initial rect) because points were already shifted by the
+        // previous drag frames. Branched ternary (not a conditional
+        // spread) so TS keeps the per-type narrowing — `card` has an
+        // unrelated numeric `points` field.
+        updates.push(
+          obj.type === "freehand"
+            ? {
+                ...obj,
+                x: nx,
+                y: ny,
+                points: translateFlatPoints(obj.points, nx - obj.x, ny - obj.y),
+                version: obj.version + 1,
+                updatedAt: now,
+              }
+            : { ...obj, x: nx, y: ny, version: obj.version + 1, updatedAt: now }
+        );
+      }
+      if (updates.length > 0) upsertMany(updates);
+    },
+    [
+      snapToGridEnabled,
+      snapToObjectsEnabled,
+      camera.zoom,
+      objects,
+      dragGuidesRef,
+      setDragGuides,
+      upsertMany,
+    ]
+  );
+
+  /** Scales the selection's union from its handle to `world`. */
+  const applyResize = useCallback(
+    (
+      resize: ResizeState,
+      world: { x: number; y: number },
+      // Shift held: a corner keeps the union's proportions.
+      shiftKey: boolean,
+      byId: ReadonlyMap<string, WhiteboardObject>
+    ) => {
+      const dx = world.x - resize.startWorld.x;
+      const dy = world.y - resize.startWorld.y;
+      const union = resize.initialUnion ?? resize.initialRect;
+      const initRects = resize.initialRects ?? { [resize.objectId]: resize.initialRect };
+      let unx = union.x,
+        uny = union.y,
+        unw = union.w,
+        unh = union.h;
+      if (resize.handle.includes("e")) unw = Math.max(20, union.w + dx);
+      if (resize.handle.includes("s")) unh = Math.max(20, union.h + dy);
+      if (resize.handle.includes("w")) {
+        unw = Math.max(20, union.w - dx);
+        unx = union.x + (union.w - unw);
+      }
+      if (resize.handle.includes("n")) {
+        unh = Math.max(20, union.h - dy);
+        uny = union.y + (union.h - unh);
+      }
+      if (shiftKey && union.w > 0 && union.h > 0) {
+        const sxR = unw / union.w;
+        const syR = unh / union.h;
+        const isCorner =
+          resize.handle === "nw" ||
+          resize.handle === "ne" ||
+          resize.handle === "sw" ||
+          resize.handle === "se";
+        if (isCorner) {
+          const s = Math.max(sxR, syR);
+          const newW = union.w * s;
+          const newH = union.h * s;
+          if (resize.handle.includes("w")) unx = union.x + union.w - newW;
+          if (resize.handle.includes("n")) uny = union.y + union.h - newH;
+          unw = newW;
+          unh = newH;
+        }
+      }
+      const sx = union.w > 0 ? unw / union.w : 1;
+      const sy = union.h > 0 ? unh / union.h : 1;
+      const updates: WhiteboardObject[] = [];
+      const now = new Date().toISOString();
+      for (const [id, ir] of Object.entries(initRects)) {
+        const obj = byId.get(id);
+        if (!obj) continue;
+        const offX = ir.x - union.x;
+        const offY = ir.y - union.y;
+        const nx = unx + offX * sx;
+        const ny = uny + offY * sy;
+        // Line/arrow store SIGNED endpoint deltas in w/h — scale them
+        // with the sign preserved and WITHOUT the 20-px floor (which
+        // would flip an up-left line's direction, relocating an
+        // arrowhead to the wrong end).
+        const isDelta = obj.type === "line" || obj.type === "arrow";
+        const nw = isDelta ? ir.w * sx : Math.max(20, ir.w * sx);
+        const nh = isDelta ? ir.h * sy : Math.max(20, ir.h * sy);
+        // Freehand ink is world-absolute `points`; apply the same
+        // affine map the bbox gets. Anchoring on the CURRENT x/w (not
+        // the initial rect) keeps points and bbox consistent across
+        // frames — each frame maps the previous frame's state.
+        let nextPoints: number[] | undefined;
+        if (obj.type === "freehand" && obj.w > 0 && obj.h > 0) {
+          const kx = nw / obj.w;
+          const ky = nh / obj.h;
+          const pts = obj.points;
+          nextPoints = new Array<number>(pts.length);
+          const n = (pts.length >> 1) * 2;
+          for (let i = 0; i < n; i += 2) {
+            nextPoints[i] = nx + (pts[i] - obj.x) * kx;
+            nextPoints[i + 1] = ny + (pts[i + 1] - obj.y) * ky;
+          }
+          if (pts.length > n) nextPoints[n] = pts[n];
+        }
+        updates.push({
+          ...obj,
+          x: nx,
+          y: ny,
+          w: nw,
+          h: nh,
+          ...(nextPoints ? { points: nextPoints } : {}),
+          version: obj.version + 1,
+          updatedAt: now,
+        } as WhiteboardObject);
+      }
+      if (updates.length === 1) {
+        upsert(updates[0]);
+      } else if (updates.length > 1) {
+        upsertMany(updates);
+      }
+    },
+    [upsert, upsertMany]
+  );
+
+  // A finger's or pen's started drag or resize: the board pans while it
+  // is near an edge. The mouse has the wheel and the scrollbars; its drags
+  // stay as they were.
+  const trackEdgePan = useCallback(
+    (e: React.PointerEvent, gridFlip: boolean) => {
+      if (e.pointerType !== "touch" && e.pointerType !== "pen") return;
+      edgePanPointerRef.current = {
+        clientX: e.clientX,
+        clientY: e.clientY,
+        gridFlip,
+        shiftKey: e.shiftKey,
+      };
+      edgePan.track(e.clientX, e.clientY);
+    },
+    [edgePan]
+  );
+
+  // An edge-pan frame: the board moves under the still pointer, and the
+  // drag or resize follows the pointer's new board point. With nothing
+  // left to follow (Esc, a menu), the loop stops.
+  const edgePanFrame = useCallback(
+    (dx: number, dy: number) => {
+      const s = useCanvasStore.getState();
+      const at = edgePanPointerRef.current;
+      const rect = viewportRectRef.current;
+      if (!at || !rect || (!s.drag && !s.resize)) {
+        stopEdgePan();
+        return;
+      }
+      // Showing more of the board to the right moves its content left.
+      const cam = panBy(s.camera, -dx, -dy);
+      setCamera(cam);
+      const world = {
+        x: (at.clientX - rect.left) / cam.zoom + cam.x,
+        y: (at.clientY - rect.top) / cam.zoom + cam.y,
+      };
+      const byId = new Map(
+        (useWorkspaceStore.getState().whiteboardObjects ?? []).map((o) => [o.id, o])
+      );
+      if (s.drag) applyDrag(s.drag, world, at.gridFlip, byId);
+      else if (s.resize) applyResize(s.resize, world, at.shiftKey, byId);
+    },
+    [viewportRectRef, setCamera, stopEdgePan, applyDrag, applyResize]
+  );
+  useEffect(() => {
+    edgePanFrameRef.current = edgePanFrame;
+  }, [edgePanFrame]);
+
   // ─── Pointer move — pan, marquee, drag, resize, rotation, drawing ───
   const onCanvasPointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
@@ -956,96 +1274,9 @@ export function useCanvasPointerMachine(params: {
       // ─── Drag in progress ────────────────────────────────────────────
       if (drag) {
         if (!advanceGesture(drag.step, e.clientX, e.clientY)) return;
-        let dx = world.x - drag.startWorld.x;
-        let dy = world.y - drag.startWorld.y;
-        const ids = Object.keys(drag.initialRects);
-
-        // Union of the proposed (post-delta) rects. Inline min/max
-        // normalisation (allocation-free on this hot path): line/arrow
-        // rects carry SIGNED w/h, and treating those as extents skewed
-        // the union that feeds grid/object snapping whenever the drag
-        // included a line drawn toward the top-left.
-        const first = drag.initialRects[ids[0]];
-        let minX = (first.w < 0 ? first.x + first.w : first.x) + dx,
-          minY = (first.h < 0 ? first.y + first.h : first.y) + dy;
-        let maxX = minX + Math.abs(first.w),
-          maxY = minY + Math.abs(first.h);
-        for (let i = 1; i < ids.length; i++) {
-          const r = drag.initialRects[ids[i]];
-          const nx = (r.w < 0 ? r.x + r.w : r.x) + dx;
-          const ny = (r.h < 0 ? r.y + r.h : r.y) + dy;
-          if (nx < minX) minX = nx;
-          if (ny < minY) minY = ny;
-          if (nx + Math.abs(r.w) > maxX) maxX = nx + Math.abs(r.w);
-          if (ny + Math.abs(r.h) > maxY) maxY = ny + Math.abs(r.h);
-        }
-        const proposedUnion = { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
-
         const gridFlip = e.metaKey || e.ctrlKey;
-        const gridActive = snapToGridEnabled !== gridFlip;
-        if (gridActive) {
-          const snapped = snapToGridFn(
-            { x: proposedUnion.x, y: proposedUnion.y },
-            DEFAULT_GRID_SIZE
-          );
-          dx += snapped.x - proposedUnion.x;
-          dy += snapped.y - proposedUnion.y;
-          proposedUnion.x = snapped.x;
-          proposedUnion.y = snapped.y;
-        }
-
-        if (snapToObjectsEnabled) {
-          const zoomAdjustedTol = Math.max(2, DEFAULT_GUIDE_TOLERANCE / (camera.zoom || 1));
-          let others;
-          if (dragSnapIndexRef.current) {
-            others = dragSnapIndexRef.current.nearby(proposedUnion, zoomAdjustedTol);
-          } else {
-            const draggingSet = new Set(ids);
-            others = objects
-              .filter((o) => !draggingSet.has(o.id))
-              .map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h }));
-          }
-          const { rect: snappedRect, guides } = snapToObjectsFn(
-            proposedUnion,
-            others,
-            zoomAdjustedTol
-          );
-          dx += snappedRect.x - proposedUnion.x;
-          dy += snappedRect.y - proposedUnion.y;
-          if (guides.length > 0 || (dragGuidesRef.current?.length ?? 0) > 0) setDragGuides(guides);
-        } else if ((dragGuidesRef.current?.length ?? 0) > 0) {
-          setDragGuides([]);
-        }
-
-        const updates: WhiteboardObject[] = [];
-        const now = new Date().toISOString();
-        for (const id of ids) {
-          const initial = drag.initialRects[id];
-          const obj = objectsById.get(id);
-          if (!obj) continue;
-          const nx = initial.x + dx;
-          const ny = initial.y + dy;
-          // Freehand ink lives in world-absolute `points`; translate
-          // them by the same delta or the bbox moves while the ink
-          // stays put. Delta is taken vs the CURRENT position (not the
-          // initial rect) because points were already shifted by the
-          // previous drag frames. Branched ternary (not a conditional
-          // spread) so TS keeps the per-type narrowing — `card` has an
-          // unrelated numeric `points` field.
-          updates.push(
-            obj.type === "freehand"
-              ? {
-                  ...obj,
-                  x: nx,
-                  y: ny,
-                  points: translateFlatPoints(obj.points, nx - obj.x, ny - obj.y),
-                  version: obj.version + 1,
-                  updatedAt: now,
-                }
-              : { ...obj, x: nx, y: ny, version: obj.version + 1, updatedAt: now }
-          );
-        }
-        if (updates.length > 0) upsertMany(updates);
+        applyDrag(drag, world, gridFlip, objectsById);
+        trackEdgePan(e, gridFlip);
         return;
       }
 
@@ -1081,93 +1312,8 @@ export function useCanvasPointerMachine(params: {
       // ─── Resize in progress ──────────────────────────────────────────
       if (resize) {
         if (!advanceGesture(resize.step, e.clientX, e.clientY)) return;
-        const dx = world.x - resize.startWorld.x;
-        const dy = world.y - resize.startWorld.y;
-        const union = resize.initialUnion ?? resize.initialRect;
-        const initRects = resize.initialRects ?? { [resize.objectId]: resize.initialRect };
-        let unx = union.x,
-          uny = union.y,
-          unw = union.w,
-          unh = union.h;
-        if (resize.handle.includes("e")) unw = Math.max(20, union.w + dx);
-        if (resize.handle.includes("s")) unh = Math.max(20, union.h + dy);
-        if (resize.handle.includes("w")) {
-          unw = Math.max(20, union.w - dx);
-          unx = union.x + (union.w - unw);
-        }
-        if (resize.handle.includes("n")) {
-          unh = Math.max(20, union.h - dy);
-          uny = union.y + (union.h - unh);
-        }
-        if (e.shiftKey && union.w > 0 && union.h > 0) {
-          const sxR = unw / union.w;
-          const syR = unh / union.h;
-          const isCorner =
-            resize.handle === "nw" ||
-            resize.handle === "ne" ||
-            resize.handle === "sw" ||
-            resize.handle === "se";
-          if (isCorner) {
-            const s = Math.max(sxR, syR);
-            const newW = union.w * s;
-            const newH = union.h * s;
-            if (resize.handle.includes("w")) unx = union.x + union.w - newW;
-            if (resize.handle.includes("n")) uny = union.y + union.h - newH;
-            unw = newW;
-            unh = newH;
-          }
-        }
-        const sx = union.w > 0 ? unw / union.w : 1;
-        const sy = union.h > 0 ? unh / union.h : 1;
-        const updates: WhiteboardObject[] = [];
-        const now = new Date().toISOString();
-        for (const [id, ir] of Object.entries(initRects)) {
-          const obj = objectsById.get(id);
-          if (!obj) continue;
-          const offX = ir.x - union.x;
-          const offY = ir.y - union.y;
-          const nx = unx + offX * sx;
-          const ny = uny + offY * sy;
-          // Line/arrow store SIGNED endpoint deltas in w/h — scale them
-          // with the sign preserved and WITHOUT the 20-px floor (which
-          // would flip an up-left line's direction, relocating an
-          // arrowhead to the wrong end).
-          const isDelta = obj.type === "line" || obj.type === "arrow";
-          const nw = isDelta ? ir.w * sx : Math.max(20, ir.w * sx);
-          const nh = isDelta ? ir.h * sy : Math.max(20, ir.h * sy);
-          // Freehand ink is world-absolute `points`; apply the same
-          // affine map the bbox gets. Anchoring on the CURRENT x/w (not
-          // the initial rect) keeps points and bbox consistent across
-          // frames — each frame maps the previous frame's state.
-          let nextPoints: number[] | undefined;
-          if (obj.type === "freehand" && obj.w > 0 && obj.h > 0) {
-            const kx = nw / obj.w;
-            const ky = nh / obj.h;
-            const pts = obj.points;
-            nextPoints = new Array<number>(pts.length);
-            const n = (pts.length >> 1) * 2;
-            for (let i = 0; i < n; i += 2) {
-              nextPoints[i] = nx + (pts[i] - obj.x) * kx;
-              nextPoints[i + 1] = ny + (pts[i + 1] - obj.y) * ky;
-            }
-            if (pts.length > n) nextPoints[n] = pts[n];
-          }
-          updates.push({
-            ...obj,
-            x: nx,
-            y: ny,
-            w: nw,
-            h: nh,
-            ...(nextPoints ? { points: nextPoints } : {}),
-            version: obj.version + 1,
-            updatedAt: now,
-          } as WhiteboardObject);
-        }
-        if (updates.length === 1) {
-          upsert(updates[0]);
-        } else if (updates.length > 1) {
-          upsertMany(updates);
-        }
+        applyResize(resize, world, e.shiftKey, objectsById);
+        trackEdgePan(e, e.metaKey || e.ctrlKey);
         return;
       }
     },
@@ -1190,12 +1336,11 @@ export function useCanvasPointerMachine(params: {
       upsert,
       upsertMany,
       clientToWorld,
-      setDragGuides,
-      snapToGridEnabled,
-      snapToObjectsEnabled,
+      applyDrag,
+      applyResize,
+      trackEdgePan,
       publish,
       setPreviewCursor,
-      dragGuidesRef,
       wetInkApiRef,
     ]
   );
@@ -1205,6 +1350,7 @@ export function useCanvasPointerMachine(params: {
     (e: React.PointerEvent<HTMLDivElement>) => {
       isPanningRef.current = false;
       lastPointerRef.current = null;
+      stopEdgePan();
       // A pinch's finger lifting commits nothing: its gesture was
       // cancelled when the second finger landed (this render's state may
       // not show that yet, so don't read it).
@@ -1571,6 +1717,7 @@ export function useCanvasPointerMachine(params: {
     },
     [
       cancelForPinch,
+      stopEdgePan,
       tool,
       camera.zoom,
       marquee,
