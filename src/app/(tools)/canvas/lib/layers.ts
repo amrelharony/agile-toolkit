@@ -41,15 +41,15 @@ export const BOARD_Z = {
   tagFilter: "z-10",
   /** Zoom, Undo / Redo and full-screen bars. */
   zoomControls: "z-10",
-  /** The voice button in the stage's top-right corner. */
-  voiceCorner: "z-20",
+  /** A compact board's top bar (board-top-bar), over the rail and its tips. */
+  topBar: "z-20",
   /** "Read-only view" / "Commenter view" badge. */
   roleBadge: "z-20",
   /** The Find bar. */
   findBar: "z-30",
   /** The Diagrams shape menu beside the tool rail (inside the rail's own layer). */
   diagramPicker: 60,
-  /** The "Listening" pill while the mic is open (inside the voice corner's layer). */
+  /** The "Listening" pill while the mic is open (fixed, over the board's sheets). */
   voiceListening: "z-[9999]",
   /** Hand-built canvas dialogs (Share, Import, Templates) and voice errors. */
   modal: "z-modal",
@@ -91,8 +91,6 @@ export const BOARD_Z = {
   alignToolbar: 10,
   /** The property bar over a selection. */
   propertyPanel: 10,
-  /** "Selecting more · Done" while Select more is on. */
-  selectMorePill: 10,
   /** The property bar's Tags popover (inside the bar's own layer). */
   tagsPopover: "z-10",
   /** The selection's outline. */
@@ -107,6 +105,12 @@ export const BOARD_Z = {
   handles: 13,
   /** "Lasso full" note at the lasso's end. */
   lassoFullNote: 13,
+  /**
+   * The status slot ("Selecting more · Done", "Pen on · Done";
+   * board-status-slot): over the handles, so a selection reaching the
+   * board's bottom edge never hides the button that ends it.
+   */
+  statusSlot: 14,
 
   // ── The board's surfaces, in the portal host ──
   /** The scrim under a half or full board sheet (a tap on it closes the sheet). */
@@ -140,7 +144,6 @@ export const IN_VIEWPORT_LAYERS = [
   "alignGuides",
   "alignToolbar",
   "propertyPanel",
-  "selectMorePill",
   "tagsPopover",
   "selectionOutline",
   "marquee",
@@ -148,4 +151,5 @@ export const IN_VIEWPORT_LAYERS = [
   "rotationStem",
   "handles",
   "lassoFullNote",
+  "statusSlot",
 ] as const satisfies readonly (keyof typeof BOARD_Z)[];

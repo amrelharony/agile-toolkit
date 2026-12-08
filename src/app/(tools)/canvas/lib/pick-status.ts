@@ -1,0 +1,158 @@
+/**
+ * The one line a board's status slot shows (components/board-status-slot):
+ * what the board is doing now that the visitor may want to stop. A
+ * compact board has no room for a banner, a pill and a chip each, so it
+ * shows one at a time, the most pressing first:
+ *
+ *   1. a connector waiting for its target (or its source)
+ *   2. the mic open
+ *   3. following someone
+ *   4. a spotlight from someone
+ *   5. Select more, or what is selected
+ *   6. a tool armed
+ *   7. a tag filter
+ *
+ * Each has one action (Cancel, Stop, Done, Clear). Wider screens keep
+ * their own banner, pill and chips, so there only Select more shows here,
+ * as its pill always did.
+ *
+ * Pure: the slot works the input out and announces what this returns.
+ */
+
+/** What the board is doing, as the slot reads it. */
+export interface BoardStatusInput {
+  /** A viewer or commenter: nothing to cancel but following and spotlights. */
+  readOnly: boolean;
+  /** The connector tool is on; `connectorFrom` once its source is picked. */
+  connector: { from: boolean } | null;
+  /** The mic: opening, open, or neither. */
+  voice: "connecting" | "listening" | null;
+  /** The name of the person followed, or null. */
+  following: string | null;
+  /** Someone's spotlight is up. */
+  spotlight: boolean;
+  /** Select more is on. */
+  selectMore: boolean;
+  /** Objects selected. */
+  selectionCount: number;
+  /** The armed tool's label (null on Select or Pan). */
+  armedTool: string | null;
+  /** The tags the board is filtered by. */
+  tagFilter: readonly string[];
+}
+
+export type BoardStatusId =
+  | "connector"
+  | "voice"
+  | "following"
+  | "spotlight"
+  | "selectMore"
+  | "selection"
+  | "tool"
+  | "tagFilter";
+
+export interface BoardStatus {
+  id: BoardStatusId;
+  /** What the slot says. */
+  text: string;
+  /** Its one button: the visible label, and its accessible name. */
+  action: { label: string; name: string };
+  /**
+   * What the board's live region says once as it appears, or null where
+   * a live region of its own speaks already (the selection, the mic).
+   */
+  announce: string | null;
+}
+
+/** What the board's live region says as Select more turns on. */
+export const SELECT_MORE_ANNOUNCEMENT = "Selecting more. Tap objects to add them, then Done.";
+
+function plural(n: number, one: string): string {
+  return `${n} ${one}${n === 1 ? "" : "s"}`;
+}
+
+/** The status to show, or null for none. */
+export function pickStatus(
+  input: BoardStatusInput,
+  opts: { compact: boolean }
+): BoardStatus | null {
+  const { compact } = opts;
+  if (compact && input.connector && !input.readOnly) {
+    const text = input.connector.from
+      ? "Now tap the target object"
+      : "Tap the source object, then the target";
+    return {
+      id: "connector",
+      text,
+      action: { label: "Cancel", name: "Cancel the connector" },
+      announce: text,
+    };
+  }
+  if (compact && input.voice && !input.readOnly) {
+    return {
+      id: "voice",
+      text: input.voice === "connecting" ? "Opening mic" : "Listening",
+      action: { label: "Stop", name: "Stop voice input" },
+      announce: null,
+    };
+  }
+  if (compact && input.following) {
+    const text = `Following ${input.following}`;
+    return {
+      id: "following",
+      text,
+      action: { label: "Stop", name: `Stop following ${input.following}` },
+      announce: text,
+    };
+  }
+  if (compact && input.spotlight) {
+    return {
+      id: "spotlight",
+      text: "Spotlight on",
+      action: { label: "Dismiss", name: "Dismiss the spotlight" },
+      announce: "Someone spotlighted part of the board.",
+    };
+  }
+  if (input.selectMore && !input.readOnly) {
+    return {
+      id: "selectMore",
+      text:
+        compact && input.selectionCount > 0
+          ? `Selecting more · ${input.selectionCount}`
+          : "Selecting more",
+      action: { label: "Done", name: "Done" },
+      announce: SELECT_MORE_ANNOUNCEMENT,
+    };
+  }
+  if (!compact) return null;
+  if (input.selectionCount > 0) {
+    return {
+      id: "selection",
+      text: `${input.selectionCount} selected`,
+      action: { label: "Done", name: "Clear the selection" },
+      announce: null,
+    };
+  }
+  if (input.armedTool && !input.readOnly) {
+    const text = `${input.armedTool} on`;
+    return {
+      id: "tool",
+      text,
+      action: { label: "Done", name: `Put ${input.armedTool} away` },
+      announce: text,
+    };
+  }
+  if (input.tagFilter.length > 0) {
+    const text =
+      input.tagFilter.length === 1
+        ? `Filtered by ${input.tagFilter[0]}`
+        : `Filtered by ${plural(input.tagFilter.length, "tag")}`;
+    return {
+      id: "tagFilter",
+      text,
+      action: { label: "Clear", name: "Clear the tag filter" },
+      announce: text,
+    };
+  }
+  return null;
+}

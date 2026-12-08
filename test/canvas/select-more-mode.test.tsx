@@ -3,7 +3,7 @@
  * A phone has no Shift key, so a finger could only ever select one thing
  * at a time. The board's long-press menu turns Select more on: a press
  * then adds the object to the selection, a tap on a selected one takes
- * it out, and a drag moves the lot. A pill on the stage says so, with a
+ * it out, and a drag moves the lot. The status slot says so, with a
  * 44 px Done. It's no setting: it isn't stored, and it ends with the
  * board or the Select tool. Also here, a second tap on the only selected
  * object edits it, as a double-click does (not in Select more).
@@ -23,7 +23,7 @@ vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
-import { SELECT_MORE_ANNOUNCEMENT } from "@/app/(tools)/canvas/components/select-more-pill";
+import { SELECT_MORE_ANNOUNCEMENT } from "@/app/(tools)/canvas/lib/pick-status";
 import { TOUCH_NAV_HINT } from "@/app/(tools)/canvas/components/canvas-overlays";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -123,21 +123,21 @@ describe("Select more", () => {
   });
 
   it("shows a pill with a 44 px Done, says so once, and Done ends it", () => {
-    expect(screen.queryByTestId("select-more-pill")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("board-status-slot")).not.toBeInTheDocument();
     turnOn();
-    const pill = screen.getByTestId("select-more-pill");
+    const pill = screen.getByTestId("board-status-slot");
     expect(pill).toHaveTextContent("Selecting more");
     expect(screen.getByRole("status")).toHaveTextContent(SELECT_MORE_ANNOUNCEMENT);
     const done = within(pill).getByRole("button", { name: "Done" });
     expect(done).toHaveClass("min-h-11", "min-w-11");
     fireEvent.click(done);
     expect(useBoardChromeStore.getState().selectMore).toBe(false);
-    expect(screen.queryByTestId("select-more-pill")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("board-status-slot")).not.toBeInTheDocument();
   });
 
   it("leaves focus on the board when Done goes", () => {
     turnOn();
-    const done = within(screen.getByTestId("select-more-pill")).getByRole("button", {
+    const done = within(screen.getByTestId("board-status-slot")).getByRole("button", {
       name: "Done",
     });
     // A click or tap doesn't take focus off the board.
@@ -146,7 +146,7 @@ describe("Select more", () => {
     // Pressed from the keyboard, focus goes back to the board, not <body>.
     act(() => done.focus());
     fireEvent.click(done);
-    expect(screen.queryByTestId("select-more-pill")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("board-status-slot")).not.toBeInTheDocument();
     expect(document.activeElement).toBe(board());
   });
 
@@ -157,7 +157,7 @@ describe("Select more", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
     expect(screen.getByText(TOUCH_NAV_HINT)).toBeInTheDocument();
     turnOn();
-    expect(screen.getByTestId("select-more-pill")).toBeInTheDocument();
+    expect(screen.getByTestId("board-status-slot")).toBeInTheDocument();
     expect(screen.queryByText(TOUCH_NAV_HINT)).not.toBeInTheDocument();
     act(() => useBoardChromeStore.getState().setSelectMore(false));
     expect(screen.getByText(TOUCH_NAV_HINT)).toBeInTheDocument();
