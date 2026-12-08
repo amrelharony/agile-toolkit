@@ -17,7 +17,9 @@ import {
 import { cn } from "@/lib/utils";
 import { ROVING_TOOLBAR_ATTR, rovingToolbarKeyDown } from "@/lib/whiteboard/keyboard";
 import { SAFE_AREA_PROBE_STYLE, measureVisibleArea } from "@/lib/layout/use-visible-area";
+import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useEditSessionStore } from "../hooks/use-edit-session";
+import { mindMapActionChangesTree, type MindMapAction } from "../hooks/use-mind-map-structural";
 import { BOARD_Z } from "../lib/layers";
 import { BOTTOM_BAR, DOCK_SLOT_CLASSES as S } from "./thumb-dock";
 
@@ -39,8 +41,10 @@ export function editBarLift(viewportBottom: number, clientHeight: number, areaBo
  * clear of Amr as the row is. A touch keyboard has no Shift+Return, no
  * Tab and no Esc: [Done] finishes the edit, [B] [I] set rich text's bold
  * and italic (off where the text has none), [Style] opens the selection's
- * style peek; a mind-map node adds [Child] [Sibling] [Promote], a table's
- * cell [Prev cell] [Next cell] [Add row].
+ * style peek; a mind-map node adds [Child] [Sibling] [Promote] (Sibling
+ * and Promote off where its tree can't take them, as in More: a root has
+ * no siblings, and neither it nor a first-level node goes higher), a
+ * table's cell [Prev cell] [Next cell] [Add row].
  *
  * Its buttons never take focus from the editor (their press's default is
  * prevented), so the keyboard stays up through them and what's typed goes
@@ -49,11 +53,16 @@ export function editBarLift(viewportBottom: number, clientHeight: number, areaBo
  */
 export function EditAccessoryBar({
   viewportRef,
+  editing,
+  objectsById,
   onDone,
   onStyle,
 }: {
   /** The board viewport, which the bar is placed in. */
   viewportRef: RefObject<HTMLElement | null>;
+  /** The object being edited, and the board's objects (a mind-map node's tree). */
+  editing?: WhiteboardObject;
+  objectsById?: ReadonlyMap<string, WhiteboardObject>;
   /** Finishes the edit, keeping what was typed. */
   onDone: () => void;
   /** Finishes the edit and opens the selection's Style peek. */
@@ -103,6 +112,11 @@ export function EditAccessoryBar({
   const rich = session?.rich;
   const mindMap = session?.mindMap;
   const table = session?.table;
+  // Whether a mind-map move changes the tree: one that can't would only
+  // commit the text and end the edit, the keyboard going down with it.
+  const node = editing?.type === "mindMapNode" ? editing : null;
+  const moves = (action: MindMapAction) =>
+    !node || !objectsById || mindMapActionChangesTree(node, action, objectsById);
 
   return (
     <div
@@ -153,8 +167,20 @@ export function EditAccessoryBar({
         {mindMap && (
           <>
             <BarButton label="Child" icon={GitBranchPlus} onPress={() => mindMap.run("child")} />
-            <BarButton label="Sibling" icon={ListPlus} onPress={() => mindMap.run("sibling")} />
-            <BarButton label="Promote" icon={CornerLeftUp} onPress={() => mindMap.run("promote")} />
+            <BarButton
+              label="Sibling"
+              icon={ListPlus}
+              disabled={!moves("sibling")}
+              title={moves("sibling") ? undefined : "The central topic has no siblings"}
+              onPress={() => mindMap.run("sibling")}
+            />
+            <BarButton
+              label="Promote"
+              icon={CornerLeftUp}
+              disabled={!moves("promote")}
+              title={moves("promote") ? undefined : "Already at the top level"}
+              onPress={() => mindMap.run("promote")}
+            />
           </>
         )}
         {table && (

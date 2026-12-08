@@ -781,6 +781,34 @@ describe("the edit bar", () => {
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Row 2, column 1" }));
   });
 
+  it("has a mind map's Sibling and Promote off where its tree can't take them, as More does", () => {
+    renderBoard();
+    const key = (name: string) => within(editBar()).getByRole("button", { name });
+    // The root (m1) has no siblings and goes no higher; a first-level
+    // node (m2) has siblings but goes no higher; m3 can do both.
+    for (const [id, x, sibling, promote] of [
+      ["m1", 150, false, false],
+      ["m2", 350, true, false],
+      ["m3", 550, true, true],
+    ] as const) {
+      endEdit();
+      select(id);
+      tap(objectEl(id), x, 500);
+      expect(state().editingObjectId).toBe(id);
+      expect(key("Child")).toBeEnabled();
+      expect(key("Sibling")).toHaveProperty("disabled", !sibling);
+      expect(key("Promote")).toHaveProperty("disabled", !promote);
+    }
+    // Promote on m2 would only commit and end the edit: it's off, and a
+    // press on it leaves the edit (and the keyboard) be.
+    endEdit();
+    select("m2");
+    tap(objectEl("m2"), 350, 500);
+    expect(key("Promote")).toHaveAttribute("title", "Already at the top level");
+    tapButton(key("Promote"));
+    expect(state().editingObjectId).toBe("m2");
+  });
+
   it("keeps the editor's focus through its buttons", () => {
     renderBoard();
     select("m2");

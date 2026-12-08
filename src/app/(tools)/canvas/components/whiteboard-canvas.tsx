@@ -2102,7 +2102,13 @@ export function WhiteboardCanvas({
       />
       <HoldRing at={holdAt} />
       {editBarShown ? (
-        <EditAccessoryBar viewportRef={viewportRef} onDone={finishEdit} onStyle={styleFromEdit} />
+        <EditAccessoryBar
+          viewportRef={viewportRef}
+          editing={editingObjectId ? objectsById.get(editingObjectId) : undefined}
+          objectsById={objectsById}
+          onDone={finishEdit}
+          onStyle={styleFromEdit}
+        />
       ) : (
         <BoardStatusSlot status={boardStatus} onAction={onStatusAction} />
       )}
