@@ -342,6 +342,25 @@ describe("set_decision", () => {
       await run("tool.product_canvas.set_decision", { canvasId: "pcanvas_p", verdict: "go" })
     ).toMatchObject({ decided: false, reason: "wrong_format" });
   });
+
+  it("names the business case on the confirm card, with the verdict as the page's buttons say it", async () => {
+    useWorkspaceStore.setState({ productCanvases: [bizCase("pcanvas_case"), pitch("pcanvas_p")] });
+    const a = registry.get("tool.product_canvas.set_decision")!;
+    const detail = (params: Record<string, unknown>) =>
+      a.confirmDetail!(a.paramsSchema.parse({ canvasId: "pcanvas_case", ...params }) as never);
+    expect(await detail({ verdict: "no-go", note: "Too few shops asked" })).toBe(
+      "Business case: “Card-free shops” · Verdict: No go · Why: “Too few shops asked”"
+    );
+    expect(await detail({ verdict: "pending" })).toBe(
+      "Business case: “Card-free shops” · Verdict: Not decided yet"
+    );
+    expect(await detail({ verdict: "change", note: null })).toBe(
+      "Business case: “Card-free shops” · Verdict: Change and come back · Clears the why"
+    );
+    // set_decision would refuse: the card falls back to its own reading.
+    expect(await detail({ canvasId: "pcanvas_p", verdict: "go" })).toBeNull();
+    expect(await detail({ canvasId: "nope", verdict: "go" })).toBeNull();
+  });
 });
 
 describe("place_bet", () => {
@@ -419,6 +438,31 @@ describe("place_bet", () => {
     expect(
       await run("tool.product_canvas.place_bet", { canvasId: "pcanvas_case", status: "table" })
     ).toMatchObject({ placed: false, reason: "wrong_format" });
+  });
+
+  it("names the pitch on the confirm card, where it goes as the table says it and its cycle's dates", async () => {
+    const a = registry.get("tool.product_canvas.place_bet")!;
+    const detail = (params: Record<string, unknown>) =>
+      a.confirmDetail!(a.paramsSchema.parse(params) as never);
+    // A known cycle's dates, taken as the write takes them.
+    expect(await detail({ canvasId: "pcanvas_p2", status: "bet", cycle: 4 })).toBe(
+      "Pitch: “Pitch pcanvas_p2” · Status: Bet · Cycle: Cycle 4, 5 Oct 2026 to 15 Nov 2026"
+    );
+    expect(await detail({ canvasId: "pcanvas_p1", status: "table" })).toBe(
+      "Pitch: “Pitch pcanvas_p1” · Status: On the table"
+    );
+    expect(await detail({ canvasId: "pcanvas_p1", status: "passed" })).toBe(
+      "Pitch: “Pitch pcanvas_p1” · Status: Not this time · Cycle: Cycle 4, 5 Oct 2026 to 15 Nov 2026"
+    );
+    // place_bet would refuse: the card falls back to its own reading.
+    for (const params of [
+      { canvasId: "pcanvas_p2", status: "bet", cycle: 4, start: "2026-10-12" },
+      { canvasId: "pcanvas_p2", status: "bet", cycle: 5 },
+      { canvasId: "pcanvas_case", status: "table" },
+      { canvasId: "nope", status: "table" },
+    ]) {
+      expect(await detail(params), JSON.stringify(params)).toBeNull();
+    }
   });
 });
 
