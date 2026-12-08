@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { Camera, Rect } from "@/lib/geometry/bbox";
 import type { ResizeHandle } from "../use-canvas-store";
-import { readBoardSafeRect } from "../lib/board-safe-rect";
+import { afterBoardChromeSettles, readBoardSafeRect } from "../lib/board-safe-rect";
 import {
   ALL_HANDLES,
   farthestCorner,
@@ -21,9 +21,11 @@ const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : us
  * The safe rect, which picks a small selection's one corner, is read from
  * the page as the selection becomes that small, and again when the board's
  * size, its open sheet or the selection changes; not on every frame of a
- * drag. Its chrome is counted on every layout, compact or not: the corner
- * keeps clear of a desktop's toolbars and rail too, which its fits don't
- * count.
+ * drag. A sheet that has just opened is read again once it has slid in:
+ * read mid-slide it is short of where it settles by most of its height,
+ * or off the board. Its chrome is counted on every layout, compact or not:
+ * the corner keeps clear of a desktop's toolbars and rail too, which its
+ * fits don't count.
  */
 export function useHandleSubset({
   bbox,
@@ -55,7 +57,9 @@ export function useHandleSubset({
   const [safe, setSafe] = useState<Rect | null>(null);
   useIsomorphicLayoutEffect(() => {
     if (!one) return;
-    setSafe(readBoardSafeRect(viewportRef.current, { w, h }, true));
+    const read = () => setSafe(readBoardSafeRect(viewportRef.current, { w, h }, true));
+    read();
+    return afterBoardChromeSettles(read);
   }, [one, w, h, sheet, selectionKey, viewportRef]);
 
   // The corner a small selection had before it started to move.

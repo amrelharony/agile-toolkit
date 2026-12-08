@@ -15,7 +15,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { embedFixture, imageFixture, stickyFixture, textFixture } from "./object-fixtures";
-import { pointerAt, stubBoardLayout } from "./touch-harness";
+import { pointerAt, stubBoardLayout, stubFrames } from "./touch-harness";
 
 vi.mock("@/lib/auth/auth-provider", () => ({
   useAuthOptional: () => ({ status: "anonymous", user: null }),
@@ -521,6 +521,97 @@ describe("a tiny selection's one corner on the board", () => {
     move("touch", 145, 145);
     expect(handleIds()).toEqual(["se"]);
     lift("touch", 145, 145);
+  });
+});
+
+describe("a tiny selection's one corner, as a sheet slides in", () => {
+  // jsdom has no Web Animations: the Style peek's motion-safe slide-in,
+  // given by hand. Its box is read with the slide's transform.
+  type Anims = { getAnimations?: () => unknown[] };
+  const proto = Element.prototype as unknown as Anims;
+  const previous = proto.getAnimations;
+  let frames: ReturnType<typeof stubFrames>;
+  let sliding: boolean;
+  let finish: () => void;
+  beforeEach(() => {
+    frames = stubFrames();
+    sliding = true;
+    const finished = new Promise<void>((resolve) => {
+      finish = () => {
+        sliding = false;
+        resolve();
+      };
+    });
+    proto.getAnimations = function (this: Element) {
+      if (!sliding || this.getAttribute("role") !== "dialog") return [];
+      return [
+        {
+          playState: "running",
+          finished,
+          effect: { getComputedTiming: () => ({ endTime: 150 }) },
+        },
+      ];
+    };
+  });
+  afterEach(() => {
+    frames.restore();
+    if (previous) proto.getAnimations = previous;
+    else delete proto.getAnimations;
+  });
+
+  it("is picked where the Style peek settles, not where it is mid-slide", async () => {
+    stubPointer(true);
+    localStorage.setItem(FORCE_COMPACT_STORAGE_KEY, "1");
+    // A 44 px top bar; the peek 10 px onto the board at its first frame,
+    // over the board's bottom 200 px once it has slid in.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement
+    ) {
+      const [left, top, right, bottom] =
+        this.getAttribute("role") === "dialog"
+          ? sliding
+            ? [0, 590, 800, 790]
+            : [0, 400, 800, 600]
+          : this.getAttribute("data-board-chrome") === "top"
+            ? [0, 0, 800, 44]
+            : this.hasAttribute("data-board-chrome")
+              ? [0, 0, 0, 0]
+              : [0, 0, 800, 600];
+      return {
+        x: left,
+        y: top,
+        left,
+        top,
+        right,
+        bottom,
+        width: right - left,
+        height: bottom - top,
+        toJSON: () => ({}),
+      } as DOMRect;
+    });
+    useWorkspaceStore.setState({
+      whiteboardObjects: [stickyFixture({ id: "s", boardId: BOARD, x: 380, y: 260, w: 40, h: 40 })],
+    });
+    render(
+      <BoardPortalHost>
+        <WhiteboardCanvas boardId={BOARD} />
+        <div data-board-chrome="top" />
+      </BoardPortalHost>
+    );
+    select("s");
+    // Over the board's middle, lower than the room's: the bottom corner.
+    expect(handleIds()).toEqual(["se"]);
+    act(() => useBoardChromeStore.getState().openSheet("style"));
+    act(() => frames.run(2));
+    // Mid-slide the peek covers next to nothing yet.
+    expect(handleIds()).toEqual(["se"]);
+    await act(async () => {
+      finish();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    // Settled 100 px under the sticky: a top corner, clear of it.
+    expect(handleIds()).toEqual(["ne"]);
   });
 });
 
