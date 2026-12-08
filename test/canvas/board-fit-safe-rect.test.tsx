@@ -1,8 +1,8 @@
 /**
  * Every Fit aims at the board's safe rect (mobile-first Canvas PR 7): the
  * zoom bar's Fit, the action bar's and the Board menu's (useBoardActions'
- * `fit`) and Cmd/Ctrl+1 all fit the content clear of a compact board's
- * top bar and bottom row. On wider screens they fit the whole viewport,
+ * `fit`), Cmd/Ctrl+1 and a fitted rect (Find, the frames and comments
+ * lists) all fit clear of a compact board's top bar and bottom row. On wider screens they fit the whole viewport,
  * as they always did. board-safe-rect.test covers the maths; this covers
  * the wiring.
  */
@@ -21,6 +21,7 @@ import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-can
 import { ZoomControls } from "@/app/(tools)/canvas/components/zoom-controls";
 import { useFitToContent } from "@/app/(tools)/canvas/hooks/use-fit-to-content";
 import { useBoardActions } from "@/app/(tools)/canvas/hooks/use-board-actions";
+import { useBoardViewApi } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { FORCE_COMPACT_ATTR } from "@/lib/layout/breakpoints";
@@ -136,6 +137,17 @@ describe("Fit on a compact board", () => {
     render(<Stage />);
     fireEvent.click(screen.getByRole("button", { name: "Board menu fit" }));
     expectClearOfTheBars();
+  });
+
+  it("a fitted rect (Find, the frames and comments lists) keeps clear too", () => {
+    render(<Stage />);
+    const view = renderHook(() => useBoardViewApi()).result.current!;
+    const r = { x: 0, y: 0, w: 1100, h: 1100 };
+    act(() => view.fitRect(r, 0.1));
+    const { x, y, zoom } = useCanvasStore.getState().camera;
+    expect((r.y - y) * zoom).toBeGreaterThanOrEqual(TOP_BAR.bottom - 0.01);
+    expect((r.y + r.h - y) * zoom).toBeLessThanOrEqual(BOTTOM_ROW.top + 0.01);
+    expect((r.x - x) * zoom).toBeGreaterThanOrEqual(-0.01);
   });
 
   it("from Ctrl+1 does the same", () => {
