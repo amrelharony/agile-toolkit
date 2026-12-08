@@ -97,6 +97,9 @@ export function stubBoardLayout(): () => void {
     height: 600,
     toJSON: () => ({}),
   } as DOMRect);
+  const previousCapture = captureMethods.map((name) =>
+    Object.getOwnPropertyDescriptor(Element.prototype, name)
+  );
   for (const name of captureMethods) {
     Object.defineProperty(Element.prototype, name, {
       configurable: true,
@@ -106,6 +109,10 @@ export function stubBoardLayout(): () => void {
   return () => {
     g.ResizeObserver = previousObserver;
     rect.mockRestore();
-    for (const name of captureMethods) Reflect.deleteProperty(Element.prototype, name);
+    captureMethods.forEach((name, i) => {
+      const previous = previousCapture[i];
+      if (previous) Object.defineProperty(Element.prototype, name, previous);
+      else Reflect.deleteProperty(Element.prototype, name);
+    });
   };
 }

@@ -31,6 +31,14 @@ import { isInlineEditable } from "./use-contextual-shortcuts";
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
 /**
+ * A finger that lands while another is down belongs to the pinch (the
+ * pointer machine's multi-touch latch): it must not select an object,
+ * drag one by the gap between the fingers, or grab a handle.
+ */
+const isPinchFinger = (e: React.PointerEvent, multiTouchRef: RefObject<boolean>) =>
+  e.pointerType === "touch" && multiTouchRef.current === true;
+
+/**
  * Object-level event handlers wired into `<ObjectRenderer>`,
  * `<SelectionHandles>`, and `<ConnectorLayer>`.
  *
@@ -99,6 +107,8 @@ export function useObjectInteractions(params: {
   viewportRef: RefObject<HTMLDivElement | null>;
   dragSnapIndexRef: MutableRefObject<SpatialIndex | null>;
   topZRef: RefObject<number>;
+  /** True while a touch is a pinch (the pointer machine's latch). */
+  multiTouchRef: RefObject<boolean>;
   // Coords
   clientToWorld: (clientX: number, clientY: number) => { x: number; y: number };
   // Undo + logging
@@ -131,6 +141,7 @@ export function useObjectInteractions(params: {
     viewportRef,
     dragSnapIndexRef,
     topZRef,
+    multiTouchRef,
     clientToWorld,
     pushSnapshot,
     discardSnapshot,
@@ -142,6 +153,7 @@ export function useObjectInteractions(params: {
   const onObjectPointerDown = useCallback(
     (e: React.PointerEvent, id: string) => {
       e.stopPropagation();
+      if (isPinchFinger(e, multiTouchRef)) return;
       // Read-only: allow selection (so viewers can highlight things
       // to talk about in chat) but block every mutating side-effect.
       if (readOnly) {
@@ -323,6 +335,7 @@ export function useObjectInteractions(params: {
       viewportRef,
       dragSnapIndexRef,
       topZRef,
+      multiTouchRef,
     ]
   );
 
@@ -526,7 +539,7 @@ export function useObjectInteractions(params: {
 
   const onResizeHandlePointerDown = useCallback(
     (handle: ResizeHandle, e: React.PointerEvent) => {
-      if (selection.length === 0) return;
+      if (isPinchFinger(e, multiTouchRef) || selection.length === 0) return;
       // Collect every (non-locked) selected object's initial rect so
       // multi-object resize scales each one proportionally to the
       // union bbox change. Locked objects excluded — toolbar still
@@ -584,6 +597,7 @@ export function useObjectInteractions(params: {
       discardSnapshot,
       upsertMany,
       viewportRef,
+      multiTouchRef,
     ]
   );
 
@@ -617,6 +631,7 @@ export function useObjectInteractions(params: {
 
   const onRotateStart = useCallback(
     (e: React.PointerEvent) => {
+      if (isPinchFinger(e, multiTouchRef)) return;
       const objs = selection
         .map((id) => objectsById.get(id))
         .filter((o): o is WhiteboardObject => !!o && !o.locked);
@@ -662,6 +677,7 @@ export function useObjectInteractions(params: {
       discardSnapshot,
       upsertMany,
       viewportRef,
+      multiTouchRef,
     ]
   );
 

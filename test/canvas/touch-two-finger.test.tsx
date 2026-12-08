@@ -1,12 +1,23 @@
 import { useMemo, useRef } from "react";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { Camera } from "@/lib/geometry/bbox";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { useCanvasPointerMachine } from "@/app/(tools)/canvas/hooks/use-canvas-pointer-machine";
 import { createGestureStep } from "@/app/(tools)/canvas/lib/gesture-step";
 import { useCanvasStore, type CanvasTool } from "@/app/(tools)/canvas/use-canvas-store";
 import { stickyFixture } from "./object-fixtures";
+import { pointerAt, stubBoardLayout } from "./touch-harness";
+
+// For the whole board, below.
+vi.mock("@/lib/auth/auth-provider", () => ({
+  useAuthOptional: () => ({ status: "anonymous", user: null }),
+}));
+vi.mock("@/lib/utils/toast", () => ({
+  toast: Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
+}));
+vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 
 /**
  * Two-finger pan (mobile audit #22). The pinch pans and zooms the board,
@@ -280,5 +291,58 @@ describe("a second finger takes back what the first one dragged", () => {
     fireEvent.pointerDown(viewport(), touch({ pointerId: 4, isPrimary: false }, 400, 300));
     expect(found()).toMatchObject({ x: 120, y: 50 });
     expect(undo.discardSnapshot).not.toHaveBeenCalled();
+  });
+});
+
+describe("a second finger on an object or a handle is the pinch's", () => {
+  const BOARD = "board-1";
+  const s1 = stickyFixture({ id: "s1", boardId: BOARD, x: 100, y: 100, w: 200, h: 160, z: 1 });
+  const s2 = stickyFixture({ id: "s2", boardId: BOARD, x: 400, y: 100, w: 100, h: 100, z: 2 });
+  const SECOND = { pointerId: 2, isPrimary: false };
+  let restoreLayout: () => void;
+
+  beforeEach(() => {
+    restoreLayout = stubBoardLayout();
+    useWorkspaceStore.setState({ whiteboardObjects: [s1, s2] });
+    useCanvasStore.setState({
+      selection: ["s1"],
+      tool: "select",
+      editingObjectId: null,
+      snapToGrid: false,
+      snapToObjects: false,
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    restoreLayout();
+  });
+
+  const stickies = () => document.querySelectorAll('[data-canvas-object-kind="sticky"]');
+  const stored = (id: string) =>
+    useWorkspaceStore.getState().whiteboardObjects?.find((o) => o.id === id);
+  /** The first finger rests on the selected sticky, inside the slop: nothing moves. */
+  const firstFingerOnS1 = () =>
+    fireEvent(stickies()[0], pointerAt("pointerdown", "touch", 150, 150));
+
+  it.each([
+    ["a resize handle", () => document.querySelector('[style*="cursor: ew-resize"]')!, "resize"],
+    ["the rotate knob", () => screen.getByRole("slider", { name: "Rotate selection" }), "rotation"],
+  ] as const)("%s doesn't start a gesture", (_label, target, gesture) => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    firstFingerOnS1();
+    fireEvent(target(), pointerAt("pointerdown", "touch", 300, 180, SECOND));
+    expect(useCanvasStore.getState()[gesture]).toBeNull();
+    expect(useCanvasStore.getState().drag).toBeNull();
+    fireEvent(screen.getByRole("application"), pointerAt("pointermove", "touch", 360, 220, SECOND));
+    expect(stored("s1")).toEqual(s1);
+  });
+
+  it("another object isn't selected or dragged", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    firstFingerOnS1();
+    fireEvent(stickies()[1], pointerAt("pointerdown", "touch", 450, 150, SECOND));
+    expect(useCanvasStore.getState().selection).toEqual(["s1"]);
+    expect(useCanvasStore.getState().drag).toBeNull();
   });
 });

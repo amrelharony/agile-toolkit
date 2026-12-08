@@ -1773,6 +1773,7 @@ function renderInteractions(objects: readonly WhiteboardObject[]) {
       viewportRef: { current: null },
       dragSnapIndexRef: { current: null },
       topZRef: { current: 100 },
+      multiTouchRef: { current: false },
       clientToWorld: (x, y) => ({ x, y }),
       pushSnapshot,
       discardSnapshot: vi.fn(),

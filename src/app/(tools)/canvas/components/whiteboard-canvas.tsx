@@ -1101,7 +1101,7 @@ export function WhiteboardCanvas({
   });
 
   const {
-    onObjectPointerDown: onObjectPress,
+    onObjectPointerDown,
     onObjectDoubleClick,
     onEditObject,
     onCommitObjectEdit,
@@ -1132,6 +1132,8 @@ export function WhiteboardCanvas({
     viewportRef,
     dragSnapIndexRef,
     topZRef,
+    // A second finger on an object or a handle is the pinch's.
+    multiTouchRef,
     clientToWorld,
     pushSnapshot,
     discardSnapshot,
@@ -1139,20 +1141,6 @@ export function WhiteboardCanvas({
     logActivity,
     readOnly,
   });
-
-  // A second finger landing on an object belongs to the pinch (see the
-  // pointer machine's multi-touch latch): it must not select the object
-  // or start dragging it by the gap between the fingers.
-  const onObjectPointerDown = useCallback(
-    (e: React.PointerEvent, id: string) => {
-      if (e.pointerType === "touch" && multiTouchRef.current) {
-        e.stopPropagation();
-        return;
-      }
-      onObjectPress(e, id);
-    },
-    [onObjectPress, multiTouchRef]
-  );
 
   // Mind-map Tab/Enter/Shift+Tab routing — wired through every
   // mind-map node's inline editor. Owns layout + selection +
