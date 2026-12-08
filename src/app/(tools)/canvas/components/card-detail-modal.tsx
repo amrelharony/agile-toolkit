@@ -27,6 +27,7 @@ import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { X, User, Calendar, Hash, Activity, Tag } from "lucide-react";
 import type { WhiteboardCard, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import { BOARD_Z } from "../lib/layers";
 
 interface Props {
@@ -149,6 +150,8 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      // A menu or popover above closed on this Escape; it wasn't ours.
+      if (escapeTakenAbove(e)) return;
       // Don't steal Esc from form fields — users expect Esc to clear
       // the IME composition / native autocomplete, not to discard the
       // form (and the textarea's in-progress draft).
@@ -161,7 +164,7 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
       }
       // Marked handled, so the board's own Escape (clear the selection)
       // stands down: closing the card never clears the selection.
-      e.preventDefault();
+      claimPanelEscape(e);
       onCloseRef.current();
     };
     // Non-capture phase — gives form fields a chance to handle Esc first.

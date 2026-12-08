@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import { useCanvasStore } from "../use-canvas-store";
 import { DIAGRAM_SHAPE_KINDS } from "./objects/diagram-shape";
 import { BOARD_Z } from "../lib/layers";
@@ -56,10 +57,9 @@ export function DiagramShapePicker({
   // listeners run before window's, where the board's shortcuts listen.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
+      if (e.key !== "Escape" || escapeTakenAbove(e)) return;
+      claimPanelEscape(e);
+      onClose();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);

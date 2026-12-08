@@ -12,6 +12,7 @@ import {
 import { parseJiraCsv, issuesToCards, jiraSkippedText } from "@/lib/whiteboard/jira-import";
 import { parseDiagramCsv, diagramToObjects } from "@/lib/whiteboard/smart-diagrams";
 import { parseCsv, rowsToTable } from "@/lib/whiteboard/csv-to-table";
+import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
@@ -40,6 +41,8 @@ export function ImportModal({ boardId, onClose }: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      // A menu or popover above closed on this Escape; it wasn't ours.
+      if (escapeTakenAbove(e)) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -49,7 +52,7 @@ export function ImportModal({ boardId, onClose }: Props) {
       }
       // Marked handled, so the board's own Escape (clear the selection)
       // stands down: closing the modal never clears the selection.
-      e.preventDefault();
+      claimPanelEscape(e);
       onCloseRef.current();
     };
     // On document, not window: document's listeners run before window's,

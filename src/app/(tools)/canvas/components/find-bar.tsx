@@ -14,8 +14,8 @@
  * can keep scanning.
  *
  * Auto-closes on Esc (also commits any unsaved camera focus to the
- * last hit). Esc is captured so the canvas-level Esc handler doesn't
- * also clear the selection at the same time.
+ * last hit). Esc is marked handled so the canvas-level Esc handler
+ * doesn't also clear the selection at the same time.
  */
 
 import { memo, useEffect, useMemo, useRef, useState } from "react";
@@ -23,6 +23,7 @@ import { Search, X, ChevronDown, ChevronUp } from "lucide-react";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { searchObjects, type SearchHit } from "@/lib/whiteboard/search";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
+import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import type { Camera } from "@/lib/geometry/bbox";
 import { BOARD_Z } from "../lib/layers";
 
@@ -84,6 +85,9 @@ function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      // A menu or popover above closed on this Escape (the Export menu,
+      // Tags): it was meant for that, not for Find.
+      if (escapeTakenAbove(e)) return;
       const target = e.target as HTMLElement | null;
       const insideFindBar =
         target && target.tagName === "INPUT" && target.closest("[data-find-bar]");
@@ -95,11 +99,11 @@ function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: 
       // (clear the selection) stands down: closing Find keeps it.
       if (insideFindBar) {
         // Esc in the find bar input — close.
-        e.preventDefault();
+        claimPanelEscape(e);
         onCloseRef.current();
       } else if (!inForeignInput) {
         // Esc outside any input (canvas / non-input element) — close.
-        e.preventDefault();
+        claimPanelEscape(e);
         onCloseRef.current();
       }
       // Otherwise: Esc is in some unrelated input. Let it through.

@@ -31,6 +31,7 @@ import { Mic, MicOff } from "lucide-react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject, WhiteboardSticky } from "@/lib/stores/workspace-types";
 import { emitSignal } from "@/lib/signals/signal-bus";
+import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import { useCanvasStore } from "../use-canvas-store";
 import { BOARD_Z } from "../lib/layers";
 
@@ -335,6 +336,9 @@ export function VoiceInputButton({ boardId, worldCenter, readOnly = false }: Pro
     if (!listening && !connecting) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      // A menu or popover above closed on this Escape (the Export menu,
+      // Tags): it was meant for that, so dictation keeps going.
+      if (escapeTakenAbove(e)) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -342,14 +346,16 @@ export function VoiceInputButton({ boardId, worldCenter, readOnly = false }: Pro
       ) {
         return;
       }
-      e.preventDefault();
-      // stopPropagation only after deciding to act — avoids fighting
-      // stacked overlays in capture order.
-      e.stopPropagation();
+      // Marked handled, so the board's own Escape (clear the selection)
+      // stands down: stopping dictation keeps the selection.
+      claimPanelEscape(e);
       stop();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // On document, not window: document's listeners run before window's,
+    // where the board's shortcuts listen. On window the board's handler
+    // could run first and mark the key handled, and this one would skip it.
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, [listening, connecting, stop]);
 
   // Stop the recognizer on unmount to avoid leaking an active mic

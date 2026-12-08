@@ -1,13 +1,15 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   CANVAS_BOARD_ATTR,
   CANVAS_ZOOM_CHORDS,
   ROVING_TOOLBAR_ATTR,
+  claimPanelEscape,
   controlOwnsKey,
   defaultCanvasShortcuts,
+  escapeTakenAbove,
   makeShortcutHandler,
   rovingToolbarKeyDown,
 } from "@/lib/whiteboard/keyboard";
@@ -20,6 +22,8 @@ import {
 } from "@/app/(tools)/canvas/hooks/use-pan-zoom-controls";
 import { useFocusBoardOnMount } from "@/app/(tools)/canvas/hooks/use-contextual-shortcuts";
 import { ToolbarLeft } from "@/app/(tools)/canvas/components/toolbar-left";
+import { ExportMenu } from "@/app/(tools)/canvas/components/export-menu";
+import { FindBar } from "@/app/(tools)/canvas/components/find-bar";
 import { useCanvasStore, type CanvasTool } from "@/app/(tools)/canvas/use-canvas-store";
 import { stickyFixture, tableFixture } from "./object-fixtures";
 
@@ -243,6 +247,7 @@ describe("Escape in the canvas's own panels", () => {
   // Each one closes on an Escape from document (ahead of the board's
   // window listener) and marks it handled, so closing it keeps the
   // selection. A window listener could run after the board's and lose.
+  // Each also leaves alone an Escape a menu or popover above already took.
   it.each([
     "share-modal.tsx",
     "import-modal.tsx",
@@ -251,6 +256,7 @@ describe("Escape in the canvas's own panels", () => {
     "card-detail-modal.tsx",
     "comment-drawer.tsx",
     "diagram-shape-picker.tsx",
+    "voice-input-button.tsx",
   ])("%s", (file) => {
     const src = readFileSync(
       join(process.cwd(), "src/app/(tools)/canvas/components", file),
@@ -258,8 +264,133 @@ describe("Escape in the canvas's own panels", () => {
     );
     expect(src).toContain('document.addEventListener("keydown", onKey)');
     expect(src).not.toContain('window.addEventListener("keydown", onKey)');
-    expect(src).toContain("e.preventDefault();");
+    expect(src).toContain("claimPanelEscape(e);");
+    expect(src).toContain("escapeTakenAbove(e)");
   });
+});
+
+describe("one Escape, one layer", () => {
+  beforeAll(() => {
+    // Radix menus lean on layout APIs jsdom doesn't have.
+    Element.prototype.hasPointerCapture ??= () => false;
+    Element.prototype.scrollIntoView ??= () => {};
+  });
+
+  /** The board's Escape (cancel, else clear the selection), on window. */
+  function boardEscape() {
+    const cancel = vi.fn();
+    const handler = makeShortcutHandler(defaultCanvasShortcuts({ cancel }));
+    window.addEventListener("keydown", handler);
+    return { cancel, cleanup: () => window.removeEventListener("keydown", handler) };
+  }
+
+  /** A panel's closer, as the canvas's panels write it. */
+  function panelCloser(close: () => void) {
+    return (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || escapeTakenAbove(e)) return;
+      claimPanelEscape(e);
+      close();
+    };
+  }
+
+  it("leaves an Escape a layer above took to that layer", () => {
+    // In the app React's root is document, so a React onKeyDown runs from a
+    // document listener added before any panel's, and its stopPropagation
+    // can't stop the panels' listeners there. Radix menus close from a
+    // document capture listener. Either way preventDefault is the signal.
+    const reactRoot = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    document.addEventListener("keydown", reactRoot);
+    const closePanel = vi.fn();
+    const panel = panelCloser(closePanel);
+    document.addEventListener("keydown", panel);
+    const { cancel, cleanup } = boardEscape();
+    const button = document.createElement("button");
+    document.body.append(button);
+
+    press(button, "Escape");
+    expect(closePanel).not.toHaveBeenCalled();
+    expect(cancel).not.toHaveBeenCalled();
+
+    document.removeEventListener("keydown", reactRoot);
+    const radixMenu = (e: KeyboardEvent) => e.preventDefault();
+    document.addEventListener("keydown", radixMenu, true);
+    press(button, "Escape");
+    expect(closePanel).not.toHaveBeenCalled();
+    expect(cancel).not.toHaveBeenCalled();
+
+    // With the menu gone, the Escape is the panel's again.
+    document.removeEventListener("keydown", radixMenu, true);
+    press(button, "Escape");
+    expect(closePanel).toHaveBeenCalledTimes(1);
+    expect(cancel).not.toHaveBeenCalled();
+    document.removeEventListener("keydown", panel);
+    cleanup();
+  });
+
+  it("still closes every open panel on one Escape, as before, keeping the selection", () => {
+    // Panels run in mount order; if the first one's claim stopped the
+    // rest, Escape in the newer panel (in use) would close the older one.
+    const closeFind = vi.fn();
+    const closeShare = vi.fn();
+    const find = panelCloser(closeFind);
+    const share = panelCloser(closeShare);
+    document.addEventListener("keydown", find);
+    document.addEventListener("keydown", share);
+    const { cancel, cleanup } = boardEscape();
+    press(document.body, "Escape");
+    expect(closeFind).toHaveBeenCalledTimes(1);
+    expect(closeShare).toHaveBeenCalledTimes(1);
+    expect(cancel).not.toHaveBeenCalled();
+    document.removeEventListener("keydown", find);
+    document.removeEventListener("keydown", share);
+    cleanup();
+  });
+
+  const panels = {
+    Find: (onClose: () => void) => (
+      <FindBar
+        objects={[]}
+        viewportSize={{ w: 800, h: 600 }}
+        onPanToRect={vi.fn()}
+        onSelect={vi.fn()}
+        onClose={onClose}
+      />
+    ),
+  };
+
+  it.each(Object.keys(panels) as (keyof typeof panels)[])(
+    "closing the Export menu with Escape leaves %s open",
+    async (name) => {
+      const { cancel, cleanup } = boardEscape();
+      const onClose = vi.fn();
+      try {
+        render(
+          <>
+            {panels[name](onClose)}
+            <ExportMenu onExport={() => {}} />
+          </>
+        );
+        const exportButton = screen.getByRole("button", { name: "Export the board" });
+        exportButton.focus();
+        fireEvent.keyDown(exportButton, { key: "ArrowDown" });
+        await waitFor(() => expect(screen.queryByRole("menu")).not.toBeNull());
+        fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+        expect(onClose).not.toHaveBeenCalled();
+        expect(cancel).not.toHaveBeenCalled();
+
+        // The next Escape is the panel's, and the selection still stays.
+        fireEvent.keyDown(exportButton, { key: "Escape" });
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(cancel).not.toHaveBeenCalled();
+      } finally {
+        cleanup();
+      }
+    }
+  );
 });
 
 describe("roving toolbars", () => {

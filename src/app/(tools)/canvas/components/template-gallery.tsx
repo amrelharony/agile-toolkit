@@ -10,6 +10,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { wbId } from "@/lib/whiteboard/clipboard";
+import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import type { Rect } from "@/lib/geometry/bbox";
 import { withoutLiveChildren } from "../lib/live-boards";
 import { LiveBoardTemplates, matchingLiveBoards } from "./live-board-templates";
@@ -43,7 +44,7 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
       // An open menu inside the gallery (the live Sprint board's sprint
       // picker) closes itself on Esc and marks the event handled; that Esc
       // must not take the whole gallery with it.
-      if (e.defaultPrevented) return;
+      if (escapeTakenAbove(e)) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -51,7 +52,7 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
       ) {
         return;
       }
-      e.preventDefault();
+      claimPanelEscape(e);
       onCloseRef.current();
     };
     // On document, not window: document's listeners run before window's,

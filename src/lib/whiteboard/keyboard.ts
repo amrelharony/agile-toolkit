@@ -27,6 +27,7 @@
  * An Escape that something else already handled (`defaultPrevented`: a
  * Radix menu or dialog closing, or one of the canvas's own panels) is
  * left alone, so closing a menu or dialog never also clears the selection.
+ * The panels' own closers follow claimPanelEscape / escapeTakenAbove below.
  */
 
 type Bindings = Record<string, (e: KeyboardEvent) => void>;
@@ -169,6 +170,37 @@ export function rovingToolbarKeyDown(e: {
   e.preventDefault();
   items[next].focus();
   return true;
+}
+
+// Escapes that one of the canvas's own panels closed on (claimPanelEscape).
+const panelEscapes = new WeakSet<Event>();
+
+/**
+ * For the Escape closers of the canvas's own panels, modals and overlays
+ * (Find, the comment drawer, Activity, Share, Import, Templates, the card
+ * detail, the Diagrams picker, voice). They listen on document, ahead of
+ * the board's window listener. Marks the key handled, so the board's
+ * Escape (cancel a gesture, clear the selection) stands down, and records
+ * it as a panel's, so another open panel still closes on the same key.
+ */
+export function claimPanelEscape(e: KeyboardEvent): void {
+  e.preventDefault();
+  panelEscapes.add(e);
+}
+
+/**
+ * True when a layer above the canvas's panels already used this Escape,
+ * and a panel's closer must leave it alone: a Radix menu or dialog (they
+ * close from a document capture listener and preventDefault), Amr's panel,
+ * or a React onKeyDown such as the Tags popover's. The app's React root is
+ * `document` itself, so a React handler's stopPropagation can't keep the
+ * key from the panels' document listeners; it has to preventDefault.
+ * Another panel's claim doesn't count: panels run in the order they
+ * mounted, so honouring it would close the one opened first and leave the
+ * one in use open.
+ */
+export function escapeTakenAbove(e: KeyboardEvent): boolean {
+  return e.defaultPrevented && !panelEscapes.has(e);
 }
 
 /** Marks the board viewport so toolbar buttons can hand focus back to it. */
