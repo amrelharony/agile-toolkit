@@ -21,11 +21,14 @@ import type { Camera, Vec2 } from "@/lib/geometry/bbox";
 import {
   snapToGrid as snapToGridFn,
   snapToObjects as snapToObjectsFn,
+  snapAngle,
+  landedOnStep,
   DEFAULT_GRID_SIZE,
   DEFAULT_GUIDE_TOLERANCE,
   type SpatialIndex,
   type AlignmentGuide,
 } from "@/lib/whiteboard/snap";
+import { fire } from "@/lib/haptics/engine";
 import { layoutMindMap, isMindMapDescendant } from "@/lib/whiteboard/mind-map-layout";
 import type { WhiteboardMindMapNode } from "@/lib/stores/workspace-types";
 import { wbId } from "@/lib/whiteboard/clipboard";
@@ -56,7 +59,7 @@ import { objectIdOf } from "../lib/board-hit-test";
 import { advanceGesture } from "../lib/gesture-step";
 import { DRAG_SLOP_PX, dragSlopPx, pastDragSlop } from "../lib/gesture-constants";
 import { useBoardChromeStore } from "./use-board-chrome-store";
-import { keepsProportions } from "../lib/resize-proportions";
+import { isTouchOrPen, keepsProportions } from "../lib/resize-proportions";
 import {
   clipEdgeRect,
   createEdgeAutoPan,
@@ -380,6 +383,9 @@ export function useCanvasPointerMachine(params: {
   const edgePanVisibleRef = useRef<EdgeRect | null>(null);
   // The latest render's frame step (below), so a frame never runs an old one.
   const edgePanFrameRef = useRef<(dx: number, dy: number) => void>(() => {});
+  // The step a finger's or pen's turn is on (snapAngle's magnet), for the
+  // rotation it belongs to: a tick sounds as it lands on another.
+  const rotationStepRef = useRef<{ of: RotationState; step: number | null } | null>(null);
   const [edgePan] = useState(() =>
     createEdgeAutoPan({
       getEdgeRect: () => {
@@ -1517,7 +1523,22 @@ export function useCanvasPointerMachine(params: {
         if (!advanceGesture(rotation.step, e.clientX, e.clientY)) return;
         const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
         let delta = ((angleDeg - rotation.startAngleDeg + 540) % 360) - 180;
-        if (e.shiftKey) delta = Math.round(delta / 15) * 15;
+        if (e.shiftKey) delta = snapAngle(delta, "step").angle;
+        else if (isTouchOrPen(rotation.step?.pointerType ?? e.pointerType)) {
+          // A finger or a pen is drawn onto the steps it nears. Objects
+          // that start at one angle land on the step together; with mixed
+          // angles, the turn itself does.
+          const inits = Object.values(rotation.initialRotations);
+          const base = inits.length > 0 && inits.every((r) => r === inits[0]) ? inits[0] : 0;
+          const snap = snapAngle(base + delta, "magnet");
+          delta = snap.angle - base;
+          // One tick each time it lands on a step, none for the step it
+          // started on, and none while it stays.
+          const held = rotationStepRef.current;
+          const was = held?.of === rotation ? held.step : snapAngle(base, "magnet").step;
+          if (landedOnStep(was, snap.step)) fire("tick");
+          rotationStepRef.current = { of: rotation, step: snap.step };
+        }
         const updates: WhiteboardObject[] = [];
         const now = new Date().toISOString();
         for (const [id, initRot] of Object.entries(rotation.initialRotations)) {

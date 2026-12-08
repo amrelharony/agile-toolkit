@@ -7,7 +7,8 @@
  * on screen gets fewer handles: one corner (the one farthest from the
  * board's chrome) under 64 px, the four corners under 120 px, all eight
  * from there. A finger or a pen keeps a photo's or an embed's shape as it
- * resizes it.
+ * resizes it, and is drawn onto the rotation steps, with a tick as it
+ * lands on one.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
@@ -22,7 +23,12 @@ vi.mock("@/lib/utils/toast", () => ({
 }));
 // The pinch recognisers aren't under test here.
 vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
+vi.mock("@/lib/haptics/engine", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/haptics/engine")>()),
+  fire: vi.fn(() => true),
+}));
 
+import { fire } from "@/lib/haptics/engine";
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { SelectionHandles } from "@/app/(tools)/canvas/components/selection-handles";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
@@ -247,6 +253,7 @@ let restoreLayout: () => void;
 beforeEach(() => {
   restoreLayout = stubBoardLayout();
   localStorage.clear();
+  vi.mocked(fire).mockClear();
   useBoardChromeStore.setState({
     selectMore: false,
     keepToolLocked: false,
@@ -589,5 +596,76 @@ describe("keeping a photo's shape", () => {
     });
     pullCorner("touch");
     expect(size("p")).toEqual({ w: 300, h: 240 });
+  });
+});
+
+describe("turning by a finger or a pen", () => {
+  // The sticky's centre is (200, 180); the knob is pressed straight above it.
+  const s1 = stickyFixture({ id: "s1", boardId: BOARD, x: 100, y: 100, w: 200, h: 160 });
+  /** The pointer `turn` degrees round from straight above the centre, 100 px out. */
+  const at = (turn: number) => {
+    const rad = ((turn - 90) * Math.PI) / 180;
+    return [200 + 100 * Math.cos(rad), 180 + 100 * Math.sin(rad)] as const;
+  };
+  const ticks = () => vi.mocked(fire).mock.calls.filter(([name]) => name === "tick").length;
+  const rotation = (id = "s1") => find(id).rotation ?? 0;
+
+  function turn(type: string, angles: number[], init?: PointerEventInit) {
+    press(knob(), type, 200, 80, init);
+    const seen: number[] = [];
+    for (const a of angles) {
+      move(type, ...at(a), init);
+      seen.push(Math.round(rotation() * 100) / 100);
+    }
+    lift(type, ...at(angles[angles.length - 1]));
+    return seen;
+  }
+
+  it("lands on a step it nears, with one tick each time it lands", () => {
+    stubPointer(true);
+    renderBoard([s1]);
+    select("s1");
+    const seen = turn("touch", [20, 43, 46, 47.5, 52, 44, 88]);
+    // 20 is free; 43 to 47.5 hold at 45; 52 is free again; 44 is back on
+    // 45; 88 lands on the right angle.
+    expect(seen).toEqual([20, 45, 45, 45, 52, 45, 90]);
+    expect(ticks()).toBe(3);
+  });
+
+  it("gives no tick for the step it started on, nor while it stays there", () => {
+    renderBoard([s1]);
+    select("s1");
+    turn("pen", [3, -2, 4]);
+    expect(rotation()).toBe(0);
+    expect(ticks()).toBe(0);
+  });
+
+  it("lands objects at one angle on a step together, and turns mixed ones by a step", () => {
+    const at10 = { ...s1, rotation: 10 };
+    const twin = stickyFixture({ ...at10, id: "s2" });
+    renderBoard([at10, twin]);
+    select("s1", "s2");
+    // 10 + 33 = 43, 2° from 45: both land on it.
+    turn("touch", [33]);
+    expect([rotation("s1"), rotation("s2")]).toEqual([45, 45]);
+    expect(ticks()).toBe(1);
+
+    // At 10 and 30, there's no one angle: a 43° turn is 2° from 45, so
+    // the pair turns by 45.
+    act(() => useWorkspaceStore.setState({ whiteboardObjects: [at10, { ...twin, rotation: 30 }] }));
+    turn("touch", [43]);
+    expect([rotation("s1"), rotation("s2")]).toEqual([55, 75]);
+    expect(ticks()).toBe(2);
+  });
+
+  it("leaves a mouse's turn free, and Shift's 15° steps as they were, with no tick", () => {
+    renderBoard([s1]);
+    select("s1");
+    turn("mouse", [43]);
+    expect(rotation()).toBeCloseTo(43);
+    act(() => useWorkspaceStore.setState({ whiteboardObjects: [s1] }));
+    turn("touch", [52], { shiftKey: true });
+    expect(rotation()).toBe(45);
+    expect(ticks()).toBe(0);
   });
 });

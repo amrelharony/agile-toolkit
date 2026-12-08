@@ -160,7 +160,8 @@ function SelectionHandlesImpl({
       {/* Rotation handle — circle anchored rotateOffset px (24, or 36 on
           touch) above the top-centre. Press + drag to rotate every selected
           object around the union centre. Hold Shift during drag to
-          snap to 15° increments.
+          snap to 15° increments; a finger or a pen is drawn onto a step
+          as it nears one (snapAngle in lib/whiteboard/snap).
           A11y: role="slider" + aria-valuenow/min/max so screen readers
           announce the current angle. Tab + ←/→/↑/↓ rotate via
           keyboard (Shift+arrow = ±15°). */}
