@@ -15,6 +15,12 @@ export interface BlockerCluster {
   side: BlockSide;
 }
 
+/** A side as the page's "Inside or outside the team" picker names it. */
+export const BLOCK_SIDE_LABEL: Record<BlockSide, string> = {
+  internal: "Inside",
+  external: "Outside",
+};
+
 /** The clusters offered before a team names its own: inside the team first, then outside it. */
 export const DEFAULT_BLOCKER_CLUSTERS: readonly BlockerCluster[] = [
   { label: "Waiting for a review", side: "internal" },
