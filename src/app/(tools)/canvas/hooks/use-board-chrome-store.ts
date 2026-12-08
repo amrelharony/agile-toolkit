@@ -3,6 +3,21 @@
 import { create } from "zustand";
 
 /**
+ * The board's sheets and panels, one open at a time: the AI insights, a
+ * comment thread, a card's details, Activity, Find, and the Share, Import
+ * and Templates dialogs. Later PRs add the phone's own sheets here.
+ */
+export type BoardSheetId =
+  | "ai"
+  | "comments"
+  | "cardDetail"
+  | "activity"
+  | "find"
+  | "share"
+  | "import"
+  | "templates";
+
+/**
  * Modes the board's touch chrome switches, apart from the canvas store:
  * that one is persisted and synced across devices, and none of these
  * should outlive the session or follow the user to another screen.
@@ -14,21 +29,79 @@ import { create } from "zustand";
  *    tool leaves Select.
  *  - `keepToolLocked` / `keepProportions` — held for the touch dock and
  *    the resize handles in later PRs; nothing reads them yet.
+ *  - `sheet` — the one sheet or panel open over the board. They used to
+ *    be separate flags, so the drawers opened over each other and one
+ *    Escape closed all of them; now opening one closes the one before,
+ *    and an Escape closes just that one. A comment thread and a card's
+ *    details carry their id here (`commentThreadId`, `cardDetailId`):
+ *    setting one opens its sheet, and closing the sheet clears it.
+ *    `sheetFocus` is false when the sheet opened without the user asking
+ *    (the AI panel coming back on load), so it leaves focus where it is.
  */
 interface BoardChromeState {
   selectMore: boolean;
   keepToolLocked: boolean;
   keepProportions: boolean;
+  sheet: BoardSheetId | null;
+  sheetFocus: boolean;
+  commentThreadId: string | null;
+  cardDetailId: string | null;
   setSelectMore: (v: boolean) => void;
   setKeepToolLocked: (v: boolean) => void;
   setKeepProportions: (v: boolean) => void;
+  /** Open `id` as the board's one sheet, closing whatever was open. */
+  openSheet: (id: BoardSheetId, opts?: { focus?: boolean }) => void;
+  /** Close the open sheet; with an id, only if that one is open. */
+  closeSheet: (id?: BoardSheetId) => void;
+  /** Open a comment thread's sheet, or close it with null. */
+  openCommentThread: (threadId: string | null) => void;
+  /** Open a card's details, or close them with null. */
+  openCardDetail: (cardId: string | null) => void;
 }
 
-export const useBoardChromeStore = create<BoardChromeState>()((set) => ({
+const NO_SHEET = {
+  sheet: null,
+  sheetFocus: true,
+  commentThreadId: null,
+  cardDetailId: null,
+} as const;
+
+export const useBoardChromeStore = create<BoardChromeState>()((set, get) => ({
   selectMore: false,
   keepToolLocked: false,
   keepProportions: false,
+  ...NO_SHEET,
   setSelectMore: (v) => set({ selectMore: v }),
   setKeepToolLocked: (v) => set({ keepToolLocked: v }),
   setKeepProportions: (v) => set({ keepProportions: v }),
+  openSheet: (id, opts) => {
+    const focus = opts?.focus ?? true;
+    const s = get();
+    if (s.sheet === id && s.sheetFocus === focus) return;
+    set({
+      sheet: id,
+      sheetFocus: focus,
+      commentThreadId: id === "comments" ? s.commentThreadId : null,
+      cardDetailId: id === "cardDetail" ? s.cardDetailId : null,
+    });
+  },
+  closeSheet: (id) => {
+    const s = get();
+    if (s.sheet === null || (id !== undefined && s.sheet !== id)) return;
+    set(NO_SHEET);
+  },
+  openCommentThread: (threadId) => {
+    if (threadId === null) {
+      get().closeSheet("comments");
+      return;
+    }
+    set({ sheet: "comments", sheetFocus: true, commentThreadId: threadId, cardDetailId: null });
+  },
+  openCardDetail: (cardId) => {
+    if (cardId === null) {
+      get().closeSheet("cardDetail");
+      return;
+    }
+    set({ sheet: "cardDetail", sheetFocus: true, cardDetailId: cardId, commentThreadId: null });
+  },
 }));
