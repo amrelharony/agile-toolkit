@@ -7,9 +7,13 @@
  * Suites that drive pinches mock `@use-gesture/react` themselves and call
  * the captured handlers; the double-tap / long-press listeners are plain
  * pointer listeners and run as-is.
+ *
+ * Suites that mount the whole board (WhiteboardCanvas) use
+ * `stubBoardLayout` and drive it with `pointerAt` events.
  */
 
 import { useRef } from "react";
+import { vi } from "vitest";
 import type { Camera } from "@/lib/geometry/bbox";
 import { useCanvasTouchGestures } from "@/app/(tools)/canvas/hooks/use-canvas-touch-gestures";
 
@@ -54,3 +58,54 @@ export const touchPointer = (type: string, init: PointerEventInit = {}) =>
     clientY: 60,
     ...init,
   });
+
+/** A primary pointer's event of `pointerType` at (clientX, clientY). */
+export const pointerAt = (
+  type: string,
+  pointerType: string,
+  clientX: number,
+  clientY: number,
+  init: PointerEventInit = {}
+) => touchPointer(type, { pointerType, clientX, clientY, isPrimary: true, ...init });
+
+class NoResize {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+const captureMethods = ["setPointerCapture", "releasePointerCapture", "hasPointerCapture"] as const;
+
+/**
+ * What the full board (WhiteboardCanvas) needs from a layout jsdom doesn't
+ * do: a ResizeObserver, an 800 x 600 viewport at the page's origin (so a
+ * client point is the board point at the default camera), and pointer
+ * capture. Returns the restore.
+ */
+export function stubBoardLayout(): () => void {
+  const g = globalThis as { ResizeObserver?: unknown };
+  const previousObserver = g.ResizeObserver;
+  g.ResizeObserver = NoResize;
+  const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+    x: 0,
+    y: 0,
+    left: 0,
+    top: 0,
+    right: 800,
+    bottom: 600,
+    width: 800,
+    height: 600,
+    toJSON: () => ({}),
+  } as DOMRect);
+  for (const name of captureMethods) {
+    Object.defineProperty(Element.prototype, name, {
+      configurable: true,
+      value: name === "hasPointerCapture" ? () => false : () => {},
+    });
+  }
+  return () => {
+    g.ResizeObserver = previousObserver;
+    rect.mockRestore();
+    for (const name of captureMethods) Reflect.deleteProperty(Element.prototype, name);
+  };
+}

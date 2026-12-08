@@ -27,7 +27,14 @@ import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { setStoryStatus } from "@/lib/sprints/store";
 import { isStoryStatus } from "@/lib/sprints/story-status";
-import { useCanvasStore } from "../use-canvas-store";
+import {
+  useCanvasStore,
+  type CanvasTool,
+  type DragState,
+  type MarqueeState,
+  type ResizeState,
+  type RotationState,
+} from "../use-canvas-store";
 import { liveDrop, type StoryMove } from "../lib/live-boards";
 import { moveSprintStories } from "../lib/live-card-writer";
 import type { CanvasUndoEffect } from "../use-undo-stack";
@@ -35,37 +42,10 @@ import { toast } from "@/lib/utils/toast";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
-import type { CanvasTool } from "../use-canvas-store";
 import { resetToolAfterUse } from "../lib/tool-catalog";
+import { advanceGesture } from "../lib/gesture-step";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
-
-// Read-only state shapes — the hook reads ephemeral state but never
-// constructs it (set by other code paths via the canvas store).
-type DragState = {
-  startWorld: { x: number; y: number };
-  initialRects: Record<string, { x: number; y: number; w: number; h: number }>;
-};
-type ResizeState = {
-  handle: "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
-  startWorld: { x: number; y: number };
-  initialRect: { x: number; y: number; w: number; h: number };
-  objectId: string;
-  initialRects?: Record<string, { x: number; y: number; w: number; h: number }>;
-  initialUnion?: { x: number; y: number; w: number; h: number };
-};
-type RotationState = {
-  centerWorld: { x: number; y: number };
-  startAngleDeg: number;
-  initialRotations: Record<string, number>;
-};
-type MarqueeState = {
-  startWorld: { x: number; y: number };
-  currentWorld: { x: number; y: number };
-  initialSelection: string[];
-  additive: boolean;
-  lassoPoints?: number[];
-};
 
 /**
  * Refs returned by `useCanvasPointerMachine` that cross-cut into
@@ -122,6 +102,9 @@ export type PointerMachineRefs = {
  *  - Pointer-move continues the active gesture: pan, drawing,
  *    marquee/lasso hit-test, drag with snap-to-grid / snap-to-object,
  *    rotation (atan2 + Shift snap to 15°), resize (union-bbox scale).
+ *    A drag, resize or rotate changes nothing until its pointer passes
+ *    the press's slop, and records its undo step on that first move
+ *    (lib/gesture-step).
  *  - Pointer-up commits or finalises the gesture, including the
  *    kanban drop-into-column snap (Phase 26) and the bidirectional
  *    card↔story status sync.
@@ -942,6 +925,7 @@ export function useCanvasPointerMachine(params: {
 
       // ─── Drag in progress ────────────────────────────────────────────
       if (drag) {
+        if (!advanceGesture(drag.step, e.clientX, e.clientY)) return;
         let dx = world.x - drag.startWorld.x;
         let dy = world.y - drag.startWorld.y;
         const ids = Object.keys(drag.initialRects);
@@ -1040,6 +1024,7 @@ export function useCanvasPointerMachine(params: {
         const dy = world.y - rotation.centerWorld.y;
         const dx = world.x - rotation.centerWorld.x;
         if (Math.hypot(dx, dy) < 1) return;
+        if (!advanceGesture(rotation.step, e.clientX, e.clientY)) return;
         const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
         let delta = ((angleDeg - rotation.startAngleDeg + 540) % 360) - 180;
         if (e.shiftKey) delta = Math.round(delta / 15) * 15;
@@ -1065,6 +1050,7 @@ export function useCanvasPointerMachine(params: {
 
       // ─── Resize in progress ──────────────────────────────────────────
       if (resize) {
+        if (!advanceGesture(resize.step, e.clientX, e.clientY)) return;
         const dx = world.x - resize.startWorld.x;
         const dy = world.y - resize.startWorld.y;
         const union = resize.initialUnion ?? resize.initialRect;
@@ -1223,9 +1209,9 @@ export function useCanvasPointerMachine(params: {
           }
         }
         if (ids.length > 0) {
-          // pushSnapshot was already called at drag START — calling it
-          // here would capture the post-drag state and undo would be a
-          // no-op.
+          // The drag's step recorded its snapshot when it started moving
+          // — calling pushSnapshot here would capture the post-drag state
+          // and undo would be a no-op.
           if (movedAny) log(CANVAS_ACTIONS.OBJECTS_MOVED, { count: ids.length, ids });
           if (movedAny) {
             logActivity(
@@ -1303,6 +1289,9 @@ export function useCanvasPointerMachine(params: {
               }
             }
           if (cardUpdates.length > 0) {
+            // A press that never moved recorded no step yet: the drop's
+            // change still needs one.
+            drag.step?.start();
             upsertMany(cardUpdates);
             log(CANVAS_ACTIONS.OBJECT_UPDATED, {
               count: cardUpdates.length,
@@ -1419,6 +1408,7 @@ export function useCanvasPointerMachine(params: {
               if (!mindMapUpdates.has(id)) mindMapUpdates.set(id, reparented);
             }
             if (mindMapUpdates.size > 0) {
+              drag.step?.start();
               upsertMany(Array.from(mindMapUpdates.values()));
               log(CANVAS_ACTIONS.OBJECT_UPDATED, {
                 count: mindMapUpdates.size,
