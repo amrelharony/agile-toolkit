@@ -191,6 +191,43 @@ describe("CanvasClient stage height", () => {
     expect(vi.mocked(window.scrollTo).mock.calls.length).toBe(calls + 1);
   });
 
+  it("scrolls the stage's top to just under the header, reading its calc() height", async () => {
+    // --header-h is "calc(3.5rem + env(safe-area-inset-top, 0px))", which
+    // parseFloat reads as NaN: read that way the page scrolled 56 px too far
+    // and the header covered the board's top bar. The browser lays it out.
+    const rect = (top: number, height: number) =>
+      ({
+        top,
+        bottom: top + height,
+        left: 0,
+        right: 0,
+        width: 0,
+        height,
+        x: 0,
+        y: top,
+        toJSON() {},
+      }) as DOMRect;
+    const spy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.dataset.cssLength === "--header-h") return rect(0, 56);
+        if (this.dataset.cssLength) return rect(0, 0);
+        if (this.hasAttribute("data-fill-screen")) return rect(300, 500);
+        return rect(0, 0);
+      });
+    try {
+      render(<CanvasClient />);
+      await findStage();
+      vi.mocked(window.scrollTo).mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Full-screen board" }));
+      expect(window.scrollTo).toHaveBeenCalledWith({ top: 244, behavior: "instant" });
+      // The probes leave nothing behind.
+      expect(document.querySelector("[data-css-length]")).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("ends full screen when the pointer stops being touch, so the page isn't stuck", async () => {
     // The switch renders only under (pointer: coarse). A 2-in-1 leaving
     // tablet mode would hide it with the page still locked.

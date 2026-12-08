@@ -39,9 +39,21 @@ export const BOARD_FILL_H =
 /** The switch only renders for this pointer (ZoomControls' touch row). */
 const COARSE_POINTER = "(pointer: coarse)";
 
-function cssPx(name: string): number {
-  const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
-  return Number.isFinite(v) ? v : 0;
+/**
+ * A length custom property in px, as the browser resolves it. The app sets
+ * --header-h and Amr's bands as calc() expressions ("calc(3.5rem + 0px)"),
+ * which parseFloat reads as NaN, so a probe element lays the value out
+ * instead. An unset property counts as 0.
+ */
+export function cssLengthPx(name: string): number {
+  const probe = document.createElement("div");
+  probe.setAttribute("aria-hidden", "true");
+  probe.dataset.cssLength = name;
+  probe.style.cssText = `position:absolute;top:0;left:0;width:0;visibility:hidden;pointer-events:none;height:var(${name}, 0px)`;
+  document.body.appendChild(probe);
+  const h = probe.getBoundingClientRect().height;
+  probe.remove();
+  return Number.isFinite(h) ? h : 0;
 }
 
 export interface BoardFillScreen {
@@ -79,7 +91,7 @@ export function useBoardFillScreen(
     const root = document.documentElement;
     const align = () => {
       const top = window.scrollY + stage.getBoundingClientRect().top;
-      const target = Math.max(0, top - cssPx("--header-h") - cssPx("--amr-band-top"));
+      const target = Math.max(0, top - cssLengthPx("--header-h") - cssLengthPx("--amr-band-top"));
       window.scrollTo({ top: target, behavior: "instant" as ScrollBehavior });
     };
     align();
