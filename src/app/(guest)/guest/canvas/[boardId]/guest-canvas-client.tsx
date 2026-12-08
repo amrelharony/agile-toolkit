@@ -41,7 +41,10 @@ import { ZoomControls } from "@/app/(tools)/canvas/components/zoom-controls";
 import { ToolbarLeft } from "@/app/(tools)/canvas/components/toolbar-left";
 import { useFitToContent } from "@/app/(tools)/canvas/hooks/use-fit-to-content";
 import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
-import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
+import {
+  BoardPortalHost,
+  TOUCH_INPUT_FONT_FLOOR,
+} from "@/app/(tools)/canvas/components/board-portal-host";
 import { BoardBottomRow } from "@/app/(tools)/canvas/components/thumb-dock";
 import { BottomRowBar } from "@/app/(tools)/canvas/components/selection-action-bar";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
@@ -284,7 +287,9 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
               </BoardBottomRow>
             </div>
           )}
-          <div className="board-stage absolute inset-0 bg-bg">
+          {/* The touch floor, as /canvas's stage has it: an object's editor
+            set at 16 px or more on touch, so iOS doesn't zoom in. */}
+          <div className={cn("board-stage absolute inset-0 bg-bg", TOUCH_INPUT_FONT_FLOOR)}>
             <WhiteboardCanvas
               boardId={boardId}
               onViewportSize={setViewportSize}

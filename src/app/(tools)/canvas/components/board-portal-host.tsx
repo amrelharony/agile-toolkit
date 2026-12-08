@@ -15,10 +15,13 @@ import { cn } from "@/lib/utils";
  * itself, so the page can't be pinched back out over it.
  *
  * A field marked data-own-font already sets 16 px or more itself (a large
- * shape's label while it's edited), so it keeps its own size.
+ * shape's label while it's edited), so it keeps its own size. An object's
+ * text editor is a contenteditable (a sticky's, a text box's): it counts as
+ * a field here, and sets itself at 16 px or more on touch anyway, scaled
+ * back down to the object's own size (lib/touch-text).
  */
 export const TOUCH_INPUT_FONT_FLOOR =
-  "pointer-coarse:[&_:is(textarea,select,input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color])):not([data-own-font])]:![font-size:max(16px,1rem)]";
+  "pointer-coarse:[&_:is(textarea,select,input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),[contenteditable]:not([contenteditable=false])):not([data-own-font])]:![font-size:max(16px,1rem)]";
 
 /** Marks the host element (tests and devtools find it by this). */
 export const BOARD_PORTAL_HOST_ATTR = "data-board-portal-host";

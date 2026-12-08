@@ -10,6 +10,8 @@ import StarterKit from "@tiptap/starter-kit";
 // (some Tiptap builds side-register on import), so we strip it entirely.
 // Configure Link via `StarterKit.configure({ link: { ... } })` below.
 import { sanitizeRichHtml } from "@/lib/utils/safe-html";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { TOUCH_EDITOR_MIN_FONT_PX, editorFontFit } from "../lib/touch-text";
 
 /**
  * Rich-text inline editor for sticky / text objects. Wraps Tiptap's
@@ -43,6 +45,10 @@ import { sanitizeRichHtml } from "@/lib/utils/safe-html";
  * handles `compositionstart` / `compositionend` natively and only
  * commits to the doc on `compositionend`. We don't have to layer the
  * `isComposing` guard that the textarea version needed.
+ *
+ * On a touch screen, text under 16 px is set at 16 px and scaled back down
+ * to its own size, as InlineEditor's is (lib/touch-text's editorFontFit),
+ * so iOS doesn't zoom the page in as it takes focus.
  */
 export function TiptapInlineEditor({
   initialText,
@@ -76,6 +82,13 @@ export function TiptapInlineEditor({
   // initialRef and we skip the commit, preventing the parent from
   // clearing editingObjectId and tearing the editor down for good.
   const initialRef = useRef(initialText);
+  const coarse = useMediaQuery("(pointer: coarse)");
+  const fit = editorFontFit(fontSize ?? 14, coarse);
+  // Drawn at `scale`: the box and its padding and outline that much larger.
+  const s = fit.scale;
+  // The board's touch input floor (TOUCH_INPUT_FONT_FLOOR) leaves text of
+  // 16 px or more at its own size; under it, the floor applies.
+  const ownFont = fit.fontSize >= TOUCH_EDITOR_MIN_FONT_PX;
 
   // Tiptap accepts either raw HTML or plain text in `content`
   // directly — it parses both via the same path — so we don't need
@@ -116,6 +129,7 @@ export function TiptapInlineEditor({
         role: "textbox",
         "aria-multiline": "true",
         "aria-label": label,
+        ...(ownFont ? { "data-own-font": "" } : {}),
       },
       handleKeyDown(_view, event) {
         // Enter commits unless Shift is held (Tiptap default: Enter
@@ -201,17 +215,26 @@ export function TiptapInlineEditor({
       onBlur={() => wrappedOnCommit(latestRef.current)}
       style={{
         position: "absolute",
-        inset: 0,
+        ...(s < 1
+          ? {
+              left: 0,
+              top: 0,
+              width: `${100 / s}%`,
+              height: `${100 / s}%`,
+              transform: `scale(${s})`,
+              transformOrigin: "0 0",
+            }
+          : { inset: 0 }),
         background: background ?? "transparent",
         color: color ?? "inherit",
         border: "none",
-        outline: "2px solid var(--accent)",
-        outlineOffset: -1,
-        borderRadius: 6,
-        padding: padding ?? 10,
+        outline: `${2 / s}px solid var(--accent)`,
+        outlineOffset: -1 / s,
+        borderRadius: 6 / s,
+        padding: (padding ?? 10) / s,
         boxSizing: "border-box",
         fontFamily: "ui-sans-serif, system-ui, sans-serif",
-        fontSize: fontSize ?? 14,
+        fontSize: fit.fontSize,
         fontWeight: fontWeight ?? 400,
         textAlign: align ?? "left",
         overflow: "auto",

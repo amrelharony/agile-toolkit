@@ -15,6 +15,8 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { Lock, StickyNote } from "lucide-react";
 import { sanitizeRichHtml, isRichHtmlEmpty } from "@/lib/utils/safe-html";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { TOUCH_EDITOR_MIN_FONT_PX, editorFontFit } from "../../lib/touch-text";
 
 /**
  * Render a rich-text content string for read-only display. Sanitizes
@@ -50,6 +52,11 @@ export function RichContent({
  * Inline textarea overlay used by sticky / text / shape edit modes. Auto-
  * focuses on mount and selects the existing content so a quick type
  * replaces it (matches Miro / Figma UX).
+ *
+ * On a touch screen, text under 16 px is set at 16 px and scaled back down
+ * to its own size (lib/touch-text's editorFontFit): iOS reads the field's
+ * computed size, and doesn't zoom the page in, while what shows is the
+ * object's text as it was.
  */
 export function InlineEditor({
   initialText,
@@ -77,6 +84,11 @@ export function InlineEditor({
   // Track the committed value via ref so blur can read the latest text
   // even if a fresh keystroke arrives in the same tick as blur.
   const valueRef = useRef(initialText);
+  const coarse = useMediaQuery("(pointer: coarse)");
+  const fit = editorFontFit(fontSize ?? 14, coarse);
+  // Drawn at `scale`, so the box, its padding and its outline are that
+  // much larger to land where the unscaled ones would.
+  const s = fit.scale;
   useEffect(() => {
     const ta = ref.current;
     if (!ta) return;
@@ -136,26 +148,36 @@ export function InlineEditor({
       onDoubleClick={(e) => e.stopPropagation()}
       // Text at 16px or more can't trigger iOS focus zoom, so it opts out of
       // the touch-screen 16px guard in globals.css and keeps its own size
-      // (a large shape's 60px label). Smaller text stays guarded.
-      data-own-font={fontSize !== undefined && fontSize >= 16 ? "" : undefined}
+      // (a large shape's 60px label). Smaller text stays guarded, except
+      // on a touch screen, where it's set at 16px itself (see above).
+      data-own-font={
+        (fontSize !== undefined && fontSize >= TOUCH_EDITOR_MIN_FONT_PX) || s < 1 ? "" : undefined
+      }
       // The textarea fills the parent. `resize: none` so users don't
       // accidentally resize the textarea separately from the object's
       // resize handles.
       style={{
         position: "absolute",
-        inset: 0,
-        width: "100%",
-        height: "100%",
+        ...(s < 1
+          ? {
+              left: 0,
+              top: 0,
+              width: `${100 / s}%`,
+              height: `${100 / s}%`,
+              transform: `scale(${s})`,
+              transformOrigin: "0 0",
+            }
+          : { inset: 0, width: "100%", height: "100%" }),
         background: background ?? "transparent",
         color: color ?? "inherit",
         border: "none",
-        outline: "2px solid var(--accent)",
-        outlineOffset: -1,
-        borderRadius: 6,
-        padding: padding ?? 10,
+        outline: `${2 / s}px solid var(--accent)`,
+        outlineOffset: -1 / s,
+        borderRadius: 6 / s,
+        padding: (padding ?? 10) / s,
         boxSizing: "border-box",
         fontFamily: "ui-sans-serif, system-ui, sans-serif",
-        fontSize: fontSize ?? 14,
+        fontSize: fit.fontSize,
         fontWeight: fontWeight ?? 400,
         textAlign: align ?? "left",
         whiteSpace: "pre-wrap",
