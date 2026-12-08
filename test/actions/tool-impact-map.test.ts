@@ -447,6 +447,84 @@ describe("send_deliverable and test_impact, in the browser", () => {
   });
 });
 
+describe("the confirm cards", () => {
+  const detail = (name: string, p: Record<string, unknown>) => {
+    const a = registry.get(`tool.impact_map.${name}`)!;
+    return a.confirmDetail!(a.paramsSchema.parse(p) as never);
+  };
+
+  it("name the map and each part by its words, headed as the page heads its level", async () => {
+    expect(
+      await detail("add_node", { mapId: "strategyMap_m", parentId: "a", text: "Pause by text" })
+    ).toBe("Map: “Grow repeat orders” · Actor: “Busy parents” · Impact: “Pause by text”");
+    // Under the goal the map names it.
+    expect(
+      await detail("add_node", { mapId: "strategyMap_m", parentId: "g", text: "Grandparents" })
+    ).toBe("Map: “Grow repeat orders” · Actor: “Grandparents”");
+    expect(
+      await detail("add_node", { mapId: "strategyMap_m", parentId: "i", text: "A pause button" })
+    ).toBe(
+      "Map: “Grow repeat orders” · Impact: “Skip a week instead of cancelling” · Deliverable: “A pause button”"
+    );
+    expect(await detail("set_focus", { mapId: "strategyMap_m", impactId: "i2" })).toBe(
+      "Map: “Grow repeat orders” · Focus: “Reorder in two taps”"
+    );
+    await run("set_focus", { mapId: "strategyMap_m", impactId: "i" });
+    expect(await detail("set_focus", { mapId: "strategyMap_m", impactId: null })).toBe(
+      "Map: “Grow repeat orders” · Clears the focus: “Skip a week instead of cancelling”"
+    );
+    expect(
+      await detail("send_deliverable", { mapId: "strategyMap_m", nodeId: "d", to: "epic" })
+    ).toBe(
+      "Map: “Grow repeat orders” · Deliverable: “Pause instead of cancel” · To: Epic on the roadmap"
+    );
+    expect(
+      await detail("send_deliverable", {
+        mapId: "strategyMap_m",
+        nodeId: "d",
+        to: "backlog-story",
+      })
+    ).toBe(
+      "Map: “Grow repeat orders” · Deliverable: “Pause instead of cancel” · To: Backlog story"
+    );
+    expect(await detail("test_impact", { mapId: "strategyMap_m", nodeId: "i" })).toBe(
+      "Map: “Grow repeat orders” · Impact: “Skip a week instead of cancelling”"
+    );
+  });
+
+  it("fall back to the arguments when the verb would refuse", async () => {
+    expect(
+      await detail("add_node", { mapId: "strategyMap_m", parentId: "d", text: "x" })
+    ).toBeNull();
+    expect(
+      await detail("add_node", {
+        mapId: "strategyMap_m",
+        parentId: "a",
+        text: "x",
+        personaId: "persona_1",
+      })
+    ).toBeNull();
+    expect(await detail("add_node", { mapId: "nope", parentId: "g", text: "x" })).toBeNull();
+    expect(await detail("set_focus", { mapId: "strategyMap_m", impactId: "a" })).toBeNull();
+    expect(await detail("set_focus", { mapId: "strategyMap_m", impactId: null })).toBeNull();
+    expect(
+      await detail("send_deliverable", { mapId: "strategyMap_m", nodeId: "i", to: "epic" })
+    ).toBeNull();
+    expect(await detail("test_impact", { mapId: "strategyMap_m", nodeId: "d" })).toBeNull();
+    await run("send_deliverable", { mapId: "strategyMap_m", nodeId: "d", to: "epic" });
+    expect(
+      await detail("send_deliverable", { mapId: "strategyMap_m", nodeId: "d", to: "epic" })
+    ).toBeNull();
+    useWorkspaceStore.setState({ hypothesisTrackers: [fullTracker()] });
+    expect(await detail("test_impact", { mapId: "strategyMap_m", nodeId: "i" })).toBeNull();
+    useWorkspaceStore.setState({ strategyMaps: [map({ id: "example-impact-map" })] });
+    expect(
+      await detail("add_node", { mapId: "example-impact-map", parentId: "a", text: "x" })
+    ).toBeNull();
+    expect(await detail("set_focus", { mapId: "example-impact-map", impactId: "i" })).toBeNull();
+  });
+});
+
 describe("over MCP", () => {
   beforeEach(() => {
     server.rows.set("workspace:strategyMap/strategyMap_m", map());
