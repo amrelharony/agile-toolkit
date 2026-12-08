@@ -11,7 +11,10 @@
  *   4. add_structure and set_placements by label, with the ambiguous-label
  *      refusal and its candidates; add_challenge typed or drawn; rate;
  *      choose; remove_game; examples refused
- *   5. the MCP path reads and writes the user's rows
+ *   5. the confirm cards of start_game, add_structure, set_placements, rate,
+ *      choose and remove_game name what they change, never an id, and fall back when
+ *      the verb would refuse
+ *   6. the MCP path reads and writes the user's rows
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -325,6 +328,200 @@ describe("tool.meddlers challenges, ratings and the choice", () => {
     ).toEqual({ chosen: true });
     expect(stored()).toMatchObject({ chosenId: "structure-2" });
     expect(stored()!.reteamingId).toBeUndefined();
+  });
+});
+
+describe("tool.meddlers confirm cards", () => {
+  const cardOf = (name: string) => {
+    const action = registry.get(`tool.meddlers.${name}`)!;
+    return (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+  };
+  const three = () =>
+    game().structures.concat(
+      {
+        id: "structure-2",
+        name: "By product",
+        teams: [
+          { id: "team-2", name: "Checkout", people: [] },
+          { id: "team-3", name: "Payouts", people: [] },
+        ],
+      },
+      { id: "structure-3", name: "By journey", teams: [] }
+    );
+
+  it("names start_game's people as the game will have them, the roster's choice only when no one is typed", async () => {
+    const detail = cardOf("start_game");
+    useWorkspaceStore.setState({
+      teamMembers: [
+        { id: "m1", name: "Ana", role: "Developer" },
+        { id: "m2", name: "Sam", role: "Developer" },
+        { id: exampleId("m3"), name: "Ex", role: "Tester" },
+      ],
+    });
+    // Typed people win: the card doesn't say "From roster: Names" beside them.
+    expect(
+      await detail({ title: "Next year's teams", people: ["Ana", "ana"], fromRoster: "names" })
+    ).toBe("Title: “Next year's teams” · People: “Ana”, “ana 2”");
+    expect(
+      await detail({ title: "Next year's teams", fromRoster: "roles", context: "We grow to 3" })
+    ).toBe(
+      "Title: “Next year's teams” · People: From the team, by role (2 people) · Context: “We grow to 3”"
+    );
+    expect(await detail({ title: "G", fromRoster: "names" })).toBe(
+      "Title: “G” · People: From the team, by name (2 people)"
+    );
+    expect(await detail({ title: "G", placeholders: 4 })).toBe(
+      "Title: “G” · People: “Person 1”, “Person 2” and 2 more"
+    );
+    // start_game would refuse: the card falls back to its own reading.
+    expect(await detail({ title: "G" })).toBeNull();
+    useWorkspaceStore.setState({ teamMembers: [] });
+    expect(await detail({ title: "G", fromRoster: "roles" })).toBeNull();
+  });
+
+  it("names the game, the structure and its teams with how many go in each on add_structure's card", async () => {
+    const detail = cardOf("add_structure");
+    useWorkspaceStore.setState({
+      meddlersGames: [game(), game({ id: "meddlers_2", title: "Other game" })],
+    });
+    const card = await detail({
+      gameId: "meddlers_1",
+      name: "Split",
+      teams: [
+        { name: "Payins", type: "stream-aligned", people: ["developer 1", "Tester"] },
+        { name: "Payouts", people: ["Developer 2"] },
+        { name: "Platform" },
+      ],
+    });
+    expect(card).toBe(
+      "Game: “Next year's teams” · Structure: “Split” · Teams: “Payins” (2 people), “Payouts” (1 person) and 1 more"
+    );
+    expect(card).not.toContain("person-");
+    // How it is today, as the outcome list marks it; no teams yet.
+    useWorkspaceStore.setState({ meddlersGames: [game({ structures: [] })] });
+    expect(await detail({ gameId: "meddlers_1", name: "Now", today: true, teams: [] })).toBe(
+      "Game: “Next year's teams” · Structure: “Now”, how it is today · No teams yet"
+    );
+    // add_structure would refuse: the card falls back to its own reading.
+    useWorkspaceStore.setState({ meddlersGames: [game(), game({ id: exampleId("g") })] });
+    expect(
+      await detail({
+        gameId: "meddlers_1",
+        name: "S",
+        teams: [{ name: "A", people: ["Developer"] }],
+      })
+    ).toBeNull();
+    expect(await detail({ gameId: "meddlers_1", name: "S", today: true, teams: [] })).toBeNull();
+    expect(
+      await detail({ gameId: "meddlers_1", name: "S", teams: [{ name: "A" }, { name: "a" }] })
+    ).toBeNull();
+    expect(
+      await detail({
+        gameId: "meddlers_1",
+        name: "S",
+        teams: [
+          { name: "A", people: ["Tester"] },
+          { name: "B", people: ["tester"] },
+        ],
+      })
+    ).toBeNull();
+    expect(await detail({ gameId: exampleId("g"), name: "S", teams: [] })).toBeNull();
+    expect(await detail({ gameId: "nope", name: "S", teams: [] })).toBeNull();
+  });
+
+  it("names the structure and who goes where on set_placements' card, never their ids", async () => {
+    const detail = cardOf("set_placements");
+    useWorkspaceStore.setState({
+      meddlersGames: [game({ structures: three() }), game({ id: exampleId("g") })],
+    });
+    const card = await detail({
+      gameId: "meddlers_1",
+      structureId: "structure-2",
+      placements: [
+        { label: "developer 1", team: "checkout" },
+        { label: "Tester", team: null },
+        { label: "Developer 2", team: "Payouts" },
+        { label: "Tester", team: "Checkout" },
+      ],
+    });
+    expect(card).toBe(
+      "Structure: “By product” · People: “Developer 1” to “Checkout”, “Developer 2” to “Payouts” and 1 more"
+    );
+    expect(card).not.toContain("structure-");
+    expect(
+      await detail({
+        gameId: "meddlers_1",
+        structureId: "structure-1",
+        placements: [{ label: "Tester", team: null }],
+      })
+    ).toBe("Structure: “Today” · People: “Tester” not placed");
+    // set_placements would refuse: the card falls back to its own reading.
+    const place = (over: Record<string, unknown>) =>
+      detail({
+        gameId: "meddlers_1",
+        structureId: "structure-2",
+        placements: [{ label: "Tester", team: "Checkout" }],
+        ...over,
+      });
+    expect(await place({ placements: [{ label: "Tester", team: "Nowhere" }] })).toBeNull();
+    expect(await place({ placements: [{ label: "Developer", team: "Checkout" }] })).toBeNull();
+    expect(await place({ placements: [{ label: "Nobody", team: "Checkout" }] })).toBeNull();
+    expect(await place({ structureId: "structure-9" })).toBeNull();
+    expect(await place({ gameId: exampleId("g"), structureId: "structure-1" })).toBeNull();
+  });
+
+  it("names the structure, the challenge and the score's words on rate's card", async () => {
+    const detail = cardOf("rate");
+    useWorkspaceStore.setState({
+      meddlersGames: [game({ structures: three() }), game({ id: exampleId("g") })],
+    });
+    const rating = { gameId: "meddlers_1", structureId: "structure-2", challengeId: "challenge-1" };
+    expect(await detail({ ...rating, score: 4 })).toBe(
+      "Structure: “By product” · Challenge: “A key person leaves.” · Score: 4 (Well)"
+    );
+    expect(await detail({ ...rating, score: 1 })).toBe(
+      "Structure: “By product” · Challenge: “A key person leaves.” · Score: 1 (Badly)"
+    );
+    // rate would refuse: the card falls back to its own reading.
+    expect(await detail({ ...rating, challengeId: "challenge-9", score: 4 })).toBeNull();
+    expect(await detail({ ...rating, structureId: "structure-9", score: 4 })).toBeNull();
+    expect(
+      await detail({ ...rating, gameId: exampleId("g"), structureId: "structure-1", score: 4 })
+    ).toBeNull();
+  });
+
+  it("names the structure on choose's card, and says it lets go of the plan made before", async () => {
+    const detail = cardOf("choose");
+    const chosen = game({ structures: three(), chosenId: "structure-2", reteamingId: "reteam_1" });
+    useWorkspaceStore.setState({
+      meddlersGames: [chosen, game({ id: exampleId("g") })],
+      reteamings: [{ id: "reteam_1" } as never],
+    });
+    const pick = { gameId: "meddlers_1", structureId: "structure-3" };
+    expect(await detail(pick)).toBe(
+      "Structure: “By journey” · Lets go of the plan to move to “By product” (it stays in Reteaming)"
+    );
+    expect(await detail({ ...pick, structureId: "structure-2" })).toBe(
+      "Structure: “By product” · Already chosen"
+    );
+    // The plan's reteaming is gone: nothing to let go of, only the choice before.
+    useWorkspaceStore.setState({ reteamings: [] });
+    expect(await detail(pick)).toBe("Structure: “By journey” · Instead of: “By product”");
+    useWorkspaceStore.setState({ meddlersGames: [game({ structures: three() })] });
+    expect(await detail(pick)).toBe("Structure: “By journey”");
+    // choose would refuse: the card falls back to its own reading.
+    expect(await detail({ ...pick, structureId: "structure-9" })).toBeNull();
+    expect(await detail({ gameId: exampleId("g"), structureId: "structure-1" })).toBeNull();
+  });
+
+  it("names the game on remove_game's card", async () => {
+    const detail = cardOf("remove_game");
+    useWorkspaceStore.setState({ meddlersGames: [game(), game({ id: exampleId("g") })] });
+    expect(await detail({ gameId: "meddlers_1" })).toBe("Game: “Next year's teams”");
+    // remove_game would refuse: the card falls back to its own reading.
+    expect(await detail({ gameId: exampleId("g") })).toBeNull();
+    expect(await detail({ gameId: "meddlers_9" })).toBeNull();
   });
 });
 
