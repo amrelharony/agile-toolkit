@@ -305,7 +305,7 @@ describe("ThumbDock", () => {
     expect(rect).toHaveClass("min-h-11");
     // At a large text size the names wrap, never cut to "Rec…", and the
     // grid reflows to fewer, wider tiles.
-    for (const name of sheet.querySelectorAll("button[aria-pressed] > span")) {
+    for (const name of Array.from(sheet.querySelectorAll("button[aria-pressed] > span"))) {
       expect(name).not.toHaveClass("truncate");
       expect(name).toHaveClass("break-words");
     }
