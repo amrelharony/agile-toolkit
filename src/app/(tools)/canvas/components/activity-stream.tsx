@@ -20,6 +20,7 @@ const ACTIVITY_INITIAL_RENDER = 50;
 const ACTIVITY_RENDER_CHUNK = 50;
 import { X, Activity } from "lucide-react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import { BOARD_Z } from "../lib/layers";
 
 interface Props {
@@ -63,6 +64,8 @@ function ActivityStreamImpl({ boardId, onClose }: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      // A menu or popover above closed on this Escape; it wasn't ours.
+      if (escapeTakenAbove(e)) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -70,11 +73,18 @@ function ActivityStreamImpl({ boardId, onClose }: Props) {
       ) {
         return;
       }
-      e.stopPropagation();
+      // Marked handled, so the board's own Escape (clear the selection)
+      // stands down: closing Activity never clears the selection. (Its
+      // stopPropagation on window couldn't stop the board's listener,
+      // which is on window too.)
+      claimPanelEscape(e);
       onCloseRef.current();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // On document, not window: document's listeners run before window's,
+    // where the board's shortcuts listen, so the Escape is marked handled
+    // in time whichever mounted first.
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, []);
 
   // Focus restore — when the panel unmounts, return focus to whatever

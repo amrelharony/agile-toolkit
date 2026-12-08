@@ -22,6 +22,7 @@ import {
 } from "@/app/(tools)/canvas/hooks/use-pan-zoom-controls";
 import { useFocusBoardOnMount } from "@/app/(tools)/canvas/hooks/use-contextual-shortcuts";
 import { ToolbarLeft } from "@/app/(tools)/canvas/components/toolbar-left";
+import { ActivityStream } from "@/app/(tools)/canvas/components/activity-stream";
 import { ExportMenu } from "@/app/(tools)/canvas/components/export-menu";
 import { FindBar } from "@/app/(tools)/canvas/components/find-bar";
 import { useCanvasStore, type CanvasTool } from "@/app/(tools)/canvas/use-canvas-store";
@@ -256,6 +257,7 @@ describe("Escape in the canvas's own panels", () => {
     "card-detail-modal.tsx",
     "comment-drawer.tsx",
     "diagram-shape-picker.tsx",
+    "activity-stream.tsx",
     "voice-input-button.tsx",
   ])("%s", (file) => {
     const src = readFileSync(
@@ -359,6 +361,7 @@ describe("one Escape, one layer", () => {
         onClose={onClose}
       />
     ),
+    Activity: (onClose: () => void) => <ActivityStream boardId="b1" onClose={onClose} />,
   };
 
   it.each(Object.keys(panels) as (keyof typeof panels)[])(
@@ -391,6 +394,19 @@ describe("one Escape, one layer", () => {
       }
     }
   );
+
+  it("closes Activity on Escape without clearing the selection", () => {
+    const onClose = vi.fn();
+    render(<ActivityStream boardId="b1" onClose={onClose} />);
+    // The board re-adds its window listener on every selection change, so
+    // it often runs after the panel's: on window too, the panel's
+    // stopPropagation couldn't stop it.
+    const { cancel, cleanup } = boardEscape();
+    press(screen.getByRole("button", { name: /close/i }), "Escape");
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(cancel).not.toHaveBeenCalled();
+    cleanup();
+  });
 });
 
 describe("roving toolbars", () => {
