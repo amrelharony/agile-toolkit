@@ -253,25 +253,51 @@ function BoardActionButton({
  * The action bar's last three (Share, Activity, Fit) in a "More" menu
  * while the bar is narrower than 44rem (a container query on the bar):
  * they wrapped to a second row there.
+ *
+ * A pick runs once the menu has closed, with focus back on More: run
+ * from the item, Share's dialog took focus and then lost it to the menu
+ * handing focus back to its button after its exit animation, and the
+ * dialog's close had the gone item to return to.
  */
-function MoreBoardActions({ actions }: { actions: readonly BoardAction[] }) {
+export function MoreBoardActions({ actions }: { actions: readonly BoardAction[] }) {
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const pendingRef = useRef<BoardAction | null>(null);
   return (
     <div className="ml-auto @[44rem]:hidden">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" className="gap-1.5" aria-label="More board actions">
+          <Button
+            ref={triggerRef}
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            aria-label="More board actions"
+          >
             <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
             <span className="hidden md:inline">More</span>
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-[180px] bg-surface border-border">
+        <DropdownMenuContent
+          align="end"
+          className="min-w-[180px] bg-surface border-border"
+          onCloseAutoFocus={(e) => {
+            const picked = pendingRef.current;
+            pendingRef.current = null;
+            if (!picked) return;
+            e.preventDefault();
+            triggerRef.current?.focus({ preventScroll: true });
+            picked.run();
+          }}
+        >
           {actions.map((a) => {
             const Icon = a.icon;
             return (
               <DropdownMenuItem
                 key={a.id}
                 disabled={a.disabled}
-                onSelect={a.run}
+                onSelect={() => {
+                  pendingRef.current = a;
+                }}
                 title={a.hint}
                 className="cursor-pointer text-text"
               >
