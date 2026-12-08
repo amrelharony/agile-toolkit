@@ -69,6 +69,27 @@ function tap(el: Element, x: number, y: number) {
 }
 
 describe("the status slot on a compact board", () => {
+  it("stays inside the board on touch, however long it gets", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("connector"));
+    const el = slot()!;
+    expect(el).toHaveTextContent("Tap the source object, then the target");
+    const classes = el.className.split(/\s+/);
+    // On touch it starts past the tool rail and ends 0.75rem (right-3) from
+    // the board's right edge...
+    const left = classes.find((c) => c.startsWith("pointer-coarse:left-["));
+    expect(left).toBe("pointer-coarse:left-[4.5rem]");
+    expect(classes).toContain("pointer-coarse:right-3");
+    // ...but its width is its text's (w-max), which outranks `right`: its
+    // cap takes the start off too, so the button can't run off the board.
+    expect(classes).toContain("w-max");
+    expect(classes).toContain("pointer-coarse:max-w-[calc(100%-5.25rem)]");
+    // Its text truncates first; the 44 px button never shrinks.
+    const [text, button] = Array.from(el.children) as HTMLElement[];
+    expect(text).toHaveClass("min-w-0", "truncate");
+    expect(button).toHaveClass("shrink-0", "min-h-11", "min-w-11");
+  });
+
   it("says Select more's instruction once, then lets the selection speak", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
     act(() => useBoardChromeStore.getState().setSelectMore(true));

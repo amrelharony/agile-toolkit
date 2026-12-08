@@ -12,6 +12,10 @@ import { toolDef } from "../lib/tool-catalog";
 import { pickStatus, type BoardStatus, type BoardStatusId } from "../lib/pick-status";
 import { CONNECTOR_BANNER_PLACE } from "./canvas-overlays";
 
+/** The slot's width: its text's, kept inside the board (see below). */
+export const STATUS_SLOT_WIDTH =
+  "w-max max-w-[calc(100%-1.5rem)] pointer-coarse:max-w-[calc(100%-5.25rem)]";
+
 const noSubscribe = () => () => {};
 const noVoice = () => null;
 
@@ -121,7 +125,11 @@ export function BoardStatusSlot({
       data-status={status.id}
       // Fits keep above it on a compact board (board-safe-rect).
       data-board-chrome="bottom"
-      className={`absolute ${CONNECTOR_BANNER_PLACE} flex w-max max-w-[calc(100%-1.5rem)] items-center gap-1 rounded-full border border-accent/50 bg-card/95 py-0 pl-3 pr-0 text-xs font-mono text-text shadow-lg backdrop-blur-sm`}
+      // As wide as it says, up to the board less its margins. On touch it
+      // starts 4.5rem in (CONNECTOR_BANNER_PLACE), where a width of its
+      // own outranks its `right`, so the cap counts that start too: a
+      // long status truncates rather than run its button off the board.
+      className={`absolute ${CONNECTOR_BANNER_PLACE} ${STATUS_SLOT_WIDTH} flex items-center gap-1 rounded-full border border-accent/50 bg-card/95 py-0 pl-3 pr-0 text-xs font-mono text-text shadow-lg backdrop-blur-sm`}
       style={{ zIndex: BOARD_Z.statusSlot }}
     >
       <span className="min-w-0 truncate">{status.text}</span>
