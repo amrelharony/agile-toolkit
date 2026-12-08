@@ -31,3 +31,17 @@ describe("TagFilterRow position", () => {
     );
   });
 });
+
+describe("TagFilterRow on a compact board and on touch (mobile-first PR 7)", () => {
+  it("is hidden on a compact board from the first paint: its Board menu filters there", () => {
+    render(<TagFilterRow objects={tagged} />);
+    // `!`: the row's sm: placement classes sort after compact-board:.
+    expect(row()).toHaveClass("compact-board:!hidden");
+  });
+
+  it("gives every chip a 44 px target on touch", () => {
+    render(<TagFilterRow objects={tagged} />);
+    const chip = screen.getByRole("button", { name: /risk/ });
+    expect(chip).toHaveClass("min-touch-coarse");
+  });
+});
