@@ -15,9 +15,12 @@
  *    Listening pill and the error notice.
  */
 
+import { useSyncExternalStore } from "react";
 import { Mic, MicOff } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { AMR_SHEET_ATTR, isAmrSheetOpen } from "@/lib/layout/amr-sheet";
 import { useVoiceInputState, type VoiceInput } from "../hooks/use-voice-input";
+import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { BOARD_Z } from "../lib/layers";
 
 interface Props {
@@ -101,15 +104,30 @@ export function VoiceTrigger({
   );
 }
 
+function subscribeAmrSheet(onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: [AMR_SHEET_ATTR],
+  });
+  return () => observer.disconnect();
+}
+
 /**
  * What an open mic shows: its live region, the Listening pill with Stop,
  * and why the last dictation failed. Rendered once, wherever the trigger
  * is. On a compact board the board's status slot shows Listening and
- * Stop instead of the pill (lib/pick-status).
+ * Stop instead of the pill (lib/pick-status), and the top bar's mic shows
+ * it's on. A sheet over the board (one of its own, or Amr's) covers both,
+ * so while one is open the pill shows there too: an open mic is never out
+ * of sight.
  */
 export function VoiceStatus({ voice }: Props) {
   const { stop, dismissError } = voice;
   const { connecting, listening, active, liveText, interim, error } = useVoiceInputState(voice);
+  const boardSheetOpen = useBoardChromeStore((s) => s.sheet !== null);
+  const amrSheetOpen = useSyncExternalStore(subscribeAmrSheet, isAmrSheetOpen, () => false);
+  const covered = boardSheetOpen || amrSheetOpen;
 
   return (
     <>
@@ -128,7 +146,11 @@ export function VoiceStatus({ voice }: Props) {
           // open — those use z-[9999]. An open mic is sensitive
           // state; hiding it behind a modal makes users forget they
           // are still recording.
-          className={`fixed bottom-[max(1.5rem,calc(env(safe-area-inset-bottom)+0.75rem))] left-1/2 -translate-x-1/2 ${BOARD_Z.voiceListening} bg-surface border border-danger/40 rounded-full px-4 py-2 shadow-xl flex items-center gap-2 max-w-[80vw] compact-board:hidden`}
+          className={cn(
+            "fixed bottom-[max(1.5rem,calc(env(safe-area-inset-bottom)+0.75rem))] left-1/2 -translate-x-1/2 bg-surface border border-danger/40 rounded-full px-4 py-2 shadow-xl flex items-center gap-2 max-w-[80vw]",
+            BOARD_Z.voiceListening,
+            !covered && "compact-board:hidden"
+          )}
           data-canvas-export-ignore="true"
           data-testid="voice-listening-pill"
         >

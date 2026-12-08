@@ -424,6 +424,33 @@ describe("VoiceStatus", () => {
     expect(screen.getByRole("status")).not.toHaveClass("compact-board:hidden");
   });
 
+  it("shows the pill on a compact board while a sheet covers the board", async () => {
+    // The status slot and the top bar's mic are under the sheet then.
+    const { useBoardChromeStore } =
+      await import("@/app/(tools)/canvas/hooks/use-board-chrome-store");
+    await renderStatus(true);
+    const pill = () => screen.getByTestId("voice-listening-pill");
+    try {
+      expect(pill()).toHaveClass("compact-board:hidden");
+      act(() => useBoardChromeStore.getState().openSheet("board"));
+      expect(pill()).not.toHaveClass("compact-board:hidden");
+      act(() => useBoardChromeStore.getState().closeSheet());
+      expect(pill()).toHaveClass("compact-board:hidden");
+      // Amr's own sheet covers the page too.
+      await act(async () => {
+        document.documentElement.setAttribute("data-amr-sheet", "");
+      });
+      expect(pill()).not.toHaveClass("compact-board:hidden");
+      await act(async () => {
+        document.documentElement.removeAttribute("data-amr-sheet");
+      });
+      expect(pill()).toHaveClass("compact-board:hidden");
+    } finally {
+      document.documentElement.removeAttribute("data-amr-sheet");
+      act(() => useBoardChromeStore.getState().closeSheet());
+    }
+  });
+
   it("shows nothing but an empty live region while the mic is closed", async () => {
     await renderStatus(false);
     expect(screen.queryByTestId("voice-listening-pill")).toBeNull();
