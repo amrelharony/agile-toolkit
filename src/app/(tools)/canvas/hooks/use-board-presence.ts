@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { Camera, Rect } from "@/lib/geometry/bbox";
+import { safeRectToWorld } from "../lib/board-safe-rect";
 
 /** Someone else on the board, as their presence chip shows them. */
 export interface BoardPeer {
@@ -39,7 +40,10 @@ type BroadcastFocus = (kind: "snap" | "spotlight", rect: Rect) => void;
 type LogActivity = (kind: string, summary: string) => void;
 
 /** This camera's view, in world units. */
-function viewRect(camera: Camera, size: { w: number; h: number }): Rect {
+function viewRect(camera: Camera, size: { w: number; h: number }, safe?: Rect): Rect {
+  // What this screen shows of the board: its safe rect where one is
+  // given (a compact board's bars cover the rest), else the viewport.
+  if (safe) return safeRectToWorld(safe, camera);
   return {
     x: camera.x,
     y: camera.y,
@@ -56,10 +60,11 @@ export function bringPeersToView(
   camera: Camera,
   size: { w: number; h: number },
   broadcastFocus: BroadcastFocus,
-  logActivity: LogActivity
+  logActivity: LogActivity,
+  safe?: Rect
 ): void {
   if (size.w === 0) return;
-  broadcastFocus("snap", viewRect(camera, size));
+  broadcastFocus("snap", viewRect(camera, size, safe));
   logActivity("focus", "Brought peers to my view");
 }
 
@@ -73,9 +78,10 @@ export function spotlightForPeers(
   selectionBbox: Rect | null,
   selectionCount: number,
   broadcastFocus: BroadcastFocus,
-  logActivity: LogActivity
+  logActivity: LogActivity,
+  safe?: Rect
 ): void {
-  broadcastFocus("spotlight", selectionBbox ?? viewRect(camera, size));
+  broadcastFocus("spotlight", selectionBbox ?? viewRect(camera, size, safe));
   logActivity(
     "spotlight",
     selectionBbox
@@ -130,6 +136,8 @@ export function usePublishBoardPresence(params: {
   selectionBbox: Rect | null;
   selection: readonly string[];
   logActivity: LogActivity;
+  /** The part of the viewport nothing covers (lib/board-safe-rect). */
+  getSafeRect?: () => Rect;
 }): void {
   const { members, selfId, followUserId } = params;
   const latest = useRef(params);
@@ -140,7 +148,7 @@ export function usePublishBoardPresence(params: {
       follow: (id) => latest.current.setFollowUserId(id),
       bringAllHere: () => {
         const p = latest.current;
-        bringPeersToView(p.camera, p.size, p.broadcastFocus, p.logActivity);
+        bringPeersToView(p.camera, p.size, p.broadcastFocus, p.logActivity, p.getSafeRect?.());
       },
       spotlight: () => {
         const p = latest.current;
@@ -150,7 +158,8 @@ export function usePublishBoardPresence(params: {
           p.selectionBbox,
           p.selection.length,
           p.broadcastFocus,
-          p.logActivity
+          p.logActivity,
+          p.getSafeRect?.()
         );
       },
     }),

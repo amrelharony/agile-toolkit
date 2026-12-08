@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { Camera } from "@/lib/geometry/bbox";
 
 type PeerLike = {
@@ -23,8 +23,16 @@ type PeerLike = {
 export function useFollowMode<P extends PeerLike>(
   followUserId: string | null,
   members: readonly P[],
-  setCamera: (cam: Camera) => void
+  setCamera: (cam: Camera) => void,
+  /**
+   * Where the followed view's top-left goes in this viewport, px (the
+   * safe rect's, lib/board-safe-rect): what they see lands clear of a
+   * compact board's top bar rather than under it. Read as it moves.
+   */
+  getOffset?: () => { x: number; y: number }
 ) {
+  const offsetRef = useRef(getOffset);
+  offsetRef.current = getOffset;
   const followed = followUserId ? members.find((m) => m.id === followUserId) : undefined;
   const x = followed?.viewport?.x;
   const y = followed?.viewport?.y;
@@ -32,6 +40,8 @@ export function useFollowMode<P extends PeerLike>(
   useEffect(() => {
     if (!followUserId) return;
     if (x === undefined || y === undefined || zoom === undefined) return;
-    setCamera({ x, y, zoom });
+    const at = offsetRef.current?.() ?? { x: 0, y: 0 };
+    const z = zoom > 0 ? zoom : 1;
+    setCamera({ x: x - at.x / z, y: y - at.y / z, zoom });
   }, [followUserId, x, y, zoom, setCamera]);
 }

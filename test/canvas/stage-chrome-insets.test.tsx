@@ -256,6 +256,25 @@ describe("measureChromeInsets", () => {
     expect(measureChromeInsets(screen.getByTestId("board"))).toEqual({ top: 86, left: 52 });
   });
 
+  it("leaves the bottom row and the right edge to the safe rect", () => {
+    // A compact board's zoom row and status slot sit below the bars,
+    // never over their top.
+    spy = layout({
+      toolbar: rect(200, 12, 400, 42),
+      row: rect(72, 540, 300, 48),
+      side: rect(700, 100, 88, 300),
+    });
+    render(
+      <>
+        <div data-testid="board" />
+        <div data-testid="toolbar" data-board-chrome="top" />
+        <div data-testid="row" data-board-chrome="bottom" />
+        <div data-testid="side" data-board-chrome="right" />
+      </>
+    );
+    expect(measureChromeInsets(screen.getByTestId("board"))).toEqual({ top: 54, left: 0 });
+  });
+
   it("is the attribute the stage's chrome carries", () => {
     expect(BOARD_CHROME_ATTR).toBe("data-board-chrome");
     const src = (file: string) =>
@@ -263,8 +282,13 @@ describe("measureChromeInsets", () => {
     expect(src("components/toolbar-top.tsx")).toContain('data-board-chrome="top"');
     expect(src("components/tag-filter-row.tsx")).toContain('data-board-chrome="top"');
     expect(src("components/toolbar-left.tsx")).toContain('data-board-chrome="left"');
-    // The voice corner and the read-only badge on /canvas.
-    expect(src("canvas-client.tsx").match(/data-board-chrome="top"/g)).toHaveLength(2);
+    // The read-only badge on /canvas (the mic sits in the bars now).
+    expect(src("canvas-client.tsx").match(/data-board-chrome="top"/g)).toHaveLength(1);
+    // A compact board's top bar, and its bottom row (the zoom controls and
+    // the status slot), which only the safe rect counts.
+    expect(src("components/board-top-bar.tsx")).toContain('data-board-chrome="top"');
+    expect(src("components/zoom-controls.tsx")).toContain('data-board-chrome="bottom"');
+    expect(src("components/board-status-slot.tsx")).toContain('data-board-chrome="bottom"');
   });
 });
 

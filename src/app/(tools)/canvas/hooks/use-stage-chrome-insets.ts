@@ -8,7 +8,9 @@ import { useEffect, useState, type RefObject } from "react";
  * board toolbar, the tag row, the voice corner and the role badge, "left"
  * for the tool rail. The board viewport is its own stacking context
  * (lib/layers.ts), so chrome out on the stage paints over anything inside
- * it: a bar placed under the toolbar couldn't be seen or used.
+ * it: a bar placed under the toolbar couldn't be seen or used. "bottom"
+ * and "right" mark chrome only the board's safe rect counts
+ * (lib/board-safe-rect): a compact board's bottom row and status slot.
  */
 export const BOARD_CHROME_ATTR = "data-board-chrome";
 
@@ -31,8 +33,11 @@ export function measureChromeInsets(viewport: HTMLElement): ChromeInsets {
     if (r.right <= box.left || r.left >= box.right || r.bottom <= box.top || r.top >= box.bottom) {
       continue;
     }
-    if (el.getAttribute(BOARD_CHROME_ATTR) === "left") left = Math.max(left, r.right - box.left);
-    else top = Math.max(top, r.bottom - box.top);
+    const edge = el.getAttribute(BOARD_CHROME_ATTR);
+    if (edge === "left") left = Math.max(left, r.right - box.left);
+    // The bottom row and anything on the right (the board's safe rect
+    // counts them) are below or beside the bars, never over their top.
+    else if (edge !== "bottom" && edge !== "right") top = Math.max(top, r.bottom - box.top);
   }
   return { top: Math.round(top), left: Math.round(left) };
 }

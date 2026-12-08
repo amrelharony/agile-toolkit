@@ -73,10 +73,28 @@ export const REACTION_NAMES = ["thumbs up", "heart", "laughing", "party", "think
 /**
  * Where the menu may not go: the board's chrome along its edges (the
  * toolbar above, the tool rail on the left, the zoom controls below), so
- * Radix keeps it clear of them as it slides the menu on screen. Fixed
- * sizes for now; the board's measured safe area replaces them later.
+ * Radix keeps it clear of them as it slides the menu on screen. These
+ * fixed sizes are the page layout's; a compact board passes its measured
+ * safe area instead (lib/board-safe-rect: its top bar, bottom row and
+ * Amr), with a gap.
  */
 export const BOARD_MENU_COLLISION_PADDING = { top: 64, right: 8, bottom: 72, left: 64 };
+
+/** Room kept clear on each edge of the board, px. */
+export type BoardMenuPadding = typeof BOARD_MENU_COLLISION_PADDING;
+
+/** The gap the menu keeps from a compact board's measured chrome. */
+const SAFE_GAP = 8;
+
+/** The menu's padding for a board whose chrome reaches `insets` in. */
+export function boardMenuPadding(insets: BoardMenuPadding): BoardMenuPadding {
+  return {
+    top: insets.top + SAFE_GAP,
+    right: insets.right + SAFE_GAP,
+    bottom: insets.bottom + SAFE_GAP,
+    left: insets.left + SAFE_GAP,
+  };
+}
 
 /** A row is 44 px on touch; the gap to the finger is the menu's sideOffset. */
 const ROW_H = 44;
@@ -106,6 +124,9 @@ export interface BoardMenuPlacement {
    * menu once its chrome is taken off (a phone's), as the object menu.
    */
   within: "board" | "screen";
+  /** The room kept clear inside the board (BOARD_MENU_COLLISION_PADDING
+   *  when left out). */
+  padding?: BoardMenuPadding;
 }
 
 /**
@@ -120,10 +141,10 @@ export function boardMenuPlacement(
   role: BoardRole,
   at: { clientX: number; clientY: number },
   board: { left: number; top: number; width: number; height: number },
-  screen: { width: number; height: number }
+  screen: { width: number; height: number },
+  pad: BoardMenuPadding = BOARD_MENU_COLLISION_PADDING
 ): BoardMenuPlacement {
   const { width, height } = boardMenuSize(role);
-  const pad = BOARD_MENU_COLLISION_PADDING;
   // The board on screen, less its chrome.
   const inBoard = {
     left: Math.max(board.left, 0) + pad.left,
@@ -141,11 +162,12 @@ export function boardMenuPlacement(
       : { left: 8, top: 8, right: screen.width - 8, bottom: screen.height - 8 };
   const above = at.clientY - SIDE_OFFSET - area.top;
   const below = area.bottom - at.clientY - SIDE_OFFSET;
-  if (Math.max(above, below) >= height) return { side: "top", within };
+  const padding = pad === BOARD_MENU_COLLISION_PADDING ? {} : { padding: pad };
+  if (Math.max(above, below) >= height) return { side: "top", within, ...padding };
   const right = area.right - at.clientX - SIDE_OFFSET;
   const left = at.clientX - SIDE_OFFSET - area.left;
-  if (Math.max(right, left) >= width) return { side: "right", within };
-  return { side: "top", within };
+  if (Math.max(right, left) >= width) return { side: "right", within, ...padding };
+  return { side: "top", within, ...padding };
 }
 
 const ITEM = "pointer-coarse:min-h-11";
@@ -239,7 +261,7 @@ export function BoardContextMenu({
         align="center"
         sideOffset={SIDE_OFFSET}
         collisionBoundary={onScreen ? undefined : viewportRef.current}
-        collisionPadding={onScreen ? 8 : BOARD_MENU_COLLISION_PADDING}
+        collisionPadding={onScreen ? 8 : (at?.padding ?? BOARD_MENU_COLLISION_PADDING)}
         onFocusOutside={(e) => e.preventDefault()}
         // Back to the board, unless a row opened something that took
         // focus (Say something's composer): Radix moves focus after the
