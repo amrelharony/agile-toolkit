@@ -12,8 +12,9 @@
  *      example, whose Clear example takes the whole board), and no
  *      previous actions;
  *   5. the first 1024 characters of the description (all a visitor's chat
- *      keeps) say how to read the counts and the phase; after them, that
- *      an overall retro's team filter narrows the badges, not the counts;
+ *      keeps) say how to read the counts and the phase, and that a badge
+ *      is byColumn's count only while an overall retro's team filter picks
+ *      no team; after them, what that filter shows;
  *   6. the generic workspace.retro_board writes fill the card fields the
  *      page reads, so a card Amr writes there is drawn and counted;
  *   7. add_card and start: their results and confirm cards in the page's
@@ -329,12 +330,16 @@ describe("tool.retro.list_state: its description", () => {
       "the page shows them only in Write",
       "facts are not the page's",
       "an overall board has none",
+      // The badge is byColumn's count only while no team is picked: a
+      // visitor can load the overall example and pick one.
+      `byColumn lists every column in order, count as its badge shows unless ${TEAM_FILTER_LABEL} picks a team.`,
       "topVoted",
       // The last rule, whole: it ends just inside what the chat keeps.
       "the page names a leader only among drawn cards with groupedWith null.",
     ]) {
       expect(kept, words).toContain(words);
     }
+    expect(description).not.toContain("count as its badge shows.");
     // Plain words for the model: no em dash.
     expect(description).not.toContain("—");
     // The full field list is still there, after it.
