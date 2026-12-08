@@ -32,6 +32,7 @@
 import { z } from "zod";
 import { nanoid } from "nanoid";
 import { registry } from "../registry";
+import { dateWords, detailLine, quotedList, quotedWords } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverDeleteEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import {
@@ -45,6 +46,7 @@ import {
   foldAllocationTotals,
   revealAllocation,
   toAllocationResult,
+  type AllocationRoundResult,
   type AllocationTally,
 } from "@/lib/realtime/vote-room/allocation";
 import { VOTE_LIMITS } from "@/lib/realtime/vote-room/protocol";
@@ -59,6 +61,7 @@ import {
   allocationRoundFrom,
   capAllocation,
   compareSplit,
+  dollars,
   hundredDollarSheet,
   hundredDollarVerdict,
   hundredRows,
@@ -196,16 +199,45 @@ registry.register({
 
 /* ── set_allocation ─────────────────────────────────────────────────── */
 
+/**
+ * The item set_allocation changes and what it saves (capped like the page),
+ * or null for an item the test doesn't have. Shared with its confirm line.
+ */
+function planAllocation(rows: PrioritizationItem[], id: string, amount: number) {
+  const row = rows.find((r) => r.id === id);
+  if (!row) return null;
+  return { row, ...capAllocation(rows, id, amount) };
+}
+
 async function setAllocation(store: TestStore, id: string, amount: number) {
   const rows = await store.rows();
-  const row = rows.find((r) => r.id === id);
-  if (!row) return { set: false, reason: `No $100 Test item with id "${id}".` };
-  const { saved, note } = capAllocation(rows, id, amount);
+  const plan = planAllocation(rows, id, amount);
+  if (!plan) return { set: false, reason: `No $100 Test item with id "${id}".` };
+  const { row, saved, note } = plan;
   if (allocationOf(row) !== saved) {
     await store.putRow(withAllocation(row, saved, new Date().toISOString()));
   }
   const after = rows.map((r) => (r.id === id ? withAllocation(r, saved, r.updatedAt) : r));
   return { set: true, saved, note, remaining: splitSummary(after).remaining };
+}
+
+/**
+ * set_allocation's confirm card line: the item by its title and the amount
+ * it gets, as the page caps it ("$30, not $50" when the other items leave
+ * less). Null for an item the test doesn't have, where set_allocation
+ * refuses.
+ */
+async function setAllocationDetail(params: { id: string; amount: number }): Promise<string | null> {
+  const plan = planAllocation(await browserStore.rows(), params.id, params.amount);
+  if (!plan) return null;
+  const amount =
+    plan.saved === params.amount
+      ? dollars(plan.saved)
+      : `${dollars(plan.saved)}, not ${dollars(params.amount)}`;
+  return detailLine([
+    ["Item", quotedWords(plan.row.title)],
+    ["Amount", amount],
+  ]);
 }
 
 registry.register({
@@ -220,6 +252,7 @@ registry.register({
     id: z.string().min(1),
     amount: z.number().int().min(0).max(HUNDRED),
   }),
+  confirmDetail: setAllocationDetail,
   handler: (params) => setAllocation(browserStore, params.id, params.amount),
   mcpHandler: (params, ctx) => setAllocation(serverStore(ctx.userId), params.id, params.amount),
 });
@@ -256,32 +289,39 @@ const recordRoundParams = z.object({
     ),
 });
 
-async function recordRound(
+type RecordRoundInput = z.infer<typeof recordRoundParams>;
+
+/**
+ * The round record_round saves (its result and day) and the items it's
+ * over, or why not. Shared with its confirm line, so the card reads the
+ * rules the write does.
+ */
+async function planRound(
   store: TestStore,
-  params: z.infer<typeof recordRoundParams>,
+  params: RecordRoundInput,
   onServer: boolean
-) {
+): Promise<
+  { rows: PrioritizationItem[]; result: AllocationRoundResult; date: string } | { reason: string }
+> {
   const rows = await store.rows();
   const sheet = hundredDollarSheet(rows);
-  if (!sheet) return { saved: false, reason: "Add at least two items first." };
+  if (!sheet) return { reason: "Add at least two items first." };
   const hasSplits = params.splits !== undefined;
   const hasTotals = params.totals !== undefined;
-  if (hasSplits === hasTotals) {
-    return { saved: false, reason: "Pass either splits, or totals with people." };
-  }
+  if (hasSplits === hasTotals) return { reason: "Pass either splits, or totals with people." };
   const today = todayLocalISO();
   // The server's day (UTC on a typical deploy) isn't the user's: allow the day after it.
   const latest = onServer ? addDays(today, 1) : today;
   const date = params.date ?? today;
   const dayProblem = roundDayProblem(date, latest);
-  if (dayProblem) return { saved: false, reason: dayProblem };
+  if (dayProblem) return { reason: dayProblem };
   const ids = new Set(sheet.items.map((x) => x.id));
   const keys = [
     ...(params.splits ?? []).flatMap((s) => Object.keys(s)),
     ...Object.keys(params.totals ?? {}),
   ];
   const unknown = Array.from(new Set(keys.filter((k) => !ids.has(k))));
-  if (unknown.length > 0) return { saved: false, reason: `Unknown items: ${unknown.join(", ")}.` };
+  if (unknown.length > 0) return { reason: `Unknown items: ${unknown.join(", ")}.` };
   const minN = MIN_SAMPLE.anonymous;
 
   let tally: AllocationTally | null = emptyAllocationTally("agent", sheet);
@@ -294,7 +334,6 @@ async function recordRound(
       if (!next) {
         const sum = split.reduce((a, b) => a + b, 0);
         return {
-          saved: false,
           reason: `Split ${i + 1} gives $${sum}: each person gives out exactly $${HUNDRED}.`,
         };
       }
@@ -302,7 +341,7 @@ async function recordRound(
     }
   } else {
     ballots = params.people ?? 0;
-    if (ballots < 1) return { saved: false, reason: "Pass people with totals." };
+    if (ballots < 1) return { reason: "Pass people with totals." };
     tally = foldAllocationTotals(
       tally,
       sheet.items.map((x) => params.totals?.[x.id] ?? 0),
@@ -311,13 +350,12 @@ async function recordRound(
     );
     if (!tally) {
       return {
-        saved: false,
         reason: `Totals from ${ballots} people add up to exactly ${ballots} × $${HUNDRED}, with no item over ${ballots} × $${HUNDRED}.`,
       };
     }
   }
   if (!tally || ballots < minN) {
-    return { saved: false, reason: `A round needs ${minN} people, so no one's split shows.` };
+    return { reason: `A round needs ${minN} people, so no one's split shows.` };
   }
   const revealed = revealAllocation(tally, minN);
   const result = revealed
@@ -331,10 +369,40 @@ async function recordRound(
         spreadKnown: tally.spreadKnown,
       })
     : null;
-  if (!result) return { saved: false, reason: `A round needs ${minN} people.` };
-  const round = allocationRoundFrom(result, { id: `allocationRound_${nanoid(8)}`, date });
+  if (!result) return { reason: `A round needs ${minN} people.` };
+  return { rows, result, date };
+}
+
+async function recordRound(store: TestStore, params: RecordRoundInput, onServer: boolean) {
+  const plan = await planRound(store, params, onServer);
+  if ("reason" in plan) return { saved: false, reason: plan.reason };
+  const round = allocationRoundFrom(plan.result, {
+    id: `allocationRound_${nanoid(8)}`,
+    date: plan.date,
+  });
   await store.putRound(round);
-  return { saved: true, ...roundOut(round), verdict: hundredDollarVerdict(rows, round) };
+  return { saved: true, ...roundOut(round), verdict: hundredDollarVerdict(plan.rows, round) };
+}
+
+/**
+ * record_round's confirm card line: the round by its day ("Round of 2 Nov
+ * 2026", today when none is given), how many people split their $100, and
+ * the items that got the most money, by their text, never their ids. It
+ * reads record_round's own plan; null, for the arguments read one by one,
+ * when record_round would refuse.
+ */
+async function recordRoundDetail(params: RecordRoundInput): Promise<string | null> {
+  const plan = await planRound(browserStore, params, false);
+  if ("reason" in plan) return null;
+  const most = plan.result.items
+    .filter((x) => x.total > 0)
+    .sort((a, b) => b.total - a.total)
+    .map((x) => x.text);
+  return detailLine([
+    [`Round of ${dateWords(plan.date) ?? plan.date}`, ""],
+    ["People", String(plan.result.ballots)],
+    ["Most money to", quotedList(most)],
+  ]);
 }
 
 registry.register({
@@ -345,17 +413,39 @@ registry.register({
   requiresConfirmation: false,
   description: `Save a team round counted on paper, over every current item ($100 each, given out in full). Params: {splits?: {itemId: dollars}[] (one per person, each exactly $100), or totals?: {itemId: dollars} with people? (how many split), date? (YYYY-MM-DD, backdatable)}. At least ${MIN_SAMPLE.anonymous} people. Splits are folded and dropped; only per-item totals are kept, plus who backed what and the spread bands from ${VOTE_LIMITS.minNSpread} splits (typed totals never show a spread). Returns {saved: true, id, title, date, ballots, source, spreadKnown, spreadNote, items, verdict} or {saved: false, reason}.`,
   paramsSchema: recordRoundParams,
+  confirmDetail: recordRoundDetail,
   handler: (params) => recordRound(browserStore, params, false),
   mcpHandler: (params, ctx) => recordRound(serverStore(ctx.userId), params, true),
 });
 
 /* ── remove_round ───────────────────────────────────────────────────── */
 
+/** The saved $100 Test round with this id, or undefined. */
+async function savedRound(store: TestStore, id: string) {
+  return roundsFor(await store.rounds(), "hundred-dollar-test").find((r) => r.id === id);
+}
+
 async function removeRound(store: TestStore, id: string) {
-  const round = roundsFor(await store.rounds(), "hundred-dollar-test").find((r) => r.id === id);
+  const round = await savedRound(store, id);
   if (!round) return { removed: false, reason: `No $100 Test round with id "${id}".` };
   await store.removeRound(id);
   return { removed: true };
+}
+
+/**
+ * remove_round's confirm card line, as the saved rounds list names a round:
+ * its day, how many people, and whether it was live or entered by hand
+ * ("Round of 20 Oct 2026 · People: 6 · Entered by hand"). Null for a round
+ * the test doesn't have, where remove_round refuses.
+ */
+async function removeRoundDetail(params: { id: string }): Promise<string | null> {
+  const round = await savedRound(browserStore, params.id);
+  if (!round) return null;
+  return detailLine([
+    [`Round of ${dateWords(round.date) ?? round.date}`, ""],
+    ["People", String(round.ballots)],
+    [round.source === "room" ? "Live" : "Entered by hand", ""],
+  ]);
 }
 
 registry.register({
@@ -367,6 +457,7 @@ registry.register({
   description:
     "Delete one saved team round by id (the page offers Undo; an agent's delete is final, so confirm with the user first). Returns {removed: true} or {removed: false, reason}.",
   paramsSchema: z.object({ id: z.string().min(1) }),
+  confirmDetail: removeRoundDetail,
   handler: (params) => removeRound(browserStore, params.id),
   mcpHandler: (params, ctx) => removeRound(serverStore(ctx.userId), params.id),
 });
