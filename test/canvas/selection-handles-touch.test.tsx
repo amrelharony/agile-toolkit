@@ -6,13 +6,15 @@
  * the bottom row and the status slot. For every pointer, a selection small
  * on screen gets fewer handles: one corner (the one farthest from the
  * board's chrome) under 64 px, the four corners under 120 px, all eight
- * from there. A finger or a pen keeps a photo's or an embed's shape as it
+ * from there; a finger's targets also need room across its shorter side,
+ * so they never cover each other's dots or the middle it's dragged by. A
+ * finger or a pen keeps a photo's or an embed's shape as it
  * resizes it, and is drawn onto the rotation steps, with a tick as it
  * lands on one.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
-import { embedFixture, imageFixture, stickyFixture } from "./object-fixtures";
+import { embedFixture, imageFixture, stickyFixture, textFixture } from "./object-fixtures";
 import { pointerAt, stubBoardLayout } from "./touch-harness";
 
 vi.mock("@/lib/auth/auth-provider", () => ({
@@ -96,6 +98,33 @@ describe("which handles a selection gets", () => {
     expect(handleSubset({ x: 300, y: 300, w: 64, h: 20 }, null)).toEqual(CORNER_HANDLES);
     expect(handleSubset({ x: 300, y: 300, w: 20, h: 119 }, null)).toEqual(CORNER_HANDLES);
     expect(handleSubset({ x: 300, y: 300, w: 20, h: 120 }, null)).toEqual(ALL_HANDLES);
+  });
+
+  it.each([
+    [63, 30, "one"],
+    // Too short for an edge's target: a 240 x 40 text gets its corners.
+    [240, 40, "corners"],
+    [120, 87, "corners"],
+    [120, 88, "all"],
+    [88, 120, "all"],
+    [119, 119, "corners"],
+    // So thin the corners reach each other's dots: the longer side's ends.
+    [240, 23, "corners"],
+    [240, 22, "ends"],
+    [22, 240, "ends"],
+    [64, 10, "ends"],
+  ] as const)("with a finger, %i x %i px on screen: %s", (w, h, tier) => {
+    expect(handleTier(w, h, true)).toBe(tier);
+  });
+
+  it("gives a thin selection the ends of its longer side, with a finger", () => {
+    expect(handleSubset({ x: 0, y: 0, w: 240, h: 20 }, null, null, true)).toEqual(["e", "w"]);
+    expect(handleSubset({ x: 0, y: 0, w: 20, h: 240 }, null, null, true)).toEqual(["n", "s"]);
+    expect(handleSubset({ x: 0, y: 0, w: 240, h: 40 }, null, null, true)).toEqual(CORNER_HANDLES);
+    // The handle being pulled stays.
+    expect(handleSubset({ x: 0, y: 0, w: 240, h: 20 }, null, "se", true)).toEqual(["e", "w", "se"]);
+    // A mouse's 8 px squares fit: its tiers go by the larger side alone.
+    expect(handleSubset({ x: 0, y: 0, w: 240, h: 20 }, null)).toEqual(ALL_HANDLES);
   });
 
   it("always shows the handle it's told to keep", () => {
@@ -287,24 +316,25 @@ afterEach(() => {
 });
 
 describe("on the board, the handles a selection's size on screen gives it", () => {
-  describe.each([
-    ["a mouse", false],
-    ["a touch screen", true],
-  ])("with %s", (_name, coarse) => {
-    it.each([
-      [63, 1],
-      [64, 4],
-      [119, 4],
-      [120, 8],
-    ])("%i px on its larger side: %i", (w, count) => {
-      stubPointer(coarse);
-      renderBoard([stickyFixture({ id: "s", boardId: BOARD, x: 300, y: 300, w, h: 30 })]);
-      select("s");
-      expect(handleEls()).toHaveLength(count);
-      // The rotation knob stays at every size.
-      expect(knob()).toBeInTheDocument();
-      if (count === 4) expect(handleIds()).toEqual(CORNER_HANDLES);
-    });
+  it.each([
+    ["a mouse", 63, 30, 1, false],
+    ["a mouse", 64, 30, 4, false],
+    ["a mouse", 119, 30, 4, false],
+    ["a mouse", 120, 30, 8, false],
+    ["a touch screen", 63, 30, 1, true],
+    ["a touch screen", 64, 30, 4, true],
+    ["a touch screen", 119, 30, 4, true],
+    // 30 px is too short for a finger's edges: its corners.
+    ["a touch screen", 120, 30, 4, true],
+    ["a touch screen", 120, 88, 8, true],
+  ])("with %s, %i x %i px: %i", (_name, w, h, count, coarse) => {
+    stubPointer(coarse);
+    renderBoard([stickyFixture({ id: "s", boardId: BOARD, x: 300, y: 300, w, h })]);
+    select("s");
+    expect(handleEls()).toHaveLength(count);
+    // The rotation knob stays at every size.
+    expect(knob()).toBeInTheDocument();
+    if (count === 4) expect(handleIds()).toEqual(CORNER_HANDLES);
   });
 
   it("counts the zoom: a 200 px sticky at a quarter is 50 px on screen", () => {
@@ -328,6 +358,81 @@ describe("on the board, the handles a selection's size on screen gives it", () =
     }
     act(() => useCanvasStore.setState({ tool: "select" }));
     expect(handleEls()).toHaveLength(8);
+  });
+});
+
+/** A handle's or the knob's target, from its style (screen px). */
+function targetBox(el: HTMLElement) {
+  const left = px(el.style.left);
+  const top = px(el.style.top);
+  return { left, top, right: left + px(el.style.width), bottom: top + px(el.style.height) };
+}
+
+/**
+ * The handle or knob a press at (x, y) lands on, if any: they share one
+ * layer, so the last in the DOM whose target holds the point (the knob
+ * comes after the handles).
+ */
+function targetAt(x: number, y: number): HTMLElement | null {
+  let hit: HTMLElement | null = null;
+  for (const el of [...handleEls(), knob()]) {
+    const b = targetBox(el);
+    if (x >= b.left && x < b.right && y >= b.top && y < b.bottom) hit = el;
+  }
+  return hit;
+}
+
+describe("a finger's targets on a short selection", () => {
+  const text = textFixture({ id: "t", boardId: BOARD, x: 200, y: 200, w: 240, h: 40 });
+
+  it.each([
+    ["a 240 x 40 text", text, 1, CORNER_HANDLES],
+    ["the same text at half zoom, 120 x 20", text, 0.5, ["e", "w"]],
+    [
+      "a 30 x 200 sticky at half zoom",
+      stickyFixture({ id: "s", boardId: BOARD, x: 200, y: 200, w: 30, h: 200 }),
+      0.5,
+      ["n", "s"],
+    ],
+    [
+      "a 200 x 100 sticky",
+      stickyFixture({ id: "s", boardId: BOARD, x: 200, y: 200, w: 200, h: 100 }),
+      1,
+      ALL_HANDLES,
+    ],
+  ] as const)(
+    "%s: each dot takes its own handle's press, and its middle is the object's",
+    (_name, obj, zoom, ids) => {
+      stubPointer(true);
+      renderBoard([obj]);
+      act(() => useCanvasStore.getState().setCamera({ x: 0, y: 0, zoom }));
+      select(obj.id);
+      expect(handleIds()).toEqual(ids);
+      for (const el of handleEls()) {
+        const b = targetBox(el);
+        expect(targetAt((b.left + b.right) / 2, (b.top + b.bottom) / 2)).toBe(el);
+      }
+      expect(targetAt((obj.x + obj.w / 2) * zoom, (obj.y + obj.h / 2) * zoom)).toBeNull();
+    }
+  );
+
+  it("lets a finger drag a 240 x 40 text by its middle, not resize it", () => {
+    stubPointer(true);
+    renderBoard([text]);
+    select("t");
+    // Whatever is on top at the text's middle takes the press.
+    const at = targetAt(320, 220) ?? document.querySelector('[data-canvas-object-id="t"]')!;
+    press(at, "touch", 320, 220);
+    move("touch", 330, 220);
+    move("touch", 360, 250);
+    lift("touch", 360, 250);
+    expect(find("t")).toMatchObject({ x: 240, y: 230, w: 240, h: 40 });
+  });
+
+  it("leaves a mouse's eight 8 px squares on the same text", () => {
+    renderBoard([text]);
+    select("t");
+    expect(handleIds()).toEqual(ALL_HANDLES);
   });
 });
 

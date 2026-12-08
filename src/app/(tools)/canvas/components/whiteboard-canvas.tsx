@@ -1645,6 +1645,7 @@ export function WhiteboardCanvas({
     selectionKey,
     resizing: resize?.handle ?? null,
     moving: !!drag,
+    coarse: inputClass.isCoarse,
   });
 
   // The board menu's rows, at the point the finger was held.

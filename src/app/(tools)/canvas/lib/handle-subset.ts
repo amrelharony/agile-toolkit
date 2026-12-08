@@ -18,6 +18,19 @@ import type { ResizeHandle } from "../use-canvas-store";
  *  - under 120 px, the four corners;
  *  - otherwise all eight, as before.
  *
+ * A finger's 44 px targets need room across the selection's shorter side
+ * too. The handles share one layer, so where two targets overlap the later
+ * one takes the press (nw, n, ne, e, se, s, sw, w):
+ *
+ *  - an edge's target reaches 22 px into the selection, and an e or w one
+ *    covers the corners' dots on a selection 44 px tall or less. So on
+ *    touch the edges show only when the shorter side is 88 px or more,
+ *    which leaves a 44 px band through the middle to drag it by; under
+ *    that, the corners (a 240 x 40 text);
+ *  - at 22 px or less, the corners across the shorter side reach each
+ *    other's dots: then the two ends of the longer side, its edges (a thin
+ *    line lengthens by them without tilting).
+ *
  * A handle that doesn't show isn't rendered, so it's out of reach and out
  * of the Tab order as well as out of sight.
  */
@@ -48,19 +61,40 @@ export const HANDLE_REACH_COARSE = {
 
 export const ALL_HANDLES: readonly ResizeHandle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 export const CORNER_HANDLES: readonly ResizeHandle[] = ["nw", "ne", "se", "sw"];
+/** The ends of a wide selection's longer side, and of a tall one's. */
+export const WIDE_ENDS: readonly ResizeHandle[] = ["e", "w"];
+export const TALL_ENDS: readonly ResizeHandle[] = ["n", "s"];
 
 /** Under this many px on its larger side, a selection has one corner handle. */
 export const ONE_CORNER_BELOW_PX = 64;
 /** Under this many, the four corners. */
 export const CORNERS_BELOW_PX = 120;
+/**
+ * On touch, the edges show from this many px on the shorter side: two
+ * targets' reach into the selection and a target-wide band between them.
+ */
+export const EDGES_FROM_COARSE_PX = HANDLE_HIT_COARSE * 2;
+/** On touch, at or under this many the corners across it reach each other's dots. */
+export const ENDS_AT_COARSE_PX = HANDLE_HIT_COARSE / 2;
 
-export type HandleTier = "one" | "corners" | "all";
+/** "ends": the two edges at the ends of the longer side. */
+export type HandleTier = "one" | "ends" | "corners" | "all";
 
-/** Which handles a selection `screenW` x `screenH` px on screen gets. */
-export function handleTier(screenW: number, screenH: number): HandleTier {
-  const side = Math.max(Math.abs(screenW), Math.abs(screenH));
-  if (side < ONE_CORNER_BELOW_PX) return "one";
-  if (side < CORNERS_BELOW_PX) return "corners";
+/**
+ * Which handles a selection `screenW` x `screenH` px on screen gets;
+ * `coarse`, a finger's 44 px targets.
+ */
+export function handleTier(screenW: number, screenH: number, coarse = false): HandleTier {
+  const w = Math.abs(screenW);
+  const h = Math.abs(screenH);
+  const long = Math.max(w, h);
+  if (long < ONE_CORNER_BELOW_PX) return "one";
+  if (coarse) {
+    const short = Math.min(w, h);
+    if (short <= ENDS_AT_COARSE_PX) return "ends";
+    if (short < EDGES_FROM_COARSE_PX) return "corners";
+  }
+  if (long < CORNERS_BELOW_PX) return "corners";
   return "all";
 }
 
@@ -117,21 +151,28 @@ const ONE_CORNER = Object.fromEntries(ALL_HANDLES.map((h) => [h, [h]])) as unkno
 
 /**
  * The handles a selection shows, `box` being its box on screen and `safe`
- * the board's safe rect (both in the viewport's px). `keep`, when given,
- * always shows, and is the one corner of a small selection: the handle a
- * resize is pulling (so it never goes from under the finger), or the
- * corner a moving selection had when it started to move (so it doesn't
- * hop from side to side as the object crosses the board's middle).
+ * the board's safe rect (both in the viewport's px), with a finger's
+ * targets when `coarse`. `keep`, when given, always shows, and is the one
+ * corner of a small selection: the handle a resize is pulling (so it never
+ * goes from under the finger), or the corner a moving selection had when
+ * it started to move (so it doesn't hop from side to side as the object
+ * crosses the board's middle).
  */
 export function handleSubset(
   box: Rect,
   safe: Rect | null,
-  keep: ResizeHandle | null = null
+  keep: ResizeHandle | null = null,
+  coarse = false
 ): readonly ResizeHandle[] {
-  const tier = handleTier(box.w, box.h);
-  if (tier === "all") return ALL_HANDLES;
-  if (tier === "corners") {
-    return keep && !CORNER_HANDLES.includes(keep) ? [...CORNER_HANDLES, keep] : CORNER_HANDLES;
-  }
-  return ONE_CORNER[keep ?? farthestCorner(box, safe)];
+  const tier = handleTier(box.w, box.h, coarse);
+  if (tier === "one") return ONE_CORNER[keep ?? farthestCorner(box, safe)];
+  const shown =
+    tier === "all"
+      ? ALL_HANDLES
+      : tier === "corners"
+        ? CORNER_HANDLES
+        : Math.abs(box.w) >= Math.abs(box.h)
+          ? WIDE_ENDS
+          : TALL_ENDS;
+  return keep && !shown.includes(keep) ? [...shown, keep] : shown;
 }

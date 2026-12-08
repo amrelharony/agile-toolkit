@@ -33,6 +33,7 @@ export function useHandleSubset({
   selectionKey,
   resizing,
   moving,
+  coarse,
 }: {
   /** The selection's box, world units (null: nothing selected). */
   bbox: Rect | null;
@@ -44,9 +45,11 @@ export function useHandleSubset({
   resizing: ResizeHandle | null;
   /** The selection is being dragged. */
   moving: boolean;
+  /** A finger's 44 px targets (the handles' isCoarse). */
+  coarse: boolean;
 }): readonly ResizeHandle[] {
   const box = bbox ? screenBox(bbox, camera) : null;
-  const one = box !== null && handleTier(box.w, box.h) === "one";
+  const one = box !== null && handleTier(box.w, box.h, coarse) === "one";
   const sheet = useBoardChromeStore((s) => s.sheet);
   const { w, h } = size;
   const [safe, setSafe] = useState<Rect | null>(null);
@@ -64,5 +67,5 @@ export function useHandleSubset({
     keep = moving && was?.key === selectionKey ? was.at : farthestCorner(box, safe);
     corner.current = { key: selectionKey, at: keep };
   }
-  return handleSubset(box, safe, keep);
+  return handleSubset(box, safe, keep, coarse);
 }
