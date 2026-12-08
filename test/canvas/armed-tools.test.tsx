@@ -12,6 +12,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { pointerAt, stubBoardLayout } from "./touch-harness";
+import { stickyFixture } from "./object-fixtures";
 
 vi.mock("@/lib/auth/auth-provider", () => ({
   useAuthOptional: () => ({ status: "anonymous", user: null }),
@@ -65,6 +66,10 @@ afterEach(() => {
 
 const board = () => screen.getByRole("application");
 const dock = () => screen.getByRole("toolbar", { name: "Board tools" });
+/** The selection's handles: its resize grips and its rotate slider. */
+const handlesShown = () =>
+  document.querySelector('[style*="cursor: ew-resize"]') !== null ||
+  screen.queryByRole("slider", { name: "Rotate selection" }) !== null;
 const strokes = () =>
   (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
     (o) => o.boardId === BOARD && o.type === "freehand"
@@ -103,7 +108,25 @@ describe("an armed Pen on a compact board", () => {
       "true"
     );
     // No handles: they show only on Select.
-    expect(document.querySelector("[data-resize-handle]")).toBeNull();
+    expect(handlesShown()).toBe(false);
+  });
+
+  it("puts away the handles of what was selected once the Pen is armed", () => {
+    const note = stickyFixture({ id: "note", boardId: BOARD, x: 300, y: 300, w: 120, h: 120 });
+    useWorkspaceStore.setState({ whiteboardObjects: [note] });
+    useCanvasStore.setState({ selection: ["note"] });
+    render(
+      <>
+        <WhiteboardCanvas boardId={BOARD} />
+        <ThumbDock />
+      </>
+    );
+    // On Select, the selection has its handles (the check can see them).
+    expect(handlesShown()).toBe(true);
+    fireEvent.click(within(dock()).getByRole("button", { name: "Pen" }));
+    expect(handlesShown()).toBe(false);
+    stroke("touch", 100, 100);
+    expect(handlesShown()).toBe(false);
   });
 
   it("draws the next stroke over the first, from a press on it, selecting neither", () => {
