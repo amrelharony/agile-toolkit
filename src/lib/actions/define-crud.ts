@@ -159,6 +159,20 @@ interface CrudOptions<T extends { id: string }, L = undefined> {
    */
   listAs?: (items: readonly T[]) => readonly unknown[];
   /**
+   * The confirm card's detail line for create and update (see
+   * ToolAction.confirmDetail), for an entity whose fields the card would
+   * otherwise show as ids of a form it can't hide (a Team Types link's
+   * teams). Gets the fields the call sends (create's entity, update's
+   * patch) and, on update, the record the tab stores; undefined on create.
+   * Not called, and the card reads the fields one by one, when the write
+   * would be refused here anyway: a create with an id already stored, an
+   * update of a record the tab doesn't store. Null to fall back the same way.
+   */
+  confirmDetail?: (
+    sent: Readonly<Record<string, unknown>>,
+    current: T | undefined
+  ) => string | null;
+  /**
    * For an entity whose store `remove` takes other rows with it (a weighted
    * matrix's options and criteria): `describe` says what goes, in the delete
    * verb's description, and `server` does the same on the MCP transport —
@@ -178,6 +192,7 @@ export function defineCrudActions<T extends { id: string }, L = undefined>(
 ): void {
   const { toolId, schema, entityName, selectAll, upsert, remove } = opts;
   const prepare = opts.prepare ?? ((next: T) => next);
+  const ownDetail = opts.confirmDetail;
   // C1: server-side counterpart key for MCP. e.g. "workspace.sprint"
   // → "workspace:sprint" in user_entities. An explicit `serverKind`
   // overrides the derived value for collections whose registered sync
@@ -255,6 +270,15 @@ export function defineCrudActions<T extends { id: string }, L = undefined>(
     category: "write",
     description: `Create a ${entityName}.`,
     paramsSchema: createSchema,
+    ...(ownDetail
+      ? {
+          confirmDetail: (params: { entity: T }) => {
+            const id = params.entity.id;
+            const taken = typeof id === "string" && id && selectAll().some((e) => e.id === id);
+            return taken ? null : ownDetail(params.entity, undefined);
+          },
+        }
+      : {}),
     handler: async (params: { entity: T }): Promise<{ id: string }> => {
       const entity = params.entity;
       const hadExplicitId = typeof entity.id === "string" && entity.id.length > 0;
@@ -329,6 +353,11 @@ export function defineCrudActions<T extends { id: string }, L = undefined>(
     id: z.string(),
     patch: z.record(z.string(), z.unknown()),
   });
+  // Only for the confirm card's words, never parsed: the entity's own fields
+  // under `patch`, so a status reads "In progress" rather than as stored.
+  // Not `.partial()`: zod 4 refuses it on an object with refinements, and the
+  // card reads the fields' schemas, never checks the patch against them.
+  const updateWordsSchema = z.object({ id: z.string(), patch: createEntitySchema });
   registry.register({
     id: `${toolId}.update`,
     toolId,
@@ -336,6 +365,15 @@ export function defineCrudActions<T extends { id: string }, L = undefined>(
     category: "write",
     description: `Update a ${entityName} by id (partial patch merged into existing record).`,
     paramsSchema: updateSchema,
+    wordsSchema: updateWordsSchema,
+    ...(ownDetail
+      ? {
+          confirmDetail: (params: { id: string; patch: Record<string, unknown> }) => {
+            const stored = selectAll().find((e) => e.id === params.id);
+            return stored ? ownDetail(params.patch, stored) : null;
+          },
+        }
+      : {}),
     handler: async (params: {
       id: string;
       patch: Record<string, unknown>;

@@ -42,6 +42,7 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import { dateWords, detailLine, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverDeleteEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import { loadInstrument } from "@/lib/assessments/catalog";
@@ -533,7 +534,15 @@ async function writable(
   return { round, rounds };
 }
 
-async function setRound(store: Store, params: z.infer<typeof SetParams>, onServer: boolean) {
+type SetRoundInput = z.infer<typeof SetParams>;
+
+/**
+ * What set_round writes, or why not: the round as it will be, the fields
+ * that change, and for a pair the partner (and the partner's row as it will
+ * be written too). Shared with its confirm line, so the card reads the rules
+ * the write does.
+ */
+async function planSetRound(store: Store, params: SetRoundInput, onServer: boolean) {
   const found = await writable(store, params.roundId);
   if (!("round" in found)) return { updated: false as const, reason: found.reason };
   const r = found.round;
@@ -541,18 +550,21 @@ async function setRound(store: Store, params: z.infer<typeof SetParams>, onServe
   const next: AssessmentRound = { ...r };
   const fields: string[] = [];
   // A pair writes both rows: the partner as it will be written, once everything else passes.
+  let partner: AssessmentRound | null = null;
   let partnerNext: AssessmentRound | null = null;
   if (params.pairWith === null) {
     if (next.pairId !== undefined) {
+      partner = pairOf(r, teamRounds);
       delete next.pairId;
       fields.push("pairId");
     }
   } else if (params.pairWith !== undefined) {
-    const partner = teamRounds.find((x) => x.id === params.pairWith);
-    const refused = pairProblem(r, partner, teamRounds);
-    if (refused || !partner) {
+    const asked = teamRounds.find((x) => x.id === params.pairWith);
+    const refused = pairProblem(r, asked, teamRounds);
+    if (refused || !asked) {
       return { updated: false as const, reason: refused ?? "That round isn't there any more." };
     }
+    partner = asked;
     const pairId = pairIdFor(r, partner);
     if (pairId !== r.pairId) {
       next.pairId = pairId;
@@ -588,10 +600,15 @@ async function setRound(store: Store, params: z.infer<typeof SetParams>, onServe
   }
   const problem = teamRoundProblem(next, latestDay(onServer));
   if (problem) return { updated: false as const, reason: problem };
-  if (fields.length > 0) {
-    next.updatedAt = nowIso();
-    await store.put(next);
-  }
+  if (fields.length > 0) next.updatedAt = nowIso();
+  return { round: r, next, fields, partner, partnerNext, teamRounds };
+}
+
+async function setRound(store: Store, params: SetRoundInput, onServer: boolean) {
+  const plan = await planSetRound(store, params, onServer);
+  if ("reason" in plan) return plan;
+  const { next, fields, partnerNext, teamRounds } = plan;
+  if (fields.length > 0) await store.put(next);
   if (partnerNext) await store.put(partnerNext);
   if (isConflictView(next)) {
     // A coach's own view: Amr sees its date and level, never its situation or note.
@@ -613,6 +630,45 @@ async function setRound(store: Store, params: z.infer<typeof SetParams>, onServe
   };
 }
 
+/** A round as the page's pair section names one: "“Outside view”, 2 Nov 2026". */
+const roundWords = (r: AssessmentRound) => {
+  const day = dateWords(r.date);
+  return day ? `${quotedWords(r.name)}, ${day}` : quotedWords(r.name);
+};
+
+/**
+ * set_round's confirm card line: the round by its name, then what the call
+ * changes in the page's words: the round it pairs with or is unpaired from,
+ * named as the pair section names it, never by id; the name, the day it was
+ * taken, the sprint and the note. It reads set_round's own plan, so a field
+ * the round already has isn't named; null, for the arguments read one by
+ * one, when set_round would refuse.
+ */
+async function setRoundDetail(params: SetRoundInput): Promise<string | null> {
+  const plan = await planSetRound(browserStore, params, false);
+  if ("reason" in plan) return null;
+  const { round: r, next, partner } = plan;
+  const changed = new Set(plan.fields);
+  const view = isConflictView(r);
+  const fields: DetailField[] = [[view ? "Your view" : "Round", quotedWords(r.name)]];
+  if (partner && params.pairWith === null) fields.push([`Unpair from ${roundWords(partner)}`, ""]);
+  else if (partner && (changed.has("pairId") || plan.partnerNext)) {
+    fields.push(["Pair with", roundWords(partner)]);
+  }
+  if (changed.has("name")) {
+    fields.push([view ? "The situation" : "Round name", quotedWords(next.name)]);
+  }
+  if (changed.has("date")) fields.push(["Taken on", dateWords(next.date) ?? ""]);
+  if (changed.has("sprintId")) {
+    const sprint = (ws().sprints ?? []).find((x) => x.id === next.sprintId);
+    fields.push(sprint ? ["Sprint", quotedWords(sprint.name)] : ["No sprint", ""]);
+  }
+  if (changed.has("note")) {
+    fields.push(next.note ? ["Note", quotedWords(next.note)] : ["Clears the note", ""]);
+  }
+  return detailLine(fields);
+}
+
 registry.register({
   id: "tool.team_assessments.set_round",
   toolId: "tool.team_assessments",
@@ -622,6 +678,7 @@ registry.register({
   description:
     "Change a round's details: {roundId, name? (≤80), date? (YYYY-MM-DD, not in the future; over MCP the server's UTC day and the day after it are accepted), sprintId? (an existing sprint; null clears it), note? (≤1000; \"\" clears it), pairWith? (Zombie Scrum only: a round of the other audience, a team round with a stakeholders' round, neither already paired with another; both rows are written; null unpairs this one)}. Its counts never change. Returns {updated: true, round: {id, name, date, sprintId|null, note|null, paired (the paired round's id, or null)}, fields (what changed)} or {updated: false, reason: 'not_found' | 'example' (example rounds aren't changed) | a sentence}. For a conflict view (conflictViews in list_state), round is only {id, date, level}.",
   paramsSchema: SetParams,
+  confirmDetail: setRoundDetail,
   handler: (params) => setRound(browserStore, params, false),
   mcpHandler: (params, ctx) => setRound(serverStore(ctx.userId), params, true),
 });

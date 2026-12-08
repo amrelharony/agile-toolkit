@@ -233,7 +233,7 @@ import {
 import { strategyMapProblems } from "@/lib/strategy-map/rules";
 import { SCRUM_PATTERN_IDS } from "@/lib/scrum-patterns/ids";
 import { hiringPlanLockProblem } from "@/lib/hiring/lock";
-import { teamRemoval } from "@/lib/team-topologies/model";
+import { linkConfirmLine, teamRemoval } from "@/lib/team-topologies/model";
 import { delegationBoardProblems, teamValueSetProblems } from "@/lib/management-kit/rows";
 import { HYPOTHESIS_UNIT_MAX } from "@/lib/hypotheses/model";
 import { isExampleId } from "@/lib/utils/example-id";
@@ -250,6 +250,7 @@ import { withSessionLogged } from "@/lib/community/model";
 import { readCommunities } from "@/lib/community/read";
 import { productCanvasWriteProblems } from "@/lib/product-canvas/model";
 import { sourceProblem } from "@/lib/ebm/model";
+import { withRetroCardDefaults } from "@/lib/retro/cards";
 import {
   STORY_STATUSES,
   STORY_SPRINT_HISTORY_CAP,
@@ -4238,6 +4239,10 @@ defineCrudActions<RetroBoard>({
   upsert: (x) => ws().upsertRetroBoard(x),
   remove: (id) => ws().removeRetroBoard(id),
   generateId: () => `retro_${nanoid(8)}`,
+  // The schema takes any card shape, and a card written without groupedWith
+  // (or votes, isActionItem, assignee, discussing) is drawn nowhere on the
+  // page while every count holds it: fill the page's defaults on every card.
+  prepare: (next) => withRetroCardDefaults(next),
 });
 
 defineCrudActions<SprintGoal>({
@@ -7686,6 +7691,25 @@ const orgTeamsOn = (env: CrudEnv<TeamInteraction>): Promise<readonly OrgTeam[]> 
     ? serverListEntities<OrgTeam>(env.userId, ORG_TEAM_KIND)
     : Promise.resolve(ws().orgTeams ?? []);
 
+/**
+ * A link's create or update on the confirm card: the two teams by name, as
+ * the page's list says the link, never their ids (linkConfirmLine). Null,
+ * for the fields read one by one, where the write is refused: an update
+ * that leaves the link invalid, a team that isn't on the map, a full map.
+ */
+function teamInteractionDetail(
+  sent: Readonly<Record<string, unknown>>,
+  current: TeamInteraction | undefined
+): string | null {
+  // Read as the update checks its merged record (a create's entity is checked already).
+  const link = TeamInteractionSchema.safeParse({ ...current, ...sent, id: current?.id ?? "" }).data;
+  if (!link) return null;
+  if (!current && (ws().teamInteractions ?? []).length >= TEAM_TOPOLOGY_MAX.interactions) {
+    return null;
+  }
+  return linkConfirmLine(link, sent, ws().orgTeams ?? [], current);
+}
+
 defineCrudActions<TeamInteraction, readonly OrgTeam[]>({
   toolId: "workspace.team_interaction",
   entityName:
@@ -7710,6 +7734,7 @@ defineCrudActions<TeamInteraction, readonly OrgTeam[]>({
       ]);
     }
   },
+  confirmDetail: teamInteractionDetail,
 });
 
 const ReteamingSchema = z

@@ -9,7 +9,9 @@
  *   lines a person adds from Sum up or the debrief are kept, in the record.
  * - "Clear data on this browser" sweeps it by its prefix; the reset
  *   registered here empties it first, so a pending write can't put it back
- *   before the page reloads. Other tabs clear and reload themselves.
+ *   before the page reloads. Other tabs clear and reload themselves. A
+ *   restored backup runs the same reset: it replaces the sessions and plans
+ *   a talk or practice belongs to.
  * - A talk ends at once when its session is deleted or no longer reads,
  *   and a practice when its plan is (Undo brings the record back, not the
  *   talk).
@@ -24,7 +26,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { COACH_TALK_MAX } from "@/lib/ai/tasks/coaching-studio.lite";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { COACH_MODELS, type CoachModel } from "@/lib/stores/workspace-types";
-import { resetOnLocalDataClear } from "@/lib/utils/clear-local-data";
+import { resetOnLocalDataReplaced } from "@/lib/utils/clear-local-data";
 import { cutText } from "@/lib/utils/cut-text";
 import type { CoachTurn } from "./ai-input";
 import { findSession } from "./model";
@@ -206,7 +208,7 @@ let installed = false;
 export function hydrateTalkStore(): void {
   if (!installed) {
     installed = true;
-    resetOnLocalDataClear(() => {
+    resetOnLocalDataReplaced(() => {
       useTalkStore.setState(EMPTY);
     });
     useWorkspaceStore.subscribe((s, prev) => {

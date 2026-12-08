@@ -35,6 +35,7 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import { dateWords, detailLine, quotedList, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   serverGetEntity,
@@ -61,6 +62,7 @@ import { circuitBreaker, cycles, placeBet } from "@/lib/product-canvas/bets";
 import {
   CYCLE_MAX,
   NOTE_MAX,
+  IDEA_STATUS_LABEL,
   REQUESTER_MAX,
   WEEKS_MAX,
   cycleEnd,
@@ -70,7 +72,7 @@ import { ideasOf, inboxCounts, mergeIdeas, rootOf, unmergeIdea } from "@/lib/pro
 import { HYPOTHESIS_TRACKER_ID, linkedTest } from "@/lib/hypotheses/model";
 import { activeGoal } from "@/lib/product-goal/model";
 import { PRODUCT_GOAL_STORE_KEY, visionFromBlob } from "@/lib/product-goal/prefs";
-import { BUILT_FORMATS, PRODUCT_FORMATS } from "@/lib/product-canvas/formats";
+import { BUILT_FORMATS, PRODUCT_FORMATS, sectionDef } from "@/lib/product-canvas/formats";
 import {
   DETAIL_MAX,
   ITEM_MAX,
@@ -80,6 +82,7 @@ import {
   TITLE_MAX,
   boxesFilled,
   canvasGaps,
+  findItem,
   fitLine,
   fitMeter,
   formatOf,
@@ -104,6 +107,7 @@ import {
   withItems,
   withText,
   type CanvasWrite,
+  type ItemPatch,
 } from "@/lib/product-canvas/model";
 import { draftOffer, starterDraft } from "@/lib/product-canvas/starter";
 import { isExampleId } from "@/lib/utils/example-id";
@@ -495,6 +499,26 @@ async function addItems(store: Store, p: z.infer<typeof AddItemsParams>) {
   return { added: true as const, ids: w.ids ?? [], lines: itemCount(w.canvas) };
 }
 
+/** A canvas as this browser holds it, read as the verbs read it; null when there is none. */
+const browserCanvas = (id: string) =>
+  readCanvas((ws().productCanvases ?? []).find((c) => c.id === id));
+
+/**
+ * add_items' confirm card line: the box by its label in the canvas's format
+ * and its first lines quoted ("Box: What they hope for · Lines: “One-click
+ * export”, “Saved filters”"), never the box's id. Null, for the arguments
+ * read one by one, when the add would be refused (the model's withItems).
+ */
+function addItemsConfirmDetail(p: z.infer<typeof AddItemsParams>): string | null {
+  const c = browserCanvas(p.canvasId);
+  const def = c ? sectionDef(formatOf(c), p.section) : null;
+  if (!c || !def || !withItems(c, p.section, p.items, nowIso()).ok) return null;
+  return detailLine([
+    ["Box", def.label],
+    [p.items.length === 1 ? "Line" : "Lines", quotedList(p.items.map((i) => i.text))],
+  ]);
+}
+
 // ──────── tool.product_canvas.add_items ────────
 registry.register({
   id: "tool.product_canvas.add_items",
@@ -504,6 +528,7 @@ registry.register({
   requiresConfirmation: false,
   description: `Add up to 12 lines to the end of one list box on a product canvas, all or none. A line takes an answer only in a box that lists questions, and a fact-or-guess mark only in a box that marks them. A one-line or paragraph box is set with set_field. Returns {added: true, ids, lines}, or {added: false, reason: 'not_found' | 'unknown_section' | 'not_a_list' | 'section_full' | 'canvas_full' | 'too_big' | 'blank' | 'too_long', message} (each box holds its own number of lines, and a canvas ${TOOL_LIST_MAX.canvasItems} in all).`,
   paramsSchema: AddItemsParams,
+  confirmDetail: addItemsConfirmDetail,
   handler: (params) => addItems(browserStore, params),
   mcpHandler: (params, ctx) => addItems(serverStore(ctx.userId), params),
 });
@@ -545,24 +570,59 @@ const UpdateItemParams = z.object({
     ),
 });
 
+/** update_item's change as the model takes it: the fields left out stay. */
+function itemPatch(p: z.infer<typeof UpdateItemParams>): ItemPatch {
+  return {
+    ...(p.text !== undefined ? { text: p.text } : {}),
+    ...(p.detail !== undefined ? { detail: p.detail || null } : {}),
+    ...(p.evidence !== undefined ? { evidence: p.evidence } : {}),
+    ...(p.links !== undefined ? { links: p.links } : {}),
+    ...(p.niceToHave !== undefined ? { niceToHave: p.niceToHave } : {}),
+  };
+}
+
 async function updateItem(store: Store, p: z.infer<typeof UpdateItemParams>) {
   const c = readCanvas(await store.get(p.canvasId));
   if (!c) return { updated: false as const, reason: "not_found" as const };
-  const w = withItemPatch(
-    c,
-    p.itemId,
-    {
-      ...(p.text !== undefined ? { text: p.text } : {}),
-      ...(p.detail !== undefined ? { detail: p.detail || null } : {}),
-      ...(p.evidence !== undefined ? { evidence: p.evidence } : {}),
-      ...(p.links !== undefined ? { links: p.links } : {}),
-      ...(p.niceToHave !== undefined ? { niceToHave: p.niceToHave } : {}),
-    },
-    nowIso()
-  );
+  const w = withItemPatch(c, p.itemId, itemPatch(p), nowIso());
   if (!w.ok) return { updated: false as const, ...refused(w) };
   await store.put(w.canvas);
   return { updated: true as const };
+}
+
+/** A box's word for the lines its lines link to, as its link picker heads them (the page's boxes.tsx). */
+const linkWord = (boxId: string) =>
+  boxId === "eases" ? "Eases" : boxId === "adds" ? "Adds" : "For";
+
+/**
+ * update_item's confirm card line: the line by its words, then what changes
+ * in the page's words; a link names the line it points at by its words,
+ * headed as the box's link picker heads them ("Eases: “Slow checkout”").
+ * A line's id (a short random one, no UUID the card's own reader would
+ * hide) is never shown. Null, for the arguments read one by one, when the
+ * change would be refused (the model's own check, withItemPatch).
+ */
+function updateItemConfirmDetail(p: z.infer<typeof UpdateItemParams>): string | null {
+  const c = browserCanvas(p.canvasId);
+  const found = c ? findItem(c, p.itemId) : null;
+  const patch = itemPatch(p);
+  if (!c || !found || !withItemPatch(c, p.itemId, patch, nowIso()).ok) return null;
+  const fields: DetailField[] = [["Line", quotedWords(found.item.text)]];
+  if (patch.text !== undefined) fields.push(["New words", quotedWords(patch.text)]);
+  if (patch.detail !== undefined) {
+    fields.push(patch.detail ? ["Answer", quotedWords(patch.detail)] : ["Clears the answer", ""]);
+  }
+  // No mark reads as a guess on the page, as it does here.
+  if (patch.evidence !== undefined) fields.push(["", patch.evidence === "fact" ? "Fact" : "Guess"]);
+  if (patch.links !== undefined) {
+    const texts = Array.from(new Set(patch.links)).map((id) => findItem(c, id)?.item.text ?? "");
+    const words = quotedList(texts);
+    fields.push(words ? [linkWord(found.def.id), words] : ["Clears its links", ""]);
+  }
+  if (patch.niceToHave !== undefined) {
+    fields.push(["", patch.niceToHave ? "Nice to have" : "Not nice to have"]);
+  }
+  return detailLine(fields);
 }
 
 // ──────── tool.product_canvas.update_item ────────
@@ -575,6 +635,7 @@ registry.register({
   description:
     "Change one line on a product canvas: its words, a question's answer, its fact-or-guess mark, the lines it links to (checked against the boxes it may link to), or a Shape Up scope's nice-to-have mark. Fields left out stay. New words go only on a list box's line: a one-line or paragraph box (the launch date among them) is set with set_field, and its words here are refused as 'not_a_list'. Returns {updated: true}, or {updated: false, reason: 'not_found' | 'not_a_list' | 'blank' | 'too_long' | 'bad_field' | 'too_big', message}.",
   paramsSchema: UpdateItemParams,
+  confirmDetail: updateItemConfirmDetail,
   handler: (params) => updateItem(browserStore, params),
   mcpHandler: (params, ctx) => updateItem(serverStore(ctx.userId), params),
 });
@@ -606,6 +667,28 @@ async function setField(store: Store, p: z.infer<typeof SetFieldParams>) {
   return { set: true as const, cleared: !text?.trim() };
 }
 
+/**
+ * set_field's confirm card line: the box by its label in the canvas's format
+ * and its words, quoted, or a day as a person writes one ("Box: Launch date
+ * · Text: 1 Mar 2027"); "Clears the box" for none. Never the box's id. Null,
+ * for the arguments read one by one, when the set would be refused (a launch
+ * date that isn't a day ahead, or the model's withText).
+ */
+function setFieldConfirmDetail(p: z.infer<typeof SetFieldParams>): string | null {
+  const c = browserCanvas(p.canvasId);
+  const def = c ? sectionDef(formatOf(c), p.field) : null;
+  if (!c || !def) return null;
+  let text = p.text;
+  if (p.field === "launch-date" && text) {
+    const v = validateLaunchDate(text, todayIso(), { typed: true });
+    if (!v.ok) return null;
+    text = v.values;
+  }
+  if (!withText(c, p.field, text, nowIso()).ok) return null;
+  const words = text?.trim() ? (dateWords(text) ?? quotedWords(text)) : "";
+  return detailLine([["Box", def.label], words ? ["Text", words] : ["Clears the box", ""]]);
+}
+
 // ──────── tool.product_canvas.set_field ────────
 registry.register({
   id: "tool.product_canvas.set_field",
@@ -616,6 +699,7 @@ registry.register({
   description:
     "Set or clear a one-line or paragraph box on a product canvas (the vision, a pitch part, the customer group, the business problem, a press release part, the launch date, an idea's problem and our idea, a business case's epic, expectations and costs, a Shape Up pitch's problem and solution). Returns {set: true, cleared}, or {set: false, reason: 'not_found' | 'unknown_section' | 'not_an_answer' | 'too_long' | 'bad_date' | 'canvas_full' | 'too_big', message}.",
   paramsSchema: SetFieldParams,
+  confirmDetail: setFieldConfirmDetail,
   handler: (params) => setField(browserStore, params),
   mcpHandler: (params, ctx) => setField(serverStore(ctx.userId), params),
 });
@@ -756,6 +840,42 @@ async function triageIdea(store: Store, p: z.infer<typeof TriageParams>) {
   return { triaged: true as const, status: p.status };
 }
 
+/**
+ * triage_idea's confirm card line: the idea by its title and the status as
+ * the inbox says it; a merge names the idea it ends up in by its title
+ * ("Merge into: “Dark mode”"), never its id (pcanvas_…, no UUID the card's
+ * own reader would hide). A note reads as the decline form's "Why not". Null,
+ * for the arguments read one by one, when the triage would be refused (the
+ * model's own checks: mergeIdeas, unmergeIdea, withIdeaStatus).
+ */
+function triageConfirmDetail(p: z.infer<typeof TriageParams>): string | null {
+  const rows = readCanvases(ws().productCanvases);
+  const idea = rows.find((c) => c.id === p.canvasId);
+  if (!idea || idea.format !== "idea") return null;
+  const now = nowIso();
+  const fields: DetailField[] = [["Idea", quotedWords(idea.title)]];
+  if (p.status === "merged") {
+    const into = rows.find((c) => c.id === p.mergeInto);
+    if (!into || into.format !== "idea" || isExampleId(into.id) !== isExampleId(idea.id)) {
+      return null;
+    }
+    // The idea it ends up in: a merged one passes it on to its own root.
+    const m = mergeIdeas(idea, into, sameWorld(idea, rows), now);
+    if (!m.ok) return null;
+    fields.push(["Merge into", quotedWords(m.root.title)]);
+    return detailLine(fields);
+  }
+  const check =
+    idea.intake?.status === "merged"
+      ? unmergeIdea(idea, p.status, p.note, sameWorld(idea, rows), now)
+      : withIdeaStatus(idea, p.status, p.note, now);
+  if (!check.ok) return null;
+  fields.push(["Status", IDEA_STATUS_LABEL[p.status]]);
+  const note = quotedWords(p.note ?? "");
+  if (note) fields.push([p.status === "declined" ? "Why not" : "Note", note]);
+  return detailLine(fields);
+}
+
 // ──────── tool.product_canvas.triage_idea ────────
 registry.register({
   id: "tool.product_canvas.triage_idea",
@@ -766,6 +886,7 @@ registry.register({
   description:
     "Set an idea's status in the inbox: assessing, accepted, declined (with a note saying why) or merged into the idea it repeats (mergeInto; its demand and who asked move to that idea's root). Any other status on a merged idea takes it out of its merge: the ideas it went into give its demand back (who asked stays listed there), and outOf names the root it left. It sets the status only and sends nothing: an accepted idea goes to the backlog or the Opportunity Tree from the page. Returns {triaged: true, status, into?, demand?, outOf?}, or {triaged: false, reason: 'not_found' | 'wrong_format' | 'needs_target' | 'needs_note' | 'merged' | 'self_merge' | 'too_long' | 'too_big', message}.",
   paramsSchema: TriageParams,
+  confirmDetail: triageConfirmDetail,
   handler: (params) => triageIdea(browserStore, params),
   mcpHandler: (params, ctx) => triageIdea(serverStore(ctx.userId), params),
 });

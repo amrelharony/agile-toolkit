@@ -9,7 +9,8 @@
  *    nothing at all);
  *  - every tool the history already called, even when ranking and the page
  *    fill the list (the request replays those calls);
- *  - nothing new for a plain question;
+ *  - for a plain question, only the open page's reads (nothing off a tool
+ *    page), so Amr can still read the board a question turns out to be about;
  *  - nothing at all while the browser has a visitor live room open, in this
  *    tab or another, the history's tools included.
  */
@@ -110,6 +111,12 @@ describe("isPlainQuestion", () => {
     "why do teams estimate in points",
     "Explain the Cynefin framework",
     "Is RICE better than ICE?",
+    // Naming a board, a step or a phase is still a question about the method.
+    "What is a Kanban board?",
+    "What's the first step of a retro?",
+    "Which phase comes after voting?",
+    "What columns does a Kanban board have?",
+    "Why do teams use dot votes?",
   ])("treats %j as a plain question", (text) => {
     expect(isPlainQuestion(text)).toBe(true);
   });
@@ -201,15 +208,74 @@ describe("buildVisitorTurnTools on the real registry", () => {
     expect(names("zzqx", "/retro")).toContain("tool_retro_add_card");
   });
 
-  it("offers nothing for a plain question", () => {
-    expect(names("How do I run a retro?", "retro")).toEqual([]);
+  const isRead = (name: string) => registry.resolve(name)?.category === "read";
+
+  it("offers a plain question only the open page's reads, and nothing off a tool page", () => {
+    const offered = names("How do I run a retro?", "retro");
+    expect(offered).toContain("tool_retro_list_state");
+    expect(offered.every(isRead)).toBe(true);
+    // The page's own reads: the retro's, and the team map it reads an
+    // overall retro's teams from.
+    expect(offered.every((n) => /retro|org_team/.test(n))).toBe(true);
+    expect(offered).not.toContain("tool_retro_add_card");
     expect(names("What is WSJF?", null)).toEqual([]);
   });
 
-  it("offers only the Scrum Guide's two reads to a plain question that names the Guide", () => {
+  it("offers the Scrum Guide's two reads to a plain question that names the Guide, first", () => {
     const reads = ["tool_scrum_guide_search_guide", "tool_scrum_guide_read_section"];
     expect(names("What does the Scrum Guide say about the Sprint Goal?", null)).toEqual(reads);
-    expect(names("what does the scrum guide say about done?", "retro")).toEqual(reads);
+    // On a tool page the page's own reads follow them, and nothing that changes.
+    const onRetro = names("what does the scrum guide say about done?", "retro");
+    expect(onRetro.slice(0, 2)).toEqual(reads);
+    expect(onRetro).toContain("tool_retro_list_state");
+    expect(onRetro.every(isRead)).toBe(true);
+  });
+
+  // The core workspace reads stand in for a page's own actions on an action
+  // request only: a plain question there is about the page, not the workspace.
+  it("offers a plain question on a page with no actions of its own nothing", () => {
+    expect(names("What is WSJF?", "comics")).toEqual([]);
+    expect(names("Who is on the team?", "comics")).toEqual([]);
+    expect(names("What is a tech radar?", "tech-radar")).toEqual([]);
+  });
+
+  it("keeps only the history's tools for a plain question on such a page", () => {
+    const obscure = "tool.token_cost_tracker.list_state";
+    const history = [
+      user("how much did we spend on tokens", "u0"),
+      assistantCall(claudeNameFromId(obscure)),
+      toolResult("call_a1"),
+    ];
+    expect(names("What is WSJF?", "comics", history)).toEqual([claudeNameFromId(obscure)]);
+  });
+
+  it("still offers a plain question the reads a page borrows from another tool", () => {
+    const offered = names("How does a three-point estimate work?", "estimation-guide");
+    expect(offered).toContain("tool_planning_poker_list_state");
+    expect(offered.every(isRead)).toBe(true);
+    expect(offered.some((n) => n.startsWith("workspace_"))).toBe(false);
+  });
+
+  it("still offers an action request on a page with no actions of its own the core reads", () => {
+    const offered = names("zzqx", "comics");
+    expect(offered).toContain("workspace_team_member_list");
+    expect(offered).toContain("workspace_sprint_list");
+    expect(offered.every(isRead)).toBe(true);
+  });
+
+  it.each([
+    "How many cards and which phase?",
+    "Which phase is the board in?",
+    "What's left?",
+    "What’s still left?",
+    "What phase are we in?",
+    "What step am I on?",
+    "Which card has the most votes?",
+    "Has everyone voted?",
+  ])("lets Amr read the board for %j, which asks how the open page stands", (text) => {
+    const offered = names(text, "retro");
+    expect(offered).toContain("tool_retro_list_state");
+    expect(offered.every(isRead)).toBe(true);
   });
 
   it("keeps every tool the history called, even past a full list", () => {
@@ -225,8 +291,11 @@ describe("buildVisitorTurnTools on the real registry", () => {
     const offered = names(text, "retro", history);
     expect(offered).toContain(claudeNameFromId(obscure));
     expect(offered.length).toBeLessThanOrEqual(VISITOR_LIMITS.maxTools);
-    // A plain question keeps the history's tools and adds nothing.
-    expect(names("What is WSJF?", "retro", history)).toEqual([claudeNameFromId(obscure)]);
+    // A plain question keeps the history's tools and adds only the page's reads.
+    const plain = names("What is WSJF?", "retro", history);
+    expect(plain.at(-1)).toBe(claudeNameFromId(obscure));
+    expect(plain.every(isRead)).toBe(true);
+    expect(names("What is WSJF?", null, history)).toEqual([claudeNameFromId(obscure)]);
   });
 
   it("drops a canvas call from history instead of offering it", () => {
@@ -270,8 +339,10 @@ describe("buildVisitorTurnTools in a visitor live room", () => {
   });
 
   it("offers nothing from the history either", () => {
-    expect(names("What is WSJF?", "retro", history)).toEqual([claudeNameFromId(obscure)]);
+    expect(names("What is WSJF?", null, history)).toEqual([claudeNameFromId(obscure)]);
+    expect(names("What is WSJF?", "retro", history)).toContain(claudeNameFromId(obscure));
     goLive();
+    expect(names("What is WSJF?", null, history)).toEqual([]);
     expect(names("What is WSJF?", "retro", history)).toEqual([]);
     expect(names("add a card 'flaky CI'", "retro", history)).toEqual([]);
   });

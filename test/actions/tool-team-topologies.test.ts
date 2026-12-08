@@ -11,7 +11,8 @@
  *   3. add_team / update_team: names once on the map, one team ours, the
  *      cap, examples refused, null clearing a field
  *   4. set_interaction / end_interaction: teams by id or name, the live link
- *      for the same pair and mode updated, the refusals
+ *      for the same pair and mode updated, the refusals; the confirm card
+ *      names both teams, never their ids
  *   5. record_load: counts checked as the count entry checks them
  *      (checkCounts' sentence), thin statements held back, the future and
  *      examples refused
@@ -247,6 +248,48 @@ describe("set_interaction and end_interaction", () => {
       set: false,
       reason: "example",
     });
+  });
+
+  it("names both teams on the confirm card as the page's list does, never their ids", async () => {
+    const action = registry.get("tool.team_topologies.set_interaction")!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    const PAY = "orgteam_Ab12Cd34";
+    const DATA = "orgteam_Xy98Zw76";
+    seed({
+      teams: [team(PAY, "Payments"), team(DATA, "Data"), team(exampleId("x"), "Ex")],
+      links: [link("tint_live", DATA, PAY, { mode: "collaboration", purpose: "Shared model" })],
+    });
+    // By id, as list_state hands them out: the names, the mode as the list says it.
+    const facilitating = await detail({
+      from: PAY,
+      to: DATA,
+      mode: "facilitating",
+      until: "2027-01-31",
+    });
+    expect(facilitating).toBe("“Payments” → “Data”, facilitating · Until: 31 Jan 2027");
+    expect(facilitating).not.toContain("orgteam_");
+    // By name, ignoring case; a service link drops its end day, so the card doesn't say one.
+    expect(
+      await detail({
+        from: "data",
+        to: "PAYMENTS",
+        mode: "x-as-a-service",
+        until: "2027-01-31",
+        status: "planned",
+      })
+    ).toBe("“Data” → “Payments”, as a service · Where it stands: Planned");
+    // The live collaboration either way round is the one updated, as it is saved.
+    expect(await detail({ from: PAY, to: DATA, mode: "collaboration", purpose: "" })).toBe(
+      "“Data” and “Payments”, collaborating · Clears what it's for"
+    );
+    // set_interaction would refuse: the card falls back to its own reading.
+    expect(await detail({ from: PAY, to: "Nobody", mode: "facilitating" })).toBeNull();
+    expect(await detail({ from: PAY, to: "payments", mode: "facilitating" })).toBeNull();
+    expect(await detail({ from: PAY, to: exampleId("x"), mode: "facilitating" })).toBeNull();
+    expect(
+      await detail({ from: PAY, to: DATA, mode: "facilitating", until: "2027-02-30" })
+    ).toBeNull();
   });
 
   it("ends a link, and refuses an unknown one", async () => {

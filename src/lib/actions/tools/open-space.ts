@@ -30,6 +30,7 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import { detailLine, quotedWords, type DetailField } from "../confirm-words";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -39,6 +40,8 @@ import {
   type HandoffRouteId,
   type OpenSpaceEvent,
   type OpenSpaceSession,
+  type OpenSpaceSlot,
+  type OpenSpaceSpace,
   type RetroBoard,
   type Story,
 } from "@/lib/stores/workspace-types";
@@ -55,12 +58,15 @@ import {
   fitsRow,
   goingOf,
   isDay,
+  isPlaced,
   layoutOf,
   lineKey,
   newActionId,
   newOpenSpaceEventId,
   newSession,
   newSessionId,
+  oneLine,
+  placeName,
   readOpenSpaceEvent,
   readOpenSpaceEvents,
   realEvents,
@@ -392,31 +398,61 @@ type PlaceReason =
   | "taken"
   | "too_big";
 
-async function placeSession(store: Store, params: z.infer<typeof PlaceParams>) {
-  const refuse = (reason: PlaceReason) => ({ placed: false as const, reason });
-  const found = await writable(store, params.eventId);
-  if (!("event" in found)) return refuse(found.reason);
+type PlaceInput = z.infer<typeof PlaceParams>;
+
+const refusePlace = (reason: PlaceReason) => ({ placed: false as const, reason });
+
+/**
+ * Where place_session puts the session, or why not (all but "too_big",
+ * which save checks): the event as it is and with the session moved, the
+ * session, and the slot and space it goes to (none when it comes off the
+ * agenda). Shared with its confirm line, so the card reads the rules the
+ * write does.
+ */
+function planPlace(
+  found: { event: OpenSpaceEvent } | { reason: "not_found" | "example" },
+  params: PlaceInput
+):
+  | {
+      event: OpenSpaceEvent;
+      next: OpenSpaceEvent;
+      session: OpenSpaceSession;
+      slot: OpenSpaceSlot | null;
+      space: OpenSpaceSpace | null;
+    }
+  | ReturnType<typeof refusePlace> {
+  if (!("event" in found)) return refusePlace(found.reason);
   const e = found.event;
   const session = e.sessions.find((s) => s.id === params.sessionId);
-  if (!session) return refuse("not_found");
+  if (!session) return refusePlace("not_found");
   let to: BoardCell;
+  let slot: OpenSpaceSlot | null = null;
+  let space: OpenSpaceSpace | null = null;
   if (params.slot === null && params.space === null) to = { col: null, row: null };
-  else if (params.slot === null || params.space === null) return refuse("needs_both");
+  else if (params.slot === null || params.space === null) return refusePlace("needs_both");
   else {
-    const slot =
+    slot =
       e.slots.find((s) => s.id === params.slot) ??
-      e.slots.find((s) => lineKey(s.label) === lineKey(params.slot ?? ""));
-    if (!slot) return refuse("unknown_slot");
-    const space =
+      e.slots.find((s) => lineKey(s.label) === lineKey(params.slot ?? "")) ??
+      null;
+    if (!slot) return refusePlace("unknown_slot");
+    space =
       e.spaces.find((s) => s.id === params.space) ??
-      e.spaces.find((s) => lineKey(s.name) === lineKey(params.space ?? ""));
-    if (!space) return refuse("unknown_space");
+      e.spaces.find((s) => lineKey(s.name) === lineKey(params.space ?? "")) ??
+      null;
+    if (!space) return refusePlace("unknown_space");
     to = { col: space.id, row: slot.id };
   }
   const moved = moveCard(e.sessions, session.id, to, layoutOf(e));
-  if (moved.refused) return refuse(to.col === null ? "not_found" : "taken");
-  const next = { ...e, sessions: moved.cards };
-  if (moved.cards !== e.sessions && !(await save(store, next))) return refuse("too_big");
+  if (moved.refused) return refusePlace(to.col === null ? "not_found" : "taken");
+  return { event: e, next: { ...e, sessions: moved.cards }, session, slot, space };
+}
+
+async function placeSession(store: Store, params: PlaceInput) {
+  const plan = planPlace(await writable(store, params.eventId), params);
+  if ("reason" in plan) return plan;
+  const { event: e, next, session } = plan;
+  if (next.sessions !== e.sessions && !(await save(store, next))) return refusePlace("too_big");
   const now = next.sessions.find((s) => s.id === session.id) ?? session;
   return {
     placed: true as const,
@@ -428,6 +464,24 @@ async function placeSession(store: Store, params: z.infer<typeof PlaceParams>) {
   };
 }
 
+/**
+ * place_session's confirm card line: the session by its title, then the
+ * space and the time slot as the agenda labels them, or, when it comes off
+ * the agenda, where it was ("Garden, 10:00", as the board names a cell),
+ * never their ids. It reads place_session's own plan; null, for the
+ * arguments read one by one, when place_session would refuse.
+ */
+async function placeSessionDetail(params: PlaceInput): Promise<string | null> {
+  const plan = planPlace(await writable(browserStore, params.eventId), params);
+  if ("reason" in plan) return null;
+  const { event: e, session, slot, space } = plan;
+  const fields: DetailField[] = [["Session", quotedWords(session.text)]];
+  if (slot && space)
+    fields.push(["Space", oneLine(space.name)], ["Time slot", oneLine(slot.label)]);
+  else if (isPlaced(e, session)) fields.push(["From", placeName(e, session)]);
+  return detailLine(fields);
+}
+
 registry.register({
   id: `${TOOL}.place_session`,
   toolId: TOOL,
@@ -437,6 +491,10 @@ registry.register({
   description:
     "Place a session on an event's agenda: in a time slot and a space (each by id, or by label or name, case ignored), or take it off the agenda with slot and space both null. A space holds one session a slot. Returns {placed: true, slot|null, space|null, clashes (sentences: the convener in two sessions at once, more going than the space seats)} or {placed: false, reason: 'not_found' | 'example' | 'needs_both' (give both, or neither) | 'unknown_slot' | 'unknown_space' | 'taken' (another session is there) | 'too_big' (the event is too big to save)}.",
   paramsSchema: PlaceParams,
+  // One verb either way: the button says which will happen.
+  confirmLabel: ({ slot, space }) =>
+    slot === null && space === null ? "Take this session off the agenda" : "Place this session",
+  confirmDetail: placeSessionDetail,
   handler: (params) => placeSession(browserStore, params),
   mcpHandler: (params, ctx) => placeSession(serverStore(ctx.userId), params),
 });

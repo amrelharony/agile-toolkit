@@ -6,7 +6,8 @@
  * by text, nested lists, tables, quotes, code, an Arabic reply). Each pins
  * its blocks, and every prefix of each (as it streams) parses the same with
  * the caching parser as from scratch, and the same cut into segments as
- * whole. The rendered DOM is checked in markdown-render.test.tsx.
+ * whole, and never takes back a table it has drawn. The rendered DOM is
+ * checked in markdown-render.test.tsx.
  */
 
 import { createElement } from "react";
@@ -188,6 +189,15 @@ describe("parseBlocks", () => {
 
   it("merges consecutive non-special lines into one paragraph", () => {
     expect(parseBlocks("line one\nline two")).toEqual([{ type: "p", text: "line one\nline two" }]);
+  });
+
+  it("keeps as text a header a stray backtick merged, rather than hide its columns", () => {
+    const src = "| it`s | B | `C` |\n|---|---|---|\n| 1 | 2 | 3 |";
+    expect(parseBlocks(src)).toEqual([{ type: "p", text: src }]);
+    // A pipe inside code in a header that matches its separator still works.
+    expect(parseBlocks("| `a|b` | Does |\n|---|---|\n| x | y |")).toEqual([
+      { type: "table", head: ["`a|b`", "Does"], align: [null, null], rows: [["x", "y"]] },
+    ]);
   });
 });
 
@@ -421,6 +431,486 @@ const CORPUS: Reply[] = [
     blocks: [{ type: "p", text: "| Tool | Use |\n| --" }],
   },
   {
+    name: "a three column table still streaming its separator stays text",
+    src: lines("| A | B | C |", "|---|"),
+    blocks: [{ type: "p", text: "| A | B | C |\n|---|" }],
+  },
+  {
+    name: "a header with a trailing empty cell over a shorter separator",
+    src: lines("| Tool | Use | |", "|---|---|", "| Retro | Look back | |"),
+    blocks: [
+      {
+        type: "table",
+        head: ["Tool", "Use"],
+        align: [null, null],
+        rows: [["Retro", "Look back"]],
+      },
+    ],
+  },
+  {
+    name: "a separator with a trailing empty cell",
+    src: lines("| Tool | Use |", "|---|--:| |", "| Retro | 45 min |"),
+    blocks: [
+      {
+        type: "table",
+        head: ["Tool", "Use"],
+        align: [null, "right"],
+        rows: [["Retro", "45 min"]],
+      },
+    ],
+  },
+  {
+    name: "a header with blank cells the separator counts keeps those columns",
+    src: lines("| Item | | |", "|---|---|---|", "| Login | 3 | done |"),
+    blocks: [
+      {
+        type: "table",
+        head: ["Item", "", ""],
+        align: [null, null, null],
+        rows: [["Login", "3", "done"]],
+      },
+    ],
+  },
+  {
+    // The separator says there are three columns: the header gets a blank
+    // cell, so the row's third cell is kept, not dropped.
+    name: "a separator with more cells than the header",
+    src: lines("| Step | Owner |", "|:---|---|---:|", "| Plan | Ann | extra |"),
+    blocks: [
+      {
+        type: "table",
+        head: ["Step", "Owner", ""],
+        align: ["left", null, "right"],
+        rows: [["Plan", "Ann", "extra"]],
+      },
+    ],
+  },
+  {
+    name: "a separator with fewer cells than the header, once a row follows",
+    src: lines("| Step | Owner | When |", "|---|:-:|", "| Plan | Ann | Monday |"),
+    blocks: [
+      {
+        type: "table",
+        head: ["Step", "Owner", "When"],
+        align: [null, "center", null],
+        rows: [["Plan", "Ann", "Monday"]],
+      },
+    ],
+  },
+  {
+    name: "a separator with fewer cells and nothing after it stays text",
+    src: lines("| Step | Owner | When |", "|---|---|", "", "That is all."),
+    blocks: [
+      { type: "p", text: "| Step | Owner | When |\n|---|---|" },
+      { type: "p", text: "That is all." },
+    ],
+  },
+  {
+    name: "two tables with no blank line between them",
+    src: lines(
+      "Before the sprint:",
+      "| Task | Owner |",
+      "|---|---|",
+      "| Plan | Ann |",
+      "| Phase | When |",
+      "| --- | --- |",
+      "| Review | Friday |"
+    ),
+    blocks: [
+      { type: "p", text: "Before the sprint:" },
+      { type: "table", head: ["Task", "Owner"], align: [null, null], rows: [["Plan", "Ann"]] },
+      {
+        type: "table",
+        head: ["Phase", "When"],
+        align: [null, null],
+        rows: [["Review", "Friday"]],
+      },
+    ],
+  },
+  {
+    // No cell above the dashes is a number, so the lone-dash rule is what
+    // keeps "| - | - |" a row (the totals-row case covers the number rule).
+    name: "a row of lone dashes stays a row",
+    src: lines("| Name | Role |", "|---|---|", "| Ann | Lead |", "| - | - |", "| Bo | Dev |"),
+    blocks: [
+      {
+        type: "table",
+        head: ["Name", "Role"],
+        align: [null, null],
+        rows: [
+          ["Ann", "Lead"],
+          ["-", "-"],
+          ["Bo", "Dev"],
+        ],
+      },
+    ],
+  },
+  {
+    // A blank header cell past the separator is still a column once a row
+    // fills it, so the row's words are not cut.
+    name: "a blank last header cell that the rows fill",
+    src: lines("| Item | Owner | |", "|---|---|", "| Plan | Ann | Monday |", "| Ship | Bo |"),
+    blocks: [
+      {
+        type: "table",
+        head: ["Item", "Owner", ""],
+        align: [null, null, null],
+        rows: [
+          ["Plan", "Ann", "Monday"],
+          ["Ship", "Bo", ""],
+        ],
+      },
+    ],
+  },
+  {
+    name: "a blank last header cell that no row fills",
+    src: lines("| Item | Owner | |", "|---|---|", "| Plan | Ann |"),
+    blocks: [
+      { type: "table", head: ["Item", "Owner"], align: [null, null], rows: [["Plan", "Ann"]] },
+    ],
+  },
+  {
+    // While it streams, "|---|---|:" is a separator still being written,
+    // never a line that stops being one.
+    name: "a separator whose last cell opens with a colon",
+    src: lines("| Step | Owner |", "|---|---|:--|", "| Plan | Ann | soon |"),
+    blocks: [
+      {
+        type: "table",
+        head: ["Step", "Owner", ""],
+        align: [null, null, "left"],
+        rows: [["Plan", "Ann", "soon"]],
+      },
+    ],
+  },
+  {
+    // Cells a stray backtick ran together: text from start to end, never a
+    // table for a moment while the separator is written.
+    name: "a header a stray backtick merged stays text",
+    src: lines("| it`s | B | `C` |", "|---|---|---|", "| 1 | 2 | 3 |"),
+    blocks: [{ type: "p", text: lines("| it`s | B | `C` |", "|---|---|---|", "| 1 | 2 | 3 |") }],
+  },
+  {
+    name: "a row of short dashes stays a row",
+    src: lines("| Name | Role |", "|---|---|", "| Ann | Lead |", "| -- | -- |", "| Bo | Dev |"),
+    blocks: [
+      {
+        type: "table",
+        head: ["Name", "Role"],
+        align: [null, null],
+        rows: [
+          ["Ann", "Lead"],
+          ["--", "--"],
+          ["Bo", "Dev"],
+        ],
+      },
+    ],
+  },
+  {
+    name: "a row that opens with short dashes stays a row while it streams",
+    src: lines(
+      "| Change | Delta |",
+      "|---|---|",
+      "| Velocity | 3 |",
+      "| -- | -3 |",
+      "| Scope | 2 |"
+    ),
+    blocks: [
+      {
+        type: "table",
+        head: ["Change", "Delta"],
+        align: [null, null],
+        rows: [
+          ["Velocity", "3"],
+          ["--", "-3"],
+          ["Scope", "2"],
+        ],
+      },
+    ],
+  },
+  {
+    name: "a row that opens with long dashes never starts a table while it streams",
+    src: lines(
+      "| Item | Change |",
+      "|---|---|",
+      "| Scope | grew |",
+      "| --- | -2 points |",
+      "| Goal | kept |"
+    ),
+    blocks: [
+      {
+        type: "table",
+        head: ["Item", "Change"],
+        align: [null, null],
+        rows: [
+          ["Scope", "grew"],
+          ["---", "-2 points"],
+          ["Goal", "kept"],
+        ],
+      },
+    ],
+  },
+  {
+    name: "a separator line above a totals row keeps the row above it a row",
+    src: lines(
+      "| Item | Points |",
+      "|---|---|",
+      "| Login | 3 |",
+      "| Search | 5 |",
+      "|---|---|",
+      "| **Total** | **8** |"
+    ),
+    blocks: [
+      {
+        type: "table",
+        head: ["Item", "Points"],
+        align: [null, null],
+        rows: [
+          ["Login", "3"],
+          ["Search", "5"],
+          ["---", "---"],
+          ["**Total**", "**8**"],
+        ],
+      },
+    ],
+  },
+  {
+    // An amount with a unit or a currency sign is data too, so the rows
+    // above a totals row's separator stay rows.
+    name: "a totals row under amounts with units stays in the one table",
+    src: lines(
+      "| Item | Size |",
+      "|---|---|",
+      "| Login | 3 pts |",
+      "| Search | 5 pts |",
+      "|---|---|",
+      "| **Total** | **8 pts** |"
+    ),
+    blocks: [
+      {
+        type: "table",
+        head: ["Item", "Size"],
+        align: [null, null],
+        rows: [
+          ["Login", "3 pts"],
+          ["Search", "5 pts"],
+          ["---", "---"],
+          ["**Total**", "**8 pts**"],
+        ],
+      },
+    ],
+  },
+  {
+    // Points written out, a timebox in minutes, a figure in brackets: still data.
+    name: "a totals row under amounts written in words stays in the one table",
+    src: lines(
+      "| Item | Points |",
+      "|---|---|",
+      "| Login | 3 points |",
+      "| Search | 5 points |",
+      "|---|---|",
+      "| **Total** | **8 points** |",
+      "",
+      "| Event | Timebox |",
+      "|---|---|",
+      "| Review | 15 minutes |",
+      "|---|---|",
+      "| Total | (15) |"
+    ),
+    blocks: [
+      {
+        type: "table",
+        head: ["Item", "Points"],
+        align: [null, null],
+        rows: [
+          ["Login", "3 points"],
+          ["Search", "5 points"],
+          ["---", "---"],
+          ["**Total**", "**8 points**"],
+        ],
+      },
+      {
+        type: "table",
+        head: ["Event", "Timebox"],
+        align: [null, null],
+        rows: [
+          ["Review", "15 minutes"],
+          ["---", "---"],
+          ["Total", "(15)"],
+        ],
+      },
+    ],
+  },
+  {
+    // Models miscount a totals row's separator: too many cells under a
+    // two-column table, or as few as the header they wrote over a longer
+    // separator of their own. The row above it is still a row.
+    name: "a totals row stays in its table when its separator's cells are miscounted",
+    src: lines(
+      "| Story | Points |",
+      "|---|---|",
+      "| Login | 3 |",
+      "| Search | 5 |",
+      "|---|---|---|",
+      "| **Total** | **8** |",
+      "",
+      "| Story | Points |",
+      "|---|---|---|",
+      "| Login | 3 |",
+      "| Search | 5 |",
+      "|---|---|",
+      "| **Total** | **8** |"
+    ),
+    blocks: [
+      {
+        type: "table",
+        head: ["Story", "Points"],
+        align: [null, null],
+        rows: [
+          ["Login", "3"],
+          ["Search", "5"],
+          ["---", "---"],
+          ["**Total**", "**8**"],
+        ],
+      },
+      {
+        type: "table",
+        head: ["Story", "Points", ""],
+        align: [null, null, null],
+        rows: [
+          ["Login", "3", ""],
+          ["Search", "5", ""],
+          ["---", "---", ""],
+          ["**Total**", "**8**", ""],
+        ],
+      },
+    ],
+  },
+  {
+    // A header wider than the table is a new table's, whatever it holds, so
+    // the second table keeps its third column.
+    name: "a second table of another width with a year in its header",
+    src: lines(
+      "| Team | Size |",
+      "|---|---|",
+      "| Core | 5 |",
+      "| Metric | 2025 | 2026 |",
+      "|---|---|---|",
+      "| Velocity | 30 | 34 |"
+    ),
+    blocks: [
+      { type: "table", head: ["Team", "Size"], align: [null, null], rows: [["Core", "5"]] },
+      {
+        type: "table",
+        head: ["Metric", "2025", "2026"],
+        align: [null, null, null],
+        rows: [["Velocity", "30", "34"]],
+      },
+    ],
+  },
+  {
+    name: "a totals row under amounts of money stays in the one table",
+    src: lines("| Item | Cost |", "|---|---|", "| Hosting | $12 |", "|---|---|", "| Total | $12 |"),
+    blocks: [
+      {
+        type: "table",
+        head: ["Item", "Cost"],
+        align: [null, null],
+        rows: [
+          ["Hosting", "$12"],
+          ["---", "---"],
+          ["Total", "$12"],
+        ],
+      },
+    ],
+  },
+  {
+    name: "two tables with no blank line between them, the second divider compact",
+    src: lines(
+      "| Task | Owner |",
+      "|-|-|",
+      "| Plan | Ann |",
+      "| Phase | When |",
+      "|-|-|",
+      "| Review | Friday |"
+    ),
+    blocks: [
+      { type: "table", head: ["Task", "Owner"], align: [null, null], rows: [["Plan", "Ann"]] },
+      {
+        type: "table",
+        head: ["Phase", "When"],
+        align: [null, null],
+        rows: [["Review", "Friday"]],
+      },
+    ],
+  },
+  {
+    name: "a separator with several trailing empty cells",
+    src: lines("| A | B | | |", "|---|---| | |", "| 1 | 2 | | |"),
+    blocks: [{ type: "table", head: ["A", "B"], align: [null, null], rows: [["1", "2"]] }],
+  },
+  {
+    name: "a lone dash in the first cell of a table with no edge pipes stays a row",
+    src: lines("Day | Event", "--- | ---", "Mon | Planning", "- | Daily", "Fri | Review"),
+    blocks: [
+      {
+        type: "table",
+        head: ["Day", "Event"],
+        align: [null, null],
+        rows: [
+          ["Mon", "Planning"],
+          ["-", "Daily"],
+          ["Fri", "Review"],
+        ],
+      },
+    ],
+  },
+  {
+    name: "a list item right after a table ends it, even with a pipe",
+    src: lines("| A | B |", "|---|---|", "| 1 | 2 |", "- pick A | B", "- or skip it"),
+    blocks: [
+      { type: "table", head: ["A", "B"], align: [null, null], rows: [["1", "2"]] },
+      { type: "ul", items: [item("pick A | B"), item("or skip it")] },
+    ],
+  },
+  {
+    name: "a numbered step right after a table with no edge pipes ends it",
+    src: lines("Name | Points", "--- | ---", "Login | 3", "1. Split the login | it is big"),
+    blocks: [
+      { type: "table", head: ["Name", "Points"], align: [null, null], rows: [["Login", "3"]] },
+      { type: "ol", start: 1, items: [item("Split the login | it is big")] },
+    ],
+  },
+  {
+    name: "steps all numbered 1 around a table keep counting",
+    src: lines(
+      "1. Pick a tool.",
+      "",
+      "| Tool | Use |",
+      "|---|---|",
+      "| Retro | Look back |",
+      "",
+      "1. Open it."
+    ),
+    blocks: [
+      { type: "ol", start: 1, items: [item("Pick a tool.")] },
+      { type: "table", head: ["Tool", "Use"], align: [null, null], rows: [["Retro", "Look back"]] },
+      { type: "ol", start: 2, items: [item("Open it.")] },
+    ],
+  },
+  {
+    name: "line break tags stay in a cell's text for the renderer",
+    src: lines("| Tool | Steps |", "|---|---|", "| Retro | Add cards<br>Vote<BR />Act |"),
+    blocks: [
+      {
+        type: "table",
+        head: ["Tool", "Steps"],
+        align: [null, null],
+        rows: [["Retro", "Add cards<br>Vote<BR />Act"]],
+      },
+    ],
+  },
+  {
     name: "headings at every level",
     src: lines(
       "# Retro formats",
@@ -577,6 +1067,74 @@ describe("parseBlocks: a corpus of replies", () => {
       }
     }
   });
+
+  it("while a reply streams, a table once drawn is never taken back", () => {
+    for (const { name, src } of CORPUS) {
+      let drawn = 0;
+      for (let n = 1; n <= src.length; n++) {
+        const tables = parseBlocks(src.slice(0, n)).filter((b) => b.type === "table").length;
+        expect(tables, `${name}, at ${JSON.stringify(src.slice(0, n))}`).toBeGreaterThanOrEqual(
+          drawn
+        );
+        drawn = tables;
+      }
+    }
+  });
+});
+
+describe("parseBlocks: a table while it streams", () => {
+  const isText = (src: string) => expect(parseBlocks(src).map((b) => b.type)).toEqual(["p"]);
+  const isTable = (src: string) => expect(parseBlocks(src).map((b) => b.type)).toEqual(["table"]);
+
+  it("stays text until the separator has as many cells as the header", () => {
+    isText("| Tool | Use |\n| --");
+    isText("| A | B | C |\n|---|");
+    isText("| A | B | C |\n|---|---");
+    isTable("| A | B | C |\n|---|---|-");
+  });
+
+  it("waits for the next line before it trusts a header with a pipe in a cell", () => {
+    // Merged by a stray backtick, the header may yet fall short of its separator.
+    isText("| it`s | B | `C` |\n|---|");
+    isText("| it`s | B | `C` |\n|---|---|---|\n| 1");
+    // A pipe inside code, matching its separator, is drawn once a row starts.
+    isText("| `a|b` | Does |\n|---|---|");
+    isTable("| `a|b` | Does |\n|---|---|\n| x");
+  });
+
+  it("waits for the next line before it trusts spare blank header cells", () => {
+    // The separator may still grow to cover them, which changes the columns.
+    isText("| Item | Owner | |\n|---|---|");
+    isText("| Item | Owner | |\n|---|---|\n");
+    isTable("| Item | Owner | |\n|---|---|\n|");
+    expect(parseBlocks("| Item | Owner | |\n|---|---|-")[0]).toMatchObject({
+      type: "table",
+      head: ["Item", "Owner", ""],
+    });
+  });
+
+  it("waits for the next line before it trusts a separator with fewer cells", () => {
+    isText("| A | B | C |\n|---|---|");
+    // A trailing newline alone is not a next line: a blank line ends the block.
+    isText("| A | B | C |\n|---|---|\n");
+    expect(parseSegment("| A | B | C |\n|---|---|\n").map((b) => b.type)).toEqual(["p"]);
+    isTable("| A | B | C |\n|---|---|\n|");
+  });
+
+  it("draws a table as soon as a separator has more cells than the header", () => {
+    isTable("| A | B |\n|---|---|-");
+  });
+
+  it("starts the second of two tables once its separator line is done", () => {
+    const first = "| A | B |\n|---|---|\n| Plan | Ann |\n| C | D |\n";
+    const tables = (src: string) => parseBlocks(src).filter((b) => b.type === "table");
+    expect(tables(`${first}|--`)).toHaveLength(1);
+    // A row still being written can look like a separator ("| --- | -2 points |"
+    // at "| --- | -"), so the split waits for the line after it.
+    expect(tables(`${first}|---|---|`)).toHaveLength(1);
+    expect(tables(`${first}|---|---|\n`)).toHaveLength(1);
+    expect(tables(`${first}|---|---|\n|`)).toHaveLength(2);
+  });
 });
 
 /** Lines that sit on the edges between blocks: lists, nesting, fences, tables, quotes, rules. */
@@ -610,6 +1168,18 @@ const TRICKY_LINES = [
   "|---|---|",
   "| 1 | 2 |",
   "x | y",
+  "| a | b | c |",
+  "|---|---|---|",
+  "|---|",
+  "| a | b | |",
+  "| - | - |",
+  "- x | y",
+  "a<br>b | c",
+  "| -- | -- |",
+  "|-|-|",
+  "- | y",
+  "|---|---| | |",
+  "| 3 | 5 |",
 ];
 
 describe("parseBlocks: mixed-up replies", () => {
@@ -715,6 +1285,17 @@ describe("numberLists", () => {
       1,
       null,
       1,
+    ]);
+  });
+
+  it("counts on across a table between one-step lists", () => {
+    const table: Block = { type: "table", head: ["A"], align: [null], rows: [["1"]] };
+    expect(starts(numberLists([ol(1, 1), table, ol(1, 1), table, ol(1, 1)]))).toEqual([
+      1,
+      null,
+      2,
+      null,
+      3,
     ]);
   });
 });

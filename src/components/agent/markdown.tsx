@@ -4,9 +4,16 @@
  * Renders the safe markdown subset (see lib/agent/markdown) as React elements —
  * never dangerouslySetInnerHTML, so it's XSS-safe by construction.
  *
- * - Tables sit in a labelled region that scrolls sideways and takes focus, so
- *   a keyboard can scroll it; cells are `font-data` with quiet `border-rule`
- *   lines (DNA-SPEC section 4).
+ * - Tables sit in a region that scrolls sideways and takes focus, so a
+ *   keyboard can scroll it; cells are `font-data` with quiet `border-rule`
+ *   lines (DNA-SPEC section 4). Each region is named for its own columns, and
+ *   numbered when an earlier table in the reply has those columns too, so two
+ *   tables in one reply are not two landmarks with one name. A blank header
+ *   cell says so to a screen reader rather than being an empty th.
+ * - In a table cell, and only there, a line break tag ("<br>", which models
+ *   write to stack items in one cell, or the slip "</br>") breaks the line.
+ *   The text is split at the tag, never parsed, so every other tag still
+ *   shows as text.
  * - Headings at any level are h3: the panel's own title is the h2.
  * - Text blocks carry `dir="auto"`, so an Arabic reply reads right to left.
  *   A list carries it on the ul/ol rather than on each li, so the logical
@@ -46,8 +53,23 @@ import {
 } from "@/lib/agent/markdown";
 import { useAmrPanel } from "./mascot/panel-context";
 
-/** The accessible name of a table's scrolling region. */
-const TABLE_REGION_LABEL = "Table, scrolls sideways";
+/**
+ * A line break tag as models write one in a cell: <br>, <br/> or <br />, or
+ * the slip </br>, in any case.
+ */
+const BR_TAG = /<\/?br\s*\/?>/i;
+
+/** Text with a break drawn at each line break tag. Split as text, never parsed as HTML. */
+function withBreaks(text: string): ReactNode {
+  const parts = text.split(BR_TAG);
+  if (parts.length === 1) return text;
+  return parts.map((part, k) => (
+    <Fragment key={k}>
+      {k > 0 ? <br /> : null}
+      {part}
+    </Fragment>
+  ));
+}
 
 /**
  * A link to one of the site's own pages, in the same tab. No prefetch: the
@@ -77,15 +99,21 @@ export function ChatLink({ href, children }: { href: string; children: ReactNode
   );
 }
 
-function Inline({ text }: { text: string }) {
+/**
+ * A line of inline markdown. With `breaks` (a table cell), line break tags in
+ * its words, link labels included, break the line; a code chip keeps its
+ * tags as text, since it shows what to type.
+ */
+function Inline({ text, breaks = false }: { text: string; breaks?: boolean }) {
+  const words = (value: string) => (breaks ? withBreaks(value) : value);
   return (
     <>
       {tokenizeInline(text).map((t, i) => {
         switch (t.type) {
           case "bold":
-            return <strong key={i}>{t.value}</strong>;
+            return <strong key={i}>{words(t.value)}</strong>;
           case "italic":
-            return <em key={i}>{t.value}</em>;
+            return <em key={i}>{words(t.value)}</em>;
           case "code":
             // On the reply's card a chip needs its own ground and line to show.
             // Its own direction isolates it, so in a right-to-left reply
@@ -105,7 +133,7 @@ function Inline({ text }: { text: string }) {
             if (t.internal) {
               return (
                 <ChatLink key={i} href={t.href}>
-                  {t.value}
+                  {words(t.value)}
                 </ChatLink>
               );
             }
@@ -113,7 +141,7 @@ function Inline({ text }: { text: string }) {
             if (/^mailto:/i.test(t.href)) {
               return (
                 <a key={i} href={t.href} className="text-accent underline underline-offset-2">
-                  {t.value}
+                  {words(t.value)}
                 </a>
               );
             }
@@ -127,14 +155,14 @@ function Inline({ text }: { text: string }) {
               >
                 {/* A no-break space keeps the icon with the last word and
                     spaces the hidden words from the link's own. */}
-                {t.value}
+                {words(t.value)}
                 {" "}
                 <ExternalLink aria-hidden="true" className="inline-block h-3 w-3 align-baseline" />
                 <span className="sr-only">(opens in a new tab)</span>
               </a>
             );
           default:
-            return <Fragment key={i}>{t.value}</Fragment>;
+            return <Fragment key={i}>{words(t.value)}</Fragment>;
         }
       })}
     </>
@@ -175,7 +203,52 @@ const ALIGN: Record<NonNullable<TableAlign>, string> = {
   right: "text-right",
 };
 
-function TableView({ block }: { block: Extract<Block, { type: "table" }> }) {
+/** A header cell's plain words: no stars, ticks or link brackets, and a space for a line break tag. */
+function cellWords(cell: string): string {
+  return tokenizeInline(cell)
+    .map((t) => (t.type === "code" ? t.value : t.value.split(BR_TAG).join(" ")))
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * The name of a table's scrolling region: "Table: Tool, Use, scrolls
+ * sideways", from its header's words, so each table is a landmark of its
+ * own. Blank header cells are left out, and a header with no words at all
+ * gets the plain name, "Table, scrolls sideways". With `ordinal`, the table's
+ * place in the reply goes after "Table" ("Table 3: Pros, Cons, ...").
+ */
+function tableRegionLabel(head: string[], ordinal?: number): string {
+  const words = head.map(cellWords).filter(Boolean);
+  const table = ordinal === undefined ? "Table" : `Table ${ordinal}`;
+  return words.length
+    ? `${table}: ${words.join(", ")}, scrolls sideways`
+    : `${table}, scrolls sideways`;
+}
+
+/**
+ * Each block's region name when it is a table, undefined otherwise. A table
+ * whose columns an earlier table in the reply already named (a "Pros | Cons"
+ * table for each of two options) is numbered by its place among the reply's
+ * tables, so the two names differ. A name depends only on the tables before
+ * it, so the first keeps its plain name and no name changes when a later
+ * table streams in.
+ */
+function tableLabels(blocks: Block[]): (string | undefined)[] {
+  const seen = new Set<string>();
+  let count = 0;
+  return blocks.map((block) => {
+    if (block.type !== "table") return undefined;
+    count++;
+    const label = tableRegionLabel(block.head);
+    if (seen.has(label)) return tableRegionLabel(block.head, count);
+    seen.add(label);
+    return label;
+  });
+}
+
+function TableView({ block, label }: { block: Extract<Block, { type: "table" }>; label?: string }) {
   const align = (j: number) => {
     const a = block.align[j];
     return a ? ALIGN[a] : "text-start";
@@ -183,7 +256,7 @@ function TableView({ block }: { block: Extract<Block, { type: "table" }> }) {
   return (
     <div
       role="region"
-      aria-label={TABLE_REGION_LABEL}
+      aria-label={label ?? tableRegionLabel(block.head)}
       tabIndex={0}
       className="overflow-x-auto overscroll-x-contain"
     >
@@ -200,7 +273,7 @@ function TableView({ block }: { block: Extract<Block, { type: "table" }> }) {
                 dir="auto"
                 className={`border border-rule bg-surface-deep px-2 py-1 align-top font-semibold ${align(j)}`}
               >
-                <Inline text={cell} />
+                {cell ? <Inline text={cell} breaks /> : <span className="sr-only">(blank)</span>}
               </th>
             ))}
           </tr>
@@ -214,7 +287,7 @@ function TableView({ block }: { block: Extract<Block, { type: "table" }> }) {
                   dir="auto"
                   className={`border border-rule px-2 py-1 align-top ${align(j)}`}
                 >
-                  <Inline text={cell} />
+                  <Inline text={cell} breaks />
                 </td>
               ))}
             </tr>
@@ -285,10 +358,13 @@ function ParagraphView({ text, lead }: { text: string; lead?: string | null }) {
 const BlockView = memo(function BlockView({
   block,
   lead,
+  label,
 }: {
   block: Block;
   /** The reply's lead, given to its first block only: lettered when that block is a paragraph opening with it. */
   lead?: string | null;
+  /** A table's region name (tableLabels), a string so the memo still skips an unchanged table. */
+  label?: string;
 }) {
   switch (block.type) {
     case "code":
@@ -303,7 +379,7 @@ const BlockView = memo(function BlockView({
     case "ol":
       return <ListView list={block} />;
     case "table":
-      return <TableView block={block} />;
+      return <TableView block={block} label={label} />;
     case "quote":
       return (
         <blockquote dir="auto" className="space-y-1 border-s-2 border-rule ps-3 text-sub">
@@ -337,10 +413,11 @@ export function Markdown({
   // chunk parses only the last one, and the memo skips the rest.
   const [cache] = useState(createBlockCache);
   const blocks = useMemo(() => parseBlocks(source, cache), [cache, source]);
+  const labels = useMemo(() => tableLabels(blocks), [blocks]);
   return (
     <div className="space-y-2">
       {blocks.map((block, i) => (
-        <BlockView key={i} block={block} lead={i === 0 ? lead : undefined} />
+        <BlockView key={i} block={block} lead={i === 0 ? lead : undefined} label={labels[i]} />
       ))}
     </div>
   );

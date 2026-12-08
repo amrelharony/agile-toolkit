@@ -23,8 +23,12 @@ const SAVED_LABEL = "Saved in this browser";
  * same size: change the chip's size here, not on the button.
  */
 // 32 px with a mouse, 44 px on touch screens; min-h so it grows instead of clipping.
+// max-w-full: never wider than the toolbar row it sits in (see ChipText).
+// 22 px corners are a full pill at both heights (a radius past half the height
+// is scaled down to it) but stay a rounded box when wrapped text makes the chip
+// tall: rounded-full turned it into an oval that cut off its own words.
 const CHIP_BOX =
-  "inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 text-xs pointer-coarse:min-h-11";
+  "inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-[1.375rem] border px-3 text-xs pointer-coarse:min-h-11";
 
 /**
  * When the last backup was, under the chip's label: "Last backup: 3 days
@@ -45,7 +49,7 @@ function BackupLine({ age }: { age: string | null }) {
 }
 
 /** A copy of a line that only holds its width: invisible, no height, in the line's own cell. */
-const WIDTH_HOLDER = "invisible col-start-1 h-0 overflow-hidden whitespace-nowrap";
+const WIDTH_HOLDER = "invisible col-start-1 h-0 overflow-hidden";
 
 /**
  * The chip's two lines: its label, and the last backup's age. Each shares
@@ -53,12 +57,19 @@ const WIDTH_HOLDER = "invisible col-start-1 h-0 overflow-hidden whitespace-nowra
  * the chip is one width whatever it says. The placeholder renders the same
  * thing before any of it can be read, and nothing moves when the real chip
  * takes its place or a backup is downloaded.
+ *
+ * Where the row has room for that width the lines stay on one line each.
+ * Where it doesn't (a phone with the browser's text size at 200%), the chip
+ * stops at the row's width and the lines wrap at their spaces, the copies
+ * too, so it grows taller instead of laying the page out wider than the
+ * screen, which made the phone zoom the whole page out. Nothing here may be
+ * `whitespace-nowrap`: one unbreakable line is enough to push it out again.
  */
 function ChipText({ label, age }: { label: string; age: string | null }) {
   return (
-    <span className="grid justify-items-start text-left leading-tight">
-      <span className="col-start-1 row-start-1 whitespace-nowrap">{label}</span>
-      <span className="col-start-1 row-start-2 whitespace-nowrap" data-saved-chip-backup="">
+    <span className="grid min-w-0 justify-items-start text-left leading-tight">
+      <span className="col-start-1 row-start-1">{label}</span>
+      <span className="col-start-1 row-start-2" data-saved-chip-backup="">
         <BackupLine age={age} />
       </span>
       <span aria-hidden="true" className={cn(WIDTH_HOLDER, "row-start-1")}>

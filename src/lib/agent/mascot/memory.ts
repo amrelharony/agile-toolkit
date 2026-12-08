@@ -7,7 +7,8 @@
  * kilobytes, and is never sent anywhere: it is about making him good company,
  * not about knowing the visitor. Clearing site data forgets it all, and so does
  * "Clear data on this browser" (lib/utils/clear-local-data.ts, which names this
- * key). It is not part of a backup (lib/data/backup.ts).
+ * key). A backup file carries it (lib/data/backup.ts), so he knows the visitor
+ * again in the browser where they restore it.
  *
  * Pure apart from the storage and the clock, both passed in.
  */

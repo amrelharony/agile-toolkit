@@ -10,7 +10,8 @@
  *   3. plan: teams from the people when none are named, the pattern's
  *      checklist, every refusal named
  *   4. set_people / set_status / check_item / remove_reteaming: writes and
- *      their refusals, examples refused
+ *      their refusals, examples refused; check_item's confirm card says
+ *      whether it ticks or unticks, and names the line
  *   5. the MCP path reads and writes the user's rows
  */
 
@@ -327,6 +328,29 @@ describe("tool.reteaming writes", () => {
     expect(
       await run("tool.reteaming.check_item", { reteamingId: "reteam_1", itemId: "c9", done: true })
     ).toEqual({ updated: false, reason: "unknown_item" });
+  });
+
+  it("says on the confirm card whether it ticks or unticks, and which line", async () => {
+    const action = registry.get("tool.reteaming.check_item")!;
+    const label = (p: Record<string, unknown>) =>
+      (action.confirmLabel as (params: unknown) => string)(p);
+    const detail = (p: Record<string, unknown>) => action.confirmDetail!(p as never);
+    useWorkspaceStore.setState({
+      reteamings: [
+        change({ checklist: [{ id: "c1", text: "Tell the team", when: "before", done: true }] }),
+        change({ id: exampleId("r") }),
+      ],
+    });
+    const at = { reteamingId: "reteam_1", itemId: "c1" };
+    expect(label({ ...at, done: true })).toBe("Tick this line");
+    expect(label({ ...at, done: false })).toBe("Untick this line");
+    expect(await detail({ ...at, done: false })).toBe(
+      "Line: “Tell the team” · Change: “Payments splits”"
+    );
+    // check_item would refuse: the card falls back to its own reading.
+    expect(await detail({ ...at, itemId: "c9", done: true })).toBeNull();
+    expect(await detail({ ...at, reteamingId: "reteam_9", done: true })).toBeNull();
+    expect(await detail({ reteamingId: exampleId("r"), itemId: "c1", done: true })).toBeNull();
   });
 
   it("removes a change, but never an example", async () => {

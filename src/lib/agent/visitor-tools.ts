@@ -19,9 +19,15 @@
  *     when it was made: the client takes a call it won't run out of the chat
  *     (runVisitorLoop), so naming an action is never a way to be offered it.
  *
- * A plain question ("what is WSJF?", "how do I run a retro?") gets no tools at
- * all (only the history's, when it has any), so Amr just answers. One that
- * names the Scrum Guide still gets the Guide's two reads (SCRUM_GUIDE_READS),
+ * A plain question ("what is WSJF?", "how do I run a retro?") gets no ranked
+ * matches and no changes, so Amr just answers: only the open page's reads
+ * (and the history's tools, when it has any), so he can still look at the
+ * page when the question turns out to be about it ("how many cards?",
+ * "what's left?", "which step are we on?"). Off a tool page that is nothing.
+ * Telling such a question from one about the method by its words never
+ * holds ("which phase is next?"), and answering from memory about a board he
+ * could have read is the costlier mistake. One that names the Scrum Guide
+ * also gets the Guide's two reads (SCRUM_GUIDE_READS), first, on any page,
  * so Amr answers from the Guide's text and its credit, not from memory.
  *
  * Two rules come before all of that:
@@ -57,7 +63,8 @@ const QUESTION_LEAD =
 /**
  * Words that point at the visitor's own data or ask for a change: any of these
  * and the question gets tools after all ("what's in my backlog?", "how do I add
- * a card here?").
+ * a card here?"). A question about how the open page stands needs none of
+ * them: a plain question still gets the page's reads (selectVisitorToolIds).
  */
 const ACTS_ON_DATA =
   /\b(my|mine|our|ours|us|here|this|these|current|add|create|make|rename|delete|remove|move|update|edit|change|set|mark|vote|list|show|log|record|save|fill|assign|archive|clear|start|plan|draft|generate|import|summari[sz]e)\b/i;
@@ -74,8 +81,8 @@ export const SCRUM_GUIDE_READS = [
 
 /**
  * True for a plain question about agile or the toolkit: it reads as a question
- * and names nothing of the visitor's to read or change. Such a message is
- * answered without tools.
+ * and names nothing of the visitor's to read or change. Such a message gets
+ * no ranked matches and no changes (selectVisitorToolIds).
  */
 export function isPlainQuestion(text: string): boolean {
   const t = text.replace(/\s+/g, " ").trim();
@@ -118,9 +125,9 @@ export function selectVisitorToolIds(opts: {
   toolId?: string | null;
   /** Dotted ids of the actions the history being sent already called. */
   historyIds?: readonly string[];
-  /** Offer nothing new (a plain question). */
+  /** A plain question: offer only the open page's own reads, nothing ranked and no change. */
   plainQuestion?: boolean;
-  /** A plain question that names the Scrum Guide (still offered its two reads). */
+  /** A plain question that names the Scrum Guide (offered the Guide's two reads first). */
   guideReads?: boolean;
   max?: number;
 }): string[] {
@@ -135,12 +142,6 @@ export function selectVisitorToolIds(opts: {
   const history = Array.from(new Set(opts.historyIds ?? []))
     .filter(offerable)
     .slice(0, max);
-  if (opts.plainQuestion) {
-    const reads = opts.guideReads
-      ? SCRUM_GUIDE_READS.filter((id) => offerable(id) && !history.includes(id))
-      : [];
-    return [...reads.slice(0, Math.max(0, max - history.length)), ...history];
-  }
 
   const room = max - history.length;
   const seen = new Set(history);
@@ -150,6 +151,20 @@ export function selectVisitorToolIds(opts: {
     seen.add(id);
     picked.push(id);
   };
+
+  // A plain question reads only what the page itself shows, never the core
+  // workspace reads a page with no actions of its own gets: on /comics,
+  // "who is on the team?" is about the comic's cast, not the visitor's roster.
+  // One that names the Scrum Guide reads the Guide first, on any page.
+  if (opts.plainQuestion) {
+    if (opts.guideReads) for (const id of SCRUM_GUIDE_READS) add(id);
+    if (opts.toolId) {
+      for (const a of pageActions(opts.toolId, opts.actions, { core: false })) {
+        if (a.category === "read") add(a.id);
+      }
+    }
+    return [...picked, ...history];
+  }
 
   const ranked = opts.rankedIds ?? [];
   for (const id of ranked.slice(0, RANKED_FIRST)) add(id);

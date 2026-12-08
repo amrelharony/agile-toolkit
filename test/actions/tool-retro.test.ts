@@ -518,4 +518,32 @@ describe("tool.retro on an Emotional Seismograph board", () => {
     expect(saved.cards[0].day).toBe(2);
     expect(useWorkspaceStore.getState().retroBoards).toEqual([]);
   });
+
+  it("the confirm cards name the day, and set_card_day's card by its text, never its id", async () => {
+    const detail = (name: string, params: Record<string, unknown>) =>
+      registry.get(`tool.retro.${name}`)!.confirmDetail!(params as never);
+    const id = "3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b";
+    useWorkspaceStore.setState({
+      retroBoards: [seismoBoard([card({ id, columnKey: "lows", text: "The outage" })])],
+    });
+    expect(await detail("add_card", { columnKey: "highs", text: "Demo", day: 3 })).toBe(
+      "Column: Highs · Text: “Demo” · Day 3"
+    );
+    expect(await detail("add_card", { columnKey: "highs", text: "Demo" })).toBe(
+      "Column: Highs · Text: “Demo”"
+    );
+    expect(await detail("set_card_day", { cardId: id, day: 4 })).toBe("Card: “The outage” · Day 4");
+    expect(await detail("set_card_day", { cardId: id, day: null })).toBe(
+      "Card: “The outage” · No day"
+    );
+    // set_card_day would refuse: the card falls back to its own reading.
+    expect(await detail("set_card_day", { cardId: "nope", day: 4 })).toBeNull();
+    // Any other board ignores a day (dayIgnored), so its card doesn't say one.
+    const madSadGlad = retroFormats.find((f) => f.id === "mad-sad-glad")!;
+    useWorkspaceStore.setState({ retroBoards: [{ ...board([]), format: madSadGlad }] });
+    expect(await detail("add_card", { columnKey: "mad", text: "Late", day: 2 })).toBe(
+      "Column: Mad · Text: “Late”"
+    );
+    expect(await detail("set_card_day", { cardId: id, day: 4 })).toBeNull();
+  });
 });

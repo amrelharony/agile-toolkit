@@ -9,7 +9,8 @@
  *
  * Light on purpose (no store, no React, no theme words), so lib/retro/board
  * and the share import tell an overall board apart without loading the
- * rest of it (lib/retro/overall). The format itself is
+ * rest of it (lib/retro/overall), and the page and list_state tell the
+ * overall example's board apart (isOverallExampleBoard). The format itself is
  * lib/constants/retro-formats' OVERALL_RETRO_FORMAT; a test pins its id and
  * column keys to these.
  */
@@ -159,4 +160,29 @@ export function overallTeamsProblem(raw: readonly unknown[]): string | null {
   if (seen.size < OVERALL_TEAMS_MIN) return `Add at least ${OVERALL_TEAMS_MIN} teams.`;
   if (seen.size > OVERALL_TEAMS_MAX) return `Add at most ${OVERALL_TEAMS_MAX} teams.`;
   return null;
+}
+
+/* ── The overall example ───────────────────────────────────────────── */
+
+/** The overall example's teams. */
+export const OVERALL_EXAMPLE_TEAMS = ["Checkout", "Payments", "Data"];
+
+/**
+ * Whether a board is the overall example's: an overall retro whose teams
+ * are still the example's made-up three (ignoring case and order; there is
+ * no control to change a board's teams). Clear example takes such a board
+ * whole, the cards added to it too, so those names never become a real
+ * overall retro's teams. Here, not with the example, so list_state can say
+ * so without loading the page's parts.
+ */
+export function isOverallExampleBoard(board: {
+  format?: { id?: unknown; columns?: unknown } | null;
+  teams?: unknown;
+}): boolean {
+  if (!isOverallRetro(board)) return false;
+  const teams = (Array.isArray(board.teams) ? board.teams : []).map((t: unknown) =>
+    typeof t === "string" ? t.trim().toLowerCase() : ""
+  );
+  const example = OVERALL_EXAMPLE_TEAMS.map((t) => t.toLowerCase());
+  return teams.length === example.length && example.every((t) => teams.includes(t));
 }

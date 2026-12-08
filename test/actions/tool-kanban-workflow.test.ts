@@ -355,6 +355,117 @@ describe("set_blocked", () => {
     });
   });
 
+  it("the confirm card names the card by its title and says which way the flag goes", async () => {
+    const a = registry.get("tool.kanban.set_blocked")!;
+    const label = (params: Record<string, unknown>) =>
+      (a.confirmLabel as (p: unknown) => string)(a.paramsSchema.parse(params));
+    const detail = (params: Record<string, unknown>) =>
+      a.confirmDetail!(a.paramsSchema.parse(params));
+    useWorkspaceStore.setState({
+      kanbanBoards: [
+        {
+          id: KANBAN_BOARD_ID,
+          wipLimits: LIMITS,
+          cards: [
+            card("3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b", { title: "Fix login" }),
+            card("d", { column: "done" }),
+          ],
+        },
+      ],
+    });
+    const id = "3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b";
+    expect(label({ cardId: id, blocked: true })).toBe("Block this card");
+    expect(label({ cardId: id, blocked: false })).toBe("Clear the block");
+    expect(
+      await detail({
+        cardId: id,
+        blocked: true,
+        cause: "Waiting on the payments team",
+        cluster: "Another team",
+      })
+    ).toBe(
+      "Card: “Fix login” · What blocks it: “Waiting on the payments team” · Blocker cluster: “Another team”"
+    );
+    // The team's own cluster says its side; a default one sets its own.
+    expect(
+      await detail({ cardId: id, blocked: true, cluster: "Flaky pipeline", side: "internal" })
+    ).toBe("Card: “Fix login” · Blocker cluster: “Flaky pipeline”, inside the team");
+    expect(await detail({ cardId: id, blocked: false })).toBe("Card: “Fix login”");
+    // set_blocked would refuse: the card falls back to its own reading.
+    expect(await detail({ cardId: "zz", blocked: true })).toBeNull();
+    expect(await detail({ cardId: "d", blocked: true })).toBeNull();
+    expect(await detail({ cardId: "example-x", blocked: true })).toBeNull();
+  });
+
+  it("the confirm card names a note only where set_blocked keeps it", async () => {
+    const a = registry.get("tool.kanban.set_blocked")!;
+    const detail = (params: Record<string, unknown>) =>
+      a.confirmDetail!(a.paramsSchema.parse(params));
+    useWorkspaceStore.setState({
+      kanbanBoards: [
+        {
+          id: KANBAN_BOARD_ID,
+          wipLimits: LIMITS,
+          cards: [
+            // Blocked since before tracking: no spell to close.
+            card("old", { title: "Old block", blocked: true }),
+            card("b", {
+              title: "Fix login",
+              blocked: true,
+              blockLog: [{ from: "2026-11-02T09:00:00.000Z", cause: "Waiting on keys" }],
+            }),
+          ],
+        },
+      ],
+    });
+    const clearOld = { cardId: "old", blocked: false, cause: "Payments answered" };
+    expect(await detail(clearOld)).toBe("Card: “Old block”");
+    const out = await run<{ ok: boolean; spell: unknown }>("tool.kanban.set_blocked", clearOld);
+    expect(out).toMatchObject({ ok: true, spell: null });
+    // A note goes on the spell it closes, and only the note sent is named.
+    expect(await detail({ cardId: "b", blocked: false, cluster: "Another team" })).toBe(
+      "Card: “Fix login” · Blocker cluster: “Another team”"
+    );
+    expect(await detail({ cardId: "b", blocked: false, cause: "Keys came" })).toBe(
+      "Card: “Fix login” · What blocks it: “Keys came”"
+    );
+  });
+
+  it("the confirm card reads a block's note from the spell set_blocked writes it on", async () => {
+    const a = registry.get("tool.kanban.set_blocked")!;
+    const detail = (params: Record<string, unknown>) =>
+      a.confirmDetail!(a.paramsSchema.parse(params));
+    // An open spell before a closed one, as a sync or a backfill can leave
+    // it: a block notes the open spell, not the last.
+    useWorkspaceStore.setState({
+      kanbanBoards: [
+        {
+          id: KANBAN_BOARD_ID,
+          wipLimits: LIMITS,
+          cards: [
+            card("b", {
+              title: "Fix login",
+              blocked: true,
+              blockLog: [
+                { from: "2026-11-25T09:00:00.000Z" },
+                {
+                  from: "2026-11-23T09:00:00.000Z",
+                  to: "2026-11-24T09:00:00.000Z",
+                  cause: "Old note",
+                },
+              ],
+            }),
+          ],
+        },
+      ],
+    });
+    const params = { cardId: "b", blocked: true, cause: "New note" };
+    expect(await detail(params)).toBe("Card: “Fix login” · What blocks it: “New note”");
+    await run("tool.kanban.set_blocked", params);
+    const saved = useWorkspaceStore.getState().kanbanBoards?.[0].cards[0].blockLog;
+    expect(saved?.[0]).toMatchObject({ cause: "New note" });
+  });
+
   it("writes the spell over MCP too", async () => {
     rows.set(`${KIND_BOARD}/${KANBAN_BOARD_ID}`, {
       id: KANBAN_BOARD_ID,

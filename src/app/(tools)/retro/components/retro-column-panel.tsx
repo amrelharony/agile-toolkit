@@ -26,7 +26,7 @@
  * has text.
  */
 
-import { useEffect, useState, useRef, type ClipboardEvent } from "react";
+import { useEffect, useMemo, useState, useRef, type ClipboardEvent } from "react";
 import { AnimatePresence } from "framer-motion";
 import { EyeOff, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -40,6 +40,7 @@ import type { Validation } from "@/lib/utils/form";
 import { PASTE_LINE_CAP, leftOutMessage, splitPastedLines } from "@/lib/utils/paste-lines";
 import { toast } from "@/lib/utils/toast";
 import { DEFAULT_RETRO_VOTES } from "@/lib/retro/board";
+import { isGrouped, withDrawnFields } from "@/lib/retro/cards";
 import type { BoardPhase, RetroCard } from "../types";
 import { sortedByVotes } from "../helpers";
 import { RetroCardItem } from "./retro-card-item";
@@ -185,7 +186,15 @@ export function RetroColumnPanel({
     toggleRef.current?.focus();
   }
 
-  const displayCards = phase === "discuss" || phase === "actions" ? sortedByVotes(cards) : cards;
+  // A card written without groupedWith is a top-level card (lib/retro/cards),
+  // as the header and Amr count it: read as null here, so the card item
+  // draws it at the top with its own Discuss click, action toggle and Group
+  // with place, not indented as a grouped card. A card written without
+  // votes shows 0, the count its vote button adds to.
+  const columnCards = useMemo(() => withDrawnFields(cards), [cards]);
+  const boardCards = useMemo(() => withDrawnFields(allCards), [allCards]);
+  const displayCards =
+    phase === "discuss" || phase === "actions" ? sortedByVotes(columnCards) : columnCards;
   const ringed = (card: RetroCard) =>
     Boolean(
       highlightIds &&
@@ -236,7 +245,9 @@ export function RetroColumnPanel({
       <div className="flex-1 bg-card border border-t-0 border-border rounded-b-lg p-2 space-y-2 min-h-[120px]">
         <AnimatePresence initial={false}>
           {displayCards
-            .filter((c) => c.groupedWith === null)
+            // A card written without groupedWith is top-level too, so it is
+            // drawn, as the header and Amr count it (lib/retro/cards).
+            .filter((c) => !isGrouped(c))
             .map((card) => {
               // Include grouped children right after parent
               const children = displayCards.filter((c) => c.groupedWith === card.id);
@@ -244,7 +255,7 @@ export function RetroColumnPanel({
                 <div key={card.id} className="space-y-1">
                   <RetroCardItem
                     card={card}
-                    allCards={allCards}
+                    allCards={boardCards}
                     column={column}
                     phase={phase}
                     canVote={canVote}
@@ -271,7 +282,7 @@ export function RetroColumnPanel({
                     <RetroCardItem
                       key={child.id}
                       card={child}
-                      allCards={allCards}
+                      allCards={boardCards}
                       column={column}
                       phase={phase}
                       canVote={canVote}

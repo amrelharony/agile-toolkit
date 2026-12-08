@@ -9,7 +9,7 @@
  * from them.
  */
 
-import { LEGACY_APP_KEYS } from "@/lib/utils/clear-local-data";
+import { forgetLocalDataInMemory, LEGACY_APP_KEYS } from "@/lib/utils/clear-local-data";
 
 export const BACKUP_FORMAT = "agile-toolkit-backup";
 export const BACKUP_VERSION = 1;
@@ -50,6 +50,15 @@ const EXCLUDED_PREFIXES = [
 
 /** Preferences stored outside the `agile-toolkit:` prefix that are worth keeping. */
 const EXTRA_KEYS = ["ae-theme"];
+
+/**
+ * Keys a restore leaves alone when the file doesn't have them. What Amr
+ * remembers of a visitor (lib/agent/mascot/memory.ts) joined backups later
+ * than the rest, and every browser he has appeared in holds one. So a file
+ * without it is an older backup, not a browser he never met, and this
+ * browser's own memory stays.
+ */
+const KEPT_WHEN_MISSING: readonly string[] = ["mascot_memory"];
 
 export interface BackupFileV1 {
   format: typeof BACKUP_FORMAT;
@@ -185,17 +194,20 @@ export function parseBackup(text: string): ParseResult {
 
 /**
  * Replace this browser's toolkit data with the backup's. Keys the backup
- * doesn't have are removed, so the result matches the backed-up browser.
- * Excluded keys (API keys, identity, sync state) are left alone. The caller
- * must reload afterwards so in-memory stores pick the data up.
+ * doesn't have are removed, so the result matches the backed-up browser
+ * (KEPT_WHEN_MISSING aside). Excluded keys (API keys, identity, sync state)
+ * are left alone. The caller must reload afterwards so in-memory stores pick
+ * the data up. What a lazily loaded module holds is forgotten first (today
+ * Amr's mind), so it isn't saved over the restored data before that reload.
  */
 export function restoreBackup(
   backup: BackupFileV1,
   storage: Storage = window.localStorage
 ): { written: number; removed: number } {
+  forgetLocalDataInMemory();
   let removed = 0;
   for (const key of listKeys(storage)) {
-    if (!(key in backup.keys)) {
+    if (!(key in backup.keys) && !KEPT_WHEN_MISSING.includes(key)) {
       storage.removeItem(key);
       removed++;
     }

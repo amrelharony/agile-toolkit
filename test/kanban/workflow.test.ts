@@ -50,6 +50,8 @@ import {
   statikProgress,
 } from "@/lib/kanban/statik";
 import { DEFAULT_BLOCKER_CLUSTERS } from "@/lib/impediments/clusters";
+import { BLOCK_TRACKING_SINCE } from "@/lib/flow/block-stamps";
+import { addDays } from "@/lib/flow";
 
 const LIMITS = { backlog: 0, ready: 5, in_progress: 3, review: 3, done: 0 };
 const AT = "2026-11-20T10:00:00.000Z";
@@ -352,14 +354,17 @@ describe("compareVersion", () => {
 });
 
 describe("the blocked share in a version's compare", () => {
-  // Saved on 10 Dec, after blocks were first tracked; two weeks either side:
-  // 26 Nov–9 Dec and 10–23 Dec.
+  // Every day is counted from the day blocks were first tracked (T), so the
+  // tests keep their meaning when that day moves. Saved on T + 16; two weeks
+  // either side: T + 2 to T + 15, and T + 16 to T + 29.
+  const day = (n: number) => addDays(BLOCK_TRACKING_SINCE, n) as string;
   const saved = withSavedVersion(
     mergeWorkflow(null, { board: "flow" }, AT),
     {},
     LIMITS,
-    "2026-12-10T12:00:00.000Z"
+    `${day(16)}T12:00:00.000Z`
   ).def;
+  const WINDOW = { from: day(2), to: day(15) };
   const HOUR = 3_600_000;
   /** Done at 09:00 UTC on `end`, blocked for `hours` from its start. */
   const tracked = (id: string, start: string, end: string, hours = 0): KanbanCard => {
@@ -373,12 +378,13 @@ describe("the blocked share in a version's compare", () => {
     };
   };
   // Four days each, one of them blocked: a quarter. After the save, none.
-  const before = [0, 1, 2, 3, 4].map((i) => tracked(`b${i}`, "2026-11-27", "2026-12-01", 24));
-  const after = [0, 1, 2, 3, 4].map((i) => tracked(`a${i}`, "2026-12-12", "2026-12-16"));
-  const NOW = Date.parse("2027-01-10T12:00:00.000Z");
+  const before = [0, 1, 2, 3, 4].map((i) => tracked(`b${i}`, day(3), day(7), 24));
+  const after = [0, 1, 2, 3, 4].map((i) => tracked(`a${i}`, day(18), day(22)));
+  const TODAY = day(40);
+  const NOW = Date.parse(`${TODAY}T12:00:00.000Z`);
   const sides = (cards: KanbanCard[], rows: KanbanCard[] = cards) => {
-    const out = compareVersion(saved, items(cards), { weeks: 2, today: "2027-01-10" })!;
-    expect(out.before).toMatchObject({ from: "2026-11-26", to: "2026-12-09" });
+    const out = compareVersion(saved, items(cards), { weeks: 2, today: TODAY })!;
+    expect(out.before).toMatchObject(WINDOW);
     return {
       before: blockedShareIn(items(cards), { stories: [], cards: rows }, out.before, NOW),
       after: blockedShareIn(items(cards), { stories: [], cards: rows }, out.after, NOW),
@@ -394,7 +400,7 @@ describe("the blocked share in a version's compare", () => {
 
   it("holds the share back below five read items", () => {
     // An item started before tracking began isn't read, nor one whose row is gone.
-    const early = tracked("old", "2026-11-20", "2026-11-28", 24);
+    const early = tracked("old", day(-2), day(6), 24);
     const cards = [...before.slice(0, 4), early, before[4]];
     expect(sides(cards, cards.slice(0, 5)).before).toEqual({ items: 4, pct: null });
   });
@@ -404,15 +410,15 @@ describe("the blocked share in a version's compare", () => {
       id,
       title: id,
       status: "done" as const,
-      startedAt: "2026-11-27T09:00:00.000Z",
-      doneAt: "2026-12-01T09:00:00.000Z",
-      blockLog: [{ from: "2026-11-27T09:00:00.000Z", to: "2026-11-29T09:00:00.000Z" }],
+      startedAt: `${day(3)}T09:00:00.000Z`,
+      doneAt: `${day(7)}T09:00:00.000Z`,
+      blockLog: [{ from: `${day(3)}T09:00:00.000Z`, to: `${day(5)}T09:00:00.000Z` }],
     });
     const stories = [0, 1, 2, 3, 4].map((i) => story(`s${i}`));
     const read = blockedShareIn(
       workflowItems("sprint", { stories }),
       { stories, cards: [] },
-      { from: "2026-11-26", to: "2026-12-09" },
+      WINDOW,
       NOW
     );
     expect(read).toEqual({ items: 5, pct: 50 });
@@ -421,7 +427,7 @@ describe("the blocked share in a version's compare", () => {
       blockedShareIn(
         workflowItems("sprint", { stories }),
         { stories: [], cards: before.map((c, i) => ({ ...c, id: `s${i}` })) },
-        { from: "2026-11-26", to: "2026-12-09" },
+        WINDOW,
         NOW
       )
     ).toEqual({ items: 0, pct: null });

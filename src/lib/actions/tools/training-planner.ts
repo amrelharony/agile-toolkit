@@ -30,6 +30,7 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import { detailLine, quotedList, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import {
@@ -62,6 +63,7 @@ import {
   moduleMinutes,
   newTrainingItemId,
   normalizeTrainingPlan,
+  partsText,
   planTotals,
   readPlans,
   rotiAverage,
@@ -249,19 +251,29 @@ type AddModuleReason =
   | "too_long"
   | "too_big";
 
-async function addModule(store: Store, params: z.infer<typeof AddModuleParams>) {
-  const refuse = (reason: AddModuleReason) => ({ added: false as const, reason });
-  const found = await writable(store, params.planId);
-  if (!("plan" in found)) return refuse(found.reason);
+type AddModuleInput = z.infer<typeof AddModuleParams>;
+
+const refuseModule = (reason: AddModuleReason) => ({ added: false as const, reason });
+
+/**
+ * The module add_module appends and the plan with it, or why not (all but
+ * "too_big", which save checks on the stamped row). Shared with its confirm
+ * line, so the card reads the rules the write does.
+ */
+function planAddModule(
+  found: { plan: TrainingPlan } | { reason: "not_found" | "example" },
+  params: AddModuleInput
+): { plan: TrainingPlan; module: TrainingModule } | ReturnType<typeof refuseModule> {
+  if (!("plan" in found)) return refuseModule(found.reason);
   const plan = found.plan;
-  if (plan.modules.length >= TOOL_LIST_MAX.trainingModules) return refuse("full");
+  if (plan.modules.length >= TOOL_LIST_MAX.trainingModules) return refuseModule("full");
   const objectiveIds = new Set(plan.objectives.map((o) => o.id));
   const serves = Array.from(new Set(params.serves ?? []));
-  if (serves.some((id) => !objectiveIds.has(id))) return refuse("unknown_objective");
+  if (serves.some((id) => !objectiveIds.has(id))) return refuseModule("unknown_objective");
   const given = new Map<FourC, z.infer<typeof PartParam>>();
   for (const p of params.parts ?? []) if (!given.has(p.c)) given.set(p.c, p);
   if (Array.from(given.values()).some((p) => p.tool !== undefined && !isTrainingToolId(p.tool))) {
-    return refuse("unknown_tool");
+    return refuseModule("unknown_tool");
   }
   const timed = Array.from(given.values()).some((p) => p.minutes !== undefined);
   const base = blankModule(
@@ -282,12 +294,40 @@ async function addModule(store: Store, params: z.infer<typeof AddModuleParams>) 
       ...(p.tool ? { tool: p.tool } : {}),
     };
   });
-  if (moduleMinutes({ parts }) > TRAINING_MODULE_MAX_MINUTES) return refuse("too_long");
+  if (moduleMinutes({ parts }) > TRAINING_MODULE_MAX_MINUTES) return refuseModule("too_long");
   const made: TrainingModule = { ...base, parts };
-  if (!(await save(store, { ...plan, modules: [...plan.modules, made] }))) {
-    return refuse("too_big");
-  }
+  return { plan: { ...plan, modules: [...plan.modules, made] }, module: made };
+}
+
+async function addModule(store: Store, params: AddModuleInput) {
+  const planned = planAddModule(await writable(store, params.planId), params);
+  if ("reason" in planned) return planned;
+  if (!(await save(store, planned.plan))) return refuseModule("too_big");
+  const made = planned.module;
   return { added: true as const, moduleId: made.id, minutes: moduleMinutes(made) };
+}
+
+/**
+ * add_module's confirm card line, as the plan's module card shows it: the
+ * title with its minutes ("“Why Scrum” (30 min)"), the objectives it serves
+ * by their text, never their ids, and its parts with their minutes when the
+ * call gives parts. It reads add_module's own plan of the module; null, for
+ * the arguments read one by one, when add_module would refuse (a plan the
+ * tab doesn't have, an example, an objective the plan doesn't have).
+ */
+async function addModuleDetail(params: AddModuleInput): Promise<string | null> {
+  const found = await writable(browserStore, params.planId);
+  const planned = planAddModule(found, params);
+  if ("reason" in planned) return null;
+  const made = planned.module;
+  const objectives = planned.plan.objectives;
+  const served = (made.serves ?? []).map((id) => objectives.find((o) => o.id === id)?.text ?? "");
+  const fields: DetailField[] = [
+    ["Module", `${quotedWords(made.title)} (${moduleMinutes(made)} min)`],
+    ["Serves", quotedList(served)],
+    ["Parts", params.parts?.length ? partsText(made) : ""],
+  ];
+  return detailLine(fields.filter(([, words]) => words));
 }
 
 // ──────── tool.training_planner.add_module ────────
@@ -300,6 +340,7 @@ registry.register({
   description:
     "Add a module to a training plan, after its last one. With parts that carry minutes, the module's minutes are their sum (a part left out gets 0); otherwise it runs `minutes` (default 30) split 15/25/45/15 over connections, concepts, practice and conclusions. Returns {added: true, moduleId, minutes}, or {added: false, reason: 'not_found' | 'example' (example plans aren't changed) | 'full' (12 modules at most) | 'unknown_objective' | 'unknown_tool' | 'too_long' (a module runs 240 minutes at most: split it in two) | 'too_big' (the plan is too big to save)}.",
   paramsSchema: AddModuleParams,
+  confirmDetail: addModuleDetail,
   handler: (params) => addModule(browserStore, params),
   mcpHandler: (params, ctx) => addModule(serverStore(ctx.userId), params),
 });

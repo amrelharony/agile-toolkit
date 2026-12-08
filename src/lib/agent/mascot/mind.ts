@@ -8,10 +8,11 @@
  *
  * `feel` says something happened to him; `did` says he did something, so that he
  * varies what he does next. What he remembers is saved a moment later, to this
- * browser only. "Clear data on this browser" forgets it (see forgetMind).
+ * browser. "Clear data on this browser" forgets it, and a restored backup puts
+ * the backup's memory in its place (see forgetMind).
  */
 
-import { resetOnLocalDataClear } from "@/lib/utils/clear-local-data";
+import { resetOnLocalDataReplaced } from "@/lib/utils/clear-local-data";
 import { createBrain, type Brain, type BrainEvent } from "./brain/state";
 import {
   counted,
@@ -51,15 +52,16 @@ export function getMind(): Mind {
   const { memory, arrival } = noteVisit(loadMemory(storage()), new Date());
   saveMemory(storage(), memory);
   mind = { brain: createBrain({ start: { affection: fondness(memory) } }), memory, arrival };
-  resetOnLocalDataClear(forgetMind);
+  resetOnLocalDataReplaced(forgetMind);
   return mind;
 }
 
 /**
- * Forget the visitor in this tab. "Clear data on this browser" runs it before
- * it removes the stored memory: otherwise a save already on its way, or the
- * next thing that happens to him before the page reloads, would put the old
- * memory straight back. If he is asked again before the reload, he starts from
+ * Forget the visitor in this tab. It runs whenever the stored memory is about
+ * to be replaced: "Clear data on this browser" removes it, and a restored
+ * backup writes its own. Otherwise a save already on its way, or the next thing
+ * that happens to him before the page reloads, would put the old memory
+ * straight back. If he is asked again before the reload, he starts from
  * whatever the storage holds by then.
  */
 export function forgetMind(): void {

@@ -12,6 +12,7 @@
  */
 
 import { nanoid } from "nanoid";
+import { dateWords, detailLine, quotedWords, type DetailField } from "@/lib/actions/confirm-words";
 import { roundsFor } from "@/lib/assessments/rounds";
 import { scoreRound, type RoundScore } from "@/lib/assessments/score";
 import type { AssessmentBand, AssessmentInstrument } from "@/lib/assessments/types";
@@ -44,7 +45,13 @@ import { cutText } from "@/lib/utils/cut-text";
 import { isExampleId } from "@/lib/utils/example-id";
 import type { Validation } from "@/lib/utils/form";
 import { jsonBytes } from "@/lib/utils/json-bytes";
-import { NO_TYPE_LABEL, TEAM_MODE_INFO, TEAM_TOPOLOGIES_TOOL, TEAM_TYPE_INFO } from "./labels";
+import {
+  NO_TYPE_LABEL,
+  TEAM_MODE_INFO,
+  TEAM_STATUS_LABEL,
+  TEAM_TOPOLOGIES_TOOL,
+  TEAM_TYPE_INFO,
+} from "./labels";
 
 export { TEAM_LOAD_INSTRUMENT_ID };
 
@@ -248,6 +255,47 @@ export function linkText(
   return link.mode === "collaboration"
     ? `${nameOf(link.from)} and ${nameOf(link.to)}, collaborating`
     : `${nameOf(link.from)} → ${nameOf(link.to)}, ${mode}`;
+}
+
+/**
+ * A link on a confirm card (Amr's set_interaction, the workspace CRUD's
+ * create and update), in the page's words: the two teams by name, quoted,
+ * as the list says the link ("“Platform” → “Payments”, facilitating"); then
+ * only what the call sends of the rest: the end day (when the mode keeps
+ * one), where it stands, what it's for, the note. `link` is the link as it
+ * will be saved, `sent` the fields the call gives, and `was` the stored link
+ * it changes (none for a new one), named too when its teams or mode change.
+ * Null when a team isn't on the map: the card never shows an id.
+ */
+export function linkConfirmLine(
+  link: Pick<TeamInteraction, "from" | "to" | "mode" | "status" | "until" | "purpose" | "note">,
+  sent: Readonly<Record<string, unknown>>,
+  teams: readonly Pick<OrgTeam, "id" | "name">[],
+  was?: Pick<TeamInteraction, "from" | "to" | "mode" | "purpose">
+): string | null {
+  const name = (id: string) => teams.find((t) => t.id === id)?.name;
+  const quoted = (id: string) => quotedWords(name(id) ?? "") || "a team with no name";
+  if (name(link.from) === undefined || name(link.to) === undefined) return null;
+  const fields: DetailField[] = [["", linkText(link, quoted)]];
+  if (
+    was &&
+    (was.from !== link.from || was.to !== link.to || was.mode !== link.mode) &&
+    name(was.from) !== undefined &&
+    name(was.to) !== undefined
+  ) {
+    fields.push(["Was", linkText(was, quoted)]);
+  }
+  if (sent.until !== undefined && link.until && TEAM_MODE_INFO[link.mode].ends) {
+    fields.push(["Until", dateWords(link.until) ?? ""]);
+  }
+  if (sent.status !== undefined) fields.push(["Where it stands", TEAM_STATUS_LABEL[link.status]]);
+  if (sent.purpose !== undefined && link.purpose) {
+    fields.push(["What it's for", quotedWords(link.purpose)]);
+  } else if (sent.purpose !== undefined && was?.purpose) {
+    fields.push(["Clears what it's for", ""]);
+  }
+  if (sent.note !== undefined && link.note) fields.push(["Note", quotedWords(link.note)]);
+  return detailLine(fields);
 }
 
 /* ── What to look at ─────────────────────────────────────────────────── */

@@ -360,6 +360,54 @@ describe("tool.product_canvas writes", () => {
     expect(stored("pcanvas_1")!.updatedAt).not.toBe(STAMP);
   });
 
+  it("add_items' and set_field's confirm cards name the box by its label and quote its words", async () => {
+    const detail = (name: string, params: Record<string, unknown>) => {
+      const a = registry.get(`tool.product_canvas.${name}`)!;
+      return a.confirmDetail!(a.paramsSchema.parse(params));
+    };
+    expect(
+      await detail("add_items", {
+        canvasId: "pcanvas_1",
+        section: "gains",
+        items: [{ text: "One-click export" }, { text: "Saved filters" }, { text: "Dark mode" }],
+      })
+    ).toBe("Box: What they hope for · Lines: “One-click export”, “Saved filters” and 1 more");
+    expect(
+      await detail("add_items", {
+        canvasId: "pcanvas_1",
+        section: "pains",
+        items: [{ text: "Rent" }],
+      })
+    ).toBe("Box: What gets in the way · Line: “Rent”");
+    expect(
+      await detail("set_field", {
+        canvasId: "pcanvas_pr",
+        field: "launch-date",
+        text: "2099-03-01",
+      })
+    ).toBe("Box: Launch date · Text: 1 Mar 2099");
+    expect(
+      await detail("set_field", {
+        canvasId: "pcanvas_pr",
+        field: "headline",
+        text: "Pay in one tap",
+      })
+    ).toBe("Box: Headline · Text: “Pay in one tap”");
+    expect(
+      await detail("set_field", { canvasId: "pcanvas_1", field: "customer", text: null })
+    ).toBe("Box: The customer group · Clears the box");
+    // The write would be refused: the card falls back to its own reading.
+    for (const [name, params] of [
+      ["add_items", { canvasId: "pcanvas_1", section: "customer", items: [{ text: "x" }] }],
+      ["add_items", { canvasId: "pcanvas_1", section: "nope", items: [{ text: "x" }] }],
+      ["add_items", { canvasId: "nope", section: "pains", items: [{ text: "x" }] }],
+      ["set_field", { canvasId: "pcanvas_pr", field: "launch-date", text: "2020-01-01" }],
+      ["set_field", { canvasId: "pcanvas_1", field: "pains", text: "x" }],
+    ] as const) {
+      expect(await detail(name, params), JSON.stringify(params)).toBeNull();
+    }
+  });
+
   it("refuses an unknown canvas or box, a one-line box and a full box", async () => {
     const add = (params: Record<string, unknown>) =>
       run<{ added: boolean; reason: string }>("tool.product_canvas.add_items", {
@@ -430,6 +478,45 @@ describe("tool.product_canvas writes", () => {
         detail: "x",
       })
     ).toMatchObject({ updated: false, reason: "bad_field" });
+  });
+
+  it("update_item's confirm card names the line and its links by their words, never their ids", async () => {
+    useWorkspaceStore.setState({
+      productCanvases: [
+        canvas({
+          id: "pcanvas_1",
+          format: "value-proposition",
+          sections: {
+            pains: [
+              item("a1B2c3D4", "Slow checkout"),
+              item("e5F6g7H8", "Lost carts"),
+              item("i9J0k1L2", "No signal"),
+            ],
+            eases: [item("q1W2e3R4", "One-tap pay")],
+          },
+        }),
+      ],
+    });
+    const detail = (params: Record<string, unknown>) => {
+      const a = registry.get("tool.product_canvas.update_item")!;
+      return a.confirmDetail!(a.paramsSchema.parse({ canvasId: "pcanvas_1", ...params }));
+    };
+    expect(await detail({ itemId: "q1W2e3R4", links: ["a1B2c3D4", "e5F6g7H8"] })).toBe(
+      "Line: “One-tap pay” · Eases: “Slow checkout”, “Lost carts”"
+    );
+    expect(await detail({ itemId: "q1W2e3R4", links: ["a1B2c3D4", "e5F6g7H8", "i9J0k1L2"] })).toBe(
+      "Line: “One-tap pay” · Eases: “Slow checkout”, “Lost carts” and 1 more"
+    );
+    expect(await detail({ itemId: "q1W2e3R4", links: [] })).toBe(
+      "Line: “One-tap pay” · Clears its links"
+    );
+    expect(await detail({ itemId: "a1B2c3D4", text: "Slow pay", evidence: "fact" })).toBe(
+      "Line: “Slow checkout” · New words: “Slow pay” · Fact"
+    );
+    // The change would be refused: the card falls back to its own reading.
+    expect(await detail({ itemId: "q1W2e3R4", links: ["gone1234"] })).toBeNull();
+    expect(await detail({ itemId: "a1B2c3D4", detail: "x" })).toBeNull();
+    expect(await detail({ itemId: "gone1234", text: "x" })).toBeNull();
   });
 
   it("sets and clears a one-line box, and checks a launch date", async () => {

@@ -29,6 +29,7 @@
 import { z } from "zod";
 import { nanoid } from "nanoid";
 import { registry } from "../registry";
+import { detailLine, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import {
@@ -76,7 +77,7 @@ import {
   type WorkflowBoard,
   type WorkflowPatch,
 } from "@/lib/kanban/workflow";
-import { stampBoardBlocks, withSpellNote } from "@/lib/flow/block-stamps";
+import { openSpellIndex, stampBoardBlocks, withSpellNote } from "@/lib/flow/block-stamps";
 import { validateTargetSplit, withTargetSplit } from "@/lib/flow/work-types";
 import { defaultClusterSide } from "@/lib/impediments/clusters";
 import { isExampleId } from "@/lib/utils/example-id";
@@ -166,6 +167,33 @@ registry.register({
 const ColumnEnum = z.enum(["backlog", "ready", "in_progress", "review", "done"]);
 const ClassEnum = z.enum(["standard", "expedite", "fixed_date", "intangible"]);
 
+/**
+ * Each column as the Flow board heads it (FLOW_COLUMNS in the page's
+ * flow-view.ts, which action code doesn't import; a test of move_card's card
+ * keeps the two the same).
+ */
+const KANBAN_COLUMN_LABELS: Readonly<Record<KanbanColumnId, string>> = {
+  backlog: "Backlog",
+  ready: "Ready",
+  in_progress: "In progress",
+  review: "Review",
+  done: "Done",
+};
+
+/**
+ * move_card's confirm card line: the card by its title, read from the board
+ * (its id says nothing to a person), and the column as the board heads it.
+ * Null, for the arguments read one by one, when the board has no such card.
+ */
+function moveConfirmDetail(params: { cardId: string; column: KanbanColumnId }): string | null {
+  const card = browserBoard()?.cards.find((c) => c.id === params.cardId);
+  if (!card) return null;
+  return detailLine([
+    ["Card", quotedWords(card.title)],
+    ["Column", KANBAN_COLUMN_LABELS[params.column]],
+  ]);
+}
+
 // ──────── tool.kanban.add_card ────────
 registry.register({
   id: "tool.kanban.add_card",
@@ -212,6 +240,7 @@ registry.register({
   requiresConfirmation: false,
   description: `Move a card to a column, stamped as the page does: columnSince always; startedAt on entering in_progress or review (dropped on going back to backlog or ready); completedAt on entering done (dropped on leaving it); entering done clears blocked and closes the card's open blocked spell; the move is appended to the card's history ({column, from, at}, oldest first, the latest ${KANBAN_HISTORY_CAP} kept), which the flow charts read. Returns {updated: true} or {updated: false} when the board/card is unknown.`,
   paramsSchema: z.object({ cardId: z.string(), column: ColumnEnum }),
+  confirmDetail: moveConfirmDetail,
   handler: async (params) => {
     const board = browserBoard();
     if (!board) return { updated: false };
@@ -697,6 +726,40 @@ export function planSetBlocked(
   };
 }
 
+/** A side as the block dialog says it (SIDE_LABEL in the page's block-note-dialog). */
+const SIDE_WORDS = { internal: "inside the team", external: "outside the team" } as const;
+
+/**
+ * set_blocked's confirm card line: the card by its title, read from the board
+ * as move_card's is, then the note in the block dialog's words. It reads
+ * set_blocked's own plan, and the note as the spell keeps it: an unblock of
+ * a card blocked before tracking has no spell to close, so a note sent with
+ * it is never saved and isn't named. A side is said only with the team's
+ * own cluster: a default one sets its own. Null, for the arguments read one
+ * by one, when set_blocked refuses (an example card, a card the board
+ * doesn't have, or blocking one in Done).
+ */
+function setBlockedConfirmDetail(params: z.infer<typeof SetBlockedParams>): string | null {
+  const plan = planSetBlocked(browserBoard(), params);
+  if ("ok" in plan) return null;
+  const fields: DetailField[] = [["Card", quotedWords(plan.card.title)]];
+  const log = plan.card.blockLog ?? [];
+  // The spell set_blocked notes: on a block the open one (withSpellNote),
+  // which isn't always the last when an older spell was left without an
+  // end; on an unblock the last, the one it just closed.
+  const spell = params.blocked ? log[openSpellIndex(log)] : log[log.length - 1];
+  // Only what was sent: the spell may hold an older note this call leaves be.
+  const cause = params.cause?.trim() ? quotedWords(spell?.cause ?? "") : "";
+  if (cause) fields.push(["What blocks it", cause]);
+  const cluster = params.cluster?.trim() ? spell?.cluster : undefined;
+  if (cluster) {
+    const side = !defaultClusterSide(cluster) && spell?.side;
+    const where = side ? `, ${SIDE_WORDS[side]}` : "";
+    fields.push(["Blocker cluster", `${quotedWords(cluster)}${where}`]);
+  }
+  return detailLine(fields);
+}
+
 function setBlockedAnswer(card: KanbanCard) {
   const log = card.blockLog ?? [];
   return { ok: true as const, blocked: Boolean(card.blocked), spell: log[log.length - 1] ?? null };
@@ -712,6 +775,9 @@ registry.register({
   description:
     "Flag a Flow-board card blocked, or clear the flag, stamping its blocked spell as the page does (on: a spell opens now; off: the open one closes). cause (at most 200 characters) and cluster go on the spell (on an unblock, on the spell it just closed); a default cluster also sets its side (inside or outside the team), and the team's own cluster takes side ('internal' | 'external') or clears the side. Refuses example cards and blocking a card in Done. Returns {ok: true, blocked, spell: {from, to?, cause?, cluster?, side?} | null} or {ok: false, error, hint}.",
   paramsSchema: SetBlockedParams,
+  // One verb either way: the button says which will happen.
+  confirmLabel: ({ blocked }) => (blocked ? "Block this card" : "Clear the block"),
+  confirmDetail: setBlockedConfirmDetail,
   handler: async (params) => {
     const plan = planSetBlocked(browserBoard(), params);
     if ("ok" in plan) return plan;

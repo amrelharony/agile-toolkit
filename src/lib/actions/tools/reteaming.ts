@@ -29,6 +29,7 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import { detailLine, quotedWords } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   serverDeleteEntity,
@@ -447,6 +448,23 @@ async function checkItem(store: Store, params: z.infer<typeof CheckItemParams>) 
   return { updated: true as const, done: params.done };
 }
 
+/**
+ * check_item's confirm card line: the checklist line by its words, then the
+ * change it is on by its title, never their ids. Null, for the arguments
+ * read one by one, when check_item would refuse (a change the tab doesn't
+ * have, an example, a line it doesn't have).
+ */
+async function checkItemDetail(params: z.infer<typeof CheckItemParams>): Promise<string | null> {
+  const found = await writable(browserStore, params.reteamingId);
+  if (!("reteaming" in found)) return null;
+  const line = found.reteaming.checklist.find((c) => c.id === params.itemId);
+  if (!line) return null;
+  return detailLine([
+    ["Line", quotedWords(line.text)],
+    ["Change", quotedWords(found.reteaming.title)],
+  ]);
+}
+
 registry.register({
   id: "tool.reteaming.check_item",
   toolId: "tool.reteaming",
@@ -456,6 +474,9 @@ registry.register({
   description:
     "Tick a change's checklist line as done, or untick it. Returns {updated: true, done}, or {updated: false, reason}: 'not_found', 'example', 'unknown_item'.",
   paramsSchema: CheckItemParams,
+  // One verb either way: the button says which will happen, as the page's tick does.
+  confirmLabel: ({ done }) => (done ? "Tick this line" : "Untick this line"),
+  confirmDetail: checkItemDetail,
   handler: (params) => checkItem(browserStore, params),
   mcpHandler: (params, ctx) => checkItem(serverStore(ctx.userId), params),
 });
