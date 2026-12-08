@@ -3,12 +3,14 @@
  * opened from the selection bar's Style: the property bar's controls in a
  * strip at most 45% of the board tall, in the bottom row's place. Not
  * modal: a tap on the board, on another object, keeps it open and makes
- * it that object's; it closes as the selection clears.
+ * it that object's; it closes as the selection clears. A finger's
+ * selection, and the peek's, are panned (never zoomed) into the room the
+ * chrome leaves.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { shapeFixture, stickyFixture } from "./object-fixtures";
-import { pointerAt, stubBoardLayout } from "./touch-harness";
+import { pointerAt, stubBoardLayout, stubFrames } from "./touch-harness";
 
 vi.mock("@/lib/auth/auth-provider", () => ({
   useAuthOptional: () => ({ status: "anonymous", user: null }),
@@ -168,5 +170,101 @@ describe("the Style peek", () => {
     act(() => useCanvasStore.getState().setTool("hand"));
     expect(useBoardChromeStore.getState().sheet).toBeNull();
     expect(queryPeek()).toBeNull();
+  });
+});
+
+/**
+ * Boxes for the reveal: the board 800 x 600 at the page's origin, and the
+ * chrome given here per element (the rest has no box).
+ */
+function stubChrome(boxOf: (el: HTMLElement) => [number, number, number, number] | null) {
+  const full: [number, number, number, number] = [0, 0, 800, 600];
+  return vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: HTMLElement
+  ) {
+    const chrome = this.hasAttribute("data-board-chrome");
+    const [left, top, right, bottom] = chrome ? (boxOf(this) ?? [0, 0, 0, 0]) : full;
+    return {
+      x: left,
+      y: top,
+      left,
+      top,
+      right,
+      bottom,
+      width: right - left,
+      height: bottom - top,
+      toJSON: () => ({}),
+    } as DOMRect;
+  });
+}
+
+describe("the touch reveal", () => {
+  let frames: ReturnType<typeof stubFrames>;
+  beforeEach(() => {
+    frames = stubFrames();
+  });
+  afterEach(() => frames.restore());
+
+  it("pans a tapped object out from under the bottom row, without zooming", () => {
+    // The bar and the dock along the bottom 60 px.
+    stubChrome((el) =>
+      el.getAttribute("data-board-chrome") === "bottom" && el.getAttribute("role") === "toolbar"
+        ? [0, 540, 800, 600]
+        : null
+    );
+    useWorkspaceStore.setState({
+      whiteboardObjects: [{ ...s1, y: 440 }, r1],
+    });
+    renderBoard();
+    tap(objectEl("s1"), 150, 500);
+    expect(useCanvasStore.getState().selection).toEqual(["s1"]);
+    act(() => frames.run(2));
+    const cam = useCanvasStore.getState().camera;
+    expect(cam.zoom).toBe(1);
+    expect(cam.x).toBe(0);
+    // Its bottom (600) now 8 px over the row (540).
+    expect(600 - cam.y).toBe(532);
+  });
+
+  it("leaves a selection already in view, a drag and a mouse's click alone", () => {
+    stubChrome((el) =>
+      el.getAttribute("data-board-chrome") === "bottom" && el.getAttribute("role") === "toolbar"
+        ? [0, 540, 800, 600]
+        : null
+    );
+    useWorkspaceStore.setState({ whiteboardObjects: [s1, { ...r1, y: 480 }] });
+    renderBoard();
+    tap(objectEl("s1"), 150, 150);
+    act(() => frames.run(2));
+    expect(useCanvasStore.getState().camera).toEqual({ x: 0, y: 0, zoom: 1 });
+    // A mouse's click on the one under the row.
+    fireEvent(objectEl("r1"), pointerAt("pointerdown", "mouse", 450, 500));
+    fireEvent(board(), pointerAt("pointerup", "mouse", 450, 500));
+    act(() => frames.run(2));
+    expect(useCanvasStore.getState().selection).toEqual(["r1"]);
+    expect(useCanvasStore.getState().camera).toEqual({ x: 0, y: 0, zoom: 1 });
+    // A finger's drag of it, along the row: the drag moves it itself.
+    act(() => useCanvasStore.getState().setSelection([]));
+    fireEvent(objectEl("r1"), pointerAt("pointerdown", "touch", 450, 500));
+    fireEvent(board(), pointerAt("pointermove", "touch", 480, 500));
+    fireEvent(board(), pointerAt("pointermove", "touch", 520, 500));
+    fireEvent(board(), pointerAt("pointerup", "touch", 520, 500));
+    act(() => frames.run(2));
+    expect(find("r1")).toMatchObject({ x: 470, y: 480 });
+    expect(useCanvasStore.getState().camera).toEqual({ x: 0, y: 0, zoom: 1 });
+  });
+
+  it("keeps the selection clear of the Style peek as it opens", () => {
+    // The peek takes the board's bottom 200 px.
+    stubChrome((el) => (el.getAttribute("role") === "dialog" ? [0, 400, 800, 600] : null));
+    useWorkspaceStore.setState({ whiteboardObjects: [{ ...s1, y: 300 }, r1] });
+    renderBoard();
+    act(() => useCanvasStore.getState().setSelection(["s1"]));
+    openStyle();
+    act(() => frames.run(2));
+    const cam = useCanvasStore.getState().camera;
+    expect(cam.zoom).toBe(1);
+    // Its bottom (460) now 8 px over the peek (400).
+    expect(460 - cam.y).toBe(392);
   });
 });

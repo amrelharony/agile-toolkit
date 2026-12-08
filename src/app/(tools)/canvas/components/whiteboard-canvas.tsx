@@ -102,6 +102,8 @@ import { useAiPanel, useAiPanelSync } from "../hooks/use-ai-panel";
 import { useStageChromeInsets } from "../hooks/use-stage-chrome-insets";
 import type { TouchLongPress } from "../hooks/use-canvas-touch-gestures";
 import { useUndoToast } from "../hooks/use-undo-toast";
+import { panRectIntoView } from "@/lib/whiteboard/canvas-transform";
+import { DRAG_SLOP_PX, pastDragSlop } from "../lib/gesture-constants";
 import { StyleSheet } from "./style-sheet";
 import { MoreSheet } from "./more-sheet";
 
@@ -1519,6 +1521,80 @@ export function WhiteboardCanvas({
       useBoardChromeStore.getState().closeSheet(selectionSheet);
     }
   }, [selectionSheet, selection.length, compactBoard, readOnly, tool, presentationFrameIndex]);
+
+  // A compact board brings a finger's selection into the room its chrome
+  // leaves (lib/board-safe-rect: the top bar, the bottom row, Amr, an open
+  // Style peek), so the selection bar and the peek never sit over what
+  // they act on. A pan only, the least that does it: never a zoom, and
+  // nothing when it is in view already.
+  const revealSelection = useCallback(() => {
+    const viewport = viewportRef.current;
+    if (!viewport || !isCompactBoardViewport()) return;
+    const s = useCanvasStore.getState();
+    if (s.drag || s.resize || s.rotation || s.presentationFrameIndex !== null) return;
+    const byId = objectsByIdRef.current;
+    let bbox: Rect | null = null;
+    for (const id of s.selection) {
+      const o = byId.get(id);
+      if (!o) continue;
+      bbox = bbox ? rectUnion(bbox, normalizedRect(o)) : normalizedRect(o);
+    }
+    if (!bbox) return;
+    const next = panRectIntoView(s.camera, bbox, readBoardSafeRect(viewport, size, true));
+    if (next !== s.camera) setCamera(next);
+  }, [viewportRef, size, setCamera]);
+  // A tap: a finger that went down and up in place and changed the
+  // selection. Read a frame after it lifts, once the press's own handlers
+  // have set the selection. A drag moves the selection itself, and a
+  // second finger makes a pinch: neither reveals.
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!compactBoard || !viewport) return;
+    let press: { id: number; x: number; y: number; selection: readonly string[] } | null = null;
+    let frame = 0;
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType !== "touch") return;
+      press = press
+        ? null
+        : {
+            id: e.pointerId,
+            x: e.clientX,
+            y: e.clientY,
+            selection: useCanvasStore.getState().selection,
+          };
+    };
+    const onUp = (e: PointerEvent) => {
+      const p = press;
+      if (!p || e.pointerId !== p.id) return;
+      press = null;
+      if (e.type === "pointercancel") return;
+      if (pastDragSlop(e.clientX - p.x, e.clientY - p.y, DRAG_SLOP_PX.touch)) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const now = useCanvasStore.getState().selection;
+        const same =
+          now.length === p.selection.length && now.every((id, i) => id === p.selection[i]);
+        if (now.length > 0 && !same) revealSelection();
+      });
+    };
+    viewport.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("pointerup", onUp, true);
+    window.addEventListener("pointercancel", onUp, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      viewport.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("pointerup", onUp, true);
+      window.removeEventListener("pointercancel", onUp, true);
+    };
+  }, [compactBoard, viewportRef, revealSelection]);
+  // The Style peek, as it opens and as another object takes it over: its
+  // selection kept clear of it, a frame on, once it is laid out.
+  const selectionKey = selection.join(",");
+  useEffect(() => {
+    if (boardSheet !== "style" || !compactBoard || !selectionKey) return;
+    const frame = requestAnimationFrame(revealSelection);
+    return () => cancelAnimationFrame(frame);
+  }, [boardSheet, compactBoard, selectionKey, revealSelection]);
 
   // The board menu's rows, at the point the finger was held.
   const boardMenuActions = useMemo<BoardMenuActions>(() => {
