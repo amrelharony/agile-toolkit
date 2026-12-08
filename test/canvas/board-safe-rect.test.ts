@@ -60,6 +60,17 @@ describe("boardInsets", () => {
     // Below the board: nothing.
     expect(boardInsets(VIEWPORT, [], 800)).toEqual(NO_INSETS);
   });
+
+  it("counts the top of the page iOS has panned out of sight above its keyboard", () => {
+    // Panned 120 px down: the board's top 100 px (it starts at 20) is out of view.
+    expect(boardInsets(VIEWPORT, [], 420, 120)).toEqual({ ...NO_INSETS, top: 100, bottom: 300 });
+    // The top bar reaching further still wins.
+    const bar: ChromePiece = { box: box(0, 20, 375, 140), edge: "top" };
+    expect(boardInsets(VIEWPORT, [bar], null, 120).top).toBe(140);
+    // Not panned, or panned no further than the board's top: nothing.
+    expect(boardInsets(VIEWPORT, [], null, 0)).toEqual(NO_INSETS);
+    expect(boardInsets(VIEWPORT, [], null, 10)).toEqual(NO_INSETS);
+  });
 });
 
 describe("safeRectFromInsets", () => {
@@ -211,5 +222,46 @@ describe("readBoardInsets", () => {
   it("keeps the desktop's whole-viewport fits on wider screens", () => {
     const viewport = setup();
     expect(readBoardInsets(viewport, false)).toEqual(NO_INSETS);
+  });
+
+  describe("with an on-screen keyboard up", () => {
+    const vv = (height: number, offsetTop: number, scale = 1) =>
+      Object.defineProperty(window, "visualViewport", {
+        configurable: true,
+        value: { height, offsetTop, scale },
+      });
+    const clientHeight = (h: number) =>
+      Object.defineProperty(document.documentElement, "clientHeight", {
+        configurable: true,
+        value: h,
+      });
+    afterEach(() => {
+      Reflect.deleteProperty(window, "visualViewport");
+      Reflect.deleteProperty(document.documentElement, "clientHeight");
+    });
+
+    it("takes the keyboard off the bottom, on any board", () => {
+      const viewport = setup();
+      clientHeight(720);
+      // A 320 px keyboard: the visible part ends at 400.
+      vv(400, 0);
+      expect(readBoardInsets(viewport, false)).toEqual({ ...NO_INSETS, bottom: 320 });
+      expect(readBoardInsets(viewport, true).bottom).toBe(320);
+    });
+
+    it("and the top iOS has panned out of view", () => {
+      const viewport = setup();
+      clientHeight(720);
+      // Panned 100 px down to show a field: the board's top 80 px are above the screen.
+      vv(300, 100);
+      expect(readBoardInsets(viewport, false)).toEqual({ ...NO_INSETS, top: 80, bottom: 320 });
+    });
+
+    it("but nothing while pinch-zoomed (the viewport follows the zoom)", () => {
+      const viewport = setup();
+      clientHeight(720);
+      vv(300, 100, 2);
+      expect(readBoardInsets(viewport, false)).toEqual(NO_INSETS);
+    });
   });
 });

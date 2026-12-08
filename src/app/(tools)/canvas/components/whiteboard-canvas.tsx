@@ -111,7 +111,7 @@ import { StyleSheet } from "./style-sheet";
 import { MoreSheet } from "./more-sheet";
 import { KeyboardProxy } from "./keyboard-proxy";
 import { EditAccessoryBar } from "./edit-accessory-bar";
-import { beginTouchEdit, useEditOnTouch } from "../hooks/use-edit-on-touch";
+import { beginTouchEdit, lastPressWasTouch, useEditOnTouch } from "../hooks/use-edit-on-touch";
 import { isTextEntryTarget } from "@/lib/whiteboard/keyboard";
 
 interface WhiteboardCanvasProps {
@@ -1654,6 +1654,47 @@ export function WhiteboardCanvas({
       revealSelection(ids, ids ? "keep" : "fill");
     });
   }, [boardSheet, compactBoard, selectionKey, revealSelection]);
+
+  // The object being edited, kept clear of the keyboard and the edit bar
+  // (both off the safe rect, lib/board-safe-rect): as its edit opens, and
+  // again as the keyboard comes up or moves (the visual viewport's resize
+  // and scroll), once the chrome is where it settles. A pan only, never a
+  // zoom. On a compact board, or for an edit a finger or a pen opened (a
+  // tablet's keyboard covers its board too): a mouse's leaves the view be.
+  const revealEditing = useCallback(
+    (id: string) => {
+      const viewport = viewportRef.current;
+      const o = objectsByIdRef.current.get(id);
+      if (!viewport || !o) return;
+      const s = useCanvasStore.getState();
+      if (s.drag || s.resize || s.rotation || s.presentationFrameIndex !== null) return;
+      const r = normalizedRect(o);
+      // A frame's or kanban's name is edited in its tab, over its top edge.
+      const tab = titleTabBox(o);
+      const box = tab ? { x: r.x + tab.x, y: r.y + tab.y, w: tab.w, h: tab.h } : r;
+      const next = panRectIntoView(s.camera, box, readBoardSafeRect(viewport, size, compactBoard));
+      if (next !== s.camera) setCamera(next);
+    },
+    [viewportRef, size, compactBoard, setCamera]
+  );
+  useEffect(() => {
+    if (editingObjectId === null || (!compactBoard && !lastPressWasTouch())) return;
+    const id = editingObjectId;
+    let cancel = () => {};
+    const reveal = () => {
+      cancel();
+      cancel = afterBoardChromeSettles(() => revealEditing(id));
+    };
+    reveal();
+    const vv = window.visualViewport;
+    vv?.addEventListener("resize", reveal);
+    vv?.addEventListener("scroll", reveal);
+    return () => {
+      cancel();
+      vv?.removeEventListener("resize", reveal);
+      vv?.removeEventListener("scroll", reveal);
+    };
+  }, [editingObjectId, compactBoard, revealEditing]);
 
   // A compact board's edit bar (edit-accessory-bar), in the bottom row's
   // place while an object's text is edited. Done ends the edit as a tap

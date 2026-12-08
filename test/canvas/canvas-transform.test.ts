@@ -202,6 +202,25 @@ describe("panRectIntoView", () => {
     const c = cam(0, 0, 1);
     expect(panRectIntoView(c, { x: NaN, y: 0, w: 10, h: 10 }, safe)).toBe(c);
   });
+
+  it("keeps a note being edited above the keyboard and the edit bar, at the zoom it had", () => {
+    // The board's room as an edit opens: under the top bar (56), above a
+    // 320 px keyboard and the 56 px edit bar over it (700 - 320 - 56).
+    const typing = { x: 0, y: 56, w: 400, h: 268 };
+    const c = cam(-20, 40, 1.5);
+    // A sticky low on the board, where the keyboard comes up over it.
+    const note = { x: 100, y: 300, w: 120, h: 120 };
+    const next = panRectIntoView(c, note, typing);
+    expect(next.zoom).toBe(1.5);
+    expect(next.x).toBe(c.x);
+    // Its bottom 8 px above the edit bar.
+    expect(worldToScreen({ x: 100, y: 420 }, next).y).toBeCloseTo(56 + 268 - 8);
+    // As the keyboard goes again, it's in the room already: no pan.
+    expect(panRectIntoView(next, note, { x: 0, y: 56, w: 400, h: 588 })).toBe(next);
+    // A note taller than the room left: its top (where typing starts) to the room's top.
+    const tall = { x: 100, y: 300, w: 120, h: 400 };
+    expect(worldToScreen({ x: 100, y: 300 }, panRectIntoView(c, tall, typing)).y).toBeCloseTo(64);
+  });
 });
 
 describe("resetCamera", () => {
