@@ -23,6 +23,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { CanvasTool } from "../use-canvas-store";
+import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 
 /**
  * Every board tool, in one list.
@@ -159,17 +160,35 @@ export interface ToolUse {
 }
 
 /**
- * Puts the board back on Select after a tool has been used. Every place
- * that does so (a comment dropped, a shape, line or stroke committed, a
- * click-created widget, a connector's second click) calls this, so the
- * rule for which tools stay armed lives in one place.
+ * Whether a used tool stays armed rather than going back to Select: the
+ * drawing tools (`touchArmed`) on touch and pen, so a second line or a few
+ * pen strokes don't each need the tool picked again; and any tool while
+ * the Tools sheet's "Keep tool selected" (`keepLocked`) is on. With a
+ * mouse and the switch off, every tool goes back to Select, as it always
+ * did.
  *
- * Today every tool goes back to Select, whatever the pointer. The use is
- * passed so armed tools on touch (`touchArmed`) and "Keep tool selected"
- * can decide here later without touching the call sites.
+ * While a tool stays armed, what it made isn't selected: the selection's
+ * handles and bars show only on Select, and a pen's next stroke would
+ * otherwise start on a selected stroke's box.
  */
-export const resetToolAfterUse: (setTool: (t: CanvasTool) => void, use: ToolUse) => void = (
-  setTool
-) => {
+export function toolStaysArmed(
+  use: ToolUse,
+  keepLocked: boolean = useBoardChromeStore.getState().keepToolLocked
+): boolean {
+  if (keepLocked) return true;
+  const touchOrPen = use.pointerType === "touch" || use.pointerType === "pen";
+  return touchOrPen && toolDef(use.tool).touchArmed;
+}
+
+/**
+ * Puts the board back on Select after a tool has been used, unless the
+ * tool stays armed (toolStaysArmed). Every place that does so (a comment
+ * dropped, a shape, line or stroke committed, a click-created widget, a
+ * connector's second click) calls this, so the rule for which tools stay
+ * armed lives in one place. True when the tool went back to Select.
+ */
+export function resetToolAfterUse(setTool: (t: CanvasTool) => void, use: ToolUse): boolean {
+  if (toolStaysArmed(use)) return false;
   setTool("select");
-};
+  return true;
+}

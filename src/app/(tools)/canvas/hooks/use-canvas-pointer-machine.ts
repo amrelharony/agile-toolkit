@@ -49,7 +49,7 @@ import { toast } from "@/lib/utils/toast";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
-import { resetToolAfterUse } from "../lib/tool-catalog";
+import { resetToolAfterUse, toolStaysArmed } from "../lib/tool-catalog";
 import { advanceGesture } from "../lib/gesture-step";
 import { DRAG_SLOP_PX, dragSlopPx, pastDragSlop } from "../lib/gesture-constants";
 import { useBoardChromeStore } from "./use-board-chrome-store";
@@ -833,6 +833,8 @@ export function useCanvasPointerMachine(params: {
         // strokes, so pre-stylus clients render those correctly.
         const isStylus = e.pointerType === "pen";
         const pressure = e.pressure > 0 ? e.pressure : 0.5;
+        // The Pen's colour and width as last picked (the dock's Pen peek).
+        const { penColor, penWidth } = useCanvasStore.getState();
         setDrawing({
           id,
           boardId,
@@ -843,8 +845,8 @@ export function useCanvasPointerMachine(params: {
           h: 0,
           points: [world.x, world.y],
           ...(isStylus ? { pressures: [pressure] } : {}),
-          stroke: "#e5e7eb",
-          strokeWidth: 3,
+          stroke: penColor,
+          strokeWidth: penWidth,
           version: 1,
           z: topZ,
           createdAt: now,
@@ -853,7 +855,7 @@ export function useCanvasPointerMachine(params: {
         if (isStylus) {
           // Prime the low-latency wet-ink layer so the first segment
           // lands on the canvas as soon as the next pointermove fires.
-          wetInkApiRef.current?.begin({ color: "#e5e7eb", width: 3 });
+          wetInkApiRef.current?.begin({ color: penColor, width: penWidth });
           wetInkApiRef.current?.push(world.x, world.y, pressure);
         }
         viewportRef.current?.setPointerCapture(e.pointerId);
@@ -1926,14 +1928,14 @@ export function useCanvasPointerMachine(params: {
           upsert(committed);
           log(CANVAS_ACTIONS.OBJECT_ADDED, { id: committed.id, type: committed.type });
           logActivity("added", `Created ${committed.type}`);
-          setSelection([committed.id]);
-          if (
-            committed.type === "sticky" ||
-            committed.type === "text" ||
-            committed.type === "card"
-          ) {
-            setEditingObjectId(committed.id);
+          const typesInto =
+            committed.type === "sticky" || committed.type === "text" || committed.type === "card";
+          // A tool that stays armed (Keep tool selected) leaves the new
+          // shape unselected, unless it's one being typed into.
+          if (typesInto || !toolStaysArmed({ tool, pointerType: e.pointerType })) {
+            setSelection([committed.id]);
           }
+          if (typesInto) setEditingObjectId(committed.id);
           createStartRef.current = null;
           setDrawing(null);
           // Pointer capture may not have been acquired (e.g. when the user
@@ -1957,7 +1959,9 @@ export function useCanvasPointerMachine(params: {
           pushSnapshot();
           upsert(drawing);
           log(CANVAS_ACTIONS.OBJECT_ADDED, { id: drawing.id, type: drawing.type });
-          setSelection([drawing.id]);
+          // An armed Pen, Line or Arrow (touch and pen) leaves its stroke
+          // unselected, so the next stroke starts on bare board.
+          if (!toolStaysArmed({ tool, pointerType: e.pointerType })) setSelection([drawing.id]);
         }
         // Clear the wet-ink preview now that the committed SVG path is
         // mounted (or that the stroke was trivial and discarded).

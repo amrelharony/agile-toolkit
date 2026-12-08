@@ -247,8 +247,11 @@ export function useObjectInteractions(params: {
         });
         log(CANVAS_ACTIONS.OBJECT_ADDED, { id: newId, type: "connector" });
         setPendingConnectorFromId(null);
-        setSelection([newId]);
-        resetToolAfterUse(setTool, { tool, pointerType: e.pointerType });
+        // An armed Connector (touch and pen) leaves the new one unselected:
+        // the next press picks the next source, not this connector's box.
+        if (resetToolAfterUse(setTool, { tool, pointerType: e.pointerType })) {
+          setSelection([newId]);
+        }
         return;
       }
 

@@ -5,7 +5,8 @@ import { render, screen, within } from "@testing-library/react";
  * The board's tools live in one catalog (lib/tool-catalog). The tool rail
  * draws from it now, and the phone's dock and Tools sheet will too, so a
  * label, icon or shortcut can't differ between them. resetToolAfterUse is
- * the one place a used tool gives way to Select.
+ * the one place a used tool gives way to Select, or stays armed: the
+ * drawing tools on touch and pen (test/canvas/armed-tools.test.tsx).
  */
 
 import {
@@ -114,13 +115,24 @@ describe("the tool catalog", () => {
 });
 
 describe("resetToolAfterUse", () => {
-  it("puts every tool back on Select, with any pointer (as before the catalog)", () => {
+  it("puts every tool back on Select with a mouse, as before the catalog", () => {
     for (const t of TOOL_CATALOG) {
-      for (const pointerType of [undefined, "mouse", "touch", "pen"]) {
+      for (const pointerType of [undefined, "mouse"]) {
         const setTool = vi.fn();
-        resetToolAfterUse(setTool, { tool: t.id, pointerType });
+        expect(resetToolAfterUse(setTool, { tool: t.id, pointerType })).toBe(true);
         expect(setTool).toHaveBeenCalledTimes(1);
         expect(setTool).toHaveBeenCalledWith("select");
+      }
+    }
+  });
+
+  it("leaves the drawing tools armed on touch and pen, and puts the rest back", () => {
+    for (const t of TOOL_CATALOG) {
+      for (const pointerType of ["touch", "pen"]) {
+        const setTool = vi.fn();
+        const reset = resetToolAfterUse(setTool, { tool: t.id, pointerType });
+        expect(reset, `${t.id} ${pointerType}`).toBe(!t.touchArmed);
+        expect(setTool).toHaveBeenCalledTimes(t.touchArmed ? 0 : 1);
       }
     }
   });
