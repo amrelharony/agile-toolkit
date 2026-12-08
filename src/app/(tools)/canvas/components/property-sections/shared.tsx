@@ -1,5 +1,7 @@
 "use client";
 
+import { Check } from "lucide-react";
+import { cn } from "@/lib/utils";
 import type {
   WhiteboardObject,
   WhiteboardSticky,
@@ -30,6 +32,62 @@ export const PAINT_COLORS = [
   "#f87171",
   "#60a5fa",
 ];
+
+/**
+ * The palettes' colours by name, for the swatches' labels: a screen
+ * reader says "Fill Yellow", not "Fill #f59e0b". "transparent" is None.
+ */
+const COLOR_NAMES: Readonly<Record<string, string>> = {
+  // STICKY_COLORS
+  "#fde68a": "Yellow",
+  "#fca5a5": "Coral",
+  "#bef264": "Lime",
+  "#a5f3fc": "Aqua",
+  "#fbcfe8": "Pink",
+  "#c4b5fd": "Lavender",
+  // PAINT_COLORS
+  "#e5e7eb": "Light grey",
+  "#94a3b8": "Grey",
+  "#0b0f17": "Black",
+  "#00f0ff": "Cyan",
+  "#a78bfa": "Purple",
+  "#34d399": "Green",
+  "#f59e0b": "Yellow",
+  "#f87171": "Red",
+  "#60a5fa": "Blue",
+  transparent: "None",
+};
+
+/** A palette colour's name ("Yellow"), or the colour itself if it has none. */
+export function colorName(c: string): string {
+  return COLOR_NAMES[c.toLowerCase()] ?? c;
+}
+
+/**
+ * The value every one of `items` shares, or null when they differ (or
+ * there are none). A swatch shows as picked only when it's every
+ * selected object's colour.
+ */
+export function sharedValue<T>(
+  items: readonly T[],
+  read: (item: T) => string | undefined
+): string | null {
+  if (items.length === 0) return null;
+  const first = read(items[0]) ?? null;
+  for (let i = 1; i < items.length; i++) {
+    if ((read(items[i]) ?? null) !== first) return null;
+  }
+  return first;
+}
+
+/** A picked swatch's check mark: dark on a light colour, light on a dark one. */
+export function onColor(c: string): string {
+  const m = /^#([0-9a-f]{6})/i.exec(c);
+  if (!m) return "text-text";
+  const n = parseInt(m[1], 16);
+  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.55 ? "text-black" : "text-white";
+}
 /** Sans-first font picker — three options is enough to avoid a
  * dropdown library while still giving users an escape hatch from the
  * default. */
@@ -128,14 +186,17 @@ export function SectionDivider() {
  * they were taking horizontal space and the colour clusters speak for
  * themselves with tooltip-aware swatches. The aria-label on the wrapper
  * still announces the role for screen readers, and each swatch's
- * title/aria carries the colour value. */
+ * label names its colour ("Fill Yellow"). */
 export function PaletteRow({
   label,
   colors,
+  current = null,
   onPick,
 }: {
   label: string;
   colors: readonly string[];
+  /** The colour every target has now ("transparent" for none), or null. */
+  current?: string | null;
   onPick: (c: string) => void;
 }) {
   return (
@@ -143,13 +204,10 @@ export function PaletteRow({
       {colors.map((c) => (
         <Swatch
           key={c}
-          label={`${label} ${c}`}
-          title={`${label}: ${c}`}
-          background={
-            c === "transparent"
-              ? "repeating-conic-gradient(#374151 0% 25%, transparent 0% 50%) 50% / 6px 6px"
-              : c
-          }
+          label={`${label} ${colorName(c)}`}
+          title={`${label}: ${colorName(c)}`}
+          color={c}
+          pressed={current !== null && current.toLowerCase() === c.toLowerCase()}
           onClick={() => onPick(c)}
         />
       ))}
@@ -158,28 +216,38 @@ export function PaletteRow({
   );
 }
 
+/** The checkerboard that stands for "no colour". */
+const NO_COLOR_BG = "repeating-conic-gradient(#374151 0% 25%, transparent 0% 50%) 50% / 6px 6px";
+
 /**
  * One colour swatch. The visible dot is 14 px with a mouse (full
  * circles, a hover ring instead of scale so neighbours don't jitter);
  * on touch the button grows to a 44 px target around a 20 px dot, so a
  * fingertip doesn't land on the next colour 2 px away. The bar scrolls
- * sideways, so it can take the extra width.
+ * sideways, so it can take the extra width. The picked one (aria-pressed)
+ * carries a check mark as well as a ring: the ring is a shadow, which
+ * high contrast mode drops, and the mark is drawn in the text colour,
+ * which it keeps.
  */
 export function Swatch({
   label,
   title,
-  background,
+  color,
+  pressed = false,
   onClick,
 }: {
   label: string;
   title: string;
-  background: string;
+  /** A CSS colour, or "transparent" for none. */
+  color: string;
+  pressed?: boolean;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
       aria-label={label}
+      aria-pressed={pressed}
       title={title}
       onClick={onClick}
       // Named group: a plain `group` would also light up from any
@@ -188,9 +256,21 @@ export function Swatch({
     >
       <span
         aria-hidden="true"
-        className="block w-3.5 h-3.5 rounded-full border border-black/20 transition-shadow group-hover/swatch:ring-2 group-hover/swatch:ring-accent/50 pointer-coarse:w-5 pointer-coarse:h-5"
-        style={{ background }}
-      />
+        data-swatch-dot=""
+        className={cn(
+          "flex w-3.5 h-3.5 items-center justify-center rounded-full border border-black/20 transition-shadow group-hover/swatch:ring-2 group-hover/swatch:ring-accent/50 pointer-coarse:w-5 pointer-coarse:h-5",
+          pressed && "ring-2 ring-accent group-hover/swatch:ring-accent"
+        )}
+        style={{ background: color === "transparent" ? NO_COLOR_BG : color }}
+      >
+        {pressed && (
+          <Check
+            data-swatch-check=""
+            className={cn("h-2.5 w-2.5 pointer-coarse:h-3.5 pointer-coarse:w-3.5", onColor(color))}
+            strokeWidth={3.5}
+          />
+        )}
+      </span>
     </button>
   );
 }

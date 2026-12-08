@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { stickyFixture } from "./object-fixtures";
+import { frameFixture, shapeFixture, stickyFixture } from "./object-fixtures";
 
 /**
  * The selection property bar on phones (mobile audit #21, #24). It was
@@ -134,7 +134,7 @@ describe("PropertyPanel touch sizes", () => {
   it("swatches still set the colour", () => {
     const onPatch = vi.fn();
     renderSticky(onPatch);
-    fireEvent.click(screen.getByRole("button", { name: "Set color #fca5a5" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sticky color Coral" }));
     expect(onPatch).toHaveBeenCalledWith([
       expect.objectContaining({ patch: { color: "#fca5a5" } }),
     ]);
@@ -152,5 +152,78 @@ describe("PropertyPanel touch sizes", () => {
     }
     // Desktop density unchanged.
     expect(screen.getByRole("button", { name: "Font size 16" })).toHaveClass("h-6", "min-w-[22px]");
+  });
+});
+
+describe("PropertyPanel colour swatches", () => {
+  const renderWith = (selection: Parameters<typeof PropertyPanel>[0]["selection"]) =>
+    render(
+      <PropertyPanel
+        selection={selection}
+        selectionBbox={{ x: 100, y: 200, w: 200, h: 160 }}
+        camera={{ x: 0, y: 0, zoom: 1 }}
+        viewportHeight={600}
+        onPatch={vi.fn()}
+      />
+    );
+
+  it("names each colour rather than reading out its hex", () => {
+    renderWith([shapeFixture("rect", { fill: "#f59e0b" })]);
+    const fill = screen.getByRole("group", { name: "Fill" });
+    expect(within(fill).getByRole("button", { name: "Fill Yellow" })).toBeInTheDocument();
+    expect(within(fill).getByRole("button", { name: "Fill None" })).toBeInTheDocument();
+    for (const b of within(fill).getAllByRole("button")) {
+      expect(b.getAttribute("aria-label")).not.toMatch(/#/);
+    }
+  });
+
+  it("presses the selection's colour, with a check mark high contrast keeps", () => {
+    renderWith([shapeFixture("rect", { fill: "#f59e0b", stroke: "#94a3b8" })]);
+    const fill = screen.getByRole("group", { name: "Fill" });
+    const yellow = within(fill).getByRole("button", { name: "Fill Yellow" });
+    expect(yellow).toHaveAttribute("aria-pressed", "true");
+    // Drawn in the text colour inside the dot, not a ring (a shadow).
+    expect(yellow.querySelector("[data-swatch-check]")).not.toBeNull();
+    const red = within(fill).getByRole("button", { name: "Fill Red" });
+    expect(red).toHaveAttribute("aria-pressed", "false");
+    expect(red.querySelector("[data-swatch-check]")).toBeNull();
+    const stroke = screen.getByRole("group", { name: "Stroke" });
+    expect(within(stroke).getByRole("button", { name: "Stroke Grey" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+  });
+
+  it("presses None for a shape with no fill, and nothing for a mixed selection", () => {
+    const { unmount } = renderWith([shapeFixture("rect", { fill: undefined })]);
+    expect(screen.getByRole("button", { name: "Fill None" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    unmount();
+    renderWith([
+      shapeFixture("rect", { fill: "#f59e0b" }),
+      shapeFixture("ellipse", { fill: "#f87171" }),
+    ]);
+    const fill = screen.getByRole("group", { name: "Fill" });
+    for (const b of within(fill).getAllByRole("button")) {
+      expect(b).toHaveAttribute("aria-pressed", "false");
+    }
+  });
+
+  it("matches a frame's background through its 20% tint", () => {
+    renderWith([frameFixture({ fill: "#60a5fa33" })]);
+    expect(screen.getByRole("button", { name: "Background Blue" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+  });
+
+  it("presses a sticky's colour by name", () => {
+    renderWith([stickyFixture({ color: "#bef264" })]);
+    expect(screen.getByRole("button", { name: "Sticky color Lime" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
   });
 });

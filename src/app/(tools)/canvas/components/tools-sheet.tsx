@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type ReactNode } from "react";
-import { ImagePlus, Palette } from "lucide-react";
+import { Check, ImagePlus, Palette } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCanvasStore, type CanvasTool } from "../use-canvas-store";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
@@ -10,7 +10,7 @@ import { DIAGRAM_TOOL, TOOL_GROUPS } from "../lib/tool-catalog";
 import { CanvasSheet } from "./canvas-sheet";
 import { DIAGRAM_SHAPE_KINDS } from "./objects/diagram-shape";
 import { ImagePickerInput } from "./image-picker-input";
-import { PAINT_COLORS } from "./property-sections/shared";
+import { PAINT_COLORS, colorName, onColor } from "./property-sections/shared";
 
 /**
  * A labelled 44 px tile: an icon over its name, which wraps rather than
@@ -209,7 +209,7 @@ export function PenPeekSheet() {
           <button
             key={c}
             type="button"
-            aria-label={`Pen colour ${c}`}
+            aria-label={`Pen colour ${colorName(c)}`}
             aria-pressed={penColor === c}
             onClick={() => setPenColor(c)}
             className={cn(
@@ -219,9 +219,14 @@ export function PenPeekSheet() {
           >
             <span
               aria-hidden="true"
-              className="block h-6 w-6 rounded-full border border-black/20"
+              className="flex h-6 w-6 items-center justify-center rounded-full border border-black/20"
               style={{ background: c }}
-            />
+            >
+              {/* The ring is a shadow, gone in high contrast; the mark stays. */}
+              {penColor === c && (
+                <Check className={cn("h-3.5 w-3.5", onColor(c))} strokeWidth={3.5} />
+              )}
+            </span>
           </button>
         ))}
       </div>

@@ -20,6 +20,7 @@ import {
   PaletteRow,
   SectionDivider,
   patchAll,
+  sharedValue,
   type SectionProps,
 } from "./shared";
 
@@ -31,6 +32,7 @@ export function TextColorSection({ sel, onPatch }: SectionProps) {
     <PaletteRow
       label="Color"
       colors={PAINT_COLORS}
+      current={sharedValue(texts, (o) => o.color)}
       onPick={(c) => patchAll(onPatch, texts, { color: c } as Partial<WhiteboardText>)}
     />
   );
@@ -44,6 +46,7 @@ export function StickyTextColorSection({ sel, onPatch }: SectionProps) {
     <PaletteRow
       label="Text"
       colors={PAINT_COLORS}
+      current={sharedValue(stickies, (o) => o.textColor)}
       onPick={(c) => patchAll(onPatch, stickies, { textColor: c } as Partial<WhiteboardSticky>)}
     />
   );

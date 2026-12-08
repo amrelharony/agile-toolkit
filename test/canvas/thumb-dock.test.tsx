@@ -280,10 +280,10 @@ describe("ThumbDock", () => {
     expect(pen).toHaveAttribute("aria-expanded", "true");
     const peek = screen.getByTestId("pen-peek-sheet");
     // Its picks are the Pen's own, for every stroke after.
-    fireEvent.click(within(peek).getByRole("button", { name: "Pen colour #f87171" }));
+    fireEvent.click(within(peek).getByRole("button", { name: "Pen colour Red" }));
     fireEvent.click(within(peek).getByRole("button", { name: `Pen width ${PEN_WIDTHS[3]} px` }));
     expect(useCanvasStore.getState()).toMatchObject({ penColor: "#f87171", penWidth: 8 });
-    expect(within(peek).getByRole("button", { name: "Pen colour #f87171" })).toHaveAttribute(
+    expect(within(peek).getByRole("button", { name: "Pen colour Red" })).toHaveAttribute(
       "aria-pressed",
       "true"
     );
