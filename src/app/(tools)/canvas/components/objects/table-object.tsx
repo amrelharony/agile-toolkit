@@ -6,6 +6,11 @@ import { useCanvasStore } from "../../use-canvas-store";
 import { tableCellAt, toLocalPoint } from "../../lib/board-hit-test";
 import { beginTouchEdit } from "../../hooks/use-edit-on-touch";
 import { useEditSession, type EditSession } from "../../hooks/use-edit-session";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { editorFontFit } from "../../lib/touch-text";
+
+/** The table's text size, px: its cells', and their editor's. */
+const TABLE_FONT_PX = 12;
 
 /**
  * Renderer for the WhiteboardTable object.
@@ -345,7 +350,7 @@ export function TableObject({
           : "0 1px 3px rgba(0,0,0,0.3)",
         color: "#e5e7eb",
         fontFamily: "ui-sans-serif, system-ui, sans-serif",
-        fontSize: 12,
+        fontSize: TABLE_FONT_PX,
         cursor: object.locked ? "default" : "move",
         zIndex: object.z,
         opacity: object.locked ? 0.85 : 1,
@@ -681,6 +686,14 @@ function CellEditor({
 }) {
   const ref = useRef<HTMLInputElement | null>(null);
   const valueRef = useRef(initial);
+  // On a touch screen the cell's 12 px text is set at 16 px and scaled
+  // back down, as InlineEditor's is (lib/touch-text's editorFontFit): iOS
+  // doesn't zoom in, and the row doesn't grow on each Next cell. The
+  // field is a block a line high at 16 px, drawn at `s` from its corner:
+  // as wide as the cell, and its margin takes back the height it gains.
+  const coarse = useMediaQuery("(pointer: coarse)");
+  const fit = editorFontFit(TABLE_FONT_PX, coarse);
+  const s = fit.scale;
   // Committed already (Enter, Tab, Esc, the edit bar): the blur that
   // follows as the next cell takes over, or a touch keyboard's proxy
   // does (use-edit-on-touch), doesn't commit again. Only for that
@@ -746,16 +759,27 @@ function CellEditor({
         }
       }}
       onPointerDown={(e) => e.stopPropagation()}
+      // Set at 16 px itself on touch: out from under the board's floor.
+      data-own-font={s < 1 ? "" : undefined}
       style={{
-        width: "100%",
+        ...(s < 1
+          ? {
+              display: "block",
+              width: `${100 / s}%`,
+              height: "1.25em",
+              marginBottom: `${1.25 * (s - 1)}em`,
+              transform: `scale(${s})`,
+              transformOrigin: "0 0",
+              fontSize: fit.fontSize,
+            }
+          : { width: "100%", fontSize: "inherit" }),
         boxSizing: "border-box",
         background: "transparent",
         border: "none",
-        outline: "1px solid var(--accent)",
-        outlineOffset: -1,
+        outline: `${1 / s}px solid var(--accent)`,
+        outlineOffset: -1 / s,
         color: "inherit",
         fontFamily: "inherit",
-        fontSize: "inherit",
         fontWeight: "inherit",
         padding: 0,
       }}

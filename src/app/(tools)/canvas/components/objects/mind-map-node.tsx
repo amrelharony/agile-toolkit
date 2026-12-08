@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef } from "react";
 import { ChevronRight, ChevronDown } from "lucide-react";
 import type { WhiteboardMindMapNode, WhiteboardObject } from "@/lib/stores/workspace-types";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useEditSession, type EditSession } from "../../hooks/use-edit-session";
+import { editorFontFit } from "../../lib/touch-text";
 
 /**
  * Rendered as a rounded "bubble" with the node's text centered.
@@ -47,6 +49,7 @@ export function MindMapNode({
   onMutate?: (patch: Partial<WhiteboardObject>) => void;
 }) {
   const isRoot = !object.parentNodeId;
+  const fontSize = isRoot ? 14 : 12;
   const accent = object.color ?? "#00f0ff";
   const border = selected ? "var(--accent)" : isRoot ? accent : "rgba(148, 163, 184, 0.6)";
   const bg = isRoot
@@ -83,7 +86,7 @@ export function MindMapNode({
             : "0 1px 3px rgba(0,0,0,0.3)",
         color: "#e5e7eb",
         fontFamily: "ui-sans-serif, system-ui, sans-serif",
-        fontSize: isRoot ? 14 : 12,
+        fontSize,
         fontWeight: isRoot ? 600 : 400,
         padding: 8,
         display: "flex",
@@ -101,6 +104,7 @@ export function MindMapNode({
       {editing ? (
         <NodeEditor
           initial={object.text}
+          fontSize={fontSize}
           onCommit={(t) => onCommitEdit?.(t)}
           onStructuralAction={onStructuralAction}
         />
@@ -155,17 +159,31 @@ export function MindMapNode({
  * + commit semantics from the original sticky InlineEditor: focus +
  * select on mount, Enter / Esc / blur commit. Shift+Enter inserts a
  * newline so multi-line nodes are possible but not the default.
+ *
+ * On a touch screen the node's text (12 or 14 px) is set at 16 px and
+ * scaled back down to its own size, as InlineEditor's is (lib/touch-text's
+ * editorFontFit): iOS doesn't zoom in, and the text doesn't grow in its
+ * bubble on each Child, Sibling or Promote.
  */
 function NodeEditor({
   initial,
+  fontSize,
   onCommit,
   onStructuralAction,
 }: {
   initial: string;
+  /** The node's text size, px. */
+  fontSize: number;
   onCommit: (text: string) => void;
   onStructuralAction?: (action: MindMapAction, committedText: string) => void;
 }) {
   const ref = useRef<HTMLTextAreaElement | null>(null);
+  const coarse = useMediaQuery("(pointer: coarse)");
+  const fit = editorFontFit(fontSize, coarse);
+  // Drawn at `s`: the box, its padding and its outline that much larger,
+  // centred in the bubble as it was (it overflows the bubble's flex box
+  // evenly, and scales about its middle back into it).
+  const s = fit.scale;
   const valueRef = useRef(initial);
   // Latch: once a structural action fires (Tab/Enter/Shift+Tab),
   // skip the onBlur commit. Without this guard, the upcoming
@@ -269,20 +287,28 @@ function NodeEditor({
       }}
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
+      // Set at 16 px itself on touch: out from under the board's floor.
+      data-own-font={s < 1 ? "" : undefined}
       style={{
-        width: "100%",
-        height: "100%",
+        ...(s < 1
+          ? {
+              width: `${100 / s}%`,
+              height: `${100 / s}%`,
+              flexShrink: 0,
+              transform: `scale(${s})`,
+              fontSize: fit.fontSize,
+            }
+          : { width: "100%", height: "100%", fontSize: "inherit" }),
         background: "transparent",
         color: "inherit",
         fontFamily: "inherit",
-        fontSize: "inherit",
         fontWeight: "inherit",
         textAlign: "inherit",
         border: "none",
-        outline: "2px solid var(--accent)",
-        outlineOffset: -1,
-        borderRadius: 6,
-        padding: 4,
+        outline: `${2 / s}px solid var(--accent)`,
+        outlineOffset: -1 / s,
+        borderRadius: 6 / s,
+        padding: 4 / s,
         boxSizing: "border-box",
         resize: "none",
       }}

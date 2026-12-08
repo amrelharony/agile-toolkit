@@ -4,6 +4,9 @@ import { InlineEditor } from "@/app/(tools)/canvas/components/objects/object-ren
 import { TiptapInlineEditor } from "@/app/(tools)/canvas/components/tiptap-inline-editor";
 import { TOUCH_INPUT_FONT_FLOOR } from "@/app/(tools)/canvas/components/board-portal-host";
 import { editorFontFit } from "@/app/(tools)/canvas/lib/touch-text";
+import { MindMapNode } from "@/app/(tools)/canvas/components/objects/mind-map-node";
+import { TableObject } from "@/app/(tools)/canvas/components/objects/table-object";
+import { mindMapNodeFixture, tableFixture } from "./object-fixtures";
 
 /** The page on a touch screen: (pointer: coarse) matches, nothing else does. */
 const touchScreen = () =>
@@ -113,5 +116,78 @@ describe("canvas rich-text editor font size on touch screens", () => {
     // contenteditable, as it does a textarea; data-own-font still opts out.
     expect(TOUCH_INPUT_FONT_FLOOR).toContain("[contenteditable]:not([contenteditable=false])");
     expect(TOUCH_INPUT_FONT_FLOOR).toContain(":not([data-own-font])");
+  });
+});
+
+describe("a mind-map node's and a table cell's editors on touch screens", () => {
+  const node = (parentNodeId?: string) => (
+    <MindMapNode
+      object={mindMapNodeFixture({ id: "n1", w: 120, h: 40, parentNodeId })}
+      selected
+      editing
+      hasChildren={false}
+    />
+  );
+  const cellEditor = () => {
+    render(
+      <TableObject
+        object={tableFixture({ id: "t1" })}
+        selected
+        readOnly={false}
+        editing
+        onMutate={() => {}}
+      />
+    );
+    return screen.getByRole("textbox", { name: "Header, column 1" });
+  };
+
+  it("sets a node's 12 or 14 px text at 16 px, scaled back into its bubble", () => {
+    touchScreen();
+    const { unmount } = render(node("root"));
+    let box = screen.getByRole("textbox", { name: "Mind-map node text" });
+    expect(box.style.fontSize).toBe("16px");
+    expect(box).toHaveAttribute("data-own-font");
+    // 16/12 as large and centred, then drawn at 12/16 about its middle:
+    // the bubble's box, as it was.
+    expect(box.style.transform).toBe("scale(0.75)");
+    expect(box.style.transformOrigin).toBe("");
+    expect(parseFloat(box.style.width)).toBeCloseTo(100 / 0.75, 3);
+    expect(parseFloat(box.style.height)).toBeCloseTo(100 / 0.75, 3);
+    expect(box.style.flexShrink).toBe("0");
+    expect(parseFloat(box.style.padding)).toBeCloseTo(4 / 0.75, 3);
+    unmount();
+    // A root's 14 px.
+    render(node());
+    box = screen.getByRole("textbox", { name: "Mind-map node text" });
+    expect(box.style.fontSize).toBe("16px");
+    expect(box.style.transform).toBe("scale(0.875)");
+  });
+
+  it("sets a cell's 12 px text at 16 px, a line high, scaled back into the cell", () => {
+    touchScreen();
+    const input = cellEditor();
+    expect(input.style.fontSize).toBe("16px");
+    expect(input).toHaveAttribute("data-own-font");
+    expect(input.style.transform).toBe("scale(0.75)");
+    expect(input.style.transformOrigin).toBe("0 0");
+    expect(parseFloat(input.style.width)).toBeCloseTo(100 / 0.75, 3);
+    // 1.25em at 16 px (20 px), less a quarter of it: 15 px in the row.
+    expect(input.style.height).toBe("1.25em");
+    expect(input.style.marginBottom).toBe("-0.3125em");
+  });
+
+  it("leaves both at the object's own size with a mouse", () => {
+    const { unmount } = render(node("root"));
+    const box = screen.getByRole("textbox", { name: "Mind-map node text" });
+    expect(box.style.fontSize).toBe("inherit");
+    expect(box.style.transform).toBe("");
+    expect(box.style.width).toBe("100%");
+    expect(box).not.toHaveAttribute("data-own-font");
+    unmount();
+    const input = cellEditor();
+    expect(input.style.fontSize).toBe("inherit");
+    expect(input.style.transform).toBe("");
+    expect(input.style.width).toBe("100%");
+    expect(input).not.toHaveAttribute("data-own-font");
   });
 });
