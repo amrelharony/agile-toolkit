@@ -16,7 +16,8 @@ export type OfferUndo = (label: string, token: UndoToken | null) => void;
  *
  * Its Undo takes the edit back only while it is still the board's newest
  * step (`isTopSnapshot`): after a newer edit, an undo would take back that
- * one instead, so the toast's Undo then does nothing. Its toasts close as
+ * one instead, so the toast's Undo then does nothing. A step that is
+ * already not the newest gets no toast at all. Its toasts close as
  * the board changes or the canvas goes, as a page's do on navigation
  * (undoable), since their Undo could no longer work.
  */
@@ -41,7 +42,10 @@ export function useUndoToast(params: {
   }, [boardId]);
 
   return useCallback((label: string, token: UndoToken | null) => {
-    if (token == null) return;
+    // Already under a newer step (a drag that dropped a live card on
+    // another column records the story's move after its own): its Undo
+    // could never work, so none is offered.
+    if (token == null || !latest.current.isTopSnapshot(token)) return;
     const board = latest.current.boardId;
     const id: string | number | undefined = undoable({
       label,

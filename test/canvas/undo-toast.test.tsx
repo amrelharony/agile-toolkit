@@ -152,6 +152,20 @@ describe("useUndoToast", () => {
     expect(find("r1")).toMatchObject({ x: 500 });
   });
 
+  it("offers none for a step already under a newer one, whose Undo could never work", () => {
+    const { result } = renderHook(() => useBoardUndo(BOARD));
+    const story = { undo: vi.fn(), redo: vi.fn() };
+    act(() => {
+      // A finger's drag of a sticky and a live card, dropped in another
+      // column: the drop records the story's move after the drag's step.
+      const token = result.current.pushSnapshot();
+      moveTo("s1", 300);
+      result.current.pushUndoEffect(story);
+      result.current.offer("Moved 2 objects", token);
+    });
+    expect(undoToasts()).toHaveLength(0);
+  });
+
   it("offers nothing without a step, and closes its toasts as the board changes", () => {
     const { result, rerender } = renderHook(({ id }) => useBoardUndo(id), {
       initialProps: { id: BOARD },
