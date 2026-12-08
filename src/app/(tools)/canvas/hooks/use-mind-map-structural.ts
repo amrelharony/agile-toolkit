@@ -8,6 +8,25 @@ import type { WhiteboardObject, WhiteboardMindMapNode } from "@/lib/stores/works
 export type MindMapAction = "child" | "sibling" | "promote";
 
 /**
+ * Whether `action` on `node` changes its mind map's tree. A root has no
+ * siblings, and neither a root nor a first-level node can be promoted:
+ * for those the callback below only commits the node's text.
+ */
+export function mindMapActionChangesTree(
+  node: WhiteboardMindMapNode,
+  action: MindMapAction,
+  objectsById: ReadonlyMap<string, WhiteboardObject>
+): boolean {
+  if (action === "child") return true;
+  if (action === "sibling") return !!node.parentNodeId;
+  // The parent as the callback finds it: a node of the same mind map.
+  const parent = node.parentNodeId ? objectsById.get(node.parentNodeId) : undefined;
+  return (
+    parent?.type === "mindMapNode" && parent.mindMapId === node.mindMapId && !!parent.parentNodeId
+  );
+}
+
+/**
  * Mind-map structural editor — wires Tab / Enter / Shift+Tab from
  * inside a node's inline editor to the actual tree mutation.
  *
@@ -45,8 +64,15 @@ export function useMindMapStructural(params: {
   readOnly: boolean;
 }) {
   const {
-    boardId, objects, objectsById, upsertMany,
-    setSelection, setEditingObjectId, pushSnapshot, topZRef, readOnly,
+    boardId,
+    objects,
+    objectsById,
+    upsertMany,
+    setSelection,
+    setEditingObjectId,
+    pushSnapshot,
+    topZRef,
+    readOnly,
   } = params;
 
   return useCallback(
@@ -73,7 +99,7 @@ export function useMindMapStructural(params: {
       // and feed it back to layoutMindMap.
       const family = objects.filter(
         (o): o is WhiteboardMindMapNode =>
-          o.type === "mindMapNode" && o.mindMapId === node.mindMapId,
+          o.type === "mindMapNode" && o.mindMapId === node.mindMapId
       );
       const familyById = new Map<string, WhiteboardMindMapNode>();
       for (const n of family) familyById.set(n.id, n);
@@ -195,6 +221,16 @@ export function useMindMapStructural(params: {
       // warning while keeping the local for potential future use.
       void newSubtree;
     },
-    [readOnly, objectsById, objects, boardId, topZRef, pushSnapshot, upsertMany, setSelection, setEditingObjectId],
+    [
+      readOnly,
+      objectsById,
+      objects,
+      boardId,
+      topZRef,
+      pushSnapshot,
+      upsertMany,
+      setSelection,
+      setEditingObjectId,
+    ]
   );
 }

@@ -31,6 +31,7 @@ import {
   type BoardViewApi,
 } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useUndoAvailability } from "@/app/(tools)/canvas/use-undo-stack";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
@@ -240,6 +241,45 @@ describe("the board's edit API", () => {
     const count = objects().length;
     act(() => apis.edit().mindMapStructural("s1", "child"));
     expect(objects()).toHaveLength(count);
+  });
+
+  it("mindMapStructural with no editor open does nothing when the tree wouldn't change", () => {
+    const m2 = mindMapNodeFixture({
+      id: "m2",
+      x: 200,
+      y: 600,
+      mindMapId: "m1",
+      parentNodeId: "m1",
+    });
+    const m3 = mindMapNodeFixture({
+      id: "m3",
+      x: 400,
+      y: 600,
+      mindMapId: "m1",
+      parentNodeId: "m2",
+    });
+    useWorkspaceStore.setState({ whiteboardObjects: [...seed, m2, m3] });
+    const apis = readApis();
+    const undo = renderHook(() => useUndoAvailability(BOARD));
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    const versions = () => ["m1", "m2"].map((id) => find(id)?.version);
+    const before = versions();
+    // The root has no siblings; neither it nor a first-level node can be
+    // promoted. No undo step, no version bump, no new node.
+    act(() => apis.edit().mindMapStructural("m1", "sibling"));
+    act(() => apis.edit().mindMapStructural("m1", "promote"));
+    act(() => apis.edit().mindMapStructural("m2", "promote"));
+    expect(versions()).toEqual(before);
+    expect(objects()).toHaveLength(seed.length + 2);
+    expect(undo.result.current.canUndo).toBe(false);
+
+    // From an open editor the text typed so far is still committed.
+    act(() => apis.edit().mindMapStructural("m1", "sibling", "Root idea"));
+    expect((find("m1") as { text?: string }).text).toBe("Root idea");
+    expect(undo.result.current.canUndo).toBe(true);
+    // Two levels down, Promote moves the node up a level.
+    act(() => apis.edit().mindMapStructural("m3", "promote"));
+    expect((find("m3") as { parentNodeId?: string }).parentNodeId).toBe("m1");
   });
 
   it("toggleFrameBookmark bookmarks a frame, and nothing else", () => {

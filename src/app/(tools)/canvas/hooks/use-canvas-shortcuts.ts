@@ -28,7 +28,7 @@ import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import type { CanvasTool } from "../use-canvas-store";
 import type { CanvasUndoEffect } from "../use-undo-stack";
 import type { KeyboardZoomActions } from "./use-pan-zoom-controls";
-import type { MindMapAction } from "./use-mind-map-structural";
+import { mindMapActionChangesTree, type MindMapAction } from "./use-mind-map-structural";
 import { toast } from "@/lib/utils/toast";
 import {
   LIVE_LOCK_NOTE,
@@ -99,7 +99,8 @@ export interface BoardEditApi extends CanvasObjectActions, Omit<BoardEdits, "min
   cancel: () => void;
   /**
    * `committedText` is the node's text as typed so far, from an open
-   * editor; without one, its saved text.
+   * editor; without one, its saved text, and an action that doesn't
+   * change the tree does nothing.
    */
   mindMapStructural: (nodeId: string, action: MindMapAction, committedText?: string) => void;
 }
@@ -661,8 +662,13 @@ export function useCanvasShortcuts(params: {
       openCardDetail: (id) => editsRef.current?.openCardDetail(id),
       editObject: (id) => editsRef.current?.editObject(id) ?? false,
       mindMapStructural: (nodeId, action, committedText) => {
-        const node = objectsByIdRef.current?.get(nodeId);
-        if (node?.type !== "mindMapNode") return;
+        const byId = objectsByIdRef.current;
+        const node = byId?.get(nodeId);
+        if (!byId || node?.type !== "mindMapNode") return;
+        // With no editor open there is no text to commit, so Sibling on
+        // the root or Promote on a first-level node does nothing, rather
+        // than record an undo step (and a broadcast) that changes nothing.
+        if (committedText === undefined && !mindMapActionChangesTree(node, action, byId)) return;
         editsRef.current?.mindMapStructural(nodeId, action, committedText ?? node.text);
       },
       toggleFrameBookmark: (frameId) => editsRef.current?.toggleFrameBookmark(frameId),
