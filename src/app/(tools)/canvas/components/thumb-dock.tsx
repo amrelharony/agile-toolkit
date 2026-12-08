@@ -1,0 +1,239 @@
+"use client";
+
+import type { CSSProperties, ReactNode } from "react";
+import { LayoutGrid, type LucideIcon } from "lucide-react";
+import { cn } from "@/lib/utils";
+import type { AmrSide } from "@/components/agent/mascot/amr-geometry";
+import {
+  ROVING_TOOLBAR_ATTR,
+  keepBoardFocus,
+  rovingToolbarKeyDown,
+} from "@/lib/whiteboard/keyboard";
+import { useCanvasStore, type CanvasTool } from "../use-canvas-store";
+import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
+import { DOCK_ROW_ATTR } from "../hooks/use-board-bottom-row";
+import { BOARD_Z } from "../lib/layers";
+import { toolDef } from "../lib/tool-catalog";
+import type { DockSlotId } from "../lib/thumb-dock-layout";
+import { PenPeekSheet, ToolsSheet } from "./tools-sheet";
+
+/**
+ * When each droppable slot shows: from the dock's container width in
+ * lib/thumb-dock-layout's DOCK_SHOW_FROM (Text with all five slots, Pen
+ * with four, Sticky with three), written out so the content scan sees
+ * them. A dropped tool is still in Tools.
+ */
+export const DOCK_SLOT_SHOW: Readonly<Record<"text" | "freehand" | "sticky", string>> = {
+  text: "hidden @[14.875rem]:flex",
+  freehand: "hidden @[12rem]:flex",
+  sticky: "hidden @[9.125rem]:flex",
+};
+
+/** A dock slot: 44 px square (rem, so it grows with the text size). */
+const SLOT =
+  "h-11 w-11 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-accent";
+const SLOT_ON = "bg-accent/20 text-accent";
+const SLOT_OFF = "text-sub hover:text-text hover:bg-surface-deep";
+/** The dock's and the pill's bar. */
+export const BOTTOM_BAR =
+  "pointer-events-auto flex items-center gap-0.5 rounded-xl border border-border bg-surface/95 p-1 shadow-lg backdrop-blur-sm";
+
+/** The tools the dock has a slot of its own for. */
+const DOCK_TOOLS: ReadonlySet<CanvasTool> = new Set<CanvasTool>([
+  "select",
+  "sticky",
+  "text",
+  "freehand",
+]);
+
+/**
+ * A compact board's bottom row: the thumb dock and the utility pill, along
+ * the board's bottom edge. It stops at Amr's reserve on his side (the
+ * stage's --board-amr-reserve, lib/amr-reserve), so he never stands over
+ * it or steps aside for it; mirrored when he is parked bottom-left, and
+ * the board's full width when he's at the top or not on the page. With
+ * too little room beside him (large text) it goes up over his spot. The
+ * stage publishes the box (useBoardBottomRow's --board-row-*). The dock
+ * comes first; the pill goes at the end by him, on the same line where
+ * both fit (a landscape phone), else on a line above (flex-wrap-reverse).
+ * The row is the dock's container, so the slots that show follow its width.
+ */
+export function BoardBottomRow({
+  side,
+  children,
+}: {
+  /** The side Amr stands at (useBoardBottomRow's `side`), or null. */
+  side: AmrSide | null;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      {...{ [DOCK_ROW_ATTR]: "" }}
+      data-amr-side={side ?? "none"}
+      data-canvas-export-ignore="true"
+      className={cn(
+        "@container pointer-events-none absolute flex flex-wrap-reverse items-end gap-2",
+        side === "left" && "flex-row-reverse",
+        BOARD_Z.bottomRow
+      )}
+      style={ROW_BOX}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** The row's box, as the stage publishes it. */
+const ROW_BOX: CSSProperties = {
+  left: "var(--board-row-left, 0.5rem)",
+  right: "var(--board-row-right, 0.5rem)",
+  bottom: "var(--board-row-bottom, 0.5rem)",
+};
+
+/**
+ * The thumb dock: Select, Sticky, Text, Pen and Tools, in reach of a thumb
+ * (Text, then Pen, then Sticky go into Tools when the row is narrow:
+ * DOCK_SLOT_SHOW). A roving toolbar: Tab reaches it once and the arrows
+ * move along it. Pen stays armed between strokes; a tap on it while it's
+ * armed opens its colour and width (PenPeekSheet). Tools opens every tool
+ * (ToolsSheet); it lights up while a tool without a slot here is armed.
+ *
+ * A commenter gets [Pan] [Comment]: a finger pans the board, and with
+ * Comment on, a tap drops a comment there. A viewer has no dock.
+ */
+export function ThumbDock({ commenter = false }: { commenter?: boolean }) {
+  const tool = useCanvasStore((s) => s.tool);
+  const setTool = useCanvasStore((s) => s.setTool);
+  const sheet = useBoardChromeStore((s) => s.sheet);
+  const openSheet = useBoardChromeStore((s) => s.openSheet);
+  const closeSheet = useBoardChromeStore((s) => s.closeSheet);
+
+  if (commenter) {
+    const commenting = tool === "comment";
+    const pan = toolDef("hand");
+    const comment = toolDef("comment");
+    return (
+      <Dock label="Commenting">
+        <Slot
+          label={pan.label}
+          icon={pan.icon}
+          pressed={!commenting}
+          onClick={() => setTool("select")}
+        />
+        <Slot
+          label={comment.label}
+          icon={comment.icon}
+          pressed={commenting}
+          title={commenting ? "Stop commenting" : "Tap the board to comment"}
+          onClick={() => setTool(commenting ? "select" : "comment")}
+        />
+      </Dock>
+    );
+  }
+
+  const toolSlot = (id: Exclude<DockSlotId, "tools">) => {
+    const def = toolDef(id);
+    const armed = tool === id;
+    const pen = id === "freehand";
+    return (
+      <Slot
+        key={id}
+        id={id}
+        label={def.label}
+        icon={def.icon}
+        pressed={armed}
+        title={pen && armed ? "Pen colour and width" : def.label}
+        className={id === "select" ? undefined : DOCK_SLOT_SHOW[id]}
+        onClick={() => {
+          if (pen && armed) {
+            if (sheet === "pen") closeSheet("pen");
+            else openSheet("pen");
+            return;
+          }
+          setTool(id);
+        }}
+      />
+    );
+  };
+  const toolsOpen = sheet === "tools";
+  const elsewhere = !DOCK_TOOLS.has(tool) && tool !== "hand";
+
+  return (
+    <>
+      <Dock label="Board tools">
+        {toolSlot("select")}
+        {toolSlot("sticky")}
+        {toolSlot("text")}
+        {toolSlot("freehand")}
+        <button
+          type="button"
+          data-dock-slot="tools"
+          aria-label={elsewhere ? `Tools (${toolDef(tool).label} on)` : "Tools"}
+          title="All tools"
+          aria-haspopup="dialog"
+          aria-expanded={toolsOpen}
+          onMouseDown={keepBoardFocus}
+          onClick={() => (toolsOpen ? closeSheet("tools") : openSheet("tools"))}
+          className={cn("flex", SLOT, toolsOpen || elsewhere ? SLOT_ON : SLOT_OFF)}
+        >
+          <LayoutGrid className="h-5 w-5" aria-hidden="true" />
+        </button>
+      </Dock>
+      <ToolsSheet />
+      <PenPeekSheet />
+    </>
+  );
+}
+
+function Dock({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div
+      role="toolbar"
+      aria-label={label}
+      {...{ [ROVING_TOOLBAR_ATTR]: "" }}
+      onKeyDown={(e) => {
+        rovingToolbarKeyDown(e);
+      }}
+      data-testid="thumb-dock"
+      // Fits keep above it (board-safe-rect); the toasts go over it.
+      data-board-chrome="bottom"
+      data-canvas-export-ignore="true"
+      className={BOTTOM_BAR}
+    >
+      {children}
+    </div>
+  );
+}
+
+function Slot({
+  id,
+  label,
+  icon: Icon,
+  pressed,
+  title,
+  className,
+  onClick,
+}: {
+  id?: string;
+  label: string;
+  icon: LucideIcon;
+  pressed: boolean;
+  title?: string;
+  className?: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      data-dock-slot={id}
+      aria-label={label}
+      aria-pressed={pressed}
+      title={title ?? label}
+      onMouseDown={keepBoardFocus}
+      onClick={onClick}
+      className={cn(className ?? "flex", SLOT, pressed ? SLOT_ON : SLOT_OFF)}
+    >
+      <Icon className="h-5 w-5" aria-hidden="true" />
+    </button>
+  );
+}

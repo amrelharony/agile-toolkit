@@ -1,0 +1,225 @@
+"use client";
+
+import { useRef, type ReactNode } from "react";
+import { ImagePlus } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { useCanvasStore, type CanvasTool } from "../use-canvas-store";
+import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
+import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
+import { DIAGRAM_TOOL, TOOL_GROUPS } from "../lib/tool-catalog";
+import { CanvasSheet } from "./canvas-sheet";
+import { DIAGRAM_SHAPE_KINDS } from "./objects/diagram-shape";
+import { ImagePickerInput } from "./image-picker-input";
+import { PAINT_COLORS } from "./property-sections/shared";
+
+/** A labelled 44 px tile: an icon over its name. */
+const TILE =
+  "flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 text-center text-xs text-text hover:bg-surface-deep focus-visible:outline-2 focus-visible:outline-accent";
+const TILE_ON = "bg-accent/15 text-accent ring-1 ring-accent/50";
+
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="space-y-1">
+      <h3 className="px-1 pt-3 text-xs font-semibold uppercase tracking-wider text-sub">{title}</h3>
+      <div className="grid grid-cols-4 gap-1">{children}</div>
+    </section>
+  );
+}
+
+/**
+ * A compact board's Tools sheet, opened from the thumb dock's Tools slot:
+ * every tool as a labelled 44 px tile, in the tool catalog's groups (so it
+ * names them as the desktop rail does), the diagram shapes in place of the
+ * rail's picker, "Keep tool selected", and a photo or image from the
+ * device (the Board menu's picker, ImagePickerInput). A pick arms the tool
+ * and closes the sheet; the dock and the status slot ("Rectangle on ·
+ * Done") say what's armed.
+ */
+export function ToolsSheet() {
+  const open = useBoardChromeStore((s) => s.sheet === "tools");
+  const closeSheet = useBoardChromeStore((s) => s.closeSheet);
+  const keepToolLocked = useBoardChromeStore((s) => s.keepToolLocked);
+  const setKeepToolLocked = useBoardChromeStore((s) => s.setKeepToolLocked);
+  const tool = useCanvasStore((s) => s.tool);
+  const setTool = useCanvasStore((s) => s.setTool);
+  const pickedDiagramShape = useCanvasStore((s) => s.pickedDiagramShape);
+  const setPickedDiagramShape = useCanvasStore((s) => s.setPickedDiagramShape);
+  const edit = useOpenCanvasActions();
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const close = () => closeSheet("tools");
+  const pick = (id: CanvasTool) => {
+    setTool(id);
+    close();
+  };
+
+  return (
+    <CanvasSheet
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) close();
+      }}
+      size="half"
+      title="Tools"
+      closeLabel="Close tools"
+      data-testid="tools-sheet"
+      bodyClassName="px-3 pb-4"
+    >
+      {TOOL_GROUPS.map((group) => (
+        <Group key={group.id} title={group.label}>
+          {group.tools.map((t) => {
+            const Icon = t.icon;
+            const on = tool === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => pick(t.id)}
+                className={cn(TILE, on && TILE_ON)}
+              >
+                <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span className="w-full truncate">{t.label}</span>
+              </button>
+            );
+          })}
+        </Group>
+      ))}
+      <Group title={DIAGRAM_TOOL.label}>
+        {Object.entries(DIAGRAM_SHAPE_KINDS).map(([kind, def]) => {
+          const Icon = def.icon;
+          const on = tool === DIAGRAM_TOOL.id && pickedDiagramShape === kind;
+          return (
+            <button
+              key={kind}
+              type="button"
+              aria-pressed={on}
+              onClick={() => {
+                setPickedDiagramShape(kind);
+                pick(DIAGRAM_TOOL.id);
+              }}
+              className={cn(TILE, on && TILE_ON)}
+            >
+              <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <span className="w-full truncate">{def.label}</span>
+            </button>
+          );
+        })}
+      </Group>
+      <div className="mt-4 space-y-1 border-t border-border pt-3">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={keepToolLocked}
+          onClick={() => setKeepToolLocked(!keepToolLocked)}
+          className="flex w-full min-h-11 items-center gap-3 rounded-lg px-2 text-left text-sm text-text hover:bg-surface-deep"
+        >
+          <span className="min-w-0 flex-1">
+            Keep tool selected
+            <span className="block text-xs text-sub">
+              A tool stays on after each use, until you pick Select.
+            </span>
+          </span>
+          <span
+            aria-hidden="true"
+            className={cn(
+              "relative h-6 w-10 shrink-0 rounded-full border transition-colors",
+              keepToolLocked ? "border-accent bg-accent/40" : "border-border bg-surface-deep"
+            )}
+          >
+            <span
+              className={cn(
+                "absolute top-0.5 h-4 w-4 rounded-full bg-text transition-[left]",
+                keepToolLocked ? "left-5" : "left-0.5"
+              )}
+            />
+          </span>
+        </button>
+        <button
+          type="button"
+          disabled={!edit}
+          onClick={() => fileRef.current?.click()}
+          className="flex w-full min-h-11 items-center gap-3 rounded-lg px-2 text-left text-sm text-text hover:bg-surface-deep disabled:opacity-40 disabled:hover:bg-transparent"
+        >
+          <ImagePlus className="h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
+          Photo or image
+        </button>
+        <ImagePickerInput ref={fileRef} onPicked={close} data-testid="tools-sheet-image-input" />
+      </div>
+    </CanvasSheet>
+  );
+}
+
+/** The Pen's widths, px: fine to marker. */
+export const PEN_WIDTHS = [2, 3, 5, 8] as const;
+
+/**
+ * The Pen's peek: a tap on the dock's Pen while it's armed. Its colour and
+ * width, kept as the Pen's own (the canvas store's penColor and penWidth)
+ * for every stroke after. A peek leaves the board in use under it, so a
+ * colour picked, the next stroke goes straight on.
+ */
+export function PenPeekSheet() {
+  const open = useBoardChromeStore((s) => s.sheet === "pen");
+  const closeSheet = useBoardChromeStore((s) => s.closeSheet);
+  const penColor = useCanvasStore((s) => s.penColor);
+  const penWidth = useCanvasStore((s) => s.penWidth);
+  const setPenColor = useCanvasStore((s) => s.setPenColor);
+  const setPenWidth = useCanvasStore((s) => s.setPenWidth);
+
+  return (
+    <CanvasSheet
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) closeSheet("pen");
+      }}
+      size="peek"
+      title="Pen"
+      closeLabel="Close pen"
+      data-testid="pen-peek-sheet"
+      bodyClassName="px-3 pb-3"
+    >
+      <div role="group" aria-label="Pen colour" className="flex flex-wrap gap-1">
+        {PAINT_COLORS.map((c) => (
+          <button
+            key={c}
+            type="button"
+            aria-label={`Pen colour ${c}`}
+            aria-pressed={penColor === c}
+            onClick={() => setPenColor(c)}
+            className={cn(
+              "flex h-11 w-11 items-center justify-center rounded-full",
+              penColor === c && "ring-2 ring-accent"
+            )}
+          >
+            <span
+              aria-hidden="true"
+              className="block h-6 w-6 rounded-full border border-black/20"
+              style={{ background: c }}
+            />
+          </button>
+        ))}
+      </div>
+      <div role="group" aria-label="Pen width" className="mt-2 flex gap-1">
+        {PEN_WIDTHS.map((w) => (
+          <button
+            key={w}
+            type="button"
+            aria-label={`Pen width ${w} px`}
+            aria-pressed={penWidth === w}
+            onClick={() => setPenWidth(w)}
+            className={cn(
+              "flex h-11 min-w-11 flex-1 items-center justify-center rounded-lg hover:bg-surface-deep",
+              penWidth === w && "bg-accent/15 ring-1 ring-accent/50"
+            )}
+          >
+            <span
+              aria-hidden="true"
+              className="block w-6 rounded-full bg-text"
+              style={{ height: w }}
+            />
+          </button>
+        ))}
+      </div>
+    </CanvasSheet>
+  );
+}

@@ -50,6 +50,9 @@ import { BoardTopBar } from "./components/board-top-bar";
 import { BoardsSheet } from "./components/boards-sheet";
 import { PeopleSheet } from "./components/people-sheet";
 import { BoardMenuSheet } from "./components/board-menu-sheet";
+import { BoardBottomRow, ThumbDock } from "./components/thumb-dock";
+import { UtilityPill } from "./components/utility-pill";
+import { useBoardBottomRow } from "./hooks/use-board-bottom-row";
 import { BoardInsightsList } from "./components/board-insights-list";
 import { useBoardChromeStore } from "./hooks/use-board-chrome-store";
 import { useBoardViewApi } from "./hooks/use-canvas-shortcuts";
@@ -105,9 +108,14 @@ const STAGE_HEIGHT =
  * centres between the tool rail (ends 59 px in) and the map (216 px with
  * its margin and a gap), narrowing and wrapping as it needs to. Taller
  * boards keep the card centred, well above the map.
+ *
+ * A compact board has neither rail nor map: the card centres between its
+ * top bar (8 px in, 44 px tall) and its bottom row (the dock, the pill and
+ * the status slot, as the stage publishes their room in
+ * --board-chrome-bottom), across the board's width.
  */
 const EMPTY_CARD_TOUCH_ROOM =
-  "pointer-coarse:pt-[4.5rem] pointer-coarse:pb-[11rem] sm:pointer-coarse:pb-[6.25rem] sm:pointer-coarse:[@media(max-height:600px)]:pl-[4.5rem] sm:pointer-coarse:[@media(max-height:600px)]:pr-[13.5rem]";
+  "pointer-coarse:pt-[4.5rem] pointer-coarse:pb-[11rem] sm:pointer-coarse:pb-[6.25rem] sm:pointer-coarse:[@media(max-height:600px)]:pl-[4.5rem] sm:pointer-coarse:[@media(max-height:600px)]:pr-[13.5rem] compact-board:!pt-[3.75rem] compact-board:!pb-[calc(var(--board-chrome-bottom,0px)+0.5rem)] compact-board:!px-0";
 
 /** Per-board access mode. Resolved from the URL with `?share=<token>`
  * winning over `?view=<role>` — the token's role is the source of
@@ -765,8 +773,15 @@ export function CanvasClient() {
     root.setAttribute(BOARD_COMPACT_ATTR, "");
     return () => root.removeAttribute(BOARD_COMPACT_ATTR);
   }, [compact]);
-  // Amr's corner, for the bottom row PR 8 anchors at his reserve.
+  // Amr's parked corner: a compact board's bottom row (the thumb dock and
+  // the utility pill) stops short of him on his side (lib/amr-reserve).
   const amrCorner = useMascotStore((s) => s.corner);
+  const bottomRow = useBoardBottomRow(canvasViewportRef, {
+    compact,
+    active: !presenting && !!activeBoardId,
+    corner: amrCorner,
+    mounted: true,
+  });
   // A compact board's own sheets, from its top bar.
   const sheet = useBoardChromeStore((s) => s.sheet);
   const closeSheet = useBoardChromeStore((s) => s.closeSheet);
@@ -856,9 +871,10 @@ export function CanvasClient() {
           //     the header from the first paint, as --board-fill-h; once
           //     hydrated the same height comes inline, with the page
           //     held still (useBoardFillScreen's `forced`).
-          //   - --board-amr-reserve: the room the bottom row keeps for Amr
-          //     (the dock anchors there in PR 8; 0 until then). His
-          //     corner is data-amr-corner.
+          //   - --board-amr-reserve: the room a compact board's bottom row
+          //     keeps for Amr on his side, and the row's box
+          //     (--board-row-*), from useBoardBottomRow; none elsewhere.
+          //     His corner is data-amr-corner.
           className={cn(
             "relative w-full rounded-lg border border-border overflow-hidden bg-bg board-stage",
             BOARD_VH,
@@ -870,7 +886,7 @@ export function CanvasClient() {
             {
               "--board-max-h": BOARD_MAX_H,
               "--board-fill-h": BOARD_FILL_H,
-              "--board-amr-reserve": "0px",
+              ...bottomRow.vars,
               ...(fillScreen.on ? { height: BOARD_FILL_H } : null),
             } as CSSProperties
           }
@@ -911,6 +927,18 @@ export function CanvasClient() {
               fillScreen={fillScreen}
               commenter={mode === "commenter"}
             />
+          )}
+          {/* A compact board's bottom row, in place of the tool rail and
+            the zoom bars: the thumb dock (none for a viewer) and the
+            utility pill. */}
+          {compact && !presenting && activeBoardId && (
+            <BoardBottomRow side={bottomRow.side}>
+              {mode !== "viewer" && <ThumbDock commenter={mode === "commenter"} />}
+              <UtilityPill
+                boardId={activeBoardId}
+                className={bottomRow.side === "left" ? "mr-auto" : "ml-auto"}
+              />
+            </BoardBottomRow>
           )}
           {readOnly && !presenting && (
             <div

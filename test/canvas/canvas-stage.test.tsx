@@ -94,6 +94,7 @@ import {
 } from "@/app/(tools)/canvas/hooks/use-board-fill-screen";
 import { COMPACT_BOARD_MEDIA } from "@/lib/layout/breakpoints";
 import { useMascotStore } from "@/lib/agent/mascot/store";
+import { amrReserve } from "@/app/(tools)/canvas/lib/amr-reserve";
 
 const realScrollTo = window.scrollTo;
 
@@ -338,9 +339,23 @@ describe("CanvasClient empty-board card", () => {
     );
     const unscoped = Array.from(wrapper.classList).filter(
       (c) =>
-        /(^|:)p[lrx]-/.test(c) && !c.startsWith("sm:pointer-coarse:[@media(max-height:600px)]:")
+        /(^|:)!?p[lrx]-/.test(c) &&
+        !c.startsWith("sm:pointer-coarse:[@media(max-height:600px)]:") &&
+        !c.startsWith("compact-board:")
     );
     expect(unscoped).toEqual([]);
+  });
+
+  it("centres between a compact board's top bar and its bottom row", async () => {
+    // No rail and no map there: the dock, the pill and the status slot
+    // publish the room they take as --board-chrome-bottom on the stage.
+    render(<CanvasClient />);
+    const card = await findCard();
+    expect(card.parentElement).toHaveClass(
+      "compact-board:!pt-[3.75rem]",
+      "compact-board:!pb-[calc(var(--board-chrome-bottom,0px)+0.5rem)]",
+      "compact-board:!px-0"
+    );
   });
 });
 
@@ -507,6 +522,41 @@ describe("VoiceStatus", () => {
     }
   });
 
+  it("goes to the top while one of a compact board's sheets is open", async () => {
+    // A compact board's sheets rise from the foot, over its bottom row:
+    // the pill and the error go where they go over Amr's sheet.
+    const { useBoardChromeStore } =
+      await import("@/app/(tools)/canvas/hooks/use-board-chrome-store");
+    const real = window.matchMedia;
+    window.matchMedia = ((query: string) =>
+      ({
+        matches: query === COMPACT_BOARD_MEDIA,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList) as typeof window.matchMedia;
+    try {
+      await renderStatus(true, { error: "Microphone blocked" });
+      const pill = () => screen.getByTestId("voice-listening-pill");
+      // No sheet: the status slot has Listening; the error stands right
+      // over the bottom row (--board-chrome-bottom, from the screen's foot).
+      expect(pill()).toHaveClass("compact-board:hidden");
+      expect(screen.getByRole("alert").className).toContain(
+        "calc(0.5rem+var(--board-chrome-bottom,0px))"
+      );
+      act(() => useBoardChromeStore.getState().openSheet("tools"));
+      for (const el of [pill(), screen.getByRole("alert")]) {
+        expect(el).toHaveClass(BOARD_Z.voiceOverAmrSheet);
+        expect(el.className).toMatch(/(^|\s)top-\[var\(--amr-toast-top,/);
+        expect(el.className).not.toMatch(/(^|\s)bottom-\[/);
+      }
+      expect(pill()).not.toHaveClass("compact-board:hidden");
+    } finally {
+      window.matchMedia = real;
+      act(() => useBoardChromeStore.getState().closeSheet());
+    }
+  });
+
   it("stands in the board's portal host, out of the page under the sheets", async () => {
     // The tool page's root is `isolate`: in it, no layer could reach over
     // the board's sheets (in the host at the end of <body>), and it is in
@@ -593,8 +643,63 @@ describe("CanvasClient on a compact board", () => {
       "compact-board:border-0"
     );
     expect(stage.style.getPropertyValue("--board-fill-h")).toBe(BOARD_FILL_H);
-    // The room the bottom row keeps for Amr: none until the dock (PR 8).
-    expect(stage.style.getPropertyValue("--board-amr-reserve")).toBe("0px");
+    // The room the bottom row keeps for Amr at his corner (lib/amr-reserve).
+    const corner = useMascotStore.getState().corner;
+    expect(stage.style.getPropertyValue("--board-amr-reserve")).toBe(
+      amrReserve({
+        width: window.innerWidth,
+        height: window.innerHeight,
+        compact: true,
+        corner,
+        mounted: true,
+      }).css
+    );
+  });
+
+  it("has the thumb dock and the utility pill in place of the rail and zoom bars", async () => {
+    render(<CanvasClient />);
+    const stage = await findStage();
+    const dock = within(stage).getByRole("toolbar", { name: "Board tools" });
+    // (Its Undo and Redo come with the board's edit API, which the stubbed
+    // board doesn't register: test/canvas/utility-pill.test.tsx has those.)
+    const pill = within(stage).getByTestId("utility-pill");
+    // One row, along the board's bottom edge, stopping at Amr's reserve.
+    const row = dock.parentElement!;
+    expect(row).toBe(pill.parentElement);
+    expect(row).toHaveAttribute("data-board-dock-row");
+    expect(row.style.right).toBe("var(--board-row-right, 0.5rem)");
+    expect(row.style.left).toBe("var(--board-row-left, 0.5rem)");
+    // Amr parks bottom-right by default: the row's right end is his reserve.
+    expect(stage.style.getPropertyValue("--board-row-right")).toBe("var(--board-amr-reserve)");
+    expect(stage.style.getPropertyValue("--board-row-left")).toBe("0.5rem");
+    expect(stage.style.getPropertyValue("--board-row-bottom")).toBe("0.5rem");
+    for (const bar of [dock, pill]) expect(bar).toHaveAttribute("data-board-chrome", "bottom");
+  });
+
+  it("gives a viewer the pill's zoom alone, and no dock", async () => {
+    window.history.replaceState(null, "", "/canvas?view=readonly");
+    try {
+      render(<CanvasClient />);
+      const stage = await findStage();
+      expect(within(stage).queryByRole("toolbar", { name: "Board tools" })).toBeNull();
+      const pill = within(stage).getByRole("toolbar", { name: "Zoom" });
+      expect(within(pill).queryByRole("button", { name: "Undo" })).toBeNull();
+      expect(within(pill).getByRole("button", { name: /^Zoom, \d+%$/ })).toBeInTheDocument();
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
+  it("has no bottom row while presenting", async () => {
+    useCanvasStore.setState({ presentationFrameIndex: 0 });
+    try {
+      render(<CanvasClient />);
+      await findStage();
+      expect(screen.queryByTestId("thumb-dock")).toBeNull();
+      expect(screen.queryByTestId("utility-pill")).toBeNull();
+    } finally {
+      act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
+    }
   });
 
   it("says which corner Amr stands in", async () => {

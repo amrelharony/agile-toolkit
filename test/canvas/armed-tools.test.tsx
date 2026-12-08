@@ -1,0 +1,181 @@
+/**
+ * Armed tools (mobile-first Canvas PR 8). On touch and pen the drawing
+ * tools (Pen, Line, Arrow, Connector) stay armed after a stroke, so a few
+ * strokes don't each need the Pen picked again, and what they draw isn't
+ * selected: no handles or bars come up between strokes, and the next one
+ * starts on bare board. "Keep tool selected" keeps any tool armed. A mouse
+ * with the switch off goes back to Select, as it always did.
+ *
+ * The tool is persisted and synced, so a compact board opens on Select,
+ * and a tool synced in from another device doesn't arm a phone's board.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { pointerAt, stubBoardLayout } from "./touch-harness";
+
+vi.mock("@/lib/auth/auth-provider", () => ({
+  useAuthOptional: () => ({ status: "anonymous", user: null }),
+}));
+vi.mock("@/lib/utils/toast", () => ({
+  toast: Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
+}));
+vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
+
+import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { ThumbDock } from "@/app/(tools)/canvas/components/thumb-dock";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
+import { applyCanvasSnapshot, useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { resetToolAfterUse, toolStaysArmed } from "@/app/(tools)/canvas/lib/tool-catalog";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { FORCE_COMPACT_ATTR, FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
+
+const BOARD = "board-armed";
+let restoreLayout: () => void;
+
+beforeEach(() => {
+  restoreLayout = stubBoardLayout();
+  localStorage.clear();
+  // A compact board (use-compact-board's development override).
+  localStorage.setItem(FORCE_COMPACT_STORAGE_KEY, "1");
+  useBoardChromeStore.setState({ selectMore: false, keepToolLocked: false, sheet: null });
+  useWorkspaceStore.setState({ whiteboardObjects: [] });
+  useCanvasStore.setState({
+    activeBoardId: BOARD,
+    selection: [],
+    tool: "select",
+    editingObjectId: null,
+    camera: { x: 0, y: 0, zoom: 1 },
+    snapToGrid: false,
+    snapToObjects: false,
+    drag: null,
+    drawing: null,
+    marquee: null,
+    tagFilter: [],
+    presentationFrameIndex: null,
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  document.documentElement.removeAttribute(FORCE_COMPACT_ATTR);
+  useBoardChromeStore.setState({ keepToolLocked: false, sheet: null });
+  restoreLayout();
+});
+
+const board = () => screen.getByRole("application");
+const dock = () => screen.getByRole("toolbar", { name: "Board tools" });
+const strokes = () =>
+  (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+    (o) => o.boardId === BOARD && o.type === "freehand"
+  );
+
+/** A stroke across bare board with `pointerType`, from (x, y). */
+function stroke(pointerType: string, x: number, y: number) {
+  fireEvent(board(), pointerAt("pointerdown", pointerType, x, y));
+  for (let i = 1; i <= 5; i++) {
+    fireEvent(board(), pointerAt("pointermove", pointerType, x + i * 12, y + i * 6));
+  }
+  fireEvent(board(), pointerAt("pointerup", pointerType, x + 60, y + 30));
+}
+
+describe("an armed Pen on a compact board", () => {
+  it("draws two strokes with a finger, selecting neither, and stays on", () => {
+    render(
+      <>
+        <WhiteboardCanvas boardId={BOARD} />
+        <ThumbDock />
+      </>
+    );
+    fireEvent.click(within(dock()).getByRole("button", { name: "Pen" }));
+    expect(useCanvasStore.getState().tool).toBe("freehand");
+    stroke("touch", 100, 100);
+    stroke("touch", 100, 300);
+    expect(strokes()).toHaveLength(2);
+    expect(useCanvasStore.getState().selection).toEqual([]);
+    expect(useCanvasStore.getState().tool).toBe("freehand");
+    expect(within(dock()).getByRole("button", { name: "Pen" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    // No handles: they show only on Select.
+    expect(document.querySelector("[data-resize-handle]")).toBeNull();
+  });
+
+  it("draws in the Pen's own colour and width", () => {
+    useCanvasStore.setState({ penColor: "#f87171", penWidth: 5 });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("freehand"));
+    stroke("pen", 100, 100);
+    expect(strokes()[0]).toMatchObject({ stroke: "#f87171", strokeWidth: 5 });
+  });
+
+  it("goes back to Select after a mouse stroke, which it selects, as before", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("freehand"));
+    stroke("mouse", 100, 100);
+    expect(strokes()).toHaveLength(1);
+    expect(useCanvasStore.getState().tool).toBe("select");
+    expect(useCanvasStore.getState().selection).toEqual([strokes()[0].id]);
+  });
+
+  it("keeps any tool with Keep tool selected, leaving what it made unselected", () => {
+    useBoardChromeStore.setState({ keepToolLocked: true });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("freehand"));
+    stroke("mouse", 100, 100);
+    expect(useCanvasStore.getState().tool).toBe("freehand");
+    expect(useCanvasStore.getState().selection).toEqual([]);
+  });
+});
+
+describe("the tool on a compact board's load", () => {
+  it("opens on Select, whatever tool was left armed", () => {
+    useCanvasStore.setState({ tool: "freehand" });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    expect(useCanvasStore.getState().tool).toBe("select");
+  });
+
+  it("keeps the tool where the board isn't compact", () => {
+    localStorage.removeItem(FORCE_COMPACT_STORAGE_KEY);
+    useCanvasStore.setState({ tool: "rect" });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    expect(useCanvasStore.getState().tool).toBe("rect");
+  });
+
+  it("isn't armed by another device's sync on a compact board", () => {
+    document.documentElement.setAttribute(FORCE_COMPACT_ATTR, "");
+    useCanvasStore.setState({ tool: "select", showGrid: true });
+    applyCanvasSnapshot({ tool: "freehand", showGrid: false });
+    // The rest of the prefs still come across.
+    expect(useCanvasStore.getState()).toMatchObject({ tool: "select", showGrid: false });
+    document.documentElement.removeAttribute(FORCE_COMPACT_ATTR);
+    applyCanvasSnapshot({ tool: "freehand", showGrid: true });
+    expect(useCanvasStore.getState()).toMatchObject({ tool: "freehand", showGrid: true });
+  });
+});
+
+describe("toolStaysArmed", () => {
+  it("keeps the drawing tools on touch and pen, and nothing for a mouse", () => {
+    for (const tool of ["freehand", "line", "arrow", "connector"] as const) {
+      expect(toolStaysArmed({ tool, pointerType: "touch" }, false)).toBe(true);
+      expect(toolStaysArmed({ tool, pointerType: "pen" }, false)).toBe(true);
+      expect(toolStaysArmed({ tool, pointerType: "mouse" }, false)).toBe(false);
+      expect(toolStaysArmed({ tool }, false)).toBe(false);
+    }
+    for (const tool of ["sticky", "rect", "text", "comment"] as const) {
+      expect(toolStaysArmed({ tool, pointerType: "touch" }, false)).toBe(false);
+    }
+  });
+
+  it("keeps every tool with Keep tool selected, the switch read from the board's chrome", () => {
+    expect(toolStaysArmed({ tool: "rect", pointerType: "mouse" }, true)).toBe(true);
+    useBoardChromeStore.setState({ keepToolLocked: true });
+    const setTool = vi.fn();
+    expect(resetToolAfterUse(setTool, { tool: "sticky", pointerType: "mouse" })).toBe(false);
+    expect(setTool).not.toHaveBeenCalled();
+    useBoardChromeStore.setState({ keepToolLocked: false });
+    expect(resetToolAfterUse(setTool, { tool: "sticky", pointerType: "mouse" })).toBe(true);
+    expect(setTool).toHaveBeenCalledWith("select");
+  });
+});

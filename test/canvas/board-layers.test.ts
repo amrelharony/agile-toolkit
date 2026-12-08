@@ -103,6 +103,7 @@ describe("board layers", () => {
       boardToolbar: "z-10",
       tagFilter: "z-10",
       zoomControls: "z-10",
+      bottomRow: "z-10",
       topBar: "z-20",
       roleBadge: "z-20",
       findBar: "z-30",
@@ -141,6 +142,7 @@ describe("board layers", () => {
       voiceOverAmrSheet: "z-[9999]",
       objectMenu: 10000,
       boardMenu: 10000,
+      chromeMenu: 10000,
     });
   });
 
