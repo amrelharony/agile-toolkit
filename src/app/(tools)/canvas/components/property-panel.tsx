@@ -22,6 +22,7 @@ import { CopyPlus, Trash2, Dices } from "lucide-react";
 import type { Camera, Rect } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { CanvasObjectActions } from "../hooks/use-canvas-shortcuts";
+import { cn } from "@/lib/utils";
 import { NO_CHROME_INSETS, type ChromeInsets } from "../hooks/use-stage-chrome-insets";
 import { BOARD_Z } from "../lib/layers";
 import { PropertySections } from "./property-sections";
@@ -56,6 +57,11 @@ interface PropertyPanelProps {
    * into the board: the bar keeps out of it, as the chrome paints over the
    * board (useStageChromeInsets). */
   chromeInsets?: ChromeInsets;
+  /** Shown on a compact board too: a viewer's or a commenter's, who get no
+   * selection bar or Style peek there, and whose ways to a card's details
+   * and the random sticky pick are on this bar. An editor's is hidden
+   * there: the selection bar and its sheets stand in. */
+  keepOnCompact?: boolean;
 }
 
 /** Room the bar takes above the selection: its height plus a margin. */
@@ -174,6 +180,7 @@ function PropertyPanelImpl({
   onPickRandomSticky,
   isCoarse = false,
   chromeInsets = NO_CHROME_INSETS,
+  keepOnCompact = false,
 }: PropertyPanelProps) {
   const [barRef, barWidth] = useElementWidth();
   if (selection.length === 0) return null;
@@ -220,8 +227,12 @@ function PropertyPanelImpl({
       // shrink-wraps), capped at 640 px and at the STAGE width less 8 px
       // a side — the old `95vw` cap was wider than a phone's stage,
       // which clips it. `left` is clamped to match (clampBarCenterX).
-      // A compact board has the selection bar and its Style peek instead.
-      className="flex w-max items-center gap-0.5 bg-surface/95 border border-border rounded-lg px-1.5 py-0.5 shadow-lg backdrop-blur-sm flex-nowrap max-w-[min(calc(100%-1rem),640px)] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden compact-board:!hidden"
+      // A compact board has the selection bar and its Style peek instead,
+      // for an editor (keepOnCompact).
+      className={cn(
+        "flex w-max items-center gap-0.5 bg-surface/95 border border-border rounded-lg px-1.5 py-0.5 shadow-lg backdrop-blur-sm flex-nowrap max-w-[min(calc(100%-1rem),640px)] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+        !keepOnCompact && "compact-board:!hidden"
+      )}
     >
       <PropertySections
         selection={selection}

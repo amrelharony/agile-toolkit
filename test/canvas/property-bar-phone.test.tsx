@@ -348,6 +348,22 @@ describe("on a compact board", () => {
     );
   });
 
+  it("keeps a read-only role's property bar: no selection bar stands in for them", () => {
+    render(
+      <PropertyPanel
+        selection={[stickyFixture()]}
+        selectionBbox={{ x: 100, y: 200, w: 200, h: 160 }}
+        camera={{ x: 0, y: 0, zoom: 1 }}
+        viewportHeight={600}
+        onPatch={vi.fn()}
+        keepOnCompact
+      />
+    );
+    const bar = screen.getByRole("toolbar", { name: "Object properties" });
+    expect(bar).toHaveClass("flex");
+    expect(bar).not.toHaveClass("compact-board:!hidden");
+  });
+
   it("hides the align bar: the More sheet has its actions", () => {
     render(
       <AlignToolbar

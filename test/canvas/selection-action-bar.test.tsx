@@ -334,6 +334,30 @@ describe("the selection bar and the other roles", () => {
     expect(dock()).toBeNull();
     expect(screen.queryByRole("toolbar", { name: "Commenting" })).toBeNull();
   });
+
+  const propertyBar = () => screen.getByRole("toolbar", { name: "Object properties" });
+
+  it("a commenter or a viewer keeps the property bar, and a card's Details with it", () => {
+    for (const role of ["commenter", "viewer"] as const) {
+      renderBoard(role);
+      select("c1");
+      expect(propertyBar()).not.toHaveClass("compact-board:!hidden");
+      fireEvent.click(within(propertyBar()).getByRole("button", { name: "Details" }));
+      expect(useBoardChromeStore.getState()).toMatchObject({
+        sheet: "cardDetail",
+        cardDetailId: "c1",
+      });
+      act(() => useBoardChromeStore.getState().closeSheet());
+      select();
+      cleanup();
+    }
+  });
+
+  it("an editor's property bar steps aside for the selection bar", () => {
+    renderBoard();
+    select("c1");
+    expect(propertyBar()).toHaveClass("compact-board:!hidden");
+  });
 });
 
 describe("the More sheet", () => {

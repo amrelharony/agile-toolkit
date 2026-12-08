@@ -1922,6 +1922,7 @@ export function WhiteboardCanvas({
             onPickRandomSticky={randomStickies.length >= 2 ? onPickRandomSticky : undefined}
             isCoarse={inputClass.isCoarse}
             chromeInsets={chromeInsets}
+            keepOnCompact={readOnly}
           />
         )}
 
