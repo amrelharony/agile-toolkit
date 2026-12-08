@@ -3,13 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Plus, Trash2, Sparkles, Map, Magnet, Grid3X3, PlayCircle, Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { emitSignal } from "@/lib/signals/signal-bus";
-import { wbId } from "@/lib/whiteboard/clipboard";
 import { keepBoardFocus } from "@/lib/whiteboard/keyboard";
-import { useHistoryLogger } from "@/lib/history/use-history-logger";
-import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { useCanvasStore } from "../use-canvas-store";
+import { useBoardManagement } from "../hooks/use-board-management";
 import {
   COARSE_SCROLL_FADE,
   scrollFadeMask,
@@ -19,11 +15,8 @@ import {
 import { BOARD_Z } from "../lib/layers";
 
 export function ToolbarTop() {
-  const boards = useWorkspaceStore((s) => s.whiteboards ?? []);
-  const activeBoardId = useCanvasStore((s) => s.activeBoardId);
-  const setActiveBoard = useCanvasStore((s) => s.setActiveBoard);
-  const upsertBoard = useWorkspaceStore((s) => s.upsertWhiteboard);
-  const removeBoard = useWorkspaceStore((s) => s.removeWhiteboard);
+  const { boards, board, switchBoard, createBoard, renameBoard, deleteBoard } =
+    useBoardManagement();
   const showAIPanel = useCanvasStore((s) => s.showAIPanel);
   const setShowAIPanel = useCanvasStore((s) => s.setShowAIPanel);
   const setPresentationFrameIndex = useCanvasStore((s) => s.setPresentationFrameIndex);
@@ -60,45 +53,10 @@ export function ToolbarTop() {
       }
     };
   }, []);
-  const board = boards.find((b) => b.id === activeBoardId);
-  // History logger — board create/delete are MILESTONE_PAIRS in
-  // event-actions.ts, but until now the toolbar wasn't actually
-  // calling `log()`, so /history filtered to canvas saw nothing.
-  const { log } = useHistoryLogger("canvas");
   // On phones the controls overflow the bar and its scrollbar is hidden,
   // so a faded end shows there is more to scroll to.
   const stripRef = useRef<HTMLDivElement | null>(null);
   const fadeMask = scrollFadeMask("x", useScrollEdges(stripRef, "x"));
-
-  function createBoard() {
-    const now = new Date().toISOString();
-    const id = wbId("wb_board");
-    upsertBoard({ id, name: `Board ${boards.length + 1}`, createdAt: now, updatedAt: now });
-    setActiveBoard(id);
-    log(CANVAS_ACTIONS.BOARD_CREATED, { boardId: id, totalBoards: boards.length + 1 });
-    // Cross-tool signal — anything subscribed to "whiteboard.boardCreated"
-    // (analytics, dashboards) wakes up. Existed in the SignalKind union
-    // since Phase 22 but had no emit site, so subscribers never fired.
-    emitSignal({
-      kind: "whiteboard.boardCreated",
-      at: now,
-      toolId: "canvas",
-      payload: { boardId: id },
-    });
-  }
-
-  function rename(name: string) {
-    if (!board) return;
-    // R11-fix: reject empty / whitespace-only names. The previous
-    // implementation accepted "" and the board picker rendered a
-    // blank <option> the user couldn't visually identify or recover.
-    // Fall back to "Untitled board" if the input trims to empty.
-    const trimmed = name.trim();
-    const safeName = trimmed.length > 0 ? trimmed : "Untitled board";
-    if (safeName === board.name) return; // no-op rename
-    upsertBoard({ ...board, name: safeName, updatedAt: new Date().toISOString() });
-    log(CANVAS_ACTIONS.BOARD_RENAMED, { boardId: board.id });
-  }
 
   function deleteCurrent() {
     if (!board) return;
@@ -119,21 +77,7 @@ export function ToolbarTop() {
       clearTimeout(confirmTimerRef.current);
       confirmTimerRef.current = null;
     }
-    const deletedId = board.id;
-    removeBoard(deletedId);
-    // R5: read the LIVE boards list after removal so we don't pick the
-    // board we just deleted (the closure-captured `boards` still
-    // contains it). Use getState() to avoid the stale closure.
-    const liveBoards = useWorkspaceStore.getState().whiteboards ?? [];
-    const next = liveBoards.find((b) => b.id !== deletedId);
-    setActiveBoard(next?.id ?? null);
-    log(CANVAS_ACTIONS.BOARD_DELETED, { boardId: deletedId });
-    emitSignal({
-      kind: "whiteboard.boardDeleted",
-      at: new Date().toISOString(),
-      toolId: "canvas",
-      payload: { boardId: deletedId },
-    });
+    deleteBoard();
   }
 
   return (
@@ -177,7 +121,7 @@ export function ToolbarTop() {
           <select
             aria-label="Active board"
             value={board?.id ?? ""}
-            onChange={(e) => setActiveBoard(e.target.value)}
+            onChange={(e) => switchBoard(e.target.value)}
             // 160px fits ~16 chars, which covers most board names ("My
             // first board" was cut to "My first bo" at the old 120px on
             // phones); the bar scrolls sideways if that crowds it. 44 px
@@ -200,12 +144,12 @@ export function ToolbarTop() {
                   value={nameDraft}
                   onChange={(e) => setNameDraft(e.target.value)}
                   onBlur={() => {
-                    rename(nameDraft);
+                    renameBoard(nameDraft);
                     setEditing(false);
                   }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
-                      rename(nameDraft);
+                      renameBoard(nameDraft);
                       setEditing(false);
                     }
                     if (e.key === "Escape") setEditing(false);
