@@ -275,6 +275,58 @@ describe("set_work_type", () => {
   });
 });
 
+describe("the confirm cards", () => {
+  const detail = (name: string, p: Record<string, unknown>) => {
+    const a = registry.get(`tool.flow_insights.${name}`)!;
+    return a.confirmDetail!(a.paramsSchema.parse(p) as never);
+  };
+
+  it("name the story or card by its title, its type and whether it is repeat work", async () => {
+    useWorkspaceStore.setState({
+      stories: [done("b", "s1", "2026-01-13", { title: "Fix totals" })],
+      kanbanBoards: [board([card("c1", { title: "Refund emails" })])],
+    });
+    expect(
+      await detail("set_work_type", { kind: "story", id: "b", type: "defect", demand: "failure" })
+    ).toBe("Story: “Fix totals” · Type: Defect · Repeat work");
+    expect(await detail("set_work_type", { kind: "card", id: "c1", type: "risk" })).toBe(
+      "Card: “Refund emails” · Type: Risk"
+    );
+    expect(
+      await detail("set_work_type", { kind: "story", id: "b", type: "feature", demand: "value" })
+    ).toBe("Story: “Fix totals” · Type: Feature · Not repeat work");
+    expect(
+      await detail("set_work_type", { kind: "story", id: "b", type: null, demand: null })
+    ).toBe("Story: “Fix totals” · Clears the type · Clears repeat work");
+    // The card writes nothing.
+    expect(state().stories[0]).not.toHaveProperty("workType");
+  });
+
+  it("write the target mix, all four, or say it clears", async () => {
+    expect(await detail("set_target_split", { feature: 60, defect: 20, debt: 10, risk: 10 })).toBe(
+      "Target mix: Feature 60%, Defect 20%, Debt 10%, Risk 10%"
+    );
+    expect(
+      await detail("set_target_split", { feature: null, defect: null, debt: null, risk: null })
+    ).toBe("Clears the target mix");
+  });
+
+  it("fall back to the arguments when the verb would refuse", async () => {
+    useWorkspaceStore.setState({ stories: [done("example-x", "s1", "2026-01-13")] });
+    expect(
+      await detail("set_work_type", { kind: "story", id: "example-x", type: "debt" })
+    ).toBeNull();
+    expect(await detail("set_work_type", { kind: "story", id: "nope", type: "debt" })).toBeNull();
+    expect(await detail("set_work_type", { kind: "card", id: "nope", type: "debt" })).toBeNull();
+    expect(
+      await detail("set_target_split", { feature: 60, defect: 20, debt: 10, risk: 5 })
+    ).toBeNull();
+    expect(
+      await detail("set_target_split", { feature: 60, defect: null, debt: 30, risk: 10 })
+    ).toBeNull();
+  });
+});
+
 describe("set_target_split", () => {
   it("sets the target mix on the workflow definition, and clears it", async () => {
     const out = await run("tool.flow_insights.set_target_split", {
