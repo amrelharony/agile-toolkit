@@ -109,6 +109,8 @@ import { DRAG_SLOP_PX, pastDragSlop } from "../lib/gesture-constants";
 import { titleTabBox } from "../lib/board-hit-test";
 import { StyleSheet } from "./style-sheet";
 import { MoreSheet } from "./more-sheet";
+import { KeyboardProxy } from "./keyboard-proxy";
+import { beginTouchEdit, useEditOnTouch } from "../hooks/use-edit-on-touch";
 
 interface WhiteboardCanvasProps {
   boardId: string;
@@ -291,7 +293,11 @@ export function WhiteboardCanvas({
   const aiAutoFocus = useBoardChromeStore((s) => s.sheetFocus);
   const showMiniMap = useCanvasStore((s) => s.showMiniMap);
   const editingObjectId = useCanvasStore((s) => s.editingObjectId);
-  const setEditingObjectId = useCanvasStore((s) => s.setEditingObjectId);
+  const setEditingId = useCanvasStore((s) => s.setEditingObjectId);
+  // Every way into editing the board hands out goes through here: on a
+  // touch screen an id raises the keyboard there and then, in the
+  // gesture, as iOS needs (hooks/use-edit-on-touch).
+  const setEditingObjectId = useEditOnTouch(setEditingId);
   const followUserId = useCanvasStore((s) => s.followUserId);
   const setFollowUserId = useCanvasStore((s) => s.setFollowUserId);
   const presentationFrameIndex = useCanvasStore((s) => s.presentationFrameIndex);
@@ -1692,7 +1698,10 @@ export function WhiteboardCanvas({
         setActiveCommentThreadId(threadId);
       },
       say: () => {
-        if (at) setChatComposerScreen({ x: at.clientX, y: at.clientY });
+        if (!at) return;
+        // Its field focuses as it mounts: a finger's keyboard is raised now.
+        beginTouchEdit("cursor-chat");
+        setChatComposerScreen({ x: at.clientX, y: at.clientY });
       },
       react: (emoji) =>
         publish({ reaction: { emoji, x: world.x, y: world.y, expiresAt: Date.now() + 6_000 } }),
@@ -2030,6 +2039,8 @@ export function WhiteboardCanvas({
       />
       <HoldRing at={holdAt} />
       <BoardStatusSlot status={boardStatus} onAction={onStatusAction} />
+      {/* Holds a touch keyboard up as an editor opens (use-edit-on-touch). */}
+      {!readOnly && <KeyboardProxy />}
 
       {/* Marquee — only renders while a marquee drag is in progress. */}
       {marquee && <Marquee marquee={marquee} camera={camera} />}

@@ -178,6 +178,29 @@ function NodeEditor({
     ta.focus();
     ta.setSelectionRange(0, ta.value.length);
   }, []);
+  // BUG-RD3-mind-map-node-1: the latch is set BEFORE the call so a
+  // synchronous blur during the action doesn't double-commit, and reset
+  // if the parent throws (the action never persisted, yet the latch
+  // would block every future onBlur — typing in this editor would
+  // silently be dropped until unmount). It's reset after the action too:
+  // a node promoted on a touch screen keeps this editor open
+  // (use-mind-map-structural), and its next blur must commit.
+  const structuralRef = useRef(onStructuralAction);
+  structuralRef.current = onStructuralAction;
+  const tryStructural = (kind: MindMapAction) => {
+    const run = structuralRef.current;
+    if (!run) return;
+    structuralFiredRef.current = true;
+    try {
+      run(kind, valueRef.current);
+    } catch (err) {
+      structuralFiredRef.current = false;
+      throw err;
+    }
+    queueMicrotask(() => {
+      structuralFiredRef.current = false;
+    });
+  };
   return (
     <textarea
       ref={ref}
@@ -200,24 +223,9 @@ function NodeEditor({
         if (e.nativeEvent.isComposing || e.keyCode === 229) return;
         // Mind-map structural keys take priority over the plain
         // commit path when a handler is supplied (i.e. we're inside
-        // a mind-map node, not a generic sticky/text edit).
-        // BUG-RD3-mind-map-node-1: wrap the structural call in try/
-        // catch and reset `structuralFiredRef` if it throws. The ref
-        // is set BEFORE the call so a synchronous blur during the
-        // action doesn't double-commit, but if the parent throws
-        // (e.g. state not ready) the action never persisted yet the
-        // ref blocks every future onBlur — typing in this editor
-        // would silently be dropped until unmount.
+        // a mind-map node, not a generic sticky/text edit). Return is
+        // a sibling on a touch keyboard too.
         if (onStructuralAction) {
-          const tryStructural = (kind: "child" | "promote" | "sibling") => {
-            structuralFiredRef.current = true;
-            try {
-              onStructuralAction(kind, valueRef.current);
-            } catch (err) {
-              structuralFiredRef.current = false;
-              throw err;
-            }
-          };
           if (e.key === "Tab" && !e.shiftKey) {
             e.preventDefault();
             tryStructural("child");

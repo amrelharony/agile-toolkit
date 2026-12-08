@@ -28,6 +28,7 @@ import {
   isTextEntryTarget,
 } from "@/lib/whiteboard/keyboard";
 import { BOARD_Z } from "../lib/layers";
+import { KEYBOARD_PROXY_SELECTOR } from "../hooks/use-edit-on-touch";
 import { useBoardPortalState } from "./board-portal-host";
 
 /**
@@ -72,9 +73,13 @@ const AMR_SELECTOR = "[data-amr-button], [data-agent-sheet-root]";
  * the sheet (a menu, a popover, a dialog). Pulling focus back from one of
  * those would fight its own focus handling: a modal menu's trap and ours
  * would bounce focus between them, and a popover would close as it opens.
+ * And the board's keyboard proxy, which takes focus as a sheet's action
+ * opens an editor on a touch screen (a mind map's Add child, in More), to
+ * hold the keyboard up while the sheet closes (hooks/use-edit-on-touch).
  */
 const FOCUS_LEFT_TO = [
   AMR_SELECTOR,
+  KEYBOARD_PROXY_SELECTOR,
   '[data-chrome="header"]',
   '[role="dialog"]',
   '[role="alertdialog"]',

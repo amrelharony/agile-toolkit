@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { WhiteboardTable, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useCanvasStore } from "../../use-canvas-store";
 import { tableCellAt, toLocalPoint } from "../../lib/board-hit-test";
+import { beginTouchEdit } from "../../hooks/use-edit-on-touch";
 
 /**
  * Renderer for the WhiteboardTable object.
@@ -142,6 +143,9 @@ export function TableObject({
       setEditing(null);
       return;
     }
+    // The cell's field goes as the next one mounts: a touch screen's
+    // keyboard is held up over the change (use-edit-on-touch).
+    beginTouchEdit(object.id, { force: true });
     setEditing({ row, col });
   };
 
@@ -634,12 +638,28 @@ function CellEditor({
 }) {
   const ref = useRef<HTMLInputElement | null>(null);
   const valueRef = useRef(initial);
+  // Committed already (Enter, Tab, Esc): the blur that
+  // follows as the next cell takes over, or a touch keyboard's proxy
+  // does (use-edit-on-touch), doesn't commit again. Only for that
+  // update: an editor that stays (a one-cell table's Tab) commits again.
+  const doneRef = useRef(false);
+  const markDone = () => {
+    doneRef.current = true;
+    queueMicrotask(() => {
+      doneRef.current = false;
+    });
+  };
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     el.focus();
     el.select();
   }, []);
+  const commitAnd = (then?: () => void) => {
+    markDone();
+    onCommit(valueRef.current);
+    then?.();
+  };
   return (
     <input
       ref={ref}
@@ -648,20 +668,22 @@ function CellEditor({
       onChange={(e) => {
         valueRef.current = e.target.value;
       }}
-      onBlur={() => onCommit(valueRef.current)}
+      onBlur={() => {
+        if (!doneRef.current) onCommit(valueRef.current);
+      }}
+      // A touch keyboard's Return key goes on down the column.
+      enterKeyHint="next"
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.key === "Enter" && !e.shiftKey) {
           e.preventDefault();
-          onCommit(valueRef.current);
-          onMove("down");
+          commitAnd(() => onMove("down"));
         } else if (e.key === "Tab") {
           e.preventDefault();
-          onCommit(valueRef.current);
-          onMove(e.shiftKey ? "prev" : "next");
+          commitAnd(() => onMove(e.shiftKey ? "prev" : "next"));
         } else if (e.key === "Escape") {
           e.preventDefault();
-          onCommit(valueRef.current);
+          commitAnd();
         }
       }}
       onPointerDown={(e) => e.stopPropagation()}
