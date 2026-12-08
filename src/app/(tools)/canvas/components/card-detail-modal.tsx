@@ -27,6 +27,7 @@ import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { X, User, Calendar, Hash, Activity, Tag } from "lucide-react";
 import type { WhiteboardCard, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { BOARD_Z } from "../lib/layers";
 
 interface Props {
   card: WhiteboardCard;
@@ -245,7 +246,7 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
     // the keyboard). The dialog role sits on the panel itself.
     <div
       role="presentation"
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-bg/80 backdrop-blur-sm p-3"
+      className={`fixed inset-0 ${BOARD_Z.cardDetail} flex items-center justify-center bg-bg/80 backdrop-blur-sm p-3`}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

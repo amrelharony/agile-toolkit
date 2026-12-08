@@ -17,6 +17,7 @@ import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { signalGamification } from "@/lib/gamification/signal";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { BOARD_Z } from "../lib/layers";
 
 interface Props {
   boardId: string;
@@ -291,7 +292,7 @@ export function ImportModal({ boardId, onClose }: Props) {
     // the keyboard). The dialog role sits on the panel itself.
     <div
       role="presentation"
-      className="fixed inset-0 z-modal flex items-center justify-center bg-bg/80 backdrop-blur-sm p-3"
+      className={`fixed inset-0 ${BOARD_Z.modal} flex items-center justify-center bg-bg/80 backdrop-blur-sm p-3`}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

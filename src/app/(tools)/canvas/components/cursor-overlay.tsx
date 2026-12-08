@@ -6,6 +6,7 @@ import type { Camera, Rect } from "@/lib/geometry/bbox";
 import { rectUnion } from "@/lib/geometry/bbox";
 import type { SimplePresence } from "@/lib/realtime/use-presence";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { BOARD_Z } from "../lib/layers";
 
 interface CursorOverlayProps {
   members: readonly SimplePresence[];
@@ -63,17 +64,11 @@ function useNowTick(intervalMs = 250, active = true): number {
  *   which case the box just shrinks).
  */
 function CursorOverlayImpl({ members, selfId, camera, objectsById }: CursorOverlayProps) {
-  const remotes = useMemo(
-    () => members.filter((m) => m.id !== selfId),
-    [members, selfId],
-  );
+  const remotes = useMemo(() => members.filter((m) => m.id !== selfId), [members, selfId]);
   // Only tick while at least one remote peer has a chatBubble or
   // reaction with a non-expired TTL — otherwise the 200ms re-render
   // is pure waste on idle/solo sessions.
-  const hasEphemeral = useMemo(
-    () => remotes.some((m) => m.chatBubble || m.reaction),
-    [remotes],
-  );
+  const hasEphemeral = useMemo(() => remotes.some((m) => m.chatBubble || m.reaction), [remotes]);
   const now = useNowTick(200, hasEphemeral);
 
   return (
@@ -106,13 +101,13 @@ function CursorOverlayImpl({ members, selfId, camera, objectsById }: CursorOverl
                 transform: "translate(-50%, -50%)",
                 fontSize: 28,
                 pointerEvents: "none",
-                zIndex: 9996,
+                zIndex: BOARD_Z.reactions,
                 opacity,
                 textShadow: "0 1px 2px rgba(0,0,0,0.6)",
               }}
             >
               {r.emoji}
-            </div>,
+            </div>
           );
         }
 
@@ -142,11 +137,11 @@ function CursorOverlayImpl({ members, selfId, camera, objectsById }: CursorOverl
                   height: h + 2,
                   border: `1.5px solid ${m.color}`,
                   pointerEvents: "none",
-                  zIndex: 9994,
+                  zIndex: BOARD_Z.remoteSelection,
                   opacity: 0.7,
                   borderRadius: 4,
                 }}
-              />,
+              />
             );
           }
         }
@@ -164,13 +159,18 @@ function CursorOverlayImpl({ members, selfId, camera, objectsById }: CursorOverl
                 left: cx,
                 top: cy,
                 pointerEvents: "none",
-                zIndex: 9995,
+                zIndex: BOARD_Z.remoteCursor,
                 transform: "translate(-2px, -2px)",
                 transition: "left 60ms linear, top 60ms linear",
               }}
             >
               <MousePointer2
-                style={{ color: m.color, width: 18, height: 18, filter: "drop-shadow(0 1px 2px rgba(0,0,0,0.6))" }}
+                style={{
+                  color: m.color,
+                  width: 18,
+                  height: 18,
+                  filter: "drop-shadow(0 1px 2px rgba(0,0,0,0.6))",
+                }}
               />
               <div
                 style={{
@@ -215,7 +215,7 @@ function CursorOverlayImpl({ members, selfId, camera, objectsById }: CursorOverl
                   {m.chatBubble.text}
                 </div>
               )}
-            </div>,
+            </div>
           );
         }
 

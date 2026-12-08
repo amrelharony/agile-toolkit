@@ -4,6 +4,7 @@ import { memo } from "react";
 import { MessageCircle, CheckCircle2 } from "lucide-react";
 import type { Camera } from "@/lib/geometry/bbox";
 import type { WhiteboardCommentThread, WhiteboardObject } from "@/lib/stores/workspace-types";
+import { BOARD_Z } from "../lib/layers";
 
 interface Props {
   threads: readonly WhiteboardCommentThread[];
@@ -73,7 +74,7 @@ function CommentPinsImpl({ threads, objectsById, camera, activeThreadId, onPinCl
               alignItems: "center",
               justifyContent: "center",
               cursor: "pointer",
-              zIndex: 9990,
+              zIndex: BOARD_Z.commentPins,
               boxShadow: "0 2px 6px rgba(0,0,0,0.4)",
               transform: "rotate(-45deg)",
               opacity: t.resolved ? 0.7 : 1,

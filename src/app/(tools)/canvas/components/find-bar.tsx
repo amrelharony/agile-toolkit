@@ -24,6 +24,7 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { searchObjects, type SearchHit } from "@/lib/whiteboard/search";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import type { Camera } from "@/lib/geometry/bbox";
+import { BOARD_Z } from "../lib/layers";
 
 interface FindBarProps {
   objects: readonly WhiteboardObject[];
@@ -157,7 +158,7 @@ function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: 
       role="search"
       aria-label="Find on board"
       data-find-bar=""
-      className="absolute top-3 right-3 z-30 flex flex-col bg-surface/95 border border-border rounded-lg shadow-xl backdrop-blur-sm w-[min(20rem,calc(100vw-1.5rem))]"
+      className={`absolute top-3 right-3 ${BOARD_Z.findBar} flex flex-col bg-surface/95 border border-border rounded-lg shadow-xl backdrop-blur-sm w-[min(20rem,calc(100vw-1.5rem))]`}
       data-canvas-export-ignore="true"
     >
       <div className="flex items-center gap-2 px-3 py-2 border-b border-border">

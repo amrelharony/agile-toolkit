@@ -3,6 +3,7 @@
 import { memo } from "react";
 import type { Camera } from "@/lib/geometry/bbox";
 import type { AlignmentGuide } from "@/lib/whiteboard/snap";
+import { BOARD_Z } from "../lib/layers";
 
 interface AlignmentGuidesProps {
   guides: readonly AlignmentGuide[];
@@ -27,7 +28,7 @@ function AlignmentGuidesImpl({ guides, camera }: AlignmentGuidesProps) {
         width: "100%",
         height: "100%",
         pointerEvents: "none",
-        zIndex: 9997,
+        zIndex: BOARD_Z.alignGuides,
       }}
     >
       {guides.map((g, i) => {

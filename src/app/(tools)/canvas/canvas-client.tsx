@@ -69,6 +69,7 @@ import {
   useBoardFillScreen,
 } from "./hooks/use-board-fill-screen";
 import { liveContainerOf } from "./lib/live-board-ids";
+import { BOARD_Z } from "./lib/layers";
 import { cn } from "@/lib/utils";
 
 /**
@@ -1046,7 +1047,7 @@ export function CanvasClient() {
             phone across a breakpoint) would abort a dictation. */}
         {!readOnly && activeBoardId && (
           <div
-            className="absolute top-2 right-2 sm:top-3 sm:right-3 z-20 bg-surface/95 border border-border rounded-lg p-0.5 shadow-md backdrop-blur-sm"
+            className={`absolute top-2 right-2 sm:top-3 sm:right-3 ${BOARD_Z.voiceCorner} bg-surface/95 border border-border rounded-lg p-0.5 shadow-md backdrop-blur-sm`}
             data-canvas-export-ignore="true"
           >
             <VoiceInputButton boardId={activeBoardId} worldCenter={voiceWorldCenter} />
@@ -1056,7 +1057,7 @@ export function CanvasClient() {
         {readOnly && (
           <div
             data-canvas-export-ignore="true"
-            className={`absolute top-3 left-3 z-20 text-xs uppercase font-bold tracking-wider px-2 py-1 rounded ${
+            className={`absolute top-3 left-3 ${BOARD_Z.roleBadge} text-xs uppercase font-bold tracking-wider px-2 py-1 rounded ${
               mode === "commenter" ? "bg-accent/10 text-accent" : "bg-warning/10 text-warning"
             }`}
           >
@@ -1087,7 +1088,8 @@ export function CanvasClient() {
         {!readOnly && activeBoardId && objects.length === 0 && (
           <div
             className={cn(
-              "absolute inset-0 flex items-center justify-center pointer-events-none z-[5]",
+              "absolute inset-0 flex items-center justify-center pointer-events-none",
+              BOARD_Z.emptyCard,
               EMPTY_CARD_TOUCH_ROOM
             )}
           >

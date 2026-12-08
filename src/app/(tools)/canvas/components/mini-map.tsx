@@ -3,6 +3,7 @@
 import { memo, useDeferredValue, useMemo } from "react";
 import type { Camera } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { BOARD_Z } from "../lib/layers";
 
 interface MiniMapProps {
   objects: readonly WhiteboardObject[];
@@ -125,7 +126,7 @@ function MiniMapImpl({ objects, camera, viewportSize, onPan }: MiniMapProps) {
 
   return (
     <div
-      className={`absolute right-3 bottom-14 z-10 select-none hidden sm:block ${MINI_MAP_TOUCH_PLACE}`}
+      className={`absolute right-3 bottom-14 ${BOARD_Z.miniMap} select-none hidden sm:block ${MINI_MAP_TOUCH_PLACE}`}
       data-canvas-export-ignore="true"
     >
       <svg

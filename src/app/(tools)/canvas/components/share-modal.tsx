@@ -45,6 +45,7 @@ import { signalGamification } from "@/lib/gamification/signal";
 import type { WhiteboardSavedTemplate } from "@/lib/stores/workspace-types";
 import { wbId } from "@/lib/whiteboard/clipboard";
 import { withoutLiveChildren } from "../lib/live-boards";
+import { BOARD_Z } from "../lib/layers";
 
 interface Props {
   boardId: string;
@@ -148,7 +149,7 @@ export function ShareModal({ boardId, boardName, onClose }: Props) {
     // the keyboard). The dialog role sits on the panel itself.
     <div
       role="presentation"
-      className="fixed inset-0 z-modal flex items-center justify-center bg-bg/80 backdrop-blur-sm p-3"
+      className={`fixed inset-0 ${BOARD_Z.modal} flex items-center justify-center bg-bg/80 backdrop-blur-sm p-3`}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

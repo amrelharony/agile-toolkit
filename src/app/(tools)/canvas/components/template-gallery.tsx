@@ -13,6 +13,7 @@ import { wbId } from "@/lib/whiteboard/clipboard";
 import type { Rect } from "@/lib/geometry/bbox";
 import { withoutLiveChildren } from "../lib/live-boards";
 import { LiveBoardTemplates, matchingLiveBoards } from "./live-board-templates";
+import { BOARD_Z } from "../lib/layers";
 
 interface Props {
   boardId: string;
@@ -227,7 +228,7 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
     // the keyboard). The dialog role sits on the panel itself.
     <div
       role="presentation"
-      className="fixed inset-0 z-modal flex items-center justify-center bg-bg/80 backdrop-blur-sm p-3"
+      className={`fixed inset-0 ${BOARD_Z.modal} flex items-center justify-center bg-bg/80 backdrop-blur-sm p-3`}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

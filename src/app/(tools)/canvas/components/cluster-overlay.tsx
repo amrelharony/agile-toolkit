@@ -3,6 +3,7 @@
 import { memo } from "react";
 import type { Camera } from "@/lib/geometry/bbox";
 import type { ClusterResult } from "@/lib/whiteboard/cluster-bridge";
+import { BOARD_Z } from "../lib/layers";
 
 const CLUSTER_COLORS = ["#00f0ff", "#a78bfa", "#34d399", "#f59e0b", "#f87171", "#60a5fa"];
 
@@ -28,7 +29,7 @@ function ClusterOverlayImpl({ clusters, camera }: ClusterOverlayProps) {
         width: "100%",
         height: "100%",
         pointerEvents: "none",
-        zIndex: 9996,
+        zIndex: BOARD_Z.clusters,
       }}
     >
       {clusters.map((c) => {
@@ -56,13 +57,19 @@ function ClusterOverlayImpl({ clusters, camera }: ClusterOverlayProps) {
             <rect
               x={labelX - 4}
               y={labelY - 12}
-              width={(`Cluster ${c.id + 1} · ${c.objectIds.length}`).length * 6 + 8}
+              width={`Cluster ${c.id + 1} · ${c.objectIds.length}`.length * 6 + 8}
               height={16}
               fill="#0b0f17"
               opacity={0.9}
               rx={2}
             />
-            <text x={labelX} y={labelY} fontSize={11} fill={color} fontFamily="ui-monospace, monospace">
+            <text
+              x={labelX}
+              y={labelY}
+              fontSize={11}
+              fill={color}
+              fontFamily="ui-monospace, monospace"
+            >
               Cluster {c.id + 1} · {c.objectIds.length}
             </text>
           </g>

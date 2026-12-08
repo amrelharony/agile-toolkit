@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, type RefObject, type MutableRefObject } from "react";
 import type { Camera } from "@/lib/geometry/bbox";
+import { BOARD_Z } from "../lib/layers";
 
 /**
  * Low-latency "wet ink" preview for the in-flight freehand stroke.
@@ -154,7 +155,7 @@ export function WetInkLayer({ viewportRef, camera, apiRef }: WetInkLayerProps) {
         position: "absolute",
         inset: 0,
         pointerEvents: "none",
-        zIndex: 9995,
+        zIndex: BOARD_Z.wetInk,
       }}
     />
   );

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
+import { BOARD_Z } from "../lib/layers";
 
 /** Set once the tips have shown on this device (cleared by "Clear data"). */
 export const TOUCH_TIPS_SEEN_KEY = "agile-toolkit:canvas-touch-tips-seen";
@@ -102,7 +103,7 @@ export function CanvasTouchTips({ enabled, readOnly }: { enabled: boolean; readO
       // to 46 px tall (its 44 px clear-filter button), so it ends by
       // 118 px. Below sm the tool rail runs down the left edge, so start
       // past it.
-      className="pointer-events-none absolute top-[7.5rem] left-[4.5rem] right-3 z-[6] flex justify-center sm:left-3"
+      className={`pointer-events-none absolute top-[7.5rem] left-[4.5rem] right-3 ${BOARD_Z.touchTips} flex justify-center sm:left-3`}
     >
       <div
         ref={cardRef}

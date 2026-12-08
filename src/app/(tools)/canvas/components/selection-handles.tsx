@@ -4,6 +4,7 @@ import { memo } from "react";
 import { RotateCw } from "lucide-react";
 import type { Camera, Rect } from "@/lib/geometry/bbox";
 import type { ResizeHandle } from "../use-canvas-store";
+import { BOARD_Z } from "../lib/layers";
 
 const HANDLE_SIZE = 8;
 // Touch-friendly hit area: the visual square stays 8 px (no UI regression
@@ -78,7 +79,7 @@ function SelectionHandlesImpl({
           height: h + 2,
           border: "1px solid var(--accent)",
           pointerEvents: "none",
-          zIndex: 9998,
+          zIndex: BOARD_Z.selectionOutline,
           boxShadow: "0 0 0 1px rgba(0, 0, 0, 0.4)",
         }}
       />
@@ -116,7 +117,7 @@ function SelectionHandlesImpl({
                 border: hitPad === 0 ? "1.5px solid var(--accent)" : "none",
                 borderRadius: 2,
                 cursor,
-                zIndex: 10000,
+                zIndex: BOARD_Z.handles,
                 touchAction: "none",
                 display: hitPad === 0 ? "block" : "flex",
                 alignItems: "center",
@@ -186,7 +187,7 @@ function SelectionHandlesImpl({
             border: hitPad === 0 ? "1.5px solid var(--accent)" : "none",
             borderRadius: "50%",
             cursor: "grab",
-            zIndex: 10000,
+            zIndex: BOARD_Z.handles,
             touchAction: "none",
             display: "flex",
             alignItems: "center",
@@ -234,7 +235,7 @@ function SelectionHandlesImpl({
             background: "var(--accent)",
             opacity: 0.4,
             pointerEvents: "none",
-            zIndex: 9999,
+            zIndex: BOARD_Z.rotationStem,
           }}
         />
       )}

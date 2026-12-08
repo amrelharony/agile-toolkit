@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useCanvasStore } from "../use-canvas-store";
 import { DIAGRAM_SHAPE_KINDS } from "./objects/diagram-shape";
+import { BOARD_Z } from "../lib/layers";
 
 /** Viewport gap the picker keeps when it has to move up. */
 const EDGE_GAP = 8;
@@ -95,7 +96,7 @@ export function DiagramShapePicker({
         position: "fixed",
         left,
         top,
-        zIndex: 60,
+        zIndex: BOARD_Z.diagramPicker,
         background: "rgba(11,15,23,0.98)",
         border: "1px solid #475569",
         borderRadius: 8,

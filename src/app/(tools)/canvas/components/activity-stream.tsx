@@ -20,6 +20,7 @@ const ACTIVITY_INITIAL_RENDER = 50;
 const ACTIVITY_RENDER_CHUNK = 50;
 import { X, Activity } from "lucide-react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { BOARD_Z } from "../lib/layers";
 
 interface Props {
   boardId: string;
@@ -95,7 +96,7 @@ function ActivityStreamImpl({ boardId, onClose }: Props) {
       // accurate landmark. Screen readers expose it as a peer region.
       role="complementary"
       aria-label="Board activity"
-      className="fixed right-3 top-20 bottom-3 w-[min(18.75rem,calc(100vw-1.5rem))] z-40 bg-surface border border-border rounded-lg shadow-xl flex flex-col pr-safe pb-safe"
+      className={`fixed right-3 top-20 bottom-3 w-[min(18.75rem,calc(100vw-1.5rem))] ${BOARD_Z.activityPanel} bg-surface border border-border rounded-lg shadow-xl flex flex-col pr-safe pb-safe`}
       data-canvas-export-ignore="true"
     >
       <div className="flex items-center justify-between p-3 border-b border-border">

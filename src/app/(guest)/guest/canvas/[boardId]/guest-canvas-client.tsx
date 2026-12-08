@@ -39,6 +39,7 @@ import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { ZoomControls } from "@/app/(tools)/canvas/components/zoom-controls";
 import { ToolbarLeft } from "@/app/(tools)/canvas/components/toolbar-left";
+import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
 import { isRealtimeAvailable } from "@/lib/realtime/supabase-client";
 
 interface Props {
@@ -162,7 +163,7 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
 
       <div className="relative flex-1 min-h-0">
         {!readOnly && (
-          <div className="absolute left-2 top-2 z-overlay">
+          <div className={`absolute left-2 top-2 ${BOARD_Z.guestChrome}`}>
             <ToolbarLeft />
           </div>
         )}
@@ -171,7 +172,7 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
             put it above the board, over the header, and the touch Undo /
             Redo bar stacked over it landed off-screen. Clicks pass
             through: ZoomControls only takes them on its own bars. */}
-        <div className="pointer-events-none absolute inset-0 z-overlay">
+        <div className={`pointer-events-none absolute inset-0 ${BOARD_Z.guestChrome}`}>
           <ZoomControls />
         </div>
         <div className="board-stage absolute inset-0 bg-bg">
