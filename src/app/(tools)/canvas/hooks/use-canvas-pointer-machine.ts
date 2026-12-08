@@ -66,6 +66,7 @@ import {
   readVisibleClientRect,
   type EdgeRect,
 } from "../lib/edge-auto-pan";
+import { appendStrokeSamples, samplePressure, strokeSamples } from "../lib/freehand-sampling";
 import { connectorTargetAt, newConnector } from "../lib/connector-pick";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
@@ -145,7 +146,8 @@ export type PointerMachineRefs = {
  *    the board menu on release, or draws a marquee from the press point
  *    if the finger then moves. Mouse and pen keep the marquee. While
  *    frames are presented it only taps: the camera stays on the frame.
- *  - Pointer-move continues the active gesture: pan, drawing,
+ *  - Pointer-move continues the active gesture: pan, drawing (a Pen
+ *    stroke's samples, lib/freehand-sampling),
  *    marquee/lasso hit-test, drag with snap-to-grid / snap-to-object,
  *    rotation (atan2 + Shift snap to 15°), resize (union-bbox scale).
  *    A drag, resize or rotate changes nothing until its pointer passes
@@ -1532,27 +1534,28 @@ export function useCanvasPointerMachine(params: {
           }
           setDrawing({ ...drawing, w: dx, h: dy });
         } else if (drawing.type === "freehand") {
-          const pts = drawing.points;
-          const hasPressures = Array.isArray(drawing.pressures);
-          // Last x,y always live in the final stride-2 pair of `points`.
-          // Coalesce sub-pixel jitter (1 world-px dead-zone) to keep the
-          // points array bounded.
-          const lastX = pts[pts.length - 2];
-          const lastY = pts[pts.length - 1];
-          if (Math.hypot(world.x - lastX, world.y - lastY) >= 1) {
-            const pressure = e.pressure > 0 ? e.pressure : 0.5;
+          // Every sample the move carries (a finger's and a pen's
+          // coalesced ones), less a finger's wobble and a mouse's jitter
+          // (lib/freehand-sampling).
+          const samples = strokeSamples(e.nativeEvent).map((p) => ({
+            ...clientToWorld(p.clientX, p.clientY),
+            pressure: samplePressure(p),
+          }));
+          const next = appendStrokeSamples(drawing, samples, {
+            pointerType: e.pointerType,
+            zoom: camera.zoom,
+          });
+          if (next) {
             // Feed the wet-ink layer first so the segment paints on the
             // canvas immediately, before React rerenders the SVG path.
-            if (hasPressures) {
-              wetInkApiRef.current?.push(world.x, world.y, pressure);
+            if (next.pressures) {
+              for (const p of next.kept) wetInkApiRef.current?.push(p.x, p.y, p.pressure);
             }
-            const nextPts = pts.concat([world.x, world.y]);
-            const nextPressures = hasPressures ? drawing.pressures!.concat([pressure]) : undefined;
-            const bbox = boundingBoxOfFlatPoints(nextPts);
+            const bbox = boundingBoxOfFlatPoints(next.points);
             setDrawing({
               ...drawing,
-              points: nextPts,
-              ...(nextPressures ? { pressures: nextPressures } : {}),
+              points: next.points,
+              ...(next.pressures ? { pressures: next.pressures } : {}),
               x: bbox.x,
               y: bbox.y,
               w: bbox.w,
