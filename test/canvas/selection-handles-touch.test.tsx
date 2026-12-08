@@ -479,13 +479,15 @@ describe("a tiny selection's one corner on the board", () => {
     const chrome = stubChrome();
     renderBoard(
       [
-        stickyFixture({ id: "low", boardId: BOARD, x: 100, y: 470, w: 40, h: 40 }),
+        stickyFixture({ id: "mid", boardId: BOARD, x: 380, y: 270, w: 40, h: 40 }),
         stickyFixture({ id: "right", boardId: BOARD, x: 740, y: 280, w: 40, h: 40 }),
       ],
       chrome
     );
-    // Just over the bottom row: a top corner.
-    select("low");
+    // Over the board's middle (300), so with nothing over its edges the
+    // bottom corner; but under the middle of the room the chrome leaves
+    // (282): a top corner. Counted on a desktop's board too.
+    select("mid");
     expect(handleIds()).toEqual(["ne"]);
     // By the right edge: a left corner (the bottom one, on the tie).
     select("right");
@@ -508,19 +510,40 @@ describe("a tiny selection's one corner on the board", () => {
     expect(handleIds()).toEqual(["sw"]);
   });
 
-  it("stays the handle being pulled, as the selection grows past one corner", () => {
+  it("stays the handle being pulled, as the selection shrinks past it", () => {
     stubPointer(true);
-    // Near the board's top-left corner: its bottom-right is the deepest.
+    renderBoard([stickyFixture({ id: "s", boardId: BOARD, x: 300, y: 200, w: 130, h: 130 })]);
+    select("s");
+    expect(handleIds()).toEqual(ALL_HANDLES);
+    // Its right edge, pulled in to 80 px wide: too narrow for a finger's
+    // edges, but the one under the finger stays.
+    press(document.querySelector('[data-resize-handle="e"]')!, "touch", 430, 265);
+    move("touch", 420, 265);
+    move("touch", 380, 265);
+    expect(find("s")).toMatchObject({ w: 80, h: 130 });
+    expect(handleIds()).toEqual(["nw", "ne", "e", "se", "sw"]);
+    lift("touch", 380, 265);
+    expect(handleIds()).toEqual(CORNER_HANDLES);
+  });
+
+  it("stays the corner being pulled when it isn't the one a tiny selection shows", () => {
+    stubPointer(true);
+    // Near the board's top-left corner its bottom-right is the deepest, so
+    // that's the one shown; a resize pulling another keeps it instead.
     renderBoard([stickyFixture({ id: "s", boardId: BOARD, x: 100, y: 100, w: 40, h: 40 })]);
     select("s");
     expect(handleIds()).toEqual(["se"]);
-    press(document.querySelector('[data-resize-handle="se"]')!, "touch", 140, 140);
-    move("touch", 200, 200);
-    // 100 px now: the four corners, the pulled one among them.
-    expect(handleIds()).toEqual(CORNER_HANDLES);
-    move("touch", 145, 145);
+    act(() =>
+      useCanvasStore.getState().setResize({
+        handle: "nw",
+        startWorld: { x: 100, y: 100 },
+        initialRect: { x: 100, y: 100, w: 40, h: 40 },
+        objectId: "s",
+      })
+    );
+    expect(handleIds()).toEqual(["nw"]);
+    act(() => useCanvasStore.getState().setResize(null));
     expect(handleIds()).toEqual(["se"]);
-    lift("touch", 145, 145);
   });
 });
 
