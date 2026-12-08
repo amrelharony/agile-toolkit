@@ -314,6 +314,52 @@ describe("tool.refinement.set_story_team", () => {
       { set: false, reason: "no_session" }
     );
   });
+
+  it("names the story and its teams on the confirm card, in the team panel's words", async () => {
+    const action = registry.get("tool.refinement.set_story_team")!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    useWorkspaceStore.setState({
+      stories: [story("a", { title: "Checkout redesign" }), story("b", { status: "done" })],
+      multiTeamRefinements: [
+        session({
+          teams: ["Payments", "Platform", "Search"],
+          picks: [{ storyId: "a", team: "Payments", also: ["Search"], question: "Who owns it?" }],
+        }),
+      ],
+    });
+    // The session's spelling, never the story's id.
+    expect(
+      await detail({ storyId: "a", team: "platform", also: ["PAYMENTS", "search", "Platform"] })
+    ).toBe("Story: “Checkout redesign” · Likely team: Platform · Also needs: Payments, Search");
+    expect(
+      await detail({
+        storyId: "a",
+        team: "Payments",
+        question: "Who runs the tests?",
+        questionFor: "search",
+      })
+    ).toBe(
+      "Story: “Checkout redesign” · Likely team: Payments · Question: “Who runs the tests?” · 1 more"
+    );
+    // Nulls and empties that clear read as the page's words, or a label alone.
+    expect(await detail({ storyId: "a", team: null })).toBe(
+      "Story: “Checkout redesign” · Likely team: Not decided"
+    );
+    expect(await detail({ storyId: "a", team: null, also: [], question: "" })).toBe(
+      "Story: “Checkout redesign” · Likely team: Not decided · Needs no other team · 1 more"
+    );
+    expect(await detail({ storyId: "a", team: "Payments", questionFor: null })).toBe(
+      "Story: “Checkout redesign” · Likely team: Payments · Question for: Any team"
+    );
+    // set_story_team would refuse: the card falls back to its own reading.
+    expect(await detail({ storyId: "a", team: "Marketing" })).toBeNull();
+    expect(await detail({ storyId: "a", team: "Payments", also: ["Data"] })).toBeNull();
+    expect(await detail({ storyId: "b", team: "Payments" })).toBeNull();
+    expect(await detail({ storyId: "example-refinement-1", team: "Payments" })).toBeNull();
+    useWorkspaceStore.setState({ multiTeamRefinements: [] });
+    expect(await detail({ storyId: "a", team: "Payments" })).toBeNull();
+  });
 });
 
 describe("tool.refinement.end_session", () => {
@@ -335,6 +381,20 @@ describe("tool.refinement.end_session", () => {
       ended: false,
       reason: "no_session",
     });
+  });
+
+  it("names the open session on the confirm card, and falls back with none open", async () => {
+    const action = registry.get("tool.refinement.end_session")!;
+    const detail = () => action.confirmDetail!(action.paramsSchema.parse({}) as never);
+    useWorkspaceStore.setState({
+      multiTeamRefinements: [
+        session({ id: "mtref_old", title: "Last week", status: "closed", closedAt: AT }),
+        session(),
+      ],
+    });
+    expect(await detail()).toBe("Session: “Joint refinement”");
+    useWorkspaceStore.setState({ multiTeamRefinements: [session({ status: "closed" })] });
+    expect(await detail()).toBeNull();
   });
 });
 
