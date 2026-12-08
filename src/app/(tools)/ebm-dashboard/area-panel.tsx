@@ -8,7 +8,7 @@
  */
 
 import { useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { Button } from "@/components/ui/button";

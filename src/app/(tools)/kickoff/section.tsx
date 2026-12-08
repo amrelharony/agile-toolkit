@@ -17,7 +17,7 @@
  */
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { Plus } from "lucide-react";
 import { SectionItemsCard } from "@/components/sectioned/section-items-card";
 import { ScalePicker, type ScaleStep } from "@/components/shared/scale-picker";

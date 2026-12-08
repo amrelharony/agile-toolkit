@@ -16,7 +16,7 @@
  */
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { SectionCard } from "@/components/shared/section-card";
 import { TOUCH_LINK } from "@/components/ui/touch-target";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";

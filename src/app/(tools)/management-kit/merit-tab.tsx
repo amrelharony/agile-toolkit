@@ -17,7 +17,7 @@
  * a number of points. Load example's round is never logged.
  */
 
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Award, RotateCcw } from "lucide-react";
 import { ActionRow } from "@/components/shared/action-row";

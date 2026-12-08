@@ -6,7 +6,7 @@
  * lib/product-metrics/model; the page passes the writes in.
  */
 
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";

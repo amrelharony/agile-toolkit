@@ -10,7 +10,7 @@
  */
 
 import type { ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { Clock, Lightbulb } from "lucide-react";
 import { SectionCard } from "@/components/shared/section-card";
 import { useClientToday } from "@/hooks/use-client-today";

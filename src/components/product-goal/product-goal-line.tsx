@@ -10,7 +10,7 @@
  */
 
 import type { ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { Goal } from "lucide-react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { activeGoal, targetText } from "@/lib/product-goal/model";

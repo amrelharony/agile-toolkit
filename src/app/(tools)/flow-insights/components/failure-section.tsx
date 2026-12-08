@@ -7,7 +7,7 @@
  * each saying why, with the places to take it.
  */
 
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { RotateCcw } from "lucide-react";
 import { SectionCard } from "@/components/shared/section-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";

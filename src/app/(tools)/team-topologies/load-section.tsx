@@ -15,7 +15,7 @@
 
 import { useEffect, useMemo, useRef, useState, type Ref } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { Trash2 } from "lucide-react";
 import { AssessmentResults } from "@/components/assessments/results";
 import { AssessmentTrend } from "@/components/assessments/assessment-trend";

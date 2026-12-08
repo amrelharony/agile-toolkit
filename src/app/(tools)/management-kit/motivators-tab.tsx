@@ -28,7 +28,7 @@
  * never a name or an order. Example rows are never logged.
  */
 
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, FolderOpen, Plus, Trash2, Users } from "lucide-react";
 import { CellBoard } from "@/components/boards/cell-board";

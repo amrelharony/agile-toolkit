@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -94,6 +94,12 @@ const undoOf = (label: string) => {
   expect(call, `toast "${label}"`).toBeTruthy();
   return { options: call![1], undo: () => act(() => call![1].action.onClick()) };
 };
+
+// A card's question panel loads with next/dynamic. Warm it, so the first card
+// a test opens does not pay the cold import inside open()'s wait.
+beforeAll(async () => {
+  await import("@/app/(tools)/liberating-structures/components/invite-panel");
+});
 
 beforeEach(() => {
   h.canned = null;

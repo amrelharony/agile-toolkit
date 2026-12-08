@@ -13,7 +13,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { RotateCcw, Target } from "lucide-react";
 import { PracticeRunner } from "@/components/quiz/practice-runner";
 import { Button } from "@/components/ui/button";

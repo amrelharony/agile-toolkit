@@ -8,7 +8,7 @@
  * Team Types. Both write with one Undo, and neither runs for an example.
  */
 
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { useState } from "react";
 import { ArrowRight, Check, Map as MapIcon, Scale, Split } from "lucide-react";
 import { SectionCard } from "@/components/shared/section-card";

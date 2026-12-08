@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { Square } from "lucide-react";
 import { QuizRoomHost, type SaveQuizResult } from "@/components/collab/quiz-room";
 import type { EndLiveRoomRef } from "@/components/collab/vote-room/host-vote-room";

@@ -14,7 +14,7 @@
 
 import { useId, useRef, useState } from "react";
 import { nanoid } from "nanoid";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { BookCheck, ChevronDown, Cloud, List, Tags, Trash2, Trophy, X } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { useAnnounce } from "@/components/a11y/live-announcer";

@@ -14,7 +14,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { TOUCH_LINK } from "@/components/ui/touch-target";
 import { scoreText } from "@/lib/assessments/format";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";

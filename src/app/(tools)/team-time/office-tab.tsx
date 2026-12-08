@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { WEEKDAY_LABEL } from "@/lib/sprints/cadence";
 import { namesList } from "@/lib/team-time/format";
 import { officeGroups } from "@/lib/team-time/office";

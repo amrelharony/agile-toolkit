@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { ClipboardList, Clock, Heart, Play, Timer, Users } from "lucide-react";
 import { SectionCreditLine } from "@/components/sectioned/section-credit";
 import { Badge } from "@/components/ui/badge";

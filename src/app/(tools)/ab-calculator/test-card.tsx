@@ -8,7 +8,7 @@
  * hypothesis: its card says to use the result there.
  */
 
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { useId, useRef, useState } from "react";
 import { FlaskConical, Pencil, Trash2, X } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";

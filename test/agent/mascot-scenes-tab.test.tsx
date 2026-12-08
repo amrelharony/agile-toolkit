@@ -451,7 +451,8 @@ describe("the Scenes button in Amr's panel", () => {
     fireEvent.keyDown(window, { key: "Shift" });
     await waitFor(() => expect(screen.queryByRole("button", { name: "Amr's scenes" })).toBeNull());
     expect(screen.queryByTestId("mascot-scenes")).toBeNull();
-    expect(screen.getByTestId("mascot-visitor-guide")).toBeVisible();
+    // The guide loads lazily, so on a slow runner it can arrive a moment later.
+    expect(await screen.findByTestId("mascot-visitor-guide")).toBeVisible();
   });
 
   it("stays away while his failed figure is tried again, and comes back once he is drawn", async () => {

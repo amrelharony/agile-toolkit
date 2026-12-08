@@ -7,7 +7,7 @@
  */
 
 import { useState } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";

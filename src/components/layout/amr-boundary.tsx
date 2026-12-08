@@ -81,6 +81,11 @@ function AmrStandIn({
       type="button"
       data-launcher=""
       data-amr-stand-in=""
+      // Held above a page change like the button of Amr himself (see
+      // lib/motion/page-transition), so the frame of a tapped card never paints
+      // over it. It shares his name, as it renders only in his place: the
+      // boundary unmounts him first.
+      data-vt-hold="amr"
       aria-label={ASK_AMR}
       className="comic-name-plate fixed z-50 cursor-pointer select-none"
       style={{

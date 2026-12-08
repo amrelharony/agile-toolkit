@@ -7,7 +7,7 @@
  */
 
 import { useId, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { ChevronDown, Layers } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";

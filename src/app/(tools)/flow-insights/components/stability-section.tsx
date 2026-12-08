@@ -7,7 +7,7 @@
  * when the team changed, never why.
  */
 
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { Users } from "lucide-react";
 import { SectionCard } from "@/components/shared/section-card";
 import { changedRecently, type TeamStability } from "@/lib/flow/stability";
