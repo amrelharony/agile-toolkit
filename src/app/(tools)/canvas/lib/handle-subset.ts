@@ -59,6 +59,21 @@ export const HANDLE_REACH_COARSE = {
   below: HANDLE_HIT_COARSE / 2,
 } as const;
 
+/**
+ * `box` (world units) with a finger's handles' reach over and under it at
+ * `zoom`: what a reveal brings into view for the knob to be in reach.
+ */
+export function withHandleReach(box: Rect, zoom: number): Rect {
+  const z = zoom > 0 ? zoom : 1;
+  const above = HANDLE_REACH_COARSE.above / z;
+  return {
+    x: box.x,
+    y: box.y - above,
+    w: box.w,
+    h: box.h + above + HANDLE_REACH_COARSE.below / z,
+  };
+}
+
 export const ALL_HANDLES: readonly ResizeHandle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 export const CORNER_HANDLES: readonly ResizeHandle[] = ["nw", "ne", "se", "sw"];
 /** The ends of a wide selection's longer side, and of a tall one's. */

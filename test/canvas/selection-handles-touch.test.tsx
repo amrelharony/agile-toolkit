@@ -645,6 +645,80 @@ describe("a tiny selection's one corner, as a sheet slides in", () => {
   });
 });
 
+describe("a finger's reveal, with the handles' reach", () => {
+  let frames: ReturnType<typeof stubFrames>;
+  beforeEach(() => {
+    frames = stubFrames();
+    localStorage.setItem(FORCE_COMPACT_STORAGE_KEY, "1");
+    // A compact board's 44 px top bar; nothing else over the board.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement
+    ) {
+      const edge = this.getAttribute("data-board-chrome");
+      const [left, top, right, bottom] =
+        edge === "top" ? [0, 0, 800, 44] : edge ? [0, 0, 0, 0] : [0, 0, 800, 600];
+      return {
+        x: left,
+        y: top,
+        left,
+        top,
+        right,
+        bottom,
+        width: right - left,
+        height: bottom - top,
+        toJSON: () => ({}),
+      } as DOMRect;
+    });
+  });
+  afterEach(() => frames.restore());
+
+  /** A finger's tap on sticky `s` at (x, y), and the reveal a frame later. */
+  function tapSticky(x: number, y: number) {
+    press(document.querySelector('[data-canvas-object-id="s"]')!, "touch", x, y);
+    lift("touch", x, y);
+    act(() => frames.run(2));
+  }
+  const camera = () => useCanvasStore.getState().camera;
+
+  it("brings the rotation knob out from under the top bar", () => {
+    stubPointer(true);
+    // In view, 38 px under the bar: its knob's target (58 px over it)
+    // would start under the bar.
+    renderBoard(
+      [stickyFixture({ id: "s", boardId: BOARD, x: 100, y: 90, w: 200, h: 160 })],
+      <div data-board-chrome="top" />
+    );
+    tapSticky(200, 170);
+    expect(useCanvasStore.getState().selection).toEqual(["s"]);
+    expect(camera().zoom).toBe(1);
+    // The knob's target now starts at the room's top: the bar's 44 + 8.
+    expect(px(knob().style.top)).toBe(52);
+    expect(90 - camera().y).toBe(52 + HANDLE_REACH_COARSE.above);
+  });
+
+  it("reveals a selection too tall for its knob's room alone, as before", () => {
+    stubPointer(true);
+    // 480 px tall in a 540 px room (52 to 592): no space for 80 px more.
+    renderBoard(
+      [stickyFixture({ id: "s", boardId: BOARD, x: 100, y: 60, w: 200, h: 480 })],
+      <div data-board-chrome="top" />
+    );
+    tapSticky(200, 300);
+    expect(camera()).toEqual({ x: 0, y: 0, zoom: 1 });
+  });
+
+  it("reaches no further for a mouse's handles", () => {
+    stubPointer(false);
+    renderBoard(
+      [stickyFixture({ id: "s", boardId: BOARD, x: 100, y: 90, w: 200, h: 160 })],
+      <div data-board-chrome="top" />
+    );
+    tapSticky(200, 170);
+    expect(useCanvasStore.getState().selection).toEqual(["s"]);
+    expect(camera()).toEqual({ x: 0, y: 0, zoom: 1 });
+  });
+});
+
 describe("the targets and the board's chrome", () => {
   /** The page's compact bottom row, as canvas-client lays it out. */
   function Row() {

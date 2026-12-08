@@ -75,6 +75,7 @@ import { useObjectInteractions } from "../hooks/use-object-interactions";
 import { useMindMapStructural } from "../hooks/use-mind-map-structural";
 import { useInputClass } from "../hooks/use-input-class";
 import { useHandleSubset } from "../hooks/use-handle-subset";
+import { withHandleReach } from "../lib/handle-subset";
 import { WetInkLayer, type WetInkApi } from "./wet-ink-layer";
 import { useCanvasTouchGestures } from "../hooks/use-canvas-touch-gestures";
 import { useBoardPinchGuard } from "../hooks/use-board-pinch-guard";
@@ -109,6 +110,9 @@ import { DRAG_SLOP_PX, pastDragSlop } from "../lib/gesture-constants";
 import { titleTabBox } from "../lib/board-hit-test";
 import { StyleSheet } from "./style-sheet";
 import { MoreSheet } from "./more-sheet";
+
+/** Room a reveal keeps clear inside the safe rect, px on each side. */
+const REVEAL_MARGIN_PX = 8;
 
 interface WhiteboardCanvasProps {
   boardId: string;
@@ -1546,10 +1550,13 @@ export function WhiteboardCanvas({
       if (s.drag || s.resize || s.rotation || s.presentationFrameIndex !== null) return;
       const byId = objectsByIdRef.current;
       let bbox: Rect | null = null;
+      // The objects' own box, which the handles go round.
+      let own: Rect | null = null;
       for (const id of ids ?? s.selection) {
         const o = byId.get(id);
         if (!o) continue;
         const r = normalizedRect(o);
+        own = own ? rectUnion(own, r) : r;
         // A frame's or kanban's name tab stands over its top edge, and is
         // what a finger picks it by: counted in, so the pan never leaves
         // that name under the top bar. Its height only (its width is an
@@ -1558,13 +1565,21 @@ export function WhiteboardCanvas({
         const box = tab ? { ...r, y: r.y + tab.y, h: r.h - tab.y } : r;
         bbox = bbox ? rectUnion(bbox, box) : box;
       }
-      if (!bbox) return;
-      const next = panRectIntoView(s.camera, bbox, readBoardSafeRect(viewport, size, true), {
-        oversize,
-      });
+      if (!bbox || !own) return;
+      const safe = readBoardSafeRect(viewport, size, true);
+      // A finger's handles reach out of the selection: the rotation knob's
+      // target 58 px over it (a phone's only way to turn it), the bottom
+      // handles' 22 px under. Revealing the whole selection, they come
+      // into view with it while the room has space for them; a selection
+      // too tall for that is revealed alone, as before.
+      if (inputClass.isCoarse && (!ids || ids.length === s.selection.length)) {
+        const reach = rectUnion(bbox, withHandleReach(own, s.camera.zoom));
+        if (reach.h * s.camera.zoom <= safe.h - 2 * REVEAL_MARGIN_PX) bbox = reach;
+      }
+      const next = panRectIntoView(s.camera, bbox, safe, { oversize, margin: REVEAL_MARGIN_PX });
       if (next !== s.camera) setCamera(next);
     },
-    [viewportRef, size, setCamera]
+    [viewportRef, size, setCamera, inputClass.isCoarse]
   );
   // A tap: a finger that went down and up in place and added to the
   // selection, or chose another. What it added is revealed, not the rest:
