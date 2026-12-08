@@ -60,6 +60,8 @@ function renderBoard(objects: WhiteboardObject[]) {
 const board = () => screen.getByRole("application");
 const objectEl = (kind: string) =>
   document.querySelector(`[data-canvas-object-kind="${kind}"]`) as HTMLElement;
+const tabEl = (id: string) =>
+  document.querySelector(`[data-canvas-title-tab="${id}"]`) as HTMLElement;
 const find = (id: string) =>
   (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id);
 const state = () => useCanvasStore.getState();
@@ -93,9 +95,17 @@ describe.each([
 
   it("drags it by its name tab", () => {
     renderBoard([container, other]);
-    dragFrom(objectEl(kind), 150, 90, 40, 20);
+    dragFrom(tabEl(container.id), 150, 90, 40, 20);
     expect(find(container.id)).toMatchObject({ x: 140, y: 120 });
     expect(state().camera).toEqual({ x: 0, y: 0, zoom: 1 });
+  });
+
+  it("drags it by its name tab wherever the label reaches", () => {
+    // The tab's own element decides, not an estimate of its size: here a
+    // press past the frame's right edge, where a long name runs on.
+    renderBoard([container, other]);
+    dragFrom(tabEl(container.id), 560, 90, 40, 20);
+    expect(find(container.id)).toMatchObject({ x: 140, y: 120 });
   });
 
   it("drags it from anywhere once it's selected", () => {

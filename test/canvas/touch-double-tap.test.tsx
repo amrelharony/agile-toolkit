@@ -97,6 +97,23 @@ describe("useCanvasTouchGestures: double-tap", () => {
     expect(setCamera).toHaveBeenCalledTimes(2);
   });
 
+  it("fits from bare board beside a frame's name tab", () => {
+    // The tab is only as wide as "Frame label" (about 115 px from the
+    // frame's left), not the frame's width: board (470, 90) is past it.
+    const onObjectDoubleTap = vi.fn();
+    const setCamera = vi.fn();
+    render(
+      <GestureHarness
+        objects={[frame]}
+        onObjectDoubleTap={onObjectDoubleTap}
+        setCamera={setCamera}
+      />
+    );
+    doubleTap(screen.getByTestId("item"), 480, 110);
+    expect(setCamera).toHaveBeenCalledTimes(1);
+    expect(onObjectDoubleTap).not.toHaveBeenCalled();
+  });
+
   it("swallows the browser's dblclick for the double-tap, for half a second", () => {
     const now = vi.spyOn(performance, "now").mockReturnValue(1_000);
     render(<GestureHarness objects={[sticky]} onObjectDoubleTap={() => {}} />);

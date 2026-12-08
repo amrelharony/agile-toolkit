@@ -69,6 +69,9 @@ export function FrameObject({
           into `frame.label` via the type-aware commit handler in
           whiteboard-canvas.tsx. */}
       <div
+        // A finger's press reads this: the tab grabs the frame, while the
+        // body pans the board until it's selected (lib/board-hit-test).
+        data-canvas-title-tab={o.id}
         style={{
           position: "absolute",
           top: -26,

@@ -6,6 +6,7 @@ import {
   objectAtPoint,
   pansAsBoard,
   tableCellAt,
+  titleTabBox,
   toLocalPoint,
 } from "@/app/(tools)/canvas/lib/board-hit-test";
 import {
@@ -35,22 +36,59 @@ describe("board hit test", () => {
 
   it("counts an unselected frame's body as bare board, not its name tab", () => {
     expect(objectAtPoint([frame], { x: 50, y: 50 })).toBeNull();
-    expect(pansAsBoard(frame, { x: 50, y: 50 }, [])).toBe(true);
+    expect(pansAsBoard(frame, false, [])).toBe(true);
     // The name tab sits in the 26 px above the body.
     expect(isTitleTab(frame, { x: 20, y: -10 })).toBe(true);
     expect(objectAtPoint([frame], { x: 20, y: -10 })?.id).toBe("f");
-    expect(pansAsBoard(frame, { x: 20, y: -10 }, [])).toBe(false);
+    expect(pansAsBoard(frame, true, [])).toBe(false);
     // Selected, the whole of it is the frame's.
     expect(objectAtPoint([frame], { x: 50, y: 50 }, ["f"])?.id).toBe("f");
+    expect(pansAsBoard(frame, false, ["f"])).toBe(false);
     // What lies on the frame is found as usual.
     expect(objectAtPoint([frame, sticky], { x: 150, y: 150 })?.id).toBe("s");
   });
 
+  it("makes the name tab only as wide as its label", () => {
+    // "Frame label" at 14 px: about 110 px of tab from x 6.
+    const box = titleTabBox(frame)!;
+    expect(box.x).toBe(6);
+    expect(box.y).toBe(-26);
+    expect(box.w).toBeGreaterThan(90);
+    expect(box.w).toBeLessThan(130);
+    // Bare board beside the label, above the frame, is no tab.
+    expect(isTitleTab(frame, { x: 300, y: -10 })).toBe(false);
+    expect(objectAtPoint([frame], { x: 300, y: -10 })).toBeNull();
+    // An unnamed frame shows "Frame", in a tab at least 60 px wide.
+    expect(titleTabBox(frameFixture({ label: "" }))!.w).toBe(60);
+  });
+
+  it("follows a label past a narrow frame's edge, or down where it wraps", () => {
+    // One word can't wrap: it runs on past the frame.
+    const narrow = frameFixture({ id: "n", x: 0, y: 0, w: 60, h: 300, label: "Retrospective" });
+    expect(isTitleTab(narrow, { x: 100, y: -10 })).toBe(true);
+    expect(objectAtPoint([narrow], { x: 100, y: -10 })?.id).toBe("n");
+    // Words wrap at the frame's edge, and the tab grows down over the body.
+    const wraps = frameFixture({
+      x: 0,
+      y: 0,
+      w: 120,
+      h: 300,
+      label: "Q3 Customer Journey Mapping",
+    });
+    const box = titleTabBox(wraps)!;
+    expect(box.x + box.w).toBe(120);
+    expect(box.y + box.h).toBeGreaterThan(0);
+    expect(isTitleTab(wraps, { x: 150, y: -10 })).toBe(false);
+  });
+
   it("treats a kanban like a frame", () => {
     const kanban = kanbanFixture({ id: "k", x: 0, y: 0, w: 300, h: 200 });
-    expect(pansAsBoard(kanban, { x: 100, y: 100 }, [])).toBe(true);
-    expect(pansAsBoard(kanban, { x: 100, y: -5 }, [])).toBe(false);
-    expect(pansAsBoard(sticky, { x: 150, y: 150 }, [])).toBe(false);
+    expect(pansAsBoard(kanban, false, [])).toBe(true);
+    expect(isTitleTab(kanban, { x: 30, y: -10 })).toBe(true);
+    expect(pansAsBoard(kanban, true, [])).toBe(false);
+    // Its tab, "▣ Sprint board" at 12 px, ends well short of 250.
+    expect(isTitleTab(kanban, { x: 250, y: -10 })).toBe(false);
+    expect(pansAsBoard(sticky, false, [])).toBe(false);
   });
 
   it("undoes a rotation about the centre", () => {

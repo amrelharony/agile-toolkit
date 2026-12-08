@@ -29,7 +29,7 @@ import { writeLiveCardEdit } from "../lib/live-card-writer";
 import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import { isInlineEditable } from "./use-contextual-shortcuts";
 import { useBoardChromeStore } from "./use-board-chrome-store";
-import { isTextBearing, pansAsBoard } from "../lib/board-hit-test";
+import { isTextBearing, pansAsBoard, titleTabOf } from "../lib/board-hit-test";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
@@ -261,9 +261,10 @@ export function useObjectInteractions(params: {
       const target = objectsById.get(id);
       // A finger on a big frame's body would drag the frame away from
       // under the board it meant to move: until the frame is selected,
-      // its body is board (its name tab always grabs it).
+      // its body is board (its name tab, the element itself, always
+      // grabs it).
       if (touch && tool === "select" && !additive && target && onBoardPress) {
-        if (pansAsBoard(target, clientToWorld(e.clientX, e.clientY), selection)) {
+        if (pansAsBoard(target, titleTabOf(e.target) === id, selection)) {
           onBoardPress(e);
           return;
         }

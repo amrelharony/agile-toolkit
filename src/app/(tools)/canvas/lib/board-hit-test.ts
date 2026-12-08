@@ -1,4 +1,4 @@
-import { normalizedRect, type Vec2 } from "@/lib/geometry/bbox";
+import { normalizedRect, type Rect, type Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 
 /**
@@ -9,9 +9,6 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
  * the frame is selected (so a finger on a big frame pans the board
  * instead of dragging the frame away).
  */
-
-/** Height of the label tab above a frame or kanban (frame-object: -26 px). */
-export const TITLE_TAB_H = 26;
 
 /** Containers whose body is board to a finger until they're selected. */
 export const isContainer = (o: WhiteboardObject) => o.type === "frame" || o.type === "kanban";
@@ -60,12 +57,57 @@ export function toLocalPoint(o: WhiteboardObject, world: Vec2): Vec2 {
   return { x: dx + r.w / 2, y: dy + r.h / 2 };
 }
 
-/** Whether `world` is on a frame's or kanban's label tab, above its body. */
+/** A rough average glyph width of the board's sans, in ems. */
+const GLYPH_EM = 0.6;
+
+/** How frame-object and kanban-object lay out their label tab. */
+const TAB_STYLES = {
+  frame: { top: -26, font: 14, padX: 8, padY: 2, minW: 60 },
+  kanban: { top: -22, font: 12, padX: 6, padY: 1, minW: 0 },
+} as const;
+
+/**
+ * Where a frame's or kanban's label tab is drawn, in its own frame (see
+ * toLocalPoint), or null for anything else. Estimated from the label's
+ * length: the tab is only as wide as its text, so the board beside it is
+ * bare. Placed with `left: 6`, it wraps at the container's right edge
+ * when the label has a space to break at (growing down a line at a
+ * time), and runs past it when it hasn't.
+ */
+export function titleTabBox(o: WhiteboardObject): Rect | null {
+  if (o.type !== "frame" && o.type !== "kanban") return null;
+  const s = TAB_STYLES[o.type];
+  const text = o.type === "frame" ? o.label || "Frame" : `▣ ${o.label}`;
+  const textW = text.length * s.font * GLYPH_EM;
+  const lineH = s.font * 1.5;
+  const room = Math.abs(o.w) - 6;
+  let w = Math.max(s.minW, textW + 2 * s.padX);
+  let lines = 1;
+  if (w > room && /\s/.test(text.trim())) {
+    w = Math.max(s.minW, room);
+    lines = Math.ceil(textW / Math.max(1, w - 2 * s.padX));
+  }
+  return { x: 6, y: s.top, w, h: 2 * s.padY + lines * lineH };
+}
+
+/** Whether `world` is on a frame's or kanban's label tab (titleTabBox). */
 export function isTitleTab(o: WhiteboardObject, world: Vec2): boolean {
-  if (!isContainer(o)) return false;
+  const box = titleTabBox(o);
+  if (!box) return false;
   const p = toLocalPoint(o, world);
-  const w = Math.abs(o.w);
-  return p.y >= -TITLE_TAB_H && p.y < 0 && p.x >= 0 && p.x <= w;
+  return p.x >= box.x && p.x <= box.x + box.w && p.y >= box.y && p.y <= box.y + box.h;
+}
+
+/** Marks a container's label tab in the DOM, with the container's id. */
+export const TITLE_TAB_ATTR = "data-canvas-title-tab";
+
+/**
+ * The container whose label tab `target` (a press's element) is on, or
+ * null: the DOM's exact answer where titleTabBox can only estimate.
+ */
+export function titleTabOf(target: EventTarget | null): string | null {
+  if (typeof Element === "undefined" || !(target instanceof Element)) return null;
+  return target.closest(`[${TITLE_TAB_ATTR}]`)?.getAttribute(TITLE_TAB_ATTR) ?? null;
 }
 
 /** Whether `world` lies on `o` (a container's label tab included). */
@@ -92,20 +134,20 @@ export function objectAtPoint(
     if (top === null || o.z >= top.z) top = o;
   }
   if (!top) return null;
-  return pansAsBoard(top, world, selection) ? null : top;
+  return pansAsBoard(top, isTitleTab(top, world), selection) ? null : top;
 }
 
 /**
- * Whether a finger on `o` at `world` moves the board rather than the
- * object: an unselected frame's or kanban's body. Its label tab always
+ * Whether a finger on `o` moves the board rather than the object: an
+ * unselected frame's or kanban's body. Its label tab (`onTab`) always
  * grabs the container, and once selected the whole of it does.
  */
 export function pansAsBoard(
   o: WhiteboardObject,
-  world: Vec2,
+  onTab: boolean,
   selection: readonly string[]
 ): boolean {
-  return isContainer(o) && !selection.includes(o.id) && !isTitleTab(o, world);
+  return isContainer(o) && !selection.includes(o.id) && !onTab;
 }
 
 /**

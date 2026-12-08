@@ -45,6 +45,8 @@ export function KanbanObject({
       }}
     >
       <div
+        // Its name tab, as a frame's (lib/board-hit-test).
+        data-canvas-title-tab={o.id}
         style={{
           position: "absolute",
           top: -22,
