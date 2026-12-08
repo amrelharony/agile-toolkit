@@ -19,6 +19,8 @@ import type { AuthContextValue } from "@/lib/auth/types";
 const h = vi.hoisted(() => ({
   auth: { status: "anonymous", user: null } as Partial<AuthContextValue>,
   zoomProps: [] as Record<string, unknown>[],
+  // The board's edit API, which the stubbed board doesn't publish.
+  edit: null as unknown,
 }));
 
 vi.mock("@/lib/auth/auth-provider", () => ({
@@ -79,6 +81,10 @@ vi.mock("@/app/(tools)/canvas/components/voice-input-button", () => ({
   VoiceStatus: () => <span data-testid="voice-status" />,
 }));
 vi.mock("@/app/(tools)/canvas/components/board-top-bar", () => ({ BoardTopBar: () => null }));
+vi.mock("@/app/(tools)/canvas/hooks/use-canvas-shortcuts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/(tools)/canvas/hooks/use-canvas-shortcuts")>()),
+  useOpenCanvasActions: () => h.edit,
+}));
 
 import { BOARD_COMPACT_ATTR, CanvasClient } from "@/app/(tools)/canvas/canvas-client";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
@@ -780,5 +786,43 @@ describe("CanvasClient on a compact board", () => {
     const bar = stage.previousElementSibling as HTMLElement;
     expect(bar).toHaveClass("@container", "compact-board:hidden");
     expect(within(bar).getAllByRole("button").length).toBeGreaterThan(0);
+  });
+
+  it("swaps the dock for the selection bar while something is selected, and the row for the Style peek", async () => {
+    const { useBoardChromeStore } =
+      await import("@/app/(tools)/canvas/hooks/use-board-chrome-store");
+    const { useWorkspaceStore } = await import("@/lib/stores/workspace-store");
+    const { stickyFixture } = await import("./object-fixtures");
+    // Every action a no-op: the page's wiring is under test, not the board's.
+    const fns = new Map<PropertyKey, () => void>();
+    h.edit = new Proxy({}, { get: (_, key) => fns.get(key) ?? fns.set(key, vi.fn()).get(key) });
+    try {
+      render(<CanvasClient />);
+      const stage = await findStage();
+      act(() => {
+        useWorkspaceStore.setState({
+          whiteboardObjects: [
+            ...(useWorkspaceStore.getState().whiteboardObjects ?? []),
+            stickyFixture({ id: "s-stage", boardId: useCanvasStore.getState().activeBoardId! }),
+          ],
+        });
+        useCanvasStore.setState({ selection: ["s-stage"], tool: "select" });
+      });
+      const bar = within(stage).getByRole("toolbar", { name: "Selection" });
+      const row = bar.parentElement!;
+      expect(row).toHaveAttribute("data-board-dock-row");
+      expect(row).toContainElement(within(stage).getByTestId("utility-pill"));
+      expect(within(stage).queryByRole("toolbar", { name: "Board tools" })).toBeNull();
+      fireEvent.click(within(bar).getByRole("button", { name: "Style" }));
+      expect(row).toHaveClass("hidden");
+      act(() => useBoardChromeStore.getState().closeSheet("style"));
+      expect(row).toHaveClass("flex");
+    } finally {
+      h.edit = null;
+      act(() => {
+        useCanvasStore.setState({ selection: [] });
+        useBoardChromeStore.setState({ sheet: null });
+      });
+    }
   });
 });

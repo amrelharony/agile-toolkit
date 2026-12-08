@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 /**
  * The guest board's chrome. Its tool rail sat in a 0x0 box at the board's
@@ -18,11 +18,22 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
  * A compact guest board gets the thumb dock and the utility pill (PR 8),
  * across the board's full width: Amr isn't on this bare route, so there's
  * no reserve for him. With no app header either, --header-h is 0 here.
+ * A guest editor's selection swaps the dock for the selection bar, and
+ * its Style peek takes the row's place (PR 9).
  */
 
-const h = vi.hoisted(() => ({ size: { w: 800, h: 600 }, realtime: true }));
+const h = vi.hoisted(() => ({
+  size: { w: 800, h: 600 },
+  realtime: true,
+  // The board's edit API, which the stubbed board doesn't publish.
+  edit: null as unknown,
+}));
 
 vi.mock("@/lib/realtime/supabase-client", () => ({ isRealtimeAvailable: () => h.realtime }));
+vi.mock("@/app/(tools)/canvas/hooks/use-canvas-shortcuts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/(tools)/canvas/hooks/use-canvas-shortcuts")>()),
+  useOpenCanvasActions: () => h.edit,
+}));
 vi.mock("@/app/(tools)/canvas/components/whiteboard-canvas", async () => {
   const { useEffect } = await import("react");
   return {
@@ -53,7 +64,11 @@ import {
   TOUCH_INPUT_FONT_FLOOR,
 } from "@/app/(tools)/canvas/components/board-portal-host";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
-import { DOCK_ROW_ATTR } from "@/app/(tools)/canvas/hooks/use-board-bottom-row";
+import {
+  DOCK_ROW_ATTR,
+  DOCK_ROW_HIDDEN_ATTR,
+} from "@/app/(tools)/canvas/hooks/use-board-bottom-row";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { FORCE_COMPACT_ATTR, FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { stickyFixture } from "./object-fixtures";
@@ -207,6 +222,52 @@ describe("guest board on a compact screen", () => {
     renderGuest();
     await screen.findByTestId("whiteboard");
     expect(row()).toBeNull();
+  });
+
+  describe("with something selected", () => {
+    beforeEach(() => {
+      // Every action a no-op: the page's wiring is under test, not the board's.
+      const fns = new Map<PropertyKey, () => void>();
+      h.edit = new Proxy({}, { get: (_, key) => fns.get(key) ?? fns.set(key, vi.fn()).get(key) });
+    });
+    afterEach(() => {
+      h.edit = null;
+      act(() => {
+        useCanvasStore.setState({ selection: [] });
+        useBoardChromeStore.setState({ sheet: null });
+      });
+    });
+
+    async function selectOne(role: "editor" | "commenter") {
+      renderGuest(role);
+      await screen.findByTestId("whiteboard");
+      act(() => {
+        useWorkspaceStore.setState({
+          whiteboardObjects: [stickyFixture({ id: "s1", boardId: "board-1" })],
+        });
+        useCanvasStore.setState({ selection: ["s1"], tool: "select" });
+      });
+    }
+
+    it("gives a guest editor the selection bar in the dock's place, and the row to the Style peek", async () => {
+      await selectOne("editor");
+      const bar = screen.getByRole("toolbar", { name: "Selection" });
+      expect(row()).toContainElement(bar);
+      expect(row()).toContainElement(screen.getByTestId("utility-pill"));
+      expect(screen.queryByRole("toolbar", { name: "Board tools" })).toBeNull();
+      fireEvent.click(within(bar).getByRole("button", { name: "Style" }));
+      expect(useBoardChromeStore.getState().sheet).toBe("style");
+      expect(row()).toHaveClass("hidden");
+      expect(row()).toHaveAttribute(DOCK_ROW_HIDDEN_ATTR);
+      act(() => useBoardChromeStore.getState().closeSheet("style"));
+      expect(row()).toHaveClass("flex");
+    });
+
+    it("keeps a guest commenter's commenting dock", async () => {
+      await selectOne("commenter");
+      expect(screen.getByRole("toolbar", { name: "Commenting" })).toBeInTheDocument();
+      expect(screen.queryByRole("toolbar", { name: "Selection" })).toBeNull();
+    });
   });
 
   it("puts the local-only alert over the bottom row", async () => {
