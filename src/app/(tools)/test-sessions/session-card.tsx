@@ -33,6 +33,7 @@ import {
   noteCounts,
   noteToBug,
   notesOfKind,
+  splitWords,
   validateSplit,
   type SessionSplit,
 } from "@/lib/test-sessions/model";
@@ -416,8 +417,7 @@ export function SessionCard({
             <div className="space-y-1 text-sm">
               <p className="text-text">
                 Covered: {COVERAGE_LABEL[session.coverage]}
-                {session.split &&
-                  ` · testing ${session.split.testing}%, bugs ${session.split.bugs}%, setup ${session.split.setup}%`}
+                {session.split && ` · ${splitWords(session.split)}`}
               </p>
               {session.debrief && (
                 <p className="whitespace-pre-line break-words text-sub">{session.debrief}</p>
