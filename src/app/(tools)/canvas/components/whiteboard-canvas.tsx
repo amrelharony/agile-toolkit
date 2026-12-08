@@ -1330,7 +1330,8 @@ export function WhiteboardCanvas({
     const at = boardMenu;
     const world = at?.world ?? { x: 0, y: 0 };
     return {
-      paste: () => objectActions.paste(),
+      // Centred where the finger was held, so the copy lands in view.
+      paste: () => objectActions.paste(at?.world),
       addSticky: () => addObjectAt(world.x, world.y, "sticky"),
       addText: () => addObjectAt(world.x, world.y, "text"),
       comment: () => {

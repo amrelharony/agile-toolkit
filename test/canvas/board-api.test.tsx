@@ -174,6 +174,21 @@ describe("the board's edit API", () => {
     expect(useCanvasStore.getState().selection).toEqual([pasted?.id]);
   });
 
+  it("Paste at a board point centres the copy there", async () => {
+    // The board menu's Paste, where a finger was held: in view, not by
+    // the original (which may be a screen away).
+    const apis = readApis();
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setSelection(["s1"]));
+    act(() => apis.edit().copy());
+    act(() => apis.edit().paste({ x: 2000, y: 1500 }));
+    await waitFor(() => expect(objects()).toHaveLength(seed.length + 1));
+    const pasted = objects().find((o) => !seed.some((s) => s.id === o.id))!;
+    expect(pasted.x + pasted.w / 2).toBe(2000);
+    expect(pasted.y + pasted.h / 2).toBe(1500);
+    expect(useCanvasStore.getState().selection).toEqual([pasted.id]);
+  });
+
   it("patchStyles patches in one undo step", () => {
     const apis = readApis();
     render(<WhiteboardCanvas boardId={BOARD} />);

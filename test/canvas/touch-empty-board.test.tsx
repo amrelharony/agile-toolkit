@@ -7,7 +7,7 @@
  * and a pen keep the marquee.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { stickyFixture } from "./object-fixtures";
 import { pointerAt, stubBoardLayout, stubFrames } from "./touch-harness";
 
@@ -27,6 +27,7 @@ import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { LONG_PRESS_MS } from "@/app/(tools)/canvas/lib/gesture-constants";
+import { copyObjects } from "@/lib/whiteboard/clipboard";
 
 const BOARD = "board-1";
 // At the default camera a client point is the board point.
@@ -163,6 +164,23 @@ describe("a hold on bare board", () => {
     expect(added!.x + added!.w / 2).toBe(600);
     expect(added!.y + added!.h / 2).toBe(500);
     expect(state().tool).toBe("select");
+  });
+
+  it("pastes where it was held, from the menu", async () => {
+    await copyObjects([s1]);
+    hold(600, 500);
+    at("pointerup", 600, 500);
+    vi.useRealTimers();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Paste" }));
+    // Centred on the held point (in view), not offset from the original.
+    await waitFor(() =>
+      expect(useWorkspaceStore.getState().whiteboardObjects ?? []).toHaveLength(2)
+    );
+    const pasted = (useWorkspaceStore.getState().whiteboardObjects ?? []).find(
+      (o) => o.id !== "s1"
+    )!;
+    expect(pasted.x + pasted.w / 2).toBe(600);
+    expect(pasted.y + pasted.h / 2).toBe(500);
   });
 
   it("then a drag draws a marquee from where it was held", () => {
