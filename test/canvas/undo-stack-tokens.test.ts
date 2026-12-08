@@ -1,0 +1,208 @@
+/**
+ * Undo tokens (PR 3 of the mobile-first Canvas plan): every step pushed
+ * on the canvas's undo stack has an id, handed back as a token, so the
+ * code that recorded it can ask whether it is still the newest step (an
+ * "Undo" toast) or take it back off unused (a drag cancelled by a pinch).
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import {
+  pushBoardSnapshot,
+  useCanvasUndoStack,
+  type CanvasUndoEffect,
+} from "@/app/(tools)/canvas/use-undo-stack";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { stickyFixture } from "./object-fixtures";
+
+const BOARD = "board-tokens";
+const OTHER = "board-tokens-other";
+
+const sticky = (x: number, version: number) =>
+  stickyFixture({ id: "s1", boardId: BOARD, x, version }) as WhiteboardObject;
+
+/** Moves s1 the way an edit would: a new version. */
+function edit(x: number, version: number) {
+  act(() => useWorkspaceStore.getState().upsertWhiteboardObjects([sticky(x, version)]));
+}
+
+const x = () =>
+  (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === "s1")?.x;
+
+beforeEach(() => {
+  useWorkspaceStore.setState({ whiteboardObjects: [sticky(0, 1)] });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe("undo tokens", () => {
+  it("each pushed step gets a new, larger token; existing callers still record as before", () => {
+    const { result } = renderHook(() => useCanvasUndoStack(BOARD));
+    let first: number | null = null;
+    let second: number | null = null;
+    act(() => {
+      first = result.current.pushSnapshot();
+    });
+    edit(100, 2);
+    act(() => {
+      second = result.current.pushSnapshot();
+    });
+    expect(first).toEqual(expect.any(Number));
+    expect(second).toBeGreaterThan(first!);
+    edit(200, 3);
+    // Two steps back, as without tokens.
+    act(() => result.current.undo());
+    expect(x()).toBe(100);
+    act(() => result.current.undo());
+    expect(x()).toBe(0);
+  });
+
+  it("no token when nothing was recorded: no board, or nothing changed since the last step", () => {
+    const none = renderHook(() => useCanvasUndoStack(null));
+    let token: number | null = 0;
+    act(() => {
+      token = none.result.current.pushSnapshot();
+    });
+    expect(token).toBeNull();
+    none.unmount();
+
+    const { result } = renderHook(() => useCanvasUndoStack(BOARD));
+    let first: number | null = null;
+    act(() => {
+      first = result.current.pushSnapshot();
+      token = result.current.pushSnapshot();
+    });
+    expect(token).toBeNull();
+    // The step before stands for both.
+    expect(result.current.isTopSnapshot(first)).toBe(true);
+    // ...and isn't the second caller's to discard.
+    expect(result.current.discardSnapshot(token)).toBe(false);
+    expect(result.current.canUndo()).toBe(true);
+  });
+
+  it("isTopSnapshot: only the newest step, which keeps its token through undo and redo", () => {
+    const { result } = renderHook(() => useCanvasUndoStack(BOARD));
+    let deleted: number | null = null;
+    act(() => {
+      deleted = result.current.pushSnapshot();
+    });
+    edit(100, 2);
+    expect(result.current.isTopSnapshot(deleted)).toBe(true);
+    expect(result.current.isTopSnapshot(null)).toBe(false);
+    act(() => result.current.undo());
+    expect(result.current.isTopSnapshot(deleted)).toBe(false);
+    act(() => result.current.redo());
+    expect(result.current.isTopSnapshot(deleted)).toBe(true);
+    // A newer edit: a stale "Undo" toast must leave it alone.
+    act(() => {
+      result.current.pushSnapshot();
+    });
+    expect(result.current.isTopSnapshot(deleted)).toBe(false);
+  });
+
+  it("discardSnapshot takes back only its own, newest step, and restores nothing", () => {
+    const { result } = renderHook(() => useCanvasUndoStack(BOARD));
+    let older: number | null = null;
+    let newer: number | null = null;
+    act(() => {
+      older = result.current.pushSnapshot();
+    });
+    edit(100, 2);
+    act(() => {
+      newer = result.current.pushSnapshot();
+    });
+    edit(200, 3);
+    const replace = vi.spyOn(useWorkspaceStore.getState(), "replaceBoardWhiteboardObjects");
+    const upsert = vi.spyOn(useWorkspaceStore.getState(), "upsertWhiteboardObjects");
+    // Not the newest: stays.
+    expect(result.current.discardSnapshot(older)).toBe(false);
+    expect(result.current.discardSnapshot(undefined)).toBe(false);
+    expect(result.current.isTopSnapshot(newer)).toBe(true);
+    let discarded = false;
+    act(() => {
+      discarded = result.current.discardSnapshot(newer);
+    });
+    expect(discarded).toBe(true);
+    // The board is left as it is: never restored from the snapshot.
+    expect(replace).not.toHaveBeenCalled();
+    expect(upsert).not.toHaveBeenCalled();
+    expect(x()).toBe(200);
+    // Once is all: the token is spent.
+    expect(result.current.discardSnapshot(newer)).toBe(false);
+    // The older step is the newest again, and Cmd+Z still reaches it.
+    expect(result.current.isTopSnapshot(older)).toBe(true);
+    act(() => result.current.undo());
+    expect(x()).toBe(0);
+  });
+
+  it("a discarded step gives back the redo steps its push cleared", () => {
+    const { result } = renderHook(() => useCanvasUndoStack(BOARD));
+    act(() => {
+      result.current.pushSnapshot();
+    });
+    edit(100, 2);
+    act(() => result.current.undo());
+    expect(x()).toBe(0);
+    expect(result.current.canRedo()).toBe(true);
+    // A drag records its step on the first move: redo is gone...
+    let drag: number | null = null;
+    act(() => {
+      drag = result.current.pushSnapshot();
+    });
+    expect(result.current.canRedo()).toBe(false);
+    // ...a pinch cancels it (the caller put the objects back), and redo
+    // is there again.
+    act(() => {
+      result.current.discardSnapshot(drag);
+    });
+    expect(result.current.canRedo()).toBe(true);
+    act(() => result.current.redo());
+    expect(x()).toBe(100);
+  });
+
+  it("discarding a step with a change elsewhere doesn't run its undo", () => {
+    const { result } = renderHook(() => useCanvasUndoStack(BOARD));
+    const effect: CanvasUndoEffect = { undo: vi.fn(), redo: vi.fn() };
+    let token: number | null = null;
+    act(() => {
+      token = result.current.pushUndoEffect(effect);
+    });
+    expect(token).toEqual(expect.any(Number));
+    act(() => {
+      result.current.discardSnapshot(token);
+    });
+    expect(effect.undo).not.toHaveBeenCalled();
+    expect(result.current.canUndo()).toBe(false);
+  });
+
+  it("pushBoardSnapshot hands back the open board's token", () => {
+    const { result, unmount } = renderHook(() => useCanvasUndoStack(BOARD));
+    let token: number | null = null;
+    act(() => {
+      token = pushBoardSnapshot(BOARD);
+    });
+    expect(result.current.isTopSnapshot(token)).toBe(true);
+    unmount();
+    expect(pushBoardSnapshot(BOARD)).toBeNull();
+  });
+
+  it("a token from one board never names a step on the next", () => {
+    const { result, rerender } = renderHook(({ id }) => useCanvasUndoStack(id), {
+      initialProps: { id: BOARD },
+    });
+    let token: number | null = null;
+    act(() => {
+      token = result.current.pushSnapshot();
+    });
+    rerender({ id: OTHER });
+    expect(result.current.isTopSnapshot(token)).toBe(false);
+    expect(result.current.discardSnapshot(token)).toBe(false);
+    act(() => {
+      result.current.pushSnapshot();
+    });
+    expect(result.current.isTopSnapshot(token)).toBe(false);
+  });
+});

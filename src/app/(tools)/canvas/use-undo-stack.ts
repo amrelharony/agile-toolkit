@@ -19,6 +19,13 @@
  * to a single Zustand store. The workspace store is shared; per-tool
  * snapshots of *just whiteboardObjects* are cheaper and don't risk
  * undoing unrelated tool state.
+ *
+ * Every step has an id, handed back as a token by `pushSnapshot` /
+ * `pushUndoEffect`. With it the code that recorded a step can ask
+ * whether it is still the newest (`isTopSnapshot`: an "Undo" toast must
+ * not take back a later edit) or take it back off unused
+ * (`discardSnapshot`: a gesture recorded on its first move, then
+ * cancelled by a pinch, after putting back what it touched itself).
  */
 
 import { useCallback, useEffect, useRef } from "react";
@@ -26,6 +33,14 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 
 const STACK_LIMIT = 50;
+
+/**
+ * Names one undo step. Ids only ever grow, across every board and mount,
+ * so a token kept from an earlier step never names a later one.
+ */
+export type UndoToken = number;
+
+let lastUndoId = 0;
 
 /**
  * A change outside the board's objects that an edit on the canvas made,
@@ -42,24 +57,29 @@ export interface CanvasUndoEffect {
 
 /** One undo step: the board's objects as they were, a change elsewhere, or both. */
 interface UndoEntry {
+  /** The step's token. It keeps it across undo and redo: it is the same edit. */
+  id: UndoToken;
   slice: WhiteboardObject[] | null;
   effect?: CanvasUndoEffect;
+  /** The redo steps this step's push cleared, given back if it is discarded. */
+  prevRedo: UndoEntry[];
 }
 
 /**
  * The open canvas's `pushSnapshot` for each board, so UI outside the
  * canvas (the template gallery) can record its own undo step.
  */
-const openBoards = new Map<string, () => void>();
+const openBoards = new Map<string, () => UndoToken | null>();
 
 /**
  * Record an undo step on `boardId`'s canvas, if it is open, before
  * changing the board's objects from outside it. Without one, Cmd+Z right
  * after would restore the snapshot from before the previous edit: the
- * change and that earlier edit would both go.
+ * change and that earlier edit would both go. Returns the step's token,
+ * or null when nothing was recorded (see `pushSnapshot`).
  */
-export function pushBoardSnapshot(boardId: string): void {
-  openBoards.get(boardId)?.();
+export function pushBoardSnapshot(boardId: string): UndoToken | null {
+  return openBoards.get(boardId)?.() ?? null;
 }
 
 /**
@@ -120,17 +140,26 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
     redoStack.current = [];
   }, [activeBoardId]);
 
-  const push = useCallback((entry: UndoEntry) => {
-    undoStack.current.push(entry);
+  const push = useCallback((entry: Omit<UndoEntry, "id" | "prevRedo">): UndoToken => {
+    lastUndoId += 1;
+    // Any new edit invalidates the redo stack. Kept on the step, in
+    // case the step is discarded unused.
+    undoStack.current.push({ ...entry, id: lastUndoId, prevRedo: redoStack.current });
     if (undoStack.current.length > STACK_LIMIT) undoStack.current.shift();
-    // Any new edit invalidates the redo stack.
     redoStack.current = [];
+    return lastUndoId;
   }, []);
 
-  /** Snapshot the board before an edit; `effect` is what the edit changes elsewhere. */
+  /**
+   * Snapshot the board before an edit; `effect` is what the edit changes
+   * elsewhere. Returns the step's token, or null when nothing was
+   * recorded: no board is open, or the board hasn't changed since the
+   * newest step was recorded, which then stands for this edit too (and
+   * isn't this caller's to discard).
+   */
   const pushSnapshot = useCallback(
-    (effect?: CanvasUndoEffect) => {
-      if (!activeBoardId) return;
+    (effect?: CanvasUndoEffect): UndoToken | null => {
+      if (!activeBoardId) return null;
       const slice = currentSlice(activeBoardId);
       // Skip when this snapshot matches the top of the undo stack — no-op
       // pushes (e.g. an align that returns early, a paste of zero items
@@ -139,8 +168,8 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
       // before reaching a real edit. Never when either step changes
       // something elsewhere: that's a step of its own.
       const top = undoStack.current[undoStack.current.length - 1];
-      if (!effect && top?.slice && !top.effect && snapshotsEqual(slice, top.slice)) return;
-      push({ slice, effect });
+      if (!effect && top?.slice && !top.effect && snapshotsEqual(slice, top.slice)) return null;
+      return push({ slice, effect });
     },
     [activeBoardId, push]
   );
@@ -150,11 +179,35 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
    * `effect`'s data: a live card's move, which the board then lays out.
    */
   const pushUndoEffect = useCallback(
-    (effect: CanvasUndoEffect) => {
-      if (activeBoardId) push({ slice: null, effect });
-    },
+    (effect: CanvasUndoEffect): UndoToken | null =>
+      activeBoardId ? push({ slice: null, effect }) : null,
     [activeBoardId, push]
   );
+
+  /** Whether `token`'s step is still the newest: Cmd+Z would take back that edit. */
+  const isTopSnapshot = useCallback(
+    (token: UndoToken | null | undefined): boolean =>
+      token != null && undoStack.current[undoStack.current.length - 1]?.id === token,
+    []
+  );
+
+  /**
+   * Take `token`'s step back off the stack, unused, when it is still the
+   * newest; any other step stays. Nothing is restored: the caller has
+   * already put back what its edit touched (only those objects, so a
+   * collaborator's edits in the meantime stay), and an effect's change
+   * is left as it is. The redo steps its push cleared come back. Returns
+   * whether the step was discarded.
+   */
+  const discardSnapshot = useCallback((token: UndoToken | null | undefined): boolean => {
+    const top = undoStack.current[undoStack.current.length - 1];
+    if (token == null || top?.id !== token) return false;
+    undoStack.current.pop();
+    // Only into an empty redo stack: steps undone since the push are
+    // newer than the ones it cleared.
+    if (redoStack.current.length === 0) redoStack.current = top.prevRedo;
+    return true;
+  }, []);
 
   useEffect(() => {
     if (!activeBoardId) return;
@@ -170,8 +223,10 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
     const previous = undoStack.current.pop()!;
     // Stash current state for redo BEFORE applying the previous.
     redoStack.current.push({
+      id: previous.id,
       slice: previous.slice && currentSlice(activeBoardId),
       effect: previous.effect,
+      prevRedo: [],
     });
     if (previous.slice) applyBoardSlice(activeBoardId, previous.slice);
     previous.effect?.undo();
@@ -180,9 +235,12 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
   const redo = useCallback(() => {
     if (!activeBoardId || redoStack.current.length === 0) return;
     const next = redoStack.current.pop()!;
+    // A redone step cleared no redo steps of its own.
     undoStack.current.push({
+      id: next.id,
       slice: next.slice && currentSlice(activeBoardId),
       effect: next.effect,
+      prevRedo: [],
     });
     if (next.slice) applyBoardSlice(activeBoardId, next.slice);
     next.effect?.redo();
@@ -191,7 +249,16 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
   const canUndo = useCallback(() => undoStack.current.length > 0, []);
   const canRedo = useCallback(() => redoStack.current.length > 0, []);
 
-  return { pushSnapshot, pushUndoEffect, undo, redo, canUndo, canRedo };
+  return {
+    pushSnapshot,
+    pushUndoEffect,
+    discardSnapshot,
+    isTopSnapshot,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
+  };
 }
 
 /**
