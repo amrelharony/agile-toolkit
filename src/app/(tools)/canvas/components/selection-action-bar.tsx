@@ -16,6 +16,7 @@ import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
 import { NO_SELECTION_ACTIONS, useSelectionActions } from "../hooks/use-selection-actions";
 import { useBottomBarFocus } from "../hooks/use-bottom-bar-focus";
 import { isInlineEditable } from "../hooks/use-contextual-shortcuts";
+import { DOCK_SLOT_REM, dockWidthRem } from "../lib/thumb-dock-layout";
 import { BOTTOM_BAR, DOCK_SLOT_CLASSES as S, ThumbDock } from "./thumb-dock";
 
 /** One of the bar's slots. */
@@ -38,15 +39,35 @@ export function canEditSelection(objects: readonly WhiteboardObject[]): boolean 
 }
 
 /**
+ * The middle slot's width, rem: "Duplicate" and "Add child" are wider
+ * than a 44 px slot at text-xs (about 52 px), so it is 60 px, its name,
+ * pressed tint and focus ring all inside it.
+ */
+export const SELECTION_MIDDLE_REM = 3.75;
+/** The gap set before Delete (ml-1), rem. */
+const DELETE_GAP_REM = 0.25;
+
+/**
+ * The row width (rem) from which each slot that can go shows: Edit with
+ * four slots, Duplicate or Add child with all five, its wider slot and
+ * the gap before Delete counted.
+ */
+export const SELECTION_SHOW_FROM = {
+  edit: dockWidthRem(4) + DELETE_GAP_REM,
+  middle: dockWidthRem(5) - DOCK_SLOT_REM + SELECTION_MIDDLE_REM + DELETE_GAP_REM,
+} as const;
+
+/**
  * When each slot that can go shows: from the row's width (it is the
- * container, as for the dock), with the 4 px before Delete counted. Edit
- * goes last but one, Duplicate or Add child first; both are a tap away
- * still (a double tap edits; More has Duplicate, Add child is a mind
- * map's Tab). Style, More and Delete always show.
+ * container, as for the dock), SELECTION_SHOW_FROM written out so the
+ * content scan sees the classes. Duplicate or Add child goes first (a
+ * 375 px phone beside Amr keeps four slots), then Edit; both are a tap
+ * away still (a double tap edits; More has Duplicate and Add child).
+ * Style, More and Delete always show.
  */
 export const SELECTION_SLOT_SHOW = {
   edit: "hidden @[12.25rem]:flex",
-  middle: "hidden @[15.125rem]:flex",
+  middle: "hidden @[16.125rem]:flex",
 } as const;
 
 /** The selected objects, as the board holds them now. */
@@ -172,6 +193,7 @@ export function SelectionActionBar() {
                 label={actions.duplicate.label}
                 icon={actions.duplicate.icon}
                 className={SELECTION_SLOT_SHOW.middle}
+                wide
                 onClick={actions.duplicate.run}
               />
             );
@@ -182,6 +204,7 @@ export function SelectionActionBar() {
                 label="Add child"
                 icon={GitBranchPlus}
                 className={SELECTION_SLOT_SHOW.middle}
+                wide
                 disabled={!!one?.locked}
                 onClick={() => {
                   if (one) edit.mindMapStructural(one.id, "child");
@@ -221,6 +244,7 @@ function Slot({
   title,
   popup,
   className,
+  wide = false,
   disabled = false,
   destructive = false,
   onClick,
@@ -232,6 +256,8 @@ function Slot({
   /** It opens a sheet (Style, More), open now or not. */
   popup?: { open: boolean };
   className?: string;
+  /** The middle slot: SELECTION_MIDDLE_REM wide, for its longer name. */
+  wide?: boolean;
   disabled?: boolean;
   /** Delete: set apart, in the danger colour. */
   destructive?: boolean;
@@ -252,7 +278,7 @@ function Slot({
       className={cn(
         className ?? "flex",
         S.slot,
-        S.width,
+        wide ? "w-[3.75rem]" : S.width,
         popup?.open ? S.on : S.off,
         destructive && "ml-1 text-danger hover:bg-danger/10 hover:text-danger",
         "disabled:opacity-40 disabled:hover:bg-transparent"

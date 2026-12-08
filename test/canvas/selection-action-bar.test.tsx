@@ -40,10 +40,13 @@ import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-can
 import { BoardBottomRow } from "@/app/(tools)/canvas/components/thumb-dock";
 import {
   BottomRowBar,
+  SELECTION_MIDDLE_REM,
+  SELECTION_SHOW_FROM,
   SELECTION_SLOT_SHOW,
   canEditSelection,
   selectionBarSlots,
 } from "@/app/(tools)/canvas/components/selection-action-bar";
+import { dockPlacement } from "@/app/(tools)/canvas/lib/thumb-dock-layout";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { useOpenCanvasActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
@@ -152,6 +155,64 @@ describe("selectionBarSlots", () => {
   });
 });
 
+describe("which of the bar's slots fit", () => {
+  const phone = (width: number, height: number) => ({
+    width,
+    height,
+    compact: true,
+    corner: "bottomRight" as const,
+    mounted: true,
+  });
+  /** The slots that can go, showing in the row at `w` x `h` and a `remPx` root. */
+  const shown = (w: number, h: number, remPx = 16) => {
+    const rem = dockPlacement(w, remPx, phone(w, h)).containerPx / remPx;
+    return {
+      edit: rem >= SELECTION_SHOW_FROM.edit,
+      middle: rem >= SELECTION_SHOW_FROM.middle,
+    };
+  };
+
+  it("counts the middle slot's wider box and the gap before Delete, as the classes say", () => {
+    // Four 44 px slots, Delete's 4 px gap; then a 60 px Duplicate.
+    expect(SELECTION_SHOW_FROM).toEqual({ edit: 12.25, middle: 16.125 });
+    expect(SELECTION_MIDDLE_REM).toBe(3.75);
+    expect(SELECTION_SLOT_SHOW.edit).toBe(`hidden @[${SELECTION_SHOW_FROM.edit}rem]:flex`);
+    expect(SELECTION_SLOT_SHOW.middle).toBe(`hidden @[${SELECTION_SHOW_FROM.middle}rem]:flex`);
+  });
+
+  it("keeps Edit beside Amr at 360 and 375 px, and all five from 390", () => {
+    // 360: 232 px; 375: 247 px; 390: 262 px of row.
+    expect(shown(360, 640)).toEqual({ edit: true, middle: false });
+    expect(shown(375, 667)).toEqual({ edit: true, middle: false });
+    expect(shown(390, 844)).toEqual({ edit: true, middle: true });
+  });
+
+  it("keeps Style, More and Delete at 200% text, the row over Amr's spot", () => {
+    // The full width less the edges: 358 px at 390 is 11.2rem, short of
+    // Edit's 12.25 (the three left take 9.375).
+    for (const w of [360, 375, 390]) {
+      expect(shown(w, 800, 32)).toEqual({ edit: false, middle: false });
+    }
+  });
+
+  it("gives Duplicate and Add child the wide slot, their names inside it", () => {
+    render(
+      <BoardPortalHost>
+        <WhiteboardCanvas boardId={BOARD} />
+        <Row role="editor" side="right" />
+      </BoardPortalHost>
+    );
+    select("s1");
+    expect(within(bar()).getByRole("button", { name: "Duplicate" })).toHaveClass("w-[3.75rem]");
+    expect(within(bar()).getByRole("button", { name: "Duplicate" })).not.toHaveClass("w-11");
+    select("m1");
+    expect(within(bar()).getByRole("button", { name: "Add child" })).toHaveClass("w-[3.75rem]");
+    for (const name of ["Style", "Edit", "More", "Delete"]) {
+      expect(within(bar()).getByRole("button", { name })).toHaveClass("w-11");
+    }
+  });
+});
+
 describe("the selection bar on a compact board", () => {
   it("takes the dock's slot while something is selected, and gives it back", () => {
     renderBoard();
@@ -165,10 +226,12 @@ describe("the selection bar on a compact board", () => {
     expect(b).toHaveAttribute(ROVING_TOOLBAR_ATTR);
     expect(b).toHaveAttribute("data-board-chrome", "bottom");
     expect(slotNames()).toEqual(["Style", "Edit", "Duplicate", "More", "Delete"]);
-    // 44 px slots with their names under the icons.
+    // 44 px slots (Duplicate's wider, for its name) with their names under
+    // the icons.
     for (const slot of within(b).getAllByRole("button")) {
-      expect(slot).toHaveClass("w-11", "h-12");
-      expect(slot).toHaveTextContent(slot.getAttribute("aria-label")!);
+      const name = slot.getAttribute("aria-label")!;
+      expect(slot).toHaveClass(name === "Duplicate" ? "w-[3.75rem]" : "w-11", "h-12");
+      expect(slot).toHaveTextContent(name);
     }
     // Delete is set apart, in the danger colour.
     expect(within(b).getByRole("button", { name: "Delete" })).toHaveClass("ml-1", "text-danger");
