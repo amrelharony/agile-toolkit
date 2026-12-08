@@ -101,6 +101,7 @@ import {
 import { COMPACT_BOARD_MEDIA } from "@/lib/layout/breakpoints";
 import { useMascotStore } from "@/lib/agent/mascot/store";
 import { amrReserve } from "@/app/(tools)/canvas/lib/amr-reserve";
+import { DOCK_ROW_HIDDEN_ATTR } from "@/app/(tools)/canvas/hooks/use-board-bottom-row";
 
 const realScrollTo = window.scrollTo;
 
@@ -786,6 +787,27 @@ describe("CanvasClient on a compact board", () => {
     const bar = stage.previousElementSibling as HTMLElement;
     expect(bar).toHaveClass("@container", "compact-board:hidden");
     expect(within(bar).getAllByRole("button").length).toBeGreaterThan(0);
+  });
+
+  it("gives the bottom row to the board's edit bar while an object's text is edited", async () => {
+    // The board's own edit bar (edit-accessory-bar) stands in the row's
+    // place over the board, on the same line: the row, a layer above it,
+    // would cover its Done, B, I and Style.
+    render(<CanvasClient />);
+    const stage = await findStage();
+    const row = within(stage).getByRole("toolbar", { name: "Board tools" }).parentElement!;
+    expect(row).toHaveAttribute("data-board-dock-row");
+    expect(row).toHaveClass("flex");
+    try {
+      act(() => useCanvasStore.setState({ editingObjectId: "s-edit" }));
+      expect(row).toHaveClass("hidden");
+      expect(row).toHaveAttribute(DOCK_ROW_HIDDEN_ATTR);
+      act(() => useCanvasStore.setState({ editingObjectId: null }));
+      expect(row).toHaveClass("flex");
+      expect(row).not.toHaveAttribute(DOCK_ROW_HIDDEN_ATTR);
+    } finally {
+      act(() => useCanvasStore.setState({ editingObjectId: null }));
+    }
   });
 
   it("swaps the dock for the selection bar while something is selected, and the row for the Style peek", async () => {
