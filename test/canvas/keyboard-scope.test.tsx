@@ -5,9 +5,11 @@ import { join } from "node:path";
 import {
   CANVAS_BOARD_ATTR,
   CANVAS_ZOOM_CHORDS,
+  ROVING_TOOLBAR_ATTR,
   controlOwnsKey,
   defaultCanvasShortcuts,
   makeShortcutHandler,
+  rovingToolbarKeyDown,
 } from "@/lib/whiteboard/keyboard";
 import { describeSelection } from "@/lib/whiteboard/search";
 import { TableObject } from "@/app/(tools)/canvas/components/objects/table-object";
@@ -257,6 +259,86 @@ describe("Escape in the canvas's own panels", () => {
     expect(src).toContain('document.addEventListener("keydown", onKey)');
     expect(src).not.toContain('window.addEventListener("keydown", onKey)');
     expect(src).toContain("e.preventDefault();");
+  });
+});
+
+describe("roving toolbars", () => {
+  function toolbar(attrs: Record<string, string> = {}, labels = ["One", "Two", "Three"]) {
+    const bar = document.createElement("div");
+    bar.setAttribute("role", "toolbar");
+    for (const [k, v] of Object.entries(attrs)) bar.setAttribute(k, v);
+    const buttons = labels.map((label) => {
+      const b = document.createElement("button");
+      b.textContent = label;
+      bar.append(b);
+      return b;
+    });
+    document.body.append(bar);
+    return { bar, buttons };
+  }
+
+  function key(target: Element, k: string, init: KeyboardEventInit = {}) {
+    const e = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...init });
+    Object.defineProperty(e, "target", { value: target });
+    return { handled: rovingToolbarKeyDown(e), e };
+  }
+
+  it("moves focus along a marked toolbar with the arrows, wrapping, and Home / End", () => {
+    const { buttons } = toolbar({ [ROVING_TOOLBAR_ATTR]: "" });
+    buttons[0].focus();
+    const first = key(buttons[0], "ArrowRight");
+    expect(first.handled).toBe(true);
+    expect(first.e.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(buttons[1]);
+    key(buttons[1], "ArrowLeft");
+    expect(document.activeElement).toBe(buttons[0]);
+    key(buttons[0], "ArrowLeft");
+    expect(document.activeElement).toBe(buttons[2]);
+    key(buttons[2], "ArrowRight");
+    expect(document.activeElement).toBe(buttons[0]);
+    key(buttons[0], "End");
+    expect(document.activeElement).toBe(buttons[2]);
+    key(buttons[2], "Home");
+    expect(document.activeElement).toBe(buttons[0]);
+    // Up / Down belong to the other axis.
+    expect(key(buttons[0], "ArrowDown").handled).toBe(false);
+  });
+
+  it("uses Up / Down on a vertical toolbar and skips disabled buttons", () => {
+    const { buttons } = toolbar({ [ROVING_TOOLBAR_ATTR]: "", "aria-orientation": "vertical" });
+    buttons[1].disabled = true;
+    buttons[0].focus();
+    key(buttons[0], "ArrowDown");
+    expect(document.activeElement).toBe(buttons[2]);
+    key(buttons[2], "ArrowUp");
+    expect(document.activeElement).toBe(buttons[0]);
+    expect(key(buttons[0], "ArrowRight").handled).toBe(false);
+  });
+
+  it("leaves a toolbar without the mark alone (the property bar's arrows still nudge)", () => {
+    const { buttons } = toolbar();
+    buttons[0].focus();
+    const { handled, e } = key(buttons[0], "ArrowRight");
+    expect(handled).toBe(false);
+    expect(e.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(buttons[0]);
+    // …and the board's arrow keys still apply there.
+    expect(controlOwnsKey(buttons[0], "ArrowRight")).toBe(false);
+  });
+
+  it("owns the arrows inside a marked toolbar, so the board's nudge stands down", () => {
+    const { buttons } = toolbar({ [ROVING_TOOLBAR_ATTR]: "" });
+    expect(controlOwnsKey(buttons[0], "ArrowLeft")).toBe(true);
+    expect(controlOwnsKey(buttons[0], "Enter")).toBe(true);
+  });
+
+  it("ignores modified keys and text fields", () => {
+    const { bar, buttons } = toolbar({ [ROVING_TOOLBAR_ATTR]: "" });
+    buttons[0].focus();
+    expect(key(buttons[0], "ArrowRight", { ctrlKey: true }).handled).toBe(false);
+    const input = document.createElement("input");
+    bar.append(input);
+    expect(key(input, "ArrowRight").handled).toBe(false);
   });
 });
 

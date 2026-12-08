@@ -56,6 +56,14 @@ export function isInsideScope(
   return !!scope && target instanceof Node && scope.contains(target);
 }
 
+/**
+ * Marks a toolbar whose buttons the arrow keys move between (the WAI-ARIA
+ * toolbar pattern, see rovingToolbarKeyDown). Opt-in rather than every
+ * `role="toolbar"`: the property bar's arrow keys still nudge the
+ * selection, as they always have.
+ */
+export const ROVING_TOOLBAR_ATTR = "data-roving-toolbar";
+
 // Controls that act on Space / Enter themselves, and controls that use
 // the arrow keys. A canvas shortcut that reuses one of those keys must
 // stand down when focus is on such a control, or the control can't be
@@ -97,6 +105,7 @@ const ARROW_CONTROLS = [
   '[role="tree"]',
   '[role="treeitem"]',
   '[role="grid"]',
+  `[${ROVING_TOOLBAR_ATTR}]`,
 ].join(",");
 
 /**
@@ -111,6 +120,55 @@ export function controlOwnsKey(target: EventTarget | null, key: string): boolean
   if (key === " " || key === "Enter") return target.closest(ACTIVATION_CONTROLS) !== null;
   if (key.startsWith("Arrow")) return target.closest(ARROW_CONTROLS) !== null;
   return false;
+}
+
+/** The buttons a roving toolbar moves between: enabled, and its own
+ *  (not those of a toolbar nested in it). */
+function rovingItems(toolbar: Element): HTMLElement[] {
+  return Array.from(
+    toolbar.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), a[href], [role="button"]:not([aria-disabled="true"])'
+    )
+  ).filter((el) => el.closest(`[${ROVING_TOOLBAR_ATTR}]`) === toolbar);
+}
+
+/**
+ * `onKeyDown` for a toolbar marked with ROVING_TOOLBAR_ATTR. The arrow keys
+ * along the toolbar (Left / Right, or Up / Down with
+ * `aria-orientation="vertical"`) move focus to the previous / next button,
+ * wrapping at the ends; Home and End go to the first and last. Keys with a
+ * modifier, keys in a text field and toolbars without the mark are left
+ * alone. Returns true when it moved focus (and took the key).
+ */
+export function rovingToolbarKeyDown(e: {
+  key: string;
+  target: EventTarget | null;
+  altKey?: boolean;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  preventDefault(): void;
+}): boolean {
+  if (e.altKey || e.ctrlKey || e.metaKey) return false;
+  if (!(e.target instanceof Element) || isTextEntryTarget(e.target)) return false;
+  const toolbar = e.target.closest(`[${ROVING_TOOLBAR_ATTR}]`);
+  if (!toolbar) return false;
+  const vertical = toolbar.getAttribute("aria-orientation") === "vertical";
+  const prevKey = vertical ? "ArrowUp" : "ArrowLeft";
+  const nextKey = vertical ? "ArrowDown" : "ArrowRight";
+  if (e.key !== prevKey && e.key !== nextKey && e.key !== "Home" && e.key !== "End") {
+    return false;
+  }
+  const items = rovingItems(toolbar);
+  if (items.length === 0) return false;
+  const current = items.findIndex((el) => el === e.target || el.contains(e.target as Node));
+  let next: number;
+  if (e.key === "Home") next = 0;
+  else if (e.key === "End") next = items.length - 1;
+  else if (current < 0) next = e.key === nextKey ? 0 : items.length - 1;
+  else next = (current + (e.key === nextKey ? 1 : -1) + items.length) % items.length;
+  e.preventDefault();
+  items[next].focus();
+  return true;
 }
 
 /** Marks the board viewport so toolbar buttons can hand focus back to it. */
