@@ -14,7 +14,13 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
-import { embedFixture, imageFixture, stickyFixture, textFixture } from "./object-fixtures";
+import {
+  embedFixture,
+  imageFixture,
+  lineFixture,
+  stickyFixture,
+  textFixture,
+} from "./object-fixtures";
 import { pointerAt, stubBoardLayout, stubFrames } from "./touch-harness";
 
 vi.mock("@/lib/auth/auth-provider", () => ({
@@ -705,6 +711,29 @@ describe("a resize by a finger, with the touch targets", () => {
     lift("touch", 360, 300);
     expect(find("s1")).toMatchObject({ x: 100, y: 100, w: 200, h: 160 });
     expect(canUndo()).toBe(false);
+  });
+});
+
+describe("a thin line's corner", () => {
+  it("lengthens a 90 x 8 arrow without tilting it, with a mouse", () => {
+    // Under 120 px on screen: its four corners, no edges to pull.
+    renderBoard([lineFixture("arrow", { id: "a", boardId: BOARD, x: 100, y: 100, w: 90, h: 8 })]);
+    select("a");
+    expect(handleIds()).toEqual(CORNER_HANDLES);
+    press(document.querySelector('[data-resize-handle="se"]')!, "mouse", 190, 108);
+    move("mouse", 215, 108);
+    move("mouse", 240, 108);
+    lift("mouse", 240, 108);
+    expect(find("a")).toMatchObject({ x: 100, y: 100, w: 140, h: 8 });
+  });
+
+  it("still keeps a sticky's side from shrinking under 20", () => {
+    renderBoard([stickyFixture({ id: "s", boardId: BOARD, x: 100, y: 100, w: 200, h: 160 })]);
+    select("s");
+    press(document.querySelector('[data-resize-handle="se"]')!, "mouse", 300, 260);
+    move("mouse", 0, 0);
+    lift("mouse", 0, 0);
+    expect(find("s")).toMatchObject({ w: 20, h: 20 });
   });
 });
 

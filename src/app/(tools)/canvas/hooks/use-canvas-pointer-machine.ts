@@ -1132,14 +1132,19 @@ export function useCanvasPointerMachine(params: {
         uny = union.y,
         unw = union.w,
         unh = union.h;
-      if (resize.handle.includes("e")) unw = Math.max(20, union.w + dx);
-      if (resize.handle.includes("s")) unh = Math.max(20, union.h + dy);
+      // A side never shrinks under 20, nor is it pushed up to 20 when it
+      // starts thinner: a thin line or arrow pulled along by a corner
+      // (all a small one has) would jump 20 tall and tilt.
+      const minW = Math.min(20, union.w);
+      const minH = Math.min(20, union.h);
+      if (resize.handle.includes("e")) unw = Math.max(minW, union.w + dx);
+      if (resize.handle.includes("s")) unh = Math.max(minH, union.h + dy);
       if (resize.handle.includes("w")) {
-        unw = Math.max(20, union.w - dx);
+        unw = Math.max(minW, union.w - dx);
         unx = union.x + (union.w - unw);
       }
       if (resize.handle.includes("n")) {
-        unh = Math.max(20, union.h - dy);
+        unh = Math.max(minH, union.h - dy);
         uny = union.y + (union.h - unh);
       }
       // Or a finger's or pen's photo or embed, or a compact board's "Keep
