@@ -68,6 +68,7 @@ import {
 } from "../lib/edge-auto-pan";
 import { fingerOnlyPans, ignoresTouch } from "../lib/palm-rejection";
 import { appendStrokeSamples, samplePressure, strokeSamples } from "../lib/freehand-sampling";
+import { nearestThinStroke } from "../lib/thin-stroke-hit";
 import { connectorTargetAt, newConnector } from "../lib/connector-pick";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
@@ -146,7 +147,8 @@ export type PointerMachineRefs = {
  *    only pans (its tap does nothing).
  *  - A finger on bare board with the Select tool (and on the board, or
  *    an object, for read-only users) is a touch press, not a marquee: a
- *    tap clears the selection, a drag past the slop pans, and a hold
+ *    tap clears the selection (or selects the thin stroke it just
+ *    missed, lib/thin-stroke-hit), a drag past the slop pans, and a hold
  *    (use-canvas-touch-gestures' long-press, `onTouchLongPress`) opens
  *    the board menu on release, or draws a marquee from the press point
  *    if the finger then moves. Mouse and pen keep the marquee. While
@@ -1835,8 +1837,9 @@ export function useCanvasPointerMachine(params: {
           return;
         }
         // On bare board a tap ends a Reconnect, drops the Connector's
-        // source, or clears the selection (not in Select more, which
-        // collects).
+        // source, or (not in Select more, which collects) selects the
+        // line, arrow, Pen stroke or connector it just missed
+        // (lib/thin-stroke-hit), else clears the selection.
         const live = useCanvasStore.getState();
         if (live.reconnecting) {
           live.setReconnecting(null);
@@ -1846,7 +1849,11 @@ export function useCanvasPointerMachine(params: {
           if (live.pendingConnectorFromId) setPendingConnectorFromId(null);
           return;
         }
-        if (!useBoardChromeStore.getState().selectMore && live.selection.length > 0) {
+        if (useBoardChromeStore.getState().selectMore) return;
+        const near = nearestThinStroke(objects, press.world, live.camera.zoom);
+        if (near) {
+          setSelection([near.id]);
+        } else if (live.selection.length > 0) {
           clearSelection();
         }
         return;

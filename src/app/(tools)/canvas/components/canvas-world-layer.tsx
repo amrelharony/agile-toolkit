@@ -6,6 +6,7 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { ConnectorLayer } from "./connector-layer";
 import { ObjectRenderer } from "./object-renderer";
 import { MindMapEdges } from "./mind-map-edges";
+import { BOARD_ZOOM_VAR } from "../lib/thin-stroke-hit";
 
 // Module-scope dimmed-wrapper style for tag-filter dimming. Hoisted
 // out of the render path so a 1000-object board doesn't allocate
@@ -120,16 +121,20 @@ export function CanvasWorldLayer(props: {
       // status slot and the rest of the board's chrome inside the viewport
       // still count for him.
       data-amr-pass=""
-      style={{
-        position: "absolute",
-        left: 0,
-        top: 0,
-        width: 0,
-        height: 0,
-        transform: `translate(${-camera.x * camera.zoom}px, ${-camera.y * camera.zoom}px) scale(${camera.zoom})`,
-        transformOrigin: "0 0",
-        pointerEvents: "none",
-      }}
+      style={
+        {
+          position: "absolute",
+          left: 0,
+          top: 0,
+          width: 0,
+          height: 0,
+          transform: `translate(${-camera.x * camera.zoom}px, ${-camera.y * camera.zoom}px) scale(${camera.zoom})`,
+          transformOrigin: "0 0",
+          pointerEvents: "none",
+          // For the thin strokes' finger hit width (lib/thin-stroke-hit).
+          [BOARD_ZOOM_VAR]: camera.zoom,
+        } as CSSProperties
+      }
     >
       <div style={{ position: "absolute", inset: 0, pointerEvents: "auto" }}>
         {/* Mind-map edges render behind objects + connectors so the

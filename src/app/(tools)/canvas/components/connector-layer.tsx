@@ -4,6 +4,7 @@ import { memo, useMemo, useRef } from "react";
 import type { WhiteboardObject, WhiteboardConnector } from "@/lib/stores/workspace-types";
 import { routeConnector, arrowheadPoints, type RoutedPath } from "@/lib/geometry/path-routing";
 import { aabbIntersect, type Rect } from "@/lib/geometry/bbox";
+import { THIN_HIT_WIDTH_CLASS, thinHitStyle } from "../lib/thin-stroke-hit";
 
 interface ConnectorLayerProps {
   objects: readonly WhiteboardObject[];
@@ -175,17 +176,24 @@ function ConnectorLayerImpl({
           <g key={c.id}>
             {/* Invisible wide hit target. Stroke is `transparent` (not
                 "none") so the SVG hit-tester treats it as fillable for
-                pointer events. 12px is comfortable on touch screens. It
+                pointer events. 12px for a mouse; a finger's is wider
+                (lib/thin-stroke-hit), 24 screen px at any zoom. It
                 carries the connector's id, as objects' elements do, so a
                 double-tap on it edits the label (lib/board-hit-test). */}
             {interactive && (
               <path
                 data-canvas-object-id={c.id}
+                data-thin-hit=""
                 d={path.d}
                 fill="none"
                 stroke="transparent"
                 strokeWidth={Math.max(12, strokeWidth + 10)}
-                style={{ pointerEvents: "stroke", cursor: "pointer" }}
+                className={THIN_HIT_WIDTH_CLASS}
+                style={{
+                  pointerEvents: "stroke",
+                  cursor: "pointer",
+                  ...thinHitStyle(Math.max(12, strokeWidth + 10)),
+                }}
                 onPointerDown={(e) => onConnectorPointerDown?.(c.id, e)}
                 onDoubleClick={() => onConnectorDoubleClick?.(c.id)}
                 aria-label={c.label ?? "Connector"}

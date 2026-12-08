@@ -9,6 +9,7 @@
 import React from "react";
 import type { WhiteboardLine } from "@/lib/stores/workspace-types";
 import { arrowheadPoints } from "../../lib/object-render-utils";
+import { THIN_BOX_CLASS, THIN_HIT_CLASS, thinHitStyle } from "../../lib/thin-stroke-hit";
 import { LockBadge } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
 
@@ -40,6 +41,8 @@ export function LineObject({
       onPointerDown={handle}
       data-canvas-object-kind={o.type}
       data-canvas-object-id={o.id}
+      // A finger presses the line, not its box (lib/thin-stroke-hit).
+      className={THIN_BOX_CLASS}
       style={{
         position: "absolute",
         left: 0,
@@ -62,6 +65,18 @@ export function LineObject({
           stroke={o.stroke}
           strokeWidth={o.strokeWidth}
           strokeDasharray={o.dashed ? "6 4" : undefined}
+        />
+        <line
+          data-thin-hit=""
+          x1={sx}
+          y1={sy}
+          x2={ex}
+          y2={ey}
+          stroke="transparent"
+          strokeWidth={o.strokeWidth}
+          strokeLinecap="round"
+          className={THIN_HIT_CLASS}
+          style={thinHitStyle(o.strokeWidth)}
         />
         {o.type === "arrow" && (
           <polygon
