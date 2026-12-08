@@ -61,7 +61,10 @@ interface UndoEntry {
   id: UndoToken;
   slice: WhiteboardObject[] | null;
   effect?: CanvasUndoEffect;
-  /** The redo steps this step's push cleared, given back if it is discarded. */
+  /**
+   * The redo steps this step's push cleared, given back if it is
+   * discarded. Only the newest step keeps them (see `push`).
+   */
   prevRedo: UndoEntry[];
 }
 
@@ -212,6 +215,12 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
   const push = useCallback(
     (entry: Omit<UndoEntry, "id" | "prevRedo">): UndoToken => {
       lastUndoId += 1;
+      // A step is discarded straight after its own push (a gesture
+      // cancelled part-way), so once a newer one is recorded the step
+      // below lets go of what its push took off. Kept longer, every step
+      // would hold up to a stack's worth of board copies.
+      const below = undoStack.current[undoStack.current.length - 1];
+      if (below) below.prevRedo = [];
       // Any new edit invalidates the redo stack. Kept on the step, in
       // case the step is discarded unused.
       undoStack.current.push({ ...entry, id: lastUndoId, prevRedo: redoStack.current });

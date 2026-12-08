@@ -190,6 +190,33 @@ describe("undo tokens", () => {
     expect(x()).toBe(100);
   });
 
+  it("a step lets go of the redo steps its push cleared once a newer step is recorded", () => {
+    const { result } = renderHook(() => useCanvasUndoStack(BOARD));
+    act(() => {
+      result.current.pushSnapshot();
+    });
+    edit(100, 2);
+    act(() => result.current.undo());
+    expect(result.current.canRedo()).toBe(true);
+    let first: number | null = null;
+    let second: number | null = null;
+    act(() => {
+      first = result.current.pushSnapshot();
+    });
+    edit(200, 4);
+    act(() => {
+      second = result.current.pushSnapshot();
+    });
+    // Each push clears redo, and only the newest step could give it
+    // back: the redo slices aren't kept for the life of the stack.
+    act(() => {
+      result.current.discardSnapshot(second);
+      result.current.discardSnapshot(first);
+    });
+    expect(result.current.isTopSnapshot(first)).toBe(false);
+    expect(result.current.canRedo()).toBe(false);
+  });
+
   it("discarding a step with a change elsewhere doesn't run its undo", () => {
     const { result } = renderHook(() => useCanvasUndoStack(BOARD));
     const effect: CanvasUndoEffect = { undo: vi.fn(), redo: vi.fn() };
