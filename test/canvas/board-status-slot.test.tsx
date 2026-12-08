@@ -5,7 +5,7 @@
  * the board: what it says, and what its buttons do.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { stickyFixture } from "./object-fixtures";
 import { pointerAt, stubBoardLayout } from "./touch-harness";
 
@@ -130,5 +130,52 @@ describe("the status slot on a compact board", () => {
     act(() => useCanvasStore.getState().setPresentationFrameIndex(null));
     rerender(<WhiteboardCanvas boardId={BOARD} />);
     expect(slot()).toHaveTextContent("1 selected");
+  });
+});
+
+describe("the status slot's button", () => {
+  const press = (name: string) => fireEvent.click(within(slot()!).getByRole("button", { name }));
+
+  it("Done clears the selection", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    tap(stickyEl(0), 150, 150);
+    expect(slot()).toHaveTextContent("1 selected");
+    press("Done, clear the selection");
+    expect(useCanvasStore.getState().selection).toEqual([]);
+    expect(slot()).toBeNull();
+  });
+
+  it("Done puts an armed tool away", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("freehand"));
+    expect(slot()).toHaveTextContent("Pen on");
+    press("Done, put Pen away");
+    expect(useCanvasStore.getState().tool).toBe("select");
+    expect(slot()).toBeNull();
+  });
+
+  it("Cancel ends the connector", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("connector"));
+    press("Cancel the connector");
+    expect(useCanvasStore.getState().tool).toBe("select");
+    expect(slot()).toBeNull();
+  });
+
+  it("Clear takes the tag filter off", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTagFilter(["risk"]));
+    expect(slot()).toHaveTextContent("Filtered by risk");
+    press("Clear the tag filter");
+    expect(useCanvasStore.getState().tagFilter).toEqual([]);
+    expect(slot()).toBeNull();
+  });
+
+  it("Stop closes the mic", () => {
+    const voice = openMic();
+    render(<WhiteboardCanvas boardId={BOARD} voice={voice} />);
+    expect(slot()).toHaveTextContent("Listening");
+    press("Stop voice input");
+    expect(voice.stop).toHaveBeenCalledTimes(1);
   });
 });
