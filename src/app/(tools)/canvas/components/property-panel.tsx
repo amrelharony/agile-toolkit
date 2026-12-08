@@ -69,6 +69,9 @@ const BAR_SPACE_FINE = 56;
 const BAR_SPACE_COARSE = 84;
 /** Room the bar needs below the selection on touch (no handle there). */
 const BAR_BELOW_COARSE = 58;
+/** The bar's own height: its 28 px controls (44 px on touch), padding and border. */
+const BAR_H_FINE = 34;
+const BAR_H_COARSE = 50;
 
 /** Gap kept between the bar and the stage's left / right edge, in px.
  * Matches the bar's `calc(100%-1rem)` width cap. */
@@ -98,7 +101,7 @@ export function clampBarCenterX(
 
 /** Live offsetWidth of an element: read on attach and on every resize
  * (a new selection type or tag count changes the bar's controls). */
-function useElementWidth(): [(el: HTMLElement | null) => void, number] {
+export function useElementWidth(): [(el: HTMLElement | null) => void, number] {
   const [width, setWidth] = useState(0);
   const observerRef = useRef<ResizeObserver | null>(null);
   const attach = useCallback((el: HTMLElement | null) => {
@@ -142,6 +145,21 @@ export function anchorScreenY(
   if (below >= floor && below + belowSpace <= viewportHeight) return { top: below, below: true };
   // Last resort: just under the top chrome, over the selection.
   return { top: floor, below: false };
+}
+
+/**
+ * The band the bar takes, px from the board's top (where anchorScreenY
+ * puts it, and its height): the align bar keeps out of it.
+ */
+export function propertyBarSpan(
+  bbox: Rect,
+  camera: Camera,
+  viewportHeight: number,
+  coarse = false,
+  topInset = 0
+): { top: number; bottom: number } {
+  const { top } = anchorScreenY(bbox, camera, viewportHeight, coarse, topInset);
+  return { top, bottom: top + (coarse ? BAR_H_COARSE : BAR_H_FINE) };
 }
 
 function PropertyPanelImpl({

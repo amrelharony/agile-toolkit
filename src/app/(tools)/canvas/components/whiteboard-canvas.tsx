@@ -20,7 +20,7 @@ import { useCanvasStore } from "../use-canvas-store";
 import { Marquee } from "./marquee";
 import { SelectionHandles } from "./selection-handles";
 import { AlignToolbar } from "./align-toolbar";
-import { PropertyPanel } from "./property-panel";
+import { PropertyPanel, propertyBarSpan } from "./property-panel";
 import { PresentationMode } from "./presentation-mode";
 import { extractImageFiles } from "@/lib/whiteboard/image-import";
 import { extractPdfFiles } from "@/lib/whiteboard/pdf-import";
@@ -1588,7 +1588,8 @@ export function WhiteboardCanvas({
 
       {/* Floating align toolbar — visible only when 2+ objects are
           selected, the select tool is active, and no in-flight gesture
-          would compete with it. */}
+          would compete with it. It keeps clear of the property bar
+          (shown unless an object is being edited). */}
       {selectionBbox &&
         tool === "select" &&
         selection.length >= 2 &&
@@ -1602,6 +1603,18 @@ export function WhiteboardCanvas({
             onAlign={onAlign}
             onDistribute={onDistribute}
             topInset={chromeInsets.top}
+            viewportHeight={size.h}
+            propertyBar={
+              editingObjectId
+                ? null
+                : propertyBarSpan(
+                    selectionBbox,
+                    camera,
+                    size.h,
+                    inputClass.isCoarse,
+                    chromeInsets.top
+                  )
+            }
           />
         )}
 

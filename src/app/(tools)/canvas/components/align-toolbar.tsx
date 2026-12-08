@@ -29,6 +29,7 @@ import {
 import type { Camera, Rect } from "@/lib/geometry/bbox";
 import type { AlignOp, DistributeOp } from "@/lib/whiteboard/align";
 import { BOARD_Z } from "../lib/layers";
+import { BAR_EDGE_MARGIN } from "./property-panel";
 
 interface AlignToolbarProps {
   /** Union bbox of the current selection, in WORLD coords. The toolbar
@@ -42,6 +43,48 @@ interface AlignToolbarProps {
   /** How far the stage's top chrome reaches into the board, px: the bar
    * stays under it (the chrome paints over the board). */
   topInset?: number;
+  /** The board's height, px. */
+  viewportHeight?: number;
+  /** The property bar's band (propertyBarSpan), while it shows: the bar
+   * keeps out of it. */
+  propertyBar?: { top: number; bottom: number } | null;
+}
+
+/** The bar's height: its 28 px buttons, padding and border. */
+export const ALIGN_BAR_H = 38;
+/** Gap kept between it and the property bar, px. */
+const BARS_GAP = 8;
+
+/** A bar at `top` would meet the property bar's band. */
+function meetsBand(top: number, band: { top: number; bottom: number }): boolean {
+  return top < band.bottom + BARS_GAP && top + ALIGN_BAR_H + BARS_GAP > band.top;
+}
+
+/**
+ * The bar's top, px from the board's top: 12 px under the selection, so
+ * the property bar can take the slot above it, and never under the
+ * stage's top chrome (`topInset`; a selection mostly above it). The
+ * property bar goes below the selection too when there's no room above
+ * (a selection near the top, under the chrome), or to its last resort
+ * under the chrome: this bar then goes under it, or, with no room left
+ * there, to that top slot (clear of the property bar, which is then
+ * below the selection). Where neither fits, under it, off the board's
+ * bottom like a selection that runs off it.
+ */
+export function alignBarTop(
+  bbox: Rect,
+  camera: Camera,
+  viewportHeight: number,
+  topInset = 0,
+  propertyBar: { top: number; bottom: number } | null = null
+): number {
+  const below = (bbox.y - camera.y) * camera.zoom + bbox.h * camera.zoom + 12;
+  const floor = topInset + BAR_EDGE_MARGIN;
+  const top = topInset > 0 ? Math.max(below, floor) : below;
+  if (!propertyBar || !meetsBand(top, propertyBar)) return top;
+  const under = propertyBar.bottom + BARS_GAP;
+  if (under + ALIGN_BAR_H <= viewportHeight - BAR_EDGE_MARGIN) return under;
+  return meetsBand(floor, propertyBar) ? under : floor;
 }
 
 const BTN =
@@ -54,19 +97,18 @@ function AlignToolbarImpl({
   onAlign,
   onDistribute,
   topInset = 0,
+  viewportHeight = Infinity,
+  propertyBar = null,
 }: AlignToolbarProps) {
   // Anchor BELOW the selection bbox (12 px gap) so the property panel
   // can claim the above-the-bbox slot uncontested. Both panels are
   // visible simultaneously on a multi-select, so keeping them on
-  // opposite sides avoids overlap.
+  // opposite sides avoids overlap; where the property bar can't go
+  // above, the two stack (alignBarTop).
   const screenX = (selectionBbox.x - camera.x) * camera.zoom;
-  const screenY = (selectionBbox.y - camera.y) * camera.zoom;
   const screenW = selectionBbox.w * camera.zoom;
-  const screenH = selectionBbox.h * camera.zoom;
   const left = screenX + screenW / 2;
-  // Never under the stage's top chrome (a selection mostly above it).
-  const below = screenY + screenH + 12;
-  const top = topInset > 0 ? Math.max(below, topInset + 8) : below;
+  const top = alignBarTop(selectionBbox, camera, viewportHeight, topInset, propertyBar);
 
   return (
     <div
