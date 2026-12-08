@@ -43,7 +43,7 @@ export type BoardSheetId =
  *  - `keepProportions` — the More sheet's "Keep proportions": a resize
  *    handle keeps the object's shape, as Shift does with a mouse, while
  *    the board is compact (where the switch is). Null until the switch is
- *    used: then a finger's or pen's photo or embed keeps its shape and the
+ *    used: then a finger's photo or embed keeps its shape and the
  *    rest don't; true or false is the user's choice, for every object
  *    (lib/resize-proportions).
  *  - `sheet` — the one sheet or panel open over the board. They used to

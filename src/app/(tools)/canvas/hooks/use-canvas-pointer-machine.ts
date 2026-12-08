@@ -1147,7 +1147,7 @@ export function useCanvasPointerMachine(params: {
         unh = Math.max(minH, union.h - dy);
         uny = union.y + (union.h - unh);
       }
-      // Or a finger's or pen's photo or embed, or a compact board's "Keep
+      // Or a finger's photo or embed, or a compact board's "Keep
       // proportions" (the More sheet) either way: lib/resize-proportions.
       const keep = keepsProportions({
         shiftKey,

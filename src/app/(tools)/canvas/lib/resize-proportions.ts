@@ -4,14 +4,16 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
  * Whether a corner resize keeps the selection's proportions.
  *
  * A photo or an embedded video stretched out of shape is a broken one, and
- * a finger has no Shift to hold, so under a finger or a pen a selection
- * with one of those in it keeps its shape by default. The More sheet's
- * "Keep proportions" switch (compact boards, where it is) overrides that
- * either way: the board chrome store holds null until it's used, then the
- * user's on or off. So "off" is an explicit false: a photo then stretches
- * freely under a finger too, until it's switched on again or the page is
- * reloaded (the store isn't persisted). Shift keeps the shape whatever the
- * rest says, and a mouse needs it, as before.
+ * a finger has no Shift to hold, so under a finger a selection with one of
+ * those in it keeps its shape by default. A pen resizes as a mouse does,
+ * as before: the default is a finger's. The More sheet's "Keep
+ * proportions" switch (compact boards, where it is) overrides that either
+ * way: the board chrome store holds null until it's used, then the user's
+ * on or off. So "off" is an explicit false: a photo then stretches freely
+ * under a finger too, until it's switched on again or the page is
+ * reloaded (the store isn't persisted). A tablet has no switch: there a
+ * finger stretches a photo by an edge handle, which never keeps the shape.
+ * Shift keeps it whatever the rest says, and a mouse needs it, as before.
  */
 
 type Typed = Pick<WhiteboardObject, "type">;
@@ -38,7 +40,7 @@ export function keepsProportions(input: {
 }): boolean {
   if (input.shiftKey) return true;
   if (input.compact && input.choice !== null) return input.choice;
-  return isTouchOrPen(input.pointerType) && keepsShapeByDefault(input.objects);
+  return input.pointerType === "touch" && keepsShapeByDefault(input.objects);
 }
 
 /**

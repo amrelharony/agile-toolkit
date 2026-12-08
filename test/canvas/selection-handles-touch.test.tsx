@@ -8,8 +8,8 @@
  * board's chrome) under 64 px, the four corners under 120 px, all eight
  * from there; a finger's targets also need room across its shorter side,
  * so they never cover each other's dots or the middle it's dragged by. A
- * finger or a pen keeps a photo's or an embed's shape as it
- * resizes it, and is drawn onto the rotation steps, with a tick as it
+ * finger keeps a photo's or an embed's shape as it resizes it, and a
+ * finger or a pen is drawn onto the rotation steps, with a tick as it
  * lands on one.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -744,7 +744,9 @@ describe("keeping a photo's shape", () => {
     const sticky = [{ type: "sticky" as const }];
     const base = { shiftKey: false, choice: null, compact: false };
     expect(keepsProportions({ ...base, pointerType: "touch", objects: photo })).toBe(true);
-    expect(keepsProportions({ ...base, pointerType: "pen", objects: video })).toBe(true);
+    expect(keepsProportions({ ...base, pointerType: "touch", objects: video })).toBe(true);
+    // A pen as a mouse: the default is a finger's.
+    expect(keepsProportions({ ...base, pointerType: "pen", objects: photo })).toBe(false);
     expect(keepsProportions({ ...base, pointerType: "touch", objects: sticky })).toBe(false);
     // A photo among stickies keeps it: the union scales evenly.
     expect(
@@ -797,12 +799,15 @@ describe("keeping a photo's shape", () => {
   }
   const size = (id: string) => ({ w: find(id).w, h: find(id).h });
 
-  it.each(["touch", "pen"])("a %s keeps a photo's shape on a tablet", (type) => {
+  it("a finger keeps a photo's shape on a tablet, and a pen stretches it as before", () => {
     stubPointer(true);
     renderBoard([photo]);
     select("p");
-    pullCorner(type);
+    pullCorner("touch");
     expect(size("p")).toEqual({ w: 300, h: 240 });
+    act(() => useWorkspaceStore.setState({ whiteboardObjects: [photo] }));
+    pullCorner("pen");
+    expect(size("p")).toEqual({ w: 300, h: 170 });
   });
 
   it("a finger keeps an embed's shape too, and stretches a sticky", () => {
