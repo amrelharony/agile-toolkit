@@ -391,15 +391,17 @@ export function WhiteboardCanvas({
   // `drawing` here — those have an active pointer capture, and their
   // pointer-up handler is the right place to finalise them.
   // Also exits text edit mode — switching tools means the user has moved
-  // on from the textarea. Not an edit the same press opened as it put the
-  // tool back to Select (a new sticky's or text box's), which this used
-  // to close the moment it opened.
+  // on from the textarea. Not an edit a finger's or a pen's press opened
+  // as it put the tool back to Select (a new sticky's or text box's),
+  // which this used to close the moment it opened, the keyboard with it:
+  // a mouse's new object is left selected, not edited, as it always was.
   const editingAtToolRef = useRef(editingObjectId);
   useEffect(() => {
     setMarquee(null);
     setPendingConnectorFromId(null);
     const editing = useCanvasStore.getState().editingObjectId;
-    if (editing === null || editing === editingAtToolRef.current) setEditingObjectId(null);
+    const openedByThisPress = editing !== editingAtToolRef.current && lastPressWasTouch();
+    if (editing === null || !openedByThisPress) setEditingObjectId(null);
     // Close the cursor-chat composer when the user switches tools.
     // Without this, an open chat composer survives a tool change and
     // floats over the new tool's affordances (e.g. switching from

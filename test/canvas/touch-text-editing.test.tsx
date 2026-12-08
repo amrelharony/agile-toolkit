@@ -479,6 +479,22 @@ describe("the keyboard proxy", () => {
     expect(seen).not.toContain(proxy());
   });
 
+  it("leaves a mouse's new sticky selected, not edited, as it always was", () => {
+    reset(false);
+    renderBoard();
+    act(() => state().setTool("sticky"));
+    fireEvent(board(), pointerAt("pointerdown", "mouse", 600, 500));
+    fireEvent(board(), pointerAt("pointerup", "mouse", 600, 500));
+    const added = (useWorkspaceStore.getState().whiteboardObjects ?? []).find(
+      (o) => !ALL.some((a) => a.id === o.id)
+    );
+    expect(added?.type).toBe("sticky");
+    expect(state().tool).toBe("select");
+    // N, Delete and the arrows act on it, not on its text.
+    expect(state().editingObjectId).toBeNull();
+    expect(state().selection).toEqual([added!.id]);
+  });
+
   it("holds focus until the editor takes it, then lets go", async () => {
     renderBoard();
     select("s1");
