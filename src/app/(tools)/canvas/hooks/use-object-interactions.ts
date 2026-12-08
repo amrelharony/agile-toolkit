@@ -103,6 +103,8 @@ export function useObjectInteractions(params: {
   clientToWorld: (clientX: number, clientY: number) => { x: number; y: number };
   // Undo + logging
   pushSnapshot: (effect?: CanvasUndoEffect) => UndoToken | null;
+  /** Takes a gesture's step back off when a pinch cancels it (lib/gesture-step). */
+  discardSnapshot: (token: UndoToken) => boolean;
   log: LogFn;
   logActivity: (kind: string, summary: string) => void;
   // Mode
@@ -131,6 +133,7 @@ export function useObjectInteractions(params: {
     topZRef,
     clientToWorld,
     pushSnapshot,
+    discardSnapshot,
     log,
     logActivity,
     readOnly,
@@ -280,8 +283,11 @@ export function useObjectInteractions(params: {
       const dragIds = Object.keys(initialRects);
       const step = createGestureStep({
         press: e,
+        ids: dragIds,
         recordUndo: !dragIds.every((sid) => liveContainerOf(sid, objectsById)),
         pushSnapshot,
+        discardSnapshot,
+        upsertMany,
       });
       // Build the snap spatial index ONCE for this drag. The candidate
       // set (every non-dragging object) is invariant during the drag;
@@ -311,6 +317,8 @@ export function useObjectInteractions(params: {
       log,
       setTool,
       pushSnapshot,
+      discardSnapshot,
+      upsertMany,
       readOnly,
       viewportRef,
       dragSnapIndexRef,
@@ -557,11 +565,26 @@ export function useObjectInteractions(params: {
         objectId: objs[0].id,
         initialRects,
         initialUnion,
-        step: createGestureStep({ press: e, pushSnapshot }),
+        step: createGestureStep({
+          press: e,
+          ids: objs.map((o) => o.id),
+          pushSnapshot,
+          discardSnapshot,
+          upsertMany,
+        }),
       });
       viewportRef.current?.setPointerCapture(e.pointerId);
     },
-    [selection, objectsById, clientToWorld, setResize, pushSnapshot, viewportRef]
+    [
+      selection,
+      objectsById,
+      clientToWorld,
+      setResize,
+      pushSnapshot,
+      discardSnapshot,
+      upsertMany,
+      viewportRef,
+    ]
   );
 
   const onRotateByDelta = useCallback(
@@ -620,11 +643,26 @@ export function useObjectInteractions(params: {
         centerWorld: center,
         startAngleDeg,
         initialRotations,
-        step: createGestureStep({ press: e, pushSnapshot }),
+        step: createGestureStep({
+          press: e,
+          ids: objs.map((o) => o.id),
+          pushSnapshot,
+          discardSnapshot,
+          upsertMany,
+        }),
       });
       viewportRef.current?.setPointerCapture(e.pointerId);
     },
-    [selection, objectsById, clientToWorld, setRotation, pushSnapshot, viewportRef]
+    [
+      selection,
+      objectsById,
+      clientToWorld,
+      setRotation,
+      pushSnapshot,
+      discardSnapshot,
+      upsertMany,
+      viewportRef,
+    ]
   );
 
   return {

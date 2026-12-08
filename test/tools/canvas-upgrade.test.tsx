@@ -1775,6 +1775,7 @@ function renderInteractions(objects: readonly WhiteboardObject[]) {
       topZRef: { current: 100 },
       clientToWorld: (x, y) => ({ x, y }),
       pushSnapshot,
+      discardSnapshot: vi.fn(),
       log: vi.fn(),
       logActivity: noop,
       readOnly: false,

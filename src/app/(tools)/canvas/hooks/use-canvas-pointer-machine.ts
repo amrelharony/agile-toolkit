@@ -265,8 +265,9 @@ export function useCanvasPointerMachine(params: {
   // selected what lay between the fingers, dragged an object by the gap
   // between them, or (hand tool) panned by the jumps between fingers over
   // the pinch's camera. So when a second touch lands, the first finger's
-  // gesture is cancelled the way Esc cancels it, the selection goes back
-  // to what it was when that finger landed, and touches are ignored here
+  // gesture is cancelled the way Esc cancels it, what it moved, resized or
+  // turned goes back (its undo step with it), the selection goes back to
+  // what it was when that finger landed, and touches are ignored here
   // until a fresh first finger starts a new touch.
   const touchIdsRef = useRef<Set<number>>(new Set());
   const multiTouchRef = useRef(false);
@@ -274,6 +275,12 @@ export function useCanvasPointerMachine(params: {
 
   const cancelForPinch = useCallback(() => {
     const s = useCanvasStore.getState();
+    // Only the objects the gesture touched are written back, never the
+    // board's snapshot: a collaborator's edits in the meantime stay, and
+    // so do the redo steps (lib/gesture-step).
+    s.drag?.step?.revert();
+    s.resize?.step?.revert();
+    s.rotation?.step?.revert();
     if (s.drag) setDrag(null);
     if (s.resize) setResize(null);
     if (s.rotation) setRotation(null);

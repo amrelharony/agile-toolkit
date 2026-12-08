@@ -1,9 +1,10 @@
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { Camera } from "@/lib/geometry/bbox";
-import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { useCanvasPointerMachine } from "@/app/(tools)/canvas/hooks/use-canvas-pointer-machine";
+import { createGestureStep } from "@/app/(tools)/canvas/lib/gesture-step";
 import { useCanvasStore, type CanvasTool } from "@/app/(tools)/canvas/use-canvas-store";
 import { stickyFixture } from "./object-fixtures";
 
@@ -33,13 +34,13 @@ afterAll(() => {
 
 // A sticky between the two fingers: a stray marquee would select it.
 const between = stickyFixture({ id: "between", x: 90, y: 40, w: 20, h: 20 });
-const objects: WhiteboardObject[] = [between];
-const objectsById = new Map(objects.map((o) => [o.id, o]));
 
 function MachineHarness(props: {
   tool: CanvasTool;
   throttledSetCamera?: (c: Camera) => void;
   multiTouch?: (ref: { readonly current: boolean | null }) => void;
+  /** A press on the object stand-in, which keeps it from the board as an object does. */
+  onObjectPress?: (e: React.PointerEvent) => void;
 }) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const viewportRectRef = useRef<DOMRect | null>({ left: 0, top: 0 } as DOMRect);
@@ -50,6 +51,9 @@ function MachineHarness(props: {
   const anyPenActiveRef = useRef(new Set<number>());
   const wetInkApiRef = useRef(null);
   const s = useCanvasStore();
+  const ws = useWorkspaceStore();
+  const objects = useMemo(() => ws.whiteboardObjects ?? [], [ws.whiteboardObjects]);
+  const objectsById = useMemo(() => new Map(objects.map((o) => [o.id, o])), [objects]);
   const noop = () => {};
   const machine = useCanvasPointerMachine({
     boardId: "board-1",
@@ -80,8 +84,8 @@ function MachineHarness(props: {
     clearSelection: s.clearSelection,
     objects,
     objectsById,
-    upsert: vi.fn(),
-    upsertMany: vi.fn(),
+    upsert: ws.upsertWhiteboardObject,
+    upsertMany: ws.upsertWhiteboardObjects,
     upsertCommentThread: vi.fn(),
     viewportRef,
     viewportRectRef,
@@ -109,7 +113,16 @@ function MachineHarness(props: {
       onPointerMove={machine.onCanvasPointerMove}
       onPointerUp={machine.onCanvasPointerUp}
       onPointerCancel={machine.onCanvasPointerUp}
-    />
+    >
+      {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
+      <div
+        data-testid="object"
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          props.onObjectPress?.(e);
+        }}
+      />
+    </div>
   );
 }
 
@@ -128,6 +141,7 @@ const touch = (finger: Finger, clientX: number, clientY: number) => ({
 const viewport = () => screen.getByTestId("viewport");
 
 beforeEach(() => {
+  useWorkspaceStore.setState({ whiteboardObjects: [between] });
   useCanvasStore.setState({
     selection: ["kept"],
     marquee: null,
@@ -214,5 +228,57 @@ describe("two fingers on the board belong to the pinch", () => {
     // The next touch is the primary one of a new sequence: it counts.
     fireEvent.pointerDown(viewport(), touch({ pointerId: 4, isPrimary: true }, 40, 40));
     expect(useCanvasStore.getState().marquee).not.toBeNull();
+  });
+});
+
+describe("a second finger takes back what the first one dragged", () => {
+  const found = () =>
+    useWorkspaceStore.getState().whiteboardObjects?.find((o) => o.id === "between");
+
+  /** Sets up the drag a press on `between` makes (use-object-interactions). */
+  function dragOnPress(undo: { pushSnapshot: () => number; discardSnapshot: () => boolean }) {
+    return (e: React.PointerEvent) =>
+      useCanvasStore.getState().setDrag({
+        startWorld: { x: e.clientX, y: e.clientY },
+        initialRects: { between: { x: 90, y: 40, w: 20, h: 20 } },
+        step: createGestureStep({
+          press: e,
+          ids: ["between"],
+          ...undo,
+          upsertMany: useWorkspaceStore.getState().upsertWhiteboardObjects,
+        }),
+      });
+  }
+
+  it("the dragged objects go back and the drag's undo step is discarded", () => {
+    const undo = { pushSnapshot: vi.fn(() => 7), discardSnapshot: vi.fn(() => true) };
+    render(<MachineHarness tool="select" onObjectPress={dragOnPress(undo)} />);
+    fireEvent.pointerDown(screen.getByTestId("object"), touch(F1, 100, 50));
+    fireEvent.pointerMove(viewport(), touch(F1, 130, 60));
+    expect(found()).toMatchObject({ x: 120, y: 50 });
+    expect(undo.pushSnapshot).toHaveBeenCalledTimes(1);
+
+    fireEvent.pointerDown(viewport(), touch(F2, 200, 60));
+    expect(found()).toMatchObject({ x: 90, y: 40 });
+    expect(undo.discardSnapshot).toHaveBeenCalledWith(7);
+    expect(useCanvasStore.getState().drag).toBeNull();
+    // The fingers moving on, and lifting, write nothing more.
+    const settled = found();
+    fireEvent.pointerMove(viewport(), touch(F1, 160, 80));
+    fireEvent.pointerUp(viewport(), touch(F1, 160, 80));
+    fireEvent.pointerUp(viewport(), touch(F2, 200, 60));
+    expect(found()).toBe(settled);
+  });
+
+  it("a finished drag stays where it was put when a later pinch lands", () => {
+    const undo = { pushSnapshot: vi.fn(() => 7), discardSnapshot: vi.fn(() => true) };
+    render(<MachineHarness tool="select" onObjectPress={dragOnPress(undo)} />);
+    fireEvent.pointerDown(screen.getByTestId("object"), touch(F1, 100, 50));
+    fireEvent.pointerMove(viewport(), touch(F1, 130, 60));
+    fireEvent.pointerUp(viewport(), touch(F1, 130, 60));
+    fireEvent.pointerDown(viewport(), touch({ pointerId: 3, isPrimary: true }, 300, 300));
+    fireEvent.pointerDown(viewport(), touch({ pointerId: 4, isPrimary: false }, 400, 300));
+    expect(found()).toMatchObject({ x: 120, y: 50 });
+    expect(undo.discardSnapshot).not.toHaveBeenCalled();
   });
 });

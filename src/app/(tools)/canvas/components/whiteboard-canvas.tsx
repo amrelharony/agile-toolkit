@@ -235,7 +235,7 @@ export function WhiteboardCanvas({
     null
   );
   const { log } = useHistoryLogger("canvas");
-  const { pushSnapshot, pushUndoEffect, undo, redo } = useCanvasUndoStack(boardId);
+  const { pushSnapshot, pushUndoEffect, discardSnapshot, undo, redo } = useCanvasUndoStack(boardId);
 
   // Ephemeral interaction state (drag / resize / marquee / drawing /
   // pendingConnectorFromId / dragGuides) is keyed implicitly by boardId.
@@ -1134,6 +1134,7 @@ export function WhiteboardCanvas({
     topZRef,
     clientToWorld,
     pushSnapshot,
+    discardSnapshot,
     log,
     logActivity,
     readOnly,
