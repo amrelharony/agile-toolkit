@@ -1,5 +1,8 @@
 import type { Config } from "tailwindcss";
 import plugin from "tailwindcss/plugin";
+// Relative, not `@/`: Tailwind loads this config with jiti, which doesn't
+// know the tsconfig path aliases.
+import { COMPACT_BOARD_MEDIA, FORCE_COMPACT_ATTR } from "./src/lib/layout/breakpoints";
 
 /**
  * A theme colour backed by a CSS custom property that still honours
@@ -465,6 +468,16 @@ const config: Config = {
       // `md:h-auto` still overrides the shrink, as it did when it was `md:`.
       // A stacked `md:pointer-fine:` would sort after them and win.
       addVariant("md-fine", "@media (min-width: 768px) and (pointer: fine)");
+      // The board as the whole page: phones in portrait and in landscape
+      // (COMPACT_BOARD_MEDIA), plus a development-only override on <html>
+      // (use-compact-board.ts). CSS, not useMediaQuery, so the first paint
+      // is already right; the hook is false until hydration. Like the
+      // variants above it sorts before `sm:` / `md:`, so a compact override
+      // of a property a width variant also sets needs `!`.
+      addVariant("compact-board", [
+        `@media ${COMPACT_BOARD_MEDIA}`,
+        `html[${FORCE_COMPACT_ATTR}] &`,
+      ]);
     }),
     // `min-h-screen` is 100vh, which on a phone is the height with the
     // browser bars hidden: a card centred in it sits 40-80px low and the page
