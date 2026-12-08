@@ -1,0 +1,68 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import type { Camera, Rect } from "@/lib/geometry/bbox";
+import type { ResizeHandle } from "../use-canvas-store";
+import { readBoardSafeRect } from "../lib/board-safe-rect";
+import {
+  ALL_HANDLES,
+  farthestCorner,
+  handleSubset,
+  handleTier,
+  screenBox,
+} from "../lib/handle-subset";
+import { useBoardChromeStore } from "./use-board-chrome-store";
+
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+/**
+ * The resize handles the board's selection shows (lib/handle-subset).
+ *
+ * The safe rect, which picks a small selection's one corner, is read from
+ * the page as the selection becomes that small, and again when the board's
+ * size, its open sheet or the selection changes; not on every frame of a
+ * drag. Its chrome is counted on every layout, compact or not: the corner
+ * keeps clear of a desktop's toolbars and rail too, which its fits don't
+ * count.
+ */
+export function useHandleSubset({
+  bbox,
+  camera,
+  viewportRef,
+  size,
+  selectionKey,
+  resizing,
+  moving,
+}: {
+  /** The selection's box, world units (null: nothing selected). */
+  bbox: Rect | null;
+  camera: Camera;
+  viewportRef: RefObject<HTMLElement | null>;
+  size: { w: number; h: number };
+  selectionKey: string;
+  /** The handle a resize is pulling, if one is. */
+  resizing: ResizeHandle | null;
+  /** The selection is being dragged. */
+  moving: boolean;
+}): readonly ResizeHandle[] {
+  const box = bbox ? screenBox(bbox, camera) : null;
+  const one = box !== null && handleTier(box.w, box.h) === "one";
+  const sheet = useBoardChromeStore((s) => s.sheet);
+  const { w, h } = size;
+  const [safe, setSafe] = useState<Rect | null>(null);
+  useIsomorphicLayoutEffect(() => {
+    if (!one) return;
+    setSafe(readBoardSafeRect(viewportRef.current, { w, h }, true));
+  }, [one, w, h, sheet, selectionKey, viewportRef]);
+
+  // The corner a small selection had before it started to move.
+  const corner = useRef<{ key: string; at: ResizeHandle } | null>(null);
+  if (!box) return ALL_HANDLES;
+  let keep = resizing;
+  if (one && !keep) {
+    const was = corner.current;
+    keep = moving && was?.key === selectionKey ? was.at : farthestCorner(box, safe);
+    corner.current = { key: selectionKey, at: keep };
+  }
+  return handleSubset(box, safe, keep);
+}

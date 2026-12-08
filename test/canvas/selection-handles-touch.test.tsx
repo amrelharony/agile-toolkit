@@ -1,10 +1,11 @@
 /**
- * The selection's handles on a touch screen (PR 10 of the mobile-first
- * Canvas plan): each resize handle is a 12 px dot in a 44 px target and
- * the rotation knob sits 36 px out; a mouse keeps its 8 px squares. The
+ * The selection's handles (PR 10 of the mobile-first Canvas plan). On a
+ * touch screen each resize handle is a 12 px dot in a 44 px target and the
+ * rotation knob sits 36 px out; a mouse keeps its 8 px squares. The
  * targets stay inside the board's isolated viewport, under the bottom row
- * and the status slot, and a resize from them keeps its slop and its
- * revert on a second finger.
+ * and the status slot. For every pointer, a selection small on screen gets
+ * fewer handles: one corner (the one farthest from the board's chrome)
+ * under 64 px, the four corners under 120 px, all eight from there.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
@@ -26,14 +27,19 @@ import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-ho
 import { BoardBottomRow } from "@/app/(tools)/canvas/components/thumb-dock";
 import { BottomRowBar } from "@/app/(tools)/canvas/components/selection-action-bar";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
-import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useCanvasStore, type ResizeHandle } from "@/app/(tools)/canvas/use-canvas-store";
 import { useUndoAvailability } from "@/app/(tools)/canvas/use-undo-stack";
 import { BOARD_Z, IN_VIEWPORT_LAYERS } from "@/app/(tools)/canvas/lib/layers";
 import {
+  ALL_HANDLES,
+  CORNER_HANDLES,
   HANDLE_DOT_COARSE,
   HANDLE_HIT_COARSE,
   HANDLE_REACH_COARSE,
   ROTATE_OFFSET_COARSE,
+  farthestCorner,
+  handleSubset,
+  handleTier,
 } from "@/app/(tools)/canvas/lib/handle-subset";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
@@ -57,18 +63,79 @@ function stubPointer(coarse: boolean) {
 }
 
 const handleEls = () => Array.from(document.querySelectorAll<HTMLElement>("[data-resize-handle]"));
+const handleIds = () => handleEls().map((el) => el.getAttribute("data-resize-handle"));
 const knob = () => screen.getByRole("slider", { name: "Rotate selection" });
 const px = (v: string) => parseFloat(v);
+
+describe("which handles a selection gets", () => {
+  it.each([
+    [63, 10, "one"],
+    [10, 63, "one"],
+    [64, 10, "corners"],
+    [119, 119, "corners"],
+    [120, 10, "all"],
+    [10, 120, "all"],
+  ] as const)("%i x %i px on screen: %s", (w, h, tier) => {
+    expect(handleTier(w, h)).toBe(tier);
+  });
+
+  it("one corner under 64 px, the four under 120, all eight from there", () => {
+    expect(handleSubset({ x: 300, y: 300, w: 63, h: 20 }, null)).toEqual(["se"]);
+    expect(handleSubset({ x: 300, y: 300, w: 64, h: 20 }, null)).toEqual(CORNER_HANDLES);
+    expect(handleSubset({ x: 300, y: 300, w: 20, h: 119 }, null)).toEqual(CORNER_HANDLES);
+    expect(handleSubset({ x: 300, y: 300, w: 20, h: 120 }, null)).toEqual(ALL_HANDLES);
+  });
+
+  it("always shows the handle it's told to keep", () => {
+    // A resize pulling an edge that the shrinking selection would lose.
+    expect(handleSubset({ x: 0, y: 0, w: 100, h: 100 }, null, "e")).toEqual([
+      ...CORNER_HANDLES,
+      "e",
+    ]);
+    expect(handleSubset({ x: 0, y: 0, w: 40, h: 40 }, null, "nw")).toEqual(["nw"]);
+    expect(handleSubset({ x: 0, y: 0, w: 400, h: 40 }, null, "nw")).toEqual(ALL_HANDLES);
+  });
+});
+
+describe("the one corner, farthest from the chrome", () => {
+  // An 800 x 600 board less a 44 px top bar and an 80 px bottom row.
+  const safe = { x: 0, y: 44, w: 800, h: 476 };
+
+  it("is the bottom-right with nothing to measure, and on a tie", () => {
+    expect(farthestCorner({ x: 10, y: 10, w: 40, h: 40 }, null)).toBe("se");
+    // In the middle of the safe rect, every corner is as deep as the next.
+    expect(farthestCorner({ x: 380, y: 262, w: 40, h: 20 }, safe)).toBe("se");
+  });
+
+  it("keeps off the bottom row: a top corner for a selection just over it", () => {
+    expect(farthestCorner({ x: 100, y: 470, w: 40, h: 40 }, safe)).toBe("ne");
+  });
+
+  it("keeps off the board's edge: a left corner by the right edge", () => {
+    expect(farthestCorner({ x: 740, y: 280, w: 40, h: 40 }, safe)).toBe("sw");
+  });
+
+  it("keeps off the top bar: a bottom corner under it", () => {
+    expect(farthestCorner({ x: 200, y: 50, w: 30, h: 30 }, safe)).toBe("se");
+    expect(farthestCorner({ x: 10, y: 50, w: 30, h: 30 }, safe)).toBe("se");
+    expect(farthestCorner({ x: 760, y: 50, w: 30, h: 30 }, safe)).toBe("sw");
+  });
+
+  it("picks a corner still in the safe rect for a selection half under the chrome", () => {
+    expect(farthestCorner({ x: 400, y: 500, w: 40, h: 40 }, safe)).toBe("ne");
+  });
+});
 
 describe("the handles' size", () => {
   const bbox = { x: 100, y: 100, w: 200, h: 160 };
   const camera = { x: 0, y: 0, zoom: 1 };
-  function renderHandles(isCoarse: boolean) {
+  function renderHandles(isCoarse: boolean, handles?: readonly ResizeHandle[]) {
     render(
       <SelectionHandles
         bbox={bbox}
         camera={camera}
         showResizeHandles
+        handles={handles}
         onHandlePointerDown={vi.fn()}
         onRotateStart={vi.fn()}
         onRotateByDelta={vi.fn()}
@@ -80,7 +147,7 @@ describe("the handles' size", () => {
 
   it("on touch: a 12 px dot in a 44 px target, centred on its point", () => {
     renderHandles(true);
-    expect(handleEls()).toHaveLength(8);
+    expect(handleIds()).toEqual(ALL_HANDLES);
     for (const el of handleEls()) {
       expect(el.style.width).toBe(`${HANDLE_HIT_COARSE}px`);
       expect(el.style.height).toBe(`${HANDLE_HIT_COARSE}px`);
@@ -118,6 +185,18 @@ describe("the handles' size", () => {
     const k = knob();
     expect(k.style.width).toBe("12px");
     expect(px(k.style.top) + 6).toBe(100 - 24);
+  });
+
+  it("renders only the handles it's given; the rest are out of reach and out of the Tab order", () => {
+    renderHandles(true, CORNER_HANDLES);
+    expect(handleIds()).toEqual(["nw", "ne", "se", "sw"]);
+    expect(document.querySelector('[data-resize-handle="e"]')).toBeNull();
+    // No resize handle is a tab stop; the knob is the one keyboard control.
+    for (const el of handleEls()) {
+      expect(el).not.toHaveAttribute("tabindex");
+      expect(el).toHaveAttribute("aria-hidden", "true");
+    }
+    expect(Array.from(document.querySelectorAll("[tabindex]"))).toEqual([knob()]);
   });
 
   it("keeps every target on the handles' layer, inside the board viewport's 1-20", () => {
@@ -192,6 +271,139 @@ afterEach(() => {
   document.documentElement.removeAttribute(FORCE_COMPACT_ATTR);
   useBoardChromeStore.setState({ sheet: null });
   restoreLayout();
+});
+
+describe("on the board, the handles a selection's size on screen gives it", () => {
+  describe.each([
+    ["a mouse", false],
+    ["a touch screen", true],
+  ])("with %s", (_name, coarse) => {
+    it.each([
+      [63, 1],
+      [64, 4],
+      [119, 4],
+      [120, 8],
+    ])("%i px on its larger side: %i", (w, count) => {
+      stubPointer(coarse);
+      renderBoard([stickyFixture({ id: "s", boardId: BOARD, x: 300, y: 300, w, h: 30 })]);
+      select("s");
+      expect(handleEls()).toHaveLength(count);
+      // The rotation knob stays at every size.
+      expect(knob()).toBeInTheDocument();
+      if (count === 4) expect(handleIds()).toEqual(CORNER_HANDLES);
+    });
+  });
+
+  it("counts the zoom: a 200 px sticky at a quarter is 50 px on screen", () => {
+    renderBoard([stickyFixture({ id: "s", boardId: BOARD, x: 300, y: 300, w: 200, h: 160 })]);
+    select("s");
+    expect(handleEls()).toHaveLength(8);
+    act(() => useCanvasStore.getState().setCamera({ x: 0, y: 0, zoom: 0.25 }));
+    expect(handleEls()).toHaveLength(1);
+    act(() => useCanvasStore.getState().setCamera({ x: 0, y: 0, zoom: 0.5 }));
+    expect(handleEls()).toHaveLength(4);
+  });
+
+  it("shows none while a tool other than Select is armed", () => {
+    renderBoard([stickyFixture({ id: "s", boardId: BOARD, x: 300, y: 300 })]);
+    select("s");
+    expect(handleEls()).toHaveLength(8);
+    for (const tool of ["sticky", "freehand", "connector"] as const) {
+      act(() => useCanvasStore.setState({ tool }));
+      expect(handleEls()).toHaveLength(0);
+      expect(screen.queryByRole("slider", { name: "Rotate selection" })).toBeNull();
+    }
+    act(() => useCanvasStore.setState({ tool: "select" }));
+    expect(handleEls()).toHaveLength(8);
+  });
+});
+
+/**
+ * Chrome over the board: a 44 px top bar and an 80 px bottom row, with
+ * their boxes on screen; everything else fills the 800 x 600 board.
+ */
+function stubChrome() {
+  const boxes: Record<string, [number, number, number, number]> = {
+    top: [0, 0, 800, 44],
+    bottom: [0, 520, 800, 600],
+  };
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: HTMLElement
+  ) {
+    const edge = this.getAttribute("data-board-chrome");
+    const [left, top, right, bottom] = edge ? (boxes[edge] ?? [0, 0, 0, 0]) : [0, 0, 800, 600];
+    return {
+      x: left,
+      y: top,
+      left,
+      top,
+      right,
+      bottom,
+      width: right - left,
+      height: bottom - top,
+      toJSON: () => ({}),
+    } as DOMRect;
+  });
+  return (
+    <>
+      <div data-board-chrome="top" />
+      <div data-board-chrome="bottom" />
+    </>
+  );
+}
+
+describe("a tiny selection's one corner on the board", () => {
+  it.each([
+    ["a mouse", false],
+    ["a touch screen", true],
+  ])("is the one farthest from the chrome, with %s", (_name, coarse) => {
+    stubPointer(coarse);
+    const chrome = stubChrome();
+    renderBoard(
+      [
+        stickyFixture({ id: "low", boardId: BOARD, x: 100, y: 470, w: 40, h: 40 }),
+        stickyFixture({ id: "right", boardId: BOARD, x: 740, y: 280, w: 40, h: 40 }),
+      ],
+      chrome
+    );
+    // Just over the bottom row: a top corner.
+    select("low");
+    expect(handleIds()).toEqual(["ne"]);
+    // By the right edge: a left corner (the bottom one, on the tie).
+    select("right");
+    expect(handleIds()).toEqual(["sw"]);
+  });
+
+  it("keeps its corner while it's dragged, and picks again where it lands", () => {
+    stubPointer(true);
+    const chrome = stubChrome();
+    renderBoard([stickyFixture({ id: "s", boardId: BOARD, x: 100, y: 470, w: 40, h: 40 })], chrome);
+    select("s");
+    expect(handleIds()).toEqual(["ne"]);
+    const sticky = document.querySelector('[data-canvas-object-kind="sticky"]')!;
+    press(sticky, "touch", 120, 490);
+    move("touch", 400, 400);
+    move("touch", 760, 300);
+    expect(find("s")).toMatchObject({ x: 740, y: 280 });
+    expect(handleIds()).toEqual(["ne"]);
+    lift("touch", 760, 300);
+    expect(handleIds()).toEqual(["sw"]);
+  });
+
+  it("stays the handle being pulled, as the selection grows past one corner", () => {
+    stubPointer(true);
+    // Near the board's top-left corner: its bottom-right is the deepest.
+    renderBoard([stickyFixture({ id: "s", boardId: BOARD, x: 100, y: 100, w: 40, h: 40 })]);
+    select("s");
+    expect(handleIds()).toEqual(["se"]);
+    press(document.querySelector('[data-resize-handle="se"]')!, "touch", 140, 140);
+    move("touch", 200, 200);
+    // 100 px now: the four corners, the pulled one among them.
+    expect(handleIds()).toEqual(CORNER_HANDLES);
+    move("touch", 145, 145);
+    expect(handleIds()).toEqual(["se"]);
+    lift("touch", 145, 145);
+  });
 });
 
 describe("the targets and the board's chrome", () => {

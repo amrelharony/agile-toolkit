@@ -6,6 +6,7 @@ import type { Camera, Rect } from "@/lib/geometry/bbox";
 import type { ResizeHandle } from "../use-canvas-store";
 import { BOARD_Z } from "../lib/layers";
 import {
+  ALL_HANDLES,
   HANDLE_DOT_COARSE,
   HANDLE_HIT_COARSE,
   HANDLE_SIZE_FINE,
@@ -23,6 +24,11 @@ interface SelectionHandlesProps {
   camera: Camera;
   /** Hidden for multi-select to keep the math simple in PR 22B. */
   showResizeHandles: boolean;
+  /**
+   * Which resize handles show (lib/handle-subset: fewer on a small
+   * selection); the rest aren't rendered. All eight when left out.
+   */
+  handles?: readonly ResizeHandle[];
   onHandlePointerDown: (handle: ResizeHandle, e: React.PointerEvent) => void;
   /** Called when the user presses on the rotation handle. Optional —
    * if omitted, the rotation handle isn't rendered. */
@@ -55,6 +61,7 @@ function SelectionHandlesImpl({
   bbox,
   camera,
   showResizeHandles,
+  handles = ALL_HANDLES,
   onHandlePointerDown,
   onRotateStart,
   currentRotationDeg,
@@ -91,7 +98,7 @@ function SelectionHandlesImpl({
         }}
       />
       {showResizeHandles &&
-        HANDLES.map(({ id, cursor, pos }) => {
+        HANDLES.filter(({ id }) => handles.includes(id)).map(({ id, cursor, pos }) => {
           const p = pos({ x, y, w, h });
           // Wrapper carries the pointer event + the inflated hit area on
           // touch devices; the visible dot is a centered child. On
@@ -269,6 +276,7 @@ export const SelectionHandles = memo(SelectionHandlesImpl, (prev, next) => {
     prev.camera.y === next.camera.y &&
     prev.camera.zoom === next.camera.zoom &&
     prev.showResizeHandles === next.showResizeHandles &&
+    (prev.handles ?? ALL_HANDLES).join() === (next.handles ?? ALL_HANDLES).join() &&
     prev.onHandlePointerDown === next.onHandlePointerDown &&
     prev.onRotateStart === next.onRotateStart &&
     prev.onRotateByDelta === next.onRotateByDelta &&

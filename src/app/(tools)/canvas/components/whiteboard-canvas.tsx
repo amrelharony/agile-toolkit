@@ -74,6 +74,7 @@ import { useCanvasPointerMachine } from "../hooks/use-canvas-pointer-machine";
 import { useObjectInteractions } from "../hooks/use-object-interactions";
 import { useMindMapStructural } from "../hooks/use-mind-map-structural";
 import { useInputClass } from "../hooks/use-input-class";
+import { useHandleSubset } from "../hooks/use-handle-subset";
 import { WetInkLayer, type WetInkApi } from "./wet-ink-layer";
 import { useCanvasTouchGestures } from "../hooks/use-canvas-touch-gestures";
 import { useBoardPinchGuard } from "../hooks/use-board-pinch-guard";
@@ -1634,6 +1635,18 @@ export function WhiteboardCanvas({
     });
   }, [boardSheet, compactBoard, selectionKey, revealSelection]);
 
+  // The selection's resize handles: fewer as it gets small on screen, a
+  // tiny one's single corner the one farthest from the chrome.
+  const shownHandles = useHandleSubset({
+    bbox: selectionBbox,
+    camera,
+    viewportRef,
+    size,
+    selectionKey,
+    resizing: resize?.handle ?? null,
+    moving: !!drag,
+  });
+
   // The board menu's rows, at the point the finger was held.
   const boardMenuActions = useMemo<BoardMenuActions>(() => {
     const at = boardMenu;
@@ -1868,6 +1881,7 @@ export function WhiteboardCanvas({
           bbox={selectionBbox}
           camera={camera}
           showResizeHandles={selection.length >= 1}
+          handles={shownHandles}
           onHandlePointerDown={onResizeHandlePointerDown}
           onRotateStart={onRotateStart}
           onRotateByDelta={onRotateByDelta}
