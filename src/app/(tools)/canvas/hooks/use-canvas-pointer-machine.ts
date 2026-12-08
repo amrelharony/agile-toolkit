@@ -17,7 +17,7 @@ import {
   rectOverlapsPolygon,
 } from "@/lib/geometry/bbox";
 import { translateFlatPoints } from "@/lib/whiteboard/freehand";
-import type { Camera } from "@/lib/geometry/bbox";
+import type { Camera, Vec2 } from "@/lib/geometry/bbox";
 import {
   snapToGrid as snapToGridFn,
   snapToObjects as snapToObjectsFn,
@@ -51,7 +51,8 @@ import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { resetToolAfterUse } from "../lib/tool-catalog";
 import { advanceGesture } from "../lib/gesture-step";
-import { dragSlopPx, pastDragSlop } from "../lib/gesture-constants";
+import { DRAG_SLOP_PX, dragSlopPx, pastDragSlop } from "../lib/gesture-constants";
+import { useBoardChromeStore } from "./use-board-chrome-store";
 import {
   clipEdgeRect,
   createEdgeAutoPan,
@@ -113,6 +114,12 @@ export type PointerMachineRefs = {
  *  - Pointer-down dispatches per tool: pan → marquee/lasso →
  *    line/arrow/freehand draft → connector cancel → comment thread →
  *    drag-to-create draft → fall-through `addObjectAt` click-create.
+ *  - A finger on bare board with the Select tool (and on the board, or
+ *    an object, for read-only users) is a touch press, not a marquee: a
+ *    tap clears the selection, a drag past the slop pans, and a hold
+ *    (use-canvas-touch-gestures' long-press, `onTouchLongPress`) opens
+ *    the board menu on release, or draws a marquee from the press point
+ *    if the finger then moves. Mouse and pen keep the marquee.
  *  - Pointer-move continues the active gesture: pan, drawing,
  *    marquee/lasso hit-test, drag with snap-to-grid / snap-to-object,
  *    rotation (atan2 + Shift snap to 15°), resize (union-bbox scale).
@@ -189,7 +196,8 @@ export function useCanvasPointerMachine(params: {
     reset(): void;
   } | null>;
   // Camera / coords
-  throttledSetCamera: (cam: Camera) => void;
+  /** Its `flush`, when it has one, lands a finger's pan before a pinch. */
+  throttledSetCamera: ((cam: Camera) => void) & { flush?: () => void };
   /** Moves the camera now: the edge pan runs in its own animation frames. */
   setCamera: (cam: Camera) => void;
   /**
@@ -204,6 +212,14 @@ export function useCanvasPointerMachine(params: {
   setPreviewCursor: (c: { x: number; y: number } | null) => void;
   setActiveCommentThreadId: (id: string | null) => void;
   addObjectAt: (worldX: number, worldY: number) => void;
+  /** Drops the touch long-press and double-tap pending in
+   * use-canvas-touch-gestures: a pinch took the touch over. */
+  cancelTouchPress?: () => void;
+  /** A touch press on the board became a hold (client px), or ended
+   * (null): the board shows its long-press ring there. */
+  onHold?: (at: { clientX: number; clientY: number } | null) => void;
+  /** A hold on the board ended where it began: open the board menu. */
+  openBoardMenu?: (at: { clientX: number; clientY: number; world: Vec2 }) => void;
   // Undo + logging
   pushSnapshot: () => void;
   /** Records a change made elsewhere (a live card's story move) as a Cmd+Z step. */
@@ -214,6 +230,15 @@ export function useCanvasPointerMachine(params: {
   onCanvasPointerDown: (e: React.PointerEvent<HTMLDivElement>) => void;
   onCanvasPointerMove: (e: React.PointerEvent<HTMLDivElement>) => void;
   onCanvasPointerUp: (e: React.PointerEvent<HTMLDivElement>) => void;
+  /**
+   * Starts a touch press as if the finger were on bare board: an object
+   * the touch model treats as board (an unselected frame's body), or
+   * any object for a read-only user. `tapSelect` is selected if the
+   * press ends as a tap.
+   */
+  onBoardPress: (e: React.PointerEvent, tapSelect?: string) => void;
+  /** use-canvas-touch-gestures' long-press: true when a board press took it. */
+  onTouchLongPress: (p: { pointerId: number; clientX: number; clientY: number }) => boolean;
 } & PointerMachineRefs {
   const {
     boardId,
@@ -262,6 +287,9 @@ export function useCanvasPointerMachine(params: {
     setPreviewCursor,
     setActiveCommentThreadId,
     addObjectAt,
+    cancelTouchPress,
+    onHold,
+    openBoardMenu,
     pushSnapshot,
     pushUndoEffect,
     log,
@@ -291,6 +319,36 @@ export function useCanvasPointerMachine(params: {
   const lassoPointsRef = useRef<number[] | null>(null);
   const lassoRafRef = useRef<number | null>(null);
   const lastLassoWorldRef = useRef<{ x: number; y: number } | null>(null);
+
+  // A finger on bare board (the touch model). It's a tap until it moves
+  // past the touch slop (then it pans from `panFrom`, the camera when it
+  // began) or is held for the long-press (`held`: the board menu opens
+  // on release, a move draws a marquee).
+  const touchPressRef = useRef<{
+    pointerId: number;
+    clientX: number;
+    clientY: number;
+    world: Vec2;
+    mode: "press" | "pan" | "held";
+    panFrom: Camera | null;
+    /** Selected on a tap (a read-only user's press on an object). */
+    tapSelect?: string;
+  } | null>(null);
+  // The latest callbacks, for the cleanups and the long-press handler.
+  const onHoldRef = useRef(onHold);
+  const cancelTouchPressRef = useRef(cancelTouchPress);
+  useEffect(() => {
+    onHoldRef.current = onHold;
+    cancelTouchPressRef.current = cancelTouchPress;
+  }, [onHold, cancelTouchPress]);
+  /** Forgets the touch press and hides its hold ring. */
+  const endTouchPress = useCallback(() => {
+    const press = touchPressRef.current;
+    if (!press) return null;
+    touchPressRef.current = null;
+    if (press.mode === "held") onHoldRef.current?.(null);
+    return press;
+  }, []);
 
   // Edge pan (lib/edge-auto-pan): a finger or pen dragging or resizing
   // near the board's edge pans the board, and the gesture follows as if
@@ -349,6 +407,11 @@ export function useCanvasPointerMachine(params: {
   const cancelForPinch = useCallback(() => {
     // The pinch moves the camera now.
     stopEdgePan();
+    // A finger's pending long-press and double-tap go with its gesture,
+    // and a one-finger pan hands over where it is: its last frame lands
+    // now, so the pinch starts from the camera the finger left.
+    cancelTouchPressRef.current?.();
+    if (endTouchPress()?.mode === "pan") throttledSetCamera.flush?.();
     const s = useCanvasStore.getState();
     // Only the objects the gesture touched are written back, never the
     // board's snapshot: a collaborator's edits in the meantime stay, and
@@ -387,6 +450,8 @@ export function useCanvasPointerMachine(params: {
     }
   }, [
     stopEdgePan,
+    endTouchPress,
+    throttledSetCamera,
     setDrag,
     setResize,
     setRotation,
@@ -453,6 +518,7 @@ export function useCanvasPointerMachine(params: {
       lassoPointsRef.current = null;
       lastLassoWorldRef.current = null;
       isPanningRef.current = false;
+      endTouchPress();
       createStartRef.current = null;
       dragSnapIndexRef.current = null;
       lastPointerRef.current = null;
@@ -468,6 +534,7 @@ export function useCanvasPointerMachine(params: {
   }, [
     boardId,
     stopEdgePan,
+    endTouchPress,
     setDrag,
     setResize,
     setRotation,
@@ -493,6 +560,7 @@ export function useCanvasPointerMachine(params: {
       // mutated positions as the pointer moved). We just clear the
       // ephemeral state machine.
       stopEdgePan();
+      endTouchPress();
       if (drag) setDrag(null);
       if (resize) setResize(null);
       if (rotation) setRotation(null);
@@ -525,6 +593,7 @@ export function useCanvasPointerMachine(params: {
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, [
     stopEdgePan,
+    endTouchPress,
     drag,
     resize,
     rotation,
@@ -540,6 +609,48 @@ export function useCanvasPointerMachine(params: {
     spaceHeldRef,
     wetInkApiRef,
   ]);
+
+  /** Starts a touch press (touchPressRef) at `e`. */
+  const onBoardPress = useCallback(
+    (e: React.PointerEvent, tapSelect?: string) => {
+      if (e.pointerType !== "touch" || multiTouchRef.current) return;
+      // A resting palm while a pen is down (see the palm rejection below).
+      if (anyPenActiveRef.current.size > 0) return;
+      endTouchPress();
+      touchPressRef.current = {
+        pointerId: e.pointerId,
+        clientX: e.clientX,
+        clientY: e.clientY,
+        world: clientToWorld(e.clientX, e.clientY),
+        mode: "press",
+        panFrom: null,
+        ...(tapSelect ? { tapSelect } : {}),
+      };
+      viewportRef.current?.setPointerCapture?.(e.pointerId);
+    },
+    [anyPenActiveRef, clientToWorld, endTouchPress, viewportRef]
+  );
+
+  /**
+   * use-canvas-touch-gestures' long-press. A board press becomes a hold
+   * (true: the hook sends no `contextmenu`). Otherwise the press was on
+   * an object and the object menu opens: a tap's edit or deselect that
+   * the press set up mustn't run when that finger lifts.
+   */
+  const onTouchLongPress = useCallback(
+    (p: { pointerId: number; clientX: number; clientY: number }) => {
+      const press = touchPressRef.current;
+      if (press && press.pointerId === p.pointerId && press.mode === "press") {
+        press.mode = "held";
+        onHoldRef.current?.({ clientX: press.clientX, clientY: press.clientY });
+        return true;
+      }
+      const d = useCanvasStore.getState().drag;
+      if (d?.tap) setDrag({ ...d, tap: undefined });
+      return false;
+    },
+    [setDrag]
+  );
 
   // ─── Pointer down on empty canvas ────────────────────────────────────
   const onCanvasPointerDown = useCallback(
@@ -569,19 +680,42 @@ export function useCanvasPointerMachine(params: {
           viewportRef.current?.setPointerCapture(e.pointerId);
           return;
         }
+        const target = e.target as HTMLElement;
+        // BUG-T1-canvas-19: detect empty-canvas via the viewport
+        // ref OR any element marked `data-canvas-empty`. The prior
+        // `firstChild` heuristic assumed the grid was always there;
+        // when grid is hidden, the first child becomes the world
+        // layer, so empty clicks were misclassified as object
+        // clicks and the comment gesture was dropped.
+        const onEmpty =
+          target === viewportRef.current ||
+          target === viewportRef.current?.firstChild ||
+          target?.hasAttribute?.("data-canvas-empty");
+        // A finger moves the board for anyone who can't edit it. A
+        // commenter drops a thread with it only with the Comment tool
+        // (the toggle by the zoom buttons), so a pan never leaves a pin.
+        if (e.pointerType === "touch") {
+          if (onEmpty && canComment && tool === "comment") {
+            const world = clientToWorld(e.clientX, e.clientY);
+            const threadId = wbId("wbc");
+            upsertCommentThread({ id: threadId, boardId, x: world.x, y: world.y, comments: [] });
+            setActiveCommentThreadId(threadId);
+            resetToolAfterUse(setTool, { tool, pointerType: e.pointerType });
+          } else if (onEmpty) {
+            onBoardPress(e);
+          }
+          return;
+        }
+        // A viewer's left-button drag pans: there's nothing else for it
+        // to do on a board they can only look at.
+        if (!canComment && e.button === 0 && onEmpty) {
+          isPanningRef.current = true;
+          lastPointerRef.current = { x: e.clientX, y: e.clientY };
+          viewportRef.current?.setPointerCapture(e.pointerId);
+          return;
+        }
         if (canComment && e.button === 0) {
-          const target = e.target as HTMLElement;
-          // BUG-T1-canvas-19: detect empty-canvas via the viewport
-          // ref OR any element marked `data-canvas-empty`. The prior
-          // `firstChild` heuristic assumed the grid was always there;
-          // when grid is hidden, the first child becomes the world
-          // layer, so empty clicks were misclassified as object
-          // clicks and the comment gesture was dropped.
-          if (
-            target === viewportRef.current ||
-            target === viewportRef.current?.firstChild ||
-            target?.hasAttribute?.("data-canvas-empty")
-          ) {
+          if (onEmpty) {
             const rect = viewportRectRef.current;
             if (!rect) return;
             // BUG: previously inlined `(client − rect − camera) / zoom`,
@@ -624,6 +758,12 @@ export function useCanvasPointerMachine(params: {
       }
 
       if (tool === "select") {
+        // A finger on bare board taps, pans or holds (touchPressRef); a
+        // mouse or a pen still draws a marquee.
+        if (e.pointerType === "touch") {
+          onBoardPress(e);
+          return;
+        }
         // Start a marquee — additive when shift is held. Alt-drag = lasso.
         const world = clientToWorld(e.clientX, e.clientY);
         const additive = e.shiftKey || e.metaKey || e.ctrlKey;
@@ -830,6 +970,7 @@ export function useCanvasPointerMachine(params: {
       topZRef,
       anyPenActiveRef,
       wetInkApiRef,
+      onBoardPress,
     ]
   );
 
@@ -1108,6 +1249,38 @@ export function useCanvasPointerMachine(params: {
       // chat composer + emoji reactions can still spawn at cursor.
       const prev = lastPointerRef.current;
       lastPointerRef.current = { x: e.clientX, y: e.clientY };
+
+      // ─── A finger on the board: tap, pan or hold ─────────────────────
+      const press = touchPressRef.current;
+      if (press && e.pointerId === press.pointerId) {
+        const dx = e.clientX - press.clientX;
+        const dy = e.clientY - press.clientY;
+        if (press.mode !== "pan") {
+          if (!pastDragSlop(dx, dy, DRAG_SLOP_PX.touch)) return;
+          if (press.mode === "held" && !readOnly) {
+            // Held, then moved: a marquee from where the finger landed,
+            // adding to the selection in Select more.
+            endTouchPress();
+            const more = useBoardChromeStore.getState().selectMore;
+            const initial = more ? [...useCanvasStore.getState().selection] : [];
+            if (!more) clearSelection();
+            setMarquee({
+              startWorld: press.world,
+              currentWorld: clientToWorld(e.clientX, e.clientY),
+              initialSelection: initial,
+              additive: more,
+            });
+            return;
+          }
+          if (press.mode === "held") onHoldRef.current?.(null);
+          press.mode = "pan";
+          press.panFrom = useCanvasStore.getState().camera;
+        }
+        // From where the finger landed, so the board point under it
+        // stays under it.
+        throttledSetCamera(panBy(press.panFrom ?? camera, dx, dy));
+        return;
+      }
       // Pan has priority — it's the only mode that uses the prev value.
       if (isPanningRef.current && prev) {
         const dx = e.clientX - prev.x;
@@ -1336,6 +1509,9 @@ export function useCanvasPointerMachine(params: {
     },
     [
       cancelForPinch,
+      endTouchPress,
+      readOnly,
+      clearSelection,
       camera,
       throttledSetCamera,
       marquee,
@@ -1378,6 +1554,31 @@ export function useCanvasPointerMachine(params: {
         }
         return;
       }
+      // A finger on the board lifting: a pan just ends; a hold opens the
+      // board menu where it began; a tap selects what a read-only press
+      // was on, or clears the selection (not in Select more, which
+      // collects). A cancelled touch (the browser took it) does nothing.
+      const press = touchPressRef.current;
+      if (press && e.pointerId === press.pointerId) {
+        endTouchPress();
+        if (viewportRef.current?.hasPointerCapture?.(e.pointerId)) {
+          viewportRef.current.releasePointerCapture(e.pointerId);
+        }
+        if (e.type === "pointercancel" || press.mode === "pan") return;
+        if (press.mode === "held") {
+          openBoardMenu?.({ clientX: press.clientX, clientY: press.clientY, world: press.world });
+          return;
+        }
+        if (press.tapSelect) {
+          setSelection([press.tapSelect]);
+        } else if (
+          !useBoardChromeStore.getState().selectMore &&
+          useCanvasStore.getState().selection.length > 0
+        ) {
+          clearSelection();
+        }
+        return;
+      }
       if (marquee) {
         if (lassoRafRef.current != null) {
           cancelAnimationFrame(lassoRafRef.current);
@@ -1388,6 +1589,9 @@ export function useCanvasPointerMachine(params: {
         setMarquee(null);
       }
       if (drag) {
+        // Read live: a long-press on the object drops the tap (the object
+        // menu opened instead), which this render may not show yet.
+        const tap = (useCanvasStore.getState().drag ?? drag).tap;
         const ids = Object.keys(drag.initialRects);
         let movedAny = false;
         if (ids.length > 0) {
@@ -1615,6 +1819,16 @@ export function useCanvasPointerMachine(params: {
         dragSnapIndexRef.current = null;
         setDrag(null);
         if ((dragGuidesRef.current?.length ?? 0) > 0) setDragGuides([]);
+        // A press that never dragged was a tap: a second tap on the only
+        // selected object edits it, and in Select more a tap on a
+        // selected one takes it out.
+        if (tap && !drag.step?.started && e.type !== "pointercancel") {
+          if (tap.edit) setEditingObjectId(tap.edit);
+          if (tap.remove) {
+            const out = new Set(tap.remove);
+            setSelection(useCanvasStore.getState().selection.filter((id) => !out.has(id)));
+          }
+        }
       }
       // A resize or rotation that never passed its slop (a tap on a handle
       // or the knob) changed nothing, so it goes in no log: the activity
@@ -1743,6 +1957,9 @@ export function useCanvasPointerMachine(params: {
     [
       cancelForPinch,
       stopEdgePan,
+      endTouchPress,
+      openBoardMenu,
+      clearSelection,
       tool,
       camera.zoom,
       marquee,
@@ -1778,6 +1995,8 @@ export function useCanvasPointerMachine(params: {
     onCanvasPointerDown,
     onCanvasPointerMove,
     onCanvasPointerUp,
+    onBoardPress,
+    onTouchLongPress,
     dragSnapIndexRef,
     lastPointerRef,
     isPanningRef,

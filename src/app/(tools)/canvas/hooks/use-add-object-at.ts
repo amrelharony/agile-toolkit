@@ -24,6 +24,9 @@ import { DIAGRAM_SHAPE_DEFAULT, DIAGRAM_SHAPE_KINDS } from "../components/object
  * — without this, users complained "I can't type in stickies"
  * because they assumed creating one gave focus to it.
  *
+ * `kind` creates that object instead of the current tool's, leaving the
+ * tool as it is (the board menu's "Add sticky here" / "Add text here").
+ *
  * `topZRef.current` is read directly so this stays O(1) — previously
  * a full `nextZAbove(objects)` scan ran on every click, which got
  * hot when stamping rows of widgets quickly.
@@ -57,7 +60,8 @@ export function useAddObjectAt(params: {
   } = params;
 
   return useCallback(
-    (worldX: number, worldY: number) => {
+    (worldX: number, worldY: number, kind?: CanvasTool) => {
+      const make = kind ?? tool;
       const id = wbId("wb");
       const now = new Date().toISOString();
       const base = {
@@ -69,7 +73,7 @@ export function useAddObjectAt(params: {
         updatedAt: now,
       };
       let obj: WhiteboardObject | null = null;
-      switch (tool) {
+      switch (make) {
         case "sticky":
           obj = {
             ...base,
@@ -88,7 +92,7 @@ export function useAddObjectAt(params: {
         case "triangle":
           obj = {
             ...base,
-            type: tool,
+            type: make,
             x: worldX - SHAPE_DEFAULT.w / 2,
             y: worldY - SHAPE_DEFAULT.h / 2,
             w: SHAPE_DEFAULT.w,
@@ -248,7 +252,7 @@ export function useAddObjectAt(params: {
         upsert(obj);
         logActivity("added", `Created ${obj.type}`);
         // Revert to select so we don't keep spawning more.
-        resetToolAfterUse(setTool, { tool });
+        if (!kind) resetToolAfterUse(setTool, { tool });
         // Auto-enter edit mode for text-bearing objects so the user
         // can type immediately after creation (Miro/Figma convention).
         if (

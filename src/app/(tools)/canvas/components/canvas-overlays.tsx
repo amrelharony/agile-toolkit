@@ -248,3 +248,21 @@ export function EmptyCanvasHint(props: { objectCount: number }) {
     </div>
   );
 }
+
+/**
+ * The ring under a finger held on bare board: the long-press took, and
+ * lifting there opens the board menu (moving on draws a marquee). At
+ * the point in viewport px. It grows in only when motion is allowed.
+ */
+export function HoldRing(props: { at: { x: number; y: number } | null }) {
+  if (!props.at) return null;
+  return (
+    <div
+      aria-hidden="true"
+      data-canvas-export-ignore="true"
+      data-testid="board-hold-ring"
+      className="pointer-events-none absolute h-14 w-14 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent bg-accent/10 motion-safe:animate-in motion-safe:zoom-in-50"
+      style={{ left: props.at.x, top: props.at.y, zIndex: BOARD_Z.holdRing }}
+    />
+  );
+}

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { WhiteboardTable, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useCanvasStore } from "../../use-canvas-store";
+import { tableCellAt, toLocalPoint } from "../../lib/board-hit-test";
 
 /**
  * Renderer for the WhiteboardTable object.
@@ -13,8 +14,9 @@ import { useCanvasStore } from "../../use-canvas-store";
  *   - Per-column width: `columnFractions[i]` is i'th column's share
  *     of total width. Defaults to even distribution.
  *   - Double-click any cell to edit (or press Enter on the selected
- *     table to start at the first cell): an `<input>` overlays the cell,
- *     Enter / Tab / blur commits, Esc cancels.
+ *     table to start at the first cell, or double-tap a cell): an
+ *     `<input>` overlays the cell, Enter / Tab / blur commits, Esc
+ *     cancels.
  *   - Tab during edit moves to the next cell (wraps to next row);
  *     Shift+Tab moves backwards. Enter without Shift moves to the
  *     row below same column (Excel-style).
@@ -68,6 +70,31 @@ export function TableObject({
 
   // ── Cell editing state ──────────────────────────────────────────
   const [editing, setEditing] = useState<{ row: number; col: number } | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  /**
+   * The cell a board edit starts in: the one under a touch double-tap
+   * (the canvas store's edit point, set by the board and read once
+   * here), else the first. Measured from the rendered rows, which grow
+   * with their text, and the table's own scroll.
+   */
+  const firstEditCell = (): { row: number; col: number } => {
+    const { editPoint, setEditPoint } = useCanvasStore.getState();
+    if (!editPoint || editPoint.id !== object.id) return { row: 0, col: 0 };
+    setEditPoint(null);
+    const root = rootRef.current;
+    const heights = Array.from(root?.querySelectorAll("tr") ?? [], (tr) => tr.offsetHeight);
+    const scroll = { x: root?.scrollLeft ?? 0, y: root?.scrollTop ?? 0 };
+    return (
+      tableCellAt(
+        { w: object.w, h: object.h, rows },
+        fractions,
+        heights,
+        toLocalPoint(object, editPoint),
+        scroll
+      ) ?? { row: 0, col: 0 }
+    );
+  };
 
   // Enter on the board opens the first cell; when cell editing ends
   // (Esc, Tab past the last cell, blur) hand the board its flag back so
@@ -82,7 +109,7 @@ export function TableObject({
     if (!boardEditStartedRef.current) {
       boardEditStartedRef.current = true;
       if (readOnly || object.locked || rows.length === 0 || numCols === 0) onEditEnd?.();
-      else setEditing({ row: 0, col: 0 });
+      else setEditing(firstEditCell());
       return;
     }
     if (editing === null) onEditEnd?.();
@@ -263,6 +290,7 @@ export function TableObject({
   // ── Render ──────────────────────────────────────────────────────
   return (
     <div
+      ref={rootRef}
       onPointerDown={onPointerDown}
       data-canvas-object-kind="table"
       style={{

@@ -1,0 +1,193 @@
+/**
+ * A double-tap is read from the board under the finger (PR 5 of the
+ * mobile-first Canvas plan): on an object it edits, as a double-click
+ * does (a card's title, a frame's name and the table cell under the
+ * finger too, which a finger had no way into); on bare board it fits.
+ * It used to fit wherever it landed. The browser's own dblclick for that
+ * double-tap is swallowed, so an object doesn't run its desktop
+ * double-click as well.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cardFixture,
+  frameFixture,
+  imageFixture,
+  stickyFixture,
+  tableFixture,
+} from "./object-fixtures";
+import { GestureHarness, pointerAt, stubBoardLayout, touchPointer } from "./touch-harness";
+
+vi.mock("@/lib/auth/auth-provider", () => ({
+  useAuthOptional: () => ({ status: "anonymous", user: null }),
+}));
+vi.mock("@/lib/utils/toast", () => ({
+  toast: Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
+}));
+// The pinch recognisers aren't under test here.
+vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
+
+import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+/** Two taps at client (x, y) on `el`. */
+function doubleTap(el: Element, x: number, y: number) {
+  for (let i = 0; i < 2; i++) {
+    el.dispatchEvent(touchPointer("pointerdown", { clientX: x, clientY: y }));
+    el.dispatchEvent(touchPointer("pointerup", { clientX: x, clientY: y }));
+  }
+}
+
+describe("useCanvasTouchGestures: double-tap", () => {
+  // The harness viewport sits at (10, 20): client (110, 120) is board (100, 100).
+  const sticky = stickyFixture({ id: "s", x: 100, y: 100, w: 100, h: 100, z: 2 });
+  const frame = frameFixture({ id: "f", x: 300, y: 100, w: 200, h: 150, z: 1 });
+
+  it("on an object: hands it the board point, and doesn't fit", () => {
+    const onObjectDoubleTap = vi.fn();
+    const setCamera = vi.fn();
+    render(
+      <GestureHarness
+        objects={[sticky]}
+        onObjectDoubleTap={onObjectDoubleTap}
+        setCamera={setCamera}
+      />
+    );
+    doubleTap(screen.getByTestId("item"), 160, 170);
+    expect(onObjectDoubleTap).toHaveBeenCalledWith("s", { x: 150, y: 150 });
+    expect(setCamera).not.toHaveBeenCalled();
+  });
+
+  it("on bare board, or an unselected frame's body: fits", () => {
+    const onObjectDoubleTap = vi.fn();
+    const setCamera = vi.fn();
+    const { rerender } = render(
+      <GestureHarness
+        objects={[sticky, frame]}
+        onObjectDoubleTap={onObjectDoubleTap}
+        setCamera={setCamera}
+      />
+    );
+    doubleTap(screen.getByTestId("item"), 30, 40);
+    expect(setCamera).toHaveBeenCalledTimes(1);
+    doubleTap(screen.getByTestId("item"), 410, 200);
+    expect(setCamera).toHaveBeenCalledTimes(2);
+    expect(onObjectDoubleTap).not.toHaveBeenCalled();
+
+    // Its name tab is the frame's; so is all of it once it's selected.
+    doubleTap(screen.getByTestId("item"), 330, 110);
+    expect(onObjectDoubleTap).toHaveBeenLastCalledWith("f", { x: 320, y: 90 });
+    rerender(
+      <GestureHarness
+        objects={[sticky, frame]}
+        selection={["f"]}
+        onObjectDoubleTap={onObjectDoubleTap}
+        setCamera={setCamera}
+      />
+    );
+    doubleTap(screen.getByTestId("item"), 410, 200);
+    expect(onObjectDoubleTap).toHaveBeenLastCalledWith("f", { x: 400, y: 180 });
+    expect(setCamera).toHaveBeenCalledTimes(2);
+  });
+
+  it("swallows the browser's dblclick for the double-tap, for half a second", () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(1_000);
+    render(<GestureHarness objects={[sticky]} onObjectDoubleTap={() => {}} />);
+    const item = screen.getByTestId("item");
+    const seen = vi.fn();
+    item.addEventListener("dblclick", seen);
+    doubleTap(item, 160, 170);
+    item.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(seen).not.toHaveBeenCalled();
+    now.mockReturnValue(1_501);
+    item.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(seen).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a double-tap on the board edits", () => {
+  const BOARD = "board-1";
+  let restoreLayout: () => void;
+
+  beforeEach(() => {
+    restoreLayout = stubBoardLayout();
+    useCanvasStore.setState({
+      selection: [],
+      tool: "select",
+      editingObjectId: null,
+      editPoint: null,
+      camera: { x: 0, y: 0, zoom: 1 },
+      drag: null,
+      marquee: null,
+    });
+  });
+  afterEach(() => restoreLayout());
+
+  function renderBoard(objects: WhiteboardObject[]) {
+    useWorkspaceStore.setState({ whiteboardObjects: objects });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+  }
+  const objectEl = (kind: string) =>
+    document.querySelector(`[data-canvas-object-kind="${kind}"]`) as HTMLElement;
+  /** Two taps at board (x, y) on `el` (client = board at the default camera). */
+  function tapTwice(el: Element, x: number, y: number) {
+    for (let i = 0; i < 2; i++) {
+      fireEvent(el, pointerAt("pointerdown", "touch", x, y));
+      fireEvent(el, pointerAt("pointerup", "touch", x, y));
+    }
+  }
+
+  it("a sticky: its editor opens", () => {
+    renderBoard([stickyFixture({ id: "s", boardId: BOARD, x: 100, y: 100, w: 100, h: 100 })]);
+    tapTwice(objectEl("sticky"), 150, 150);
+    expect(useCanvasStore.getState().editingObjectId).toBe("s");
+    expect(useCanvasStore.getState().selection).toEqual(["s"]);
+  });
+
+  it("a card: its title", () => {
+    renderBoard([cardFixture({ id: "c", boardId: BOARD, x: 100, y: 100, w: 200, h: 120 })]);
+    tapTwice(objectEl("card"), 150, 150);
+    expect(useCanvasStore.getState().editingObjectId).toBe("c");
+  });
+
+  it("a frame: its name, from the name tab", () => {
+    renderBoard([frameFixture({ id: "f", boardId: BOARD, x: 100, y: 100, w: 300, h: 200 })]);
+    tapTwice(objectEl("frame"), 150, 90);
+    expect(useCanvasStore.getState().editingObjectId).toBe("f");
+    expect(screen.getByRole("textbox", { name: "Frame name" })).toBeInTheDocument();
+  });
+
+  it("a table: the cell under the finger", () => {
+    // 200 x 160 at (100, 80): two columns, a header row and a data row.
+    renderBoard([tableFixture({ id: "t", boardId: BOARD })]);
+    const cell = screen.getByText("2");
+    tapTwice(cell, 250, 200);
+    expect(useCanvasStore.getState().editingObjectId).toBe("t");
+    expect(screen.getByRole("textbox", { name: "Row 1, column 2" })).toHaveValue("2");
+    // Read once: Enter on the table later starts at its first cell.
+    expect(useCanvasStore.getState().editPoint).toBeNull();
+  });
+
+  it("nothing for an object with no editor, and no fit either", () => {
+    renderBoard([imageFixture({ id: "i", boardId: BOARD, x: 100, y: 100, w: 100, h: 100 })]);
+    const before = useCanvasStore.getState().camera;
+    tapTwice(objectEl("image"), 150, 150);
+    expect(useCanvasStore.getState().editingObjectId).toBeNull();
+    expect(useCanvasStore.getState().camera).toBe(before);
+  });
+
+  it("a mouse double-click on a frame still edits nothing (desktop unchanged)", () => {
+    renderBoard([frameFixture({ id: "f", boardId: BOARD, x: 100, y: 100, w: 300, h: 200 })]);
+    act(() => {
+      fireEvent.doubleClick(objectEl("frame"));
+    });
+    expect(useCanvasStore.getState().editingObjectId).toBeNull();
+  });
+});
