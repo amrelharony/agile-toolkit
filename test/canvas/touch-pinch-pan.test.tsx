@@ -142,6 +142,41 @@ describe("useCanvasTouchGestures: two-finger pan", () => {
   });
 });
 
+describe("a pinch that takes over a one-finger pan", () => {
+  it("starts from the camera the pan reached, landing its last frame first", () => {
+    // The pan's camera reaches the board a frame late (rAF-throttled):
+    // the rendered camera lags the store's. Started from the rendered
+    // one, the board would jump back by that frame at the hand-over.
+    const order: string[] = [];
+    const throttledSetCamera = Object.assign(
+      vi.fn(() => {
+        order.push("set");
+      }),
+      { flush: vi.fn(() => order.push("flush")) }
+    );
+    const getCamera = vi.fn(() => {
+      order.push("read");
+      return { x: -40, y: -20, zoom: 1 };
+    });
+    render(
+      <GestureHarness
+        camera={{ x: 0, y: 0, zoom: 1 }}
+        getCamera={getCamera}
+        throttledSetCamera={throttledSetCamera}
+      />
+    );
+    const onPinch = gesture.handlers!.onPinch;
+    const memo = onPinch({ origin: [110, 120], offset: [1, 0], event: touch, first: true });
+    expect(order).toEqual(["flush", "read", "set"]);
+    // No jump: the first frame is the camera the pan left.
+    expect(throttledSetCamera).toHaveBeenNthCalledWith(1, { x: -40, y: -20, zoom: 1 });
+    // And the pinch goes on from there.
+    onPinch({ origin: [130, 120], offset: [1, 0], event: touch, first: false, memo });
+    expect(throttledSetCamera).toHaveBeenLastCalledWith({ x: -60, y: -20, zoom: 1 });
+    expect(throttledSetCamera.flush).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("a pinch that takes over a drag at the board's edge", () => {
   it("stops the edge pan: from then on only the fingers move the board", () => {
     const restoreLayout = stubBoardLayout();

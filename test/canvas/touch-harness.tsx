@@ -24,7 +24,9 @@ import {
 
 export function GestureHarness(props: {
   camera?: Camera;
-  throttledSetCamera?: (c: Camera) => void;
+  throttledSetCamera?: ((c: Camera) => void) & { flush?: () => void };
+  /** The live camera (the store's), which can be ahead of `camera`. */
+  getCamera?: () => Camera;
   setCamera?: (c: Camera) => void;
   /** What's on the board, for the double-tap's hit test. */
   objects?: readonly WhiteboardObject[];
@@ -47,6 +49,7 @@ export function GestureHarness(props: {
     presentationFrameIndex: null,
     anyPenActiveRef,
     selection: props.selection,
+    getCamera: props.getCamera,
     onLongPress: props.onLongPress,
     onObjectDoubleTap: props.onObjectDoubleTap,
   });
