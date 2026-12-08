@@ -31,6 +31,14 @@
 import { z } from "zod";
 import { nanoid } from "nanoid";
 import { registry } from "../registry";
+import {
+  dateWords,
+  detailLine,
+  quotedList,
+  quotedWords,
+  shownList,
+  type DetailField,
+} from "../confirm-words";
 import { serverListEntities, serverUpsertEntity } from "../server-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -52,6 +60,7 @@ import {
   daysLabel,
   hoursText,
   localTimeText,
+  minutesText,
   personName,
   placeLabel,
   slotLabel,
@@ -67,18 +76,21 @@ import {
   readRotations,
   rotationFrom,
   savedCadence,
+  sortedSlots,
   withAnswer,
 } from "@/lib/team-time/model";
 import { officeGroups } from "@/lib/team-time/office";
 import { sharedWindows, weekRange, windowLines } from "@/lib/team-time/overlap";
 import { readPoll, readRotation, samePerson } from "@/lib/team-time/rows";
 import {
+  ROTATION_MODE_LABEL,
   ROTATION_PLAN_COUNT,
   burdenTotals,
   fairnessLine,
   nextOccurrences,
 } from "@/lib/team-time/rotation";
 import {
+  ANSWER_LABEL,
   BURDEN_LABEL,
   MEETING_MINUTES,
   QUICK_VOTE_SLOTS,
@@ -91,6 +103,7 @@ import {
   tallies,
 } from "@/lib/team-time/slots";
 import { validatePerson, validatePoll, validateRotation } from "@/lib/team-time/validate";
+import { zoneLabel } from "@/lib/team-time/zones";
 import { WEEKDAY_LABEL } from "@/lib/sprints/cadence";
 
 const ws = () => useWorkspaceStore.getState();
@@ -287,10 +300,11 @@ const SetPersonParams = z.object({
   note: z.string().max(TOOL_TEXT_MAX.text).optional(),
 });
 
-async function setPerson(
-  store: TeamTimeStore,
-  params: z.infer<typeof SetPersonParams>
-): Promise<Out> {
+/**
+ * The row set_person saves (the person's own row updated, or a new one), or
+ * why not. Writes nothing: set_person saves it and its confirm card reads it.
+ */
+async function planPerson(store: TeamTimeStore, params: z.infer<typeof SetPersonParams>) {
   const [raw, roster] = await Promise.all([store.people(), store.roster()]);
   const people = readPeople(raw);
   const teamMemberId = memberIdFor(roster, params.name);
@@ -314,12 +328,24 @@ async function setPerson(
     .filter((r): r is TeamTimePerson => r !== null && r.id !== existing?.id);
   const checked = validatePerson(draft, others);
   if (!checked.ok) {
-    return { saved: false, reason: "invalid", problems: Object.values(checked.errors) };
+    return {
+      refused: { saved: false, reason: "invalid", problems: Object.values(checked.errors) },
+    };
   }
   const now = nowIso();
   const person = existing
     ? editedPerson(existing, checked.values, now)
     : newPerson(checked.values, `ttp_${nanoid(8)}`, now);
+  return { person, existing, roster };
+}
+
+async function setPerson(
+  store: TeamTimeStore,
+  params: z.infer<typeof SetPersonParams>
+): Promise<Out> {
+  const plan = await planPerson(store, params);
+  if (plan.refused) return plan.refused;
+  const { person, existing, roster } = plan;
   await store.putPerson(person);
   return {
     saved: true,
@@ -338,6 +364,41 @@ async function setPerson(
   };
 }
 
+/**
+ * set_person's confirm card line, in the words of the page's Person form:
+ * the person by the name the page shows (the roster's), "New person" for a
+ * new row, then what the call sets: their time zone, their hours
+ * ("09:00–17:30"), their working and office days in words ("Mon–Fri",
+ * never 1 to 5), their office and a note; "Clears the …" for an emptied
+ * one. Null, for the arguments read one by one, when the form's check
+ * would refuse the row.
+ */
+async function personDetail(params: z.infer<typeof SetPersonParams>): Promise<string | null> {
+  const plan = await planPerson(browserStore, params);
+  if ("refused" in plan) return null;
+  const { person, existing, roster } = plan;
+  const fields: DetailField[] = [
+    [existing ? "Person" : "New person", quotedWords(personName(person, roster))],
+  ];
+  if (params.timeZone !== undefined) fields.push(["Time zone", person.timeZone]);
+  if (params.start !== undefined || params.end !== undefined) {
+    fields.push(["Hours", hoursText(person)]);
+  }
+  if (params.workingDays !== undefined) {
+    fields.push(["Working days", daysLabel(person.workingDays)]);
+  }
+  if (person.officeDays?.length && params.officeDays !== undefined) {
+    fields.push(["Office days", daysLabel(person.officeDays)]);
+  } else if (params.officeDays !== undefined && existing?.officeDays?.length) {
+    fields.push(["Clears the office days", ""]);
+  }
+  if (person.site && params.site !== undefined) fields.push(["Office", quotedWords(person.site)]);
+  else if (params.site !== undefined && existing?.site) fields.push(["Clears the office", ""]);
+  if (person.note && params.note !== undefined) fields.push(["Note", quotedWords(person.note)]);
+  else if (params.note !== undefined && existing?.note) fields.push(["Clears the note", ""]);
+  return detailLine(fields, fields.length);
+}
+
 registry.register({
   id: "tool.team_time.set_person",
   toolId: "tool.team_time",
@@ -347,6 +408,7 @@ registry.register({
   description:
     "Add or update one person on Team Time, as the page's People tab does: their IANA time zone (stored in its canonical spelling), working hours on their own clock (HH:MM; an end before the start is a shift past midnight), working days and office days (0 Sunday to 6 Saturday; office days must be working days) and their office. One row per person: the same roster member, or the same name, updates that row, and a name on the roster links the row to the member. For an update, fields left out stay as they are. Returns {saved: true, created, person} or {saved: false, reason: 'invalid', problems[]}.",
   paramsSchema: SetPersonParams,
+  confirmDetail: personDetail,
   handler: async (p) => setPerson(browserStore, p),
   mcpHandler: async (p, ctx) => setPerson(serverStore(ctx.userId), p),
 });
@@ -454,15 +516,20 @@ const CreatePollParams = z
     message: "Give either slots or fromSuggestions, not both.",
   });
 
-async function createPoll(
+/**
+ * The poll create_poll makes at `now`, its times typed or the best of
+ * find_times's, or why not. Writes nothing: create_poll saves it and its
+ * confirm card reads it.
+ */
+async function planPoll(
   store: TeamTimeStore,
-  params: z.infer<typeof CreatePollParams>
-): Promise<Out> {
-  const now = Date.now();
+  params: z.infer<typeof CreatePollParams>,
+  now: number
+) {
   let starts = params.slots ?? [];
   if (params.fromSuggestions !== undefined) {
     const { people } = await team(store);
-    if (people.length === 0) return { created: false, reason: "no_people" };
+    if (people.length === 0) return { refused: { created: false, reason: "no_people" } };
     starts = rankSlots(people, {
       minutes: params.minutes,
       from: now,
@@ -475,9 +542,22 @@ async function createPoll(
     { now, added: starts }
   );
   if (!checked.ok) {
-    return { created: false, reason: "invalid", problems: Object.values(checked.errors) };
+    return {
+      refused: { created: false, reason: "invalid", problems: Object.values(checked.errors) },
+    };
   }
-  const poll = newPoll(checked.values, `ttpoll_${nanoid(8)}`, () => `slot_${nanoid(8)}`, iso(now));
+  return {
+    poll: newPoll(checked.values, `ttpoll_${nanoid(8)}`, () => `slot_${nanoid(8)}`, iso(now)),
+  };
+}
+
+async function createPoll(
+  store: TeamTimeStore,
+  params: z.infer<typeof CreatePollParams>
+): Promise<Out> {
+  const plan = await planPoll(store, params, Date.now());
+  if (plan.refused) return plan.refused;
+  const { poll } = plan;
   await store.putPoll(poll);
   return {
     created: true,
@@ -490,6 +570,27 @@ async function createPoll(
   };
 }
 
+/**
+ * create_poll's confirm card line, in the words of the page's New poll
+ * form: what it's for, its length ("1 h", "45 min") and the times it
+ * offers, in order, as everyone reads them ("Tue 4 Mar 14:00 UTC"), never
+ * as a count. Null, for the arguments read one by one, when the form's
+ * check would refuse the poll.
+ */
+async function pollDetail(params: z.infer<typeof CreatePollParams>): Promise<string | null> {
+  const plan = await planPoll(browserStore, params, Date.now());
+  if ("refused" in plan) return null;
+  const { poll } = plan;
+  return detailLine([
+    ["Poll", quotedWords(poll.title)],
+    ["Length", minutesText(poll.minutes)],
+    [
+      poll.slots.length === 1 ? "Time" : "Times",
+      shownList(sortedSlots(poll).map((x) => slotLabel(x.start))),
+    ],
+  ]);
+}
+
 registry.register({
   id: "tool.team_time.create_poll",
   toolId: "tool.team_time",
@@ -498,6 +599,7 @@ registry.register({
   requiresConfirmation: false,
   description: `Create a Team Time poll for a meeting time, as the page's Find a time tab does: a title, the meeting's length (${MEETING_MINUTES.min}–${MEETING_MINUTES.max} minutes) and either slots (up to ${TEAM_TIME_MAX.slots} ISO date-times with Z or an offset, each in the future and different) or fromSuggestions (1–${QUICK_VOTE_SLOTS} of find_times's best times). The facilitator then records who can make each time (record_answers) and chooses one (choose_slot). Returns {created: true, poll: {id, slots: {id, start, label}[]}} or {created: false, reason: 'invalid' | 'no_people', problems?}.`,
   paramsSchema: CreatePollParams,
+  confirmDetail: pollDetail,
   handler: async (p) => createPoll(browserStore, p),
   mcpHandler: async (p, ctx) => createPoll(serverStore(ctx.userId), p),
 });
@@ -526,19 +628,23 @@ async function findPoll(store: TeamTimeStore, id: string) {
   return raw ? readPoll(raw) : null;
 }
 
-async function recordAnswers(
-  store: TeamTimeStore,
-  params: z.infer<typeof RecordAnswersParams>
-): Promise<Out> {
+/**
+ * The poll with the answers recorded, and the name each answer goes under;
+ * or why not. Writes nothing: record_answers saves it and its confirm card
+ * reads it.
+ */
+async function planAnswers(store: TeamTimeStore, params: z.infer<typeof RecordAnswersParams>) {
   const poll = await findPoll(store, params.pollId);
-  if (!poll) return { recorded: false, reason: "not_found" };
-  if (poll.status === "closed") return { recorded: false, reason: "closed" };
+  if (!poll) return { refused: { recorded: false, reason: "not_found" } };
+  if (poll.status === "closed") return { refused: { recorded: false, reason: "closed" } };
   const ids = new Set(poll.slots.map((s) => s.id));
   const unknown = params.answers
     .flatMap((a) => a.picks.map((p) => p.slotId))
     .filter((id) => !ids.has(id));
   if (unknown.length > 0) {
-    return { recorded: false, reason: "unknown_slot", slotIds: Array.from(new Set(unknown)) };
+    return {
+      refused: { recorded: false, reason: "unknown_slot", slotIds: Array.from(new Set(unknown)) },
+    };
   }
   // A Team Time person answers under the name the page shows, and their
   // answers recorded under the name their row keeps are theirs too.
@@ -556,14 +662,28 @@ async function recordAnswers(
       .map((all) => nameKey(all[0]))
   );
   if (poll.answers.length + newNames.size > TEAM_TIME_MAX.answers) {
-    return { recorded: false, reason: "too_many_people", max: TEAM_TIME_MAX.answers };
+    return {
+      refused: { recorded: false, reason: "too_many_people", max: TEAM_TIME_MAX.answers },
+    };
   }
   const now = nowIso();
   let next = poll;
+  const names: string[] = [];
   for (const a of params.answers) {
     const [first, ...aliases] = namesOf(a.name);
+    names.push(first);
     for (const p of a.picks) next = withAnswer(next, first, p.slotId, p.answer, now, aliases);
   }
+  return { poll, next, names };
+}
+
+async function recordAnswers(
+  store: TeamTimeStore,
+  params: z.infer<typeof RecordAnswersParams>
+): Promise<Out> {
+  const plan = await planAnswers(store, params);
+  if (plan.refused) return plan.refused;
+  const { next } = plan;
   await store.putPoll(next);
   const t = tallies(next);
   return {
@@ -574,6 +694,34 @@ async function recordAnswers(
   };
 }
 
+/**
+ * record_answers' confirm card line: the poll by what it's for and whose
+ * answers it records, by the names the page shows; for one person, their
+ * answers too, as the poll says them ("If needed for Tue 4 Mar 14:00
+ * UTC"). Null, for the arguments read one by one, when the write would
+ * refuse (no such poll, a closed one, a time it doesn't offer, too many
+ * people).
+ */
+async function answersDetail(params: z.infer<typeof RecordAnswersParams>): Promise<string | null> {
+  const plan = await planAnswers(browserStore, params);
+  if ("refused" in plan) return null;
+  const { poll, names } = plan;
+  const who = names.filter((n, i) => names.findIndex((m) => nameKey(m) === nameKey(n)) === i);
+  const fields: DetailField[] = [
+    ["Poll", quotedWords(poll.title)],
+    ["From", quotedList(who, 3)],
+  ];
+  const picks = params.answers.length === 1 ? params.answers[0].picks : [];
+  if (picks.length > 0) {
+    const start = new Map(poll.slots.map((x) => [x.id, x.start]));
+    const said = picks.map(
+      (p) => `${ANSWER_LABEL[p.answer]} for ${slotLabel(start.get(p.slotId) ?? "")}`
+    );
+    fields.push(["Answers", shownList(said)]);
+  }
+  return detailLine(fields);
+}
+
 registry.register({
   id: "tool.team_time.record_answers",
   toolId: "tool.team_time",
@@ -582,6 +730,7 @@ registry.register({
   requiresConfirmation: false,
   description: `Record who can make which time on an open Team Time poll, as the facilitator does on the page: for each person (by name), yes, maybe ("if needed") or no per slot id. A Team Time person's answers are kept under the name the page shows (the roster's), and found under the name their row keeps too. Picks left out stay as they are. Refused on a closed poll. Params: pollId, answers: {name, picks: {slotId, answer}[]}[] (up to ${TEAM_TIME_MAX.answers} people). Returns {recorded: true, answeredBy, tallies: {slotId, label, yes, maybe, no}[], bestSlotId} or {recorded: false, reason: 'not_found' | 'closed' | 'unknown_slot' | 'too_many_people'}.`,
   paramsSchema: RecordAnswersParams,
+  confirmDetail: answersDetail,
   handler: async (p) => recordAnswers(browserStore, p),
   mcpHandler: async (p, ctx) => recordAnswers(serverStore(ctx.userId), p),
 });
@@ -593,17 +742,27 @@ const ChooseSlotParams = z.object({
   slotId: z.string().min(1).max(64).describe("The time to choose (see list_state)."),
 });
 
+/** The poll and the time choose_slot closes it on, or why not; its confirm card reads it too. */
+async function planChoose(store: TeamTimeStore, params: z.infer<typeof ChooseSlotParams>) {
+  const poll = await findPoll(store, params.pollId);
+  if (!poll) return { refused: { chosen: false, reason: "not_found" } };
+  const slot = poll.slots.find((s) => s.id === params.slotId);
+  if (!slot) return { refused: { chosen: false, reason: "unknown_slot" } };
+  if (poll.status === "closed" && poll.chosenSlotId !== slot.id) {
+    return {
+      refused: { chosen: false, reason: "closed", chosenSlotId: poll.chosenSlotId ?? null },
+    };
+  }
+  return { poll, slot };
+}
+
 async function chooseSlot(
   store: TeamTimeStore,
   params: z.infer<typeof ChooseSlotParams>
 ): Promise<Out> {
-  const poll = await findPoll(store, params.pollId);
-  if (!poll) return { chosen: false, reason: "not_found" };
-  const slot = poll.slots.find((s) => s.id === params.slotId);
-  if (!slot) return { chosen: false, reason: "unknown_slot" };
-  if (poll.status === "closed" && poll.chosenSlotId !== slot.id) {
-    return { chosen: false, reason: "closed", chosenSlotId: poll.chosenSlotId ?? null };
-  }
+  const plan = await planChoose(store, params);
+  if (plan.refused) return plan.refused;
+  const { poll, slot } = plan;
   if (poll.status !== "closed") await store.putPoll(chosenPoll(poll, slot.id, nowIso()));
   const { people, name } = await team(store);
   const at = Date.parse(slot.start);
@@ -619,6 +778,24 @@ async function chooseSlot(
   };
 }
 
+/**
+ * choose_slot's confirm card line: the poll by what it's for and the time
+ * it closes on, as everyone reads it ("Tue 4 Mar 14:00 UTC"), and "Already
+ * chosen" when it closed on that time before. Null, for the arguments read
+ * one by one, when the choice would be refused.
+ */
+async function chooseDetail(params: z.infer<typeof ChooseSlotParams>): Promise<string | null> {
+  const plan = await planChoose(browserStore, params);
+  if ("refused" in plan) return null;
+  const { poll, slot } = plan;
+  const fields: DetailField[] = [
+    ["Poll", quotedWords(poll.title)],
+    ["Time", slotLabel(slot.start)],
+  ];
+  if (poll.status === "closed") fields.push(["Already chosen", ""]);
+  return detailLine(fields);
+}
+
 registry.register({
   id: "tool.team_time.choose_slot",
   toolId: "tool.team_time",
@@ -628,6 +805,7 @@ registry.register({
   description:
     "Choose a time on a Team Time poll, as the page's Choose does: the poll closes on that slot. Returns {chosen: true, poll, slot: {id, start, label}, people: {name, localTime, burden}[]} (each person's own time) or {chosen: false, reason: 'not_found' | 'unknown_slot' | 'closed' (already closed on another slot)}.",
   paramsSchema: ChooseSlotParams,
+  confirmDetail: chooseDetail,
   handler: async (p) => chooseSlot(browserStore, p),
   mcpHandler: async (p, ctx) => chooseSlot(serverStore(ctx.userId), p),
 });
@@ -671,17 +849,23 @@ const PlanRotationParams = z.object({
     .describe("Who attends, by name or Team Time person id; left out, everyone."),
 });
 
-async function planRotation(
+/**
+ * The rotation plan_rotation saves at `now` (a new one, or the one named,
+ * keeping its held meetings), with who attends; or why not. Writes
+ * nothing: plan_rotation saves it and its confirm card reads it.
+ */
+async function planRotationSave(
   store: TeamTimeStore,
-  params: z.infer<typeof PlanRotationParams>
-): Promise<Out> {
+  params: z.infer<typeof PlanRotationParams>,
+  now: number
+) {
   const { people, name } = await team(store);
   const [rotations, cadences] = await Promise.all([store.rotations(), store.cadences()]);
   const rawPrev = params.id
     ? rotations.find((r) => r && typeof r === "object" && (r as { id?: unknown }).id === params.id)
     : undefined;
   const prev = rawPrev ? readRotation(rawPrev) : null;
-  if (params.id && !prev) return { saved: false, reason: "not_found" };
+  if (params.id && !prev) return { refused: { saved: false, reason: "not_found" } };
   const unknown: string[] = [];
   const attendees = params.attendees?.map((who) => {
     const p = people.find(
@@ -691,7 +875,9 @@ async function planRotation(
     if (!p) unknown.push(who);
     return p?.id ?? who;
   });
-  if (unknown.length > 0) return { saved: false, reason: "unknown_attendee", names: unknown };
+  if (unknown.length > 0) {
+    return { refused: { saved: false, reason: "unknown_attendee", names: unknown } };
+  }
   // rotationFrom keeps the id (and the held meetings) of each time whose
   // weekday, time and zone stay the same, as the page does.
   const options = params.options.map((o) => ({
@@ -702,9 +888,10 @@ async function planRotation(
   }));
   const checked = validateRotation({ ...params, options, ...(attendees ? { attendees } : {}) });
   if (!checked.ok) {
-    return { saved: false, reason: "invalid", problems: Object.values(checked.errors) };
+    return {
+      refused: { saved: false, reason: "invalid", problems: Object.values(checked.errors) },
+    };
   }
-  const now = Date.now();
   const rotation = rotationFrom(
     checked.values,
     prev,
@@ -712,6 +899,17 @@ async function planRotation(
     () => `opt_${nanoid(8)}`,
     iso(now)
   );
+  return { rotation, prev, people, name, cadences };
+}
+
+async function planRotation(
+  store: TeamTimeStore,
+  params: z.infer<typeof PlanRotationParams>
+): Promise<Out> {
+  const now = Date.now();
+  const plan = await planRotationSave(store, params, now);
+  if (plan.refused) return plan.refused;
+  const { rotation, prev, people, name, cadences } = plan;
   await store.putRotation(rotation);
   const holidays = savedCadence(cadences)?.holidays;
   const next = nextOccurrences(rotation, people, now, ROTATION_PLAN_COUNT, { holidays });
@@ -744,6 +942,34 @@ async function planRotation(
   };
 }
 
+/** A rotation's time as the Rotate tab names it: its label, else "Tue 09:00 London". */
+const optionWords = (o: TeamTimeRotation["options"][number]) =>
+  o.label || `${WEEKDAY_LABEL[o.weekday]} ${o.time} ${zoneLabel(o.timeZone)}`;
+
+/**
+ * plan_rotation's confirm card line, in the words of the Rotate tab's form:
+ * the meeting, the times it moves between by their labels (else weekday,
+ * time and place), how often from which week, how it moves ("In turn",
+ * "Fairest") and who attends, by name, when not everyone. Null, for the
+ * arguments read one by one, when the write would refuse.
+ */
+async function rotationDetail(params: z.infer<typeof PlanRotationParams>): Promise<string | null> {
+  const plan = await planRotationSave(browserStore, params, Date.now());
+  if ("refused" in plan) return null;
+  const { rotation, name } = plan;
+  const every = rotation.everyWeeks === 1 ? "Every week" : `Every ${rotation.everyWeeks} weeks`;
+  const fields: DetailField[] = [
+    ["Meeting", quotedWords(rotation.meeting)],
+    ["Times", shownList(rotation.options.map(optionWords))],
+    ["", `${every} from ${dateWords(rotation.startDate) ?? rotation.startDate}`],
+    ["How it moves", ROTATION_MODE_LABEL[rotation.mode]],
+  ];
+  if (rotation.attendees?.length) {
+    fields.push(["Attendees", quotedList(rotation.attendees.map(name), 3)]);
+  }
+  return detailLine(fields, fields.length);
+}
+
 registry.register({
   id: "tool.team_time.plan_rotation",
   toolId: "tool.team_time",
@@ -752,6 +978,7 @@ registry.register({
   requiresConfirmation: false,
   description: `Create or update a Team Time rotation, as the page's Rotate tab does: a meeting that moves between 2–${TEAM_TIME_MAX.options} times (a weekday and HH:MM on a zone's clock), every 1–4 weeks from startDate, in-turn or fairest, for its attendees (everyone by default). Updating keeps the held and skipped meetings of the times it keeps (the same weekday, time and zone, any spelling of the zone); a changed time starts with none. A past meeting nobody marked counts as held, so the plan goes on after it. Returns {saved: true, created, rotation, next: the next ${ROTATION_PLAN_COUNT} meetings {date, option, start, label, outsideHours: {name, burden}[]}, totals: {name, points}[] (1 per meeting early or late, 2 at night or on a day off, held plus planned), spread, fairness (a sentence to quote)} or {saved: false, reason: 'not_found' | 'unknown_attendee' | 'invalid', problems?}. Mark meetings held or skipped with workspace.team_time_rotation.update (its held list).`,
   paramsSchema: PlanRotationParams,
+  confirmDetail: rotationDetail,
   handler: async (p) => planRotation(browserStore, p),
   mcpHandler: async (p, ctx) => planRotation(serverStore(ctx.userId), p),
 });
