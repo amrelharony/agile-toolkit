@@ -1746,7 +1746,7 @@ describe("P3.10 how teams on the map work together", () => {
     seedTeamMap([ORG_TEAM, OTHER_ORG_TEAM, DATA]);
     useWorkspaceStore.setState({ teamInteractions: [link] });
     const add = action(`${T}.create`);
-    const createCard = (entity: Record<string, unknown>) =>
+    const createCard = (entity: object) =>
       add.confirmDetail!(add.paramsSchema.parse({ entity }) as never);
     const updateCard = (id: string, patch: Record<string, unknown>) =>
       action(`${T}.update`).confirmDetail!({ id, patch } as never);

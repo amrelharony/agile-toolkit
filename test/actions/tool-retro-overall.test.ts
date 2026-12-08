@@ -336,8 +336,10 @@ describe("set_sprint and list_state", () => {
 describe("confirm cards on an overall retro", () => {
   const detail = (name: string, params: Record<string, unknown>) =>
     registry.get(`tool.retro.${name}`)!.confirmDetail!(params as never);
-  const label = (name: string, params: Record<string, unknown>) =>
-    registry.get(`tool.retro.${name}`)!.confirmLabel!(params as never);
+  const label = (name: string, params: Record<string, unknown>) => {
+    const own = registry.get(`tool.retro.${name}`)!.confirmLabel!;
+    return typeof own === "function" ? own(params as never) : own;
+  };
 
   it("start names the overall retro as the page's button does, with its teams", () => {
     const params = { formatId: "overall", teams: [" Checkout ", "payments"] };
