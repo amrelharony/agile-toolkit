@@ -1751,6 +1751,7 @@ export function WhiteboardCanvas({
             chromeInsets={chromeInsets}
             viewportHeight={size.h}
             viewportWidth={size.w}
+            isCoarse={inputClass.isCoarse}
             propertyBar={
               editingObjectId
                 ? null

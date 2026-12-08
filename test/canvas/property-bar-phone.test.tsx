@@ -20,6 +20,13 @@ import {
   BOARD_PORTAL_HOST_ATTR,
   BoardPortalHost,
 } from "@/app/(tools)/canvas/components/board-portal-host";
+import {
+  ALIGN_BAR_H,
+  ALIGN_BAR_H_COARSE,
+  AlignToolbar,
+  alignBarTop,
+} from "@/app/(tools)/canvas/components/align-toolbar";
+import { propertyBarSpan } from "@/app/(tools)/canvas/components/property-panel";
 import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
 
 describe("clampBarCenterX", () => {
@@ -265,5 +272,60 @@ describe("PropertyPanel Tags popover", () => {
     expect(onPatch).toHaveBeenCalledWith([
       expect.objectContaining({ patch: { tags: ["alpha", "beta"] } }),
     ]);
+  });
+});
+
+describe("the align bar", () => {
+  const camera = { x: 0, y: 0, zoom: 1 };
+  const renderBar = (isCoarse = false) =>
+    render(
+      <AlignToolbar
+        selectionBbox={{ x: 100, y: 100, w: 300, h: 100 }}
+        camera={camera}
+        canDistribute
+        onAlign={vi.fn()}
+        onDistribute={vi.fn()}
+        viewportHeight={600}
+        viewportWidth={800}
+        isCoarse={isCoarse}
+      />
+    );
+
+  it("has 44 px buttons on touch, its desktop size kept", () => {
+    renderBar(true);
+    const buttons = screen.getAllByRole("button");
+    expect(buttons).toHaveLength(8);
+    for (const b of buttons) expect(b).toHaveClass("min-touch-coarse", "w-7", "h-7");
+  });
+
+  it("flips above the selection when there's no room below it", () => {
+    // 380-560 px down on a 600 px board: under it, a 38 px bar would end at 610.
+    const low = { x: 300, y: 380, w: 300, h: 180 };
+    const top = alignBarTop(low, camera, 600);
+    expect(top).toBe(380 - 12 - ALIGN_BAR_H);
+    // Room below: under it, as before.
+    expect(alignBarTop({ ...low, y: 100 }, camera, 600)).toBe(292);
+  });
+
+  it("goes over the property bar when that one is above the selection too", () => {
+    const low = { x: 300, y: 380, w: 300, h: 180 };
+    const property = propertyBarSpan(low, camera, 600, false, 0);
+    expect(property.bottom).toBeLessThanOrEqual(380);
+    const top = alignBarTop(low, camera, 600, 0, property);
+    expect(top).toBe(property.top - 8 - ALIGN_BAR_H);
+    expect(top + ALIGN_BAR_H).toBeLessThanOrEqual(property.top);
+  });
+
+  it("counts its touch height, flipping sooner", () => {
+    // Under it from 452: a 38 px bar ends at 490, inside a 505 px board
+    // less 8 px; a 54 px one would end at 506.
+    const sel = { x: 300, y: 340, w: 300, h: 100 };
+    expect(alignBarTop(sel, camera, 505, 0, null, false)).toBe(452);
+    expect(alignBarTop(sel, camera, 505, 0, null, true)).toBe(340 - 12 - ALIGN_BAR_H_COARSE);
+  });
+
+  it("stays under a selection that fills the board, with no room either side", () => {
+    const tall = { x: 300, y: 20, w: 300, h: 560 };
+    expect(alignBarTop(tall, camera, 600)).toBe(592);
   });
 });

@@ -3,9 +3,10 @@
 /**
  * Floating align/distribute toolbar.
  *
- * Renders just above the selection bbox (in screen space) whenever
- * 2+ objects are selected. Hidden on single-select (no align math
- * possible) and on resize/drag in progress (avoid UI thrash).
+ * Renders just below the selection bbox (in screen space; above it when
+ * there's no room below) whenever 2+ objects are selected. Hidden on
+ * single-select (no align math possible) and on resize/drag in progress
+ * (avoid UI thrash).
  *
  * Six align buttons + 2 distribute buttons. Distribute only enables
  * with 3+ objects (with 2, distribute is identical to align).
@@ -53,27 +54,35 @@ interface AlignToolbarProps {
   /** The property bar's band (propertyBarSpan), while it shows: the bar
    * keeps out of it. */
   propertyBar?: { top: number; bottom: number } | null;
+  /** A touch screen: its buttons are 44 px (ALIGN_BAR_H_COARSE tall). */
+  isCoarse?: boolean;
 }
 
 /** The bar's height: its 28 px buttons, padding and border. */
 export const ALIGN_BAR_H = 38;
+/** The same on touch, its buttons 44 px. */
+export const ALIGN_BAR_H_COARSE = 54;
 /** Gap kept between it and the property bar, px. */
 const BARS_GAP = 8;
+/** Gap kept between it and the selection, px. */
+const SELECTION_GAP = 12;
 
-/** A bar at `top` would meet the property bar's band. */
-function meetsBand(top: number, band: { top: number; bottom: number }): boolean {
-  return top < band.bottom + BARS_GAP && top + ALIGN_BAR_H + BARS_GAP > band.top;
+/** A bar `barH` tall at `top` would meet the property bar's band. */
+function meetsBand(top: number, band: { top: number; bottom: number }, barH: number): boolean {
+  return top < band.bottom + BARS_GAP && top + barH + BARS_GAP > band.top;
 }
 
 /**
  * The bar's top, px from the board's top: 12 px under the selection, so
  * the property bar can take the slot above it, and never under the
- * stage's top chrome (`topInset`; a selection mostly above it). The
+ * stage's top chrome (`topInset`; a selection mostly above it). With no
+ * room under the selection (it reaches the board's bottom), it flips
+ * above it, over the property bar when that one is above too. The
  * property bar goes below the selection too when there's no room above
  * (a selection near the top, under the chrome), or to its last resort
  * under the chrome: this bar then goes under it, or, with no room left
  * there, to that top slot (clear of the property bar, which is then
- * below the selection). Where neither fits, under it, off the board's
+ * below the selection). Where nothing fits, under it, off the board's
  * bottom like a selection that runs off it.
  */
 export function alignBarTop(
@@ -81,19 +90,30 @@ export function alignBarTop(
   camera: Camera,
   viewportHeight: number,
   topInset = 0,
-  propertyBar: { top: number; bottom: number } | null = null
+  propertyBar: { top: number; bottom: number } | null = null,
+  coarse = false
 ): number {
-  const below = (bbox.y - camera.y) * camera.zoom + bbox.h * camera.zoom + 12;
+  const barH = coarse ? ALIGN_BAR_H_COARSE : ALIGN_BAR_H;
+  const selTop = (bbox.y - camera.y) * camera.zoom;
+  const below = selTop + bbox.h * camera.zoom + SELECTION_GAP;
   const floor = topInset + BAR_EDGE_MARGIN;
+  const bottomEdge = viewportHeight - BAR_EDGE_MARGIN;
   const top = topInset > 0 ? Math.max(below, floor) : below;
-  if (!propertyBar || !meetsBand(top, propertyBar)) return top;
+  if (top + barH > bottomEdge) {
+    // Above the selection, and above the property bar where that is.
+    const overBar = propertyBar && propertyBar.bottom <= selTop ? propertyBar.top - BARS_GAP : null;
+    const above = (overBar ?? selTop - SELECTION_GAP) - barH;
+    if (above >= floor && !(propertyBar && meetsBand(above, propertyBar, barH))) return above;
+  }
+  if (!propertyBar || !meetsBand(top, propertyBar, barH)) return top;
   const under = propertyBar.bottom + BARS_GAP;
-  if (under + ALIGN_BAR_H <= viewportHeight - BAR_EDGE_MARGIN) return under;
-  return meetsBand(floor, propertyBar) ? under : floor;
+  if (under + barH <= bottomEdge) return under;
+  return meetsBand(floor, propertyBar, barH) ? under : floor;
 }
 
+/** 28 px with a mouse, 44 px on touch. */
 const BTN =
-  "w-7 h-7 rounded flex items-center justify-center text-sub hover:text-text hover:bg-surface-deep transition-colors";
+  "min-touch-coarse w-7 h-7 rounded flex items-center justify-center text-sub hover:text-text hover:bg-surface-deep transition-colors";
 
 function AlignToolbarImpl({
   selectionBbox,
@@ -105,6 +125,7 @@ function AlignToolbarImpl({
   viewportHeight = Infinity,
   viewportWidth = 0,
   propertyBar = null,
+  isCoarse = false,
 }: AlignToolbarProps) {
   const [barRef, barWidth] = useElementWidth();
   // Anchor BELOW the selection bbox (12 px gap) so the property panel
@@ -123,7 +144,14 @@ function AlignToolbarImpl({
     BAR_EDGE_MARGIN,
     chromeInsets.left
   );
-  const top = alignBarTop(selectionBbox, camera, viewportHeight, chromeInsets.top, propertyBar);
+  const top = alignBarTop(
+    selectionBbox,
+    camera,
+    viewportHeight,
+    chromeInsets.top,
+    propertyBar,
+    isCoarse
+  );
 
   return (
     <div
