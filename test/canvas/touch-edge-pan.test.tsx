@@ -26,8 +26,10 @@ import {
   EDGE_PAN_STEP_MS,
   EDGE_PAN_STEP_PX,
   EDGE_PAN_ZONE_PX,
+  clipEdgeRect,
   createEdgeAutoPan,
   edgePanDepth,
+  readVisibleClientRect,
   type EdgeRect,
 } from "@/app/(tools)/canvas/lib/edge-auto-pan";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
@@ -46,6 +48,16 @@ beforeEach(() => {
 afterEach(() => {
   frames.restore();
 });
+
+/** Sets a window property jsdom doesn't lay out; returns the restore. */
+function stubWindow(name: "innerHeight" | "visualViewport", value: unknown): () => void {
+  const previous = Object.getOwnPropertyDescriptor(window, name);
+  Object.defineProperty(window, name, { configurable: true, writable: true, value });
+  return () => {
+    if (previous) Object.defineProperty(window, name, previous);
+    else Reflect.deleteProperty(window, name);
+  };
+}
 
 describe("edgePanDepth", () => {
   it("is 0 away from the edges and grows to 1 on the edge", () => {
@@ -69,6 +81,62 @@ describe("edgePanDepth", () => {
     const safe = { left: 0, top: 56, right: 800, bottom: 520 };
     expect(edgePanDepth(400, 64, safe).y).toBeCloseTo(-0.75);
     expect(edgePanDepth(400, 512, safe).y).toBeCloseTo(0.75);
+  });
+});
+
+describe("what is on screen", () => {
+  // A tablet (768 x 1024) on the page layout: the site header's bottom at
+  // 56, the board from 350 down to 1150, past the window's bottom.
+  const SCREEN: EdgeRect = { left: 0, top: 56, right: 768, bottom: 1024 };
+
+  it("clipEdgeRect cuts the board's rect to what can be seen of it", () => {
+    const board = { left: 0, top: 350, right: 768, bottom: 1150 };
+    expect(clipEdgeRect(board, SCREEN)).toEqual({ left: 0, top: 350, right: 768, bottom: 1024 });
+    // Scrolled: its top runs up under the header.
+    const scrolled = { left: 0, top: -100, right: 768, bottom: 700 };
+    expect(clipEdgeRect(scrolled, SCREEN)).toEqual({ left: 0, top: 56, right: 768, bottom: 700 });
+    // Off screen altogether: no edge to reach.
+    expect(clipEdgeRect({ left: 0, top: 1100, right: 768, bottom: 1900 }, SCREEN)).toBeNull();
+    expect(clipEdgeRect(null, SCREEN)).toBeNull();
+    expect(clipEdgeRect(VIEWPORT, null)).toBe(VIEWPORT);
+  });
+
+  describe("readVisibleClientRect", () => {
+    let header: HTMLElement;
+    beforeEach(() => {
+      header = document.createElement("header");
+      header.dataset.chrome = "header";
+      vi.spyOn(header, "getBoundingClientRect").mockReturnValue({ bottom: 56 } as DOMRect);
+      document.body.append(header);
+    });
+    afterEach(() => header.remove());
+
+    it("is the window below the header, without a visual viewport", () => {
+      const restore = [stubWindow("visualViewport", undefined), stubWindow("innerHeight", 700)];
+      try {
+        expect(readVisibleClientRect()).toEqual({
+          left: 0,
+          top: 56,
+          right: window.innerWidth,
+          bottom: 700,
+        });
+      } finally {
+        restore.forEach((r) => r());
+      }
+    });
+
+    it("is the visual viewport where there is one: a keyboard shrinks it", () => {
+      const viewport = { offsetLeft: 0, offsetTop: 0, width: 390, height: 460 };
+      const restore = stubWindow("visualViewport", viewport);
+      try {
+        expect(readVisibleClientRect()).toEqual({ left: 0, top: 56, right: 390, bottom: 460 });
+        // Panned down past the header (iOS, to a focused field).
+        viewport.offsetTop = 120;
+        expect(readVisibleClientRect()).toEqual({ left: 0, top: 120, right: 390, bottom: 580 });
+      } finally {
+        restore();
+      }
+    });
   });
 });
 
@@ -286,6 +354,24 @@ describe("dragging on the board near its edge", () => {
     expect(camera().y).toBeGreaterThan(0);
     expect(camera().x).toBe(0);
     expect(find("s1")!.y - camera().y).toBeCloseTo(545);
+  });
+
+  it("the edge is the window's where the board runs on below it", () => {
+    // The page layout on a tablet: the board's bottom (600) is below the
+    // window's (500), out of the finger's reach.
+    const restore = stubWindow("innerHeight", 500);
+    try {
+      renderBoard();
+      press(sticky(), "touch", 650, 250);
+      move("touch", 650, 300);
+      move("touch", 650, 495);
+      runFrames(5);
+      expect(camera().y).toBeGreaterThan(0);
+      expect(camera().x).toBe(0);
+      expect(find("s1")!.y - camera().y).toBeCloseTo(445);
+    } finally {
+      restore();
+    }
   });
 
   it("the mouse doesn't: its drags stay as they were", () => {

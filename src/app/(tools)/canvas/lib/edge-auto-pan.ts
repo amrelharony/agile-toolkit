@@ -9,8 +9,10 @@
  * With reduced motion it jumps a fixed step at a time instead of
  * scrolling. The edge rect is asked for on every frame, so the caller can
  * hand over a rect smaller than the viewport (one clear of the board's
- * chrome).
+ * chrome), cut to what is on screen (clipEdgeRect).
  */
+
+import { readHeaderBottom } from "@/lib/layout/use-visible-area";
 
 /** How close to an edge, in screen px, a drag starts panning the board. */
 export const EDGE_PAN_ZONE_PX = 32;
@@ -51,6 +53,42 @@ export function edgePanDepth(
     x: axisDepth(x, rect.left, rect.right, zone),
     y: axisDepth(y, rect.top, rect.bottom, zone),
   };
+}
+
+/**
+ * What can be seen of the page, in client px: the visual viewport where
+ * the browser has one (an on-screen keyboard or a pinch-zoom shrinks it),
+ * else the window, and below the site header, which stays on top as the
+ * page scrolls. Null outside a browser.
+ */
+export function readVisibleClientRect(): EdgeRect | null {
+  if (typeof window === "undefined") return null;
+  const vv = window.visualViewport;
+  const left = vv ? vv.offsetLeft : 0;
+  const top = vv ? vv.offsetTop : 0;
+  return {
+    left,
+    top: Math.max(top, readHeaderBottom()),
+    right: left + (vv ? vv.width : window.innerWidth),
+    bottom: top + (vv ? vv.height : window.innerHeight),
+  };
+}
+
+/**
+ * The part of `rect` that can be seen (`visible`): on the page layout the
+ * board runs on below the window's bottom, and once the page is scrolled,
+ * up under the header, where no finger can reach its edge. Null when none
+ * of it can be seen; `rect` as it is without a visible area.
+ */
+export function clipEdgeRect(rect: EdgeRect | null, visible: EdgeRect | null): EdgeRect | null {
+  if (!rect || !visible) return rect;
+  const clipped = {
+    left: Math.max(rect.left, visible.left),
+    top: Math.max(rect.top, visible.top),
+    right: Math.min(rect.right, visible.right),
+    bottom: Math.min(rect.bottom, visible.bottom),
+  };
+  return clipped.right > clipped.left && clipped.bottom > clipped.top ? clipped : null;
 }
 
 function prefersReducedMotion(): boolean {

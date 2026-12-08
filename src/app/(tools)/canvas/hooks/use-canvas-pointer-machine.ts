@@ -52,7 +52,12 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { resetToolAfterUse } from "../lib/tool-catalog";
 import { advanceGesture } from "../lib/gesture-step";
 import { dragSlopPx, pastDragSlop } from "../lib/gesture-constants";
-import { createEdgeAutoPan, type EdgeRect } from "../lib/edge-auto-pan";
+import {
+  clipEdgeRect,
+  createEdgeAutoPan,
+  readVisibleClientRect,
+  type EdgeRect,
+} from "../lib/edge-auto-pan";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
@@ -190,7 +195,7 @@ export function useCanvasPointerMachine(params: {
   /**
    * The area whose edges pan the board while a finger or pen drags or
    * resizes near one (client px, read on every frame; null: none). The
-   * viewport's rect when not given.
+   * viewport's rect when not given. Either is cut to what is on screen.
    */
   getEdgePanRect?: () => EdgeRect | null;
   clientToWorld: (clientX: number, clientY: number) => { x: number; y: number };
@@ -298,13 +303,19 @@ export function useCanvasPointerMachine(params: {
     shiftKey: boolean;
   } | null>(null);
   const getEdgePanRectRef = useRef(getEdgePanRect);
+  // What can be seen of the page: on the page layout the board runs on
+  // below the window (and, scrolled, under the header), where a finger
+  // can't reach its edge. Read on the gesture's first tracked move, not on
+  // every one: each read forces a layout, and a drag on the board doesn't
+  // scroll the page.
+  const edgePanVisibleRef = useRef<EdgeRect | null>(null);
   // The latest render's frame step (below), so a frame never runs an old one.
   const edgePanFrameRef = useRef<(dx: number, dy: number) => void>(() => {});
   const [edgePan] = useState(() =>
     createEdgeAutoPan({
       getEdgeRect: () => {
         const get = getEdgePanRectRef.current;
-        return get ? get() : viewportRectRef.current;
+        return clipEdgeRect(get ? get() : viewportRectRef.current, edgePanVisibleRef.current);
       },
       onPan: (dx, dy) => edgePanFrameRef.current(dx, dy),
     })
@@ -315,6 +326,7 @@ export function useCanvasPointerMachine(params: {
   const stopEdgePan = useCallback(() => {
     edgePan.stop();
     edgePanPointerRef.current = null;
+    edgePanVisibleRef.current = null;
   }, [edgePan]);
   // No frame may pan a board that's gone.
   useEffect(() => stopEdgePan, [stopEdgePan]);
@@ -1039,6 +1051,7 @@ export function useCanvasPointerMachine(params: {
   const trackEdgePan = useCallback(
     (e: React.PointerEvent, gridFlip: boolean) => {
       if (e.pointerType !== "touch" && e.pointerType !== "pen") return;
+      if (!edgePanPointerRef.current) edgePanVisibleRef.current = readVisibleClientRect();
       edgePanPointerRef.current = {
         clientX: e.clientX,
         clientY: e.clientY,
