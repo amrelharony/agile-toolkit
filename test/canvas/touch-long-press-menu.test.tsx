@@ -25,7 +25,8 @@ import {
   BoardContextMenu,
   BOARD_MENU_COLLISION_PADDING,
   boardMenuItems,
-  boardMenuSide,
+  boardMenuPlacement,
+  boardMenuSize,
   type BoardMenuActions,
   type BoardRole,
 } from "@/app/(tools)/canvas/components/board-context-menu";
@@ -423,11 +424,61 @@ describe("BoardContextMenu", () => {
     );
   });
 
-  it("opens above the finger, or beside it where it fits neither way", () => {
-    // An editor's menu is ~14 rows' worth of 44 px: beside on a landscape phone.
-    expect(boardMenuSide("editor", 400, 915)).toBe("top");
-    expect(boardMenuSide("editor", 187, 375)).toBe("right");
-    // A viewer's one row fits anywhere.
-    expect(boardMenuSide("viewer", 187, 375)).toBe("top");
+  describe("placement", () => {
+    const at = (clientX: number, clientY: number) => ({ clientX, clientY });
+    const menu = boardMenuSize("editor");
+
+    it("measures an editor's menu: nine 44 px rows, six reactions wide", () => {
+      expect(menu).toEqual({ width: 274, height: 431 });
+    });
+
+    it("opens above the finger inside the board, clear of its chrome, on a desktop", () => {
+      const board = { left: 200, top: 150, width: 1100, height: 700 };
+      const screen = { width: 1440, height: 900 };
+      expect(boardMenuPlacement("editor", at(700, 300), board, screen)).toEqual({
+        side: "top",
+        within: "board",
+      });
+      // Mid-board it fits neither above nor below the finger: beside it.
+      expect(boardMenuPlacement("editor", at(700, 500), board, screen)).toEqual({
+        side: "right",
+        within: "board",
+      });
+    });
+
+    it.each([
+      ["375 x 667", { width: 375, height: 667 }, { left: 0, top: 100, width: 375, height: 520 }],
+      ["390 x 844", { width: 390, height: 844 }, { left: 0, top: 100, width: 390, height: 700 }],
+    ])("never opens beside a finger it can't fit beside, on a %s phone", (_size, screen, board) => {
+      // The reported case: mid-screen, where it used to run 92 px off it.
+      expect(boardMenuPlacement("editor", at(180, 330), board, screen).side).toBe("top");
+      for (let x = 0; x <= screen.width; x += 5) {
+        for (let y = board.top; y <= board.top + board.height; y += 5) {
+          const p = boardMenuPlacement("editor", at(x, y), board, screen);
+          if (p.side !== "right") continue;
+          const room = p.within === "screen" ? 8 : BOARD_MENU_COLLISION_PADDING.right;
+          const rightOk = x + 12 + menu.width <= screen.width - room;
+          const leftOk = x - 12 - menu.width >= 8;
+          expect(rightOk || leftOk, `beside at (${x}, ${y})`).toBe(true);
+        }
+      }
+    });
+
+    it("takes the whole screen on a landscape phone, beside the finger", () => {
+      // The board is about 300 px tall: less its chrome, it held ~4 rows.
+      const board = { left: 0, top: 60, width: 812, height: 300 };
+      const screen = { width: 812, height: 375 };
+      expect(boardMenuPlacement("editor", at(400, 200), board, screen)).toEqual({
+        side: "right",
+        within: "screen",
+      });
+    });
+
+    it("fits a viewer's one row above the finger anywhere", () => {
+      const board = { left: 0, top: 60, width: 812, height: 300 };
+      expect(
+        boardMenuPlacement("viewer", at(187, 200), board, { width: 812, height: 375 })
+      ).toEqual({ side: "top", within: "board" });
+    });
   });
 });

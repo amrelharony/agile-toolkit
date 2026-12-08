@@ -80,8 +80,9 @@ import { CanvasObjectMenu } from "./canvas-object-menu";
 import { CanvasTouchTips } from "./canvas-touch-tips";
 import {
   BoardContextMenu,
-  boardMenuSide,
+  boardMenuPlacement,
   type BoardMenuActions,
+  type BoardMenuPlacement,
   type BoardRole,
 } from "./board-context-menu";
 import { SelectMorePill } from "./select-more-pill";
@@ -248,14 +249,16 @@ export function WhiteboardCanvas({
   // The board's long-press menu, where a finger was held on bare board
   // (viewport px, plus the client and board points its rows act at), and
   // the ring under that finger while it's held. Touch only.
-  const [boardMenu, setBoardMenu] = useState<{
-    x: number;
-    y: number;
-    side: "top" | "right";
-    clientX: number;
-    clientY: number;
-    world: Vec2;
-  } | null>(null);
+  const [boardMenu, setBoardMenu] = useState<
+    | ({
+        x: number;
+        y: number;
+        clientX: number;
+        clientY: number;
+        world: Vec2;
+      } & BoardMenuPlacement)
+    | null
+  >(null);
   const [holdAt, setHoldAt] = useState<{ x: number; y: number } | null>(null);
   // Select more (the board menu turns it on): a finger adds each object
   // it presses. Not kept past this board, nor past the Select tool.
@@ -1021,7 +1024,10 @@ export function WhiteboardCanvas({
       setBoardMenu({
         x: at.clientX - rect.left,
         y: at.clientY - rect.top,
-        side: boardMenuSide(boardRole, at.clientY, window.innerHeight),
+        ...boardMenuPlacement(boardRole, at, rect, {
+          width: window.innerWidth,
+          height: window.innerHeight,
+        }),
         clientX: at.clientX,
         clientY: at.clientY,
         world: at.world,
