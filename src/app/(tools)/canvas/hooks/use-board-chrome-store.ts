@@ -35,8 +35,8 @@ export type BoardSheetId =
  *    turns it off. The board resets it on a board switch and whenever the
  *    tool leaves Select.
  *  - `keepToolLocked` — the Tools sheet's "Keep tool selected": a used
- *    tool stays armed, whatever the pointer (lib/tool-catalog's
- *    resetToolAfterUse).
+ *    tool stays armed, whatever the pointer, while the board is compact
+ *    (where the switch is; lib/tool-catalog's toolStaysArmed).
  *  - `keepProportions` — held for the resize handles in a later PR;
  *    nothing reads it yet.
  *  - `sheet` — the one sheet or panel open over the board. They used to

@@ -23,6 +23,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { CanvasTool } from "../use-canvas-store";
+import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 
 /**
@@ -163,9 +164,11 @@ export interface ToolUse {
  * Whether a used tool stays armed rather than going back to Select: the
  * drawing tools (`touchArmed`) on touch and pen, so a second line or a few
  * pen strokes don't each need the tool picked again; and any tool while
- * the Tools sheet's "Keep tool selected" (`keepLocked`) is on. With a
- * mouse and the switch off, every tool goes back to Select, as it always
- * did.
+ * the Tools sheet's "Keep tool selected" (`keepLocked`) is on. That switch
+ * counts only on a compact board, where it can be seen and turned off: a
+ * window widened past compact with it on would otherwise keep a mouse's
+ * tools armed with nothing on the desktop layout to say so. With a mouse
+ * and the switch off, every tool goes back to Select, as it always did.
  *
  * While a tool stays armed, what it made isn't selected: the selection's
  * handles and bars show only on Select, and a pen's next stroke would
@@ -173,7 +176,7 @@ export interface ToolUse {
  */
 export function toolStaysArmed(
   use: ToolUse,
-  keepLocked: boolean = useBoardChromeStore.getState().keepToolLocked
+  keepLocked: boolean = useBoardChromeStore.getState().keepToolLocked && isCompactBoardViewport()
 ): boolean {
   if (keepLocked) return true;
   const touchOrPen = use.pointerType === "touch" || use.pointerType === "pen";

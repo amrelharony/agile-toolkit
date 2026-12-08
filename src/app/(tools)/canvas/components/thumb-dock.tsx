@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties, ReactNode } from "react";
+import { useEffect, type CSSProperties, type ReactNode } from "react";
 import { LayoutGrid, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { AmrSide } from "@/components/agent/mascot/amr-geometry";
@@ -107,6 +107,17 @@ export function ThumbDock({ commenter = false }: { commenter?: boolean }) {
   const sheet = useBoardChromeStore((s) => s.sheet);
   const openSheet = useBoardChromeStore((s) => s.openSheet);
   const closeSheet = useBoardChromeStore((s) => s.closeSheet);
+  // Its sheets go with it (the board no longer compact, or presenting):
+  // left open with nothing to show them, one would hold the board's one
+  // sheet slot, and the AI panel couldn't come back into it.
+  useEffect(
+    () => () => {
+      const chrome = useBoardChromeStore.getState();
+      chrome.closeSheet("tools");
+      chrome.closeSheet("pen");
+    },
+    []
+  );
 
   if (commenter) {
     const commenting = tool === "comment";

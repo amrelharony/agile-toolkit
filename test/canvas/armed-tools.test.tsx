@@ -203,6 +203,7 @@ describe("toolStaysArmed", () => {
 
   it("keeps every tool with Keep tool selected, the switch read from the board's chrome", () => {
     expect(toolStaysArmed({ tool: "rect", pointerType: "mouse" }, true)).toBe(true);
+    document.documentElement.setAttribute(FORCE_COMPACT_ATTR, "");
     useBoardChromeStore.setState({ keepToolLocked: true });
     const setTool = vi.fn();
     expect(resetToolAfterUse(setTool, { tool: "sticky", pointerType: "mouse" })).toBe(false);
@@ -210,5 +211,32 @@ describe("toolStaysArmed", () => {
     useBoardChromeStore.setState({ keepToolLocked: false });
     expect(resetToolAfterUse(setTool, { tool: "sticky", pointerType: "mouse" })).toBe(true);
     expect(setTool).toHaveBeenCalledWith("select");
+  });
+
+  it("counts the switch only on a compact board, where it can be seen", () => {
+    // Turned on in a narrow window, which is then widened: the desktop
+    // layout has no switch to show it or turn it off.
+    useBoardChromeStore.setState({ keepToolLocked: true });
+    const setTool = vi.fn();
+    expect(resetToolAfterUse(setTool, { tool: "rect", pointerType: "mouse" })).toBe(true);
+    expect(setTool).toHaveBeenCalledWith("select");
+  });
+});
+
+describe("Keep tool selected off a compact board", () => {
+  it("leaves a mouse's rectangle selected and the board back on Select", () => {
+    localStorage.removeItem(FORCE_COMPACT_STORAGE_KEY);
+    useBoardChromeStore.setState({ keepToolLocked: true });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("rect"));
+    fireEvent(board(), pointerAt("pointerdown", "mouse", 100, 100));
+    fireEvent(board(), pointerAt("pointermove", "mouse", 200, 180));
+    fireEvent(board(), pointerAt("pointerup", "mouse", 200, 180));
+    const rects = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+      (o) => o.boardId === BOARD && o.type === "rect"
+    );
+    expect(rects).toHaveLength(1);
+    expect(useCanvasStore.getState().tool).toBe("select");
+    expect(useCanvasStore.getState().selection).toEqual([rects[0].id]);
   });
 });

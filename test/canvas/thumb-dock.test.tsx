@@ -310,6 +310,21 @@ describe("ThumbDock", () => {
     expect(useBoardChromeStore.getState().sheet).toBeNull();
   });
 
+  it("closes its sheets when it goes (the board no longer compact)", () => {
+    for (const id of ["tools", "pen"] as const) {
+      const { unmount } = render(<ThumbDock />);
+      act(() => useBoardChromeStore.getState().openSheet(id));
+      unmount();
+      // Nothing left holding the board's one sheet slot.
+      expect(useBoardChromeStore.getState().sheet).toBeNull();
+    }
+    // Another board sheet is left as it is.
+    const { unmount } = render(<ThumbDock />);
+    act(() => useBoardChromeStore.getState().openSheet("ai"));
+    unmount();
+    expect(useBoardChromeStore.getState().sheet).toBe("ai");
+  });
+
   it("gives a commenter Pan and Comment", () => {
     render(<ThumbDock commenter />);
     const bar = screen.getByRole("toolbar", { name: "Commenting" });
