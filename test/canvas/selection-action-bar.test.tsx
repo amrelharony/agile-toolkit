@@ -163,9 +163,12 @@ describe("which of the bar's slots fit", () => {
     corner: "bottomRight" as const,
     mounted: true,
   });
+  /** The row's width at `w` x `h` and a `remPx` root, rem. */
+  const rowRem = (w: number, h: number, remPx = 16) =>
+    dockPlacement(w, remPx, phone(w, h)).containerPx / remPx;
   /** The slots that can go, showing in the row at `w` x `h` and a `remPx` root. */
   const shown = (w: number, h: number, remPx = 16) => {
-    const rem = dockPlacement(w, remPx, phone(w, h)).containerPx / remPx;
+    const rem = rowRem(w, h, remPx);
     return {
       edit: rem >= SELECTION_SHOW_FROM.edit,
       middle: rem >= SELECTION_SHOW_FROM.middle,
@@ -173,11 +176,27 @@ describe("which of the bar's slots fit", () => {
   };
 
   it("counts the middle slot's wider box and the gap before Delete, as the classes say", () => {
-    // Four 44 px slots, Delete's 4 px gap; then a 60 px Duplicate.
-    expect(SELECTION_SHOW_FROM).toEqual({ edit: 12.25, middle: 16.125 });
+    // Four 44 px slots, Delete's 4 px gap; then a 60 px Duplicate. With no
+    // Edit (several objects), Style, a 60 px Duplicate, More and Delete.
+    expect(SELECTION_SHOW_FROM).toEqual({ edit: 12.25, middle: 16.125, middleNoEdit: 13.25 });
     expect(SELECTION_MIDDLE_REM).toBe(3.75);
     expect(SELECTION_SLOT_SHOW.edit).toBe(`hidden @[${SELECTION_SHOW_FROM.edit}rem]:flex`);
     expect(SELECTION_SLOT_SHOW.middle).toBe(`hidden @[${SELECTION_SHOW_FROM.middle}rem]:flex`);
+    expect(SELECTION_SLOT_SHOW.middleNoEdit).toBe(
+      `hidden @[${SELECTION_SHOW_FROM.middleNoEdit}rem]:flex`
+    );
+  });
+
+  it("keeps several objects' Duplicate beside Amr at 360 and 375 px, with no Edit to make room for", () => {
+    for (const [w, h] of [
+      [360, 640],
+      [375, 667],
+      [390, 844],
+    ]) {
+      expect(rowRem(w, h)).toBeGreaterThanOrEqual(SELECTION_SHOW_FROM.middleNoEdit);
+    }
+    // At 200% text, the row over Amr's spot: Style, More and Delete.
+    expect(rowRem(390, 800, 32)).toBeLessThan(SELECTION_SHOW_FROM.middleNoEdit);
   });
 
   it("keeps Edit beside Amr at 360 and 375 px, and all five from 390", () => {
@@ -280,6 +299,10 @@ describe("the selection bar on a compact board", () => {
     select("s1", "r1");
     expect(slotNames()).toEqual(["Style", "Duplicate", "More", "Delete"]);
     expect(screen.getByTestId("board-status-slot")).toHaveTextContent("2 selected");
+    // With no Edit beside it, Duplicate fits a narrower row than with.
+    const duplicate = within(bar()).getByRole("button", { name: "Duplicate" });
+    expect(duplicate).toHaveClass(...SELECTION_SLOT_SHOW.middleNoEdit.split(" "));
+    expect(duplicate).not.toHaveClass(SELECTION_SLOT_SHOW.middle.split(" ")[1]);
     const before = ids().length;
     fireEvent.click(within(bar()).getByRole("button", { name: "Duplicate" }));
     expect(ids().length).toBe(before + 2);

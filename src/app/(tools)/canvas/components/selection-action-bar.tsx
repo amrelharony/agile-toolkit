@@ -50,11 +50,13 @@ const DELETE_GAP_REM = 0.25;
 /**
  * The row width (rem) from which each slot that can go shows: Edit with
  * four slots, Duplicate or Add child with all five, its wider slot and
- * the gap before Delete counted.
+ * the gap before Delete counted. Several objects have no Edit, so their
+ * Duplicate makes four slots (`middleNoEdit`).
  */
 export const SELECTION_SHOW_FROM = {
   edit: dockWidthRem(4) + DELETE_GAP_REM,
   middle: dockWidthRem(5) - DOCK_SLOT_REM + SELECTION_MIDDLE_REM + DELETE_GAP_REM,
+  middleNoEdit: dockWidthRem(4) - DOCK_SLOT_REM + SELECTION_MIDDLE_REM + DELETE_GAP_REM,
 } as const;
 
 /**
@@ -68,6 +70,7 @@ export const SELECTION_SHOW_FROM = {
 export const SELECTION_SLOT_SHOW = {
   edit: "hidden @[12.25rem]:flex",
   middle: "hidden @[16.125rem]:flex",
+  middleNoEdit: "hidden @[13.25rem]:flex",
 } as const;
 
 /** The selected objects, as the board holds them now. */
@@ -143,6 +146,10 @@ export function SelectionActionBar() {
 
   const slots = selectionBarSlots(objects);
   const one = objects.length === 1 ? objects[0] : null;
+  // With no Edit beside it (several objects), the middle slot fits sooner.
+  const middleShow = slots.includes("edit")
+    ? SELECTION_SLOT_SHOW.middle
+    : SELECTION_SLOT_SHOW.middleNoEdit;
   const toggle = (id: "style" | "more") => (sheet === id ? closeSheet(id) : openSheet(id));
 
   return (
@@ -192,7 +199,7 @@ export function SelectionActionBar() {
                 key={slot}
                 label={actions.duplicate.label}
                 icon={actions.duplicate.icon}
-                className={SELECTION_SLOT_SHOW.middle}
+                className={middleShow}
                 wide
                 onClick={actions.duplicate.run}
               />
@@ -203,7 +210,7 @@ export function SelectionActionBar() {
                 key={slot}
                 label="Add child"
                 icon={GitBranchPlus}
-                className={SELECTION_SLOT_SHOW.middle}
+                className={middleShow}
                 wide
                 disabled={!!one?.locked}
                 onClick={() => {
