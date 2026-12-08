@@ -70,7 +70,7 @@ function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: 
     el.setSelectionRange(0, el.value.length);
   }, []);
 
-  // Window-level Esc handler. Previously Esc only fired when focus was
+  // Document-level Esc handler. Previously Esc only fired when focus was
   // INSIDE the find bar (onKeyDown on the wrapper div), so a user who
   // had clicked back onto the canvas couldn't dismiss the bar via Esc.
   // We close when:
@@ -91,19 +91,24 @@ function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: 
         target &&
         (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable) &&
         !insideFindBar;
+      // Either way the key is marked handled, so the board's own Escape
+      // (clear the selection) stands down: closing Find keeps it.
       if (insideFindBar) {
         // Esc in the find bar input — close.
-        e.stopPropagation();
+        e.preventDefault();
         onCloseRef.current();
       } else if (!inForeignInput) {
         // Esc outside any input (canvas / non-input element) — close.
-        e.stopPropagation();
+        e.preventDefault();
         onCloseRef.current();
       }
       // Otherwise: Esc is in some unrelated input. Let it through.
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // On document, not window: document's listeners run before window's,
+    // where the board's shortcuts listen, so the Escape is marked handled
+    // in time whichever mounted first.
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, []);
 
   const hits = useMemo<SearchHit[]>(

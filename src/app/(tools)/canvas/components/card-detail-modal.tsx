@@ -159,12 +159,17 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
       ) {
         return;
       }
-      e.stopPropagation();
+      // Marked handled, so the board's own Escape (clear the selection)
+      // stands down: closing the card never clears the selection.
+      e.preventDefault();
       onCloseRef.current();
     };
     // Non-capture phase — gives form fields a chance to handle Esc first.
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // On document, not window: document's listeners run before window's,
+    // where the board's shortcuts listen, so the Escape is marked handled
+    // in time whichever mounted first.
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, []);
 
   // R11-fix: removed the standalone focus-restore effect — `useFocusTrap`

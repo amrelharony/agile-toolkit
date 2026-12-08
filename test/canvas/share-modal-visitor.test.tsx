@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { AuthContextValue } from "@/lib/auth/types";
+import { defaultCanvasShortcuts, makeShortcutHandler } from "@/lib/whiteboard/keyboard";
 
 const h = vi.hoisted(() => ({
   auth: null as Partial<AuthContextValue> | null,
@@ -61,5 +62,33 @@ describe("canvas ShareModal", () => {
     expect(screen.getByRole("button", { name: "Create link" })).toBeInTheDocument();
     expect(screen.queryByText(/available to the workspace owner/)).toBeNull();
     await waitFor(() => expect(h.listShareTokens).toHaveBeenCalledWith("board-1"));
+  });
+});
+
+describe("canvas ShareModal Escape", () => {
+  it("closes the modal and keeps the board's selection", () => {
+    h.auth = { status: "anonymous", user: null };
+    // The board's shortcuts are on window and were registered first, as on
+    // the page: the modal opens over a board that is already listening.
+    const cancel = vi.fn();
+    const boardKeys = makeShortcutHandler(defaultCanvasShortcuts({ cancel }));
+    window.addEventListener("keydown", boardKeys);
+    try {
+      const onClose = vi.fn();
+      render(<ShareModal boardId="board-1" boardName="Retro board" onClose={onClose} />);
+      fireEvent.keyDown(screen.getByRole("button", { name: "Save template" }), { key: "Escape" });
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(cancel).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener("keydown", boardKeys);
+    }
+  });
+
+  it("leaves Escape in a field to the field", () => {
+    h.auth = { status: "anonymous", user: null };
+    const onClose = vi.fn();
+    render(<ShareModal boardId="board-1" boardName="Retro board" onClose={onClose} />);
+    fireEvent.keyDown(screen.getAllByRole("textbox")[0], { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

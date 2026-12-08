@@ -47,11 +47,16 @@ export function ImportModal({ boardId, onClose }: Props) {
       ) {
         return;
       }
-      e.stopPropagation();
+      // Marked handled, so the board's own Escape (clear the selection)
+      // stands down: closing the modal never clears the selection.
+      e.preventDefault();
       onCloseRef.current();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // On document, not window: document's listeners run before window's,
+    // where the board's shortcuts listen, so the Escape is marked handled
+    // in time whichever mounted first.
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, []);
   const stories = useWorkspaceStore((s) => s.stories);
   const risks = useWorkspaceStore((s) => s.risks);

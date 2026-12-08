@@ -33,10 +33,10 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
 
   // Esc closes the modal — standard a11y pattern. Bubble phase so the
   // search input gets first crack at Esc (browsers commonly use Esc to
-  // clear the IME composition / native autocomplete dropdown). We still
-  // swallow propagation so the canvas-level Esc handler doesn't ALSO
-  // clear the selection at the same time. INPUT/TEXTAREA guard avoids
-  // eating an in-progress search query.
+  // clear the IME composition / native autocomplete dropdown). It marks
+  // the key handled, so the canvas-level Esc handler doesn't ALSO clear
+  // the selection at the same time. INPUT/TEXTAREA guard avoids eating
+  // an in-progress search query.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -51,11 +51,14 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
       ) {
         return;
       }
-      e.stopPropagation();
+      e.preventDefault();
       onCloseRef.current();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // On document, not window: document's listeners run before window's,
+    // where the board's shortcuts listen, so the Escape is marked handled
+    // in time whichever mounted first.
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, []);
   const upsertMany = useWorkspaceStore((s) => s.upsertWhiteboardObjects);
   // R9: previously `useWorkspaceStore((s) => (...).filter(...))` returned

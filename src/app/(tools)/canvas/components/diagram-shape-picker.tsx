@@ -51,7 +51,9 @@ export function DiagramShapePicker({
     return () => document.removeEventListener("pointerdown", onDocPointerDown);
   }, [onClose]);
 
-  // Esc closes.
+  // Esc closes, marked handled so the board's own Escape (clear the
+  // selection) stands down. On document, not window: document's
+  // listeners run before window's, where the board's shortcuts listen.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -59,8 +61,8 @@ export function DiagramShapePicker({
         onClose();
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
 
   // Default positioning when no anchor (component mounted without

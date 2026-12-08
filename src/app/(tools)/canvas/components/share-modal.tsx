@@ -87,13 +87,16 @@ export function ShareModal({ boardId, boardName, onClose }: Props) {
           target.isContentEditable)
       )
         return;
-      // Stop propagation only after we've decided to act, so a stacked
-      // modal underneath doesn't also close on the same keystroke.
-      e.stopPropagation();
+      // Marked handled, so the board's own Escape (clear the selection)
+      // stands down: closing the modal never clears the selection.
+      e.preventDefault();
       onCloseRef.current();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // On document, not window: document's listeners run before window's,
+    // where the board's shortcuts listen, so the Escape is marked handled
+    // in time whichever mounted first.
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, []);
 
   // R11-fix: removed the standalone focus-restore effect — `useFocusTrap`

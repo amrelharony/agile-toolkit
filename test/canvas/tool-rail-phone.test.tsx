@@ -104,7 +104,9 @@ describe("ToolbarLeft diagram picker focus", () => {
   it("gives focus back to the Diagrams button on Escape", () => {
     render(<ToolbarLeft clearBoardBar />);
     const trigger = openPicker();
-    fireEvent.keyDown(window, { key: "Escape" });
+    // From the focused shape, as a real key press starts: the picker
+    // listens on document, ahead of the board's window-level Escape.
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
     expect(screen.queryByRole("menu", { name: "Diagram shape picker" })).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });

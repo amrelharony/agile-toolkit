@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   CANVAS_BOARD_ATTR,
   CANVAS_ZOOM_CHORDS,
@@ -85,6 +87,28 @@ describe("makeShortcutHandler scope", () => {
     press(outside, "z", { metaKey: true });
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(undo).toHaveBeenCalled();
+    cleanup();
+  });
+
+  it("lets a panel's Escape close the panel without clearing the selection", () => {
+    // The board's handler is on window and was there first; a panel that
+    // closes on Escape listens on document, which runs before window, and
+    // marks the key handled.
+    const { inner, cancel, cleanup } = setup();
+    const closePanel = vi.fn();
+    const onPanelKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      closePanel();
+    };
+    document.addEventListener("keydown", onPanelKey);
+    press(inner, "Escape");
+    expect(closePanel).toHaveBeenCalledTimes(1);
+    expect(cancel).not.toHaveBeenCalled();
+    document.removeEventListener("keydown", onPanelKey);
+    // With the panel gone, Escape is the board's again.
+    press(inner, "Escape");
+    expect(cancel).toHaveBeenCalledTimes(1);
     cleanup();
   });
 
@@ -210,6 +234,29 @@ describe("controlOwnsKey", () => {
     document.body.append(input);
     expect(controlOwnsKey(input, "ArrowLeft")).toBe(true);
     expect(controlOwnsKey(input, " ")).toBe(true);
+  });
+});
+
+describe("Escape in the canvas's own panels", () => {
+  // Each one closes on an Escape from document (ahead of the board's
+  // window listener) and marks it handled, so closing it keeps the
+  // selection. A window listener could run after the board's and lose.
+  it.each([
+    "share-modal.tsx",
+    "import-modal.tsx",
+    "template-gallery.tsx",
+    "find-bar.tsx",
+    "card-detail-modal.tsx",
+    "comment-drawer.tsx",
+    "diagram-shape-picker.tsx",
+  ])("%s", (file) => {
+    const src = readFileSync(
+      join(process.cwd(), "src/app/(tools)/canvas/components", file),
+      "utf8"
+    );
+    expect(src).toContain('document.addEventListener("keydown", onKey)');
+    expect(src).not.toContain('window.addEventListener("keydown", onKey)');
+    expect(src).toContain("e.preventDefault();");
   });
 });
 

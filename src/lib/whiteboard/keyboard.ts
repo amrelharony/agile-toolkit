@@ -23,6 +23,10 @@
  * Escape and modifier chords stay window-wide, except the chords listed
  * in `scopedChords` (the board's zoom keys), which also need focus on the
  * board so they don't take over the browser's own page zoom elsewhere.
+ *
+ * An Escape that something else already handled (`defaultPrevented`: a
+ * Radix menu or dialog closing, or one of the canvas's own panels) is
+ * left alone, so closing a menu or dialog never also clears the selection.
  */
 
 type Bindings = Record<string, (e: KeyboardEvent) => void>;
@@ -180,6 +184,9 @@ export function makeShortcutHandler(
 
   return (e: KeyboardEvent) => {
     if (isTextEntryTarget(e.target)) return;
+    // Already handled: a menu, dialog or panel closed on this Escape, and
+    // it must not also cancel the board's gesture or clear its selection.
+    if (e.key === "Escape" && e.defaultPrevented) return;
     const mods: string[] = [];
     if (e.ctrlKey) mods.push("ctrl");
     if (e.shiftKey) mods.push("shift");

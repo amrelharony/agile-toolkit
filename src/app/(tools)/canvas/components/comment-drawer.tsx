@@ -158,13 +158,16 @@ export function CommentDrawer({ thread, onClose }: Props) {
       ) {
         return;
       }
-      // Stop propagation only after we've decided to act so a parent
-      // modal doesn't also close on the same keystroke.
-      e.stopPropagation();
+      // Marked handled, so the board's own Escape (clear the selection)
+      // stands down: closing the drawer never clears the selection.
+      e.preventDefault();
       onCloseRef.current();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // On document, not window: document's listeners run before window's,
+    // where the board's shortcuts listen, so the Escape is marked handled
+    // in time whichever mounted first.
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, []);
 
   // Focus restore — when the drawer unmounts, return focus to whatever
