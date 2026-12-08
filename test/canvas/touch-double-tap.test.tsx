@@ -257,12 +257,57 @@ describe("a double-tap on the board edits", () => {
     expect(useCanvasStore.getState().editingObjectId).toBeNull();
     expect(useCanvasStore.getState().camera).toBe(before);
   });
+});
 
-  it("a mouse double-click on a frame still edits nothing (desktop unchanged)", () => {
+describe("a mouse double-click edits too", () => {
+  const BOARD = "board-1";
+  let restoreLayout: () => void;
+
+  beforeEach(() => {
+    restoreLayout = stubBoardLayout();
+    useCanvasStore.setState({
+      selection: [],
+      tool: "select",
+      editingObjectId: null,
+      editPoint: null,
+      camera: { x: 0, y: 0, zoom: 1 },
+      drag: null,
+      marquee: null,
+    });
+  });
+  afterEach(() => restoreLayout());
+
+  function renderBoard(objects: WhiteboardObject[]) {
+    useWorkspaceStore.setState({ whiteboardObjects: objects });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+  }
+  const objectEl = (kind: string) =>
+    document.querySelector(`[data-canvas-object-kind="${kind}"]`) as HTMLElement;
+
+  it("a card's title (the plan's shared desktop fix)", () => {
+    renderBoard([cardFixture({ id: "c", boardId: BOARD, x: 100, y: 100, w: 200, h: 120 })]);
+    act(() => {
+      fireEvent.doubleClick(objectEl("card"));
+    });
+    expect(useCanvasStore.getState().editingObjectId).toBe("c");
+    expect(useCanvasStore.getState().selection).toEqual(["c"]);
+    expect(screen.getByRole("textbox", { name: "Card title" })).toBeInTheDocument();
+  });
+
+  it("a frame's name", () => {
     renderBoard([frameFixture({ id: "f", boardId: BOARD, x: 100, y: 100, w: 300, h: 200 })]);
     act(() => {
       fireEvent.doubleClick(objectEl("frame"));
     });
-    expect(useCanvasStore.getState().editingObjectId).toBeNull();
+    expect(useCanvasStore.getState().editingObjectId).toBe("f");
+    expect(screen.getByRole("textbox", { name: "Frame name" })).toBeInTheDocument();
+  });
+
+  it("a table's cell, by the cell's own double-click", () => {
+    renderBoard([tableFixture({ id: "t", boardId: BOARD })]);
+    act(() => {
+      fireEvent.doubleClick(screen.getByText("2"));
+    });
+    expect(screen.getByRole("textbox", { name: "Row 1, column 2" })).toHaveValue("2");
   });
 });

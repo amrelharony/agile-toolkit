@@ -56,9 +56,9 @@ const isPinchFinger = (e: React.PointerEvent, multiTouchRef: RefObject<boolean>)
  *    to consume).
  *
  *  - `onObjectDoubleClick` — enter inline-edit mode for text-bearing
- *    objects (sticky / text / shape). A touch double-tap passes the
- *    board point too, and also edits a card's title, a frame's name or
- *    the table cell under the finger.
+ *    objects (sticky / text / shape), a card's title and a frame's name.
+ *    A touch double-tap passes the board point too, and also edits the
+ *    table cell under the finger.
  *
  *  On touch (the touch model), a finger on an unselected frame's or
  *  kanban's body, or on any object for a read-only user, is a press on
@@ -406,13 +406,13 @@ export function useObjectInteractions(params: {
       if (readOnly) return;
       const obj = objectsById.get(id);
       if (!obj) return;
-      // A touch double-tap (with its board point) edits the rest of what
-      // Enter edits, and a frame's name: a finger has no other way in.
-      const touchEditable =
-        world !== undefined &&
-        (obj.type === "card" || obj.type === "frame" || obj.type === "table");
+      // A card's title and a frame's name open too. A table opens the
+      // cell under a touch double-tap's board point; a mouse's
+      // double-click reaches its cells directly (TableObject).
       const editable =
-        touchEditable ||
+        obj.type === "card" ||
+        obj.type === "frame" ||
+        (world !== undefined && obj.type === "table") ||
         obj.type === "sticky" ||
         obj.type === "text" ||
         obj.type === "rect" ||
@@ -420,8 +420,6 @@ export function useObjectInteractions(params: {
         obj.type === "diamond" ||
         obj.type === "triangle" ||
         // Connectors: double-click anywhere on the path opens label edit.
-        // Frame/kanban/timer/card already have their own edit paths
-        // (label tab / detail modal) so they're handled elsewhere.
         obj.type === "connector" ||
         // Mind-map nodes: double-click opens the node's text editor.
         obj.type === "mindMapNode" ||
