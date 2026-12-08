@@ -1755,8 +1755,11 @@ export function WhiteboardCanvas({
 
       <ConnectorBanner tool={tool} pendingConnectorFromId={pendingConnectorFromId} />
 
-      {/* Select more's pill takes the hint's place on touch while it's on. */}
-      {!(selectMore && !readOnly) && <EmptyCanvasHint objectCount={objects.length} />}
+      {/* Select more's pill takes the hint's place on touch while it's on,
+          and the connector banner takes it while Connector is armed. */}
+      {!(selectMore && !readOnly) && tool !== "connector" && (
+        <EmptyCanvasHint objectCount={objects.length} />
+      )}
 
       {/* First-visit touch tips, inside the board (was a bottom toast
           over the tool rail and Amr). They wait for the board's first

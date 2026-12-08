@@ -184,10 +184,22 @@ export function SpotlightCutout(props: {
 }
 
 /**
- * Tiny instructional banner top-centre when the connector tool is
- * active. Two states: pre-source-click and post-source-click. Hidden
- * outside connector tool. pointer-events: none so it never steals
- * clicks from the canvas underneath.
+ * Where the connector banner sits: bottom-centre. It used to be
+ * top-centre, which is the board toolbar's place: the board viewport is
+ * its own stacking context now (lib/layers.ts), so the toolbar, out on the
+ * stage, would paint over it. Below `sm` with a mouse it sits above the
+ * zoom bar in the bottom-right corner; on a touch screen it takes the
+ * empty-board hint's place, above the zoom controls on the left
+ * (EMPTY_HINT_TOUCH_PLACE), and wraps rather than run off the board.
+ */
+export const CONNECTOR_BANNER_PLACE =
+  "bottom-3 left-1/2 -translate-x-1/2 pointer-fine:[@media(max-width:639px)]:bottom-16 pointer-coarse:bottom-[8.5rem] sm:pointer-coarse:bottom-[4.75rem] pointer-coarse:left-[4.5rem] pointer-coarse:right-3 pointer-coarse:translate-x-0";
+
+/**
+ * Tiny instructional banner when the connector tool is active
+ * (CONNECTOR_BANNER_PLACE). Two states: pre-source-click and
+ * post-source-click. Hidden outside connector tool. pointer-events: none
+ * so it never steals clicks from the canvas underneath.
  */
 export function ConnectorBanner(props: {
   tool: CanvasTool;
@@ -197,9 +209,10 @@ export function ConnectorBanner(props: {
   if (tool !== "connector") return null;
   return (
     <div
-      className={`absolute top-3 left-1/2 -translate-x-1/2 ${BOARD_Z.connectorBanner} pointer-events-none`}
+      data-testid="connector-banner"
+      className={`absolute ${CONNECTOR_BANNER_PLACE} ${BOARD_Z.connectorBanner} pointer-events-none`}
     >
-      <div className="bg-card border border-accent text-accent text-xs px-3 py-1.5 rounded-full font-mono backdrop-blur-sm">
+      <div className="w-max max-w-full bg-card border border-accent text-accent text-xs px-3 py-1.5 rounded-2xl font-mono backdrop-blur-sm">
         {pendingConnectorFromId
           ? "Now click the target object · Esc to cancel"
           : "Click the source object, then click the target"}
