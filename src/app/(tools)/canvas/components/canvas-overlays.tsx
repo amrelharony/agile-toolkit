@@ -300,6 +300,15 @@ export const EMPTY_HINT_TOUCH_PLACE =
   "pointer-coarse:bottom-[8.5rem] sm:pointer-coarse:bottom-[4.75rem] pointer-coarse:left-[4.5rem] pointer-coarse:right-3 pointer-coarse:translate-x-0 pointer-coarse:text-left";
 
 /**
+ * On a compact board, with no rail or zoom bars: centred over its bottom
+ * row (the dock, the utility pill and the status slot, whose room the
+ * stage publishes as --board-chrome-bottom). Important: the touch and
+ * width placements above set the same properties.
+ */
+export const EMPTY_HINT_COMPACT =
+  "compact-board:!bottom-[calc(var(--board-chrome-bottom,0px)+0.5rem)] compact-board:!left-2 compact-board:!right-2 compact-board:!translate-x-0 compact-board:!text-center";
+
+/**
  * Bottom-edge hint for empty boards. The centred CTA card ("Start
  * your board" with Templates / Import buttons) lives in
  * canvas-client.tsx — this hint sits at the bottom edge so it doesn't
@@ -314,7 +323,7 @@ export function EmptyCanvasHint(props: { objectCount: number }) {
   if (props.objectCount !== 0) return null;
   return (
     <div
-      className={`absolute bottom-3 left-1/2 -translate-x-1/2 pointer-events-none text-xs text-sub font-mono text-center ${EMPTY_HINT_TOUCH_PLACE}`}
+      className={`absolute bottom-3 left-1/2 -translate-x-1/2 pointer-events-none text-xs text-sub font-mono text-center ${EMPTY_HINT_TOUCH_PLACE} ${EMPTY_HINT_COMPACT}`}
       data-canvas-export-ignore="true"
     >
       <span className="pointer-coarse:hidden">

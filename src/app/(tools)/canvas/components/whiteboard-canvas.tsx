@@ -1931,7 +1931,13 @@ export function WhiteboardCanvas({
           (canvas-client), which sits in the tips' band on a phone or a
           short landscape board, and its hint (EmptyCanvasHint) already
           gives the drag to pan and the pinch. Back to empty, they go. */}
-      {objects.length > 0 && <CanvasTouchTips enabled={inputClass.isCoarse} readOnly={readOnly} />}
+      {objects.length > 0 && (
+        <CanvasTouchTips
+          enabled={inputClass.isCoarse}
+          readOnly={readOnly}
+          canComment={canComment}
+        />
+      )}
     </div>
   );
 }

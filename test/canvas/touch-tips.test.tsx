@@ -4,10 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import {
   CanvasTouchTips,
+  TOUCH_TIPS_COMPACT,
   TOUCH_TIPS_MS,
   TOUCH_TIPS_SEEN_KEY,
   touchTipsCopy,
 } from "@/app/(tools)/canvas/components/canvas-touch-tips";
+import { COMPACT_BOARD_MEDIA } from "@/lib/layout/breakpoints";
 
 /**
  * First-visit touch tips (mobile audit #72): they were a 7 s bottom toast
@@ -123,6 +125,45 @@ describe("CanvasTouchTips", () => {
     } finally {
       if (original === undefined) delete g.IntersectionObserver;
       else g.IntersectionObserver = original;
+    }
+  });
+
+  it("says what a compact board's dock holds, first", () => {
+    expect(touchTipsCopy(false, "tools")).toMatchInlineSnapshot(
+      `"Tools are in the dock below · Drag to pan · Pinch to zoom · Long-press for more · Double-tap an item to edit"`
+    );
+    expect(touchTipsCopy(true, "comment")).toMatchInlineSnapshot(
+      `"Comment is in the dock below · Drag to pan · Pinch to zoom · Long-press for more"`
+    );
+    // A viewer has no dock: the copy is as it was.
+    expect(touchTipsCopy(true, null)).toBe(touchTipsCopy(true));
+  });
+
+  it("stands over a compact board's dock, saying what's in it", () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((query: string) =>
+      ({
+        matches: query === COMPACT_BOARD_MEDIA,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList) as typeof window.matchMedia;
+    try {
+      const { unmount } = render(<CanvasTouchTips enabled readOnly={false} />);
+      const note = screen.getByRole("note");
+      expect(note).toHaveTextContent(touchTipsCopy(false, "tools"));
+      // Over the bottom row (its room, as the stage publishes it), across
+      // the board: no rail to clear, and the top bar has the top.
+      expect(TOUCH_TIPS_COMPACT).toBe(
+        "compact-board:!top-auto compact-board:!bottom-[calc(var(--board-chrome-bottom,0px)+0.5rem)] compact-board:!left-2 compact-board:!right-2"
+      );
+      expect(note).toHaveClass(...TOUCH_TIPS_COMPACT.split(" "));
+      unmount();
+      localStorage.clear();
+      render(<CanvasTouchTips enabled readOnly canComment />);
+      expect(screen.getByRole("note")).toHaveTextContent(touchTipsCopy(true, "comment"));
+    } finally {
+      window.matchMedia = real;
     }
   });
 

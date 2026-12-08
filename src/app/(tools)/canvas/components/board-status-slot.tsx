@@ -16,6 +16,16 @@ import { CONNECTOR_BANNER_PLACE } from "./canvas-overlays";
 export const STATUS_SLOT_WIDTH =
   "w-max max-w-[calc(100%-1.5rem)] pointer-coarse:max-w-[calc(100%-5.25rem)]";
 
+/**
+ * On a compact board: right over its bottom row (the dock and the utility
+ * pill: the room they take, --board-dock-room, which the stage measures),
+ * from the row's start and no wider than the row, so it's never under
+ * Amr. Important: the touch and width placements above set the same
+ * properties.
+ */
+export const STATUS_SLOT_COMPACT =
+  "compact-board:!bottom-[calc(var(--board-dock-room,3.875rem)+0.5rem)] compact-board:!left-[var(--board-row-left,0.5rem)] compact-board:!right-auto compact-board:!translate-x-0 compact-board:!max-w-[calc(100%-var(--board-row-left,0.5rem)-var(--board-row-right,0.5rem))]";
+
 const noSubscribe = () => () => {};
 const noVoice = () => null;
 
@@ -137,7 +147,8 @@ export function useSayBoardStatus(status: BoardStatus | null): void {
  * only Select more, as its pill did before.
  *
  * It sits where the connector banner does (CONNECTOR_BANNER_PLACE): above
- * the zoom controls on touch, bottom-centre with a mouse. Each status is
+ * the zoom controls on touch, bottom-centre with a mouse; on a compact
+ * board, over its dock and utility pill (STATUS_SLOT_COMPACT). Each status is
  * said once by the board's live region as it appears. A press on its
  * button leaves focus on the board, so the board's keys still work once
  * the slot is gone.
@@ -161,7 +172,7 @@ export function BoardStatusSlot({
       // starts 4.5rem in (CONNECTOR_BANNER_PLACE), where a width of its
       // own outranks its `right`, so the cap counts that start too: a
       // long status truncates rather than run its button off the board.
-      className={`absolute ${CONNECTOR_BANNER_PLACE} ${STATUS_SLOT_WIDTH} flex items-center gap-1 rounded-full border border-accent/50 bg-card/95 py-0 pl-3 pr-0 text-xs font-mono text-text shadow-lg backdrop-blur-sm`}
+      className={`absolute ${CONNECTOR_BANNER_PLACE} ${STATUS_SLOT_WIDTH} ${STATUS_SLOT_COMPACT} flex items-center gap-1 rounded-full border border-accent/50 bg-card/95 py-0 pl-3 pr-0 text-xs font-mono text-text shadow-lg backdrop-blur-sm`}
       style={{ zIndex: BOARD_Z.statusSlot }}
     >
       <span className="min-w-0 truncate">{status.text}</span>

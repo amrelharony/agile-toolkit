@@ -18,6 +18,7 @@ vi.mock("@/lib/utils/toast", () => ({
 vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { STATUS_SLOT_COMPACT } from "@/app/(tools)/canvas/components/board-status-slot";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { SELECT_MORE_ANNOUNCEMENT } from "@/app/(tools)/canvas/lib/pick-status";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
@@ -103,6 +104,25 @@ describe("the status slot on a compact board", () => {
     const [text, button] = Array.from(el.children) as HTMLElement[];
     expect(text).toHaveClass("min-w-0", "truncate");
     expect(button).toHaveClass("shrink-0", "min-h-11", "min-w-11");
+  });
+
+  it("stands over the dock and the utility pill, as wide as their row", () => {
+    // Mobile-first Canvas PR 8: no tool rail to clear; the stage measures
+    // the room the row takes (--board-dock-room) and publishes its box.
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("connector"));
+    const el = slot()!;
+    expect(el).toHaveClass(...STATUS_SLOT_COMPACT.split(" "));
+    expect(STATUS_SLOT_COMPACT).toContain(
+      "compact-board:!bottom-[calc(var(--board-dock-room,3.875rem)+0.5rem)]"
+    );
+    expect(STATUS_SLOT_COMPACT).toContain("compact-board:!left-[var(--board-row-left,0.5rem)]");
+    // Every class there is compact-only and important (the touch and
+    // width placements set the same properties).
+    for (const c of STATUS_SLOT_COMPACT.split(" "))
+      expect(c.startsWith("compact-board:!")).toBe(true);
+    // Fits keep above it, and the toasts go over it.
+    expect(el).toHaveAttribute("data-board-chrome", "bottom");
   });
 
   it("says Select more's instruction once, then lets the selection speak", () => {
