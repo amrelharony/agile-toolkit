@@ -9,7 +9,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { shapeFixture, stickyFixture } from "./object-fixtures";
+import { frameFixture, shapeFixture, stickyFixture } from "./object-fixtures";
 import { pointerAt, stubBoardLayout, stubFrames } from "./touch-harness";
 
 vi.mock("@/lib/auth/auth-provider", () => ({
@@ -89,6 +89,8 @@ function renderBoard() {
 const board = () => screen.getByRole("application");
 const objectEl = (id: string) =>
   document.querySelector(`[data-canvas-object-id="${id}"]`) as HTMLElement;
+const tabEl = (id: string) =>
+  document.querySelector(`[data-canvas-title-tab="${id}"]`) as HTMLElement;
 const peek = () => screen.getByRole("dialog", { name: "Style" });
 const queryPeek = () => screen.queryByRole("dialog", { name: "Style" });
 const find = (id: string) =>
@@ -252,6 +254,37 @@ describe("the touch reveal", () => {
     act(() => frames.run(2));
     expect(find("r1")).toMatchObject({ x: 470, y: 480 });
     expect(useCanvasStore.getState().camera).toEqual({ x: 0, y: 0, zoom: 1 });
+  });
+
+  describe("a frame tapped by its name", () => {
+    // The top bar's 44 px and the bottom row's 60: the room (less its
+    // 8 px margin) runs from 52 to 532, 480 px.
+    beforeEach(() => {
+      stubChrome((el) => {
+        const edge = el.getAttribute("data-board-chrome");
+        if (edge === "top") return [0, 0, 800, 44];
+        return edge === "bottom" && el.getAttribute("role") === "toolbar"
+          ? [0, 540, 800, 600]
+          : null;
+      });
+    });
+
+    function tapName(frame: WhiteboardObject) {
+      useWorkspaceStore.setState({ whiteboardObjects: [frame] });
+      render(<div data-board-chrome="top" />);
+      renderBoard();
+      // Its name tab sits over its top edge (26 px).
+      tap(tabEl(frame.id), frame.x + 30, frame.y - 15);
+      expect(useCanvasStore.getState().selection).toEqual([frame.id]);
+      act(() => frames.run(2));
+    }
+
+    it("stays where it is when it's taller than the room, its name kept out from under the top bar", () => {
+      // Its top, and the name over it, well down the room; its body runs
+      // off past the bottom row.
+      tapName(frameFixture({ id: "f1", boardId: BOARD, x: 100, y: 200, w: 600, h: 900 }));
+      expect(useCanvasStore.getState().camera).toEqual({ x: 0, y: 0, zoom: 1 });
+    });
   });
 
   describe("in Select more", () => {

@@ -122,11 +122,13 @@ export function fitToRects(
 /** The camera's x (or y) that brings [lo, hi] into [safeLo, safeHi], or `at`. */
 function panAxis(at: number, lo: number, hi: number, safeLo: number, safeHi: number): number {
   if (hi - lo > safeHi - safeLo) {
-    // Larger than the room: it fills the room, by the least pan that does
-    // (its near edge to the room's edge), and where it already does, it
-    // stays (a frame tapped by its name keeps that name under the finger).
-    if (lo > safeLo) return at + lo - safeLo;
-    if (hi < safeHi) return at + hi - safeHi;
+    // Larger than the room, so it can't all show: where any of it is in the
+    // room it stays, as the person put it (a frame tapped by its name keeps
+    // that name under the finger, a big image the part the finger is on).
+    // Only one out of the room altogether comes in, its near edge to the
+    // room's edge, filling it.
+    if (lo >= safeHi) return at + lo - safeLo;
+    if (hi <= safeLo) return at + hi - safeHi;
     return at;
   }
   if (lo < safeLo) return at + lo - safeLo;
@@ -138,10 +140,10 @@ function panAxis(at: number, lo: number, hi: number, safeLo: number, safeHi: num
  * Pan (never zoom) just far enough to bring `rect` (world units) inside
  * `safe` (viewport px, e.g. lib board-safe-rect's rect clear of the
  * chrome), less `margin` px on each side. Already inside: the camera as it
- * is. Along an axis it's larger than the room, it is made to fill the
- * room by the least pan, and left where it already does. A touch
- * selection is revealed this way, with the view the person chose kept as
- * it was.
+ * is. Along an axis it's larger than the room, it is left where any of it
+ * is in the room, and brought in to fill the room (its near edge to the
+ * room's) only from out of it altogether. A touch selection is revealed
+ * this way, with the view the person chose kept as it was.
  */
 export function panRectIntoView(cam: Camera, rect: Rect, safe: Rect, margin = 8): Camera {
   const z = safeZoom(cam.zoom);

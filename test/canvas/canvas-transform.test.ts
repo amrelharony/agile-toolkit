@@ -149,15 +149,28 @@ describe("panRectIntoView", () => {
     expect(panRectIntoView(c, { x: 4, y: -50, w: 1000, h: 700 }, safe)).toBe(c);
   });
 
-  it("brings a rect larger than the room to fill it by the least pan", () => {
-    // Its left edge in the room, leaving room empty: that edge to the room's.
-    const right = panRectIntoView(cam(0, 0, 1), { x: 100, y: 100, w: 1000, h: 100 }, safe);
-    expect(right.zoom).toBe(1);
-    expect(worldToScreen({ x: 100, y: 100 }, right).x).toBeCloseTo(8);
-    expect(right.y).toBe(0);
-    // Its right edge in the room: that edge to the room's.
-    const left = panRectIntoView(cam(0, 0, 1), { x: -800, y: 100, w: 1000, h: 100 }, safe);
-    expect(worldToScreen({ x: 200, y: 100 }, left).x).toBeCloseTo(392);
+  it("leaves a rect larger than the room where any of it is in the room", () => {
+    const c = cam(0, 0, 1);
+    // A frame taller than the room, its top (and the name tab over it)
+    // well down the room, its body running off past the dock.
+    expect(panRectIntoView(c, { x: 50, y: 200, w: 100, h: 900 }, safe)).toBe(c);
+    // Its bottom in the room, its top off above the board.
+    expect(panRectIntoView(c, { x: 50, y: -800, w: 100, h: 900 }, safe)).toBe(c);
+    // Wider than the room, its left edge in it; its right edge in it.
+    expect(panRectIntoView(c, { x: 100, y: 100, w: 1000, h: 100 }, safe)).toBe(c);
+    expect(panRectIntoView(c, { x: -800, y: 100, w: 1000, h: 100 }, safe)).toBe(c);
+  });
+
+  it("brings a rect larger than the room, out of it altogether, in to fill it", () => {
+    // All of it under the dock: its top to the room's top.
+    const up = panRectIntoView(cam(0, 0, 1), { x: 50, y: 600, w: 100, h: 900 }, safe);
+    expect(up.zoom).toBe(1);
+    expect(up.x).toBe(0);
+    expect(worldToScreen({ x: 50, y: 600 }, up).y).toBeCloseTo(8);
+    // All of it off to the left: its right edge to the room's right.
+    const left = panRectIntoView(cam(0, 0, 1), { x: -1100, y: 100, w: 1000, h: 100 }, safe);
+    expect(worldToScreen({ x: -100, y: 100 }, left).x).toBeCloseTo(392);
+    expect(left.y).toBe(0);
   });
 
   it("returns the camera for non-finite input", () => {
