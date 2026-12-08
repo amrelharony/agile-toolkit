@@ -10,21 +10,7 @@ import {
   type CSSProperties,
 } from "react";
 import { useShallow } from "zustand/react/shallow";
-import {
-  LayoutTemplate,
-  FileInput,
-  Download,
-  FileImage,
-  FileCode,
-  FileJson,
-  FileText,
-  FileSpreadsheet,
-  Share2,
-  Activity,
-  Presentation,
-  Sparkles,
-  Maximize2,
-} from "lucide-react";
+import { LayoutTemplate, FileInput, Share2, Activity, Sparkles, Maximize2 } from "lucide-react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
@@ -61,6 +47,7 @@ import { ShareModal } from "./components/share-modal";
 import { ActivityStream } from "./components/activity-stream";
 import { TagFilterRow } from "./components/tag-filter-row";
 import { VoiceInputButton } from "./components/voice-input-button";
+import { ExportMenu, type BoardExportFormat } from "./components/export-menu";
 import { useLiveBoards } from "./hooks/use-live-boards";
 import {
   BOARD_FILL_H,
@@ -641,8 +628,6 @@ export function CanvasClient() {
   // ─── Template / Import / Export wiring ───────────────────────────────
   const [showTemplates, setShowTemplates] = useState(false);
   const [showImport, setShowImport] = useState(false);
-  const [showExportMenu, setShowExportMenu] = useState(false);
-  const exportTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [showFindBar, setShowFindBar] = useState(false);
   const [showShare, setShowShare] = useState(false);
   const [showActivity, setShowActivity] = useState(false);
@@ -677,23 +662,6 @@ export function CanvasClient() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-
-  // Esc closes the Export dropdown and puts focus back on its button —
-  // it otherwise only closed on mouse-leave or an item click, leaving
-  // keyboard users with no way to dismiss it (WCAG 2.1.1).
-  useEffect(() => {
-    if (!showExportMenu) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      // Captured and stopped so this Esc only closes the menu — it used
-      // to reach the board's Esc too and clear the selection.
-      e.stopPropagation();
-      setShowExportMenu(false);
-      exportTriggerRef.current?.focus();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [showExportMenu]);
 
   // R5: sanitize the board name when used as a filename. A name like
   // "Goals / Q1" produces "Goals / Q1.png" which Chrome interprets as
@@ -795,6 +763,18 @@ export function CanvasClient() {
     if (!activeBoard) return;
     exportPptx(activeBoard, objects, exportFilename("html"));
   };
+  const exportBoard = (format: BoardExportFormat) => {
+    const run: Record<BoardExportFormat, () => void> = {
+      png: () => void doExportPng(),
+      svg: doExportSvg,
+      jpg: () => void doExportJpg(),
+      pdf: () => void doExportPdf(),
+      csv: doExportCsv,
+      pptx: doExportPptx,
+      json: doExportJson,
+    };
+    run[format]();
+  };
 
   return (
     <ToolPageWrapper
@@ -839,111 +819,7 @@ export function CanvasClient() {
           <FileInput className="w-4 h-4" />
           <span className="hidden sm:inline">Import</span>
         </Button>
-        <div className="relative inline-flex">
-          <Button
-            ref={exportTriggerRef}
-            variant="outline"
-            size="sm"
-            onClick={() => setShowExportMenu((v) => !v)}
-            className="gap-1.5"
-            title="Export the board"
-            aria-label="Export the board"
-            aria-expanded={showExportMenu}
-          >
-            <Download className="w-4 h-4" />
-            <span className="hidden sm:inline">Export</span>
-          </Button>
-          {showExportMenu && (
-            // Hover-out dismiss is a pointer nicety; keyboard users close
-            // it with Esc (see the effect near the top) or the Export button.
-            // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
-            <div
-              role="group"
-              aria-label="Export formats"
-              className="absolute left-0 top-full mt-1 bg-surface border border-border rounded-lg shadow-lg z-30 py-1 min-w-[160px]"
-              onMouseLeave={() => setShowExportMenu(false)}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  void doExportPng();
-                  setShowExportMenu(false);
-                }}
-                className="w-full px-3 py-1.5 text-left text-sm hover:bg-surface-deep flex items-center gap-2 text-text"
-              >
-                <FileImage className="w-4 h-4 text-sub" />
-                PNG image
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  doExportSvg();
-                  setShowExportMenu(false);
-                }}
-                className="w-full px-3 py-1.5 text-left text-sm hover:bg-surface-deep flex items-center gap-2 text-text"
-              >
-                <FileCode className="w-4 h-4 text-sub" />
-                SVG vector
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  void doExportJpg();
-                  setShowExportMenu(false);
-                }}
-                className="w-full px-3 py-1.5 text-left text-sm hover:bg-surface-deep flex items-center gap-2 text-text"
-              >
-                <FileImage className="w-4 h-4 text-sub" />
-                JPG image
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  void doExportPdf();
-                  setShowExportMenu(false);
-                }}
-                className="w-full px-3 py-1.5 text-left text-sm hover:bg-surface-deep flex items-center gap-2 text-text"
-              >
-                <FileText className="w-4 h-4 text-sub" />
-                PDF (print)
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  doExportCsv();
-                  setShowExportMenu(false);
-                }}
-                className="w-full px-3 py-1.5 text-left text-sm hover:bg-surface-deep flex items-center gap-2 text-text"
-              >
-                <FileSpreadsheet className="w-4 h-4 text-sub" />
-                CSV (text rows)
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  doExportPptx();
-                  setShowExportMenu(false);
-                }}
-                className="w-full px-3 py-1.5 text-left text-sm hover:bg-surface-deep flex items-center gap-2 text-text"
-                title="Saves an .html file. Open with PowerPoint (Right-click → Open with) to embed as a slide."
-              >
-                <Presentation className="w-4 h-4 text-sub" />
-                PowerPoint slide
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  doExportJson();
-                  setShowExportMenu(false);
-                }}
-                className="w-full px-3 py-1.5 text-left text-sm hover:bg-surface-deep flex items-center gap-2 text-text"
-              >
-                <FileJson className="w-4 h-4 text-sub" />
-                JSON data
-              </button>
-            </div>
-          )}
-        </div>
+        <ExportMenu onExport={exportBoard} />
         {/* Cluster 2 — share + observe (less-frequent ops) */}
         <div className="w-px h-5 bg-border mx-1 hidden sm:block" aria-hidden="true" />
         <Button
