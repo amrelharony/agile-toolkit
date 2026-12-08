@@ -338,7 +338,6 @@ export function BoardMenuSheet({
           <Row
             icon={PlayCircle}
             label="Present frames"
-            name="Enter presentation mode"
             disabled={frames.length === 0}
             onClick={then(() => setPresentationFrameIndex(0))}
           />
@@ -374,6 +373,8 @@ export function BoardMenuSheet({
                   {mode !== "viewer" && (
                     <button
                       type="button"
+                      // Which thread: a list of bare "Resolve"s can't be told apart.
+                      aria-label={`Resolve: ${threadPreview(t)}`}
                       onClick={() => {
                         const live =
                           useWorkspaceStore

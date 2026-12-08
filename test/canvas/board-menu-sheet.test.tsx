@@ -147,7 +147,36 @@ describe("BoardMenuSheet", () => {
 
   it("offers Present frames only once the board has a frame", () => {
     sheet("editor");
-    expect(screen.getByRole("button", { name: "Enter presentation mode" })).toBeDisabled();
+    // Named by what it says (WCAG 2.5.3), so "tap Present frames" works.
+    expect(screen.getByRole("button", { name: "Present frames" })).toBeDisabled();
+  });
+
+  it("says which comment each Resolve closes", () => {
+    const now = new Date().toISOString();
+    const thread = (id: string, text: string) => ({
+      id,
+      boardId: A,
+      x: 0,
+      y: 0,
+      comments: [{ id: `${id}-c`, author: "Sam", text, createdAt: now }],
+    });
+    const comments = [thread("t1", "Move the demo"), thread("t2", "Check the budget")];
+    render(
+      <BoardMenuSheet
+        open
+        onClose={vi.fn()}
+        mode="commenter"
+        actions={actionsFor()}
+        onExport={vi.fn()}
+        objects={[]}
+        comments={comments as never}
+        insights={[]}
+        toolId="canvas"
+        toolName="Canvas"
+      />
+    );
+    expect(screen.getByRole("button", { name: "Resolve: Move the demo" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Resolve: Check the budget" })).toBeInTheDocument();
   });
 
   it.each(["viewer", "commenter"] as const)(
