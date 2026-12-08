@@ -84,6 +84,8 @@ function ToolFlyout({
         side="right"
         align="start"
         sideOffset={8}
+        // Radix makes it a dialog: named, so focus lands somewhere that says what.
+        aria-label={group.label}
         className="w-auto p-1"
         style={{ zIndex: BOARD_Z.chromeMenu }}
         data-canvas-export-ignore="true"

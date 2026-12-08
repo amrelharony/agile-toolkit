@@ -115,6 +115,8 @@ describe("ToolbarLeft on a tablet", () => {
     expect(trigger).toHaveClass("pointer-coarse:w-11");
     fireEvent.click(trigger);
     const flyout = screen.getByRole("toolbar", { name: group.label });
+    // Radix's popover is a dialog: named for the group, not a bare "dialog".
+    expect(screen.getByRole("dialog", { name: group.label })).toContainElement(flyout);
     // In the board's portal host, over its sheets, a roving toolbar.
     expect(document.querySelector(`[${BOARD_PORTAL_HOST_ATTR}]`)).toContainElement(flyout);
     expect(rail().contains(flyout)).toBe(false);
