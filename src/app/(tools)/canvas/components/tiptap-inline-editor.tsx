@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 // NOTE: do NOT import @tiptap/extension-link here — StarterKit v3 bundles
@@ -12,6 +12,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { sanitizeRichHtml } from "@/lib/utils/safe-html";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { TOUCH_EDITOR_MIN_FONT_PX, editorFontFit, returnAddsLine } from "../lib/touch-text";
+import { setEditMarks, useEditSession, type EditSession } from "../hooks/use-edit-session";
 
 /**
  * Rich-text inline editor for sticky / text objects. Wraps Tiptap's
@@ -153,6 +154,10 @@ export function TiptapInlineEditor({
         return false;
       },
     },
+    // Bold and italic at the selection, for the edit bar's B and I.
+    onTransaction({ editor: ed }) {
+      setEditMarks({ bold: ed.isActive("bold"), italic: ed.isActive("italic") });
+    },
     onUpdate({ editor: ed }) {
       // 50k char cap. Tiptap doesn't expose maxLength; check on every
       // update and trim by walking back to the last 50k chars of
@@ -166,6 +171,24 @@ export function TiptapInlineEditor({
     },
     immediatelyRender: false, // SSR-safe; the editor mounts in useEffect
   });
+
+  // The edit bar's B and I (components/edit-accessory-bar): the marks
+  // toggle at the selection, the editor keeping focus.
+  const session = useMemo<EditSession | null>(
+    () =>
+      editor
+        ? {
+            rich: {
+              toggle: (mark) => {
+                const chain = editor.chain().focus();
+                (mark === "bold" ? chain.toggleBold() : chain.toggleItalic()).run();
+              },
+            },
+          }
+        : null,
+    [editor]
+  );
+  useEditSession(session);
 
   // Auto-select on mount. Tiptap's autofocus: "end" gives us focus
   // but doesn't select existing content. Mirror the textarea behaviour

@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { ChevronRight, ChevronDown } from "lucide-react";
 import type { WhiteboardMindMapNode, WhiteboardObject } from "@/lib/stores/workspace-types";
+import { useEditSession, type EditSession } from "../../hooks/use-edit-session";
 
 /**
  * Rendered as a rounded "bubble" with the node's text centered.
@@ -201,6 +202,15 @@ function NodeEditor({
       structuralFiredRef.current = false;
     });
   };
+  const tryRef = useRef(tryStructural);
+  tryRef.current = tryStructural;
+  // The edit bar's Child, Sibling and Promote (a touch keyboard has no Tab).
+  const hasStructural = !!onStructuralAction;
+  const session = useMemo<EditSession | null>(
+    () => (hasStructural ? { mindMap: { run: (kind) => tryRef.current(kind) } } : null),
+    [hasStructural]
+  );
+  useEditSession(session);
   return (
     <textarea
       ref={ref}

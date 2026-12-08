@@ -110,6 +110,12 @@ export const BOARD_Z = {
    * board's bottom edge never hides the button that ends it.
    */
   statusSlot: 14,
+  /**
+   * The edit bar while an object's text is edited on a compact board
+   * (edit-accessory-bar): in the bottom row's place, above the keyboard,
+   * over the handles of what's edited.
+   */
+  editAccessoryBar: "z-[15]",
 
   // ── The board's surfaces, in the portal host ──
   /** The scrim under a half or full board sheet (a tap on it closes the sheet). */
@@ -166,4 +172,5 @@ export const IN_VIEWPORT_LAYERS = [
   "handles",
   "lassoFullNote",
   "statusSlot",
+  "editAccessoryBar",
 ] as const satisfies readonly (keyof typeof BOARD_Z)[];

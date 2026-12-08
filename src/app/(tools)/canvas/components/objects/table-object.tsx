@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { WhiteboardTable, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useCanvasStore } from "../../use-canvas-store";
 import { tableCellAt, toLocalPoint } from "../../lib/board-hit-test";
 import { beginTouchEdit } from "../../hooks/use-edit-on-touch";
+import { useEditSession, type EditSession } from "../../hooks/use-edit-session";
 
 /**
  * Renderer for the WhiteboardTable object.
@@ -147,6 +148,22 @@ export function TableObject({
     // keyboard is held up over the change (use-edit-on-touch).
     beginTouchEdit(object.id, { force: true });
     setEditing({ row, col });
+  };
+
+  // The edit bar's Add row: the cell's text and a new row in one change
+  // (two would each start from the rows as they were, the second undoing
+  // the first), then on into the new row's cell below this one.
+  const commitCellAndAddRow = (row: number, col: number, text: string) => {
+    const nextRows = rows.map((r) => r.slice());
+    if (!nextRows[row]) nextRows[row] = [];
+    nextRows[row][col] = text;
+    for (const r of nextRows) {
+      while (r.length < numCols) r.push("");
+    }
+    nextRows.push(Array.from({ length: numCols }, () => ""));
+    onMutate(object.id, { rows: nextRows } as Partial<WhiteboardObject>);
+    beginTouchEdit(object.id, { force: true });
+    setEditing({ row: nextRows.length - 1, col });
   };
 
   // ── Row / column add + remove ───────────────────────────────────
@@ -354,6 +371,7 @@ export function TableObject({
                     else if (dir === "prev") moveEditingTo(0, colIdx - 1);
                     else if (dir === "down") moveEditingTo(1, colIdx);
                   }}
+                  onAddRow={(text) => commitCellAndAddRow(0, colIdx, text)}
                   showResizeHandle={colIdx < numCols - 1 && !readOnly && !object.locked}
                   onResizePointerDown={(e) => onResizePointerDown(colIdx, e)}
                   onResizePointerMove={onResizePointerMove}
@@ -386,6 +404,7 @@ export function TableObject({
                       else if (dir === "prev") moveEditingTo(rowIdx, colIdx - 1);
                       else if (dir === "down") moveEditingTo(rowIdx + 1, colIdx);
                     }}
+                    onAddRow={(text) => commitCellAndAddRow(rowIdx, colIdx, text)}
                     showResizeHandle={
                       !showHeader && colIdx < numCols - 1 && !readOnly && !object.locked
                     }
@@ -540,6 +559,8 @@ interface CellProps {
   onStartEdit: () => void;
   onCommit: (text: string) => void;
   onMove: (dir: CellMove) => void;
+  /** Commits `text` and adds a row, editing on in it (the edit bar's Add row). */
+  onAddRow: (text: string) => void;
   showResizeHandle: boolean;
   onResizePointerDown: (e: React.PointerEvent) => void;
   onResizePointerMove: (e: React.PointerEvent) => void;
@@ -564,6 +585,7 @@ function CellBase({
   onStartEdit,
   onCommit,
   onMove,
+  onAddRow,
   showResizeHandle,
   onResizePointerDown,
   onResizePointerMove,
@@ -597,7 +619,13 @@ function CellBase({
       }}
     >
       {isEditing ? (
-        <CellEditor label={label} initial={text} onCommit={onCommit} onMove={onMove} />
+        <CellEditor
+          label={label}
+          initial={text}
+          onCommit={onCommit}
+          onMove={onMove}
+          onAddRow={onAddRow}
+        />
       ) : (
         text || <span style={{ opacity: 0.35 }}>&nbsp;</span>
       )}
@@ -630,15 +658,17 @@ function CellEditor({
   initial,
   onCommit,
   onMove,
+  onAddRow,
 }: {
   label: string;
   initial: string;
   onCommit: (text: string) => void;
   onMove: (dir: CellMove) => void;
+  onAddRow: (text: string) => void;
 }) {
   const ref = useRef<HTMLInputElement | null>(null);
   const valueRef = useRef(initial);
-  // Committed already (Enter, Tab, Esc): the blur that
+  // Committed already (Enter, Tab, Esc, the edit bar): the blur that
   // follows as the next cell takes over, or a touch keyboard's proxy
   // does (use-edit-on-touch), doesn't commit again. Only for that
   // update: an editor that stays (a one-cell table's Tab) commits again.
@@ -660,6 +690,22 @@ function CellEditor({
     onCommit(valueRef.current);
     then?.();
   };
+  const latest = useRef({ commitAnd, markDone, onMove, onAddRow });
+  latest.current = { commitAnd, markDone, onMove, onAddRow };
+  // The edit bar's Prev cell, Next cell and Add row (a touch keyboard has no Tab).
+  const session = useMemo<EditSession>(
+    () => ({
+      table: {
+        move: (dir) => latest.current.commitAnd(() => latest.current.onMove(dir)),
+        addRow: () => {
+          latest.current.markDone();
+          latest.current.onAddRow(valueRef.current);
+        },
+      },
+    }),
+    []
+  );
+  useEditSession(session);
   return (
     <input
       ref={ref}

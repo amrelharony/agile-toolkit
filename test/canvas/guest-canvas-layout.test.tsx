@@ -263,6 +263,17 @@ describe("guest board on a compact screen", () => {
       expect(row()).toHaveClass("flex");
     });
 
+    it("gives the row to the board's edit bar while a guest edits an object's text", async () => {
+      // The board's own edit bar (edit-accessory-bar) stands in for it,
+      // as on /canvas (PR 11).
+      await selectOne("editor");
+      act(() => useCanvasStore.setState({ editingObjectId: "s1" }));
+      expect(row()).toHaveClass("hidden");
+      expect(row()).toHaveAttribute(DOCK_ROW_HIDDEN_ATTR);
+      act(() => useCanvasStore.setState({ editingObjectId: null }));
+      expect(row()).toHaveClass("flex");
+    });
+
     it("keeps a guest commenter's commenting dock", async () => {
       await selectOne("commenter");
       expect(screen.getByRole("toolbar", { name: "Commenting" })).toBeInTheDocument();

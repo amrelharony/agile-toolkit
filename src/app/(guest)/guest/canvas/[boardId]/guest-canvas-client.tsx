@@ -118,6 +118,8 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
   const [boardBox, setBoardBox] = useState<HTMLDivElement | null>(null);
   const boardBoxRef = useMemo(() => ({ current: boardBox }), [boardBox]);
   const styleOpen = useBoardChromeStore((s) => s.sheet === "style");
+  // The edit bar takes the row's place while an object's text is edited.
+  const editingText = useCanvasStore((s) => s.editingObjectId !== null);
   const bottomRow = useBoardBottomRow(boardBoxRef, {
     compact,
     active: !presenting,
@@ -278,10 +280,11 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
           {/* A compact board's thumb dock (the selection bar while a guest
             editor has something selected) and utility pill, in place of
             the rail and the zoom bars (hidden there by CSS). The
-            selection's Style peek takes the row's place. */}
+            selection's Style peek takes the row's place, and the edit bar
+            while an object's text is edited. */}
           {compact && !presenting && (
             <div className={`pointer-events-none absolute inset-0 ${BOARD_Z.guestChrome}`}>
-              <BoardBottomRow side={bottomRow.side} hidden={styleOpen}>
+              <BoardBottomRow side={bottomRow.side} hidden={styleOpen || editingText}>
                 <BottomRowBar role={role} />
                 <UtilityPill boardId={boardId} className="ml-auto" />
               </BoardBottomRow>

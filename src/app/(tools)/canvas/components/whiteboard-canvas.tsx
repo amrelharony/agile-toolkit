@@ -110,7 +110,9 @@ import { titleTabBox } from "../lib/board-hit-test";
 import { StyleSheet } from "./style-sheet";
 import { MoreSheet } from "./more-sheet";
 import { KeyboardProxy } from "./keyboard-proxy";
+import { EditAccessoryBar } from "./edit-accessory-bar";
 import { beginTouchEdit, useEditOnTouch } from "../hooks/use-edit-on-touch";
+import { isTextEntryTarget } from "@/lib/whiteboard/keyboard";
 
 interface WhiteboardCanvasProps {
   boardId: string;
@@ -1653,6 +1655,24 @@ export function WhiteboardCanvas({
     });
   }, [boardSheet, compactBoard, selectionKey, revealSelection]);
 
+  // A compact board's edit bar (edit-accessory-bar), in the bottom row's
+  // place while an object's text is edited. Done ends the edit as a tap
+  // outside does: the editor loses focus, and every editor commits then.
+  const editBarShown =
+    compactBoard && editingObjectId !== null && !readOnly && presentationFrameIndex === null;
+  const finishEdit = useCallback(() => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && isTextEntryTarget(active)) active.blur();
+    if (useCanvasStore.getState().editingObjectId !== null) setEditingId(null);
+  }, [setEditingId]);
+  // The Style peek takes focus as it opens, which would end the edit
+  // anyway: it ends first, keeping what was typed, and the peek opens on
+  // the object.
+  const styleFromEdit = useCallback(() => {
+    finishEdit();
+    useBoardChromeStore.getState().openSheet("style");
+  }, [finishEdit]);
+
   // The pointer working the board, as its last press says: the More
   // sheet's Keep proportions shows what that pointer's resize does.
   useEffect(() => {
@@ -2038,7 +2058,11 @@ export function WhiteboardCanvas({
         viewportRef={viewportRef}
       />
       <HoldRing at={holdAt} />
-      <BoardStatusSlot status={boardStatus} onAction={onStatusAction} />
+      {editBarShown ? (
+        <EditAccessoryBar viewportRef={viewportRef} onDone={finishEdit} onStyle={styleFromEdit} />
+      ) : (
+        <BoardStatusSlot status={boardStatus} onAction={onStatusAction} />
+      )}
       {/* Holds a touch keyboard up as an editor opens (use-edit-on-touch). */}
       {!readOnly && <KeyboardProxy />}
 
