@@ -1475,6 +1475,9 @@ export function WhiteboardCanvas({
       role="application"
       // Lets plain toolbar buttons hand focus back here (keepBoardFocus).
       data-canvas-board=""
+      // Amr never steps aside for the board's own objects: they move with
+      // the camera (mascot-nudge's AMR_PASS_ATTR).
+      data-amr-pass=""
       aria-label="Whiteboard canvas. Press ? for keyboard shortcuts."
       tabIndex={0}
       // R11-fix: replace `focus:outline-none` with an explicit
