@@ -21,6 +21,7 @@
 import { z } from "zod";
 import { nanoid } from "nanoid";
 import { registry } from "../registry";
+import { detailLine, quotedList, quotedWords, shownList, type DetailField } from "../confirm-words";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -37,6 +38,8 @@ import {
 import { UI_ID } from "@/lib/interviews/model";
 import { isExampleId } from "@/lib/utils/example-id";
 import {
+  EVIDENCE_LABEL,
+  LIST_LABEL,
   PERSONA_CONTEXT_MAX,
   PERSONA_ID_PREFIX,
   PERSONA_LISTS,
@@ -48,6 +51,7 @@ import {
   PERSONA_SUMMARY_MAX,
   PERSONA_TAGS_MAX,
   PERSONA_TAG_MAX,
+  TIER_LABEL,
   cleanList,
   defaultTier,
   duplicateOf,
@@ -224,6 +228,39 @@ async function addPersona(
   return { added: true, id: planned.persona.id, tier: planned.persona.tier };
 }
 
+/**
+ * add_persona's confirm card line, in the words of the page's persona
+ * form: the name and the role, the tier and the evidence as the page
+ * labels them ("Not for us", "Our guess", never "anti" or "assumed"; the
+ * defaults included), then its lists by the page's headings ("Goals",
+ * "Frustrations", "Habits"), the summary, the quote, the context and the
+ * tags. Null, for the arguments read one by one, when the name is taken.
+ */
+async function addPersonaDetail(params: z.infer<typeof AddPersonaParams>): Promise<string | null> {
+  const planned = plannedPersona(
+    params,
+    await browserStore.personas(),
+    PERSONA_ID_PREFIX,
+    new Date().toISOString()
+  );
+  if ("refused" in planned) return null;
+  const { persona } = planned;
+  const fields: DetailField[] = [
+    ["Name", quotedWords(persona.name)],
+    ["Role", quotedWords(persona.role)],
+    ["Tier", TIER_LABEL[persona.tier]],
+    ["Evidence", EVIDENCE_LABEL[persona.evidence]],
+  ];
+  for (const list of PERSONA_LISTS) {
+    if (persona[list].length > 0) fields.push([LIST_LABEL[list], quotedList(persona[list])]);
+  }
+  if (persona.summary) fields.push(["Summary", quotedWords(persona.summary)]);
+  if (persona.quote) fields.push(["Quote", quotedWords(persona.quote)]);
+  if (persona.context) fields.push(["Context", quotedWords(persona.context)]);
+  if (persona.tags.length > 0) fields.push(["Tags", shownList(persona.tags, 3)]);
+  return detailLine(fields, 5);
+}
+
 registry.register({
   id: "tool.persona_library.add_persona",
   toolId: "tool.persona_library",
@@ -233,6 +270,7 @@ registry.register({
   description:
     "Add a persona to the Persona Library: a made-up name (never a real person's), a role, and optionally its tier, evidence, summary, goals, pains (frustrations), behaviours (habits), quote, context and tags. Each list holds at most 8 short points; blanks and repeats are dropped. A name already in the library (any case) is refused with reason 'duplicate_name'. Returns {added: true, id, tier} or {added: false, reason, message}.",
   paramsSchema: AddPersonaParams,
+  confirmDetail: addPersonaDetail,
   handler: async (params) => addPersona(browserStore, params),
   mcpHandler: async (params, ctx) => addPersona(serverStore(ctx.userId), params),
 });
@@ -245,27 +283,57 @@ const AddPointsParams = z.object({
   items: z.array(z.string().trim().min(1).max(PERSONA_POINT_MAX)).min(1).max(PERSONA_POINTS_MAX),
 });
 
-async function addPoints(
-  store: PersonaStore,
-  params: z.infer<typeof AddPointsParams>
-): Promise<Out> {
-  const raw = (await store.personas()).find((p) => p && p.id === params.personaId);
+/** The persona with the points added, or why not: add_points saves it and its confirm card reads it. */
+function planPoints(rows: readonly Persona[], params: z.infer<typeof AddPointsParams>) {
+  const raw = rows.find((p) => p && p.id === params.personaId);
   const persona = raw ? readPersona(raw) : null;
-  if (!persona) return { updated: false, ...NOT_FOUND };
+  if (!persona) return { refused: { updated: false, ...NOT_FOUND } };
   const items = cleanList(params.items, PERSONA_POINTS_MAX, PERSONA_POINT_MAX);
   const result = withPoints(persona, params.list, items);
   if (result.added === 0) {
     const full = persona[params.list].length >= PERSONA_POINTS_MAX;
     return {
-      updated: false,
-      reason: full ? "full" : "unchanged",
-      message: full
-        ? `This list already holds ${PERSONA_POINTS_MAX} points, its most. Remove one in the page first.`
-        : "Every point is already on the list.",
+      refused: {
+        updated: false,
+        reason: full ? "full" : "unchanged",
+        message: full
+          ? `This list already holds ${PERSONA_POINTS_MAX} points, its most. Remove one in the page first.`
+          : "Every point is already on the list.",
+      },
     };
   }
+  return { persona, result };
+}
+
+async function addPoints(
+  store: PersonaStore,
+  params: z.infer<typeof AddPointsParams>
+): Promise<Out> {
+  const plan = planPoints(await store.personas(), params);
+  if (plan.refused) return plan.refused;
+  const { result } = plan;
   await store.put({ ...result.persona, updatedAt: new Date().toISOString() });
   return { updated: true, added: result.added, skipped: result.skipped };
+}
+
+/**
+ * add_points' confirm card line: the persona by its name, then the points
+ * it adds under the list's heading on the page ("Frustrations: “Late
+ * rotas”", never "pains"), and how many it skips (already there, or past
+ * the list's cap). Null, for the arguments read one by one, when the add
+ * would be refused (no such persona, a full list, nothing new).
+ */
+async function addPointsDetail(params: z.infer<typeof AddPointsParams>): Promise<string | null> {
+  const plan = planPoints(await browserStore.personas(), params);
+  if ("refused" in plan) return null;
+  const { persona, result } = plan;
+  const added = result.persona[params.list].slice(persona[params.list].length);
+  const fields: DetailField[] = [
+    ["Persona", quotedWords(persona.name)],
+    [LIST_LABEL[params.list], quotedList(added)],
+  ];
+  if (result.skipped > 0) fields.push([`${result.skipped} skipped`, ""]);
+  return detailLine(fields);
 }
 
 registry.register({
@@ -277,6 +345,7 @@ registry.register({
   description:
     "Add points to one of a persona's lists: 'goals', 'pains' (frustrations) or 'behaviours' (habits). A list holds at most 8 short points; a point already on it (any case) is skipped. Returns {updated: true, added, skipped}, or {updated: false, reason: 'not_found' | 'full' | 'unchanged', message}.",
   paramsSchema: AddPointsParams,
+  confirmDetail: addPointsDetail,
   handler: async (params) => addPoints(browserStore, params),
   mcpHandler: async (params, ctx) => addPoints(serverStore(ctx.userId), params),
 });
