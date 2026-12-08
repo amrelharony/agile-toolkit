@@ -49,7 +49,8 @@ import { toast } from "@/lib/utils/toast";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
-import { resetToolAfterUse, toolStaysArmed } from "../lib/tool-catalog";
+import { drawsOverObjects, resetToolAfterUse, toolStaysArmed } from "../lib/tool-catalog";
+import { objectIdOf } from "../lib/board-hit-test";
 import { advanceGesture } from "../lib/gesture-step";
 import { DRAG_SLOP_PX, dragSlopPx, pastDragSlop } from "../lib/gesture-constants";
 import { useBoardChromeStore } from "./use-board-chrome-store";
@@ -751,10 +752,13 @@ export function useCanvasPointerMachine(params: {
       }
       const target = e.target as HTMLElement;
       // BUG-T1-canvas-19: same broadened empty-canvas detection here.
+      // An armed tool's press on an object comes on through it, to draw
+      // over it (onObjectPointerDown, drawsOverObjects).
       if (
         target !== viewportRef.current &&
         target !== viewportRef.current?.firstChild &&
-        !target?.hasAttribute?.("data-canvas-empty")
+        !target?.hasAttribute?.("data-canvas-empty") &&
+        !(objectIdOf(target) !== null && drawsOverObjects({ tool, pointerType: e.pointerType }))
       ) {
         return;
       }

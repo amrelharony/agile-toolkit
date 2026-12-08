@@ -180,6 +180,26 @@ export function toolStaysArmed(
   return touchOrPen && toolDef(use.tool).touchArmed;
 }
 
+/** Tools whose press on an object is about that object: picking, panning, a thread on it. */
+const PRESSES_OBJECTS: ReadonlySet<CanvasTool> = new Set<CanvasTool>([
+  "select",
+  "hand",
+  "connector",
+  "comment",
+]);
+
+/**
+ * Whether a press on an object goes on through it to the board, to draw or
+ * place there: while a tool that puts something on the board stays armed
+ * (toolStaysArmed), its next stroke or shape goes over whatever is under
+ * it (an eye inside a drawn circle, a note over a sticky) rather than
+ * selecting that. A one-shot tool's press on an object, a mouse's
+ * included, still selects the object, as it always did.
+ */
+export function drawsOverObjects(use: ToolUse): boolean {
+  return !PRESSES_OBJECTS.has(use.tool) && toolStaysArmed(use);
+}
+
 /**
  * Puts the board back on Select after a tool has been used, unless the
  * tool stays armed (toolStaysArmed). Every place that does so (a comment

@@ -70,9 +70,12 @@ const strokes = () =>
     (o) => o.boardId === BOARD && o.type === "freehand"
   );
 
-/** A stroke across bare board with `pointerType`, from (x, y). */
-function stroke(pointerType: string, x: number, y: number) {
-  fireEvent(board(), pointerAt("pointerdown", pointerType, x, y));
+/**
+ * A stroke with `pointerType` from (x, y), across bare board, or pressed
+ * on `on` (an object's element) and drawn on from there.
+ */
+function stroke(pointerType: string, x: number, y: number, on: Element = board()) {
+  fireEvent(on, pointerAt("pointerdown", pointerType, x, y));
   for (let i = 1; i <= 5; i++) {
     fireEvent(board(), pointerAt("pointermove", pointerType, x + i * 12, y + i * 6));
   }
@@ -100,6 +103,36 @@ describe("an armed Pen on a compact board", () => {
     );
     // No handles: they show only on Select.
     expect(document.querySelector("[data-resize-handle]")).toBeNull();
+  });
+
+  it("draws the next stroke over the first, from a press on it, selecting neither", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("freehand"));
+    stroke("touch", 100, 100);
+    const [first] = strokes();
+    const firstEl = document.querySelector(`[data-canvas-object-id="${first.id}"]`)!;
+    expect(firstEl).not.toBeNull();
+    // An eye inside a drawn circle: the press lands on the first stroke's box.
+    stroke("touch", 120, 110, firstEl);
+    expect(strokes()).toHaveLength(2);
+    expect(useCanvasStore.getState().selection).toEqual([]);
+    expect(useCanvasStore.getState().tool).toBe("freehand");
+    // A stylus's stroke goes over it too.
+    stroke("pen", 130, 115, firstEl);
+    expect(strokes()).toHaveLength(3);
+    expect(useCanvasStore.getState().selection).toEqual([]);
+  });
+
+  it("still selects what a mouse presses with a one-shot Pen, as before", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("freehand"));
+    stroke("touch", 100, 100);
+    const [first] = strokes();
+    const firstEl = document.querySelector(`[data-canvas-object-id="${first.id}"]`)!;
+    fireEvent(firstEl, pointerAt("pointerdown", "mouse", 120, 110));
+    fireEvent(board(), pointerAt("pointerup", "mouse", 120, 110));
+    expect(strokes()).toHaveLength(1);
+    expect(useCanvasStore.getState().selection).toEqual([first.id]);
   });
 
   it("draws in the Pen's own colour and width", () => {
