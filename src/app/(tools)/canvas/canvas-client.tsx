@@ -10,16 +10,23 @@ import {
   type CSSProperties,
 } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { LayoutTemplate, FileInput, Sparkles } from "lucide-react";
+import { LayoutTemplate, FileInput, MoreHorizontal, Sparkles } from "lucide-react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { useCompactBoard } from "@/hooks/use-compact-board";
+import { useMascotStore } from "@/lib/agent/mascot/store";
 import { generateCanvasPrompts } from "@/lib/ai-prompts/canvas";
 import { boardInsights, boardInsightsCross } from "@/lib/analytics/board-insights";
 import { clusterObjects } from "@/lib/whiteboard/cluster-bridge";
-import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import { resolveShareToken } from "@/lib/whiteboard/share-link";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
 import { toast } from "@/lib/utils/toast";
@@ -37,8 +44,15 @@ import { FindBar } from "./components/find-bar";
 import { ShareModal } from "./components/share-modal";
 import { ActivityStream } from "./components/activity-stream";
 import { TagFilterRow } from "./components/tag-filter-row";
-import { VoiceInputButton } from "./components/voice-input-button";
+import { VoiceStatus } from "./components/voice-input-button";
 import { ExportMenu } from "./components/export-menu";
+import { BoardTopBar } from "./components/board-top-bar";
+import { BoardsSheet } from "./components/boards-sheet";
+import { PeopleSheet } from "./components/people-sheet";
+import { BoardMenuSheet } from "./components/board-menu-sheet";
+import { BoardInsightsList } from "./components/board-insights-list";
+import { useBoardChromeStore } from "./hooks/use-board-chrome-store";
+import { useBoardViewApi } from "./hooks/use-canvas-shortcuts";
 import { useLiveBoards } from "./hooks/use-live-boards";
 import { useFitToContent } from "./hooks/use-fit-to-content";
 import { useBoardActions, type BoardAction } from "./hooks/use-board-actions";
@@ -55,6 +69,18 @@ import {
 import { liveContainerOf } from "./lib/live-board-ids";
 import { BOARD_Z } from "./lib/layers";
 import { cn } from "@/lib/utils";
+
+/**
+ * The stage on a compact board, where the board is the whole page: it
+ * fills the screen under the header (--board-fill-h, BOARD_FILL_H) with
+ * no rounding, border or floor. `!`: STAGE_HEIGHT's sm: floor sorts after
+ * the compact-board: variant.
+ */
+const COMPACT_STAGE =
+  "compact-board:!h-[var(--board-fill-h)] compact-board:!min-h-0 compact-board:!max-h-none compact-board:rounded-none compact-board:border-0";
+
+/** On <html> while a compact board is the page: the app's sidebar hides (globals.css). */
+export const BOARD_COMPACT_ATTR = "data-board-compact";
 
 /**
  * The board stage's height. It used to be a 100dvh calc with a 440 /
@@ -195,7 +221,10 @@ function stripShareParams(): boolean {
   }
 }
 
-/** One of the board's actions in the action bar: icon-only below sm. */
+/**
+ * One of the board's actions in the action bar: icon-only below md,
+ * where the bar is short of room (a tablet in portrait), labelled from md.
+ */
 function BoardActionButton({
   action,
   className = "gap-1.5",
@@ -215,8 +244,45 @@ function BoardActionButton({
       aria-label={action.name}
     >
       <Icon className="w-4 h-4" />
-      <span className="hidden sm:inline">{action.label}</span>
+      <span className="hidden md:inline">{action.label}</span>
     </Button>
+  );
+}
+
+/**
+ * The action bar's last three (Share, Activity, Fit) in a "More" menu
+ * while the bar is narrower than 44rem (a container query on the bar):
+ * they wrapped to a second row there.
+ */
+function MoreBoardActions({ actions }: { actions: readonly BoardAction[] }) {
+  return (
+    <div className="ml-auto @[44rem]:hidden">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" size="sm" className="gap-1.5" aria-label="More board actions">
+            <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
+            <span className="hidden md:inline">More</span>
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-[180px] bg-surface border-border">
+          {actions.map((a) => {
+            const Icon = a.icon;
+            return (
+              <DropdownMenuItem
+                key={a.id}
+                disabled={a.disabled}
+                onSelect={a.run}
+                title={a.hint}
+                className="cursor-pointer text-text"
+              >
+                <Icon className="text-sub" aria-hidden="true" />
+                {a.label}
+              </DropdownMenuItem>
+            );
+          })}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   );
 }
 
@@ -661,8 +727,24 @@ export function CanvasClient() {
     onFit,
   });
   const canvasViewportRef = useRef<HTMLDivElement | null>(null);
-  // Touch only (the toggle sits in the touch row of ZoomControls).
-  const fillScreen = useBoardFillScreen(canvasViewportRef);
+  // A compact board is the page: it fills the screen for as long as it
+  // stays compact. Elsewhere it's the touch toggle's (ZoomControls).
+  const compact = useCompactBoard();
+  const fillScreen = useBoardFillScreen(canvasViewportRef, { forced: compact });
+  // The app's sidebar hides while it is (globals.css): a landscape phone
+  // at md and wider would otherwise keep a rail beside the board.
+  useEffect(() => {
+    if (!compact) return;
+    const root = document.documentElement;
+    root.setAttribute(BOARD_COMPACT_ATTR, "");
+    return () => root.removeAttribute(BOARD_COMPACT_ATTR);
+  }, [compact]);
+  // Amr's corner, for the bottom row PR 8 anchors at his reserve.
+  const amrCorner = useMascotStore((s) => s.corner);
+  // A compact board's own sheets, from its top bar.
+  const sheet = useBoardChromeStore((s) => s.sheet);
+  const closeSheet = useBoardChromeStore((s) => s.closeSheet);
+  const boardView = useBoardViewApi();
 
   // Selection setter pulled from canvas store so the find-bar can
   // select an object after panning to it.
@@ -681,6 +763,7 @@ export function CanvasClient() {
       toolId="canvas"
       title="Canvas"
       description="Infinite collaborative whiteboard with smart connectors, AI clusters, and cross-tool import."
+      layout="board"
     >
       {/* The board's sheets, menus and dialogs portal into its host. */}
       <BoardPortalHost>
@@ -692,24 +775,32 @@ export function CanvasClient() {
           (was justify-end) so the leftmost cluster sits where the user's
           eye lands first.
 
-          Responsive behaviour: button labels hide on <sm screens (icons
-          only) so the action bar fits in a single row on narrow viewports.
+          Responsive behaviour: button labels show from md (icons only
+          below, so the bar fits a tablet in portrait in one row), and
+          below a 44rem bar Share, Activity and Fit go into a More menu.
           The tooltip + aria-label preserve the affordance for keyboard
-          and screen-reader users. */}
-        <div className="flex items-center gap-1.5 sm:gap-2 mb-3 flex-wrap">
-          {/* Cluster 1 — content actions (create / fill the board) */}
-          <AiPromptGenerator config={promptConfig} />
-          <BoardActionButton action={actions.templates} />
-          <BoardActionButton action={actions.import} />
-          <ExportMenu onExport={exportBoard} />
-          {/* Cluster 2 — share + observe (less-frequent ops) */}
-          <div className="w-px h-5 bg-border mx-1 hidden sm:block" aria-hidden="true" />
-          <BoardActionButton action={actions.share} />
-          <BoardActionButton action={actions.activity} />
-          {/* Cluster 3 — view utility, pushed right (auto-spaced from the
-            cluster above by `ml-auto` so it sits on the opposite edge of
-            the action bar — natural home for view-control actions). */}
-          <BoardActionButton action={actions.fit} className="ml-auto gap-1.5" />
+          and screen-reader users. A compact board has none of it: its
+          Board menu holds the lot (board-menu-sheet). */}
+        <div className="@container mb-3 compact-board:hidden">
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+            {/* Cluster 1 — content actions (create / fill the board) */}
+            <AiPromptGenerator config={promptConfig} />
+            <BoardActionButton action={actions.templates} />
+            <BoardActionButton action={actions.import} />
+            <ExportMenu onExport={exportBoard} />
+            {/* Cluster 2 — share + observe (less-frequent ops) */}
+            <div className="w-px h-5 bg-border mx-1 hidden @[44rem]:block" aria-hidden="true" />
+            <div className="hidden @[44rem]:contents">
+              <BoardActionButton action={actions.share} />
+              <BoardActionButton action={actions.activity} />
+              {/* Cluster 3 — view utility, pushed right (auto-spaced from
+                the cluster above by `ml-auto` so it sits on the opposite
+                edge of the action bar — natural home for view-control
+                actions). */}
+              <BoardActionButton action={actions.fit} className="ml-auto gap-1.5" />
+            </div>
+            <MoreBoardActions actions={[actions.share, actions.activity, actions.fit]} />
+          </div>
         </div>
 
         <div
@@ -735,19 +826,30 @@ export function CanvasClient() {
           //     app header (useBoardFillScreen).
           //   - BOARD_VH gives both heights 100vh where 100dvh is unknown,
           //     so the board can't collapse there.
+          //   - A compact board (COMPACT_STAGE): the whole screen under
+          //     the header from the first paint, as --board-fill-h; once
+          //     hydrated the same height comes inline, with the page
+          //     held still (useBoardFillScreen's `forced`).
+          //   - --board-amr-reserve: the room the bottom row keeps for Amr
+          //     (the dock anchors there in PR 8; 0 until then). His
+          //     corner is data-amr-corner.
           className={cn(
             "relative w-full rounded-lg border border-border overflow-hidden bg-bg board-stage",
             BOARD_VH,
             TOUCH_INPUT_FONT_FLOOR,
-            !fillScreen.on && STAGE_HEIGHT
+            !fillScreen.on && STAGE_HEIGHT,
+            COMPACT_STAGE
           )}
           style={
             {
               "--board-max-h": BOARD_MAX_H,
+              "--board-fill-h": BOARD_FILL_H,
+              "--board-amr-reserve": "0px",
               ...(fillScreen.on ? { height: BOARD_FILL_H } : null),
             } as CSSProperties
           }
           data-fill-screen={fillScreen.on ? "true" : undefined}
+          data-amr-corner={amrCorner}
         >
           {activeBoardId ? (
             <WhiteboardCanvas
@@ -755,6 +857,8 @@ export function CanvasClient() {
               onViewportSize={setViewportSize}
               readOnly={readOnly}
               canComment={canComment}
+              voice={voice}
+              compactPresence
             />
           ) : (
             <div className="absolute inset-0 flex items-center justify-center text-sub text-sm">
@@ -762,31 +866,17 @@ export function CanvasClient() {
             </div>
           )}
           {!readOnly && !presenting && <ToolbarLeft clearBoardBar />}
-          {!readOnly && !presenting && <ToolbarTop />}
+          {/* The board toolbar on wider screens and the top bar on a
+            compact board, each hidden by CSS on the other layout. Each
+            has the board's one mic (Phase 33) for its layout: the
+            dictation lives in useVoiceInput, so a trigger coming or
+            going (presenting, a phone turned) never ends it. */}
+          {!readOnly && !presenting && <ToolbarTop voice={voice} />}
+          {!presenting && <BoardTopBar voice={voice} mode={mode} />}
           {!readOnly && !presenting && <TagFilterRow objects={objects} />}
-          {/* Voice input button — pinned to top-right next to ZoomControls
-            so it stays one click away during retros / standups.
-            Phase 33. Below `sm` it lines up with the board toolbar
-            (top-2), which stops short of it there. It keeps this one
-            place in the tree at every width: a remount (rotating a
-            phone across a breakpoint) would abort a dictation. For that
-            reason it's made invisible, not unmounted, while presenting;
-            an open mic's Listening pill and announcements stay on show
-            (they're `visible` in VoiceInputButton). */}
-          {!readOnly && activeBoardId && (
-            <div
-              className={cn(
-                "absolute top-2 right-2 sm:top-3 sm:right-3 bg-surface/95 border border-border rounded-lg p-0.5 shadow-md backdrop-blur-sm",
-                BOARD_Z.voiceCorner,
-                presenting && "invisible"
-              )}
-              data-canvas-export-ignore="true"
-              // The selection's bars keep below it (use-stage-chrome-insets).
-              data-board-chrome="top"
-            >
-              <VoiceInputButton voice={voice} />
-            </div>
-          )}
+          {/* An open mic's Listening pill, live region and errors: one
+            place for every layout, on show over the slides too. */}
+          {!readOnly && activeBoardId && <VoiceStatus voice={voice} />}
           {!presenting && (
             <ZoomControls
               onFit={onFit}
@@ -799,7 +889,8 @@ export function CanvasClient() {
             <div
               data-canvas-export-ignore="true"
               data-board-chrome="top"
-              className={`absolute top-3 left-3 ${BOARD_Z.roleBadge} text-xs uppercase font-bold tracking-wider px-2 py-1 rounded ${
+              // The top bar shows the role on a compact board.
+              className={`absolute top-3 left-3 ${BOARD_Z.roleBadge} compact-board:hidden text-xs uppercase font-bold tracking-wider px-2 py-1 rounded ${
                 mode === "commenter" ? "bg-accent/10 text-accent" : "bg-warning/10 text-warning"
               }`}
             >
@@ -884,36 +975,11 @@ export function CanvasClient() {
           )}
         </div>
 
-        {insights.length > 0 && (
-          <div className="mt-4 space-y-2">
-            <div className="text-xs uppercase tracking-wider text-sub">Board insights</div>
-            {insights.map((i) => (
-              <div
-                key={i.id}
-                className="text-xs border border-border bg-surface rounded p-2 flex items-start gap-2"
-              >
-                <span
-                  // Higher-contrast palette: light text on a darker
-                  // translucent base (was text-*-300 on bg-*-500/20 which
-                  // scored ~1.2:1 — WCAG fails). text-*-100 on bg-*-700/50
-                  // brings critical/warn/info badges above 4.5:1 in the
-                  // canvas's dark surface.
-                  className={`uppercase font-bold text-xs px-1.5 py-0.5 rounded ${
-                    i.severity === "critical"
-                      ? "bg-danger/10 text-danger"
-                      : i.severity === "warn"
-                        ? "bg-warning/10 text-warning"
-                        : "bg-accent/10 text-accent"
-                  }`}
-                >
-                  {i.severity}
-                </span>
-                <div>
-                  <div className="text-text font-medium">{i.title}</div>
-                  <div className="text-sub mt-0.5">{i.detail}</div>
-                </div>
-              </div>
-            ))}
+        {/* Under the board on the page layout; in the Board menu's About
+          on a compact board (hidden from the first paint, then gone). */}
+        {!compact && insights.length > 0 && (
+          <div className="mt-4 compact-board:hidden">
+            <BoardInsightsList insights={insights} />
           </div>
         )}
 
@@ -924,10 +990,8 @@ export function CanvasClient() {
             <TemplateGallery
               boardId={activeBoardId}
               onClose={() => closePanel("templates")}
-              onApplied={(rect) => {
-                const camera = fitToRects([rect], viewportSize.w, viewportSize.h, 0.1);
-                if (camera) setCamera(camera);
-              }}
+              // Into the board's safe rect (lib/board-safe-rect).
+              onApplied={(rect) => boardView?.fitRect(rect, 0.1)}
             />
           )}
           {panels.import && activeBoardId && (
@@ -942,6 +1006,23 @@ export function CanvasClient() {
           )}
           {panels.activity && activeBoardId && (
             <ActivityStream boardId={activeBoardId} onClose={() => closePanel("activity")} />
+          )}
+          {/* A compact board's own sheets, from its top bar. */}
+          {sheet === "boards" && <BoardsSheet open onClose={() => closeSheet("boards")} />}
+          {sheet === "people" && <PeopleSheet open onClose={() => closeSheet("people")} />}
+          {sheet === "board" && (
+            <BoardMenuSheet
+              open
+              onClose={() => closeSheet("board")}
+              mode={mode}
+              actions={actions}
+              onExport={exportBoard}
+              objects={objects}
+              comments={comments}
+              insights={insights}
+              toolId="canvas"
+              toolName="Canvas"
+            />
           )}
         </div>
       </BoardPortalHost>

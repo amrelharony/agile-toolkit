@@ -2291,6 +2291,19 @@ html[data-presenting="true"] [data-chrome] {
   display: none !important;
 }
 
+/* A compact board is the whole page (canvas-client's BOARD_COMPACT_ATTR):
+   on a landscape phone at md and wider the sidebar's rail would sit beside
+   it, so it goes, and the page keeps the left safe area the rail held.
+   Below md the sidebar is the header's drawer, left as it is. */
+@media (min-width: 768px) {
+  html[data-board-compact] [data-chrome="sidebar"] {
+    display: none !important;
+  }
+  html[data-board-compact] #main-content {
+    padding-left: env(safe-area-inset-left);
+  }
+}
+
 /* Form controls keep a 3:1 edge (WCAG 1.4.11) even where a tool passes the
    faint divider colour (`border-border`) to Input, Textarea or a select
    trigger. One class plus the element outranks the plain class; hover and

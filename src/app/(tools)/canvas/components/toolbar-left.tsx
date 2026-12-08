@@ -21,9 +21,13 @@ import { DIAGRAM_TOOL, TOOL_GROUPS } from "../lib/tool-catalog";
  * short of the corner voice button) and is 54 px tall on touch
  * (44 px controls + padding + border), so the rail starts under it
  * (8 + 54 + a 6 px gap = 68 px = 4.25rem). From `sm` up the board
- * toolbar is narrowed to clear the rail, and both sit at `top-3`.
+ * toolbar is narrowed to clear the rail, and both sit at `top-3`. A
+ * compact board has its top bar across the stage instead (board-top-bar:
+ * 44 px at 8 px in) at any width, a landscape phone's included, so there
+ * the rail starts under it (60 px) and runs down to the bottom edge.
  */
-export const RAIL_TOP_UNDER_BOARD_BAR = "top-[4.25rem] sm:top-3";
+export const RAIL_TOP_UNDER_BOARD_BAR =
+  "top-[4.25rem] sm:top-3 compact-board:!top-[3.75rem] compact-board:!bottom-2 compact-board:!max-h-none";
 const RAIL_TOP_ALONE = "top-2 sm:top-3";
 
 interface ToolbarLeftProps {

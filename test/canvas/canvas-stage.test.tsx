@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { ReactNode } from "react";
 import type { AuthContextValue } from "@/lib/auth/types";
 
@@ -73,10 +75,12 @@ vi.mock("@/app/(tools)/canvas/components/activity-stream", () => ({
 }));
 vi.mock("@/app/(tools)/canvas/components/tag-filter-row", () => ({ TagFilterRow: () => null }));
 vi.mock("@/app/(tools)/canvas/components/voice-input-button", () => ({
-  VoiceInputButton: () => <span data-testid="mic" />,
+  VoiceTrigger: () => null,
+  VoiceStatus: () => <span data-testid="voice-status" />,
 }));
+vi.mock("@/app/(tools)/canvas/components/board-top-bar", () => ({ BoardTopBar: () => null }));
 
-import { CanvasClient } from "@/app/(tools)/canvas/canvas-client";
+import { BOARD_COMPACT_ATTR, CanvasClient } from "@/app/(tools)/canvas/canvas-client";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { BOARD_PORTAL_HOST_ATTR } from "@/app/(tools)/canvas/components/board-portal-host";
 import {
@@ -84,6 +88,8 @@ import {
   BOARD_MAX_H,
   BOARD_VH,
 } from "@/app/(tools)/canvas/hooks/use-board-fill-screen";
+import { COMPACT_BOARD_MEDIA } from "@/lib/layout/breakpoints";
+import { useMascotStore } from "@/lib/agent/mascot/store";
 
 const realScrollTo = window.scrollTo;
 
@@ -95,6 +101,7 @@ beforeEach(() => {
 afterEach(() => {
   window.scrollTo = realScrollTo;
   document.documentElement.style.overflow = "";
+  document.documentElement.style.overscrollBehavior = "";
 });
 
 /** The stage: the board's positioned box, parent of the whiteboard. */
@@ -347,16 +354,15 @@ describe("CanvasClient's board surfaces and presenting", () => {
     expect(screen.getByRole("heading", { name: "Start your board" })).toBeInTheDocument();
   });
 
-  it("keeps the mic's corner mounted while presenting, only invisible", async () => {
+  it("keeps an open mic's status mounted while presenting", async () => {
+    // Its pill (with Stop) and live region show over the slides: an open
+    // mic is never out of sight. The mics themselves go with the bars.
     useCanvasStore.setState({ presentationFrameIndex: 0 });
     render(<CanvasClient />);
     await findStage();
-    // display:none would take an open mic's pill and live region with it.
-    const corner = screen.getByTestId("mic").parentElement as HTMLElement;
-    expect(corner).toHaveClass("invisible");
-    expect(corner).not.toHaveClass("hidden");
+    const status = screen.getByTestId("voice-status");
     act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
-    expect(screen.getByTestId("mic").parentElement).not.toHaveClass("invisible");
+    expect(screen.getByTestId("voice-status")).toBe(status);
   });
 
   it("gives focus back to the Present button when the slides end", async () => {
@@ -386,18 +392,12 @@ describe("CanvasClient's board surfaces and presenting", () => {
   });
 });
 
-describe("VoiceInputButton over the slides", () => {
-  it("keeps an open mic's pill (and its Stop) and its announcements visible in an invisible corner", async () => {
-    const { VoiceInputButton: Mic } = await vi.importActual<
+describe("VoiceStatus", () => {
+  async function renderStatus(listening: boolean) {
+    const { VoiceStatus } = await vi.importActual<
       typeof import("@/app/(tools)/canvas/components/voice-input-button")
     >("@/app/(tools)/canvas/components/voice-input-button");
-    const state = {
-      connecting: false,
-      listening: true,
-      liveText: "hello",
-      interim: "",
-      error: null,
-    };
+    const state = { connecting: false, listening, liveText: "hello", interim: "", error: null };
     const voice = {
       supported: true,
       readOnly: false,
@@ -407,13 +407,155 @@ describe("VoiceInputButton over the slides", () => {
       subscribe: () => () => {},
       getState: () => state,
     };
-    render(
-      <div className="invisible">
-        <Mic voice={voice} />
-      </div>
-    );
-    expect(screen.getByText("Listening").parentElement).toHaveClass("visible");
-    expect(screen.getByRole("status")).toHaveClass("visible");
+    render(<VoiceStatus voice={voice} />);
+    return voice;
+  }
+
+  it("shows an open mic's pill with Stop, and says what it hears", async () => {
+    const voice = await renderStatus(true);
+    const pill = screen.getByTestId("voice-listening-pill");
+    expect(pill).toHaveTextContent("Listening");
+    // A compact board shows Listening and Stop in its status slot instead.
+    expect(pill).toHaveClass("fixed", "compact-board:hidden");
+    fireEvent.click(within(pill).getByRole("button", { name: "Stop" }));
+    expect(voice.stop).toHaveBeenCalled();
+    // The live region stays on every layout.
     expect(screen.getByRole("status")).toHaveTextContent("Listening: hello");
+    expect(screen.getByRole("status")).not.toHaveClass("compact-board:hidden");
+  });
+
+  it("shows nothing but an empty live region while the mic is closed", async () => {
+    await renderStatus(false);
+    expect(screen.queryByTestId("voice-listening-pill")).toBeNull();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+});
+
+describe("CanvasClient on a compact board", () => {
+  // Mobile-first Canvas PR 7: a compact board (a phone, or a short
+  // landscape touch screen) is the whole page under the header.
+  type Change = (e: MediaQueryListEvent) => void;
+  const realMatchMedia = window.matchMedia;
+  let compact: { matches: boolean; listeners: Set<Change> };
+  let coarse: { matches: boolean; listeners: Set<Change> };
+
+  function fakeList(state: { matches: boolean; listeners: Set<Change> }, media: string) {
+    return {
+      get matches() {
+        return state.matches;
+      },
+      media,
+      addEventListener: (_: string, fn: Change) => state.listeners.add(fn),
+      removeEventListener: (_: string, fn: Change) => state.listeners.delete(fn),
+    } as unknown as MediaQueryList;
+  }
+
+  function fire(state: { matches: boolean; listeners: Set<Change> }, matches: boolean) {
+    // Flip `matches` first: useMediaQuery reads it back on change.
+    state.matches = matches;
+    act(() => state.listeners.forEach((fn) => fn({ matches } as MediaQueryListEvent)));
+  }
+
+  beforeEach(() => {
+    compact = { matches: true, listeners: new Set() };
+    coarse = { matches: true, listeners: new Set() };
+    window.matchMedia = ((query: string) =>
+      query === COMPACT_BOARD_MEDIA
+        ? fakeList(compact, query)
+        : query === "(pointer: coarse)"
+          ? fakeList(coarse, query)
+          : realMatchMedia(query)) as typeof window.matchMedia;
+  });
+
+  afterEach(() => {
+    window.matchMedia = realMatchMedia;
+    document.documentElement.removeAttribute(BOARD_COMPACT_ATTR);
+  });
+
+  it("is the whole screen under the header from the first paint", async () => {
+    render(<CanvasClient />);
+    const stage = await findStage();
+    // Before hydration knows, CSS does: the fill height, square, no edge.
+    expect(stage).toHaveClass(
+      "compact-board:!h-[var(--board-fill-h)]",
+      "compact-board:!min-h-0",
+      "compact-board:!max-h-none",
+      "compact-board:rounded-none",
+      "compact-board:border-0"
+    );
+    expect(stage.style.getPropertyValue("--board-fill-h")).toBe(BOARD_FILL_H);
+    // The room the bottom row keeps for Amr: none until the dock (PR 8).
+    expect(stage.style.getPropertyValue("--board-amr-reserve")).toBe("0px");
+  });
+
+  it("says which corner Amr stands in", async () => {
+    render(<CanvasClient />);
+    const stage = await findStage();
+    const corner = useMascotStore.getState().corner;
+    expect(stage).toHaveAttribute("data-amr-corner", corner);
+  });
+
+  it("fills the screen and holds the page still with no switch", async () => {
+    render(<CanvasClient />);
+    const stage = await findStage();
+    expect(stage).toHaveAttribute("data-fill-screen", "true");
+    expect(stage.style.height).toBe(BOARD_FILL_H);
+    const root = document.documentElement;
+    expect(root.style.overflow).toBe("hidden");
+    expect(root.style.overscrollBehavior).toBe("none");
+    // The app's sidebar steps aside (globals.css).
+    expect(root).toHaveAttribute(BOARD_COMPACT_ATTR);
+    // It isn't the visitor's choice: the switch reads off.
+    expect(h.zoomProps.at(-1)!.fillScreen).toMatchObject({ on: true, chosen: false });
+  });
+
+  it("stays full screen when the pointer stops being touch", async () => {
+    // A narrow mouse window is compact too: the board stays the page.
+    render(<CanvasClient />);
+    const stage = await findStage();
+    fire(coarse, false);
+    expect(stage).toHaveAttribute("data-fill-screen", "true");
+    expect(document.documentElement.style.overflow).toBe("hidden");
+  });
+
+  it("gives the page back when the board stops being compact", async () => {
+    render(<CanvasClient />);
+    const stage = await findStage();
+    fire(compact, false);
+    expect(stage).not.toHaveAttribute("data-fill-screen");
+    const root = document.documentElement;
+    expect(root.style.overflow).toBe("");
+    expect(root.style.overscrollBehavior).toBe("");
+    expect(root).not.toHaveAttribute(BOARD_COMPACT_ATTR);
+  });
+
+  it("gives the page back when the board goes", async () => {
+    const root = document.documentElement;
+    root.style.overflow = "clip";
+    const { unmount } = render(<CanvasClient />);
+    await findStage();
+    expect(root.style.overflow).toBe("hidden");
+    unmount();
+    // What the page had before, not a blank.
+    expect(root.style.overflow).toBe("clip");
+    expect(root.style.overscrollBehavior).toBe("");
+    expect(root).not.toHaveAttribute(BOARD_COMPACT_ATTR);
+  });
+
+  it("takes the sidebar's rail away while it is the page, on wider screens only", () => {
+    // Below md the sidebar is the header's drawer, left as it was.
+    const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
+    expect(css).toMatch(
+      /@media \(min-width: 768px\) \{\s*html\[data-board-compact\] \[data-chrome="sidebar"\] \{\s*display: none !important;/
+    );
+    expect(BOARD_COMPACT_ATTR).toBe("data-board-compact");
+  });
+
+  it("leaves the action bar to the Board menu, hidden from the first paint", async () => {
+    render(<CanvasClient />);
+    const stage = await findStage();
+    const bar = stage.previousElementSibling as HTMLElement;
+    expect(bar).toHaveClass("@container", "compact-board:hidden");
+    expect(within(bar).getAllByRole("button").length).toBeGreaterThan(0);
   });
 });
