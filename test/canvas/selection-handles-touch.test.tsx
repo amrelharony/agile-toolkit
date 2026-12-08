@@ -1,8 +1,10 @@
 /**
  * The selection's handles and transforms (PR 10 of the mobile-first Canvas
  * plan). On a touch screen each resize handle is a 12 px dot in a 44 px
- * target and the rotation knob sits 36 px out; a mouse keeps its 8 px
- * squares. The targets stay inside the board's isolated viewport, under
+ * target and the rotation knob sits 36 px out (under the selection, on a
+ * compact board, where the top bar would cover it over it: a tap's reveal
+ * leaves what is in view where it is); a mouse keeps its 8 px squares.
+ * The targets stay inside the board's isolated viewport, under
  * the bottom row and the status slot. For every pointer, a selection small
  * on screen gets fewer handles: one corner (the one farthest from the
  * board's chrome) under 64 px, the four corners under 120 px, all eight
@@ -801,30 +803,12 @@ describe("a finger's rotation knob by the top bar", () => {
   });
 });
 
-describe("a finger's reveal, with the handles' reach", () => {
+describe("a finger's tap reveal, and the knob", () => {
   let frames: ReturnType<typeof stubFrames>;
   beforeEach(() => {
     frames = stubFrames();
     localStorage.setItem(FORCE_COMPACT_STORAGE_KEY, "1");
-    // A compact board's 44 px top bar; nothing else over the board.
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
-      this: HTMLElement
-    ) {
-      const edge = this.getAttribute("data-board-chrome");
-      const [left, top, right, bottom] =
-        edge === "top" ? [0, 0, 800, 44] : edge ? [0, 0, 0, 0] : [0, 0, 800, 600];
-      return {
-        x: left,
-        y: top,
-        left,
-        top,
-        right,
-        bottom,
-        width: right - left,
-        height: bottom - top,
-        toJSON: () => ({}),
-      } as DOMRect;
-    });
+    stubPointer(true);
   });
   afterEach(() => frames.restore());
 
@@ -836,41 +820,46 @@ describe("a finger's reveal, with the handles' reach", () => {
   }
   const camera = () => useCanvasStore.getState().camera;
 
-  it("brings the rotation knob out from under the top bar", () => {
-    stubPointer(true);
-    // In view, 38 px under the bar: its knob's target (58 px over it)
+  it("leaves a selection in view just under the top bar where it is, its knob under it", () => {
+    // In view, 38 px under the bar: its knob's target over it (58 px out)
     // would start under the bar.
     renderBoard(
       [stickyFixture({ id: "s", boardId: BOARD, x: 100, y: 90, w: 200, h: 160 })],
-      <div data-board-chrome="top" />
+      stubTopBar()
     );
     tapSticky(200, 170);
     expect(useCanvasStore.getState().selection).toEqual(["s"]);
-    expect(camera().zoom).toBe(1);
-    // The knob's target now starts at the room's top: the bar's 44 + 8.
-    expect(px(knob().style.top)).toBe(52);
-    expect(90 - camera().y).toBe(52 + HANDLE_REACH_COARSE.above);
-  });
-
-  it("reveals a selection too tall for its knob's room alone, as before", () => {
-    stubPointer(true);
-    // 480 px tall in a 540 px room (52 to 592): no space for 80 px more.
-    renderBoard(
-      [stickyFixture({ id: "s", boardId: BOARD, x: 100, y: 60, w: 200, h: 480 })],
-      <div data-board-chrome="top" />
-    );
-    tapSticky(200, 300);
     expect(camera()).toEqual({ x: 0, y: 0, zoom: 1 });
+    expect(px(knob().style.top)).toBe(250 + ROTATE_OFFSET_COARSE - HANDLE_HIT_COARSE / 2);
   });
 
-  it("reaches no further for a mouse's handles", () => {
-    stubPointer(false);
+  it("brings one half under the bar just into view, no further, its knob under it", () => {
     renderBoard(
-      [stickyFixture({ id: "s", boardId: BOARD, x: 100, y: 90, w: 200, h: 160 })],
-      <div data-board-chrome="top" />
+      [stickyFixture({ id: "s", boardId: BOARD, x: 100, y: 20, w: 200, h: 160 })],
+      stubTopBar()
     );
-    tapSticky(200, 170);
-    expect(useCanvasStore.getState().selection).toEqual(["s"]);
+    tapSticky(200, 100);
+    // Its top at the room's: the bar's 44 + 8.
+    expect(camera()).toEqual({ x: 0, y: 20 - 52, zoom: 1 });
+    expect(px(knob().style.top)).toBe(52 + 160 + ROTATE_OFFSET_COARSE - HANDLE_HIT_COARSE / 2);
+  });
+
+  it("leaves a text in view 20 px under the top bar where it is, so a double-tap edits it", () => {
+    renderBoard(
+      [textFixture({ id: "t", boardId: BOARD, x: 60, y: 64, w: 240, h: 40 })],
+      stubTopBar()
+    );
+    const text = document.querySelector('[data-canvas-object-id="t"]')!;
+    // Two taps at one point, the reveal's frame between them; the second
+    // lands on whatever is on top there by then.
+    for (let i = 0; i < 2; i++) {
+      const at = i === 0 ? text : (targetAt(180, 84) ?? text);
+      fireEvent(at, pointerAt("pointerdown", "touch", 180, 84));
+      fireEvent(at, pointerAt("pointerup", "touch", 180, 84));
+      act(() => frames.run(2));
+    }
+    expect(useCanvasStore.getState().editingObjectId).toBe("t");
+    expect(useCanvasStore.getState().selection).toEqual(["t"]);
     expect(camera()).toEqual({ x: 0, y: 0, zoom: 1 });
   });
 });

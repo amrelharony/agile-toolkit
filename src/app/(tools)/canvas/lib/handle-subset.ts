@@ -60,21 +60,6 @@ export const HANDLE_REACH_COARSE = {
 } as const;
 
 /**
- * `box` (world units) with a finger's handles' reach over and under it at
- * `zoom`: what a reveal brings into view for the knob to be in reach.
- */
-export function withHandleReach(box: Rect, zoom: number): Rect {
-  const z = zoom > 0 ? zoom : 1;
-  const above = HANDLE_REACH_COARSE.above / z;
-  return {
-    x: box.x,
-    y: box.y - above,
-    w: box.w,
-    h: box.h + above + HANDLE_REACH_COARSE.below / z,
-  };
-}
-
-/**
  * Whether a finger's rotation knob goes under the selection instead of
  * over it: `box` is the selection on screen and `safe` the board's safe
  * rect (both in the viewport's px). Over it, as anywhere else, unless
