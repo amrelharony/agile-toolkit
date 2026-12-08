@@ -25,6 +25,8 @@ import type { UndoToken } from "../use-undo-stack";
 import { dragSlopPx, pastDragSlop } from "./gesture-constants";
 
 export interface GestureStep {
+  /** What pressed: "touch", "pen" or "mouse". */
+  readonly pointerType: string;
   /** Whether the gesture has started: its pointer went past the slop. */
   readonly started: boolean;
   /** Whether a pointer now at (clientX, clientY) has gone past the press's slop. */
@@ -101,6 +103,7 @@ export function createGestureStep(options: {
   let before: WhiteboardObject[] = [];
   let token: UndoToken | null = null;
   return {
+    pointerType: options.press.pointerType,
     get started() {
       return started;
     },

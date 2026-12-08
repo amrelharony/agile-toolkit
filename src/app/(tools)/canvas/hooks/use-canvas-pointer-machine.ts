@@ -340,10 +340,14 @@ export function useCanvasPointerMachine(params: {
     const s = useCanvasStore.getState();
     // Only the objects the gesture touched are written back, never the
     // board's snapshot: a collaborator's edits in the meantime stay, and
-    // so do the redo steps (lib/gesture-step).
-    s.drag?.step?.revert();
-    s.resize?.step?.revert();
-    s.rotation?.step?.revert();
+    // so do the redo steps (lib/gesture-step). Only a finger's gesture
+    // goes back; a pen's or a mouse's just ends, as it always did, with
+    // its change and undo step kept: two touches during a pen stroke are
+    // usually a resting palm (the pinch doesn't run while a pen is down),
+    // and the user never sees a pinch that explains the jump back.
+    for (const step of [s.drag?.step, s.resize?.step, s.rotation?.step]) {
+      if (step?.pointerType === "touch") step.revert();
+    }
     if (s.drag) setDrag(null);
     if (s.resize) setResize(null);
     if (s.rotation) setRotation(null);
