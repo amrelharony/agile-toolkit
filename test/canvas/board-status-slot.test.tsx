@@ -276,3 +276,40 @@ describe("the status slot's button", () => {
     expect(voice.stop).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("on a tablet (a touch screen, not compact)", () => {
+  // (pointer: coarse) matches, and nothing else: the compact board's
+  // media (which ask for a coarse pointer *and* a low height) don't.
+  beforeEach(() => {
+    localStorage.clear();
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query: string) =>
+        ({
+          matches: query === "(pointer: coarse)",
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          addListener: () => {},
+          removeListener: () => {},
+        }) as unknown as MediaQueryList
+    );
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("the connector's prompt says tap, with a 44 px Cancel; the banner keeps off touch", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("connector"));
+    expect(slot()).toHaveTextContent("Tap the source object, then the target");
+    // The banner (click, Esc, no button) is for a mouse only.
+    expect(screen.getByTestId("connector-banner")).toHaveClass("pointer-coarse:hidden");
+    tap(stickyEl(0), 150, 150);
+    expect(slot()).toHaveTextContent("Tap a second object");
+    const cancel = within(slot()!).getByRole("button", { name: "Cancel the connector" });
+    expect(cancel).toHaveClass("min-h-11", "min-w-11");
+    fireEvent.click(cancel);
+    expect(useCanvasStore.getState().pendingConnectorFromId).toBeNull();
+    expect(useCanvasStore.getState().tool).toBe("connector");
+  });
+});

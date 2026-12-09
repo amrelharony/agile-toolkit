@@ -16,8 +16,9 @@
  * Each has one action (Cancel, Stop, Done, Clear). Wider screens keep
  * their own banner, pill and chips, so there only Select more and a
  * Reconnect (which has no banner) show here, as Select more's pill always
- * did. While presenting, the slides are the board: only
- * an open mic shows.
+ * did; on a touch screen (a tablet) the connector's too, as the banner
+ * says click and Esc and has no button. While presenting, the slides are
+ * the board: only an open mic shows.
  *
  * Pure: the slot works the input out and announces what this returns.
  */
@@ -89,13 +90,15 @@ function plural(n: number, one: string): string {
 /** The status to show, or null for none. */
 export function pickStatus(
   input: BoardStatusInput,
-  opts: { compact: boolean }
+  opts: { compact: boolean; coarse?: boolean }
 ): BoardStatus | null {
   const { compact } = opts;
+  // A finger taps; a mouse (wider screens, fine pointer) clicks.
+  const touch = compact || opts.coarse === true;
   const micOpen = compact && input.voice !== null && !input.readOnly;
   if (input.presenting && !micOpen) return null;
   if (input.reconnect && !input.readOnly && !input.presenting) {
-    const text = `Tap the new ${input.reconnect} object`;
+    const text = `${touch ? "Tap" : "Click"} the new ${input.reconnect} object`;
     return {
       id: "reconnect",
       text,
@@ -103,7 +106,7 @@ export function pickStatus(
       announce: text,
     };
   }
-  if (compact && input.connector && !input.readOnly && !input.presenting) {
+  if (touch && input.connector && !input.readOnly && !input.presenting) {
     // With a source picked (and ringed), Cancel drops it, the tool staying
     // on; with none, Cancel puts the tool away.
     const text = input.connector.from

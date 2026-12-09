@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { CANVAS_BOARD_ATTR, keepBoardFocus } from "@/lib/whiteboard/keyboard";
 import { useCompactBoard } from "@/hooks/use-compact-board";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { announceOnBoard, clearBoardAnnouncement } from "../hooks/use-board-announcer";
 import type { VoiceInput } from "../hooks/use-voice-input";
@@ -69,6 +70,7 @@ export function useBoardStatus(params: {
     presenting,
   } = params;
   const compact = useCompactBoard();
+  const coarse = useMediaQuery("(pointer: coarse)");
   const selectMore = useBoardChromeStore((s) => s.selectMore);
   const tagFilter = useCanvasStore((s) => s.tagFilter);
   const reconnectEnd = useCanvasStore((s) => s.reconnecting?.end ?? null);
@@ -92,7 +94,7 @@ export function useBoardStatus(params: {
           tagFilter,
           presenting,
         },
-        { compact }
+        { compact, coarse }
       ),
     [
       readOnly,
@@ -108,6 +110,7 @@ export function useBoardStatus(params: {
       tagFilter,
       presenting,
       compact,
+      coarse,
     ]
   );
 }
@@ -149,7 +152,8 @@ export function useSayBoardStatus(status: BoardStatus | null): void {
  * what it is doing now, with the one button that stops it ("Selecting
  * more · Done", "Following Sam · Stop", "Pen on · Done"). A compact board
  * shows every kind there, one at a time (lib/pick-status); wider screens
- * only Select more, as its pill did before.
+ * only Select more, as its pill did before, and a Reconnect, and on a
+ * touch screen the connector's too.
  *
  * It sits where the connector banner does (CONNECTOR_BANNER_PLACE): above
  * the zoom controls on touch, bottom-centre with a mouse; on a compact

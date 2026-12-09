@@ -263,8 +263,9 @@ export const CONNECTOR_BANNER_PLACE =
  * Tiny instructional banner when the connector tool is active
  * (CONNECTOR_BANNER_PLACE). Two states: pre-source-click and
  * post-source-click. Hidden outside connector tool. pointer-events: none
- * so it never steals clicks from the canvas underneath. A compact board
- * shows it in its status slot instead, with Cancel (board-status-slot).
+ * so it never steals clicks from the canvas underneath. A compact board,
+ * and any touch screen (it says click and Esc, and has no button), shows
+ * it in its status slot instead, with Cancel (board-status-slot).
  */
 export function ConnectorBanner(props: {
   tool: CanvasTool;
@@ -275,7 +276,7 @@ export function ConnectorBanner(props: {
   return (
     <div
       data-testid="connector-banner"
-      className={`absolute ${CONNECTOR_BANNER_PLACE} ${BOARD_Z.connectorBanner} pointer-events-none compact-board:hidden`}
+      className={`absolute ${CONNECTOR_BANNER_PLACE} ${BOARD_Z.connectorBanner} pointer-events-none pointer-coarse:hidden compact-board:hidden`}
     >
       <div className="w-max max-w-full bg-card border border-accent text-accent text-xs px-3 py-1.5 rounded-2xl font-mono backdrop-blur-sm">
         {pendingConnectorFromId

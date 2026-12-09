@@ -194,6 +194,26 @@ describe("pickStatus on wider screens", () => {
   });
 });
 
+describe("pickStatus on a touch screen that isn't compact (a tablet)", () => {
+  it("shows the connector's, which the banner can't: tap, and a Cancel", () => {
+    const tablet = { compact: false, coarse: true };
+    expect(pickStatus({ ...NONE, connector: { from: false } }, tablet)).toMatchObject({
+      id: "connector",
+      text: "Tap the source object, then the target",
+      action: { label: "Cancel", name: "Cancel the connector" },
+    });
+    expect(pickStatus({ ...NONE, connector: { from: true } }, tablet)?.text).toBe(
+      "Tap a second object"
+    );
+    // Nothing else of the compact board's: the pill and the chips stay.
+    expect(pickStatus({ ...NONE, selectionCount: 2, armedTool: "Pen" }, tablet)).toBeNull();
+  });
+
+  it("and with a mouse the banner says it, as before", () => {
+    expect(pickStatus({ ...NONE, connector: { from: true } }, { compact: false })).toBeNull();
+  });
+});
+
 describe("pickStatus for a Reconnect (mobile-first PR 12)", () => {
   it("asks for the new end's object, first of all, with a Cancel", () => {
     expect(pickStatus({ ...ALL, reconnect: "start" }, compact)).toMatchObject({
@@ -205,11 +225,14 @@ describe("pickStatus for a Reconnect (mobile-first PR 12)", () => {
     expect(pickStatus({ ...NONE, reconnect: "end" }, compact)?.text).toBe("Tap the new end object");
   });
 
-  it("shows on wider screens too: there's no banner for it", () => {
+  it("shows on wider screens too: there's no banner for it (a mouse clicks)", () => {
     expect(pickStatus({ ...NONE, reconnect: "end" }, { compact: false })).toMatchObject({
       id: "reconnect",
-      text: "Tap the new end object",
+      text: "Click the new end object",
     });
+    expect(pickStatus({ ...NONE, reconnect: "end" }, { compact: false, coarse: true })?.text).toBe(
+      "Tap the new end object"
+    );
   });
 
   it("not for a viewer, nor over the slides", () => {
