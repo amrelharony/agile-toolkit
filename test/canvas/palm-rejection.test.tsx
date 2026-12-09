@@ -608,3 +608,118 @@ describe("the timers and the pinch", () => {
     expect(throttledSetCamera).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("a palm still resting once the pen's 500 ms are up pinches nothing", () => {
+  let clock = 90_000;
+  beforeEach(() => {
+    clock = 90_000;
+    vi.spyOn(performance, "now").mockImplementation(() => clock);
+  });
+  const item = () => screen.getByTestId("item");
+  const contact = (type: string, pointerId: number, isPrimary = false) =>
+    item().dispatchEvent(touchPointer(type, { pointerId, isPrimary }));
+  /** One frame of the pinch, the memo the last frame returned passed on. */
+  function pinchFrame(memo: unknown, first = false) {
+    return gesture.handlers!.onPinch({
+      origin: [110, 120],
+      offset: [1.5, 0],
+      event: { pointerType: "touch" },
+      first,
+      memo,
+    });
+  }
+  /** The pen down on the board and lifted now: its window has begun. */
+  function penJustLifted() {
+    notePenDown(9);
+    notePenOnBoard();
+    notePenUp(9);
+  }
+
+  it("a pinch begun in the window stays off once the window ends, until its fingers lift", () => {
+    const throttledSetCamera = vi.fn();
+    render(<GestureHarness throttledSetCamera={throttledSetCamera} />);
+    penJustLifted();
+    contact("pointerdown", 41, true);
+    contact("pointerdown", 42);
+    let memo = pinchFrame(undefined, true);
+    clock += PALM_AFTER_PEN_MS + 100;
+    expect(inPalmWindow()).toBe(false);
+    // The palm shifts: the same gesture, still the palm's.
+    memo = pinchFrame(memo);
+    pinchFrame(memo);
+    expect(throttledSetCamera).not.toHaveBeenCalled();
+    // Lifted, the next two fingers are a hand's: they pinch.
+    contact("pointerup", 41);
+    contact("pointerup", 42);
+    contact("pointerdown", 43, true);
+    contact("pointerdown", 44);
+    pinchFrame(undefined, true);
+    expect(throttledSetCamera).toHaveBeenCalledTimes(1);
+  });
+
+  it("its first contact in the window, its second after: the pinch they make is the palm's", () => {
+    const throttledSetCamera = vi.fn();
+    render(<GestureHarness throttledSetCamera={throttledSetCamera} />);
+    penJustLifted();
+    contact("pointerdown", 41, true);
+    clock += PALM_AFTER_PEN_MS + 100;
+    contact("pointerdown", 42);
+    pinchFrame(pinchFrame(undefined, true));
+    expect(throttledSetCamera).not.toHaveBeenCalled();
+  });
+
+  it("a pen landing beside two resting fingers ends their pinch for good", () => {
+    const throttledSetCamera = vi.fn();
+    render(<GestureHarness throttledSetCamera={throttledSetCamera} />);
+    contact("pointerdown", 41, true);
+    contact("pointerdown", 42);
+    let memo = pinchFrame(undefined, true);
+    expect(throttledSetCamera).toHaveBeenCalledTimes(1);
+    notePenDown(9);
+    item().dispatchEvent(touchPointer("pointerdown", { pointerType: "pen", pointerId: 9 }));
+    memo = pinchFrame(memo);
+    notePenUp(9);
+    clock += PALM_AFTER_PEN_MS + 100;
+    pinchFrame(memo);
+    expect(throttledSetCamera).toHaveBeenCalledTimes(1);
+  });
+
+  it("nor does the two-finger drag fallback", () => {
+    const throttledSetCamera = vi.fn();
+    render(<GestureHarness throttledSetCamera={throttledSetCamera} />);
+    penJustLifted();
+    contact("pointerdown", 41, true);
+    contact("pointerdown", 42);
+    const drag = (memo: unknown) =>
+      gesture.handlers!.onDrag({
+        delta: [10, 0],
+        touches: 2,
+        event: { pointerType: "touch" },
+        pinching: false,
+        memo,
+      });
+    const memo = drag(undefined);
+    clock += PALM_AFTER_PEN_MS + 100;
+    drag(memo);
+    expect(throttledSetCamera).not.toHaveBeenCalled();
+  });
+
+  it("a trackpad pinch only waits the window out: fingers never marked it", () => {
+    const throttledSetCamera = vi.fn();
+    render(<GestureHarness throttledSetCamera={throttledSetCamera} />);
+    penJustLifted();
+    const wheel = (memo: unknown) =>
+      gesture.handlers!.onPinch({
+        origin: [110, 120],
+        offset: [1.2, 0],
+        event: { type: "wheel" },
+        first: true,
+        memo,
+      });
+    wheel(undefined);
+    expect(throttledSetCamera).not.toHaveBeenCalled();
+    clock += PALM_AFTER_PEN_MS + 100;
+    wheel(undefined);
+    expect(throttledSetCamera).toHaveBeenCalledTimes(1);
+  });
+});

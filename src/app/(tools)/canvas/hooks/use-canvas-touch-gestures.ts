@@ -43,7 +43,9 @@ import { fingerOnlyPans, ignoresTouch, inPalmWindow } from "../lib/palm-rejectio
  * every callback bails when `event.pointerType !== "touch"`. Pinch + pan
  * are also gated on no pen being down, nor lifted under 500 ms ago
  * (lib/palm-rejection), so accidental palm touches during stylus inking
- * don't zoom / pan the board. Once a pen has been seen on the board, a
+ * don't zoom / pan the board; fingers that met that window stay a palm's
+ * until they all lift, so a palm still resting once it ends takes nothing
+ * up when it shifts (PALM_GESTURE). Once a pen has been seen on the board, a
  * finger's press starts neither the long-press nor a double-tap; a pen's
  * hold is the long-press then (`pen` in TouchLongPress), its double-tap
  * the browser's dblclick.
@@ -115,6 +117,13 @@ function isBoardControl(target: EventTarget | null): boolean {
 
 /** The synthetic `contextmenu` events a touch long-press dispatched. */
 const longPressEvents = new WeakSet<Event>();
+
+/**
+ * The memo of a pinch (or a two-finger drag) that met a pen or its palm
+ * window: it moves nothing for the rest of its life, even once the window
+ * is over and the palm still rests there (lib/palm-rejection).
+ */
+const PALM_GESTURE = Symbol("palm gesture");
 
 /**
  * True for the `contextmenu` this hook dispatches for a touch long-press;
@@ -223,12 +232,30 @@ export function useCanvasTouchGestures(params: {
   fitRef.current = fit;
   const setCameraRef = useRef(setCamera);
   setCameraRef.current = setCamera;
+  // The fingers down now include a palm: one landed while a pen was down
+  // or in its palm window, or a pen landed beside them. Until they have
+  // all lifted, they pinch and pan nothing, however long they rest there
+  // after the window: the window alone would let a still palm take the
+  // board the moment it shifts (set and cleared by the listeners below).
+  const palmFingersRef = useRef(false);
+  /**
+   * A pinch or drag frame a palm makes: once one is, the gesture stays the
+   * palm's to its end. Only fingers mark the fingers down as a palm; a
+   * Ctrl+wheel or trackpad pinch just waits out the window, as before.
+   */
+  const palmGesture = (memo: unknown, touch: boolean): boolean => {
+    if (memo === PALM_GESTURE) return true;
+    const palmNow = anyPenActiveRef.current.size > 0 || inPalmWindow();
+    if (!touch) return palmNow;
+    if (palmNow) palmFingersRef.current = true;
+    return palmFingersRef.current;
+  };
 
   useGesture(
     {
       onPinch: ({ origin, offset: [scale], event, first, memo }) => {
         if (presentationRef.current !== null) return memo;
-        if (anyPenActiveRef.current.size > 0 || inPalmWindow()) return memo;
+        if (palmGesture(memo, isTouchPinch(event))) return PALM_GESTURE;
         const pt = (event as PointerEvent)?.pointerType;
         if (pt && pt !== "touch") return memo;
         const rect = viewportRectRef.current;
@@ -270,14 +297,15 @@ export function useCanvasTouchGestures(params: {
       // `pinching` and onPinch above does the pan. This branch runs only
       // if a two-finger drag ever arrives without an active pinch, so the
       // two never move the camera for the same event.
-      onDrag: ({ delta: [dx, dy], touches, event, pinching }) => {
-        if (presentationRef.current !== null) return;
-        if (pinching) return;
-        if (anyPenActiveRef.current.size > 0 || inPalmWindow()) return;
+      onDrag: ({ delta: [dx, dy], touches, event, pinching, memo }) => {
+        if (presentationRef.current !== null) return memo;
+        if (pinching) return memo;
         const pt = (event as PointerEvent)?.pointerType;
-        if (pt && pt !== "touch") return;
-        if (touches !== 2) return;
+        if (pt && pt !== "touch") return memo;
+        if (palmGesture(memo, true)) return PALM_GESTURE;
+        if (touches !== 2) return memo;
         throttledSetCamera(panBy(cameraRef.current, dx, dy));
+        return memo;
       },
     },
     {
@@ -428,16 +456,22 @@ export function useCanvasTouchGestures(params: {
       // they're reached. Its double-tap is the browser's dblclick, so it
       // registers no tap here. A mouse right-clicks.
       if (e.pointerType === "pen") {
+        // The fingers it lands beside are the hand that holds it.
+        if (touches.size > 0) palmFingersRef.current = true;
         if (!isBoardControl(e.target)) startHold(e);
         return;
       }
       if (e.pointerType !== "touch") return;
-      if (e.isPrimary) touches.clear();
+      if (e.isPrimary) {
+        touches.clear();
+        palmFingersRef.current = false;
+      }
       touches.delete(e.pointerId);
       const another =
         touches.size > 0 ||
         (pressRef.current !== null && pressRef.current.pointerId !== e.pointerId);
       touches.add(e.pointerId);
+      if (ignoresTouch(e.pointerType)) palmFingersRef.current = true;
       // Don't compete with pinch / pan: if another touch is already
       // down, abort any pending long-press and reset double-tap.
       if (another) {
@@ -515,7 +549,10 @@ export function useCanvasTouchGestures(params: {
     // Lifts arrive on the window wherever the finger is (capture can move
     // them off the board).
     const onLift = (e: PointerEvent) => {
-      if (e.pointerType === "touch") touches.delete(e.pointerId);
+      if (e.pointerType !== "touch") return;
+      touches.delete(e.pointerId);
+      // The palm's fingers have all lifted: the next ones are a hand's.
+      if (touches.size === 0) palmFingersRef.current = false;
     };
 
     // The browser's own dblclick for a double-tap handled above: the
