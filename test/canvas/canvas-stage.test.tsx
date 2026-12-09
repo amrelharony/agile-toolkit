@@ -325,8 +325,7 @@ describe("CanvasClient empty-board card", () => {
     const card = await findCard();
     expect(card.parentElement).toHaveClass(
       "pointer-coarse:pt-[4.5rem]",
-      "pointer-coarse:pb-[11rem]",
-      "sm:pointer-coarse:pb-[6.25rem]"
+      "pointer-coarse:pb-[6.25rem]"
     );
     // Its decorative icon goes on touch, to fit a landscape board.
     expect(card.querySelector("svg")).toHaveClass("pointer-coarse:hidden");

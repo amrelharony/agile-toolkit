@@ -200,10 +200,10 @@ describe("CanvasClient voice button placement", () => {
     expect(stageRef.current).toHaveClass("board-stage");
   });
 
-  it("tells the tool rail the board toolbar shares the stage", async () => {
+  it("renders the tool rail with no placement props: it sits beside the board toolbar", async () => {
     render(<CanvasClient />);
     await waitFor(() => expect(h.railProps.length).toBeGreaterThan(0));
-    expect(h.railProps.at(-1)).toEqual({ clearBoardBar: true });
+    expect(h.railProps.at(-1)).toEqual({});
   });
 });
 

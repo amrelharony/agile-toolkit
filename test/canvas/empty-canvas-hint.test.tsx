@@ -45,14 +45,14 @@ describe("EmptyCanvasHint", () => {
     expect(touch).toHaveClass("hidden", "pointer-coarse:inline");
     const hint = touch.parentElement!;
     for (const c of EMPTY_HINT_TOUCH_PLACE.split(" ")) expect(hint).toHaveClass(c);
-    // Lined up with the zoom stack (left-[4.5rem] on touch), above it:
-    // two rows on phones, one from sm up.
+    // Lined up with the zoom stack (left-[4.5rem] on touch), above its
+    // one row. Nothing below sm: a board that narrow is compact.
     expect(hint).toHaveClass(
       "pointer-coarse:left-[4.5rem]",
       "pointer-coarse:translate-x-0",
-      "pointer-coarse:bottom-[8.5rem]",
-      "sm:pointer-coarse:bottom-[4.75rem]"
+      "pointer-coarse:bottom-[4.75rem]"
     );
+    expect(hint.className).not.toMatch(/sm:pointer-coarse:bottom-|bottom-\[8\.5rem\]/);
   });
 
   it("stands centred over a compact board's bottom row", () => {
@@ -110,12 +110,11 @@ describe("ConnectorBanner", () => {
     );
     expect(BOARD_BOTTOM_NOTE_VAR).toBe("--board-bottom-note");
     expect(banner.className).not.toMatch(/(^|\s)top-/);
-    // Over the zoom bar's row with a mouse on a narrow window (and that
-    // note); in the hint's place on touch, wrapping inside the board.
+    // In the hint's place on touch, wrapping inside the board. Nothing
+    // for a narrow window: a board under sm is compact, the banner hidden.
+    expect(banner.className).not.toMatch(/max-width:639px|sm:pointer-coarse:/);
     expect(banner).toHaveClass(
-      "pointer-fine:[@media(max-width:639px)]:bottom-[max(4rem,calc(0.75rem+var(--board-bottom-note,0px)))]",
-      "pointer-coarse:bottom-[8.5rem]",
-      "sm:pointer-coarse:bottom-[4.75rem]",
+      "pointer-coarse:bottom-[4.75rem]",
       "pointer-coarse:left-[4.5rem]",
       "pointer-coarse:right-3"
     );

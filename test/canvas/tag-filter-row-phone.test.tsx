@@ -15,20 +15,20 @@ const tagged = [{ id: "o1", tags: ["risk"] }] as unknown as WhiteboardObject[];
 const row = () => screen.getByLabelText("Filter objects by tag");
 
 describe("TagFilterRow position", () => {
-  it("starts under the touch board toolbar, right of the rail, below sm", () => {
-    render(<TagFilterRow objects={tagged} />);
-    expect(row()).toHaveClass("top-[4.25rem]", "left-[4.25rem]", "max-w-[calc(100%-4.75rem)]");
-    expect(row()).not.toHaveClass("top-14");
-  });
-
-  it("keeps top-14 for mouse from sm up and clears the 66 px touch toolbar", () => {
+  it("sits centred at top-14 with a mouse and clears the 66 px touch toolbar", () => {
     render(<TagFilterRow objects={tagged} />);
     expect(row()).toHaveClass(
-      "sm:top-14",
-      "sm:pointer-coarse:top-[4.5rem]",
-      "sm:left-1/2",
-      "sm:-translate-x-1/2"
+      "top-14",
+      "pointer-coarse:top-[4.5rem]",
+      "left-1/2",
+      "-translate-x-1/2",
+      "max-w-[80vw]"
     );
+  });
+
+  it("has no placement of its own below sm, where the board is compact", () => {
+    render(<TagFilterRow objects={tagged} />);
+    expect(row().className).not.toMatch(/(^|\s)sm:|4\.25rem/);
   });
 });
 

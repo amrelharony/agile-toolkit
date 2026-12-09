@@ -99,8 +99,8 @@ const STAGE_HEIGHT =
 /**
  * The empty-board card on a touch screen keeps clear of the board
  * toolbar (top, ends by 68 px) and of the bottom-left zoom controls with
- * the hint above them (EMPTY_HINT_TOUCH_PLACE): 136 px + two hint lines
- * + a gap on phones, 76 px + one line + a gap from sm up. It loses its
+ * the hint above them (EMPTY_HINT_TOUCH_PLACE): 76 px + one line + a
+ * gap. It loses its
  * decorative icon there, and some padding on short (landscape) screens.
  *
  * From sm up the mini-map (mini-map.tsx: right-3 bottom-14, 200x140)
@@ -116,7 +116,7 @@ const STAGE_HEIGHT =
  * --board-chrome-bottom), across the board's width.
  */
 const EMPTY_CARD_TOUCH_ROOM =
-  "pointer-coarse:pt-[4.5rem] pointer-coarse:pb-[11rem] sm:pointer-coarse:pb-[6.25rem] sm:pointer-coarse:[@media(max-height:600px)]:pl-[4.5rem] sm:pointer-coarse:[@media(max-height:600px)]:pr-[13.5rem] compact-board:!pt-[3.75rem] compact-board:!pb-[calc(var(--board-chrome-bottom,0px)+0.5rem)] compact-board:!px-0";
+  "pointer-coarse:pt-[4.5rem] pointer-coarse:pb-[6.25rem] sm:pointer-coarse:[@media(max-height:600px)]:pl-[4.5rem] sm:pointer-coarse:[@media(max-height:600px)]:pr-[13.5rem] compact-board:!pt-[3.75rem] compact-board:!pb-[calc(var(--board-chrome-bottom,0px)+0.5rem)] compact-board:!px-0";
 
 /** Per-board access mode. Resolved from the URL with `?share=<token>`
  * winning over `?view=<role>` — the token's role is the source of
@@ -914,7 +914,7 @@ export function CanvasClient() {
               Pick or create a board to start.
             </div>
           )}
-          {!readOnly && !presenting && <ToolbarLeft clearBoardBar />}
+          {!readOnly && !presenting && <ToolbarLeft />}
           {/* The board toolbar on wider screens and the top bar on a
             compact board, each hidden by CSS on the other layout. Each
             has the board's one mic (Phase 33) for its layout: the

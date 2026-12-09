@@ -75,16 +75,15 @@ export function ZoomControls({ onFit, viewportSize, fillScreen, commenter }: Zoo
 
   return (
     <div
-      // Phones: the touch-only row (Undo / Redo, Focus board) stacks
-      // above the zoom bar, left-aligned. From sm up it goes beside the
-      // zoom bar, which keeps a short landscape board's bottom free. On
-      // touch the whole stack sits bottom-left, clear of Amr (see
+      // On touch (a tablet: a compact board has none of this) the
+      // touch-only row (Undo / Redo, Focus board) sits beside the zoom
+      // bar, the whole stack bottom-left, clear of Amr (see
       // ZOOM_CONTROLS_TOUCH_LEFT). Clicks pass through the empty space
       // around the bars. With a mouse only the zoom bar renders, at the
       // bottom-right, so desktop is unchanged. A compact board has none of
       // it: its bottom row (thumb-dock) has the utility pill (Undo, Redo,
       // the zoom menu) and a commenter's Comment toggle in their dock.
-      className={`pointer-events-none absolute right-3 bottom-3 ${BOARD_Z.zoomControls} flex flex-col items-start gap-2 sm:flex-row sm:items-end ${ZOOM_CONTROLS_TOUCH_LEFT} ${ZOOM_CONTROLS_COMPACT}`}
+      className={`pointer-events-none absolute right-3 bottom-3 ${BOARD_Z.zoomControls} flex items-end gap-2 ${ZOOM_CONTROLS_TOUCH_LEFT} ${ZOOM_CONTROLS_COMPACT}`}
       // PNG export filters out anything carrying this attribute.
       data-canvas-export-ignore="true"
       // Bottom chrome: a small selection's handles keep clear of it

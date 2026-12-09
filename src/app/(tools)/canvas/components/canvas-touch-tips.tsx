@@ -138,9 +138,8 @@ export function CanvasTouchTips({
       // (shown on tagged boards), so neither covers the card or its
       // dismiss button. On touch that row starts at 68-72 px and is up
       // to 46 px tall (its 44 px clear-filter button), so it ends by
-      // 118 px. Below sm the tool rail runs down the left edge, so start
-      // past it. A compact board has them over its dock (TOUCH_TIPS_COMPACT).
-      className={`pointer-events-none absolute top-[7.5rem] left-[4.5rem] right-3 ${BOARD_Z.touchTips} flex justify-center sm:left-3 ${TOUCH_TIPS_COMPACT}`}
+      // 118 px. A compact board has them over its dock (TOUCH_TIPS_COMPACT).
+      className={`pointer-events-none absolute top-[7.5rem] left-3 right-3 ${BOARD_Z.touchTips} flex justify-center ${TOUCH_TIPS_COMPACT}`}
     >
       <div
         ref={cardRef}
