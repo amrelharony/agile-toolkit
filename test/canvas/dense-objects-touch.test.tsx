@@ -167,12 +167,12 @@ function Row() {
   );
 }
 
-function renderBoard() {
+function renderBoard(props: { readOnly?: boolean } = {}) {
   const undo = renderHook(() => useUndoAvailability(BOARD));
   const edit = renderHook(() => useOpenCanvasActions());
   render(
     <BoardPortalHost>
-      <WhiteboardCanvas boardId={BOARD} />
+      <WhiteboardCanvas boardId={BOARD} {...props} />
       <Row />
     </BoardPortalHost>
   );
@@ -327,7 +327,7 @@ describe("a table under a finger", () => {
     expect(root).toHaveAttribute("data-board-control");
   });
 
-  it("selected but locked, or on a read-only board, its rows scroll under a finger", () => {
+  it("selected but locked, its rows scroll under a finger", () => {
     reset([{ ...table, locked: true }]);
     renderBoard();
     select("t");
@@ -335,6 +335,19 @@ describe("a table under a finger", () => {
     // A tap edits nothing.
     tap(cellEl(1, 1), 250, 220);
     expect(state().editingObjectId).toBeNull();
+  });
+
+  it("selected by a viewer's tap on a read-only board, its rows scroll under a finger", () => {
+    renderBoard({ readOnly: true });
+    expect(objectEl("t").style.touchAction).toBe("none");
+    tap(cellEl(1, 1), 250, 220);
+    expect(state().selection).toEqual(["t"]);
+    expect(objectEl("t").style.touchAction).toBe("pan-x pan-y");
+    expect(objectEl("t").style.overscrollBehavior).toBe("contain");
+    // A second tap edits nothing, and it draws no edit buttons.
+    tap(cellEl(1, 1), 250, 220);
+    expect(state().editingObjectId).toBeNull();
+    expect(within(objectEl("t")).queryByRole("button", { name: "Add row" })).toBeNull();
   });
 
   it("leaves a mouse as it was: its press on a cell is the cell's", () => {

@@ -58,6 +58,10 @@ interface ObjectRendererProps {
   /** Current user id — passed to voting widget so it knows which
    * vote belongs to "me". */
   selfId?: string;
+  /** A viewer's board, where nothing changes (onMutate is still passed,
+   * and does nothing): a table opens no cell editor, draws no edit
+   * buttons, and scrolls its rows under a finger once selected. */
+  readOnly?: boolean;
   /** Mind-map structural action from inside the node editor. Only
    * wired for `mindMapNode` objects; other types ignore. */
   onMindMapStructural?: (
@@ -90,6 +94,7 @@ function ObjectRendererImpl({
   onCommitEdit,
   onMutate,
   selfId,
+  readOnly = false,
   onMindMapStructural,
   mindMapHasChildrenSet,
 }: ObjectRendererProps) {
@@ -199,7 +204,7 @@ function ObjectRendererImpl({
         <TableObject
           object={o as WhiteboardTable}
           selected={selected}
-          readOnly={!onMutate}
+          readOnly={readOnly || !onMutate}
           editing={editing ?? false}
           // A table has no single text field, so committing "" only
           // clears the board's editing flag (the cells save via onMutate).

@@ -51,6 +51,8 @@ export function CanvasWorldLayer(props: {
   tagFilter: readonly string[];
   tagFilterSet: ReadonlySet<string>;
   selfId: string;
+  /** A viewer's board (ObjectRenderer's readOnly). */
+  readOnly?: boolean;
   onConnectorPointerDown: (id: string, e: React.PointerEvent) => void;
   onObjectPointerDown: (e: React.PointerEvent, id: string) => void;
   onObjectDoubleClick: (id: string) => void;
@@ -76,6 +78,7 @@ export function CanvasWorldLayer(props: {
     tagFilter,
     tagFilterSet,
     selfId,
+    readOnly,
     onConnectorPointerDown,
     onObjectPointerDown,
     onObjectDoubleClick,
@@ -176,6 +179,7 @@ export function CanvasWorldLayer(props: {
                 onMindMapStructural={onMindMapStructural}
                 mindMapHasChildrenSet={mindMapHasChildrenSet}
                 selfId={selfId}
+                readOnly={readOnly}
               />
             );
           }
@@ -193,6 +197,7 @@ export function CanvasWorldLayer(props: {
                 onMindMapStructural={onMindMapStructural}
                 mindMapHasChildrenSet={mindMapHasChildrenSet}
                 selfId={selfId}
+                readOnly={readOnly}
               />
             </div>
           );

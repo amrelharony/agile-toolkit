@@ -2105,6 +2105,7 @@ export function WhiteboardCanvas({
         tagFilter={tagFilter}
         tagFilterSet={tagFilterSet}
         selfId={self.id}
+        readOnly={readOnly}
         onConnectorPointerDown={onConnectorPointerDown}
         onObjectPointerDown={onObjectPointerDown}
         onObjectDoubleClick={onObjectDoubleClick}
