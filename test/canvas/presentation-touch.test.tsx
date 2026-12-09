@@ -592,9 +592,15 @@ describe("on the board", () => {
     })) as unknown as typeof window.matchMedia;
     window.localStorage.removeItem(TOUCH_TIPS_SEEN_KEY);
     try {
+      // A first visit: the board opens, its tips show (and count as seen).
+      useCanvasStore.setState({ presentationFrameIndex: null });
       render(<WhiteboardCanvas boardId={BOARD} />);
-      // They'd stand under the bar, and point to a dock that's gone.
+      expect(screen.getByRole("note", { name: "Touch tips" })).toBeInTheDocument();
+      expect(window.localStorage.getItem(TOUCH_TIPS_SEEN_KEY)).toBe("1");
+      // Present: they'd stand under the bar, and point to a dock that's gone.
+      act(() => useCanvasStore.setState({ presentationFrameIndex: 0 }));
       expect(screen.queryByRole("note", { name: "Touch tips" })).toBeNull();
+      // The slides end: the same visit's tips come back.
       act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
       expect(screen.getByRole("note", { name: "Touch tips" })).toBeInTheDocument();
     } finally {

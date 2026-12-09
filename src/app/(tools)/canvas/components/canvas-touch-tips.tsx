@@ -68,16 +68,22 @@ function rememberSeen() {
  * written and the 15 s countdown started — once the card is actually on
  * screen. Until then they wait. (A compact board is the page: its card is
  * on screen at once.)
+ *
+ * `paused` (a presentation) puts them out of view and holds the countdown,
+ * still open: they come back as it ends, with their full time to read.
  */
 export function CanvasTouchTips({
   enabled,
   readOnly,
   canComment = false,
+  paused = false,
 }: {
   enabled: boolean;
   readOnly: boolean;
   /** A commenter is on the board (their dock has Comment). */
   canComment?: boolean;
+  /** Out of view for now, the countdown held (while presenting). */
+  paused?: boolean;
 }) {
   const compact = useCompactBoard();
   const dock: TouchTipsDock = !compact ? null : !readOnly ? "tools" : canComment ? "comment" : null;
@@ -99,7 +105,7 @@ export function CanvasTouchTips({
 
   // Wait for the card to be on screen before it counts as seen.
   useEffect(() => {
-    if (!open || onScreen) return;
+    if (!open || onScreen || paused) return;
     const el = cardRef.current;
     if (!el || typeof IntersectionObserver === "undefined") {
       setOnScreen(true);
@@ -118,17 +124,18 @@ export function CanvasTouchTips({
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [open, onScreen]);
+  }, [open, onScreen, paused]);
 
-  // Seen: remember it for this device and start the countdown.
+  // Seen: remember it for this device and start the countdown (again,
+  // from the top, as a pause ends).
   useEffect(() => {
-    if (!open || !onScreen) return;
+    if (!open || !onScreen || paused) return;
     rememberSeen();
     const timer = window.setTimeout(() => setOpen(false), TOUCH_TIPS_MS);
     return () => window.clearTimeout(timer);
-  }, [open, onScreen]);
+  }, [open, onScreen, paused]);
 
-  if (!open) return null;
+  if (!open || paused) return null;
   return (
     <div
       role="note"

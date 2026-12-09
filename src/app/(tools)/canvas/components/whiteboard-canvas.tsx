@@ -2417,13 +2417,14 @@ export function WhiteboardCanvas({
           (canvas-client), which sits in the tips' band on a phone or a
           short landscape board, and its hint (EmptyCanvasHint) already
           gives the drag to pan and the pinch. Back to empty, they go.
-          Not while presenting: they'd stand under the presentation's bar
-          and point to a dock that's gone. */}
-      {objects.length > 0 && presentationFrameIndex === null && (
+          Paused while presenting (they'd stand under the presentation's
+          bar and point to a dock that's gone), and back after it. */}
+      {objects.length > 0 && (
         <CanvasTouchTips
           enabled={inputClass.isCoarse}
           readOnly={readOnly}
           canComment={canComment}
+          paused={presentationFrameIndex !== null}
         />
       )}
     </div>
