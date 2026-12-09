@@ -21,6 +21,7 @@ import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-can
 import { STATUS_SLOT_COMPACT } from "@/app/(tools)/canvas/components/board-status-slot";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { SELECT_MORE_ANNOUNCEMENT } from "@/app/(tools)/canvas/lib/pick-status";
+import { newConnector } from "@/app/(tools)/canvas/lib/connector-pick";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
@@ -242,6 +243,14 @@ describe("the status slot's button", () => {
   });
 
   it("Cancel ends a Reconnect", () => {
+    // A Reconnect waits on a connector that's on the board.
+    useWorkspaceStore.setState({
+      whiteboardObjects: [
+        a,
+        b,
+        newConnector({ id: "c1", boardId: BOARD, fromId: "a", toId: "b", z: 3 }),
+      ],
+    });
     render(<WhiteboardCanvas boardId={BOARD} />);
     act(() => useCanvasStore.getState().setReconnecting({ connectorId: "c1", end: "to" }));
     expect(slot()).toHaveTextContent("Tap the new end object");

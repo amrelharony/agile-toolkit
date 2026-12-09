@@ -466,6 +466,33 @@ describe("Reconnect start / end", () => {
     expect(find("wire")).toMatchObject({ fromId: "a", toId: "b", version: 1 });
   });
 
+  it("ends when its connector is deleted: the status goes, and the next tap selects", () => {
+    renderBoard({ compact: true });
+    act(() => useCanvasStore.getState().setReconnecting({ connectorId: "wire", end: "to" }));
+    expect(slot()).toHaveTextContent("Tap the new end object");
+    act(() => useWorkspaceStore.setState({ whiteboardObjects: [a, b, c] }));
+    expect(state().reconnecting).toBeNull();
+    expect(slot()?.textContent ?? "").not.toContain("Tap the new end object");
+    tap(objectEl("c"), "touch", 150, 400);
+    expect(state().selection).toEqual(["c"]);
+  });
+
+  it("a finger held on the new object still picks it: no hold, no board menu", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      renderBoard();
+      act(() => useCanvasStore.getState().setReconnecting({ connectorId: "wire", end: "to" }));
+      press(objectEl("c"), "touch", 150, 400);
+      act(() => vi.advanceTimersByTime(600));
+      lift("touch", 150, 400);
+      expect(find("wire")).toMatchObject({ fromId: "a", toId: "c" });
+      expect(state().reconnecting).toBeNull();
+      expect(screen.queryByRole("menu", { name: "Board actions" })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("is in the long-press menu on wider screens, for one connector", () => {
     renderBoard();
     act(() => dispatchCanvasLongPress(board(), 300, 150));

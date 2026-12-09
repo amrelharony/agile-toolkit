@@ -799,6 +799,9 @@ export function useCanvasPointerMachine(params: {
           endTouchPress();
           return true;
         }
+        // A pick's press (Reconnect's) is a tap or a pan, never a hold:
+        // lifting picks the object it's on, with no board menu.
+        if (typeof press.tap === "function") return true;
         press.mode = "held";
         onHoldRef.current?.({ clientX: press.clientX, clientY: press.clientY });
         return true;

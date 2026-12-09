@@ -1368,6 +1368,14 @@ export function WhiteboardCanvas({
     return (end: "from" | "to") =>
       useCanvasStore.getState().setReconnecting({ connectorId: one.id, end });
   }, [selection, objectsById]);
+  // A Reconnect whose connector has gone (deleted, undone, a peer's) or
+  // been locked ends, so its status leaves and the next tap isn't eaten.
+  const reconnecting = useCanvasStore((s) => s.reconnecting);
+  useEffect(() => {
+    if (!reconnecting) return;
+    const c = objectsById.get(reconnecting.connectorId);
+    if (c?.type !== "connector" || c.locked) useCanvasStore.getState().setReconnecting(null);
+  }, [reconnecting, objectsById]);
 
   // "Pick a random sticky" from 2+ selected stickies or a selected frame's;
   // right after a pick, again from the same pool (the button stays put).
