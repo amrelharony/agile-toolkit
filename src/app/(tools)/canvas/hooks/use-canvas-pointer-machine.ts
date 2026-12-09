@@ -400,9 +400,12 @@ export function useCanvasPointerMachine(params: {
   // A finger on bare board (the touch model). It's a tap until it moves
   // past the touch slop (then it pans from `panFrom`, the camera when it
   // began) or is held for the long-press (`held`: the board menu opens
-  // on release, a move draws a marquee).
+  // on release, a move draws a marquee). A pen's hold there is one too
+  // (onTouchLongPress), held from the start.
   const touchPressRef = useRef<{
     pointerId: number;
+    /** "touch", or "pen" for a pen's hold: the palm under it ends only a finger's. */
+    pointerType: string;
     clientX: number;
     clientY: number;
     world: Vec2;
@@ -502,9 +505,12 @@ export function useCanvasPointerMachine(params: {
     if (!palm) stopEdgePan();
     // A finger's pending long-press and double-tap go with its gesture,
     // and a one-finger pan hands over where it is: its last frame lands
-    // now, so the pinch starts from the camera the finger left.
+    // now, so the pinch starts from the camera the finger left. A pen's
+    // hold stays, its ring up, for its lift to open the board menu.
     cancelTouchPressRef.current?.();
-    if (endTouchPress()?.mode === "pan") throttledSetCamera.flush?.();
+    if (ends(touchPressRef.current?.pointerType) && endTouchPress()?.mode === "pan") {
+      throttledSetCamera.flush?.();
+    }
     const s = useCanvasStore.getState();
     // Only the objects the gesture touched are written back, never the
     // board's snapshot: a collaborator's edits in the meantime stay, and
@@ -735,6 +741,7 @@ export function useCanvasPointerMachine(params: {
       endTouchPress();
       touchPressRef.current = {
         pointerId: e.pointerId,
+        pointerType: e.pointerType,
         clientX: e.clientX,
         clientY: e.clientY,
         world: clientToWorld(e.clientX, e.clientY),
@@ -819,6 +826,7 @@ export function useCanvasPointerMachine(params: {
           setMarquee(null);
           touchPressRef.current = {
             pointerId: p.pointerId,
+            pointerType: "pen",
             clientX: p.clientX,
             clientY: p.clientY,
             world: clientToWorld(p.clientX, p.clientY),

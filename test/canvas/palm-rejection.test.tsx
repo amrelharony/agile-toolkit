@@ -291,6 +291,28 @@ describe("a pen's hold is the long-press, as a finger's can't be once a pen is s
     expect(screen.getByRole("menu", { name: "Object actions" })).toBeTruthy();
   });
 
+  it("nor the palm shifting, landing again or lifting once it's held: the board menu opens", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    fireEvent(board(), pointerAt("pointerdown", "pen", 650, 450, pen));
+    act(() => vi.advanceTimersByTime(600));
+    expect(screen.getByTestId("board-hold-ring")).toBeTruthy();
+    const palm = { pointerId: 31 };
+    // One contact that shifts a little...
+    fireEvent(board(), pointerAt("pointerdown", "touch", 700, 500, palm));
+    fireEvent(board(), pointerAt("pointermove", "touch", 703, 502, palm));
+    expect(screen.getByTestId("board-hold-ring")).toBeTruthy();
+    // ...a second beside it, then the first lifts.
+    fireEvent(
+      board(),
+      pointerAt("pointerdown", "touch", 720, 520, { pointerId: 32, isPrimary: false })
+    );
+    fireEvent(board(), pointerAt("pointermove", "touch", 705, 503, palm));
+    fireEvent(board(), pointerAt("pointerup", "touch", 705, 503, palm));
+    expect(screen.getByTestId("board-hold-ring")).toBeTruthy();
+    fireEvent(board(), pointerAt("pointerup", "pen", 650, 450, pen));
+    expect(screen.getByRole("menu", { name: "Board actions" })).toBeTruthy();
+  });
+
   it("not once it moves past its 4 px, nor while it draws", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
     fireEvent(board(), pointerAt("pointerdown", "pen", 650, 450, pen));
