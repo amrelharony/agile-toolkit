@@ -74,6 +74,7 @@ import { useCanvasPointerMachine } from "../hooks/use-canvas-pointer-machine";
 import { useObjectInteractions } from "../hooks/use-object-interactions";
 import { useMindMapStructural } from "../hooks/use-mind-map-structural";
 import { useInputClass } from "../hooks/use-input-class";
+import { useHandleSubset } from "../hooks/use-handle-subset";
 import { WetInkLayer, type WetInkApi } from "./wet-ink-layer";
 import { useCanvasTouchGestures } from "../hooks/use-canvas-touch-gestures";
 import { useBoardPinchGuard } from "../hooks/use-board-pinch-guard";
@@ -1536,7 +1537,10 @@ export function WhiteboardCanvas({
   // tap just added), not the whole selection. `oversize`: what one larger
   // than the room does (canvas-transform's OversizeReveal): a finger's tap
   // keeps what it tapped where it is; the Style peek opening, with no
-  // finger on it, makes it fill the room the peek leaves.
+  // finger on it, makes it fill the room the peek leaves. A finger's
+  // handles aren't counted: moving what is in view would take it from
+  // under a second tap (a double-tap, a tap again to edit), and a knob the
+  // top bar would cover goes under the selection instead (useHandleSubset).
   const revealSelection = useCallback(
     (ids: readonly string[] | undefined, oversize: OversizeReveal) => {
       const viewport = viewportRef.current;
@@ -1633,6 +1637,35 @@ export function WhiteboardCanvas({
       revealSelection(ids, ids ? "keep" : "fill");
     });
   }, [boardSheet, compactBoard, selectionKey, revealSelection]);
+
+  // The pointer working the board, as its last press says: the More
+  // sheet's Keep proportions shows what that pointer's resize does.
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const onDown = (e: PointerEvent) =>
+      useBoardChromeStore.getState().setBoardPointer(e.pointerType);
+    viewport.addEventListener("pointerdown", onDown, true);
+    return () => viewport.removeEventListener("pointerdown", onDown, true);
+  }, [viewportRef]);
+
+  // The selection's resize handles: fewer as it gets small on screen, a
+  // tiny one's single corner the one farthest from the chrome. A finger's
+  // rotation knob on a compact board goes under the selection where the
+  // top bar would cover it (a phone's only way to turn it); not for a
+  // viewer, whose property bar stays by the selection there.
+  const { handles: shownHandles, knobUnder } = useHandleSubset({
+    bbox: selectionBbox,
+    camera,
+    viewportRef,
+    size,
+    selectionKey,
+    resizing: resize?.handle ?? null,
+    moving: !!drag,
+    rotating: !!rotation,
+    coarse: inputClass.isCoarse,
+    knobMayGoUnder: inputClass.isCoarse && compactBoard && !readOnly,
+  });
 
   // The board menu's rows, at the point the finger was held.
   const boardMenuActions = useMemo<BoardMenuActions>(() => {
@@ -1868,6 +1901,8 @@ export function WhiteboardCanvas({
           bbox={selectionBbox}
           camera={camera}
           showResizeHandles={selection.length >= 1}
+          handles={shownHandles}
+          knobUnder={knobUnder}
           onHandlePointerDown={onResizeHandlePointerDown}
           onRotateStart={onRotateStart}
           onRotateByDelta={onRotateByDelta}

@@ -74,7 +74,8 @@ beforeEach(() => {
   useBoardChromeStore.setState({
     selectMore: false,
     keepToolLocked: false,
-    keepProportions: false,
+    keepProportions: null,
+    boardPointer: null,
     sheet: null,
   });
   useWorkspaceStore.setState({ whiteboardObjects: [s1, r1, img, root, frame, card] });
@@ -525,6 +526,60 @@ describe("the More sheet", () => {
     });
   });
 
+  it("shows Keep proportions on for a photo on a touch screen, until it's switched off", () => {
+    const realMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query === "(pointer: coarse)",
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+    try {
+      renderBoard();
+      select("img");
+      openMore();
+      const keep = () => within(sheet()).getByRole("switch", { name: /Keep proportions/ });
+      // Untouched, it shows what a finger's resize does: a photo keeps its shape.
+      expect(useBoardChromeStore.getState().keepProportions).toBeNull();
+      expect(keep()).toHaveAttribute("aria-checked", "true");
+      expect(keep()).toHaveAccessibleName(/Photos and embeds keep theirs unless this is off/);
+      fireEvent.click(keep());
+      expect(useBoardChromeStore.getState().keepProportions).toBe(false);
+      expect(keep()).toHaveAttribute("aria-checked", "false");
+    } finally {
+      window.matchMedia = realMatchMedia;
+    }
+  });
+
+  it("shows Keep proportions as the pointer working the board resizes, not the screen's", () => {
+    // A touch laptop in a narrow window: a fine primary pointer
+    // (setup's matchMedia matches nothing) on a compact board.
+    renderBoard();
+    select("img");
+    const keep = () => within(sheet()).getByRole("switch", { name: /Keep proportions/ });
+    const photo = document.querySelector('[data-canvas-object-id="img"]')!;
+    const board = screen.getByRole("application");
+    const tapPhoto = (type: string) => {
+      fireEvent(photo, pointerAt("pointerdown", type, 150, 450));
+      fireEvent(board, pointerAt("pointerup", type, 150, 450));
+    };
+    // Its mouse stretches a photo: off.
+    tapPhoto("mouse");
+    openMore();
+    expect(keep()).toHaveAttribute("aria-checked", "false");
+    act(() => useBoardChromeStore.getState().closeSheet("more"));
+    // Its finger keeps the photo's shape: on, as the finger's resize goes.
+    tapPhoto("touch");
+    openMore();
+    expect(keep()).toHaveAttribute("aria-checked", "true");
+    expect(keep()).toHaveAccessibleName(/Photos and embeds keep theirs unless this is off/);
+    expect(useBoardChromeStore.getState().keepProportions).toBeNull();
+  });
+
   it("leaves the AI insights off the guest board", () => {
     render(
       <BoardPortalHost>
@@ -562,7 +617,7 @@ describe("Keep proportions", () => {
     expect(size()).toEqual({ w: 300, h: 240 });
   });
 
-  it("is off by default", () => {
+  it("is off by default for a sticky", () => {
     renderBoard();
     select("s1");
     dragCorner("touch");

@@ -274,3 +274,65 @@ export function snapToObjects(
     guides: dedupedGuides,
   };
 }
+
+/** Shift's rotation step, degrees: a turn with Shift held lands on every 15°. */
+export const ROTATION_SNAP_STEP = 15;
+
+/** A step that draws a turning object onto it from up to `within` degrees away. */
+export interface RotationMagnet {
+  step: number;
+  within: number;
+}
+
+/**
+ * The magnet a finger or a pen gets while it turns an object: near a step
+ * the angle lands on it, and in between it turns freely. A fingertip can't
+ * hold an object at exactly 0° or 90° by itself, and has no Shift. The
+ * right angles pull hardest, then the 45s, then every other 15° step; the
+ * first that reaches the angle wins.
+ */
+export const ROTATION_MAGNETS: readonly RotationMagnet[] = [
+  { step: 90, within: 5 },
+  { step: 45, within: 4 },
+  { step: ROTATION_SNAP_STEP, within: 2 },
+];
+
+export interface AngleSnap {
+  /** The angle to use, degrees. */
+  angle: number;
+  /** The step it landed on (the same as `angle`), or null when it turns freely. */
+  step: number | null;
+}
+
+/**
+ * `deg` snapped for a rotation: "step" (Shift) rounds it to the nearest
+ * 15°, "magnet" (a finger or a pen) lands it on a step it's close to
+ * (ROTATION_MAGNETS), and "free" (a mouse) leaves it.
+ */
+export function snapAngle(deg: number, mode: "step" | "magnet" | "free"): AngleSnap {
+  // `+ 0` turns -0 into 0.
+  if (mode === "step") {
+    const step = Math.round(deg / ROTATION_SNAP_STEP) * ROTATION_SNAP_STEP + 0;
+    return { angle: step, step };
+  }
+  if (mode === "magnet") {
+    for (const m of ROTATION_MAGNETS) {
+      const step = Math.round(deg / m.step) * m.step + 0;
+      if (Math.abs(deg - step) <= m.within) return { angle: step, step };
+    }
+  }
+  return { angle: deg, step: null };
+}
+
+/** A step as a turn from 0 up to 360, so -90 and 270 are the same step. */
+const turnOf = (deg: number) => ((deg % 360) + 360) % 360;
+
+/**
+ * Whether a turn that was on step `was` (null: between steps) has just
+ * landed on step `now`: the moment for a tick. Staying on a step is no new
+ * landing, nor is the same step written another way (180 and -180).
+ */
+export function landedOnStep(was: number | null, now: number | null): boolean {
+  if (now === null) return false;
+  return was === null || turnOf(was) !== turnOf(now);
+}

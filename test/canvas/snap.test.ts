@@ -3,7 +3,11 @@ import {
   snapToGrid,
   buildSpatialIndex,
   snapToObjects,
+  snapAngle,
+  landedOnStep,
   DEFAULT_GRID_SIZE,
+  ROTATION_MAGNETS,
+  ROTATION_SNAP_STEP,
 } from "@/lib/whiteboard/snap";
 import type { Rect } from "@/lib/geometry/bbox";
 
@@ -83,5 +87,64 @@ describe("snapToObjects", () => {
     expect(rect.x).toBe(3);
     expect(rect.y).toBe(3);
     expect(guides).toHaveLength(2);
+  });
+});
+
+describe("snapAngle", () => {
+  it("Shift: rounds to the nearest 15°, as the rotation always did", () => {
+    expect(ROTATION_SNAP_STEP).toBe(15);
+    for (const deg of [0, 7, 8, 22.4, 22.6, -7.6, 179, -172]) {
+      expect(snapAngle(deg, "step")).toEqual({
+        angle: Math.round(deg / 15) * 15 + 0,
+        step: Math.round(deg / 15) * 15 + 0,
+      });
+    }
+    // Never -0.
+    expect(Object.is(snapAngle(-3, "step").angle, 0)).toBe(true);
+  });
+
+  it("a mouse turns freely", () => {
+    expect(snapAngle(43, "free")).toEqual({ angle: 43, step: null });
+    expect(snapAngle(90.5, "free")).toEqual({ angle: 90.5, step: null });
+  });
+
+  it("a finger or a pen lands on a right angle from 5° away", () => {
+    expect(ROTATION_MAGNETS[0]).toEqual({ step: 90, within: 5 });
+    expect(snapAngle(85, "magnet")).toEqual({ angle: 90, step: 90 });
+    expect(snapAngle(-94.9, "magnet")).toEqual({ angle: -90, step: -90 });
+    expect(snapAngle(176, "magnet")).toEqual({ angle: 180, step: 180 });
+    expect(snapAngle(4, "magnet")).toEqual({ angle: 0, step: 0 });
+    expect(Object.is(snapAngle(-4, "magnet").angle, 0)).toBe(true);
+  });
+
+  it("on a 45 from 4° away, and on any other 15° step from 2°", () => {
+    expect(snapAngle(41, "magnet")).toEqual({ angle: 45, step: 45 });
+    expect(snapAngle(-131, "magnet")).toEqual({ angle: -135, step: -135 });
+    expect(snapAngle(32, "magnet")).toEqual({ angle: 30, step: 30 });
+    expect(snapAngle(-58, "magnet")).toEqual({ angle: -60, step: -60 });
+  });
+
+  it("turns freely in between", () => {
+    for (const deg of [6, 20, 39.5, 52, 67.5, 84.9, 127]) {
+      expect(snapAngle(deg, "magnet")).toEqual({ angle: deg, step: null });
+    }
+  });
+});
+
+describe("landedOnStep", () => {
+  it("is a landing from between steps, or from another step", () => {
+    expect(landedOnStep(null, 45)).toBe(true);
+    expect(landedOnStep(30, 45)).toBe(true);
+  });
+
+  it("is none while it stays, or between steps", () => {
+    expect(landedOnStep(45, 45)).toBe(false);
+    expect(landedOnStep(45, null)).toBe(false);
+    expect(landedOnStep(null, null)).toBe(false);
+  });
+
+  it("is none for the same step written another way", () => {
+    expect(landedOnStep(180, -180)).toBe(false);
+    expect(landedOnStep(-90, 270)).toBe(false);
   });
 });

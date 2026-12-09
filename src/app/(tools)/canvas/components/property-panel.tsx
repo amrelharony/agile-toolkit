@@ -25,6 +25,7 @@ import type { CanvasObjectActions } from "../hooks/use-canvas-shortcuts";
 import { cn } from "@/lib/utils";
 import { NO_CHROME_INSETS, type ChromeInsets } from "../hooks/use-stage-chrome-insets";
 import { BOARD_Z } from "../lib/layers";
+import { HANDLE_REACH_COARSE } from "../lib/handle-subset";
 import { PropertySections } from "./property-sections";
 
 interface PropertyPanelProps {
@@ -64,20 +65,28 @@ interface PropertyPanelProps {
   keepOnCompact?: boolean;
 }
 
+/** The bar's own height: its 28 px controls (44 px on touch), padding and border. */
+const BAR_H_FINE = 34;
+const BAR_H_COARSE = 50;
+/** Gap kept between the bar and a finger's handle targets, px. */
+const HANDLE_GAP = 4;
 /** Room the bar takes above the selection: its height plus a margin. */
 const BAR_SPACE_FINE = 56;
 /**
  * On touch the bar's 44 px buttons make it about 50 px tall, and it must
- * end above the rotation handle (drawn 24 px over the selection's top
- * edge, above the bar in z): 50 + 24 + its 6 px radius + a 4 px gap.
- * With 56 the handle landed on the middle of the bar and took its taps.
+ * end above the rotation knob's 44 px target (centred 36 px over the
+ * selection's top edge, above the bar in z): 50 + 58 + a 4 px gap. With
+ * less, the knob's target lands on the bar and takes its taps.
  */
-const BAR_SPACE_COARSE = 84;
-/** Room the bar needs below the selection on touch (no handle there). */
+const BAR_SPACE_COARSE = BAR_H_COARSE + HANDLE_REACH_COARSE.above + HANDLE_GAP;
+/** Room the bar needs below the selection on touch, from where it starts. */
 const BAR_BELOW_COARSE = 58;
-/** The bar's own height: its 28 px controls (44 px on touch), padding and border. */
-const BAR_H_FINE = 34;
-const BAR_H_COARSE = 50;
+/**
+ * Where the bar starts under the selection: 8 px down, or on touch past
+ * the bottom edge's handle targets (22 px out, over the bar in z).
+ */
+const BAR_BELOW_GAP_FINE = 8;
+const BAR_BELOW_GAP_COARSE = HANDLE_REACH_COARSE.below + HANDLE_GAP;
 
 /** Gap kept between the bar and the stage's left / right edge, in px.
  * Matches the bar's `calc(100%-1rem)` width cap. */
@@ -146,7 +155,7 @@ export function anchorScreenY(
   // instead.
   const above = top - (coarse ? BAR_SPACE_COARSE : BAR_SPACE_FINE);
   if (above >= floor) return { top: above, below: false };
-  const below = top + bbox.h * camera.zoom + 8;
+  const below = top + bbox.h * camera.zoom + (coarse ? BAR_BELOW_GAP_COARSE : BAR_BELOW_GAP_FINE);
   const belowSpace = coarse ? BAR_BELOW_COARSE : BAR_SPACE_FINE;
   if (below >= floor && below + belowSpace <= viewportHeight) return { top: below, below: true };
   // Last resort: just under the top chrome, over the selection.
