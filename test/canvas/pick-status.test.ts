@@ -1,0 +1,193 @@
+import { describe, expect, it } from "vitest";
+import {
+  pickStatus,
+  SELECT_MORE_ANNOUNCEMENT,
+  type BoardStatusInput,
+} from "@/app/(tools)/canvas/lib/pick-status";
+
+/**
+ * The status slot's one line (mobile-first PR 7). A compact board shows
+ * one status at a time, the most pressing first; wider screens keep their
+ * banner, pill and chips, so only Select more shows there, as its pill
+ * did.
+ */
+
+const NONE: BoardStatusInput = {
+  readOnly: false,
+  connector: null,
+  voice: null,
+  following: null,
+  spotlight: false,
+  selectMore: false,
+  selectionCount: 0,
+  armedTool: null,
+  tagFilter: [],
+};
+
+/** Everything at once: each status in turn is the most pressing left. */
+const ALL: BoardStatusInput = {
+  readOnly: false,
+  connector: { from: true },
+  voice: "listening",
+  following: "Sam",
+  spotlight: true,
+  selectMore: true,
+  selectionCount: 2,
+  armedTool: "Pen",
+  tagFilter: ["risk"],
+};
+
+const compact = { compact: true };
+
+describe("pickStatus on a compact board", () => {
+  it("shows nothing when the board is doing nothing", () => {
+    expect(pickStatus(NONE, compact)).toBeNull();
+  });
+
+  it("shows one at a time, most pressing first", () => {
+    const order: string[] = [];
+    let input = { ...ALL };
+    const clear: Record<string, Partial<BoardStatusInput>> = {
+      connector: { connector: null },
+      voice: { voice: null },
+      following: { following: null },
+      spotlight: { spotlight: false },
+      selectMore: { selectMore: false },
+      selection: { selectionCount: 0 },
+      tool: { armedTool: null },
+      tagFilter: { tagFilter: [] },
+    };
+    for (;;) {
+      const status = pickStatus(input, compact);
+      if (!status) break;
+      order.push(status.id);
+      input = { ...input, ...clear[status.id] };
+    }
+    expect(order).toEqual([
+      "connector",
+      "voice",
+      "following",
+      "spotlight",
+      "selectMore",
+      "selection",
+      "tool",
+      "tagFilter",
+    ]);
+  });
+
+  it("gives each a 1-word action with a name that says what it does", () => {
+    expect(pickStatus({ ...NONE, connector: { from: false } }, compact)).toMatchObject({
+      text: "Tap the source object, then the target",
+      action: { label: "Cancel", name: "Cancel the connector" },
+    });
+    expect(pickStatus({ ...NONE, connector: { from: true } }, compact)?.text).toBe(
+      "Now tap the target object"
+    );
+    expect(pickStatus({ ...NONE, voice: "connecting" }, compact)).toMatchObject({
+      text: "Opening mic",
+      action: { label: "Stop", name: "Stop voice input" },
+    });
+    expect(pickStatus({ ...NONE, following: "Sam" }, compact)).toMatchObject({
+      text: "Following Sam",
+      action: { label: "Stop", name: "Stop following Sam" },
+    });
+    expect(pickStatus({ ...NONE, spotlight: true }, compact)?.action.label).toBe("Dismiss");
+    expect(pickStatus({ ...NONE, selectionCount: 3 }, compact)).toMatchObject({
+      text: "3 selected",
+      action: { label: "Done", name: "Done, clear the selection" },
+    });
+    expect(pickStatus({ ...NONE, armedTool: "Pen" }, compact)).toMatchObject({
+      text: "Pen on",
+      action: { label: "Done", name: "Done, put Pen away" },
+    });
+    expect(pickStatus({ ...NONE, tagFilter: ["risk"] }, compact)?.text).toBe("Filtered by risk");
+    expect(pickStatus({ ...NONE, tagFilter: ["a", "b"] }, compact)).toMatchObject({
+      text: "Filtered by 2 tags",
+      action: { label: "Clear" },
+    });
+  });
+
+  it("names each button starting with what it says (WCAG 2.5.3, label in name)", () => {
+    // A voice-control user says the word they see: "tap Done".
+    let input = { ...ALL };
+    const seen: string[] = [];
+    for (;;) {
+      const status = pickStatus(input, compact);
+      if (!status) break;
+      seen.push(status.id);
+      expect(status.action.name.startsWith(status.action.label)).toBe(true);
+      input = {
+        ...input,
+        ...(
+          {
+            connector: { connector: null },
+            voice: { voice: null },
+            following: { following: null },
+            spotlight: { spotlight: false },
+            selectMore: { selectMore: false },
+            selection: { selectionCount: 0 },
+            tool: { armedTool: null },
+            tagFilter: { tagFilter: [] },
+          } as Record<string, Partial<BoardStatusInput>>
+        )[status.id],
+      };
+    }
+    expect(seen).toHaveLength(8);
+  });
+
+  it("counts the selection inside Select more", () => {
+    expect(pickStatus({ ...NONE, selectMore: true }, compact)?.text).toBe("Selecting more");
+    expect(pickStatus({ ...NONE, selectMore: true, selectionCount: 4 }, compact)?.text).toBe(
+      "Selecting more · 4"
+    );
+  });
+
+  it("announces each once, except where a live region of its own speaks", () => {
+    expect(pickStatus({ ...NONE, selectMore: true }, compact)?.announce).toBe(
+      SELECT_MORE_ANNOUNCEMENT
+    );
+    expect(pickStatus({ ...NONE, following: "Sam" }, compact)?.announce).toBe("Following Sam");
+    // The board announcer speaks the selection, the mic its own region.
+    expect(pickStatus({ ...NONE, selectionCount: 1 }, compact)?.announce).toBeNull();
+    expect(pickStatus({ ...NONE, voice: "listening" }, compact)?.announce).toBeNull();
+  });
+
+  it("keeps off the slides while presenting, but for an open mic", () => {
+    // Nothing else shows an open mic on a compact board.
+    expect(pickStatus({ ...ALL, presenting: true }, compact)).toMatchObject({
+      id: "voice",
+      text: "Listening",
+    });
+    expect(pickStatus({ ...ALL, voice: null, presenting: true }, compact)).toBeNull();
+    expect(pickStatus({ ...ALL, presenting: true }, { compact: false })).toBeNull();
+  });
+
+  it("gives a viewer only what they can stop", () => {
+    const viewer = { ...ALL, readOnly: true, selectMore: false, selectionCount: 0 };
+    const order: string[] = [];
+    let input = viewer;
+    for (;;) {
+      const status = pickStatus(input, compact);
+      if (!status) break;
+      order.push(status.id);
+      input = {
+        ...input,
+        ...(status.id === "following" ? { following: null } : {}),
+        ...(status.id === "spotlight" ? { spotlight: false } : {}),
+        ...(status.id === "tagFilter" ? { tagFilter: [] } : {}),
+      };
+    }
+    expect(order).toEqual(["following", "spotlight", "tagFilter"]);
+  });
+});
+
+describe("pickStatus on wider screens", () => {
+  it("shows only Select more: the banner, the pill and the chips stay", () => {
+    expect(pickStatus({ ...ALL, selectMore: false }, { compact: false })).toBeNull();
+    expect(pickStatus(ALL, { compact: false })).toMatchObject({
+      id: "selectMore",
+      text: "Selecting more",
+      action: { label: "Done" },
+    });
+  });
+});

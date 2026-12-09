@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import type { Camera, Rect } from "@/lib/geometry/bbox";
+import { fitRectsInto } from "../lib/board-safe-rect";
 
 type RemoteFocus = { kind: "snap" | "spotlight"; rect: Rect } | null;
 
@@ -25,8 +26,13 @@ export function useRemoteFocusReceiver(params: {
   remoteFocus: RemoteFocus;
   size: { w: number; h: number };
   setCamera: (cam: Camera) => void;
+  /** The part of this board nothing covers (lib/board-safe-rect): a
+   *  "bring everyone here" lands there, clear of the bars and Amr. */
+  getSafeRect?: () => Rect;
 }): Rect | null {
   const { remoteFocus, size, setCamera } = params;
+  const safeRef = useRef(params.getSafeRect);
+  safeRef.current = params.getSafeRect;
   const [spotlightRect, setSpotlightRect] = useState<Rect | null>(null);
   const lastAppliedFocusRef = useRef<unknown>(null);
 
@@ -43,7 +49,10 @@ export function useRemoteFocusReceiver(params: {
         return;
       }
       if (size.w > 0 && size.h > 0) {
-        const cam = fitToRects([remoteFocus.rect], size.w, size.h, 0.15);
+        const safe = safeRef.current?.();
+        const cam = safe
+          ? fitRectsInto([remoteFocus.rect], safe, 0.15)
+          : fitToRects([remoteFocus.rect], size.w, size.h, 0.15);
         if (cam) setCamera(cam);
         lastAppliedFocusRef.current = remoteFocus;
       }

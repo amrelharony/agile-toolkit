@@ -103,11 +103,10 @@ describe("board layers", () => {
       boardToolbar: "z-10",
       tagFilter: "z-10",
       zoomControls: "z-10",
-      voiceCorner: "z-20",
+      topBar: "z-20",
       roleBadge: "z-20",
       findBar: "z-30",
       diagramPicker: 60,
-      voiceListening: "z-[9999]",
       modal: "z-modal",
       guestChrome: "z-overlay",
       touchTips: "z-[1]",
@@ -127,7 +126,6 @@ describe("board layers", () => {
       alignGuides: 10,
       alignToolbar: 10,
       propertyPanel: 10,
-      selectMorePill: 10,
       tagsPopover: "z-10",
       selectionOutline: 11,
       marquee: 12,
@@ -135,9 +133,12 @@ describe("board layers", () => {
       rotationStem: 12,
       handles: 13,
       lassoFullNote: 13,
+      statusSlot: 14,
       boardScrim: "z-[39]",
       boardSheet: "z-40",
       cardDetail: "z-40",
+      voiceListening: "z-[45]",
+      voiceOverAmrSheet: "z-[9999]",
       objectMenu: 10000,
       boardMenu: 10000,
     });
@@ -171,5 +172,19 @@ describe("board layers", () => {
     );
     expect(BOARD_Z.objectMenu).toBeGreaterThanOrEqual(10000);
     expect(BOARD_Z.boardMenu).toBeGreaterThanOrEqual(10000);
+  });
+
+  it("puts an open mic's pill over the board's sheets, under Amr, and over his sheet", () => {
+    // On a compact board the status slot and the top bar's mic say the mic
+    // is open; a sheet covers both, so the pill shows over it instead.
+    const z = (v: string) => Number(/\d+/.exec(v)?.[0]);
+    const pill = z(BOARD_Z.voiceListening);
+    for (const name of ["boardScrim", "boardSheet", "cardDetail"] as const) {
+      expect(pill, name).toBeGreaterThan(z(BOARD_Z[name]));
+    }
+    expect(pill).toBeLessThan(50);
+    // Over Amr's phone sheet: z-50, and the site header's z-header (100)
+    // while it's compact.
+    expect(z(BOARD_Z.voiceOverAmrSheet)).toBeGreaterThan(100);
   });
 });

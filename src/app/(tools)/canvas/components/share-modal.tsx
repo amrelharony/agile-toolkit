@@ -46,7 +46,8 @@ import type { WhiteboardSavedTemplate } from "@/lib/stores/workspace-types";
 import { wbId } from "@/lib/whiteboard/clipboard";
 import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import { withoutLiveChildren } from "../lib/live-boards";
-import { BOARD_Z } from "../lib/layers";
+import { useCompactBoard } from "@/hooks/use-compact-board";
+import { BoardDialogFrame } from "./board-dialog-frame";
 
 interface Props {
   boardId: string;
@@ -147,126 +148,119 @@ export function ShareModal({ boardId, boardName, onClose }: Props) {
 
   // R10-deferred: focus-trap so Tab cycles inside the dialog instead
   // of escaping to the underlying canvas (WCAG 2.4.3).
+  const compact = useCompactBoard();
   const dialogRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(dialogRef, { active: true });
+  // On wider screens; a compact board's sheet has a trap of its own.
+  useFocusTrap(dialogRef, { active: !compact });
 
   return (
-    // Backdrop: clicking outside the panel closes (Esc does the same from
-    // the keyboard). The dialog role sits on the panel itself.
-    <div
-      role="presentation"
-      className={`fixed inset-0 ${BOARD_Z.modal} flex items-center justify-center bg-bg/80 backdrop-blur-sm p-3`}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <BoardDialogFrame
+      label="Share or save board"
+      title="Share or save"
+      closeLabel="Close share and save"
+      onClose={onClose}
+      dialogRef={dialogRef}
+      className="relative bg-surface border border-border rounded-xl w-[min(36rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain-strict"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Share or save board"
-        ref={dialogRef}
-        className="relative bg-surface border border-border rounded-xl w-[min(36rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain-strict"
-      >
-        <div className="flex items-center justify-between gap-2 p-4 border-b border-border">
-          <div className="flex items-center gap-2 flex-wrap min-w-0">
-            {isOwner && (
-              <button
-                type="button"
-                onClick={() => setTab("share")}
-                className={`px-3 py-1.5 rounded text-sm flex items-center gap-1.5 transition-colors ${
-                  activeTab === "share"
-                    ? "bg-accent/15 text-accent border border-accent/40"
-                    : "text-sub hover:text-text"
-                }`}
-              >
-                <Share2 className="w-4 h-4" />
-                Share
-              </button>
-            )}
+      <div className="flex items-center justify-between gap-2 p-4 border-b border-border">
+        <div className="flex items-center gap-2 flex-wrap min-w-0">
+          {isOwner && (
             <button
               type="button"
-              onClick={() => setTab("save")}
+              onClick={() => setTab("share")}
               className={`px-3 py-1.5 rounded text-sm flex items-center gap-1.5 transition-colors ${
-                activeTab === "save"
+                activeTab === "share"
                   ? "bg-accent/15 text-accent border border-accent/40"
                   : "text-sub hover:text-text"
               }`}
             >
-              <BookmarkPlus className="w-4 h-4" />
-              Save as template
+              <Share2 className="w-4 h-4" />
+              Share
             </button>
-            {isOwner && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setTab("post")}
-                  className={`px-3 py-1.5 rounded text-sm flex items-center gap-1.5 transition-colors ${
-                    activeTab === "post"
-                      ? "bg-accent/15 text-accent border border-accent/40"
-                      : "text-sub hover:text-text"
-                  }`}
-                >
-                  <Send className="w-4 h-4" />
-                  Post to Slack / Teams
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTab("squad")}
-                  className={`px-3 py-1.5 rounded text-sm flex items-center gap-1.5 transition-colors ${
-                    activeTab === "squad"
-                      ? "bg-accent/15 text-accent border border-accent/40"
-                      : "text-sub hover:text-text"
-                  }`}
-                >
-                  <Users className="w-4 h-4" />
-                  Invite squad
-                </button>
-              </>
-            )}
-          </div>
+          )}
           <button
             type="button"
-            onClick={onClose}
-            aria-label="Close share/save dialog"
-            className="text-sub hover:text-text min-touch-coarse inline-flex items-center justify-center flex-shrink-0"
+            onClick={() => setTab("save")}
+            className={`px-3 py-1.5 rounded text-sm flex items-center gap-1.5 transition-colors ${
+              activeTab === "save"
+                ? "bg-accent/15 text-accent border border-accent/40"
+                : "text-sub hover:text-text"
+            }`}
           >
-            <X className="w-5 h-5" />
+            <BookmarkPlus className="w-4 h-4" />
+            Save as template
           </button>
+          {isOwner && (
+            <>
+              <button
+                type="button"
+                onClick={() => setTab("post")}
+                className={`px-3 py-1.5 rounded text-sm flex items-center gap-1.5 transition-colors ${
+                  activeTab === "post"
+                    ? "bg-accent/15 text-accent border border-accent/40"
+                    : "text-sub hover:text-text"
+                }`}
+              >
+                <Send className="w-4 h-4" />
+                Post to Slack / Teams
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab("squad")}
+                className={`px-3 py-1.5 rounded text-sm flex items-center gap-1.5 transition-colors ${
+                  activeTab === "squad"
+                    ? "bg-accent/15 text-accent border border-accent/40"
+                    : "text-sub hover:text-text"
+                }`}
+              >
+                <Users className="w-4 h-4" />
+                Invite squad
+              </button>
+            </>
+          )}
         </div>
-
-        {!isOwner && (
-          <p className="px-4 pt-3 text-xs text-sub">
-            Share links and squad invites are available to the workspace owner.
-          </p>
-        )}
-        {activeTab === "share" && (
-          <ShareTab
-            boardId={boardId}
-            boardName={boardName}
-            tokens={tokens}
-            onTokensChanged={refreshTokens}
-          />
-        )}
-        {activeTab === "save" && (
-          <SaveTemplateTab
-            boardId={boardId}
-            boardName={boardName}
-            boardObjects={boardObjects}
-            onSaved={upsertSavedTemplate}
-            onClose={onClose}
-          />
-        )}
-        {activeTab === "post" && (
-          <PostMessageTab
-            boardId={boardId}
-            boardName={boardName}
-            objectCount={boardObjects.length}
-            tokens={tokens}
-          />
-        )}
-        {activeTab === "squad" && <SessionShareContent toolId="canvas" entityId={boardId} />}
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close share/save dialog"
+          className="compact-board:hidden text-sub hover:text-text min-touch-coarse inline-flex items-center justify-center flex-shrink-0"
+        >
+          <X className="w-5 h-5" />
+        </button>
       </div>
-    </div>
+
+      {!isOwner && (
+        <p className="px-4 pt-3 text-xs text-sub">
+          Share links and squad invites are available to the workspace owner.
+        </p>
+      )}
+      {activeTab === "share" && (
+        <ShareTab
+          boardId={boardId}
+          boardName={boardName}
+          tokens={tokens}
+          onTokensChanged={refreshTokens}
+        />
+      )}
+      {activeTab === "save" && (
+        <SaveTemplateTab
+          boardId={boardId}
+          boardName={boardName}
+          boardObjects={boardObjects}
+          onSaved={upsertSavedTemplate}
+          onClose={onClose}
+        />
+      )}
+      {activeTab === "post" && (
+        <PostMessageTab
+          boardId={boardId}
+          boardName={boardName}
+          objectCount={boardObjects.length}
+          tokens={tokens}
+        />
+      )}
+      {activeTab === "squad" && <SessionShareContent toolId="canvas" entityId={boardId} />}
+    </BoardDialogFrame>
   );
 }
 

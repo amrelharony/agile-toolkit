@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { setScroll } from "./scroll-metrics";
 
 /**
- * The board toolbar on phones (mobile audit #19, #20, #66, #71). It keeps
- * clear of the corner mic at every width and of the tool rail from `sm`
- * up (below `sm` the rail starts under it); its board picker controls
- * are 44 px on touch with a pencil for rename; its strip fades at the end
- * that still hides controls.
+ * The board toolbar (mobile audit #19, #20, #66, #71; mobile-first PR 7).
+ * A compact board has its top bar instead, so this bar is hidden there
+ * from the first paint; on wider screens it is centred clear of the tool
+ * rail and the presence chips. Rename, New and Delete moved into its Board
+ * menu (Delete asks first), its controls are 44 px on touch, the mic sits
+ * in its view group, and its strip fades at the end that still hides
+ * controls.
  */
 
 vi.mock("@/lib/history/use-history-logger", () => ({
@@ -16,6 +18,7 @@ vi.mock("@/lib/history/use-history-logger", () => ({
 
 import { ToolbarTop } from "@/app/(tools)/canvas/components/toolbar-top";
 import { COARSE_SCROLL_FADE, scrollFadeMask } from "@/app/(tools)/canvas/hooks/use-scroll-edges";
+import type { VoiceInput } from "@/app/(tools)/canvas/hooks/use-voice-input";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 
@@ -29,7 +32,11 @@ beforeEach(() => {
   useCanvasStore.getState().setActiveBoard(BOARD);
 });
 afterEach(() => {
-  useWorkspaceStore.getState().removeWhiteboard(BOARD);
+  for (const b of useWorkspaceStore.getState().whiteboards ?? []) {
+    if (b.id === BOARD || b.name.startsWith("Board ")) {
+      useWorkspaceStore.getState().removeWhiteboard(b.id);
+    }
+  }
   useCanvasStore.getState().setActiveBoard(null);
 });
 
@@ -38,58 +45,106 @@ const strip = () =>
   screen.getByRole("combobox", { name: "Active board" }).closest(".overflow-x-auto") as HTMLElement;
 const bar = () => strip().parentElement as HTMLElement;
 
+/** Opens the Board menu (Radix opens on a primary pointerdown). */
+function openBoardMenu() {
+  const trigger = screen.getByRole("button", { name: "Board" });
+  fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+  return screen.getByRole("menu");
+}
+
+const IDLE = { connecting: false, listening: false, liveText: "", interim: "", error: null };
+const voice = (supported = true): VoiceInput => ({
+  supported,
+  readOnly: false,
+  start: vi.fn(),
+  stop: vi.fn(),
+  dismissError: vi.fn(),
+  subscribe: () => () => {},
+  getState: () => IDLE,
+});
+
 describe("ToolbarTop layout", () => {
-  it("stops short of the corner mic below sm, from the stage's left edge", () => {
+  it("is hidden on a compact board, where the top bar takes its place", () => {
     render(<ToolbarTop />);
-    // The mic's corner (top-2 right-2, up to 50 px wide on touch) stays
-    // clear; the rail starts under the bar, so it can start at left-2.
-    // With no presence chips that's 100% - 4.5rem, as before.
-    expect(bar()).toHaveClass(
-      "left-2",
-      "top-2",
-      "w-max",
-      "max-w-[max(8rem,calc(100%-0.5rem-max(4rem,var(--board-presence-room,0px))))]"
-    );
-    expect(bar()).not.toHaveClass("inset-x-0", "mx-auto");
+    // `!`: a width variant can't bring it back on a landscape phone.
+    expect(bar()).toHaveClass("compact-board:!hidden");
   });
 
-  it("keeps clear of the rail and the corner mic from sm up, centred as before", () => {
+  it("keeps clear of the rail and the presence chips, centred as before", () => {
     render(<ToolbarTop />);
     // 4.5rem in from each side with no presence chips: the same centre
-    // and width cap (100% - 9rem) as before.
+    // and width cap (100% - 9rem) as before. With chips, the right side
+    // is the room they publish (presence-room).
     expect(bar()).toHaveClass(
-      "sm:left-[4.5rem]",
-      "sm:right-[max(4.5rem,var(--board-presence-room,0px))]",
-      "sm:mx-auto",
-      "sm:top-3",
-      "sm:max-w-[max(10rem,calc(100%-4.5rem-max(4.5rem,var(--board-presence-room,0px))))]"
+      "left-[4.5rem]",
+      "right-[max(4.5rem,var(--board-presence-room,0px))]",
+      "mx-auto",
+      "top-3",
+      "w-max",
+      "max-w-[max(10rem,calc(100%-4.5rem-max(4.5rem,var(--board-presence-room,0px))))]"
     );
-    expect(bar()).not.toHaveClass("sm:inset-x-0");
-    // The controls are the bar's only content: the mic is never inside it.
+    expect(bar()).not.toHaveClass("inset-x-0");
+    // The controls are the bar's only content.
     expect(bar().children).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: /voice input/i })).toBeNull();
   });
 });
 
-describe("ToolbarTop board picker", () => {
-  it("gives the board picker touch sizes and a pencil for rename", () => {
+describe("ToolbarTop's mic", () => {
+  it("has no mic unless it's handed the board's dictation", () => {
+    render(<ToolbarTop />);
+    expect(screen.queryByRole("button", { name: /voice input/i })).toBeNull();
+  });
+
+  it("puts the board's one mic in the view group", () => {
+    render(<ToolbarTop voice={voice()} />);
+    const mic = screen.getByRole("button", { name: "Start voice input" });
+    const present = screen.getByRole("button", { name: "Enter presentation mode" });
+    expect(mic.parentElement).toBe(present.parentElement);
+    expect(mic).toHaveClass("min-touch-coarse", "w-7", "h-7");
+  });
+});
+
+describe("ToolbarTop board picker and Board menu", () => {
+  it("gives the board picker and the menu touch sizes", () => {
     render(<ToolbarTop />);
     const select = screen.getByRole("combobox", { name: "Active board" });
     expect(select).toHaveClass("pointer-coarse:min-h-11", "max-w-[160px]");
     expect(select.className).not.toMatch(/max-w-\[120px\]/);
-
-    const rename = screen.getByRole("button", { name: "Rename board My first board" });
-    expect(rename).toHaveClass("min-touch-coarse", "w-7", "h-7");
-    expect(rename).not.toHaveTextContent(/edit/i);
-    expect(rename.querySelector("svg")).not.toBeNull();
-
-    expect(screen.getByRole("button", { name: "New" })).toHaveClass("min-touch-coarse");
+    expect(screen.getByRole("button", { name: "Board" })).toHaveClass("min-touch-coarse");
     expect(screen.getByRole("button", { name: "Enter presentation mode" })).toHaveClass(
       "min-touch-coarse"
     );
+    // The pencil, the trash and New left the bar for the menu.
+    expect(screen.queryByRole("button", { name: /^Rename board/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "New" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Delete current board/ })).toBeNull();
+  });
 
-    fireEvent.click(rename);
-    expect(screen.getByRole("textbox", { name: "Board name" })).toHaveValue("My first board");
+  it("offers Rename, New board and Delete board in the Board menu", () => {
+    render(<ToolbarTop />);
+    const menu = openBoardMenu();
+    const items = Array.from(menu.querySelectorAll('[role="menuitem"]')).map((i) =>
+      i.textContent?.trim()
+    );
+    expect(items).toEqual(["Rename…", "New board", "Delete board…"]);
+  });
+
+  it("renames in place from the menu, the field taking focus", async () => {
+    render(<ToolbarTop />);
+    const menu = openBoardMenu();
+    const rename = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((i) =>
+      i.textContent?.includes("Rename")
+    )!;
+    act(() => {
+      fireEvent.click(rename);
+    });
+    const field = await screen.findByRole("textbox", { name: "Board name" });
+    expect(field).toHaveValue("My first board");
+    fireEvent.change(field, { target: { value: "Retro" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(useWorkspaceStore.getState().whiteboards?.find((b) => b.id === BOARD)?.name).toBe(
+      "Retro"
+    );
   });
 });
 

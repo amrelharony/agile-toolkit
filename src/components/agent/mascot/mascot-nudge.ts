@@ -71,6 +71,16 @@ export const CONTROL_SELECTOR = [
 ].join(",");
 
 /**
+ * Marks a surface whose content he never steps aside for: a board's own
+ * objects and their controls (the canvas's world layer and its comment
+ * pins) move with the board and sit under him only until it's panned, so
+ * standing aside for a vote's button would send him hopping about as the
+ * board moves. The board's chrome, out of the marked elements (its
+ * toolbars, the selection's bars, its status line), still counts.
+ */
+export const AMR_PASS_ATTR = "data-amr-pass";
+
+/**
  * A control he covers this little of (and not its middle) is still easy to tap:
  * the end of a full-width field, the corner of a big card link.
  */
@@ -178,6 +188,8 @@ export function controlsUnder(rect: Rect, hit: HitTesting): Covered[] {
       // stacked above him (the header, a popover) takes the tap anyway.
       const his = stack.findIndex((el) => hit.ignore(el));
       if ((his >= 0 && his > at) || hit.above?.(top)) continue;
+      // Board content he looks through (AMR_PASS_ATTR).
+      if (top.closest(`[${AMR_PASS_ATTR}]`)) continue;
       const control = top.closest(CONTROL_SELECTOR);
       if (!control || seen.has(control)) continue;
       if (!isEnabled(control)) {

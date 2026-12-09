@@ -18,7 +18,10 @@
  * doesn't also clear the selection at the same time.
  *
  * It stays open beside the board's sheets, and keeps clear of one that
- * stands beside the board (findBarPlace).
+ * stands beside the board (findBarPlace). On wider screens it sits on the
+ * right under the board toolbar and the tag row (the presence chips have
+ * the top-right corner); on a compact board it takes the top bar's place
+ * across the stage, the top bar stepping aside while it's open.
  */
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -29,7 +32,10 @@ import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import type { Camera } from "@/lib/geometry/bbox";
 import { useMascotStore } from "@/lib/agent/mascot/store";
+import { useCompactBoard } from "@/hooks/use-compact-board";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
+import { useBoardViewApi } from "../hooks/use-canvas-shortcuts";
+import { BOARD_CHROME_ATTR } from "../hooks/use-stage-chrome-insets";
 import { BOARD_Z } from "../lib/layers";
 
 /** The bar's gap from the stage's edges (its `top-3 right-3`), and from a sheet beside it, px. */
@@ -96,17 +102,43 @@ export function findBarPlace(stage: Box, sheets: readonly Box[]): FindBarPlace {
 }
 
 /**
+ * How far the stage's top chrome (the board toolbar, the tag row, the
+ * role badge: BOARD_CHROME_ATTR "top") reaches down into `stage`, px, not
+ * counting `self`. 0 with none.
+ */
+export function topChromeBottom(stage: HTMLElement, self: Element | null): number {
+  const box = stage.getBoundingClientRect();
+  let bottom = 0;
+  for (const el of Array.from(stage.querySelectorAll(`[${BOARD_CHROME_ATTR}]`))) {
+    if (el === self) continue;
+    const edge = el.getAttribute(BOARD_CHROME_ATTR);
+    if (edge !== "" && edge !== "top") continue;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0 || r.bottom <= box.top || r.top >= box.bottom) continue;
+    bottom = Math.max(bottom, r.bottom - box.top);
+  }
+  return Math.round(bottom);
+}
+
+/**
  * findBarPlace for the bar in `barRef`, kept current as a sheet opens or
  * closes (the board's one sheet), moves (a landscape phone's side sheet
  * goes to the side away from Amr) or changes size, and as the stage does.
+ * With it, the bar's top: under the stage's top chrome (null until that
+ * is measured, when its classes place it under the toolbar).
  */
-function useFindBarPlace(barRef: RefObject<HTMLElement | null>): FindBarPlace {
+function useFindBarPlace(barRef: RefObject<HTMLElement | null>): {
+  place: FindBarPlace;
+  top: number | null;
+} {
   const sheet = useBoardChromeStore((s) => s.sheet);
   const amrCorner = useMascotStore((s) => s.corner);
   const [place, setPlace] = useState<FindBarPlace>(FIND_BAR_HOME);
+  const [top, setTop] = useState<number | null>(null);
   // Before paint, so the bar doesn't show under a sheet for a frame.
   useLayoutEffect(() => {
-    const stage = barRef.current?.parentElement;
+    const bar = barRef.current;
+    const stage = bar?.parentElement;
     if (!stage) return;
     const sheetEls = Array.from(document.querySelectorAll<HTMLElement>(SIDE_SHEETS));
     const read = () => {
@@ -117,18 +149,27 @@ function useFindBarPlace(barRef: RefObject<HTMLElement | null>): FindBarPlace {
       setPlace((prev) =>
         prev.right === next.right && prev.maxWidth === next.maxWidth ? prev : next
       );
+      const chrome = topChromeBottom(stage, bar);
+      setTop(chrome > 0 ? chrome + FIND_GAP : null);
     };
     read();
     const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(read);
     resize?.observe(stage);
     sheetEls.forEach((el) => resize?.observe(el));
+    stage.querySelectorAll(`[${BOARD_CHROME_ATTR}]`).forEach((el) => {
+      if (el !== bar) resize?.observe(el);
+    });
+    // The tag row comes and goes with the board's first tag.
+    const changes = typeof MutationObserver === "undefined" ? null : new MutationObserver(read);
+    changes?.observe(stage, { childList: true });
     window.addEventListener("resize", read);
     return () => {
       resize?.disconnect();
+      changes?.disconnect();
       window.removeEventListener("resize", read);
     };
   }, [barRef, sheet, amrCorner]);
-  return place;
+  return { place, top };
 }
 
 interface FindBarProps {
@@ -142,7 +183,11 @@ interface FindBarProps {
 function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: FindBarProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const barRef = useRef<HTMLDivElement | null>(null);
-  const place = useFindBarPlace(barRef);
+  const { place, top } = useFindBarPlace(barRef);
+  const compact = useCompactBoard();
+  // The open board's view: a jump fits the hit into its safe rect, clear
+  // of a compact board's bars and Amr (lib/board-safe-rect).
+  const view = useBoardViewApi();
   const [query, setQuery] = useState("");
   // Debounced version of `query` — `searchObjects` runs against ALL
   // objects on every change. At 1000+ objects + fast typing this can
@@ -251,8 +296,11 @@ function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: 
     // the selection — selecting a phantom id would confuse the
     // property panel / selection handles.
     if (!objects.some((o) => o.id === hit.id)) return;
-    const camera = fitToRects([hit.rect], viewportSize.w, viewportSize.h, 0.6);
-    if (camera) onPanToRect(camera);
+    if (view) view.fitRect(hit.rect, 0.6);
+    else {
+      const camera = fitToRects([hit.rect], viewportSize.w, viewportSize.h, 0.6);
+      if (camera) onPanToRect(camera);
+    }
     onSelect([hit.id]);
   };
 
@@ -274,14 +322,21 @@ function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: 
       role="search"
       aria-label="Find on board"
       data-find-bar=""
-      className={`absolute top-3 right-3 ${BOARD_Z.findBar} flex flex-col bg-surface/95 border border-border rounded-lg shadow-xl backdrop-blur-sm w-[min(20rem,calc(100vw-1.5rem))]`}
-      // Beside a sheet that stands beside the board (findBarPlace).
-      style={
-        place === FIND_BAR_HOME
-          ? undefined
-          : { right: place.right, maxWidth: place.maxWidth ?? undefined }
-      }
+      // Under the board toolbar (66 px tall on touch) until the chrome is
+      // measured; across the top, where the top bar was, on a compact
+      // board (`!`: over the measured inline place).
+      className={`absolute top-14 pointer-coarse:top-[4.5rem] right-3 ${BOARD_Z.findBar} flex flex-col bg-surface/95 border border-border rounded-lg shadow-xl backdrop-blur-sm w-[min(20rem,calc(100vw-1.5rem))] compact-board:!top-2 compact-board:!left-2 compact-board:!right-2 compact-board:!w-auto compact-board:!max-w-none`}
+      // Under the top chrome, and beside a sheet that stands beside the
+      // board (findBarPlace).
+      style={{
+        ...(top === null ? null : { top }),
+        ...(place === FIND_BAR_HOME
+          ? null
+          : { right: place.right, maxWidth: place.maxWidth ?? undefined }),
+      }}
       data-canvas-export-ignore="true"
+      // In the top bar's place on a compact board: fits keep below it.
+      {...(compact ? { [BOARD_CHROME_ATTR]: "top" } : null)}
     >
       {/* In a bar narrowed beside a sheet, the count and buttons wrap
           under the field. */}
@@ -340,7 +395,7 @@ function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: 
             onClick={() => advance(-1)}
             disabled={hits.length === 0}
             aria-label="Previous match"
-            className="w-5 h-5 rounded flex items-center justify-center text-sub hover:text-text hover:bg-surface-deep disabled:opacity-30 disabled:hover:bg-transparent"
+            className="min-touch-coarse w-5 h-5 rounded flex items-center justify-center text-sub hover:text-text hover:bg-surface-deep disabled:opacity-30 disabled:hover:bg-transparent"
           >
             <ChevronUp className="w-3 h-3" aria-hidden="true" />
           </button>
@@ -349,7 +404,7 @@ function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: 
             onClick={() => advance(1)}
             disabled={hits.length === 0}
             aria-label="Next match"
-            className="w-5 h-5 rounded flex items-center justify-center text-sub hover:text-text hover:bg-surface-deep disabled:opacity-30 disabled:hover:bg-transparent"
+            className="min-touch-coarse w-5 h-5 rounded flex items-center justify-center text-sub hover:text-text hover:bg-surface-deep disabled:opacity-30 disabled:hover:bg-transparent"
           >
             <ChevronDown className="w-3 h-3" aria-hidden="true" />
           </button>

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  AMR_PASS_ATTR,
   HOME,
   chooseNudge,
   controlsUnder,
@@ -23,7 +24,7 @@ const HOME_BOX: Rect = { left: 283, top: 547, width: 42, height: 89 };
 let page: { el: Element; box: Rect }[] = [];
 let amr: HTMLElement;
 
-function place(el: Element, box: Rect): Element {
+function place(el: Element, box: Rect, parent: Element = document.body): Element {
   vi.spyOn(el, "getBoundingClientRect").mockReturnValue({
     ...box,
     x: box.left,
@@ -32,7 +33,7 @@ function place(el: Element, box: Rect): Element {
     bottom: box.top + box.height,
     toJSON: () => ({}),
   } as DOMRect);
-  document.body.appendChild(el);
+  parent.appendChild(el);
   page.push({ el, box });
   return el;
 }
@@ -314,6 +315,46 @@ describe("chooseNudge", () => {
     expect(ask()).toEqual({ flip: true, lift: 0 });
     // Measured past the cutout, the left is covered until he's 144 px up.
     expect(ask({ left: 80, right: 0 })).toEqual({ flip: true, lift: 144 });
+  });
+
+  describe("board content ([data-amr-pass])", () => {
+    // The canvas board's world layer carries AMR_PASS_ATTR: its objects (a
+    // vote's button, a timer's Start) move as the board pans, so he stays
+    // in his corner over them. The board's chrome, out of that layer,
+    // still counts. (Mobile-first Canvas PR 7; test/canvas/board-amr-pass
+    // checks where the board puts it.)
+    function board() {
+      const world = document.createElement("div");
+      world.setAttribute(AMR_PASS_ATTR, "");
+      return world;
+    }
+
+    it("looks through a button on the board, and stays home", () => {
+      setup();
+      const viewport = place(board(), { left: 0, top: 56, width: 360, height: 584 });
+      place(
+        document.createElement("button"),
+        { left: 278, top: 547, width: 45, height: 44 },
+        viewport
+      );
+      expect(AMR_PASS_ATTR).toBe("data-amr-pass");
+      expect(controlsUnder(HOME_BOX, input())).toEqual([]);
+      expect(chooseNudge(input())).toEqual(HOME);
+    });
+
+    it("still steps aside for the board's chrome out of the marked layer", () => {
+      setup();
+      const viewport = place(board(), { left: 0, top: 56, width: 360, height: 584 });
+      place(
+        document.createElement("button"),
+        { left: 278, top: 547, width: 45, height: 44 },
+        viewport
+      );
+      // A stage control beside the viewport, painted over it.
+      const fit = control("button", { left: 300, top: 600, width: 30, height: 30 });
+      expect(controlsUnder(HOME_BOX, input()).map((c) => c.control)).toEqual([fit]);
+      expect(chooseNudge(input())).not.toEqual(HOME);
+    });
   });
 
   it("with nowhere clear, moves off the control he'd block most", () => {

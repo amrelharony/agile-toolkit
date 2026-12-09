@@ -80,12 +80,22 @@ import { CanvasObjectMenu } from "./canvas-object-menu";
 import { CanvasTouchTips } from "./canvas-touch-tips";
 import {
   BoardContextMenu,
+  boardMenuPadding,
   boardMenuPlacement,
   type BoardMenuActions,
   type BoardMenuPlacement,
   type BoardRole,
 } from "./board-context-menu";
-import { SelectMorePill } from "./select-more-pill";
+import { BoardStatusSlot, useBoardStatus, useSayBoardStatus } from "./board-status-slot";
+import type { BoardStatusId } from "../lib/pick-status";
+import type { VoiceInput } from "../hooks/use-voice-input";
+import {
+  readBoardInsets,
+  readBoardSafeClientRect,
+  readBoardSafeRect,
+  type ScreenBox,
+} from "../lib/board-safe-rect";
+import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useAiPanel, useAiPanelSync } from "../hooks/use-ai-panel";
 import { useStageChromeInsets } from "../hooks/use-stage-chrome-insets";
@@ -112,6 +122,13 @@ interface WhiteboardCanvasProps {
    * doesn't accumulate guest-authored entries that survive sign-out. The
    * activity stream the guest sees is fed by inbound peer broadcasts. */
   isGuest?: boolean;
+  /** The page's dictation (the /canvas page owns it): the status slot
+   * shows an open mic on a compact board, with Stop. */
+  voice?: VoiceInput;
+  /** The page has its own presence controls on a compact board (the
+   * /canvas top bar and People sheet): the presence chips hide there.
+   * The guest board, with no top bar, keeps them. */
+  compactPresence?: boolean;
 }
 
 /**
@@ -135,10 +152,34 @@ export function WhiteboardCanvas({
   presenceName,
   presenceColor,
   isGuest = false,
+  voice,
+  compactPresence = false,
 }: WhiteboardCanvasProps) {
   // Viewport DOM ref + cached DOMRect + size live in their own hook so
   // the ResizeObserver + scroll listener stays out of this file.
   const { viewportRef, viewportRectRef, size } = useViewportSize(onViewportSize);
+  // The part of the viewport nothing covers (lib/board-safe-rect): on a
+  // compact board the top bar, the bottom row and Amr are off it. Fit,
+  // the double-tap fit, Follow, Bring all here and a received "bring
+  // everyone" fit into it, so what they show never lands under a bar.
+  const getSafeRect = useCallback(
+    () => readBoardSafeRect(viewportRef.current, size),
+    [viewportRef, size]
+  );
+  // The edge auto-pan's rect, read on every frame of a drag: measured at
+  // most every 250 ms, since the chrome doesn't move mid-drag and each
+  // read is a layout.
+  const edgePanRectRef = useRef<{ at: number; rect: ScreenBox } | null>(null);
+  const getEdgePanRect = useCallback((): ScreenBox | null => {
+    const viewport = viewportRef.current;
+    if (!viewport) return null;
+    const now = performance.now();
+    const cached = edgePanRectRef.current;
+    if (cached && now - cached.at < 250) return cached.rect;
+    const rect = readBoardSafeClientRect(viewport);
+    edgePanRectRef.current = { at: now, rect };
+    return rect;
+  }, [viewportRef]);
   // Select the stable array reference, then filter inside useMemo. Inline
   // .filter() in the Zustand selector returns a NEW array on every store
   // snapshot (including unrelated mutations from other tools), defeating
@@ -408,7 +449,11 @@ export function WhiteboardCanvas({
   // Receive bring-everyone / spotlight broadcasts (Phase 27/29).
   // For "snap" we fit-to-rect the local camera; for "spotlight" the
   // hook returns the rect and we render <SpotlightCutout> below.
-  const spotlightRect = useRemoteFocusReceiver({ remoteFocus, size, setCamera });
+  const spotlightRect = useRemoteFocusReceiver({ remoteFocus, size, setCamera, getSafeRect });
+  // A spotlight dismissed here (the status slot's Dismiss) stays gone for
+  // this one; the next spotlight shows.
+  const [dismissedSpotlight, setDismissedSpotlight] = useState<Rect | null>(null);
+  const shownSpotlight = spotlightRect !== dismissedSpotlight ? spotlightRect : null;
   const spaceHeldRef = useRef(false);
   // Object lookup map for O(1) hit-test during drag.
   const objectsById = useMemo(() => {
@@ -505,7 +550,64 @@ export function WhiteboardCanvas({
     setPresentationFrameIndex,
   });
 
-  useFollowMode(followUserId, members, setCamera);
+  useFollowMode(followUserId, members, setCamera, getSafeRect);
+
+  // The status slot's one line (lib/pick-status) and its button.
+  const setTagFilter = useCanvasStore((s) => s.setTagFilter);
+  const boardStatus = useBoardStatus({
+    readOnly,
+    tool,
+    pendingConnectorFromId,
+    voice,
+    following: followUserId
+      ? (members.find((m) => m.id === followUserId)?.name ?? "someone")
+      : null,
+    spotlight: shownSpotlight !== null,
+    selectionCount: selection.length,
+    presenting: presentationFrameIndex !== null,
+  });
+  useSayBoardStatus(boardStatus);
+  const onStatusAction = useCallback(
+    (id: BoardStatusId) => {
+      switch (id) {
+        case "connector":
+          setPendingConnectorFromId(null);
+          setTool("select");
+          break;
+        case "voice":
+          voice?.stop();
+          break;
+        case "following":
+          setFollowUserId(null);
+          break;
+        case "spotlight":
+          setDismissedSpotlight(spotlightRect);
+          break;
+        case "selectMore":
+          setSelectMore(false);
+          break;
+        case "selection":
+          setSelection([]);
+          break;
+        case "tool":
+          setTool("select");
+          break;
+        case "tagFilter":
+          setTagFilter([]);
+          break;
+      }
+    },
+    [
+      setPendingConnectorFromId,
+      setTool,
+      voice,
+      setFollowUserId,
+      spotlightRect,
+      setSelectMore,
+      setSelection,
+      setTagFilter,
+    ]
+  );
 
   // Who is here and Follow / Bring all / Spotlight, for controls outside
   // the board (the phone's top bar). This board's channel is the only one.
@@ -520,15 +622,22 @@ export function WhiteboardCanvas({
     selectionBbox,
     selection,
     logActivity,
+    getSafeRect,
   });
 
   useSpaceHoldPan(spaceHeldRef, viewportRef);
   useFocusBoardOnMount(viewportRef);
   // Cmd/Ctrl + = / - / 0 / 1 — wired into useCanvasShortcuts below.
-  const zoomActions = useKeyboardZoomActions({ camera, setCamera, size, objectsRef });
+  const zoomActions = useKeyboardZoomActions({
+    camera,
+    setCamera,
+    size,
+    objectsRef,
+    getSafeRect,
+  });
   // The same moves, and fitting a rect, for controls outside the board;
   // viewers too.
-  const boardView = usePublishBoardViewApi({ zoomActions, setCamera, size });
+  const boardView = usePublishBoardViewApi({ zoomActions, setCamera, size, getSafeRect });
 
   // rAF-throttled setCamera so wheel + pan don't thrash React.
   const throttledSetCamera = useRef(rafThrottle(setCamera)).current;
@@ -638,6 +747,11 @@ export function WhiteboardCanvas({
     getCamera: () => useCanvasStore.getState().camera,
     onLongPress: (p) => boardLongPressRef.current(p),
     onObjectDoubleTap: (id, world) => objectDoubleTapRef.current(id, world),
+    // Bare board: fit into the safe rect (an empty board goes home).
+    fit: () => {
+      if (objectsRef.current.length === 0) setCamera({ x: 0, y: 0, zoom: 1 });
+      else boardView.fitToContent();
+    },
   });
   // The page itself can zoom now (no viewport lock on /canvas); a pinch
   // that starts on the board stays the board's.
@@ -1042,16 +1156,23 @@ export function WhiteboardCanvas({
       setBoardMenu({
         x: at.clientX - rect.left,
         y: at.clientY - rect.top,
-        ...boardMenuPlacement(boardRole, at, rect, {
-          width: window.innerWidth,
-          height: window.innerHeight,
-        }),
+        ...boardMenuPlacement(
+          boardRole,
+          at,
+          rect,
+          { width: window.innerWidth, height: window.innerHeight },
+          // A compact board's measured chrome; the page layout's sizes
+          // elsewhere.
+          viewportRef.current && isCompactBoardViewport()
+            ? boardMenuPadding(readBoardInsets(viewportRef.current, true))
+            : undefined
+        ),
         clientX: at.clientX,
         clientY: at.clientY,
         world: at.world,
       });
     },
-    [viewportRectRef, boardRole]
+    [viewportRectRef, viewportRef, boardRole]
   );
 
   // The canvas pointer state machine owns the three viewport pointer
@@ -1119,6 +1240,7 @@ export function WhiteboardCanvas({
     cancelTouchPress,
     onHold,
     openBoardMenu,
+    getEdgePanRect,
     pushSnapshot,
     pushUndoEffect,
     log,
@@ -1340,6 +1462,13 @@ export function WhiteboardCanvas({
       editObject: onEditObject,
       mindMapStructural: onMindMapStructural,
       toggleFrameBookmark: onToggleFrameBookmark,
+      importImages: (files, at) => {
+        const rect = viewportRectRef.current;
+        const world =
+          at ??
+          (rect ? clientToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2) : null);
+        if (world) void importImagesAt(Array.from(files), world);
+      },
     },
   });
 
@@ -1670,7 +1799,7 @@ export function WhiteboardCanvas({
         viewportRef={viewportRef}
       />
       <HoldRing at={holdAt} />
-      {!readOnly && <SelectMorePill />}
+      <BoardStatusSlot status={boardStatus} onAction={onStatusAction} />
 
       {/* Marquee — only renders while a marquee drag is in progress. */}
       {marquee && <Marquee marquee={marquee} camera={camera} />}
@@ -1723,6 +1852,7 @@ export function WhiteboardCanvas({
       )}
 
       <PresenceChips
+        hideOnCompact={compactPresence}
         members={members}
         selfId={self.id}
         followUserId={followUserId}
@@ -1735,7 +1865,7 @@ export function WhiteboardCanvas({
         logActivity={logActivity}
       />
 
-      {spotlightRect && <SpotlightCutout rect={spotlightRect} camera={camera} size={size} />}
+      {shownSpotlight && <SpotlightCutout rect={shownSpotlight} camera={camera} size={size} />}
 
       {/* AI-cluster outlines + comment pins are rendered in screen space
           (not under the world transform) because the components compute
@@ -1781,11 +1911,10 @@ export function WhiteboardCanvas({
 
       <ConnectorBanner tool={tool} pendingConnectorFromId={pendingConnectorFromId} />
 
-      {/* Select more's pill takes the hint's place on touch while it's on,
-          and the connector banner takes it while Connector is armed. */}
-      {!(selectMore && !readOnly) && tool !== "connector" && (
-        <EmptyCanvasHint objectCount={objects.length} />
-      )}
+      {/* The status slot takes the hint's place while it shows (Select
+          more, a compact board's every status), and the connector banner
+          takes it while Connector is armed. */}
+      {!boardStatus && tool !== "connector" && <EmptyCanvasHint objectCount={objects.length} />}
 
       {/* First-visit touch tips, inside the board (was a bottom toast
           over the tool rail and Amr). They wait for the board's first

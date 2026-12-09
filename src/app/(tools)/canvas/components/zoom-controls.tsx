@@ -66,6 +66,8 @@ export function ZoomControls({ onFit, viewportSize, fillScreen, commenter }: Zoo
       className={`pointer-events-none absolute right-3 bottom-3 ${BOARD_Z.zoomControls} flex flex-col items-start gap-2 sm:flex-row sm:items-end ${ZOOM_CONTROLS_TOUCH_LEFT}`}
       // PNG export filters out anything carrying this attribute.
       data-canvas-export-ignore="true"
+      // A compact board's bottom row: fits keep above it (board-safe-rect).
+      data-board-chrome="bottom"
     >
       {(history || fillScreen || commenter) && (
         <div className="hidden items-end gap-2 pointer-coarse:flex">
@@ -120,8 +122,9 @@ export function ZoomControls({ onFit, viewportSize, fillScreen, commenter }: Zoo
             // A phone's board is capped below the screen's height so the
             // page around it stays scrollable; this lets it take the whole
             // screen under the app header instead. Pressing again gives the
-            // page back.
-            <div className="pointer-events-auto flex bg-surface/95 border border-border rounded-lg p-1 shadow-lg backdrop-blur-sm">
+            // page back. A compact board is the whole screen already, with
+            // no page to give back: no switch there.
+            <div className="pointer-events-auto flex bg-surface/95 border border-border rounded-lg p-1 shadow-lg backdrop-blur-sm compact-board:hidden">
               <button
                 type="button"
                 onClick={fillScreen.toggle}

@@ -93,3 +93,79 @@ describe("ToolPageWrapper server render", () => {
     expect(html).toContain("Board");
   });
 });
+
+/** An element hidden from a compact board's first paint. */
+const HIDDEN_ON_COMPACT = '[class~="compact-board:!hidden"]';
+
+describe("ToolPageWrapper's board layout (a board that is the whole page on a phone)", () => {
+  // Mobile-first Canvas PR 7: on a compact board the canvas is the page.
+  // `layout="board"` drops the padding, the header panel and the cards
+  // around the tool there, keeping one sr-only h1; every other tool keeps
+  // the default page layout, unchanged.
+  const page = (layout?: "page" | "board") => (
+    <ToolPageWrapper
+      title="Canvas"
+      description="Infinite whiteboard"
+      showInsights={false}
+      layout={layout}
+    >
+      <p>Board</p>
+    </ToolPageWrapper>
+  );
+
+  it("leaves the default layout exactly as it was", () => {
+    // The default and an explicit "page" render the same HTML, with one h1
+    // and none of the compact classes.
+    const html = renderToString(page());
+    expect(renderToString(page("page"))).toBe(html);
+    expect(html).not.toContain("compact-board:");
+    const { container } = render(page());
+    expect(container.querySelectorAll("h1")).toHaveLength(1);
+  });
+
+  it("keeps a single h1 for each layout of the board page", () => {
+    const { container } = render(page("board"));
+    const root = container.firstElementChild as HTMLElement;
+    expect(root).toHaveClass(
+      "container-tool",
+      "compact-board:!p-0",
+      "compact-board:!max-w-none",
+      // No transform runs while the board lays out.
+      "compact-board:!animate-none"
+    );
+    const headings = Array.from(container.querySelectorAll("h1"));
+    expect(headings).toHaveLength(2);
+    const [srOnly, visible] = headings;
+    // A compact board: the header panel is display:none, the sr-only h1
+    // shows. Wider: the other way round. Never both, never neither.
+    expect(srOnly).toHaveClass("sr-only", "hidden", "compact-board:block");
+    expect(srOnly).toHaveTextContent("Canvas");
+    const header = container.querySelector("header")!;
+    expect(header).toContainElement(visible);
+    expect(header).toHaveClass("compact-board:!hidden");
+    expect(header).not.toContainElement(srOnly);
+  });
+
+  it("hides the cards around the tool on a compact board from the first paint", async () => {
+    const guide = (await getGuide("wsjf"))!;
+    const { container } = render(
+      <TooltipProvider>
+        <ToolGuideProvider guide={guide}>
+          <ToolPageWrapper
+            title="WSJF"
+            description="Weighted shortest job first"
+            toolId="wsjf"
+            layout="board"
+          >
+            <p>Board</p>
+          </ToolPageWrapper>
+        </ToolGuideProvider>
+      </TooltipProvider>
+    );
+    // How this works, wrapped so CSS hides it before hydration knows.
+    const details = container.querySelector("details")!;
+    expect(details.closest(HIDDEN_ON_COMPACT)).not.toBeNull();
+    // The tool itself never is.
+    expect(screen.getByText("Board").closest(HIDDEN_ON_COMPACT)).toBeNull();
+  });
+});

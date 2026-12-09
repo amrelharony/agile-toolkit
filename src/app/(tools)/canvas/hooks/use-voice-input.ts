@@ -37,6 +37,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject, WhiteboardSticky } from "@/lib/stores/workspace-types";
 import { emitSignal } from "@/lib/signals/signal-bus";
+import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import { useCanvasStore } from "../use-canvas-store";
 
 // The Web Speech API surface is two interfaces (`SpeechRecognition`
@@ -428,6 +429,55 @@ export function useVoiceInput({
   // Stop the recognizer on unmount to avoid leaking an active mic
   // session if the user navigates away mid-recording.
   useEffect(() => drop, [drop]);
+
+  // Esc stops an open mic and commits whatever it has. Here with the
+  // dictation, not on a trigger: a layout shows one trigger or another
+  // (and none while presenting), and the key must work whichever does.
+  // Listened for only while the mic is open, as when the button owned
+  // it, so a panel opened before the mic still takes its Escape first.
+  // Bubble phase so that any open modal / inline editor / form field gets
+  // first shot at the key — voice input is a passive overlay and
+  // shouldn't pre-empt the user's text-input dismissal flow. (Capture-
+  // phase Esc here was closing voice recording even when the user was
+  // trying to clear an IME composition in a comment textarea.)
+  useEffect(() => {
+    if (!enabled) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // A menu or popover above closed on this Escape (the Export menu,
+      // Tags): it was meant for that, so dictation keeps going.
+      if (escapeTakenAbove(e)) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+      ) {
+        return;
+      }
+      // Marked handled, so the board's own Escape (clear the selection)
+      // stands down: stopping dictation keeps the selection.
+      claimPanelEscape(e);
+      stop();
+    };
+    // On document, not window: document's listeners run before window's,
+    // where the board's shortcuts listen. On window the board's handler
+    // could run first and mark the key handled, and this one would skip it.
+    let listening = false;
+    const sync = () => {
+      const s = store.get();
+      const open = s.listening || s.connecting;
+      if (open === listening) return;
+      listening = open;
+      if (open) document.addEventListener("keydown", onKey);
+      else document.removeEventListener("keydown", onKey);
+    };
+    sync();
+    const unsubscribe = store.subscribe(sync);
+    return () => {
+      unsubscribe();
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [enabled, stop, store]);
 
   const dismissError = useCallback(() => store.set({ error: null }), [store]);
 

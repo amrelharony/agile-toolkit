@@ -257,7 +257,9 @@ describe("Escape in the canvas's own panels", () => {
     "find-bar.tsx",
     "card-detail-modal.tsx",
     "diagram-shape-picker.tsx",
-    "voice-input-button.tsx",
+    // The dictation's own Escape (it moved there from the mic button: a
+    // layout shows one trigger or another, and the key works with any).
+    "../hooks/use-voice-input.ts",
     // The board's sheets (the comment thread, Activity, the AI insights).
     "canvas-sheet.tsx",
   ])("%s", (file) => {

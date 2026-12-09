@@ -10,7 +10,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { StrictMode, useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
   CanvasSheet,
   SHEET_BOTTOM,
@@ -744,6 +744,37 @@ describe("CanvasSheet focus on close", () => {
     const sheet = await screen.findByRole("dialog");
     await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "Close thread" }));
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+  });
+
+  it("goes back to what opened it when its effects run twice (React's StrictMode)", async () => {
+    // A sheet mounted as it opens (the Board menu's way): StrictMode runs
+    // its open effects, their cleanups, and the effects again. The second
+    // run finds focus already inside and moves none: the sheet must still
+    // hand focus back, and to the opener, not to its own close button.
+    function MountOnOpen() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open
+          </button>
+          {open && <Sheet open onOpenChange={setOpen} />}
+        </>
+      );
+    }
+    render(
+      <StrictMode>
+        <MountOnOpen />
+      </StrictMode>
+    );
+    const trigger = screen.getByRole("button", { name: "Open" });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const sheet = await screen.findByRole("dialog");
+    await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
 

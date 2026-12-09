@@ -345,11 +345,17 @@ export function CanvasSheet({
   const optionsRef = useRef({ modal, escapeAnywhere, autoFocus });
   optionsRef.current = { modal, escapeAnywhere, autoFocus };
 
+  const contentRef = useRef<HTMLDivElement>(null);
   // What had focus as it opened, to give it back. A layout effect, so it's
   // read before the sheet's own autofocus (an effect) moves focus in.
   const triggerRef = useRef<HTMLElement | null>(null);
   useIsomorphicLayoutEffect(() => {
-    if (open) triggerRef.current = document.activeElement as HTMLElement | null;
+    if (!open) return;
+    const active = document.activeElement as HTMLElement | null;
+    // Not the sheet's own control: a rerun of this effect (StrictMode) comes
+    // after focus has moved in, and the opener is still the one to go back to.
+    if (active && contentRef.current?.contains(active)) return;
+    triggerRef.current = active;
   }, [open]);
 
   // One sheet at a time, Amr's included.
@@ -371,7 +377,6 @@ export function CanvasSheet({
   useCloseWatcher(open, close);
   useBodyScrollLock(open && modal);
 
-  const contentRef = useRef<HTMLDivElement>(null);
   // The focus trap's memory: the last thing focused inside.
   const lastFocusedRef = useRef<HTMLElement | null>(null);
   // Whether focus was in the sheet (it moved in, and not on to another
@@ -398,6 +403,10 @@ export function CanvasSheet({
     if (optionsRef.current.autoFocus && box && !box.contains(document.activeElement)) {
       (tabEdges(box)[0] ?? box).focus({ preventScroll: true });
     }
+    // Focus is inside now, moved here or already here: a second run of this
+    // effect (React's StrictMode runs it, its cleanup, then it again) finds
+    // it inside and moves nothing, and must still hand it back.
+    if (box?.contains(document.activeElement)) hadFocusRef.current = true;
     return () => {
       // Amr's sheet took over: focus is his to place.
       if (closedForAmrRef.current || !hadFocusRef.current) return;

@@ -28,11 +28,15 @@ const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
 const wrapper = read("src/components/layout/tool-page-wrapper.tsx");
 const chip = read("src/components/data/saved-chip.tsx");
 
-/** Every class in a className="…" whose list contains `marker`. */
+/**
+ * Every class in a className="…" (or the fixed classes of a
+ * className={cn("…", …)}) whose list contains `marker`.
+ */
 function classesWith(src: string, marker: string): string[] {
-  const lists = Array.from(src.matchAll(/className="([^"]+)"/g), (m) => m[1]).filter((list) =>
-    list.split(/\s+/).includes(marker)
-  );
+  const lists = Array.from(
+    src.matchAll(/className=(?:"([^"]+)"|\{cn\(\s*"([^"]+)")/g),
+    (m) => m[1] ?? m[2]
+  ).filter((list) => list.split(/\s+/).includes(marker));
   expect(lists, `a className with ${marker}`).toHaveLength(1);
   return lists[0].split(/\s+/);
 }

@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, type RefObject, type MutableRefObject } from "react";
 import { fitToRects, resetCamera, zoomAt } from "@/lib/whiteboard/canvas-transform";
 import { controlOwnsKey, isInsideScope } from "@/lib/whiteboard/keyboard";
-import type { Camera } from "@/lib/geometry/bbox";
+import type { Camera, Rect } from "@/lib/geometry/bbox";
+import { fitRectsInto } from "../lib/board-safe-rect";
 
 /** Zoom factor of one zoom-in / zoom-out step (buttons and shortcuts). */
 export const ZOOM_STEP = 1.2;
@@ -33,16 +34,22 @@ export interface KeyboardZoomActions {
  * browser's own page zoom. The returned object is stable — camera and
  * size are read from refs at call time — so the shortcut listener
  * doesn't rebind on every camera tick.
+ *
+ * `getSafeRect` (lib/board-safe-rect) is the part of the viewport nothing
+ * covers: Fit fits the content into it, not under a compact board's bars.
  */
 export function useKeyboardZoomActions(params: {
   camera: Camera;
   setCamera: (cam: Camera) => void;
   size: { w: number; h: number };
   objectsRef: RefObject<readonly { x: number; y: number; w: number; h: number }[]>;
+  getSafeRect?: () => Rect;
 }): KeyboardZoomActions {
   const { camera, setCamera, size, objectsRef } = params;
   const cameraRef = useRef(camera);
   const sizeRef = useRef(size);
+  const safeRef = useRef(params.getSafeRect);
+  safeRef.current = params.getSafeRect;
   useEffect(() => {
     cameraRef.current = camera;
     sizeRef.current = size;
@@ -56,7 +63,8 @@ export function useKeyboardZoomActions(params: {
       fitToContent: () => {
         const rects = (objectsRef.current ?? []).map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h }));
         const { w, h } = sizeRef.current;
-        const cam = fitToRects(rects, w, h, 0.1);
+        const safe = safeRef.current?.();
+        const cam = safe ? fitRectsInto(rects, safe, 0.1) : fitToRects(rects, w, h, 0.1);
         if (cam) setCamera(cam);
       },
     }),

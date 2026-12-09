@@ -124,6 +124,8 @@ describe("the board's edit API", () => {
         "editObject",
         "mindMapStructural",
         "toggleFrameBookmark",
+        // The Board menu's Photo or image (mobile-first PR 7).
+        "importImages",
       ].sort()
     );
     unmount();

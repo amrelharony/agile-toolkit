@@ -5,8 +5,9 @@ import { create } from "zustand";
 /**
  * The board's sheets and panels, one open at a time: the AI insights, a
  * comment thread, a card's details, Activity, and the Share, Import and
- * Templates dialogs. Later PRs add the phone's own sheets here. Not Find:
- * a small bar, not a sheet, which stays open beside whichever one is.
+ * Templates dialogs; and a compact board's own sheets, opened from its
+ * top bar: its Boards, the People on it and its Board menu. Not Find: a
+ * small bar, not a sheet, which stays open beside whichever one is.
  */
 export type BoardSheetId =
   | "ai"
@@ -15,7 +16,10 @@ export type BoardSheetId =
   | "activity"
   | "share"
   | "import"
-  | "templates";
+  | "templates"
+  | "boards"
+  | "people"
+  | "board";
 
 /**
  * Modes the board's touch chrome switches, apart from the canvas store:

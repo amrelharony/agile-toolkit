@@ -1,0 +1,216 @@
+/**
+ * The board's status slot on a compact board (mobile-first Canvas PR 7):
+ * one line saying what the board is doing, with the one button that ends
+ * it. pick-status.test covers which status shows; this covers the slot on
+ * the board: what it says, and what its buttons do.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { stickyFixture } from "./object-fixtures";
+import { pointerAt, stubBoardLayout } from "./touch-harness";
+
+vi.mock("@/lib/auth/auth-provider", () => ({
+  useAuthOptional: () => ({ status: "anonymous", user: null }),
+}));
+vi.mock("@/lib/utils/toast", () => ({
+  toast: Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
+}));
+vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
+
+import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
+import { SELECT_MORE_ANNOUNCEMENT } from "@/app/(tools)/canvas/lib/pick-status";
+import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
+import { describeSelection } from "@/lib/whiteboard/search";
+import type { VoiceInput } from "@/app/(tools)/canvas/hooks/use-voice-input";
+
+const BOARD = "board-1";
+const a = stickyFixture({ id: "a", boardId: BOARD, x: 100, y: 100, w: 100, h: 100, z: 1 });
+const b = stickyFixture({ id: "b", boardId: BOARD, x: 300, y: 100, w: 100, h: 100, z: 2 });
+
+let restoreLayout: () => void;
+
+/** The page's dictation, with the mic open. */
+function openMic(): VoiceInput {
+  const state = { connecting: false, listening: true, liveText: "", interim: "", error: null };
+  return {
+    supported: true,
+    readOnly: false,
+    start: vi.fn(),
+    stop: vi.fn(),
+    dismissError: vi.fn(),
+    subscribe: () => () => {},
+    getState: () => state,
+  } as unknown as VoiceInput;
+}
+
+beforeEach(() => {
+  restoreLayout = stubBoardLayout();
+  localStorage.clear();
+  // A compact board (use-compact-board's development override).
+  localStorage.setItem(FORCE_COMPACT_STORAGE_KEY, "1");
+  useBoardChromeStore.setState({ selectMore: false });
+  useWorkspaceStore.setState({ whiteboardObjects: [a, b] });
+  useCanvasStore.setState({
+    selection: [],
+    tool: "select",
+    editingObjectId: null,
+    camera: { x: 0, y: 0, zoom: 1 },
+    snapToGrid: false,
+    snapToObjects: false,
+    drag: null,
+    marquee: null,
+    tagFilter: [],
+    presentationFrameIndex: null,
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  restoreLayout();
+});
+
+const board = () => screen.getByRole("application");
+const slot = () => screen.queryByTestId("board-status-slot");
+const liveRegion = () => board().querySelector('[role="status"]') as HTMLElement;
+const stickyEl = (i: number) =>
+  document.querySelectorAll('[data-canvas-object-kind="sticky"]')[i] as HTMLElement;
+function tap(el: Element, x: number, y: number) {
+  fireEvent(el, pointerAt("pointerdown", "touch", x, y));
+  fireEvent(board(), pointerAt("pointerup", "touch", x, y));
+}
+
+describe("the status slot on a compact board", () => {
+  it("stays inside the board on touch, however long it gets", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("connector"));
+    const el = slot()!;
+    expect(el).toHaveTextContent("Tap the source object, then the target");
+    const classes = el.className.split(/\s+/);
+    // On touch it starts past the tool rail and ends 0.75rem (right-3) from
+    // the board's right edge...
+    const left = classes.find((c) => c.startsWith("pointer-coarse:left-["));
+    expect(left).toBe("pointer-coarse:left-[4.5rem]");
+    expect(classes).toContain("pointer-coarse:right-3");
+    // ...but its width is its text's (w-max), which outranks `right`: its
+    // cap takes the start off too, so the button can't run off the board.
+    expect(classes).toContain("w-max");
+    expect(classes).toContain("pointer-coarse:max-w-[calc(100%-5.25rem)]");
+    // Its text truncates first; the 44 px button never shrinks.
+    const [text, button] = Array.from(el.children) as HTMLElement[];
+    expect(text).toHaveClass("min-w-0", "truncate");
+    expect(button).toHaveClass("shrink-0", "min-h-11", "min-w-11");
+  });
+
+  it("says Select more's instruction once, then lets the selection speak", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useBoardChromeStore.getState().setSelectMore(true));
+    expect(liveRegion()).toHaveTextContent(SELECT_MORE_ANNOUNCEMENT);
+    tap(stickyEl(0), 150, 150);
+    expect(slot()).toHaveTextContent("Selecting more · 1");
+    // The count changed, the instruction didn't: what was added is heard.
+    expect(liveRegion()).toHaveTextContent(describeSelection([a]));
+    tap(stickyEl(1), 350, 150);
+    expect(slot()).toHaveTextContent("Selecting more · 2");
+    expect(liveRegion()).toHaveTextContent(describeSelection([a, b]));
+  });
+
+  it("says a status again when it comes back after it went", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("freehand"));
+    expect(liveRegion()).toHaveTextContent("Pen on");
+    fireEvent.click(within(slot()!).getByRole("button", { name: "Done, put Pen away" }));
+    // Its words go with it (not back to the selection's, which hasn't
+    // changed)...
+    expect(liveRegion()).toHaveTextContent(/^$/);
+    // ...so the same words coming back are a change the region speaks.
+    act(() => useCanvasStore.getState().setTool("freehand"));
+    expect(liveRegion()).toHaveTextContent("Pen on");
+  });
+
+  it("says a status again when it gave way to the selection's count and comes back", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    tap(stickyEl(0), 150, 150);
+    act(() => useBoardChromeStore.getState().setSelectMore(true));
+    expect(liveRegion()).toHaveTextContent(SELECT_MORE_ANNOUNCEMENT);
+    // Done: the slot shows "1 selected", which has nothing to say, so the
+    // instruction's words stay in the region.
+    act(() => useBoardChromeStore.getState().setSelectMore(false));
+    const before = liveRegion().textContent;
+    act(() => useBoardChromeStore.getState().setSelectMore(true));
+    // The same words (a no-break space at their end, unheard), but the
+    // region changed, so it's heard again.
+    expect(liveRegion().textContent!.replace(/\u00a0$/, "")).toBe(SELECT_MORE_ANNOUNCEMENT);
+    expect(liveRegion().textContent).not.toBe(before);
+    // And a third time, back to the bare words: still a change.
+    act(() => useBoardChromeStore.getState().setSelectMore(false));
+    const second = liveRegion().textContent;
+    act(() => useBoardChromeStore.getState().setSelectMore(true));
+    expect(liveRegion().textContent).toBe(SELECT_MORE_ANNOUNCEMENT);
+    expect(liveRegion().textContent).not.toBe(second);
+  });
+
+  it("keeps off the slides while presenting, but for an open mic", () => {
+    const { rerender } = render(<WhiteboardCanvas boardId={BOARD} />);
+    tap(stickyEl(0), 150, 150);
+    expect(slot()).toHaveTextContent("1 selected");
+    act(() => useCanvasStore.getState().setPresentationFrameIndex(0));
+    expect(slot()).toBeNull();
+    // An open mic still shows: nothing else does on a compact board.
+    rerender(<WhiteboardCanvas boardId={BOARD} voice={openMic()} />);
+    expect(slot()).toHaveTextContent("Listening");
+    act(() => useCanvasStore.getState().setPresentationFrameIndex(null));
+    rerender(<WhiteboardCanvas boardId={BOARD} />);
+    expect(slot()).toHaveTextContent("1 selected");
+  });
+});
+
+describe("the status slot's button", () => {
+  const press = (name: string) => fireEvent.click(within(slot()!).getByRole("button", { name }));
+
+  it("Done clears the selection", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    tap(stickyEl(0), 150, 150);
+    expect(slot()).toHaveTextContent("1 selected");
+    press("Done, clear the selection");
+    expect(useCanvasStore.getState().selection).toEqual([]);
+    expect(slot()).toBeNull();
+  });
+
+  it("Done puts an armed tool away", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("freehand"));
+    expect(slot()).toHaveTextContent("Pen on");
+    press("Done, put Pen away");
+    expect(useCanvasStore.getState().tool).toBe("select");
+    expect(slot()).toBeNull();
+  });
+
+  it("Cancel ends the connector", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("connector"));
+    press("Cancel the connector");
+    expect(useCanvasStore.getState().tool).toBe("select");
+    expect(slot()).toBeNull();
+  });
+
+  it("Clear takes the tag filter off", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTagFilter(["risk"]));
+    expect(slot()).toHaveTextContent("Filtered by risk");
+    press("Clear the tag filter");
+    expect(useCanvasStore.getState().tagFilter).toEqual([]);
+    expect(slot()).toBeNull();
+  });
+
+  it("Stop closes the mic", () => {
+    const voice = openMic();
+    render(<WhiteboardCanvas boardId={BOARD} voice={voice} />);
+    expect(slot()).toHaveTextContent("Listening");
+    press("Stop voice input");
+    expect(voice.stop).toHaveBeenCalledTimes(1);
+  });
+});

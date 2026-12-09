@@ -25,6 +25,7 @@ import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { Camera, Rect, Vec2 } from "@/lib/geometry/bbox";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
+import { fitRectsInto } from "../lib/board-safe-rect";
 import type { CanvasTool } from "../use-canvas-store";
 import type { CanvasUndoEffect } from "../use-undo-stack";
 import type { KeyboardZoomActions } from "./use-pan-zoom-controls";
@@ -80,6 +81,12 @@ export interface BoardEdits {
   mindMapStructural: (nodeId: string, action: MindMapAction, committedText: string) => void;
   /** Cmd+Shift+B: a frame's quick-jump bookmark. */
   toggleFrameBookmark: (frameId: string) => void;
+  /**
+   * Picked photos or images, as a drop puts them: at `at` (a board
+   * point), or the middle of the view. The phone's Board menu has no
+   * drag and drop to offer.
+   */
+  importImages?: (files: readonly File[], at?: Vec2) => void;
 }
 
 /**
@@ -201,6 +208,9 @@ export function usePublishBoardViewApi(params: {
   setCamera: (camera: Camera) => void;
   /** The board viewport's size in screen px. */
   size: { w: number; h: number };
+  /** The part of the viewport nothing covers (lib/board-safe-rect): a
+   *  rect is fitted into it, clear of a compact board's bars and Amr. */
+  getSafeRect?: () => Rect;
 }): BoardViewApi {
   const latest = useRef(params);
   latest.current = params;
@@ -211,8 +221,11 @@ export function usePublishBoardViewApi(params: {
       resetZoom: () => latest.current.zoomActions.resetZoom(),
       fitToContent: () => latest.current.zoomActions.fitToContent(),
       fitRect: (rect, padding = 0.1) => {
-        const { size, setCamera } = latest.current;
-        const camera = fitToRects([rect], size.w, size.h, padding);
+        const { size, setCamera, getSafeRect } = latest.current;
+        const safe = getSafeRect?.();
+        const camera = safe
+          ? fitRectsInto([rect], safe, padding)
+          : fitToRects([rect], size.w, size.h, padding);
         if (camera) setCamera(camera);
       },
     }),
@@ -682,6 +695,7 @@ export function useCanvasShortcuts(params: {
         editsRef.current?.mindMapStructural(nodeId, action, committedText ?? node.text);
       },
       toggleFrameBookmark: (frameId) => editsRef.current?.toggleFrameBookmark(frameId),
+      importImages: (files, at) => editsRef.current?.importImages?.(files, at),
     }),
     // objectsByIdRef is a stable ref, read at call time.
     // eslint-disable-next-line react-hooks/exhaustive-deps

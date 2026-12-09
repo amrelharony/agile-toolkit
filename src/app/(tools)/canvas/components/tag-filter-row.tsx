@@ -23,13 +23,16 @@ interface Props {
   objects: readonly WhiteboardObject[];
 }
 
-function TagFilterRowImpl({ objects }: Props) {
+/**
+ * The tags on the board with how many objects carry each, the active
+ * filter's first, then the most used: the row's chips here, and the
+ * Filter by tag section of a compact board's Board menu.
+ */
+export function useBoardTags(objects: readonly WhiteboardObject[]) {
   const tagFilter = useCanvasStore((s) => s.tagFilter);
   const toggleTagFilter = useCanvasStore((s) => s.toggleTagFilter);
   const setTagFilter = useCanvasStore((s) => s.setTagFilter);
 
-  // Union of all tags used by any object on the active board, with
-  // count per tag for a quick "popularity" hint.
   const counts = useMemo(() => {
     const m = new Map<string, number>();
     for (const o of objects) for (const t of o.tags ?? []) m.set(t, (m.get(t) ?? 0) + 1);
@@ -37,7 +40,6 @@ function TagFilterRowImpl({ objects }: Props) {
   }, [objects]);
 
   const tags = useMemo(() => {
-    // sort: active filter first, then by descending count, then alpha
     const entries = Array.from(counts.entries());
     entries.sort((a, b) => {
       const aActive = tagFilter.includes(a[0]) ? 1 : 0;
@@ -48,6 +50,12 @@ function TagFilterRowImpl({ objects }: Props) {
     });
     return entries;
   }, [counts, tagFilter]);
+
+  return { tags, tagFilter, toggleTagFilter, setTagFilter };
+}
+
+function TagFilterRowImpl({ objects }: Props) {
+  const { tags, tagFilter, toggleTagFilter, setTagFilter } = useBoardTags(objects);
 
   if (tags.length === 0) return null;
 
@@ -70,7 +78,8 @@ function TagFilterRowImpl({ objects }: Props) {
       // shares the tool rail's band (4.25rem) and starts right of the
       // rail instead of centring over it. Mouse layouts from `sm` up keep
       // top-14 (a 38 px toolbar ends at 50 px).
-      className={`absolute top-[4.25rem] left-[4.25rem] max-w-[calc(100%-4.75rem)] sm:top-14 sm:pointer-coarse:top-[4.5rem] sm:left-1/2 sm:-translate-x-1/2 sm:max-w-[80vw] flex items-center gap-1 bg-surface/95 border border-border rounded-lg px-2 py-1 shadow-md backdrop-blur-sm ${BOARD_Z.tagFilter} overflow-x-auto`}
+      // A compact board filters from its Board menu (Filter by tag).
+      className={`absolute top-[4.25rem] left-[4.25rem] max-w-[calc(100%-4.75rem)] sm:top-14 sm:pointer-coarse:top-[4.5rem] sm:left-1/2 sm:-translate-x-1/2 sm:max-w-[80vw] flex items-center gap-1 bg-surface/95 border border-border rounded-lg px-2 py-1 shadow-md backdrop-blur-sm ${BOARD_Z.tagFilter} overflow-x-auto compact-board:!hidden`}
       aria-label="Filter objects by tag"
       // The selection's bars keep below it (use-stage-chrome-insets).
       data-board-chrome="top"
@@ -84,7 +93,7 @@ function TagFilterRowImpl({ objects }: Props) {
             type="button"
             aria-pressed={active}
             onClick={() => toggleTagFilter(t)}
-            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-mono transition-colors ${
+            className={`min-touch-coarse inline-flex items-center justify-center gap-1 rounded-full px-2 py-0.5 text-xs font-mono transition-colors ${
               active
                 ? "bg-accent/20 text-accent border border-accent/50"
                 : "bg-surface-deep text-sub border border-transparent hover:text-text hover:border-border"

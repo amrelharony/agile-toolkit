@@ -72,7 +72,8 @@ vi.mock("@/app/(tools)/canvas/components/activity-stream", () => ({
 }));
 vi.mock("@/app/(tools)/canvas/components/tag-filter-row", () => ({ TagFilterRow: () => null }));
 vi.mock("@/app/(tools)/canvas/components/voice-input-button", () => ({
-  VoiceInputButton: () => null,
+  VoiceTrigger: () => null,
+  VoiceStatus: () => null,
 }));
 
 import { CanvasClient } from "@/app/(tools)/canvas/canvas-client";
