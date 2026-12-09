@@ -666,6 +666,18 @@ export function useObjectInteractions(params: {
         pickForReconnect(e, id);
         return;
       }
+      // A finger on a connector's band (wide on coarse pointers,
+      // lib/thin-stroke-hit) presses the board, as on an object it can't
+      // drag: a drag pans. A tap selects it with the Select tool (in
+      // Select more adds or takes it out; a viewer's too) and a hold
+      // opens its menu; with the Connector it's bare board's (dropping
+      // the source); with another tool it does nothing.
+      if (e.pointerType === "touch" && onBoardPress) {
+        if (readOnly || tool === "select") onBoardPress(e, id);
+        else if (tool === "connector") onBoardPress(e);
+        else onBoardPress(e, null);
+        return;
+      }
       if (tool !== "select") return;
       const additive = e.shiftKey || e.metaKey || e.ctrlKey;
       if (additive) {

@@ -101,9 +101,11 @@ const isPresenting = () => useCanvasStore.getState().presentationFrameIndex !== 
 
 /**
  * What a touch press on the board does if it ends as a tap: select an
- * object (its id), run a pick (Reconnect's), or nothing (null: a finger
- * that only moves the board, lib/palm-rejection). Left out, it's a tap
- * on bare board (onCanvasPointerUp).
+ * object (its id; in Select more, add or take it out), run a pick
+ * (Reconnect's), or nothing (null: a finger that only moves the board,
+ * lib/palm-rejection). Left out, it's a tap on bare board
+ * (onCanvasPointerUp). An editor's press with an id (a connector's band)
+ * holds as an object does: it selects it and opens its menu.
  */
 export type BoardTap = string | (() => void) | null;
 
@@ -802,6 +804,19 @@ export function useCanvasPointerMachine(params: {
         // A pick's press (Reconnect's) is a tap or a pan, never a hold:
         // lifting picks the object it's on, with no board menu.
         if (typeof press.tap === "function") return true;
+        // An editor's press on an object that presses as board (a
+        // connector's band): the hold selects it (adds it, in Select
+        // more), and its menu opens as on any object (false: the hook
+        // sends the marked contextmenu).
+        if (typeof press.tap === "string" && !readOnly) {
+          const id = press.tap;
+          endTouchPress();
+          const sel = useCanvasStore.getState().selection;
+          if (!sel.includes(id)) {
+            setSelection(useBoardChromeStore.getState().selectMore ? [...sel, id] : [id]);
+          }
+          return false;
+        }
         press.mode = "held";
         onHoldRef.current?.({ clientX: press.clientX, clientY: press.clientY });
         return true;
@@ -810,7 +825,7 @@ export function useCanvasPointerMachine(params: {
       if (d?.tap) setDrag({ ...d, tap: undefined });
       return false;
     },
-    [endTouchPress, setDrag]
+    [endTouchPress, setDrag, setSelection, readOnly]
   );
 
   // ─── Pointer down on empty canvas ────────────────────────────────────
@@ -1893,7 +1908,12 @@ export function useCanvasPointerMachine(params: {
           return;
         }
         if (typeof tap === "string") {
-          setSelection([tap]);
+          const sel = useCanvasStore.getState().selection;
+          if (!readOnly && useBoardChromeStore.getState().selectMore) {
+            setSelection(sel.includes(tap) ? sel.filter((id) => id !== tap) : [...sel, tap]);
+          } else {
+            setSelection([tap]);
+          }
           return;
         }
         // On bare board a tap ends a Reconnect, drops the Connector's

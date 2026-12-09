@@ -365,6 +365,87 @@ describe("tap, then tap", () => {
   });
 });
 
+describe("a finger on a connector's band", () => {
+  beforeEach(() => {
+    useWorkspaceStore.setState({ whiteboardObjects: [a, b, c, wire] });
+  });
+  /** The connector's hit stroke, which runs from (200, 150) to (400, 150). */
+  const band = () => document.querySelector('path[data-canvas-object-id="wire"]') as Element;
+  function drag(el: Element) {
+    press(el, "touch", 300, 150);
+    move("touch", 340, 170);
+    act(() => frames.run());
+    lift("touch", 340, 170);
+  }
+  const home = () => act(() => useCanvasStore.setState({ camera: { x: 0, y: 0, zoom: 1 } }));
+
+  it("with Select, a drag pans and selects nothing; a tap selects it", () => {
+    renderBoard();
+    drag(band());
+    expect(state().camera).toEqual({ x: -40, y: -20, zoom: 1 });
+    expect(state().selection).toEqual([]);
+    home();
+    tap(band(), "touch", 300, 150);
+    expect(state().selection).toEqual(["wire"]);
+  });
+
+  it("with the Connector, a drag pans, keeping the source; a tap drops it", () => {
+    renderBoard({ tool: "connector" });
+    tap(objectEl("a"), "touch", 150, 150);
+    expect(state().pendingConnectorFromId).toBe("a");
+    drag(band());
+    expect(state().camera).toEqual({ x: -40, y: -20, zoom: 1 });
+    expect(state().pendingConnectorFromId).toBe("a");
+    home();
+    tap(band(), "touch", 300, 150);
+    expect(state().pendingConnectorFromId).toBeNull();
+    expect(connectors()).toEqual([wire]);
+  });
+
+  it("in Select more, a tap adds it and a second takes it out", () => {
+    useBoardChromeStore.setState({ selectMore: true });
+    useCanvasStore.setState({ selection: ["a"] });
+    renderBoard();
+    tap(band(), "touch", 300, 150);
+    expect(state().selection).toEqual(["a", "wire"]);
+    tap(band(), "touch", 300, 150);
+    expect(state().selection).toEqual(["a"]);
+  });
+
+  it("a hold selects it and opens its menu, with Reconnect", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      renderBoard();
+      press(band(), "touch", 300, 150);
+      act(() => vi.advanceTimersByTime(600));
+      expect(state().selection).toEqual(["wire"]);
+      const menu = screen.getByRole("menu", { name: "Object actions" });
+      expect(within(menu).getByRole("menuitem", { name: "Reconnect start" })).toBeTruthy();
+      expect(screen.queryByRole("menu", { name: "Board actions" })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a viewer's drag pans, and a tap selects it", () => {
+    useWorkspaceStore.setState({ whiteboardObjects: [a, b, c, wire] });
+    render(<WhiteboardCanvas boardId={BOARD} readOnly />);
+    drag(band());
+    expect(state().camera).toEqual({ x: -40, y: -20, zoom: 1 });
+    expect(state().selection).toEqual([]);
+    home();
+    tap(band(), "touch", 300, 150);
+    expect(state().selection).toEqual(["wire"]);
+  });
+
+  it("a mouse still selects it on the press", () => {
+    renderBoard();
+    press(band(), "mouse", 300, 150);
+    expect(state().selection).toEqual(["wire"]);
+    lift("mouse", 300, 150);
+  });
+});
+
 describe("undo", () => {
   it("takes back the new connector alone, not the step before it", () => {
     const { canUndo } = renderBoard({ tool: "select" });
