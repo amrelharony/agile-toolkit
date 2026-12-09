@@ -13,10 +13,17 @@ import {
   WEEKDAY_LABEL,
   ceremonyTimeboxMinutes,
 } from "@/lib/sprints/cadence";
-import { TEAM_TIME_MAX, TOOL_TEXT_MAX, type TeamTimeRotation } from "@/lib/stores/workspace-types";
+import {
+  TEAM_TIME_MAX,
+  TEAM_TIME_ROTATION_MODES,
+  TOOL_TEXT_MAX,
+  type TeamTimeRotation,
+} from "@/lib/stores/workspace-types";
 import { localDateTimeText, minutesText } from "@/lib/team-time/format";
 import { rotationFrom, savedCadence, withHeld } from "@/lib/team-time/model";
 import {
+  ROTATION_MODE_HINT,
+  ROTATION_MODE_LABEL,
   ROTATION_PLAN_COUNT,
   burdenTotals,
   fairnessLine,
@@ -357,10 +364,7 @@ function RotationForm({
       <fieldset>
         <legend className="text-sm text-text">How it moves</legend>
         <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-          {[
-            ["in-turn", "In turn", "each time in order"],
-            ["fairest", "Fairest", "the time that keeps the worst-off person's points lowest"],
-          ].map(([value, label, hint]) => (
+          {TEAM_TIME_ROTATION_MODES.map((value) => (
             <label
               key={value}
               className="inline-flex items-center gap-1.5 text-sm text-text pointer-coarse:min-h-11"
@@ -372,7 +376,8 @@ function RotationForm({
                 checked={draft.mode === value}
                 onChange={() => set("mode", value)}
               />
-              {label} <span className="text-xs text-sub">({hint})</span>
+              {ROTATION_MODE_LABEL[value]}{" "}
+              <span className="text-xs text-sub">({ROTATION_MODE_HINT[value]})</span>
             </label>
           ))}
         </div>

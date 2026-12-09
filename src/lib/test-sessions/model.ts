@@ -382,6 +382,10 @@ export interface SplitDraft {
 
 export type SessionSplit = NonNullable<TestSession["split"]>;
 
+/** Where the time went, as a session's debrief says it: "testing 70%, bugs 20%, setup 10%". */
+export const splitWords = ({ testing, bugs, setup }: SessionSplit): string =>
+  `testing ${testing}%, bugs ${bugs}%, setup ${setup}%`;
+
 /** Where the time went: three whole percents that add up to 100, or all blank for none. */
 export function validateSplit(
   draft: SplitDraft

@@ -412,3 +412,83 @@ describe("over MCP", () => {
     expect(ws().decisions).toEqual([]);
   });
 });
+
+describe("confirm cards", () => {
+  const detail = (name: string, params: Record<string, unknown>) => {
+    const a = registry.get(`tool.notes_to_actions.${name}`)!;
+    return a.confirmDetail!(a.paramsSchema.parse(params) as never);
+  };
+
+  it("keep_items names the note and quotes the items it keeps, never a count of them", async () => {
+    useWorkspaceStore.setState({
+      meetingNotes: [note({ items: [item("a1", { text: "Update the copy" })] })],
+    });
+    const items = [
+      { kind: "action", text: "update the copy" },
+      { kind: "bug", text: "CSV cuts names" },
+      { kind: "story", text: "Refund screen" },
+      { kind: "question", text: "Staging or live?" },
+    ];
+    // The first is kept already: keep_items skips it, and so does the card.
+    expect(await detail("keep_items", { noteId: "mnote_a", items })).toBe(
+      "Notes: “Sprint Review”, 20 Nov 2026 · Items: “CSV cuts names”, “Refund screen” and 1 more · 1 skipped"
+    );
+    useWorkspaceStore.setState({ meetingNotes: [note({ meeting: undefined, items: [] })] });
+    expect(await detail("keep_items", { noteId: "mnote_a", items: [items[1]] })).toBe(
+      "Notes: 20 Nov 2026 · Item: “CSV cuts names”"
+    );
+    // Nothing would be kept: the card falls back to its own reading.
+    useWorkspaceStore.setState({
+      meetingNotes: [note({ items: [item("a1", { text: "Update the copy" })] })],
+    });
+    expect(await detail("keep_items", { noteId: "mnote_a", items: [items[0]] })).toBeNull();
+    expect(await detail("keep_items", { noteId: "nope", items: [items[1]] })).toBeNull();
+  });
+
+  it("send names the item and where it goes as the page's Send menu does", async () => {
+    expect(await detail("send", { noteId: "mnote_a", itemId: "a1", route: "retro-action" })).toBe(
+      "Action: “Item a1” · To: Retro Actions"
+    );
+    expect(await detail("send", { noteId: "mnote_a", itemId: "d1", route: "decision" })).toBe(
+      "Decision: “Stop the old export” · To: the Decision Log"
+    );
+    // send would refuse: a question, the wrong route, an unknown item, one sent already.
+    await run("tool.notes_to_actions.send", { noteId: "mnote_a", itemId: "b1", route: "bug" });
+    for (const p of [
+      { itemId: "q1", route: "bug" },
+      { itemId: "i1", route: "bug" },
+      { itemId: "zz", route: "bug" },
+      { itemId: "b1", route: "bug" },
+    ]) {
+      expect(await detail("send", { noteId: "mnote_a", ...p }), JSON.stringify(p)).toBeNull();
+    }
+    useWorkspaceStore.setState({
+      meetingNotes: [note({ items: [item("b2", { kind: "bug", status: "dropped" })] })],
+    });
+    expect(await detail("send", { noteId: "mnote_a", itemId: "b2", route: "bug" })).toBeNull();
+    useWorkspaceStore.setState({ meetingNotes: [note({ id: "example-notes" })] });
+    expect(
+      await detail("send", { noteId: "example-notes", itemId: "a1", route: "retro-action" })
+    ).toBeNull();
+  });
+
+  it("drop and answer name the item and its note; forget_text the note and what it keeps", async () => {
+    expect(await detail("drop", { noteId: "mnote_a", itemId: "a1" })).toBe(
+      "Action: “Item a1” · Notes: “Sprint Review”, 20 Nov 2026"
+    );
+    expect(await detail("answer", { noteId: "mnote_a", itemId: "q1" })).toBe(
+      "Question: “Staging or live?” · Notes: “Sprint Review”, 20 Nov 2026"
+    );
+    expect(await detail("forget_text", { noteId: "mnote_a" })).toBe(
+      "Notes: “Sprint Review”, 20 Nov 2026 · Keeps its 6 items"
+    );
+    // The write would refuse: only a question is answered, an item no longer open, no such note.
+    expect(await detail("answer", { noteId: "mnote_a", itemId: "a1" })).toBeNull();
+    expect(await detail("drop", { noteId: "mnote_a", itemId: "zz" })).toBeNull();
+    await run("tool.notes_to_actions.drop", { noteId: "mnote_a", itemId: "a1" });
+    expect(await detail("drop", { noteId: "mnote_a", itemId: "a1" })).toBeNull();
+    expect(await detail("forget_text", { noteId: "nope" })).toBeNull();
+    await run("tool.notes_to_actions.forget_text", { noteId: "mnote_a" });
+    expect(await detail("forget_text", { noteId: "mnote_a" })).toBeNull();
+  });
+});

@@ -349,6 +349,27 @@ async function addLoopNode(store: Store, params: z.infer<typeof AddLoopNodeParam
   return { added: true as const, nodeId, count: next.analysis.loop?.nodes.length ?? 0 };
 }
 
+/**
+ * add_loop_node's confirm card line: the analysis by its name, then the
+ * thing it puts on the causal loop, quoted ("Analysis: “Checkout outage” ·
+ * Thing: “Support tickets”"). Null, for the arguments read one by one, when
+ * the add refuses, by its own check (withLoopNode): no such analysis, the
+ * same words on the loop already, a full loop, or an analysis too big to save.
+ */
+function addLoopNodeConfirmDetail(p: z.infer<typeof AddLoopNodeParams>): string | null {
+  const raw = (ws().rootCauseAnalyses ?? []).find((a) => a.id === p.analysisId);
+  const a = raw ? readAnalysis(raw) : null;
+  if (!a) return null;
+  const next = withLoopNode(a, p.text, nanoid(8), nowIso());
+  if (!next.ok) return null;
+  const nodes = loopOf(next.analysis).nodes;
+  const node = nodes[nodes.length - 1];
+  return detailLine([
+    ["Analysis", quotedWords(a.title)],
+    ["Thing", quotedWords(node?.text ?? p.text)],
+  ]);
+}
+
 // ──────── tool.root_cause.add_loop_node ────────
 registry.register({
   id: "tool.root_cause.add_loop_node",
@@ -358,6 +379,7 @@ registry.register({
   requiresConfirmation: false,
   description: `Add a thing that goes up or down to an analysis's causal loop (at the end of its list). Returns {added: true, nodeId, count}, or {added: false, reason: 'not_found' | 'loop_full' (${TOOL_LIST_MAX.loopNodes} things at most) | 'duplicate' (a thing with the same words, in any case, is on it already) | 'too_big' (the analysis can't grow)}.`,
   paramsSchema: AddLoopNodeParams,
+  confirmDetail: addLoopNodeConfirmDetail,
   handler: (params) => addLoopNode(browserStore, params),
   mcpHandler: (params, ctx) => addLoopNode(serverStore(ctx.userId), params),
 });

@@ -30,7 +30,14 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
-import { VALUE_MAX, detailLine, quotedWords, shownList, type DetailField } from "../confirm-words";
+import {
+  VALUE_MAX,
+  dateWords,
+  detailLine,
+  quotedWords,
+  shownList,
+  type DetailField,
+} from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import { browserRiskStore, serverRiskStore } from "./risk-register";
@@ -79,6 +86,7 @@ import {
   oneLine,
   orderedSliders,
   readKickoffs,
+  sliderOrderText,
   statementFrom,
   teamPurpose,
   withSectionItems,
@@ -221,6 +229,12 @@ async function writable(
   return { kickoff: k };
 }
 
+/** A kickoff on a confirm card: its name, quoted. */
+const kickoffField = (k: Pick<Kickoff, "title">): DetailField => ["Kickoff", quotedWords(k.title)];
+
+/** The kickoff a confirm card reads: the browser's row, if it may be written. */
+const browserWritable = (id: string) => writable(browserStore, id);
+
 function summarize(kickoffs: readonly Kickoff[], sentOn: (item: KickoffItem) => HandoffRouteId[]) {
   const real = kickoffs.filter((k) => !isExampleId(k.id));
   const byFormat = Object.fromEntries(KICKOFF_FORMATS.map((f) => [f, 0])) as Record<
@@ -343,6 +357,21 @@ async function start(store: Store, params: z.infer<typeof StartParams>) {
   return { created: true as const, kickoffId: k.id };
 }
 
+/**
+ * start's confirm card line, in the words of the page's start form: the
+ * format by its name ("Team Alignment Map", never "alignment-map"), then
+ * the name, the brief and the day. start never refuses.
+ */
+function startDetail(params: z.infer<typeof StartParams>): string {
+  const fields: DetailField[] = [
+    ["Format", KICKOFF_FORMAT_DEFS[params.format].name],
+    ["Name", quotedWords(params.title)],
+  ];
+  if (params.brief) fields.push(["Brief", quotedWords(params.brief)]);
+  if (params.date) fields.push(["Date", dateWords(params.date) ?? params.date]);
+  return detailLine(fields, fields.length);
+}
+
 // ──────── tool.kickoff.start ────────
 registry.register({
   id: "tool.kickoff.start",
@@ -353,6 +382,7 @@ registry.register({
   description:
     "Start a kickoff in one of the six formats, as a draft. A Team Canvas starts with the team's people (from the Team page, each with their role); an Inception deck or trade-off sliders start with Scope, Date, Cost and Quality. Returns {created: true, kickoffId}. Fill it in with add_items.",
   paramsSchema: StartParams,
+  confirmDetail: startDetail,
   handler: (params) => start(browserStore, params),
   mcpHandler: (params, ctx) => start(serverStore(ctx.userId), params),
 });
@@ -495,10 +525,11 @@ function lineWords(def: KickoffSectionDef, item: { text: string; owner?: string 
 }
 
 /**
- * add_items' confirm card line: the section by its label in the kickoff's
- * format (KICKOFF_FORMAT_DEFS), never its id, and the first lines it adds
- * as the page writes them (lineWords: "Section: Who carries which part ·
- * Lines: “Ship the API” (Ana), “Move the cards” (Ben)"). It reads add_items'
+ * add_items' confirm card line: the kickoff by its name, the section by its
+ * label in the kickoff's format (KICKOFF_FORMAT_DEFS), never its id, and the
+ * first lines it adds as the page writes them (lineWords: "Kickoff:
+ * “Payments liftoff” · Section: Who carries which part · Lines: “Ship the
+ * API” (Ana), “Move the cards” (Ben)"). It reads add_items'
  * own plan, so a line already there, or one past the room left, isn't
  * named. A section that holds one answer says when it replaces the answer
  * there. Null, for the arguments read one by one, when the add writes
@@ -513,16 +544,14 @@ function addItemsConfirmDetail(params: z.infer<typeof AddItemsParams>): string |
   const lines = added.map((i) => lineWords(def, i));
   if (def.kind === "list") {
     return detailLine([
+      kickoffField(k),
       ["Section", def.label],
       [lines.length === 1 ? "Line" : "Lines", shownList(lines)],
     ]);
   }
-  const fields: DetailField[] = [
-    ["Section", def.label],
-    ["Line", lines[0]],
-  ];
+  const fields: DetailField[] = [kickoffField(k), ["Section", def.label], ["Line", lines[0]]];
   if (replaces) fields.push(["Replaces the answer there", ""]);
-  return detailLine(fields);
+  return detailLine(fields, fields.length);
 }
 
 // ──────── tool.kickoff.add_items ────────
@@ -551,18 +580,45 @@ const SetSlidersParams = z.object({
     ),
 });
 
-async function setSliders(store: Store, params: z.infer<typeof SetSlidersParams>) {
-  const found = await writable(store, params.kickoffId);
-  if (!("kickoff" in found)) return { set: false as const, reason: found.reason };
+/** The kickoff and its trade-offs in the order set_sliders sets, or why not; its confirm card reads it too. */
+function planSliders(
+  found: Awaited<ReturnType<typeof writable>>,
+  params: z.infer<typeof SetSlidersParams>
+) {
+  if (!("kickoff" in found)) return { refused: { set: false as const, reason: found.reason } };
   const k = found.kickoff;
   if (!KICKOFF_FORMAT_DEFS[k.format].hasSliders) {
-    return { set: false as const, reason: "no_sliders" as const };
+    return { refused: { set: false as const, reason: "no_sliders" as const } };
   }
   const result = withSliderOrder(orderedSliders(k), params.order);
-  if (!result.ok) return { set: false as const, reason: result.reason };
+  if (!result.ok) return { refused: { set: false as const, reason: result.reason } };
+  return { kickoff: k, sliders: result.sliders };
+}
+
+async function setSliders(store: Store, params: z.infer<typeof SetSlidersParams>) {
+  const plan = planSliders(await writable(store, params.kickoffId), params);
+  if ("refused" in plan) return plan.refused;
+  const { kickoff: k, sliders } = plan;
   const now = nowIso();
-  await store.put({ ...k, sliders: result.sliders, slidersSetAt: now, updatedAt: now });
-  return { set: true as const, order: result.sliders.map((s) => s.label) };
+  await store.put({ ...k, sliders, slidersSetAt: now, updatedAt: now });
+  return { set: true as const, order: sliders.map((s) => s.label) };
+}
+
+/**
+ * set_sliders' confirm card line: the kickoff by its name and its
+ * trade-offs by their labels, holds firm first, as the page lists them
+ * ("Trade-offs, holds firm first: Date, then Easy to use, then Scope, then
+ * Cost"), the ones left out after those named. Null, for the arguments
+ * read one by one, when the order would be refused (no such kickoff, an
+ * example, a format without sliders, a repeat, too many).
+ */
+async function slidersDetail(params: z.infer<typeof SetSlidersParams>): Promise<string | null> {
+  const plan = planSliders(await browserWritable(params.kickoffId), params);
+  if ("refused" in plan) return null;
+  return detailLine([
+    kickoffField(plan.kickoff),
+    ["Trade-offs, holds firm first", sliderOrderText({ sliders: plan.sliders })],
+  ]);
 }
 
 // ──────── tool.kickoff.set_sliders ────────
@@ -575,6 +631,7 @@ registry.register({
   description:
     "Put an Inception deck's or trade-off sliders' trade-offs in order, from what holds firm to what gives first, and mark the order as set. Returns {set: true, order}, or {set: false, reason: 'not_found' | 'example' | 'no_sliders' (the format has none) | 'duplicate' | 'too_many'} (8 at most).",
   paramsSchema: SetSlidersParams,
+  confirmDetail: slidersDetail,
   handler: (params) => setSliders(browserStore, params),
   mcpHandler: (params, ctx) => setSliders(serverStore(ctx.userId), params),
 });
@@ -596,6 +653,27 @@ async function setStatus(store: Store, params: z.infer<typeof SetStatusParams>) 
   return { updated: true as const, status: params.status };
 }
 
+/**
+ * set_status' confirm card line: the kickoff by its name, and when Agree
+ * changes nothing (already agreed, words unchanged since) or Back to draft
+ * nothing (a draft already), that it is so; an agreed kickoff whose words
+ * changed since is agreed again, as the page's "Agree again" does. Null,
+ * for the arguments read one by one, when the write would be refused (no
+ * such kickoff, or an example).
+ */
+async function statusDetail(params: z.infer<typeof SetStatusParams>): Promise<string | null> {
+  const found = await browserWritable(params.kickoffId);
+  if (!("kickoff" in found)) return null;
+  const k = found.kickoff;
+  const fields: DetailField[] = [kickoffField(k)];
+  if (params.status === "agreed" && changedSinceAgreed(k)) {
+    fields.push(["Agreed again: its words changed since", ""]);
+  } else if (k.status === params.status) {
+    fields.push([params.status === "agreed" ? "Agreed already" : "A draft already", ""]);
+  }
+  return detailLine(fields);
+}
+
 // ──────── tool.kickoff.set_status ────────
 registry.register({
   id: "tool.kickoff.set_status",
@@ -606,6 +684,10 @@ registry.register({
   description:
     "Mark a kickoff agreed (the team agrees it), or put it back to draft. An agreed kickoff whose words changed since is agreed again (its agreed day moves to now). Returns {updated: true, status}, or {updated: false, reason: 'not_found' | 'example'}.",
   paramsSchema: SetStatusParams,
+  // One verb either way: the button says which, as the page's Agree it and Back to draft do.
+  confirmLabel: ({ status }) =>
+    status === "agreed" ? "Agree this kickoff" : "Put this kickoff back to draft",
+  confirmDetail: statusDetail,
   handler: (params) => setStatus(browserStore, params),
   mcpHandler: (params, ctx) => setStatus(serverStore(ctx.userId), params),
 });

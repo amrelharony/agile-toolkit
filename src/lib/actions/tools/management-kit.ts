@@ -42,6 +42,14 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import {
+  countWords,
+  dateWords,
+  detailLine,
+  quotedList,
+  quotedWords,
+  type DetailField,
+} from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import {
@@ -430,7 +438,14 @@ const AddAreasParams = z.object({
 
 type AddReason = "not_found" | "example" | "full" | "too_big" | "nothing_new";
 
-async function addAreasVerb(store: Store, params: z.infer<typeof AddAreasParams>) {
+type AddAreasInput = z.infer<typeof AddAreasParams>;
+
+/**
+ * The board add_areas saves, or why not: the board as it is, and the areas
+ * added to it (a repeated one or one past its 40 left out). Shared with its
+ * confirm line, so the card reads the rules the write does.
+ */
+async function planAddAreas(store: Store, params: AddAreasInput) {
   const found = await writable(store, params.boardId);
   if (!("board" in found)) return { added: false as const, reason: found.reason as AddReason };
   const b = found.board;
@@ -445,6 +460,32 @@ async function addAreasVerb(store: Store, params: z.infer<typeof AddAreasParams>
     };
   }
   if (!fitsBoardRow(result.board)) return { added: false as const, reason: "too_big" as AddReason };
+  return { board: b, result };
+}
+
+/**
+ * add_areas' confirm card line: the board by its title, the areas it adds
+ * by their words, and how many are left out ("Board: “Checkout squad” ·
+ * Areas: “Which tools we use”, “Who we hire” · 1 area skipped"). It reads
+ * add_areas' own plan; null, for the arguments read one by one, when
+ * add_areas would refuse.
+ */
+async function addAreasDetail(params: AddAreasInput): Promise<string | null> {
+  const plan = await planAddAreas(browserStore, params);
+  if ("reason" in plan) return null;
+  const skipped = params.areas.length - plan.result.added.length;
+  const fields: DetailField[] = [
+    ["Board", quotedWords(plan.board.title)],
+    ["Areas", quotedList(plan.result.added.map((a) => a.text))],
+  ];
+  if (skipped > 0) fields.push(["", `${countWords(skipped, "area")} skipped`]);
+  return detailLine(fields);
+}
+
+async function addAreasVerb(store: Store, params: AddAreasInput) {
+  const plan = await planAddAreas(store, params);
+  if ("reason" in plan) return plan;
+  const { result } = plan;
   await store.put(result.board);
   return {
     added: true as const,
@@ -463,6 +504,7 @@ registry.register({
   description:
     "Add decision areas to a delegation board, up to its 40; an area it already has is skipped. Never sets a level: the team picks those. Returns {added: true, count, skipped}, or {added: false, reason: 'not_found' | 'example' (example boards aren't changed) | 'full' | 'too_big' | 'nothing_new' (every area was already there)}.",
   paramsSchema: AddAreasParams,
+  confirmDetail: addAreasDetail,
   handler: (params) => addAreasVerb(browserStore, params),
   mcpHandler: (params, ctx) => addAreasVerb(serverStore(ctx.userId), params),
 });
@@ -484,19 +526,32 @@ const SetLevelParams = z.object({
 
 type SetReason = "not_found" | "example" | "bad_date" | "too_big";
 
-async function setLevel(store: Store, params: z.infer<typeof SetLevelParams>) {
+type SetLevelInput = z.infer<typeof SetLevelParams>;
+
+/**
+ * The board set_level saves, or why not: the area as it is, and the board
+ * with its level and check-again day set. Shared with its confirm line, so
+ * the card reads the rules the write does.
+ */
+async function planSetLevel(store: Store, params: SetLevelInput) {
   const found = await writable(store, params.boardId);
   if (!("board" in found)) return { set: false as const, reason: found.reason as SetReason };
   const b = found.board;
-  if (!b.areas.some((a) => a.id === params.areaId)) {
-    return { set: false as const, reason: "not_found" as SetReason };
-  }
+  const area = b.areas.find((a) => a.id === params.areaId);
+  if (!area) return { set: false as const, reason: "not_found" as SetReason };
   if (typeof params.reviewBy === "string" && !isCalendarDay(params.reviewBy)) {
     return { set: false as const, reason: "bad_date" as SetReason };
   }
   const level = params.level as DelegationLevel | null;
   const next = withLevel(b, params.areaId, level, nowIso(), params.reviewBy);
   if (!fitsBoardRow(next)) return { set: false as const, reason: "too_big" as SetReason };
+  return { area, next };
+}
+
+async function setLevel(store: Store, params: SetLevelInput) {
+  const plan = await planSetLevel(store, params);
+  if ("reason" in plan) return plan;
+  const { next } = plan;
   await store.put(next);
   const area = next.areas.find((a) => a.id === params.areaId);
   return {
@@ -505,6 +560,31 @@ async function setLevel(store: Store, params: z.infer<typeof SetLevelParams>) {
     levelName: area?.level ? levelDef(area.level).label : null,
     reviewBy: area?.reviewBy ?? null,
   };
+}
+
+/**
+ * set_level's confirm card line: the decision area by its words, the level
+ * by its label as the page and set_level's levelName give it ("Level: 4
+ * Agree: one decision, made jointly"), never its number alone, and the
+ * check-again day; a null level reads "Clears the level" (its day goes with
+ * it), a null day "Clears the check-again day". It reads set_level's own
+ * plan; null, for the arguments read one by one, when set_level would
+ * refuse.
+ */
+async function setLevelDetail(params: SetLevelInput): Promise<string | null> {
+  const plan = await planSetLevel(browserStore, params);
+  if ("reason" in plan) return null;
+  const now = plan.next.areas.find((a) => a.id === params.areaId);
+  const fields: DetailField[] = [["Area", quotedWords(plan.area.text)]];
+  if (!now?.level) fields.push(["Clears the level", ""]);
+  else {
+    fields.push(["Level", levelDef(now.level).label]);
+    if (params.reviewBy !== undefined) {
+      const day = now.reviewBy ? dateWords(now.reviewBy) : null;
+      fields.push(day ? ["Check again by", day] : ["Clears the check-again day", ""]);
+    }
+  }
+  return detailLine(fields);
 }
 
 // ──────── tool.management_kit.set_level ────────
@@ -517,6 +597,7 @@ registry.register({
   description:
     "Agree a decision area's level of say once the team has (1 the leader decides alone … 7 entirely the team's call), with the day to check it again by; level null clears it. The level before goes into the area's history, as the page keeps it. Returns {set: true, level, levelName, reviewBy}, or {set: false, reason: 'not_found' | 'example' (example boards aren't changed) | 'bad_date' (reviewBy isn't a day on the calendar) | 'too_big'}.",
   paramsSchema: SetLevelParams,
+  confirmDetail: setLevelDetail,
   handler: (params) => setLevel(browserStore, params),
   mcpHandler: (params, ctx) => setLevel(serverStore(ctx.userId), params),
 });

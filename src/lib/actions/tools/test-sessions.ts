@@ -28,6 +28,7 @@
 import { z } from "zod";
 import { nanoid } from "nanoid";
 import { registry } from "../registry";
+import { detailLine, quotedList, quotedWords, type DetailField } from "../confirm-words";
 import { serverListEntities, serverUpsertEntity } from "../server-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -45,7 +46,9 @@ import { withLink } from "@/lib/handoffs/links";
 import { bugHref, buildBugReport, newBugId } from "@/lib/handoffs/targets/bug";
 import { isExampleId } from "@/lib/utils/example-id";
 import {
+  COVERAGE_LABEL,
   DEFAULT_SESSION_MINUTES,
+  NOTE_KIND_LABEL,
   SESSION_MINUTES_MAX,
   SESSION_MINUTES_MIN,
   bugLinkOf,
@@ -61,6 +64,7 @@ import {
   readSessions,
   runningSession,
   sessionEndsAt,
+  splitWords,
   unsentBugNotes,
 } from "@/lib/test-sessions/model";
 
@@ -109,6 +113,12 @@ const SessionId = z.string().min(1).describe("The session's id (see list_state).
 /** The team's own sessions: the example's are left out. */
 const ownSessions = (sessions: readonly TestSession[]) =>
   sessions.filter((s) => !isExampleId(s.id));
+
+/** A session on a confirm card: its charter as the page's sentence ("Look at checkout, …"), quoted. */
+const sessionField = (s: TestSession): DetailField => [
+  "Session",
+  quotedWords(charterSentence(s.charter)),
+];
 
 /* ── tool.test_sessions.list_state ───────────────────────────────────── */
 
@@ -252,15 +262,26 @@ registry.register({
 
 /* ── tool.test_sessions.start_session ────────────────────────────────── */
 
-async function start(store: SessionStore, p: { id: string }): Promise<Out> {
-  const sessions = await store.sessions();
+/** The session start_session starts, or why not; its confirm card reads it too. */
+function planStart(sessions: readonly TestSession[], p: { id: string }) {
   const session = sessions.find((s) => s.id === p.id);
-  if (!session) return { started: false, reason: "not_found" };
+  if (!session) return { refused: { started: false, reason: "not_found" } };
   // The page's Start is off for the example's sessions, and so is this.
-  if (isExampleId(session.id)) return { started: false, reason: "example" };
-  if (session.status !== "planned") return { started: false, reason: session.status };
+  if (isExampleId(session.id)) return { refused: { started: false, reason: "example" } };
+  if (session.status !== "planned") {
+    return { refused: { started: false, reason: session.status } };
+  }
   const other = runningSession(ownSessions(sessions));
-  if (other) return { started: false, reason: "another_running", runningId: other.id };
+  if (other) {
+    return { refused: { started: false, reason: "another_running", runningId: other.id } };
+  }
+  return { session };
+}
+
+async function start(store: SessionStore, p: { id: string }): Promise<Out> {
+  const plan = planStart(await store.sessions(), p);
+  if (plan.refused) return plan.refused;
+  const { session } = plan;
   const next = stamped({ ...session, status: "running", startedAt: nowIso() });
   await store.put(next);
   const ends = sessionEndsAt(next);
@@ -272,6 +293,21 @@ async function start(store: SessionStore, p: { id: string }): Promise<Out> {
   };
 }
 
+/**
+ * start_session's confirm card line: the session by its charter, as the
+ * page's sentence says it, and its tester. Null, for the arguments read
+ * one by one, when the start would be refused (no such session, an
+ * example's, one not planned, another running).
+ */
+async function startDetail(p: { id: string }): Promise<string | null> {
+  const plan = planStart(await browserStore.sessions(), p);
+  if ("refused" in plan) return null;
+  const { session } = plan;
+  const fields: DetailField[] = [sessionField(session)];
+  if (session.tester) fields.push(["Tester", quotedWords(session.tester)]);
+  return detailLine(fields);
+}
+
 registry.register({
   id: "tool.test_sessions.start_session",
   toolId: "tool.test_sessions",
@@ -281,6 +317,7 @@ registry.register({
   description:
     "Start a planned test session: it is running from now. One session runs at a time (an example's running session doesn't count, and the example's sessions never start). This stamps the start only: it claims no timer (the page's docked timer is the browser's own), and the page counts the session down from its start. Params: id. Returns {started: true, id, startedAt, endsAt} or {started: false, reason: 'not_found' | 'example' | 'running' | 'done' | 'another_running', runningId?}.",
   paramsSchema: z.object({ id: SessionId }),
+  confirmDetail: startDetail,
   handler: async (p) => start(browserStore, p),
   mcpHandler: async (p, ctx) => start(serverStore(ctx.userId), p),
 });
@@ -297,20 +334,42 @@ const NoteParams = z.object({
     .describe("One line."),
 });
 
-async function addNote(store: SessionStore, p: z.infer<typeof NoteParams>): Promise<Out> {
-  const session = (await store.sessions()).find((s) => s.id === p.id);
-  if (!session) return { added: false, reason: "not_found" };
-  if (session.status === "planned") return { added: false, reason: "not_started" };
+/** The session add_note adds to, or why not; its confirm card reads it too. */
+function planNote(sessions: readonly TestSession[], p: z.infer<typeof NoteParams>) {
+  const session = sessions.find((s) => s.id === p.id);
+  if (!session) return { refused: { added: false, reason: "not_found" } };
+  if (session.status === "planned") return { refused: { added: false, reason: "not_started" } };
   if (!canAddNote(session)) {
     return {
-      added: false,
-      reason: "full",
-      message: `A session keeps at most ${TOOL_LIST_MAX.sessionNotes} notes.`,
+      refused: {
+        added: false,
+        reason: "full",
+        message: `A session keeps at most ${TOOL_LIST_MAX.sessionNotes} notes.`,
+      },
     };
   }
+  return { session };
+}
+
+async function addNote(store: SessionStore, p: z.infer<typeof NoteParams>): Promise<Out> {
+  const plan = planNote(await store.sessions(), p);
+  if (plan.refused) return plan.refused;
+  const { session } = plan;
   const note = newNote(p.kind, p.text, `tnote_${nanoid(8)}`, nowIso());
   await store.put(stamped({ ...session, notes: [...session.notes, note] }));
   return { added: true, id: session.id, noteId: note.id, minutesIn: minutesIn(note, session) };
+}
+
+/**
+ * add_note's confirm card line: the session by its charter, then the note
+ * headed by its kind as the page labels it ("Bug: “Card form loses the
+ * name”"). Null, for the arguments read one by one, when the add would be
+ * refused (no such session, one not started, a full one).
+ */
+async function noteDetail(p: z.infer<typeof NoteParams>): Promise<string | null> {
+  const plan = planNote(await browserStore.sessions(), p);
+  if ("refused" in plan) return null;
+  return detailLine([sessionField(plan.session), [NOTE_KIND_LABEL[p.kind], quotedWords(p.text)]]);
 }
 
 registry.register({
@@ -321,6 +380,7 @@ registry.register({
   requiresConfirmation: false,
   description: `Add a note, bug, question or idea to a running or finished test session, stamped now with its minutes into the session. A planned session is refused ('not_started'); at most ${TOOL_LIST_MAX.sessionNotes} notes. Params: id, kind, text. Returns {added: true, id, noteId, minutesIn} or {added: false, reason: 'not_found' | 'not_started' | 'full'}.`,
   paramsSchema: NoteParams,
+  confirmDetail: noteDetail,
   handler: async (p) => addNote(browserStore, p),
   mcpHandler: async (p, ctx) => addNote(serverStore(ctx.userId), p),
 });
@@ -345,10 +405,18 @@ const EndParams = z.object({
   debrief: z.string().max(TOOL_TEXT_MAX.text).optional().describe("What was learned, what's next."),
 });
 
+/** The session end_session ends (or whose debrief it updates), or why not; its confirm card reads it too. */
+function planEnd(sessions: readonly TestSession[], p: { id: string }) {
+  const session = sessions.find((s) => s.id === p.id);
+  if (!session) return { refused: { ended: false, reason: "not_found" } };
+  if (session.status === "planned") return { refused: { ended: false, reason: "not_started" } };
+  return { session };
+}
+
 async function end(store: SessionStore, p: z.infer<typeof EndParams>): Promise<Out> {
-  const session = (await store.sessions()).find((s) => s.id === p.id);
-  if (!session) return { ended: false, reason: "not_found" };
-  if (session.status === "planned") return { ended: false, reason: "not_started" };
+  const plan = planEnd(await store.sessions(), p);
+  if (plan.refused) return plan.refused;
+  const { session } = plan;
   const debrief = p.debrief?.trim();
   const next: TestSession = {
     ...session,
@@ -368,6 +436,27 @@ async function end(store: SessionStore, p: z.infer<typeof EndParams>): Promise<O
   };
 }
 
+/**
+ * end_session's confirm card line, in the words of the page's debrief: the
+ * session by its charter ("Updates the debrief" when it ended already),
+ * how much it covered ("Covered: Most of it"), where the time went
+ * ("testing 70%, bugs 20%, setup 10%") and what was learned, quoted. Null,
+ * for the arguments read one by one, when the end would be refused (no
+ * such session, or one not started).
+ */
+async function endDetail(p: z.infer<typeof EndParams>): Promise<string | null> {
+  const plan = planEnd(await browserStore.sessions(), p);
+  if ("refused" in plan) return null;
+  const { session } = plan;
+  const fields: DetailField[] = [sessionField(session)];
+  if (session.status === "done") fields.push(["Updates the debrief", ""]);
+  if (p.coverage) fields.push(["Covered", COVERAGE_LABEL[p.coverage]]);
+  if (p.split) fields.push(["Time", splitWords(p.split)]);
+  const debrief = p.debrief?.trim();
+  if (debrief) fields.push(["Learned", quotedWords(debrief)]);
+  return detailLine(fields, fields.length);
+}
+
 registry.register({
   id: "tool.test_sessions.end_session",
   toolId: "tool.test_sessions",
@@ -377,6 +466,7 @@ registry.register({
   description:
     "End a running test session now, with its debrief: how much of the charter it covered (all | most | some | little), where the time went (testing, bugs, setup in whole percents adding up to 100) and what was learned. On a finished session it updates the debrief. A planned session is refused ('not_started'). Params: id, coverage?, split?, debrief?. Returns {ended: true, id, alreadyEnded, minutesRan, unsentBugs (bug notes never sent: offer send_bugs)} or {ended: false, reason: 'not_found' | 'not_started'}.",
   paramsSchema: EndParams,
+  confirmDetail: endDetail,
   handler: async (p) => end(browserStore, p),
   mcpHandler: async (p, ctx) => end(serverStore(ctx.userId), p),
 });
@@ -392,15 +482,23 @@ const SendParams = z.object({
     .describe("Only these bug notes; default every bug note not sent yet."),
 });
 
-async function sendBugs(store: SessionStore, p: z.infer<typeof SendParams>): Promise<Out> {
+/** The session and the bug notes send_bugs logs, or why not; its confirm card reads it too. */
+async function planSend(store: SessionStore, p: z.infer<typeof SendParams>) {
   const session = (await store.sessions()).find((s) => s.id === p.id);
-  if (!session) return { sent: 0, reason: "not_found" };
-  if (isExampleId(session.id)) return { sent: 0, reason: "example" };
+  if (!session) return { refused: { sent: 0, reason: "not_found" } };
+  if (isExampleId(session.id)) return { refused: { sent: 0, reason: "example" } };
   const bugIds = new Set((await store.bugs()).map((b) => b.id));
   const todo = unsentBugNotes(session, (id) => bugIds.has(id)).filter(
     (n) => !p.noteIds || p.noteIds.includes(n.id)
   );
-  if (todo.length === 0) return { sent: 0, reason: "none" };
+  if (todo.length === 0) return { refused: { sent: 0, reason: "none" } };
+  return { session, todo };
+}
+
+async function sendBugs(store: SessionStore, p: z.infer<typeof SendParams>): Promise<Out> {
+  const plan = await planSend(store, p);
+  if (plan.refused) return plan.refused;
+  const { session, todo } = plan;
   // Safe to retry: the ids are minted first and the session keeps every
   // note's link before any bug is written. A bug whose write fails leaves
   // its note linked to a bug that isn't there, which unsentBugNotes counts
@@ -425,6 +523,24 @@ async function sendBugs(store: SessionStore, p: z.infer<typeof SendParams>): Pro
   };
 }
 
+/**
+ * send_bugs' confirm card line: the session by its charter, the bugs it
+ * logs by their titles (each note's first line, as the bug will be
+ * titled), and that they go to Bug Triage. Null, for the arguments read
+ * one by one, when the send would be refused (no such session, an
+ * example's, no bug note left to send).
+ */
+async function sendDetail(p: z.infer<typeof SendParams>): Promise<string | null> {
+  const plan = await planSend(browserStore, p);
+  if ("refused" in plan) return null;
+  const { session, todo } = plan;
+  return detailLine([
+    sessionField(session),
+    [todo.length === 1 ? "Bug" : "Bugs", quotedList(todo.map((n) => noteToBug(n, session).title))],
+    ["To", "Bug Triage"],
+  ]);
+}
+
 registry.register({
   id: "tool.test_sessions.send_bugs",
   toolId: "tool.test_sessions",
@@ -434,6 +550,7 @@ registry.register({
   description:
     "Log a test session's bug notes in Bug Triage, as the page's 'Log all bugs' does: each becomes a new bug to triage, titled by the note's first line, with the whole note as what happened, the tester as who found it and the session's area; the bug links back to the session, and the note records the bug. Notes already there are skipped, so after a failed send a retry logs only the bugs that are missing. Example sessions never send. Params: id, noteIds?. Returns {sent, bugs: {noteId, bugId, href}[]} or {sent: 0, reason: 'not_found' | 'example' | 'none'}.",
   paramsSchema: SendParams,
+  confirmDetail: sendDetail,
   handler: async (p) => sendBugs(browserStore, p),
   mcpHandler: async (p, ctx) => sendBugs(serverStore(ctx.userId), p),
 });

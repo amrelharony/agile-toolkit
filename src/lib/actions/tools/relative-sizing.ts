@@ -31,6 +31,7 @@
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { registry } from "../registry";
+import { detailLine, quotedList, quotedWords, shownList, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   serverGetEntity,
@@ -44,6 +45,7 @@ import { stampStoryWrite } from "@/lib/sprints/story-status";
 import { cleanStoryFields } from "@/lib/stories/fields";
 import {
   BOARD_ID_PREFIX,
+  BUCKET_SET_LABEL,
   ITEM_ID_PREFIX,
   SKIP_TEXT,
   boardCounts,
@@ -55,6 +57,7 @@ import {
   planPlace,
   sizesToWrite,
   unsizedItems,
+  type NewBoard,
   type NewItem,
 } from "@/lib/relative-sizing/model";
 import {
@@ -63,6 +66,7 @@ import {
   SIZING_LIMITS,
   normalizeRelativeSizingState,
   type RelativeSizingState,
+  type SizingBoard,
 } from "@/lib/relative-sizing/state";
 import {
   hydrateRelativeSizing,
@@ -132,6 +136,16 @@ const serverStore = (userId: string): Store => ({
     return true;
   },
 });
+
+/** A board on a confirm card: its name, quoted. */
+const boardField = (board: Pick<SizingBoard, "title">): DetailField => [
+  "Board",
+  quotedWords(board.title),
+];
+
+/** A bucket as the board heads it, found by its label as the planners find it (case ignored). */
+const bucketByLabel = (board: SizingBoard, label: string) =>
+  board.buckets.find((b) => b.label.toLowerCase() === label.trim().toLowerCase());
 
 /* ── list_state ──────────────────────────────────────────────────────── */
 
@@ -208,22 +222,23 @@ const CreateParams = z
     message: "A custom set needs its bucket labels.",
   });
 
-async function createBoard(store: Store, p: z.infer<typeof CreateParams>) {
+/** The board create_board asks the planner for: its buckets, and the backlog's unsized stories and the typed titles. */
+async function newBoardInput(store: Store, p: z.infer<typeof CreateParams>): Promise<NewBoard> {
   const fromBacklog: NewItem[] = p.fromUnsizedBacklog ? unsizedItems(await store.stories()) : [];
   const typed: NewItem[] = (p.titles ?? []).map((title) => ({ title }));
   const buckets = bucketsFor(p.bucketSet, p.bucketSet === "custom" ? (p.buckets ?? []) : []);
+  return { title: p.title, bucketSet: p.bucketSet, buckets, items: [...fromBacklog, ...typed] };
+}
+
+async function createBoard(store: Store, p: z.infer<typeof CreateParams>) {
+  const input = await newBoardInput(store, p);
   // Ids made once, outside the planner, so a write that re-runs makes the same board.
   const boardId = `${BOARD_ID_PREFIX}${nanoid(8)}`;
   const itemPrefix = `${ITEM_ID_PREFIX}${nanoid(6)}_`;
   const now = nowIso();
   let answer: ReturnType<typeof planCreateBoard> | null = null;
   const written = await store.write((state) => {
-    answer = planCreateBoard(
-      state,
-      { title: p.title, bucketSet: p.bucketSet, buckets, items: [...fromBacklog, ...typed] },
-      { boardId, itemId: (i) => `${itemPrefix}${i}` },
-      now
-    );
+    answer = planCreateBoard(state, input, { boardId, itemId: (i) => `${itemPrefix}${i}` }, now);
     return answer.ok ? answer.state : null;
   });
   const a = answer as ReturnType<typeof planCreateBoard> | null;
@@ -239,6 +254,35 @@ async function createBoard(store: Store, p: z.infer<typeof CreateParams>) {
   };
 }
 
+/**
+ * create_board's confirm card line, in the words of the page's new-board
+ * form: the board's name, its buckets by the set's name ("T-shirt sizes",
+ * never "tshirt"; your own with their labels) and the first stories it
+ * sizes, quoted, whether typed or the backlog's unsized ones. Null, for the
+ * arguments read one by one, when the planner would refuse the board.
+ */
+async function createBoardDetail(p: z.infer<typeof CreateParams>): Promise<string | null> {
+  const input = await newBoardInput(browserStore, p);
+  const plan = planCreateBoard(
+    await browserStore.state(),
+    input,
+    { boardId: BOARD_ID_PREFIX, itemId: (i) => `${ITEM_ID_PREFIX}${i}` },
+    nowIso()
+  );
+  if (!plan.ok) return null;
+  const { board } = plan;
+  const set = BUCKET_SET_LABEL[p.bucketSet];
+  const labels = shownList(
+    board.buckets.map((b) => b.label),
+    6
+  );
+  return detailLine([
+    boardField(board),
+    ["Buckets", p.bucketSet === "custom" ? `${set} (${labels})` : set],
+    [board.items.length === 1 ? "Story" : "Stories", quotedList(board.items.map((i) => i.title))],
+  ]);
+}
+
 registry.register({
   id: "tool.relative_sizing.create_board",
   toolId: "tool.relative_sizing",
@@ -247,6 +291,7 @@ registry.register({
   requiresConfirmation: false,
   description: `Start a Relative Sizing board: titles to size (up to 100), or the backlog's unsized stories (fromUnsizedBacklog), and a set of buckets. Every card starts not placed, and the board opens on the page. Returns {created: true, boardId, items, buckets} or {created: false, reason} (20 boards at most). ${DIRTY_TAB}`,
   paramsSchema: CreateParams,
+  confirmDetail: createBoardDetail,
   handler: (p) => createBoard(browserStore, p),
   mcpHandler: (p, ctx) => createBoard(serverStore(ctx.userId), p),
 });
@@ -280,6 +325,26 @@ async function place(store: Store, p: z.infer<typeof PlaceParams>) {
   return { placed: true as const, moved: a.moved, moves: a.moves, toTalkAbout: a.toTalk };
 }
 
+/**
+ * place's confirm card line: the board and the story by their names, then
+ * the bucket by the label the board heads it with, or "To: Not placed" (the
+ * board's own lane) for null, and when the move sends the card to Talk
+ * about it, that it does. Null, for the arguments read one by one, when
+ * the planner would refuse the move (no such board, card or bucket).
+ */
+async function placeDetail(p: z.infer<typeof PlaceParams>): Promise<string | null> {
+  const state = await browserStore.state();
+  const plan = planPlace(state, p, nowIso());
+  const board = state.boards.find((b) => b.id === p.boardId);
+  const item = board?.items.find((i) => i.id === p.itemId);
+  if (!plan.ok || !board || !item) return null;
+  const bucket = p.bucket === null ? null : bucketByLabel(board, p.bucket);
+  const fields: DetailField[] = [boardField(board), ["Story", quotedWords(item.title)]];
+  fields.push(bucket ? ["Bucket", bucket.label] : ["To", "Not placed"]);
+  if (plan.toTalk) fields.push(["Goes to Talk about it", ""]);
+  return detailLine(fields, fields.length);
+}
+
 registry.register({
   id: "tool.relative_sizing.place",
   toolId: "tool.relative_sizing",
@@ -288,6 +353,10 @@ registry.register({
   requiresConfirmation: false,
   description: `Put a story card in a bucket by the bucket's label, or take it out (null). Leaving a bucket counts a move; at the board's move limit the card goes to Talk about it. Returns {placed: true, moved, moves, toTalkAbout} or {placed: false, reason}. ${DIRTY_TAB}`,
   paramsSchema: PlaceParams,
+  // One verb either way: the button says which will happen.
+  confirmLabel: ({ bucket }) =>
+    bucket === null ? "Take this story out of its bucket" : "Place this story",
+  confirmDetail: placeDetail,
   handler: (p) => place(browserStore, p),
   mcpHandler: (p, ctx) => place(serverStore(ctx.userId), p),
 });
@@ -325,6 +394,25 @@ async function setBucketPoints(store: Store, p: z.infer<typeof PointsParams>) {
   return { updated: true as const, changed: a.changed };
 }
 
+/**
+ * set_bucket_points' confirm card line: the board by its name, the bucket
+ * by the label the board heads it with, and its points, or "Clears its
+ * points" for null. Null, for the arguments read one by one, when the
+ * planner would refuse (no such board or bucket, points out of range).
+ */
+async function bucketPointsDetail(p: z.infer<typeof PointsParams>): Promise<string | null> {
+  const state = await browserStore.state();
+  const plan = planBucketPoints(state, p, nowIso());
+  const board = state.boards.find((b) => b.id === p.boardId);
+  const bucket = board ? bucketByLabel(board, p.bucket) : undefined;
+  if (!plan.ok || !board || !bucket) return null;
+  return detailLine([
+    boardField(board),
+    ["Bucket", bucket.label],
+    p.points === null ? ["Clears its points", ""] : ["Points", String(p.points)],
+  ]);
+}
+
 registry.register({
   id: "tool.relative_sizing.set_bucket_points",
   toolId: "tool.relative_sizing",
@@ -333,6 +421,7 @@ registry.register({
   requiresConfirmation: false,
   description: `Map a size to points: set the points Save sizes writes for one bucket, by its label (null clears them). A T-shirt or letter bucket has none until mapped, and apply_sizes skips it. Returns {updated: true, changed} or {updated: false, reason}. ${DIRTY_TAB}`,
   paramsSchema: PointsParams,
+  confirmDetail: bucketPointsDetail,
   handler: (p) => setBucketPoints(browserStore, p),
   mcpHandler: (p, ctx) => setBucketPoints(serverStore(ctx.userId), p),
 });
@@ -361,6 +450,29 @@ async function applySizes(store: Store, p: z.infer<typeof ApplyParams>) {
   return { written, skipped };
 }
 
+/**
+ * apply_sizes' confirm card line: the board by its name, how many stories
+ * Save sizes gives points and how many it skips, from the same plan the
+ * write reads (sizesToWrite): "Board: “Checkout” · 2 stories get points · 1
+ * skipped". Null, for the arguments read one by one, when there is no such
+ * board.
+ */
+async function applySizesDetail(p: z.infer<typeof ApplyParams>): Promise<string | null> {
+  const board = (await browserStore.state()).boards.find((b) => b.id === p.boardId);
+  if (!board) return null;
+  const plan = sizesToWrite(board, await browserStore.stories());
+  const n = plan.writes.length;
+  const fields: DetailField[] = [
+    boardField(board),
+    [
+      n === 0 ? "No story gets points" : `${n} ${n === 1 ? "story gets" : "stories get"} points`,
+      "",
+    ],
+  ];
+  if (plan.skipped.length > 0) fields.push([`${plan.skipped.length} skipped`, ""]);
+  return detailLine(fields);
+}
+
 registry.register({
   id: "tool.relative_sizing.apply_sizes",
   toolId: "tool.relative_sizing",
@@ -369,6 +481,7 @@ registry.register({
   requiresConfirmation: false,
   description: `Save sizes: write each placed card's bucket points to its workspace story. Skipped, with why: example stories, titles not in the backlog yet, cards not placed or still to talk about, buckets with no points (T-shirt sizes not mapped), stories that already have those points. Returns {written, skipped:{title, why}[]}. ${DIRTY_TAB}`,
   paramsSchema: ApplyParams,
+  confirmDetail: applySizesDetail,
   handler: (p) => applySizes(browserStore, p),
   mcpHandler: (p, ctx) => applySizes(serverStore(ctx.userId), p),
 });

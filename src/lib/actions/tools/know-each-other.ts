@@ -32,6 +32,13 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import {
+  countWords,
+  detailLine,
+  quotedList,
+  quotedWords,
+  type DetailField,
+} from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   serverDeleteEntity,
@@ -45,10 +52,12 @@ import {
   KNOW_MAX,
   KNOW_PARTS,
   KNOW_PROFILE_KIND,
+  type KnowPart,
   type KnowProfile,
   type TeamMember,
 } from "@/lib/stores/workspace-types";
 import { WA_ID, WA_KIND, normalizeAgreement } from "@/lib/working-agreement/model";
+import { KNOW_PART_HEADINGS } from "@/lib/know-each-other/credit";
 import { newKnowHeadId, newKnowProfileId } from "@/lib/know-each-other/ids";
 import { inLiveGame } from "@/lib/know-each-other/live";
 import {
@@ -337,23 +346,58 @@ type SetPromptsResult =
   | { set: true; count: number; skipped: number }
   | { set: false; reason: "full" | "nothing_new" | "not_saved" };
 
+/** What set_prompts would make of a part's list, or why it refuses: shared by the handler and its card. */
+function planPrompts(s: KnowSettings, params: z.infer<typeof SetPromptsParams>) {
+  const part: KnowPromptPart = params.part;
+  const before = promptsOf(s, part);
+  const current = params.replace ? [] : before;
+  const { list, added, skipped } = addPrompts(current, params.items, part, newKnowHeadId);
+  if (added.length === 0) {
+    const full = !params.replace && current.length >= promptListMax(part);
+    return { reason: full ? ("full" as const) : ("nothing_new" as const) };
+  }
+  return { before, list, added, skipped };
+}
+
+/** Each part's list as its tab heads it: the User manual's Prompts, the Personal map's Branches, Game facts' Fact prompts. */
+const PROMPT_LIST_WORDS: Readonly<Record<KnowPromptPart, string>> = {
+  manual: `${KNOW_PART_HEADINGS.manual} prompts`,
+  map: `${KNOW_PART_HEADINGS.map} branches`,
+  facts: "Fact prompts",
+};
+
+/** One or more of a part's lines, as the page counts them ("1 branch", "3 prompts"). */
+const lineWords = (n: number, part: KnowPromptPart) =>
+  part === "map" ? `${n} ${n === 1 ? "branch" : "branches"}` : countWords(n, "prompt");
+
+/** "User manual prompts: “Focus”, “Feedback” · In place of: “Best ways to reach me”, “What I need” and 8 more · 1 prompt skipped". */
+async function setPromptsDetail(params: z.infer<typeof SetPromptsParams>) {
+  const plan = planPrompts(await browserStore.settings(), params);
+  if ("reason" in plan) return null;
+  const fields: DetailField[] = [
+    [PROMPT_LIST_WORDS[params.part], quotedList(plan.added.map((l) => l.label))],
+  ];
+  if (params.replace && plan.before.length > 0) {
+    fields.push(["In place of", quotedList(plan.before.map((l) => l.label))]);
+  }
+  if (plan.skipped > 0) fields.push(["", `${lineWords(plan.skipped, params.part)} skipped`]);
+  return detailLine(fields);
+}
+
 async function setPrompts(
   store: Store,
   params: z.infer<typeof SetPromptsParams>
 ): Promise<SetPromptsResult> {
-  const part: KnowPromptPart = params.part;
   // What the plan decided, read after the write (it may run more than once over MCP).
   const out: { result: SetPromptsResult } = { result: { set: false, reason: "nothing_new" } };
   const written = await store.writeSettings((s) => {
-    const current = params.replace ? [] : promptsOf(s, part);
-    const { list, added, skipped } = addPrompts(current, params.items, part, newKnowHeadId);
-    if (added.length === 0) {
-      const full = !params.replace && current.length >= promptListMax(part);
-      out.result = { set: false, reason: full ? "full" : "nothing_new" };
+    const plan = planPrompts(s, params);
+    if (plan.reason) {
+      out.result = { set: false, reason: plan.reason };
       return null;
     }
-    out.result = { set: true, count: list.length, skipped };
-    return withPrompts(s, part, list);
+    out.result = { set: true, count: plan.list.length, skipped: plan.skipped };
+    return withPrompts(s, params.part, plan.list);
   });
   if (out.result.set && !written) return { set: false, reason: "not_saved" };
   return out.result;
@@ -368,6 +412,7 @@ registry.register({
   requiresConfirmation: false,
   description: `Add prompts to one of Know Each Other's lists, or replace the list (replace: true). A prompt whose label or question the list already has is skipped (case and spaces ignored), and so is anything past the list's cap. Nobody's answers change: answers to a prompt that leaves the list stay with their person, under its old label. Returns {set: true, count (the list's size now), skipped}, or {set: false, reason: 'full' | 'nothing_new' | 'not_saved' (this browser couldn't save its settings)}. ${DIRTY_TAB}`,
   paramsSchema: SetPromptsParams,
+  confirmDetail: setPromptsDetail,
   handler: (params) => setPrompts(browserStore, params),
   mcpHandler: (params, ctx) => setPrompts(serverStore(ctx.userId), params),
 });
@@ -378,13 +423,52 @@ const RemovePersonParams = z.object({
   profileId: z.string().min(1).max(64).describe("The person's profile id (see list_state)."),
 });
 
-async function removePerson(store: Store, params: z.infer<typeof RemovePersonParams>) {
+type RemovePersonInput = z.infer<typeof RemovePersonParams>;
+
+/** The person remove_person removes, or why not; shared with its confirm line. */
+async function removable(store: Store, params: RemovePersonInput) {
   const p = readKnowProfiles(await store.profiles()).find((x) => x.id === params.profileId);
   if (!p) return { removed: false as const, reason: "not_found" as const };
   if (isExampleId(p.id)) return { removed: false as const, reason: "example" as const };
   if (store.inRoom(p.id)) return { removed: false as const, reason: "in_room" as const };
-  await store.remove(p.id);
-  return { removed: true as const, name: p.name };
+  return { person: p };
+}
+
+async function removePerson(store: Store, params: RemovePersonInput) {
+  const found = await removable(store, params);
+  if ("reason" in found) return found;
+  await store.remove(found.person.id);
+  return { removed: true as const, name: found.person.name };
+}
+
+/** Each part as the page's removal note names it ("their manual, map, game facts and Johari words"). */
+const PART_WORDS: Readonly<Record<KnowPart, string>> = {
+  manual: "manual",
+  map: "map",
+  facts: "game facts",
+  words: "Johari words",
+};
+
+/**
+ * remove_person's confirm card line: the person by their name, then what of
+ * theirs goes, in the page's removal note's words ("Person: “Ana” · Removes
+ * their manual, map and game facts"), or "Nothing filled in yet". Never an
+ * answer, a fact or a word. Null, for the arguments read one by one, when
+ * remove_person would refuse.
+ */
+async function removePersonDetail(params: RemovePersonInput): Promise<string | null> {
+  const found = await removable(browserStore, params);
+  if ("reason" in found) return null;
+  const held = partsHeld(found.person);
+  const parts = KNOW_PARTS.filter((part) => held[part]).map((part) => PART_WORDS[part]);
+  const last = parts.pop();
+  const what = last
+    ? `Removes their ${parts.length > 0 ? `${parts.join(", ")} and ` : ""}${last}`
+    : "";
+  return detailLine([
+    ["Person", quotedWords(found.person.name)],
+    [what || "Nothing filled in yet", ""],
+  ]);
 }
 
 // ──────── tool.know_each_other.remove_person ────────
@@ -398,6 +482,7 @@ registry.register({
   description:
     "Remove everything saved in Know Each Other about one person: their user manual, personal map, game facts and Johari words. Rules already proposed to the Working Agreement stay there. Returns {removed: true, name}, or {removed: false, reason: 'not_found' | 'example' (example people go with Clear example on the page) | 'in_room' (a game on everyone's phones holds them: end it first)}.",
   paramsSchema: RemovePersonParams,
+  confirmDetail: removePersonDetail,
   handler: (params) => removePerson(browserStore, params),
   mcpHandler: (params, ctx) => removePerson(serverStore(ctx.userId), params),
 });

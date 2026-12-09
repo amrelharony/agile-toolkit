@@ -32,11 +32,13 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import { detailLine, quotedWords, shownList, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import {
   MULTI_TEAM_REFINEMENT_KIND,
   MULTI_TEAM_REFINEMENT_MAX as MAX,
+  type MultiTeamPick,
   type MultiTeamRefinement,
   type Story,
 } from "@/lib/stores/workspace-types";
@@ -55,6 +57,7 @@ import {
   staleOpenSessions,
   startProblem,
   withPick,
+  type PickRefusal,
 } from "@/lib/refinement/multi-team";
 import { isRefinementCandidate } from "@/lib/refinement/story-state";
 import { isExampleId } from "@/lib/utils/example-id";
@@ -250,15 +253,24 @@ const SetTeamParams = z.object({
     .describe("The team the question is for, one of the session's teams; null for none."),
 });
 
-async function setStoryTeam(store: Store, params: z.infer<typeof SetTeamParams>) {
-  if (isExampleId(params.storyId)) return { set: false as const, reason: "example" as const };
-  const { stories, sessions } = await load(store);
+type SetTeamInput = z.infer<typeof SetTeamParams>;
+
+/**
+ * The open session with the story's pick changed, the story, and its pick
+ * after (none when it holds nothing now), or why set_story_team refuses.
+ * Shared with its confirm line, so the card reads the rules the write does.
+ */
+function planStoryTeam(
+  { stories, sessions }: Pick<Awaited<ReturnType<typeof load>>, "stories" | "sessions">,
+  params: SetTeamInput
+):
+  | { session: MultiTeamRefinement; story: Story; pick: MultiTeamPick | undefined }
+  | { reason: "example" | "no_session" | "unknown_story" | PickRefusal | "too_big" } {
+  if (isExampleId(params.storyId)) return { reason: "example" };
   const open = openSession(sessions);
-  if (!open) return { set: false as const, reason: "no_session" as const };
+  if (!open) return { reason: "no_session" };
   const story = stories.find((s) => s.id === params.storyId);
-  if (!story || !isRefinementCandidate(story)) {
-    return { set: false as const, reason: "unknown_story" as const };
-  }
+  if (!story || !isRefinementCandidate(story)) return { reason: "unknown_story" };
   const result = withPick(
     open,
     story.id,
@@ -270,10 +282,16 @@ async function setStoryTeam(store: Store, params: z.infer<typeof SetTeamParams>)
     },
     nowIso()
   );
-  if (!("session" in result)) return { set: false as const, reason: result.reason };
-  if (!sessionFits(result.session)) return { set: false as const, reason: "too_big" as const };
-  await store.put(result.session);
-  const pick = pickFor(result.session, story.id);
+  if (!("session" in result)) return { reason: result.reason };
+  if (!sessionFits(result.session)) return { reason: "too_big" };
+  return { session: result.session, story, pick: pickFor(result.session, story.id) };
+}
+
+async function setStoryTeam(store: Store, params: SetTeamInput) {
+  const plan = planStoryTeam(await load(store), params);
+  if ("reason" in plan) return { set: false as const, reason: plan.reason };
+  const { story, pick } = plan;
+  await store.put(plan.session);
   return {
     set: true as const,
     storyId: story.id,
@@ -284,12 +302,44 @@ async function setStoryTeam(store: Store, params: z.infer<typeof SetTeamParams>)
   };
 }
 
+/**
+ * set_story_team's confirm card line, in the team panel's words: the story
+ * by its title, its likely team as the session spells it ("Not decided"
+ * for null), then what else was sent: the other teams it also needs, the
+ * question for another team and who it is for ("Any team" for null). A
+ * cleared list or question reads as a label alone. It reads
+ * set_story_team's own plan; null, for the arguments read one by one, when
+ * set_story_team would refuse.
+ */
+async function setStoryTeamDetail(params: SetTeamInput): Promise<string | null> {
+  const plan = planStoryTeam(await load(browserStore), params);
+  if ("reason" in plan) return null;
+  const { story, pick } = plan;
+  const fields: DetailField[] = [
+    ["Story", quotedWords(story.title)],
+    ["Likely team", pick?.team ?? "Not decided"],
+  ];
+  if (params.also !== undefined) {
+    const also = pick?.also ?? [];
+    fields.push(also.length > 0 ? ["Also needs", shownList(also, 3)] : ["Needs no other team", ""]);
+  }
+  if (params.question !== undefined) {
+    const question = quotedWords(pick?.question ?? "");
+    fields.push(question ? ["Question", question] : ["Clears the question", ""]);
+  }
+  if (params.questionFor !== undefined) {
+    fields.push(["Question for", pick?.questionFor ?? "Any team"]);
+  }
+  return detailLine(fields);
+}
+
 registry.register({
   id: "tool.refinement.set_story_team",
   toolId: "tool.refinement",
   name: "set_story_team",
   category: "write",
   requiresConfirmation: false,
+  confirmDetail: setStoryTeamDetail,
   description:
     "In the open refinement session with several teams, set a story's likely team (null: not decided), the other teams it also needs and a question for one of them. Team names are matched with case ignored; the likely team is left out of 'also'. Returns {set: true, storyId, team|null, also, question|null, questionFor|null}, or {set: false, reason: 'no_session' | 'unknown_story' (not a backlog or to-do story) | 'unknown_team' (not one of the session's teams) | 'example' (example stories aren't changed) | 'full' (100 stories have picks) | 'too_big' (the session is too big to save)}. Sending a story that needs several teams to the Dependency Map stays on the page.",
   paramsSchema: SetTeamParams,
@@ -316,12 +366,22 @@ async function endSession(store: Store) {
   return { ended: true as const, sessionId: open.id };
 }
 
+/**
+ * end_session's confirm card line: the open session by its title. Null,
+ * for the arguments read one by one, when there is none to end.
+ */
+async function endSessionDetail(): Promise<string | null> {
+  const open = openSession((await load(browserStore)).sessions);
+  return open ? detailLine([["Session", quotedWords(open.title)]]) : null;
+}
+
 registry.register({
   id: "tool.refinement.end_session",
   toolId: "tool.refinement",
   name: "end_session",
   category: "write",
   requiresConfirmation: false,
+  confirmDetail: endSessionDetail,
   description:
     "End the open refinement session with several teams: it moves to the earlier sessions, read only, with its picks kept; an older session still stored as open (it already reads as an earlier one) is stored closed with it. Returns {ended: true, sessionId}, or {ended: false, reason: 'no_session'}.",
   paramsSchema: z.object({}),

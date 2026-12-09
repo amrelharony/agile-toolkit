@@ -173,6 +173,14 @@ interface CrudOptions<T extends { id: string }, L = undefined> {
     current: T | undefined
   ) => string | null;
   /**
+   * The delete confirm card's detail line: the stored record named as its
+   * page names it ("Persona: “Busy Brenda”"), with what goes with it when
+   * the delete takes more. Without it, or when the tab stores no record
+   * with the id, the card has only the arguments, so a delete names nothing
+   * (its one argument is the id, never shown).
+   */
+  confirmName?: (current: T) => string | null;
+  /**
    * For an entity whose store `remove` takes other rows with it (a weighted
    * matrix's options and criteria): `describe` says what goes, in the delete
    * verb's description, and `server` does the same on the MCP transport —
@@ -439,6 +447,14 @@ export function defineCrudActions<T extends { id: string }, L = undefined>(
       ? `Delete a ${entityName} by id. ${opts.cascade.describe}`
       : `Delete a ${entityName} by id.`,
     paramsSchema: z.object({ id: z.string() }),
+    ...(opts.confirmName
+      ? {
+          confirmDetail: (params: { id: string }) => {
+            const stored = selectAll().find((e) => e.id === params.id);
+            return stored && opts.confirmName ? opts.confirmName(stored) : null;
+          },
+        }
+      : {}),
     handler: async (params: { id: string }): Promise<{ deleted: boolean }> => {
       if (opts.beforeDelete) await opts.beforeDelete(params.id, clientEnv);
       remove(params.id);

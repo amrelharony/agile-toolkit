@@ -29,7 +29,7 @@
 import { z } from "zod";
 import { nanoid } from "nanoid";
 import { registry } from "../registry";
-import { detailLine, quotedWords, type DetailField } from "../confirm-words";
+import { detailLine, quotedList, quotedWords, shownList, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import {
@@ -52,6 +52,7 @@ import {
 import { cycleStats, KANBAN_HISTORY_CAP, movedCard, WORKING } from "@/lib/kanban/flow";
 import {
   BOARD_NAME,
+  CLASS_LABEL,
   CADENCE_ID_MAX,
   CADENCE_MINUTES,
   COMPARE_WEEKS,
@@ -61,6 +62,7 @@ import {
   STAGE_POLICIES_MAX,
   STATIK_KEYS,
   STATIK_NOTE_MAX,
+  WORKFLOW_TEXT_LABEL,
   WORKFLOW_TEXT_MAX,
   WORKFLOW_VERSIONS_MAX,
   compareBoard,
@@ -70,15 +72,23 @@ import {
   normalizeWorkflowDefinition,
   policyStages,
   sleFromHistory,
+  sleWords,
   versionOf,
   withSavedVersion,
   workflowItems,
   type CompareWeeks,
   type WorkflowBoard,
   type WorkflowPatch,
+  type WorkflowTextKey,
 } from "@/lib/kanban/workflow";
+import { STATIK_STEPS } from "@/lib/kanban/statik";
 import { openSpellIndex, stampBoardBlocks, withSpellNote } from "@/lib/flow/block-stamps";
-import { validateTargetSplit, withTargetSplit } from "@/lib/flow/work-types";
+import {
+  WORK_TYPE_LABEL,
+  targetSplitWords,
+  validateTargetSplit,
+  withTargetSplit,
+} from "@/lib/flow/work-types";
 import { defaultClusterSide } from "@/lib/impediments/clusters";
 import { isExampleId } from "@/lib/utils/example-id";
 
@@ -534,6 +544,136 @@ export function planWorkflowUpdate(
   return { def: next };
 }
 
+/** A cleared text field as the card says it. */
+const CLEARS_TEXT: Record<WorkflowTextKey, string> = {
+  workItem: "Clears what one work item is",
+  startPoint: "Clears when work starts",
+  finishPoint: "Clears when work is finished",
+  wipPolicy: "Clears the WIP policy",
+  pullPolicy: "Clears the pull policy",
+  blockerPolicy: "Clears the blocker policy",
+};
+
+/** A STATIK note's key as its step's field names it ("Inside the team"). */
+const STATIK_LABEL: ReadonlyMap<string, string> = new Map(
+  STATIK_STEPS.flatMap((step) => step.fields.map((f) => [f.key as string, f.label] as const))
+);
+
+/**
+ * Keys a change sets and keys it clears, named: a value given with words
+ * sets, null or a blank clears ("STATIK notes: Inside the team", "Clears
+ * what it means here: Debt").
+ */
+function setAndCleared(
+  values: Record<string, string | null | undefined>,
+  keys: readonly string[],
+  name: (key: string) => string,
+  label: string,
+  clears: string
+): DetailField[] {
+  const given = keys.filter((k) => values[k] !== undefined);
+  const set = given.filter((k) => values[k]?.trim()).map(name);
+  const cleared = given.filter((k) => !values[k]?.trim()).map(name);
+  const fields: DetailField[] = [];
+  if (set.length) fields.push([label, shownList(set)]);
+  if (cleared.length) fields.push([clears, shownList(cleared)]);
+  return fields;
+}
+
+/**
+ * update_workflow's confirm card line: each section the call changes, in
+ * the Definition of Workflow's own words and order ("It describes: Flow
+ * board", "Pull policy: “Oldest first”", "Service level expectation: 85%
+ * within 10 days", "Target mix: Feature 60%, Defect 20%, Debt 10%, Risk
+ * 10%"), a cleared one as "Clears the …". Never a key or JSON. Null, for the
+ * arguments read one by one, when update_workflow would refuse (a stage the
+ * board doesn't have, a target mix that doesn't add up).
+ */
+function updateWorkflowDetail(params: UpdateWorkflowInput): string | null {
+  const { def } = browserWorld();
+  if ("ok" in planWorkflowUpdate(def, params)) return null;
+  const board = params.board === undefined ? describedBoard(def) : params.board;
+  const fields: DetailField[] = [];
+  if (params.board !== undefined) {
+    fields.push(
+      params.board
+        ? ["It describes", BOARD_NAME[params.board]]
+        : ["Clears the board it describes", ""]
+    );
+  }
+  const text = (key: WorkflowTextKey) => {
+    const value = params[key];
+    if (value === undefined) return;
+    const words = quotedWords(value ?? "");
+    fields.push(words ? [WORKFLOW_TEXT_LABEL[key], words] : [CLEARS_TEXT[key], ""]);
+  };
+  (["workItem", "startPoint", "finishPoint"] as const).forEach(text);
+  if (params.policies !== undefined) {
+    const stages = board
+      ? policyStages(board)
+      : [...policyStages("flow"), ...policyStages("sprint")];
+    const named = Array.from(new Set((params.policies ?? []).map((p) => p.stage.trim())))
+      .filter((id) => id !== "done")
+      .map((id) => stages.find((s) => s.id === id)?.label ?? id);
+    fields.push(
+      named.length
+        ? ["Policies per stage", shownList(named)]
+        : ["Clears the policies per stage", ""]
+    );
+  }
+  (["wipPolicy", "pullPolicy", "blockerPolicy"] as const).forEach(text);
+  if (params.classPolicies !== undefined) {
+    const classes = (params.classPolicies ?? []).map((c) => CLASS_LABEL[c.class]);
+    fields.push(
+      classes.length
+        ? ["Classes of service", shownList(classes)]
+        : ["Clears the class policies", ""]
+    );
+  }
+  if (params.sle !== undefined) {
+    fields.push(
+      params.sle
+        ? ["Service level expectation", sleWords(params.sle)]
+        : ["Clears the service level expectation", ""]
+    );
+  }
+  if (params.meanings) {
+    fields.push(
+      ...setAndCleared(
+        params.meanings,
+        WORK_TYPES,
+        (t) => WORK_TYPE_LABEL[t as WorkType],
+        "What it means here",
+        "Clears what it means here"
+      )
+    );
+  }
+  if (params.targetSplit !== undefined) {
+    const v = validateTargetSplit(params.targetSplit ?? {});
+    fields.push(
+      v.ok && v.values ? ["Target mix", targetSplitWords(v.values)] : ["Clears the target mix", ""]
+    );
+  }
+  if (params.statik) {
+    fields.push(
+      ...setAndCleared(
+        params.statik,
+        STATIK_KEYS,
+        (k) => STATIK_LABEL.get(k) ?? k,
+        "STATIK notes",
+        "Clears STATIK notes"
+      )
+    );
+  }
+  if (params.cadences !== undefined) {
+    const names = (params.cadences ?? []).map((c) => c.name);
+    fields.push(
+      names.length ? ["Kanban cadences", quotedList(names)] : ["Clears the cadences", ""]
+    );
+  }
+  return detailLine(fields);
+}
+
 // ──────── tool.kanban.update_workflow ────────
 registry.register({
   id: "tool.kanban.update_workflow",
@@ -543,6 +683,7 @@ registry.register({
   requiresConfirmation: false,
   description: `Change the team's Definition of Workflow (it is created when there is none). Every field is optional: a field left out stays, null clears it. Texts are at most ${WORKFLOW_TEXT_MAX} characters (STATIK notes ${STATIK_NOTE_MAX}); policies replace every stage policy (at most ${STAGE_POLICIES_MAX}; each names a stage of the board it describes, ${STAGE_IDS_TEXT}, and any other stage is refused as bad_stage; a policy for done is dropped: Done means the Definition of Done); cadences replace the list (at most ${KANBAN_CADENCES_MAX}); targetSplit is four whole numbers adding up to 100, which Flow Insights reads for both boards. Returns {ok: true, updated, definition} or {ok: false, error, hint}.`,
   paramsSchema: UpdateWorkflowParams,
+  confirmDetail: updateWorkflowDetail,
   handler: async (params) => {
     const { def } = browserWorld();
     const plan = planWorkflowUpdate(def, params);

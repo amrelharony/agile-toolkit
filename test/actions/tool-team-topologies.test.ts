@@ -9,14 +9,17 @@
  *      scored, examples marked and left out of the total, what to look at,
  *      and never who is on a team
  *   3. add_team / update_team: names once on the map, one team ours, the
- *      cap, examples refused, null clearing a field
+ *      cap, examples refused, null clearing a field; update_team's confirm
+ *      card names the team and says what a null clears
  *   4. set_interaction / end_interaction: teams by id or name, the live link
- *      for the same pair and mode updated, the refusals; the confirm card
- *      names both teams, never their ids
+ *      for the same pair and mode updated, the refusals; both confirm cards
+ *      name both teams, never their ids
  *   5. record_load: counts checked as the count entry checks them
  *      (checkCounts' sentence), thin statements held back, the future and
- *      examples refused
- *   6. remove_team: its links and load checks go with it
+ *      examples refused; the confirm card names the team, the people and
+ *      the statements kept
+ *   6. remove_team: its links and load checks go with it, and its confirm
+ *      card says so
  *   7. the MCP path reads and writes the user's rows
  */
 
@@ -200,6 +203,47 @@ describe("add_team and update_team", () => {
       reason: "not_found",
     });
   });
+
+  it("names the team on update_team's confirm card, and says what a null clears", async () => {
+    const action = registry.get("tool.team_topologies.update_team")!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    const PAY = "orgteam_Ab12Cd34";
+    seed({
+      teams: [
+        team(PAY, "Payments", {
+          type: "stream-aligned",
+          purpose: "Cards",
+          size: 6,
+          offers: "Card payments",
+          areas: [{ id: "area_1", name: "Refunds" }],
+        }),
+        team("b", "Data"),
+        team(exampleId("x"), "Example"),
+      ],
+    });
+    // The form's words for a type, and a null that clears, where the card said nothing.
+    const typed = await detail({ teamId: PAY, type: "platform", purpose: null });
+    expect(typed).toBe("Team: “Payments” · Type: Platform · Clears the purpose");
+    expect(typed).not.toContain("orgteam_");
+    expect(await detail({ teamId: PAY, size: null, offers: "" })).toBe(
+      "Team: “Payments” · Clears the size · Clears what it offers"
+    );
+    // People once each, as they are saved; a size beside them is dropped, so the card doesn't say it.
+    expect(
+      await detail({ teamId: PAY, name: "Payments Core", members: ["Sam", "sam", "Ana"], size: 4 })
+    ).toBe("Team: “Payments” · New name: “Payments Core” · People: “Sam”, “Ana”");
+    expect(await detail({ teamId: PAY, areas: null, contact: null, ours: true, type: null })).toBe(
+      "Team: “Payments” · Clears the type · Clears the areas · 2 more"
+    );
+    expect(await detail({ teamId: PAY, size: 7, ours: false })).toBe(
+      "Team: “Payments” · Size: 7 people · Not our team"
+    );
+    // update_team would refuse: the card falls back to its own reading.
+    expect(await detail({ teamId: "nope", purpose: null })).toBeNull();
+    expect(await detail({ teamId: exampleId("x"), name: "Y" })).toBeNull();
+    expect(await detail({ teamId: PAY, name: "data" })).toBeNull();
+  });
 });
 
 describe("set_interaction and end_interaction", () => {
@@ -292,6 +336,31 @@ describe("set_interaction and end_interaction", () => {
     ).toBeNull();
   });
 
+  it("names both teams and the way they work together on end_interaction's confirm card", async () => {
+    const action = registry.get("tool.team_topologies.end_interaction")!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    const PAY = "orgteam_Ab12Cd34";
+    const DATA = "orgteam_Xy98Zw76";
+    seed({
+      teams: [team(PAY, "Payments"), team(DATA, "Data")],
+      links: [
+        link("tint_live", DATA, PAY, { mode: "facilitating" }),
+        link("tint_old", PAY, DATA, { mode: "collaboration", status: "ended" }),
+        link(exampleId("l"), PAY, DATA),
+      ],
+    });
+    const live = await detail({ interactionId: "tint_live" });
+    expect(live).toBe("“Data” → “Payments”, facilitating");
+    expect(live).not.toContain("orgteam_");
+    expect(await detail({ interactionId: "tint_old" })).toBe(
+      "“Payments” and “Data”, collaborating · Already ended"
+    );
+    // end_interaction would refuse: the card falls back to its own reading.
+    expect(await detail({ interactionId: "tint_gone" })).toBeNull();
+    expect(await detail({ interactionId: exampleId("l") })).toBeNull();
+  });
+
   it("ends a link, and refuses an unknown one", async () => {
     seed({ teams: [team("a", "A"), team("b", "B")], links: [link("l", "a", "b")] });
     expect(await run("end_interaction", { interactionId: "l" })).toEqual({ ended: true });
@@ -360,6 +429,32 @@ describe("record_load", () => {
     expect(thin.message).toMatch(/fewer than 3 answers/);
   });
 
+  it("names the team, the people and the statements kept on the confirm card, never their ids", async () => {
+    const action = registry.get("tool.team_topologies.record_load")!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    const counts = loadCounts({ scope: 4, waiting: 4, focus: 3, friction: 3 });
+    const card = await detail({ teamId: "a", responses: 5, counts, date: "2026-12-01" });
+    expect(card).toBe("Load check: “Payments”, 1 Dec 2026 · Responses: 5 · 8 statements");
+    expect(card).not.toContain("areas");
+    // A statement with too few answers is held back, as it is saved.
+    expect(
+      await detail({
+        teamId: "a",
+        responses: 5,
+        counts: { ...loadCounts({ waiting: 3 }), areas: [1, 1, 0, 0, 0] },
+        date: "2026-12-01",
+      })
+    ).toBe("Load check: “Payments”, 1 Dec 2026 · Responses: 5 · 2 statements");
+    // record_load would refuse: the card falls back to its own reading.
+    expect(await detail({ teamId: "a", responses: 5, counts, date: "2999-01-01" })).toBeNull();
+    expect(await detail({ teamId: exampleId("x"), responses: 5, counts })).toBeNull();
+    expect(await detail({ teamId: "zz", responses: 5, counts })).toBeNull();
+    expect(
+      await detail({ teamId: "a", responses: 2, counts: loadCounts({ scope: 2 }, 2) })
+    ).toBeNull();
+  });
+
   it("refuses the future, an example team and an unknown one", async () => {
     const counts = loadCounts({ scope: 2 });
     expect(
@@ -394,6 +489,37 @@ describe("remove_team", () => {
     expect(ws().orgTeams!.map((t) => t.id)).toEqual(["b", "c"]);
     expect(ws().teamInteractions!.map((l) => l.id)).toEqual(["l2"]);
     expect(ws().assessmentRounds!.map((r) => r.id)).toEqual(["r2"]);
+  });
+
+  it("names the team on the confirm card, with the links and load checks that go with it", async () => {
+    const action = registry.get("tool.team_topologies.remove_team")!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    seed({
+      teams: [
+        team("a", "Payments"),
+        team("b", "Data"),
+        team("c", "Ops"),
+        team(exampleId("x"), "Ex"),
+      ],
+      links: [link("l1", "a", "b"), link("l2", "b", "c"), link("l3", "c", "a")],
+      rounds: [
+        loadRound("r1", "a"),
+        loadRound("r2", "a", { date: "2026-11-21" }),
+        loadRound("r3", "b"),
+      ],
+    });
+    expect(await detail({ teamId: "a" })).toBe(
+      "Team: “Payments” · Also removes its 2 links and 2 load checks"
+    );
+    expect(await detail({ teamId: "b" })).toBe(
+      "Team: “Data” · Also removes its 2 links and 1 load check"
+    );
+    seed({ teams: [team("d", "Design"), team(exampleId("x"), "Ex")] });
+    expect(await detail({ teamId: "d" })).toBe("Team: “Design”");
+    // remove_team would refuse: the card falls back to its own reading.
+    expect(await detail({ teamId: exampleId("x") })).toBeNull();
+    expect(await detail({ teamId: "zz" })).toBeNull();
   });
 
   it("leaves examples to Clear example", async () => {

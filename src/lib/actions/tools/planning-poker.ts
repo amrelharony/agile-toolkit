@@ -48,7 +48,14 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
-import { detailLine, quotedWords, type DetailField } from "../confirm-words";
+import {
+  dateWords,
+  detailLine,
+  quotedList,
+  quotedWords,
+  shownList,
+  type DetailField,
+} from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   serverGetEntity,
@@ -868,6 +875,55 @@ function planAsyncReveal(raw: PokerAsyncRound | null | undefined): RevealAsync {
 const revealedView = (r: RevealAsync) =>
   r.revealed ? { revealed: true, ...asyncRoundSummary(r.round) } : r;
 
+/** "1 reply", "2 stories": a count in the round card's words. */
+const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * create_async_round's confirm card line, in the words of the page's form:
+ * the round's name, its first stories quoted, the deck by the name the page
+ * gives it (scaleName: "T-Shirt", never the stored "tshirt"; a custom deck
+ * with its first cards) and the due day ("Round: “Checkout” · Stories: “Pay
+ * by phone”, “Refunds” · Deck: T-Shirt · Due day: 7 Jan 2027"). Null, for
+ * the arguments read one by one, when the round can't be made (its own plan:
+ * a deck too short, a due day out of range, a round too long for one link).
+ */
+function createAsyncDetail(p: z.infer<typeof CreateAsyncParams>): string | null {
+  if (!planAsyncRound(p).created) return null;
+  const fields: DetailField[] = [
+    ["Round", quotedWords(p.title)],
+    [p.stories.length === 1 ? "Story" : "Stories", quotedList(p.stories)],
+  ];
+  const deck = scaleName(p.scale);
+  if (deck) {
+    const cards = p.scale === "custom" ? shownList(p.deck ?? [], 6) : "";
+    fields.push(["Deck", cards ? `${deck} (${cards})` : deck]);
+  }
+  if (p.dueDate) fields.push(["Due day", dateWords(p.dueDate) ?? p.dueDate]);
+  return detailLine(fields, fields.length);
+}
+
+/** The round reveal_async_round reveals, as this browser holds it, or why not. */
+const browserReveal = (id: string) =>
+  planAsyncReveal(readAsyncRounds(ws().pokerAsyncRounds).find((r) => r.id === id));
+
+/**
+ * reveal_async_round's confirm card line: the round by its name, and how
+ * many replies and stories it reveals, as the round's card counts them
+ * ("Round: “Checkout stories” · 2 replies · 2 stories"). Never a name or a
+ * card. Null, for the arguments read one by one, when the reveal would be
+ * refused (its own plan: no such round, not open, nobody replied).
+ */
+function revealAsyncDetail(p: { id: string }): string | null {
+  const plan = browserReveal(p.id);
+  if (!plan.revealed) return null;
+  const { title, replies, stories } = plan.round;
+  return detailLine([
+    ["Round", quotedWords(title)],
+    [counted(replies.length, "reply", "replies"), ""],
+    [counted(stories.length, "story", "stories"), ""],
+  ]);
+}
+
 // ──────── tool.planning_poker.list_async ────────
 registry.register({
   id: "tool.planning_poker.list_async",
@@ -892,6 +948,7 @@ registry.register({
   description:
     "Make a round without a meeting from typed story titles (1 to 20, up to 120 characters each; stories queued from other tools are picked on the page). scale is fibonacci (default), tshirt, or custom with deck (2 to 16 cards, lowest first). Optional dueDate (YYYY-MM-DD, from today to 90 days ahead), expected (the names of who should reply, up to 20) and host (the facilitator's name shown to estimators). Returns {created: true, id, path, chars}: path is the estimator's link, /planning-poker/estimate#estimate=…, for the person to send themselves; or {created: false, problem} (for example a round too long for one link: split it). Replies come back to the Poker page as codes the host pastes in.",
   paramsSchema: CreateAsyncParams,
+  confirmDetail: createAsyncDetail,
   handler: async (params) => {
     const plan = planAsyncRound(params);
     if (plan.created) ws().upsertPokerAsyncRound(plan.round);
@@ -916,9 +973,9 @@ registry.register({
   description:
     "Reveal an open round without a meeting that has at least one reply, so the host's page shows everyone's cards and the stories far apart are ticked to talk about live. Returns {revealed: true, id, title, status, scaleType, dueDate, replyCount, expectedCount, storyCount, stories: {title, label, verdict, suggested, agreed, voteCount}[]}, or {revealed: false, reason: 'not_found' | 'not_open' | 'no_replies'}. Counts and verdicts only: never a name, a note or anyone's card. The host agrees each estimate on the page.",
   paramsSchema: z.object({ id: z.string().min(1).max(64) }),
+  confirmDetail: revealAsyncDetail,
   handler: async (params) => {
-    const found = readAsyncRounds(ws().pokerAsyncRounds).find((r) => r.id === params.id);
-    const plan = planAsyncReveal(found);
+    const plan = browserReveal(params.id);
     if (plan.revealed) ws().upsertPokerAsyncRound(plan.round);
     return revealedView(plan);
   },

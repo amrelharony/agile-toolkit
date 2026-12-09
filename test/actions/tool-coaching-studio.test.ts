@@ -40,6 +40,7 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 
 import * as serverStore from "@/lib/actions/server-store";
 import { registry } from "@/lib/actions/registry";
+import { dateWords } from "@/lib/actions/confirm-words";
 import { readSessions } from "@/lib/coaching/model";
 import { todayIso } from "@/lib/sprints/series";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -451,6 +452,47 @@ describe("add_lines", () => {
     }
     expect(stored("csession_1")!.sections).toEqual({});
   });
+
+  it("names the session, the step by its label and the lines on the confirm card", async () => {
+    const action = registry.get(verb("add_lines"))!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    useWorkspaceStore.setState({
+      coachingSessions: [
+        session({ sections: { will: [{ id: "w1", text: "Ask the PO" }] } }),
+        session({ id: "csession_p", self: false, who: "Noor" }),
+        session({ id: "csession_d", status: "done" }),
+      ],
+    });
+    expect(
+      await detail({
+        sessionId: "csession_1",
+        step: "reality",
+        lines: ["Too many meetings", "No focus time", "Late reviews"],
+      })
+    ).toBe(
+      "Session: “My own week” · Step: Reality · Lines: “Too many meetings”, “No focus time” and 1 more"
+    );
+    // The action step's due day, as its card shows it; a line it holds is skipped.
+    expect(
+      await detail({
+        sessionId: "csession_1",
+        step: "will",
+        lines: ["ask the PO", "Book a room"],
+        due: "2026-12-03",
+      })
+    ).toBe("Session: “My own week” · Step: Will · Lines: “Book a room”, by 3 Dec 2026");
+    // add_lines would refuse: the card falls back to its own reading.
+    const refused = [
+      { sessionId: "csession_1", step: "will", lines: ["Ask the PO"] },
+      { sessionId: "csession_1", step: "explore", lines: ["A line"] },
+      { sessionId: "csession_1", step: "will", lines: ["A line"], due: "2026-02-30" },
+      { sessionId: "csession_p", step: "goal", lines: ["A line"] },
+      { sessionId: "csession_d", step: "goal", lines: ["A line"] },
+      { sessionId: "nope", step: "goal", lines: ["A line"] },
+    ];
+    for (const p of refused) expect(await detail(p), JSON.stringify(p)).toBeNull();
+  });
 });
 
 describe("set_status", () => {
@@ -486,6 +528,30 @@ describe("set_status", () => {
       reason: "not_found",
     });
     expect(stored("csession_p")!.status).toBe("open");
+  });
+
+  it("names the session on the confirm card, and says which way it goes", async () => {
+    const action = registry.get(verb("set_status"))!;
+    const label = (p: Record<string, unknown>) =>
+      (action.confirmLabel as (params: unknown) => string)(p);
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    useWorkspaceStore.setState({
+      coachingSessions: [
+        session(),
+        session({ id: "csession_p", self: false, who: "Noor" }),
+        session({ id: exampleId("s") }),
+      ],
+    });
+    expect(label({ sessionId: "csession_1", status: "done" })).toBe("Mark this session done");
+    expect(label({ sessionId: "csession_1", status: "open" })).toBe("Open this session again");
+    expect(await detail({ sessionId: "csession_1", status: "done" })).toBe(
+      "Session: “My own week”"
+    );
+    // set_status would refuse: the card falls back to its own reading.
+    for (const sessionId of ["csession_p", exampleId("s"), "nope"]) {
+      expect(await detail({ sessionId, status: "done" }), sessionId).toBeNull();
+    }
   });
 });
 
@@ -550,6 +616,30 @@ describe("log_stances", () => {
       logged: true,
     });
     expect(ws().stanceReadings?.map((r) => r.date)).toEqual([local(0), "2026-11-01"]);
+  });
+
+  it("names the stances by their names, most points first, on the confirm card", async () => {
+    const action = registry.get(verb("log_stances"))!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    expect(
+      await detail({
+        points: { "note-taker": 4, coach: 10, facilitator: 6, mentor: 0 },
+        note: "  Busy month ",
+      })
+    ).toBe("Stances: Coach (10 points), Facilitator (6 points) and 1 more · Note: “Busy month”");
+    expect(
+      await detail({ points: { "process-police": 19, "go-between": 1 }, date: "2026-11-01" })
+    ).toBe(
+      `Stances: Process police (19 points), Go-between (1 point) · Day: ${dateWords("2026-11-01")}`
+    );
+    // The card reads the plan only: nothing is logged.
+    expect(ws().stanceReadings).toEqual([]);
+    // log_stances would refuse: the card falls back to its own reading.
+    expect(await detail({ points: { coach: 12 } })).toBeNull();
+    expect(await detail({ points: { coach: 10, wizard: 10 } })).toBeNull();
+    expect(await detail({ points: { coach: 20 }, date: "2999-01-01" })).toBeNull();
+    expect(await detail({ points: { coach: 20 }, date: "2026-02-30" })).toBeNull();
   });
 });
 

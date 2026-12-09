@@ -27,6 +27,7 @@
 import { z } from "zod";
 import { nanoid } from "nanoid";
 import { registry } from "../registry";
+import { detailLine, quotedWords, type DetailField } from "../confirm-words";
 import {
   STRATEGY_NODE_STATUSES,
   type StrategyMap,
@@ -34,7 +35,14 @@ import {
 } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import { mapChecks } from "@/lib/strategy-map/checks";
-import { TREE_FORMATS, isTreeFormat, levelHas, levelOf } from "@/lib/strategy-map/formats";
+import {
+  STATUS_LABEL,
+  STRATEGY_FORMATS,
+  TREE_FORMATS,
+  isTreeFormat,
+  levelHas,
+  levelOf,
+} from "@/lib/strategy-map/formats";
 import {
   NODE_DETAIL_MAX,
   NODE_FIELD_MAX,
@@ -43,16 +51,21 @@ import {
   becameAgreed,
   cleanText,
   levelCounts,
+  mapTitle,
   newStrategyMap,
   newestFirst,
+  nodeTitle,
   withNode,
   withStatus,
 } from "@/lib/strategy-map/model";
 import {
   browserStrategyStore,
+  checkSave,
   linksOf,
+  planSendNode,
   saveMap,
   sendNode,
+  sendRouteLabel,
   serverStrategyStore,
   type StrategyStore,
 } from "./_strategy-map";
@@ -60,6 +73,15 @@ import {
 const TOOL = "tool.strategy_tree";
 const isTree = (m: StrategyMap) => isTreeFormat(m.format);
 type Out = Record<string, unknown>;
+
+/** The tree as a confirm card names it: its title, else its root. */
+const treeField = (tree: StrategyMap): DetailField => ["Tree", quotedWords(mapTitle(tree))];
+
+/** A part as a confirm card names it: its level as the page heads it ("Bet"), and its words. */
+const nodeField = (tree: StrategyMap, node: StrategyMapNode): DetailField => [
+  levelOf(tree.format, node.level).label,
+  quotedWords(nodeTitle(node, tree.format)),
+];
 
 /* ── list_state ──────────────────────────────────────────────────────── */
 
@@ -136,9 +158,13 @@ const CreateSchema = z.object({
   title: z.string().max(NODE_TEXT_MAX).optional().describe("Default: the root's text."),
 });
 
-async function createTree(store: StrategyStore, p: z.infer<typeof CreateSchema>): Promise<Out> {
+/**
+ * The tree create_tree starts, or why not (a blank root, the rules, the
+ * row's size). Writes nothing: shared with its confirm line.
+ */
+function planCreate(p: z.infer<typeof CreateSchema>) {
   const root = cleanText(p.root, NODE_TEXT_MAX);
-  if (!root) return { created: false, reason: "blank" };
+  if (!root) return { reason: "blank" as const };
   const map = newStrategyMap({
     id: `strategyMap_${nanoid(8)}`,
     rootId: nanoid(8),
@@ -148,9 +174,38 @@ async function createTree(store: StrategyStore, p: z.infer<typeof CreateSchema>)
     ...(p.title ? { title: p.title } : {}),
     now: new Date().toISOString(),
   });
+  const checked = checkSave(map, undefined);
+  if (!checked.ok) return { reason: checked.reason, message: checked.message };
+  return { map };
+}
+
+async function createTree(store: StrategyStore, p: z.infer<typeof CreateSchema>): Promise<Out> {
+  const plan = planCreate(p);
+  if ("reason" in plan) return { created: false, ...plan };
+  const { map } = plan;
   const saved = await saveMap(store, map, undefined);
   if (!saved.ok) return { created: false, reason: saved.reason, message: saved.message };
   return { created: true, id: map.id, rootId: map.nodes[0].id, format: map.format };
+}
+
+/**
+ * create_tree's confirm card line, in the words of the page's new-tree
+ * form: the shape by its name ("DIBB", "Lean Value Tree"), the root headed
+ * by its level ("Data: “4 in 10 cancel…”") and the title when it isn't the
+ * root's words. Null, for the arguments read one by one, when create_tree
+ * would refuse.
+ */
+function createTreeDetail(p: z.infer<typeof CreateSchema>): string | null {
+  const plan = planCreate(p);
+  if ("reason" in plan) return null;
+  const { map } = plan;
+  const root = map.nodes[0];
+  const fields: DetailField[] = [
+    ["Shape", STRATEGY_FORMATS[map.format].label],
+    nodeField(map, root),
+  ];
+  if (map.title && map.title !== root.text) fields.push(["Title", quotedWords(map.title)]);
+  return detailLine(fields);
 }
 
 registry.register({
@@ -162,6 +217,7 @@ registry.register({
   description:
     "Start a strategy tree in one shape from its root, which starts 'proposed'. A second Hoshin breakthrough objective is a second tree. Params: format, root, measure?, title?. Returns {created: true, id, rootId (to add parts under), format} or {created: false, reason: 'blank' | 'rules' | 'too_big', message?}.",
   paramsSchema: CreateSchema,
+  confirmDetail: createTreeDetail,
   handler: async (p) => createTree(browserStrategyStore, p),
   mcpHandler: async (p, ctx) => createTree(serverStrategyStore(ctx.userId), p),
 });
@@ -177,45 +233,38 @@ const AddSchema = z.object({
   status: z.enum(STRATEGY_NODE_STATUSES).optional().describe("Default proposed."),
 });
 
-async function addNode(store: StrategyStore, p: z.infer<typeof AddSchema>): Promise<Out> {
+/**
+ * What add_node adds: the tree, the parent, the new part and its level, and
+ * the tree with it; or why not (every refusal add_node makes, the tree's
+ * rules and its row's size included). Writes nothing: shared with its
+ * confirm line.
+ */
+async function planAddNode(store: StrategyStore, p: z.infer<typeof AddSchema>) {
   const tree = (await store.maps()).find((m) => m.id === p.treeId && isTree(m));
-  if (!tree) return { added: false, reason: "not_found" };
+  if (!tree) return { reason: "not_found" };
   const parent = tree.nodes.find((n) => n.id === p.parentId);
-  if (!parent) return { added: false, reason: "parent_not_found" };
-  if (isExampleId(tree.id)) return { added: false, reason: "example" };
+  if (!parent) return { reason: "parent_not_found" };
+  if (isExampleId(tree.id)) return { reason: "example" };
   if (parent.level >= 3) {
     return {
-      added: false,
       reason: "leaf",
       message: `A ${levelOf(tree.format, 3).label.toLowerCase()} holds nothing.`,
     };
   }
   if (tree.nodes.length >= STRATEGY_NODES_MAX) {
-    return {
-      added: false,
-      reason: "full",
-      message: `A tree holds at most ${STRATEGY_NODES_MAX} parts.`,
-    };
+    return { reason: "full", message: `A tree holds at most ${STRATEGY_NODES_MAX} parts.` };
   }
   const level = (parent.level + 1) as 1 | 2 | 3;
   const label = levelOf(tree.format, level).label;
   const text = cleanText(p.text, NODE_TEXT_MAX);
-  if (!text) return { added: false, reason: "blank" };
+  if (!text) return { reason: "blank" };
   const measure = cleanText(p.measure, NODE_FIELD_MAX);
   const owner = cleanText(p.owner, NODE_FIELD_MAX);
   if (measure && !levelHas(tree.format, level, "measure")) {
-    return {
-      added: false,
-      reason: "field_level",
-      message: `A ${label.toLowerCase()} has no measure here.`,
-    };
+    return { reason: "field_level", message: `A ${label.toLowerCase()} has no measure here.` };
   }
   if (owner && !levelHas(tree.format, level, "owner")) {
-    return {
-      added: false,
-      reason: "field_level",
-      message: `A ${label.toLowerCase()} has no owner here.`,
-    };
+    return { reason: "field_level", message: `A ${label.toLowerCase()} has no owner here.` };
   }
   const node: StrategyMapNode = {
     id: nanoid(8),
@@ -226,9 +275,40 @@ async function addNode(store: StrategyStore, p: z.infer<typeof AddSchema>): Prom
     ...(owner ? { owner } : {}),
     status: p.status ?? "proposed",
   };
-  const saved = await saveMap(store, withNode(tree, node), tree);
+  const next = withNode(tree, node);
+  const checked = checkSave(next, tree);
+  if (!checked.ok) return { reason: checked.reason, message: checked.message };
+  return { tree, parent, node, level, label, next };
+}
+
+async function addNode(store: StrategyStore, p: z.infer<typeof AddSchema>): Promise<Out> {
+  const plan = await planAddNode(store, p);
+  if ("reason" in plan) return { added: false, ...plan };
+  const { tree, node, level, label, next } = plan;
+  const saved = await saveMap(store, next, tree);
   if (!saved.ok) return { added: false, reason: saved.reason, message: saved.message };
   return { added: true, id: node.id, level, kind: label };
+}
+
+/**
+ * add_node's confirm card line: the tree by its title, the part it goes
+ * under (left out under the root, which the tree is named after) and the
+ * new part, each headed by its level as the page heads it ("Goal:
+ * “Customers order again…” · Bet: “A favourites list…”"), then its measure,
+ * its owner and a status other than proposed. Never an id. Null, for the
+ * arguments read one by one, when add_node would refuse.
+ */
+async function addNodeDetail(p: z.infer<typeof AddSchema>): Promise<string | null> {
+  const plan = await planAddNode(browserStrategyStore, p);
+  if ("reason" in plan) return null;
+  const { tree, parent, node } = plan;
+  const fields: DetailField[] = [treeField(tree)];
+  if (parent.parentId !== null) fields.push(nodeField(tree, parent));
+  fields.push(nodeField(tree, node));
+  if (node.measure) fields.push(["Measure", quotedWords(node.measure)]);
+  if (node.owner) fields.push(["Owner", quotedWords(node.owner)]);
+  if (node.status && node.status !== "proposed") fields.push(["Status", STATUS_LABEL[node.status]]);
+  return detailLine(fields, fields.length);
 }
 
 registry.register({
@@ -240,6 +320,7 @@ registry.register({
   description:
     "Add a part under another on a strategy tree; its level is the parent's + 1 (DIBB: insight, belief, bet; Lean Value Tree: goal, bet, initiative; Hoshin: annual objective, improvement priority, target). A measure only where the level has one (a DIBB bet; a Lean Value Tree goal, bet or initiative; a Hoshin annual objective or target), an owner only on a Lean Value Tree initiative or a Hoshin priority or target. Params: treeId, parentId, text, measure?, owner?, status? (default proposed). Returns {added: true, id, level, kind} or {added: false, reason: 'not_found' | 'parent_not_found' | 'example' | 'leaf' | 'full' | 'blank' | 'field_level' | 'rules' | 'too_big', message?}.",
   paramsSchema: AddSchema,
+  confirmDetail: addNodeDetail,
   handler: async (p) => addNode(browserStrategyStore, p),
   mcpHandler: async (p, ctx) => addNode(serverStrategyStore(ctx.userId), p),
 });
@@ -257,13 +338,27 @@ const StatusSchema = z.object({
     .describe("The question or the answer, for 'questioned' (Hoshin's catchball); '' removes it."),
 });
 
-async function setStatus(store: StrategyStore, p: z.infer<typeof StatusSchema>): Promise<Out> {
+/**
+ * The tree set_status changes, the part and the tree after it; or why not
+ * (every refusal set_status makes, the rules and the row's size included).
+ * Writes nothing: shared with its confirm line.
+ */
+async function planStatus(store: StrategyStore, p: z.infer<typeof StatusSchema>) {
   const tree = (await store.maps()).find((m) => m.id === p.treeId && isTree(m));
-  if (!tree) return { updated: false, reason: "not_found" };
-  if (isExampleId(tree.id)) return { updated: false, reason: "example" };
+  if (!tree) return { reason: "not_found" };
+  if (isExampleId(tree.id)) return { reason: "example" };
   const node = tree.nodes.find((n) => n.id === p.nodeId);
-  if (!node) return { updated: false, reason: "node_not_found" };
+  if (!node) return { reason: "node_not_found" };
   const next = withStatus(tree, node.id, p.status, p.note);
+  const checked = checkSave(next, tree);
+  if (!checked.ok) return { reason: checked.reason, message: checked.message };
+  return { tree, node, next };
+}
+
+async function setStatus(store: StrategyStore, p: z.infer<typeof StatusSchema>): Promise<Out> {
+  const plan = await planStatus(store, p);
+  if ("reason" in plan) return { updated: false, ...plan };
+  const { tree, node, next } = plan;
   const saved = await saveMap(store, next, tree);
   if (!saved.ok) return { updated: false, reason: saved.reason, message: saved.message };
   return {
@@ -272,6 +367,27 @@ async function setStatus(store: StrategyStore, p: z.infer<typeof StatusSchema>):
     previous: node.status ?? "proposed",
     treeAgreed: becameAgreed(tree, next),
   };
+}
+
+/**
+ * set_status' confirm card line: the tree by its title, the part headed by
+ * its level, the status as the page says it ("Has questions"), and the note
+ * it keeps, or "Clears the note" when '' takes one away. Never an id. Null,
+ * for the arguments read one by one, when set_status would refuse.
+ */
+async function statusDetail(p: z.infer<typeof StatusSchema>): Promise<string | null> {
+  const plan = await planStatus(browserStrategyStore, p);
+  if ("reason" in plan) return null;
+  const { tree, node, next } = plan;
+  const fields: DetailField[] = [
+    treeField(tree),
+    nodeField(tree, node),
+    ["Status", STATUS_LABEL[p.status]],
+  ];
+  const note = next.nodes.find((n) => n.id === node.id)?.note;
+  if (p.note !== undefined && note) fields.push(["Note", quotedWords(note)]);
+  else if (p.note !== undefined && node.note) fields.push(["Clears the note", ""]);
+  return detailLine(fields, fields.length);
 }
 
 registry.register({
@@ -283,6 +399,7 @@ registry.register({
   description:
     "Mark a part of a strategy tree proposed, agreed, questioned ('Has questions', with the question as its note: Hoshin's catchball) or dropped. Params: treeId, nodeId, status, note?. Returns {updated: true, status, previous, treeAgreed (this change made every part not dropped agreed)} or {updated: false, reason: 'not_found' | 'example' | 'node_not_found' | 'rules' | 'too_big'}.",
   paramsSchema: StatusSchema,
+  confirmDetail: statusDetail,
   handler: async (p) => setStatus(browserStrategyStore, p),
   mcpHandler: async (p, ctx) => setStatus(serverStrategyStore(ctx.userId), p),
 });
@@ -299,6 +416,27 @@ const SendSchema = z.object({
     ),
 });
 
+/**
+ * send's confirm card line: the tree by its title, the part headed by its
+ * level, and where it goes as the page's "Send to…" menu names it ("To:
+ * Hypothesis", "To: Epic on the roadmap"). Never an id. Null, for the
+ * arguments read one by one, when the send would be refused (sendNode's
+ * own plan).
+ */
+async function sendDetail(p: z.infer<typeof SendSchema>): Promise<string | null> {
+  const plan = await planSendNode(
+    browserStrategyStore,
+    { mapId: p.treeId, nodeId: p.nodeId, route: p.to },
+    isTree
+  );
+  if (!("src" in plan)) return null;
+  return detailLine([
+    treeField(plan.map),
+    nodeField(plan.map, plan.node),
+    ["To", sendRouteLabel(p.to)],
+  ]);
+}
+
 registry.register({
   id: `${TOOL}.send`,
   toolId: TOOL,
@@ -308,6 +446,7 @@ registry.register({
   description:
     "Send a part of a strategy tree on, as the page does: a bet to test as a drafted hypothesis (we believe the belief or bet above it, we'll do the bet or its initiatives, measured by its measure), or an initiative or priority onto the roadmap as an epic ('Part of: …' and its owner). Linked both ways ('From strategy tree'); once per route while that item exists; never an example or a dropped part. Params: treeId, nodeId, to. Returns {sent: true, route, targetId, title} or {sent: false, reason: 'not_found' | 'example' | 'level' | 'already_sent' (with targetId) | 'blank' | 'too_big' (the tree's row, or for a hypothesis the Hypothesis Tracker, is full, nothing made; with message), message?}.",
   paramsSchema: SendSchema,
+  confirmDetail: sendDetail,
   handler: async (p) =>
     sendNode(browserStrategyStore, { mapId: p.treeId, nodeId: p.nodeId, route: p.to }, isTree),
   mcpHandler: async (p, ctx) =>

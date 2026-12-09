@@ -36,6 +36,7 @@ import {
   type TechDebtItem,
 } from "@/lib/stores/workspace-types";
 import { todayLocalISO } from "@/lib/utils/formatters";
+import { dateWords } from "@/lib/actions/confirm-words";
 import "@/lib/actions/tools/ebm-dashboard";
 import { buildEbmExample } from "@/app/(tools)/ebm-dashboard/example";
 
@@ -274,6 +275,48 @@ describe("read_sources and accept_source_reading", () => {
     );
     expect(a).toMatchObject({ recorded: true, value: 2 });
     expect(metrics()[0].readings.map((x) => x.value)).toEqual([2]);
+  });
+
+  it("the accept card names the measure and the reading it adds, never the measure's id", async () => {
+    const measure = (over: Partial<ProductMetric>): ProductMetric => ({
+      id: "metric_debt",
+      name: "Open tech debt",
+      direction: "decrease",
+      kva: "ability-to-innovate",
+      source: "open-tech-debt",
+      unit: "items",
+      readings: [],
+      createdAt: NOW,
+      updatedAt: NOW,
+      ...over,
+    });
+    useWorkspaceStore.setState({
+      techDebt: [debt("d1"), debt("d2")],
+      productMetrics: [
+        measure({}),
+        measure({
+          id: "metric_today",
+          name: "Debt today",
+          readings: [{ id: "r1", date: todayLocalISO(), value: 5 }],
+        }),
+        measure({ id: "metric_typed", name: "Typed", source: undefined }),
+        measure({ id: "metric_nps", name: "NPS", source: "nps-90d", kva: "current-value" }),
+      ],
+    });
+    const a = registry.get("tool.ebm_dashboard.accept_source_reading")!;
+    const detail = (p: Record<string, unknown>) =>
+      a.confirmDetail!(a.paramsSchema.parse(p) as never);
+    const today = dateWords(todayLocalISO());
+    expect(await detail({ measureId: "metric_debt" })).toBe(
+      `Measure: “Open tech debt” · Reading: 2 items on ${today}`
+    );
+    expect(await detail({ measureId: "metric_today" })).toBe(
+      `Measure: “Debt today” · Reading: 2 items on ${today} · Replaces that day's reading`
+    );
+    // accept_source_reading would refuse: the card falls back to its own reading.
+    expect(await detail({ measureId: "metric_typed" })).toBeNull();
+    expect(await detail({ measureId: "metric_nps" })).toBeNull();
+    expect(await detail({ measureId: "metric_gone" })).toBeNull();
   });
 
   it("says why it can't read a source", async () => {

@@ -29,6 +29,14 @@
  */
 
 import { z } from "zod";
+import {
+  countWords,
+  dateWords,
+  detailLine,
+  quotedWords,
+  shownList,
+  type DetailField,
+} from "../confirm-words";
 import { registry } from "../registry";
 import { serverListEntities, serverUpsertEntity } from "../server-store";
 import { loadInstrument } from "@/lib/assessments/catalog";
@@ -41,7 +49,9 @@ import {
   SM_EVIDENCE_MAX,
   SM_EVIDENCE_TEXT_MAX,
   SM_GROWTH_TOOL,
+  SM_ANSWER_LABELS,
   SM_OPEN_STEPS_MAX,
+  SM_STATUS_LABELS,
   SM_STEP_TEXT_MAX,
   addDays,
   addStepProblem,
@@ -319,36 +329,62 @@ const RecordCheckParams = z.object({
   ),
 });
 
-async function recordCheck(
+/** The check record_check would save, or why it refuses: shared by the handler and its card. */
+async function planCheck(
   store: Store,
   params: z.infer<typeof RecordCheckParams>,
   onServer: boolean
 ) {
   const inst = await loadCheck();
   const unknown = Object.keys(params.answers).filter((id) => !inst.items.some((i) => i.id === id));
-  if (unknown.length > 0) {
-    return { recorded: false as const, reason: "unknown_item", items: unknown.slice(0, 10) };
-  }
+  if (unknown.length > 0) return { reason: "unknown_item", items: unknown.slice(0, 10) };
   const values = inst.scale.points.map((p) => p.value);
   const missing = inst.items
     .filter((i) => !i.optional && !values.includes(params.answers[i.id] as number))
     .map((i) => i.id);
-  if (missing.length > 0) {
-    return { recorded: false as const, reason: "missing", missing: missing.slice(0, 10) };
-  }
+  if (missing.length > 0) return { reason: "missing", missing: missing.slice(0, 10) };
   const day = params.day ?? todayLocalISO();
-  if (day > latestDay(onServer)) return { recorded: false as const, reason: "future_day" };
+  if (day > latestDay(onServer)) return { reason: "future_day" };
   const sheet = Object.fromEntries(
     Object.entries(params.answers).map(([id, v]) => [id, values.indexOf(v)])
   );
+  // As the page names it: the example's checks aren't counted.
+  const name = defaultRoundName(withoutExamples(await store.rounds()), SM_GROWTH_TOOL, inst.id);
+  return { inst, day, name, sheet };
+}
+
+/** "My check: “Round 2”, 15 Nov 2026 · 32 statements rated · 4 Not yet, 28 Reliably". */
+async function recordCheckDetail(params: z.infer<typeof RecordCheckParams>) {
+  const plan = await planCheck(browserStore, params, false);
+  if ("reason" in plan) return null;
+  const ratings = Object.values(params.answers);
+  // How many of each rating, in the scale's own words and order.
+  const rated = plan.inst.scale.points
+    .map((p) => [p.label, ratings.filter((v) => v === p.value).length] as const)
+    .filter(([, n]) => n > 0)
+    .map(([label, n]) => `${n} ${label}`);
+  return detailLine([
+    ["My check", `${quotedWords(plan.name)}, ${dateWords(plan.day) ?? plan.day}`],
+    ["", `${countWords(ratings.length, "statement")} rated`],
+    ["", shownList(rated, rated.length)],
+  ]);
+}
+
+async function recordCheck(
+  store: Store,
+  params: z.infer<typeof RecordCheckParams>,
+  onServer: boolean
+) {
+  const plan = await planCheck(store, params, onServer);
+  if ("reason" in plan) return { recorded: false as const, ...plan };
+  const { inst, day, name, sheet } = plan;
   const now = nowIso();
   const row: AssessmentRound = {
     id: newAssessmentRoundId(),
     toolId: SM_GROWTH_TOOL,
     instrumentId: inst.id,
     version: inst.version,
-    // As the page names it: the example's checks aren't counted.
-    name: defaultRoundName(withoutExamples(await store.rounds()), SM_GROWTH_TOOL, inst.id),
+    name,
     date: day,
     audience: "self",
     source: "self",
@@ -371,6 +407,7 @@ registry.register({
   description:
     "Save the user's own Scrum Master self-check, as the page's Save my answers does (one person's answers, kept as a self round). Ask the user for each rating; never guess them. Params: {answers: {statementId: 1-5} for every statement (the page shows each one's wording), day? (YYYY-MM-DD, not in the future; default today; over MCP the server's UTC day and the day after it are accepted)}. Returns {recorded: true, roundId} or {recorded: false, reason: 'missing' (with missing: the statement ids not answered, at most 10) | 'unknown_item' (with items) | 'future_day'}. Statement ids, area by area: emp-visible, emp-explain, emp-evidence, emp-adapt; evt-purpose, evt-timebox, evt-quiet, evt-outcome; self-assign, self-questions, self-conflict, self-skills; done-shared, done-hold, done-revisit, done-debt; clear-track, clear-escalate, clear-protect, clear-coach; prod-goal, prod-backlog, prod-stakeholders, prod-refine; org-teach, org-barriers, org-network, org-measures; refl-feedback, refl-learn, refl-try, refl-notes.",
   paramsSchema: RecordCheckParams,
+  confirmDetail: recordCheckDetail,
   handler: (params) => recordCheck(browserStore, params, false),
   mcpHandler: (params, ctx) => recordCheck(serverStore(ctx.userId), params, true),
 });
@@ -386,23 +423,46 @@ const RecordAuditParams = z.object({
   ),
 });
 
+/** The audit record_audit would save, or why it refuses: shared by the handler and its card. */
+async function planAudit(params: z.infer<typeof RecordAuditParams>, onServer: boolean) {
+  const content = await loadAudit();
+  const known = new Set(content.items.map((i) => i.id));
+  const unknown = Object.keys(params.answers).filter((id) => !known.has(id));
+  if (unknown.length > 0) return { reason: "unknown_item", items: unknown.slice(0, 10) };
+  const missing = content.items.filter((i) => !params.answers[i.id]).map((i) => i.id);
+  if (missing.length > 0) return { reason: "missing", missing: missing.slice(0, 10) };
+  const day = params.day ?? todayLocalISO();
+  if (day > latestDay(onServer)) return { reason: "future_day" };
+  return { content, day };
+}
+
+/** "Scrum audit: 8 Dec 2026 · 28 lines answered · 20 Yes, 5 Partly, 2 No, 1 Not sure". */
+async function recordAuditDetail(params: z.infer<typeof RecordAuditParams>) {
+  const plan = await planAudit(params, false);
+  if ("reason" in plan) return null;
+  const { content, day } = plan;
+  // How many lines got each answer, as the page's buttons read.
+  const answered = SM_AUDIT_ANSWERS.map(
+    (a) =>
+      [SM_ANSWER_LABELS[a], content.items.filter((i) => params.answers[i.id] === a).length] as const
+  )
+    .filter(([, n]) => n > 0)
+    .map(([label, n]) => `${n} ${label}`);
+  return detailLine([
+    ["Scrum audit", dateWords(day) ?? day],
+    ["", `${countWords(content.items.length, "line")} answered`],
+    ["", shownList(answered, answered.length)],
+  ]);
+}
+
 async function recordAudit(
   store: Store,
   params: z.infer<typeof RecordAuditParams>,
   onServer: boolean
 ) {
-  const content = await loadAudit();
-  const known = new Set(content.items.map((i) => i.id));
-  const unknown = Object.keys(params.answers).filter((id) => !known.has(id));
-  if (unknown.length > 0) {
-    return { recorded: false as const, reason: "unknown_item", items: unknown.slice(0, 10) };
-  }
-  const missing = content.items.filter((i) => !params.answers[i.id]).map((i) => i.id);
-  if (missing.length > 0) {
-    return { recorded: false as const, reason: "missing", missing: missing.slice(0, 10) };
-  }
-  const day = params.day ?? todayLocalISO();
-  if (day > latestDay(onServer)) return { recorded: false as const, reason: "future_day" };
+  const plan = await planAudit(params, onServer);
+  if ("reason" in plan) return { recorded: false as const, ...plan };
+  const { content, day } = plan;
   const now = nowIso();
   const audit: SmAudit = {
     id: newAuditId(),
@@ -424,6 +484,7 @@ registry.register({
   requiresConfirmation: false,
   description: `Save a Scrum audit, the user's own checklist of how the team's Scrum runs, from their answers. Ask the user for each answer; never guess them. Params: {answers: {lineId: 'yes'|'partly'|'no'|'not-sure'} for every line (28 lines; 'not-sure' is an answer), day? (YYYY-MM-DD, not in the future; default today; over MCP the server's UTC day and the day after it are accepted)}. Returns {recorded: true, auditId} or {recorded: false, reason: 'missing' (with missing: the line ids not answered, at most 10) | 'unknown_item' (with items) | 'future_day'}. Line ids: sprint-goal-known, sprint-length, sprint-protected, sprint-scope-agreed, plan-why, plan-forecast, plan-how, daily-goal, daily-short, daily-plan, review-stakeholders, review-next, review-backlog, retro-commit, retro-followed, retro-real-issues, retro-dod, backlog-goal, backlog-ordered, backlog-one-owner, backlog-refined, done-written, done-held, done-usable, role-coach, role-impediments, role-outside, role-feedback.`,
   paramsSchema: RecordAuditParams,
+  confirmDetail: recordAuditDetail,
   handler: (params) => recordAudit(browserStore, params, false),
   mcpHandler: (params, ctx) => recordAudit(serverStore(ctx.userId), params, true),
 });
@@ -442,15 +503,36 @@ const AddStepParams = z.object({
   due: Day.optional().describe("When to finish it, YYYY-MM-DD."),
 });
 
-async function addStep(store: Store, params: z.infer<typeof AddStepParams>) {
+/** The step add_step would put on the plan, or why it refuses: shared by the handler and its card. */
+async function planAddStep(store: Store, params: z.infer<typeof AddStepParams>) {
   const inst = await loadCheck();
-  if (!inst.dimensions.some((d) => d.id === params.area)) {
-    return { added: false as const, reason: "unknown_area" };
-  }
+  const area = inst.dimensions.find((d) => d.id === params.area);
+  if (!area) return { reason: "unknown_area" };
   const text = params.text.trim();
-  const steps = readSteps(await store.steps());
-  const problem = addStepProblem(steps, { area: params.area, text });
-  if (problem) return { added: false as const, reason: problem };
+  const problem = addStepProblem(readSteps(await store.steps()), { area: area.id, text });
+  if (problem) return { reason: problem };
+  return { areaLabel: area.label, text };
+}
+
+/** "Area: Helping the Product Owner · Step: “Pair with the Product Owner weekly” · Due: 20 Dec 2026 · 1 more". */
+async function addStepDetail(params: z.infer<typeof AddStepParams>) {
+  const plan = await planAddStep(browserStore, params);
+  if ("reason" in plan) return null;
+  const why = params.why?.trim();
+  // In the plan form's order: Area, Step, Due; then the why the step card shows.
+  const fields: DetailField[] = [
+    ["Area", plan.areaLabel],
+    ["Step", quotedWords(plan.text)],
+  ];
+  if (params.due) fields.push(["Due", dateWords(params.due) ?? params.due]);
+  if (why) fields.push(["Why", quotedWords(why)]);
+  return detailLine(fields);
+}
+
+async function addStep(store: Store, params: z.infer<typeof AddStepParams>) {
+  const plan = await planAddStep(store, params);
+  if ("reason" in plan) return { added: false as const, reason: plan.reason };
+  const { text } = plan;
   const now = nowIso();
   const why = params.why?.trim();
   const step: SmGrowthStep = {
@@ -477,6 +559,7 @@ registry.register({
   description:
     "Put a step on the user's growth plan, in To do. Params: {area (an area id from list_state's areas), text (≤200, a step doable in a sprint or two), why? (≤200), due? (YYYY-MM-DD)}. Returns {added: true, stepId} or {added: false, reason: 'unknown_area' | 'duplicate' (the same step is already on the plan in that area) | 'full' (30 steps are open, the most a plan keeps: the user finishes or drops one first)}.",
   paramsSchema: AddStepParams,
+  confirmDetail: addStepDetail,
   handler: (params) => addStep(browserStore, params),
   mcpHandler: (params, ctx) => addStep(serverStore(ctx.userId), params),
 });
@@ -496,19 +579,18 @@ const SetStepParams = z.object({
     .describe("What the user tried and what changed, added as today's evidence."),
 });
 
-async function setStep(store: Store, params: z.infer<typeof SetStepParams>) {
+/** The step set_step would save, or why it refuses: shared by the handler and its card. */
+async function planSetStep(store: Store, params: z.infer<typeof SetStepParams>) {
   const steps = readSteps(await store.steps());
   const step = steps.find((s) => s.id === params.stepId);
-  if (!step) return { updated: false as const, reason: "not_found" };
-  if (isExampleId(step.id)) return { updated: false as const, reason: "example" };
+  if (!step) return { reason: "not_found" };
+  if (isExampleId(step.id)) return { reason: "example" };
   // The browser's day here; over MCP the server's (UTC on a typical deploy).
   const today = todayLocalISO();
   let next: SmGrowthStep = { ...step };
   if (params.status && params.status !== step.status) {
     const reopens = isOpenStep({ status: params.status }) && !isOpenStep(step);
-    if (reopens && openStepCount(steps) >= SM_OPEN_STEPS_MAX) {
-      return { updated: false as const, reason: "full" };
-    }
+    if (reopens && openStepCount(steps) >= SM_OPEN_STEPS_MAX) return { reason: "full" };
     next = withStatus(next, params.status, today);
   }
   if (params.due !== undefined) {
@@ -517,16 +599,34 @@ async function setStep(store: Store, params: z.infer<typeof SetStepParams>) {
   }
   if (params.evidence !== undefined) {
     const evidence = next.evidence ?? [];
-    if (evidence.length >= SM_EVIDENCE_MAX) {
-      return { updated: false as const, reason: "evidence_full" };
-    }
+    if (evidence.length >= SM_EVIDENCE_MAX) return { reason: "evidence_full" };
     next.evidence = [
       ...evidence,
       { id: newEvidenceId(), day: today, text: params.evidence.trim() },
     ];
   }
-  next.updatedAt = nowIso();
-  await store.putStep(next);
+  return { step, next };
+}
+
+/** "Step: “Open every event with its purpose” · Status: Done · Clears the due date · 1 more". */
+async function setStepDetail(params: z.infer<typeof SetStepParams>) {
+  const plan = await planSetStep(browserStore, params);
+  if ("reason" in plan) return null;
+  const { step, next } = plan;
+  const fields: DetailField[] = [["Step", quotedWords(step.text)]];
+  if (next.status !== step.status) fields.push(["Status", SM_STATUS_LABELS[next.status]]);
+  if (params.due === null) fields.push(["Clears the due date", ""]);
+  else if (params.due) fields.push(["Due", dateWords(params.due) ?? params.due]);
+  if (params.evidence !== undefined) {
+    fields.push(["Adds evidence", quotedWords(params.evidence.trim())]);
+  }
+  return detailLine(fields);
+}
+
+async function setStep(store: Store, params: z.infer<typeof SetStepParams>) {
+  const plan = await planSetStep(store, params);
+  if ("reason" in plan) return { updated: false as const, reason: plan.reason };
+  await store.putStep({ ...plan.next, updatedAt: nowIso() });
   return { updated: true as const };
 }
 
@@ -539,6 +639,7 @@ registry.register({
   description:
     "Change a step on the user's growth plan: {stepId, status? ('todo'|'doing'|'done'|'dropped'; done dates it today), due? (YYYY-MM-DD; null clears it), evidence? (≤500: what the user tried and what changed, added with today's day)}. Returns {updated: true} or {updated: false, reason: 'not_found' | 'example' (example steps aren't changed) | 'evidence_full' (a step keeps 10 pieces of evidence) | 'full' (reopening it would pass the 30 open steps a plan keeps)}.",
   paramsSchema: SetStepParams,
+  confirmDetail: setStepDetail,
   handler: (params) => setStep(browserStore, params),
   mcpHandler: (params, ctx) => setStep(serverStore(ctx.userId), params),
 });

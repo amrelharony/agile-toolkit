@@ -757,6 +757,20 @@ export function rotiAverage(roti: readonly number[] | undefined): number | null 
   return Math.round((sum / n) * 10) / 10;
 }
 
+/**
+ * A session's ROTI as the page's Sessions list says it ("ROTI 3.2 of 4 from
+ * 5 answers", or that there aren't enough answers yet), and Amr's confirm
+ * card with it; "" for a session with no ROTI.
+ */
+export function rotiWords(roti: readonly number[] | undefined): string {
+  if (!roti) return "";
+  const n = rotiResponses(roti);
+  const average = rotiAverage(roti);
+  return average !== null
+    ? `ROTI ${average.toFixed(1)} of 4 from ${n} ${n === 1 ? "answer" : "answers"}`
+    : `ROTI: not enough answers (fewer than ${ROTI_MIN_ANSWERS})`;
+}
+
 /** Marks the plan in a ROTI round's questionnaire id: "qv:roti:tp-tplan_ab12cd34" (lib/training/roti). */
 export const ROTI_PLAN_MARK = ":tp-";
 

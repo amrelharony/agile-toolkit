@@ -520,3 +520,141 @@ describe("over MCP", () => {
     expect(state.people.map((p) => p.name)).toEqual(["Lee"]);
   });
 });
+
+describe("confirm cards", () => {
+  const detail = (verb: string, p: Record<string, unknown>) => {
+    const action = registry.get(`tool.team_time.${verb}`)!;
+    return action.confirmDetail!(action.paramsSchema.parse(p) as never);
+  };
+
+  it("set_person names the person as the page does, and their days in words", async () => {
+    useWorkspaceStore.setState({ teamMembers: [{ id: "m1", name: "Lee" }] });
+    expect(
+      await detail("set_person", {
+        name: "lee",
+        timeZone: "asia/tokyo",
+        start: "09:00",
+        end: "18:00",
+        workingDays: [1, 2, 3, 4, 5],
+      })
+    ).toBe(
+      `New person: “Lee” · Time zone: ${canonicalZone("Asia/Tokyo")} · Hours: 09:00–18:00 · Working days: Mon–Fri`
+    );
+    useWorkspaceStore.setState({ teamTimePeople: [london] });
+    expect(
+      await detail("set_person", { name: "Lou", officeDays: [2, 4], site: "London office" })
+    ).toBe("Person: “Lou” · Office days: Tue, Thu · Office: “London office”");
+    useWorkspaceStore.setState({
+      teamTimePeople: [{ ...london, officeDays: [2], site: "London office", note: "Lunch 12–13" }],
+    });
+    expect(await detail("set_person", { name: "Lou", officeDays: [], site: "", note: "" })).toBe(
+      "Person: “Lou” · Clears the office days · Clears the office · Clears the note"
+    );
+    // Refused: a new person without hours.
+    expect(await detail("set_person", { name: "Ana" })).toBeNull();
+  });
+
+  it("create_poll names the poll, its length and its times, never a count", async () => {
+    expect(await detail("create_poll", { title: "Review", minutes: 60, slots: [FAR2, FAR] })).toBe(
+      "Poll: “Review” · Length: 1 h · Times: Tue 4 Mar 14:00 UTC, Wed 5 Mar 14:00 UTC"
+    );
+    // Refused: a time in the past, or suggestions with nobody on Team Time.
+    expect(
+      await detail("create_poll", { title: "Old", minutes: 60, slots: ["2020-01-01T10:00:00Z"] })
+    ).toBeNull();
+    expect(await detail("create_poll", { title: "Review", minutes: 60, fromSuggestions: 3 })).toBe(
+      null
+    );
+  });
+
+  it("record_answers names the poll and whose answers, and one person's answers", async () => {
+    useWorkspaceStore.setState({ teamTimePolls: [poll()] });
+    const two = {
+      pollId: "poll1",
+      answers: [
+        { name: "Lou", picks: [{ slotId: "a", answer: "yes" }] },
+        { name: "Noor", picks: [{ slotId: "b", answer: "no" }] },
+      ],
+    };
+    expect(await detail("record_answers", two)).toBe("Poll: “Review” · From: “Lou”, “Noor”");
+    expect(
+      await detail("record_answers", {
+        pollId: "poll1",
+        answers: [
+          {
+            name: "Lou",
+            picks: [
+              { slotId: "a", answer: "maybe" },
+              { slotId: "b", answer: "yes" },
+            ],
+          },
+        ],
+      })
+    ).toBe(
+      "Poll: “Review” · From: “Lou” · Answers: If needed for Tue 4 Mar 14:00 UTC, Yes for Wed 5 Mar 14:00 UTC"
+    );
+    // A renamed person answers under the roster's name today.
+    useWorkspaceStore.setState({
+      teamMembers: [{ id: "m1", name: "Louise" }],
+      teamTimePeople: [{ ...london, teamMemberId: "m1" }],
+    });
+    expect(
+      await detail("record_answers", {
+        pollId: "poll1",
+        answers: [{ name: "Lou", picks: [{ slotId: "b", answer: "no" }] }],
+      })
+    ).toBe("Poll: “Review” · From: “Louise” · Answers: No for Wed 5 Mar 14:00 UTC");
+    // Refused: a time the poll doesn't offer, no such poll, a closed poll.
+    const lou = (slotId: string) => [{ name: "Lou", picks: [{ slotId, answer: "yes" }] }];
+    expect(await detail("record_answers", { pollId: "poll1", answers: lou("zz") })).toBeNull();
+    expect(await detail("record_answers", { pollId: "nope", answers: lou("a") })).toBeNull();
+    useWorkspaceStore.setState({ teamTimePolls: [poll({ status: "closed", chosenSlotId: "a" })] });
+    expect(await detail("record_answers", { pollId: "poll1", answers: lou("a") })).toBeNull();
+  });
+
+  it("choose_slot names the poll and the time in the page's words", async () => {
+    useWorkspaceStore.setState({ teamTimePolls: [poll()] });
+    expect(await detail("choose_slot", { pollId: "poll1", slotId: "a" })).toBe(
+      "Poll: “Review” · Time: Tue 4 Mar 14:00 UTC"
+    );
+    expect(await detail("choose_slot", { pollId: "poll1", slotId: "zz" })).toBeNull();
+    useWorkspaceStore.setState({ teamTimePolls: [poll({ status: "closed", chosenSlotId: "a" })] });
+    expect(await detail("choose_slot", { pollId: "poll1", slotId: "a" })).toBe(
+      "Poll: “Review” · Time: Tue 4 Mar 14:00 UTC · Already chosen"
+    );
+    // Refused: closed on another time.
+    expect(await detail("choose_slot", { pollId: "poll1", slotId: "b" })).toBeNull();
+  });
+
+  it("plan_rotation names the meeting, its times, how often and how it moves", async () => {
+    useWorkspaceStore.setState({ teamTimePeople: [london, newYork] });
+    const params = {
+      meeting: "Retro",
+      minutes: 60,
+      everyWeeks: 1,
+      startDate: "2026-11-16",
+      mode: "in-turn",
+      options: [
+        { label: "Europe morning", weekday: 2, time: "09:00", timeZone: "Europe/London" },
+        { label: "Americas afternoon", weekday: 2, time: "15:00", timeZone: "America/New_York" },
+      ],
+    };
+    expect(await detail("plan_rotation", params)).toBe(
+      "Meeting: “Retro” · Times: Europe morning, Americas afternoon · Every week from 16 Nov 2026 · How it moves: In turn"
+    );
+    expect(
+      await detail("plan_rotation", {
+        ...params,
+        everyWeeks: 2,
+        mode: "fairest",
+        options: params.options.map((o) => ({ ...o, label: "" })),
+        attendees: ["Lou", "ny"],
+      })
+    ).toBe(
+      "Meeting: “Retro” · Times: Tue 09:00 London, Tue 15:00 New York · Every 2 weeks from 16 Nov 2026 · How it moves: Fairest · Attendees: “Lou”, “Noor”"
+    );
+    // Refused: someone not on Team Time, or no such rotation.
+    expect(await detail("plan_rotation", { ...params, attendees: ["Zed"] })).toBeNull();
+    expect(await detail("plan_rotation", { ...params, id: "nope" })).toBeNull();
+  });
+});

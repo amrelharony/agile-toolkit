@@ -244,6 +244,55 @@ describe("set_north_star", () => {
   });
 });
 
+describe("confirm cards", () => {
+  const detail = (name: string, params: Record<string, unknown>) => {
+    const a = registry.get(`tool.product_metrics.${name}`)!;
+    return a.confirmDetail!(a.paramsSchema.parse(params) as never);
+  };
+
+  it("add_reading names the metric, the value with its unit and the day, as the form does", async () => {
+    seed([metric({ unit: "teams", readings: [{ id: "r1", date: "2026-11-01", value: 30 }] })]);
+    expect(
+      await detail("add_reading", { metricId: "metric_a", value: 42, date: "2026-11-02" })
+    ).toBe("Metric: “Weekly teams” · Value: 42 teams · Day: 2 Nov 2026");
+    // A second reading on a day replaces the first: the card says so.
+    expect(
+      await detail("add_reading", {
+        metricId: "metric_a",
+        value: 31,
+        date: "2026-11-01",
+        note: "After the fix",
+      })
+    ).toBe(
+      "Metric: “Weekly teams” · Value: 31 teams · Day: 1 Nov 2026 · Replaces that day's reading · 1 more"
+    );
+    // add_reading would refuse or throw: the card falls back to its own reading.
+    expect(await detail("add_reading", { metricId: "nope", value: 1 })).toBeNull();
+    expect(
+      await detail("add_reading", { metricId: "metric_a", value: 1, date: "2999-01-01" })
+    ).toBeNull();
+    expect(metrics()[0].readings).toHaveLength(1);
+  });
+
+  it("set_north_star names the metric and the North Star it replaces", async () => {
+    seed([
+      metric({ id: "metric_old", name: "Monthly revenue", role: "north-star" }),
+      metric({ id: "metric_new" }),
+      metric({ id: "metric_third", name: "Teams that pay" }),
+    ]);
+    expect(await detail("set_north_star", { metricId: "metric_new" })).toBe(
+      "Metric: “Weekly teams” · Replaces: “Monthly revenue”"
+    );
+    seed([metric({ id: "example-pm-ns", role: "north-star" }), metric({ id: "metric_mine" })]);
+    expect(await detail("set_north_star", { metricId: "metric_mine" })).toBe(
+      "Metric: “Weekly teams”"
+    );
+    // set_north_star would refuse: the card falls back to its own reading.
+    expect(await detail("set_north_star", { metricId: "example-pm-ns" })).toBeNull();
+    expect(await detail("set_north_star", { metricId: "nope" })).toBeNull();
+  });
+});
+
 describe("suggest_metrics", () => {
   it("answers from the templates, without names the team has", async () => {
     const r = await run<{ metrics: { name: string; aarrrStage?: string }[] }>(

@@ -31,6 +31,14 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import {
+  countWords,
+  dateWords,
+  detailLine,
+  quotedList,
+  quotedWords,
+  type DetailField,
+} from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverDeleteEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import { loadInstrument } from "@/lib/assessments/catalog";
@@ -63,6 +71,7 @@ import {
   newLinkId,
   newTeamId,
   overdueKind,
+  peopleText,
   readTeamMap,
   sameLink,
   teamRemoval,
@@ -334,12 +343,22 @@ const UpdateTeamParams = z.object({
   ours: z.boolean().nullable().optional(),
 });
 
-async function updateTeam(store: Store, params: z.infer<typeof UpdateTeamParams>) {
-  const map = await readMap(store);
+type UpdateTeamInput = z.infer<typeof UpdateTeamParams>;
+
+/**
+ * The team update_team saves, or its refusal: the team as it is and as it
+ * will be (null, "" or an empty list clears a field). Shared with its
+ * confirm line, so the card reads the rules the write does.
+ */
+function planUpdateTeam(
+  map: TeamMap,
+  params: UpdateTeamInput,
+  at: string = nowIso()
+): { team: OrgTeam; next: OrgTeam } | { updated: false; reason: string } {
   const team = map.teams.find((t) => t.id === params.teamId);
   if (!team) return { updated: false as const, reason: "not_found" };
   if (isExampleId(team.id)) return { updated: false as const, reason: "example" };
-  const next: OrgTeam = { ...team, updatedAt: nowIso() };
+  const next: OrgTeam = { ...team, updatedAt: at };
   const set = <K extends keyof OrgTeam>(key: K, value: OrgTeam[K] | null | undefined) => {
     if (value === undefined) return;
     if (value === null || value === "" || (Array.isArray(value) && value.length === 0)) {
@@ -374,8 +393,61 @@ async function updateTeam(store: Store, params: z.infer<typeof UpdateTeamParams>
   if ((next.members?.length ?? 0) > 0) delete next.size;
   const refused = teamRefusal(next, map.teams);
   if (refused) return { updated: false as const, reason: refused };
-  await store.putTeam(next);
+  return { team, next };
+}
+
+async function updateTeam(store: Store, params: UpdateTeamInput) {
+  const plan = planUpdateTeam(await readMap(store), params);
+  if ("reason" in plan) return plan;
+  await store.putTeam(plan.next);
   return { updated: true as const };
+}
+
+/**
+ * update_team's confirm card line: the team by its name, then each field
+ * the call sends in the form's words, as the team will have it ("Type:
+ * Platform", "Size: 6 people"), and a field it clears as "Clears the
+ * purpose". It reads update_team's own plan; null, for the arguments read
+ * one by one, when update_team would refuse.
+ */
+async function updateTeamDetail(params: UpdateTeamInput): Promise<string | null> {
+  const plan = planUpdateTeam(await readMap(browserStore), params);
+  if ("reason" in plan) return null;
+  const { team, next } = plan;
+  const fields: DetailField[] = [["Team", quotedWords(team.name)]];
+  if (params.name !== undefined && next.name !== team.name) {
+    fields.push(["New name", quotedWords(next.name)]);
+  }
+  if (params.type !== undefined) {
+    fields.push(next.type ? ["Type", TEAM_TYPE_INFO[next.type].label] : ["Clears the type", ""]);
+  }
+  if (params.purpose !== undefined) {
+    fields.push(next.purpose ? ["Purpose", quotedWords(next.purpose)] : ["Clears the purpose", ""]);
+  }
+  if (params.members !== undefined) {
+    const members = next.members ?? [];
+    fields.push(members.length > 0 ? ["People", quotedList(members)] : ["Clears the people", ""]);
+  }
+  // A size given beside people is dropped, as the team's people count it.
+  if (params.size !== undefined && (next.members?.length ?? 0) === 0) {
+    fields.push(next.size ? ["Size", peopleText(next.size)] : ["Clears the size", ""]);
+  }
+  if (params.areas !== undefined) {
+    const areas = (next.areas ?? []).map((a) => a.name);
+    fields.push(areas.length > 0 ? ["Areas it owns", quotedList(areas)] : ["Clears the areas", ""]);
+  }
+  if (params.offers !== undefined) {
+    fields.push(
+      next.offers ? ["What it offers", quotedWords(next.offers)] : ["Clears what it offers", ""]
+    );
+  }
+  if (params.contact !== undefined) {
+    fields.push(
+      next.contact ? ["How to reach it", quotedWords(next.contact)] : ["Clears how to reach it", ""]
+    );
+  }
+  if (params.ours !== undefined) fields.push(["", next.ours ? "Our team" : "Not our team"]);
+  return detailLine(fields);
 }
 
 registry.register({
@@ -387,6 +459,7 @@ registry.register({
   description:
     "Change a team on the Team Types map: {teamId, and any of name, type, purpose, members, size, areas, offers, contact, ours}, each as add_team takes it; null (or an empty list) clears a field. Fields left out stay as they are; its notes to look at and load checks are kept. Returns {updated: true} or {updated: false, reason: 'not_found' | 'example' (example teams aren't changed here) | 'duplicate_name' | 'ours_taken' | 'too_big' | a sentence}.",
   paramsSchema: UpdateTeamParams,
+  confirmDetail: updateTeamDetail,
   handler: (p) => updateTeam(browserStore, p),
   mcpHandler: (p, ctx) => updateTeam(serverStore(ctx.userId), p),
 });
@@ -517,14 +590,46 @@ const EndInteractionParams = z.object({
   interactionId: z.string().min(1).describe("The link's id (see list_state)."),
 });
 
-async function endInteraction(store: Store, params: z.infer<typeof EndInteractionParams>) {
-  const map = await readMap(store);
+type EndInteractionInput = z.infer<typeof EndInteractionParams>;
+
+/** The link end_interaction ends, or why not; shared with its confirm line. */
+function endable(
+  map: TeamMap,
+  params: EndInteractionInput
+): { link: TeamInteraction } | { ended: false; reason: "not_found" | "example" } {
   const link = map.links.find((l) => l.id === params.interactionId);
   if (!link) return { ended: false as const, reason: "not_found" };
   if (isExampleId(link.id)) return { ended: false as const, reason: "example" };
+  return { link };
+}
+
+async function endInteraction(store: Store, params: EndInteractionInput) {
+  const found = endable(await readMap(store), params);
+  if ("reason" in found) return found;
+  const { link } = found;
   if (link.status !== "ended")
     await store.putLink({ ...link, status: "ended", updatedAt: nowIso() });
   return { ended: true as const };
+}
+
+/**
+ * end_interaction's confirm card line: the link as the page's list says it,
+ * both teams by name and the way they work together ("“Platform” →
+ * “Payments”, facilitating"), never their ids; "Already ended" when it is.
+ * Null, for the arguments read one by one, when end_interaction would refuse.
+ */
+async function endInteractionDetail(params: EndInteractionInput): Promise<string | null> {
+  const map = await readMap(browserStore);
+  const found = endable(map, params);
+  if ("reason" in found) return null;
+  const line = linkConfirmLine(found.link, {}, map.teams);
+  if (!line) return null;
+  return found.link.status === "ended"
+    ? detailLine([
+        ["", line],
+        ["Already ended", ""],
+      ])
+    : line;
 }
 
 registry.register({
@@ -536,6 +641,7 @@ registry.register({
   description:
     "Mark how two teams worked together as ended (the page's End), keeping it on the map's list: {interactionId}. Returns {ended: true} or {ended: false, reason: 'not_found' | 'example'}.",
   paramsSchema: EndInteractionParams,
+  confirmDetail: endInteractionDetail,
   handler: (p) => endInteraction(browserStore, p),
   mcpHandler: (p, ctx) => endInteraction(serverStore(ctx.userId), p),
 });
@@ -557,11 +663,14 @@ const RecordLoadParams = z.object({
     .describe("When it was taken, YYYY-MM-DD; default today."),
 });
 
-async function recordLoad(
-  store: Store,
-  params: z.infer<typeof RecordLoadParams>,
-  onServer: boolean
-) {
+type RecordLoadInput = z.infer<typeof RecordLoadParams>;
+
+/**
+ * What record_load saves, or its refusal: the team, the day, and the counts
+ * as checked, a statement with too few answers held back. Shared with its
+ * confirm line, so the card reads the rules the write does.
+ */
+async function planRecordLoad(store: Store, params: RecordLoadInput, onServer: boolean) {
   const inst = await loadCheck();
   if (!inst) return { recorded: false as const, reason: "The load check couldn't load." };
   const map = await readMap(store);
@@ -590,6 +699,13 @@ async function recordLoad(
       message: `Every statement had fewer than ${minN} answers, so there is nothing to save.`,
     };
   }
+  return { inst, team, date, minN, responses: checked.responses, counts };
+}
+
+async function recordLoad(store: Store, params: RecordLoadInput, onServer: boolean) {
+  const plan = await planRecordLoad(store, params, onServer);
+  if ("reason" in plan) return plan;
+  const { inst, team, date, minN, counts } = plan;
   const at = nowIso();
   const round: AssessmentRound = {
     id: newAssessmentRoundId(),
@@ -601,7 +717,7 @@ async function recordLoad(
     audience: "team",
     subject: team.id,
     source: "count",
-    responses: checked.responses,
+    responses: plan.responses,
     minN,
     counts,
     createdAt: at,
@@ -617,6 +733,26 @@ async function recordLoad(
   };
 }
 
+/**
+ * record_load's confirm card line: the load check by its team's name and
+ * its day, as a round is named, then how many people answered and how many
+ * statements it keeps ("Load check: “Payments”, 8 Dec 2026 · Responses: 5 ·
+ * 8 statements"), never the statements' ids. It reads record_load's own
+ * plan; null, for the arguments read one by one, when record_load would
+ * refuse.
+ */
+async function recordLoadDetail(params: RecordLoadInput): Promise<string | null> {
+  const plan = await planRecordLoad(browserStore, params, false);
+  if ("reason" in plan) return null;
+  const day = dateWords(plan.date);
+  const team = quotedWords(plan.team.name);
+  return detailLine([
+    ["Load check", day ? `${team}, ${day}` : team],
+    ["Responses", String(plan.responses)],
+    ["", countWords(Object.keys(plan.counts).length, "statement")],
+  ]);
+}
+
 registry.register({
   id: "tool.team_topologies.record_load",
   toolId: "tool.team_topologies",
@@ -626,6 +762,7 @@ registry.register({
   description:
     "Save a team's load check as totals only, as the page's Enter counts does, from paper slips or a show of hands: {teamId, responses (people who answered), counts: {statementId: [5 counts, Rarely … Almost always]} (list_state's check lists the statements), date? (YYYY-MM-DD, not in the future; default today; over MCP the server's UTC day and the day after it are accepted)}. Needs at least 3 people and no statement with more answers than people; a statement with fewer than 3 answers is held back. A higher score means more load. Returns {recorded: true, roundId, overall|null, band|null ('Manageable' | 'Stretched' | 'Too much')} or {recorded: false, reason: 'not_found' | 'example' | 'future_date' | 'bad_date' | 'bad_counts', message?}.",
   paramsSchema: RecordLoadParams,
+  confirmDetail: recordLoadDetail,
   handler: (p) => recordLoad(browserStore, p, false),
   mcpHandler: (p, ctx) => recordLoad(serverStore(ctx.userId), p, true),
 });
@@ -636,13 +773,22 @@ const RemoveTeamParams = z.object({
   teamId: z.string().min(1).describe("The team's id (see list_state)."),
 });
 
-async function removeTeam(store: Store, params: z.infer<typeof RemoveTeamParams>) {
+type RemoveTeamInput = z.infer<typeof RemoveTeamParams>;
+
+/** The team remove_team removes with the links and load checks that go with it, or why not. */
+async function planRemoveTeam(store: Store, params: RemoveTeamInput) {
   const map = await readMap(store);
   const team = map.teams.find((t) => t.id === params.teamId);
   if (!team) return { removed: false as const, reason: "not_found" };
   if (isExampleId(team.id)) return { removed: false as const, reason: "example" };
   const rawRounds = (await store.rounds()) as AssessmentRound[];
-  const gone = teamRemoval(team.id, map.links, rawRounds);
+  return { team, gone: teamRemoval(team.id, map.links, rawRounds) };
+}
+
+async function removeTeam(store: Store, params: RemoveTeamInput) {
+  const plan = await planRemoveTeam(store, params);
+  if ("reason" in plan) return plan;
+  const { team, gone } = plan;
   for (const l of gone.links) await store.dropLink(l.id);
   for (const r of gone.rounds) await store.dropRound(r.id);
   await store.dropTeam(team.id);
@@ -651,6 +797,25 @@ async function removeTeam(store: Store, params: z.infer<typeof RemoveTeamParams>
     interactionsRemoved: gone.links.length,
     roundsRemoved: gone.rounds.length,
   };
+}
+
+/**
+ * remove_team's confirm card line: the team by its name, then the links and
+ * load checks that go with it, as the page's Deleted toast counts them
+ * ("Team: “Payments” · Also removes its 2 links and 3 load checks"). Null,
+ * for the arguments read one by one, when remove_team would refuse.
+ */
+async function removeTeamDetail(params: RemoveTeamInput): Promise<string | null> {
+  const plan = await planRemoveTeam(browserStore, params);
+  if ("reason" in plan) return null;
+  const { links, rounds } = plan.gone;
+  const parts = [
+    ...(links.length > 0 ? [countWords(links.length, "link")] : []),
+    ...(rounds.length > 0 ? [countWords(rounds.length, "load check")] : []),
+  ];
+  const fields: DetailField[] = [["Team", quotedWords(plan.team.name)]];
+  if (parts.length > 0) fields.push([`Also removes its ${parts.join(" and ")}`, ""]);
+  return detailLine(fields);
 }
 
 registry.register({
@@ -662,6 +827,7 @@ registry.register({
   description:
     "Remove a team from the Team Types map, with every link it is in and its load checks: {teamId}. The page offers Undo; an agent's removal is final, so confirm with the user first. Returns {removed: true, interactionsRemoved, roundsRemoved} or {removed: false, reason: 'not_found' | 'example' (Clear example on the page removes the example)}.",
   paramsSchema: RemoveTeamParams,
+  confirmDetail: removeTeamDetail,
   handler: (p) => removeTeam(browserStore, p),
   mcpHandler: (p, ctx) => removeTeam(serverStore(ctx.userId), p),
 });

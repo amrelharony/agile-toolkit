@@ -14,7 +14,11 @@
  *      the user's own checks (never the example's); missing, unknown and
  *      future refused
  *   5. record_audit, add_step and set_step: their writes and refusals
- *   6. the MCP path reads and writes the user's rows
+ *   6. confirm cards: record_check and record_audit name the check or audit
+ *      and count the answers in the page's words; add_step names the area by
+ *      its label and the step; set_step names the step,
+ *      the status, a cleared due date and the evidence; null on each refusal
+ *   7. the MCP path reads and writes the user's rows
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -557,6 +561,118 @@ describe("tool.sm_growth.add_step and set_step", () => {
       updated: false,
       reason: "full",
     });
+  });
+});
+
+describe("tool.sm_growth confirm cards", () => {
+  const detail = async (id: string, p: Record<string, unknown>) => {
+    const a = action(id);
+    return a.confirmDetail!(a.paramsSchema.parse(p) as never);
+  };
+
+  it("names the check it saves, how many statements and each rating's count, null when it would refuse", async () => {
+    useWorkspaceStore.setState({
+      assessmentRounds: [check("2026-11-01", 3), check("2026-08-01", 3, exampleId("smg-check-1"))],
+    });
+    const answers = {
+      ...ratings(4),
+      ...Object.fromEntries(STATEMENTS.slice(0, 4).map((s) => [s, 1])),
+    };
+    expect(await detail("record_check", { answers, day: "2026-11-15" })).toBe(
+      "My check: “Round 2”, 15 Nov 2026 · 32 statements rated · 4 Not yet, 28 Reliably"
+    );
+    const some = ratings(3);
+    delete some["refl-notes"];
+    expect(await detail("record_check", { answers: some })).toBeNull();
+    expect(await detail("record_check", { answers: { ...ratings(3), "made-up": 2 } })).toBeNull();
+    expect(await detail("record_check", { answers: ratings(3), day: "2999-01-01" })).toBeNull();
+  });
+
+  it("names the audit by its day, how many lines and each answer's count, null when it would refuse", async () => {
+    const answers = auditAnswers("yes", {
+      "plan-why": "not-sure",
+      "daily-plan": "no",
+      "review-next": "partly",
+      "retro-dod": "partly",
+    });
+    expect(await detail("record_audit", { answers, day: "2026-12-01" })).toBe(
+      "Scrum audit: 1 Dec 2026 · 28 lines answered · 24 Yes, 2 Partly, 1 No, 1 Not sure"
+    );
+    const some = auditAnswers("yes");
+    delete some["daily-plan"];
+    expect(await detail("record_audit", { answers: some })).toBeNull();
+    expect(
+      await detail("record_audit", { answers: { ...auditAnswers("no"), nope: "yes" } })
+    ).toBeNull();
+    expect(
+      await detail("record_audit", { answers: auditAnswers("no"), day: "2999-01-01" })
+    ).toBeNull();
+  });
+
+  it("names the step by its text, the status it moves to, a cleared due date and the evidence", async () => {
+    useWorkspaceStore.setState({ smGrowthSteps: [step({ due: "2026-12-20" })] });
+    expect(
+      await detail("set_step", {
+        stepId: "gstep_s1",
+        status: "done",
+        due: null,
+        evidence: "Tried it twice",
+      })
+    ).toBe(
+      "Step: “Open every event with its purpose” · Status: Done · Clears the due date · 1 more"
+    );
+    expect(await detail("set_step", { stepId: "gstep_s1", due: "2026-12-24" })).toBe(
+      "Step: “Open every event with its purpose” · Due: 24 Dec 2026"
+    );
+    // Its own status again changes nothing, so the card leaves it out.
+    expect(
+      await detail("set_step", { stepId: "gstep_s1", status: "todo", evidence: "Tried it twice" })
+    ).toBe("Step: “Open every event with its purpose” · Adds evidence: “Tried it twice”");
+  });
+
+  it("names the area by its label and the step add_step adds, null when it would refuse", async () => {
+    const card = await detail("add_step", {
+      area: "product",
+      text: "Pair with the Product Owner weekly",
+      due: "2026-12-20",
+    });
+    expect(card).toBe(
+      "Area: Helping the Product Owner · Step: “Pair with the Product Owner weekly” · Due: 20 Dec 2026"
+    );
+    expect(await detail("add_step", { area: "events", text: "Ask why", why: "Lowest area" })).toBe(
+      "Area: Events that work · Step: “Ask why” · Why: “Lowest area”"
+    );
+    useWorkspaceStore.setState({
+      smGrowthSteps: [
+        step(),
+        ...Array.from({ length: 29 }, (_, i) => step({ id: `s${i}`, text: `Step ${i}` })),
+      ],
+    });
+    expect(await detail("add_step", { area: "nope", text: "x" })).toBeNull();
+    expect(
+      await detail("add_step", { area: "events", text: " open every event with its PURPOSE " })
+    ).toBeNull();
+    expect(await detail("add_step", { area: "events", text: "One more" })).toBeNull();
+  });
+
+  it("is null for each step set_step refuses", async () => {
+    const full = Array.from({ length: 10 }, (_, i) => ({
+      id: `e${i}`,
+      day: "2026-11-01",
+      text: "x",
+    }));
+    useWorkspaceStore.setState({
+      smGrowthSteps: [
+        step({ id: "ev", evidence: full }),
+        step({ id: exampleId("x") }),
+        step({ id: "closed", status: "dropped", text: "Closed" }),
+        ...Array.from({ length: 29 }, (_, i) => step({ id: `s${i}`, text: `Step ${i}` })),
+      ],
+    });
+    expect(await detail("set_step", { stepId: "nope", status: "doing" })).toBeNull();
+    expect(await detail("set_step", { stepId: exampleId("x"), status: "doing" })).toBeNull();
+    expect(await detail("set_step", { stepId: "ev", evidence: "more" })).toBeNull();
+    expect(await detail("set_step", { stepId: "closed", status: "todo" })).toBeNull();
   });
 });
 

@@ -327,6 +327,18 @@ describe("tool.product_canvas.create_canvas", () => {
     });
     expect(stored(out.id)!.sections.problem[0].text).toBe(why);
   });
+
+  it("says the format on the confirm card by the name the page gives it", async () => {
+    const a = registry.get("tool.product_canvas.create_canvas")!;
+    const detail = (params: Record<string, unknown>) =>
+      a.confirmDetail!(a.paramsSchema.parse(params) as never);
+    expect(await detail({ format: "pr-faq", title: "Tap to pay" })).toBe(
+      "Format: PR/FAQ · Title: “Tap to pay”"
+    );
+    expect(await detail({ format: "lean-ux", title: "Queue", fromGoal: true })).toBe(
+      "Format: Lean UX canvas · Title: “Queue” · Starts from the Product Goal"
+    );
+  });
 });
 
 describe("tool.product_canvas writes", () => {
@@ -360,7 +372,7 @@ describe("tool.product_canvas writes", () => {
     expect(stored("pcanvas_1")!.updatedAt).not.toBe(STAMP);
   });
 
-  it("add_items' and set_field's confirm cards name the box by its label and quote its words", async () => {
+  it("add_items' and set_field's confirm cards name the box by its label and quote its words, add_items the canvas too", async () => {
     const detail = (name: string, params: Record<string, unknown>) => {
       const a = registry.get(`tool.product_canvas.${name}`)!;
       return a.confirmDetail!(a.paramsSchema.parse(params));
@@ -371,14 +383,16 @@ describe("tool.product_canvas writes", () => {
         section: "gains",
         items: [{ text: "One-click export" }, { text: "Saved filters" }, { text: "Dark mode" }],
       })
-    ).toBe("Box: What they hope for · Lines: “One-click export”, “Saved filters” and 1 more");
+    ).toBe(
+      "Canvas: “Tapline” · Box: What they hope for · Lines: “One-click export”, “Saved filters” and 1 more"
+    );
     expect(
       await detail("add_items", {
         canvasId: "pcanvas_1",
         section: "pains",
         items: [{ text: "Rent" }],
       })
-    ).toBe("Box: What gets in the way · Line: “Rent”");
+    ).toBe("Canvas: “Tapline” · Box: What gets in the way · Line: “Rent”");
     expect(
       await detail("set_field", {
         canvasId: "pcanvas_pr",

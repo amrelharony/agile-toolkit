@@ -28,6 +28,7 @@
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { registry } from "../registry";
+import { dateWords, detailLine, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities, serverUpsertEntity } from "../server-store";
 import {
@@ -39,6 +40,7 @@ import {
   type ProductMetric,
 } from "@/lib/stores/workspace-types";
 import { todayLocalISO } from "@/lib/utils/formatters";
+import { formatMetric } from "@/lib/hypotheses/model";
 import { latestCheckInDay } from "@/lib/okrs/progress";
 import { productGoalLine } from "@/lib/product-goal/model";
 import { isExampleId } from "@/lib/utils/example-id";
@@ -59,6 +61,7 @@ import {
   usableMetrics,
   validateReading,
   withReading,
+  type ReadingValues,
 } from "@/lib/product-metrics/model";
 import { METRIC_FRAMEWORKS, metricTemplates } from "@/lib/product-metrics/templates";
 
@@ -184,20 +187,43 @@ const AddReadingParams = z.object({
   note: z.string().trim().max(READING_NOTE_MAX).optional(),
 });
 
-async function addReading(store: MetricsStore, p: z.infer<typeof AddReadingParams>) {
-  const all = await store.all();
+/** What add_reading writes, or why not ("invalid": the form's own check, which the verb throws). */
+type ReadingPlan =
+  | { reason: "not_found" | "older_than_kept" }
+  | { reason: "invalid"; message: string }
+  | {
+      metric: ProductMetric;
+      next: ProductMetric;
+      readingId: string;
+      reading: ReadingValues;
+      replaced: boolean;
+    };
+
+/**
+ * add_reading's plan: the metric with the reading added (one a day, the
+ * newest 52 kept), or why not. Writes nothing: shared by the write and its
+ * confirm card.
+ */
+function planReading(
+  all: readonly ProductMetric[],
+  p: z.infer<typeof AddReadingParams>,
+  onServer: boolean
+): ReadingPlan {
   const metric = all.find((m) => m.id === p.metricId);
-  if (!metric) return { recorded: false as const, reason: "not_found" as const };
+  if (!metric) return { reason: "not_found" };
   const today = todayLocalISO();
   const checked = validateReading(
     { date: p.date ?? today, value: String(p.value), note: p.note ?? "" },
-    latestCheckInDay(today, store.onServer)
+    latestCheckInDay(today, onServer)
   );
   if (!checked.ok) {
-    throw new Error(`${Object.values(checked.errors).join(" ")} Nothing was saved.`);
+    return {
+      reason: "invalid",
+      message: `${Object.values(checked.errors).join(" ")} Nothing was saved.`,
+    };
   }
-  const now = new Date().toISOString();
   const readingId = `${READING_ID_PREFIX}${nanoid(8)}`;
+  const reading = checked.values;
   const {
     metric: next,
     replaced,
@@ -206,23 +232,55 @@ async function addReading(store: MetricsStore, p: z.infer<typeof AddReadingParam
     metric,
     {
       id: readingId,
-      date: checked.values.date,
-      value: checked.values.value,
-      ...(checked.values.note ? { note: checked.values.note } : {}),
+      date: reading.date,
+      value: reading.value,
+      ...(reading.note ? { note: reading.note } : {}),
     },
-    now
+    new Date().toISOString()
   );
-  if (!kept) return { recorded: false as const, reason: "older_than_kept" as const };
+  if (!kept) return { reason: "older_than_kept" };
+  return { metric, next, readingId, reading, replaced };
+}
+
+async function addReading(store: MetricsStore, p: z.infer<typeof AddReadingParams>) {
+  const plan = planReading(await store.all(), p, store.onServer);
+  if ("reason" in plan) {
+    if (plan.reason === "invalid") throw new Error(plan.message);
+    return { recorded: false as const, reason: plan.reason };
+  }
+  const { next, readingId, reading, replaced } = plan;
   await store.put([next]);
   const latest = latestReading(next);
   return {
     recorded: true as const,
     readingId,
-    date: checked.values.date,
+    date: reading.date,
     replaced,
     latest: latest ? { date: latest.date, value: latest.value } : null,
     change: metricChange(next)?.delta ?? null,
   };
+}
+
+/**
+ * add_reading's confirm card line, in the words of the page's reading form:
+ * the metric by its name, the value with its unit, the day and the note
+ * ("Metric: “Weekly teams” · Value: 42 teams · Day: 8 Dec 2026"), and when
+ * the day has a reading already, that this one replaces it. Null, for the
+ * arguments read one by one, when add_reading would refuse or throw (its
+ * own plan).
+ */
+function addReadingDetail(p: z.infer<typeof AddReadingParams>): string | null {
+  const plan = planReading(ws().productMetrics ?? [], p, false);
+  if ("reason" in plan) return null;
+  const { metric, reading, replaced } = plan;
+  const fields: DetailField[] = [
+    ["Metric", quotedWords(metric.name)],
+    ["Value", formatMetric(reading.value, metric.unit)],
+    ["Day", dateWords(reading.date) ?? reading.date],
+  ];
+  if (replaced) fields.push(["Replaces that day's reading", ""]);
+  if (reading.note) fields.push(["Note", quotedWords(reading.note)]);
+  return detailLine(fields, 4);
 }
 
 registry.register({
@@ -233,6 +291,7 @@ registry.register({
   description:
     "Record one dated reading on a product metric (also an EBM measure's reading). A second reading on the same day replaces the first; the newest 52 are kept, so a reading older than all 52 is not saved. The day defaults to today and can't be later. Returns {recorded: true, readingId, date, replaced, latest: {date, value}, change (latest − the reading before, or null)} or {recorded: false, reason: not_found | older_than_kept}.",
   paramsSchema: AddReadingParams,
+  confirmDetail: addReadingDetail,
   handler: async (p) => addReading(browserStore, p),
   mcpHandler: async (p, ctx) => addReading(serverStore(ctx.userId), p),
 });
@@ -316,11 +375,29 @@ registry.register({
 // ──────── tool.product_metrics.set_north_star ────────
 const NorthStarParams = z.object({ metricId: z.string().min(1).max(200) });
 
-async function setNorthStar(store: MetricsStore, p: z.infer<typeof NorthStarParams>) {
-  const all = await store.all();
+/** What set_north_star writes, or why not ("invalid": the page's rules, which the verb throws). */
+type NorthStarPlan =
+  | { reason: "not_found" | "already" }
+  | { reason: "invalid"; message: string }
+  | {
+      target: ProductMetric;
+      previous: ProductMetric | undefined;
+      cleared: ProductMetric | null;
+      next: ProductMetric;
+    };
+
+/**
+ * set_north_star's plan: the metric made the North Star and the old one (of
+ * the same kind, real or example) made a plain metric, or why not. Writes
+ * nothing: shared by the write and its confirm card.
+ */
+function planNorthStar(
+  all: readonly ProductMetric[],
+  p: z.infer<typeof NorthStarParams>
+): NorthStarPlan {
   const target = all.find((m) => m.id === p.metricId);
-  if (!target) return { set: false as const, reason: "not_found" as const };
-  if (target.role === "north-star") return { set: false as const, reason: "already" as const };
+  if (!target) return { reason: "not_found" };
+  if (target.role === "north-star") return { reason: "already" };
   const now = new Date().toISOString();
   const example = isExampleId(target.id);
   const previous = all.find(
@@ -330,7 +407,19 @@ async function setNorthStar(store: MetricsStore, p: z.infer<typeof NorthStarPara
   const next: ProductMetric = { ...target, role: "north-star", updatedAt: now };
   const after = all.map((m) => (m.id === cleared?.id ? cleared : m));
   const problems = metricRuleProblems(next, after);
-  if (problems.length > 0) throw new Error(`${problems.join(" ")} Nothing was saved.`);
+  if (problems.length > 0) {
+    return { reason: "invalid", message: `${problems.join(" ")} Nothing was saved.` };
+  }
+  return { target, previous, cleared, next };
+}
+
+async function setNorthStar(store: MetricsStore, p: z.infer<typeof NorthStarParams>) {
+  const plan = planNorthStar(await store.all(), p);
+  if ("reason" in plan) {
+    if (plan.reason === "invalid") throw new Error(plan.message);
+    return { set: false as const, reason: plan.reason };
+  }
+  const { previous, cleared, next } = plan;
   if (cleared) {
     const { role: _r, ...rest } = cleared;
     void _r;
@@ -338,6 +427,20 @@ async function setNorthStar(store: MetricsStore, p: z.infer<typeof NorthStarPara
   }
   await store.put([next]);
   return { set: true as const, metricId: next.id, previous: previous?.id ?? null };
+}
+
+/**
+ * set_north_star's confirm card line: the metric by its name, and the North
+ * Star it replaces, which becomes a plain metric ("Metric: “Weekly teams” ·
+ * Replaces: “Monthly revenue”"). Null, for the arguments read one by one,
+ * when set_north_star would refuse or throw (its own plan).
+ */
+function northStarDetail(p: z.infer<typeof NorthStarParams>): string | null {
+  const plan = planNorthStar(ws().productMetrics ?? [], p);
+  if ("reason" in plan) return null;
+  const fields: DetailField[] = [["Metric", quotedWords(plan.target.name)]];
+  if (plan.previous) fields.push(["Replaces", quotedWords(plan.previous.name)]);
+  return detailLine(fields);
 }
 
 registry.register({
@@ -348,6 +451,7 @@ registry.register({
   description:
     "Make a product metric the North Star. The current North Star becomes a plain metric first (one North Star at a time). Agree it with the user before calling: the North Star is the one number the whole product works towards. Returns {set: true, metricId, previous: metricId | null} or {set: false, reason: not_found | already}.",
   paramsSchema: NorthStarParams,
+  confirmDetail: northStarDetail,
   handler: async (p) => setNorthStar(browserStore, p),
   mcpHandler: async (p, ctx) => setNorthStar(serverStore(ctx.userId), p),
 });

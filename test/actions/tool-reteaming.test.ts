@@ -11,7 +11,10 @@
  *      checklist, every refusal named
  *   4. set_people / set_status / check_item / remove_reteaming: writes and
  *      their refusals, examples refused; check_item's confirm card says
- *      whether it ticks or unticks, and names the line
+ *      whether it ticks or unticks, and names the line; set_people's,
+ *      set_status' and remove_reteaming's name the change (set_people with
+ *      its people and who a replace takes off, set_status with its status
+ *      and day, as the page labels them)
  *   5. the MCP path reads and writes the user's rows
  */
 
@@ -221,6 +224,44 @@ describe("tool.reteaming writes", () => {
     ).toEqual({ updated: false, reason: "unknown_team", teams: ["Nowhere"] });
   });
 
+  it("names the change and quotes the people on set_people's confirm card, and who a replace takes off", async () => {
+    const action = registry.get("tool.reteaming.set_people")!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    useWorkspaceStore.setState({
+      reteamings: [
+        change(),
+        change({ id: "reteam_2", title: "Cards grows" }),
+        change({ id: exampleId("r") }),
+      ],
+    });
+    // Each person as the change will spell them.
+    expect(
+      await detail({
+        reteamingId: "reteam_1",
+        people: [
+          { label: "ana", to: null },
+          { label: "Lea", to: "Cards", role: "Tester" },
+          { label: "Bo", from: "Cards" },
+        ],
+      })
+    ).toBe("Change: “Payments splits” · People: “Ana”, “Lea” and 1 more");
+    expect(
+      await detail({ reteamingId: "reteam_1", people: [{ label: "sam" }], replace: true })
+    ).toBe("Change: “Payments splits” · People: “Sam” · Takes off: “Ana”");
+    // set_people would refuse: the card falls back to its own reading.
+    expect(
+      await detail({ reteamingId: "reteam_1", people: [{ label: "X", to: "Nowhere" }] })
+    ).toBeNull();
+    expect(await detail({ reteamingId: exampleId("r"), people: [{ label: "X" }] })).toBeNull();
+    expect(await detail({ reteamingId: "nope", people: [{ label: "X" }] })).toBeNull();
+    const many = Array.from({ length: 59 }, (_, i) => ({ id: `q${i}`, label: `P${i}` }));
+    useWorkspaceStore.setState({ reteamings: [change({ people: many })] });
+    expect(
+      await detail({ reteamingId: "reteam_1", people: [{ label: "New 1" }, { label: "New 2" }] })
+    ).toBeNull();
+  });
+
   it("sets the status: done dated, never after today, and examples refused", async () => {
     useWorkspaceStore.setState({ reteamings: [change(), change({ id: exampleId("r") })] });
     const today = new Date().toISOString().slice(0, 10);
@@ -244,6 +285,39 @@ describe("tool.reteaming writes", () => {
     expect(await run("tool.reteaming.set_status", { reteamingId: "nope", status: "done" })).toEqual(
       { set: false, reason: "not_found" }
     );
+  });
+
+  it("names the change on set_status' confirm card, with the status and day as the page says them", async () => {
+    const action = registry.get("tool.reteaming.set_status")!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    useWorkspaceStore.setState({
+      reteamings: [
+        change(),
+        change({ id: "reteam_2", title: "Cards joins Payments", date: "2026-11-20" }),
+        change({ id: exampleId("r") }),
+      ],
+    });
+    const done = await detail({ reteamingId: "reteam_1", status: "done", date: "2026-11-01" });
+    expect(done).toBe("Change: “Payments splits” · Status: Done · Day: 1 Nov 2026");
+    expect(done).not.toContain("reteam_");
+    // Done with no day given takes the planned day gone by, as it is saved.
+    expect(await detail({ reteamingId: "reteam_2", status: "done" })).toBe(
+      "Change: “Cards joins Payments” · Status: Done · Day: 20 Nov 2026"
+    );
+    expect(await detail({ reteamingId: "reteam_1", status: "planned", date: "2027-03-01" })).toBe(
+      "Change: “Payments splits” · Status: Planned · Day: 1 Mar 2027"
+    );
+    expect(await detail({ reteamingId: "reteam_2", status: "dropped" })).toBe(
+      "Change: “Cards joins Payments” · Status: Dropped"
+    );
+    // set_status would refuse: the card falls back to its own reading.
+    const today = new Date().toISOString().slice(0, 10);
+    expect(
+      await detail({ reteamingId: "reteam_1", status: "done", date: addDays(today, 5) })
+    ).toBeNull();
+    expect(await detail({ reteamingId: exampleId("r"), status: "done" })).toBeNull();
+    expect(await detail({ reteamingId: "nope", status: "idea" })).toBeNull();
   });
 
   it("dates done with no day given by the tab's own today, never the day ahead in UTC+14", async () => {
@@ -363,6 +437,17 @@ describe("tool.reteaming writes", () => {
       reason: "example",
     });
     expect((ws().reteamings ?? []).map((r) => r.id)).toEqual([exampleId("r")]);
+  });
+
+  it("names the change on remove_reteaming's confirm card", async () => {
+    const action = registry.get("tool.reteaming.remove_reteaming")!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    useWorkspaceStore.setState({ reteamings: [change(), change({ id: exampleId("r") })] });
+    expect(await detail({ reteamingId: "reteam_1" })).toBe("Change: “Payments splits”");
+    // remove_reteaming would refuse: the card falls back to its own reading.
+    expect(await detail({ reteamingId: exampleId("r") })).toBeNull();
+    expect(await detail({ reteamingId: "reteam_9" })).toBeNull();
   });
 });
 

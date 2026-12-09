@@ -20,6 +20,7 @@ import {
 import {
   BOARD_NAME,
   CLASS_LABEL,
+  WORKFLOW_TEXT_LABEL,
   WORKFLOW_TEXT_MAX,
   mergeWorkflow,
   policyStages,
@@ -56,25 +57,28 @@ import type { WorkflowController } from "./use-workflow";
 
 const LABEL: Record<TextKey, { label: string; hint?: string; placeholder?: string }> = {
   workItem: {
-    label: "What one work item is",
+    label: WORKFLOW_TEXT_LABEL.workItem,
     placeholder: "e.g. A customer request we change code for",
   },
   startPoint: {
-    label: "Work starts when",
+    label: WORKFLOW_TEXT_LABEL.startPoint,
     placeholder: "e.g. Someone pulls it into In progress",
   },
   finishPoint: {
-    label: "Work is finished when",
+    label: WORKFLOW_TEXT_LABEL.finishPoint,
     placeholder: "e.g. It is live and the asker knows",
   },
-  wipPolicy: { label: "WIP policy", placeholder: "e.g. When a column is full, help clear it" },
+  wipPolicy: {
+    label: WORKFLOW_TEXT_LABEL.wipPolicy,
+    placeholder: "e.g. When a column is full, help clear it",
+  },
   pullPolicy: {
-    label: "Pull policy",
+    label: WORKFLOW_TEXT_LABEL.pullPolicy,
     hint: "Which item to pull next.",
     placeholder: "e.g. Expedite first, then the oldest",
   },
   blockerPolicy: {
-    label: "Blocker policy",
+    label: WORKFLOW_TEXT_LABEL.blockerPolicy,
     hint: "What the team does when an item is blocked.",
     placeholder: "e.g. Flag it the same day and say why",
   },

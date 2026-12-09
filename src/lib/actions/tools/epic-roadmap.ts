@@ -24,6 +24,7 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import { detailLine, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import {
@@ -32,10 +33,10 @@ import {
   type Epic,
   type Story,
 } from "@/lib/stores/workspace-types";
-import { epicRollup, linkedStories } from "@/lib/roadmap/rollup";
+import { epicName, epicRollup, linkedStories } from "@/lib/roadmap/rollup";
 import { normalizeQuarter, quarterIndex } from "@/lib/roadmap/quarters";
 import { EPIC_COLORS, isEpicColorKey } from "@/lib/roadmap/palette";
-import { horizonOf, withHorizon, type HorizonColumn } from "@/lib/roadmap/horizons";
+import { HORIZON_LABEL, horizonOf, withHorizon, type HorizonColumn } from "@/lib/roadmap/horizons";
 
 const KIND_ER = "workspace:epicRoadmap";
 const KIND_STORY = "workspace:story";
@@ -215,6 +216,23 @@ function applyHorizon(
   };
 }
 
+/**
+ * set_horizon's confirm card line: the epic by its name and the column it
+ * moves to on the Now, Next, Later board, or, for null, that it follows its
+ * quarters again (the page's own words). Never the epic's id. Null, for the
+ * arguments read one by one, when set_horizon would refuse (no such epic).
+ */
+function setHorizonConfirmDetail(params: z.infer<typeof SetHorizonParams>): string | null {
+  const epic = browserDoc()?.epics.find((e) => e.id === params.epicId);
+  if (!epic) return null;
+  return detailLine([
+    ["Epic", quotedWords(epicName(epic))],
+    params.horizon
+      ? ["Move to", HORIZON_LABEL[params.horizon]]
+      : ["Follows its quarters again", ""],
+  ]);
+}
+
 registry.register({
   id: "tool.epic_roadmap.set_horizon",
   toolId: "tool.epic_roadmap",
@@ -224,6 +242,7 @@ registry.register({
   description:
     "Move an epic on the Now, Next, Later board by hand ('now', 'next' or 'later'), or set it back to follow its quarters (null). Its quarters never change, and a done epic still shows under Done. Returns {updated: true, horizon (where it now shows: now, next, later or done), from ('set', 'quarters', 'none' or 'done')}, or {updated: false, reason: 'not_found'}.",
   paramsSchema: SetHorizonParams,
+  confirmDetail: setHorizonConfirmDetail,
   handler: async (params) => {
     const out = applyHorizon(browserDoc(), ws().stories ?? [], params);
     if (!out) return { updated: false, reason: "not_found" };
@@ -263,6 +282,27 @@ function linked(
   return next;
 }
 
+/**
+ * link_story's and unlink_story's confirm card line: the story by its title
+ * and the epic by its name, as the page's toast names them, never their ids
+ * (an unlink from an epic no longer on the roadmap names the story alone).
+ * Null, for the arguments read one by one, when nothing would change (the
+ * handler's own check: an unknown story or epic, a story already linked to
+ * it, or one not linked to it).
+ */
+function linkConfirmDetail(
+  { storyId, epicId }: z.infer<typeof LinkParams>,
+  link: boolean
+): string | null {
+  const story = (ws().stories ?? []).find((s) => s.id === storyId) ?? null;
+  const doc = browserDoc();
+  if (!story || !linked(story, doc, epicId, link)) return null;
+  const epic = doc?.epics.find((e) => e.id === epicId);
+  const fields: DetailField[] = [["Story", quotedWords(story.title)]];
+  if (epic) fields.push(["Epic", quotedWords(epicName(epic))]);
+  return detailLine(fields);
+}
+
 for (const link of [true, false]) {
   const name = link ? "link_story" : "unlink_story";
   registry.register({
@@ -275,6 +315,7 @@ for (const link of [true, false]) {
       ? "Link a workspace story to an epic (sets Story.epicId), so the epic's progress rolls up from it. Returns {changed} (false for an unknown story or epic, or when already linked)."
       : "Unlink a story from an epic (clears Story.epicId). Returns {changed} (false when it wasn't linked to that epic).",
     paramsSchema: LinkParams,
+    confirmDetail: (params) => linkConfirmDetail(params, link),
     handler: async ({ storyId, epicId }) => {
       const story = (ws().stories ?? []).find((s) => s.id === storyId) ?? null;
       const next = linked(story, browserDoc(), epicId, link);

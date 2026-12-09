@@ -26,6 +26,7 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import { detailLine, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import {
@@ -50,7 +51,7 @@ import {
   readBlockers,
   withImpedimentCluster,
 } from "@/lib/impediments/blockers";
-import { defaultClusterSide } from "@/lib/impediments/clusters";
+import { BLOCK_SIDE_LABEL, defaultClusterSide } from "@/lib/impediments/clusters";
 import {
   daysOverdue,
   impedimentAgeDays,
@@ -297,7 +298,13 @@ const EXAMPLE_ERROR = {
   hint: "That is an example from Load example; cluster the team's own blockers instead.",
 };
 
-async function setCluster(store: BlockerStore, p: z.infer<typeof ClusterParams>) {
+/**
+ * What set_cluster writes and what it names: the impediment, story or card
+ * by its title, `save` (null when nothing changes) and what the verb
+ * returns; or why not: an example, no such item, or no spell there. Writes
+ * nothing, so the confirm card reads the same rules.
+ */
+async function planCluster(store: BlockerStore, p: z.infer<typeof ClusterParams>) {
   if (isExampleId(p.id)) return EXAMPLE_ERROR;
   const cluster = p.cluster === null ? null : cleanClusterName(p.cluster);
   const side: BlockSide | undefined =
@@ -320,8 +327,12 @@ async function setCluster(store: BlockerStore, p: z.infer<typeof ClusterParams>)
     }
     // The side the spell branch writes too: the one given, else the default cluster's.
     const next = withImpedimentCluster(current, cluster, side);
-    if (next !== current) await store.putImpediment(next);
-    return { ...done, side: cluster ? (next.blockSide ?? null) : null };
+    return {
+      ok: true as const,
+      title: current.title,
+      save: next !== current ? () => store.putImpediment(next) : null,
+      result: { ...done, side: cluster ? (next.blockSide ?? null) : null },
+    };
   }
   const note =
     cluster === null ? { cluster: "", side: null } : { cluster, ...(side ? { side } : {}) };
@@ -338,8 +349,12 @@ async function setCluster(store: BlockerStore, p: z.infer<typeof ClusterParams>)
     }
     const next = withSpellNote(current, note, opts);
     if (!next) return noSpell;
-    if (next !== current) await store.putStory(next, current);
-    return done;
+    return {
+      ok: true as const,
+      title: current.title,
+      save: next !== current ? () => store.putStory(next, current) : null,
+      result: done,
+    };
   }
   const board = await store.board();
   const card = cardsOf(board).find((c) => c.id === p.id);
@@ -348,13 +363,51 @@ async function setCluster(store: BlockerStore, p: z.infer<typeof ClusterParams>)
   }
   const nextCard = withSpellNote(card, note, opts);
   if (!nextCard) return noSpell;
-  if (nextCard !== card) {
-    await store.putBoard(
-      { ...board, cards: board.cards.map((c) => (c.id === p.id ? nextCard : c)) },
-      board
-    );
-  }
-  return done;
+  return {
+    ok: true as const,
+    title: card.title,
+    save:
+      nextCard !== card
+        ? () =>
+            store.putBoard(
+              { ...board, cards: board.cards.map((c) => (c.id === p.id ? nextCard : c)) },
+              board
+            )
+        : null,
+    result: done,
+  };
+}
+
+async function setCluster(store: BlockerStore, p: z.infer<typeof ClusterParams>) {
+  const plan = await planCluster(store, p);
+  if (!plan.ok) return plan;
+  if (plan.save) await plan.save();
+  return plan.result;
+}
+
+const CLUSTER_TARGET: Record<z.infer<typeof ClusterParams>["kind"], string> = {
+  impediment: "Impediment",
+  story: "Story",
+  card: "Card",
+};
+
+/**
+ * set_cluster's confirm card line: the impediment, story or card by its
+ * title, the cluster by its name ("Clears the cluster" for null), and the
+ * side it gets as the page's "Inside or outside the team" picker says it.
+ * Never an id. Null, for the arguments read one by one, when set_cluster
+ * would refuse.
+ */
+async function clusterDetail(p: z.infer<typeof ClusterParams>): Promise<string | null> {
+  const plan = await planCluster(browserBlockers, p);
+  if (!plan.ok) return null;
+  const { cluster, side } = plan.result;
+  const fields: DetailField[] = [
+    [CLUSTER_TARGET[p.kind], quotedWords(plan.title)],
+    cluster ? ["Cluster", quotedWords(cluster)] : ["Clears the cluster", ""],
+  ];
+  if (cluster && side) fields.push(["Inside or outside the team", BLOCK_SIDE_LABEL[side]]);
+  return detailLine(fields);
 }
 
 registry.register({
@@ -366,6 +419,7 @@ registry.register({
   description:
     "Put a blocker in a cluster, or clear it: an impediment (its cluster and blockSide), or a blocked spell on a story or a Flow-board card (by spellFrom, default the open one; a card or story blocked since before tracking gets a new spell for the note). Returns {ok: true, kind, id, cluster | null, side | null}, or {ok: false, error: not_found | no_spell | example_item, hint}.",
   paramsSchema: ClusterParams,
+  confirmDetail: clusterDetail,
   handler: async (p) => setCluster(browserBlockers, p),
   mcpHandler: async (p, ctx) => setCluster(serverBlockers(ctx.userId), p),
 });

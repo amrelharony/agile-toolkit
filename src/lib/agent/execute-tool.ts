@@ -406,6 +406,9 @@ function askQuestion(tool: string, verb: string): string {
   return `${head} ${withArticle(lead, object)} ${into} ${where}?`;
 }
 
+/** Words in -s that are no plural ("Create a canvas", not "Create canvas"). */
+const SINGULAR_IN_S: ReadonlySet<string> = new Set(["canvas"]);
+
 /** The verb's thing with the article it reads best with: "a card", "this card", "the order", "stories". */
 function withArticle(verb: string, object: string[]): string {
   const thing = object.join(" ");
@@ -414,9 +417,9 @@ function withArticle(verb: string, object: string[]): string {
   // Already says which, a participle on its own ("Mark resolved", not "a
   // weighted criterion" or "this red team finding"), or a plural ("Add
   // stories"). A singular in -is or -us is no plural: "a root cause
-  // analysis", "a hypothesis", "the status".
+  // analysis", "a hypothesis", "the status"; nor is a canvas.
   const participle = object.length === 1 && /(?:ed|ing)$/.test(first);
-  const plural = /[^s]s$/.test(last) && !/(?:is|us)$/.test(last);
+  const plural = /[^s]s$/.test(last) && !/(?:is|us)$/.test(last) && !SINGULAR_IN_S.has(last);
   if (NO_ARTICLE.has(first) || participle || plural) return thing;
   if (verb === "set") return `the ${thing}`;
   if (!NEW_VERBS.has(verb)) return `this ${thing}`;
@@ -476,6 +479,9 @@ const SWITCH_PHRASES: Readonly<Record<string, SwitchPhrase>> = {
 /** Arguments that hold a 0-based position: the card counts from 1, as a person does. */
 const ZERO_BASED_KEYS: ReadonlySet<string> = new Set(["toIndex"]);
 
+/** How many objects deep the card reads fields: a patch, and an object inside it. */
+const NESTED_DEPTH = 2;
+
 /** An argument's name in words: "columnKey" → "Column", "capacityPoints" → "Capacity points". */
 function keyLabel(key: string): string {
   const own = KEY_LABELS[key];
@@ -508,6 +514,7 @@ function hiddenAsId(value: string): boolean {
  * update_item names its links in its own confirmDetail instead.
  */
 const ID_VALUE_KEYS: ReadonlySet<string> = new Set([
+  "copiedFrom",
   "supersededBy",
   "duplicateOf",
   "mergeInto",
@@ -606,13 +613,15 @@ function fieldWords(key: string, value: unknown, schema: unknown): string {
 /**
  * The arguments as [name, value] pairs in words. Ids are left out (a list of
  * them is counted), by their key or, under any key, when the value is one,
- * and an object's own fields stand in for it one level down,
- * so a workspace create's `entity` or an update's `patch` reads as its fields.
+ * and an object's own fields stand in for it, two levels down, so a
+ * workspace create's `entity` or an update's `patch` reads as its fields,
+ * and so does an object inside it (a test session's charter, a product
+ * canvas's intake), where the card used to show nothing for it.
  * `schema` is the arguments' schema, so a value it calls internal (an enum's,
  * a column's key) reads as words, unquoted. A switch with a phrase of its
  * own (SWITCH_PHRASES) reads as that phrase when on.
  */
-function fieldsOf(input: unknown, schema: unknown, nested = false): DetailField[] {
+function fieldsOf(input: unknown, schema: unknown, depth = 0): DetailField[] {
   if (!isPlainObject(input)) return [];
   const out: DetailField[] = [];
   for (const [key, value] of Object.entries(input)) {
@@ -622,7 +631,7 @@ function fieldsOf(input: unknown, schema: unknown, nested = false): DetailField[
     }
     const own = fieldSchema(schema, key);
     if (isPlainObject(value)) {
-      if (!nested) out.push(...fieldsOf(value, own, true));
+      if (depth < NESTED_DEPTH) out.push(...fieldsOf(value, own, depth + 1));
       continue;
     }
     const switched = typeof value === "boolean" ? SWITCH_PHRASES[key] : undefined;

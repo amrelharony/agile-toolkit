@@ -29,7 +29,7 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
-import { detailLine, quotedWords } from "../confirm-words";
+import { dateWords, detailLine, quotedList, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   serverDeleteEntity,
@@ -50,6 +50,7 @@ import {
 } from "@/lib/stores/workspace-types";
 import { readOrgTeams } from "@/lib/org/teams";
 import {
+  STATUS_LABELS,
   blankReteaming,
   checkInDay,
   checkInDue,
@@ -339,7 +340,15 @@ const SetPeopleParams = z.object({
     .describe("True: the change's people become exactly these (anyone not listed is taken off)."),
 });
 
-async function setPeople(store: Store, params: z.infer<typeof SetPeopleParams>) {
+type SetPeopleInput = z.infer<typeof SetPeopleParams>;
+
+/**
+ * The change's people after set_people, or why not (all but "too_big",
+ * which save checks): the change as it is, those kept before the listed
+ * ones go in, and the people it will have. Shared with its confirm line, so
+ * the card reads the rules the write does.
+ */
+async function planSetPeople(store: Store, params: SetPeopleInput) {
   const found = await writable(store, params.reteamingId);
   if (!("reteaming" in found)) return { updated: false as const, reason: found.reason };
   const r = found.reteaming;
@@ -356,6 +365,35 @@ async function setPeople(store: Store, params: z.infer<typeof SetPeopleParams>) 
   if (people.length > RETEAMING_MAX.people) {
     return { updated: false as const, reason: "full" as const };
   }
+  return { reteaming: r, keep, people };
+}
+
+/**
+ * set_people's confirm card line: the change by its title, the people
+ * listed as the change will spell them, and, with replace, who is taken
+ * off ("Change: “Split Checkout” · People: “Ana”, “Bo” · Takes off:
+ * “Cy”"). It reads set_people's own plan; null, for the arguments read one
+ * by one, when set_people would refuse.
+ */
+async function setPeopleDetail(params: SetPeopleInput): Promise<string | null> {
+  const plan = await planSetPeople(browserStore, params);
+  if ("reason" in plan) return null;
+  const listed = plan.people.filter((p) =>
+    params.people.some((q) => teamKey(q.label) === teamKey(p.label))
+  );
+  const off = plan.reteaming.people.filter((p) => !plan.keep.some((k) => k.id === p.id));
+  const fields: DetailField[] = [
+    ["Change", quotedWords(plan.reteaming.title)],
+    ["People", quotedList(listed.map((p) => p.label))],
+  ];
+  if (off.length > 0) fields.push(["Takes off", quotedList(off.map((p) => p.label))]);
+  return detailLine(fields);
+}
+
+async function setPeople(store: Store, params: SetPeopleInput) {
+  const plan = await planSetPeople(store, params);
+  if ("reason" in plan) return plan;
+  const { reteaming: r, keep, people } = plan;
   const added = people.filter((p) => !r.people.some((q) => q.id === p.id)).length;
   const problem = await save(store, { ...r, people });
   if (problem) return { updated: false as const, reason: problem };
@@ -377,6 +415,7 @@ registry.register({
   description:
     "Add or update a change's people by label (ignoring case): each one's team before ('from'), after ('to') and role, team names among the change's teams (null: not in these teams). A new person with only 'from' stays in that team. With replace, anyone not listed is taken off. Returns {updated: true, added, changed, removed, moves}, or {updated: false, reason}: 'not_found', 'example', 'unknown_team' (with teams), 'full' (60 people at most), 'too_big'.",
   paramsSchema: SetPeopleParams,
+  confirmDetail: setPeopleDetail,
   handler: (params) => setPeople(browserStore, params),
   mcpHandler: (params, ctx) => setPeople(serverStore(ctx.userId), params),
 });
@@ -391,7 +430,14 @@ const SetStatusParams = z.object({
   ),
 });
 
-async function setStatus(store: Store, params: z.infer<typeof SetStatusParams>) {
+type SetStatusInput = z.infer<typeof SetStatusParams>;
+
+/**
+ * The change set_status saves, or why not (all but "too_big", which save
+ * checks): the change as it is and with its status and day set. Shared with
+ * its confirm line, so the card reads the rules the write does.
+ */
+async function planSetStatus(store: Store, params: SetStatusInput) {
   const found = await writable(store, params.reteamingId);
   if (!("reteaming" in found)) return { set: false as const, reason: found.reason };
   // A day given may be up to today anywhere (UTC+14); with none, done is
@@ -407,9 +453,34 @@ async function setStatus(store: Store, params: z.infer<typeof SetStatusParams>) 
     params.date
   );
   if ("problem" in next) return { set: false as const, reason: "future_date" as const };
-  const problem = await save(store, next.reteaming);
+  return { reteaming: found.reteaming, next: next.reteaming };
+}
+
+async function setStatus(store: Store, params: SetStatusInput) {
+  const plan = await planSetStatus(store, params);
+  if ("reason" in plan) return plan;
+  const problem = await save(store, plan.next);
   if (problem) return { set: false as const, reason: problem };
-  return { set: true as const, status: params.status, date: next.reteaming.date ?? null };
+  return { set: true as const, status: params.status, date: plan.next.date ?? null };
+}
+
+/**
+ * set_status' confirm card line: the change by its title, the status as the
+ * page's Status menu labels it, and its day when the call sets one or done
+ * dates it ("Change: “Split Checkout” · Status: Done · Day: 2 Dec 2026"),
+ * never its id. It reads set_status' own plan; null, for the arguments read
+ * one by one, when set_status would refuse.
+ */
+async function setStatusDetail(params: SetStatusInput): Promise<string | null> {
+  const plan = await planSetStatus(browserStore, params);
+  if ("reason" in plan) return null;
+  const fields: DetailField[] = [
+    ["Change", quotedWords(plan.reteaming.title)],
+    ["Status", STATUS_LABELS[params.status]],
+  ];
+  const day = plan.next.date ? dateWords(plan.next.date) : null;
+  if (day && (params.date !== undefined || params.status === "done")) fields.push(["Day", day]);
+  return detailLine(fields);
 }
 
 registry.register({
@@ -421,6 +492,7 @@ registry.register({
   description:
     "Set a change's status: 'idea', 'planned', 'done' or 'dropped', with its day if given. Done takes the day it happened (never after today; a planned day still to come becomes today) and sets the check-in day four weeks on. Returns {set: true, status, date}, or {set: false, reason}: 'not_found', 'example', 'future_date', 'too_big'.",
   paramsSchema: SetStatusParams,
+  confirmDetail: setStatusDetail,
   handler: (params) => setStatus(browserStore, params),
   mcpHandler: (params, ctx) => setStatus(serverStore(ctx.userId), params),
 });
@@ -492,6 +564,17 @@ async function removeReteaming(store: Store, params: z.infer<typeof RemoveParams
   return { removed: true as const };
 }
 
+/**
+ * remove_reteaming's confirm card line: the change by its title, as the
+ * page's Deleted note names it, never its id. Null, for the arguments read
+ * one by one, when remove_reteaming would refuse.
+ */
+async function removeReteamingDetail(params: z.infer<typeof RemoveParams>): Promise<string | null> {
+  const found = await writable(browserStore, params.reteamingId);
+  if (!("reteaming" in found)) return null;
+  return detailLine([["Change", quotedWords(found.reteaming.title)]]);
+}
+
 registry.register({
   id: "tool.reteaming.remove_reteaming",
   toolId: "tool.reteaming",
@@ -502,6 +585,7 @@ registry.register({
   description:
     "Delete a planned team change. The team map and any decision record it made stay as they are. Returns {removed: true}, or {removed: false, reason}: 'not_found', 'example'.",
   paramsSchema: RemoveParams,
+  confirmDetail: removeReteamingDetail,
   handler: (params) => removeReteaming(browserStore, params),
   mcpHandler: (params, ctx) => removeReteaming(serverStore(ctx.userId), params),
 });

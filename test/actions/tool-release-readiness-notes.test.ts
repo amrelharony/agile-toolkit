@@ -264,3 +264,68 @@ describe("the release-notes verbs", () => {
     expect(stored("r2")?.storyIds).toBeUndefined();
   });
 });
+
+describe("confirm cards", () => {
+  const action = (verb: string) => registry.get(`tool.release_readiness.${verb}`)!;
+  const detail = (verb: string, p: Record<string, unknown>) =>
+    action(verb).confirmDetail!(action(verb).paramsSchema.parse(p) as never);
+  const label = (verb: string, p: Record<string, unknown>) => {
+    const own = action(verb).confirmLabel;
+    return typeof own === "function" ? own(action(verb).paramsSchema.parse(p) as never) : own;
+  };
+  /** The list with an old release padded to leave `room` bytes under the row's cap. */
+  const nearCap = (room: number) => {
+    const old: Release = { ...shipped, id: "old", name: "Old", storyIds: undefined };
+    const base = docOf(planning, shipped, { ...old, description: "" });
+    return docOf(planning, shipped, {
+      ...old,
+      description: "x".repeat(ENTITY_ROW_MAX_BYTES - room - jsonBytes(base)),
+    });
+  };
+
+  it("link_stories names the release and the stories it links or unlinks, by their titles", async () => {
+    expect(
+      await detail("link_stories", { releaseId: "r2", storyIds: ["s1", "s2", "s0", "nope"] })
+    ).toBe("Release: “v2” · Links: “Fix the login crash”, “Search by name” · 2 skipped");
+    expect(await detail("link_stories", { releaseId: "r1", storyIds: ["s0"] })).toBe(
+      "Release: “v1” · Links nothing new"
+    );
+    expect(await detail("link_stories", { releaseId: "r1", storyIds: [], mode: "set" })).toBe(
+      "Release: “v1” · Unlinks: “Story s0”"
+    );
+    expect(await detail("link_stories", { releaseId: "r1", storyIds: ["s1"], mode: "set" })).toBe(
+      "Release: “v1” · Links: “Fix the login crash” · Unlinks: “Story s0”"
+    );
+    expect(label("link_stories", { releaseId: "r1", storyIds: [], mode: "set" })).toBe(
+      "Unlink every story from this release"
+    );
+    expect(label("link_stories", { releaseId: "r1", storyIds: ["s1"] })).toBe(
+      "Link stories to this release"
+    );
+    // Refused: no such release, or a list too big to save.
+    expect(await detail("link_stories", { releaseId: "nope", storyIds: ["s1"] })).toBeNull();
+    useWorkspaceStore.setState({ releaseReadinesses: [nearCap(5)] });
+    expect(await detail("link_stories", { releaseId: "r2", storyIds: ["s1"] })).toBeNull();
+  });
+
+  it("set_notes names the release, who the notes are written for and the notes", async () => {
+    const notes = { releaseId: "r1", audience: "customers", text: "  What's new  " };
+    expect(await detail("set_notes", notes)).toBe(
+      "Release: “v1” · Written for: Customers · Notes: “What's new”"
+    );
+    expect(await detail("set_notes", { ...notes, audience: "team" })).toBe(
+      "Release: “v1” · Written for: The team · Notes: “What's new”"
+    );
+    expect(await detail("set_notes", { ...notes, text: " " })).toBe(
+      "Release: “v1” · Clears the notes"
+    );
+    expect(label("set_notes", notes)).toBe("Save this release's notes");
+    expect(label("set_notes", { ...notes, text: "" })).toBe("Clear this release's notes");
+    // Refused: no such release, or notes too big to save.
+    expect(await detail("set_notes", { ...notes, releaseId: "nope" })).toBeNull();
+    useWorkspaceStore.setState({ releaseReadinesses: [nearCap(4000)] });
+    expect(
+      await detail("set_notes", { releaseId: "r2", audience: "customers", text: "界".repeat(3000) })
+    ).toBeNull();
+  });
+});

@@ -209,6 +209,72 @@ describe("check_in", () => {
   });
 });
 
+describe("the confirm cards", () => {
+  const detail = (name: string, p: Record<string, unknown>) => {
+    const a = registry.get(`tool.hill_chart.${name}`)!;
+    return a.confirmDetail!(a.paramsSchema.parse(p) as never);
+  };
+
+  it("name the chart and the scope by their titles, and a place as its dot says it", async () => {
+    expect(await detail("add_scope", { chartId: "hill_a", title: "Refund emails" })).toBe(
+      "Chart: “Refunds” · Scope: “Refund emails” · Starts at: 0, uphill"
+    );
+    expect(
+      await detail("add_scope", {
+        chartId: "hill_a",
+        title: "Refund emails",
+        position: 55,
+        storyId: "st1",
+      })
+    ).toBe("Chart: “Refunds” · Scope: “Refund emails” · Starts at: 55, downhill · 1 more");
+    expect(await detail("move_scope", { chartId: "hill_a", scopeId: "s1", position: 60 })).toBe(
+      "Chart: “Refunds” · Scope: “Scope s1” · Move to: 60, downhill"
+    );
+    expect(await detail("move_scope", { chartId: "hill_a", scopeId: "s2", position: 100 })).toBe(
+      "Chart: “Refunds” · Scope: “Scope s2” · Move to: 100, done"
+    );
+    expect(await detail("check_in", { chartId: "hill_a", note: "Refunds API slipped" })).toBe(
+      "Chart: “Refunds” · 2 scopes saved · Note: “Refunds API slipped”"
+    );
+    await run("tool.hill_chart.check_in", { chartId: "hill_a" });
+    expect(await detail("check_in", { chartId: "hill_a" })).toBe(
+      "Chart: “Refunds” · Replaces today's check-in: 2 scopes saved"
+    );
+    expect(await detail("raise_stuck", { chartId: "hill_a", scopeId: "s1" })).toBe(
+      "Chart: “Refunds” · Scope: “Scope s1” · Hasn't moved for 9 days"
+    );
+  });
+
+  it("fall back to the arguments when the verb would refuse", async () => {
+    useWorkspaceStore.setState({
+      hillCharts: [
+        chart(),
+        chart({ id: "hill_empty", scopes: [] }),
+        chart({
+          id: "hill_full",
+          scopes: Array.from({ length: 30 }, (_, i) => scope(`f${i}`, 10, 1)),
+        }),
+        chart({ id: "example-hill" }),
+      ],
+    });
+    expect(await detail("add_scope", { chartId: "nope", title: "x" })).toBeNull();
+    expect(await detail("add_scope", { chartId: "hill_full", title: "x" })).toBeNull();
+    expect(
+      await detail("move_scope", { chartId: "hill_a", scopeId: "zz", position: 5 })
+    ).toBeNull();
+    expect(
+      await detail("move_scope", { chartId: "hill_a", scopeId: "s1", position: 30 })
+    ).toBeNull();
+    expect(await detail("check_in", { chartId: "hill_empty" })).toBeNull();
+    expect(await detail("check_in", { chartId: "nope" })).toBeNull();
+    expect(await detail("raise_stuck", { chartId: "hill_a", scopeId: "s2" })).toBeNull();
+    expect(await detail("raise_stuck", { chartId: "example-hill", scopeId: "s1" })).toBeNull();
+    expect(await detail("raise_stuck", { chartId: "hill_a", scopeId: "zz" })).toBeNull();
+    await run("tool.hill_chart.raise_stuck", { chartId: "hill_a", scopeId: "s1" });
+    expect(await detail("raise_stuck", { chartId: "hill_a", scopeId: "s1" })).toBeNull();
+  });
+});
+
 describe("raise_stuck", () => {
   it("raises a stuck scope as an impediment with a link both ways, once", async () => {
     const out = await run<{ raised: boolean; impedimentId: string }>(
