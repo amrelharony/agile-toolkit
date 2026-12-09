@@ -19,7 +19,7 @@
  * stand for (lib/thumb-dock-layout).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, renderHook, screen, within } from "@testing-library/react";
+import { act, cleanup, render, renderHook, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 const h = vi.hoisted(() => ({
@@ -518,6 +518,73 @@ describe("the selection bar held sideways", () => {
     try {
       expect(stage.style.getPropertyValue(dockColumnRoomVar("left"))).toBe("");
       expect(document.documentElement.style.getPropertyValue(DOCK_SHEET_LEFT_VAR)).toBe("");
+    } finally {
+      unmount();
+      stage.remove();
+    }
+  });
+});
+
+describe("the row put away held sideways", () => {
+  const realW = window.innerWidth;
+  const realH = window.innerHeight;
+  afterEach(() => {
+    window.innerWidth = realW;
+    window.innerHeight = realH;
+    document.documentElement.style.removeProperty(DOCK_SHEET_LEFT_VAR);
+  });
+
+  it("gives the column's room back while the row is hidden, and keeps what stands on the row", async () => {
+    // A sticky placed from the column opens to be edited: the row (the
+    // column in it) is hidden for the edit bar in the same commit, so the
+    // column is never measured gone.
+    window.innerWidth = 812;
+    window.innerHeight = 375;
+    const stage = document.createElement("div");
+    Object.defineProperty(stage, "clientWidth", { value: 812 });
+    Object.defineProperty(stage, "clientHeight", { value: stageOf(375) });
+    const row = document.createElement("div");
+    row.setAttribute("data-board-dock-row", "");
+    const column = document.createElement("div");
+    column.setAttribute(DOCK_COLUMN_ATTR, "left");
+    // Laid out until the row is hidden, then no box.
+    const box = columnBox(812, stageOf(375), "left");
+    column.getBoundingClientRect = () =>
+      (row.hasAttribute("data-row-hidden")
+        ? { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 }
+        : {
+            left: box.left,
+            right: box.right,
+            top: box.top,
+            bottom: box.bottom,
+            width: box.right - box.left,
+            height: box.bottom - box.top,
+          }) as DOMRect;
+    row.append(column);
+    stage.append(row);
+    document.body.appendChild(stage);
+    const root = document.documentElement;
+    const { unmount } = renderHook(() =>
+      useBoardBottomRow(
+        { current: stage },
+        { compact: true, active: true, corner: "bottomRight", mounted: true }
+      )
+    );
+    try {
+      expect(stage.style.getPropertyValue(dockColumnRoomVar("left"))).not.toBe("");
+      expect(root.style.getPropertyValue(DOCK_SHEET_LEFT_VAR)).toBe(`${box.right + 8}px`);
+      const room = stage.style.getPropertyValue("--board-dock-room");
+      const chrome = stage.style.getPropertyValue("--board-chrome-bottom");
+      await act(async () => {
+        row.setAttribute("data-row-hidden", "");
+        await new Promise((r) => setTimeout(r, 50));
+      });
+      // The edit bar and a side sheet take the board's edge back...
+      expect(stage.style.getPropertyValue(dockColumnRoomVar("left"))).toBe("");
+      expect(root.style.getPropertyValue(DOCK_SHEET_LEFT_VAR)).toBe("");
+      // ...while the status slot keeps the room it stood on.
+      expect(stage.style.getPropertyValue("--board-dock-room")).toBe(room);
+      expect(stage.style.getPropertyValue("--board-chrome-bottom")).toBe(chrome);
     } finally {
       unmount();
       stage.remove();

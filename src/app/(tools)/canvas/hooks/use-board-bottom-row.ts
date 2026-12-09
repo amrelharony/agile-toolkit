@@ -175,8 +175,13 @@ export function useBoardBottomRow(
       frame = 0;
       // Out of view under a peek: what stands on it keeps the room it had
       // (measured as nothing, the status slot would drop to the board's
-      // edge and stay there once the row is back).
-      if (stage.querySelector(`[${DOCK_ROW_HIDDEN_ATTR}]`)) return;
+      // edge and stay there once the row is back). Its column is out of
+      // view too, so its room goes: the edit bar and a side sheet take
+      // the board's edge back (measured again as the row comes back).
+      if (stage.querySelector(`[${DOCK_ROW_HIDDEN_ATTR}]`)) {
+        clearColumn(stage, root);
+        return;
+      }
       const bottom = stage.getBoundingClientRect().bottom;
       let rowTop = bottom;
       let chromeTop = bottom;
