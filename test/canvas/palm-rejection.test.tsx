@@ -283,6 +283,14 @@ describe("a pen's hold is the long-press, as a finger's can't be once a pen is s
     expect(find("s1")).toMatchObject({ x: 100, y: 100 });
   });
 
+  it("the palm landing under it doesn't cancel it", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    fireEvent(objectEl("s1"), pointerAt("pointerdown", "pen", 150, 150, pen));
+    palmLands();
+    act(() => vi.advanceTimersByTime(600));
+    expect(screen.getByRole("menu", { name: "Object actions" })).toBeTruthy();
+  });
+
   it("not once it moves past its 4 px, nor while it draws", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
     fireEvent(board(), pointerAt("pointerdown", "pen", 650, 450, pen));
