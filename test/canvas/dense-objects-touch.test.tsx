@@ -7,11 +7,16 @@
  *   goes straight to the cell. While a cell is edited, a tap on another
  *   moves the editor there and a drag scrolls the rows (touch-action).
  *   The keyboard reveal pans the edited cell into view, not the table.
+ *   The same on a tablet (coarse, not compact); a viewer's selected table
+ *   scrolls its rows; a grouped one moves with its group.
  * - The More sheet's Table group: rows, columns and a column-width
- *   stepper, one undo step each, for a finger; a mouse keeps the table's
- *   own buttons.
+ *   stepper with its own column picker, one undo step each, for a finger;
+ *   a tablet's hold menu has the same; a mouse keeps the table's own
+ *   buttons, which a coarse pointer doesn't draw.
  * - Votes and timers work in one tap, selected or not; a mind map's
- *   collapse toggle and a kanban's column headers are 44 px to a finger.
+ *   collapse toggle and a kanban's column headers are 44 px to a finger,
+ *   and a finger's resize handles give way to the toggle and to a comment
+ *   pin on the selected object.
  *
  * jsdom has no layout: sizes are asserted from class names.
  */
@@ -350,6 +355,19 @@ describe("a table under a finger", () => {
     expect(within(objectEl("t")).queryByRole("button", { name: "Add row" })).toBeNull();
   });
 
+  it("in a group, a finger's drag moves the group, not the board", () => {
+    const sticky = stickyFixture({ id: "s", boardId: BOARD, x: 400, y: 100, groupId: "g" });
+    reset([{ ...table, groupId: "g" }, sticky]);
+    renderBoard();
+    press(cellEl(1, 1), 250, 220);
+    move(260, 220);
+    move(280, 230);
+    lift(board(), 280, 230);
+    expect(state().camera).toEqual({ x: 0, y: 0, zoom: 1 });
+    expect(findTable()).toMatchObject({ x: 130, y: 110 });
+    expect(find("s")).toMatchObject({ x: 430, y: 110 });
+  });
+
   it("leaves a mouse as it was: its press on a cell is the cell's", () => {
     renderBoard();
     press(cellEl(1, 1), 250, 220, "mouse");
@@ -358,6 +376,99 @@ describe("a table under a finger", () => {
     expect(objectEl("t").style.touchAction).toBe("none");
     // The column-width stepper's column, all the same.
     expect(state().tableCell).toEqual({ id: "t", row: 1, col: 1 });
+  });
+});
+
+describe("a table under a tablet's finger (coarse, not compact)", () => {
+  function tablet(objects: WhiteboardObject[] = ALL) {
+    reset(objects);
+    localStorage.removeItem(FORCE_COMPACT_STORAGE_KEY);
+    stubCoarse();
+  }
+
+  it("unselected, a tap selects it; selected, a tap edits the cell under it in the same tap", () => {
+    tablet();
+    renderBoard();
+    expect(document.documentElement).not.toHaveAttribute(FORCE_COMPACT_ATTR);
+    tap(cellEl(1, 1), 250, 220);
+    expect(state().selection).toEqual(["t"]);
+    expect(state().editingObjectId).toBeNull();
+    const seen = focusedDuring(() => {
+      press(cellEl(1, 1), 250, 220);
+      lift(board(), 250, 220);
+    });
+    expect(seen[0]).toBe(proxy());
+    expect(document.activeElement).toBe(field("Row 1, column 2"));
+    expect(state().tableCell).toEqual({ id: "t", row: 1, col: 1 });
+  });
+
+  it("selected, a drag past the slop moves it, and a double-tap goes straight to the cell", () => {
+    tablet();
+    renderBoard();
+    select("t");
+    press(cellEl(0, 0), 150, 140);
+    move(180, 150);
+    lift(board(), 180, 150);
+    expect(findTable()).toMatchObject({ x: 130, y: 110 });
+    expect(state().editingObjectId).toBeNull();
+    act(() => state().setSelection([]));
+    tap(cellEl(1, 0), 180, 230);
+    tap(cellEl(1, 0), 180, 230);
+    expect(document.activeElement).toBe(field("Row 1, column 1"));
+  });
+
+  it("pans the edited cell clear of the keyboard, and follows it to the next", () => {
+    const frames = stubFrames();
+    try {
+      const tall = tableFixture({
+        id: "tall",
+        boardId: BOARD,
+        x: 100,
+        y: 100,
+        w: 200,
+        h: 400,
+        rows: [
+          ["H1", "H2"],
+          ["a", "b"],
+          ["c", "d"],
+          ["e", "f"],
+          ["g", "h"],
+        ],
+      });
+      tablet([tall]);
+      // A keyboard leaving 300 of the 600 px page above it.
+      Object.defineProperty(document.documentElement, "clientHeight", {
+        configurable: true,
+        value: 600,
+      });
+      Object.defineProperty(window, "visualViewport", {
+        configurable: true,
+        value: {
+          height: 300,
+          offsetTop: 0,
+          scale: 1,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        },
+      });
+      renderBoard();
+      select("tall");
+      // Row 1 (180 to 260) is above the keyboard already: the board stays.
+      tap(cellEl(1, 0, "tall"), 150, 220);
+      expect(document.activeElement).toBe(field("Row 1, column 1"));
+      act(() => frames.run(2));
+      expect(state().camera).toEqual({ x: 0, y: 0, zoom: 1 });
+      // Row 4 (420 to 500) is under it: its bottom 8 px over the keyboard's
+      // top (300), the cell's, not the whole table's; never a zoom.
+      tap(cellEl(4, 0, "tall"), 150, 470);
+      expect(document.activeElement).toBe(field("Row 4, column 1"));
+      act(() => frames.run(2));
+      expect(state().camera.zoom).toBe(1);
+      expect(state().camera.x).toBe(0);
+      expect(500 - state().camera.y).toBe(292);
+    } finally {
+      frames.restore();
+    }
   });
 });
 
