@@ -13,7 +13,7 @@ import {
   TOUCH_DBLCLICK_SHADOW_MS,
 } from "../lib/gesture-constants";
 import { doubleTapTarget } from "../lib/board-hit-test";
-import { fingerOnlyPans, inPalmWindow } from "../lib/palm-rejection";
+import { fingerOnlyPans, ignoresTouch, inPalmWindow } from "../lib/palm-rejection";
 
 /**
  * Multi-touch gestures for the canvas viewport.
@@ -42,8 +42,8 @@ import { fingerOnlyPans, inPalmWindow } from "../lib/palm-rejection";
  * every callback bails when `event.pointerType !== "touch"`. Pinch + pan
  * are also gated on no pen being down, nor lifted under 500 ms ago
  * (lib/palm-rejection), so accidental palm touches during stylus inking
- * don't zoom / pan the board. Once a pen has been seen, a finger's press
- * starts neither the long-press nor a double-tap: the pen does those.
+ * don't zoom / pan the board. Once a pen has been seen on the board, a
+ * finger's press starts neither the long-press nor a double-tap.
  *
  * `eventOptions: { passive: false }` is required so the recognizers can
  * preventDefault and stop the OS from scrolling / page-pinching the
@@ -379,9 +379,14 @@ export function useCanvasTouchGestures(params: {
         cancelPress();
         return;
       }
-      // The board's controls have their own; and once a pen has been seen,
-      // a finger only moves the board (lib/palm-rejection).
-      if (isBoardControl(e.target) || fingerOnlyPans(e.pointerType)) {
+      // The board's controls have their own; a palm under a pen holds
+      // nothing, and once a pen has been seen on the board neither does a
+      // finger (lib/palm-rejection).
+      if (
+        isBoardControl(e.target) ||
+        ignoresTouch(e.pointerType) ||
+        fingerOnlyPans(e.pointerType)
+      ) {
         lastTapRef.current = null;
         return;
       }

@@ -4,10 +4,11 @@
  *
  *  1. while a pen is down, and for 500 ms after it lifts, a touch on the
  *     board does nothing at all, not even pan or pinch;
- *  2. once a pen has been seen, a finger only moves the board: on an
- *     object, a connector or a selection handle it pans, its tap changes
- *     nothing, and the long-press and double-tap never start from it.
- *     Two fingers still pinch. The pen does the rest.
+ *  2. once a pen has pressed on the board, a finger works no object: on
+ *     an object, a connector or a selection handle it pans, its tap
+ *     selects nothing, and the long-press and double-tap never start from
+ *     it. Bare board stays a finger's, and two fingers still pinch. The
+ *     pen does the rest.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -43,6 +44,7 @@ import {
   ignoresTouch,
   inPalmWindow,
   notePenDown,
+  notePenOnBoard,
   notePenUp,
   PALM_AFTER_PEN_MS,
   penHasBeenSeen,
@@ -52,9 +54,10 @@ import { SHAPE_DEFAULT } from "@/app/(tools)/canvas/constants";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 
-/** A pen that pressed and lifted long ago: seen, its palm window over. */
+/** A pen that pressed on the board and lifted long ago: seen, its palm window over. */
 function penLongAgo() {
   notePenDown(9);
+  notePenOnBoard();
   notePenUp(9, performance.now() - 10 * PALM_AFTER_PEN_MS);
 }
 
@@ -86,6 +89,14 @@ describe("the rule", () => {
     expect(fingerOnlyPans("pen")).toBe(false);
     forgetPen();
     expect(fingerOnlyPans("touch")).toBe(false);
+  });
+
+  it("a pen pressed off the board starts the palm's wait, but isn't seen", () => {
+    notePenDown(5);
+    expect(inPalmWindow()).toBe(true);
+    expect(fingerOnlyPans("touch")).toBe(false);
+    notePenOnBoard();
+    expect(fingerOnlyPans("touch")).toBe(true);
   });
 
   it("a hovering pen that leaves was never down: no palm to wait for", () => {
@@ -159,7 +170,7 @@ function palmLands() {
   );
 }
 
-describe("once a pen has been seen, a finger only moves the board", () => {
+describe("once a pen has been seen on the board, a finger works no object", () => {
   it("on an object: it pans, and selects and drags nothing", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
     penLongAgo();
@@ -170,14 +181,15 @@ describe("once a pen has been seen, a finger only moves the board", () => {
     expect(state().camera).toEqual({ x: -50, y: -30, zoom: 1 });
   });
 
-  it("its taps change no selection: not on an object, nor on bare board", () => {
+  it("its tap on an object selects nothing; on bare board it's bare board's", () => {
     useCanvasStore.setState({ selection: ["s1"] });
     render(<WhiteboardCanvas boardId={BOARD} />);
     penLongAgo();
     tap(objectEl("s2"), "touch", 450, 150);
     expect(state().selection).toEqual(["s1"]);
+    // Bare board isn't an object: its tap clears the selection, as ever.
     tap(board(), "touch", 600, 500);
-    expect(state().selection).toEqual(["s1"]);
+    expect(state().selection).toEqual([]);
   });
 
   it("on a selection handle: it pans, and resizes nothing", () => {
@@ -192,14 +204,19 @@ describe("once a pen has been seen, a finger only moves the board", () => {
     expect(state().camera).toEqual({ x: -40, y: -20, zoom: 1 });
   });
 
-  it("with the Pen armed: it pans rather than draws", () => {
+  it("bare board stays a finger's: with the Pen armed, it draws", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
     act(() => useCanvasStore.getState().setTool("freehand"));
     penLongAgo();
-    swipe(board(), "touch", 600, 400, 60, 20);
-    expect(state().drawing).toBeNull();
-    expect((useWorkspaceStore.getState().whiteboardObjects ?? []).length).toBe(2);
-    expect(state().camera).toEqual({ x: -60, y: -20, zoom: 1 });
+    fireEvent(board(), pointerAt("pointerdown", "touch", 600, 400));
+    fireEvent(board(), pointerAt("pointermove", "touch", 630, 410));
+    fireEvent(board(), pointerAt("pointermove", "touch", 660, 420));
+    fireEvent(board(), pointerAt("pointerup", "touch", 660, 420));
+    const ink = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+      (o) => o.type === "freehand"
+    );
+    expect(ink).toHaveLength(1);
+    expect(state().camera).toEqual({ x: 0, y: 0, zoom: 1 });
   });
 
   it("the pen itself still selects and drags", () => {
@@ -210,16 +227,20 @@ describe("once a pen has been seen, a finger only moves the board", () => {
     expect(find("s1")).toMatchObject({ x: 140, y: 100 });
   });
 
-  it("the board learns of a pen from its press anywhere on the page", () => {
+  it("the board learns of a pen from its press on the board, not elsewhere on the page", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
     expect(penHasBeenSeen()).toBe(false);
+    // A link, the dock, a sheet: the palm's wait starts, fingers keep objects.
     fireEvent(document.body, pointerAt("pointerdown", "pen", 5, 5, { pointerId: 21 }));
-    expect(penHasBeenSeen()).toBe(true);
+    expect(penHasBeenSeen()).toBe(false);
     expect(inPalmWindow()).toBe(true);
     fireEvent(document.body, pointerAt("pointerup", "pen", 5, 5, { pointerId: 21 }));
     // Lifted: the palm window runs on for its 500 ms.
     expect(inPalmWindow()).toBe(true);
     expect(inPalmWindow(performance.now() + PALM_AFTER_PEN_MS)).toBe(false);
+    fireEvent(board(), pointerAt("pointerdown", "pen", 700, 500, { pointerId: 22 }));
+    expect(penHasBeenSeen()).toBe(true);
+    fireEvent(board(), pointerAt("pointerup", "pen", 700, 500, { pointerId: 22 }));
   });
 });
 

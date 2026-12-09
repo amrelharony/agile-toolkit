@@ -66,7 +66,7 @@ import {
   readVisibleClientRect,
   type EdgeRect,
 } from "../lib/edge-auto-pan";
-import { fingerOnlyPans, ignoresTouch, inPalmWindow } from "../lib/palm-rejection";
+import { fingerOnlyPans, ignoresTouch, inPalmWindow, notePenOnBoard } from "../lib/palm-rejection";
 import { appendStrokeSamples, samplePressure, strokeSamples } from "../lib/freehand-sampling";
 import { nearestThinStroke } from "../lib/thin-stroke-hit";
 import { connectorTargetAt, newConnector } from "../lib/connector-pick";
@@ -168,8 +168,8 @@ export type PointerMachineRefs = {
  *    panning near its edge. A finger on bare board pans, and its tap
  *    drops the source. A mouse keeps its two clicks.
  *  - Palm rejection (lib/palm-rejection): a touch under a pen, or just
- *    after it lifts, does nothing; once a pen has been seen, a finger
- *    only pans (its tap does nothing).
+ *    after it lifts, does nothing and ends nothing of the pen's; once a
+ *    pen has been seen on the board, a finger on an object only pans.
  *  - A finger on bare board with the Select tool (and on the board, or
  *    an object, for read-only users) is a touch press, not a marquee: a
  *    tap clears the selection (or selects the thin stroke it just
@@ -575,6 +575,9 @@ export function useCanvasPointerMachine(params: {
     if (!el) return;
     const ids = touchIdsRef.current;
     const onDown = (e: PointerEvent) => {
+      // A pen on the board: fingers work no objects from now on
+      // (lib/palm-rejection).
+      if (e.pointerType === "pen") notePenOnBoard();
       if (e.pointerType !== "touch") return;
       if (e.isPrimary || ids.size === 0) {
         // A fresh first finger: a new touch.
@@ -876,9 +879,7 @@ export function useCanvasPointerMachine(params: {
         // commenter drops a thread with it only with the Comment tool
         // (the toggle by the zoom buttons), so a pan never leaves a pin.
         if (e.pointerType === "touch") {
-          if (fingerOnlyPans(e.pointerType)) {
-            if (onEmpty) onBoardPress(e, null);
-          } else if (onEmpty && canComment && tool === "comment") {
+          if (onEmpty && canComment && tool === "comment") {
             const world = clientToWorld(e.clientX, e.clientY);
             const threadId = wbId("wbc");
             upsertCommentThread({ id: threadId, boardId, x: world.x, y: world.y, comments: [] });
@@ -932,13 +933,6 @@ export function useCanvasPointerMachine(params: {
         !target?.hasAttribute?.("data-canvas-empty") &&
         !(objectIdOf(target) !== null && drawsOverObjects({ tool, pointerType: e.pointerType }))
       ) {
-        return;
-      }
-
-      // Once a pen has been seen, a finger only moves the board: it pans,
-      // and its tap does nothing (lib/palm-rejection).
-      if (fingerOnlyPans(e.pointerType)) {
-        onBoardPress(e, null);
         return;
       }
 
@@ -1930,7 +1924,10 @@ export function useCanvasPointerMachine(params: {
           return;
         }
         if (useBoardChromeStore.getState().selectMore) return;
-        const near = nearestThinStroke(objects, press.world, live.camera.zoom);
+        // Not once a pen has been seen: a finger picks no object then.
+        const near = fingerOnlyPans("touch")
+          ? null
+          : nearestThinStroke(objects, press.world, live.camera.zoom);
         if (near) {
           setSelection([near.id]);
         } else if (live.selection.length > 0) {

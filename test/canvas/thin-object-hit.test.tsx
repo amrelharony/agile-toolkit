@@ -33,6 +33,7 @@ import {
   thinHitWidth,
 } from "@/app/(tools)/canvas/lib/thin-stroke-hit";
 import { newConnector } from "@/app/(tools)/canvas/lib/connector-pick";
+import { notePenOnBoard } from "@/app/(tools)/canvas/lib/palm-rejection";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 
@@ -230,6 +231,14 @@ describe("the board's thin strokes", () => {
     expect(state().selection).toEqual([]);
     tap("touch", 300, 660);
     expect(state().selection).toEqual(["wire"]);
+  });
+
+  it("once a pen has been seen on the board, a finger's near miss picks nothing", () => {
+    useCanvasStore.setState({ selection: ["a"] });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    notePenOnBoard();
+    tap("touch", 200, 110);
+    expect(state().selection).toEqual([]);
   });
 
   it("a mouse's press beside it is bare board's, as before", () => {

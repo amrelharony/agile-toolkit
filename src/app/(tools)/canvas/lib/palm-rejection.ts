@@ -10,17 +10,21 @@
  *    its moves and lifts end nothing of the pen's (its drag, stroke,
  *    shape, marquee or connector goes on). It only ends what a finger
  *    began before the pen landed.
- * 2. Once a pen has been seen (pressed, anywhere, since the page loaded), a
- *    finger on the board only moves it: one finger pans, two pinch and pan.
- *    It no longer selects, drags, resizes or turns an object, draws or adds
- *    with the armed tool, makes a connector, or changes the selection with
- *    a tap, and the long-press menu and the double-tap (edit, fit) never
- *    start from a finger. The pen does all of those. The board's chrome
- *    (the dock, the bars, the sheets) still takes fingers as before.
+ * 2. Once a pen has pressed on the board (since the page loaded), a finger
+ *    no longer works its objects, the plan's sites: on an object, a
+ *    connector or a selection handle it presses as bare board (a drag
+ *    pans; its tap selects nothing, nor does it pick a thin stroke it just
+ *    missed), and the long-press and the double-tap never start from it.
+ *    The pen does those. Bare board stays a finger's as before: it pans,
+ *    taps, draws or adds with the armed tool, drops a comment pin. The
+ *    board's chrome (the dock, the bars, the sheets) takes fingers too.
  *
- * The flag lives as long as the page: a reload forgets the pen. Pens are
- * reported here by useInputClass's window listeners, which see every press
- * and lift before the board's own handlers do.
+ * The flag lives as long as the page: a reload forgets the pen. A pen on
+ * the page's chrome (a link, the dock, a sheet) doesn't set it, only one
+ * on the board (notePenOnBoard, from the board's own pointerdown); pens
+ * down anywhere are reported by useInputClass's window listeners, which
+ * see every press and lift before the board's own handlers do: the palm
+ * under a pen on the dock can still rest on the board.
  */
 
 /** How long after a pen lifts the palm under it is still ignored. */
@@ -32,10 +36,14 @@ let lastPenLift = -Infinity;
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
-/** A pen pressed (pointerdown). */
+/** A pen pressed (pointerdown), anywhere on the page. */
 export function notePenDown(pointerId: number): void {
-  penSeen = true;
   pensDown.add(pointerId);
+}
+
+/** A pen pressed on the board (part 2). */
+export function notePenOnBoard(): void {
+  penSeen = true;
 }
 
 /** A pen lifted, or the browser took it (pointerup, pointercancel, pointerleave). */
@@ -45,7 +53,7 @@ export function notePenUp(pointerId: number, at: number = now()): void {
   lastPenLift = at;
 }
 
-/** Whether a pen has pressed since the page loaded (part 2). */
+/** Whether a pen has pressed on the board since the page loaded (part 2). */
 export function penHasBeenSeen(): boolean {
   return penSeen;
 }
@@ -60,7 +68,7 @@ export function ignoresTouch(pointerType: string, at?: number): boolean {
   return pointerType === "touch" && inPalmWindow(at);
 }
 
-/** A finger that only moves the board: a pen has been seen (part 2). */
+/** A finger that works no object: a pen has been seen on the board (part 2). */
 export function fingerOnlyPans(pointerType: string): boolean {
   return pointerType === "touch" && penSeen;
 }
