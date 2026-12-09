@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import type { Camera, Rect } from "@/lib/geometry/bbox";
 import type { CanvasTool } from "../use-canvas-store";
 import { BOARD_Z } from "../lib/layers";
@@ -10,6 +11,47 @@ type PeerMember = {
   name: string;
   color: string;
 };
+
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+/**
+ * The room the presence cluster takes from the stage's right edge, plus a
+ * gap, in px: set on the stage (`.board-stage`) while the cluster shows,
+ * for the board toolbar (toolbar-top) to keep clear of. Unset otherwise.
+ * The board's own stacking context (`isolate` on the viewport) keeps the
+ * cluster under the stage's toolbar, so the toolbar has to make the room.
+ */
+export const PRESENCE_ROOM_VAR = "--board-presence-room";
+export const PRESENCE_ROOM_GAP_PX = 8;
+
+function usePresenceRoom(ref: RefObject<HTMLDivElement | null>, shown: boolean) {
+  useIsomorphicLayoutEffect(() => {
+    const el = ref.current;
+    const stage = el?.closest<HTMLElement>(".board-stage");
+    if (!el || !stage) return;
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      // Hidden by CSS (no box): nothing to keep clear of.
+      if (r.width === 0 && r.height === 0) {
+        stage.style.removeProperty(PRESENCE_ROOM_VAR);
+        return;
+      }
+      const room = stage.getBoundingClientRect().right - r.left + PRESENCE_ROOM_GAP_PX;
+      stage.style.setProperty(PRESENCE_ROOM_VAR, `${Math.max(0, Math.round(room))}px`);
+    };
+    measure();
+    // A peer joining or leaving, or Following, changes its width.
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    ro?.observe(stage);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", measure);
+      stage.style.removeProperty(PRESENCE_ROOM_VAR);
+    };
+  }, [ref, shown]);
+}
 
 /**
  * Top-right cluster of peer chips + Bring-all + Spotlight buttons.
@@ -47,10 +89,14 @@ export function PresenceChips(props: {
     logActivity,
   } = props;
 
+  const clusterRef = useRef<HTMLDivElement>(null);
+  usePresenceRoom(clusterRef, members.length > 0);
+
   if (members.length === 0) return null;
 
   return (
     <div
+      ref={clusterRef}
       className={`absolute top-3 right-3 ${BOARD_Z.presenceChips} flex items-center gap-1`}
       data-canvas-export-ignore="true"
     >

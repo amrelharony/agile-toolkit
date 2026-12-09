@@ -97,15 +97,20 @@ export function ToolbarTop() {
       //     sits (/canvas, `top-2 right-2`; room for a 44 px touch mic
       //     plus a gap). The tool rail starts under it there (ToolbarLeft
       //     `clearBoardBar`), so the bar never covers Select.
-      //   - From `sm` up it is centred (`inset-x-0 mx-auto w-max`) and
-      //     keeps 4.5rem clear on each side, so it never reaches the tool
-      //     rail (left) or the corner voice button (right). The centre is
-      //     unchanged, so a desktop bar that fits sits exactly where it
-      //     did.
+      //   - From `sm` up it is centred (`mx-auto w-max`) between 4.5rem
+      //     in from the left (the tool rail) and 4.5rem in from the right
+      //     (the corner voice button), so a desktop bar that fits sits
+      //     exactly where it did.
+      //   - Both layouts also keep clear of the presence chips (top
+      //     right): they stand in the board's own stacking context, under
+      //     this bar, so it stops short of the room they publish
+      //     (PRESENCE_ROOM_VAR, canvas-overlays) when that is wider, and
+      //     centres in what's left. It never gets narrower than 8rem
+      //     (10rem from `sm`), even beside a very wide cluster.
       //   - The controls scroll sideways in an inner strip when they
       //     don't fit; `flex-wrap` would split groups across rows,
       //     which looks worse than a horizontal scroll — keep it nowrap.
-      className={`absolute left-2 top-2 w-max max-w-[calc(100%-4.5rem)] sm:inset-x-0 sm:mx-auto sm:top-3 sm:max-w-[calc(100%-9rem)] flex items-center bg-surface/95 border border-border rounded-lg shadow-lg backdrop-blur-sm ${BOARD_Z.boardToolbar}`}
+      className={`absolute left-2 top-2 w-max max-w-[max(8rem,calc(100%-0.5rem-max(4rem,var(--board-presence-room,0px))))] sm:left-[4.5rem] sm:right-[max(4.5rem,var(--board-presence-room,0px))] sm:mx-auto sm:top-3 sm:max-w-[max(10rem,calc(100%-4.5rem-max(4.5rem,var(--board-presence-room,0px))))] flex items-center bg-surface/95 border border-border rounded-lg shadow-lg backdrop-blur-sm ${BOARD_Z.boardToolbar}`}
       // PNG export filters out anything carrying this attribute.
       data-canvas-export-ignore="true"
       // The selection's bars keep below it (use-stage-chrome-insets).
