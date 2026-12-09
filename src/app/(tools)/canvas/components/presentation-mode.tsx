@@ -20,7 +20,7 @@
  * width less 0.5rem, and the bar is centred where it always was.
  */
 
-import { memo, useEffect, useRef, type RefObject } from "react";
+import { memo, useEffect, useRef, type CSSProperties, type RefObject } from "react";
 import { useGesture } from "@use-gesture/react";
 import { ChevronLeft, ChevronRight, X, PlayCircle } from "lucide-react";
 import type { WhiteboardFrame } from "@/lib/stores/workspace-types";
@@ -157,11 +157,60 @@ const BAR_ICON = "w-4 h-4 pointer-coarse:w-5 pointer-coarse:h-5";
 /**
  * The bar's and the notes' box: the board's bottom row (see the file's
  * comment), standing on its bottom edge or 16 px up, whichever is higher.
+ * A column: the speaker notes over the bar, 8 px up, at its left. It is
+ * the width container BAR_LABEL reads.
  */
 const BAR_BOX =
-  "pointer-events-none absolute left-[var(--board-row-left,0.75rem)] right-[var(--board-row-right,0.75rem)] bottom-[max(16px,var(--board-row-bottom,16px))] flex justify-center";
-const NOTES_PLACE =
-  "left-[max(16px,var(--board-row-left,16px))] bottom-[calc(max(16px,var(--board-row-bottom,16px))+54px)] pointer-coarse:bottom-[calc(max(16px,var(--board-row-bottom,16px))+66px)] max-w-[min(360px,calc(100%-max(16px,var(--board-row-left,16px))-var(--board-row-right,16px)))]";
+  "@container pointer-events-none absolute left-[var(--board-row-left,0.75rem)] right-[var(--board-row-right,0.75rem)] bottom-[max(16px,var(--board-row-bottom,16px))] flex flex-col items-center gap-2";
+
+/**
+ * The frame's name and place sit in the bar between Next and Previous
+ * where the box is 20rem wide or more. In a narrower one (a phone's row,
+ * which stops at Amr's reserve) the buttons alone take up most of it, so
+ * they stand on a line of their own over the bar instead (`chip`), the
+ * name cut short before the place is.
+ */
+export const BAR_LABEL = {
+  inBar: "hidden @[20rem]:flex",
+  chip: "flex @[20rem]:hidden",
+} as const;
+
+/** The notes' inset in the box: 16 px from the board's side, as they always were. */
+const NOTES_INSET = "max(0px, calc(16px - var(--board-row-left, 0.75rem)))";
+
+/** The bar's look, and the label chip's over a narrow one. */
+const BAR_SURFACE: CSSProperties = {
+  background: "rgba(11,15,23,0.95)",
+  border: "1px solid #475569",
+  borderRadius: 999,
+  pointerEvents: "auto",
+  boxShadow: "0 8px 24px rgba(0,0,0,0.5)",
+  fontFamily: "ui-sans-serif, system-ui, sans-serif",
+};
+
+/** The frame's name: cut short with an ellipsis where there's no room. */
+function FrameName({ label }: { label: string }) {
+  return (
+    <span
+      className="min-w-0 max-w-full truncate"
+      style={{ fontSize: 13, color: "#e5e7eb", fontWeight: 600 }}
+    >
+      {label}
+    </span>
+  );
+}
+
+/** Where the frame is, "n / N": never cut or wrapped (the name gives way first). */
+function FramePlace({ index, count }: { index: number; count: number }) {
+  return (
+    <span
+      className="shrink-0 whitespace-nowrap"
+      style={{ fontSize: 10, color: "#94a3b8", fontFamily: "ui-monospace, monospace" }}
+    >
+      {index + 1} / {count}
+    </span>
+  );
+}
 
 function PresentationModeImpl({
   frames,
@@ -272,67 +321,77 @@ function PresentationModeImpl({
         background: "radial-gradient(circle at center, transparent 40%, rgba(0,0,0,0.55) 100%)",
       }}
     >
-      {/* Presenter notes pane — only renders when the current slide
-          has notes set. Positioned bottom-left so it sits beside (not
-          over) the control bar. pointerEvents:auto so the notes can
-          scroll if they're long. */}
       {/* A finger's way to step, beside the swipe: a tap down either side. */}
       <EdgeZone edge="prev" can={index > 0} />
       <EdgeZone edge="next" can={index < frames.length - 1} />
 
-      {cur.presenterNotes && (
-        <div
-          className={cn("absolute", NOTES_PLACE)}
-          style={{
-            maxHeight: 200,
-            overflow: "auto",
-            overscrollBehavior: "contain",
-            background: "rgba(11,15,23,0.95)",
-            border: "1px solid #475569",
-            borderRadius: 8,
-            padding: "10px 12px",
-            pointerEvents: "auto",
-            boxShadow: "0 8px 24px rgba(0,0,0,0.5)",
-            fontFamily: "ui-sans-serif, system-ui, sans-serif",
-            fontSize: 12,
-            color: "#e5e7eb",
-            lineHeight: 1.45,
-            whiteSpace: "pre-wrap",
-          }}
-        >
-          <div
-            style={{
-              fontSize: 9,
-              color: "#94a3b8",
-              textTransform: "uppercase",
-              letterSpacing: 1,
-              marginBottom: 4,
-              fontFamily: "ui-monospace, monospace",
-            }}
-          >
-            Speaker notes
-          </div>
-          {cur.presenterNotes}
-        </div>
-      )}
-
       {/* Control bar at the bottom-centre, clear of Amr (BAR_BOX) */}
       <div className={BAR_BOX} data-testid="presentation-bar-box">
+        {/* Presenter notes pane — only renders when the current slide
+            has notes set. Over the bar at its left, 16 px in from the
+            board's side. pointerEvents:auto so the notes can scroll if
+            they're long. */}
+        {cur.presenterNotes && (
+          <div
+            data-testid="presentation-notes"
+            style={{
+              alignSelf: "flex-start",
+              marginLeft: NOTES_INSET,
+              maxWidth: `min(360px, calc(100% - ${NOTES_INSET}))`,
+              maxHeight: 200,
+              overflow: "auto",
+              overscrollBehavior: "contain",
+              background: "rgba(11,15,23,0.95)",
+              border: "1px solid #475569",
+              borderRadius: 8,
+              padding: "10px 12px",
+              pointerEvents: "auto",
+              boxShadow: "0 8px 24px rgba(0,0,0,0.5)",
+              fontFamily: "ui-sans-serif, system-ui, sans-serif",
+              fontSize: 12,
+              color: "#e5e7eb",
+              lineHeight: 1.45,
+              whiteSpace: "pre-wrap",
+            }}
+          >
+            <div
+              style={{
+                fontSize: 9,
+                color: "#94a3b8",
+                textTransform: "uppercase",
+                letterSpacing: 1,
+                marginBottom: 4,
+                fontFamily: "ui-monospace, monospace",
+              }}
+            >
+              Speaker notes
+            </div>
+            {cur.presenterNotes}
+          </div>
+        )}
+        {/* The frame's name and place over the bar, in a box too narrow
+            for them in it (BAR_LABEL). */}
+        <div
+          data-testid="presentation-label-chip"
+          className={cn(
+            "pointer-events-auto min-w-0 max-w-full items-baseline gap-2",
+            BAR_LABEL.chip
+          )}
+          style={{ ...BAR_SURFACE, padding: "4px 12px" }}
+        >
+          <FrameName label={cur.label || `Frame ${index + 1}`} />
+          <FramePlace index={index} count={frames.length} />
+        </div>
         <div
           data-testid="presentation-bar"
           style={{
+            ...BAR_SURFACE,
             display: "flex",
             alignItems: "center",
             gap: 6,
             maxWidth: "100%",
             minWidth: 0,
-            background: "rgba(11,15,23,0.95)",
-            border: "1px solid #475569",
-            borderRadius: 999,
             padding: "6px 10px",
-            pointerEvents: "auto",
-            boxShadow: "0 8px 24px rgba(0,0,0,0.5)",
-            fontFamily: "ui-sans-serif, system-ui, sans-serif",
           }}
         >
           <button
@@ -348,32 +407,15 @@ function PresentationModeImpl({
             <ChevronLeft className={BAR_ICON} />
           </button>
           <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              padding: "0 12px",
-              minWidth: 0,
-              flex: "1 1 auto",
-              overflow: "hidden",
-            }}
+            data-testid="presentation-label"
+            className={cn(
+              "min-w-0 flex-auto flex-col items-center overflow-hidden",
+              BAR_LABEL.inBar
+            )}
+            style={{ padding: "0 12px" }}
           >
-            <span
-              style={{
-                fontSize: 13,
-                color: "#e5e7eb",
-                fontWeight: 600,
-                maxWidth: "100%",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {cur.label || `Frame ${index + 1}`}
-            </span>
-            <span style={{ fontSize: 10, color: "#94a3b8", fontFamily: "ui-monospace, monospace" }}>
-              {index + 1} / {frames.length}
-            </span>
+            <FrameName label={cur.label || `Frame ${index + 1}`} />
+            <FramePlace index={index} count={frames.length} />
           </div>
           <button
             type="button"

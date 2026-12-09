@@ -27,6 +27,7 @@ vi.mock("@/lib/utils/toast", () => ({
 }));
 
 import {
+  BAR_LABEL,
   PRESENT_EDGE_ATTR,
   PRESENT_SWIPE_PX,
   PresentationMode,
@@ -297,13 +298,87 @@ describe("the control bar", () => {
       "right-[var(--board-row-right,0.75rem)]",
       "bottom-[max(16px,var(--board-row-bottom,16px))]",
       "flex",
-      "justify-center",
+      "flex-col",
+      "items-center",
       "pointer-events-none"
     );
     // Exit is the bar's last button: the bar is no wider than the box.
     const bar = screen.getByTestId("presentation-bar");
     expect(bar.style.maxWidth).toBe("100%");
     expect(bar.lastElementChild).toBe(screen.getByRole("button", { name: "Exit presentation" }));
+    expect(box.lastElementChild).toBe(bar);
+  });
+
+  it("puts the frame's name and place over the bar where the box is too narrow for them in it", () => {
+    render(<Presenting onPrev={() => {}} onNext={() => {}} />);
+    const box = screen.getByTestId("presentation-bar-box");
+    // The box is the width container the label's two places follow.
+    expect(box).toHaveClass("@container");
+    expect(BAR_LABEL).toEqual({ inBar: "hidden @[20rem]:flex", chip: "flex @[20rem]:hidden" });
+    const inBar = screen.getByTestId("presentation-label");
+    const chip = screen.getByTestId("presentation-label-chip");
+    expect(inBar).toHaveClass(...BAR_LABEL.inBar.split(" "));
+    expect(chip).toHaveClass(...BAR_LABEL.chip.split(" "));
+    // The chip stands over the bar, in the box.
+    expect(chip.parentElement).toBe(box);
+    expect(chip.nextElementSibling).toBe(screen.getByTestId("presentation-bar"));
+    for (const el of [inBar, chip]) {
+      const [name, place] = Array.from(el.children) as HTMLElement[];
+      expect(name).toHaveTextContent("Slide 2");
+      expect(name).toHaveClass("truncate", "min-w-0");
+      // The place is never cut: the name gives way first.
+      expect(place).toHaveTextContent("2 / 3");
+      expect(place).toHaveClass("shrink-0", "whitespace-nowrap");
+    }
+  });
+
+  it("stands the speaker notes over the chip and the bar, 16 px in from the board's side", () => {
+    const frames = FRAMES.map((f) => ({ ...f, presenterNotes: "Say hello" }));
+    render(
+      <PresentationMode
+        frames={frames}
+        index={0}
+        onPrev={() => {}}
+        onNext={() => {}}
+        onExit={() => {}}
+      />
+    );
+    const notes = screen.getByTestId("presentation-notes");
+    const box = screen.getByTestId("presentation-bar-box");
+    // First in the box's column, so a taller bar (or the chip) never
+    // runs into them; at its left.
+    expect(box.firstElementChild).toBe(notes);
+    expect(notes).toHaveTextContent("Say hello");
+    expect(notes.style.alignSelf).toBe("flex-start");
+    expect(notes.style.marginLeft).toBe("max(0px, calc(16px - var(--board-row-left, 0.75rem)))");
+    expect(notes.style.pointerEvents).toBe("auto");
+  });
+
+  it("is narrow on the common phones, with Amr beside the row: the buttons alone fit it", () => {
+    const REM = 16;
+    // Previous, Next and Exit at 44 px, the divider (1 + 8), the gaps
+    // (6 px each), the bar's padding and border.
+    const buttonsOnly = 3 * 44 + 9 + 3 * 6 + 2 * 10 + 2;
+    // With the name and place in it, their 12 px each side and a gap more.
+    const withLabel = buttonsOnly + 6 + 2 * 12;
+    for (const [w, h] of [
+      [360, 800],
+      [375, 667],
+      [390, 844],
+    ]) {
+      const reserve = amrReservePx(
+        { width: w, height: h, compact: true, corner: "bottomRight", mounted: true },
+        REM
+      );
+      const box = w - 8 - reserve;
+      // Under 20rem: the chip. The label in the bar would have had under
+      // 60 px; the buttons alone have room.
+      expect(box).toBeLessThan(20 * REM);
+      expect(box - withLabel).toBeLessThan(60);
+      expect(buttonsOnly).toBeLessThanOrEqual(box);
+    }
+    // At 20rem the label in the bar has 100 px or more.
+    expect(20 * REM - withLabel).toBeGreaterThanOrEqual(100);
   });
 
   describe("Exit stays clear of Amr in every corner he can be parked in", () => {
