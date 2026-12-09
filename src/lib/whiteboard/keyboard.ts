@@ -123,14 +123,19 @@ export function controlOwnsKey(target: EventTarget | null, key: string): boolean
   return false;
 }
 
-/** The buttons a roving toolbar moves between: enabled, and its own
- *  (not those of a toolbar nested in it). */
+/** The buttons a roving toolbar moves between: enabled, shown (a compact
+ *  board's dock hides the slots it has no room for), and its own (not
+ *  those of a toolbar nested in it). */
 function rovingItems(toolbar: Element): HTMLElement[] {
   return Array.from(
     toolbar.querySelectorAll<HTMLElement>(
       'button:not([disabled]), a[href], [role="button"]:not([aria-disabled="true"])'
     )
-  ).filter((el) => el.closest(`[${ROVING_TOOLBAR_ATTR}]`) === toolbar);
+  ).filter(
+    (el) =>
+      el.closest(`[${ROVING_TOOLBAR_ATTR}]`) === toolbar &&
+      window.getComputedStyle(el).display !== "none"
+  );
 }
 
 /**

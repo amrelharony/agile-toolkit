@@ -163,10 +163,24 @@ function useFindBarPlace(barRef: RefObject<HTMLElement | null>): {
     const changes = typeof MutationObserver === "undefined" ? null : new MutationObserver(read);
     changes?.observe(stage, { childList: true });
     window.addEventListener("resize", read);
+    // A side sheet slides in (and out) with a transform, which no
+    // ResizeObserver sees: measured as it opens, it's still off to the
+    // side. Its end puts the bar where the sheet has come to rest.
+    const settle = (e: Event) => {
+      if (e.target === e.currentTarget) read();
+    };
+    for (const el of sheetEls) {
+      el.addEventListener("animationend", settle);
+      el.addEventListener("transitionend", settle);
+    }
     return () => {
       resize?.disconnect();
       changes?.disconnect();
       window.removeEventListener("resize", read);
+      for (const el of sheetEls) {
+        el.removeEventListener("animationend", settle);
+        el.removeEventListener("transitionend", settle);
+      }
     };
   }, [barRef, sheet, amrCorner]);
   return { place, top };

@@ -8,7 +8,6 @@ import {
   ImagePlus,
   Info,
   Magnet,
-  Map as MapIcon,
   MessageCircle,
   Pencil,
   PlayCircle,
@@ -36,6 +35,7 @@ import { useBoardTags } from "./tag-filter-row";
 import { CanvasSheet } from "./canvas-sheet";
 import { DeleteBoardDialog, focusBoard } from "./delete-board-dialog";
 import { BoardAbout } from "./board-about";
+import { ImagePickerInput } from "./image-picker-input";
 
 /** A 44 px row. */
 const ROW =
@@ -139,9 +139,10 @@ export interface BoardMenuSheetProps {
  *
  *  - Board: Rename, New, Delete (asks first), Templates, Import, Export,
  *    Share, Activity, and a photo or image from the device.
- *  - View: snapping, the grid and the mini-map, Fit, Find, Present
- *    frames, the frames and comments lists (a pick fits it into the
- *    board's safe rect).
+ *  - View: snapping, the grid, Fit, Find, Present frames, the frames and
+ *    comments lists (a pick fits it into the board's safe rect). No
+ *    mini-map: it doesn't show on a compact board, where the dock and the
+ *    utility pill have the board's bottom corners.
  *  - Filter by tag: the tag row's chips.
  *  - Page: Favorite, Present page, Saved, the page's history, and About
  *    (How this works, insights, the next step, related tools).
@@ -171,8 +172,6 @@ export function BoardMenuSheet({
   const setSnapToObjects = useCanvasStore((s) => s.setSnapToObjects);
   const showGrid = useCanvasStore((s) => s.showGrid);
   const setShowGrid = useCanvasStore((s) => s.setShowGrid);
-  const showMiniMap = useCanvasStore((s) => s.showMiniMap);
-  const setShowMiniMap = useCanvasStore((s) => s.setShowMiniMap);
   const setPresentationFrameIndex = useCanvasStore((s) => s.setPresentationFrameIndex);
   const openCommentThread = useBoardChromeStore((s) => s.openCommentThread);
   const upsertThread = useWorkspaceStore((s) => s.upsertWhiteboardCommentThread);
@@ -308,20 +307,10 @@ export function BoardMenuSheet({
               disabled={!edit}
               onClick={() => fileRef.current?.click()}
             />
-            <input
+            <ImagePickerInput
               ref={fileRef}
-              type="file"
-              accept="image/*"
-              multiple
-              hidden
+              onPicked={onClose}
               data-testid="board-menu-image-input"
-              onChange={(e) => {
-                const files = Array.from(e.target.files ?? []);
-                e.target.value = "";
-                if (files.length === 0) return;
-                onClose();
-                edit?.importImages?.(files);
-              }}
             />
           </Section>
         )}
@@ -348,15 +337,6 @@ export function BoardMenuSheet({
             label="Show grid"
             pressed={showGrid}
             onClick={() => setShowGrid(!showGrid)}
-          />
-          {/* Where the map shows (from sm: a landscape phone): the board
-            toolbar's toggle isn't on a compact board. */}
-          <Row
-            icon={MapIcon}
-            label="Mini-map"
-            pressed={showMiniMap}
-            onClick={() => setShowMiniMap(!showMiniMap)}
-            className="hidden sm:flex"
           />
           <Row
             icon={actions.fit.icon}

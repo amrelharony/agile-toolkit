@@ -22,16 +22,29 @@ const SIDES = {
 };
 
 /**
+ * Over a compact board's bottom row (its thumb dock, utility pill and
+ * status slot): the board publishes the row's height from the screen's
+ * bottom, home indicator included, as `--board-chrome-bottom` while it's
+ * up (canvas hooks/use-board-bottom-row). Unset, this is just 8 px, so
+ * each offset below keeps its own floor.
+ */
+export const OVER_BOARD_CHROME = "calc(8px + var(--board-chrome-bottom, 0px))";
+
+/**
  * Phones: just above Amr's band. `--amr-band-bottom` already includes the
- * home-indicator inset; before Amr publishes it, the inset alone.
+ * home-indicator inset; before Amr publishes it, the inset alone. Over a
+ * compact board's bottom row where that is taller.
  */
 export const PHONE_OFFSET: Offset = {
-  bottom: "calc(8px + var(--amr-band-bottom, env(safe-area-inset-bottom, 0px)))",
+  bottom: `max(calc(8px + var(--amr-band-bottom, env(safe-area-inset-bottom, 0px))), ${OVER_BOARD_CHROME})`,
   ...SIDES,
 };
 
-/** Larger screens: bottom-centre, clear of every corner Amr can be dragged to. */
-export const DESKTOP_OFFSET: Offset = { bottom: "24px", ...SIDES };
+/**
+ * Larger screens: bottom-centre, clear of every corner Amr can be dragged
+ * to, and over a compact board's bottom row (a landscape phone's).
+ */
+export const DESKTOP_OFFSET: Offset = { bottom: `max(24px, ${OVER_BOARD_CHROME})`, ...SIDES };
 
 /**
  * /comics: at the top, below the header and Amr's top band. `--header-h`

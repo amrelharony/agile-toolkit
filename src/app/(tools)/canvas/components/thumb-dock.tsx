@@ -1,0 +1,289 @@
+"use client";
+
+import { useEffect, type CSSProperties, type ReactNode } from "react";
+import { LayoutGrid, type LucideIcon } from "lucide-react";
+import { cn } from "@/lib/utils";
+import type { AmrSide } from "@/components/agent/mascot/amr-geometry";
+import {
+  ROVING_TOOLBAR_ATTR,
+  keepBoardFocus,
+  rovingToolbarKeyDown,
+} from "@/lib/whiteboard/keyboard";
+import { useCanvasStore, type CanvasTool } from "../use-canvas-store";
+import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
+import { DOCK_ROW_ATTR } from "../hooks/use-board-bottom-row";
+import { BOARD_Z } from "../lib/layers";
+import { toolDef } from "../lib/tool-catalog";
+import type { DockSlotId } from "../lib/thumb-dock-layout";
+import { PenPeekSheet, ToolsSheet } from "./tools-sheet";
+
+/**
+ * When each droppable slot shows: from the dock's container width in
+ * lib/thumb-dock-layout's DOCK_SHOW_FROM (Text with all five slots, Pen
+ * with four, Sticky with three), written out so the content scan sees
+ * them. A dropped tool is still in Tools.
+ */
+export const DOCK_SLOT_SHOW: Readonly<Record<"text" | "freehand" | "sticky", string>> = {
+  text: "hidden @[14.875rem]:flex",
+  freehand: "hidden @[12rem]:flex",
+  sticky: "hidden @[9.125rem]:flex",
+};
+
+/**
+ * A dock slot: its icon over its name, in rem, so it grows with the text
+ * size (lib/thumb-dock-layout's DOCK_SLOT_H_REM tall). On a short screen
+ * (a landscape phone, its board about 330 px tall or less) the names go,
+ * leaving a 44 px square named by its aria-label.
+ */
+const SLOT =
+  "h-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-accent [@media(max-height:400px)]:h-11";
+/** An editor's slot: 44 px wide, as lib/thumb-dock-layout counts it. */
+const SLOT_W = "w-11";
+/** A commenter's two slots: as wide as "Comment" needs, 44 px at least. */
+const SLOT_W_WIDE = "min-w-11 px-1.5";
+/** A slot's name, under its icon (the slot's aria-label says it too). */
+const SLOT_NAME = "text-xs leading-none whitespace-nowrap [@media(max-height:400px)]:hidden";
+const SLOT_ON = "bg-accent/20 text-accent";
+const SLOT_OFF = "text-sub hover:text-text hover:bg-surface-deep";
+/** The dock's and the pill's bar. */
+export const BOTTOM_BAR =
+  "pointer-events-auto flex items-center gap-0.5 rounded-xl border border-border bg-surface/95 p-1 shadow-lg backdrop-blur-sm";
+
+/** The tools the dock has a slot of its own for. */
+const DOCK_TOOLS: ReadonlySet<CanvasTool> = new Set<CanvasTool>([
+  "select",
+  "sticky",
+  "text",
+  "freehand",
+]);
+
+/**
+ * A compact board's bottom row: the thumb dock and the utility pill, along
+ * the board's bottom edge. It stops at Amr's reserve on his side (the
+ * stage's --board-amr-reserve, lib/amr-reserve), so he never stands over
+ * it or steps aside for it; mirrored when he is parked bottom-left, and
+ * the board's full width when he's at the top or not on the page. With
+ * too little room beside him (large text) it goes up over his spot. The
+ * stage publishes the box (useBoardBottomRow's --board-row-*). The dock
+ * comes first; the pill goes at the end by him, on the same line where
+ * both fit (a landscape phone), else on a line above (flex-wrap-reverse).
+ * The row is the dock's container, so the slots that show follow its width.
+ */
+export function BoardBottomRow({
+  side,
+  children,
+}: {
+  /** The side Amr stands at (useBoardBottomRow's `side`), or null. */
+  side: AmrSide | null;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      {...{ [DOCK_ROW_ATTR]: "" }}
+      data-amr-side={side ?? "none"}
+      data-canvas-export-ignore="true"
+      className={cn(
+        "@container pointer-events-none absolute flex flex-wrap-reverse items-end gap-2",
+        side === "left" && "flex-row-reverse",
+        BOARD_Z.bottomRow
+      )}
+      style={ROW_BOX}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** The row's box, as the stage publishes it. */
+const ROW_BOX: CSSProperties = {
+  left: "var(--board-row-left, 0.5rem)",
+  right: "var(--board-row-right, 0.5rem)",
+  bottom: "var(--board-row-bottom, 0.5rem)",
+};
+
+/**
+ * The thumb dock: Select, Sticky, Text, Pen and Tools, in reach of a thumb
+ * (Text, then Pen, then Sticky go into Tools when the row is narrow:
+ * DOCK_SLOT_SHOW). A roving toolbar, as the tool rail is: the arrows move
+ * along it, past the slots the row has no room for, and each slot is still
+ * a Tab stop of its own (no roving tabindex: Tab cycling on touch waits,
+ * by plan). Pen stays armed between strokes; a tap on it while it's
+ * armed opens its colour and width (PenPeekSheet; Tools has a way in too,
+ * for when the dock has no room for Pen). Tools opens every tool
+ * (ToolsSheet); it lights up while a tool without a slot here is armed.
+ *
+ * A commenter gets [Pan] [Comment]: a finger pans the board, and with
+ * Comment on, a tap drops a comment there. A viewer has no dock.
+ */
+export function ThumbDock({ commenter = false }: { commenter?: boolean }) {
+  const tool = useCanvasStore((s) => s.tool);
+  const setTool = useCanvasStore((s) => s.setTool);
+  const sheet = useBoardChromeStore((s) => s.sheet);
+  const openSheet = useBoardChromeStore((s) => s.openSheet);
+  const closeSheet = useBoardChromeStore((s) => s.closeSheet);
+  // Its sheets go with it (the board no longer compact, or presenting):
+  // left open with nothing to show them, one would hold the board's one
+  // sheet slot, and the AI panel couldn't come back into it.
+  useEffect(
+    () => () => {
+      const chrome = useBoardChromeStore.getState();
+      chrome.closeSheet("tools");
+      chrome.closeSheet("pen");
+    },
+    []
+  );
+
+  if (commenter) {
+    const commenting = tool === "comment";
+    const pan = toolDef("hand");
+    const comment = toolDef("comment");
+    return (
+      <Dock label="Commenting">
+        <Slot
+          label={pan.label}
+          icon={pan.icon}
+          pressed={!commenting}
+          wide
+          onClick={() => setTool("select")}
+        />
+        <Slot
+          label={comment.label}
+          icon={comment.icon}
+          pressed={commenting}
+          wide
+          title={commenting ? "Stop commenting" : "Tap the board to comment"}
+          onClick={() => setTool(commenting ? "select" : "comment")}
+        />
+      </Dock>
+    );
+  }
+
+  const toolSlot = (id: Exclude<DockSlotId, "tools">) => {
+    const def = toolDef(id);
+    const armed = tool === id;
+    const pen = id === "freehand";
+    return (
+      <Slot
+        key={id}
+        id={id}
+        label={def.label}
+        icon={def.icon}
+        pressed={armed}
+        // Armed, the Pen opens its colour and width rather than toggling
+        // off: say so, as Tools does.
+        popup={pen && armed ? { label: "Pen colour and width", open: sheet === "pen" } : undefined}
+        className={id === "select" ? undefined : DOCK_SLOT_SHOW[id]}
+        onClick={() => {
+          if (pen && armed) {
+            if (sheet === "pen") closeSheet("pen");
+            else openSheet("pen");
+            return;
+          }
+          setTool(id);
+        }}
+      />
+    );
+  };
+  const toolsOpen = sheet === "tools";
+  // Pan included: picked from Tools by mistake, it's why taps stop selecting.
+  const elsewhere = !DOCK_TOOLS.has(tool);
+
+  return (
+    <>
+      <Dock label="Board tools">
+        {toolSlot("select")}
+        {toolSlot("sticky")}
+        {toolSlot("text")}
+        {toolSlot("freehand")}
+        <button
+          type="button"
+          data-dock-slot="tools"
+          aria-label={elsewhere ? `Tools (${toolDef(tool).label} on)` : "Tools"}
+          title="All tools"
+          aria-haspopup="dialog"
+          aria-expanded={toolsOpen}
+          onMouseDown={keepBoardFocus}
+          onClick={() => (toolsOpen ? closeSheet("tools") : openSheet("tools"))}
+          className={cn("flex", SLOT, SLOT_W, toolsOpen || elsewhere ? SLOT_ON : SLOT_OFF)}
+        >
+          <LayoutGrid className="h-5 w-5" aria-hidden="true" />
+          <span aria-hidden="true" className={SLOT_NAME}>
+            Tools
+          </span>
+        </button>
+      </Dock>
+      <ToolsSheet />
+      <PenPeekSheet />
+    </>
+  );
+}
+
+function Dock({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div
+      role="toolbar"
+      aria-label={label}
+      {...{ [ROVING_TOOLBAR_ATTR]: "" }}
+      onKeyDown={(e) => {
+        rovingToolbarKeyDown(e);
+      }}
+      data-testid="thumb-dock"
+      // Fits keep above it (board-safe-rect); the toasts go over it.
+      data-board-chrome="bottom"
+      data-canvas-export-ignore="true"
+      className={BOTTOM_BAR}
+    >
+      {children}
+    </div>
+  );
+}
+
+function Slot({
+  id,
+  label,
+  icon: Icon,
+  pressed,
+  title,
+  popup,
+  className,
+  wide = false,
+  onClick,
+}: {
+  id?: string;
+  /** Its name: shown under the icon, and its aria-label. */
+  label: string;
+  icon: LucideIcon;
+  pressed: boolean;
+  title?: string;
+  /** It opens a sheet now, named `label` (its aria-label and title). */
+  popup?: { label: string; open: boolean };
+  className?: string;
+  /** As wide as its name needs (the commenter's dock), not 44 px. */
+  wide?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      data-dock-slot={id}
+      aria-label={popup?.label ?? label}
+      aria-pressed={pressed}
+      aria-haspopup={popup ? "dialog" : undefined}
+      aria-expanded={popup ? popup.open : undefined}
+      title={popup?.label ?? title ?? label}
+      onMouseDown={keepBoardFocus}
+      onClick={onClick}
+      className={cn(
+        className ?? "flex",
+        SLOT,
+        wide ? SLOT_W_WIDE : SLOT_W,
+        pressed ? SLOT_ON : SLOT_OFF
+      )}
+    >
+      <Icon className="h-5 w-5" aria-hidden="true" />
+      <span aria-hidden="true" className={SLOT_NAME}>
+        {label}
+      </span>
+    </button>
+  );
+}

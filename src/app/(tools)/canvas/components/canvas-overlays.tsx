@@ -240,7 +240,9 @@ export function SpotlightCutout(props: {
  * "Realtime is not configured" alert) sets this custom property on an
  * element around the board to the room it takes from the board's bottom
  * edge. The connector banner, bottom-centre too, keeps above it: the note
- * is out of the board viewport, so it would paint over the banner.
+ * is out of the board viewport, so it would paint over the banner. So do
+ * a compact board's empty-board hint and touch tips (EMPTY_HINT_COMPACT,
+ * TOUCH_TIPS_COMPACT), which stand over its bottom row, as the note does.
  */
 export const BOARD_BOTTOM_NOTE_VAR = "--board-bottom-note";
 
@@ -300,6 +302,18 @@ export const EMPTY_HINT_TOUCH_PLACE =
   "pointer-coarse:bottom-[8.5rem] sm:pointer-coarse:bottom-[4.75rem] pointer-coarse:left-[4.5rem] pointer-coarse:right-3 pointer-coarse:translate-x-0 pointer-coarse:text-left";
 
 /**
+ * On a compact board, with no rail or zoom bars: centred over its bottom
+ * row (the dock, the utility pill and the status slot, whose room the
+ * stage publishes as --board-chrome-bottom), no wider than the row (its
+ * box, --board-row-left / -right), so it keeps out of Amr's corner when
+ * the row is one low line; and above a page's note there
+ * (BOARD_BOTTOM_NOTE_VAR). Important: the touch and width placements above
+ * set the same properties.
+ */
+export const EMPTY_HINT_COMPACT =
+  "compact-board:!bottom-[calc(var(--board-chrome-bottom,0px)+var(--board-bottom-note,0px)+0.5rem)] compact-board:!left-[var(--board-row-left,0.5rem)] compact-board:!right-[var(--board-row-right,0.5rem)] compact-board:!translate-x-0 compact-board:!text-center";
+
+/**
  * Bottom-edge hint for empty boards. The centred CTA card ("Start
  * your board" with Templates / Import buttons) lives in
  * canvas-client.tsx — this hint sits at the bottom edge so it doesn't
@@ -314,7 +328,7 @@ export function EmptyCanvasHint(props: { objectCount: number }) {
   if (props.objectCount !== 0) return null;
   return (
     <div
-      className={`absolute bottom-3 left-1/2 -translate-x-1/2 pointer-events-none text-xs text-sub font-mono text-center ${EMPTY_HINT_TOUCH_PLACE}`}
+      className={`absolute bottom-3 left-1/2 -translate-x-1/2 pointer-events-none text-xs text-sub font-mono text-center ${EMPTY_HINT_TOUCH_PLACE} ${EMPTY_HINT_COMPACT}`}
       data-canvas-export-ignore="true"
     >
       <span className="pointer-coarse:hidden">

@@ -10,6 +10,7 @@ import { fire } from "@/lib/haptics/engine";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { wbId } from "@/lib/whiteboard/clipboard";
 import { claimNextZ, claimZRange } from "@/lib/whiteboard/z-order";
+import { useCompactBoard } from "@/hooks/use-compact-board";
 import { STICKY_DEFAULT } from "../constants";
 import { makeActivityId } from "../lib/whiteboard-utils";
 import { layoutMindMap, MIND_MAP_NODE_DEFAULT } from "@/lib/whiteboard/mind-map-layout";
@@ -218,6 +219,14 @@ export function WhiteboardCanvas({
     }
   }, [tool]);
   const setTool = useCanvasStore((s) => s.setTool);
+  // A compact board opens on Select. The tool is persisted (and synced),
+  // so a Pen left armed last time, or on a laptop, would otherwise turn
+  // the first finger on the board into a stroke rather than a pan; the
+  // dock arms a tool again in one tap.
+  const compactBoard = useCompactBoard();
+  useEffect(() => {
+    if (compactBoard && useCanvasStore.getState().tool !== "select") setTool("select");
+  }, [compactBoard, setTool]);
   const selection = useCanvasStore((s) => s.selection);
   const setSelection = useCanvasStore((s) => s.setSelection);
   const toggleSelection = useCanvasStore((s) => s.toggleSelection);
@@ -1922,7 +1931,13 @@ export function WhiteboardCanvas({
           (canvas-client), which sits in the tips' band on a phone or a
           short landscape board, and its hint (EmptyCanvasHint) already
           gives the drag to pan and the pinch. Back to empty, they go. */}
-      {objects.length > 0 && <CanvasTouchTips enabled={inputClass.isCoarse} readOnly={readOnly} />}
+      {objects.length > 0 && (
+        <CanvasTouchTips
+          enabled={inputClass.isCoarse}
+          readOnly={readOnly}
+          canComment={canComment}
+        />
+      )}
     </div>
   );
 }

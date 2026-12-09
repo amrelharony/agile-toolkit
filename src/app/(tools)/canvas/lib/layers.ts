@@ -42,6 +42,8 @@ export const BOARD_Z = {
   tagFilter: "z-10",
   /** Zoom, Undo / Redo and full-screen bars. */
   zoomControls: "z-10",
+  /** A compact board's bottom row: the thumb dock and the utility pill. */
+  bottomRow: "z-10",
   /** A compact board's top bar (board-top-bar), over the rail and its tips. */
   topBar: "z-20",
   /** "Read-only view" / "Commenter view" badge. */
@@ -134,6 +136,8 @@ export const BOARD_Z = {
   objectMenu: 10000,
   /** The board's long-press menu (Paste, Add sticky here, Fit …). */
   boardMenu: 10000,
+  /** The utility pill's zoom menu and a tablet rail's tool flyouts. */
+  chromeMenu: 10000,
 } as const;
 
 /** The layers inside the board viewport, which run 1-20 (board-layers.test pins this). */

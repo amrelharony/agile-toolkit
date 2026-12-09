@@ -17,7 +17,7 @@ import {
   type ResizeState,
   type RotationState,
 } from "../use-canvas-store";
-import { resetToolAfterUse } from "../lib/tool-catalog";
+import { drawsOverObjects, resetToolAfterUse } from "../lib/tool-catalog";
 import { createGestureStep } from "../lib/gesture-step";
 import {
   isLiveContainer,
@@ -167,6 +167,10 @@ export function useObjectInteractions(params: {
 
   const onObjectPointerDown = useCallback(
     (e: React.PointerEvent, id: string) => {
+      // An armed tool (a finger's Pen, Line or Arrow) draws over what's on
+      // the board (drawsOverObjects): the press goes on to the board's own
+      // handler, which starts the stroke, rather than selecting this.
+      if (!readOnly && drawsOverObjects({ tool, pointerType: e.pointerType })) return;
       e.stopPropagation();
       if (isPinchFinger(e, multiTouchRef)) return;
       // Read-only: allow selection (so viewers can highlight things
@@ -247,8 +251,11 @@ export function useObjectInteractions(params: {
         });
         log(CANVAS_ACTIONS.OBJECT_ADDED, { id: newId, type: "connector" });
         setPendingConnectorFromId(null);
-        setSelection([newId]);
-        resetToolAfterUse(setTool, { tool, pointerType: e.pointerType });
+        // An armed Connector (touch and pen) leaves the new one unselected:
+        // the next press picks the next source, not this connector's box.
+        if (resetToolAfterUse(setTool, { tool, pointerType: e.pointerType })) {
+          setSelection([newId]);
+        }
         return;
       }
 
@@ -596,6 +603,8 @@ export function useObjectInteractions(params: {
 
   const onConnectorPointerDown = useCallback(
     (id: string, e: React.PointerEvent) => {
+      // Over a connector too (onObjectPointerDown).
+      if (!readOnly && drawsOverObjects({ tool, pointerType: e.pointerType })) return;
       e.stopPropagation();
       if (tool !== "select") return;
       const additive = e.shiftKey || e.metaKey || e.ctrlKey;
@@ -605,7 +614,7 @@ export function useObjectInteractions(params: {
         setSelection([id]);
       }
     },
-    [tool, selection, setSelection, toggleSelection]
+    [tool, readOnly, selection, setSelection, toggleSelection]
   );
 
   const onResizeHandlePointerDown = useCallback(

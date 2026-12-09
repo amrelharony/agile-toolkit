@@ -6,8 +6,9 @@ import { create } from "zustand";
  * The board's sheets and panels, one open at a time: the AI insights, a
  * comment thread, a card's details, Activity, and the Share, Import and
  * Templates dialogs; and a compact board's own sheets, opened from its
- * top bar: its Boards, the People on it and its Board menu. Not Find: a
- * small bar, not a sheet, which stays open beside whichever one is.
+ * top bar: its Boards, the People on it and its Board menu, and from its
+ * thumb dock: Tools and the Pen's colour and width. Not Find: a small
+ * bar, not a sheet, which stays open beside whichever one is.
  */
 export type BoardSheetId =
   | "ai"
@@ -19,7 +20,9 @@ export type BoardSheetId =
   | "templates"
   | "boards"
   | "people"
-  | "board";
+  | "board"
+  | "tools"
+  | "pen";
 
 /**
  * Modes the board's touch chrome switches, apart from the canvas store:
@@ -31,8 +34,11 @@ export type BoardSheetId =
  *    Turned on from the board's long-press menu; the stage pill's Done
  *    turns it off. The board resets it on a board switch and whenever the
  *    tool leaves Select.
- *  - `keepToolLocked` / `keepProportions` — held for the touch dock and
- *    the resize handles in later PRs; nothing reads them yet.
+ *  - `keepToolLocked` — the Tools sheet's "Keep tool selected": a used
+ *    tool stays armed, whatever the pointer, while the board is compact
+ *    (where the switch is; lib/tool-catalog's toolStaysArmed).
+ *  - `keepProportions` — held for the resize handles in a later PR;
+ *    nothing reads it yet.
  *  - `sheet` — the one sheet or panel open over the board. They used to
  *    be separate flags, so the drawers opened over each other and one
  *    Escape closed all of them; now opening one closes the one before,

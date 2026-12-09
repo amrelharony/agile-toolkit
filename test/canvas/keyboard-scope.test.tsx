@@ -501,6 +501,23 @@ describe("roving toolbars", () => {
     expect(key(buttons[0], "ArrowRight").handled).toBe(false);
   });
 
+  it("skips buttons that aren't displayed (the slots a compact dock has no room for)", () => {
+    const { buttons } = toolbar({ [ROVING_TOOLBAR_ATTR]: "" }, ["One", "Two", "Three", "Four"]);
+    // jsdom reads an inline display, as a browser reads the dock's
+    // container query hiding a slot.
+    buttons[1].style.display = "none";
+    buttons[3].style.display = "none";
+    buttons[0].focus();
+    key(buttons[0], "ArrowRight");
+    expect(document.activeElement).toBe(buttons[2]);
+    key(buttons[2], "ArrowRight");
+    expect(document.activeElement).toBe(buttons[0]);
+    key(buttons[0], "End");
+    expect(document.activeElement).toBe(buttons[2]);
+    key(buttons[2], "ArrowLeft");
+    expect(document.activeElement).toBe(buttons[0]);
+  });
+
   it("leaves a toolbar without the mark alone (the property bar's arrows still nudge)", () => {
     const { buttons } = toolbar();
     buttons[0].focus();

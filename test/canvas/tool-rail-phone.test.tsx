@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { setScroll } from "./scroll-metrics";
 
 /**
@@ -9,12 +9,22 @@ import { setScroll } from "./scroll-metrics";
  * with no visible cue; now the end that still hides tools fades on touch.
  * Its diagram picker is portalled out of the rail, so it takes focus when
  * it opens and stays on screen next to a low Diagrams button.
+ *
+ * A phone's board is compact and has no rail (its thumb dock holds the
+ * tools). A tablet keeps it, with 44 px buttons on touch and its bigger
+ * groups folded into flyouts beside it (mobile-first Canvas PR 8).
  */
 
 import { ToolbarLeft } from "@/app/(tools)/canvas/components/toolbar-left";
 import { clampMenuTop } from "@/app/(tools)/canvas/components/diagram-shape-picker";
 import { DIAGRAM_SHAPE_KINDS } from "@/app/(tools)/canvas/components/objects/diagram-shape";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { TOOL_CATALOG, TOOL_GROUPS } from "@/app/(tools)/canvas/lib/tool-catalog";
+import {
+  BOARD_PORTAL_HOST_ATTR,
+  BoardPortalHost,
+} from "@/app/(tools)/canvas/components/board-portal-host";
+import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
 import {
   COARSE_SCROLL_FADE,
   readScrollEdges,
@@ -35,6 +45,98 @@ describe("ToolbarLeft position", () => {
     render(<ToolbarLeft />);
     expect(rail()).toHaveClass("top-2", "sm:top-3");
     expect(rail()).not.toHaveClass("top-[4.25rem]");
+  });
+});
+
+describe("ToolbarLeft on a tablet", () => {
+  const realMatchMedia = window.matchMedia;
+  /** A touch screen: `(pointer: coarse)` matches. */
+  const coarse = () => {
+    window.matchMedia = ((query: string) =>
+      query === "(pointer: coarse)"
+        ? ({
+            matches: true,
+            media: query,
+            addEventListener: () => {},
+            removeEventListener: () => {},
+          } as unknown as MediaQueryList)
+        : realMatchMedia(query)) as typeof window.matchMedia;
+  };
+  afterEach(() => {
+    window.matchMedia = realMatchMedia;
+    act(() => useCanvasStore.setState({ tool: "select" }));
+  });
+
+  it("sizes its buttons by pointer: 36 px with a mouse, 44 px on touch, at any width", () => {
+    render(<ToolbarLeft clearBoardBar />);
+    for (const b of within(rail()).getAllByRole("button")) {
+      expect(b).toHaveClass("w-9", "h-9", "pointer-coarse:w-11", "pointer-coarse:h-11");
+      // No width breakpoint resizes them (a narrow window with a mouse
+      // keeps the dense rail).
+      expect(b.className).not.toMatch(/(sm|md):[wh]-/);
+    }
+  });
+
+  it("isn't on a compact board, whose dock holds the tools", () => {
+    render(<ToolbarLeft clearBoardBar />);
+    expect(rail()).toHaveClass("compact-board:!hidden");
+    // Its top is under the board bar, with nothing for a compact board.
+    expect(rail().className).not.toMatch(/compact-board:!top-/);
+  });
+
+  it("keeps every tool on the rail with a mouse", () => {
+    render(<ToolbarLeft clearBoardBar />);
+    expect(rail().querySelector("[data-tool-flyout]")).toBeNull();
+    const labels = within(rail())
+      .getAllByRole("button")
+      .map((b) => b.getAttribute("aria-label"));
+    for (const t of TOOL_CATALOG) expect(labels).toContain(t.label);
+  });
+
+  it("folds a group of three or more into a flyout on touch, opened beside the rail", () => {
+    coarse();
+    render(
+      <BoardPortalHost>
+        <ToolbarLeft clearBoardBar />
+      </BoardPortalHost>
+    );
+    const folded = TOOL_GROUPS.filter((g) => g.tools.length >= 3);
+    const flat = TOOL_GROUPS.filter((g) => g.tools.length < 3);
+    expect(folded.length).toBeGreaterThan(0);
+    expect(rail().querySelectorAll("[data-tool-flyout]")).toHaveLength(folded.length);
+    for (const g of flat) {
+      for (const t of g.tools)
+        expect(within(rail()).getByRole("button", { name: t.label })).toBeTruthy();
+    }
+
+    const group = folded[0];
+    const [first, second] = group.tools;
+    const trigger = within(rail()).getByRole("button", { name: `${group.label}: ${first.label}` });
+    expect(trigger).toHaveClass("pointer-coarse:w-11");
+    fireEvent.click(trigger);
+    const flyout = screen.getByRole("toolbar", { name: group.label });
+    // Radix's popover is a dialog: named for the group, not a bare "dialog".
+    expect(screen.getByRole("dialog", { name: group.label })).toContainElement(flyout);
+    // In the board's portal host, over its sheets, a roving toolbar.
+    expect(document.querySelector(`[${BOARD_PORTAL_HOST_ATTR}]`)).toContainElement(flyout);
+    expect(rail().contains(flyout)).toBe(false);
+    expect(flyout).toHaveAttribute("data-roving-toolbar");
+    expect((flyout.closest("[style*='z-index']") as HTMLElement).style.zIndex).toBe(
+      String(BOARD_Z.chromeMenu)
+    );
+    expect(
+      within(flyout)
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("aria-label"))
+    ).toEqual(group.tools.map((t) => t.label));
+
+    // A pick arms it, closes the flyout, and the button shows it.
+    fireEvent.click(within(flyout).getByRole("button", { name: second.label }));
+    expect(useCanvasStore.getState().tool).toBe(second.id);
+    expect(screen.queryByRole("toolbar", { name: group.label })).toBeNull();
+    expect(
+      within(rail()).getByRole("button", { name: `${group.label}: ${second.label}` })
+    ).toHaveClass("text-accent");
   });
 });
 

@@ -18,6 +18,7 @@
 import { useSyncExternalStore } from "react";
 import { Mic, MicOff } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useCompactBoard } from "@/hooks/use-compact-board";
 import { AMR_SHEET_ATTR, isAmrSheetOpen } from "@/lib/layout/amr-sheet";
 import { useVoiceInputState, type VoiceInput } from "../hooks/use-voice-input";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
@@ -118,10 +119,13 @@ function subscribeAmrSheet(onChange: () => void) {
  * Where the pill and the error notice stand: centred at the foot of the
  * screen, and on a phone above Amr's band (`--amr-band-bottom`, which
  * counts the home indicator), as the toasts sit, so a pill over a sheet
- * never reaches his corner. Without a band, as it always was.
+ * never reaches his corner. On a compact board, right above its bottom
+ * row (the dock, the pill and the status slot: `--board-chrome-bottom`,
+ * from the screen's bottom, which the board publishes while it's up).
+ * Without either, as it always was.
  */
 const AT_FOOT = cn(
-  "bottom-[max(1.5rem,calc(0.75rem+var(--amr-band-bottom,env(safe-area-inset-bottom,0px))))]",
+  "bottom-[max(1.5rem,calc(0.75rem+var(--amr-band-bottom,env(safe-area-inset-bottom,0px))),calc(0.5rem+var(--board-chrome-bottom,0px)))]",
   BOARD_Z.voiceListening
 );
 
@@ -129,7 +133,8 @@ const AT_FOOT = cn(
  * While Amr's phone sheet is open: it covers the page, foot included, and
  * he docks in its bottom corner, so they go where the toasts go over it
  * (layout/app-toaster's SHEET_OFFSET, `--amr-toast-top`): at the top, over
- * the site header's row, on a layer over his sheet.
+ * the site header's row, on a layer over his sheet. The same while one of
+ * a compact board's own sheets is open: it rises from the foot too.
  */
 const OVER_AMR_SHEET = cn(
   "top-[var(--amr-toast-top,max(8px,env(safe-area-inset-top,0px)))]",
@@ -156,8 +161,9 @@ export function VoiceStatus({ voice }: Props) {
   const { connecting, listening, active, liveText, interim, error } = useVoiceInputState(voice);
   const boardSheetOpen = useBoardChromeStore((s) => s.sheet !== null);
   const amrSheetOpen = useSyncExternalStore(subscribeAmrSheet, isAmrSheetOpen, () => false);
+  const compact = useCompactBoard();
   const covered = boardSheetOpen || amrSheetOpen;
-  const spot = amrSheetOpen ? OVER_AMR_SHEET : AT_FOOT;
+  const spot = amrSheetOpen || (compact && boardSheetOpen) ? OVER_AMR_SHEET : AT_FOOT;
 
   return (
     <BoardSurface>

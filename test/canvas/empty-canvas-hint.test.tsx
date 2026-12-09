@@ -14,6 +14,7 @@ import {
   CONNECTOR_BANNER_PLACE,
   ConnectorBanner,
   EmptyCanvasHint,
+  EMPTY_HINT_COMPACT,
   EMPTY_HINT_TOUCH_PLACE,
   TOUCH_NAV_HINT,
 } from "@/app/(tools)/canvas/components/canvas-overlays";
@@ -52,6 +53,23 @@ describe("EmptyCanvasHint", () => {
       "pointer-coarse:bottom-[8.5rem]",
       "sm:pointer-coarse:bottom-[4.75rem]"
     );
+  });
+
+  it("stands centred over a compact board's bottom row", () => {
+    // Mobile-first Canvas PR 8: no rail or zoom bars there; the dock, the
+    // pill and the status slot publish the room they take on the stage.
+    render(<EmptyCanvasHint objectCount={0} />);
+    const hint = screen.getByText(TOUCH_NAV_HINT).parentElement!;
+    expect(hint).toHaveClass(...EMPTY_HINT_COMPACT.split(" "));
+    // Over a page's note there too (the guest's local-only alert).
+    expect(EMPTY_HINT_COMPACT).toContain(
+      "compact-board:!bottom-[calc(var(--board-chrome-bottom,0px)+var(--board-bottom-note,0px)+0.5rem)]"
+    );
+    // No wider than the row, so a one-line row's hint keeps out of Amr's corner.
+    expect(EMPTY_HINT_COMPACT).toContain("compact-board:!left-[var(--board-row-left,0.5rem)]");
+    expect(EMPTY_HINT_COMPACT).toContain("compact-board:!right-[var(--board-row-right,0.5rem)]");
+    for (const c of EMPTY_HINT_COMPACT.split(" "))
+      expect(c.startsWith("compact-board:!")).toBe(true);
   });
 
   it("goes once the board has something on it", () => {

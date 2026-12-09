@@ -31,7 +31,7 @@
  *     The original storage is restored on unmount.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { ArrowLeft, Loader2, Users, AlertTriangle } from "lucide-react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -42,6 +42,10 @@ import { ToolbarLeft } from "@/app/(tools)/canvas/components/toolbar-left";
 import { useFitToContent } from "@/app/(tools)/canvas/hooks/use-fit-to-content";
 import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
+import { BoardBottomRow, ThumbDock } from "@/app/(tools)/canvas/components/thumb-dock";
+import { UtilityPill } from "@/app/(tools)/canvas/components/utility-pill";
+import { useBoardBottomRow } from "@/app/(tools)/canvas/hooks/use-board-bottom-row";
+import { useCompactBoard } from "@/hooks/use-compact-board";
 import { isRealtimeAvailable } from "@/lib/realtime/supabase-client";
 import { cn } from "@/lib/utils";
 
@@ -54,6 +58,29 @@ import { cn } from "@/lib/utils";
  */
 const REALTIME_ALERT_ROOM =
   "[--board-bottom-note:calc(max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))+1.875rem)] max-sm:[--board-bottom-note:calc(max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))+2.875rem)]";
+
+/**
+ * The alert on a compact board: over its bottom row (the thumb dock, the
+ * utility pill and the status slot, whose room the board's box publishes
+ * as --board-chrome-bottom), not under it.
+ */
+const REALTIME_ALERT_COMPACT =
+  "compact-board:!bottom-[calc(var(--board-chrome-bottom,0px)+0.5rem)]";
+
+/**
+ * The compact bottom row's box on this page, the screen's safe areas
+ * counted once. The page is fixed to the whole screen, so the board's box
+ * runs under the home indicator and, held sideways, the notch; /canvas's
+ * stage stops short of them (its fill height, the page's side padding).
+ * Amr isn't on this route, so the row has no side of his to keep.
+ */
+const GUEST_ROW_BOX = {
+  "--board-row-left": "calc(0.5rem + env(safe-area-inset-left, 0px))",
+  "--board-row-right": "calc(0.5rem + env(safe-area-inset-right, 0px))",
+  "--board-row-bottom": "calc(0.5rem + env(safe-area-inset-bottom, 0px))",
+} as CSSProperties;
+
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 interface Props {
   boardId: string;
@@ -79,6 +106,29 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
   // The board's chrome isn't rendered while presenting, as on /canvas:
   // the presentation is a lightbox inside the board, under it.
   const presenting = useCanvasStore((s) => s.presentationFrameIndex !== null);
+  // A compact board's bottom row, as on /canvas: Amr isn't on this bare
+  // route, so it runs the board's full width. The board's box mounts once
+  // the session is ready, so it's held in state for the row's measures.
+  const compact = useCompactBoard();
+  const [boardBox, setBoardBox] = useState<HTMLDivElement | null>(null);
+  const boardBoxRef = useMemo(() => ({ current: boardBox }), [boardBox]);
+  const bottomRow = useBoardBottomRow(boardBoxRef, {
+    compact,
+    active: !presenting,
+    corner: "bottomRight",
+    mounted: false,
+  });
+  // No app header here: the board's sheets, which stop under the header
+  // elsewhere (--header-h), start at the top.
+  useIsomorphicLayoutEffect(() => {
+    const root = document.documentElement;
+    const prev = root.style.getPropertyValue("--header-h");
+    root.style.setProperty("--header-h", "0px");
+    return () => {
+      if (prev) root.style.setProperty("--header-h", prev);
+      else root.style.removeProperty("--header-h");
+    };
+  }, []);
 
   useEffect(() => {
     // Rehydrate persisted stores (workspace + canvas UI). On a fresh
@@ -190,7 +240,11 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
           </div>
         </header>
 
-        <div className={cn("relative flex-1 min-h-0", !realtimeOn && REALTIME_ALERT_ROOM)}>
+        <div
+          ref={setBoardBox}
+          className={cn("relative flex-1 min-h-0", !realtimeOn && REALTIME_ALERT_ROOM)}
+          style={{ ...bottomRow.vars, ...GUEST_ROW_BOX }}
+        >
           {/* A full-size box, like the zoom controls' below, so the rail
             places itself against the board as it does on /canvas. A 0x0
             box at left-2 top-2 offset it twice and gave its height (a
@@ -215,6 +269,16 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
               />
             </div>
           )}
+          {/* A compact board's thumb dock and utility pill, in place of the
+            rail and the zoom bars (hidden there by CSS). */}
+          {compact && !presenting && (
+            <div className={`pointer-events-none absolute inset-0 ${BOARD_Z.guestChrome}`}>
+              <BoardBottomRow side={bottomRow.side}>
+                {role !== "viewer" && <ThumbDock commenter={role === "commenter"} />}
+                <UtilityPill boardId={boardId} className="ml-auto" />
+              </BoardBottomRow>
+            </div>
+          )}
           <div className="board-stage absolute inset-0 bg-bg">
             <WhiteboardCanvas
               boardId={boardId}
@@ -229,7 +293,7 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
           {!realtimeOn && (
             <div
               role="alert"
-              className="absolute left-1/2 bottom-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] -translate-x-1/2 flex items-center gap-2 border border-warning/40 bg-warning/10 rounded px-3 py-1.5 text-xs text-warning shadow-lg max-w-[calc(100vw-1rem)]"
+              className={`absolute left-1/2 bottom-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] ${REALTIME_ALERT_COMPACT} -translate-x-1/2 flex items-center gap-2 border border-warning/40 bg-warning/10 rounded px-3 py-1.5 text-xs text-warning shadow-lg max-w-[calc(100vw-1rem)]`}
             >
               <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
               Realtime is not configured. You won&apos;t see other participants&apos; edits.

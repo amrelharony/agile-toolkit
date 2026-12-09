@@ -16,6 +16,7 @@ import { reportStorageWriteFailure } from "@/lib/stores/storage-health";
 import type { Camera, Rect, Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { AlignmentGuide } from "@/lib/whiteboard/snap";
+import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 import type { GestureStep } from "./lib/gesture-step";
 
 export type CanvasTool =
@@ -107,6 +108,9 @@ export interface MarqueeState {
   lassoPoints?: number[];
 }
 
+/** The Pen's colour and width before one is picked (a light grey, 3 px). */
+export const PEN_DEFAULTS = { color: "#e5e7eb", width: 3 } as const;
+
 interface CanvasUiState {
   activeBoardId: string | null;
   camera: Camera;
@@ -117,6 +121,9 @@ interface CanvasUiState {
   showAIPanel: boolean;
   /** Sticky color picked from the palette — applied to newly created stickies. */
   stickyColor: string;
+  /** The Pen's colour and width for new strokes (the dock's Pen peek sets them). */
+  penColor: string;
+  penWidth: number;
   /** Ephemeral interaction state — none of this is persisted. */
   drag: DragState | null;
   resize: ResizeState | null;
@@ -172,6 +179,8 @@ interface CanvasUiState {
   toggleSelection: (id: string, additive?: boolean) => void;
   clearSelection: () => void;
   setStickyColor: (color: string) => void;
+  setPenColor: (color: string) => void;
+  setPenWidth: (width: number) => void;
   setShowGrid: (v: boolean) => void;
   setShowMiniMap: (v: boolean) => void;
   setShowAIPanel: (v: boolean) => void;
@@ -206,6 +215,8 @@ export const useCanvasStore = create<CanvasUiState>()(
       showMiniMap: true,
       showAIPanel: false,
       stickyColor: "#fde68a",
+      penColor: PEN_DEFAULTS.color,
+      penWidth: PEN_DEFAULTS.width,
       drag: null,
       resize: null,
       rotation: null,
@@ -238,6 +249,8 @@ export const useCanvasStore = create<CanvasUiState>()(
         }),
       clearSelection: () => set({ selection: [] }),
       setStickyColor: (c) => set({ stickyColor: c }),
+      setPenColor: (c) => set({ penColor: c }),
+      setPenWidth: (w) => set({ penWidth: w }),
       setShowGrid: (v) => set({ showGrid: v }),
       setShowMiniMap: (v) => set({ showMiniMap: v }),
       setShowAIPanel: (v) => set({ showAIPanel: v }),
@@ -329,6 +342,8 @@ export const useCanvasStore = create<CanvasUiState>()(
         showMiniMap: s.showMiniMap,
         showAIPanel: s.showAIPanel,
         stickyColor: s.stickyColor,
+        penColor: s.penColor,
+        penWidth: s.penWidth,
         snapToGrid: s.snapToGrid,
         snapToObjects: s.snapToObjects,
         frameBookmarks: s.frameBookmarks,
@@ -337,6 +352,30 @@ export const useCanvasStore = create<CanvasUiState>()(
     }
   )
 );
+
+/**
+ * Applies the canvas prefs synced from another device. The tool is left
+ * alone on a compact board: there the dock arms a tool on purpose, and a
+ * Pen picked on a laptop would arm a phone's board under the user's
+ * finger, the first touch drawing a stroke instead of panning.
+ */
+export function applyCanvasSnapshot(next: unknown): void {
+  const v = (next ?? {}) as Partial<CanvasUiState>;
+  const s = useCanvasStore.getState();
+  useCanvasStore.setState({
+    activeBoardId: v.activeBoardId ?? null,
+    camera: v.camera ?? s.camera,
+    tool: isCompactBoardViewport() ? s.tool : (v.tool ?? s.tool),
+    showGrid: v.showGrid ?? s.showGrid,
+    showMiniMap: v.showMiniMap ?? s.showMiniMap,
+    showAIPanel: v.showAIPanel ?? s.showAIPanel,
+    stickyColor: v.stickyColor ?? s.stickyColor,
+    snapToGrid: v.snapToGrid ?? s.snapToGrid,
+    snapToObjects: v.snapToObjects ?? s.snapToObjects,
+    frameBookmarks: v.frameBookmarks ?? s.frameBookmarks,
+    pickedDiagramShape: v.pickedDiagramShape ?? s.pickedDiagramShape,
+  });
+}
 
 // ── Cross-device sync ─────────────────────────────────────────────────
 // Mirror the persisted canvas UI prefs (active board, camera, tool, etc.)
@@ -363,22 +402,7 @@ if (typeof window !== "undefined") {
           pickedDiagramShape: s.pickedDiagramShape,
         };
       },
-      setSnapshot: (next) => {
-        const v = (next ?? {}) as Partial<CanvasUiState>;
-        useCanvasStore.setState({
-          activeBoardId: v.activeBoardId ?? null,
-          camera: v.camera ?? useCanvasStore.getState().camera,
-          tool: v.tool ?? useCanvasStore.getState().tool,
-          showGrid: v.showGrid ?? useCanvasStore.getState().showGrid,
-          showMiniMap: v.showMiniMap ?? useCanvasStore.getState().showMiniMap,
-          showAIPanel: v.showAIPanel ?? useCanvasStore.getState().showAIPanel,
-          stickyColor: v.stickyColor ?? useCanvasStore.getState().stickyColor,
-          snapToGrid: v.snapToGrid ?? useCanvasStore.getState().snapToGrid,
-          snapToObjects: v.snapToObjects ?? useCanvasStore.getState().snapToObjects,
-          frameBookmarks: v.frameBookmarks ?? useCanvasStore.getState().frameBookmarks,
-          pickedDiagramShape: v.pickedDiagramShape ?? useCanvasStore.getState().pickedDiagramShape,
-        });
-      },
+      setSnapshot: applyCanvasSnapshot,
       subscribe: (onChange) =>
         useCanvasStore.subscribe((curr, prev) => {
           if (

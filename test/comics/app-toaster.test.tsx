@@ -19,6 +19,7 @@ import {
   AppToaster,
   COMICS_OFFSET,
   DESKTOP_OFFSET,
+  OVER_BOARD_CHROME,
   PHONE_OFFSET,
   toasterLayout,
 } from "@/components/layout/app-toaster";
@@ -103,7 +104,8 @@ describe("toasterLayout", () => {
     });
     expect(l.swipeDirections).toEqual(expect.arrayContaining(["left", "right", "bottom"]));
     expect(PHONE_OFFSET).toMatchObject({
-      bottom: "calc(8px + var(--amr-band-bottom, env(safe-area-inset-bottom, 0px)))",
+      bottom:
+        "max(calc(8px + var(--amr-band-bottom, env(safe-area-inset-bottom, 0px))), calc(8px + var(--board-chrome-bottom, 0px)))",
     });
   });
 
@@ -115,7 +117,22 @@ describe("toasterLayout", () => {
       mobileOffset: DESKTOP_OFFSET,
       visibleToasts: 3,
     });
-    expect(DESKTOP_OFFSET).toMatchObject({ bottom: "24px" });
+    expect(DESKTOP_OFFSET).toMatchObject({
+      bottom: "max(24px, calc(8px + var(--board-chrome-bottom, 0px)))",
+    });
+  });
+
+  it("goes over a compact board's bottom row (dock, pill, status) where it's up", () => {
+    // The board publishes the row's height from the screen's bottom as
+    // --board-chrome-bottom; unset, each offset keeps its own floor.
+    expect(OVER_BOARD_CHROME).toBe("calc(8px + var(--board-chrome-bottom, 0px))");
+    for (const offset of [PHONE_OFFSET, DESKTOP_OFFSET]) {
+      const bottom = (offset as { bottom: string }).bottom;
+      expect(bottom.startsWith("max(")).toBe(true);
+      expect(bottom).toContain(OVER_BOARD_CHROME);
+    }
+    // Toasts at the top (comics, Amr's sheet) have no bottom row to clear.
+    expect(COMICS_OFFSET).not.toHaveProperty("bottom");
   });
 
   it("/comics: top-centre under the header, notch and top band; swipe up", () => {

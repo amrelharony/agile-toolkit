@@ -151,19 +151,11 @@ describe("BoardMenuSheet", () => {
     expect(screen.getByRole("button", { name: "Present frames" })).toBeDisabled();
   });
 
-  it("toggles the mini-map where it can show", () => {
-    // The board toolbar's toggle isn't on a compact board, and the map
-    // shows from sm (a landscape phone).
+  it("has no mini-map toggle: the map doesn't show on a compact board", () => {
+    // The dock and the utility pill have the board's bottom corners there.
     sheet("viewer");
     const view = screen.getByRole("region", { name: "View" });
-    const map = within(view).getByRole("button", { name: "Mini-map" });
-    expect(map).toHaveClass("hidden", "sm:flex", "min-h-11");
-    expect(map).not.toHaveClass("flex");
-    const was = useCanvasStore.getState().showMiniMap;
-    expect(map).toHaveAttribute("aria-pressed", String(was));
-    fireEvent.click(map);
-    expect(useCanvasStore.getState().showMiniMap).toBe(!was);
-    act(() => useCanvasStore.getState().setShowMiniMap(was));
+    expect(within(view).queryByRole("button", { name: "Mini-map" })).toBeNull();
   });
 
   it("says which comment each Resolve closes", () => {

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
+import { useCompactBoard } from "@/hooks/use-compact-board";
 import { BOARD_Z } from "../lib/layers";
 
 /** Set once the tips have shown on this device (cleared by "Clear data"). */
@@ -14,16 +15,39 @@ export const TOUCH_TIPS_MS = 15_000;
 const SEEN_RATIO = 0.5;
 
 /**
+ * What a compact board's thumb dock holds for whoever is on it: the tools
+ * for an editor, the Comment switch for a commenter, none for a viewer.
+ */
+export type TouchTipsDock = "tools" | "comment" | null;
+
+/**
  * The gestures the board really answers to on a touch screen (the touch
  * model: use-canvas-touch-gestures and the pointer machine). Everyone
  * gets the board's long-press menu; viewers edit nothing, so their copy
- * leaves the double-tap out.
+ * leaves the double-tap out. On a compact board the tips stand over the
+ * thumb dock, and say first what's in it.
  */
-export function touchTipsCopy(readOnly: boolean): string {
+export function touchTipsCopy(readOnly: boolean, dock: TouchTipsDock = null): string {
   const tips = ["Drag to pan", "Pinch to zoom", "Long-press for more"];
   if (!readOnly) tips.push("Double-tap an item to edit");
+  if (dock === "tools") tips.unshift("Tools are in the dock below");
+  if (dock === "comment") tips.unshift("Comment is in the dock below");
   return tips.join(" · ");
 }
+
+/**
+ * On a compact board: right over its bottom row (the dock, the utility
+ * pill and the status slot, whose room the stage publishes as
+ * --board-chrome-bottom), pointing to the dock. There is no tool rail
+ * there, and the top bar has the top. As wide as the row (its box,
+ * --board-row-left / -right), not the board: a one-line row (a commenter's
+ * or a viewer's) is lower than Amr's figure, and a card across the board
+ * would reach into his corner, its Dismiss button under him. Above a
+ * page's note at the bottom too (the guest board's local-only alert,
+ * --board-bottom-note).
+ */
+export const TOUCH_TIPS_COMPACT =
+  "compact-board:!top-auto compact-board:!bottom-[calc(var(--board-chrome-bottom,0px)+var(--board-bottom-note,0px)+0.5rem)] compact-board:!left-[var(--board-row-left,0.5rem)] compact-board:!right-[var(--board-row-right,0.5rem)]";
 
 function rememberSeen() {
   try {
@@ -44,7 +68,18 @@ function rememberSeen() {
  * written and the 15 s countdown started — once the card is actually on
  * screen. Until then they wait.
  */
-export function CanvasTouchTips({ enabled, readOnly }: { enabled: boolean; readOnly: boolean }) {
+export function CanvasTouchTips({
+  enabled,
+  readOnly,
+  canComment = false,
+}: {
+  enabled: boolean;
+  readOnly: boolean;
+  /** A commenter is on the board (their dock has Comment). */
+  canComment?: boolean;
+}) {
+  const compact = useCompactBoard();
+  const dock: TouchTipsDock = !compact ? null : !readOnly ? "tools" : canComment ? "comment" : null;
   const [open, setOpen] = useState(false);
   const [onScreen, setOnScreen] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -103,14 +138,14 @@ export function CanvasTouchTips({ enabled, readOnly }: { enabled: boolean; readO
       // dismiss button. On touch that row starts at 68-72 px and is up
       // to 46 px tall (its 44 px clear-filter button), so it ends by
       // 118 px. Below sm the tool rail runs down the left edge, so start
-      // past it.
-      className={`pointer-events-none absolute top-[7.5rem] left-[4.5rem] right-3 ${BOARD_Z.touchTips} flex justify-center sm:left-3`}
+      // past it. A compact board has them over its dock (TOUCH_TIPS_COMPACT).
+      className={`pointer-events-none absolute top-[7.5rem] left-[4.5rem] right-3 ${BOARD_Z.touchTips} flex justify-center sm:left-3 ${TOUCH_TIPS_COMPACT}`}
     >
       <div
         ref={cardRef}
         className="flex max-w-sm items-start rounded-lg border border-border bg-surface/95 pl-3 shadow-lg backdrop-blur-sm"
       >
-        <p className="py-3 text-xs text-text">{touchTipsCopy(readOnly)}</p>
+        <p className="py-3 text-xs text-text">{touchTipsCopy(readOnly, dock)}</p>
         <button
           type="button"
           onClick={() => {
