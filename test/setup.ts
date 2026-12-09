@@ -1,5 +1,6 @@
 import "@testing-library/jest-dom/vitest";
-import { afterAll, vi } from "vitest";
+import { afterAll, beforeEach, vi } from "vitest";
+import { forgetPen } from "@/app/(tools)/canvas/lib/palm-rejection";
 
 /**
  * Global test setup.
@@ -30,4 +31,12 @@ if (typeof window !== "undefined" && typeof window.matchMedia !== "function") {
  */
 afterAll(async () => {
   await vi.dynamicImportSettled();
+});
+
+/**
+ * The board's palm rejection remembers a pen for as long as the page lives
+ * (lib/palm-rejection): each test starts as a fresh page, no pen seen.
+ */
+beforeEach(() => {
+  forgetPen();
 });

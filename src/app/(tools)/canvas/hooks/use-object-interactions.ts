@@ -30,6 +30,10 @@ import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import { isInlineEditable } from "./use-contextual-shortcuts";
 import { useBoardChromeStore } from "./use-board-chrome-store";
 import { isTextBearing, pansAsBoard, titleTabOf } from "../lib/board-hit-test";
+import { fingerOnlyPans, ignoresTouch } from "../lib/palm-rejection";
+import { canReconnectTo, isConnectable, newConnector } from "../lib/connector-pick";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { BoardTap } from "./use-canvas-pointer-machine";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
@@ -40,6 +44,22 @@ type LogFn = ReturnType<typeof useHistoryLogger>["log"];
  */
 const isPinchFinger = (e: React.PointerEvent, multiTouchRef: RefObject<boolean>) =>
   e.pointerType === "touch" && multiTouchRef.current === true;
+
+/**
+ * Palm rejection (lib/palm-rejection) for a press on an object, a
+ * connector or a handle: a palm under a pen presses nothing, and a finger,
+ * once a pen has been seen, only moves the board (a board press whose tap
+ * does nothing). True when it took the press.
+ */
+function palmTook(
+  e: React.PointerEvent,
+  onBoardPress: ((e: React.PointerEvent, tap?: BoardTap) => void) | undefined
+): boolean {
+  if (ignoresTouch(e.pointerType)) return true;
+  if (!fingerOnlyPans(e.pointerType)) return false;
+  onBoardPress?.(e, null);
+  return true;
+}
 
 /**
  * Object-level event handlers wired into `<ObjectRenderer>`,
@@ -132,7 +152,13 @@ export function useObjectInteractions(params: {
   // Mode
   readOnly: boolean;
   /** The pointer machine's touch press on the board (see above). */
-  onBoardPress?: (e: React.PointerEvent, tapSelect?: string) => void;
+  onBoardPress?: (e: React.PointerEvent, tap?: BoardTap) => void;
+  /**
+   * The pointer machine's press with the Connector tool, for a finger or
+   * a pen: a tap picks, a drag pulls a connector out. A mouse's two
+   * clicks are made here, as before.
+   */
+  onConnectorPress?: (e: React.PointerEvent, id: string) => void;
 }) {
   const {
     boardId,
@@ -163,7 +189,56 @@ export function useObjectInteractions(params: {
     logActivity,
     readOnly,
     onBoardPress,
+    onConnectorPress,
   } = params;
+
+  /**
+   * Reconnect's pick: `targetId` becomes the end of the connector that
+   * Reconnect start or end is waiting for (useCanvasStore.reconnecting),
+   * one undo step. Something a connector can't end on (the connector
+   * itself, the object its other end is on) leaves it waiting; the
+   * object it ends on already just ends the wait.
+   */
+  const reconnectTo = useCallback(
+    (targetId: string) => {
+      const store = useCanvasStore.getState();
+      const r = store.reconnecting;
+      if (!r) return;
+      const live = useWorkspaceStore.getState().whiteboardObjects ?? [];
+      const connector = live.find((o) => o.id === r.connectorId);
+      const target = live.find((o) => o.id === targetId);
+      if (!connector || connector.type !== "connector") {
+        store.setReconnecting(null);
+        return;
+      }
+      if (!canReconnectTo(connector, r.end, target)) return;
+      store.setReconnecting(null);
+      setSelection([connector.id]);
+      const current = r.end === "from" ? connector.fromId : connector.toId;
+      if (current === targetId) return;
+      pushSnapshot();
+      upsert({
+        ...connector,
+        ...(r.end === "from"
+          ? { fromId: targetId, fromAnchor: "auto" }
+          : { toId: targetId, toAnchor: "auto" }),
+        version: connector.version + 1,
+        updatedAt: new Date().toISOString(),
+      });
+      log(CANVAS_ACTIONS.OBJECT_UPDATED, { id: connector.id, action: "reconnect" });
+    },
+    [setSelection, pushSnapshot, upsert, log]
+  );
+
+  /** A press on an object while Reconnect waits: a finger's tap picks it
+   * (and its drag pans), a mouse's or a pen's press does. */
+  const pickForReconnect = useCallback(
+    (e: React.PointerEvent, id: string) => {
+      if (e.pointerType === "touch" && onBoardPress) onBoardPress(e, () => reconnectTo(id));
+      else reconnectTo(id);
+    },
+    [onBoardPress, reconnectTo]
+  );
 
   const onObjectPointerDown = useCallback(
     (e: React.PointerEvent, id: string) => {
@@ -173,6 +248,7 @@ export function useObjectInteractions(params: {
       if (!readOnly && drawsOverObjects({ tool, pointerType: e.pointerType })) return;
       e.stopPropagation();
       if (isPinchFinger(e, multiTouchRef)) return;
+      if (palmTook(e, onBoardPress)) return;
       // Read-only: allow selection (so viewers can highlight things
       // to talk about in chat) but block every mutating side-effect.
       // A finger pans for them instead, and selects on a tap.
@@ -182,33 +258,21 @@ export function useObjectInteractions(params: {
         return;
       }
       if (tool === "hand") return;
+      if (useCanvasStore.getState().reconnecting) {
+        pickForReconnect(e, id);
+        return;
+      }
 
       // Connector tool — two-click flow.
       if (tool === "connector") {
         const target = objectsById.get(id);
-        if (!target) return;
-        // Acceptable connector endpoints. Phase 25+ adds card/kanban/
-        // timer/voting/table/mindMapNode/diagramShape — without those
-        // here, the connector tool silently no-ops when the user clicks
-        // one of those object types (no cursor change, no toast, just
-        // dead click). Keep in sync with WhiteboardObjectKind.
-        const valid = [
-          "sticky",
-          "rect",
-          "ellipse",
-          "diamond",
-          "triangle",
-          "frame",
-          "image",
-          "card",
-          "kanban",
-          "timer",
-          "voting",
-          "table",
-          "mindMapNode",
-          "diagramShape",
-        ];
-        if (!valid.includes(target.type)) return;
+        // Acceptable connector endpoints (lib/connector-pick).
+        if (!isConnectable(target)) return;
+        // A finger or a pen taps or drags (the pointer machine's press).
+        if ((e.pointerType === "touch" || e.pointerType === "pen") && onConnectorPress) {
+          onConnectorPress(e, id);
+          return;
+        }
         if (!pendingConnectorFromId) {
           setPendingConnectorFromId(id);
           return;
@@ -227,28 +291,17 @@ export function useObjectInteractions(params: {
           return;
         }
         const newId = wbId("wb");
-        const now = new Date().toISOString();
-        upsert({
-          id: newId,
-          boardId,
-          type: "connector",
-          x: 0,
-          y: 0,
-          w: 0,
-          h: 0,
-          z: claimNextZ(topZRef),
-          fromId: pendingConnectorFromId,
-          toId: id,
-          fromAnchor: "auto",
-          toAnchor: "auto",
-          routing: "orthogonal",
-          arrowEnd: true,
-          stroke: "#94a3b8",
-          strokeWidth: 2,
-          version: 1,
-          createdAt: now,
-          updatedAt: now,
-        });
+        // Its own undo step, as a line's or a Pen stroke's.
+        pushSnapshot();
+        upsert(
+          newConnector({
+            id: newId,
+            boardId,
+            fromId: pendingConnectorFromId,
+            toId: id,
+            z: claimNextZ(topZRef),
+          })
+        );
         log(CANVAS_ACTIONS.OBJECT_ADDED, { id: newId, type: "connector" });
         setPendingConnectorFromId(null);
         // An armed Connector (touch and pen) leaves the new one unselected:
@@ -384,6 +437,8 @@ export function useObjectInteractions(params: {
     },
     [
       onBoardPress,
+      onConnectorPress,
+      pickForReconnect,
       tool,
       selection,
       setSelection,
@@ -606,6 +661,23 @@ export function useObjectInteractions(params: {
       // Over a connector too (onObjectPointerDown).
       if (!readOnly && drawsOverObjects({ tool, pointerType: e.pointerType })) return;
       e.stopPropagation();
+      if (isPinchFinger(e, multiTouchRef) || palmTook(e, onBoardPress)) return;
+      if (!readOnly && useCanvasStore.getState().reconnecting) {
+        pickForReconnect(e, id);
+        return;
+      }
+      // A finger on a connector's band (wide on coarse pointers,
+      // lib/thin-stroke-hit) presses the board, as on an object it can't
+      // drag: a drag pans. A tap selects it with the Select tool (in
+      // Select more adds or takes it out; a viewer's too) and a hold
+      // opens its menu; with the Connector it's bare board's (dropping
+      // the source); with another tool it does nothing.
+      if (e.pointerType === "touch" && onBoardPress) {
+        if (readOnly || tool === "select") onBoardPress(e, id);
+        else if (tool === "connector") onBoardPress(e);
+        else onBoardPress(e, null);
+        return;
+      }
       if (tool !== "select") return;
       const additive = e.shiftKey || e.metaKey || e.ctrlKey;
       if (additive) {
@@ -614,12 +686,22 @@ export function useObjectInteractions(params: {
         setSelection([id]);
       }
     },
-    [tool, readOnly, selection, setSelection, toggleSelection]
+    [
+      tool,
+      readOnly,
+      selection,
+      setSelection,
+      toggleSelection,
+      multiTouchRef,
+      onBoardPress,
+      pickForReconnect,
+    ]
   );
 
   const onResizeHandlePointerDown = useCallback(
     (handle: ResizeHandle, e: React.PointerEvent) => {
       if (isPinchFinger(e, multiTouchRef) || selection.length === 0) return;
+      if (palmTook(e, onBoardPress)) return;
       // Collect every (non-locked) selected object's initial rect so
       // multi-object resize scales each one proportionally to the
       // union bbox change. Locked objects excluded — toolbar still
@@ -678,6 +760,7 @@ export function useObjectInteractions(params: {
       upsertMany,
       viewportRef,
       multiTouchRef,
+      onBoardPress,
     ]
   );
 
@@ -712,6 +795,7 @@ export function useObjectInteractions(params: {
   const onRotateStart = useCallback(
     (e: React.PointerEvent) => {
       if (isPinchFinger(e, multiTouchRef)) return;
+      if (palmTook(e, onBoardPress)) return;
       const objs = selection
         .map((id) => objectsById.get(id))
         .filter((o): o is WhiteboardObject => !!o && !o.locked);
@@ -758,6 +842,7 @@ export function useObjectInteractions(params: {
       upsertMany,
       viewportRef,
       multiTouchRef,
+      onBoardPress,
     ]
   );
 

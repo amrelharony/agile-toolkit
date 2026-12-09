@@ -160,24 +160,26 @@ describe("a second finger cancels the first finger's drag", () => {
 
 describe("a pen's gesture isn't a finger's", () => {
   // A palm resting on the board while a pen drags lands as touches; the
-  // pinch doesn't run while a pen is down, so nothing explains a jump back.
+  // pinch doesn't run while a pen is down, so nothing of the pen's ends.
   const PALM_1 = { pointerId: 2, isPrimary: true };
   const PALM_2 = { pointerId: 3, isPrimary: false };
 
-  it("two touches end a pen's drag as before: the sticky stays moved, with its undo step", () => {
+  it("two touches leave a pen's drag running (the palm, lib/palm-rejection): it moves on, one undo step", () => {
     const { undo } = renderBoard([s1]);
     press(objectEl("sticky"), "pen", 150, 150);
     move("pen", 190, 170);
     expect(find("s1")).toMatchObject({ x: 140, y: 120 });
     fireEvent(board(), pointerAt("pointerdown", "touch", 500, 400, PALM_1));
     fireEvent(board(), pointerAt("pointerdown", "touch", 520, 420, PALM_2));
-    expect(useCanvasStore.getState().drag).toBeNull();
+    expect(useCanvasStore.getState().drag).not.toBeNull();
     expect(find("s1")).toMatchObject({ x: 140, y: 120 });
     expect(undo().canUndo).toBe(true);
     fireEvent(board(), pointerAt("pointerup", "touch", 500, 400, PALM_1));
     fireEvent(board(), pointerAt("pointerup", "touch", 520, 420, PALM_2));
-    lift("pen", 190, 170);
-    expect(find("s1")).toMatchObject({ x: 140, y: 120 });
+    move("pen", 210, 170);
+    lift("pen", 210, 170);
+    expect(find("s1")).toMatchObject({ x: 160, y: 120 });
+    expect(useCanvasStore.getState().drag).toBeNull();
     expect(undo().canUndo).toBe(true);
   });
 });

@@ -9,6 +9,7 @@
 import React from "react";
 import type { WhiteboardFreehand } from "@/lib/stores/workspace-types";
 import { flatPointsToPath } from "@/lib/whiteboard/freehand";
+import { THIN_BOX_CLASS, THIN_HIT_CLASS, thinHitStyle } from "../../lib/thin-stroke-hit";
 import { LockBadge } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
 
@@ -36,6 +37,12 @@ export function FreehandObject({
   const pressures = o.pressures;
   const hasPressures = Array.isArray(pressures) && pressures.length === points.length / 2;
 
+  // The stroke's centreline: the line a mouse's stroke draws, and the
+  // one a finger's hit stroke follows (lib/thin-stroke-hit).
+  const centreline = points
+    .map((v, i) => (i % 2 === 0 ? `${i === 0 ? "M" : "L"}${v - o.x}` : ` ${v - o.y}`))
+    .join("");
+
   let svgInner: React.ReactNode;
   if (hasPressures) {
     // Interleave the parallel pressures with x,y pairs to feed
@@ -52,12 +59,9 @@ export function FreehandObject({
     const d = flatPointsToPath(local, { size: o.strokeWidth }, true);
     svgInner = <path d={d} fill={o.stroke} stroke="none" />;
   } else {
-    const d = points
-      .map((v, i) => (i % 2 === 0 ? `${i === 0 ? "M" : "L"}${v - o.x}` : ` ${v - o.y}`))
-      .join("");
     svgInner = (
       <path
-        d={d}
+        d={centreline}
         fill="none"
         stroke={o.stroke}
         strokeWidth={o.strokeWidth}
@@ -72,6 +76,8 @@ export function FreehandObject({
       onPointerDown={handle}
       data-canvas-object-kind="freehand"
       data-canvas-object-id={o.id}
+      // A finger presses the stroke, not its box (lib/thin-stroke-hit).
+      className={THIN_BOX_CLASS}
       style={{
         position: "absolute",
         left: 0,
@@ -87,6 +93,17 @@ export function FreehandObject({
     >
       <svg width="100%" height="100%" overflow="visible">
         {svgInner}
+        <path
+          data-thin-hit=""
+          d={centreline}
+          fill="none"
+          stroke="transparent"
+          strokeWidth={o.strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={THIN_HIT_CLASS}
+          style={thinHitStyle(o.strokeWidth)}
+        />
       </svg>
       {o.locked && <LockBadge z={o.z} />}
     </div>

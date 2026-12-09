@@ -4,7 +4,8 @@
  * compact board has no room for a banner, a pill and a chip each, so it
  * shows one at a time, the most pressing first:
  *
- *   1. a connector waiting for its target (or its source)
+ *   1. a connector waiting for its target (or its source), or a
+ *      Reconnect for its object
  *   2. the mic open
  *   3. following someone
  *   4. a spotlight from someone
@@ -13,9 +14,11 @@
  *   7. a tag filter
  *
  * Each has one action (Cancel, Stop, Done, Clear). Wider screens keep
- * their own banner, pill and chips, so there only Select more shows here,
- * as its pill always did. While presenting, the slides are the board: only
- * an open mic shows.
+ * their own banner, pill and chips, so there only Select more and a
+ * Reconnect (which has no banner) show here, as Select more's pill always
+ * did; on a touch screen (a tablet) the connector's too, as the banner
+ * says click and Esc and has no button. While presenting, the slides are
+ * the board: only an open mic shows.
  *
  * Pure: the slot works the input out and announces what this returns.
  */
@@ -24,8 +27,10 @@
 export interface BoardStatusInput {
   /** A viewer or commenter: nothing to cancel but following and spotlights. */
   readOnly: boolean;
-  /** The connector tool is on; `connectorFrom` once its source is picked. */
+  /** The connector tool is on; `from` once its source is picked. */
   connector: { from: boolean } | null;
+  /** Reconnect start or end waits for a tap on an object. */
+  reconnect?: "start" | "end" | null;
   /** The mic: opening, open, or neither. */
   voice: "connecting" | "listening" | null;
   /** The name of the person followed, or null. */
@@ -49,6 +54,7 @@ export interface BoardStatusInput {
 }
 
 export type BoardStatusId =
+  | "reconnect"
   | "connector"
   | "voice"
   | "following"
@@ -84,14 +90,27 @@ function plural(n: number, one: string): string {
 /** The status to show, or null for none. */
 export function pickStatus(
   input: BoardStatusInput,
-  opts: { compact: boolean }
+  opts: { compact: boolean; coarse?: boolean }
 ): BoardStatus | null {
   const { compact } = opts;
+  // A finger taps; a mouse (wider screens, fine pointer) clicks.
+  const touch = compact || opts.coarse === true;
   const micOpen = compact && input.voice !== null && !input.readOnly;
   if (input.presenting && !micOpen) return null;
-  if (compact && input.connector && !input.readOnly && !input.presenting) {
+  if (input.reconnect && !input.readOnly && !input.presenting) {
+    const text = `${touch ? "Tap" : "Click"} the new ${input.reconnect} object`;
+    return {
+      id: "reconnect",
+      text,
+      action: { label: "Cancel", name: "Cancel the reconnect" },
+      announce: text,
+    };
+  }
+  if (touch && input.connector && !input.readOnly && !input.presenting) {
+    // With a source picked (and ringed), Cancel drops it, the tool staying
+    // on; with none, Cancel puts the tool away.
     const text = input.connector.from
-      ? "Now tap the target object"
+      ? "Tap a second object"
       : "Tap the source object, then the target";
     return {
       id: "connector",

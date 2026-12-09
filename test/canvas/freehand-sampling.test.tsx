@@ -1,0 +1,234 @@
+/**
+ * The points a Pen stroke keeps (mobile-first Canvas PR 12,
+ * lib/freehand-sampling). A finger's and a pen's moves carry their
+ * coalesced samples, so a fast curve keeps its shape; a finger drops a
+ * sample under 1.5 screen px from the last point kept (its contact's
+ * wobble); a pen keeps every sample with its pressure; a mouse is as it
+ * was, one point per move, 1 board px apart.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { pointerAt, stubBoardLayout } from "./touch-harness";
+
+vi.mock("@/lib/auth/auth-provider", () => ({
+  useAuthOptional: () => ({ status: "anonymous", user: null }),
+}));
+vi.mock("@/lib/utils/toast", () => ({
+  toast: Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
+}));
+vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
+
+import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import {
+  appendStrokeSamples,
+  FINGER_MIN_STEP_PX,
+  strokeSamples,
+} from "@/app/(tools)/canvas/lib/freehand-sampling";
+import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { WhiteboardFreehand } from "@/lib/stores/workspace-types";
+
+/** A move carrying `coalesced` as its coalesced samples, as a browser's does. */
+function withCoalesced(ev: PointerEvent, coalesced: PointerEventInit[]): PointerEvent {
+  const samples = coalesced.map(
+    (init) => new PointerEvent("pointermove", { pointerType: ev.pointerType, ...init })
+  );
+  Object.defineProperty(ev, "getCoalescedEvents", { value: () => samples });
+  return ev;
+}
+
+const at = (x: number, y: number, pressure = 0.5) => ({ x, y, pressure });
+
+describe("strokeSamples", () => {
+  it("reads a finger's and a pen's coalesced samples", () => {
+    for (const pointerType of ["touch", "pen"]) {
+      const ev = withCoalesced(pointerAt("pointermove", pointerType, 30, 30), [
+        { clientX: 10, clientY: 10, pressure: 0.2 },
+        { clientX: 20, clientY: 20, pressure: 0.4 },
+        { clientX: 30, clientY: 30, pressure: 0.6 },
+      ]);
+      expect(strokeSamples(ev).map((s) => [s.clientX, s.clientY, s.pressure])).toEqual([
+        [10, 10, expect.closeTo(0.2)],
+        [20, 20, expect.closeTo(0.4)],
+        [30, 30, expect.closeTo(0.6)],
+      ]);
+    }
+  });
+
+  it("falls back to the event itself where the browser has none", () => {
+    // A browser without getCoalescedEvents at all.
+    const plain = pointerAt("pointermove", "touch", 40, 50);
+    Object.defineProperty(plain, "getCoalescedEvents", { value: undefined });
+    expect(strokeSamples(plain)).toEqual([plain]);
+    // An empty list (a synthetic event, jsdom's) is no samples: the event again.
+    const empty = withCoalesced(pointerAt("pointermove", "pen", 40, 50), []);
+    expect(strokeSamples(empty)).toEqual([empty]);
+  });
+
+  it("keeps a mouse to the event, as before", () => {
+    const ev = withCoalesced(pointerAt("pointermove", "mouse", 30, 30), [
+      { clientX: 10, clientY: 10 },
+      { clientX: 30, clientY: 30 },
+    ]);
+    expect(strokeSamples(ev)).toEqual([ev]);
+  });
+});
+
+describe("appendStrokeSamples", () => {
+  const start = { points: [0, 0] };
+
+  it("drops a finger's sample under 1.5 screen px from the last kept, at zoom 1", () => {
+    expect(FINGER_MIN_STEP_PX).toBe(1.5);
+    const next = appendStrokeSamples(
+      start,
+      [at(1, 0), at(1.4, 0), at(1.6, 0), at(2.5, 0), at(3.2, 0)],
+      { pointerType: "touch", zoom: 1 }
+    );
+    // 1 and 1.4 are under 1.5 from 0; 1.6 is kept; 2.5 is 0.9 on; 3.2 is 1.6.
+    expect(next?.points).toEqual([0, 0, 1.6, 0, 3.2, 0]);
+    expect(next?.pressures).toBeUndefined();
+  });
+
+  it("at zoom 2 the same 1.5 screen px is 0.75 on the board", () => {
+    const next = appendStrokeSamples(start, [at(0.5, 0), at(0.8, 0), at(1.2, 0), at(1.6, 0)], {
+      pointerType: "touch",
+      zoom: 2,
+    });
+    expect(next?.points).toEqual([0, 0, 0.8, 0, 1.6, 0]);
+  });
+
+  it("is null when a finger's samples are all wobble", () => {
+    expect(
+      appendStrokeSamples(start, [at(0.5, 0.5), at(1, 0)], { pointerType: "touch", zoom: 1 })
+    ).toBeNull();
+  });
+
+  it("keeps every sample of a pen that moved, with its pressure", () => {
+    const next = appendStrokeSamples(
+      { points: [0, 0], pressures: [0.3] },
+      [at(0.2, 0, 0.4), at(0.2, 0, 0.9), at(0.5, 0.1, 0.5), at(3, 3, 0.7)],
+      { pointerType: "pen", zoom: 1 }
+    );
+    // The repeat at 0.2 didn't move: dropped.
+    expect(next?.points).toEqual([0, 0, 0.2, 0, 0.5, 0.1, 3, 3]);
+    expect(next?.pressures).toEqual([0.3, 0.4, 0.5, 0.7]);
+    expect(next?.kept).toHaveLength(3);
+  });
+
+  it("keeps a mouse's 1 board px step, whatever the zoom", () => {
+    const opts = { pointerType: "mouse", zoom: 4 };
+    expect(appendStrokeSamples(start, [at(0.9, 0)], opts)).toBeNull();
+    expect(appendStrokeSamples(start, [at(1, 0)], opts)?.points).toEqual([0, 0, 1, 0]);
+  });
+});
+
+// ─── On the board ──────────────────────────────────────────────────────
+
+const BOARD = "board-ink";
+let restoreLayout: () => void;
+
+beforeEach(() => {
+  restoreLayout = stubBoardLayout();
+  useWorkspaceStore.setState({ whiteboardObjects: [] });
+  useCanvasStore.setState({
+    activeBoardId: BOARD,
+    selection: [],
+    tool: "select",
+    editingObjectId: null,
+    camera: { x: 0, y: 0, zoom: 1 },
+    drag: null,
+    drawing: null,
+    marquee: null,
+    pendingConnectorFromId: null,
+    reconnecting: null,
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  restoreLayout();
+});
+
+const board = () => screen.getByRole("application");
+const strokes = () =>
+  (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+    (o): o is WhiteboardFreehand => o.boardId === BOARD && o.type === "freehand"
+  );
+
+function draw(pointerType: string, moves: PointerEvent[], end: [number, number]) {
+  render(<WhiteboardCanvas boardId={BOARD} />);
+  act(() => useCanvasStore.getState().setTool("freehand"));
+  fireEvent(board(), pointerAt("pointerdown", pointerType, 100, 100, { pressure: 0.5 }));
+  for (const m of moves) fireEvent(board(), m);
+  fireEvent(board(), pointerAt("pointerup", pointerType, end[0], end[1]));
+  return strokes();
+}
+
+describe("a stroke on the board", () => {
+  it("a finger's keeps each coalesced sample that moved 1.5 px", () => {
+    const move = withCoalesced(pointerAt("pointermove", "touch", 130, 100), [
+      { clientX: 101, clientY: 100 },
+      { clientX: 110, clientY: 100 },
+      { clientX: 110.5, clientY: 100 },
+      { clientX: 120, clientY: 100 },
+      { clientX: 130, clientY: 100 },
+    ]);
+    const [ink] = draw("touch", [move], [130, 100]);
+    expect(ink.points).toEqual([100, 100, 110, 100, 120, 100, 130, 100]);
+    expect(ink.pressures).toBeUndefined();
+  });
+
+  it("a finger's at zoom 2 keeps samples 0.75 board px apart", () => {
+    useCanvasStore.setState({ camera: { x: 0, y: 0, zoom: 2 } });
+    // Board x = client x / 2: 50, 50.5 (dropped), 51, 52.
+    const move = withCoalesced(pointerAt("pointermove", "touch", 104, 100), [
+      { clientX: 101, clientY: 100 },
+      { clientX: 102, clientY: 100 },
+      { clientX: 104, clientY: 100 },
+    ]);
+    const [ink] = draw("touch", [move], [104, 100]);
+    expect(ink.points).toEqual([50, 50, 51, 50, 52, 50]);
+  });
+
+  it("a finger's without coalesced samples reads the event, as before", () => {
+    const moves = [110, 120, 130].map((x) => pointerAt("pointermove", "touch", x, 100));
+    const [ink] = draw("touch", moves, [130, 100]);
+    expect(ink.points).toEqual([100, 100, 110, 100, 120, 100, 130, 100]);
+  });
+
+  it("a pen's keeps every sample and its pressure", () => {
+    const move = withCoalesced(pointerAt("pointermove", "pen", 103, 100, { pressure: 0.9 }), [
+      { clientX: 100.5, clientY: 100, pressure: 0.6 },
+      { clientX: 101, clientY: 100, pressure: 0.7 },
+      { clientX: 103, clientY: 100, pressure: 0.9 },
+    ]);
+    const [ink] = draw("pen", [move], [103, 100]);
+    expect(ink.points).toEqual([100, 100, 100.5, 100, 101, 100, 103, 100]);
+    expect(ink.pressures?.map((p) => Math.round(p * 10) / 10)).toEqual([0.5, 0.6, 0.7, 0.9]);
+  });
+
+  it("a mouse's is as it was: the event alone, 1 board px apart", () => {
+    const moves = [
+      withCoalesced(pointerAt("pointermove", "mouse", 100.5, 100), [{ clientX: 140, clientY: 0 }]),
+      pointerAt("pointermove", "mouse", 110, 100),
+      pointerAt("pointermove", "mouse", 120, 100),
+    ];
+    const [ink] = draw("mouse", moves, [120, 100]);
+    expect(ink.points).toEqual([100, 100, 110, 100, 120, 100]);
+    expect(ink.pressures).toBeUndefined();
+  });
+
+  it("a second finger takes a finger's stroke back (PR 4's pinch)", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("freehand"));
+    fireEvent(board(), pointerAt("pointerdown", "touch", 100, 100));
+    for (const x of [120, 140, 160]) fireEvent(board(), pointerAt("pointermove", "touch", x, 100));
+    expect(useCanvasStore.getState().drawing).not.toBeNull();
+    const second = { pointerId: 2, isPrimary: false };
+    fireEvent(board(), pointerAt("pointerdown", "touch", 400, 300, second));
+    expect(useCanvasStore.getState().drawing).toBeNull();
+    fireEvent(board(), pointerAt("pointerup", "touch", 400, 300, second));
+    fireEvent(board(), pointerAt("pointerup", "touch", 160, 100));
+    expect(strokes()).toEqual([]);
+  });
+});

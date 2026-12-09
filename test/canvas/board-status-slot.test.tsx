@@ -21,6 +21,7 @@ import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-can
 import { STATUS_SLOT_COMPACT } from "@/app/(tools)/canvas/components/board-status-slot";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { SELECT_MORE_ANNOUNCEMENT } from "@/app/(tools)/canvas/lib/pick-status";
+import { newConnector } from "@/app/(tools)/canvas/lib/connector-pick";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
@@ -65,6 +66,8 @@ beforeEach(() => {
     marquee: null,
     tagFilter: [],
     presentationFrameIndex: null,
+    reconnecting: null,
+    pendingConnectorFromId: null,
   });
 });
 
@@ -228,6 +231,34 @@ describe("the status slot's button", () => {
     expect(slot()).toBeNull();
   });
 
+  it("with a source picked, Cancel drops it and the tool stays on", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("connector"));
+    act(() => useCanvasStore.getState().setPendingConnectorFromId("a"));
+    expect(slot()).toHaveTextContent("Tap a second object");
+    press("Cancel the connector");
+    expect(useCanvasStore.getState().pendingConnectorFromId).toBeNull();
+    expect(useCanvasStore.getState().tool).toBe("connector");
+    expect(slot()).toHaveTextContent("Tap the source object, then the target");
+  });
+
+  it("Cancel ends a Reconnect", () => {
+    // A Reconnect waits on a connector that's on the board.
+    useWorkspaceStore.setState({
+      whiteboardObjects: [
+        a,
+        b,
+        newConnector({ id: "c1", boardId: BOARD, fromId: "a", toId: "b", z: 3 }),
+      ],
+    });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setReconnecting({ connectorId: "c1", end: "to" }));
+    expect(slot()).toHaveTextContent("Tap the new end object");
+    press("Cancel the reconnect");
+    expect(useCanvasStore.getState().reconnecting).toBeNull();
+    expect(slot()).toBeNull();
+  });
+
   it("Clear takes the tag filter off", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
     act(() => useCanvasStore.getState().setTagFilter(["risk"]));
@@ -243,5 +274,42 @@ describe("the status slot's button", () => {
     expect(slot()).toHaveTextContent("Listening");
     press("Stop voice input");
     expect(voice.stop).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("on a tablet (a touch screen, not compact)", () => {
+  // (pointer: coarse) matches, and nothing else: the compact board's
+  // media (which ask for a coarse pointer *and* a low height) don't.
+  beforeEach(() => {
+    localStorage.clear();
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query: string) =>
+        ({
+          matches: query === "(pointer: coarse)",
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          addListener: () => {},
+          removeListener: () => {},
+        }) as unknown as MediaQueryList
+    );
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("the connector's prompt says tap, with a 44 px Cancel; the banner keeps off touch", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("connector"));
+    expect(slot()).toHaveTextContent("Tap the source object, then the target");
+    // The banner (click, Esc, no button) is for a mouse only.
+    expect(screen.getByTestId("connector-banner")).toHaveClass("pointer-coarse:hidden");
+    tap(stickyEl(0), 150, 150);
+    expect(slot()).toHaveTextContent("Tap a second object");
+    const cancel = within(slot()!).getByRole("button", { name: "Cancel the connector" });
+    expect(cancel).toHaveClass("min-h-11", "min-w-11");
+    fireEvent.click(cancel);
+    expect(useCanvasStore.getState().pendingConnectorFromId).toBeNull();
+    expect(useCanvasStore.getState().tool).toBe("connector");
   });
 });

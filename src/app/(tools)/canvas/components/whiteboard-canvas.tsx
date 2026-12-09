@@ -409,6 +409,7 @@ export function WhiteboardCanvas({
   useEffect(() => {
     setMarquee(null);
     setPendingConnectorFromId(null);
+    useCanvasStore.getState().setReconnecting(null);
     const editing = useCanvasStore.getState().editingObjectId;
     const openedByThisPress = editing !== editingAtToolRef.current && lastPressWasTouch();
     if (editing === null || !openedByThisPress) setEditingObjectId(null);
@@ -631,9 +632,17 @@ export function WhiteboardCanvas({
   const onStatusAction = useCallback(
     (id: BoardStatusId) => {
       switch (id) {
+        case "reconnect":
+          useCanvasStore.getState().setReconnecting(null);
+          break;
         case "connector":
-          setPendingConnectorFromId(null);
-          setTool("select");
+          // With a source picked, Cancel drops it and the tool stays on
+          // for the next; with none, it puts the tool away.
+          if (useCanvasStore.getState().pendingConnectorFromId) {
+            setPendingConnectorFromId(null);
+          } else {
+            setTool("select");
+          }
           break;
         case "voice":
           voice?.stop();
@@ -1245,6 +1254,7 @@ export function WhiteboardCanvas({
     onCanvasPointerMove,
     onCanvasPointerUp,
     onBoardPress,
+    onConnectorPress,
     onTouchLongPress,
     dragSnapIndexRef,
     lastPointerRef,
@@ -1351,6 +1361,21 @@ export function WhiteboardCanvas({
     () => selection.length > 0 && selection.every((id) => objectsById.get(id)?.locked),
     [selection, objectsById]
   );
+  // One unlocked connector selected: the menu's Reconnect start and end.
+  const reconnectSelected = useMemo(() => {
+    const one = selection.length === 1 ? objectsById.get(selection[0]) : undefined;
+    if (one?.type !== "connector" || one.locked) return undefined;
+    return (end: "from" | "to") =>
+      useCanvasStore.getState().setReconnecting({ connectorId: one.id, end });
+  }, [selection, objectsById]);
+  // A Reconnect whose connector has gone (deleted, undone, a peer's) or
+  // been locked ends, so its status leaves and the next tap isn't eaten.
+  const reconnecting = useCanvasStore((s) => s.reconnecting);
+  useEffect(() => {
+    if (!reconnecting) return;
+    const c = objectsById.get(reconnecting.connectorId);
+    if (c?.type !== "connector" || c.locked) useCanvasStore.getState().setReconnecting(null);
+  }, [reconnecting, objectsById]);
 
   // "Pick a random sticky" from 2+ selected stickies or a selected frame's;
   // right after a pick, again from the same pool (the button stays put).
@@ -1437,6 +1462,7 @@ export function WhiteboardCanvas({
     logActivity,
     readOnly,
     onBoardPress,
+    onConnectorPress,
   });
   useEffect(() => {
     // In Select more a tap adds or takes out, so two of them edit nothing.
@@ -2078,6 +2104,7 @@ export function WhiteboardCanvas({
             onOpenCardDetail={setCardDetailId}
             objectActions={readOnly ? undefined : objectActions}
             onPickRandomSticky={randomStickies.length >= 2 ? onPickRandomSticky : undefined}
+            onReconnect={readOnly ? undefined : reconnectSelected}
             isCoarse={inputClass.isCoarse}
             chromeInsets={chromeInsets}
             keepOnCompact={readOnly}
@@ -2094,6 +2121,7 @@ export function WhiteboardCanvas({
           allLocked={selectionAllLocked}
           onOpen={onObjectMenuOpen}
           onCompactMenu={openMoreSheet}
+          reconnect={reconnectSelected}
         />
       )}
 
