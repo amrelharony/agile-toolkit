@@ -21,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { REACTION_EMOJI } from "../hooks/use-cursor-chat-and-reactions";
+import { useBoardPortal } from "./board-portal-host";
 import { BOARD_Z } from "../lib/layers";
 
 /** Who is on the board: what its long-press menu offers follows from it. */
@@ -187,8 +188,10 @@ interface BoardContextMenuProps {
  * sticky or text there, comment, cursor chat and reactions, select all
  * or Select more, fit.
  *
- * Portalled to <body> for now, so it carries the board's theme class
- * (`board-stage`): on the comic's paper it stays dark, like the board.
+ * Portalled into the board's portal host (board-portal-host), which
+ * carries the board's theme; it keeps the theme class (`board-stage`) for
+ * a board with no host, portalled to <body>: on the comic's paper it stays
+ * dark, like the board.
  */
 export function BoardContextMenu({
   at,
@@ -201,6 +204,7 @@ export function BoardContextMenu({
 }: BoardContextMenuProps) {
   const groups = boardMenuItems(role);
   const onScreen = at?.within === "screen";
+  const host = useBoardPortal();
   return (
     <DropdownMenu
       open={at !== null}
@@ -226,6 +230,7 @@ export function BoardContextMenu({
         />
       </DropdownMenuTrigger>
       <DropdownMenuContent
+        container={host ?? undefined}
         className="board-stage"
         // Over the board's own layers; inline for the reason the object
         // menu gives (cn() doesn't know the theme's named z values).

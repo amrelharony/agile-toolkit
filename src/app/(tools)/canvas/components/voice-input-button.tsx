@@ -111,8 +111,11 @@ export function VoiceInputButton({ voice }: Props) {
       >
         <Mic className="w-4 h-4" aria-hidden="true" />
       </button>
-      {/* aria-live region announces transcript progress for screen readers. */}
-      <span className="sr-only" role="status" aria-live="polite">
+      {/* aria-live region announces transcript progress for screen readers.
+          It, the pill and the error notice are `visible`: the board's
+          corner goes invisible while presenting (canvas-client), and an
+          open mic stays on show over the slides. */}
+      <span className="sr-only visible" role="status" aria-live="polite">
         {connecting
           ? "Opening microphone."
           : listening
@@ -126,7 +129,7 @@ export function VoiceInputButton({ voice }: Props) {
           // open — those use z-[9999]. An open mic is sensitive
           // state; hiding it behind a modal makes users forget they
           // are still recording.
-          className={`fixed bottom-[max(1.5rem,calc(env(safe-area-inset-bottom)+0.75rem))] left-1/2 -translate-x-1/2 ${BOARD_Z.voiceListening} bg-surface border border-danger/40 rounded-full px-4 py-2 shadow-xl flex items-center gap-2 max-w-[80vw]`}
+          className={`visible fixed bottom-[max(1.5rem,calc(env(safe-area-inset-bottom)+0.75rem))] left-1/2 -translate-x-1/2 ${BOARD_Z.voiceListening} bg-surface border border-danger/40 rounded-full px-4 py-2 shadow-xl flex items-center gap-2 max-w-[80vw]`}
           data-canvas-export-ignore="true"
         >
           {/* Distinct animation per state so users can tell at a glance
@@ -163,7 +166,7 @@ export function VoiceInputButton({ voice }: Props) {
       {error && (
         <div
           role="alert"
-          className={`fixed bottom-[max(1.5rem,calc(env(safe-area-inset-bottom)+0.75rem))] left-1/2 -translate-x-1/2 ${BOARD_Z.modal} bg-surface border border-warning/40 rounded-full px-4 py-2 shadow-xl`}
+          className={`visible fixed bottom-[max(1.5rem,calc(env(safe-area-inset-bottom)+0.75rem))] left-1/2 -translate-x-1/2 ${BOARD_Z.modal} bg-surface border border-warning/40 rounded-full px-4 py-2 shadow-xl`}
           data-canvas-export-ignore="true"
         >
           <span className="text-xs text-warning">{error}</span>

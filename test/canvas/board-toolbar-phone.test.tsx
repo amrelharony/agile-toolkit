@@ -43,18 +43,28 @@ describe("ToolbarTop layout", () => {
     render(<ToolbarTop />);
     // The mic's corner (top-2 right-2, up to 50 px wide on touch) stays
     // clear; the rail starts under the bar, so it can start at left-2.
-    expect(bar()).toHaveClass("left-2", "top-2", "w-max", "max-w-[calc(100%-4.5rem)]");
+    // With no presence chips that's 100% - 4.5rem, as before.
+    expect(bar()).toHaveClass(
+      "left-2",
+      "top-2",
+      "w-max",
+      "max-w-[max(8rem,calc(100%-0.5rem-max(4rem,var(--board-presence-room,0px))))]"
+    );
     expect(bar()).not.toHaveClass("inset-x-0", "mx-auto");
   });
 
   it("keeps clear of the rail and the corner mic from sm up, centred as before", () => {
     render(<ToolbarTop />);
+    // 4.5rem in from each side with no presence chips: the same centre
+    // and width cap (100% - 9rem) as before.
     expect(bar()).toHaveClass(
-      "sm:inset-x-0",
+      "sm:left-[4.5rem]",
+      "sm:right-[max(4.5rem,var(--board-presence-room,0px))]",
       "sm:mx-auto",
       "sm:top-3",
-      "sm:max-w-[calc(100%-9rem)]"
+      "sm:max-w-[max(10rem,calc(100%-4.5rem-max(4.5rem,var(--board-presence-room,0px))))]"
     );
+    expect(bar()).not.toHaveClass("sm:inset-x-0");
     // The controls are the bar's only content: the mic is never inside it.
     expect(bar().children).toHaveLength(1);
     expect(screen.queryByRole("button", { name: /voice input/i })).toBeNull();

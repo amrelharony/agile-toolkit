@@ -1,13 +1,12 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { X, Send, CheckCircle2 } from "lucide-react";
+import { Send, CheckCircle2 } from "lucide-react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardCommentThread } from "@/lib/stores/workspace-types";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { wbId } from "@/lib/whiteboard/clipboard";
-import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
-import { BOARD_Z } from "../lib/layers";
+import { CanvasSheet } from "./canvas-sheet";
 
 /**
  * @mention character class. Uses Unicode property escapes (`\p{L}` =
@@ -136,53 +135,6 @@ export function CommentDrawer({ thread, onClose }: Props) {
   }, []);
   const author = getAuthor();
 
-  // Stable callback ref so the keydown effect doesn't re-register on
-  // every parent render — the canvas typically passes an inline
-  // arrow function for `onClose`, which changes identity each render.
-  const onCloseRef = useRef(onClose);
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
-
-  // Esc closes the drawer. Bubble phase (not capture) so that form
-  // fields inside the drawer — most importantly the reply textarea —
-  // get first crack at the key (IME composition, native autocomplete
-  // dismissal). Capture-phase fights between stacked modals were
-  // closing whichever modal mounted last regardless of focus.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      // A menu or popover above closed on this Escape; it wasn't ours.
-      if (escapeTakenAbove(e)) return;
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
-      ) {
-        return;
-      }
-      // Marked handled, so the board's own Escape (clear the selection)
-      // stands down: closing the drawer never clears the selection.
-      claimPanelEscape(e);
-      onCloseRef.current();
-    };
-    // On document, not window: document's listeners run before window's,
-    // where the board's shortcuts listen, so the Escape is marked handled
-    // in time whichever mounted first.
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, []);
-
-  // Focus restore — when the drawer unmounts, return focus to whatever
-  // element was focused before it opened.
-  useEffect(() => {
-    const prev =
-      typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
-    return () => {
-      prev?.focus?.();
-    };
-  }, []);
-
   const sendReply = () => {
     const text = draft.trim();
     if (!text) return;
@@ -285,199 +237,193 @@ export function CommentDrawer({ thread, onClose }: Props) {
   };
 
   return (
-    <div
-      // z-[60] lifts the drawer above everything: canvas objects (z up to a
-      // few thousand), comment pins (z=9990), AI panel (z=30), and modals
-      // (z=50). Without this, a tall sticky with z > 40 would clip over
-      // the drawer text.
-      //
-      // `role="complementary"` is the accurate landmark — the drawer is
-      // a non-modal side panel (no backdrop, no focus trap), the canvas
-      // behind remains interactive. Screen readers expose it as a peer
-      // region rather than a blocking dialog.
-      role="complementary"
-      aria-label={`Comment thread${thread.resolved ? " (resolved)" : ""}`}
-      className={`fixed right-3 top-20 bottom-3 w-[min(20rem,calc(100vw-1.5rem))] ${BOARD_Z.commentDrawer} bg-surface border border-border rounded-lg shadow-xl flex flex-col pr-safe pb-safe`}
-      data-canvas-export-ignore="true"
-    >
-      <div className="flex items-center justify-between p-3 border-b border-border">
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-semibold text-text">Thread</span>
+    // A side panel beside the board on wider screens (it stays usable, so
+    // the panel isn't modal); a half sheet over the board on a phone, with
+    // the reply field pinned above the keyboard.
+    <CanvasSheet
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      size="half"
+      title={
+        <>
+          Thread
           {thread.resolved && (
             <span className="text-xs uppercase font-bold text-success bg-success/10 px-1.5 py-0.5 rounded">
               resolved
             </span>
           )}
-        </div>
-        <button
-          onClick={onClose}
-          aria-label="Close thread"
-          className="text-sub hover:text-text min-touch-coarse inline-flex items-center justify-center"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
-
-      <div className="flex-1 overflow-auto overscroll-contain-strict p-3 space-y-3">
-        {thread.comments.length === 0 && (
-          <p className="text-xs text-sub italic">No replies yet. Be the first.</p>
-        )}
-        {thread.comments.map((c) => (
-          <div key={c.id} className="text-sm">
-            <div className="flex items-baseline justify-between mb-0.5">
-              <span className="font-semibold text-text text-xs">{c.author}</span>
-              <span className="text-xs text-sub font-mono">{c.at.slice(11, 16)}</span>
-            </div>
-            <p className="text-text whitespace-pre-wrap break-words text-xs">{c.text}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="p-3 border-t border-border space-y-2 relative">
-        {/* @mention autocomplete dropdown. Triggered when the user's
+        </>
+      }
+      label={`Comment thread${thread.resolved ? " (resolved)" : ""}`}
+      closeLabel="Close thread"
+      // Escape closes it from anywhere but a text field, as it always did
+      // (the reply field keeps its own: the drawer stays open), and the
+      // board keeps its selection (CanvasSheet).
+      escapeAnywhere
+      bodyClassName="p-3 space-y-3"
+      data-testid="comment-drawer"
+      footer={
+        <div className="p-3 border-t border-border space-y-2 relative">
+          {/* @mention autocomplete dropdown. Triggered when the user's
             caret is right after `@<letters>` AND the prefix matches
             at least one team member. */}
-        <MentionAutocomplete
-          id={mentionListId}
-          filtered={mentionFiltered}
-          activeIndex={mentionActiveIdx}
-          onPick={(name) => {
-            // Replace the trailing @prefix with @firstName + space.
-            const m = draft.match(MENTION_SPLIT_RE);
-            if (!m) return;
-            const before = m[1];
-            const next = `${before}@${name.split(/\s+/)[0]} `;
-            setDraft(next);
-            if (typeof window !== "undefined") {
-              try {
-                window.sessionStorage.setItem(DRAFT_KEY(thread.id), next);
-              } catch {
-                /* noop */
+          <MentionAutocomplete
+            id={mentionListId}
+            filtered={mentionFiltered}
+            activeIndex={mentionActiveIdx}
+            onPick={(name) => {
+              // Replace the trailing @prefix with @firstName + space.
+              const m = draft.match(MENTION_SPLIT_RE);
+              if (!m) return;
+              const before = m[1];
+              const next = `${before}@${name.split(/\s+/)[0]} `;
+              setDraft(next);
+              if (typeof window !== "undefined") {
+                try {
+                  window.sessionStorage.setItem(DRAFT_KEY(thread.id), next);
+                } catch {
+                  /* noop */
+                }
               }
+            }}
+          />
+          <textarea
+            aria-label="Reply"
+            aria-autocomplete="list"
+            aria-controls={mentionFiltered.length > 0 ? mentionListId : undefined}
+            aria-activedescendant={
+              mentionFiltered.length > 0 ? `${mentionListId}-${mentionActiveIdx}` : undefined
             }
-          }}
-        />
-        <textarea
-          aria-label="Reply"
-          aria-autocomplete="list"
-          aria-controls={mentionFiltered.length > 0 ? mentionListId : undefined}
-          aria-activedescendant={
-            mentionFiltered.length > 0 ? `${mentionListId}-${mentionActiveIdx}` : undefined
-          }
-          value={draft}
-          // R8: IME composition guard — Android/iOS Chinese/Japanese/
-          // Korean keyboards fire onChange mid-composition with the
-          // half-typed character. Persisting & re-reading the value
-          // mid-keystroke causes the IME to drop the candidate menu.
-          onChange={(e) => {
-            const native = e.nativeEvent as InputEvent;
-            if (native && native.isComposing) {
-              setDraft(e.target.value);
-              return;
-            }
-            const v = e.target.value;
-            setDraft(v);
-            if (typeof window !== "undefined") {
-              try {
-                window.sessionStorage.setItem(DRAFT_KEY(thread.id), v);
-              } catch {
-                /* noop */
-              }
-            }
-          }}
-          onCompositionEnd={(e) => {
-            const v = (e.target as HTMLTextAreaElement).value;
-            setDraft(v);
-            if (typeof window !== "undefined") {
-              try {
-                window.sessionStorage.setItem(DRAFT_KEY(thread.id), v);
-              } catch {
-                /* noop */
-              }
-            }
-          }}
-          onKeyDown={(e) => {
-            // R8: skip Cmd-Enter send during IME composition (Enter is
-            // supposed to confirm the composed candidate, not submit).
-            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-            // R11-fix: keyboard navigation when the @mention picker
-            // is open. ArrowDown/Up steps through filtered members,
-            // Enter accepts the active item, Escape closes (textarea
-            // keeps focus). The textarea's bare Enter still inserts
-            // a newline when the picker is closed.
-            if (mentionFiltered.length > 0) {
-              if (e.key === "ArrowDown") {
-                e.preventDefault();
-                setMentionActiveIdx((i) => Math.min(mentionFiltered.length - 1, i + 1));
+            value={draft}
+            // R8: IME composition guard — Android/iOS Chinese/Japanese/
+            // Korean keyboards fire onChange mid-composition with the
+            // half-typed character. Persisting & re-reading the value
+            // mid-keystroke causes the IME to drop the candidate menu.
+            onChange={(e) => {
+              const native = e.nativeEvent as InputEvent;
+              if (native && native.isComposing) {
+                setDraft(e.target.value);
                 return;
               }
-              if (e.key === "ArrowUp") {
-                e.preventDefault();
-                setMentionActiveIdx((i) => Math.max(0, i - 1));
-                return;
+              const v = e.target.value;
+              setDraft(v);
+              if (typeof window !== "undefined") {
+                try {
+                  window.sessionStorage.setItem(DRAFT_KEY(thread.id), v);
+                } catch {
+                  /* noop */
+                }
               }
-              if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) {
-                e.preventDefault();
-                const picked = mentionFiltered[mentionActiveIdx];
-                if (picked) {
-                  const m = draft.match(MENTION_SPLIT_RE);
-                  if (m) {
-                    const before = m[1];
-                    const next = `${before}@${picked.name.split(/\s+/)[0]} `;
-                    setDraft(next);
-                    if (typeof window !== "undefined") {
-                      try {
-                        window.sessionStorage.setItem(DRAFT_KEY(thread.id), next);
-                      } catch {
-                        /* noop */
+            }}
+            onCompositionEnd={(e) => {
+              const v = (e.target as HTMLTextAreaElement).value;
+              setDraft(v);
+              if (typeof window !== "undefined") {
+                try {
+                  window.sessionStorage.setItem(DRAFT_KEY(thread.id), v);
+                } catch {
+                  /* noop */
+                }
+              }
+            }}
+            onKeyDown={(e) => {
+              // R8: skip Cmd-Enter send during IME composition (Enter is
+              // supposed to confirm the composed candidate, not submit).
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+              // R11-fix: keyboard navigation when the @mention picker
+              // is open. ArrowDown/Up steps through filtered members,
+              // Enter accepts the active item, Escape closes (textarea
+              // keeps focus). The textarea's bare Enter still inserts
+              // a newline when the picker is closed.
+              if (mentionFiltered.length > 0) {
+                if (e.key === "ArrowDown") {
+                  e.preventDefault();
+                  setMentionActiveIdx((i) => Math.min(mentionFiltered.length - 1, i + 1));
+                  return;
+                }
+                if (e.key === "ArrowUp") {
+                  e.preventDefault();
+                  setMentionActiveIdx((i) => Math.max(0, i - 1));
+                  return;
+                }
+                if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) {
+                  e.preventDefault();
+                  const picked = mentionFiltered[mentionActiveIdx];
+                  if (picked) {
+                    const m = draft.match(MENTION_SPLIT_RE);
+                    if (m) {
+                      const before = m[1];
+                      const next = `${before}@${picked.name.split(/\s+/)[0]} `;
+                      setDraft(next);
+                      if (typeof window !== "undefined") {
+                        try {
+                          window.sessionStorage.setItem(DRAFT_KEY(thread.id), next);
+                        } catch {
+                          /* noop */
+                        }
                       }
                     }
                   }
+                  return;
                 }
-                return;
               }
-            }
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-              e.preventDefault();
-              sendReply();
-            }
-          }}
-          placeholder="Reply… (use @name to mention. Cmd+Enter to send)"
-          className="w-full h-16 bg-surface-deep border border-border rounded p-2 text-xs text-text resize-none focus:outline-none focus:border-accent"
-        />
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={sendReply}
-            disabled={!draft.trim()}
-            className="flex items-center gap-1 px-2 py-1 rounded bg-accent/15 text-accent border border-accent/30 hover:bg-accent/20 text-xs disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <Send className="w-3 h-3" />
-            Reply
-          </button>
-          <button
-            type="button"
-            onClick={toggleResolved}
-            className="flex items-center gap-1 px-2 py-1 rounded text-success hover:bg-success/10 text-xs"
-          >
-            <CheckCircle2 className="w-3 h-3" />
-            {thread.resolved ? "Reopen" : "Resolve"}
-          </button>
-          <button
-            type="button"
-            onClick={deleteThread}
-            aria-pressed={confirmDelete}
-            className={`ml-auto text-xs transition-colors ${
-              confirmDelete
-                ? "text-danger bg-danger/15 border border-danger/40 px-2 py-1 rounded font-semibold"
-                : "text-sub hover:text-danger"
-            }`}
-          >
-            {confirmDelete ? "Confirm delete" : "Delete"}
-          </button>
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault();
+                sendReply();
+              }
+            }}
+            placeholder="Reply… (use @name to mention. Cmd+Enter to send)"
+            className="w-full h-16 bg-surface-deep border border-border rounded p-2 text-xs text-text resize-none focus:outline-none focus:border-accent"
+          />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={sendReply}
+              disabled={!draft.trim()}
+              className="flex items-center gap-1 px-2 py-1 rounded bg-accent/15 text-accent border border-accent/30 hover:bg-accent/20 text-xs disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <Send className="w-3 h-3" />
+              Reply
+            </button>
+            <button
+              type="button"
+              onClick={toggleResolved}
+              className="flex items-center gap-1 px-2 py-1 rounded text-success hover:bg-success/10 text-xs"
+            >
+              <CheckCircle2 className="w-3 h-3" />
+              {thread.resolved ? "Reopen" : "Resolve"}
+            </button>
+            <button
+              type="button"
+              onClick={deleteThread}
+              aria-pressed={confirmDelete}
+              className={`ml-auto text-xs transition-colors ${
+                confirmDelete
+                  ? "text-danger bg-danger/15 border border-danger/40 px-2 py-1 rounded font-semibold"
+                  : "text-sub hover:text-danger"
+              }`}
+            >
+              {confirmDelete ? "Confirm delete" : "Delete"}
+            </button>
+          </div>
         </div>
-      </div>
-    </div>
+      }
+    >
+      {thread.comments.length === 0 && (
+        <p className="text-xs text-sub italic">No replies yet. Be the first.</p>
+      )}
+      {thread.comments.map((c) => (
+        <div key={c.id} className="text-sm">
+          <div className="flex items-baseline justify-between mb-0.5">
+            <span className="font-semibold text-text text-xs">{c.author}</span>
+            <span className="text-xs text-sub font-mono">{c.at.slice(11, 16)}</span>
+          </div>
+          <p className="text-text whitespace-pre-wrap break-words text-xs">{c.text}</p>
+        </div>
+      ))}
+    </CanvasSheet>
   );
 }
 

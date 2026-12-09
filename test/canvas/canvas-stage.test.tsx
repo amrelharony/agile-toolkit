@@ -42,7 +42,14 @@ vi.mock("@/app/(tools)/canvas/components/whiteboard-canvas", () => ({
   WhiteboardCanvas: () => <div data-testid="whiteboard" />,
 }));
 vi.mock("@/app/(tools)/canvas/components/toolbar-left", () => ({ ToolbarLeft: () => null }));
-vi.mock("@/app/(tools)/canvas/components/toolbar-top", () => ({ ToolbarTop: () => null }));
+vi.mock("@/app/(tools)/canvas/components/toolbar-top", () => ({
+  // Its Present button, where focus comes back to after the slides.
+  ToolbarTop: () => (
+    <button type="button" aria-label="Enter presentation mode">
+      Present
+    </button>
+  ),
+}));
 vi.mock("@/app/(tools)/canvas/components/zoom-controls", () => ({
   // Stands in for the touch row's toggle (tested in canvas-zoom-controls).
   ZoomControls: (props: Record<string, unknown>) => {
@@ -66,10 +73,12 @@ vi.mock("@/app/(tools)/canvas/components/activity-stream", () => ({
 }));
 vi.mock("@/app/(tools)/canvas/components/tag-filter-row", () => ({ TagFilterRow: () => null }));
 vi.mock("@/app/(tools)/canvas/components/voice-input-button", () => ({
-  VoiceInputButton: () => null,
+  VoiceInputButton: () => <span data-testid="mic" />,
 }));
 
 import { CanvasClient } from "@/app/(tools)/canvas/canvas-client";
+import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { BOARD_PORTAL_HOST_ATTR } from "@/app/(tools)/canvas/components/board-portal-host";
 import {
   BOARD_FILL_H,
   BOARD_MAX_H,
@@ -310,5 +319,101 @@ describe("CanvasClient text fields on touch", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Templates" }));
     const holder = screen.getByRole("dialog", { name: "Templates" }).parentElement!;
     expect(holder).toHaveClass("contents", FLOOR);
+  });
+});
+
+describe("CanvasClient's board surfaces and presenting", () => {
+  afterEach(() => {
+    act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
+  });
+
+  it("renders the board's portal host for its sheets and menus", async () => {
+    render(<CanvasClient />);
+    await findStage();
+    const host = document.querySelector(`[${BOARD_PORTAL_HOST_ATTR}]`);
+    expect(host).not.toBeNull();
+    expect(host).toHaveClass("contents", "board-stage");
+  });
+
+  it("doesn't render the stage's chrome while presenting", async () => {
+    useCanvasStore.setState({ presentationFrameIndex: 0 });
+    render(<CanvasClient />);
+    await findStage();
+    // The zoom controls (their stand-in) and the empty-board card.
+    expect(screen.queryByRole("button", { name: "Full-screen board" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Start your board" })).toBeNull();
+    act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
+    expect(screen.getByRole("button", { name: "Full-screen board" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Start your board" })).toBeInTheDocument();
+  });
+
+  it("keeps the mic's corner mounted while presenting, only invisible", async () => {
+    useCanvasStore.setState({ presentationFrameIndex: 0 });
+    render(<CanvasClient />);
+    await findStage();
+    // display:none would take an open mic's pill and live region with it.
+    const corner = screen.getByTestId("mic").parentElement as HTMLElement;
+    expect(corner).toHaveClass("invisible");
+    expect(corner).not.toHaveClass("hidden");
+    act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
+    expect(screen.getByTestId("mic").parentElement).not.toHaveClass("invisible");
+  });
+
+  it("gives focus back to the Present button when the slides end", async () => {
+    render(<CanvasClient />);
+    await findStage();
+    const present = screen.getByRole("button", { name: "Enter presentation mode" });
+    present.focus();
+    // The toolbar goes with the slides, and focus with it.
+    act(() => useCanvasStore.setState({ presentationFrameIndex: 0 }));
+    expect(present).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(document.body);
+    act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Enter presentation mode" })
+    );
+  });
+
+  it("leaves focus where it is after the slides when it has a place", async () => {
+    render(<CanvasClient />);
+    await findStage();
+    act(() => useCanvasStore.setState({ presentationFrameIndex: 0 }));
+    const full = screen.getByTestId("whiteboard");
+    full.tabIndex = -1;
+    full.focus();
+    act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
+    expect(document.activeElement).toBe(full);
+  });
+});
+
+describe("VoiceInputButton over the slides", () => {
+  it("keeps an open mic's pill (and its Stop) and its announcements visible in an invisible corner", async () => {
+    const { VoiceInputButton: Mic } = await vi.importActual<
+      typeof import("@/app/(tools)/canvas/components/voice-input-button")
+    >("@/app/(tools)/canvas/components/voice-input-button");
+    const state = {
+      connecting: false,
+      listening: true,
+      liveText: "hello",
+      interim: "",
+      error: null,
+    };
+    const voice = {
+      supported: true,
+      readOnly: false,
+      start: vi.fn(),
+      stop: vi.fn(),
+      dismissError: vi.fn(),
+      subscribe: () => () => {},
+      getState: () => state,
+    };
+    render(
+      <div className="invisible">
+        <Mic voice={voice} />
+      </div>
+    );
+    expect(screen.getByText("Listening").parentElement).toHaveClass("visible");
+    expect(screen.getByRole("status")).toHaveClass("visible");
+    expect(screen.getByRole("status")).toHaveTextContent("Listening: hello");
   });
 });

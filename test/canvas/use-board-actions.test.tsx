@@ -2,13 +2,24 @@
  * useBoardActions: the board's own actions (Templates, Import, Share,
  * Activity, Fit, Find), the panels they open, and Cmd/Ctrl+F. The action
  * bar above the board renders these today; the phone's Board menu will
- * render the same list.
+ * render the same list. The panels are the board's sheets (board chrome
+ * store): one open at a time.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, renderHook } from "@testing-library/react";
 import { useBoardActions, type BoardActionId } from "@/app/(tools)/canvas/hooks/use-board-actions";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  useBoardChromeStore.setState({
+    sheet: null,
+    sheetFocus: true,
+    commentThreadId: null,
+    cardDetailId: null,
+    findOpen: false,
+  });
+});
 
 function setup(overrides: Partial<{ hasBoard: boolean; objectCount: number }> = {}) {
   const onFit = vi.fn();
@@ -79,11 +90,45 @@ describe("useBoardActions", () => {
     }
   });
 
-  it("openPanel opens a panel without touching the others", () => {
+  it("opens one panel at a time: opening one closes the one before", () => {
     const { result } = setup();
     act(() => result.current.openPanel("templates"));
     act(() => result.current.openPanel("import"));
-    expect(result.current.panels).toMatchObject({ templates: true, import: true, find: false });
+    expect(result.current.panels).toEqual({
+      templates: false,
+      import: true,
+      find: false,
+      share: false,
+      activity: false,
+    });
+    // The AI panel, a comment thread and a card's details share the slot.
+    act(() => useBoardChromeStore.getState().openCommentThread("t1"));
+    expect(Object.values(result.current.panels)).not.toContain(true);
+    // Find is a bar beside the sheet: it opens without closing the thread.
+    act(() => result.current.actions.find.run());
+    expect(result.current.panels.find).toBe(true);
+    expect(useBoardChromeStore.getState()).toMatchObject({
+      sheet: "comments",
+      commentThreadId: "t1",
+    });
+    act(() => result.current.closePanel("find"));
+    expect(result.current.panels.find).toBe(false);
+    expect(useBoardChromeStore.getState().sheet).toBe("comments");
+  });
+
+  it("closePanel leaves a different open panel alone", () => {
+    const { result } = setup();
+    act(() => result.current.openPanel("share"));
+    act(() => result.current.closePanel("find"));
+    expect(result.current.panels.share).toBe(true);
+  });
+
+  it("closes the open sheet when the page goes, so it doesn't come back with it", () => {
+    const { result, unmount } = setup();
+    act(() => result.current.openPanel("activity"));
+    act(() => result.current.openPanel("find"));
+    unmount();
+    expect(useBoardChromeStore.getState()).toMatchObject({ sheet: null, findOpen: false });
   });
 
   it("Activity toggles: the button that opens the stream closes it", () => {

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import type { Camera, Rect } from "@/lib/geometry/bbox";
 import type { CanvasTool } from "../use-canvas-store";
 import { BOARD_Z } from "../lib/layers";
@@ -10,6 +11,47 @@ type PeerMember = {
   name: string;
   color: string;
 };
+
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+/**
+ * The room the presence cluster takes from the stage's right edge, plus a
+ * gap, in px: set on the stage (`.board-stage`) while the cluster shows,
+ * for the board toolbar (toolbar-top) to keep clear of. Unset otherwise.
+ * The board's own stacking context (`isolate` on the viewport) keeps the
+ * cluster under the stage's toolbar, so the toolbar has to make the room.
+ */
+export const PRESENCE_ROOM_VAR = "--board-presence-room";
+export const PRESENCE_ROOM_GAP_PX = 8;
+
+function usePresenceRoom(ref: RefObject<HTMLDivElement | null>, shown: boolean) {
+  useIsomorphicLayoutEffect(() => {
+    const el = ref.current;
+    const stage = el?.closest<HTMLElement>(".board-stage");
+    if (!el || !stage) return;
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      // Hidden by CSS (no box): nothing to keep clear of.
+      if (r.width === 0 && r.height === 0) {
+        stage.style.removeProperty(PRESENCE_ROOM_VAR);
+        return;
+      }
+      const room = stage.getBoundingClientRect().right - r.left + PRESENCE_ROOM_GAP_PX;
+      stage.style.setProperty(PRESENCE_ROOM_VAR, `${Math.max(0, Math.round(room))}px`);
+    };
+    measure();
+    // A peer joining or leaving, or Following, changes its width.
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    ro?.observe(stage);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", measure);
+      stage.style.removeProperty(PRESENCE_ROOM_VAR);
+    };
+  }, [ref, shown]);
+}
 
 /**
  * Top-right cluster of peer chips + Bring-all + Spotlight buttons.
@@ -47,10 +89,14 @@ export function PresenceChips(props: {
     logActivity,
   } = props;
 
+  const clusterRef = useRef<HTMLDivElement>(null);
+  usePresenceRoom(clusterRef, members.length > 0);
+
   if (members.length === 0) return null;
 
   return (
     <div
+      ref={clusterRef}
       className={`absolute top-3 right-3 ${BOARD_Z.presenceChips} flex items-center gap-1`}
       data-canvas-export-ignore="true"
     >
@@ -184,10 +230,32 @@ export function SpotlightCutout(props: {
 }
 
 /**
- * Tiny instructional banner top-centre when the connector tool is
- * active. Two states: pre-source-click and post-source-click. Hidden
- * outside connector tool. pointer-events: none so it never steals
- * clicks from the canvas underneath.
+ * A note the page keeps at the board's bottom-centre (the guest board's
+ * "Realtime is not configured" alert) sets this custom property on an
+ * element around the board to the room it takes from the board's bottom
+ * edge. The connector banner, bottom-centre too, keeps above it: the note
+ * is out of the board viewport, so it would paint over the banner.
+ */
+export const BOARD_BOTTOM_NOTE_VAR = "--board-bottom-note";
+
+/**
+ * Where the connector banner sits: bottom-centre, above a page's note
+ * there (BOARD_BOTTOM_NOTE_VAR). It used to be top-centre, which is the
+ * board toolbar's place: the board viewport is its own stacking context
+ * now (lib/layers.ts), so the toolbar, out on the stage, would paint over
+ * it. Below `sm` with a mouse it sits above the zoom bar in the
+ * bottom-right corner; on a touch screen it takes the empty-board hint's
+ * place, above the zoom controls on the left (EMPTY_HINT_TOUCH_PLACE),
+ * and wraps rather than run off the board.
+ */
+export const CONNECTOR_BANNER_PLACE =
+  "bottom-[calc(0.75rem+var(--board-bottom-note,0px))] left-1/2 -translate-x-1/2 pointer-fine:[@media(max-width:639px)]:bottom-[max(4rem,calc(0.75rem+var(--board-bottom-note,0px)))] pointer-coarse:bottom-[8.5rem] sm:pointer-coarse:bottom-[4.75rem] pointer-coarse:left-[4.5rem] pointer-coarse:right-3 pointer-coarse:translate-x-0";
+
+/**
+ * Tiny instructional banner when the connector tool is active
+ * (CONNECTOR_BANNER_PLACE). Two states: pre-source-click and
+ * post-source-click. Hidden outside connector tool. pointer-events: none
+ * so it never steals clicks from the canvas underneath.
  */
 export function ConnectorBanner(props: {
   tool: CanvasTool;
@@ -197,9 +265,10 @@ export function ConnectorBanner(props: {
   if (tool !== "connector") return null;
   return (
     <div
-      className={`absolute top-3 left-1/2 -translate-x-1/2 ${BOARD_Z.connectorBanner} pointer-events-none`}
+      data-testid="connector-banner"
+      className={`absolute ${CONNECTOR_BANNER_PLACE} ${BOARD_Z.connectorBanner} pointer-events-none`}
     >
-      <div className="bg-card border border-accent text-accent text-xs px-3 py-1.5 rounded-full font-mono backdrop-blur-sm">
+      <div className="w-max max-w-full bg-card border border-accent text-accent text-xs px-3 py-1.5 rounded-2xl font-mono backdrop-blur-sm">
         {pendingConnectorFromId
           ? "Now click the target object · Esc to cancel"
           : "Click the source object, then click the target"}

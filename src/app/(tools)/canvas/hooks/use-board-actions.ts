@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import {
   Activity,
   FileInput,
@@ -10,8 +10,10 @@ import {
   Share2,
   type LucideIcon,
 } from "lucide-react";
+import { useBoardChromeStore } from "./use-board-chrome-store";
 
-/** The board's panels opened from its actions (one flag each). */
+/** The board's panels opened from its actions (one of the board's sheets
+ *  each, and the Find bar beside them). */
 export type BoardPanel = "templates" | "import" | "find" | "share" | "activity";
 
 export type BoardActionId = "templates" | "import" | "share" | "activity" | "fit" | "find";
@@ -31,20 +33,12 @@ export interface BoardAction {
 }
 
 export interface BoardActions {
-  /** Which panels are open. */
+  /** Which panels are open (one sheet at most, and Find). */
   panels: Record<BoardPanel, boolean>;
   openPanel: (panel: BoardPanel) => void;
   closePanel: (panel: BoardPanel) => void;
   actions: Record<BoardActionId, BoardAction>;
 }
-
-const CLOSED: Record<BoardPanel, boolean> = {
-  templates: false,
-  import: false,
-  find: false,
-  share: false,
-  activity: false,
-};
 
 /**
  * The board's own actions (Templates, Import, Share, Activity, Fit, Find)
@@ -53,6 +47,11 @@ const CLOSED: Record<BoardPanel, boolean> = {
  * disabled rule or what a pick opens can't differ between the two.
  *
  * Also owns Cmd/Ctrl+F, which opens Find.
+ *
+ * The panels are the board's sheets (board chrome store): one open at a
+ * time, the AI panel, a comment thread and a card's details included, so
+ * opening one closes the one before and one Escape closes just that one.
+ * Find is a bar beside them, open or not on its own (`findOpen`).
  */
 export function useBoardActions(params: {
   /** A board is open (Share and Activity need one). */
@@ -63,12 +62,38 @@ export function useBoardActions(params: {
   onFit: () => void;
 }): BoardActions {
   const { hasBoard, objectCount, onFit } = params;
-  const [panels, setPanels] = useState(CLOSED);
-  const setPanel = useCallback((panel: BoardPanel, open: boolean) => {
-    setPanels((cur) => (cur[panel] === open ? cur : { ...cur, [panel]: open }));
+  const sheet = useBoardChromeStore((s) => s.sheet);
+  const findOpen = useBoardChromeStore((s) => s.findOpen);
+  const panels = useMemo<Record<BoardPanel, boolean>>(
+    () => ({
+      templates: sheet === "templates",
+      import: sheet === "import",
+      find: findOpen,
+      share: sheet === "share",
+      activity: sheet === "activity",
+    }),
+    [sheet, findOpen]
+  );
+  const openPanel = useCallback((panel: BoardPanel) => {
+    const chrome = useBoardChromeStore.getState();
+    if (panel === "find") chrome.setFindOpen(true);
+    else chrome.openSheet(panel);
   }, []);
-  const openPanel = useCallback((panel: BoardPanel) => setPanel(panel, true), [setPanel]);
-  const closePanel = useCallback((panel: BoardPanel) => setPanel(panel, false), [setPanel]);
+  const closePanel = useCallback((panel: BoardPanel) => {
+    const chrome = useBoardChromeStore.getState();
+    if (panel === "find") chrome.setFindOpen(false);
+    else chrome.closeSheet(panel);
+  }, []);
+  // The store outlives the page: a sheet (or Find) left open doesn't come
+  // back with it. (The AI panel on a wider screen does, from its synced flag.)
+  useEffect(
+    () => () => {
+      const chrome = useBoardChromeStore.getState();
+      chrome.closeSheet();
+      chrome.setFindOpen(false);
+    },
+    []
+  );
 
   // Cmd+F / Ctrl+F opens the find bar. Captured at the window level
   // so it works regardless of focus inside the canvas. We deliberately
@@ -131,7 +156,11 @@ export function useBoardActions(params: {
         icon: Activity,
         disabled: !hasBoard,
         // A toggle: the button that opens the stream also closes it.
-        run: () => setPanels((cur) => ({ ...cur, activity: !cur.activity })),
+        run: () => {
+          const chrome = useBoardChromeStore.getState();
+          if (chrome.sheet === "activity") chrome.closeSheet("activity");
+          else chrome.openSheet("activity");
+        },
       },
       fit: {
         id: "fit",

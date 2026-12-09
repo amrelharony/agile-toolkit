@@ -42,6 +42,8 @@ import { ExportMenu } from "./components/export-menu";
 import { useLiveBoards } from "./hooks/use-live-boards";
 import { useFitToContent } from "./hooks/use-fit-to-content";
 import { useBoardActions, type BoardAction } from "./hooks/use-board-actions";
+import { useAiPanel } from "./hooks/use-ai-panel";
+import { BoardPortalHost, TOUCH_INPUT_FONT_FLOOR } from "./components/board-portal-host";
 import { useBoardExport } from "./hooks/use-board-export";
 import { useVoiceInput } from "./hooks/use-voice-input";
 import {
@@ -63,22 +65,6 @@ import { cn } from "@/lib/utils";
  */
 const STAGE_HEIGHT =
   "h-[calc(100dvh-220px)] min-h-[min(440px,var(--board-max-h))] sm:min-h-[min(520px,var(--board-max-h))] max-h-[var(--board-max-h)]";
-
-/**
- * iOS Safari zooms the page in when a text field under 16 px takes focus,
- * and leaves it zoomed. globals.css floors fields at 16 px up to 768 px
- * wide; /canvas also had maximum-scale=1, which stopped that zoom on a
- * landscape phone (812-932 px) or a tablet too. With that lock gone the
- * board's fields (a sticky being edited, Find, comments, card details)
- * and its dialogs get the same floor on every touch screen, or a zoom
- * there would stick: the board is touch-none and keeps a pinch for
- * itself, so the page can't be pinched back out over it.
- *
- * A field marked data-own-font already sets 16 px or more itself (a large
- * shape's label while it's edited), so it keeps its own size.
- */
-const TOUCH_INPUT_FONT_FLOOR =
-  "pointer-coarse:[&_:is(textarea,select,input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color])):not([data-own-font])]:![font-size:max(16px,1rem)]";
 
 /**
  * The empty-board card on a touch screen keeps clear of the board
@@ -282,8 +268,28 @@ export function CanvasClient() {
   const canComment = mode !== "viewer";
   // Subscribe to AI panel visibility so we only run the expensive
   // TF-IDF clusterObjects call when the user actually has the panel
-  // open. Solo edit sessions with the panel closed pay nothing.
-  const showAIPanel = useCanvasStore((s) => s.showAIPanel);
+  // open. Solo edit sessions with the panel closed pay nothing. (On a
+  // compact board that's its sheet, not the synced flag: use-ai-panel.)
+  const showAIPanel = useAiPanel().open;
+  // Presentation mode is a lightbox inside the board's viewport, an
+  // isolated layer under the stage's chrome (lib/layers.ts): the chrome
+  // isn't rendered while presenting, or it would paint over the slides.
+  const presenting = useCanvasStore((s) => s.presentationFrameIndex !== null);
+  // That takes the Present button with it: a keyboard user who started
+  // the slides from it is left on <body>. When they end, focus goes back
+  // to the button (or the board), unless it has found a place of its own.
+  const wasPresentingRef = useRef(presenting);
+  useEffect(() => {
+    const ended = wasPresentingRef.current && !presenting;
+    wasPresentingRef.current = presenting;
+    if (!ended) return;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const back =
+      document.querySelector<HTMLElement>('[aria-label="Enter presentation mode"]') ??
+      document.querySelector<HTMLElement>("[data-canvas-board]");
+    back?.focus({ preventScroll: true });
+  }, [presenting]);
   const boards = useWorkspaceStore((s) => s.whiteboards ?? []);
   const upsertBoard = useWorkspaceStore((s) => s.upsertWhiteboard);
   const activeBoardId = useCanvasStore((s) => s.activeBoardId);
@@ -676,7 +682,9 @@ export function CanvasClient() {
       title="Canvas"
       description="Infinite collaborative whiteboard with smart connectors, AI clusters, and cross-tool import."
     >
-      {/* Action bar — grouped into three clusters with subtle dividers so
+      {/* The board's sheets, menus and dialogs portal into its host. */}
+      <BoardPortalHost>
+        {/* Action bar — grouped into three clusters with subtle dividers so
           the eye can read it as
             [content actions] | [share/observe] | [view utility]
           instead of a single long row where Fit-to-content drifted to the
@@ -688,114 +696,126 @@ export function CanvasClient() {
           only) so the action bar fits in a single row on narrow viewports.
           The tooltip + aria-label preserve the affordance for keyboard
           and screen-reader users. */}
-      <div className="flex items-center gap-1.5 sm:gap-2 mb-3 flex-wrap">
-        {/* Cluster 1 — content actions (create / fill the board) */}
-        <AiPromptGenerator config={promptConfig} />
-        <BoardActionButton action={actions.templates} />
-        <BoardActionButton action={actions.import} />
-        <ExportMenu onExport={exportBoard} />
-        {/* Cluster 2 — share + observe (less-frequent ops) */}
-        <div className="w-px h-5 bg-border mx-1 hidden sm:block" aria-hidden="true" />
-        <BoardActionButton action={actions.share} />
-        <BoardActionButton action={actions.activity} />
-        {/* Cluster 3 — view utility, pushed right (auto-spaced from the
+        <div className="flex items-center gap-1.5 sm:gap-2 mb-3 flex-wrap">
+          {/* Cluster 1 — content actions (create / fill the board) */}
+          <AiPromptGenerator config={promptConfig} />
+          <BoardActionButton action={actions.templates} />
+          <BoardActionButton action={actions.import} />
+          <ExportMenu onExport={exportBoard} />
+          {/* Cluster 2 — share + observe (less-frequent ops) */}
+          <div className="w-px h-5 bg-border mx-1 hidden sm:block" aria-hidden="true" />
+          <BoardActionButton action={actions.share} />
+          <BoardActionButton action={actions.activity} />
+          {/* Cluster 3 — view utility, pushed right (auto-spaced from the
             cluster above by `ml-auto` so it sits on the opposite edge of
             the action bar — natural home for view-control actions). */}
-        <BoardActionButton action={actions.fit} className="ml-auto gap-1.5" />
-      </div>
+          <BoardActionButton action={actions.fit} className="ml-auto gap-1.5" />
+        </div>
 
-      <div
-        ref={canvasViewportRef}
-        // Responsive viewport height:
-        //   - 100dvh (dynamic viewport height): on mobile browsers,
-        //     adjusts to the *currently-visible* viewport — so when the
-        //     address bar collapses on scroll, the canvas reclaims that
-        //     space without us having to listen for resize events.
-        //     Plain `100vh` is the *largest* possible viewport on iOS
-        //     Safari, which means the canvas extends BELOW the address
-        //     bar and the user can't reach the bottom toolbar/hint.
-        //   - 220px reserved chrome: app header + page title + action
-        //     bar + a comfortable bottom gutter. On <sm screens the
-        //     action bar wraps to 2 rows so we add a tighter floor
-        //     via min-h.
-        //   - min-h falls from 520px (desktop) to 440px (small) so the
-        //     board stays usable on a 667px-tall portrait phone where
-        //     220px of chrome leaves only 447px for the canvas — but
-        //     never past BOARD_MAX_H (see STAGE_HEIGHT), so the board
-        //     always fits the screen and the page around it scrolls.
-        //   - Full screen (touch): BOARD_FILL_H, everything under the
-        //     app header (useBoardFillScreen).
-        //   - BOARD_VH gives both heights 100vh where 100dvh is unknown,
-        //     so the board can't collapse there.
-        className={cn(
-          "relative w-full rounded-lg border border-border overflow-hidden bg-bg board-stage",
-          BOARD_VH,
-          TOUCH_INPUT_FONT_FLOOR,
-          !fillScreen.on && STAGE_HEIGHT
-        )}
-        style={
-          {
-            "--board-max-h": BOARD_MAX_H,
-            ...(fillScreen.on ? { height: BOARD_FILL_H } : null),
-          } as CSSProperties
-        }
-        data-fill-screen={fillScreen.on ? "true" : undefined}
-      >
-        {activeBoardId ? (
-          <WhiteboardCanvas
-            boardId={activeBoardId}
-            onViewportSize={setViewportSize}
-            readOnly={readOnly}
-            canComment={canComment}
-          />
-        ) : (
-          <div className="absolute inset-0 flex items-center justify-center text-sub text-sm">
-            Pick or create a board to start.
-          </div>
-        )}
-        {!readOnly && <ToolbarLeft clearBoardBar />}
-        {!readOnly && <ToolbarTop />}
-        {!readOnly && <TagFilterRow objects={objects} />}
-        {/* Voice input button — pinned to top-right next to ZoomControls
+        <div
+          ref={canvasViewportRef}
+          // Responsive viewport height:
+          //   - 100dvh (dynamic viewport height): on mobile browsers,
+          //     adjusts to the *currently-visible* viewport — so when the
+          //     address bar collapses on scroll, the canvas reclaims that
+          //     space without us having to listen for resize events.
+          //     Plain `100vh` is the *largest* possible viewport on iOS
+          //     Safari, which means the canvas extends BELOW the address
+          //     bar and the user can't reach the bottom toolbar/hint.
+          //   - 220px reserved chrome: app header + page title + action
+          //     bar + a comfortable bottom gutter. On <sm screens the
+          //     action bar wraps to 2 rows so we add a tighter floor
+          //     via min-h.
+          //   - min-h falls from 520px (desktop) to 440px (small) so the
+          //     board stays usable on a 667px-tall portrait phone where
+          //     220px of chrome leaves only 447px for the canvas — but
+          //     never past BOARD_MAX_H (see STAGE_HEIGHT), so the board
+          //     always fits the screen and the page around it scrolls.
+          //   - Full screen (touch): BOARD_FILL_H, everything under the
+          //     app header (useBoardFillScreen).
+          //   - BOARD_VH gives both heights 100vh where 100dvh is unknown,
+          //     so the board can't collapse there.
+          className={cn(
+            "relative w-full rounded-lg border border-border overflow-hidden bg-bg board-stage",
+            BOARD_VH,
+            TOUCH_INPUT_FONT_FLOOR,
+            !fillScreen.on && STAGE_HEIGHT
+          )}
+          style={
+            {
+              "--board-max-h": BOARD_MAX_H,
+              ...(fillScreen.on ? { height: BOARD_FILL_H } : null),
+            } as CSSProperties
+          }
+          data-fill-screen={fillScreen.on ? "true" : undefined}
+        >
+          {activeBoardId ? (
+            <WhiteboardCanvas
+              boardId={activeBoardId}
+              onViewportSize={setViewportSize}
+              readOnly={readOnly}
+              canComment={canComment}
+            />
+          ) : (
+            <div className="absolute inset-0 flex items-center justify-center text-sub text-sm">
+              Pick or create a board to start.
+            </div>
+          )}
+          {!readOnly && !presenting && <ToolbarLeft clearBoardBar />}
+          {!readOnly && !presenting && <ToolbarTop />}
+          {!readOnly && !presenting && <TagFilterRow objects={objects} />}
+          {/* Voice input button — pinned to top-right next to ZoomControls
             so it stays one click away during retros / standups.
             Phase 33. Below `sm` it lines up with the board toolbar
             (top-2), which stops short of it there. It keeps this one
             place in the tree at every width: a remount (rotating a
-            phone across a breakpoint) would abort a dictation. */}
-        {!readOnly && activeBoardId && (
-          <div
-            className={`absolute top-2 right-2 sm:top-3 sm:right-3 ${BOARD_Z.voiceCorner} bg-surface/95 border border-border rounded-lg p-0.5 shadow-md backdrop-blur-sm`}
-            data-canvas-export-ignore="true"
-          >
-            <VoiceInputButton voice={voice} />
-          </div>
-        )}
-        <ZoomControls
-          onFit={onFit}
-          viewportSize={viewportSize}
-          fillScreen={fillScreen}
-          commenter={mode === "commenter"}
-        />
-        {readOnly && (
-          <div
-            data-canvas-export-ignore="true"
-            className={`absolute top-3 left-3 ${BOARD_Z.roleBadge} text-xs uppercase font-bold tracking-wider px-2 py-1 rounded ${
-              mode === "commenter" ? "bg-accent/10 text-accent" : "bg-warning/10 text-warning"
-            }`}
-          >
-            {mode === "commenter" ? "Commenter view — drop comments only" : "Read-only view"}
-          </div>
-        )}
-        {panels.find && (
-          <FindBar
-            objects={objects}
-            viewportSize={viewportSize}
-            onPanToRect={setCamera}
-            onSelect={setSelection}
-            onClose={() => closePanel("find")}
-          />
-        )}
-        {/* Empty-state — only on an editor's first encounter with an
+            phone across a breakpoint) would abort a dictation. For that
+            reason it's made invisible, not unmounted, while presenting;
+            an open mic's Listening pill and announcements stay on show
+            (they're `visible` in VoiceInputButton). */}
+          {!readOnly && activeBoardId && (
+            <div
+              className={cn(
+                "absolute top-2 right-2 sm:top-3 sm:right-3 bg-surface/95 border border-border rounded-lg p-0.5 shadow-md backdrop-blur-sm",
+                BOARD_Z.voiceCorner,
+                presenting && "invisible"
+              )}
+              data-canvas-export-ignore="true"
+              // The selection's bars keep below it (use-stage-chrome-insets).
+              data-board-chrome="top"
+            >
+              <VoiceInputButton voice={voice} />
+            </div>
+          )}
+          {!presenting && (
+            <ZoomControls
+              onFit={onFit}
+              viewportSize={viewportSize}
+              fillScreen={fillScreen}
+              commenter={mode === "commenter"}
+            />
+          )}
+          {readOnly && !presenting && (
+            <div
+              data-canvas-export-ignore="true"
+              data-board-chrome="top"
+              className={`absolute top-3 left-3 ${BOARD_Z.roleBadge} text-xs uppercase font-bold tracking-wider px-2 py-1 rounded ${
+                mode === "commenter" ? "bg-accent/10 text-accent" : "bg-warning/10 text-warning"
+              }`}
+            >
+              {mode === "commenter" ? "Commenter view — drop comments only" : "Read-only view"}
+            </div>
+          )}
+          {panels.find && !presenting && (
+            <FindBar
+              objects={objects}
+              viewportSize={viewportSize}
+              onPanToRect={setCamera}
+              onSelect={setSelection}
+              onClose={() => closePanel("find")}
+            />
+          )}
+          {/* Empty-state — only on an editor's first encounter with an
             empty board. The board grid + toolbars by themselves give no
             indication of what to do next, which is a high-friction
             opening moment for a creative tool. Routes the user to the
@@ -807,123 +827,124 @@ export function CanvasClient() {
             Only its two buttons take touches: the rest of the card lets a
             tap through to the board, so an armed tool (Sticky, say) still
             places its object under the card's middle. */}
-        {!readOnly && activeBoardId && objects.length === 0 && (
-          <div
-            className={cn(
-              "absolute inset-0 flex items-center justify-center pointer-events-none",
-              BOARD_Z.emptyCard,
-              EMPTY_CARD_TOUCH_ROOM
-            )}
-          >
+          {!readOnly && !presenting && activeBoardId && objects.length === 0 && (
             <div
-              className="text-center w-[min(360px,calc(100%-2rem))] px-5 py-5 rounded-xl bg-surface/90 border border-border backdrop-blur-md shadow-xl pointer-coarse:w-[min(420px,calc(100%-2rem))] pointer-coarse:[@media(max-height:480px)]:py-3"
-              data-canvas-export-ignore="true"
+              className={cn(
+                "absolute inset-0 flex items-center justify-center pointer-events-none",
+                BOARD_Z.emptyCard,
+                EMPTY_CARD_TOUCH_ROOM
+              )}
             >
-              <Sparkles
-                className="w-7 h-7 text-accent mx-auto mb-2 opacity-70 pointer-coarse:hidden"
-                aria-hidden="true"
-              />
-              <h3 className="text-sm font-semibold text-text mb-1">Start your board</h3>
-              <p className="text-xs text-sub mb-3">
-                Pick a template or import
-                <span className="pointer-coarse:hidden">
-                  {" "}
-                  — or press{" "}
-                  <kbd className="font-mono text-xs bg-surface-deep border border-border rounded px-1 py-0.5">
-                    N
-                  </kbd>{" "}
-                  for a sticky.
-                </span>
-                {/* No N key on a touch screen. */}
-                <span className="hidden pointer-coarse:inline">
-                  {" "}
-                  — or tap a tool, then the board.
-                </span>
-              </p>
-              <div className="flex items-center justify-center gap-2">
-                <Button
-                  size="sm"
-                  onClick={() => openPanel("templates")}
-                  className="pointer-events-auto gap-1.5 bg-accent text-bg hover:bg-accent/90 font-semibold"
-                >
-                  <LayoutTemplate className="w-3.5 h-3.5" />
-                  Templates
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => openPanel("import")}
-                  className="pointer-events-auto gap-1.5"
-                >
-                  <FileInput className="w-3.5 h-3.5" />
-                  Import
-                </Button>
+              <div
+                className="text-center w-[min(360px,calc(100%-2rem))] px-5 py-5 rounded-xl bg-surface/90 border border-border backdrop-blur-md shadow-xl pointer-coarse:w-[min(420px,calc(100%-2rem))] pointer-coarse:[@media(max-height:480px)]:py-3"
+                data-canvas-export-ignore="true"
+              >
+                <Sparkles
+                  className="w-7 h-7 text-accent mx-auto mb-2 opacity-70 pointer-coarse:hidden"
+                  aria-hidden="true"
+                />
+                <h3 className="text-sm font-semibold text-text mb-1">Start your board</h3>
+                <p className="text-xs text-sub mb-3">
+                  Pick a template or import
+                  <span className="pointer-coarse:hidden">
+                    {" "}
+                    — or press{" "}
+                    <kbd className="font-mono text-xs bg-surface-deep border border-border rounded px-1 py-0.5">
+                      N
+                    </kbd>{" "}
+                    for a sticky.
+                  </span>
+                  {/* No N key on a touch screen. */}
+                  <span className="hidden pointer-coarse:inline">
+                    {" "}
+                    — or tap a tool, then the board.
+                  </span>
+                </p>
+                <div className="flex items-center justify-center gap-2">
+                  <Button
+                    size="sm"
+                    onClick={() => openPanel("templates")}
+                    className="pointer-events-auto gap-1.5 bg-accent text-bg hover:bg-accent/90 font-semibold"
+                  >
+                    <LayoutTemplate className="w-3.5 h-3.5" />
+                    Templates
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => openPanel("import")}
+                    className="pointer-events-auto gap-1.5"
+                  >
+                    <FileInput className="w-3.5 h-3.5" />
+                    Import
+                  </Button>
+                </div>
               </div>
             </div>
+          )}
+        </div>
+
+        {insights.length > 0 && (
+          <div className="mt-4 space-y-2">
+            <div className="text-xs uppercase tracking-wider text-sub">Board insights</div>
+            {insights.map((i) => (
+              <div
+                key={i.id}
+                className="text-xs border border-border bg-surface rounded p-2 flex items-start gap-2"
+              >
+                <span
+                  // Higher-contrast palette: light text on a darker
+                  // translucent base (was text-*-300 on bg-*-500/20 which
+                  // scored ~1.2:1 — WCAG fails). text-*-100 on bg-*-700/50
+                  // brings critical/warn/info badges above 4.5:1 in the
+                  // canvas's dark surface.
+                  className={`uppercase font-bold text-xs px-1.5 py-0.5 rounded ${
+                    i.severity === "critical"
+                      ? "bg-danger/10 text-danger"
+                      : i.severity === "warn"
+                        ? "bg-warning/10 text-warning"
+                        : "bg-accent/10 text-accent"
+                  }`}
+                >
+                  {i.severity}
+                </span>
+                <div>
+                  <div className="text-text font-medium">{i.title}</div>
+                  <div className="text-sub mt-0.5">{i.detail}</div>
+                </div>
+              </div>
+            ))}
           </div>
         )}
-      </div>
 
-      {insights.length > 0 && (
-        <div className="mt-4 space-y-2">
-          <div className="text-xs uppercase tracking-wider text-sub">Board insights</div>
-          {insights.map((i) => (
-            <div
-              key={i.id}
-              className="text-xs border border-border bg-surface rounded p-2 flex items-start gap-2"
-            >
-              <span
-                // Higher-contrast palette: light text on a darker
-                // translucent base (was text-*-300 on bg-*-500/20 which
-                // scored ~1.2:1 — WCAG fails). text-*-100 on bg-*-700/50
-                // brings critical/warn/info badges above 4.5:1 in the
-                // canvas's dark surface.
-                className={`uppercase font-bold text-xs px-1.5 py-0.5 rounded ${
-                  i.severity === "critical"
-                    ? "bg-danger/10 text-danger"
-                    : i.severity === "warn"
-                      ? "bg-warning/10 text-warning"
-                      : "bg-accent/10 text-accent"
-                }`}
-              >
-                {i.severity}
-              </span>
-              <div>
-                <div className="text-text font-medium">{i.title}</div>
-                <div className="text-sub mt-0.5">{i.detail}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* No box of its own (the dialogs are fixed overlays); it only
+        {/* No box of its own (the dialogs are fixed overlays); it only
           carries the touch input-size floor to their fields. */}
-      <div className={cn("contents", TOUCH_INPUT_FONT_FLOOR)}>
-        {panels.templates && activeBoardId && (
-          <TemplateGallery
-            boardId={activeBoardId}
-            onClose={() => closePanel("templates")}
-            onApplied={(rect) => {
-              const camera = fitToRects([rect], viewportSize.w, viewportSize.h, 0.1);
-              if (camera) setCamera(camera);
-            }}
-          />
-        )}
-        {panels.import && activeBoardId && (
-          <ImportModal boardId={activeBoardId} onClose={() => closePanel("import")} />
-        )}
-        {panels.share && activeBoardId && activeBoard && (
-          <ShareModal
-            boardId={activeBoardId}
-            boardName={activeBoard.name}
-            onClose={() => closePanel("share")}
-          />
-        )}
-        {panels.activity && activeBoardId && (
-          <ActivityStream boardId={activeBoardId} onClose={() => closePanel("activity")} />
-        )}
-      </div>
+        <div className={cn("contents", TOUCH_INPUT_FONT_FLOOR)}>
+          {panels.templates && activeBoardId && (
+            <TemplateGallery
+              boardId={activeBoardId}
+              onClose={() => closePanel("templates")}
+              onApplied={(rect) => {
+                const camera = fitToRects([rect], viewportSize.w, viewportSize.h, 0.1);
+                if (camera) setCamera(camera);
+              }}
+            />
+          )}
+          {panels.import && activeBoardId && (
+            <ImportModal boardId={activeBoardId} onClose={() => closePanel("import")} />
+          )}
+          {panels.share && activeBoardId && activeBoard && (
+            <ShareModal
+              boardId={activeBoardId}
+              boardName={activeBoard.name}
+              onClose={() => closePanel("share")}
+            />
+          )}
+          {panels.activity && activeBoardId && (
+            <ActivityStream boardId={activeBoardId} onClose={() => closePanel("activity")} />
+          )}
+        </div>
+      </BoardPortalHost>
     </ToolPageWrapper>
   );
 }

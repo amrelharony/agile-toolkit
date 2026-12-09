@@ -10,10 +10,14 @@ import { render, screen } from "@testing-library/react";
  */
 
 import {
+  BOARD_BOTTOM_NOTE_VAR,
+  CONNECTOR_BANNER_PLACE,
+  ConnectorBanner,
   EmptyCanvasHint,
   EMPTY_HINT_TOUCH_PLACE,
   TOUCH_NAV_HINT,
 } from "@/app/(tools)/canvas/components/canvas-overlays";
+import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
 
 describe("EmptyCanvasHint", () => {
   it("keeps the keyboard hint, centred at the bottom, for a mouse", () => {
@@ -53,5 +57,50 @@ describe("EmptyCanvasHint", () => {
   it("goes once the board has something on it", () => {
     const { container } = render(<EmptyCanvasHint objectCount={1} />);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+/**
+ * The connector banner sat top-centre, the board toolbar's place. The board
+ * viewport is its own stacking context now and the toolbar is out on the
+ * stage, so the toolbar would cover it: it sits at the bottom instead, in
+ * the hint's place on touch.
+ */
+describe("ConnectorBanner", () => {
+  it("shows only while Connector is armed, and says what's next", () => {
+    const { rerender, container } = render(
+      <ConnectorBanner tool="select" pendingConnectorFromId={null} />
+    );
+    expect(container).toBeEmptyDOMElement();
+    rerender(<ConnectorBanner tool="connector" pendingConnectorFromId={null} />);
+    expect(screen.getByText("Click the source object, then click the target")).toBeInTheDocument();
+    rerender(<ConnectorBanner tool="connector" pendingConnectorFromId="s1" />);
+    expect(screen.getByText("Now click the target object · Esc to cancel")).toBeInTheDocument();
+  });
+
+  it("sits bottom-centre, clear of the board toolbar's top-centre place", () => {
+    render(<ConnectorBanner tool="connector" pendingConnectorFromId={null} />);
+    const banner = screen.getByTestId("connector-banner");
+    for (const c of CONNECTOR_BANNER_PLACE.split(" ")) expect(banner).toHaveClass(c);
+    // 12 px up, over a note the page keeps there (the guest board's
+    // local-only alert).
+    expect(banner).toHaveClass(
+      "absolute",
+      "bottom-[calc(0.75rem+var(--board-bottom-note,0px))]",
+      "left-1/2",
+      BOARD_Z.connectorBanner
+    );
+    expect(BOARD_BOTTOM_NOTE_VAR).toBe("--board-bottom-note");
+    expect(banner.className).not.toMatch(/(^|\s)top-/);
+    // Over the zoom bar's row with a mouse on a narrow window (and that
+    // note); in the hint's place on touch, wrapping inside the board.
+    expect(banner).toHaveClass(
+      "pointer-fine:[@media(max-width:639px)]:bottom-[max(4rem,calc(0.75rem+var(--board-bottom-note,0px)))]",
+      "pointer-coarse:bottom-[8.5rem]",
+      "sm:pointer-coarse:bottom-[4.75rem]",
+      "pointer-coarse:left-[4.5rem]",
+      "pointer-coarse:right-3"
+    );
+    expect(banner.firstElementChild).toHaveClass("w-max", "max-w-full");
   });
 });

@@ -15,7 +15,9 @@
  */
 
 import { memo, useEffect, useRef, useState } from "react";
+import { NO_CHROME_INSETS, type ChromeInsets } from "../hooks/use-stage-chrome-insets";
 import { BOARD_Z } from "../lib/layers";
+import { BAR_EDGE_MARGIN } from "./property-panel";
 
 interface ChatComposerProps {
   /** Screen-coords (client-relative) anchor for the textbox. */
@@ -23,12 +25,21 @@ interface ChatComposerProps {
   /** Viewport rect — used to translate `screen` to local-relative
    * positioning inside the absolute-positioned canvas. */
   viewportRect: { left: number; top: number };
+  /** How far the stage's chrome (board toolbar, tag row, tool rail)
+   * reaches into the board, px (useStageChromeInsets). */
+  chromeInsets?: ChromeInsets;
   /** Publish a chat bubble on the realtime channel. */
   onPublish: (text: string) => void;
   onClose: () => void;
 }
 
-function ChatComposerImpl({ screen, viewportRect, onPublish, onClose }: ChatComposerProps) {
+function ChatComposerImpl({
+  screen,
+  viewportRect,
+  chromeInsets = NO_CHROME_INSETS,
+  onPublish,
+  onClose,
+}: ChatComposerProps) {
   const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
@@ -37,13 +48,18 @@ function ChatComposerImpl({ screen, viewportRect, onPublish, onClose }: ChatComp
 
   const localX = screen.x - viewportRect.left;
   const localY = screen.y - viewportRect.top;
+  // 20 px right of and below the cursor, but never under the stage's
+  // chrome: it paints over the board (lib/layers.ts), and would hide the
+  // field and what's typed in it.
+  const left = Math.max(localX + 20, chromeInsets.left + BAR_EDGE_MARGIN);
+  const top = Math.max(localY + 20, chromeInsets.top + BAR_EDGE_MARGIN);
 
   return (
     <div
       style={{
         position: "absolute",
-        left: localX + 20,
-        top: localY + 20,
+        left,
+        top,
         zIndex: BOARD_Z.chatComposer,
       }}
       data-canvas-export-ignore="true"

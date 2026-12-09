@@ -20,7 +20,7 @@ import { useCanvasStore } from "../use-canvas-store";
 import { Marquee } from "./marquee";
 import { SelectionHandles } from "./selection-handles";
 import { AlignToolbar } from "./align-toolbar";
-import { PropertyPanel } from "./property-panel";
+import { PropertyPanel, propertyBarSpan } from "./property-panel";
 import { PresentationMode } from "./presentation-mode";
 import { extractImageFiles } from "@/lib/whiteboard/image-import";
 import { extractPdfFiles } from "@/lib/whiteboard/pdf-import";
@@ -87,6 +87,8 @@ import {
 } from "./board-context-menu";
 import { SelectMorePill } from "./select-more-pill";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
+import { useAiPanel, useAiPanelSync } from "../hooks/use-ai-panel";
+import { useStageChromeInsets } from "../hooks/use-stage-chrome-insets";
 import type { TouchLongPress } from "../hooks/use-canvas-touch-gestures";
 
 interface WhiteboardCanvasProps {
@@ -223,8 +225,12 @@ export function WhiteboardCanvas({
   }, []);
   const snapToGridEnabled = useCanvasStore((s) => s.snapToGrid);
   const snapToObjectsEnabled = useCanvasStore((s) => s.snapToObjects);
-  const showAIPanel = useCanvasStore((s) => s.showAIPanel);
-  const setShowAIPanel = useCanvasStore((s) => s.setShowAIPanel);
+  // The AI insights: the synced flag on wider screens, a sheet held here
+  // on a compact board (use-ai-panel). The clusters and insights are
+  // worked out only while it's open.
+  const { open: showAIPanel, close: closeAIPanel } = useAiPanel();
+  useAiPanelSync();
+  const aiAutoFocus = useBoardChromeStore((s) => s.sheetFocus);
   const showMiniMap = useCanvasStore((s) => s.showMiniMap);
   const editingObjectId = useCanvasStore((s) => s.editingObjectId);
   const setEditingObjectId = useCanvasStore((s) => s.setEditingObjectId);
@@ -233,11 +239,15 @@ export function WhiteboardCanvas({
   const presentationFrameIndex = useCanvasStore((s) => s.presentationFrameIndex);
   const setPresentationFrameIndex = useCanvasStore((s) => s.setPresentationFrameIndex);
   const tagFilter = useCanvasStore((s) => s.tagFilter);
-  const [activeCommentThreadId, setActiveCommentThreadId] = useState<string | null>(null);
-  // Card detail modal — set when the user presses Cmd+E with a single
-  // card selected (or clicks the "Edit details" pill on the property
-  // panel). Cleared on save / close. Phase 26.
-  const [cardDetailId, setCardDetailId] = useState<string | null>(null);
+  // The open comment thread and the card detail modal (set when the user
+  // presses Cmd+E with a single card selected, or clicks the "Edit
+  // details" pill on the property panel; cleared on save / close. Phase
+  // 26). Both are board sheets: setting one closes whatever sheet was open
+  // (board chrome store), so the drawers never stack.
+  const activeCommentThreadId = useBoardChromeStore((s) => s.commentThreadId);
+  const setActiveCommentThreadId = useBoardChromeStore((s) => s.openCommentThread);
+  const cardDetailId = useBoardChromeStore((s) => s.cardDetailId);
+  const setCardDetailId = useBoardChromeStore((s) => s.openCardDetail);
   // Cursor-chat composer state. When non-null, a small textbox appears
   // at the last known cursor position; Enter publishes a chatBubble on
   // presence, Esc cancels. Triggered by pressing "/" on an empty canvas.
@@ -294,7 +304,7 @@ export function WhiteboardCanvas({
       setHoldAt(null);
       setSelectMore(false);
     };
-  }, [boardId, setSelectMore]);
+  }, [boardId, setSelectMore, setCardDetailId, setActiveCommentThreadId]);
   useEffect(() => {
     if (tool !== "select") setSelectMore(false);
   }, [tool, setSelectMore]);
@@ -462,6 +472,14 @@ export function WhiteboardCanvas({
     }
     return bbox;
   }, [selection, objectsById]);
+  // The stage's chrome (board toolbar, tag row, tool rail) paints over the
+  // board, so the selection's bars and the cursor-chat field keep out of
+  // its reach: measured while they're up.
+  const chromeInsets = useStageChromeInsets(
+    viewportRef,
+    (!!selectionBbox && tool === "select" && !drag && !resize && !marquee) ||
+      chatComposerScreen !== null
+  );
 
   // Frames sorted by their position (top-to-bottom, left-to-right) so
   // presentation order is predictable on a complex board. Memoised
@@ -1260,7 +1278,7 @@ export function WhiteboardCanvas({
     (id: string) => {
       if (!readOnly && objectsById.get(id)?.type === "card") setCardDetailId(id);
     },
-    [readOnly, objectsById]
+    [readOnly, objectsById, setCardDetailId]
   );
   const onToggleFrameBookmark = useCallback(
     (frameId: string) => {
@@ -1355,6 +1373,7 @@ export function WhiteboardCanvas({
     readOnly,
     canComment,
     upsertCommentThread,
+    setActiveCommentThreadId,
     boardId,
     publish,
     boardView,
@@ -1472,7 +1491,11 @@ export function WhiteboardCanvas({
       // page around it to scroll from.
       // No callout either: iOS's own long-press menu (copy, look up) would
       // open over the board's.
-      className="relative h-full w-full overflow-hidden bg-bg select-none touch-none [-webkit-touch-callout:none] focus:outline-none focus-visible:outline-2 focus-visible:outline-accent focus-visible:[outline-offset:-2px]"
+      // isolate: its own stacking context, so nothing on the board (the
+      // selection's handles included) can paint over the stage's chrome
+      // (lib/layers.ts); the board's surfaces render out of it, into the
+      // board's portal host.
+      className="relative isolate h-full w-full overflow-hidden bg-bg select-none touch-none [-webkit-touch-callout:none] focus:outline-none focus-visible:outline-2 focus-visible:outline-accent focus-visible:[outline-offset:-2px]"
       // R8: wheel handler is attached natively via useEffect (passive:false)
       // so we can call preventDefault. React's synthetic onWheel is passive.
       onWheel={onWheel}
@@ -1566,7 +1589,8 @@ export function WhiteboardCanvas({
 
       {/* Floating align toolbar — visible only when 2+ objects are
           selected, the select tool is active, and no in-flight gesture
-          would compete with it. */}
+          would compete with it. It keeps clear of the property bar
+          (shown unless an object is being edited). */}
       {selectionBbox &&
         tool === "select" &&
         selection.length >= 2 &&
@@ -1579,6 +1603,20 @@ export function WhiteboardCanvas({
             canDistribute={selection.length >= 3}
             onAlign={onAlign}
             onDistribute={onDistribute}
+            chromeInsets={chromeInsets}
+            viewportHeight={size.h}
+            viewportWidth={size.w}
+            propertyBar={
+              editingObjectId
+                ? null
+                : propertyBarSpan(
+                    selectionBbox,
+                    camera,
+                    size.h,
+                    inputClass.isCoarse,
+                    chromeInsets.top
+                  )
+            }
           />
         )}
 
@@ -1606,6 +1644,7 @@ export function WhiteboardCanvas({
             objectActions={readOnly ? undefined : objectActions}
             onPickRandomSticky={randomStickies.length >= 2 ? onPickRandomSticky : undefined}
             isCoarse={inputClass.isCoarse}
+            chromeInsets={chromeInsets}
           />
         )}
 
@@ -1662,6 +1701,7 @@ export function WhiteboardCanvas({
           // refreshed on ResizeObserver + window scroll, so it stays
           // accurate without the layout cost.
           viewportRect={viewportRectRef.current}
+          chromeInsets={chromeInsets}
           onPublish={(text) => publish({ chatBubble: { text, expiresAt: Date.now() + 6_000 } })}
           onClose={() => setChatComposerScreen(null)}
         />
@@ -1717,11 +1757,14 @@ export function WhiteboardCanvas({
         size={size}
         setCamera={setCamera}
         boardId={boardId}
-        showAIPanel={showAIPanel}
+        // Under the presentation's lightbox, as it always was: a panel on
+        // the board's side, not something to show over the slides.
+        showAIPanel={showAIPanel && presentationFrameIndex === null}
+        aiAutoFocus={aiAutoFocus}
         clusters={clusters}
         insights={insights}
         setSelection={setSelection}
-        setShowAIPanel={setShowAIPanel}
+        setShowAIPanel={closeAIPanel}
         selection={selection}
         onApplyAiStickies={onApplyAiStickies}
         onApplyClusterSummary={onApplyClusterSummary}
@@ -1738,8 +1781,11 @@ export function WhiteboardCanvas({
 
       <ConnectorBanner tool={tool} pendingConnectorFromId={pendingConnectorFromId} />
 
-      {/* Select more's pill takes the hint's place on touch while it's on. */}
-      {!(selectMore && !readOnly) && <EmptyCanvasHint objectCount={objects.length} />}
+      {/* Select more's pill takes the hint's place on touch while it's on,
+          and the connector banner takes it while Connector is armed. */}
+      {!(selectMore && !readOnly) && tool !== "connector" && (
+        <EmptyCanvasHint objectCount={objects.length} />
+      )}
 
       {/* First-visit touch tips, inside the board (was a bottom toast
           over the tool rail and Amr). They wait for the board's first

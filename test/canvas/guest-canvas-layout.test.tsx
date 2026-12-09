@@ -8,11 +8,17 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
  * it collapsed. It now gets a full-size, click-through box like the zoom
  * controls beside it. And the zoom controls get the board's objects and
  * size, as on /canvas: Fit was missing, and zoom pivoted on the corner.
+ *
+ * Parity with /canvas (PR 6 of the mobile-first plan): the guest board
+ * renders the board's portal host too, so its sheets, drawers and menus
+ * get the board's theme and the input floor, and its chrome isn't
+ * rendered while presenting (the presentation is inside the board, under
+ * the chrome).
  */
 
-const h = vi.hoisted(() => ({ size: { w: 800, h: 600 } }));
+const h = vi.hoisted(() => ({ size: { w: 800, h: 600 }, realtime: true }));
 
-vi.mock("@/lib/realtime/supabase-client", () => ({ isRealtimeAvailable: () => true }));
+vi.mock("@/lib/realtime/supabase-client", () => ({ isRealtimeAvailable: () => h.realtime }));
 vi.mock("@/app/(tools)/canvas/components/whiteboard-canvas", async () => {
   const { useEffect } = await import("react");
   return {
@@ -32,6 +38,14 @@ vi.mock("@/app/(tools)/canvas/components/whiteboard-canvas", async () => {
 
 import { GuestCanvasClient } from "@/app/(guest)/guest/canvas/[boardId]/guest-canvas-client";
 import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
+import {
+  BOARD_BOTTOM_NOTE_VAR,
+  CONNECTOR_BANNER_PLACE,
+} from "@/app/(tools)/canvas/components/canvas-overlays";
+import {
+  BOARD_PORTAL_HOST_ATTR,
+  TOUCH_INPUT_FONT_FLOOR,
+} from "@/app/(tools)/canvas/components/board-portal-host";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { stickyFixture } from "./object-fixtures";
@@ -43,11 +57,12 @@ function renderGuest(role: "editor" | "viewer" | "commenter" = "editor") {
 }
 
 beforeEach(() => {
-  useCanvasStore.setState({ camera: { x: 0, y: 0, zoom: 1 } });
+  useCanvasStore.setState({ camera: { x: 0, y: 0, zoom: 1 }, presentationFrameIndex: null });
 });
 
 afterEach(() => {
   cleanup();
+  h.realtime = true;
   act(() => {
     useWorkspaceStore.setState({ whiteboardObjects: [] });
   });
@@ -102,5 +117,80 @@ describe("guest board chrome", () => {
     expect(camera.zoom).toBeGreaterThan(1);
     expect(camera.x + h.size.w / 2 / camera.zoom).toBeCloseTo(h.size.w / 2);
     expect(camera.y + h.size.h / 2 / camera.zoom).toBeCloseTo(h.size.h / 2);
+  });
+});
+
+describe("guest board parity with /canvas", () => {
+  it("renders the board's portal host, with the board's theme and the input floor", async () => {
+    renderGuest();
+    await screen.findByTestId("whiteboard");
+    const host = document.querySelector(`[${BOARD_PORTAL_HOST_ATTR}]`);
+    expect(host).not.toBeNull();
+    expect(host!.parentElement).toBe(document.body);
+    expect(host).toHaveClass("contents", "board-stage", TOUCH_INPUT_FONT_FLOOR);
+  });
+
+  it("doesn't render its chrome while presenting", async () => {
+    useCanvasStore.setState({ presentationFrameIndex: 0 });
+    renderGuest();
+    await screen.findByTestId("whiteboard");
+    expect(screen.queryByRole("toolbar", { name: "Canvas tools" })).toBeNull();
+    expect(screen.queryByRole("toolbar", { name: "Zoom controls" })).toBeNull();
+    act(() => {
+      useCanvasStore.setState({ presentationFrameIndex: null });
+    });
+    expect(screen.getByRole("toolbar", { name: "Canvas tools" })).toBeInTheDocument();
+    expect(screen.getByRole("toolbar", { name: "Zoom controls" })).toBeInTheDocument();
+  });
+});
+
+/**
+ * The connector banner sits at the board's bottom-centre (it moved off the
+ * board toolbar's top-centre place). So does the guest board's local-only
+ * alert, which is out of the board viewport and paints over it: the two
+ * texts overlapped. The alert's box tells the banner how much room it
+ * takes, and the banner keeps above it.
+ */
+describe("guest board: the local-only alert and the connector banner", () => {
+  const ALERT_BOTTOM = "max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))";
+  /** px for a length of rems (the alert's text is 16 px a line). */
+  const rem = (v: string) => parseFloat(v) * 16;
+
+  it("keeps the banner above the alert while realtime is off", async () => {
+    h.realtime = false;
+    renderGuest();
+    await screen.findByTestId("whiteboard");
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveClass("absolute", "left-1/2", `bottom-[${ALERT_BOTTOM}]`);
+    // Around the board and the alert: the room the alert takes, its own
+    // offset plus a line of text (30 px), and two lines below sm.
+    const box = alert.parentElement as HTMLElement;
+    expect(box).toContainElement(screen.getByTestId("whiteboard"));
+    const room = Array.from(box.classList).filter((c) =>
+      c.replace(/^max-sm:/, "").startsWith(`[${BOARD_BOTTOM_NOTE_VAR}:`)
+    );
+    expect(room).toHaveLength(2);
+    const heights = room.map((c) => {
+      const m = c.match(/^(max-sm:)?\[--board-bottom-note:calc\((.+)\+([\d.]+)rem\)\]$/);
+      expect(m).not.toBeNull();
+      // The same offset as the alert's own.
+      expect(m![2]).toBe(ALERT_BOTTOM);
+      return { narrow: !!m![1], height: rem(m![3]) };
+    });
+    // py-1.5 + one 16 px line + its border; two lines where it wraps.
+    expect(heights.find((x) => !x.narrow)!.height).toBeGreaterThanOrEqual(30);
+    expect(heights.find((x) => x.narrow)!.height).toBeGreaterThanOrEqual(46);
+    // The banner's bottom edge is that room plus 12 px.
+    expect(CONNECTOR_BANNER_PLACE.split(" ")).toContain(
+      "bottom-[calc(0.75rem+var(--board-bottom-note,0px))]"
+    );
+  });
+
+  it("leaves the banner at the board's bottom edge with realtime on", async () => {
+    renderGuest();
+    await screen.findByTestId("whiteboard");
+    expect(screen.queryByRole("alert")).toBeNull();
+    const box = screen.getByTestId("whiteboard").closest(".relative") as HTMLElement;
+    expect(box.className).not.toContain(BOARD_BOTTOM_NOTE_VAR);
   });
 });
