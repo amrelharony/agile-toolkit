@@ -19,6 +19,7 @@ import {
 } from "../lib/live-board-ids";
 import { writeLiveCardEdit } from "../lib/live-card-writer";
 import type { CanvasUndoEffect } from "../use-undo-stack";
+import { isInlineEditable } from "./use-contextual-shortcuts";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
@@ -53,6 +54,9 @@ type RotationState = {
  *
  *  - `onObjectDoubleClick` — enter inline-edit mode for text-bearing
  *    objects (sticky / text / shape).
+ *
+ *  - `onEditObject` — Enter's inline edit for a control (the board's
+ *    edit API), by id.
  *
  *  - `onCommitObjectEdit` — write edited text back to the right
  *    object field (sticky/text/shape → content, frame/kanban/timer →
@@ -349,6 +353,25 @@ export function useObjectInteractions(params: {
     [readOnly, objectsById, selection, setSelection, setDrag, setMarquee, setEditingObjectId]
   );
 
+  /**
+   * Enter's edit (useEnterEditShortcut) from a control, by id: the same
+   * types, any object rather than only the selection, which it becomes.
+   * False when the object can't be edited (gone, locked, no editor).
+   */
+  const onEditObject = useCallback(
+    (id: string): boolean => {
+      if (readOnly) return false;
+      const obj = objectsById.get(id);
+      if (!obj || obj.locked || !isInlineEditable(obj)) return false;
+      setDrag(null);
+      setMarquee(null);
+      setEditingObjectId(id);
+      if (!(selection.length === 1 && selection[0] === id)) setSelection([id]);
+      return true;
+    },
+    [readOnly, objectsById, selection, setSelection, setDrag, setMarquee, setEditingObjectId]
+  );
+
   const onCommitObjectEdit = useCallback(
     (id: string, text: string) => {
       // ReadOnly defense-in-depth: even though Enter/double-click are
@@ -605,6 +628,7 @@ export function useObjectInteractions(params: {
   return {
     onObjectPointerDown,
     onObjectDoubleClick,
+    onEditObject,
     onCommitObjectEdit,
     onPatchStyles,
     onObjectMutate,

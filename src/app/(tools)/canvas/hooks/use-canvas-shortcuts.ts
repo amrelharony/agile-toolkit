@@ -23,8 +23,12 @@ import {
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import type { Camera, Rect } from "@/lib/geometry/bbox";
+import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import type { CanvasTool } from "../use-canvas-store";
+import type { CanvasUndoEffect } from "../use-undo-stack";
 import type { KeyboardZoomActions } from "./use-pan-zoom-controls";
+import { mindMapActionChangesTree, type MindMapAction } from "./use-mind-map-structural";
 import { toast } from "@/lib/utils/toast";
 import {
   LIVE_LOCK_NOTE,
@@ -57,6 +61,50 @@ export interface CanvasObjectActions {
   redo: () => void;
 }
 
+/** A style patch per object, as the property panel sends it. */
+export type PatchEntries = { id: string; patch: Partial<WhiteboardObject> }[];
+
+/**
+ * The board's edits that need state the keymap doesn't hold (the card
+ * detail modal, the inline editor, mind-map layout, frame bookmarks).
+ * WhiteboardCanvas passes its own; each guards read-only itself.
+ */
+export interface BoardEdits {
+  /** The property panel's patch: one undo step for the batch. */
+  patchStyles: (entries: PatchEntries, effect?: CanvasUndoEffect) => void;
+  /** Cmd+E: the card detail modal, for a card. */
+  openCardDetail: (id: string) => void;
+  /** Enter's inline edit; false when the object can't be edited. */
+  editObject: (id: string) => boolean;
+  /** A mind-map node editor's Tab / Enter / Shift+Tab. */
+  mindMapStructural: (nodeId: string, action: MindMapAction, committedText: string) => void;
+  /** Cmd+Shift+B: a frame's quick-jump bookmark. */
+  toggleFrameBookmark: (frameId: string) => void;
+}
+
+/**
+ * Everything an editor can do to the open board from a control rather
+ * than a key or a gesture on it: the phone's selection bar, More sheet,
+ * edit accessory bar and Board menu. Select all, Cut, Paste, Group,
+ * Ungroup and Esc (`cancel`) are the keymap's own handlers, like the
+ * object actions; the rest are the board's edits (BoardEdits).
+ */
+export interface BoardEditApi extends CanvasObjectActions, Omit<BoardEdits, "mindMapStructural"> {
+  selectAll: () => void;
+  cut: () => void;
+  paste: () => void;
+  group: () => void;
+  ungroup: () => void;
+  /** Esc: ends the gesture in progress, or clears the selection. */
+  cancel: () => void;
+  /**
+   * `committedText` is the node's text as typed so far, from an open
+   * editor; without one, its saved text, and an action that doesn't
+   * change the tree does nothing.
+   */
+  mindMapStructural: (nodeId: string, action: MindMapAction, committedText?: string) => void;
+}
+
 /** Every keymap action this hook owns (the zoom chords come from the caller). */
 type BoardHandlers = Omit<
   CanvasShortcutActions,
@@ -67,10 +115,10 @@ type BoardHandlers = Omit<
 // WhiteboardCanvas (the zoom bar is a sibling in canvas-client and the
 // guest page). One board is open at a time; like use-undo-stack's
 // `openBoards`, the newest mount wins and only it can clear the slot.
-let openActions: CanvasObjectActions | null = null;
+let openActions: BoardEditApi | null = null;
 const openActionsListeners = new Set<() => void>();
 
-function setOpenActions(next: CanvasObjectActions | null) {
+function setOpenActions(next: BoardEditApi | null) {
   openActions = next;
   openActionsListeners.forEach((listener) => listener());
 }
@@ -83,15 +131,94 @@ function subscribeOpenActions(listener: () => void) {
 }
 
 /**
- * The open board's object actions, or null while no board is open or it
- * is read-only (viewer / commenter) — then there is nothing to undo.
+ * The open board's edit API, or null while no board is open or it is
+ * read-only (viewer / commenter) — then there is nothing to edit or
+ * undo. The object's identity is stable while the board stays open.
  */
-export function useOpenCanvasActions(): CanvasObjectActions | null {
+export function useOpenCanvasActions(): BoardEditApi | null {
   return useSyncExternalStore(
     subscribeOpenActions,
     () => openActions,
     () => null
   );
+}
+
+/**
+ * What anyone on the open board can do to their own view of it, viewers
+ * included: the zoom bar's moves (the Cmd/Ctrl + = / - / 0 / 1 handlers),
+ * and fitting a rect into view (Find, the frames and comments lists).
+ * Controls outside the board use it instead of doing the camera maths
+ * against a viewport size of their own.
+ */
+export interface BoardViewApi extends KeyboardZoomActions {
+  /**
+   * Fits `rect` (world units) into view, with `padding` (a fraction of
+   * its size, 0.1 by default) around it. Does nothing before the board
+   * has been measured.
+   */
+  fitRect: (rect: Rect, padding?: number) => void;
+}
+
+// The open board's view API; the same newest-mount-wins slot as the
+// edit API's, but published for read-only boards too.
+let openView: BoardViewApi | null = null;
+const openViewListeners = new Set<() => void>();
+
+function setOpenView(next: BoardViewApi | null) {
+  openView = next;
+  openViewListeners.forEach((listener) => listener());
+}
+
+function subscribeOpenView(listener: () => void) {
+  openViewListeners.add(listener);
+  return () => {
+    openViewListeners.delete(listener);
+  };
+}
+
+/** The open board's view API, or null while no board is open. */
+export function useBoardViewApi(): BoardViewApi | null {
+  return useSyncExternalStore(
+    subscribeOpenView,
+    () => openView,
+    () => null
+  );
+}
+
+/**
+ * Publishes the board's view API while it is mounted (WhiteboardCanvas),
+ * and returns it. Its functions are stable and read the latest camera
+ * moves and viewport size when called.
+ */
+export function usePublishBoardViewApi(params: {
+  zoomActions: KeyboardZoomActions;
+  setCamera: (camera: Camera) => void;
+  /** The board viewport's size in screen px. */
+  size: { w: number; h: number };
+}): BoardViewApi {
+  const latest = useRef(params);
+  latest.current = params;
+  const view = useMemo<BoardViewApi>(
+    () => ({
+      zoomIn: () => latest.current.zoomActions.zoomIn(),
+      zoomOut: () => latest.current.zoomActions.zoomOut(),
+      resetZoom: () => latest.current.zoomActions.resetZoom(),
+      fitToContent: () => latest.current.zoomActions.fitToContent(),
+      fitRect: (rect, padding = 0.1) => {
+        const { size, setCamera } = latest.current;
+        const camera = fitToRects([rect], size.w, size.h, padding);
+        if (camera) setCamera(camera);
+      },
+    }),
+    []
+  );
+  useEffect(() => {
+    setOpenView(view);
+    return () => {
+      if (openView === view) setOpenView(null);
+    };
+  }, [view]);
+  return view;
 }
 
 /**
@@ -126,9 +253,10 @@ export function useOpenCanvasActions(): CanvasObjectActions | null {
  * the zoom chords (Cmd/Ctrl + = / - / 0 / 1): on the board they drive
  * `zoomActions`, elsewhere they stay the browser's page zoom.
  *
- * Returns the object actions (`CanvasObjectActions`) for the phone
- * buttons and the long-press menu: stable functions that call the very
- * handlers the keymap runs, read at call time.
+ * Returns the board's edit API (`BoardEditApi`) for the phone buttons
+ * and the long-press menu: stable functions that call the very handlers
+ * the keymap runs, and the board's `edits`, read at call time. It is
+ * published for controls outside the board while it is editable.
  */
 export function useCanvasShortcuts(params: {
   // Refs into live state (read at call time, not bind time)
@@ -180,7 +308,9 @@ export function useCanvasShortcuts(params: {
   viewportRef: RefObject<HTMLElement | null>;
   /** Camera moves for the zoom chords (stable identity). */
   zoomActions: KeyboardZoomActions;
-}) {
+  /** The board's own edits for the edit API; without them those do nothing. */
+  edits?: BoardEdits;
+}): BoardEditApi {
   const {
     objectsRef,
     objectsByIdRef,
@@ -216,6 +346,7 @@ export function useCanvasShortcuts(params: {
     readOnly,
     viewportRef,
     zoomActions,
+    edits,
   } = params;
 
   // Every board action, rebuilt when what it reads changes. The keymap
@@ -508,7 +639,10 @@ export function useCanvasShortcuts(params: {
   // selection or gesture change just because the handlers were rebuilt.
   const handlersRef = useRef(handlers);
   handlersRef.current = handlers;
-  const actions = useMemo<CanvasObjectActions>(
+  // None while read-only: the keymap's guard, for the board's edits too.
+  const editsRef = useRef(edits);
+  editsRef.current = readOnly ? undefined : edits;
+  const actions = useMemo<BoardEditApi>(
     () => ({
       deleteSelected: () => handlersRef.current.deleteSelected(),
       duplicate: () => handlersRef.current.duplicate(),
@@ -518,12 +652,34 @@ export function useCanvasShortcuts(params: {
       toggleLock: () => handlersRef.current.toggleLock(),
       undo: () => handlersRef.current.undo(),
       redo: () => handlersRef.current.redo(),
+      selectAll: () => handlersRef.current.selectAll(),
+      cut: () => handlersRef.current.cut(),
+      paste: () => handlersRef.current.paste(),
+      group: () => handlersRef.current.groupSelection(),
+      ungroup: () => handlersRef.current.ungroupSelection(),
+      cancel: () => handlersRef.current.cancel(),
+      patchStyles: (entries, effect) => editsRef.current?.patchStyles(entries, effect),
+      openCardDetail: (id) => editsRef.current?.openCardDetail(id),
+      editObject: (id) => editsRef.current?.editObject(id) ?? false,
+      mindMapStructural: (nodeId, action, committedText) => {
+        const byId = objectsByIdRef.current;
+        const node = byId?.get(nodeId);
+        if (!byId || node?.type !== "mindMapNode") return;
+        // With no editor open there is no text to commit, so Sibling on
+        // the root or Promote on a first-level node does nothing, rather
+        // than record an undo step (and a broadcast) that changes nothing.
+        if (committedText === undefined && !mindMapActionChangesTree(node, action, byId)) return;
+        editsRef.current?.mindMapStructural(nodeId, action, committedText ?? node.text);
+      },
+      toggleFrameBookmark: (frameId) => editsRef.current?.toggleFrameBookmark(frameId),
     }),
+    // objectsByIdRef is a stable ref, read at call time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
 
-  // Publish them for the zoom bar's Undo / Redo while this board is open
-  // and editable.
+  // Publish them for the zoom bar's Undo / Redo (and the phone's controls)
+  // while this board is open and editable.
   useEffect(() => {
     if (readOnly) return;
     setOpenActions(actions);

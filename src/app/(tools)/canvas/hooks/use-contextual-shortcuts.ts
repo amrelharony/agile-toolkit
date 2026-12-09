@@ -10,6 +10,22 @@ const isFormTarget = (t: EventTarget | null): boolean => {
 };
 
 /**
+ * Toggles the quick-jump bookmark on `obj` when it is a frame, and logs
+ * it. Cmd+Shift+B and the board's edit API both land here.
+ */
+export function bookmarkFrame(
+  obj: WhiteboardObject | undefined,
+  boardId: string,
+  toggleFrameBookmark: (boardId: string, frameId: string) => void,
+  logActivity: (kind: string, summary: string) => void
+): boolean {
+  if (!obj || obj.type !== "frame") return false;
+  toggleFrameBookmark(boardId, obj.id);
+  logActivity("bookmark", `Toggled bookmark on frame "${obj.label || obj.id}"`);
+  return true;
+}
+
+/**
  * Cmd+Shift+B → toggle frame bookmark on the currently-selected single
  * frame. Bookmarks live in canvasStore.frameBookmarks (per-board
  * persisted) and surface as quick-jump entries in the toolbar.
@@ -37,15 +53,34 @@ export function useFrameBookmarkShortcut(params: {
       if (e.key !== "B" && e.key !== "b") return;
       if (isFormTarget(e.target)) return;
       if (selection.length !== 1) return;
-      const obj = objectsById.get(selection[0]);
-      if (!obj || obj.type !== "frame") return;
-      e.preventDefault();
-      toggleFrameBookmark(boardId, obj.id);
-      logActivity("bookmark", `Toggled bookmark on frame "${obj.label || obj.id}"`);
+      if (bookmarkFrame(objectsById.get(selection[0]), boardId, toggleFrameBookmark, logActivity)) {
+        e.preventDefault();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [selection, objectsById, boardId, toggleFrameBookmark, logActivity, readOnly]);
+}
+
+/**
+ * Whether Enter opens `obj`'s inline editor: the types with one. The
+ * board's edit API (`editObject`) edits the same ones.
+ */
+export function isInlineEditable(obj: WhiteboardObject): boolean {
+  return (
+    obj.type === "sticky" ||
+    obj.type === "text" ||
+    obj.type === "card" ||
+    obj.type === "rect" ||
+    obj.type === "ellipse" ||
+    obj.type === "diamond" ||
+    obj.type === "triangle" ||
+    obj.type === "mindMapNode" ||
+    obj.type === "diagramShape" ||
+    obj.type === "connector" ||
+    // Tables start editing their first cell (see TableObject).
+    obj.type === "table"
+  );
 }
 
 /**
@@ -83,21 +118,7 @@ export function useEnterEditShortcut(params: {
       if (editingObjectId) return; // already editing
       if (selection.length !== 1) return;
       const obj = objectsById.get(selection[0]);
-      if (!obj || obj.locked) return;
-      const editable =
-        obj.type === "sticky" ||
-        obj.type === "text" ||
-        obj.type === "card" ||
-        obj.type === "rect" ||
-        obj.type === "ellipse" ||
-        obj.type === "diamond" ||
-        obj.type === "triangle" ||
-        obj.type === "mindMapNode" ||
-        obj.type === "diagramShape" ||
-        obj.type === "connector" ||
-        // Tables start editing their first cell (see TableObject).
-        obj.type === "table";
-      if (!editable) return;
+      if (!obj || obj.locked || !isInlineEditable(obj)) return;
       e.preventDefault();
       setEditingObjectId(obj.id);
     };

@@ -52,6 +52,7 @@ import { useTabNavigation } from "../hooks/use-tab-navigation";
 import { useArrowKeyNudge } from "../hooks/use-arrow-key-nudge";
 import { useCursorChatAndReactions } from "../hooks/use-cursor-chat-and-reactions";
 import {
+  bookmarkFrame,
   useFrameBookmarkShortcut,
   useEnterEditShortcut,
   useCardDetailShortcut,
@@ -62,7 +63,7 @@ import {
   useSpaceHoldPan,
   useWheelZoom,
 } from "../hooks/use-pan-zoom-controls";
-import { useCanvasShortcuts } from "../hooks/use-canvas-shortcuts";
+import { useCanvasShortcuts, usePublishBoardViewApi } from "../hooks/use-canvas-shortcuts";
 import { useAlignDistribute } from "../hooks/use-align-distribute";
 import { useCanvasImports } from "../hooks/use-canvas-imports";
 import { useAddObjectAt } from "../hooks/use-add-object-at";
@@ -469,6 +470,9 @@ export function WhiteboardCanvas({
   useFocusBoardOnMount(viewportRef);
   // Cmd/Ctrl + = / - / 0 / 1 — wired into useCanvasShortcuts below.
   const zoomActions = useKeyboardZoomActions({ camera, setCamera, size, objectsRef });
+  // The same moves, and fitting a rect, for controls outside the board;
+  // viewers too.
+  usePublishBoardViewApi({ zoomActions, setCamera, size });
 
   // rAF-throttled setCamera so wheel + pan don't thrash React.
   const throttledSetCamera = useRef(rafThrottle(setCamera)).current;
@@ -1025,49 +1029,6 @@ export function WhiteboardCanvas({
     viewportRef,
   });
 
-  // Keyboard shortcuts wired AFTER the pointer machine so the Esc-cancel
-  // path can tear down an in-flight lasso via the refs the machine
-  // owns. The shortcuts also reference the same drag/resize/etc.
-  // ephemeral state so they can self-suppress mid-gesture. The returned
-  // actions are those same handlers, for the phone buttons and the
-  // long-press menu (a phone has no Delete key or Cmd+Z).
-  const objectActions = useCanvasShortcuts({
-    objectsRef,
-    objectsByIdRef,
-    topZRef,
-    lassoRafRef,
-    lassoPointsRef,
-    lastLassoWorldRef,
-    wetInkApiRef,
-    drag,
-    resize,
-    rotation,
-    marquee,
-    drawing,
-    pendingConnectorFromId,
-    selection,
-    setSelection,
-    clearSelection,
-    setDrag,
-    setResize,
-    setRotation,
-    setMarquee,
-    setDrawing,
-    setPendingConnectorFromId,
-    setTool,
-    boardId,
-    removeMany,
-    upsertMany,
-    pushSnapshot,
-    undo,
-    redo,
-    log,
-    logActivity,
-    readOnly,
-    viewportRef,
-    zoomActions,
-  });
-
   // Long-press menu gate, read when the hold completes. The press itself
   // selected the object (the pointer machine), so an empty selection
   // means it landed on bare board — no menu there.
@@ -1142,6 +1103,7 @@ export function WhiteboardCanvas({
   const {
     onObjectPointerDown: onObjectPress,
     onObjectDoubleClick,
+    onEditObject,
     onCommitObjectEdit,
     onPatchStyles,
     onObjectMutate,
@@ -1204,6 +1166,76 @@ export function WhiteboardCanvas({
     pushSnapshot,
     topZRef,
     readOnly,
+  });
+
+  // Cmd+E's and Cmd+Shift+B's edits by id, for the edit API.
+  const openCardDetail = useCallback(
+    (id: string) => {
+      if (!readOnly && objectsById.get(id)?.type === "card") setCardDetailId(id);
+    },
+    [readOnly, objectsById]
+  );
+  const onToggleFrameBookmark = useCallback(
+    (frameId: string) => {
+      if (!readOnly) {
+        bookmarkFrame(objectsById.get(frameId), boardId, toggleFrameBookmark, logActivity);
+      }
+    },
+    [readOnly, objectsById, boardId, toggleFrameBookmark, logActivity]
+  );
+
+  // Keyboard shortcuts wired AFTER the pointer machine so the Esc-cancel
+  // path can tear down an in-flight lasso via the refs the machine
+  // owns. The shortcuts also reference the same drag/resize/etc.
+  // ephemeral state so they can self-suppress mid-gesture. The returned
+  // actions are those same handlers, for the phone buttons and the
+  // long-press menu (a phone has no Delete key or Cmd+Z), plus the
+  // board's own edits above: together, the board's edit API. Wired after
+  // the edits it calls; none of the hooks between it and the pointer
+  // machine add a keydown listener, so the board's keydown listeners
+  // still register in the same order.
+  const objectActions = useCanvasShortcuts({
+    objectsRef,
+    objectsByIdRef,
+    topZRef,
+    lassoRafRef,
+    lassoPointsRef,
+    lastLassoWorldRef,
+    wetInkApiRef,
+    drag,
+    resize,
+    rotation,
+    marquee,
+    drawing,
+    pendingConnectorFromId,
+    selection,
+    setSelection,
+    clearSelection,
+    setDrag,
+    setResize,
+    setRotation,
+    setMarquee,
+    setDrawing,
+    setPendingConnectorFromId,
+    setTool,
+    boardId,
+    removeMany,
+    upsertMany,
+    pushSnapshot,
+    undo,
+    redo,
+    log,
+    logActivity,
+    readOnly,
+    viewportRef,
+    zoomActions,
+    edits: {
+      patchStyles: onPatchStyles,
+      openCardDetail,
+      editObject: onEditObject,
+      mindMapStructural: onMindMapStructural,
+      toggleFrameBookmark: onToggleFrameBookmark,
+    },
   });
 
   /**
