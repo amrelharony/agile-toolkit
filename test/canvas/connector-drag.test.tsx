@@ -414,6 +414,9 @@ describe("a finger on a connector's band", () => {
 
   it("a hold selects it and opens its menu, with Reconnect", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // A screen with room above or below a finger at 150 for six rows, not
+    // for eight.
+    const screenH = vi.spyOn(window, "innerHeight", "get").mockReturnValue(500);
     try {
       renderBoard();
       press(band(), "touch", 300, 150);
@@ -422,7 +425,13 @@ describe("a finger on a connector's band", () => {
       const menu = screen.getByRole("menu", { name: "Object actions" });
       expect(within(menu).getByRole("menuitem", { name: "Reconnect start" })).toBeTruthy();
       expect(screen.queryByRole("menu", { name: "Board actions" })).toBeNull();
+      // On the side with room for its Reconnect rows, though the hold
+      // selected it as the menu opened.
+      expect(objectMenuSide(150, 500)).toBe("top");
+      expect(objectMenuSide(150, 500, CONNECTOR_MENU_HEIGHT)).toBe("right");
+      expect(menu).toHaveAttribute("data-side", "right");
     } finally {
+      screenH.mockRestore();
       vi.useRealTimers();
     }
   });

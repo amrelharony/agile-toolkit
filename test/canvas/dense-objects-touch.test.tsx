@@ -53,6 +53,10 @@ import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-can
 import { BoardBottomRow } from "@/app/(tools)/canvas/components/thumb-dock";
 import { BottomRowBar } from "@/app/(tools)/canvas/components/selection-action-bar";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
+import {
+  TABLE_MENU_HEIGHT,
+  objectMenuSide,
+} from "@/app/(tools)/canvas/components/canvas-object-menu";
 import { KEYBOARD_PROXY_SELECTOR } from "@/app/(tools)/canvas/hooks/use-edit-on-touch";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { useOpenCanvasActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
@@ -847,6 +851,7 @@ describe("a table's rows, columns and widths in a tablet's hold menu", () => {
     select("t");
     holdCell(1, 1, 250, 220);
     expect(state().editingObjectId).toBeNull();
+    expect(menu()).toHaveAttribute("data-side", "right");
     for (const name of ["Add row", "Add column", "Remove last column", "Make column 2 wider"]) {
       expect(item(name)).toHaveClass("pointer-coarse:min-h-11");
     }
@@ -877,6 +882,12 @@ describe("a table's rows, columns and widths in a tablet's hold menu", () => {
     holdCell(1, 0, 150, 220);
     expect(state().selection).toEqual(["t"]);
     expect(item("Make column 1 wider")).toBeInTheDocument();
+    // On the side that has room for the table's rows, though the hold
+    // selected it as the menu opened: here, beside the finger, as six rows
+    // alone wouldn't be.
+    expect(objectMenuSide(220, window.innerHeight)).toBe("top");
+    expect(objectMenuSide(220, window.innerHeight, TABLE_MENU_HEIGHT)).toBe("right");
+    expect(menu()).toHaveAttribute("data-side", "right");
   });
 
   it("have nothing to change on a locked table, and aren't there for anything else", () => {
