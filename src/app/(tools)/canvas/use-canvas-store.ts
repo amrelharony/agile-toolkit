@@ -52,6 +52,13 @@ export interface Reconnecting {
   end: "from" | "to";
 }
 
+/** A table's cell: the table's id, and the cell's row (the header is 0) and column. */
+export interface TableCell {
+  id: string;
+  row: number;
+  col: number;
+}
+
 /** Ephemeral drag-state — never persisted. Lives only while pointer is down. */
 export interface DragState {
   /** Pointer-down position in WORLD coords. */
@@ -62,8 +69,9 @@ export interface DragState {
   step?: GestureStep;
   /** What the press does if it ends as a tap, without ever dragging (the
    * touch model): edit the object tapped again, or drop objects from the
-   * selection in Select more. */
-  tap?: { edit?: string; remove?: string[] };
+   * selection in Select more. `at`: where a tap that edits a table landed
+   * (world coords), so the cell under it opens (editPoint). */
+  tap?: { edit?: string; at?: Vec2; remove?: string[] };
 }
 
 export interface ResizeState {
@@ -162,6 +170,11 @@ interface CanvasUiState {
    * world coords: a table starts editing the cell under it. Read once by
    * the object as its editor opens. Ephemeral. */
   editPoint: (Vec2 & { id: string }) | null;
+  /** The table cell last pressed, or edited now (its table's id, row and
+   * column; the header is row 0): the More sheet's column-width stepper
+   * steps its column, and the keyboard reveal pans its edited cell, not
+   * the whole table, into view. Ephemeral. */
+  tableCell: TableCell | null;
   /** When set, the local camera tracks this peer's viewport on every
    * presence update. Cleared by any local pan / zoom interaction (so
    * "follow" feels like a soft beacon — you can break out by moving). */
@@ -208,6 +221,7 @@ interface CanvasUiState {
   setSnapToObjects: (v: boolean) => void;
   setEditingObjectId: (id: string | null) => void;
   setEditPoint: (p: (Vec2 & { id: string }) | null) => void;
+  setTableCell: (c: TableCell | null) => void;
   setFollowUserId: (id: string | null) => void;
   toggleFrameBookmark: (boardId: string, frameId: string) => void;
   setPresentationFrameIndex: (i: number | null) => void;
@@ -241,6 +255,7 @@ export const useCanvasStore = create<CanvasUiState>()(
       snapToObjects: true,
       editingObjectId: null,
       editPoint: null,
+      tableCell: null,
       followUserId: null,
       frameBookmarks: {},
       presentationFrameIndex: null,
@@ -279,6 +294,13 @@ export const useCanvasStore = create<CanvasUiState>()(
       setSnapToObjects: (v) => set({ snapToObjects: v }),
       setEditingObjectId: (id) => set({ editingObjectId: id }),
       setEditPoint: (p) => set({ editPoint: p }),
+      setTableCell: (c) =>
+        set((state) => {
+          const now = state.tableCell;
+          return now && c && now.id === c.id && now.row === c.row && now.col === c.col
+            ? state
+            : { tableCell: c };
+        }),
       setFollowUserId: (id) => set({ followUserId: id }),
       toggleFrameBookmark: (boardId, frameId) => {
         const cur = get().frameBookmarks ?? {};

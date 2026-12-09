@@ -103,7 +103,8 @@ function isTouchPinch(event: unknown): boolean {
  * gesture: two quick taps on Duplicate must not also fit the board, and
  * holding a swatch must not open the actions menu. `data-board-control`
  * marks more that is a control as a whole: a widget's row of buttons (a
- * vote's options, a timer's), gaps and all.
+ * vote's options, a timer's), gaps and all, and a table while one of its
+ * cells is edited (its taps move the editor, table-object).
  */
 const BOARD_CONTROL_SELECTOR =
   'button, a[href], input, textarea, select, [contenteditable="true"], [role="toolbar"], [role="menu"], [data-board-control]';

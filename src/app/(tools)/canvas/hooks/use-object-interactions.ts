@@ -81,9 +81,11 @@ function palmTook(
  *    table cell under the finger.
  *
  *  On touch (the touch model), a finger on an unselected frame's or
- *  kanban's body, or on any object for a read-only user, is a press on
- *  the board (`onBoardPress`, the pointer machine's): it pans. A second
- *  tap on the only selected text-bearing object edits it. In Select more
+ *  kanban's body, on an unselected table, or on any object for a
+ *  read-only user, is a press on the board (`onBoardPress`, the pointer
+ *  machine's): it pans (and its tap selects the table). A second tap on
+ *  the only selected text-bearing object edits it; on the selected table,
+ *  a tap edits the cell under the finger. In Select more
  *  (use-board-chrome-store) a press adds the object to the selection, a
  *  tap on a selected one takes it out, and a drag moves them all.
  *
@@ -328,6 +330,14 @@ export function useObjectInteractions(params: {
           onBoardPress(e);
           return;
         }
+        // An unselected table, dense as it is, is board to a finger too: a
+        // drag pans, a tap selects it (adds it, in Select more) and a hold
+        // opens its menu. Selected, a tap edits the cell under the finger
+        // and a drag moves it (below). Not a group's: that moves as one.
+        if (target.type === "table" && !target.groupId && !selection.includes(id)) {
+          onBoardPress(e, id);
+          return;
+        }
       }
       const groupId = !additive && target?.groupId ? target.groupId : null;
       const groupMembers = groupId
@@ -360,16 +370,14 @@ export function useObjectInteractions(params: {
       } else {
         nextSelection = [...selection];
         // A finger's second tap on the only selected object edits it,
-        // as a double-click does (not a group's member, nor locked).
-        if (
-          touch &&
-          selection.length === 1 &&
-          target &&
-          isTextBearing(target) &&
-          !target.groupId &&
-          !target.locked
-        ) {
-          tap = { edit: id };
+        // as a double-click does (not a group's member, nor locked); on a
+        // table, the cell it lands on (the edit point TableObject reads),
+        // unless one of its cells is edited already (TableObject moves it).
+        if (touch && selection.length === 1 && target && !target.groupId && !target.locked) {
+          if (isTextBearing(target)) tap = { edit: id };
+          else if (target.type === "table" && useCanvasStore.getState().editingObjectId !== id) {
+            tap = { edit: id, at: clientToWorld(e.clientX, e.clientY) };
+          }
         }
       }
       if (nextSelection !== selection) setSelection(nextSelection);
@@ -489,6 +497,10 @@ export function useObjectInteractions(params: {
         obj.type === "diagramShape";
       if (!editable) return;
       if (obj.locked) return;
+      // A double-tap on a table whose cell is edited: its first tap moved
+      // the editor to the cell already (TableObject), and this one would
+      // only leave a point behind for the next edit to open at.
+      if (obj.type === "table" && useCanvasStore.getState().editingObjectId === id) return;
       // Bail out of any pre-edit gestures so the textarea isn't
       // fighting a drag mid-mount.
       setDrag(null);
