@@ -259,6 +259,17 @@ export function useObjectInteractions(params: {
         else setSelection([id]);
         return;
       }
+      // Presenting holds the board still: a finger on an object taps it
+      // (selects it, so an embed can play) or swipes to another frame
+      // (presentation-mode), and never drags it along.
+      if (
+        e.pointerType === "touch" &&
+        onBoardPress &&
+        useCanvasStore.getState().presentationFrameIndex !== null
+      ) {
+        onBoardPress(e, id);
+        return;
+      }
       if (tool === "hand") return;
       if (useCanvasStore.getState().reconnecting) {
         pickForReconnect(e, id);

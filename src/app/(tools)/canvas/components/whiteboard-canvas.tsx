@@ -2334,6 +2334,7 @@ export function WhiteboardCanvas({
             )
           }
           onExit={() => setPresentationFrameIndex(null)}
+          viewportRef={viewportRef}
         />
       )}
 
