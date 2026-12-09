@@ -32,7 +32,7 @@ afterEach(cleanup);
 const host = () => document.querySelector<HTMLElement>(`[${BOARD_PORTAL_HOST_ATTR}]`);
 
 const FLOOR =
-  "pointer-coarse:[&_:is(textarea,select,input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color])):not([data-own-font])]:![font-size:max(16px,1rem)]";
+  "pointer-coarse:[&_:is(textarea,select,input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),[contenteditable]:not([contenteditable=false])):not([data-own-font])]:![font-size:max(16px,1rem)]";
 
 describe("BoardPortalHost", () => {
   it("puts one boxless host at the end of <body>, with the board's theme and the input floor", () => {

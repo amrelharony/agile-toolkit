@@ -134,6 +134,7 @@ describe("board layers", () => {
       handles: 13,
       lassoFullNote: 13,
       statusSlot: 14,
+      editAccessoryBar: "z-[15]",
       boardScrim: "z-[39]",
       boardSheet: "z-40",
       cardDetail: "z-40",

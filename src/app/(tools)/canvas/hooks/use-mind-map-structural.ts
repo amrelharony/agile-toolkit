@@ -4,6 +4,7 @@ import { useCallback, type RefObject } from "react";
 import { wbId } from "@/lib/whiteboard/clipboard";
 import { layoutMindMap, MIND_MAP_NODE_DEFAULT } from "@/lib/whiteboard/mind-map-layout";
 import type { WhiteboardObject, WhiteboardMindMapNode } from "@/lib/stores/workspace-types";
+import { lastPressWasTouch } from "./use-edit-on-touch";
 
 export type MindMapAction = "child" | "sibling" | "promote";
 
@@ -43,6 +44,9 @@ export function mindMapActionChangesTree(
  *                               (becomes a sibling of its parent),
  *                               re-layout. Root + first-level nodes
  *                               are immutable — no-op apart from text.
+ *                               On a touch screen (the edit bar's or
+ *                               the More sheet's Promote) the node is
+ *                               edited on, its keyboard up.
  *
  * Layout runs after every structural mutation so the tree stays
  * tidy. The root's existing world position is preserved as the
@@ -213,9 +217,11 @@ export function useMindMapStructural(params: {
         setEditingObjectId(newNodeId);
       } else {
         // Promote case: keep the same node selected; exit edit mode
-        // so the next Tab/Enter on this node starts fresh.
+        // so the next Tab/Enter on this node starts fresh. A finger
+        // has no Tab or Enter to go on with: its edit stays open, as
+        // after Child and Sibling, and Done on the edit bar ends it.
         setSelection([nodeId]);
-        setEditingObjectId(null);
+        setEditingObjectId(lastPressWasTouch() ? nodeId : null);
       }
       // We're using void below to satisfy the void newSubtree usage
       // warning while keeping the local for potential future use.

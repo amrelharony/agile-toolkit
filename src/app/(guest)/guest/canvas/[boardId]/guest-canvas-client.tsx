@@ -41,7 +41,10 @@ import { ZoomControls } from "@/app/(tools)/canvas/components/zoom-controls";
 import { ToolbarLeft } from "@/app/(tools)/canvas/components/toolbar-left";
 import { useFitToContent } from "@/app/(tools)/canvas/hooks/use-fit-to-content";
 import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
-import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
+import {
+  BoardPortalHost,
+  TOUCH_INPUT_FONT_FLOOR,
+} from "@/app/(tools)/canvas/components/board-portal-host";
 import { BoardBottomRow } from "@/app/(tools)/canvas/components/thumb-dock";
 import { BottomRowBar } from "@/app/(tools)/canvas/components/selection-action-bar";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
@@ -115,6 +118,8 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
   const [boardBox, setBoardBox] = useState<HTMLDivElement | null>(null);
   const boardBoxRef = useMemo(() => ({ current: boardBox }), [boardBox]);
   const styleOpen = useBoardChromeStore((s) => s.sheet === "style");
+  // The edit bar takes the row's place while an object's text is edited.
+  const editingText = useCanvasStore((s) => s.editingObjectId !== null);
   const bottomRow = useBoardBottomRow(boardBoxRef, {
     compact,
     active: !presenting,
@@ -275,16 +280,19 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
           {/* A compact board's thumb dock (the selection bar while a guest
             editor has something selected) and utility pill, in place of
             the rail and the zoom bars (hidden there by CSS). The
-            selection's Style peek takes the row's place. */}
+            selection's Style peek takes the row's place, and the edit bar
+            while an object's text is edited. */}
           {compact && !presenting && (
             <div className={`pointer-events-none absolute inset-0 ${BOARD_Z.guestChrome}`}>
-              <BoardBottomRow side={bottomRow.side} hidden={styleOpen}>
+              <BoardBottomRow side={bottomRow.side} hidden={styleOpen || editingText}>
                 <BottomRowBar role={role} />
                 <UtilityPill boardId={boardId} className="ml-auto" />
               </BoardBottomRow>
             </div>
           )}
-          <div className="board-stage absolute inset-0 bg-bg">
+          {/* The touch floor, as /canvas's stage has it: an object's editor
+            set at 16 px or more on touch, so iOS doesn't zoom in. */}
+          <div className={cn("board-stage absolute inset-0 bg-bg", TOUCH_INPUT_FONT_FLOOR)}>
             <WhiteboardCanvas
               boardId={boardId}
               onViewportSize={setViewportSize}

@@ -785,6 +785,9 @@ export function CanvasClient() {
   });
   // A compact board's own sheets, from its top bar.
   const sheet = useBoardChromeStore((s) => s.sheet);
+  // While an object's text is edited, the board's edit bar has the bottom
+  // row's place (edit-accessory-bar).
+  const editingText = useCanvasStore((s) => s.editingObjectId !== null);
   const closeSheet = useBoardChromeStore((s) => s.closeSheet);
   const boardView = useBoardViewApi();
 
@@ -932,9 +935,10 @@ export function CanvasClient() {
           {/* A compact board's bottom row, in place of the tool rail and
             the zoom bars: the thumb dock, or the selection bar while an
             editor has something selected (none for a viewer), and the
-            utility pill. The selection's Style peek takes its place. */}
+            utility pill. The selection's Style peek takes its place, and
+            the edit bar while an object's text is edited. */}
           {compact && !presenting && activeBoardId && (
-            <BoardBottomRow side={bottomRow.side} hidden={sheet === "style"}>
+            <BoardBottomRow side={bottomRow.side} hidden={sheet === "style" || editingText}>
               <BottomRowBar role={mode} />
               <UtilityPill
                 boardId={activeBoardId}

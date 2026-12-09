@@ -1,9 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { WhiteboardTable, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useCanvasStore } from "../../use-canvas-store";
 import { tableCellAt, toLocalPoint } from "../../lib/board-hit-test";
+import { beginTouchEdit } from "../../hooks/use-edit-on-touch";
+import { useEditSession, type EditSession } from "../../hooks/use-edit-session";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { editorFontFit } from "../../lib/touch-text";
+
+/** The table's text size, px: its cells', and their editor's. */
+const TABLE_FONT_PX = 12;
 
 /**
  * Renderer for the WhiteboardTable object.
@@ -131,18 +138,50 @@ export function TableObject({
 
   const moveEditingTo = (row: number, col: number) => {
     // Bound the indices so Tab past the last cell wraps to the next
-    // row, and past the last cell of the last row stops there.
-    if (row < 0) row = 0;
-    if (col < 0) col = numCols - 1;
+    // row, and past the last cell of the last row stops there; Shift+Tab
+    // (Prev cell) before a row's first cell goes back to the end of the
+    // row above, and at the table's first cell stays in it.
+    if (col < 0) {
+      col = numCols - 1;
+      row -= 1;
+    }
     if (col >= numCols) {
       col = 0;
       row += 1;
+    }
+    if (row < 0) {
+      row = 0;
+      col = 0;
     }
     if (row >= rows.length) {
       setEditing(null);
       return;
     }
+    // Staying in the same cell: its field stays, and keeps focus.
+    if (editing?.row === row && editing.col === col) {
+      setEditing({ row, col });
+      return;
+    }
+    // The cell's field goes as the next one mounts: a touch screen's
+    // keyboard is held up over the change (use-edit-on-touch).
+    beginTouchEdit(object.id, { force: true });
     setEditing({ row, col });
+  };
+
+  // The edit bar's Add row: the cell's text and a new row in one change
+  // (two would each start from the rows as they were, the second undoing
+  // the first), then on into the new row's cell below this one.
+  const commitCellAndAddRow = (row: number, col: number, text: string) => {
+    const nextRows = rows.map((r) => r.slice());
+    if (!nextRows[row]) nextRows[row] = [];
+    nextRows[row][col] = text;
+    for (const r of nextRows) {
+      while (r.length < numCols) r.push("");
+    }
+    nextRows.push(Array.from({ length: numCols }, () => ""));
+    onMutate(object.id, { rows: nextRows } as Partial<WhiteboardObject>);
+    beginTouchEdit(object.id, { force: true });
+    setEditing({ row: nextRows.length - 1, col });
   };
 
   // ── Row / column add + remove ───────────────────────────────────
@@ -311,7 +350,7 @@ export function TableObject({
           : "0 1px 3px rgba(0,0,0,0.3)",
         color: "#e5e7eb",
         fontFamily: "ui-sans-serif, system-ui, sans-serif",
-        fontSize: 12,
+        fontSize: TABLE_FONT_PX,
         cursor: object.locked ? "default" : "move",
         zIndex: object.z,
         opacity: object.locked ? 0.85 : 1,
@@ -350,6 +389,7 @@ export function TableObject({
                     else if (dir === "prev") moveEditingTo(0, colIdx - 1);
                     else if (dir === "down") moveEditingTo(1, colIdx);
                   }}
+                  onAddRow={(text) => commitCellAndAddRow(0, colIdx, text)}
                   showResizeHandle={colIdx < numCols - 1 && !readOnly && !object.locked}
                   onResizePointerDown={(e) => onResizePointerDown(colIdx, e)}
                   onResizePointerMove={onResizePointerMove}
@@ -382,6 +422,7 @@ export function TableObject({
                       else if (dir === "prev") moveEditingTo(rowIdx, colIdx - 1);
                       else if (dir === "down") moveEditingTo(rowIdx + 1, colIdx);
                     }}
+                    onAddRow={(text) => commitCellAndAddRow(rowIdx, colIdx, text)}
                     showResizeHandle={
                       !showHeader && colIdx < numCols - 1 && !readOnly && !object.locked
                     }
@@ -536,6 +577,8 @@ interface CellProps {
   onStartEdit: () => void;
   onCommit: (text: string) => void;
   onMove: (dir: CellMove) => void;
+  /** Commits `text` and adds a row, editing on in it (the edit bar's Add row). */
+  onAddRow: (text: string) => void;
   showResizeHandle: boolean;
   onResizePointerDown: (e: React.PointerEvent) => void;
   onResizePointerMove: (e: React.PointerEvent) => void;
@@ -560,6 +603,7 @@ function CellBase({
   onStartEdit,
   onCommit,
   onMove,
+  onAddRow,
   showResizeHandle,
   onResizePointerDown,
   onResizePointerMove,
@@ -593,7 +637,13 @@ function CellBase({
       }}
     >
       {isEditing ? (
-        <CellEditor label={label} initial={text} onCommit={onCommit} onMove={onMove} />
+        <CellEditor
+          label={label}
+          initial={text}
+          onCommit={onCommit}
+          onMove={onMove}
+          onAddRow={onAddRow}
+        />
       ) : (
         text || <span style={{ opacity: 0.35 }}>&nbsp;</span>
       )}
@@ -626,20 +676,62 @@ function CellEditor({
   initial,
   onCommit,
   onMove,
+  onAddRow,
 }: {
   label: string;
   initial: string;
   onCommit: (text: string) => void;
   onMove: (dir: CellMove) => void;
+  onAddRow: (text: string) => void;
 }) {
   const ref = useRef<HTMLInputElement | null>(null);
   const valueRef = useRef(initial);
+  // On a touch screen the cell's 12 px text is set at 16 px and scaled
+  // back down, as InlineEditor's is (lib/touch-text's editorFontFit): iOS
+  // doesn't zoom in, and the row doesn't grow on each Next cell. The
+  // field is a block a line high at 16 px, drawn at `s` from its corner:
+  // as wide as the cell, and its margin takes back the height it gains.
+  const coarse = useMediaQuery("(pointer: coarse)");
+  const fit = editorFontFit(TABLE_FONT_PX, coarse);
+  const s = fit.scale;
+  // Committed already (Enter, Tab, Esc, the edit bar): the blur that
+  // follows as the next cell takes over, or a touch keyboard's proxy
+  // does (use-edit-on-touch), doesn't commit again. Only for that
+  // update: an editor that stays (a one-cell table's Tab) commits again.
+  const doneRef = useRef(false);
+  const markDone = () => {
+    doneRef.current = true;
+    queueMicrotask(() => {
+      doneRef.current = false;
+    });
+  };
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     el.focus();
     el.select();
   }, []);
+  const commitAnd = (then?: () => void) => {
+    markDone();
+    onCommit(valueRef.current);
+    then?.();
+  };
+  const latest = useRef({ commitAnd, markDone, onMove, onAddRow });
+  latest.current = { commitAnd, markDone, onMove, onAddRow };
+  // The edit bar's Prev cell, Next cell and Add row (a touch keyboard has no Tab).
+  const session = useMemo<EditSession>(
+    () => ({
+      table: {
+        move: (dir) => latest.current.commitAnd(() => latest.current.onMove(dir)),
+        addRow: () => {
+          latest.current.markDone();
+          latest.current.onAddRow(valueRef.current);
+        },
+      },
+    }),
+    []
+  );
+  useEditSession(session);
   return (
     <input
       ref={ref}
@@ -648,33 +740,46 @@ function CellEditor({
       onChange={(e) => {
         valueRef.current = e.target.value;
       }}
-      onBlur={() => onCommit(valueRef.current)}
+      onBlur={() => {
+        if (!doneRef.current) onCommit(valueRef.current);
+      }}
+      // A touch keyboard's Return key goes on down the column.
+      enterKeyHint="next"
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.key === "Enter" && !e.shiftKey) {
           e.preventDefault();
-          onCommit(valueRef.current);
-          onMove("down");
+          commitAnd(() => onMove("down"));
         } else if (e.key === "Tab") {
           e.preventDefault();
-          onCommit(valueRef.current);
-          onMove(e.shiftKey ? "prev" : "next");
+          commitAnd(() => onMove(e.shiftKey ? "prev" : "next"));
         } else if (e.key === "Escape") {
           e.preventDefault();
-          onCommit(valueRef.current);
+          commitAnd();
         }
       }}
       onPointerDown={(e) => e.stopPropagation()}
+      // Set at 16 px itself on touch: out from under the board's floor.
+      data-own-font={s < 1 ? "" : undefined}
       style={{
-        width: "100%",
+        ...(s < 1
+          ? {
+              display: "block",
+              width: `${100 / s}%`,
+              height: "1.25em",
+              marginBottom: `${1.25 * (s - 1)}em`,
+              transform: `scale(${s})`,
+              transformOrigin: "0 0",
+              fontSize: fit.fontSize,
+            }
+          : { width: "100%", fontSize: "inherit" }),
         boxSizing: "border-box",
         background: "transparent",
         border: "none",
-        outline: "1px solid var(--accent)",
-        outlineOffset: -1,
+        outline: `${1 / s}px solid var(--accent)`,
+        outlineOffset: -1 / s,
         color: "inherit",
         fontFamily: "inherit",
-        fontSize: "inherit",
         fontWeight: "inherit",
         padding: 0,
       }}

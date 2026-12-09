@@ -57,12 +57,15 @@ function overlaps(a: ScreenBox, b: ScreenBox): boolean {
  * The chrome's insets into `viewport` (both on screen). A piece the board
  * doesn't reach under counts for nothing; one that does pushes its edge in
  * as far as it goes. `keyboardTop`, when the keyboard is up, is the
- * screen y where it starts.
+ * screen y where it starts; `visibleTop`, when the page is panned down
+ * under the screen's top (iOS showing a focused field above its
+ * keyboard), the screen y the visible part starts at.
  */
 export function boardInsets(
   viewport: ScreenBox,
   chrome: readonly ChromePiece[],
-  keyboardTop: number | null = null
+  keyboardTop: number | null = null,
+  visibleTop: number | null = null
 ): BoardInsets {
   const out = { ...NO_INSETS };
   for (const { box, edge } of chrome) {
@@ -75,6 +78,9 @@ export function boardInsets(
   }
   if (keyboardTop !== null && keyboardTop < viewport.bottom) {
     out.bottom = Math.max(out.bottom, viewport.bottom - keyboardTop);
+  }
+  if (visibleTop !== null && visibleTop > viewport.top) {
+    out.top = Math.max(out.top, visibleTop - viewport.top);
   }
   return {
     top: Math.round(out.top),
@@ -137,10 +143,17 @@ function amrPiece(viewport: ScreenBox): ChromePiece | null {
   return { box, edge: middle >= (viewport.top + viewport.bottom) / 2 ? "bottom" : "top" };
 }
 
+/** The visual viewport's top while iOS has panned the page under it (not pinch-zoomed), or null. */
+function pannedTop(vv: VisualViewport | null): number | null {
+  if (!vv || Math.abs((vv.scale ?? 1) - 1) > 0.01 || !(vv.offsetTop > 0)) return null;
+  return vv.offsetTop;
+}
+
 /**
  * The chrome's insets into the board viewport `viewport`, read from the
  * page now: on a compact board its chrome (BOARD_CHROME_ATTR) and Amr, on
- * any board the keyboard.
+ * any board the keyboard, and the top of the page while iOS has panned it
+ * out of sight above the keyboard.
  */
 export function readBoardInsets(
   viewport: HTMLElement,
@@ -158,7 +171,7 @@ export function readBoardInsets(
   const vv = typeof window === "undefined" ? null : window.visualViewport;
   const layoutH = document.documentElement.clientHeight || window.innerHeight;
   const kb = keyboardHeight(layoutH, vv);
-  return boardInsets(box, chrome, kb > 0 ? layoutH - kb : null);
+  return boardInsets(box, chrome, kb > 0 ? layoutH - kb : null, pannedTop(vv));
 }
 
 /** An animation that ends: not a spinner's or a pulse's, which run forever. */

@@ -99,7 +99,7 @@ import {
   type ScreenBox,
 } from "../lib/board-safe-rect";
 import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
-import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
+import { useBoardChromeStore, type BoardSheetId } from "../hooks/use-board-chrome-store";
 import { useAiPanel, useAiPanelSync } from "../hooks/use-ai-panel";
 import { useStageChromeInsets } from "../hooks/use-stage-chrome-insets";
 import type { TouchLongPress } from "../hooks/use-canvas-touch-gestures";
@@ -109,6 +109,20 @@ import { DRAG_SLOP_PX, pastDragSlop } from "../lib/gesture-constants";
 import { titleTabBox } from "../lib/board-hit-test";
 import { StyleSheet } from "./style-sheet";
 import { MoreSheet } from "./more-sheet";
+import { KeyboardProxy } from "./keyboard-proxy";
+import { EditAccessoryBar } from "./edit-accessory-bar";
+import { beginTouchEdit, lastPressWasTouch, useEditOnTouch } from "../hooks/use-edit-on-touch";
+import { isTextEntryTarget } from "@/lib/whiteboard/keyboard";
+
+/**
+ * The sheets that stay open beside a compact board, which stays in use
+ * under them (not modal: no scrim): they give way to an edit as it opens.
+ */
+const SHEETS_BESIDE_THE_BOARD: ReadonlySet<BoardSheetId> = new Set<BoardSheetId>([
+  "style",
+  "pen",
+  "ai",
+]);
 
 interface WhiteboardCanvasProps {
   boardId: string;
@@ -291,7 +305,11 @@ export function WhiteboardCanvas({
   const aiAutoFocus = useBoardChromeStore((s) => s.sheetFocus);
   const showMiniMap = useCanvasStore((s) => s.showMiniMap);
   const editingObjectId = useCanvasStore((s) => s.editingObjectId);
-  const setEditingObjectId = useCanvasStore((s) => s.setEditingObjectId);
+  const setEditingId = useCanvasStore((s) => s.setEditingObjectId);
+  // Every way into editing the board hands out goes through here: on a
+  // touch screen an id raises the keyboard there and then, in the
+  // gesture, as iOS needs (hooks/use-edit-on-touch).
+  const setEditingObjectId = useEditOnTouch(setEditingId);
   const followUserId = useCanvasStore((s) => s.followUserId);
   const setFollowUserId = useCanvasStore((s) => s.setFollowUserId);
   const presentationFrameIndex = useCanvasStore((s) => s.presentationFrameIndex);
@@ -383,11 +401,17 @@ export function WhiteboardCanvas({
   // `drawing` here — those have an active pointer capture, and their
   // pointer-up handler is the right place to finalise them.
   // Also exits text edit mode — switching tools means the user has moved
-  // on from the textarea.
+  // on from the textarea. Not an edit a finger's or a pen's press opened
+  // as it put the tool back to Select (a new sticky's or text box's),
+  // which this used to close the moment it opened, the keyboard with it:
+  // a mouse's new object is left selected, not edited, as it always was.
+  const editingAtToolRef = useRef(editingObjectId);
   useEffect(() => {
     setMarquee(null);
     setPendingConnectorFromId(null);
-    setEditingObjectId(null);
+    const editing = useCanvasStore.getState().editingObjectId;
+    const openedByThisPress = editing !== editingAtToolRef.current && lastPressWasTouch();
+    if (editing === null || !openedByThisPress) setEditingObjectId(null);
     // Close the cursor-chat composer when the user switches tools.
     // Without this, an open chat composer survives a tool change and
     // floats over the new tool's affordances (e.g. switching from
@@ -396,6 +420,11 @@ export function WhiteboardCanvas({
     setChatComposerScreen(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool]);
+  // After the effect above, so it sees the edit as it was before a change
+  // that set both.
+  useEffect(() => {
+    editingAtToolRef.current = editingObjectId;
+  }, [editingObjectId]);
 
   // ─── Multiplayer: realtime diff-sync + presence (cursors / selection)
   // Mounting both hooks is a no-op when Supabase env vars aren't set
@@ -1638,6 +1667,84 @@ export function WhiteboardCanvas({
     });
   }, [boardSheet, compactBoard, selectionKey, revealSelection]);
 
+  // An edit on a compact board has its bottom, and the keyboard, to
+  // itself: a sheet that stays open beside the board (the selection's
+  // Style peek, the Pen's, the AI insights) gives way as one opens. Left
+  // open, it rises with the keyboard over the edit bar (both sit on it, the
+  // sheet a layer above) and over the object being typed in. The edit
+  // bar's Style brings the peek back once the edit is done.
+  useEffect(() => {
+    if (!compactBoard || editingObjectId === null) return;
+    const chrome = useBoardChromeStore.getState();
+    if (chrome.sheet && SHEETS_BESIDE_THE_BOARD.has(chrome.sheet)) chrome.closeSheet();
+  }, [compactBoard, editingObjectId]);
+
+  // The object being edited, kept clear of the keyboard and the edit bar
+  // (both off the safe rect, lib/board-safe-rect): as its edit opens, and
+  // again as the keyboard comes up or moves (the visual viewport's resize
+  // and scroll) and as the edit bar rises with it (onEditBarPlaced: read
+  // before the bar has moved, it counts for less than the keyboard and
+  // the object lands under it), once the chrome is where it settles. A
+  // pan only, never a zoom. On a compact board, or for an edit a finger or
+  // a pen opened (a tablet's keyboard covers its board too): a mouse's
+  // leaves the view be.
+  const revealEditing = useCallback(
+    (id: string) => {
+      const viewport = viewportRef.current;
+      const o = objectsByIdRef.current.get(id);
+      if (!viewport || !o) return;
+      const s = useCanvasStore.getState();
+      if (s.drag || s.resize || s.rotation || s.presentationFrameIndex !== null) return;
+      const r = normalizedRect(o);
+      // A frame's or kanban's name is edited in its tab, over its top edge.
+      const tab = titleTabBox(o);
+      const box = tab ? { x: r.x + tab.x, y: r.y + tab.y, w: tab.w, h: tab.h } : r;
+      const next = panRectIntoView(s.camera, box, readBoardSafeRect(viewport, size, compactBoard));
+      if (next !== s.camera) setCamera(next);
+    },
+    [viewportRef, size, compactBoard, setCamera]
+  );
+  const revealEditingAgainRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (editingObjectId === null || (!compactBoard && !lastPressWasTouch())) return;
+    const id = editingObjectId;
+    let cancel = () => {};
+    const reveal = () => {
+      cancel();
+      cancel = afterBoardChromeSettles(() => revealEditing(id));
+    };
+    reveal();
+    revealEditingAgainRef.current = reveal;
+    const vv = window.visualViewport;
+    vv?.addEventListener("resize", reveal);
+    vv?.addEventListener("scroll", reveal);
+    return () => {
+      cancel();
+      if (revealEditingAgainRef.current === reveal) revealEditingAgainRef.current = null;
+      vv?.removeEventListener("resize", reveal);
+      vv?.removeEventListener("scroll", reveal);
+    };
+  }, [editingObjectId, compactBoard, revealEditing]);
+  const onEditBarPlaced = useCallback(() => revealEditingAgainRef.current?.(), []);
+
+  // A compact board's edit bar (edit-accessory-bar), in the bottom row's
+  // place while an object's text is edited. Done ends the edit as a tap
+  // outside does: the editor loses focus, and every editor commits then.
+  const editBarShown =
+    compactBoard && editingObjectId !== null && !readOnly && presentationFrameIndex === null;
+  const finishEdit = useCallback(() => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && isTextEntryTarget(active)) active.blur();
+    if (useCanvasStore.getState().editingObjectId !== null) setEditingId(null);
+  }, [setEditingId]);
+  // The Style peek takes focus as it opens, which would end the edit
+  // anyway: it ends first, keeping what was typed, and the peek opens on
+  // the object.
+  const styleFromEdit = useCallback(() => {
+    finishEdit();
+    useBoardChromeStore.getState().openSheet("style");
+  }, [finishEdit]);
+
   // The pointer working the board, as its last press says: the More
   // sheet's Keep proportions shows what that pointer's resize does.
   useEffect(() => {
@@ -1683,7 +1790,10 @@ export function WhiteboardCanvas({
         setActiveCommentThreadId(threadId);
       },
       say: () => {
-        if (at) setChatComposerScreen({ x: at.clientX, y: at.clientY });
+        if (!at) return;
+        // Its field focuses as it mounts: a finger's keyboard is raised now.
+        beginTouchEdit("cursor-chat");
+        setChatComposerScreen({ x: at.clientX, y: at.clientY });
       },
       react: (emoji) =>
         publish({ reaction: { emoji, x: world.x, y: world.y, expiresAt: Date.now() + 6_000 } }),
@@ -2020,7 +2130,20 @@ export function WhiteboardCanvas({
         viewportRef={viewportRef}
       />
       <HoldRing at={holdAt} />
-      <BoardStatusSlot status={boardStatus} onAction={onStatusAction} />
+      {editBarShown ? (
+        <EditAccessoryBar
+          viewportRef={viewportRef}
+          editing={editingObjectId ? objectsById.get(editingObjectId) : undefined}
+          objectsById={objectsById}
+          onDone={finishEdit}
+          onStyle={styleFromEdit}
+          onPlaced={onEditBarPlaced}
+        />
+      ) : (
+        <BoardStatusSlot status={boardStatus} onAction={onStatusAction} />
+      )}
+      {/* Holds a touch keyboard up as an editor opens (use-edit-on-touch). */}
+      {!readOnly && <KeyboardProxy />}
 
       {/* Marquee — only renders while a marquee drag is in progress. */}
       {marquee && <Marquee marquee={marquee} camera={camera} />}
@@ -2052,6 +2175,7 @@ export function WhiteboardCanvas({
           // accurate without the layout cost.
           viewportRect={viewportRectRef.current}
           chromeInsets={chromeInsets}
+          getSafeRect={getSafeRect}
           onPublish={(text) => publish({ chatBubble: { text, expiresAt: Date.now() + 6_000 } })}
           onClose={() => setChatComposerScreen(null)}
         />
