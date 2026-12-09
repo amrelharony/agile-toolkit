@@ -547,6 +547,36 @@ describe("on the board", () => {
     expect(turned.rotation ?? 0).toBe(0);
   });
 
+  it("on a touch screen, a selection shows no handles, knob or bars while presenting", () => {
+    const matchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query === "(pointer: coarse)",
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+    try {
+      useCanvasStore.setState({ selection: ["s1"] });
+      render(<WhiteboardCanvas boardId={BOARD} />);
+      // Their targets would sit over the edge zones; a finger's drag on
+      // them is a swipe anyway.
+      expect(document.querySelector("[data-resize-handle]")).toBeNull();
+      expect(screen.queryByRole("slider", { name: "Rotate selection" })).toBeNull();
+      expect(screen.queryByRole("toolbar", { name: /properties/i })).toBeNull();
+      tap(screen.getByTestId("presentation-edge-next"), "touch", 790, 300);
+      expect(index()).toBe(1);
+      // Back to editing, they're back.
+      act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
+      expect(document.querySelector("[data-resize-handle]")).not.toBeNull();
+    } finally {
+      window.matchMedia = matchMedia;
+    }
+  });
+
   it("a mouse still drags an object's handle while presenting, as before", () => {
     useCanvasStore.setState({ selection: ["s1"] });
     render(<WhiteboardCanvas boardId={BOARD} />);
