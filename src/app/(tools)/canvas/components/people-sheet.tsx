@@ -77,9 +77,12 @@ export function PeopleSheet({ open, onClose }: { open: boolean; onClose: () => v
                   {p.name.charAt(0).toUpperCase()}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-sm text-text">{p.name}</span>
+                {/* An action button, named for what it does next (its
+                    visible Follow or Stop is in the name), like the
+                    presence chips': no aria-pressed, which would say
+                    "Stop following Sam, pressed". */}
                 <button
                   type="button"
-                  aria-pressed={on}
                   aria-label={on ? `Stop following ${p.name}` : `Follow ${p.name}`}
                   onClick={() => {
                     presence?.actions.follow(on ? null : p.id);
