@@ -86,7 +86,7 @@ import {
   type BoardMenuPlacement,
   type BoardRole,
 } from "./board-context-menu";
-import { BoardStatusSlot, useBoardStatus } from "./board-status-slot";
+import { BoardStatusSlot, useBoardStatus, useSayBoardStatus } from "./board-status-slot";
 import type { BoardStatusId } from "../lib/pick-status";
 import type { VoiceInput } from "../hooks/use-voice-input";
 import {
@@ -566,6 +566,7 @@ export function WhiteboardCanvas({
     selectionCount: selection.length,
     presenting: presentationFrameIndex !== null,
   });
+  useSayBoardStatus(boardStatus);
   const onStatusAction = useCallback(
     (id: BoardStatusId) => {
       switch (id) {

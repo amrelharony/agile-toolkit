@@ -98,6 +98,38 @@ export function useBoardStatus(params: {
 }
 
 /**
+ * Says the board's status once, in the board's live region, as it
+ * appears. The board says it, not the slot: the slot comes and goes (a
+ * compact board's edit bar takes its place while text is edited) while
+ * the status it shows stands, and a status that changes while it's away
+ * is still heard.
+ */
+export function useSayBoardStatus(status: BoardStatus | null): void {
+  const said = useRef<string | null>(null);
+  // What is said, not what shows: Select more's count changes with each
+  // tap, and saying its instruction again would talk over the selection.
+  const key = status ? `${status.id}:${status.announce}` : null;
+  useEffect(() => {
+    if (key === said.current) return;
+    // The status went: its words leave the region, so the same status
+    // coming back is heard again.
+    if (key === null && said.current !== null) clearBoardAnnouncement();
+    said.current = key;
+    if (status?.announce) announceOnBoard(status.announce);
+    // Said once per status: `key` is what changes it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  // A board mounted again (React's dev check does it at once) says it
+  // afresh: the announcer forgot its words with the board.
+  useEffect(
+    () => () => {
+      said.current = null;
+    },
+    []
+  );
+}
+
+/**
  * The board's status slot: one line over the board's bottom edge saying
  * what it is doing now, with the one button that stops it ("Selecting
  * more · Done", "Following Sam · Stop", "Pen on · Done"). A compact board
@@ -117,22 +149,6 @@ export function BoardStatusSlot({
   status: BoardStatus | null;
   onAction: (id: BoardStatusId) => void;
 }) {
-  const said = useRef<string | null>(null);
-  // What is said, not what shows: Select more's count changes with each
-  // tap, and saying its instruction again would talk over the selection.
-  const key = status ? `${status.id}:${status.announce}` : null;
-  useEffect(() => {
-    if (key === said.current) return;
-    // The status went: its words leave the region, so the same status
-    // coming back is heard again. Not on unmount: the edit bar swaps the
-    // slot out while a status still stands.
-    if (key === null && said.current !== null) clearBoardAnnouncement();
-    said.current = key;
-    if (status?.announce) announceOnBoard(status.announce);
-    // Said once per status: `key` is what changes it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-
   if (!status) return null;
   return (
     <div

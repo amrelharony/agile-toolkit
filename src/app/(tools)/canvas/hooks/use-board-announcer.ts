@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { describeSelection } from "@/lib/whiteboard/search";
 
@@ -19,10 +19,19 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** Says `text` once through the open board's live region. */
+/**
+ * Says `text` once through the open board's live region. The same words
+ * again still change the region: a no-break space comes or goes at their
+ * end, unheard. Otherwise a status that gave way to one with nothing to
+ * say (a selection's count, the mic) leaves its words in the region, and
+ * the same status coming back changes nothing there, so a screen reader
+ * says nothing the second time.
+ */
 export function announceOnBoard(text: string): void {
   seq += 1;
-  announcement = { text, seq };
+  const before = announcement?.text ?? "";
+  const again = text !== "" && before.replace(/\u00a0$/, "") === text;
+  announcement = { text: again && !before.endsWith("\u00a0") ? `${text}\u00a0` : text, seq };
   listeners.forEach((listener) => listener());
 }
 
@@ -68,5 +77,13 @@ export function useBoardAnnouncer(
   // a message sent after that is newer than what the selection says.
   const [mark, setMark] = useState(() => ({ text: selectionText, seq }));
   if (mark.text !== selectionText) setMark({ text: selectionText, seq });
+  // The board goes, and what it said last goes with it: the next board
+  // starts quiet, and a status standing there is said afresh.
+  useEffect(
+    () => () => {
+      announcement = null;
+    },
+    []
+  );
   return latest && latest.seq > mark.seq ? latest.text : selectionText;
 }

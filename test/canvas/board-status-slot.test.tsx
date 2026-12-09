@@ -131,6 +131,28 @@ describe("the status slot on a compact board", () => {
     expect(liveRegion()).toHaveTextContent("Pen on");
   });
 
+  it("says a status again when it gave way to the selection's count and comes back", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    tap(stickyEl(0), 150, 150);
+    act(() => useBoardChromeStore.getState().setSelectMore(true));
+    expect(liveRegion()).toHaveTextContent(SELECT_MORE_ANNOUNCEMENT);
+    // Done: the slot shows "1 selected", which has nothing to say, so the
+    // instruction's words stay in the region.
+    act(() => useBoardChromeStore.getState().setSelectMore(false));
+    const before = liveRegion().textContent;
+    act(() => useBoardChromeStore.getState().setSelectMore(true));
+    // The same words (a no-break space at their end, unheard), but the
+    // region changed, so it's heard again.
+    expect(liveRegion().textContent!.replace(/\u00a0$/, "")).toBe(SELECT_MORE_ANNOUNCEMENT);
+    expect(liveRegion().textContent).not.toBe(before);
+    // And a third time, back to the bare words: still a change.
+    act(() => useBoardChromeStore.getState().setSelectMore(false));
+    const second = liveRegion().textContent;
+    act(() => useBoardChromeStore.getState().setSelectMore(true));
+    expect(liveRegion().textContent).toBe(SELECT_MORE_ANNOUNCEMENT);
+    expect(liveRegion().textContent).not.toBe(second);
+  });
+
   it("keeps off the slides while presenting, but for an open mic", () => {
     const { rerender } = render(<WhiteboardCanvas boardId={BOARD} />);
     tap(stickyEl(0), 150, 150);
