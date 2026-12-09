@@ -18,6 +18,13 @@ const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : us
 export const DOCK_ROW_ATTR = "data-board-dock-row";
 
 /**
+ * On the row while a peek stands in for it (the selection's Style): it has
+ * no box then, so its room isn't measured, and it is measured again as
+ * the mark comes off. A class change alone would go unseen.
+ */
+export const DOCK_ROW_HIDDEN_ATTR = "data-row-hidden";
+
+/**
  * The variable for the room a compact board's bottom chrome takes, px. On
  * the stage, from the stage's bottom edge, for what is laid out in it (the
  * empty board's card and hint); on the page's root, from the screen's
@@ -124,6 +131,10 @@ export function useBoardBottomRow(
     let frame = 0;
     const measure = () => {
       frame = 0;
+      // Out of view under a peek: what stands on it keeps the room it had
+      // (measured as nothing, the status slot would drop to the board's
+      // edge and stay there once the row is back).
+      if (stage.querySelector(`[${DOCK_ROW_HIDDEN_ATTR}]`)) return;
       const bottom = stage.getBoundingClientRect().bottom;
       let rowTop = bottom;
       let chromeTop = bottom;
@@ -151,9 +162,15 @@ export function useBoardBottomRow(
     measure();
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
     ro?.observe(stage);
-    // The status slot comes and goes, and the pill wraps as slots show.
+    // The status slot comes and goes, the pill wraps as slots show, and
+    // the row steps aside for a peek and comes back.
     const mo = new MutationObserver(schedule);
-    mo.observe(stage, { childList: true, subtree: true });
+    mo.observe(stage, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: [DOCK_ROW_HIDDEN_ATTR],
+    });
     window.addEventListener("resize", schedule);
     return () => {
       if (frame) cancelAnimationFrame(frame);

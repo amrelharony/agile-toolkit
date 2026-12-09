@@ -27,7 +27,7 @@ import type { Camera, Rect, Vec2 } from "@/lib/geometry/bbox";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import { fitRectsInto } from "../lib/board-safe-rect";
 import type { CanvasTool } from "../use-canvas-store";
-import type { CanvasUndoEffect } from "../use-undo-stack";
+import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import type { KeyboardZoomActions } from "./use-pan-zoom-controls";
 import { mindMapActionChangesTree, type MindMapAction } from "./use-mind-map-structural";
 import { toast } from "@/lib/utils/toast";
@@ -240,6 +240,11 @@ export function usePublishBoardViewApi(params: {
   return view;
 }
 
+/** "1 object", "3 objects": an Undo toast's count. */
+export function countObjects(n: number): string {
+  return n === 1 ? "1 object" : `${n} objects`;
+}
+
 /**
  * The big keyboard-shortcut handler.
  *
@@ -315,9 +320,14 @@ export function useCanvasShortcuts(params: {
   removeMany: (ids: string[]) => void;
   upsertMany: (objs: WhiteboardObject[]) => void;
   // Undo/redo
-  pushSnapshot: () => void;
+  pushSnapshot: () => UndoToken | null | void;
   undo: () => void;
   redo: () => void;
+  /**
+   * Offers an Undo for an edit easily made by mistake (Delete, Cut), with
+   * the step's token (useUndoToast).
+   */
+  onUndoable?: (label: string, token: UndoToken | null) => void;
   // Logging
   log: LogFn;
   logActivity: (kind: string, summary: string) => void;
@@ -360,6 +370,7 @@ export function useCanvasShortcuts(params: {
     pushSnapshot,
     undo,
     redo,
+    onUndoable,
     log,
     logActivity,
     readOnly,
@@ -490,16 +501,23 @@ export function useCanvasShortcuts(params: {
         const { ids, kept, keptFrom } = liveDeletion(selection, objectsRef.current ?? []);
         if (kept > 0) toast.info(keptLiveNote(keptFrom));
         if (ids.length === 0) return;
-        pushSnapshot();
+        const token = pushSnapshot();
         // Capture types BEFORE the remove for a sane activity summary.
         const summary =
           ids.length === 1
             ? `Deleted ${objectsByIdRef.current?.get(ids[0])?.type ?? "object"}`
             : `Deleted ${ids.length} objects`;
+        // The toast counts what was chosen: a live board's cards go with
+        // it, but it was one board.
+        const gone = new Set(ids);
+        const chosen = selection.filter(
+          (id) => gone.has(id) && objectsByIdRef.current?.has(id)
+        ).length;
         removeMany(ids);
         log(CANVAS_ACTIONS.OBJECT_REMOVED, { count: ids.length, ids });
         logActivity("deleted", summary);
         clearSelection();
+        if (chosen > 0) onUndoable?.(`Deleted ${countObjects(chosen)}`, token ?? null);
       }),
       selectAll: () => setSelection((objectsRef.current ?? []).map((o) => o.id)),
       // A copied live board leaves its cards out: the pasted board
@@ -517,7 +535,7 @@ export function useCanvasShortcuts(params: {
         const cutIds = new Set(ids);
         const sel = all.filter((o) => cutIds.has(o.id));
         if (sel.length === 0) return;
-        pushSnapshot();
+        const token = pushSnapshot();
         void copyObjects(withoutLiveChildren(sel, all));
         removeMany(ids);
         log(CANVAS_ACTIONS.OBJECT_REMOVED, {
@@ -527,6 +545,9 @@ export function useCanvasShortcuts(params: {
         });
         logActivity("cut", sel.length === 1 ? `Cut ${sel[0].type}` : `Cut ${sel.length} objects`);
         clearSelection();
+        // What was chosen, not a live board's cards that went with it.
+        const chosen = sel.filter((o) => selection.includes(o.id)).length;
+        if (chosen > 0) onUndoable?.(`Cut ${countObjects(chosen)}`, token ?? null);
       }),
       paste: guardMut(() => pasteFrom()),
       pasteAt: guardMut((at: Vec2) => pasteFrom(at)),
@@ -640,6 +661,7 @@ export function useCanvasShortcuts(params: {
     pushSnapshot,
     undo,
     redo,
+    onUndoable,
     readOnly,
   ]);
 

@@ -15,8 +15,10 @@ import {
   useSelectionActions,
   type SelectionAction,
 } from "../hooks/use-selection-actions";
+import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 import { useBoardPortal } from "./board-portal-host";
 import { BOARD_Z } from "../lib/layers";
+import { objectIdOf } from "../lib/board-hit-test";
 
 interface CanvasObjectMenuProps {
   /** The board viewport the long-press `contextmenu` bubbles to. */
@@ -30,6 +32,12 @@ interface CanvasObjectMenuProps {
   allLocked: boolean;
   /** Runs as the menu opens (the caller ends the drag the press began). */
   onOpen?: () => void;
+  /**
+   * On a compact board, opens the selection's More sheet in place of this
+   * menu: for a long-press, and for a mouse's right-click on an object
+   * (after onOpen). Left out, a compact board opens the menu as any other.
+   */
+  onCompactMenu?: () => void;
 }
 
 /** Touch rows reach 44 px; desktop never opens this menu. */
@@ -77,7 +85,9 @@ export function objectMenuSide(clientY: number, viewportHeight: number): "top" |
  * items and their labels come from useSelectionActions.
  *
  * A mouse right-click isn't marked, so it keeps the browser's own menu
- * and desktop behaves exactly as before.
+ * and desktop behaves exactly as before. On a compact board both open
+ * the selection bar's More sheet instead (onCompactMenu), which has
+ * these actions and the rest.
  */
 export function CanvasObjectMenu({
   viewportRef,
@@ -85,6 +95,7 @@ export function CanvasObjectMenu({
   canOpen,
   allLocked,
   onOpen,
+  onCompactMenu,
 }: CanvasObjectMenuProps) {
   // Where the menu is anchored, in viewport px, and on which side of
   // the finger it opens; null while closed.
@@ -97,7 +108,16 @@ export function CanvasObjectMenu({
     const el = viewportRef.current;
     if (!el) return;
     const onContextMenu = (e: MouseEvent) => {
-      if (!isCanvasLongPress(e) || !canOpen()) return;
+      const longPress = isCanvasLongPress(e);
+      if (onCompactMenu && isCompactBoardViewport()) {
+        // A right-click on bare board keeps the browser's menu.
+        if ((!longPress && objectIdOf(e.target) === null) || !canOpen()) return;
+        e.preventDefault();
+        onOpen?.();
+        onCompactMenu();
+        return;
+      }
+      if (!longPress || !canOpen()) return;
       e.preventDefault();
       const rect = el.getBoundingClientRect();
       setAt({
@@ -109,7 +129,7 @@ export function CanvasObjectMenu({
     };
     el.addEventListener("contextmenu", onContextMenu);
     return () => el.removeEventListener("contextmenu", onContextMenu);
-  }, [viewportRef, canOpen, onOpen]);
+  }, [viewportRef, canOpen, onOpen, onCompactMenu]);
 
   return (
     <DropdownMenu
@@ -143,6 +163,8 @@ export function CanvasObjectMenu({
         // the menu's z-modal and win only by stylesheet order. Radix
         // copies this onto its positioning wrapper.
         style={{ zIndex: BOARD_Z.objectMenu }}
+        // A compact board's More sheet stands in for it.
+        className="compact-board:!hidden"
         // Above the finger, so the hand doesn't hide it (flips below near
         // the top edge); beside it on a short screen (objectMenuSide).
         side={at?.side ?? "top"}

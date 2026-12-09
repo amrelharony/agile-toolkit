@@ -270,6 +270,12 @@ export interface CanvasSheetProps {
   escapeAnywhere?: boolean;
   /** The scrolling body's own classes (padding, spacing). */
   bodyClassName?: string;
+  /**
+   * The board's fits and reveals keep clear of it, as of its own chrome
+   * (lib/board-safe-rect): for a peek the board stays in use under (the
+   * selection's Style), so what it is about isn't left under it.
+   */
+  boardChrome?: boolean;
   "data-testid"?: string;
 }
 
@@ -318,6 +324,7 @@ export function CanvasSheet({
   panelClassName,
   escapeAnywhere = false,
   bodyClassName,
+  boardChrome = false,
   "data-testid": testId,
 }: CanvasSheetProps) {
   const portal = useBoardPortalState();
@@ -534,6 +541,7 @@ export function CanvasSheet({
       data-testid={testId}
       data-sheet-size={size}
       data-sheet-placement={placement}
+      data-board-chrome={boardChrome && placement !== "panel" ? placement : undefined}
       data-canvas-export-ignore="true"
       className={cn(
         "fixed flex flex-col bg-surface shadow-xl outline-none",

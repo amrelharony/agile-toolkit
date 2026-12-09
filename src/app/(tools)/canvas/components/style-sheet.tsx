@@ -1,0 +1,54 @@
+"use client";
+
+import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
+import { CanvasSheet } from "./canvas-sheet";
+import { PropertySections, type PatchStyles } from "./property-sections";
+
+/**
+ * A compact board's Style peek, opened from the selection bar's Style: the
+ * property bar's controls (PropertySections, the same sections) for the
+ * selection, in a strip at most 45% of the board tall, in the bottom
+ * row's place. Not modal: the board stays in use under it, and a tap on
+ * another object makes the peek that one's; it closes with the selection
+ * (WhiteboardCanvas). The board keeps the selection clear of it
+ * (`boardChrome`, the touch reveal).
+ */
+export function StyleSheet({
+  selection,
+  onPatch,
+  onOpenCardDetail,
+}: {
+  /** The selected objects. */
+  selection: readonly WhiteboardObject[];
+  onPatch: PatchStyles;
+  onOpenCardDetail?: (cardId: string) => void;
+}) {
+  const open = useBoardChromeStore((s) => s.sheet === "style");
+  const closeSheet = useBoardChromeStore((s) => s.closeSheet);
+  const what =
+    selection.length === 1 ? "the selected object" : `the ${selection.length} selected objects`;
+  return (
+    <CanvasSheet
+      open={open && selection.length > 0}
+      onOpenChange={(next) => {
+        if (!next) closeSheet("style");
+      }}
+      size="peek"
+      title="Style"
+      description={`Colours, text and tags of ${what}.`}
+      closeLabel="Close style"
+      boardChrome
+      data-testid="style-sheet"
+      bodyClassName="px-3 pb-3 pt-1"
+    >
+      <div className="flex flex-wrap items-center gap-1">
+        <PropertySections
+          selection={selection}
+          onPatch={onPatch}
+          onOpenCardDetail={onOpenCardDetail}
+        />
+      </div>
+    </CanvasSheet>
+  );
+}

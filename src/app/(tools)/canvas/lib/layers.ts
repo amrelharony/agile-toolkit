@@ -92,8 +92,6 @@ export const BOARD_Z = {
   alignToolbar: 10,
   /** The property bar over a selection. */
   propertyPanel: 10,
-  /** The property bar's Tags popover (inside the bar's own layer). */
-  tagsPopover: "z-10",
   /** The selection's outline. */
   selectionOutline: 11,
   /** The marquee and the lasso. */
@@ -138,6 +136,8 @@ export const BOARD_Z = {
   boardMenu: 10000,
   /** The utility pill's zoom menu and a tablet rail's tool flyouts. */
   chromeMenu: 10000,
+  /** The property bar's Tags popover, out of the bar (its sideways scroll cut it off). */
+  tagsPopover: 10000,
 } as const;
 
 /** The layers inside the board viewport, which run 1-20 (board-layers.test pins this). */
@@ -159,7 +159,6 @@ export const IN_VIEWPORT_LAYERS = [
   "alignGuides",
   "alignToolbar",
   "propertyPanel",
-  "tagsPopover",
   "selectionOutline",
   "marquee",
   "holdRing",

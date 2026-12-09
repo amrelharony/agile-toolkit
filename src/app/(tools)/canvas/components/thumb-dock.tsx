@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { LayoutGrid, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { AmrSide } from "@/components/agent/mascot/amr-geometry";
@@ -11,7 +11,8 @@ import {
 } from "@/lib/whiteboard/keyboard";
 import { useCanvasStore, type CanvasTool } from "../use-canvas-store";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
-import { DOCK_ROW_ATTR } from "../hooks/use-board-bottom-row";
+import { DOCK_ROW_ATTR, DOCK_ROW_HIDDEN_ATTR } from "../hooks/use-board-bottom-row";
+import { useBottomBarFocus } from "../hooks/use-bottom-bar-focus";
 import { BOARD_Z } from "../lib/layers";
 import { toolDef } from "../lib/tool-catalog";
 import type { DockSlotId } from "../lib/thumb-dock-layout";
@@ -45,6 +46,14 @@ const SLOT_W_WIDE = "min-w-11 px-1.5";
 const SLOT_NAME = "text-xs leading-none whitespace-nowrap [@media(max-height:400px)]:hidden";
 const SLOT_ON = "bg-accent/20 text-accent";
 const SLOT_OFF = "text-sub hover:text-text hover:bg-surface-deep";
+/** A dock slot's classes, for the bar that takes the dock's place (selection-action-bar). */
+export const DOCK_SLOT_CLASSES = {
+  slot: SLOT,
+  width: SLOT_W,
+  name: SLOT_NAME,
+  on: SLOT_ON,
+  off: SLOT_OFF,
+} as const;
 /** The dock's and the pill's bar. */
 export const BOTTOM_BAR =
   "pointer-events-auto flex items-center gap-0.5 rounded-xl border border-border bg-surface/95 p-1 shadow-lg backdrop-blur-sm";
@@ -71,19 +80,29 @@ const DOCK_TOOLS: ReadonlySet<CanvasTool> = new Set<CanvasTool>([
  */
 export function BoardBottomRow({
   side,
+  hidden = false,
   children,
 }: {
   /** The side Amr stands at (useBoardBottomRow's `side`), or null. */
   side: AmrSide | null;
+  /**
+   * A peek stands in for it (the selection's Style): out of view, still
+   * mounted, so focus goes back to the slot that opened the peek as it
+   * closes. Marked, so the room it takes is measured again as it comes
+   * back (useBoardBottomRow), and not while it's gone.
+   */
+  hidden?: boolean;
   children: ReactNode;
 }) {
   return (
     <div
       {...{ [DOCK_ROW_ATTR]: "" }}
+      {...{ [DOCK_ROW_HIDDEN_ATTR]: hidden ? "" : undefined }}
       data-amr-side={side ?? "none"}
       data-canvas-export-ignore="true"
       className={cn(
-        "@container pointer-events-none absolute flex flex-wrap-reverse items-end gap-2",
+        "@container pointer-events-none absolute flex-wrap-reverse items-end gap-2",
+        hidden ? "hidden" : "flex",
         side === "left" && "flex-row-reverse",
         BOARD_Z.bottomRow
       )}
@@ -219,8 +238,11 @@ export function ThumbDock({ commenter = false }: { commenter?: boolean }) {
 }
 
 function Dock({ label, children }: { label: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useBottomBarFocus(ref);
   return (
     <div
+      ref={ref}
       role="toolbar"
       aria-label={label}
       {...{ [ROVING_TOOLBAR_ATTR]: "" }}

@@ -7,6 +7,7 @@ import {
   panBy,
   centerOn,
   fitToRects,
+  panRectIntoView,
   resetCamera,
 } from "@/lib/whiteboard/canvas-transform";
 import { worldToScreen, type Camera } from "@/lib/geometry/bbox";
@@ -104,6 +105,102 @@ describe("fitToRects", () => {
     expect(tl.y).toBeGreaterThanOrEqual(-1);
     expect(br.x).toBeLessThanOrEqual(801);
     expect(br.y).toBeLessThanOrEqual(601);
+  });
+});
+
+describe("panRectIntoView", () => {
+  // A phone's board: 400 x 700 px, its bottom 140 px under the dock.
+  const safe = { x: 0, y: 0, w: 400, h: 560 };
+
+  it("leaves the camera as it is when the rect is already inside", () => {
+    const c = cam(0, 0, 1);
+    expect(panRectIntoView(c, { x: 50, y: 50, w: 100, h: 100 }, safe)).toBe(c);
+  });
+
+  it("pans just far enough to bring a rect under the dock up into the room", () => {
+    const c = cam(0, 0, 1);
+    const next = panRectIntoView(c, { x: 50, y: 600, w: 100, h: 80 }, safe);
+    expect(next.zoom).toBe(1);
+    expect(next.x).toBe(0);
+    // Its bottom (680) lands 8 px above the room's bottom (560).
+    expect(worldToScreen({ x: 50, y: 680 }, next).y).toBeCloseTo(552);
+  });
+
+  it("pans in screen px at the camera's zoom, never changing the zoom", () => {
+    const c = cam(100, 100, 2);
+    // Left of the view: screen x of 60 is -80 px.
+    const next = panRectIntoView(c, { x: 60, y: 150, w: 20, h: 20 }, safe);
+    expect(next.zoom).toBe(2);
+    expect(worldToScreen({ x: 60, y: 150 }, next).x).toBeCloseTo(8);
+    expect(next.y).toBe(100);
+  });
+
+  it("keeps clear of a safe rect that doesn't start at the board's corner", () => {
+    const inset = { x: 0, y: 56, w: 400, h: 504 };
+    const next = panRectIntoView(cam(0, 0, 1), { x: 10, y: 20, w: 40, h: 40 }, inset);
+    expect(worldToScreen({ x: 10, y: 20 }, next).y).toBeCloseTo(64);
+  });
+
+  it("leaves a rect larger than the room where it already fills the room along that axis", () => {
+    // A frame wider than the board, tapped by its name near the left edge.
+    const c = cam(0, 0, 1);
+    expect(panRectIntoView(c, { x: 4, y: 100, w: 1000, h: 100 }, safe)).toBe(c);
+    // Taller than the room too, filling it: still nothing to do.
+    expect(panRectIntoView(c, { x: 4, y: -50, w: 1000, h: 700 }, safe)).toBe(c);
+  });
+
+  it("with oversize 'keep', leaves a rect larger than the room where any of it is in the room", () => {
+    const c = cam(0, 0, 1);
+    const keep = { oversize: "keep" } as const;
+    // A frame taller than the room, its top (and the name tab over it)
+    // well down the room, its body running off past the dock.
+    expect(panRectIntoView(c, { x: 50, y: 200, w: 100, h: 900 }, safe, keep)).toBe(c);
+    // Its bottom in the room, its top off above the board.
+    expect(panRectIntoView(c, { x: 50, y: -800, w: 100, h: 900 }, safe, keep)).toBe(c);
+    // Wider than the room, its left edge in it; its right edge in it.
+    expect(panRectIntoView(c, { x: 100, y: 100, w: 1000, h: 100 }, safe, keep)).toBe(c);
+    expect(panRectIntoView(c, { x: -800, y: 100, w: 1000, h: 100 }, safe, keep)).toBe(c);
+  });
+
+  it("by default makes a rect larger than the room fill it, by the least pan", () => {
+    const c = cam(0, 0, 1);
+    // Its top well down the room: its top to the room's top (8).
+    const up = panRectIntoView(c, { x: 50, y: 200, w: 100, h: 900 }, safe);
+    expect(up).toEqual({ x: 0, y: 192, zoom: 1 });
+    // Its bottom in the room, its top off above: its bottom to the room's (552).
+    const down = panRectIntoView(c, { x: 50, y: -800, w: 100, h: 900 }, safe);
+    expect(down).toEqual({ x: 0, y: -452, zoom: 1 });
+    // Wider than the room: its left edge to the room's left; its right to the right.
+    expect(panRectIntoView(c, { x: 100, y: 100, w: 1000, h: 100 }, safe).x).toBe(92);
+    expect(panRectIntoView(c, { x: -800, y: 100, w: 1000, h: 100 }, safe).x).toBe(-192);
+  });
+
+  it("takes a margin in the options", () => {
+    const next = panRectIntoView(cam(0, 0, 1), { x: 50, y: 600, w: 100, h: 80 }, safe, {
+      margin: 0,
+    });
+    expect(worldToScreen({ x: 50, y: 680 }, next).y).toBeCloseTo(560);
+  });
+
+  it("brings a rect larger than the room, out of it altogether, in to fill it", () => {
+    // All of it under the dock: its top to the room's top.
+    const up = panRectIntoView(cam(0, 0, 1), { x: 50, y: 600, w: 100, h: 900 }, safe);
+    expect(up.zoom).toBe(1);
+    expect(up.x).toBe(0);
+    expect(worldToScreen({ x: 50, y: 600 }, up).y).toBeCloseTo(8);
+    // All of it off to the left: its right edge to the room's right.
+    const left = panRectIntoView(cam(0, 0, 1), { x: -1100, y: 100, w: 1000, h: 100 }, safe);
+    expect(worldToScreen({ x: -100, y: 100 }, left).x).toBeCloseTo(392);
+    expect(left.y).toBe(0);
+    // The same with oversize "keep": nothing of it was in the room to keep.
+    expect(
+      panRectIntoView(cam(0, 0, 1), { x: 50, y: 600, w: 100, h: 900 }, safe, { oversize: "keep" })
+    ).toEqual(up);
+  });
+
+  it("returns the camera for non-finite input", () => {
+    const c = cam(0, 0, 1);
+    expect(panRectIntoView(c, { x: NaN, y: 0, w: 10, h: 10 }, safe)).toBe(c);
   });
 });
 

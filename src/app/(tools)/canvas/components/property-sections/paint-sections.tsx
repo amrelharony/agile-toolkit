@@ -26,7 +26,9 @@ import {
   PaletteRow,
   SectionDivider,
   Swatch,
+  colorName,
   patchAll,
+  sharedValue,
   type SectionProps,
 } from "./shared";
 
@@ -34,14 +36,16 @@ import {
 export function StickyColorSection({ sel, onPatch }: SectionProps) {
   const { stickies } = sel;
   if (stickies.length === 0) return null;
+  const current = sharedValue(stickies, (o) => o.color)?.toLowerCase() ?? null;
   return (
     <div className="flex items-center gap-0.5 shrink-0" role="group" aria-label="Sticky color">
       {STICKY_COLORS.map((c) => (
         <Swatch
           key={c}
-          label={`Set color ${c}`}
-          title={`Sticky color: ${c}`}
-          background={c}
+          label={`Sticky color ${colorName(c)}`}
+          title={`Sticky color: ${colorName(c)}`}
+          color={c}
+          pressed={current === c}
           onClick={() => patchAll(onPatch, stickies, { color: c } as Partial<WhiteboardSticky>)}
         />
       ))}
@@ -59,6 +63,7 @@ export function ShapePaintSection({ sel, onPatch }: SectionProps) {
       <PaletteRow
         label="Fill"
         colors={[...PAINT_COLORS, "transparent"]}
+        current={sharedValue(shapes, (o) => o.fill ?? "transparent")}
         onPick={(c) =>
           patchAll(onPatch, shapes, {
             fill: c === "transparent" ? undefined : c,
@@ -68,6 +73,7 @@ export function ShapePaintSection({ sel, onPatch }: SectionProps) {
       <PaletteRow
         label="Stroke"
         colors={PAINT_COLORS}
+        current={sharedValue(shapes, (o) => o.stroke)}
         onPick={(c) => patchAll(onPatch, shapes, { stroke: c } as Partial<WhiteboardShape>)}
       />
     </>
@@ -82,6 +88,10 @@ export function StrokeColorSection({ sel, onPatch }: SectionProps) {
     <PaletteRow
       label="Stroke"
       colors={PAINT_COLORS}
+      current={sharedValue<WhiteboardLine | WhiteboardConnector | WhiteboardFreehand>(
+        [...lines, ...connectors, ...freehands],
+        (o) => o.stroke
+      )}
       onPick={(c) => {
         if (lines.length > 0) patchAll(onPatch, lines, { stroke: c } as Partial<WhiteboardLine>);
         if (connectors.length > 0)
@@ -265,6 +275,8 @@ export function FrameFillSection({ sel, onPatch }: SectionProps) {
     <PaletteRow
       label="Background"
       colors={[...PAINT_COLORS, "transparent"]}
+      // Stored as the colour at 20% (`${c}33`).
+      current={sharedValue(frames, (o) => (o.fill ? o.fill.slice(0, 7) : "transparent"))}
       onPick={(c) =>
         patchAll(onPatch, frames, {
           fill: c === "transparent" ? undefined : `${c}33`,

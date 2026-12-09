@@ -127,7 +127,6 @@ describe("board layers", () => {
       alignGuides: 10,
       alignToolbar: 10,
       propertyPanel: 10,
-      tagsPopover: "z-10",
       selectionOutline: 11,
       marquee: 12,
       holdRing: 12,
@@ -143,6 +142,7 @@ describe("board layers", () => {
       objectMenu: 10000,
       boardMenu: 10000,
       chromeMenu: 10000,
+      tagsPopover: 10000,
     });
   });
 

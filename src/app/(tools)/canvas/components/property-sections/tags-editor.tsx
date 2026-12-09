@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Tag, X } from "lucide-react";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { BOARD_Z } from "../../lib/layers";
+import { useBoardPortal } from "../board-portal-host";
 import { TOUCH, type PatchStyles } from "./shared";
 
 /** Inline tag chip editor. Shows union of selected objects' tags as
@@ -11,7 +13,13 @@ import { TOUCH, type PatchStyles } from "./shared";
  *
  * Add behaviour: appends to every selected object's tags array
  * (deduped). Remove behaviour: strips the tag from every object that
- * has it. */
+ * has it.
+ *
+ * The chips and the input are a popover in the board's portal host, so
+ * the bar's sideways scroll no longer cuts it off and it stands over the
+ * board's chrome. A press outside closes it; so does Escape, marked
+ * handled (preventDefault) so the board keeps its selection and Find and
+ * the drawers stay open, with focus back on the Tags button. */
 export function TagsEditor({
   selection,
   onPatch,
@@ -22,9 +30,9 @@ export function TagsEditor({
   const [input, setInput] = useState("");
   const [open, setOpen] = useState(false);
   const [capWarning, setCapWarning] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const host = useBoardPortal();
 
   // Union of all tags currently on the selection — sorted for stable
   // chip order regardless of selection order. Memoised so we don't
@@ -34,26 +42,6 @@ export function TagsEditor({
     for (const o of selection) for (const t of o.tags ?? []) set.add(t);
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [selection]);
-
-  // Close dropdown on outside click. setTimeout defers binding so the
-  // same click that opened the dropdown doesn't immediately close it.
-  useEffect(() => {
-    if (!open) return;
-    const onDocClick = (e: MouseEvent) => {
-      if (!containerRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const h = setTimeout(() => document.addEventListener("click", onDocClick), 0);
-    return () => {
-      clearTimeout(h);
-      document.removeEventListener("click", onDocClick);
-    };
-  }, [open]);
-
-  // Manual focus on initial open — replaces autoFocus so the input
-  // doesn't steal focus on every re-render while typing.
-  useEffect(() => {
-    if (open && inputRef.current) inputRef.current.focus();
-  }, [open]);
 
   // Auto-clear cap warning after 3 s.
   useEffect(() => {
@@ -107,46 +95,46 @@ export function TagsEditor({
   };
 
   return (
-    <div ref={containerRef} className="flex items-center gap-1 relative">
+    <div className="flex items-center gap-1">
       <div className="w-px h-5 bg-border mx-1" />
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-label="Tags"
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        title="Tags"
-        onClick={() => setOpen((v) => !v)}
-        className={`${TOUCH} w-7 h-7 rounded flex items-center justify-center transition-colors ${
-          tags.length > 0 || open
-            ? "text-accent bg-accent/10"
-            : "text-sub hover:text-text hover:bg-surface-deep"
-        }`}
-      >
-        <Tag className="w-3.5 h-3.5" aria-hidden="true" />
-        {tags.length > 0 && <span className="text-xs font-mono ml-0.5">{tags.length}</span>}
-      </button>
-      {open && (
-        // Click isolation keeps the popover open; Esc from any control in
-        // it closes and returns focus to the Tags button (WCAG 2.4.3).
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
-        <div
-          role="dialog"
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button
+            ref={triggerRef}
+            type="button"
+            aria-label="Tags"
+            title="Tags"
+            className={`${TOUCH} w-7 h-7 rounded flex items-center justify-center transition-colors ${
+              tags.length > 0 || open
+                ? "text-accent bg-accent/10"
+                : "text-sub hover:text-text hover:bg-surface-deep"
+            }`}
+          >
+            <Tag className="w-3.5 h-3.5" aria-hidden="true" />
+            {tags.length > 0 && <span className="text-xs font-mono ml-0.5">{tags.length}</span>}
+          </button>
+        </PopoverTrigger>
+        <PopoverContent
+          container={host}
+          side="bottom"
+          align="end"
+          sideOffset={4}
+          collisionPadding={8}
           aria-label="Tags"
-          className={`absolute top-full right-0 mt-1 bg-surface border border-border rounded-lg shadow-lg p-2 w-[min(17.5rem,calc(100vw-1.5rem))] ${BOARD_Z.tagsPopover}`}
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => {
-            if (e.key !== "Escape") return;
-            // Keep the board's Esc (clear selection) from also firing —
-            // it would unmount this panel and drop focus to <body>.
-            // preventDefault marks it handled for the panels' document
-            // listeners (Find, the comment drawer), which stopPropagation
-            // can't reach: the app's React root is document itself.
+          data-testid="tags-popover"
+          data-canvas-export-ignore="true"
+          // The input, as before: the chips' remove buttons come after it
+          // in use, not before.
+          onOpenAutoFocus={(e) => {
             e.preventDefault();
-            e.stopPropagation();
-            setOpen(false);
-            triggerRef.current?.focus();
+            inputRef.current?.focus();
           }}
+          // Back to the button at once, not a tick later as the popover
+          // leaves: the focused chip goes with it, and the board's Escape
+          // listeners, after this one, would find focus on <body>.
+          onEscapeKeyDown={() => triggerRef.current?.focus()}
+          className="w-[min(17.5rem,calc(100vw-1.5rem))] max-w-none rounded-lg border-border bg-surface p-2 shadow-lg"
+          style={{ zIndex: BOARD_Z.tagsPopover }}
         >
           {tags.length > 0 ? (
             <div className="flex flex-wrap gap-1 mb-2">
@@ -207,8 +195,8 @@ export function TagsEditor({
               </span>
             )}
           </form>
-        </div>
-      )}
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }

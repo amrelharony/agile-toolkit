@@ -20,6 +20,7 @@ import {
   PaletteRow,
   SectionDivider,
   patchAll,
+  sharedValue,
   type SectionProps,
 } from "./shared";
 
@@ -39,6 +40,7 @@ export function CardSection({
       <PaletteRow
         label="Accent"
         colors={PAINT_COLORS}
+        current={sharedValue(cards, (o) => o.color)}
         onPick={(c) => patchAll(onPatch, cards, { color: c } as Partial<WhiteboardCard>)}
       />
       {cards.length === 1 && onOpenCardDetail && (

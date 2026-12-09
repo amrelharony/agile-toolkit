@@ -91,6 +91,7 @@ import { BoardStatusSlot, useBoardStatus, useSayBoardStatus } from "./board-stat
 import type { BoardStatusId } from "../lib/pick-status";
 import type { VoiceInput } from "../hooks/use-voice-input";
 import {
+  afterBoardChromeSettles,
   readBoardInsets,
   readBoardSafeClientRect,
   readBoardSafeRect,
@@ -101,6 +102,12 @@ import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useAiPanel, useAiPanelSync } from "../hooks/use-ai-panel";
 import { useStageChromeInsets } from "../hooks/use-stage-chrome-insets";
 import type { TouchLongPress } from "../hooks/use-canvas-touch-gestures";
+import { useUndoToast } from "../hooks/use-undo-toast";
+import { panRectIntoView, type OversizeReveal } from "@/lib/whiteboard/canvas-transform";
+import { DRAG_SLOP_PX, pastDragSlop } from "../lib/gesture-constants";
+import { titleTabBox } from "../lib/board-hit-test";
+import { StyleSheet } from "./style-sheet";
+import { MoreSheet } from "./more-sheet";
 
 interface WhiteboardCanvasProps {
   boardId: string;
@@ -278,7 +285,7 @@ export function WhiteboardCanvas({
   // The AI insights: the synced flag on wider screens, a sheet held here
   // on a compact board (use-ai-panel). The clusters and insights are
   // worked out only while it's open.
-  const { open: showAIPanel, close: closeAIPanel } = useAiPanel();
+  const { open: showAIPanel, close: closeAIPanel, toggle: toggleAIPanel } = useAiPanel();
   useAiPanelSync();
   const aiAutoFocus = useBoardChromeStore((s) => s.sheetFocus);
   const showMiniMap = useCanvasStore((s) => s.showMiniMap);
@@ -327,7 +334,11 @@ export function WhiteboardCanvas({
   // Who's on the board, for that menu's rows.
   const boardRole: BoardRole = readOnly ? (canComment ? "commenter" : "viewer") : "editor";
   const { log } = useHistoryLogger("canvas");
-  const { pushSnapshot, pushUndoEffect, discardSnapshot, undo, redo } = useCanvasUndoStack(boardId);
+  const { pushSnapshot, pushUndoEffect, discardSnapshot, isTopSnapshot, undo, redo } =
+    useCanvasUndoStack(boardId);
+  // "Deleted 3 objects · Undo" after Delete and Cut, and after a finger's
+  // move of several objects.
+  const offerUndo = useUndoToast({ boardId, isTopSnapshot, undo });
 
   // Ephemeral interaction state (drag / resize / marquee / drawing /
   // pendingConnectorFromId / dragGuides) is keyed implicitly by boardId.
@@ -353,6 +364,9 @@ export function WhiteboardCanvas({
       setBoardMenu(null);
       setHoldAt(null);
       setSelectMore(false);
+      // The selection's sheets go with the board.
+      useBoardChromeStore.getState().closeSheet("style");
+      useBoardChromeStore.getState().closeSheet("more");
     };
   }, [boardId, setSelectMore, setCardDetailId, setActiveCommentThreadId]);
   useEffect(() => {
@@ -470,6 +484,14 @@ export function WhiteboardCanvas({
     for (const o of objects) m.set(o.id, o);
     return m;
   }, [objects]);
+  // The selected objects still on the board, for the property bar, the
+  // status slot's count and a compact board's Style and More sheets. The
+  // selection can keep ids whose objects went (Cmd+Z doesn't touch it, a
+  // collaborator can delete one): they count for nothing.
+  const selectedObjects = useMemo(
+    () => selection.map((id) => objectsById.get(id)).filter((o): o is WhiteboardObject => !!o),
+    [selection, objectsById]
+  );
   // Top z across the board — refreshed only when the object array
   // identity changes. Replaces the prior `nextZAbove(objects)` calls,
   // which were O(n) per invocation and got hot on pointer-down for
@@ -572,7 +594,7 @@ export function WhiteboardCanvas({
       ? (members.find((m) => m.id === followUserId)?.name ?? "someone")
       : null,
     spotlight: shownSpotlight !== null,
-    selectionCount: selection.length,
+    selectionCount: selectedObjects.length,
     presenting: presentationFrameIndex !== null,
   });
   useSayBoardStatus(boardStatus);
@@ -1252,6 +1274,7 @@ export function WhiteboardCanvas({
     getEdgePanRect,
     pushSnapshot,
     pushUndoEffect,
+    onUndoable: offerUndo,
     log,
     logActivity,
   });
@@ -1291,6 +1314,9 @@ export function WhiteboardCanvas({
     if (useCanvasStore.getState().drag) setDrag(null);
     fire("long-press-confirm");
   }, [setDrag]);
+  // On a compact board the selection bar's More sheet stands in for that
+  // menu: it has the menu's actions and the rest.
+  const openMoreSheet = useCallback(() => useBoardChromeStore.getState().openSheet("more"), []);
   const selectionAllLocked = useMemo(
     () => selection.length > 0 && selection.every((id) => objectsById.get(id)?.locked),
     [selection, objectsById]
@@ -1460,6 +1486,7 @@ export function WhiteboardCanvas({
     pushSnapshot,
     undo,
     redo,
+    onUndoable: offerUndo,
     log,
     logActivity,
     readOnly,
@@ -1480,6 +1507,132 @@ export function WhiteboardCanvas({
       },
     },
   });
+
+  // A compact board's Style and More are the selection's: they close as it
+  // clears (its objects all gone counts: an Undo of what made them, a
+  // collaborator's delete), and when the board stops being compact or
+  // editable, the tool leaves Select or the slides start.
+  const boardSheet = useBoardChromeStore((s) => s.sheet);
+  const selectionSheet = boardSheet === "style" || boardSheet === "more" ? boardSheet : null;
+  const nothingSelected = selectedObjects.length === 0;
+  useEffect(() => {
+    if (!selectionSheet) return;
+    if (
+      nothingSelected ||
+      !compactBoard ||
+      readOnly ||
+      tool !== "select" ||
+      presentationFrameIndex !== null
+    ) {
+      useBoardChromeStore.getState().closeSheet(selectionSheet);
+    }
+  }, [selectionSheet, nothingSelected, compactBoard, readOnly, tool, presentationFrameIndex]);
+
+  // A compact board brings a finger's selection into the room its chrome
+  // leaves (lib/board-safe-rect: the top bar, the bottom row, Amr, an open
+  // Style peek), so the selection bar and the peek never sit over what
+  // they act on. A pan only, the least that does it: never a zoom, and
+  // nothing when it is in view already. `ids`: only those of it (what a
+  // tap just added), not the whole selection. `oversize`: what one larger
+  // than the room does (canvas-transform's OversizeReveal): a finger's tap
+  // keeps what it tapped where it is; the Style peek opening, with no
+  // finger on it, makes it fill the room the peek leaves.
+  const revealSelection = useCallback(
+    (ids: readonly string[] | undefined, oversize: OversizeReveal) => {
+      const viewport = viewportRef.current;
+      if (!viewport || !isCompactBoardViewport()) return;
+      const s = useCanvasStore.getState();
+      if (s.drag || s.resize || s.rotation || s.presentationFrameIndex !== null) return;
+      const byId = objectsByIdRef.current;
+      let bbox: Rect | null = null;
+      for (const id of ids ?? s.selection) {
+        const o = byId.get(id);
+        if (!o) continue;
+        const r = normalizedRect(o);
+        // A frame's or kanban's name tab stands over its top edge, and is
+        // what a finger picks it by: counted in, so the pan never leaves
+        // that name under the top bar. Its height only (its width is an
+        // estimate, lib/board-hit-test).
+        const tab = titleTabBox(o);
+        const box = tab ? { ...r, y: r.y + tab.y, h: r.h - tab.y } : r;
+        bbox = bbox ? rectUnion(bbox, box) : box;
+      }
+      if (!bbox) return;
+      const next = panRectIntoView(s.camera, bbox, readBoardSafeRect(viewport, size, true), {
+        oversize,
+      });
+      if (next !== s.camera) setCamera(next);
+    },
+    [viewportRef, size, setCamera]
+  );
+  // A tap: a finger that went down and up in place and added to the
+  // selection, or chose another. What it added is revealed, not the rest:
+  // in Select more the camera mustn't jump to the whole selection on each
+  // add (the new one slides out from under the finger), nor at all when a
+  // tap takes one out. Read a frame after it lifts, once the press's own
+  // handlers have set the selection. A drag moves the selection itself,
+  // and a second finger makes a pinch: neither reveals.
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!compactBoard || !viewport) return;
+    let press: { id: number; x: number; y: number; selection: readonly string[] } | null = null;
+    let frame = 0;
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType !== "touch") return;
+      press = press
+        ? null
+        : {
+            id: e.pointerId,
+            x: e.clientX,
+            y: e.clientY,
+            selection: useCanvasStore.getState().selection,
+          };
+    };
+    const onUp = (e: PointerEvent) => {
+      const p = press;
+      if (!p || e.pointerId !== p.id) return;
+      press = null;
+      if (e.type === "pointercancel") return;
+      if (pastDragSlop(e.clientX - p.x, e.clientY - p.y, DRAG_SLOP_PX.touch)) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const before = new Set(p.selection);
+        const added = useCanvasStore.getState().selection.filter((id) => !before.has(id));
+        if (added.length > 0) revealSelection(added, "keep");
+      });
+    };
+    viewport.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("pointerup", onUp, true);
+    window.addEventListener("pointercancel", onUp, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      viewport.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("pointerup", onUp, true);
+      window.removeEventListener("pointercancel", onUp, true);
+    };
+  }, [compactBoard, viewportRef, revealSelection]);
+  // The Style peek, as it opens and as another object takes it over: its
+  // selection kept clear of it once it is laid out and has slid in (read
+  // mid-slide, it is most of its height lower than where it settles).
+  // While it stays open, only what joins the selection is revealed, as
+  // for a tap (and kept where it is: a tap may have joined it).
+  const selectionKey = selection.join(",");
+  // What it has revealed since it opened (null: closed, or nothing yet).
+  const peekRevealedRef = useRef<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    if (boardSheet !== "style" || !compactBoard || !selectionKey) {
+      peekRevealedRef.current = null;
+      return;
+    }
+    const now = useCanvasStore.getState().selection;
+    const before = peekRevealedRef.current;
+    const ids = before ? now.filter((id) => !before.has(id)) : undefined;
+    if (ids?.length === 0) return;
+    return afterBoardChromeSettles(() => {
+      peekRevealedRef.current = new Set(now);
+      revealSelection(ids, ids ? "keep" : "fill");
+    });
+  }, [boardSheet, compactBoard, selectionKey, revealSelection]);
 
   // The board menu's rows, at the point the finger was held.
   const boardMenuActions = useMemo<BoardMenuActions>(() => {
@@ -1744,6 +1897,7 @@ export function WhiteboardCanvas({
             chromeInsets={chromeInsets}
             viewportHeight={size.h}
             viewportWidth={size.w}
+            isCoarse={inputClass.isCoarse}
             propertyBar={
               editingObjectId
                 ? null
@@ -1770,9 +1924,7 @@ export function WhiteboardCanvas({
         !marquee &&
         !editingObjectId && (
           <PropertyPanel
-            selection={selection
-              .map((id) => objectsById.get(id))
-              .filter((o): o is WhiteboardObject => !!o)}
+            selection={selectedObjects}
             selectionBbox={selectionBbox}
             camera={camera}
             viewportHeight={size.h}
@@ -1783,10 +1935,12 @@ export function WhiteboardCanvas({
             onPickRandomSticky={randomStickies.length >= 2 ? onPickRandomSticky : undefined}
             isCoarse={inputClass.isCoarse}
             chromeInsets={chromeInsets}
+            keepOnCompact={readOnly}
           />
         )}
 
-      {/* Touch long-press menu for the selection (editors only). */}
+      {/* Touch long-press menu for the selection (editors only); on a
+          compact board, the selection bar's More sheet instead. */}
       {!readOnly && (
         <CanvasObjectMenu
           viewportRef={viewportRef}
@@ -1794,7 +1948,30 @@ export function WhiteboardCanvas({
           canOpen={canOpenObjectMenu}
           allLocked={selectionAllLocked}
           onOpen={onObjectMenuOpen}
+          onCompactMenu={openMoreSheet}
         />
+      )}
+
+      {/* A compact board's selection sheets, opened from its selection bar
+          (the page's bottom row): editors only, the guest board's too. */}
+      {!readOnly && (
+        <>
+          <StyleSheet
+            selection={selectedObjects}
+            onPatch={onPatchStyles}
+            onOpenCardDetail={setCardDetailId}
+          />
+          <MoreSheet
+            boardId={boardId}
+            selection={selectedObjects}
+            objectsById={objectsById}
+            onAlign={onAlign}
+            onDistribute={onDistribute}
+            onPickRandomSticky={randomStickies.length >= 2 ? onPickRandomSticky : undefined}
+            // The guest board has no AI insights to open.
+            onOpenAi={isGuest ? undefined : toggleAIPanel}
+          />
+        </>
       )}
 
       {/* Touch long-press menu for bare board (every role, its own rows). */}
