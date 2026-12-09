@@ -48,8 +48,9 @@ const nextConfig = {
   // webpack worker past 7 GB, over the 8 GB, no-swap Standard build machine,
   // and every production build was killed for running out of memory. Measured
   // on preview builds of the same commit: with the cache off the build peaked
-  // at 5.9 GB and took 5 minutes, about as long as with the cache. Local
-  // builds and CI keep the cache (CI starts without one anyway).
+  // at 5.9 GB and took 5 minutes, about as long as with the cache. A local
+  // `npm run build` and CI keep the cache (CI starts without one anyway); a
+  // local `vercel build` sets VERCEL=1 too, so it builds the way Vercel does.
   // scripts/next-build.mjs deletes the stale cache, so Vercel stops uploading it.
   webpack(config, { dev }) {
     if (!dev && process.env.VERCEL === "1") config.cache = false;
