@@ -651,6 +651,15 @@ describe("CanvasClient on a compact board", () => {
     expect(root).not.toHaveAttribute(BOARD_COMPACT_ATTR);
   });
 
+  it("lets focus scroll nothing for Amr's band while it is the page", () => {
+    // A phone's page keeps focus scrolling clear of Amr's bands; a compact
+    // board's dock and pill stand in the bottom one, and the page is held
+    // still, so focus coming back to them would slide the board up.
+    const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
+    expect(css).toMatch(/scroll-padding-bottom: var\(--amr-band-bottom, 0px\);/);
+    expect(css).toMatch(/\nhtml\[data-board-compact\] \{\s*scroll-padding: 0;\s*\}/);
+  });
+
   it("takes the sidebar's rail away while it is the page, on wider screens only", () => {
     // Below md the sidebar is the header's drawer, left as it was.
     const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
