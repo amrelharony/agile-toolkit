@@ -12,13 +12,18 @@
 export const TOUCH_HIT_PX = 44;
 
 /**
- * A control drawn in the world layer, which scales with the board (a mind
- * map's collapse toggle): its hit area TOUCH_HIT_PX on screen at the
- * board's zoom (BOARD_ZOOM_VAR, lib/thin-stroke-hit), never under the
- * control's own size. The 44 is TOUCH_HIT_PX.
+ * A control drawn in the world layer, which scales with the board, on its
+ * object's top-right corner (a mind map's collapse toggle): its hit area
+ * TOUCH_HIT_PX on screen at the board's zoom (BOARD_ZOOM_VAR,
+ * lib/thin-stroke-hit), never under the control's own size. It grows up
+ * and to the right, out over the board, from the control's bottom-left:
+ * no further into the object than the control itself, so a finger's tap,
+ * second tap or drag on the object's body stays the object's at any zoom.
+ * The 44 is TOUCH_HIT_PX. A finger's corner handle gives way to it
+ * (lib/handle-subset's avoid).
  */
-export const WORLD_TOUCH_HIT_CLASS =
-  "pointer-coarse:before:absolute pointer-coarse:before:content-[''] pointer-coarse:before:[inset:calc((100%_-_max(100%,44px/var(--board-zoom,1)))/2)]";
+export const WORLD_CORNER_TOUCH_HIT_CLASS =
+  "pointer-coarse:before:absolute pointer-coarse:before:content-[''] pointer-coarse:before:bottom-0 pointer-coarse:before:left-0 pointer-coarse:before:h-[max(100%,44px/var(--board-zoom,1))] pointer-coarse:before:w-[max(100%,44px/var(--board-zoom,1))]";
 
 /**
  * A 24 px control over the board, in screen px (a comment pin): 12 px more

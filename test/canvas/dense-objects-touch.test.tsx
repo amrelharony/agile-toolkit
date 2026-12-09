@@ -69,7 +69,10 @@ import {
   stepTableColumn,
   tableFractions,
 } from "@/app/(tools)/canvas/lib/table-edit";
-import { KANBAN_HEADER_HIT_CLASS, WORLD_TOUCH_HIT_CLASS } from "@/app/(tools)/canvas/lib/touch-hit";
+import {
+  KANBAN_HEADER_HIT_CLASS,
+  WORLD_CORNER_TOUCH_HIT_CLASS,
+} from "@/app/(tools)/canvas/lib/touch-hit";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { FORCE_COMPACT_ATTR, FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
 import type { WhiteboardObject, WhiteboardTable } from "@/lib/stores/workspace-types";
@@ -767,14 +770,18 @@ describe("a mind map's collapse toggle", () => {
   });
   const toggle = () => screen.getByRole("button", { name: /(Collapse|Expand) children/ });
 
-  it("is 44 px on screen to a finger, drawn at 22", () => {
+  it("is 44 px on screen to a finger, drawn at 22, grown out over the board, not into the node", () => {
     reset([root, child]);
     renderBoard();
     select("m1");
     const classes = toggle().className.split(/\s+/).filter(Boolean);
-    for (const c of WORLD_TOUCH_HIT_CLASS.split(" ")) expect(classes).toContain(c);
+    for (const c of WORLD_CORNER_TOUCH_HIT_CLASS.split(" ")) expect(classes).toContain(c);
     // At the board's zoom: 44 screen px however far out it is.
-    expect(WORLD_TOUCH_HIT_CLASS).toContain("44px/var(--board-zoom,1)");
+    expect(WORLD_CORNER_TOUCH_HIT_CLASS).toContain("44px/var(--board-zoom,1)");
+    // From its bottom-left, the node's side: up and to the right only.
+    expect(classes).toContain("pointer-coarse:before:bottom-0");
+    expect(classes).toContain("pointer-coarse:before:left-0");
+    expect(classes.some((c) => c.includes("inset"))).toBe(false);
     // A fine pointer keeps the drawn box.
     for (const c of classes) expect(c.startsWith("pointer-coarse:")).toBe(true);
     expect(toggle().style).toMatchObject({
