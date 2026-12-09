@@ -11,6 +11,7 @@ import {
 import type { AmrCorner, AmrSide } from "@/components/agent/mascot/amr-geometry";
 import { amrBandCss, amrReserve, type AmrReserve } from "../lib/amr-reserve";
 import { dockPlacement, isDockColumn } from "../lib/thumb-dock-layout";
+import { useBoardChromeStore } from "./use-board-chrome-store";
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -162,6 +163,16 @@ export function useBoardBottomRow(
   }, [compact, stageRef]);
 
   const column = compact && isDockColumn(box.stageW, box.stageH);
+
+  // The sheets read it (the chrome store's dockColumn): with the dock a
+  // column, a sheet opens beside it, even where the screen itself is a
+  // little taller than wide (a split screen's half) and its orientation
+  // says portrait. The board, not the screen, decides.
+  const setDockColumn = useBoardChromeStore((s) => s.setDockColumn);
+  useIsomorphicLayoutEffect(() => {
+    setDockColumn(column);
+    return () => setDockColumn(false);
+  }, [column, setDockColumn]);
 
   // The room the row takes, published while it shows (measured again as
   // the dock turns into a column or back, in the same frame).

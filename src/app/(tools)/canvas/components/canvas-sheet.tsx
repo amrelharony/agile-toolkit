@@ -30,6 +30,7 @@ import {
 import { BOARD_Z } from "../lib/layers";
 import { KEYBOARD_PROXY_SELECTOR } from "../hooks/use-edit-on-touch";
 import { DOCK_SHEET_LEFT_VAR, DOCK_SHEET_RIGHT_VAR } from "../hooks/use-board-bottom-row";
+import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useBoardPortalState } from "./board-portal-host";
 
 /**
@@ -394,7 +395,13 @@ export function CanvasSheet({
   // for the board's host rather than rendering in place first.
   const open = openProp && !portal.waiting;
   const compact = useCompactBoard();
-  const landscape = useMediaQuery("(orientation: landscape)");
+  // Held sideways: the screen says so, or the board's dock is a column
+  // (use-board-bottom-row decides that by the board's own shape, which a
+  // split screen's half can make wider than tall while the screen is not).
+  // Either way the sheet opens beside the column, not over it.
+  const orientationLandscape = useMediaQuery("(orientation: landscape)");
+  const dockColumn = useBoardChromeStore((s) => s.dockColumn);
+  const landscape = orientationLandscape || dockColumn;
   const amrCorner = useMascotStore((s) => s.corner);
   const placement = sheetPlacement(compact, landscape, amrCorner);
   const modal = placement !== "panel" && size !== "peek" && modalProp !== false;

@@ -95,6 +95,7 @@ import {
 } from "@/app/(tools)/canvas/components/canvas-sheet";
 import { SelectionActionBar } from "@/app/(tools)/canvas/components/selection-action-bar";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { stickyFixture } from "./object-fixtures";
 import {
@@ -317,12 +318,15 @@ describe("CanvasClient held sideways", () => {
   const restores: Array<() => void> = [];
   let corner: AmrCorner;
 
+  /** Whether the screen itself says it is held sideways (most tests: yes). */
+  let screenLandscape = true;
+
   /** A matching media list: a compact board on a touch screen, held sideways. */
   function list(media: string): MediaQueryList {
     const matches =
       media === COMPACT_BOARD_MEDIA ||
       media === "(pointer: coarse)" ||
-      media === "(orientation: landscape)";
+      (media === "(orientation: landscape)" && screenLandscape);
     return {
       matches,
       media,
@@ -388,6 +392,7 @@ describe("CanvasClient held sideways", () => {
   });
   afterEach(() => {
     cleanup();
+    screenLandscape = true;
     while (restores.length) restores.pop()!();
     window.matchMedia = realMatchMedia;
     window.innerWidth = realW;
@@ -456,6 +461,23 @@ describe("CanvasClient held sideways", () => {
     expect(document.documentElement.style.getPropertyValue(DOCK_SHEET_RIGHT_VAR)).toBe(
       `${812 - box.left + 8}px`
     );
+  });
+
+  it("opens its sheets beside the column where the screen is a little taller than wide", async () => {
+    // A split screen's top half: 360 x 372 says portrait, but the board
+    // under the header is 360 x 316, wider than tall, so the dock is a
+    // column. A bottom sheet would cover the column's slots.
+    useMascotStore.setState({ corner: "bottomRight" });
+    screenLandscape = false;
+    layOut(360, 372);
+    render(<CanvasClient />);
+    const board = await stage();
+    const dock = within(board).getByRole("toolbar", { name: "Board tools" });
+    expect(dock).toHaveAttribute(DOCK_COLUMN_ATTR, "left");
+    expect(useBoardChromeStore.getState().dockColumn).toBe(true);
+    act(() => useBoardChromeStore.getState().openSheet("tools"));
+    const sheet = await screen.findByRole("dialog", { name: "Tools" });
+    expect(sheet.closest("[data-sheet-placement]")).toHaveAttribute("data-sheet-placement", "left");
   });
 
   it("takes the column's room back off when the board goes", async () => {
