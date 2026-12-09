@@ -58,16 +58,24 @@ export const SHEET_BOTTOM = "var(--amr-band-bottom, env(safe-area-inset-bottom, 
 /** Past the app's left rail where there is one (a landscape phone from md). */
 const SHEET_LEFT = "var(--app-rail, 0px)";
 
+/** The room a side sheet keeps past the dock's column on its side, as CSS (0px with none). */
+function dockRoom(placement: "left" | "right"): string {
+  return `var(${placement === "left" ? DOCK_SHEET_LEFT_VAR : DOCK_SHEET_RIGHT_VAR}, 0px)`;
+}
+
 /**
  * A side sheet's edges and corners on the screen's side: flush with it,
  * past the app's rail, or, while the dock is a column on that side (a
  * landscape board: use-board-bottom-row's DOCK_SHEET_*_VAR), 8 px past
  * the column, so it stays in view and in reach. Off the edge, the sheet
  * gets the border and the rounded corners it has on its inner side
- * (min() makes them nothing while the variable is unset).
+ * (min() makes them nothing while the variable is unset), and pads its
+ * content clear of the notch only by what of the notch it doesn't already
+ * clear (the column stands past it): its placement class's `pl-safe` /
+ * `pr-safe`, as much as is left.
  */
 export function sideSheetEdge(placement: "left" | "right"): CSSProperties {
-  const dock = `var(${placement === "left" ? DOCK_SHEET_LEFT_VAR : DOCK_SHEET_RIGHT_VAR}, 0px)`;
+  const dock = dockRoom(placement);
   const round = `min(0.75rem, ${dock})`;
   if (placement === "left") {
     return {
@@ -75,6 +83,7 @@ export function sideSheetEdge(placement: "left" | "right"): CSSProperties {
       borderLeftWidth: `min(1px, ${dock})`,
       borderTopLeftRadius: round,
       borderBottomLeftRadius: round,
+      paddingLeft: `max(0px, calc(env(safe-area-inset-left, 0px) - ${dock}))`,
     };
   }
   return {
@@ -82,7 +91,28 @@ export function sideSheetEdge(placement: "left" | "right"): CSSProperties {
     borderRightWidth: `min(1px, ${dock})`,
     borderTopRightRadius: round,
     borderBottomRightRadius: round,
+    paddingRight: `max(0px, calc(env(safe-area-inset-right, 0px) - ${dock}))`,
   };
+}
+
+/** A side sheet's width at each size: at most this, and this share of the screen. */
+const SIDE_SHEET_WIDTH: Readonly<Record<CanvasSheetSize, readonly [string, string]>> = {
+  full: ["28rem", "70vw"],
+  half: ["22rem", "50vw"],
+  peek: ["18rem", "45vw"],
+};
+
+/**
+ * A side sheet's width: its share of the screen less the room it keeps
+ * past the dock's column (sideSheetEdge). Side sheets open on the side
+ * away from Amr, so moved in past the column at their old width they'd
+ * reach that much further towards him (under his figure at 640 px wide):
+ * this way the far edge comes no further in than a sheet flush with the
+ * screen's edge did.
+ */
+export function sideSheetWidth(placement: "left" | "right", size: CanvasSheetSize): string {
+  const [cap, share] = SIDE_SHEET_WIDTH[size];
+  return `min(${cap}, calc(${share} - ${dockRoom(placement)}))`;
 }
 
 /** The sheet's bottom edge with `kb` px of keyboard up. */
@@ -178,13 +208,12 @@ function sheetStyle(
     if (size === "half") return { ...base, height: `min(50dvh, ${room})` };
     return { ...base, maxHeight: `min(45dvh, ${room})` };
   }
-  const width =
-    size === "full"
-      ? "min(28rem, 70vw)"
-      : size === "half"
-        ? "min(22rem, 50vw)"
-        : "min(18rem, 45vw)";
-  return { ...sideSheetEdge(placement), top: SHEET_TOP, bottom, width };
+  return {
+    ...sideSheetEdge(placement),
+    top: SHEET_TOP,
+    bottom,
+    width: sideSheetWidth(placement, size),
+  };
 }
 
 const PLACEMENT_CLASS: Record<CanvasSheetPlacement, string> = {

@@ -88,7 +88,11 @@ import {
   dockColumnRoomVar,
   useBoardBottomRow,
 } from "@/app/(tools)/canvas/hooks/use-board-bottom-row";
-import { sheetPlacement, sideSheetEdge } from "@/app/(tools)/canvas/components/canvas-sheet";
+import {
+  sheetPlacement,
+  sideSheetEdge,
+  sideSheetWidth,
+} from "@/app/(tools)/canvas/components/canvas-sheet";
 import { SelectionActionBar } from "@/app/(tools)/canvas/components/selection-action-bar";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -603,11 +607,54 @@ describe("side sheets held sideways", () => {
       borderLeftWidth: `min(1px, var(${DOCK_SHEET_LEFT_VAR}, 0px))`,
       borderTopLeftRadius: `min(0.75rem, var(${DOCK_SHEET_LEFT_VAR}, 0px))`,
       borderBottomLeftRadius: `min(0.75rem, var(${DOCK_SHEET_LEFT_VAR}, 0px))`,
+      // Clear of the notch only by what the column doesn't already clear.
+      paddingLeft: `max(0px, calc(env(safe-area-inset-left, 0px) - var(${DOCK_SHEET_LEFT_VAR}, 0px)))`,
     });
     expect(sideSheetEdge("right")).toMatchObject({
       right: `var(${DOCK_SHEET_RIGHT_VAR}, 0px)`,
       borderRightWidth: `min(1px, var(${DOCK_SHEET_RIGHT_VAR}, 0px))`,
+      paddingRight: `max(0px, calc(env(safe-area-inset-right, 0px) - var(${DOCK_SHEET_RIGHT_VAR}, 0px)))`,
     });
+  });
+
+  it("are narrower by the room they keep past the column, so they reach no nearer Amr", () => {
+    expect(sideSheetWidth("left", "full")).toBe(
+      `min(28rem, calc(70vw - var(${DOCK_SHEET_LEFT_VAR}, 0px)))`
+    );
+    expect(sideSheetWidth("right", "half")).toBe(
+      `min(22rem, calc(50vw - var(${DOCK_SHEET_RIGHT_VAR}, 0px)))`
+    );
+    expect(sideSheetWidth("left", "peek")).toBe(
+      `min(18rem, calc(45vw - var(${DOCK_SHEET_LEFT_VAR}, 0px)))`
+    );
+    // The far edge, px, of a sheet `room` px off the edge on a w-wide
+    // screen at a `rem` root: its width as the CSS above lays out.
+    const farEdge = (w: number, room: number, capRem: number, share: number, rem = REM) =>
+      room + Math.min(capRem * rem, share * w - room);
+    // 640 x 360, the column ending about 62 px in: the full sheet ends at
+    // 448 px, as a flush one did, clear of Amr's figure from 500 px.
+    const amrLeft = (w: number) => w - 8 - 132;
+    expect(farEdge(640, 70, 28, 0.7)).toBe(448);
+    expect(farEdge(640, 70, 28, 0.7)).toBeLessThan(amrLeft(640));
+    // 667 x 375 at 110% and 125% text: still clear of him.
+    expect(farEdge(667, 76, 28, 0.7, 17.6)).toBeLessThan(amrLeft(667));
+    expect(farEdge(667, 80, 28, 0.7, 20)).toBeLessThan(amrLeft(667));
+    // And no sheet reaches past its share of the screen, the furthest a
+    // flush one could (which, at 70% of it, is clear of Amr from 640 px).
+    for (const [w, room] of [
+      [640, 70],
+      [667, 76],
+      [812, 114],
+    ]) {
+      for (const [cap, share] of [
+        [28, 0.7],
+        [22, 0.5],
+        [18, 0.45],
+      ]) {
+        expect(farEdge(w, room, cap, share)).toBeLessThanOrEqual(share * w + 0.001);
+        expect(share * w).toBeLessThan(amrLeft(w));
+      }
+    }
   });
 });
 
