@@ -926,7 +926,7 @@ export function CanvasClient() {
           {/* An open mic's Listening pill, live region and errors: one
             place for every layout, on show over the slides and the
             board's sheets too (it renders into the portal host). */}
-          {!readOnly && activeBoardId && <VoiceStatus voice={voice} />}
+          {!readOnly && activeBoardId && <VoiceStatus voice={voice} stageRef={canvasViewportRef} />}
           {!presenting && (
             <ZoomControls
               onFit={onFit}

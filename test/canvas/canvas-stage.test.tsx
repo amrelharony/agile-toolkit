@@ -461,7 +461,12 @@ describe("VoiceStatus", () => {
     {
       error = null,
       wrap = (status) => status,
-    }: { error?: string | null; wrap?: (status: ReactNode) => ReactNode } = {}
+      stage,
+    }: {
+      error?: string | null;
+      wrap?: (status: ReactNode) => ReactNode;
+      stage?: HTMLElement;
+    } = {}
   ) {
     const { VoiceStatus } = await vi.importActual<
       typeof import("@/app/(tools)/canvas/components/voice-input-button")
@@ -476,9 +481,111 @@ describe("VoiceStatus", () => {
       subscribe: () => () => {},
       getState: () => state,
     };
-    render(<>{wrap(<VoiceStatus voice={voice} />)}</>);
+    render(
+      <>{wrap(<VoiceStatus voice={voice} stageRef={stage ? { current: stage } : undefined} />)}</>
+    );
     return voice;
   }
+
+  /** A desktop stage from (80, 120) to (1260, 760), its toolbar 56 px down into it. */
+  function desktopStage() {
+    const box = (el: HTMLElement, top: number, right: number, bottom: number, left: number) => {
+      el.getBoundingClientRect = () =>
+        ({
+          top,
+          right,
+          bottom,
+          left,
+          x: left,
+          y: top,
+          width: right - left,
+          height: bottom - top,
+          toJSON: () => ({}),
+        }) as DOMRect;
+      return el;
+    };
+    const stage = box(document.createElement("div"), 120, 1260, 760, 80);
+    const toolbar = box(document.createElement("div"), 132, 900, 176, 440);
+    toolbar.setAttribute("data-board-chrome", "top");
+    stage.append(toolbar);
+    document.body.append(stage);
+    return { stage, box };
+  }
+
+  it("stands inside the stage on a board that isn't compact, under its toolbar", async () => {
+    const { stage, box } = desktopStage();
+    try {
+      await renderStatus(true, { error: "Microphone blocked", stage });
+      const pill = screen.getByTestId("voice-listening-pill");
+      expect(pill).toHaveAttribute("data-voice-spot", "stage");
+      // Off the screen's foot: no bottom, its own top and width.
+      expect(pill.className).not.toMatch(/(^|\s)bottom-\[/);
+      expect(pill).toHaveClass("fixed", "-translate-x-1/2", BOARD_Z.voiceListening);
+      expect(pill.style.top).toBe("max(184px, calc(var(--header-h, 56px) + 8px))");
+      expect(pill.style.left).toBe(`${(88 + 1252) / 2}px`);
+      expect(pill.style.maxWidth).toBe(`${1252 - 88}px`);
+      // The error under it.
+      const alert = screen.getByRole("alert");
+      expect(alert.style.top).toBe("calc(max(184px, calc(var(--header-h, 56px) + 8px)) + 52px)");
+      expect(alert.className).not.toMatch(/(^|\s)bottom-\[/);
+      // An open panel on the right: it keeps to the left of it.
+      const panel = box(document.createElement("div"), 200, 1268, 788, 948);
+      panel.setAttribute("data-sheet-placement", "panel");
+      document.body.append(panel);
+      const { useBoardChromeStore } =
+        await import("@/app/(tools)/canvas/hooks/use-board-chrome-store");
+      try {
+        act(() => useBoardChromeStore.getState().openSheet("board"));
+        expect(pill.style.left).toBe(`${(88 + 940) / 2}px`);
+        expect(pill.style.maxWidth).toBe(`${940 - 88}px`);
+      } finally {
+        act(() => useBoardChromeStore.getState().closeSheet());
+        panel.remove();
+      }
+    } finally {
+      stage.remove();
+    }
+  });
+
+  it("keeps a compact board's places and Amr's sheet's, stage or no stage", async () => {
+    const { stage } = desktopStage();
+    const real = window.matchMedia;
+    window.matchMedia = ((query: string) =>
+      ({
+        matches: query === COMPACT_BOARD_MEDIA,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList) as typeof window.matchMedia;
+    try {
+      await renderStatus(true, { stage });
+      const pill = screen.getByTestId("voice-listening-pill");
+      expect(pill).not.toHaveAttribute("data-voice-spot");
+      expect(pill).toHaveClass("compact-board:hidden");
+      expect(pill.getAttribute("style")).toBeNull();
+    } finally {
+      window.matchMedia = real;
+      stage.remove();
+    }
+  });
+
+  it("goes over Amr's sheet as before while it's open", async () => {
+    const { stage } = desktopStage();
+    try {
+      await renderStatus(true, { stage });
+      const pill = screen.getByTestId("voice-listening-pill");
+      expect(pill).toHaveAttribute("data-voice-spot", "stage");
+      await act(async () => {
+        document.documentElement.setAttribute("data-amr-sheet", "");
+      });
+      expect(pill).not.toHaveAttribute("data-voice-spot");
+      expect(pill).toHaveClass(BOARD_Z.voiceOverAmrSheet);
+      expect(pill.className).toMatch(/(^|\s)top-\[var\(--amr-toast-top,/);
+    } finally {
+      document.documentElement.removeAttribute("data-amr-sheet");
+      stage.remove();
+    }
+  });
 
   it("shows an open mic's pill with Stop, and says what it hears", async () => {
     const voice = await renderStatus(true);
