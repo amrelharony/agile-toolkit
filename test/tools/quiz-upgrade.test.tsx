@@ -624,6 +624,8 @@ describe("drafting questions", () => {
     expect(screen.getAllByText("Check this").length).toBeGreaterThan(0);
   });
 
+  // A full quiz draws all 80 question rows, and each query and click goes
+  // over them: on a loaded CI runner it took half of vitest's 5 s default.
   it("says a full quiz is full", async () => {
     const full = Array.from({ length: QUIZ_CAPS.bankItems }, (_, i) => q(`qq_${i}`));
     await openQuizzes(quiz({ id: "quiz_a", questions: full }));
@@ -631,7 +633,7 @@ describe("drafting questions", () => {
     fireEvent.change(await screen.findByLabelText(/^Topic/), { target: { value: "Reviews" } });
     expect(button("Draft without AI")).toHaveAttribute("aria-disabled", "true");
     expect(screen.getAllByText("This quiz is full.").length).toBeGreaterThan(0);
-  });
+  }, 15_000);
 });
 
 describe("practice", () => {

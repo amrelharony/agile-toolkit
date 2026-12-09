@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -147,6 +147,14 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+// The agent parity tests import the action registry, which loads every tool's
+// actions. Warm it once here, so the first of them doesn't pay that cold
+// import inside its own 5 s.
+beforeAll(async () => {
+  await import("@/lib/actions/tools/okrs");
+  await import("@/lib/actions/registry");
 });
 
 /* ── The forms ──────────────────────────────────────────────────────── */

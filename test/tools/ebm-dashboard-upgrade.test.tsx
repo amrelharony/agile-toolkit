@@ -65,6 +65,7 @@ import { EbmDashboardClient } from "@/app/(tools)/ebm-dashboard/ebm-dashboard-cl
 import { EXAMPLE_STRATEGIC_GOAL } from "@/app/(tools)/ebm-dashboard/example";
 import { EBM_DASHBOARD_ACTIONS } from "@/lib/history/event-actions";
 import { todayIso } from "@/lib/sprints/series";
+import { toolsWithNextSteps } from "@/lib/tools/next-steps";
 
 const NOW = "2026-11-01T00:00:00.000Z";
 const metric = (over: Partial<ProductMetric> = {}): ProductMetric => ({
@@ -733,8 +734,7 @@ describe("the export", () => {
     expect(md).toContain("not endorsed by Scrum.org");
   });
 
-  it("declares a next step", async () => {
-    const { toolsWithNextSteps } = await import("@/lib/tools/next-steps");
+  it("declares a next step", () => {
     expect(toolsWithNextSteps()).toContain("ebm-dashboard");
   });
 });

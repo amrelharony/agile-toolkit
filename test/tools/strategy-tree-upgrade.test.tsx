@@ -495,17 +495,24 @@ describe("sends, each with Undo", () => {
     expect(screen.queryByRole("button", { name: /^Test as a hypothesis: / })).toBeNull();
   });
 
+  // A nearly full row: 15 s (see nearlyFull).
   it("makes no hypothesis or epic when the tree's row can't hold the link", async () => {
     const full = nearlyFull(lvt());
     seed([full]);
     renderPage();
+    // Ask under Customers order again: a button query over the whole page
+    // names the buttons of all 130 parts each time.
+    const branch = () => screen.getByRole("list", { name: "Under Customers order again" });
+    await waitFor(branch);
     fireEvent.click(
-      await screen.findByRole("button", {
+      within(branch()).getByRole("button", {
         name: "Test as a hypothesis: Favourites make reordering easy",
       })
     );
     fireEvent.click(
-      screen.getByRole("button", { name: "Put on the roadmap: Favourites on the home screen" })
+      within(branch()).getByRole("button", {
+        name: "Put on the roadmap: Favourites on the home screen",
+      })
     );
     expect(hypotheses()).toEqual([]);
     expect(ws().epicRoadmaps).toEqual([]);
@@ -513,7 +520,7 @@ describe("sends, each with Undo", () => {
     expect(toastSpy).not.toHaveBeenCalled();
     expect(logged(STRATEGY_TREE_ACTIONS.BET_SENT)).toEqual([]);
     expect(stored()).toEqual(full);
-  });
+  }, 15_000);
 
   it("says the Hypothesis Tracker is full instead of a click that does nothing", async () => {
     const filler = (believe: string): HypothesisTracker => ({
@@ -674,6 +681,7 @@ describe("drafting branches", () => {
     ]);
   });
 
+  // 150 parts, drawn again on each click: 15 s, as for a nearly full row.
   it("adds all up to the cap and says how many parts were left out", async () => {
     const nodes = [node("v", null, 0, "Good dinners")];
     for (let n = 1; n < 145; n++) nodes.push(node(`x${n}`, "v", 1, `Goal ${n}`));
@@ -687,8 +695,9 @@ describe("drafting branches", () => {
       screen.getByText("5 parts were left out: a tree holds at most 150.")
     ).toBeInTheDocument();
     expect(strategyMapProblems(stored()!, undefined)).toEqual([]);
-  });
+  }, 15_000);
 
+  // A nearly full row: 15 s (see nearlyFull).
   it("adds nothing, says nothing was added and logs nothing when the draft won't fit the row", async () => {
     // Room for a link, not for a drafted branch.
     const full = nearlyFull(tree("lean-value-tree", [node("v", null, 0, "Good dinners")]), 120);
@@ -703,7 +712,7 @@ describe("drafting branches", () => {
     expect(screen.getByText(TOO_BIG)).toBeInTheDocument();
     expect(toastSpy).not.toHaveBeenCalled();
     expect(logged(STRATEGY_TREE_ACTIONS.DRAFT_ACCEPTED)).toEqual([]);
-  });
+  }, 15_000);
 });
 
 describe("export and links", () => {
