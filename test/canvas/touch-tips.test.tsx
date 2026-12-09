@@ -201,6 +201,9 @@ describe("CanvasTouchTips", () => {
       "utf8"
     );
     expect(src.match(/<CanvasTouchTips\b/g)).toHaveLength(1);
-    expect(src).toMatch(/\{objects\.length > 0 && \(?\s*<CanvasTouchTips\b/);
+    // And not while presenting (presentation-touch has the behaviour).
+    expect(src).toMatch(
+      /\{objects\.length > 0 && presentationFrameIndex === null && \(?\s*<CanvasTouchTips\b/
+    );
   });
 });

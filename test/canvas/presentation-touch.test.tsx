@@ -35,6 +35,7 @@ import {
 } from "@/app/(tools)/canvas/components/presentation-mode";
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { PresenceChips } from "@/app/(tools)/canvas/components/canvas-overlays";
+import { TOUCH_TIPS_SEEN_KEY } from "@/app/(tools)/canvas/components/canvas-touch-tips";
 import { useBoardBottomRow } from "@/app/(tools)/canvas/hooks/use-board-bottom-row";
 import { amrFigureBox, amrReservePx } from "@/app/(tools)/canvas/lib/amr-reserve";
 import { notePenDown, notePenUp } from "@/app/(tools)/canvas/lib/palm-rejection";
@@ -574,6 +575,31 @@ describe("on the board", () => {
       expect(document.querySelector("[data-resize-handle]")).not.toBeNull();
     } finally {
       window.matchMedia = matchMedia;
+    }
+  });
+
+  it("keeps a first visit's touch tips for after the presentation", () => {
+    const matchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query === "(pointer: coarse)",
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+    window.localStorage.removeItem(TOUCH_TIPS_SEEN_KEY);
+    try {
+      render(<WhiteboardCanvas boardId={BOARD} />);
+      // They'd stand under the bar, and point to a dock that's gone.
+      expect(screen.queryByRole("note", { name: "Touch tips" })).toBeNull();
+      act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
+      expect(screen.getByRole("note", { name: "Touch tips" })).toBeInTheDocument();
+    } finally {
+      window.matchMedia = matchMedia;
+      window.localStorage.removeItem(TOUCH_TIPS_SEEN_KEY);
     }
   });
 

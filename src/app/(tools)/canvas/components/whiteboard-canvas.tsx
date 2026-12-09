@@ -2416,8 +2416,10 @@ export function WhiteboardCanvas({
           object: an empty board shows the "Start your board" card
           (canvas-client), which sits in the tips' band on a phone or a
           short landscape board, and its hint (EmptyCanvasHint) already
-          gives the drag to pan and the pinch. Back to empty, they go. */}
-      {objects.length > 0 && (
+          gives the drag to pan and the pinch. Back to empty, they go.
+          Not while presenting: they'd stand under the presentation's bar
+          and point to a dock that's gone. */}
+      {objects.length > 0 && presentationFrameIndex === null && (
         <CanvasTouchTips
           enabled={inputClass.isCoarse}
           readOnly={readOnly}
