@@ -44,6 +44,7 @@ export function useHandleSubset({
   coarse,
   knobMayGoUnder,
   avoid = NO_HANDLES,
+  over = NO_HANDLES,
 }: {
   /** The selection's box, world units (null: nothing selected). */
   bbox: Rect | null;
@@ -73,6 +74,12 @@ export function useHandleSubset({
    * handlesOver).
    */
   avoid?: readonly ResizeHandle[];
+  /**
+   * Handles whose finger's targets would lie over the drawn controls
+   * themselves, not just their hit areas: where `avoid` would leave no
+   * handle, only these give way.
+   */
+  over?: readonly ResizeHandle[];
 }): { handles: readonly ResizeHandle[]; knobUnder: boolean } {
   const box = bbox ? screenBox(bbox, camera) : null;
   const one = box !== null && handleTier(box.w, box.h, coarse) === "one";
@@ -104,8 +111,8 @@ export function useHandleSubset({
   let keep = resizing;
   if (one && !keep) {
     const was = corner.current;
-    keep = moving && was?.key === selectionKey ? was.at : farthestCorner(box, safe, avoid);
+    keep = moving && was?.key === selectionKey ? was.at : farthestCorner(box, safe, avoid, over);
     corner.current = { key: selectionKey, at: keep };
   }
-  return { handles: handleSubset(box, safe, keep, coarse, avoid), knobUnder };
+  return { handles: handleSubset(box, safe, keep, coarse, avoid, over), knobUnder };
 }

@@ -41,7 +41,11 @@ import type { ResizeHandle } from "../use-canvas-store";
  * control would take every tap meant for it. The
  * handles whose targets would lie over one (handlesOver) are `avoid`ed:
  * left out of the subset, and never a small selection's one corner (on a
- * short one, both corners of the control's side can reach it).
+ * short one, both corners of the control's side can reach it). Where
+ * that would leave no handle at all (a timer zoomed far out, its buttons'
+ * hit areas reaching every corner), only the handles `over` the drawn
+ * controls themselves give way: a handle may take the edge of a hit area,
+ * never the button a finger aims at.
  */
 
 /** A mouse's handle: an 8 px square, its own target. */
@@ -180,15 +184,18 @@ const TIE_PX = 0.5;
  * The corner of `box` (on screen) that lies deepest in `safe`, the board's
  * safe rect in the same px: the one farthest from the chrome. With no safe
  * rect, and on a tie, the bottom-right. Never one of `avoid` (the next in
- * the tie order instead), unless every corner is.
+ * the tie order instead), unless every corner is: then never one `over` a
+ * drawn control, unless every corner is that too.
  */
 export function farthestCorner(
   box: Rect,
   safe: Rect | null,
-  avoid: readonly ResizeHandle[] = []
+  avoid: readonly ResizeHandle[] = [],
+  over: readonly ResizeHandle[] = []
 ): ResizeHandle {
-  const allowed = CORNER_PREFERENCE.filter((c) => !avoid.includes(c));
-  const corners = allowed.length > 0 ? allowed : CORNER_PREFERENCE;
+  const clear = CORNER_PREFERENCE.filter((c) => !avoid.includes(c));
+  const offDrawn = CORNER_PREFERENCE.filter((c) => !over.includes(c));
+  const corners = clear.length > 0 ? clear : offDrawn.length > 0 ? offDrawn : CORNER_PREFERENCE;
   if (!safe) return corners[0];
   let best: ResizeHandle = corners[0];
   let bestDepth = -Infinity;
@@ -216,17 +223,19 @@ const ONE_CORNER = Object.fromEntries(ALL_HANDLES.map((h) => [h, [h]])) as unkno
  * it started to move (so it doesn't hop from side to side as the object
  * crosses the board's middle). `avoid`: handles whose targets would lie
  * over a control of the selected object (handlesOver), which don't show
- * (keep aside).
+ * (keep aside); `over`: those over the drawn controls themselves, which
+ * alone give way where `avoid` would leave no handle.
  */
 export function handleSubset(
   box: Rect,
   safe: Rect | null,
   keep: ResizeHandle | null = null,
   coarse = false,
-  avoid: readonly ResizeHandle[] = []
+  avoid: readonly ResizeHandle[] = [],
+  over: readonly ResizeHandle[] = []
 ): readonly ResizeHandle[] {
   const tier = handleTier(box.w, box.h, coarse);
-  if (tier === "one") return ONE_CORNER[keep ?? farthestCorner(box, safe, avoid)];
+  if (tier === "one") return ONE_CORNER[keep ?? farthestCorner(box, safe, avoid, over)];
   const tiered =
     tier === "all"
       ? ALL_HANDLES
@@ -235,6 +244,7 @@ export function handleSubset(
         : Math.abs(box.w) >= Math.abs(box.h)
           ? WIDE_ENDS
           : TALL_ENDS;
-  const shown = avoid.length > 0 ? tiered.filter((h) => !avoid.includes(h)) : tiered;
+  const clear = avoid.length > 0 ? tiered.filter((h) => !avoid.includes(h)) : tiered;
+  const shown = clear.length > 0 ? clear : tiered.filter((h) => !over.includes(h));
   return keep && !shown.includes(keep) ? [...shown, keep] : shown;
 }

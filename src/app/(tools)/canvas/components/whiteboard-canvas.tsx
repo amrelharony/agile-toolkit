@@ -1850,17 +1850,28 @@ export function WhiteboardCanvas({
       objects.some((o) => o.type === "mindMapNode" && o.parentNodeId === id)
     );
   }, [inputClass.isCoarse, selection, objectsById, editingObjectId, objects]);
-  const handlesAvoid = useMemo<readonly ResizeHandle[]>(() => {
-    if (!inputClass.isCoarse || selection.length !== 1 || !selectionBbox) return NO_HANDLES;
+  const handlesAvoid = useMemo<{
+    avoid: readonly ResizeHandle[];
+    over: readonly ResizeHandle[];
+  }>(() => {
+    const none = { avoid: NO_HANDLES, over: NO_HANDLES };
+    if (!inputClass.isCoarse || selection.length !== 1 || !selectionBbox) return none;
     const one = objectsById.get(selection[0]);
-    if (!one) return NO_HANDLES;
-    // The controls, on screen.
+    if (!one) return none;
+    // The controls, on screen, with their hit areas (controls) and as drawn
+    // (drawn): where giving way to the first would leave no handle, the
+    // handles give way to the second only.
     const controls: Rect[] = [];
+    const drawn: Rect[] = [];
     if (selectedHasToggle && one.type === "mindMapNode") {
-      controls.push(screenBox(collapseToggleBox(one), camera));
+      const toggle = screenBox(collapseToggleBox(one), camera);
+      controls.push(toggle);
+      drawn.push(toggle);
     }
     if (one.type === "timer") {
-      controls.push(pairTouchHitBox(screenBox(timerButtonsBox(one), camera)));
+      const buttons = screenBox(timerButtonsBox(one), camera);
+      controls.push(pairTouchHitBox(buttons));
+      drawn.push(buttons);
     }
     const pinned = commentThreads.find((t) => t.objectId === one.id);
     if (pinned) {
@@ -1868,10 +1879,13 @@ export function WhiteboardCanvas({
       const x = (p.x - camera.x) * camera.zoom - PIN_PX / 2;
       const y = (p.y - camera.y) * camera.zoom - PIN_PX / 2;
       controls.push({ x, y, w: PIN_PX, h: PIN_PX });
+      drawn.push({ x, y, w: PIN_PX, h: PIN_PX });
     }
-    if (controls.length === 0) return NO_HANDLES;
-    const avoid = handlesOver(screenBox(selectionBbox, camera), controls);
-    return avoid.length > 0 ? avoid : NO_HANDLES;
+    if (controls.length === 0) return none;
+    const box = screenBox(selectionBbox, camera);
+    const avoid = handlesOver(box, controls);
+    if (avoid.length === 0) return none;
+    return { avoid, over: handlesOver(box, drawn) };
   }, [
     inputClass.isCoarse,
     selection,
@@ -1892,7 +1906,8 @@ export function WhiteboardCanvas({
     rotating: !!rotation,
     coarse: inputClass.isCoarse,
     knobMayGoUnder: inputClass.isCoarse && compactBoard && !readOnly,
-    avoid: handlesAvoid,
+    avoid: handlesAvoid.avoid,
+    over: handlesAvoid.over,
   });
 
   // The board menu's rows, at the point the finger was held.
