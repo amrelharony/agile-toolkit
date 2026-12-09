@@ -63,6 +63,36 @@ export function toLocalPoint(o: WhiteboardObject, world: Vec2): Vec2 {
   return { x: dx + r.w / 2, y: dy + r.h / 2 };
 }
 
+/**
+ * The world box (axis-aligned) around `local`, a rect in the object's own
+ * frame (toLocalPoint's): its corners turned with the object about its
+ * centre.
+ */
+export function localBoxToWorld(o: WhiteboardObject, local: Rect): Rect {
+  const r = normalizedRect(o);
+  const cx = r.x + r.w / 2;
+  const cy = r.y + r.h / 2;
+  const deg = o.type === "kanban" ? 0 : (o.rotation ?? 0);
+  const rad = (deg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const corners = [
+    [local.x, local.y],
+    [local.x + local.w, local.y],
+    [local.x, local.y + local.h],
+    [local.x + local.w, local.y + local.h],
+  ].map(([x, y]) => {
+    const dx = x - r.w / 2;
+    const dy = y - r.h / 2;
+    return { x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos };
+  });
+  const xs = corners.map((c) => c.x);
+  const ys = corners.map((c) => c.y);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+}
+
 /** A rough average glyph width of the board's sans, in ems. */
 const GLYPH_EM = 0.6;
 
@@ -227,4 +257,32 @@ export function tableCellAt(
     }
   }
   return { row: Math.max(0, row), col: Math.max(0, col) };
+}
+
+/**
+ * Where cell (`row`, `col`) is drawn in the table's own frame
+ * (toLocalPoint's), with tableCellAt's grid: its rows as tall as rendered
+ * (`rowHeights`, shared equally when missing or not laid out yet) and
+ * scrolled by the table's own `scroll`. Null for an empty table.
+ */
+export function tableCellBox(
+  table: { w: number; h: number; rows: readonly (readonly string[])[] },
+  fractions: readonly number[],
+  rowHeights: readonly number[],
+  cell: { row: number; col: number },
+  scroll: Vec2 = { x: 0, y: 0 }
+): Rect | null {
+  const numRows = table.rows.length;
+  const numCols = table.rows[0]?.length ?? 0;
+  if (numRows === 0 || numCols === 0) return null;
+  const row = Math.min(Math.max(0, cell.row), numRows - 1);
+  const col = Math.min(Math.max(0, cell.col), numCols - 1);
+  const width = (i: number) => (fractions[i] ?? 1 / numCols) * Math.abs(table.w);
+  const measured = rowHeights.length === numRows && rowHeights.every((h) => h > 0);
+  const height = (i: number) => (measured ? rowHeights[i] : Math.abs(table.h) / numRows);
+  let x = 0;
+  for (let i = 0; i < col; i++) x += width(i);
+  let y = 0;
+  for (let i = 0; i < row; i++) y += height(i);
+  return { x: x - scroll.x, y: y - scroll.y, w: width(col), h: height(row) };
 }

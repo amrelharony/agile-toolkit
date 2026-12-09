@@ -106,7 +106,8 @@ import type { TouchLongPress } from "../hooks/use-canvas-touch-gestures";
 import { useUndoToast } from "../hooks/use-undo-toast";
 import { panRectIntoView, type OversizeReveal } from "@/lib/whiteboard/canvas-transform";
 import { DRAG_SLOP_PX, pastDragSlop } from "../lib/gesture-constants";
-import { titleTabBox } from "../lib/board-hit-test";
+import { localBoxToWorld, tableCellBox, titleTabBox } from "../lib/board-hit-test";
+import { tableFractions } from "../lib/table-edit";
 import { StyleSheet } from "./style-sheet";
 import { MoreSheet } from "./more-sheet";
 import { KeyboardProxy } from "./keyboard-proxy";
@@ -1713,7 +1714,9 @@ export function WhiteboardCanvas({
   // the object lands under it), once the chrome is where it settles. A
   // pan only, never a zoom. On a compact board, or for an edit a finger or
   // a pen opened (a tablet's keyboard covers its board too): a mouse's
-  // leaves the view be.
+  // leaves the view be. A table's edited cell, not the whole table (taller
+  // than the room above a phone's keyboard as it often is), and again as
+  // the editor moves to another cell.
   const revealEditing = useCallback(
     (id: string) => {
       const viewport = viewportRef.current;
@@ -1724,13 +1727,38 @@ export function WhiteboardCanvas({
       const r = normalizedRect(o);
       // A frame's or kanban's name is edited in its tab, over its top edge.
       const tab = titleTabBox(o);
-      const box = tab ? { x: r.x + tab.x, y: r.y + tab.y, w: tab.w, h: tab.h } : r;
+      let box = tab ? { x: r.x + tab.x, y: r.y + tab.y, w: tab.w, h: tab.h } : r;
+      if (o.type === "table" && s.tableCell?.id === id) {
+        const root = Array.from(
+          viewport.querySelectorAll<HTMLElement>('[data-canvas-object-kind="table"]')
+        ).find((el) => el.dataset.canvasObjectId === id);
+        const cell = tableCellBox(
+          { w: r.w, h: r.h, rows: o.rows ?? [] },
+          tableFractions(o),
+          Array.from(root?.querySelectorAll("tr") ?? [], (tr) => tr.offsetHeight),
+          s.tableCell,
+          { x: root?.scrollLeft ?? 0, y: root?.scrollTop ?? 0 }
+        );
+        // As much of the cell as shows inside the table's box (its rows
+        // scroll within it); the whole table when none of it does.
+        const x = Math.max(0, cell?.x ?? 0);
+        const y = Math.max(0, cell?.y ?? 0);
+        const w = Math.min(r.w, (cell?.x ?? 0) + (cell?.w ?? 0)) - x;
+        const h = Math.min(r.h, (cell?.y ?? 0) + (cell?.h ?? 0)) - y;
+        if (cell && w > 0 && h > 0) box = localBoxToWorld(o, { x, y, w, h });
+      }
       const next = panRectIntoView(s.camera, box, readBoardSafeRect(viewport, size, compactBoard));
       if (next !== s.camera) setCamera(next);
     },
     [viewportRef, size, compactBoard, setCamera]
   );
   const revealEditingAgainRef = useRef<(() => void) | null>(null);
+  // The edited table's cell, which the reveal follows from cell to cell.
+  const editingCell = useCanvasStore((s) =>
+    s.tableCell && s.tableCell.id === s.editingObjectId
+      ? `${s.tableCell.row},${s.tableCell.col}`
+      : null
+  );
   useEffect(() => {
     if (editingObjectId === null || (!compactBoard && !lastPressWasTouch())) return;
     const id = editingObjectId;
@@ -1750,7 +1778,7 @@ export function WhiteboardCanvas({
       vv?.removeEventListener("resize", reveal);
       vv?.removeEventListener("scroll", reveal);
     };
-  }, [editingObjectId, compactBoard, revealEditing]);
+  }, [editingObjectId, editingCell, compactBoard, revealEditing]);
   const onEditBarPlaced = useCallback(() => revealEditingAgainRef.current?.(), []);
 
   // A compact board's edit bar (edit-accessory-bar), in the bottom row's
