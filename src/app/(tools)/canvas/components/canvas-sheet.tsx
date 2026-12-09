@@ -29,6 +29,7 @@ import {
 } from "@/lib/whiteboard/keyboard";
 import { BOARD_Z } from "../lib/layers";
 import { KEYBOARD_PROXY_SELECTOR } from "../hooks/use-edit-on-touch";
+import { DOCK_SHEET_LEFT_VAR, DOCK_SHEET_RIGHT_VAR } from "../hooks/use-board-bottom-row";
 import { useBoardPortalState } from "./board-portal-host";
 
 /**
@@ -56,6 +57,33 @@ export const SHEET_TOP = "calc(var(--header-h, 56px) + var(--amr-band-top, 0px))
 export const SHEET_BOTTOM = "var(--amr-band-bottom, env(safe-area-inset-bottom, 0px))";
 /** Past the app's left rail where there is one (a landscape phone from md). */
 const SHEET_LEFT = "var(--app-rail, 0px)";
+
+/**
+ * A side sheet's edges and corners on the screen's side: flush with it,
+ * past the app's rail, or, while the dock is a column on that side (a
+ * landscape board: use-board-bottom-row's DOCK_SHEET_*_VAR), 8 px past
+ * the column, so it stays in view and in reach. Off the edge, the sheet
+ * gets the border and the rounded corners it has on its inner side
+ * (min() makes them nothing while the variable is unset).
+ */
+export function sideSheetEdge(placement: "left" | "right"): CSSProperties {
+  const dock = `var(${placement === "left" ? DOCK_SHEET_LEFT_VAR : DOCK_SHEET_RIGHT_VAR}, 0px)`;
+  const round = `min(0.75rem, ${dock})`;
+  if (placement === "left") {
+    return {
+      left: `max(${SHEET_LEFT}, ${dock})`,
+      borderLeftWidth: `min(1px, ${dock})`,
+      borderTopLeftRadius: round,
+      borderBottomLeftRadius: round,
+    };
+  }
+  return {
+    right: dock,
+    borderRightWidth: `min(1px, ${dock})`,
+    borderTopRightRadius: round,
+    borderBottomRightRadius: round,
+  };
+}
 
 /** The sheet's bottom edge with `kb` px of keyboard up. */
 export function sheetBottom(kb: number): string {
@@ -156,8 +184,7 @@ function sheetStyle(
       : size === "half"
         ? "min(22rem, 50vw)"
         : "min(18rem, 45vw)";
-  const edge = placement === "left" ? { left: SHEET_LEFT } : { right: 0 };
-  return { ...edge, top: SHEET_TOP, bottom, width };
+  return { ...sideSheetEdge(placement), top: SHEET_TOP, bottom, width };
 }
 
 const PLACEMENT_CLASS: Record<CanvasSheetPlacement, string> = {

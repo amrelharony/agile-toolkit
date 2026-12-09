@@ -85,8 +85,9 @@ export function editBarWidthRem(keys: readonly string[], named: boolean): number
  * From what container width (the bar's box) each set's names show, and
  * its longer keys widen for them: editBarWidthRem(keys, true), written out
  * so the content scan sees the classes (test/canvas/touch-text-editing
- * checks them against it). Short screens (a landscape phone) never show
- * names, as the dock doesn't.
+ * checks them against it). A short board (a landscape phone's, the
+ * stage's `board-short:` height query) never shows names, as the dock
+ * doesn't.
  */
 export const EDIT_BAR_NAMES_FROM: Readonly<Record<EditBarKeySet, { name: string; wide: string }>> =
   {
@@ -374,11 +375,7 @@ function BarButton({
       <Icon className="h-5 w-5" aria-hidden="true" />
       <span
         aria-hidden="true"
-        className={cn(
-          "text-xs leading-none whitespace-nowrap",
-          fit.name,
-          "[@media(max-height:400px)]:!hidden"
-        )}
+        className={cn("text-xs leading-none whitespace-nowrap", fit.name, "board-short:!hidden")}
       >
         {label}
       </span>

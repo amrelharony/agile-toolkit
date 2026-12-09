@@ -220,9 +220,10 @@ describe("ThumbDock", () => {
       expect(name).toHaveTextContent(b.getAttribute("aria-label")!);
       expect(name).toHaveAttribute("aria-hidden", "true");
       expect(name).toHaveClass("text-xs");
-      // On a short screen (a landscape phone) the names go: 44 px squares.
-      expect(b).toHaveClass("[@media(max-height:400px)]:h-11");
-      expect(name).toHaveClass("[@media(max-height:400px)]:hidden");
+      // On a short board (a landscape phone's, by the stage's own height
+      // query) the names go: 44 px squares.
+      expect(b).toHaveClass("board-short:h-11");
+      expect(name).toHaveClass("board-short:hidden");
     }
     expect(DOCK_SLOT_H_REM).toBe(3);
     // The tool slots say which is on; Tools says it opens a sheet.

@@ -10,7 +10,7 @@ import {
 } from "react";
 import type { AmrCorner, AmrSide } from "@/components/agent/mascot/amr-geometry";
 import { amrBandCss, amrReserve, type AmrReserve } from "../lib/amr-reserve";
-import { dockPlacement } from "../lib/thumb-dock-layout";
+import { dockPlacement, isDockColumn } from "../lib/thumb-dock-layout";
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -40,6 +40,32 @@ export const CHROME_BOTTOM_VAR = "--board-chrome-bottom";
  */
 export const DOCK_ROOM_VAR = "--board-dock-room";
 
+/**
+ * On the dock while it's a column (a landscape board), the side it's on:
+ * "left" or "right". Measured for the room it takes (dockColumnRoomVar).
+ */
+export const DOCK_COLUMN_ATTR = "data-dock-column";
+
+/**
+ * On the stage while the dock is a column on `side`: its width and a
+ * 0.5rem gap. The row's edge on that side moves past it (the row is the
+ * pill's then), and so does what keeps to the row's box (the status slot,
+ * the touch tips, the empty-board hint); the column steps back out by as
+ * much (thumb-dock's Dock). Unset otherwise.
+ */
+export function dockColumnRoomVar(side: AmrSide): string {
+  return `--board-dock-col-${side}`;
+}
+
+/**
+ * On the page's root while the dock is a column on that side: how far a
+ * side sheet on the same side keeps from the screen's edge, px, so the
+ * column stays in view and in reach beside it (canvas-sheet). Unset
+ * otherwise.
+ */
+export const DOCK_SHEET_LEFT_VAR = "--board-dock-left";
+export const DOCK_SHEET_RIGHT_VAR = "--board-dock-right";
+
 /** The px in 1rem, laid out (a browser's text size setting changes it). */
 function readRemPx(): number {
   const probe = document.createElement("div");
@@ -66,6 +92,11 @@ export interface BottomRowInput {
 export interface BottomRow {
   /** The room kept for Amr (the stage's --board-amr-reserve) and his side. */
   reserve: AmrReserve;
+  /**
+   * The dock is a column, on the side away from Amr: the board is
+   * landscape (lib/thumb-dock-layout's isDockColumn). Never lifted then.
+   */
+  column: boolean;
   /** The row goes over his spot, the full width (lib/thumb-dock-layout). */
   lifted: boolean;
   /** The side of the row he stands at: his, unless it's lifted over him. */
@@ -90,7 +121,13 @@ export function useBoardBottomRow(
   input: Readonly<BottomRowInput>
 ): BottomRow {
   const { compact, active, corner, mounted } = input;
-  const [box, setBox] = useState({ stageW: 0, viewportW: 0, viewportH: 0, remPx: 16 });
+  const [box, setBox] = useState({
+    stageW: 0,
+    stageH: 0,
+    viewportW: 0,
+    viewportH: 0,
+    remPx: 16,
+  });
 
   useIsomorphicLayoutEffect(() => {
     if (!compact) return;
@@ -99,12 +136,14 @@ export function useBoardBottomRow(
     const read = () => {
       const next = {
         stageW: stage.clientWidth,
+        stageH: stage.clientHeight,
         viewportW: window.innerWidth,
         viewportH: window.innerHeight,
         remPx: readRemPx(),
       };
       setBox((b) =>
         b.stageW === next.stageW &&
+        b.stageH === next.stageH &&
         b.viewportW === next.viewportW &&
         b.viewportH === next.viewportH &&
         b.remPx === next.remPx
@@ -122,7 +161,10 @@ export function useBoardBottomRow(
     };
   }, [compact, stageRef]);
 
-  // The room the row takes, published while it shows.
+  const column = compact && isDockColumn(box.stageW, box.stageH);
+
+  // The room the row takes, published while it shows (measured again as
+  // the dock turns into a column or back, in the same frame).
   useIsomorphicLayoutEffect(() => {
     if (!compact || !active) return;
     const stage = stageRef.current;
@@ -148,6 +190,7 @@ export function useBoardBottomRow(
         else chromeTop = Math.min(chromeTop, r.top);
       }
       chromeTop = Math.min(chromeTop, rowTop);
+      measureColumn(stage, root);
       const screen = root.clientHeight || window.innerHeight;
       stage.style.setProperty(DOCK_ROOM_VAR, `${Math.max(0, Math.round(bottom - rowTop))}px`);
       stage.style.setProperty(
@@ -169,7 +212,7 @@ export function useBoardBottomRow(
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: [DOCK_ROW_HIDDEN_ATTR],
+      attributeFilter: [DOCK_ROW_HIDDEN_ATTR, DOCK_COLUMN_ATTR],
     });
     window.addEventListener("resize", schedule);
     return () => {
@@ -180,23 +223,65 @@ export function useBoardBottomRow(
       stage.style.removeProperty(DOCK_ROOM_VAR);
       stage.style.removeProperty(CHROME_BOTTOM_VAR);
       root.style.removeProperty(CHROME_BOTTOM_VAR);
+      clearColumn(stage, root);
     };
-  }, [compact, active, stageRef]);
+  }, [compact, active, column, stageRef]);
 
   return useMemo(() => {
     const amr = { width: box.viewportW, height: box.viewportH, compact, corner, mounted };
     const reserve = amrReserve(amr);
     // Before the stage is measured, beside him (where it is at most widths).
-    const place = box.stageW > 0 ? dockPlacement(box.stageW, box.remPx, amr) : null;
+    // A column leaves the row to the pill, which always fits beside him.
+    const place = box.stageW > 0 && !column ? dockPlacement(box.stageW, box.remPx, amr) : null;
     const lifted = place?.lifted ?? false;
     const side = place && !place.beside ? null : reserve.side;
     const atAmr = "var(--board-amr-reserve)";
+    // The row's edge away from him: past the column on the column's side
+    // (the side away from him, the left with no Amr: thumb-dock's Dock).
+    const columnEdge: AmrSide = side === "left" ? "right" : "left";
+    const away = (edge: AmrSide) =>
+      column && edge === columnEdge
+        ? `calc(0.5rem + var(${dockColumnRoomVar(edge)}, 0px))`
+        : "0.5rem";
     const vars = {
       "--board-amr-reserve": reserve.css,
-      "--board-row-left": side === "left" ? atAmr : "0.5rem",
-      "--board-row-right": side === "right" ? atAmr : "0.5rem",
+      "--board-row-left": side === "left" ? atAmr : away("left"),
+      "--board-row-right": side === "right" ? atAmr : away("right"),
       "--board-row-bottom": lifted ? `calc(${amrBandCss(box.viewportW)} + 0.25rem)` : "0.5rem",
     } as CSSProperties;
-    return { reserve, lifted, side, vars };
-  }, [box, compact, corner, mounted]);
+    return { reserve, column, lifted, side, vars };
+  }, [box, column, compact, corner, mounted]);
+}
+
+/**
+ * The room the dock's column takes, published (dockColumnRoomVar on the
+ * stage, the sheets' DOCK_SHEET_*_VAR on the root), or cleared while
+ * there's no column.
+ */
+function measureColumn(stage: HTMLElement, root: HTMLElement) {
+  const column = stage.querySelector<HTMLElement>(`[${DOCK_COLUMN_ATTR}]`);
+  const r = column?.getBoundingClientRect();
+  if (!column || !r || r.width <= 0) {
+    clearColumn(stage, root);
+    return;
+  }
+  const edge: AmrSide = column.getAttribute(DOCK_COLUMN_ATTR) === "right" ? "right" : "left";
+  const other: AmrSide = edge === "left" ? "right" : "left";
+  stage.style.setProperty(dockColumnRoomVar(edge), `calc(${Math.round(r.width)}px + 0.5rem)`);
+  stage.style.removeProperty(dockColumnRoomVar(other));
+  // A sheet beside it starts 8 px past it.
+  const screenW = root.clientWidth || window.innerWidth;
+  const sheetEdge = edge === "left" ? Math.round(r.right) + 8 : Math.round(screenW - r.left) + 8;
+  root.style.setProperty(
+    edge === "left" ? DOCK_SHEET_LEFT_VAR : DOCK_SHEET_RIGHT_VAR,
+    `${sheetEdge}px`
+  );
+  root.style.removeProperty(edge === "left" ? DOCK_SHEET_RIGHT_VAR : DOCK_SHEET_LEFT_VAR);
+}
+
+function clearColumn(stage: HTMLElement, root: HTMLElement) {
+  stage.style.removeProperty(dockColumnRoomVar("left"));
+  stage.style.removeProperty(dockColumnRoomVar("right"));
+  root.style.removeProperty(DOCK_SHEET_LEFT_VAR);
+  root.style.removeProperty(DOCK_SHEET_RIGHT_VAR);
 }

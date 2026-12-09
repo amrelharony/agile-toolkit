@@ -50,7 +50,7 @@ import { BoardTopBar } from "./components/board-top-bar";
 import { BoardsSheet } from "./components/boards-sheet";
 import { PeopleSheet } from "./components/people-sheet";
 import { BoardMenuSheet } from "./components/board-menu-sheet";
-import { BoardBottomRow } from "./components/thumb-dock";
+import { BOARD_SIZE_CONTAINER, BoardBottomRow } from "./components/thumb-dock";
 import { BottomRowBar } from "./components/selection-action-bar";
 import { UtilityPill } from "./components/utility-pill";
 import { useBoardBottomRow } from "./hooks/use-board-bottom-row";
@@ -879,12 +879,15 @@ export function CanvasClient() {
           //     keeps for Amr on his side, and the row's box
           //     (--board-row-*), from useBoardBottomRow; none elsewhere.
           //     His corner is data-amr-corner.
+          //   - A compact board's stage is the `board` size container
+          //     (BOARD_SIZE_CONTAINER) its dock and edit bar follow.
           className={cn(
             "relative w-full rounded-lg border border-border overflow-hidden bg-bg board-stage",
             BOARD_VH,
             TOUCH_INPUT_FONT_FLOOR,
             !fillScreen.on && STAGE_HEIGHT,
-            COMPACT_STAGE
+            COMPACT_STAGE,
+            BOARD_SIZE_CONTAINER
           )}
           style={
             {
@@ -938,7 +941,11 @@ export function CanvasClient() {
             utility pill. The selection's Style peek takes its place, and
             the edit bar while an object's text is edited. */}
           {compact && !presenting && activeBoardId && (
-            <BoardBottomRow side={bottomRow.side} hidden={sheet === "style" || editingText}>
+            <BoardBottomRow
+              side={bottomRow.side}
+              column={bottomRow.column}
+              hidden={sheet === "style" || editingText}
+            >
               <BottomRowBar role={mode} />
               <UtilityPill
                 boardId={activeBoardId}

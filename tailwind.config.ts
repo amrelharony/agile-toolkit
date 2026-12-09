@@ -479,6 +479,17 @@ const config: Config = {
         `html[${FORCE_COMPACT_ATTR}] &`,
       ]);
     }),
+    // The compact board's stage is a size container named `board`
+    // (canvas-client's COMPACT_STAGE, the guest's board box), so what's in
+    // it can follow the board's own height, not the screen's: `board-short:`
+    // for a board 330 px tall or less (a landscape phone's, its dock and
+    // edit bar names gone: lib/thumb-dock-layout's BOARD_SHORT_REM), and
+    // `board-from-[NNrem]:` from a height (the dock's column slots). Never
+    // true off a compact board, where the stage is no container.
+    plugin(({ addVariant, matchVariant }) => {
+      addVariant("board-short", "@container board (max-height: 20.625rem)");
+      matchVariant("board-from", (value) => `@container board (min-height: ${value})`);
+    }),
     // `min-h-screen` is 100vh, which on a phone is the height with the
     // browser bars hidden: a card centred in it sits 40-80px low and the page
     // scrolls for nothing. `min-h-screen-dvh` uses the visible height, with

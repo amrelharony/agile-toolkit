@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { LayoutGrid, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { AmrSide } from "@/components/agent/mascot/amr-geometry";
@@ -11,7 +19,12 @@ import {
 } from "@/lib/whiteboard/keyboard";
 import { useCanvasStore, type CanvasTool } from "../use-canvas-store";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
-import { DOCK_ROW_ATTR, DOCK_ROW_HIDDEN_ATTR } from "../hooks/use-board-bottom-row";
+import {
+  DOCK_COLUMN_ATTR,
+  DOCK_ROW_ATTR,
+  DOCK_ROW_HIDDEN_ATTR,
+  dockColumnRoomVar,
+} from "../hooks/use-board-bottom-row";
 import { useBottomBarFocus } from "../hooks/use-bottom-bar-focus";
 import { BOARD_Z } from "../lib/layers";
 import { toolDef } from "../lib/tool-catalog";
@@ -31,19 +44,31 @@ export const DOCK_SLOT_SHOW: Readonly<Record<"text" | "freehand" | "sticky", str
 };
 
 /**
+ * The same as a column (a landscape board): from the stage's height in
+ * lib/thumb-dock-layout's DOCK_COLUMN_SHOW_FROM, by the stage's own height
+ * queries (`board-from-`).
+ */
+export const DOCK_COLUMN_SHOW: Readonly<Record<"text" | "freehand" | "sticky", string>> = {
+  text: "hidden board-from-[19.125rem]:flex",
+  freehand: "hidden board-from-[16.25rem]:flex",
+  sticky: "hidden board-from-[13.375rem]:flex",
+};
+
+/**
  * A dock slot: its icon over its name, in rem, so it grows with the text
- * size (lib/thumb-dock-layout's DOCK_SLOT_H_REM tall). On a short screen
- * (a landscape phone, its board about 330 px tall or less) the names go,
- * leaving a 44 px square named by its aria-label.
+ * size (lib/thumb-dock-layout's DOCK_SLOT_H_REM tall). On a short board
+ * (a landscape phone's, about 330 px tall or less: the stage's own height
+ * query, `board-short:`) the names go, leaving a 44 px square named by
+ * its aria-label.
  */
 const SLOT =
-  "h-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-accent [@media(max-height:400px)]:h-11";
+  "h-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-accent board-short:h-11";
 /** An editor's slot: 44 px wide, as lib/thumb-dock-layout counts it. */
 const SLOT_W = "w-11";
 /** A commenter's two slots: as wide as "Comment" needs, 44 px at least. */
 const SLOT_W_WIDE = "min-w-11 px-1.5";
 /** A slot's name, under its icon (the slot's aria-label says it too). */
-const SLOT_NAME = "text-xs leading-none whitespace-nowrap [@media(max-height:400px)]:hidden";
+const SLOT_NAME = "text-xs leading-none whitespace-nowrap board-short:hidden";
 const SLOT_ON = "bg-accent/20 text-accent";
 const SLOT_OFF = "text-sub hover:text-text hover:bg-surface-deep";
 /** A dock slot's classes, for the bar that takes the dock's place (selection-action-bar). */
@@ -54,9 +79,32 @@ export const DOCK_SLOT_CLASSES = {
   on: SLOT_ON,
   off: SLOT_OFF,
 } as const;
+/**
+ * On a compact board's stage (and the guest's board box): a size container
+ * named `board`, which the `board-short:` and `board-from-` variants query
+ * (tailwind.config.ts), so the dock and the edit bar follow the board's own
+ * height. Its size is the page's to give (a fill height, a flex share),
+ * never its content's, so containing it changes nothing else.
+ */
+export const BOARD_SIZE_CONTAINER =
+  "compact-board:[container-type:size] compact-board:[container-name:board]";
+
 /** The dock's and the pill's bar. */
 export const BOTTOM_BAR =
   "pointer-events-auto flex items-center gap-0.5 rounded-xl border border-border bg-surface/95 p-1 shadow-lg backdrop-blur-sm";
+/**
+ * The dock as a column, standing on the row's bottom edge (the board's,
+ * 0.5rem up) and reaching up: out of the row's flow, so the pill keeps
+ * the row to itself, and its slots as wide as the widest.
+ */
+export const DOCK_COLUMN = "absolute bottom-0 flex-col items-stretch";
+
+/** What the row tells the dock in it: a column or a row, and Amr's side. */
+interface BottomRowShape {
+  column: boolean;
+  side: AmrSide | null;
+}
+const BottomRowContext = createContext<BottomRowShape>({ column: false, side: null });
 
 /** The tools the dock has a slot of its own for. */
 const DOCK_TOOLS: ReadonlySet<CanvasTool> = new Set<CanvasTool>([
@@ -75,16 +123,25 @@ const DOCK_TOOLS: ReadonlySet<CanvasTool> = new Set<CanvasTool>([
  * too little room beside him (large text) it goes up over his spot. The
  * stage publishes the box (useBoardBottomRow's --board-row-*). The dock
  * comes first; the pill goes at the end by him, on the same line where
- * both fit (a landscape phone), else on a line above (flex-wrap-reverse).
- * The row is the dock's container, so the slots that show follow its width.
+ * both fit, else on a line above (flex-wrap-reverse). The row is the
+ * dock's container, so the slots that show follow its width.
+ *
+ * On a landscape board (`column`) the dock is a column instead, on the
+ * side away from Amr (the left with no Amr), standing on the board's
+ * bottom edge, and the row is the pill's: the stage moves the row's edge
+ * on that side past the column (useBoardBottomRow's dockColumnRoomVar),
+ * and the column steps back out to the board's edge by as much.
  */
 export function BoardBottomRow({
   side,
+  column = false,
   hidden = false,
   children,
 }: {
   /** The side Amr stands at (useBoardBottomRow's `side`), or null. */
   side: AmrSide | null;
+  /** The dock is a column (useBoardBottomRow's `column`). */
+  column?: boolean;
   /**
    * A peek stands in for it (the selection's Style): out of view, still
    * mounted, so focus goes back to the slot that opened the peek as it
@@ -94,22 +151,25 @@ export function BoardBottomRow({
   hidden?: boolean;
   children: ReactNode;
 }) {
+  const shape = useMemo(() => ({ column, side }), [column, side]);
   return (
-    <div
-      {...{ [DOCK_ROW_ATTR]: "" }}
-      {...{ [DOCK_ROW_HIDDEN_ATTR]: hidden ? "" : undefined }}
-      data-amr-side={side ?? "none"}
-      data-canvas-export-ignore="true"
-      className={cn(
-        "@container pointer-events-none absolute flex-wrap-reverse items-end gap-2",
-        hidden ? "hidden" : "flex",
-        side === "left" && "flex-row-reverse",
-        BOARD_Z.bottomRow
-      )}
-      style={ROW_BOX}
-    >
-      {children}
-    </div>
+    <BottomRowContext.Provider value={shape}>
+      <div
+        {...{ [DOCK_ROW_ATTR]: "" }}
+        {...{ [DOCK_ROW_HIDDEN_ATTR]: hidden ? "" : undefined }}
+        data-amr-side={side ?? "none"}
+        data-canvas-export-ignore="true"
+        className={cn(
+          "@container pointer-events-none absolute flex-wrap-reverse items-end gap-2",
+          hidden ? "hidden" : "flex",
+          side === "left" && "flex-row-reverse",
+          BOARD_Z.bottomRow
+        )}
+        style={ROW_BOX}
+      >
+        {children}
+      </div>
+    </BottomRowContext.Provider>
   );
 }
 
@@ -135,6 +195,7 @@ const ROW_BOX: CSSProperties = {
  * Comment on, a tap drops a comment there. A viewer has no dock.
  */
 export function ThumbDock({ commenter = false }: { commenter?: boolean }) {
+  const { column } = useContext(BottomRowContext);
   const tool = useCanvasStore((s) => s.tool);
   const setTool = useCanvasStore((s) => s.setTool);
   const sheet = useBoardChromeStore((s) => s.sheet);
@@ -191,7 +252,7 @@ export function ThumbDock({ commenter = false }: { commenter?: boolean }) {
         // Armed, the Pen opens its colour and width rather than toggling
         // off: say so, as Tools does.
         popup={pen && armed ? { label: "Pen colour and width", open: sheet === "pen" } : undefined}
-        className={id === "select" ? undefined : DOCK_SLOT_SHOW[id]}
+        className={id === "select" ? undefined : (column ? DOCK_COLUMN_SHOW : DOCK_SLOT_SHOW)[id]}
         onClick={() => {
           if (pen && armed) {
             if (sheet === "pen") closeSheet("pen");
@@ -240,20 +301,28 @@ export function ThumbDock({ commenter = false }: { commenter?: boolean }) {
 function Dock({ label, children }: { label: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useBottomBarFocus(ref);
+  const { column, side } = useContext(BottomRowContext);
+  // A column goes on the side away from Amr.
+  const edge = side === "left" ? "right" : "left";
   return (
     <div
       ref={ref}
       role="toolbar"
       aria-label={label}
+      aria-orientation={column ? "vertical" : undefined}
       {...{ [ROVING_TOOLBAR_ATTR]: "" }}
       onKeyDown={(e) => {
         rovingToolbarKeyDown(e);
       }}
       data-testid="thumb-dock"
-      // Fits keep above it (board-safe-rect); the toasts go over it.
-      data-board-chrome="bottom"
+      // Fits keep above it, or beside it as a column (board-safe-rect);
+      // the toasts go over it.
+      data-board-chrome={column ? edge : "bottom"}
+      {...{ [DOCK_COLUMN_ATTR]: column ? edge : undefined }}
       data-canvas-export-ignore="true"
-      className={BOTTOM_BAR}
+      className={cn(BOTTOM_BAR, column && DOCK_COLUMN)}
+      // Out to the board's edge, past the room the row keeps for it.
+      style={column ? { [edge]: `calc(-1 * var(${dockColumnRoomVar(edge)}, 0px))` } : undefined}
     >
       {children}
     </div>
