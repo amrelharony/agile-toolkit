@@ -577,6 +577,63 @@ describe("the More sheet's Table group", () => {
     expect(useBoardChromeStore.getState().sheet).toBe("more");
   });
 
+  it("picks the stepper's column itself, the sheet open over the board", () => {
+    reset([
+      tableFixture({
+        ...table,
+        rows: [
+          ["A", "B", "C"],
+          ["1", "2", "3"],
+        ],
+      }),
+    ]);
+    const { edit } = renderBoard();
+    select("t");
+    openMore();
+    const picker = within(group()).getByRole("group", { name: "Column" });
+    const prev = within(picker).getByRole("button", { name: "Previous column" });
+    const next = within(picker).getByRole("button", { name: "Next column" });
+    for (const b of [prev, next]) expect(b).toHaveClass("h-11", "w-11");
+    expect(within(picker).getByText("1 of 3")).toHaveAttribute("aria-live", "polite");
+    expect(prev).toBeDisabled();
+    // No tap on a cell asked for: the sheet's scrim would take it.
+    expect(within(group()).queryByText(/Tap a cell/)).toBeNull();
+
+    fireEvent.click(next);
+    fireEvent.click(next);
+    expect(within(picker).getByText("3 of 3")).toBeInTheDocument();
+    expect(next).toBeDisabled();
+    expect(state().tableCell).toEqual({ id: "t", row: 0, col: 2 });
+    const stepper = within(group()).getByRole("group", { name: "Column 3 width" });
+    fireEvent.click(within(stepper).getByRole("button", { name: "Make column 3 wider" }));
+    expect(findTable().columnFractions?.[2]).toBeCloseTo(1 / 3 + COLUMN_WIDTH_STEP);
+    expect(useBoardChromeStore.getState().sheet).toBe("more");
+
+    // Back one, from the cell a hold or an edit picked: its row is kept.
+    act(() => state().setTableCell({ id: "t", row: 1, col: 1 }));
+    fireEvent.click(prev);
+    expect(state().tableCell).toEqual({ id: "t", row: 1, col: 0 });
+    // Picking is no edit.
+    act(() => edit().undo());
+    expect(findTable().columnFractions).toBeUndefined();
+  });
+
+  it("wraps a stepper's controls under its name as a whole when they don't fit beside it", () => {
+    renderBoard();
+    select("t");
+    openMore();
+    for (const name of ["Column", "Column 1 width"]) {
+      const row = within(group()).getByRole("group", { name });
+      expect(row).toHaveClass("flex", "flex-wrap");
+      const [label, controls] = Array.from(row.children) as HTMLElement[];
+      // The name keeps a width it fits in (in rem, so it grows with the
+      // text) and breaks its words, never running under the buttons.
+      expect(label).toHaveClass("min-w-32", "flex-1", "break-words");
+      expect(controls).toHaveClass("flex", "shrink-0");
+      expect(within(controls).getAllByRole("button")).toHaveLength(2);
+    }
+  });
+
   it("has nothing to change on a locked table", () => {
     reset([{ ...table, locked: true }]);
     renderBoard();

@@ -15,6 +15,8 @@ import {
   BetweenHorizontalEnd,
   BetweenVerticalEnd,
   Bookmark,
+  ChevronLeft,
+  ChevronRight,
   ClipboardPaste,
   CreditCard,
   Dices,
@@ -42,15 +44,7 @@ import { NO_SELECTION_ACTIONS, useSelectionActions } from "../hooks/use-selectio
 import { mindMapActionChangesTree } from "../hooks/use-mind-map-structural";
 import { useCanvasStore } from "../use-canvas-store";
 import { keepProportionsShown, keepsShapeByDefault } from "../lib/resize-proportions";
-import {
-  addTableColumn,
-  addTableRow,
-  removeTableColumn,
-  removeTableRow,
-  stepTableColumn,
-  tableColumnCount,
-  tableFractions,
-} from "../lib/table-edit";
+import { useTableEdit } from "../hooks/use-table-edit";
 import { CanvasSheet } from "./canvas-sheet";
 import { TILE, TILE_GRID, TILE_NAME, TILE_ON } from "./tools-sheet";
 
@@ -120,13 +114,27 @@ function Tile({
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
+/** A 44 px step button (a column's width, the column picked). */
+const STEP =
+  "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border text-text hover:bg-surface-deep focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 disabled:hover:bg-transparent";
+/**
+ * A stepper's row: its name, then its controls, which wrap under the name
+ * as a whole when they don't fit beside it (large text on a phone), so
+ * the name never runs under them.
+ */
+const STEP_ROW = "flex flex-wrap items-center gap-x-2 gap-y-1";
+const STEP_NAME = "min-w-32 flex-1 break-words text-sm text-text";
+const STEP_CONTROLS = "flex shrink-0 items-center gap-2";
+const STEP_VALUE = "min-w-12 whitespace-nowrap text-center text-sm tabular-nums text-text";
+
 /**
  * A table's rows, columns and column widths, for a finger (a mouse has
  * the buttons on the selected table's edges and the drag between its
  * columns). Each change goes through the board's one mutate path, one
  * undo step, and the sheet stays open for the next. The width stepper
- * works on the column of the cell edited or last tapped (the first,
- * before one is), and says the width it leaves.
+ * works on the column picked beside it: the cell last pressed or edited
+ * on the table to begin with (a hold on a cell picks its column), the
+ * first before one is; and says the width it leaves.
  */
 function TableSection({
   table,
@@ -135,58 +143,71 @@ function TableSection({
   table: WhiteboardTable;
   patch: (p: Partial<WhiteboardObject> | null) => void;
 }) {
-  const tableCell = useCanvasStore((s) => s.tableCell);
-  const numRows = table.rows?.length ?? 0;
-  const numCols = tableColumnCount(table);
-  const locked = !!table.locked;
-  const col = Math.min(tableCell?.id === table.id ? tableCell.col : 0, Math.max(0, numCols - 1));
-  const width = Math.round((tableFractions(table)[col] ?? 0) * 100);
-  const narrower = locked ? null : stepTableColumn(table, col, -1);
-  const wider = locked ? null : stepTableColumn(table, col, 1);
-  const rowGone = locked ? null : removeTableRow(table);
-  const colGone = locked ? null : removeTableColumn(table);
-  const step =
-    "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border text-text hover:bg-surface-deep focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 disabled:hover:bg-transparent";
+  const t = useTableEdit(table);
+  const n = t.col + 1;
   return (
     <Section
       title="Table"
       lead={
         <p className="px-1 text-xs text-sub" aria-live="polite">
-          {plural(numRows, "row")}, {plural(numCols, "column")}
+          {plural(t.numRows, "row")}, {plural(t.numCols, "column")}
         </p>
       }
       after={
-        numCols > 1 && (
-          <div
-            role="group"
-            aria-label={`Column ${col + 1} width`}
-            className="flex items-center gap-2 px-1 pt-2"
-          >
-            <span className="min-w-0 flex-1 text-sm text-text">
-              Column {col + 1} width
-              <span className="block text-xs text-sub">Tap a cell to pick its column.</span>
-            </span>
-            <button
-              type="button"
-              aria-label={`Make column ${col + 1} narrower`}
-              disabled={!narrower}
-              onClick={() => patch(narrower)}
-              className={step}
-            >
-              <Minus className="h-5 w-5" aria-hidden="true" />
-            </button>
-            <output aria-live="polite" className="w-12 text-center text-sm tabular-nums text-text">
-              {width}%
-            </output>
-            <button
-              type="button"
-              aria-label={`Make column ${col + 1} wider`}
-              disabled={!wider}
-              onClick={() => patch(wider)}
-              className={step}
-            >
-              <Plus className="h-5 w-5" aria-hidden="true" />
-            </button>
+        t.numCols > 1 && (
+          <div className="space-y-2 px-1 pt-2">
+            <div role="group" aria-label="Column" className={STEP_ROW}>
+              <span className={STEP_NAME}>Column</span>
+              <div className={STEP_CONTROLS}>
+                <button
+                  type="button"
+                  aria-label="Previous column"
+                  disabled={t.col === 0}
+                  onClick={() => t.pickColumn(t.col - 1)}
+                  className={STEP}
+                >
+                  <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+                </button>
+                <output aria-live="polite" className={STEP_VALUE}>
+                  {n} of {t.numCols}
+                </output>
+                <button
+                  type="button"
+                  aria-label="Next column"
+                  disabled={t.col >= t.numCols - 1}
+                  onClick={() => t.pickColumn(t.col + 1)}
+                  className={STEP}
+                >
+                  <ChevronRight className="h-5 w-5" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+            <div role="group" aria-label={`Column ${n} width`} className={STEP_ROW}>
+              <span className={STEP_NAME}>Column {n} width</span>
+              <div className={STEP_CONTROLS}>
+                <button
+                  type="button"
+                  aria-label={`Make column ${n} narrower`}
+                  disabled={!t.narrower}
+                  onClick={() => patch(t.narrower)}
+                  className={STEP}
+                >
+                  <Minus className="h-5 w-5" aria-hidden="true" />
+                </button>
+                <output aria-live="polite" className={STEP_VALUE}>
+                  {t.width}%
+                </output>
+                <button
+                  type="button"
+                  aria-label={`Make column ${n} wider`}
+                  disabled={!t.wider}
+                  onClick={() => patch(t.wider)}
+                  className={STEP}
+                >
+                  <Plus className="h-5 w-5" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
           </div>
         )
       }
@@ -194,26 +215,26 @@ function TableSection({
       <Tile
         label="Add row"
         icon={BetweenHorizontalEnd}
-        disabled={locked}
-        onClick={() => patch(addTableRow(table))}
+        disabled={!t.addRow}
+        onClick={() => patch(t.addRow)}
       />
       <Tile
         label="Remove last row"
         icon={FoldVertical}
-        disabled={!rowGone}
-        onClick={() => patch(rowGone)}
+        disabled={!t.removeRow}
+        onClick={() => patch(t.removeRow)}
       />
       <Tile
         label="Add column"
         icon={BetweenVerticalEnd}
-        disabled={locked}
-        onClick={() => patch(addTableColumn(table))}
+        disabled={!t.addColumn}
+        onClick={() => patch(t.addColumn)}
       />
       <Tile
         label="Remove last column"
         icon={FoldHorizontal}
-        disabled={!colGone}
-        onClick={() => patch(colGone)}
+        disabled={!t.removeColumn}
+        onClick={() => patch(t.removeColumn)}
       />
     </Section>
   );
