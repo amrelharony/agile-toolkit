@@ -6,6 +6,7 @@ import type { WhiteboardMindMapNode, WhiteboardObject } from "@/lib/stores/works
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useEditSession, type EditSession } from "../../hooks/use-edit-session";
 import { editorFontFit } from "../../lib/touch-text";
+import { WORLD_TOUCH_HIT_CLASS } from "../../lib/touch-hit";
 
 /**
  * Rendered as a rounded "bubble" with the node's text centered.
@@ -118,6 +119,8 @@ export function MindMapNode({
       {!editing && hasChildren && selected && onMutate && (
         <button
           type="button"
+          // 44 px on screen to a finger, drawn as it is (lib/touch-hit).
+          className={WORLD_TOUCH_HIT_CLASS}
           aria-label={object.collapsed ? "Expand children" : "Collapse children"}
           title={object.collapsed ? "Expand" : "Collapse"}
           onPointerDown={(e) => e.stopPropagation()}

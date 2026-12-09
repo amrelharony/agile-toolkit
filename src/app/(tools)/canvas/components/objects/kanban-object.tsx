@@ -7,6 +7,7 @@
 
 import React from "react";
 import type { WhiteboardKanbanFrame } from "@/lib/stores/workspace-types";
+import { KANBAN_HEADER_HIT_CLASS } from "../../lib/touch-hit";
 import { LockBadge } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
 
@@ -62,6 +63,9 @@ export function KanbanObject({
       >
         ▣ {o.label}
       </div>
+      {/* A finger's grip on the column headers, 44 px on screen: their
+          labels are a 10 px line it would mostly miss (lib/touch-hit). */}
+      <div data-canvas-title-tab={o.id} aria-hidden="true" className={KANBAN_HEADER_HIT_CLASS} />
       {/* Column dividers — visual cue for users to drop cards into. */}
       {o.columns.map((_col, i) => (
         <React.Fragment key={i}>

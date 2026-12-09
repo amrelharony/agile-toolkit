@@ -5,6 +5,7 @@ import { MessageCircle, CheckCircle2 } from "lucide-react";
 import type { Camera } from "@/lib/geometry/bbox";
 import type { WhiteboardCommentThread, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { BOARD_Z } from "../lib/layers";
+import { PIN_TOUCH_HIT_CLASS } from "../lib/touch-hit";
 
 interface Props {
   threads: readonly WhiteboardCommentThread[];
@@ -58,6 +59,8 @@ function CommentPinsImpl({ threads, objectsById, camera, activeThreadId, onPinCl
             // Board content, which moves with the camera: Amr doesn't step
             // aside for it (canvas-world-layer).
             data-amr-pass=""
+            // 44 px to a finger, the pin drawn where and as it is.
+            className={PIN_TOUCH_HIT_CLASS}
             onClick={(e) => {
               e.stopPropagation();
               onPinClick(t.id);
