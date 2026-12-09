@@ -11,6 +11,7 @@ import {
   isCompactBoardViewport,
 } from "@/lib/layout/breakpoints";
 import { useCompactBoard } from "@/hooks/use-compact-board";
+import { BOARD_SHORT_REM } from "@/app/(tools)/canvas/lib/thumb-dock-layout";
 
 /**
  * The compact board gate: one media query, shared by the Tailwind variant
@@ -61,7 +62,7 @@ describe("the compact-board variant", () => {
         ...config,
         content: [
           {
-            raw: '<div class="hidden compact-board:flex compact-board:!hidden"></div>',
+            raw: '<div class="hidden compact-board:flex compact-board:!hidden board-short:hidden"></div>',
             extension: "html",
           },
         ],
@@ -81,6 +82,18 @@ describe("the compact-board variant", () => {
 
   it("also emits them under the development override on <html>", () => {
     expect(css).toMatch(/html\[data-force-compact\] \.compact-board\\:flex \{\s*display: flex/);
+  });
+
+  // Mobile-first Canvas PR 14: a short board drops the dock column's and
+  // the edit bar's names. In rem, so it follows the text size, as the
+  // column's slots do; held upright, 20.625rem is 660 px at 200% text,
+  // taller than a phone's board, so only a landscape board counts.
+  it("has board-short: for a landscape board BOARD_SHORT_REM tall or less", () => {
+    expect(BOARD_SHORT_REM).toBe(20.625);
+    expect(css).toContain(
+      `@container board (max-height: ${BOARD_SHORT_REM}rem) and (orientation: landscape)`
+    );
+    expect(css).toMatch(/\.board-short\\:hidden \{\s*display: none/);
   });
 });
 

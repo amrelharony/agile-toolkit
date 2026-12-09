@@ -56,10 +56,10 @@ export const DOCK_COLUMN_SHOW: Readonly<Record<"text" | "freehand" | "sticky", s
 
 /**
  * A dock slot: its icon over its name, in rem, so it grows with the text
- * size (lib/thumb-dock-layout's DOCK_SLOT_H_REM tall). On a short board
- * (a landscape phone's, about 330 px tall or less: the stage's own height
- * query, `board-short:`) the names go, leaving a 44 px square named by
- * its aria-label.
+ * size (lib/thumb-dock-layout's DOCK_SLOT_H_REM tall). On a short
+ * landscape board (a phone on its side, about 330 px tall or less: the
+ * stage's own query, `board-short:`) the names go, leaving a 44 px square
+ * named by its aria-label.
  */
 const SLOT =
   "h-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-accent board-short:h-11";

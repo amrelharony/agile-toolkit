@@ -18,8 +18,9 @@ import { amrReservePx, type AmrReserveInput } from "./amr-reserve";
  * side away from Amr instead, from the board's bottom edge up towards the
  * top bar, and the slots drop by the board's height the same way (the
  * stage's `board-from-[NNrem]:` height queries, DOCK_COLUMN_SHOW_FROM).
- * On a board BOARD_SHORT_REM tall or less, row or column, the slots' names
- * go: each is a 44 px square named by its aria-label (`board-short:`).
+ * On a landscape board BOARD_SHORT_REM tall or less, the column's names
+ * go: each slot is a 44 px square named by its aria-label (`board-short:`).
+ * An upright board's row keeps them, at any text size.
  */
 
 /** A dock slot: one of four tools, or Tools. */
@@ -49,9 +50,12 @@ export function dockWidthRem(n: number): number {
 }
 
 /**
- * The stage height (rem) at or under which the board is short (a landscape
- * phone's is about 300 px): the slots' names go, here and on the edit bar.
- * The `board-short:` variant (tailwind.config.ts) is the same height.
+ * The stage height (rem) at or under which a landscape board is short (a
+ * phone on its side, about 300 px): the slots' names go, here and on the
+ * edit bar. The `board-short:` variant (tailwind.config.ts) is the same
+ * height, for a board wider than it is tall only (isDockColumn's shape):
+ * in rem, an upright board at a large text size could be that short too,
+ * and its row has room for the names.
  */
 export const BOARD_SHORT_REM = 20.625;
 
