@@ -502,6 +502,20 @@ describe("a palm still resting once the pen's 500 ms are up puts no selection ba
     expect(state().selection).toEqual(["s2"]);
   });
 
+  it("both its contacts down before the pen, still until the 500 ms are up: the same", () => {
+    useCanvasStore.setState({ selection: ["s1"] });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    fireEvent(board(), pointerAt("pointerdown", "touch", 700, 500, palm));
+    fireEvent(board(), pointerAt("pointerdown", "touch", 720, 520, secondContact));
+    fireEvent(board(), pointerAt("pointerdown", "pen", 380, 80, pen));
+    penMarqueesS2();
+    clock += PALM_AFTER_PEN_MS + 100;
+    fireEvent(board(), pointerAt("pointermove", "touch", 705, 503, palm));
+    fireEvent(board(), pointerAt("pointerup", "touch", 705, 503, palm));
+    fireEvent(board(), pointerAt("pointerup", "touch", 720, 520, secondContact));
+    expect(state().selection).toEqual(["s2"]);
+  });
+
   it("its second contact landing only after the 500 ms: the same", () => {
     useCanvasStore.setState({ selection: ["s1"] });
     render(<WhiteboardCanvas boardId={BOARD} />);

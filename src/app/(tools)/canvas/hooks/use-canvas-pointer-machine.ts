@@ -594,8 +594,14 @@ export function useCanvasPointerMachine(params: {
     const ids = touchIdsRef.current;
     const onDown = (e: PointerEvent) => {
       // A pen on the board: fingers work no objects from now on
-      // (lib/palm-rejection).
-      if (e.pointerType === "pen") notePenOnBoard();
+      // (lib/palm-rejection). A touch that began before it (a palm that
+      // landed first, both its contacts down) has nothing left to put
+      // back: what the pen selects is the selection now, so a pinch that
+      // touch makes once the pen's window is over restores nothing.
+      if (e.pointerType === "pen") {
+        notePenOnBoard();
+        touchStartSelectionRef.current = null;
+      }
       if (e.pointerType !== "touch") return;
       if (e.isPrimary || ids.size === 0) {
         // A fresh first finger: a new touch. One that's a palm under a
