@@ -595,6 +595,9 @@ describe("search", () => {
     expect(openButton("Backlog grooming notes")).toHaveFocus();
   });
 
+  // Its own limit: it waits out the real search pause (SEARCH_ANNOUNCE_MS) five
+  // times, about 2.7 s on any machine, leaving too little of the default 5 s
+  // for a loaded runner.
   it("says what it found once typing stops, politely, and nothing on mount or for an emptied search", async () => {
     renderList();
     await screen.findByText("Velocity question");
@@ -622,7 +625,7 @@ describe("search", () => {
     // The line is plain words: no dashes.
     for (const line of said.lines) expect(line).not.toMatch(/[–—]/);
     said.stop();
-  });
+  }, 15_000);
 
   it("clears its words on Escape first, then leaves Escape to the panel", async () => {
     renderList();

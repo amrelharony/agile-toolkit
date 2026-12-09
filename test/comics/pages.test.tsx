@@ -227,13 +227,17 @@ describe("a book episode", () => {
   });
 
   it("renders all 26 from the campaign's data file", async () => {
+    // The headings are found by tag, not by role: a page-wide getByRole works
+    // out the role of every element on a full page, which 26 pages over made
+    // this test take seconds on a loaded runner. The page's own test above
+    // keeps the role queries.
     for (const episode of BOOK_EPISODES) {
       const { unmount } = render(await ComicStoryPage(params(episode.ep)));
-      expect(screen.getByRole("heading", { level: 1, name: episode.title })).toBeTruthy();
+      expect(screen.getByText(episode.title, { selector: "h1" })).toBeTruthy();
       expect(screen.getByText(episode.lesson)).toBeTruthy();
       expect(screen.getByText(episode.question)).toBeTruthy();
       expect(
-        screen.getByRole("heading", { name: `Read the full story: book page ${episode.bookPage}` })
+        screen.getByText(`Read the full story: book page ${episode.bookPage}`, { selector: "h2" })
       ).toBeTruthy();
       expect(screen.getByText(episode.theme)).toBeTruthy();
       unmount();

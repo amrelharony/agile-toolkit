@@ -455,6 +455,9 @@ describe("the Scenes button in Amr's panel", () => {
     expect(await screen.findByTestId("mascot-visitor-guide")).toBeVisible();
   });
 
+  // Its own limit: the figure's first try of its own waits the real 2 s
+  // (FIGURE_RETRY_MS[0]), and the wait for it allows 4 s, more than the
+  // default 5 s leaves on a loaded runner once the panel has loaded.
   it("stays away while his failed figure is tried again, and comes back once he is drawn", async () => {
     h.auth = { status: "anonymous", user: null };
     h.figureFails = true;
@@ -474,7 +477,7 @@ describe("the Scenes button in Amr's panel", () => {
 
     act(() => useMascotStore.setState({ ready: true }));
     expect(scenesButton()).toBeEnabled();
-  });
+  }, 15_000);
 
   it("keeps the header to one line on a narrow phone", async () => {
     h.auth = { status: "authenticated", user: { id: "u1" } };
