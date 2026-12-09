@@ -17,6 +17,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
  */
 
 import {
+  FOCUS_BOARD_NAME,
   ZoomControls,
   ZOOM_CONTROLS_COMPACT,
   ZOOM_CONTROLS_TOUCH_LEFT,
@@ -33,9 +34,18 @@ describe("ZoomControls on touch", () => {
     const stack = stackOf(screen.getByRole("toolbar", { name: "Zoom controls" }));
     // Mouse: unchanged bottom-right corner.
     expect(stack).toHaveClass("absolute", "right-3", "bottom-3");
-    // Touch: out of Amr's corner, 72 px in (the rail ends 59 px in).
-    expect(ZOOM_CONTROLS_TOUCH_LEFT).toBe("pointer-coarse:right-auto pointer-coarse:left-[4.5rem]");
-    expect(stack).toHaveClass("pointer-coarse:right-auto", "pointer-coarse:left-[4.5rem]");
+    // Touch: out of Amr's corner, 72 px in (the rail ends 59 px in). Its
+    // box runs on to right-3, a width container (the bars at its left,
+    // flex-start, the rest letting taps through).
+    expect(ZOOM_CONTROLS_TOUCH_LEFT).toBe(
+      "pointer-coarse:left-[4.5rem] pointer-coarse:[container-type:inline-size]"
+    );
+    expect(stack).toHaveClass(
+      "pointer-coarse:left-[4.5rem]",
+      "pointer-coarse:[container-type:inline-size]",
+      "pointer-events-none"
+    );
+    expect(stack.className).not.toMatch(/right-auto|justify-(end|center|between)/);
   });
 
   it("tightens the zoom bar on touch so Fit stops short of Amr", () => {
@@ -98,6 +108,34 @@ describe("ZoomControls on touch", () => {
     expect(button).toHaveAccessibleName("Focus board");
     expect(button).toHaveAttribute("title", "Show the page around the board");
     expect(button).toHaveClass("text-accent", "bg-accent/10");
+  });
+
+  it("shows Focus board's name only where the stack has room for it, its name always its own", () => {
+    render(<ZoomControls onFit={() => {}} fillScreen={{ on: false, toggle: () => {} }} />);
+    const button = screen.getByRole("button", { name: "Focus board" });
+    const name = within(button).getByText("Focus board");
+    expect(FOCUS_BOARD_NAME).toBe("sr-only @[28rem]:not-sr-only");
+    expect(name).toHaveClass("sr-only", "@[28rem]:not-sr-only");
+    // The stack (the board less left-[4.5rem] and right-3) is the
+    // container it reads.
+    const stack = stackOf(screen.getByRole("toolbar", { name: "Zoom controls" }));
+    expect(stack).toHaveClass("pointer-coarse:[container-type:inline-size]");
+    const REM = 16;
+    // The touch row and the zoom bar, rem and their 1 px borders: Undo /
+    // Redo (6.25rem), Focus board with its name allowed 5.25rem (8.375rem),
+    // the zoom bar (11.875rem), two 0.5rem gaps.
+    const named = (6.25 + 8.375 + 11.875 + 1) * REM + 6;
+    const bare = (6.25 + 3.25 + 11.875 + 1) * REM + 6;
+    expect(named).toBeLessThanOrEqual(28 * REM);
+    // The board the name shows from: the stack's 28rem and its insets.
+    const namedFrom = (4.5 + 28 + 0.75) * REM;
+    expect(namedFrom).toBe(532);
+    // A 768 px tablet with the sidebar open (about 462 px of board) keeps
+    // the icon: the stack still fits, as it did.
+    expect(462).toBeLessThan(namedFrom);
+    expect(4.5 * REM + bare).toBeLessThanOrEqual(462 - 12);
+    // An iPad held upright (about 700 px of board): named, and it fits.
+    expect(4.5 * REM + named).toBeLessThanOrEqual(700 - 12);
   });
 
   it("has no Focus board toggle where the board already fills its page", () => {

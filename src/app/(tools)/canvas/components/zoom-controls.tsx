@@ -26,8 +26,24 @@ import { BOARD_Z } from "../lib/layers";
  * there (no divider, 2 px gaps) so even at 360 px wide its last button
  * stops short of Amr's figure, and Fit to content, the control he used to
  * cover, comes first. With a mouse the bars stay bottom-right, as before.
+ *
+ * On touch the stack's box runs on to right-3 (the bars still start at
+ * its left, the rest of it letting taps through), so it is a width
+ * container: the Focus board toggle shows its name only where the stack
+ * has room for it (FOCUS_BOARD_NAME).
  */
-export const ZOOM_CONTROLS_TOUCH_LEFT = "pointer-coarse:right-auto pointer-coarse:left-[4.5rem]";
+export const ZOOM_CONTROLS_TOUCH_LEFT =
+  "pointer-coarse:left-[4.5rem] pointer-coarse:[container-type:inline-size]";
+
+/**
+ * The Focus board toggle's visible name: from a 28rem stack (a board
+ * 33.25rem wide, 532 px), which the touch row with it and the zoom bar
+ * need (the stack then ends 32rem + 6px in, the name allowed 5.25rem);
+ * on a narrower board (a tablet with the sidebar open) an icon as it
+ * was, its name still its accessible one. The mini-map rises clear of
+ * the longer stack (mini-map's MINI_MAP_TOUCH_PLACE).
+ */
+export const FOCUS_BOARD_NAME = "sr-only @[28rem]:not-sr-only";
 
 /** Hidden on a compact board, whose bottom row takes their place. */
 export const ZOOM_CONTROLS_COMPACT = "compact-board:!hidden";
@@ -128,7 +144,8 @@ export function ZoomControls({ onFit, viewportSize, fillScreen, commenter }: Zoo
             // page around it stays scrollable; Focus board lets it take the
             // whole screen under the app header instead, and pressed again
             // gives the page back. A labelled toggle, its name the same
-            // either way (aria-pressed says which). A compact board is the
+            // either way (aria-pressed says which), shown where the stack
+            // has room (FOCUS_BOARD_NAME). A compact board is the
             // whole screen already, with no page to give back: no toggle
             // there. A mouse has no touch row, so no toggle either.
             <div className="pointer-events-auto flex bg-surface/95 border border-border rounded-lg p-1 shadow-lg backdrop-blur-sm compact-board:hidden">
@@ -146,7 +163,7 @@ export function ZoomControls({ onFit, viewportSize, fillScreen, commenter }: Zoo
                 ) : (
                   <Expand className="w-4 h-4" aria-hidden="true" />
                 )}
-                Focus board
+                <span className={FOCUS_BOARD_NAME}>Focus board</span>
               </button>
             </div>
           )}
