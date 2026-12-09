@@ -680,6 +680,79 @@ describe("the More sheet's Table group", () => {
   });
 });
 
+describe("a table's rows, columns and widths in a tablet's hold menu", () => {
+  /** A touch screen too big for a compact board (a tablet). */
+  function tablet(objects: WhiteboardObject[] = ALL) {
+    reset(objects);
+    localStorage.removeItem(FORCE_COMPACT_STORAGE_KEY);
+    stubCoarse();
+  }
+  /** A finger held on the cell at (`row`, `col`) of the table, at (x, y). */
+  function holdCell(row: number, col: number, x: number, y: number) {
+    press(cellEl(row, col), x, y);
+    act(() => vi.advanceTimersByTime(LONG_PRESS_MS + 50));
+    lift(board(), x, y);
+  }
+  const menu = () => screen.getByRole("menu", { name: "Object actions" });
+  const item = (name: string) => within(menu()).getByRole("menuitem", { name });
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+
+  it("are there for a hold on a cell, the widths its column's, each pick leaving the menu open", () => {
+    tablet();
+    const { edit } = renderBoard();
+    select("t");
+    holdCell(1, 1, 250, 220);
+    expect(state().editingObjectId).toBeNull();
+    for (const name of ["Add row", "Add column", "Remove last column", "Make column 2 wider"]) {
+      expect(item(name)).toHaveClass("pointer-coarse:min-h-11");
+    }
+    // A header and one row: that row stays.
+    expect(item("Remove last row")).toHaveAttribute("aria-disabled", "true");
+
+    fireEvent.click(item("Add row"));
+    expect(findTable().rows).toHaveLength(3);
+    expect(within(menu()).getByText("Column 2 width: 50%")).toBeInTheDocument();
+    fireEvent.click(item("Make column 2 narrower"));
+    expect(findTable().columnFractions?.[1]).toBeCloseTo(0.45);
+    expect(within(menu()).getByText("Column 2 width: 45%")).toHaveAttribute("aria-live", "polite");
+    fireEvent.click(item("Add column"));
+    expect(findTable().rows[0]).toHaveLength(3);
+
+    // One undo step each.
+    act(() => edit().undo());
+    expect(findTable().rows[0]).toHaveLength(2);
+    act(() => edit().undo());
+    expect(findTable().columnFractions).toBeUndefined();
+    act(() => edit().undo());
+    expect(findTable().rows).toHaveLength(2);
+  });
+
+  it("an unselected table's hold selects it and opens them, from the cell held", () => {
+    tablet();
+    renderBoard();
+    holdCell(1, 0, 150, 220);
+    expect(state().selection).toEqual(["t"]);
+    expect(item("Make column 1 wider")).toBeInTheDocument();
+  });
+
+  it("have nothing to change on a locked table, and aren't there for anything else", () => {
+    tablet([{ ...table, locked: true }, vote]);
+    renderBoard();
+    select("t");
+    holdCell(1, 1, 250, 220);
+    for (const name of ["Add row", "Add column", "Remove last column", "Make column 2 wider"]) {
+      expect(item(name)).toHaveAttribute("aria-disabled", "true");
+    }
+    fireEvent.keyDown(menu(), { key: "Escape" });
+    act(() => state().setSelection(["v"]));
+    press(screen.getByText("Estimate?"), 420, 75);
+    act(() => vi.advanceTimersByTime(LONG_PRESS_MS + 50));
+    expect(within(menu()).queryByRole("menuitem", { name: "Add row" })).toBeNull();
+  });
+});
+
 describe("lib/table-edit", () => {
   const t = (extra: Partial<WhiteboardTable> = {}) => tableFixture(extra);
 

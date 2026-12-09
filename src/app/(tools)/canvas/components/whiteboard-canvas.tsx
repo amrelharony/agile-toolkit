@@ -1470,6 +1470,21 @@ export function WhiteboardCanvas({
     onBoardPress,
     onConnectorPress,
   });
+
+  // With one table selected, the hold menu's rows for its rows, columns
+  // and column widths: a tablet finger's way to them (the table's own edge
+  // buttons are a mouse's, and a phone has the More sheet's Table group).
+  const selectedTable = useMemo(() => {
+    const one = selection.length === 1 ? objectsById.get(selection[0]) : undefined;
+    return one?.type === "table" ? one : undefined;
+  }, [selection, objectsById]);
+  const patchSelectedTable = useCallback(
+    (patch: Partial<WhiteboardObject>) => {
+      if (selectedTable) onPatchStyles([{ id: selectedTable.id, patch }]);
+    },
+    [selectedTable, onPatchStyles]
+  );
+
   useEffect(() => {
     // In Select more a tap adds or takes out, so two of them edit nothing.
     objectDoubleTapRef.current = (id, world) => {
@@ -2196,6 +2211,8 @@ export function WhiteboardCanvas({
           onOpen={onObjectMenuOpen}
           onCompactMenu={openMoreSheet}
           reconnect={reconnectSelected}
+          table={selectedTable}
+          patchTable={patchSelectedTable}
         />
       )}
 
