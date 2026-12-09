@@ -244,6 +244,61 @@ describe("once a pen has been seen on the board, a finger works no object", () =
   });
 });
 
+describe("a pen's hold is the long-press, as a finger's can't be once a pen is seen", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+  const pen = { pointerId: 40 };
+
+  it("on bare board: the board menu opens as it lifts, where it was held", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    fireEvent(board(), pointerAt("pointerdown", "pen", 650, 450, pen));
+    act(() => vi.advanceTimersByTime(600));
+    // Its marquee, not begun, gave way to the hold.
+    expect(state().marquee).toBeNull();
+    expect(screen.queryByRole("menu", { name: "Board actions" })).toBeNull();
+    fireEvent(board(), pointerAt("pointerup", "pen", 650, 450, pen));
+    expect(screen.getByRole("menu", { name: "Board actions" })).toBeTruthy();
+  });
+
+  it("held, then moved: the marquee from where it was held", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    fireEvent(board(), pointerAt("pointerdown", "pen", 380, 80, pen));
+    act(() => vi.advanceTimersByTime(600));
+    fireEvent(board(), pointerAt("pointermove", "pen", 450, 150, pen));
+    fireEvent(board(), pointerAt("pointermove", "pen", 520, 220, pen));
+    act(() => frames.run());
+    fireEvent(board(), pointerAt("pointerup", "pen", 520, 220, pen));
+    expect(state().selection).toEqual(["s2"]);
+    expect(screen.queryByRole("menu", { name: "Board actions" })).toBeNull();
+  });
+
+  it("on an object: its menu opens, and the object stays put", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    fireEvent(objectEl("s1"), pointerAt("pointerdown", "pen", 150, 150, pen));
+    act(() => vi.advanceTimersByTime(600));
+    expect(state().selection).toEqual(["s1"]);
+    expect(screen.getByRole("menu", { name: "Object actions" })).toBeTruthy();
+    fireEvent(board(), pointerAt("pointerup", "pen", 150, 150, pen));
+    expect(find("s1")).toMatchObject({ x: 100, y: 100 });
+  });
+
+  it("not once it moves past its 4 px, nor while it draws", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    fireEvent(board(), pointerAt("pointerdown", "pen", 650, 450, pen));
+    fireEvent(board(), pointerAt("pointermove", "pen", 655, 450, pen));
+    act(() => vi.advanceTimersByTime(600));
+    fireEvent(board(), pointerAt("pointerup", "pen", 655, 450, pen));
+    expect(screen.queryByRole("menu", { name: "Board actions" })).toBeNull();
+    act(() => useCanvasStore.getState().setTool("freehand"));
+    fireEvent(board(), pointerAt("pointerdown", "pen", 650, 450, pen));
+    act(() => vi.advanceTimersByTime(600));
+    expect(state().drawing).not.toBeNull();
+    fireEvent(board(), pointerAt("pointerup", "pen", 650, 450, pen));
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+});
+
 describe("the palm under a pen: a touch does nothing at all", () => {
   let clock = 50_000;
   beforeEach(() => {
@@ -411,6 +466,22 @@ describe("the timers and the pinch", () => {
     doubleTap();
     expect(setCamera).toHaveBeenCalledTimes(1);
     expect(onObjectDoubleTap).not.toHaveBeenCalled();
+  });
+
+  it("a pen's hold calls it, marked; a pen that wanders past 4 px doesn't", () => {
+    vi.useFakeTimers();
+    const onLongPress = vi.fn(() => true);
+    render(<GestureHarness onLongPress={onLongPress} />);
+    const item = screen.getByTestId("item");
+    const pen = { pointerType: "pen", pointerId: 7 };
+    item.dispatchEvent(touchPointer("pointerdown", pen));
+    vi.advanceTimersByTime(600);
+    expect(onLongPress).toHaveBeenCalledWith({ pointerId: 7, clientX: 50, clientY: 60, pen: true });
+    item.dispatchEvent(touchPointer("pointerup", pen));
+    item.dispatchEvent(touchPointer("pointerdown", pen));
+    item.dispatchEvent(touchPointer("pointermove", { ...pen, clientX: 55 }));
+    vi.advanceTimersByTime(600);
+    expect(onLongPress).toHaveBeenCalledTimes(1);
   });
 
   it("two fingers still pinch, but not in a palm's window", () => {

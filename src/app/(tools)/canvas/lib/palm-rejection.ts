@@ -15,7 +15,9 @@
  *    connector or a selection handle it presses as bare board (a drag
  *    pans; its tap selects nothing, nor does it pick a thin stroke it just
  *    missed), and the long-press and the double-tap never start from it.
- *    The pen does those. Bare board stays a finger's as before: it pans,
+ *    The pen does those: its hold is the long-press (the board and object
+ *    menus, use-canvas-touch-gestures), its double-click edits. Bare
+ *    board stays a finger's as before: it pans,
  *    taps, draws or adds with the armed tool, drops a comment pin. The
  *    board's chrome (the dock, the bars, the sheets) takes fingers too.
  *

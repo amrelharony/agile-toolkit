@@ -8,6 +8,7 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import {
   DOUBLE_TAP_MS,
   DOUBLE_TAP_PX,
+  DRAG_SLOP_PX,
   LONG_PRESS_MS,
   LONG_PRESS_SLOP_PX,
   TOUCH_DBLCLICK_SHADOW_MS,
@@ -43,7 +44,9 @@ import { fingerOnlyPans, ignoresTouch, inPalmWindow } from "../lib/palm-rejectio
  * are also gated on no pen being down, nor lifted under 500 ms ago
  * (lib/palm-rejection), so accidental palm touches during stylus inking
  * don't zoom / pan the board. Once a pen has been seen on the board, a
- * finger's press starts neither the long-press nor a double-tap.
+ * finger's press starts neither the long-press nor a double-tap; a pen's
+ * hold is the long-press then (`pen` in TouchLongPress), its double-tap
+ * the browser's dblclick.
  *
  * `eventOptions: { passive: false }` is required so the recognizers can
  * preventDefault and stop the OS from scrolling / page-pinching the
@@ -132,12 +135,21 @@ export function dispatchCanvasLongPress(target: EventTarget, clientX: number, cl
   target.dispatchEvent(ev);
 }
 
-/** A finger held still for the long-press time, in client px. */
+/** A finger (or a pen) held still for the long-press time, in client px. */
 export interface TouchLongPress {
   pointerId: number;
   clientX: number;
   clientY: number;
+  /** A pen's hold: the pointer machine has its own marquee or drag to end. */
+  pen?: true;
 }
+
+/**
+ * How far a press may wander and still be held: a finger's 8 px, a pen's
+ * 4 (past that its drag or marquee has begun).
+ */
+const holdSlopPx = (pointerType: string) =>
+  pointerType === "pen" ? Math.min(LONG_PRESS_SLOP_PX, DRAG_SLOP_PX.pen) : LONG_PRESS_SLOP_PX;
 
 export function useCanvasTouchGestures(params: {
   viewportRef: RefObject<HTMLDivElement | null>;
@@ -294,18 +306,22 @@ export function useCanvasTouchGestures(params: {
     x: number;
     y: number;
     pointerId: number;
+    pointerType: string;
     /** The element the press landed on. */
     target: EventTarget | null;
   } | null>(null);
   const timerRef = useRef<number | null>(null);
   const lastTapRef = useRef<{ x: number; y: number; t: number } | null>(null);
+  // A finger's press only: a pen's hold is never a pinch's to take (two
+  // touches under a pen are its palm, lib/palm-rejection).
   const cancelPress = useCallback(() => {
+    lastTapRef.current = null;
+    if (pressRef.current?.pointerType === "pen") return;
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
     pressRef.current = null;
-    lastTapRef.current = null;
   }, []);
 
   useEffect(() => {
@@ -363,9 +379,55 @@ export function useCanvasTouchGestures(params: {
       fireFitToContent();
     };
 
+    // The press is held: after LONG_PRESS_MS still, the pointer machine
+    // takes it (a hold on bare board, its own menu opening as the pointer
+    // lifts), or a marked contextmenu goes to what it's on.
+    const startHold = (e: PointerEvent) => {
+      clearLongPress();
+      pressRef.current = {
+        x: e.clientX,
+        y: e.clientY,
+        pointerId: e.pointerId,
+        pointerType: e.pointerType,
+        target: e.target,
+      };
+      const pressTarget = e.target;
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null;
+        pressRef.current = null;
+        lastTapRef.current = null;
+        // The pointer machine takes a hold on bare board (its own menu
+        // opens when the finger lifts).
+        const p: TouchLongPress = {
+          pointerId: e.pointerId,
+          clientX: e.clientX,
+          clientY: e.clientY,
+          ...(e.pointerType === "pen" ? { pen: true as const } : {}),
+        };
+        if (onLongPressRef.current?.(p)) return;
+        // Dispatch a marked contextmenu at the touch position. It bubbles
+        // to the viewport, where the board's long-press menu
+        // (CanvasObjectMenu) opens for the selection the press made. Only
+        // a target inside the board: anything else would never reach it.
+        const hit =
+          typeof document.elementFromPoint === "function"
+            ? document.elementFromPoint(e.clientX, e.clientY)
+            : null;
+        const inBoard = (t: EventTarget | null): t is Node => t instanceof Node && el.contains(t);
+        const target = inBoard(hit) ? hit : inBoard(pressTarget) ? pressTarget : el;
+        dispatchCanvasLongPress(target, e.clientX, e.clientY);
+      }, LONG_PRESS_MS);
+    };
+
     const onDown = (e: PointerEvent) => {
-      // Touch only — pen and mouse have their own dedicated paths
-      // (pen draws; mouse right-clicks for context menu).
+      // A pen's hold opens the menus as a finger's does: once a pen has
+      // been seen on the board, a finger's doesn't, and the pen is how
+      // they're reached. Its double-tap is the browser's dblclick, so it
+      // registers no tap here. A mouse right-clicks.
+      if (e.pointerType === "pen") {
+        if (!isBoardControl(e.target)) startHold(e);
+        return;
+      }
       if (e.pointerType !== "touch") return;
       if (e.isPrimary) touches.clear();
       touches.delete(e.pointerId);
@@ -390,34 +452,7 @@ export function useCanvasTouchGestures(params: {
         lastTapRef.current = null;
         return;
       }
-      clearLongPress();
-      pressRef.current = {
-        x: e.clientX,
-        y: e.clientY,
-        pointerId: e.pointerId,
-        target: e.target,
-      };
-      const pressTarget = e.target;
-      timerRef.current = window.setTimeout(() => {
-        timerRef.current = null;
-        pressRef.current = null;
-        lastTapRef.current = null;
-        // The pointer machine takes a hold on bare board (its own menu
-        // opens when the finger lifts).
-        const p = { pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY };
-        if (onLongPressRef.current?.(p)) return;
-        // Dispatch a marked contextmenu at the touch position. It bubbles
-        // to the viewport, where the board's long-press menu
-        // (CanvasObjectMenu) opens for the selection the press made. Only
-        // a target inside the board: anything else would never reach it.
-        const hit =
-          typeof document.elementFromPoint === "function"
-            ? document.elementFromPoint(e.clientX, e.clientY)
-            : null;
-        const inBoard = (t: EventTarget | null): t is Node => t instanceof Node && el.contains(t);
-        const target = inBoard(hit) ? hit : inBoard(pressTarget) ? pressTarget : el;
-        dispatchCanvasLongPress(target, e.clientX, e.clientY);
-      }, LONG_PRESS_MS);
+      startHold(e);
     };
 
     const onMove = (e: PointerEvent) => {
@@ -425,7 +460,7 @@ export function useCanvasTouchGestures(params: {
       if (!press || e.pointerId !== press.pointerId) return;
       const dx = e.clientX - press.x;
       const dy = e.clientY - press.y;
-      if (Math.hypot(dx, dy) > LONG_PRESS_SLOP_PX) {
+      if (Math.hypot(dx, dy) > holdSlopPx(press.pointerType)) {
         // Finger drifted — not a long-press; also disqualifies the
         // touch as a tap for double-tap purposes.
         clearLongPress();
@@ -434,6 +469,11 @@ export function useCanvasTouchGestures(params: {
     };
 
     const onUp = (e: PointerEvent) => {
+      // A pen lifting before its hold: no tap to count.
+      if (e.pointerType === "pen") {
+        if (pressRef.current?.pointerId === e.pointerId) clearLongPress();
+        return;
+      }
       if (e.pointerType !== "touch") return;
       // The press is set only while this touch may still be a tap. If
       // the long-press timer already fired, its callback cleared it, so
@@ -498,7 +538,8 @@ export function useCanvasTouchGestures(params: {
       el.removeEventListener("dblclick", onDblClick, true);
       window.removeEventListener("pointerup", onLift, true);
       window.removeEventListener("pointercancel", onLift, true);
-      cancelPress();
+      clearLongPress();
+      lastTapRef.current = null;
     };
   }, [viewportRef, viewportRectRef, cancelPress]);
 

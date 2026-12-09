@@ -304,8 +304,14 @@ export function useCanvasPointerMachine(params: {
    * two), a drag pulls a connector from it to the object it is let go on.
    */
   onConnectorPress: (e: React.PointerEvent, id: string) => void;
-  /** use-canvas-touch-gestures' long-press: true when a board press took it. */
-  onTouchLongPress: (p: { pointerId: number; clientX: number; clientY: number }) => boolean;
+  /** use-canvas-touch-gestures' long-press (a finger's, or a pen's with
+   * `pen`): true when the machine took it. */
+  onTouchLongPress: (p: {
+    pointerId: number;
+    clientX: number;
+    clientY: number;
+    pen?: true;
+  }) => boolean;
 } & PointerMachineRefs {
   const {
     boardId,
@@ -795,7 +801,37 @@ export function useCanvasPointerMachine(params: {
    * the press set up mustn't run when that finger lifts.
    */
   const onTouchLongPress = useCallback(
-    (p: { pointerId: number; clientX: number; clientY: number }) => {
+    (p: { pointerId: number; clientX: number; clientY: number; pen?: true }) => {
+      if (p.pen) {
+        // A pen held still. On bare board with Select, its marquee (not
+        // begun) becomes the hold a finger's press does: lifting opens the
+        // board menu there, moving on draws the marquee from where it
+        // began. On an object its tap goes and the object menu opens
+        // (false). Drawing, pulling a connector, creating: nothing (true).
+        const s = useCanvasStore.getState();
+        if (s.marquee && tool === "select" && !readOnly && !isPresenting()) {
+          if (lassoRafRef.current != null) {
+            cancelAnimationFrame(lassoRafRef.current);
+            lassoRafRef.current = null;
+          }
+          lassoPointsRef.current = null;
+          lastLassoWorldRef.current = null;
+          setMarquee(null);
+          touchPressRef.current = {
+            pointerId: p.pointerId,
+            clientX: p.clientX,
+            clientY: p.clientY,
+            world: clientToWorld(p.clientX, p.clientY),
+            mode: "held",
+            panFrom: null,
+          };
+          onHoldRef.current?.({ clientX: p.clientX, clientY: p.clientY });
+          return true;
+        }
+        if (!s.drag) return true;
+        if (s.drag.tap) setDrag({ ...s.drag, tap: undefined });
+        return false;
+      }
       const press = touchPressRef.current;
       if (press && press.pointerId === p.pointerId && press.mode === "press") {
         // Presenting has no board menu: the hold ends the press, so no
@@ -828,7 +864,7 @@ export function useCanvasPointerMachine(params: {
       if (d?.tap) setDrag({ ...d, tap: undefined });
       return false;
     },
-    [endTouchPress, setDrag, setSelection, readOnly]
+    [endTouchPress, setDrag, setSelection, setMarquee, clientToWorld, tool, readOnly]
   );
 
   // ─── Pointer down on empty canvas ────────────────────────────────────
