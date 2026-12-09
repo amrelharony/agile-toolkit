@@ -36,8 +36,9 @@ import type { ResizeHandle } from "../use-canvas-store";
  *
  * A finger's target also gives way to a control the selected object
  * draws on its box (a mind map's collapse toggle on its top-right corner,
- * a comment pin on its bottom-right): the handles sit over the board in z,
- * so a target over the control would take every tap meant for it. The
+ * a comment pin on its bottom-right, a timer's buttons in its bottom
+ * middle): the handles sit over the board in z, so a target over the
+ * control would take every tap meant for it. The
  * handles whose targets would lie over one (handlesOver) are `avoid`ed:
  * left out of the subset, and never a small selection's one corner (on a
  * short one, both corners of the control's side can reach it).

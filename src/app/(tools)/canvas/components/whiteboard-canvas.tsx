@@ -76,7 +76,9 @@ import { useMindMapStructural } from "../hooks/use-mind-map-structural";
 import { useInputClass } from "../hooks/use-input-class";
 import { useHandleSubset } from "../hooks/use-handle-subset";
 import { handlesOver, screenBox } from "../lib/handle-subset";
+import { pairTouchHitBox } from "../lib/touch-hit";
 import { collapseToggleBox } from "./objects/mind-map-node";
+import { timerButtonsBox } from "./objects/timer-object";
 import { WetInkLayer, type WetInkApi } from "./wet-ink-layer";
 import { useCanvasTouchGestures } from "../hooks/use-canvas-touch-gestures";
 import { useBoardPinchGuard } from "../hooks/use-board-pinch-guard";
@@ -1837,7 +1839,8 @@ export function WhiteboardCanvas({
   // viewer, whose property bar stays by the selection there. A finger's
   // handles give way to a control the one selected object draws on its
   // box, which their 44 px targets would cover: a mind-map node's collapse
-  // toggle (top right, while it shows) and a comment pin (bottom right).
+  // toggle (top right, while it shows), a comment pin (bottom right) and a
+  // timer's buttons (bottom middle, with their hit areas).
   const selectedHasToggle = useMemo(() => {
     if (!inputClass.isCoarse || selection.length !== 1) return false;
     const id = selection[0];
@@ -1855,6 +1858,9 @@ export function WhiteboardCanvas({
     const controls: Rect[] = [];
     if (selectedHasToggle && one.type === "mindMapNode") {
       controls.push(screenBox(collapseToggleBox(one), camera));
+    }
+    if (one.type === "timer") {
+      controls.push(pairTouchHitBox(screenBox(timerButtonsBox(one), camera)));
     }
     const pinned = commentThreads.find((t) => t.objectId === one.id);
     if (pinned) {

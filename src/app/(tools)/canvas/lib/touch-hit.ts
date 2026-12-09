@@ -9,6 +9,8 @@
  * Literal class strings, so Tailwind finds them here.
  */
 
+import type { Rect } from "@/lib/geometry/bbox";
+
 /** A fingertip's target, on screen (WCAG 2.2's 44 px). */
 export const TOUCH_HIT_PX = 44;
 
@@ -33,12 +35,30 @@ export const WORLD_CORNER_TOUCH_HIT_CLASS =
  * height and grown sideways away from the other, from half the gap, so
  * the two never overlap. Grown in layout instead (min-touch-coarse), they
  * would spill the timer's content out of its fixed box. The 44 is
- * TOUCH_HIT_PX.
+ * TOUCH_HIT_PX. A finger's handles give way to them (pairTouchHitBox,
+ * lib/handle-subset's avoid).
  */
 export const WORLD_TOUCH_HIT_PAIR_FIRST_CLASS =
   "pointer-coarse:before:absolute pointer-coarse:before:content-[''] pointer-coarse:before:right-[-2px] pointer-coarse:before:top-[calc((100%_-_max(100%,44px/var(--board-zoom,1)))/2)] pointer-coarse:before:h-[max(100%,44px/var(--board-zoom,1))] pointer-coarse:before:w-[max(100%_+_2px,44px/var(--board-zoom,1))]";
 export const WORLD_TOUCH_HIT_PAIR_SECOND_CLASS =
   "pointer-coarse:before:absolute pointer-coarse:before:content-[''] pointer-coarse:before:left-[-2px] pointer-coarse:before:top-[calc((100%_-_max(100%,44px/var(--board-zoom,1)))/2)] pointer-coarse:before:h-[max(100%,44px/var(--board-zoom,1))] pointer-coarse:before:w-[max(100%_+_2px,44px/var(--board-zoom,1))]";
+
+/**
+ * Where a WORLD_TOUCH_HIT_PAIR takes a finger's presses, on screen: `pair`
+ * (the two buttons and their gap, on screen) grown about its middle as
+ * their hit areas grow it, each TOUCH_HIT_PX wide from the gap's middle
+ * and as tall, never under the buttons themselves.
+ */
+export function pairTouchHitBox(pair: Rect): Rect {
+  const halfW = Math.max(pair.w / 2, TOUCH_HIT_PX);
+  const halfH = Math.max(pair.h / 2, TOUCH_HIT_PX / 2);
+  return {
+    x: pair.x + pair.w / 2 - halfW,
+    y: pair.y + pair.h / 2 - halfH,
+    w: halfW * 2,
+    h: halfH * 2,
+  };
+}
 
 /**
  * A 24 px control over the board, in screen px (a comment pin): 12 px more

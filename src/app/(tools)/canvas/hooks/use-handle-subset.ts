@@ -68,8 +68,9 @@ export function useHandleSubset({
   knobMayGoUnder: boolean;
   /**
    * Handles whose finger's targets would lie over a control of the
-   * selected object (a mind map's collapse toggle, a comment pin) and take
-   * its taps: they don't show (lib/handle-subset handlesOver).
+   * selected object (a mind map's collapse toggle, a comment pin, a
+   * timer's buttons) and take its taps: they don't show (lib/handle-subset
+   * handlesOver).
    */
   avoid?: readonly ResizeHandle[];
 }): { handles: readonly ResizeHandle[]; knobUnder: boolean } {

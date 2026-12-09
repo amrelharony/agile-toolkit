@@ -15,8 +15,8 @@
  *   buttons, which a coarse pointer doesn't draw.
  * - Votes and timers work in one tap, selected or not; a mind map's
  *   collapse toggle and a kanban's column headers are 44 px to a finger,
- *   and a finger's resize handles give way to the toggle and to a comment
- *   pin on the selected object.
+ *   and a finger's resize handles give way to the toggle, to a comment
+ *   pin on the selected object and to a selected timer's buttons.
  *
  * jsdom has no layout: sizes are asserted from class names.
  */
@@ -79,7 +79,9 @@ import {
   WORLD_CORNER_TOUCH_HIT_CLASS,
   WORLD_TOUCH_HIT_PAIR_FIRST_CLASS,
   WORLD_TOUCH_HIT_PAIR_SECOND_CLASS,
+  pairTouchHitBox,
 } from "@/app/(tools)/canvas/lib/touch-hit";
+import { timerButtonsBox } from "@/app/(tools)/canvas/components/objects/timer-object";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { FORCE_COMPACT_ATTR, FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
 import type { WhiteboardObject, WhiteboardTable } from "@/lib/stores/workspace-types";
@@ -1037,6 +1039,56 @@ describe("votes and timers", () => {
     expect(find("tm")).toMatchObject({ running: true });
     expect(state().selection).toEqual([]);
   });
+
+  it("finds a timer's buttons where it draws them, and their hit area 44 px on screen", () => {
+    // The default timer's column (label, time, row) is 103.2 px tall,
+    // centred in its 100; without the label, 83.6.
+    const box = timerButtonsBox({ x: 10, y: 20, w: 140, h: 100, label: "Timer" });
+    expect(box).toMatchObject({ x: 56, w: 48, h: 22 });
+    expect(box.y).toBeCloseTo(20 + 79.6);
+    expect(timerButtonsBox({ x: 10, y: 20, w: 140, h: 100 }).y).toBeCloseTo(20 + 69.8);
+    // The row at half size on screen: each hit area 44 px from the gap's
+    // middle, and as tall. Big enough on screen, the row itself.
+    expect(pairTouchHitBox({ x: 100, y: 100, w: 24, h: 11 })).toEqual({
+      x: 68,
+      y: 83.5,
+      w: 88,
+      h: 44,
+    });
+    const big = { x: 100, y: 100, w: 144, h: 66 };
+    expect(pairTouchHitBox(big)).toEqual(big);
+  });
+
+  it.each([1, 2])(
+    "selected at zoom %s, its buttons lie under no finger's handle, and a tap there starts it",
+    (zoom) => {
+      stubCoarse();
+      // The default timer, its label and all.
+      const made = { ...timer, w: 140, h: 100, label: "Timer" };
+      reset([made]);
+      renderBoard();
+      act(() => state().setCamera({ x: 0, y: 0, zoom }));
+      select("tm");
+      // Every handle but the bottom edge's, whose target would cover them.
+      expect(handleIds()).toEqual(["nw", "n", "ne", "e", "se", "sw", "w"]);
+      // The buttons end the timer's centred column: its label (11 px) and
+      // time (36 px), both at line height 1.6, then the row 4 px under
+      // them, 22 px tall. Their middles, and their hit areas' outer ends.
+      const rowMid = made.y + made.h / 2 + (11 * 1.6 + 2 + 36 * 1.6 + 4 + 22) / 2 - 11;
+      for (const x of [made.x + 57, made.x + 83]) {
+        expect(handleTargetAt(x * zoom, rowMid * zoom)).toBeNull();
+      }
+      for (const dx of [-43, 43]) {
+        expect(handleTargetAt((made.x + 70) * zoom + dx, rowMid * zoom + 21)).toBeNull();
+      }
+      const start = screen.getByRole("button", { name: "Start timer" });
+      press(start, (made.x + 57) * zoom, rowMid * zoom);
+      lift(start, (made.x + 57) * zoom, rowMid * zoom);
+      fireEvent.click(start);
+      expect(find("tm")).toMatchObject({ running: true });
+      expect(state().selection).toEqual(["tm"]);
+    }
+  );
 
   it("a hold on a vote's row of options opens no menu; on its question, the object's", () => {
     renderBoard();

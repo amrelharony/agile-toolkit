@@ -15,6 +15,7 @@
 
 import { memo, useEffect, useState } from "react";
 import { Play, Pause, RotateCcw, Timer as TimerIcon } from "lucide-react";
+import type { Rect } from "@/lib/geometry/bbox";
 import type { WhiteboardTimer } from "@/lib/stores/workspace-types";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
 import {
@@ -27,6 +28,34 @@ interface TimerObjectProps {
   selected: boolean;
   onPointerDown?: (e: React.PointerEvent) => void;
   onMutate: (patch: Partial<WhiteboardTimer>) => void;
+}
+
+/** Its text's line height: its own, so timerButtonsBox lays it out as drawn. */
+const LINE_HEIGHT = 1.6;
+const LABEL_FONT_PX = 11;
+const LABEL_GAP_PX = 2;
+/** The row of buttons' gap over it. */
+const ROW_GAP_PX = 4;
+/** A button's side (world px), and the gap between the two. */
+const BUTTON_PX = 22;
+const BUTTON_GAP_PX = 4;
+const timeFontPx = (h: number) => Math.min(36, h * 0.45);
+
+/**
+ * Where a timer's buttons (Start or Pause, then Reset) are drawn, world
+ * px (the timer unturned): the row that ends its column of label, time and
+ * row, centred in its box (a label on one line, as a timer's short one
+ * is). A finger's resize handles keep their targets off it
+ * (lib/handle-subset handlesOver).
+ */
+export function timerButtonsBox(o: Pick<WhiteboardTimer, "x" | "y" | "w" | "h" | "label">): Rect {
+  const column =
+    (o.label ? LABEL_FONT_PX * LINE_HEIGHT + LABEL_GAP_PX : 0) +
+    timeFontPx(o.h) * LINE_HEIGHT +
+    ROW_GAP_PX +
+    BUTTON_PX;
+  const w = BUTTON_PX * 2 + BUTTON_GAP_PX;
+  return { x: o.x + (o.w - w) / 2, y: o.y + (o.h + column) / 2 - BUTTON_PX, w, h: BUTTON_PX };
 }
 
 function format(seconds: number): string {
@@ -123,15 +152,16 @@ function TimerObjectImpl({ object: o, selected, onPointerDown, onMutate }: Timer
         justifyContent: "center",
         padding: 8,
         boxSizing: "border-box",
+        lineHeight: LINE_HEIGHT,
       }}
     >
       {o.label && (
         <div
           style={{
-            fontSize: 11,
+            fontSize: LABEL_FONT_PX,
             color: "#94a3b8",
             fontFamily: "ui-sans-serif, system-ui, sans-serif",
-            marginBottom: 2,
+            marginBottom: LABEL_GAP_PX,
           }}
         >
           {o.label}
@@ -139,7 +169,7 @@ function TimerObjectImpl({ object: o, selected, onPointerDown, onMutate }: Timer
       )}
       <div
         style={{
-          fontSize: Math.min(36, o.h * 0.45),
+          fontSize: timeFontPx(o.h),
           fontFamily: "ui-monospace, SFMono-Regular, monospace",
           color: finished ? "#fecaca" : "#e5e7eb",
           fontVariantNumeric: "tabular-nums",
@@ -149,11 +179,12 @@ function TimerObjectImpl({ object: o, selected, onPointerDown, onMutate }: Timer
         {format(remaining)}
       </div>
       <div
-        style={{ display: "flex", gap: 4, marginTop: 4 }}
+        style={{ display: "flex", gap: BUTTON_GAP_PX, marginTop: ROW_GAP_PX }}
         // Stop the buttons' pointer events from starting a drag; to a
         // finger they're the board's controls, a tap working them at once
         // (selected or not), 44 px on screen on a coarse pointer and drawn
         // as they are (lib/touch-hit): the timer's box holds no bigger.
+        // Selected, a finger's handles give way to them (timerButtonsBox).
         data-board-control
         onPointerDown={(e) => e.stopPropagation()}
       >
@@ -201,8 +232,8 @@ function TimerObjectImpl({ object: o, selected, onPointerDown, onMutate }: Timer
 const btn: React.CSSProperties = {
   // Its finger's hit area (a ::before) sits on it.
   position: "relative",
-  width: 22,
-  height: 22,
+  width: BUTTON_PX,
+  height: BUTTON_PX,
   borderRadius: 4,
   border: "none",
   cursor: "pointer",
