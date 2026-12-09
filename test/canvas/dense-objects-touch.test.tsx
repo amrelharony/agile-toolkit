@@ -28,6 +28,7 @@ import {
 import {
   kanbanFixture,
   mindMapNodeFixture,
+  stickyFixture,
   tableFixture,
   timerFixture,
   votingFixture,
@@ -83,6 +84,21 @@ const kanban = kanbanFixture({ id: "k", boardId: BOARD, x: 100, y: 360, w: 400, 
 const ALL: WhiteboardObject[] = [table, vote, timer, kanban];
 
 let restoreLayout: () => void;
+const realMatchMedia = window.matchMedia;
+
+/** A touch screen (pointer: coarse), never a compact board by its size. */
+function stubCoarse() {
+  window.matchMedia = ((query: string) => ({
+    matches: query === "(pointer: coarse)",
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia;
+}
 
 function reset(objects: WhiteboardObject[] = ALL) {
   localStorage.clear();
@@ -94,7 +110,11 @@ function reset(objects: WhiteboardObject[] = ALL) {
     boardPointer: null,
     sheet: null,
   });
-  useWorkspaceStore.setState({ whiteboardObjects: objects, whiteboardActivityLog: [] });
+  useWorkspaceStore.setState({
+    whiteboardObjects: objects,
+    whiteboardActivityLog: [],
+    whiteboardCommentThreads: [],
+  });
   useCanvasStore.setState({
     activeBoardId: BOARD,
     selection: [],
@@ -121,6 +141,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  window.matchMedia = realMatchMedia;
   vi.useRealTimers();
   vi.restoreAllMocks();
   localStorage.clear();
@@ -168,6 +189,29 @@ const select = (...ids: string[]) => act(() => state().setSelection(ids));
 const cellEl = (row: number, col: number, id = "t") =>
   objectEl(id).querySelectorAll("tr")[row].children[col] as HTMLElement;
 const field = (name: string) => screen.getByRole("textbox", { name });
+const handleEls = () => Array.from(document.querySelectorAll<HTMLElement>("[data-resize-handle]"));
+const handleIds = () => handleEls().map((el) => el.getAttribute("data-resize-handle"));
+
+/**
+ * The resize handle or rotation knob a finger's press at (x, y) lands on,
+ * from their targets' styles (screen px), if any: they're over the board
+ * in z, so they take it from whatever the board draws there.
+ */
+function handleTargetAt(x: number, y: number): HTMLElement | null {
+  const knob = screen.queryByRole("slider", { name: "Rotate selection" });
+  let hit: HTMLElement | null = null;
+  for (const el of [...handleEls(), ...(knob ? [knob] : [])]) {
+    const left = parseFloat(el.style.left);
+    const top = parseFloat(el.style.top);
+    const inside =
+      x >= left &&
+      x < left + parseFloat(el.style.width) &&
+      y >= top &&
+      y < top + parseFloat(el.style.height);
+    if (inside) hit = el;
+  }
+  return hit;
+}
 
 /** A finger's press on `el` at (x, y); returns whether nothing prevented it. */
 const press = (el: Element, x: number, y: number, type = "touch") =>
@@ -710,35 +754,112 @@ describe("votes and timers", () => {
 });
 
 describe("a mind map's collapse toggle", () => {
+  const root = mindMapNodeFixture({ id: "m1", boardId: BOARD, x: 100, y: 100, w: 120, h: 40 });
+  const child = mindMapNodeFixture({
+    id: "m2",
+    boardId: BOARD,
+    x: 300,
+    y: 100,
+    w: 120,
+    h: 40,
+    parentNodeId: "m1",
+    mindMapId: root.mindMapId,
+  });
+  const toggle = () => screen.getByRole("button", { name: /(Collapse|Expand) children/ });
+
   it("is 44 px on screen to a finger, drawn at 22", () => {
-    const root = mindMapNodeFixture({ id: "m1", boardId: BOARD, x: 100, y: 100, w: 120, h: 40 });
-    const child = mindMapNodeFixture({
-      id: "m2",
-      boardId: BOARD,
-      x: 300,
-      y: 100,
-      w: 120,
-      h: 40,
-      parentNodeId: "m1",
-      mindMapId: root.mindMapId,
-    });
     reset([root, child]);
     renderBoard();
     select("m1");
-    const toggle = screen.getByRole("button", { name: "Collapse children" });
-    const classes = toggle.className.split(/\s+/).filter(Boolean);
+    const classes = toggle().className.split(/\s+/).filter(Boolean);
     for (const c of WORLD_TOUCH_HIT_CLASS.split(" ")) expect(classes).toContain(c);
     // At the board's zoom: 44 screen px however far out it is.
     expect(WORLD_TOUCH_HIT_CLASS).toContain("44px/var(--board-zoom,1)");
     // A fine pointer keeps the drawn box.
     for (const c of classes) expect(c.startsWith("pointer-coarse:")).toBe(true);
-    expect(toggle.style).toMatchObject({
+    expect(toggle().style).toMatchObject({
       position: "absolute",
       top: "-10px",
       right: "-10px",
       width: "22px",
       height: "22px",
     });
+  });
+
+  it.each([
+    ["one corner", 0.5],
+    ["the corners", 1],
+    ["every handle", 3],
+  ])(
+    "lies under no finger's handle with %s (zoom %s), and a tap there collapses the branch",
+    (_tier, zoom) => {
+      stubCoarse();
+      reset([root, child]);
+      renderBoard();
+      act(() => state().setCamera({ x: 0, y: 0, zoom }));
+      select("m1");
+      expect(handleEls().length).toBeGreaterThan(0);
+      expect(handleIds()).not.toContain("ne");
+      // The toggle's middle on screen: it hangs 10 px out of the selected
+      // node's padding edge, 2 px inside its border, up and to the right.
+      expect(handleTargetAt((root.x + root.w - 3) * zoom, (root.y + 3) * zoom)).toBeNull();
+      fireEvent.click(toggle());
+      expect(find("m1")).toMatchObject({ collapsed: true });
+    }
+  );
+
+  it("leaves a mouse its corner handle, and a finger's is back once the toggle goes", () => {
+    reset([root, child]);
+    renderBoard();
+    select("m1");
+    // A mouse's 8 px squares: all eight on a node 120 px long.
+    expect(handleIds()).toContain("ne");
+    cleanup();
+
+    stubCoarse();
+    reset([root, child]);
+    renderBoard();
+    select("m1");
+    expect(handleIds()).toEqual(["nw", "se", "sw"]);
+    // Edited, the node shows no toggle.
+    act(() => state().setEditingObjectId("m1"));
+    expect(screen.queryByRole("button", { name: /(Collapse|Expand) children/ })).toBeNull();
+    expect(handleIds()).toEqual(["nw", "ne", "se", "sw"]);
+  });
+});
+
+describe("a comment pin on the selected object", () => {
+  const sticky = stickyFixture({ id: "s", boardId: BOARD, x: 100, y: 100, w: 200, h: 160 });
+  const thread = {
+    id: "th1",
+    boardId: BOARD,
+    objectId: "s",
+    x: 0,
+    y: 0,
+    comments: [{ id: "c1", author: "u1", text: "Hi", at: "2026-01-01T00:00:00.000Z" }],
+  };
+  function renderPinned() {
+    reset([sticky]);
+    useWorkspaceStore.setState({ whiteboardCommentThreads: [thread] });
+    renderBoard();
+    select("s");
+  }
+  const pin = () => screen.getByRole("button", { name: /Comment thread 1 of 1/ });
+
+  it("lies under no finger's handle, and a tap opens its thread", () => {
+    stubCoarse();
+    renderPinned();
+    expect(handleIds()).toEqual(["nw", "n", "ne", "e", "s", "sw", "w"]);
+    // The pin points 4 px inside the sticky's bottom-right corner.
+    expect(handleTargetAt(sticky.x + sticky.w - 4, sticky.y + sticky.h - 4)).toBeNull();
+    fireEvent.click(pin());
+    expect(useBoardChromeStore.getState().commentThreadId).toBe("th1");
+    expect(state().selection).toEqual(["s"]);
+  });
+
+  it("leaves a mouse its corner handle", () => {
+    renderPinned();
+    expect(handleIds()).toContain("se");
   });
 });
 

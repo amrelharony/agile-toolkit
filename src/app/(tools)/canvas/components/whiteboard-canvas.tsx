@@ -17,7 +17,7 @@ import { layoutMindMap, MIND_MAP_NODE_DEFAULT } from "@/lib/whiteboard/mind-map-
 import type { WhiteboardMindMapNode } from "@/lib/stores/workspace-types";
 import type { MindMapTreeNode } from "./ai-mind-map-section";
 import { useCanvasUndoStack } from "../use-undo-stack";
-import { useCanvasStore } from "../use-canvas-store";
+import { useCanvasStore, type ResizeHandle } from "../use-canvas-store";
 import { Marquee } from "./marquee";
 import { SelectionHandles } from "./selection-handles";
 import { AlignToolbar } from "./align-toolbar";
@@ -27,7 +27,7 @@ import { extractImageFiles } from "@/lib/whiteboard/image-import";
 import { extractPdfFiles } from "@/lib/whiteboard/pdf-import";
 import { ChatComposer } from "./chat-composer";
 import { ClusterOverlay } from "./cluster-overlay";
-import { CommentPins } from "./comment-pins";
+import { CommentPins, PIN_PX, pinWorldPoint } from "./comment-pins";
 import { clusterObjects } from "@/lib/whiteboard/cluster-bridge";
 import { boardInsights } from "@/lib/analytics/board-insights";
 import { useCanvasRoom } from "@/lib/whiteboard/use-canvas-room";
@@ -75,6 +75,8 @@ import { useObjectInteractions } from "../hooks/use-object-interactions";
 import { useMindMapStructural } from "../hooks/use-mind-map-structural";
 import { useInputClass } from "../hooks/use-input-class";
 import { useHandleSubset } from "../hooks/use-handle-subset";
+import { handlesOver, screenBox } from "../lib/handle-subset";
+import { collapseToggleBox } from "./objects/mind-map-node";
 import { WetInkLayer, type WetInkApi } from "./wet-ink-layer";
 import { useCanvasTouchGestures } from "../hooks/use-canvas-touch-gestures";
 import { useBoardPinchGuard } from "../hooks/use-board-pinch-guard";
@@ -124,6 +126,9 @@ const SHEETS_BESIDE_THE_BOARD: ReadonlySet<BoardSheetId> = new Set<BoardSheetId>
   "pen",
   "ai",
 ]);
+
+/** No corner a finger's handles give way to (useHandleSubset's avoid). */
+const NO_HANDLES: readonly ResizeHandle[] = [];
 
 interface WhiteboardCanvasProps {
   boardId: string;
@@ -1814,7 +1819,47 @@ export function WhiteboardCanvas({
   // tiny one's single corner the one farthest from the chrome. A finger's
   // rotation knob on a compact board goes under the selection where the
   // top bar would cover it (a phone's only way to turn it); not for a
-  // viewer, whose property bar stays by the selection there.
+  // viewer, whose property bar stays by the selection there. A finger's
+  // handles give way to a control the one selected object draws on its
+  // box, which their 44 px targets would cover: a mind-map node's collapse
+  // toggle (top right, while it shows) and a comment pin (bottom right).
+  const selectedHasToggle = useMemo(() => {
+    if (!inputClass.isCoarse || selection.length !== 1) return false;
+    const id = selection[0];
+    return (
+      objectsById.get(id)?.type === "mindMapNode" &&
+      editingObjectId !== id &&
+      objects.some((o) => o.type === "mindMapNode" && o.parentNodeId === id)
+    );
+  }, [inputClass.isCoarse, selection, objectsById, editingObjectId, objects]);
+  const handlesAvoid = useMemo<readonly ResizeHandle[]>(() => {
+    if (!inputClass.isCoarse || selection.length !== 1 || !selectionBbox) return NO_HANDLES;
+    const one = objectsById.get(selection[0]);
+    if (!one) return NO_HANDLES;
+    // The controls, on screen.
+    const controls: Rect[] = [];
+    if (selectedHasToggle && one.type === "mindMapNode") {
+      controls.push(screenBox(collapseToggleBox(one), camera));
+    }
+    const pinned = commentThreads.find((t) => t.objectId === one.id);
+    if (pinned) {
+      const p = pinWorldPoint(pinned, objectsById);
+      const x = (p.x - camera.x) * camera.zoom - PIN_PX / 2;
+      const y = (p.y - camera.y) * camera.zoom - PIN_PX / 2;
+      controls.push({ x, y, w: PIN_PX, h: PIN_PX });
+    }
+    if (controls.length === 0) return NO_HANDLES;
+    const avoid = handlesOver(screenBox(selectionBbox, camera), controls);
+    return avoid.length > 0 ? avoid : NO_HANDLES;
+  }, [
+    inputClass.isCoarse,
+    selection,
+    selectionBbox,
+    objectsById,
+    selectedHasToggle,
+    commentThreads,
+    camera,
+  ]);
   const { handles: shownHandles, knobUnder } = useHandleSubset({
     bbox: selectionBbox,
     camera,
@@ -1826,6 +1871,7 @@ export function WhiteboardCanvas({
     rotating: !!rotation,
     coarse: inputClass.isCoarse,
     knobMayGoUnder: inputClass.isCoarse && compactBoard && !readOnly,
+    avoid: handlesAvoid,
   });
 
   // The board menu's rows, at the point the finger was held.

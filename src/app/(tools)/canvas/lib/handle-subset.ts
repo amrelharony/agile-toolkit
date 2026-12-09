@@ -33,6 +33,14 @@ import type { ResizeHandle } from "../use-canvas-store";
  *
  * A handle that doesn't show isn't rendered, so it's out of reach and out
  * of the Tab order as well as out of sight.
+ *
+ * A finger's target also gives way to a control the selected object
+ * draws on its box (a mind map's collapse toggle on its top-right corner,
+ * a comment pin on its bottom-right): the handles sit over the board in z,
+ * so a target over the control would take every tap meant for it. The
+ * handles whose targets would lie over one (handlesOver) are `avoid`ed:
+ * left out of the subset, and never a small selection's one corner (on a
+ * short one, both corners of the control's side can reach it).
  */
 
 /** A mouse's handle: an 8 px square, its own target. */
@@ -133,6 +141,30 @@ export function cornerPoint(box: Rect, corner: ResizeHandle): Vec2 {
   };
 }
 
+/** Where `handle` sits on `box`: a corner, or an edge's middle (selection-handles). */
+export function handlePoint(box: Rect, handle: ResizeHandle): Vec2 {
+  return {
+    x: handle.includes("w") ? box.x : handle.includes("e") ? box.x + box.w : box.x + box.w / 2,
+    y: handle.includes("n") ? box.y : handle.includes("s") ? box.y + box.h : box.y + box.h / 2,
+  };
+}
+
+/**
+ * The handles of `box` whose finger's target (HANDLE_HIT_COARSE, centred on
+ * its point) would lie over any of `controls`, boxes the selected object
+ * draws, in the same px (on screen): those give way to the controls
+ * (handleSubset's avoid).
+ */
+export function handlesOver(box: Rect, controls: readonly Rect[]): ResizeHandle[] {
+  const r = HANDLE_HIT_COARSE / 2;
+  return ALL_HANDLES.filter((handle) => {
+    const p = handlePoint(box, handle);
+    return controls.some(
+      (c) => p.x + r > c.x && p.x - r < c.x + c.w && p.y + r > c.y && p.y - r < c.y + c.h
+    );
+  });
+}
+
 /** How deep `p` lies in `safe`: px to its nearest edge, less than 0 outside it. */
 export function depthIn(p: Vec2, safe: Rect): number {
   return Math.min(p.x - safe.x, safe.x + safe.w - p.x, p.y - safe.y, safe.y + safe.h - p.y);
@@ -146,13 +178,20 @@ const TIE_PX = 0.5;
 /**
  * The corner of `box` (on screen) that lies deepest in `safe`, the board's
  * safe rect in the same px: the one farthest from the chrome. With no safe
- * rect, and on a tie, the bottom-right.
+ * rect, and on a tie, the bottom-right. Never one of `avoid` (the next in
+ * the tie order instead), unless every corner is.
  */
-export function farthestCorner(box: Rect, safe: Rect | null): ResizeHandle {
-  if (!safe) return "se";
-  let best: ResizeHandle = "se";
+export function farthestCorner(
+  box: Rect,
+  safe: Rect | null,
+  avoid: readonly ResizeHandle[] = []
+): ResizeHandle {
+  const allowed = CORNER_PREFERENCE.filter((c) => !avoid.includes(c));
+  const corners = allowed.length > 0 ? allowed : CORNER_PREFERENCE;
+  if (!safe) return corners[0];
+  let best: ResizeHandle = corners[0];
   let bestDepth = -Infinity;
-  for (const corner of CORNER_PREFERENCE) {
+  for (const corner of corners) {
     const depth = depthIn(cornerPoint(box, corner), safe);
     if (depth > bestDepth + TIE_PX) {
       best = corner;
@@ -174,17 +213,20 @@ const ONE_CORNER = Object.fromEntries(ALL_HANDLES.map((h) => [h, [h]])) as unkno
  * corner of a small selection: the handle a resize is pulling (so it never
  * goes from under the finger), or the corner a moving selection had when
  * it started to move (so it doesn't hop from side to side as the object
- * crosses the board's middle).
+ * crosses the board's middle). `avoid`: handles whose targets would lie
+ * over a control of the selected object (handlesOver), which don't show
+ * (keep aside).
  */
 export function handleSubset(
   box: Rect,
   safe: Rect | null,
   keep: ResizeHandle | null = null,
-  coarse = false
+  coarse = false,
+  avoid: readonly ResizeHandle[] = []
 ): readonly ResizeHandle[] {
   const tier = handleTier(box.w, box.h, coarse);
-  if (tier === "one") return ONE_CORNER[keep ?? farthestCorner(box, safe)];
-  const shown =
+  if (tier === "one") return ONE_CORNER[keep ?? farthestCorner(box, safe, avoid)];
+  const tiered =
     tier === "all"
       ? ALL_HANDLES
       : tier === "corners"
@@ -192,5 +234,6 @@ export function handleSubset(
         : Math.abs(box.w) >= Math.abs(box.h)
           ? WIDE_ENDS
           : TALL_ENDS;
+  const shown = avoid.length > 0 ? tiered.filter((h) => !avoid.includes(h)) : tiered;
   return keep && !shown.includes(keep) ? [...shown, keep] : shown;
 }

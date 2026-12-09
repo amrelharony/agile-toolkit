@@ -56,7 +56,9 @@ import {
   HANDLE_REACH_COARSE,
   ROTATE_OFFSET_COARSE,
   farthestCorner,
+  handlePoint,
   handleSubset,
+  handlesOver,
   handleTier,
   knobGoesUnder,
 } from "@/app/(tools)/canvas/lib/handle-subset";
@@ -173,6 +175,73 @@ describe("the one corner, farthest from the chrome", () => {
 
   it("picks a corner still in the safe rect for a selection half under the chrome", () => {
     expect(farthestCorner({ x: 400, y: 500, w: 40, h: 40 }, safe)).toBe("ne");
+  });
+
+  it("is never a corner it's told to avoid, unless it's told to avoid them all", () => {
+    expect(farthestCorner({ x: 10, y: 10, w: 40, h: 40 }, null, ["se"])).toBe("sw");
+    expect(farthestCorner({ x: 100, y: 470, w: 40, h: 40 }, safe, ["ne"])).toBe("nw");
+    expect(farthestCorner({ x: 100, y: 470, w: 40, h: 40 }, safe, CORNER_HANDLES)).toBe("ne");
+  });
+});
+
+describe("the handles that give way to a control on the selection", () => {
+  // A 22 px toggle hanging over a box's top-right corner, and a 24 px pin
+  // 4 px inside its bottom-right one.
+  const toggleOn = (b: { x: number; y: number; w: number }) => ({
+    x: b.x + b.w - 14,
+    y: b.y - 8,
+    w: 22,
+    h: 22,
+  });
+  const pinOn = (b: { x: number; y: number; w: number; h: number }) => ({
+    x: b.x + b.w - 16,
+    y: b.y + b.h - 16,
+    w: 24,
+    h: 24,
+  });
+
+  it("puts each handle on its corner or its edge's middle", () => {
+    const b = { x: 10, y: 20, w: 100, h: 60 };
+    expect(ALL_HANDLES.map((h) => handlePoint(b, h))).toEqual([
+      { x: 10, y: 20 },
+      { x: 60, y: 20 },
+      { x: 110, y: 20 },
+      { x: 110, y: 50 },
+      { x: 110, y: 80 },
+      { x: 60, y: 80 },
+      { x: 10, y: 80 },
+      { x: 10, y: 50 },
+    ]);
+  });
+
+  it("are the ones whose 44 px targets would lie over it", () => {
+    const big = { x: 100, y: 100, w: 360, h: 120 };
+    expect(handlesOver(big, [toggleOn(big)])).toEqual(["ne"]);
+    expect(handlesOver(big, [pinOn(big)])).toEqual(["se"]);
+    // On a short, narrow one, the other corner on that side reaches it
+    // too, and the edges' middles.
+    const short = { x: 100, y: 100, w: 60, h: 20 };
+    expect(handlesOver(short, [toggleOn(short)])).toEqual(["n", "ne", "e", "se", "s"]);
+    expect(handlesOver(big, [])).toEqual([]);
+  });
+
+  it("don't show, in any tier, and a small selection's one corner is another", () => {
+    const corners = { x: 100, y: 100, w: 120, h: 40 };
+    expect(handleSubset(corners, null, null, true, ["ne"])).toEqual(["nw", "se", "sw"]);
+    const all = { x: 100, y: 100, w: 360, h: 120 };
+    expect(handleSubset(all, null, null, true, ["ne", "se"])).toEqual([
+      "nw",
+      "n",
+      "e",
+      "s",
+      "sw",
+      "w",
+    ]);
+    const short = { x: 100, y: 100, w: 60, h: 20 };
+    const one = handleSubset(short, null, null, true, handlesOver(short, [toggleOn(short)]));
+    expect(one).toEqual(["sw"]);
+    // A handle being pulled still shows.
+    expect(handleSubset(corners, null, "ne", true, ["ne"])).toEqual(["nw", "se", "sw", "ne"]);
   });
 });
 

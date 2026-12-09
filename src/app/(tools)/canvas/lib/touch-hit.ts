@@ -22,7 +22,9 @@ export const WORLD_TOUCH_HIT_CLASS =
 
 /**
  * A 24 px control over the board, in screen px (a comment pin): 12 px more
- * each side, past TOUCH_HIT_PX inside its border.
+ * each side, past TOUCH_HIT_PX inside its border. A pin on an object sits
+ * on its bottom-right corner, whose finger's handle gives way to it while
+ * the object is selected (lib/handle-subset's avoid).
  */
 export const PIN_TOUCH_HIT_CLASS =
   "pointer-coarse:before:absolute pointer-coarse:before:-inset-3 pointer-coarse:before:content-['']";

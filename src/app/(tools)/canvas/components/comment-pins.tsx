@@ -2,10 +2,26 @@
 
 import { memo } from "react";
 import { MessageCircle, CheckCircle2 } from "lucide-react";
-import type { Camera } from "@/lib/geometry/bbox";
+import type { Camera, Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardCommentThread, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { BOARD_Z } from "../lib/layers";
 import { PIN_TOUCH_HIT_CLASS } from "../lib/touch-hit";
+
+/** A pin's size, px on screen at every zoom. */
+export const PIN_PX = 24;
+
+/**
+ * Where a thread's pin points, world px: its object's bottom-right corner
+ * (4 px in, so the pin doesn't overlap the object's content area) while
+ * the object is there, else the thread's own point.
+ */
+export function pinWorldPoint(
+  t: Pick<WhiteboardCommentThread, "x" | "y" | "objectId">,
+  objectsById: ReadonlyMap<string, WhiteboardObject>
+): Vec2 {
+  const obj = t.objectId ? objectsById.get(t.objectId) : undefined;
+  return obj ? { x: obj.x + obj.w - 4, y: obj.y + obj.h - 4 } : { x: t.x, y: t.y };
+}
 
 interface Props {
   threads: readonly WhiteboardCommentThread[];
@@ -38,19 +54,9 @@ function CommentPinsImpl({ threads, objectsById, camera, activeThreadId, onPinCl
       {threads.map((t, idx) => {
         // Resolve pin world position: object's bottom-right corner if
         // pinned, else the thread's static point.
-        let worldX = t.x;
-        let worldY = t.y;
-        if (t.objectId) {
-          const obj = objectsById.get(t.objectId);
-          if (obj) {
-            // Bottom-right corner so the pin doesn't overlap the
-            // object's content area.
-            worldX = obj.x + obj.w - 4;
-            worldY = obj.y + obj.h - 4;
-          }
-        }
-        const x = (worldX - camera.x) * camera.zoom;
-        const y = (worldY - camera.y) * camera.zoom;
+        const world = pinWorldPoint(t, objectsById);
+        const x = (world.x - camera.x) * camera.zoom;
+        const y = (world.y - camera.y) * camera.zoom;
         const active = activeThreadId === t.id;
         return (
           <button
@@ -68,10 +74,10 @@ function CommentPinsImpl({ threads, objectsById, camera, activeThreadId, onPinCl
             aria-label={`Comment thread ${idx + 1} of ${totalPins}${t.resolved ? " (resolved)" : ""} — ${t.comments.length} message${t.comments.length === 1 ? "" : "s"}`}
             style={{
               position: "absolute",
-              left: x - 12,
-              top: y - 12,
-              width: 24,
-              height: 24,
+              left: x - PIN_PX / 2,
+              top: y - PIN_PX / 2,
+              width: PIN_PX,
+              height: PIN_PX,
               borderRadius: "50% 50% 50% 4px",
               background: t.resolved ? "rgba(52, 211, 153, 0.85)" : "rgba(245, 158, 11, 0.95)",
               border: active ? "2px solid var(--accent)" : "1.5px solid rgba(0,0,0,0.6)",
