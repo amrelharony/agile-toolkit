@@ -210,6 +210,33 @@ describe("BoardMenuSheet", () => {
     }
   );
 
+  it("hands focus back to Rename… as renaming ends, not to the page behind", () => {
+    sheet("editor");
+    const rename = () => screen.getByRole("button", { name: "Rename…" });
+    const field = () => screen.getByRole("textbox", { name: "Board name" });
+    // Enter saves.
+    fireEvent.click(rename());
+    expect(field()).toHaveFocus();
+    fireEvent.change(field(), { target: { value: "Retro 2" } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(rename()).toHaveFocus();
+    expect(useWorkspaceStore.getState().whiteboards!.find((b) => b.id === A)!.name).toBe("Retro 2");
+    // Escape, Save and Cancel too.
+    fireEvent.click(rename());
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect(rename()).toHaveFocus();
+    fireEvent.click(rename());
+    const save = screen.getByRole("button", { name: "Save the name" });
+    save.focus();
+    fireEvent.click(save);
+    expect(rename()).toHaveFocus();
+    fireEvent.click(rename());
+    const cancel = screen.getByRole("button", { name: "Cancel renaming" });
+    cancel.focus();
+    fireEvent.click(cancel);
+    expect(rename()).toHaveFocus();
+  });
+
   it("asks before deleting the board", async () => {
     const { onClose } = sheet("editor");
     fireEvent.click(screen.getByRole("button", { name: "Delete board…" }));

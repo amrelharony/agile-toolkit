@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import {
   Check,
   Frame,
@@ -49,6 +49,7 @@ function Row({
   pressed,
   name,
   className,
+  buttonRef,
 }: {
   icon: LucideIcon;
   label: string;
@@ -59,9 +60,11 @@ function Row({
   /** An accessible name, where the label says less. */
   name?: string;
   className?: string;
+  buttonRef?: Ref<HTMLButtonElement>;
 }) {
   return (
     <button
+      ref={buttonRef}
       type="button"
       onClick={onClick}
       disabled={disabled}
@@ -196,6 +199,20 @@ export function BoardMenuSheet({
     setRenaming(false);
   };
 
+  // The name field and its Save and Cancel go as renaming ends (Enter,
+  // Escape, Save, Cancel), and focus with them: removing a focused element
+  // drops focus on <body>, behind this sheet, with no focus event for its
+  // trap to catch. Hand it to Rename… again, unless it went somewhere else.
+  const renameRowRef = useRef<HTMLButtonElement | null>(null);
+  const wasRenaming = useRef(false);
+  useEffect(() => {
+    if (wasRenaming.current && !renaming) {
+      const active = document.activeElement;
+      if (!active || active === document.body) renameRowRef.current?.focus({ preventScroll: true });
+    }
+    wasRenaming.current = renaming;
+  }, [renaming]);
+
   return (
     <>
       <CanvasSheet
@@ -249,6 +266,7 @@ export function BoardMenuSheet({
               <Row
                 icon={Pencil}
                 label="Rename…"
+                buttonRef={renameRowRef}
                 disabled={!board}
                 onClick={() => {
                   if (!board) return;
