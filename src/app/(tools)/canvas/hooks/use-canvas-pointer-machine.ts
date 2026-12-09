@@ -753,6 +753,8 @@ export function useCanvasPointerMachine(params: {
         toId,
         z: claimNextZ(topZRef),
       });
+      // Its own undo step, as a line's or a Pen stroke's.
+      pushSnapshot();
       upsert(connector);
       log(CANVAS_ACTIONS.OBJECT_ADDED, { id: connector.id, type: "connector" });
       // An armed Connector (touch and pen) leaves the new one unselected:
@@ -761,7 +763,7 @@ export function useCanvasPointerMachine(params: {
         setSelection([connector.id]);
       }
     },
-    [boardId, topZRef, upsert, log, setPendingConnectorFromId, setTool, setSelection]
+    [boardId, topZRef, pushSnapshot, upsert, log, setPendingConnectorFromId, setTool, setSelection]
   );
 
   const onConnectorPress = useCallback(

@@ -42,6 +42,7 @@ import {
 } from "@/app/(tools)/canvas/components/canvas-object-menu";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { dispatchCanvasLongPress } from "@/app/(tools)/canvas/hooks/use-canvas-touch-gestures";
+import { useOpenCanvasActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
 import {
   canReconnectTo,
   connectorTargetAt,
@@ -361,6 +362,43 @@ describe("tap, then tap", () => {
     expect(made).toMatchObject({ fromId: "a", toId: "b" });
     expect(state().tool).toBe("select");
     expect(state().selection).toEqual([made.id]);
+  });
+});
+
+describe("undo", () => {
+  it("takes back the new connector alone, not the step before it", () => {
+    const { canUndo } = renderBoard({ tool: "select" });
+    const edit = renderHook(() => useOpenCanvasActions());
+    // A move: an undo step.
+    press(objectEl("c"), "mouse", 150, 400);
+    move("mouse", 250, 400);
+    lift("mouse", 250, 400);
+    expect(find("c")).toMatchObject({ x: 200, y: 350 });
+    act(() => useCanvasStore.getState().setTool("connector"));
+    press(objectEl("a"), "touch", 150, 150);
+    move("touch", 300, 160);
+    move("touch", 450, 150);
+    lift("touch", 450, 150);
+    expect(connectors()).toHaveLength(1);
+    expect(canUndo()).toBe(true);
+    act(() => edit.result.current!.undo());
+    expect(connectors()).toEqual([]);
+    expect(find("c")).toMatchObject({ x: 200, y: 350 });
+  });
+
+  it("a mouse's two clicks are one step too", () => {
+    renderBoard({ tool: "select" });
+    const edit = renderHook(() => useOpenCanvasActions());
+    press(objectEl("c"), "mouse", 150, 400);
+    move("mouse", 250, 400);
+    lift("mouse", 250, 400);
+    act(() => useCanvasStore.getState().setTool("connector"));
+    tap(objectEl("a"), "mouse", 150, 150);
+    tap(objectEl("b"), "mouse", 450, 150);
+    expect(connectors()).toHaveLength(1);
+    act(() => edit.result.current!.undo());
+    expect(connectors()).toEqual([]);
+    expect(find("c")).toMatchObject({ x: 200, y: 350 });
   });
 });
 

@@ -291,6 +291,8 @@ export function useObjectInteractions(params: {
           return;
         }
         const newId = wbId("wb");
+        // Its own undo step, as a line's or a Pen stroke's.
+        pushSnapshot();
         upsert(
           newConnector({
             id: newId,
