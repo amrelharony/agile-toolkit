@@ -9,8 +9,15 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { normalizedRect } from "@/lib/geometry/bbox";
 import type { Rect } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
-import type { CanvasTool, ResizeHandle } from "../use-canvas-store";
+import type {
+  CanvasTool,
+  DragState,
+  ResizeHandle,
+  ResizeState,
+  RotationState,
+} from "../use-canvas-store";
 import { resetToolAfterUse } from "../lib/tool-catalog";
+import { createGestureStep } from "../lib/gesture-step";
 import {
   isLiveContainer,
   isSprintBoard,
@@ -18,25 +25,18 @@ import {
   liveContainerOf,
 } from "../lib/live-board-ids";
 import { writeLiveCardEdit } from "../lib/live-card-writer";
-import type { CanvasUndoEffect } from "../use-undo-stack";
+import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import { isInlineEditable } from "./use-contextual-shortcuts";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
-type DragState = { startWorld: { x: number; y: number }; initialRects: Record<string, Rect> };
-type ResizeState = {
-  handle: ResizeHandle;
-  startWorld: { x: number; y: number };
-  initialRect: Rect;
-  objectId: string;
-  initialRects?: Record<string, Rect>;
-  initialUnion?: Rect;
-};
-type RotationState = {
-  centerWorld: { x: number; y: number };
-  startAngleDeg: number;
-  initialRotations: Record<string, number>;
-};
+/**
+ * A finger that lands while another is down belongs to the pinch (the
+ * pointer machine's multi-touch latch): it must not select an object,
+ * drag one by the gap between the fingers, or grab a handle.
+ */
+const isPinchFinger = (e: React.PointerEvent, multiTouchRef: RefObject<boolean>) =>
+  e.pointerType === "touch" && multiTouchRef.current === true;
 
 /**
  * Object-level event handlers wired into `<ObjectRenderer>`,
@@ -77,6 +77,10 @@ type RotationState = {
  *    — gesture initiators for the resize and rotation handles. The
  *    actual pointer-move/up state machine lives in the pointer
  *    machine; these just seed the resize/rotation state.
+ *
+ * A drag, resize or rotate carries a gesture step (lib/gesture-step):
+ * nothing changes until the pointer passes the press's slop, and the
+ * undo step is recorded then, by the pointer machine, not on the press.
  */
 export function useObjectInteractions(params: {
   // Workspace
@@ -103,10 +107,14 @@ export function useObjectInteractions(params: {
   viewportRef: RefObject<HTMLDivElement | null>;
   dragSnapIndexRef: MutableRefObject<SpatialIndex | null>;
   topZRef: RefObject<number>;
+  /** True while a touch is a pinch (the pointer machine's latch). */
+  multiTouchRef: RefObject<boolean>;
   // Coords
   clientToWorld: (clientX: number, clientY: number) => { x: number; y: number };
   // Undo + logging
-  pushSnapshot: (effect?: CanvasUndoEffect) => void;
+  pushSnapshot: (effect?: CanvasUndoEffect) => UndoToken | null;
+  /** Takes a gesture's step back off when a pinch cancels it (lib/gesture-step). */
+  discardSnapshot: (token: UndoToken) => boolean;
   log: LogFn;
   logActivity: (kind: string, summary: string) => void;
   // Mode
@@ -133,8 +141,10 @@ export function useObjectInteractions(params: {
     viewportRef,
     dragSnapIndexRef,
     topZRef,
+    multiTouchRef,
     clientToWorld,
     pushSnapshot,
+    discardSnapshot,
     log,
     logActivity,
     readOnly,
@@ -143,6 +153,7 @@ export function useObjectInteractions(params: {
   const onObjectPointerDown = useCallback(
     (e: React.PointerEvent, id: string) => {
       e.stopPropagation();
+      if (isPinchFinger(e, multiTouchRef)) return;
       // Read-only: allow selection (so viewers can highlight things
       // to talk about in chat) but block every mutating side-effect.
       if (readOnly) {
@@ -275,13 +286,21 @@ export function useObjectInteractions(params: {
       // Snapshot BEFORE the drag starts mutating the store. The
       // pointer-move handler updates positions on every frame, so by
       // pointer-up the store is already at post-drag — snapshot there
-      // would record post-drag and Cmd+Z would be a no-op.
+      // would record post-drag and Cmd+Z would be a no-op. The step takes
+      // it on the first move past the slop, just before the first change.
       //
       // Not for a drag of live board cards alone: the board lays them out
       // again whatever happens, so the snapshot would be an undo step that
       // does nothing. A drop that moves a story records its own step.
       const dragIds = Object.keys(initialRects);
-      if (!dragIds.every((sid) => liveContainerOf(sid, objectsById))) pushSnapshot();
+      const step = createGestureStep({
+        press: e,
+        ids: dragIds,
+        recordUndo: !dragIds.every((sid) => liveContainerOf(sid, objectsById)),
+        pushSnapshot,
+        discardSnapshot,
+        upsertMany,
+      });
       // Build the snap spatial index ONCE for this drag. The candidate
       // set (every non-dragging object) is invariant during the drag;
       // rebuilding per pointer-move is wasteful.
@@ -292,7 +311,7 @@ export function useObjectInteractions(params: {
         candidateRects.push({ x: o.x, y: o.y, w: o.w, h: o.h });
       }
       dragSnapIndexRef.current = buildSpatialIndex(candidateRects);
-      setDrag({ startWorld: world, initialRects });
+      setDrag({ startWorld: world, initialRects, step });
       viewportRef.current?.setPointerCapture(e.pointerId);
     },
     [
@@ -310,10 +329,13 @@ export function useObjectInteractions(params: {
       log,
       setTool,
       pushSnapshot,
+      discardSnapshot,
+      upsertMany,
       readOnly,
       viewportRef,
       dragSnapIndexRef,
       topZRef,
+      multiTouchRef,
     ]
   );
 
@@ -517,7 +539,7 @@ export function useObjectInteractions(params: {
 
   const onResizeHandlePointerDown = useCallback(
     (handle: ResizeHandle, e: React.PointerEvent) => {
-      if (selection.length === 0) return;
+      if (isPinchFinger(e, multiTouchRef) || selection.length === 0) return;
       // Collect every (non-locked) selected object's initial rect so
       // multi-object resize scales each one proportionally to the
       // union bbox change. Locked objects excluded — toolbar still
@@ -547,8 +569,8 @@ export function useObjectInteractions(params: {
       const world = clientToWorld(e.clientX, e.clientY);
       // Snapshot BEFORE the resize starts mutating. Pointer-move edits
       // w/h on every frame; snapshotting at pointer-up would record
-      // post-resize and undo would no-op.
-      pushSnapshot();
+      // post-resize and undo would no-op. The step takes it on the first
+      // move past the slop.
       setResize({
         handle,
         startWorld: world,
@@ -556,10 +578,27 @@ export function useObjectInteractions(params: {
         objectId: objs[0].id,
         initialRects,
         initialUnion,
+        step: createGestureStep({
+          press: e,
+          ids: objs.map((o) => o.id),
+          pushSnapshot,
+          discardSnapshot,
+          upsertMany,
+        }),
       });
       viewportRef.current?.setPointerCapture(e.pointerId);
     },
-    [selection, objectsById, clientToWorld, setResize, pushSnapshot, viewportRef]
+    [
+      selection,
+      objectsById,
+      clientToWorld,
+      setResize,
+      pushSnapshot,
+      discardSnapshot,
+      upsertMany,
+      viewportRef,
+      multiTouchRef,
+    ]
   );
 
   const onRotateByDelta = useCallback(
@@ -592,6 +631,7 @@ export function useObjectInteractions(params: {
 
   const onRotateStart = useCallback(
     (e: React.PointerEvent) => {
+      if (isPinchFinger(e, multiTouchRef)) return;
       const objs = selection
         .map((id) => objectsById.get(id))
         .filter((o): o is WhiteboardObject => !!o && !o.locked);
@@ -614,15 +654,31 @@ export function useObjectInteractions(params: {
       // Angle in degrees from centre → pointer. atan2 returns radians;
       // we keep degrees to match the data model's `rotation` field.
       const startAngleDeg = (Math.atan2(world.y - center.y, world.x - center.x) * 180) / Math.PI;
-      pushSnapshot();
       setRotation({
         centerWorld: center,
         startAngleDeg,
         initialRotations,
+        step: createGestureStep({
+          press: e,
+          ids: objs.map((o) => o.id),
+          pushSnapshot,
+          discardSnapshot,
+          upsertMany,
+        }),
       });
       viewportRef.current?.setPointerCapture(e.pointerId);
     },
-    [selection, objectsById, clientToWorld, setRotation, pushSnapshot, viewportRef]
+    [
+      selection,
+      objectsById,
+      clientToWorld,
+      setRotation,
+      pushSnapshot,
+      discardSnapshot,
+      upsertMany,
+      viewportRef,
+      multiTouchRef,
+    ]
   );
 
   return {

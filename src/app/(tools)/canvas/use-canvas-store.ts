@@ -16,6 +16,7 @@ import { reportStorageWriteFailure } from "@/lib/stores/storage-health";
 import type { Camera, Rect, Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { AlignmentGuide } from "@/lib/whiteboard/snap";
+import type { GestureStep } from "./lib/gesture-step";
 
 export type CanvasTool =
   | "select"
@@ -50,6 +51,8 @@ export interface DragState {
   startWorld: Vec2;
   /** Snapshot of every dragged object's initial bbox, keyed by id. */
   initialRects: Record<string, Rect>;
+  /** When the drag starts (past the press's slop) and its undo step. */
+  step?: GestureStep;
 }
 
 export interface ResizeState {
@@ -67,6 +70,8 @@ export interface ResizeState {
   /** Union bbox of the initial rects — the scale anchor for multi-
    * object resize. Single-object resize uses `initialRect`. */
   initialUnion?: Rect;
+  /** When the resize starts (past the press's slop) and its undo step. */
+  step?: GestureStep;
 }
 
 /** In-flight rotation. Each object's rotation field is updated by the
@@ -80,6 +85,8 @@ export interface RotationState {
   startAngleDeg: number;
   /** Initial rotation per object, keyed by id. */
   initialRotations: Record<string, number>;
+  /** When the rotation starts (past the press's slop) and its undo step. */
+  step?: GestureStep;
 }
 
 export interface MarqueeState {

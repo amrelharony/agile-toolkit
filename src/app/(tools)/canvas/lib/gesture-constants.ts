@@ -33,3 +33,12 @@ export function dragSlopPx(pointerType: string): number {
       ? DRAG_SLOP_PX.pen
       : DRAG_SLOP_PX.mouse;
 }
+
+/**
+ * Whether a press that has travelled (dx, dy) screen px is a drag. Up to
+ * the slop it is still a tap, as for the long-press; a slop of 0 (the
+ * mouse) makes every move a drag.
+ */
+export function pastDragSlop(dx: number, dy: number, slopPx: number): boolean {
+  return slopPx <= 0 || Math.hypot(dx, dy) > slopPx;
+}

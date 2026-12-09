@@ -86,7 +86,7 @@ import {
 import { TemplateGallery } from "@/app/(tools)/canvas/components/template-gallery";
 import { ObjectRenderer } from "@/app/(tools)/canvas/components/object-renderer";
 import { CanvasModals } from "@/app/(tools)/canvas/components/canvas-modals";
-import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useCanvasStore, type DragState } from "@/app/(tools)/canvas/use-canvas-store";
 import { syncEngine } from "@/lib/sync/engine";
 
 const T0 = "2026-10-20T09:00:00.000Z";
@@ -1676,6 +1676,7 @@ function dropDrag(objects: readonly WhiteboardObject[], ids: string[]) {
       anyPenActiveRef: { current: new Set<number>() },
       wetInkApiRef: { current: null },
       throttledSetCamera: noop,
+      setCamera: noop,
       clientToWorld: (x, y) => ({ x, y }),
       publish: noop,
       setPreviewCursor: noop,
@@ -1749,6 +1750,7 @@ describe("dropping cards on a Sprint board", () => {
 function renderInteractions(objects: readonly WhiteboardObject[]) {
   const pushSnapshot = vi.fn();
   const upsert = vi.fn();
+  const setDrag = vi.fn();
   const noop = () => {};
   const { result } = renderHook(() =>
     useObjectInteractions({
@@ -1764,7 +1766,7 @@ function renderInteractions(objects: readonly WhiteboardObject[]) {
       toggleSelection: noop,
       pendingConnectorFromId: null,
       setPendingConnectorFromId: noop,
-      setDrag: noop,
+      setDrag,
       setMarquee: noop,
       setResize: noop,
       setRotation: noop,
@@ -1772,29 +1774,44 @@ function renderInteractions(objects: readonly WhiteboardObject[]) {
       viewportRef: { current: null },
       dragSnapIndexRef: { current: null },
       topZRef: { current: 100 },
+      multiTouchRef: { current: false },
       clientToWorld: (x, y) => ({ x, y }),
       pushSnapshot,
+      discardSnapshot: vi.fn(),
       log: vi.fn(),
       logActivity: noop,
       readOnly: false,
     })
   );
-  return { result, pushSnapshot, upsert };
+  /** Starts the drag the last press set up, as its first move would. */
+  const startDrag = () => (setDrag.mock.lastCall?.[0] as DragState).step?.start();
+  return { result, pushSnapshot, upsert, startDrag };
 }
 
-const pointerDown = { stopPropagation: () => {}, clientX: 0, clientY: 0, pointerId: 1 };
+const pointerDown = {
+  stopPropagation: () => {},
+  clientX: 0,
+  clientY: 0,
+  pointerId: 1,
+  pointerType: "mouse",
+};
 
 describe("undo steps for live cards", () => {
   it("records no step for dragging live cards alone, and one for anything else", () => {
     seedStore();
     const objects = [...settle([sprintBoard()]), stickyFixture({ id: "s1", boardId: BOARD })];
-    const { result, pushSnapshot } = renderInteractions(objects);
+    const { result, pushSnapshot, startDrag } = renderInteractions(objects);
     act(() => result.current.onObjectPointerDown(pointerDown as React.PointerEvent, `${C}__a`));
+    startDrag();
     expect(pushSnapshot).not.toHaveBeenCalled();
+    // The step is recorded when the drag starts moving, not on the press.
     act(() => result.current.onObjectPointerDown(pointerDown as React.PointerEvent, "s1"));
+    expect(pushSnapshot).not.toHaveBeenCalled();
+    startDrag();
     expect(pushSnapshot).toHaveBeenCalledTimes(1);
     // The board itself (its cards come along): a step.
     act(() => result.current.onObjectPointerDown(pointerDown as React.PointerEvent, C));
+    startDrag();
     expect(pushSnapshot).toHaveBeenCalledTimes(2);
   });
 

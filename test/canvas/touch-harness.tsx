@@ -7,9 +7,14 @@
  * Suites that drive pinches mock `@use-gesture/react` themselves and call
  * the captured handlers; the double-tap / long-press listeners are plain
  * pointer listeners and run as-is.
+ *
+ * Suites that mount the whole board (WhiteboardCanvas) use
+ * `stubBoardLayout` and drive it with `pointerAt` events, and
+ * `stubFrames` to run its animation frames one by one.
  */
 
 import { useRef } from "react";
+import { vi } from "vitest";
 import type { Camera } from "@/lib/geometry/bbox";
 import { useCanvasTouchGestures } from "@/app/(tools)/canvas/hooks/use-canvas-touch-gestures";
 
@@ -54,3 +59,100 @@ export const touchPointer = (type: string, init: PointerEventInit = {}) =>
     clientY: 60,
     ...init,
   });
+
+/** A primary pointer's event of `pointerType` at (clientX, clientY). */
+export const pointerAt = (
+  type: string,
+  pointerType: string,
+  clientX: number,
+  clientY: number,
+  init: PointerEventInit = {}
+) => touchPointer(type, { pointerType, clientX, clientY, isPrimary: true, ...init });
+
+class NoResize {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+const captureMethods = ["setPointerCapture", "releasePointerCapture", "hasPointerCapture"] as const;
+
+/**
+ * What the full board (WhiteboardCanvas) needs from a layout jsdom doesn't
+ * do: a ResizeObserver, an 800 x 600 viewport at the page's origin (so a
+ * client point is the board point at the default camera), and pointer
+ * capture. Returns the restore.
+ */
+export function stubBoardLayout(): () => void {
+  const g = globalThis as { ResizeObserver?: unknown };
+  const previousObserver = g.ResizeObserver;
+  g.ResizeObserver = NoResize;
+  const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+    x: 0,
+    y: 0,
+    left: 0,
+    top: 0,
+    right: 800,
+    bottom: 600,
+    width: 800,
+    height: 600,
+    toJSON: () => ({}),
+  } as DOMRect);
+  const previousCapture = captureMethods.map((name) =>
+    Object.getOwnPropertyDescriptor(Element.prototype, name)
+  );
+  for (const name of captureMethods) {
+    Object.defineProperty(Element.prototype, name, {
+      configurable: true,
+      value: name === "hasPointerCapture" ? () => false : () => {},
+    });
+  }
+  return () => {
+    g.ResizeObserver = previousObserver;
+    rect.mockRestore();
+    captureMethods.forEach((name, i) => {
+      const previous = previousCapture[i];
+      if (previous) Object.defineProperty(Element.prototype, name, previous);
+      else Reflect.deleteProperty(Element.prototype, name);
+    });
+  };
+}
+
+type FrameGlobals = {
+  requestAnimationFrame: (cb: FrameRequestCallback) => number;
+  cancelAnimationFrame: (id: number) => void;
+};
+
+/**
+ * Animation frames that run only when a test says so. `run(n, ms)` runs
+ * n frames, ms apart; what a frame asks for runs in the next one.
+ */
+export function stubFrames() {
+  const g = globalThis as unknown as FrameGlobals;
+  const previous = { request: g.requestAnimationFrame, cancel: g.cancelAnimationFrame };
+  const queue = new Map<number, FrameRequestCallback>();
+  let nextId = 1;
+  let now = 0;
+  g.requestAnimationFrame = (cb) => {
+    const id = nextId++;
+    queue.set(id, cb);
+    return id;
+  };
+  g.cancelAnimationFrame = (id) => {
+    queue.delete(id);
+  };
+  return {
+    run(n = 1, ms = 16) {
+      for (let i = 0; i < n; i++) {
+        now += ms;
+        const due = Array.from(queue.values());
+        queue.clear();
+        for (const cb of due) cb(now);
+      }
+    },
+    restore() {
+      g.requestAnimationFrame = previous.request;
+      g.cancelAnimationFrame = previous.cancel;
+    },
+  };
+}
