@@ -22,6 +22,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, renderHook, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 
+const h = vi.hoisted(() => ({
+  // The board's edit API, which the stubbed board doesn't publish.
+  edit: null as unknown,
+}));
+vi.mock("@/app/(tools)/canvas/hooks/use-canvas-shortcuts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/(tools)/canvas/hooks/use-canvas-shortcuts")>()),
+  useOpenCanvasActions: () => h.edit,
+}));
 vi.mock("@/lib/auth/auth-provider", () => ({
   useAuthOptional: () => ({ status: "anonymous", user: null }),
 }));
@@ -81,6 +89,10 @@ import {
   useBoardBottomRow,
 } from "@/app/(tools)/canvas/hooks/use-board-bottom-row";
 import { sheetPlacement, sideSheetEdge } from "@/app/(tools)/canvas/components/canvas-sheet";
+import { SelectionActionBar } from "@/app/(tools)/canvas/components/selection-action-bar";
+import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { stickyFixture } from "./object-fixtures";
 import {
   EditAccessoryBar,
   editBarMaxLift,
@@ -450,6 +462,66 @@ describe("CanvasClient held sideways", () => {
     const root = document.documentElement;
     expect(root.style.getPropertyValue(DOCK_SHEET_LEFT_VAR)).toBe("");
     expect(root.style.getPropertyValue(DOCK_SHEET_RIGHT_VAR)).toBe("");
+  });
+});
+
+describe("the selection bar held sideways", () => {
+  const realW = window.innerWidth;
+  const realH = window.innerHeight;
+  afterEach(() => {
+    cleanup();
+    h.edit = null;
+    useCanvasStore.setState({ selection: [] });
+    window.innerWidth = realW;
+    window.innerHeight = realH;
+  });
+
+  it("keeps the bottom row, in its flow, clear of Amr as the dock's row is", () => {
+    // Something selected, and a board to act on it (every action a no-op).
+    h.edit = new Proxy({}, { get: () => () => {} });
+    useWorkspaceStore.setState({
+      whiteboardObjects: [stickyFixture({ id: "s1", boardId: "b-landscape" })],
+    });
+    useCanvasStore.setState({ selection: ["s1"] });
+    render(
+      <BoardBottomRow side="right" column>
+        <SelectionActionBar />
+      </BoardBottomRow>
+    );
+    const bar = screen.getByRole("toolbar", { name: "Selection" });
+    const row = bar.parentElement!;
+    expect(row).toHaveAttribute("data-board-dock-row");
+    // Not a column: a row along the board's bottom edge, its box the row's
+    // (the stage's --board-row-*, Amr's reserve on his side).
+    expect(bar).not.toHaveAttribute(DOCK_COLUMN_ATTR);
+    expect(bar).not.toHaveClass("absolute", "flex-col");
+    expect(bar).toHaveAttribute("data-board-chrome", "bottom");
+    expect(row.style.right).toBe("var(--board-row-right, 0.5rem)");
+    expect(row.style.left).toBe("var(--board-row-left, 0.5rem)");
+  });
+
+  it("gets the column's room back: none is kept while the dock isn't there", () => {
+    window.innerWidth = 812;
+    window.innerHeight = 375;
+    const stage = document.createElement("div");
+    Object.defineProperty(stage, "clientWidth", { value: 812 });
+    Object.defineProperty(stage, "clientHeight", { value: stageOf(375) });
+    stage.style.setProperty(dockColumnRoomVar("left"), "calc(54px + 0.5rem)");
+    document.documentElement.style.setProperty(DOCK_SHEET_LEFT_VAR, "70px");
+    document.body.appendChild(stage);
+    const { unmount } = renderHook(() =>
+      useBoardBottomRow(
+        { current: stage },
+        { compact: true, active: true, corner: "bottomRight", mounted: true }
+      )
+    );
+    try {
+      expect(stage.style.getPropertyValue(dockColumnRoomVar("left"))).toBe("");
+      expect(document.documentElement.style.getPropertyValue(DOCK_SHEET_LEFT_VAR)).toBe("");
+    } finally {
+      unmount();
+      stage.remove();
+    }
   });
 });
 
