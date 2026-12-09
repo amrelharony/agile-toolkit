@@ -14,6 +14,8 @@ import {
 } from "../lib/handle-subset";
 import { useBoardChromeStore } from "./use-board-chrome-store";
 
+const NO_HANDLES: readonly ResizeHandle[] = [];
+
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /**
@@ -41,6 +43,8 @@ export function useHandleSubset({
   rotating,
   coarse,
   knobMayGoUnder,
+  avoid = NO_HANDLES,
+  over = NO_HANDLES,
 }: {
   /** The selection's box, world units (null: nothing selected). */
   bbox: Rect | null;
@@ -63,6 +67,19 @@ export function useHandleSubset({
    * board's editor: those bars keep clear of the knob over it alone.
    */
   knobMayGoUnder: boolean;
+  /**
+   * Handles whose finger's targets would lie over a control of the
+   * selected object (a mind map's collapse toggle, a comment pin, a
+   * timer's buttons) and take its taps: they don't show (lib/handle-subset
+   * handlesOver).
+   */
+  avoid?: readonly ResizeHandle[];
+  /**
+   * Handles whose finger's targets would lie over the drawn controls
+   * themselves, not just their hit areas: where `avoid` would leave no
+   * handle, only these give way.
+   */
+  over?: readonly ResizeHandle[];
 }): { handles: readonly ResizeHandle[]; knobUnder: boolean } {
   const box = bbox ? screenBox(bbox, camera) : null;
   const one = box !== null && handleTier(box.w, box.h, coarse) === "one";
@@ -94,8 +111,8 @@ export function useHandleSubset({
   let keep = resizing;
   if (one && !keep) {
     const was = corner.current;
-    keep = moving && was?.key === selectionKey ? was.at : farthestCorner(box, safe);
+    keep = moving && was?.key === selectionKey ? was.at : farthestCorner(box, safe, avoid, over);
     corner.current = { key: selectionKey, at: keep };
   }
-  return { handles: handleSubset(box, safe, keep, coarse), knobUnder };
+  return { handles: handleSubset(box, safe, keep, coarse, avoid, over), knobUnder };
 }

@@ -22,6 +22,7 @@ import {
   lineFixture,
   stickyFixture,
   textFixture,
+  timerFixture,
 } from "./object-fixtures";
 import { pointerAt, stubBoardLayout, stubFrames } from "./touch-harness";
 
@@ -56,7 +57,9 @@ import {
   HANDLE_REACH_COARSE,
   ROTATE_OFFSET_COARSE,
   farthestCorner,
+  handlePoint,
   handleSubset,
+  handlesOver,
   handleTier,
   knobGoesUnder,
 } from "@/app/(tools)/canvas/lib/handle-subset";
@@ -173,6 +176,89 @@ describe("the one corner, farthest from the chrome", () => {
 
   it("picks a corner still in the safe rect for a selection half under the chrome", () => {
     expect(farthestCorner({ x: 400, y: 500, w: 40, h: 40 }, safe)).toBe("ne");
+  });
+
+  it("is never a corner it's told to avoid, unless it's told to avoid them all", () => {
+    expect(farthestCorner({ x: 10, y: 10, w: 40, h: 40 }, null, ["se"])).toBe("sw");
+    expect(farthestCorner({ x: 100, y: 470, w: 40, h: 40 }, safe, ["ne"])).toBe("nw");
+    expect(farthestCorner({ x: 100, y: 470, w: 40, h: 40 }, safe, CORNER_HANDLES)).toBe("ne");
+  });
+});
+
+describe("the handles that give way to a control on the selection", () => {
+  // A 22 px toggle hanging over a box's top-right corner, and a 24 px pin
+  // 4 px inside its bottom-right one.
+  const toggleOn = (b: { x: number; y: number; w: number }) => ({
+    x: b.x + b.w - 14,
+    y: b.y - 8,
+    w: 22,
+    h: 22,
+  });
+  const pinOn = (b: { x: number; y: number; w: number; h: number }) => ({
+    x: b.x + b.w - 16,
+    y: b.y + b.h - 16,
+    w: 24,
+    h: 24,
+  });
+
+  it("puts each handle on its corner or its edge's middle", () => {
+    const b = { x: 10, y: 20, w: 100, h: 60 };
+    expect(ALL_HANDLES.map((h) => handlePoint(b, h))).toEqual([
+      { x: 10, y: 20 },
+      { x: 60, y: 20 },
+      { x: 110, y: 20 },
+      { x: 110, y: 50 },
+      { x: 110, y: 80 },
+      { x: 60, y: 80 },
+      { x: 10, y: 80 },
+      { x: 10, y: 50 },
+    ]);
+  });
+
+  it("are the ones whose 44 px targets would lie over it", () => {
+    const big = { x: 100, y: 100, w: 360, h: 120 };
+    expect(handlesOver(big, [toggleOn(big)])).toEqual(["ne"]);
+    expect(handlesOver(big, [pinOn(big)])).toEqual(["se"]);
+    // On a short, narrow one, the other corner on that side reaches it
+    // too, and the edges' middles.
+    const short = { x: 100, y: 100, w: 60, h: 20 };
+    expect(handlesOver(short, [toggleOn(short)])).toEqual(["n", "ne", "e", "se", "s"]);
+    expect(handlesOver(big, [])).toEqual([]);
+  });
+
+  it("don't show, in any tier, and a small selection's one corner is another", () => {
+    const corners = { x: 100, y: 100, w: 120, h: 40 };
+    expect(handleSubset(corners, null, null, true, ["ne"])).toEqual(["nw", "se", "sw"]);
+    const all = { x: 100, y: 100, w: 360, h: 120 };
+    expect(handleSubset(all, null, null, true, ["ne", "se"])).toEqual([
+      "nw",
+      "n",
+      "e",
+      "s",
+      "sw",
+      "w",
+    ]);
+    const short = { x: 100, y: 100, w: 60, h: 20 };
+    const one = handleSubset(short, null, null, true, handlesOver(short, [toggleOn(short)]));
+    expect(one).toEqual(["sw"]);
+    // A handle being pulled still shows.
+    expect(handleSubset(corners, null, "ne", true, ["ne"])).toEqual(["nw", "se", "sw", "ne"]);
+  });
+
+  it("where giving way to the hit areas would leave none, give way to the drawn controls only", () => {
+    const corners = ["nw", "ne", "se", "sw"] as const;
+    // A small one: every corner's target is over a hit area, the bottom
+    // two over the drawn buttons too. Its one corner is a top one.
+    const tiny = { x: 120, y: 72, w: 42, h: 30 };
+    expect(handleSubset(tiny, null, null, true, corners, ["se", "sw"])).toEqual(["ne"]);
+    expect(farthestCorner(tiny, null, corners, ["se", "sw", "ne"])).toBe("nw");
+    // Nothing clear even of the drawn controls: the tie order, as before.
+    expect(farthestCorner(tiny, null, corners, corners)).toBe("se");
+    // In the corners tier, the corners off the drawn controls show.
+    const mid = { x: 100, y: 100, w: 84, h: 60 };
+    expect(handleSubset(mid, null, null, true, corners, ["sw"])).toEqual(["nw", "ne", "se"]);
+    // With some handle clear of the hit areas, `over` changes nothing.
+    expect(handleSubset(mid, null, null, true, ["se", "sw"], ["sw"])).toEqual(["nw", "ne"]);
   });
 });
 
@@ -553,6 +639,37 @@ describe("a tiny selection's one corner on the board", () => {
     // By the right edge: a left corner (the bottom one, on the tie).
     select("right");
     expect(handleIds()).toEqual(["sw"]);
+  });
+
+  it("keeps off a timer's buttons zoomed far out, where their hit areas reach every corner", () => {
+    stubPointer(true);
+    const chrome = stubChrome();
+    renderBoard(
+      [timerFixture({ id: "tm", boardId: BOARD, x: 1000, y: 500, w: 140, h: 100, label: "Timer" })],
+      chrome
+    );
+    // 42 x 30 on screen at (300, 150): one corner, and above the room's
+    // middle, so the bottom ones lie deepest (bottom-right on the tie).
+    // But they lie over the buttons themselves, drawn on the bottom edge.
+    const zoom = 0.3;
+    act(() => useCanvasStore.getState().setCamera({ x: 0, y: 0, zoom }));
+    select("tm");
+    expect(handleIds()).toEqual(["ne"]);
+    // Start's and Reset's middles: the label (11 px) and time (36 px) at
+    // line height 1.6 over the 22 px row, 4 px under them, all centred.
+    const rowMid = 500 + 50 + (11 * 1.6 + 2 + 36 * 1.6 + 4 + 22) / 2 - 11;
+    for (const x of [1000 + 57, 1000 + 83]) {
+      const [sx, sy] = [x * zoom, rowMid * zoom];
+      for (const el of handleEls()) {
+        const [left, top] = [px(el.style.left), px(el.style.top)];
+        const inside =
+          sx >= left &&
+          sx < left + px(el.style.width) &&
+          sy >= top &&
+          sy < top + px(el.style.height);
+        expect(inside).toBe(false);
+      }
+    }
   });
 
   it("keeps its corner while it's dragged, and picks again where it lands", () => {

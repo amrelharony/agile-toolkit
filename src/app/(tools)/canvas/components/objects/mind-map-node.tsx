@@ -2,10 +2,12 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import { ChevronRight, ChevronDown } from "lucide-react";
+import type { Rect } from "@/lib/geometry/bbox";
 import type { WhiteboardMindMapNode, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useEditSession, type EditSession } from "../../hooks/use-edit-session";
 import { editorFontFit } from "../../lib/touch-text";
+import { WORLD_CORNER_TOUCH_HIT_CLASS } from "../../lib/touch-hit";
 
 /**
  * Rendered as a rounded "bubble" with the node's text centered.
@@ -17,6 +19,27 @@ import { editorFontFit } from "../../lib/touch-text";
  * single-line labels in practice and the extra weight isn't worth it.
  */
 export type MindMapAction = "child" | "sibling" | "promote";
+
+/** The collapse toggle's size, px (world). */
+const TOGGLE_PX = 22;
+/** How far it hangs out past the node's padding edge, up and to the right. */
+const TOGGLE_OUT_PX = 10;
+/** A selected node's border, px: the toggle is placed from inside it. */
+const SELECTED_BORDER_PX = 2;
+
+/**
+ * Where a selected node's collapse toggle is drawn, world px (the node
+ * unturned): on its top-right corner. A finger's resize handles keep
+ * their targets off it (lib/handle-subset handlesOver).
+ */
+export function collapseToggleBox(o: Pick<WhiteboardMindMapNode, "x" | "y" | "w">): Rect {
+  return {
+    x: o.x + o.w - SELECTED_BORDER_PX + TOGGLE_OUT_PX - TOGGLE_PX,
+    y: o.y + SELECTED_BORDER_PX - TOGGLE_OUT_PX,
+    w: TOGGLE_PX,
+    h: TOGGLE_PX,
+  };
+}
 
 export function MindMapNode({
   object,
@@ -77,7 +100,7 @@ export function MindMapNode({
         width: object.w,
         height: object.h,
         background: bg,
-        border: `${selected ? 2 : isRoot ? 2 : 1}px solid ${border}`,
+        border: `${selected ? SELECTED_BORDER_PX : isRoot ? 2 : 1}px solid ${border}`,
         borderRadius: 10,
         boxShadow: selected
           ? "0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)"
@@ -118,6 +141,9 @@ export function MindMapNode({
       {!editing && hasChildren && selected && onMutate && (
         <button
           type="button"
+          // 44 px on screen to a finger, drawn as it is, grown out over the
+          // board rather than into the node (lib/touch-hit).
+          className={WORLD_CORNER_TOUCH_HIT_CLASS}
           aria-label={object.collapsed ? "Expand children" : "Collapse children"}
           title={object.collapsed ? "Expand" : "Collapse"}
           onPointerDown={(e) => e.stopPropagation()}
@@ -127,10 +153,10 @@ export function MindMapNode({
           }}
           style={{
             position: "absolute",
-            top: -10,
-            right: -10,
-            width: 22,
-            height: 22,
+            top: -TOGGLE_OUT_PX,
+            right: -TOGGLE_OUT_PX,
+            width: TOGGLE_PX,
+            height: TOGGLE_PX,
             borderRadius: "50%",
             background: "rgba(11,15,23,0.95)",
             border: "1px solid var(--accent)",

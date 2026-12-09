@@ -1,15 +1,28 @@
 "use client";
 
 import { useEffect, useState, type RefObject } from "react";
-import { ArrowLeftToLine, ArrowRightToLine } from "lucide-react";
+import {
+  ArrowLeftToLine,
+  ArrowRightToLine,
+  BetweenHorizontalEnd,
+  BetweenVerticalEnd,
+  FoldHorizontal,
+  FoldVertical,
+  Minus,
+  Plus,
+  type LucideIcon,
+} from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import type { WhiteboardObject, WhiteboardTable } from "@/lib/stores/workspace-types";
 import type { CanvasObjectActions } from "../hooks/use-canvas-shortcuts";
+import { useTableEdit } from "../hooks/use-table-edit";
 import { isCanvasLongPress } from "../hooks/use-canvas-touch-gestures";
 import {
   OBJECT_MENU_ACTIONS,
@@ -44,6 +57,13 @@ interface CanvasObjectMenuProps {
    * which then waits for a tap on the object that end goes to.
    */
   reconnect?: (end: "from" | "to") => void;
+  /**
+   * With one table selected: it, and how its rows, columns and column
+   * widths change (one undo step each). A tablet finger's way to them, as
+   * the More sheet's Table group is a phone's.
+   */
+  table?: WhiteboardTable;
+  patchTable?: (patch: Partial<WhiteboardObject>) => void;
 }
 
 /** Touch rows reach 44 px; desktop never opens this menu. */
@@ -68,6 +88,56 @@ function MenuItem({ action }: { action: SelectionAction }) {
 export const TOUCH_MENU_HEIGHT = 290;
 /** With a connector's two Reconnect rows and their separator. */
 export const CONNECTOR_MENU_HEIGHT = TOUCH_MENU_HEIGHT + 2 * 44 + 9;
+/** With a table's six rows, the width's label over its two, and their separator. */
+export const TABLE_MENU_HEIGHT = TOUCH_MENU_HEIGHT + 6 * 44 + 32 + 9;
+
+/**
+ * A table's rows, columns and column widths: the More sheet's Table group
+ * (useTableEdit), as menu rows. Taken one after another as that group's
+ * are, so a pick leaves the menu open. The widths are the column of the
+ * cell the finger held (useCanvasStore.tableCell), the first before one.
+ */
+function TableItems({
+  table,
+  patch,
+}: {
+  table: WhiteboardTable;
+  patch: (patch: Partial<WhiteboardObject>) => void;
+}) {
+  const t = useTableEdit(table);
+  const n = t.col + 1;
+  const row = (label: string, Icon: LucideIcon, change: Partial<WhiteboardObject> | null) => (
+    <DropdownMenuItem
+      className={ITEM}
+      disabled={!change}
+      onSelect={(e) => {
+        e.preventDefault();
+        if (change) patch(change);
+      }}
+    >
+      <Icon aria-hidden="true" />
+      {label}
+    </DropdownMenuItem>
+  );
+  return (
+    <>
+      <DropdownMenuSeparator />
+      {row("Add row", BetweenHorizontalEnd, t.addRow)}
+      {row("Remove last row", FoldVertical, t.removeRow)}
+      {row("Add column", BetweenVerticalEnd, t.addColumn)}
+      {row("Remove last column", FoldHorizontal, t.removeColumn)}
+      {t.numCols > 1 && (
+        <>
+          <DropdownMenuLabel aria-live="polite" className="font-normal text-sub">
+            Column {n} width: {t.width}%
+          </DropdownMenuLabel>
+          {row(`Make column ${n} narrower`, Minus, t.narrower)}
+          {row(`Make column ${n} wider`, Plus, t.wider)}
+        </>
+      )}
+    </>
+  );
+}
 /** The gap to the finger (sideOffset) plus the collision padding. */
 const MENU_GAP = 12 + 8;
 
@@ -95,7 +165,8 @@ export function objectMenuSide(
  * touch point; this opens a menu there with the actions a keyboard user
  * reaches by shortcut. Every item calls the same handler as its key; the
  * items and their labels come from useSelectionActions. A connector's
- * menu adds Reconnect start and end (`reconnect`).
+ * menu adds Reconnect start and end (`reconnect`); a table's, its rows,
+ * columns and column widths (`table`).
  *
  * A mouse right-click isn't marked, so it keeps the browser's own menu
  * and desktop behaves exactly as before. On a compact board both open
@@ -110,13 +181,29 @@ export function CanvasObjectMenu({
   onOpen,
   onCompactMenu,
   reconnect,
+  table,
+  patchTable,
 }: CanvasObjectMenuProps) {
-  // Where the menu is anchored, in viewport px, and on which side of
-  // the finger it opens; null while closed.
-  const [at, setAt] = useState<{ x: number; y: number; side: "top" | "right" } | null>(null);
+  // Where the menu is anchored, in viewport px, and where the finger was
+  // held on the screen (its clientY and the screen's height); null while
+  // closed.
+  const [at, setAt] = useState<{ x: number; y: number; clientY: number; screenH: number } | null>(
+    null
+  );
   const items = useSelectionActions(actions, { allLocked });
   const menu = OBJECT_MENU_ACTIONS.map((id) => items[id]);
   const host = useBoardPortal();
+  const tableRows = !!table && !!patchTable;
+  const menuHeight = reconnect
+    ? CONNECTOR_MENU_HEIGHT
+    : tableRows
+      ? TABLE_MENU_HEIGHT
+      : TOUCH_MENU_HEIGHT;
+  // The side from the menu's height as it renders, not as the hold's
+  // listener last saw it: a hold that selects what it's on (a table or a
+  // connector whose press was the board's) opens the menu before the
+  // board renders with that selection's rows.
+  const side = at ? objectMenuSide(at.clientY, at.screenH, menuHeight) : "top";
 
   useEffect(() => {
     const el = viewportRef.current;
@@ -137,17 +224,14 @@ export function CanvasObjectMenu({
       setAt({
         x: e.clientX - rect.left,
         y: e.clientY - rect.top,
-        side: objectMenuSide(
-          e.clientY,
-          window.innerHeight,
-          reconnect ? CONNECTOR_MENU_HEIGHT : TOUCH_MENU_HEIGHT
-        ),
+        clientY: e.clientY,
+        screenH: window.innerHeight,
       });
       onOpen?.();
     };
     el.addEventListener("contextmenu", onContextMenu);
     return () => el.removeEventListener("contextmenu", onContextMenu);
-  }, [viewportRef, canOpen, onOpen, onCompactMenu, reconnect]);
+  }, [viewportRef, canOpen, onOpen, onCompactMenu]);
 
   return (
     <DropdownMenu
@@ -185,7 +269,7 @@ export function CanvasObjectMenu({
         className="compact-board:!hidden"
         // Above the finger, so the hand doesn't hide it (flips below near
         // the top edge); beside it on a short screen (objectMenuSide).
-        side={at?.side ?? "top"}
+        side={side}
         align="center"
         sideOffset={12}
         collisionPadding={8}
@@ -217,6 +301,7 @@ export function CanvasObjectMenu({
             </DropdownMenuItem>
           </>
         )}
+        {table && patchTable && <TableItems table={table} patch={patchTable} />}
         <DropdownMenuSeparator />
         {menu
           .filter((a) => a.destructive)

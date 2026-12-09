@@ -2250,10 +2250,13 @@ export function useCanvasPointerMachine(params: {
         setDrag(null);
         if ((dragGuidesRef.current?.length ?? 0) > 0) setDragGuides([]);
         // A press that never dragged was a tap: a second tap on the only
-        // selected object edits it, and in Select more a tap on a
-        // selected one takes it out.
+        // selected object edits it (a selected table, the cell under it),
+        // and in Select more a tap on a selected one takes it out.
         if (tap && !drag.step?.started && e.type !== "pointercancel") {
-          if (tap.edit) setEditingObjectId(tap.edit);
+          if (tap.edit) {
+            if (tap.at) useCanvasStore.getState().setEditPoint({ id: tap.edit, ...tap.at });
+            setEditingObjectId(tap.edit);
+          }
           if (tap.remove) {
             const out = new Set(tap.remove);
             setSelection(useCanvasStore.getState().selection.filter((id) => !out.has(id)));

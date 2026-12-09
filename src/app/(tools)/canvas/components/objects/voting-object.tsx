@@ -8,6 +8,10 @@
  * Tallies stay hidden until the "Reveal" button is pressed (Planning
  * Poker convention).
  *
+ * By touch, one tap casts a vote, selected or not: the buttons and their
+ * rows are the board's controls (data-board-control), whose presses are
+ * never the object's, and 44 px on a coarse pointer (min-touch-coarse).
+ *
  * Bidirectional sync with Story.points: when `storyId` is set and the
  * vote is revealed, the canvas-level handler can push the most common
  * vote back into `Story.points`. That logic lives in the canvas (so
@@ -130,9 +134,15 @@ function VotingObjectImpl({
         <div style={{ fontSize: 13, fontWeight: 600, flex: 1, lineHeight: 1.2 }}>
           {o.question || "Untitled vote"}
         </div>
-        <div style={{ display: "flex", gap: 4 }} onPointerDown={(e) => e.stopPropagation()}>
+        <div
+          data-board-control
+          style={{ display: "flex", gap: 4 }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
           <button
             type="button"
+            data-board-control
+            className="min-touch-coarse"
             onClick={() => onMutate({ revealed: !o.revealed })}
             aria-label={o.revealed ? "Hide votes" : "Reveal votes"}
             title={o.revealed ? "Hide votes" : "Reveal votes"}
@@ -146,6 +156,8 @@ function VotingObjectImpl({
           </button>
           <button
             type="button"
+            data-board-control
+            className="min-touch-coarse"
             onClick={() => onMutate({ votes: {}, revealed: false })}
             aria-label="Reset votes"
             title="Reset"
@@ -163,6 +175,7 @@ function VotingObjectImpl({
           flex: 1,
           alignContent: "flex-start",
         }}
+        data-board-control
         onPointerDown={(e) => e.stopPropagation()}
       >
         {o.options.map((opt) => {
@@ -173,11 +186,14 @@ function VotingObjectImpl({
             <button
               key={opt}
               type="button"
+              data-board-control
+              // Its 32 px minimum in a class, so a coarse pointer's 44 px
+              // (min-touch-coarse) can win over it, as an inline one can't.
+              className="min-touch-coarse min-w-8"
               onClick={() => castVote(opt)}
               aria-label={`Vote ${opt}${o.revealed ? ` (${count} votes)` : ""}`}
               aria-pressed={isMine}
               style={{
-                minWidth: 32,
                 height: 32,
                 padding: "0 8px",
                 borderRadius: 6,

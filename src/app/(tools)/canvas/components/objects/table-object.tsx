@@ -8,6 +8,16 @@ import { beginTouchEdit } from "../../hooks/use-edit-on-touch";
 import { useEditSession, type EditSession } from "../../hooks/use-edit-session";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { editorFontFit } from "../../lib/touch-text";
+import { DRAG_SLOP_PX, pastDragSlop } from "../../lib/gesture-constants";
+import {
+  addTableColumn,
+  addTableRow,
+  canRemoveTableColumn,
+  canRemoveTableRow,
+  removeTableColumn,
+  removeTableRow,
+  tableFractions,
+} from "../../lib/table-edit";
 
 /** The table's text size, px: its cells', and their editor's. */
 const TABLE_FONT_PX = 12;
@@ -28,11 +38,20 @@ const TABLE_FONT_PX = 12;
  *     Shift+Tab moves backwards. Enter without Shift moves to the
  *     row below same column (Excel-style).
  *   - Column-resize handles between columns: drag to change
- *     `columnFractions`. Locked objects skip the resize handle.
+ *     `columnFractions`. Locked objects skip the resize handle. A finger
+ *     steps a column's width in the More sheet (a phone's) or the hold
+ *     menu (a tablet's) instead.
+ *   - Add / remove a row or a column: buttons on the selected table's
+ *     edges (a mouse's or a pen's), and the More sheet's Table group or
+ *     the hold menu (a finger's), all through lib/table-edit.
+ *
+ * By touch (the touch model): a finger on an unselected table pans the
+ * board and its tap selects the table (use-object-interactions). On the
+ * selected table a tap edits the cell under it and a drag moves the
+ * table. While a cell is edited, a tap on another cell moves the editor
+ * there, and a drag scrolls the table's rows (its touch-action).
  *
  * Out of scope (would push past session budget):
- *   - Add / remove rows / columns from a header menu (would need a
- *     context menu + several pointer affordances).
  *   - Rich text per cell (would require Tiptap × N — heavy).
  *   - Cell selection / multi-cell paste.
  *   - Formulas.
@@ -61,14 +80,7 @@ export function TableObject({
   const numCols = rows[0]?.length ?? 0;
 
   // Per-column width fractions — defaults to even distribution.
-  const fractions = (() => {
-    if (object.columnFractions && object.columnFractions.length === numCols) {
-      // Normalise in case the stored sum drifts from 1.0.
-      const sum = object.columnFractions.reduce((a, b) => a + b, 0);
-      if (sum > 0) return object.columnFractions.map((f) => f / sum);
-    }
-    return Array.from({ length: numCols }, () => 1 / Math.max(1, numCols));
-  })();
+  const fractions = tableFractions(object);
 
   const showHeader = object.headerRow !== false && rows.length > 0;
   const dataRows = showHeader ? rows.slice(1) : rows;
@@ -189,58 +201,81 @@ export function TableObject({
   // Add a row of empty cells matching the current column count;
   // remove the last row (but keep at least 1 data row when there's
   // a header so the table doesn't visually collapse to just headers).
-  const addRow = () => {
-    const newRow = Array.from({ length: numCols }, () => "");
-    onMutate(object.id, { rows: [...rows, newRow] } as Partial<WhiteboardObject>);
+  // The patches are lib/table-edit's, which the More sheet's use too.
+  const mutate = (patch: Partial<WhiteboardObject> | null) => {
+    if (patch) onMutate(object.id, patch);
   };
-  const minRows = showHeader ? 2 : 1;
-  const canRemoveRow = rows.length > minRows;
-  const removeRow = () => {
-    if (!canRemoveRow) return;
-    onMutate(object.id, { rows: rows.slice(0, -1) } as Partial<WhiteboardObject>);
-  };
-  const addCol = () => {
-    const nextRows = rows.map((r) => [...r, ""]);
-    // Distribute the new column an equal share, scaling existing
-    // columns proportionally to make room.
-    // BUG-RD3-table-object-1: stored fractions can drift from summing
-    // exactly to 1 (the resize handle writes `.toFixed(3)` percentages
-    // through the render path on each move). The prior arithmetic
-    // `1 - existing.reduce(...) * scale` produced a negative new-col
-    // fraction when sum > 1, or > 1/(N+1) when sum < 1 — NaN/invalid
-    // colgroup widths on the next render. Normalise the stored
-    // fractions to sum to 1 before splitting.
-    let nextFractions: number[] | undefined;
-    if (object.columnFractions && object.columnFractions.length === numCols) {
-      const sum = object.columnFractions.reduce((a, b) => a + b, 0);
-      const normalised =
-        sum > 0
-          ? object.columnFractions.map((f) => f / sum)
-          : Array.from({ length: numCols }, () => 1 / Math.max(1, numCols));
-      const scale = numCols / (numCols + 1);
-      nextFractions = [...normalised.map((f) => f * scale), 1 / (numCols + 1)];
+  const canRemoveRow = canRemoveTableRow(object);
+  const canRemoveCol = canRemoveTableColumn(object);
+  const addRow = () => mutate(addTableRow(object));
+  const removeRow = () => mutate(removeTableRow(object));
+  const addCol = () => mutate(addTableColumn(object));
+  const removeCol = () => mutate(removeTableColumn(object));
+
+  // ── A finger on the cells ───────────────────────────────────────
+  // The cell last pressed, for the More sheet's column-width stepper, and
+  // the one edited, for the keyboard reveal (useCanvasStore.tableCell).
+  const noteCell = (row: number, col: number) =>
+    useCanvasStore.getState().setTableCell({ id: object.id, row, col });
+  useEffect(() => {
+    if (editing) noteCell(editing.row, editing.col);
+    // The cell's place is what changes; noteCell reads the id as it runs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing?.row, editing?.col]);
+
+  // While a cell is edited, a finger's tap on another cell moves the
+  // editor there (the keyboard staying up), and its drag scrolls the rows.
+  const cellPressRef = useRef<{
+    pointerId: number;
+    x: number;
+    y: number;
+    row: number;
+    col: number;
+  } | null>(null);
+  // The open cell editor's own commit, which the tap runs before it moves on.
+  const cellEditorRef = useRef<CellEditorHandle | null>(null);
+  const onCellPointerDown = (row: number, col: number, e: React.PointerEvent) => {
+    // A finger on a cell while none is edited is the table's: on to its
+    // press (use-object-interactions), which taps, pans, drags or edits.
+    // A mouse or a pen double-clicks into a cell, as it always did.
+    if (e.pointerType === "touch" && editing === null) {
+      noteCell(row, col);
+      // On the selected table a tap opens the cell's editor: no
+      // compatibility mousedown after it, which would move focus to the
+      // board and close the editor straight away.
+      if (selected) e.preventDefault();
+      return;
     }
-    onMutate(object.id, {
-      rows: nextRows,
-      ...(nextFractions ? { columnFractions: nextFractions } : {}),
-    } as Partial<WhiteboardObject>);
+    e.stopPropagation();
+    if (editing === null) noteCell(row, col);
+    if (e.pointerType !== "touch" || readOnly || object.locked) return;
+    // Focus stays in the cell's field until the tap moves it on.
+    e.preventDefault();
+    cellPressRef.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, row, col };
   };
-  const canRemoveCol = numCols > 1;
-  const removeCol = () => {
-    if (!canRemoveCol) return;
-    const nextRows = rows.map((r) => r.slice(0, -1));
-    let nextFractions: number[] | undefined;
-    if (object.columnFractions && object.columnFractions.length === numCols) {
-      // Rescale remaining columns to sum to 1.
-      const remaining = object.columnFractions.slice(0, -1);
-      const sum = remaining.reduce((a, b) => a + b, 0);
-      nextFractions = sum > 0 ? remaining.map((f) => f / sum) : undefined;
-    }
-    onMutate(object.id, {
-      rows: nextRows,
-      ...(nextFractions ? { columnFractions: nextFractions } : {}),
-    } as Partial<WhiteboardObject>);
+  const onCellPointerUp = (e: React.PointerEvent) => {
+    const press = cellPressRef.current;
+    if (!press || press.pointerId !== e.pointerId) return;
+    cellPressRef.current = null;
+    if (editing === null || (editing.row === press.row && editing.col === press.col)) return;
+    if (pastDragSlop(e.clientX - press.x, e.clientY - press.y, DRAG_SLOP_PX.touch)) return;
+    const to = () => moveEditingTo(press.row, press.col);
+    // Its text is kept as Tab keeps it: committed, then on to the next.
+    if (cellEditorRef.current) cellEditorRef.current.commitAnd(to);
+    else to();
   };
+  const onCellPointerCancel = () => {
+    cellPressRef.current = null;
+  };
+
+  // What a finger's drag on the table does: the board's (it pans the board
+  // over an unselected table and moves a selected one), unless there it
+  // has nothing to do, when the table's own rows scroll under it: while
+  // one of its cells is edited, and on a selected table that can't move
+  // (locked, or a read-only board). As a scroller (overflow: auto) the
+  // table would otherwise take every finger's drag for its own, under
+  // the board's touch-action: none.
+  const rowsScroll = editing !== null || (selected && (readOnly || !!object.locked));
 
   // ── Column resize ───────────────────────────────────────────────
   const resizeRef = useRef<{
@@ -253,7 +288,8 @@ export function TableObject({
   } | null>(null);
 
   const onResizePointerDown = (colIdx: number, e: React.PointerEvent) => {
-    if (readOnly || object.locked) return;
+    // A finger presses the cell (a stepper in the More sheet sets its width).
+    if (readOnly || object.locked || e.pointerType === "touch") return;
     e.stopPropagation();
     e.preventDefault();
     (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
@@ -331,6 +367,10 @@ export function TableObject({
     <div
       ref={rootRef}
       onPointerDown={onPointerDown}
+      // While a cell is edited a finger's presses on the table are its
+      // own (a tap moves the editor, a drag scrolls), not the board's
+      // hold or double-tap (use-canvas-touch-gestures).
+      data-board-control={editing !== null ? "" : undefined}
       data-canvas-object-kind="table"
       data-canvas-object-id={object.id}
       style={{
@@ -342,6 +382,8 @@ export function TableObject({
         height: object.h,
         boxSizing: "border-box",
         overflow: "auto",
+        touchAction: rowsScroll ? "pan-x pan-y" : "none",
+        ...(rowsScroll ? { overscrollBehavior: "contain" } : {}),
         background: "rgba(15, 23, 42, 0.95)",
         border: `${selected ? 2 : 1}px solid ${selected ? "var(--accent)" : borderColor}`,
         borderRadius: 4,
@@ -390,6 +432,10 @@ export function TableObject({
                     else if (dir === "down") moveEditingTo(1, colIdx);
                   }}
                   onAddRow={(text) => commitCellAndAddRow(0, colIdx, text)}
+                  editorRef={cellEditorRef}
+                  onCellPointerDown={(e) => onCellPointerDown(0, colIdx, e)}
+                  onCellPointerUp={onCellPointerUp}
+                  onCellPointerCancel={onCellPointerCancel}
                   showResizeHandle={colIdx < numCols - 1 && !readOnly && !object.locked}
                   onResizePointerDown={(e) => onResizePointerDown(colIdx, e)}
                   onResizePointerMove={onResizePointerMove}
@@ -423,6 +469,10 @@ export function TableObject({
                       else if (dir === "down") moveEditingTo(rowIdx + 1, colIdx);
                     }}
                     onAddRow={(text) => commitCellAndAddRow(rowIdx, colIdx, text)}
+                    editorRef={cellEditorRef}
+                    onCellPointerDown={(e) => onCellPointerDown(rowIdx, colIdx, e)}
+                    onCellPointerUp={onCellPointerUp}
+                    onCellPointerCancel={onCellPointerCancel}
                     showResizeHandle={
                       !showHeader && colIdx < numCols - 1 && !readOnly && !object.locked
                     }
@@ -460,6 +510,10 @@ export function TableObject({
  *
  * Each button stops pointer-down propagation so clicks don't
  * initiate a drag on the parent table object.
+ *
+ * Not on a coarse pointer: there they sit under the s and e resize
+ * handles' 44 px targets, which take a finger's tap, so they'd be drawn
+ * but dead. A finger has the More sheet's Table group and the hold menu.
  */
 function TableEditAffordances({
   canRemoveRow,
@@ -495,12 +549,12 @@ function TableEditAffordances({
     <>
       {/* Bottom-edge row controls */}
       <div
+        className="flex pointer-coarse:hidden"
         style={{
           position: "absolute",
           left: "50%",
           bottom: -10,
           transform: "translateX(-50%)",
-          display: "flex",
           gap: 4,
           zIndex: 2,
         }}
@@ -529,12 +583,12 @@ function TableEditAffordances({
       </div>
       {/* Right-edge column controls */}
       <div
+        className="flex pointer-coarse:hidden"
         style={{
           position: "absolute",
           right: -10,
           top: "50%",
           transform: "translateY(-50%)",
-          display: "flex",
           flexDirection: "column",
           gap: 4,
           zIndex: 2,
@@ -568,6 +622,11 @@ function TableEditAffordances({
 
 type CellMove = "next" | "prev" | "down";
 
+/** What the open cell editor lets its table do: commit, then run `then`. */
+interface CellEditorHandle {
+  commitAnd: (then?: () => void) => void;
+}
+
 interface CellProps {
   /** Accessible name for the cell editor ("Row 2, column 3"). */
   label: string;
@@ -579,6 +638,12 @@ interface CellProps {
   onMove: (dir: CellMove) => void;
   /** Commits `text` and adds a row, editing on in it (the edit bar's Add row). */
   onAddRow: (text: string) => void;
+  /** Set to the cell's editor while it's open. */
+  editorRef: React.MutableRefObject<CellEditorHandle | null>;
+  /** A press on the cell, and its lift (a finger's, while a cell is edited). */
+  onCellPointerDown: (e: React.PointerEvent) => void;
+  onCellPointerUp: (e: React.PointerEvent) => void;
+  onCellPointerCancel: (e: React.PointerEvent) => void;
   showResizeHandle: boolean;
   onResizePointerDown: (e: React.PointerEvent) => void;
   onResizePointerMove: (e: React.PointerEvent) => void;
@@ -604,6 +669,10 @@ function CellBase({
   onCommit,
   onMove,
   onAddRow,
+  editorRef,
+  onCellPointerDown,
+  onCellPointerUp,
+  onCellPointerCancel,
   showResizeHandle,
   onResizePointerDown,
   onResizePointerMove,
@@ -614,7 +683,9 @@ function CellBase({
   const Tag = as;
   return (
     <Tag
-      onPointerDown={(e) => e.stopPropagation()}
+      onPointerDown={onCellPointerDown}
+      onPointerUp={onCellPointerUp}
+      onPointerCancel={onCellPointerCancel}
       onDoubleClick={(e) => {
         if (readOnly) return;
         e.stopPropagation();
@@ -643,6 +714,7 @@ function CellBase({
           onCommit={onCommit}
           onMove={onMove}
           onAddRow={onAddRow}
+          handleRef={editorRef}
         />
       ) : (
         text || <span style={{ opacity: 0.35 }}>&nbsp;</span>
@@ -677,12 +749,14 @@ function CellEditor({
   onCommit,
   onMove,
   onAddRow,
+  handleRef,
 }: {
   label: string;
   initial: string;
   onCommit: (text: string) => void;
   onMove: (dir: CellMove) => void;
   onAddRow: (text: string) => void;
+  handleRef: React.MutableRefObject<CellEditorHandle | null>;
 }) {
   const ref = useRef<HTMLInputElement | null>(null);
   const valueRef = useRef(initial);
@@ -732,6 +806,13 @@ function CellEditor({
     []
   );
   useEditSession(session);
+  useEffect(() => {
+    const handle: CellEditorHandle = { commitAnd: (then) => latest.current.commitAnd(then) };
+    handleRef.current = handle;
+    return () => {
+      if (handleRef.current === handle) handleRef.current = null;
+    };
+  }, [handleRef]);
   return (
     <input
       ref={ref}

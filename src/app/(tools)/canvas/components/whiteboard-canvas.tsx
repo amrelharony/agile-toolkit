@@ -17,7 +17,7 @@ import { layoutMindMap, MIND_MAP_NODE_DEFAULT } from "@/lib/whiteboard/mind-map-
 import type { WhiteboardMindMapNode } from "@/lib/stores/workspace-types";
 import type { MindMapTreeNode } from "./ai-mind-map-section";
 import { useCanvasUndoStack } from "../use-undo-stack";
-import { useCanvasStore } from "../use-canvas-store";
+import { useCanvasStore, type ResizeHandle } from "../use-canvas-store";
 import { Marquee } from "./marquee";
 import { SelectionHandles } from "./selection-handles";
 import { AlignToolbar } from "./align-toolbar";
@@ -27,7 +27,7 @@ import { extractImageFiles } from "@/lib/whiteboard/image-import";
 import { extractPdfFiles } from "@/lib/whiteboard/pdf-import";
 import { ChatComposer } from "./chat-composer";
 import { ClusterOverlay } from "./cluster-overlay";
-import { CommentPins } from "./comment-pins";
+import { CommentPins, PIN_PX, pinWorldPoint } from "./comment-pins";
 import { clusterObjects } from "@/lib/whiteboard/cluster-bridge";
 import { boardInsights } from "@/lib/analytics/board-insights";
 import { useCanvasRoom } from "@/lib/whiteboard/use-canvas-room";
@@ -75,6 +75,10 @@ import { useObjectInteractions } from "../hooks/use-object-interactions";
 import { useMindMapStructural } from "../hooks/use-mind-map-structural";
 import { useInputClass } from "../hooks/use-input-class";
 import { useHandleSubset } from "../hooks/use-handle-subset";
+import { handlesOver, screenBox } from "../lib/handle-subset";
+import { pairTouchHitBox } from "../lib/touch-hit";
+import { collapseToggleBox } from "./objects/mind-map-node";
+import { timerButtonsBox } from "./objects/timer-object";
 import { WetInkLayer, type WetInkApi } from "./wet-ink-layer";
 import { useCanvasTouchGestures } from "../hooks/use-canvas-touch-gestures";
 import { useBoardPinchGuard } from "../hooks/use-board-pinch-guard";
@@ -106,7 +110,8 @@ import type { TouchLongPress } from "../hooks/use-canvas-touch-gestures";
 import { useUndoToast } from "../hooks/use-undo-toast";
 import { panRectIntoView, type OversizeReveal } from "@/lib/whiteboard/canvas-transform";
 import { DRAG_SLOP_PX, pastDragSlop } from "../lib/gesture-constants";
-import { titleTabBox } from "../lib/board-hit-test";
+import { localBoxToWorld, tableCellBox, titleTabBox } from "../lib/board-hit-test";
+import { tableFractions } from "../lib/table-edit";
 import { StyleSheet } from "./style-sheet";
 import { MoreSheet } from "./more-sheet";
 import { KeyboardProxy } from "./keyboard-proxy";
@@ -123,6 +128,9 @@ const SHEETS_BESIDE_THE_BOARD: ReadonlySet<BoardSheetId> = new Set<BoardSheetId>
   "pen",
   "ai",
 ]);
+
+/** No corner a finger's handles give way to (useHandleSubset's avoid). */
+const NO_HANDLES: readonly ResizeHandle[] = [];
 
 interface WhiteboardCanvasProps {
   boardId: string;
@@ -1464,6 +1472,21 @@ export function WhiteboardCanvas({
     onBoardPress,
     onConnectorPress,
   });
+
+  // With one table selected, the hold menu's rows for its rows, columns
+  // and column widths: a tablet finger's way to them (the table's own edge
+  // buttons are a mouse's, and a phone has the More sheet's Table group).
+  const selectedTable = useMemo(() => {
+    const one = selection.length === 1 ? objectsById.get(selection[0]) : undefined;
+    return one?.type === "table" ? one : undefined;
+  }, [selection, objectsById]);
+  const patchSelectedTable = useCallback(
+    (patch: Partial<WhiteboardObject>) => {
+      if (selectedTable) onPatchStyles([{ id: selectedTable.id, patch }]);
+    },
+    [selectedTable, onPatchStyles]
+  );
+
   useEffect(() => {
     // In Select more a tap adds or takes out, so two of them edit nothing.
     objectDoubleTapRef.current = (id, world) => {
@@ -1713,7 +1736,9 @@ export function WhiteboardCanvas({
   // the object lands under it), once the chrome is where it settles. A
   // pan only, never a zoom. On a compact board, or for an edit a finger or
   // a pen opened (a tablet's keyboard covers its board too): a mouse's
-  // leaves the view be.
+  // leaves the view be. A table's edited cell, not the whole table (taller
+  // than the room above a phone's keyboard as it often is), and again as
+  // the editor moves to another cell.
   const revealEditing = useCallback(
     (id: string) => {
       const viewport = viewportRef.current;
@@ -1724,13 +1749,38 @@ export function WhiteboardCanvas({
       const r = normalizedRect(o);
       // A frame's or kanban's name is edited in its tab, over its top edge.
       const tab = titleTabBox(o);
-      const box = tab ? { x: r.x + tab.x, y: r.y + tab.y, w: tab.w, h: tab.h } : r;
+      let box = tab ? { x: r.x + tab.x, y: r.y + tab.y, w: tab.w, h: tab.h } : r;
+      if (o.type === "table" && s.tableCell?.id === id) {
+        const root = Array.from(
+          viewport.querySelectorAll<HTMLElement>('[data-canvas-object-kind="table"]')
+        ).find((el) => el.dataset.canvasObjectId === id);
+        const cell = tableCellBox(
+          { w: r.w, h: r.h, rows: o.rows ?? [] },
+          tableFractions(o),
+          Array.from(root?.querySelectorAll("tr") ?? [], (tr) => tr.offsetHeight),
+          s.tableCell,
+          { x: root?.scrollLeft ?? 0, y: root?.scrollTop ?? 0 }
+        );
+        // As much of the cell as shows inside the table's box (its rows
+        // scroll within it); the whole table when none of it does.
+        const x = Math.max(0, cell?.x ?? 0);
+        const y = Math.max(0, cell?.y ?? 0);
+        const w = Math.min(r.w, (cell?.x ?? 0) + (cell?.w ?? 0)) - x;
+        const h = Math.min(r.h, (cell?.y ?? 0) + (cell?.h ?? 0)) - y;
+        if (cell && w > 0 && h > 0) box = localBoxToWorld(o, { x, y, w, h });
+      }
       const next = panRectIntoView(s.camera, box, readBoardSafeRect(viewport, size, compactBoard));
       if (next !== s.camera) setCamera(next);
     },
     [viewportRef, size, compactBoard, setCamera]
   );
   const revealEditingAgainRef = useRef<(() => void) | null>(null);
+  // The edited table's cell, which the reveal follows from cell to cell.
+  const editingCell = useCanvasStore((s) =>
+    s.tableCell && s.tableCell.id === s.editingObjectId
+      ? `${s.tableCell.row},${s.tableCell.col}`
+      : null
+  );
   useEffect(() => {
     if (editingObjectId === null || (!compactBoard && !lastPressWasTouch())) return;
     const id = editingObjectId;
@@ -1750,7 +1800,7 @@ export function WhiteboardCanvas({
       vv?.removeEventListener("resize", reveal);
       vv?.removeEventListener("scroll", reveal);
     };
-  }, [editingObjectId, compactBoard, revealEditing]);
+  }, [editingObjectId, editingCell, compactBoard, revealEditing]);
   const onEditBarPlaced = useCallback(() => revealEditingAgainRef.current?.(), []);
 
   // A compact board's edit bar (edit-accessory-bar), in the bottom row's
@@ -1786,7 +1836,65 @@ export function WhiteboardCanvas({
   // tiny one's single corner the one farthest from the chrome. A finger's
   // rotation knob on a compact board goes under the selection where the
   // top bar would cover it (a phone's only way to turn it); not for a
-  // viewer, whose property bar stays by the selection there.
+  // viewer, whose property bar stays by the selection there. A finger's
+  // handles give way to a control the one selected object draws on its
+  // box, which their 44 px targets would cover: a mind-map node's collapse
+  // toggle (top right, while it shows), a comment pin (bottom right) and a
+  // timer's buttons (bottom middle, with their hit areas).
+  const selectedHasToggle = useMemo(() => {
+    if (!inputClass.isCoarse || selection.length !== 1) return false;
+    const id = selection[0];
+    return (
+      objectsById.get(id)?.type === "mindMapNode" &&
+      editingObjectId !== id &&
+      objects.some((o) => o.type === "mindMapNode" && o.parentNodeId === id)
+    );
+  }, [inputClass.isCoarse, selection, objectsById, editingObjectId, objects]);
+  const handlesAvoid = useMemo<{
+    avoid: readonly ResizeHandle[];
+    over: readonly ResizeHandle[];
+  }>(() => {
+    const none = { avoid: NO_HANDLES, over: NO_HANDLES };
+    if (!inputClass.isCoarse || selection.length !== 1 || !selectionBbox) return none;
+    const one = objectsById.get(selection[0]);
+    if (!one) return none;
+    // The controls, on screen, with their hit areas (controls) and as drawn
+    // (drawn): where giving way to the first would leave no handle, the
+    // handles give way to the second only.
+    const controls: Rect[] = [];
+    const drawn: Rect[] = [];
+    if (selectedHasToggle && one.type === "mindMapNode") {
+      const toggle = screenBox(collapseToggleBox(one), camera);
+      controls.push(toggle);
+      drawn.push(toggle);
+    }
+    if (one.type === "timer") {
+      const buttons = screenBox(timerButtonsBox(one), camera);
+      controls.push(pairTouchHitBox(buttons));
+      drawn.push(buttons);
+    }
+    const pinned = commentThreads.find((t) => t.objectId === one.id);
+    if (pinned) {
+      const p = pinWorldPoint(pinned, objectsById);
+      const x = (p.x - camera.x) * camera.zoom - PIN_PX / 2;
+      const y = (p.y - camera.y) * camera.zoom - PIN_PX / 2;
+      controls.push({ x, y, w: PIN_PX, h: PIN_PX });
+      drawn.push({ x, y, w: PIN_PX, h: PIN_PX });
+    }
+    if (controls.length === 0) return none;
+    const box = screenBox(selectionBbox, camera);
+    const avoid = handlesOver(box, controls);
+    if (avoid.length === 0) return none;
+    return { avoid, over: handlesOver(box, drawn) };
+  }, [
+    inputClass.isCoarse,
+    selection,
+    selectionBbox,
+    objectsById,
+    selectedHasToggle,
+    commentThreads,
+    camera,
+  ]);
   const { handles: shownHandles, knobUnder } = useHandleSubset({
     bbox: selectionBbox,
     camera,
@@ -1798,6 +1906,8 @@ export function WhiteboardCanvas({
     rotating: !!rotation,
     coarse: inputClass.isCoarse,
     knobMayGoUnder: inputClass.isCoarse && compactBoard && !readOnly,
+    avoid: handlesAvoid.avoid,
+    over: handlesAvoid.over,
   });
 
   // The board menu's rows, at the point the finger was held.
@@ -2016,6 +2126,7 @@ export function WhiteboardCanvas({
         tagFilter={tagFilter}
         tagFilterSet={tagFilterSet}
         selfId={self.id}
+        readOnly={readOnly}
         onConnectorPointerDown={onConnectorPointerDown}
         onObjectPointerDown={onObjectPointerDown}
         onObjectDoubleClick={onObjectDoubleClick}
@@ -2122,6 +2233,8 @@ export function WhiteboardCanvas({
           onOpen={onObjectMenuOpen}
           onCompactMenu={openMoreSheet}
           reconnect={reconnectSelected}
+          table={selectedTable}
+          patchTable={patchSelectedTable}
         />
       )}
 
