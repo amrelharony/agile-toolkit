@@ -1310,7 +1310,7 @@ function renderCardDetails(cardDetailId: string, objects: readonly WhiteboardObj
       clusters={[]}
       insights={[]}
       setSelection={noop}
-      setShowAIPanel={noop}
+      onCloseAIPanel={noop}
       onApplyAiStickies={noop}
       onApplyClusterSummary={noop}
       onApplyTextUpdates={noop}

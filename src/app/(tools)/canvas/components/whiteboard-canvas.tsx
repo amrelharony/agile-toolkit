@@ -2389,7 +2389,7 @@ export function WhiteboardCanvas({
         clusters={clusters}
         insights={insights}
         setSelection={setSelection}
-        setShowAIPanel={closeAIPanel}
+        onCloseAIPanel={closeAIPanel}
         selection={selection}
         onApplyAiStickies={onApplyAiStickies}
         onApplyClusterSummary={onApplyClusterSummary}
