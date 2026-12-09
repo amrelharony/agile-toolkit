@@ -5,9 +5,9 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { describeSelection } from "@/lib/whiteboard/search";
 
 // One message for the board's sr-only live region from outside
-// WhiteboardCanvas (the phone's status slot, later): it reads in place of
-// the selection's description until the selection changes. Nothing calls
-// it yet, so the region says exactly what it said before.
+// WhiteboardCanvas (the status slot, board-status-slot): it reads in place
+// of the selection's description until the selection changes, or until
+// clearBoardAnnouncement ends it.
 let announcement: { text: string; seq: number } | null = null;
 let seq = 0;
 const listeners = new Set<() => void>();
@@ -24,6 +24,18 @@ export function announceOnBoard(text: string): void {
   seq += 1;
   announcement = { text, seq };
   listeners.forEach((listener) => listener());
+}
+
+/**
+ * Ends what announceOnBoard said once its status has gone: the region goes
+ * quiet (an empty message, not the selection's description, which hasn't
+ * changed and needn't be heard again). Otherwise the old text stays in the
+ * region, and the same status coming back (Pen on, Done, Pen on) changes
+ * nothing there, so a screen reader says nothing the second time.
+ */
+export function clearBoardAnnouncement(): void {
+  if (!announcement || announcement.text === "") return;
+  announceOnBoard("");
 }
 
 /**

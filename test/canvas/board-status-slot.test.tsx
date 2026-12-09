@@ -118,6 +118,19 @@ describe("the status slot on a compact board", () => {
     expect(liveRegion()).toHaveTextContent(describeSelection([a, b]));
   });
 
+  it("says a status again when it comes back after it went", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("freehand"));
+    expect(liveRegion()).toHaveTextContent("Pen on");
+    fireEvent.click(within(slot()!).getByRole("button", { name: "Done, put Pen away" }));
+    // Its words go with it (not back to the selection's, which hasn't
+    // changed)...
+    expect(liveRegion()).toHaveTextContent(/^$/);
+    // ...so the same words coming back are a change the region speaks.
+    act(() => useCanvasStore.getState().setTool("freehand"));
+    expect(liveRegion()).toHaveTextContent("Pen on");
+  });
+
   it("keeps off the slides while presenting, but for an open mic", () => {
     const { rerender } = render(<WhiteboardCanvas boardId={BOARD} />);
     tap(stickyEl(0), 150, 150);

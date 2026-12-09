@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { CANVAS_BOARD_ATTR, keepBoardFocus } from "@/lib/whiteboard/keyboard";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
-import { announceOnBoard } from "../hooks/use-board-announcer";
+import { announceOnBoard, clearBoardAnnouncement } from "../hooks/use-board-announcer";
 import type { VoiceInput } from "../hooks/use-voice-input";
 import { useCanvasStore, type CanvasTool } from "../use-canvas-store";
 import { BOARD_Z } from "../lib/layers";
@@ -123,6 +123,10 @@ export function BoardStatusSlot({
   const key = status ? `${status.id}:${status.announce}` : null;
   useEffect(() => {
     if (key === said.current) return;
+    // The status went: its words leave the region, so the same status
+    // coming back is heard again. Not on unmount: the edit bar swaps the
+    // slot out while a status still stands.
+    if (key === null && said.current !== null) clearBoardAnnouncement();
     said.current = key;
     if (status?.announce) announceOnBoard(status.announce);
     // Said once per status: `key` is what changes it.
