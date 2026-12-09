@@ -163,16 +163,21 @@ describe("example", () => {
     renderHub();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
     expect(ids()).toEqual(buildExample().map((r) => r.id));
-    expect(screen.getByText(/Example data\./)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Load an example" })).toBeNull();
+    // With the example on, the page holds every row twice (table and phone
+    // cards), and a page-wide getByRole("button") names each of their buttons:
+    // seconds on a loaded runner. So each button is found in its notice or form.
+    const notice = () =>
+      screen.getByText(/Example data\./).closest<HTMLElement>('[role="status"]')!;
+    expect(notice()).toBeInTheDocument();
+    // The empty state's button, whose words are its only text, has gone.
+    expect(screen.queryByText("Load an example")).toBeNull();
 
-    fireEvent.change(screen.getByRole("textbox", { name: /^Item/ }), {
-      target: { value: "My item" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Add item" }));
+    const name = screen.getByRole("textbox", { name: /^Item/ });
+    fireEvent.change(name, { target: { value: "My item" } });
+    fireEvent.click(within(name.closest("form")!).getByRole("button", { name: "Add item" }));
     expect(ids()).toHaveLength(buildExample().length + 1);
 
-    fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
+    fireEvent.click(within(notice()).getByRole("button", { name: "Clear example" }));
     expect(state().backlogItems).toHaveLength(1);
     expect(state().backlogItems![0].name).toBe("My item");
     expect(screen.queryByText(/Example data\./)).toBeNull();

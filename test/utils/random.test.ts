@@ -63,12 +63,18 @@ describe("createRng", () => {
   it("stays in [0, 1) and spreads evenly over it", () => {
     const rng = createRng(7);
     const buckets = new Array(10).fill(0);
+    // The lowest and highest draws are checked once, after the loop: two
+    // expect() calls per draw made 120,000 of them, seconds on a loaded runner.
+    let lowest = Infinity;
+    let highest = -Infinity;
     for (let i = 0; i < N; i++) {
       const v = rng();
-      expect(v).toBeGreaterThanOrEqual(0);
-      expect(v).toBeLessThan(1);
+      lowest = Math.min(lowest, v);
+      highest = Math.max(highest, v);
       buckets[Math.floor(v * 10)] += 1;
     }
+    expect(lowest).toBeGreaterThanOrEqual(0);
+    expect(highest).toBeLessThan(1);
     for (const b of buckets) expectNear(b, N / 10);
   });
 

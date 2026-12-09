@@ -113,12 +113,20 @@ function communityOfSize(size: number): PracticeCommunity {
       role: "core" as const,
     })),
   };
-  for (let n = 0; jsonBytes(row) < size - COMMUNITY_BRIEF_MAX; n++) {
+  // The row's size is kept up to date as each item goes in, rather than
+  // measured whole again for every one of its ~440 items (seconds on a
+  // loaded runner): an item adds its own bytes and a comma, and a new list
+  // adds its key, a colon and brackets, with a comma before all but the first.
+  let bytes = jsonBytes(row);
+  for (let n = 0; bytes < size - COMMUNITY_BRIEF_MAX; n++) {
     const key = `s${Math.floor(n / TOOL_LIST_MAX.sectionItems)}`;
-    (sections[key] ??= []).push({ id: `i${n}`, text: "界".repeat(COMMUNITY_ITEM_MAX) });
+    const item = { id: `i${n}`, text: "界".repeat(COMMUNITY_ITEM_MAX) };
+    bytes += jsonBytes(item) + (sections[key] ? 1 : jsonBytes(key) + 3 + (n > 0 ? 1 : 0));
+    (sections[key] ??= []).push(item);
   }
+  expect(bytes).toBe(jsonBytes(row));
   expect(Object.keys(sections).length).toBeLessThanOrEqual(TOOL_LIST_MAX.sections);
-  return { ...row, brief: "x".repeat(size - jsonBytes(row)) };
+  return { ...row, brief: "x".repeat(size - bytes) };
 }
 
 beforeEach(() => {
