@@ -574,6 +574,49 @@ describe("Reconnect start / end", () => {
     }
   });
 
+  it("is on the property bar for a mouse: a click on the object then is the new end", () => {
+    const { canUndo } = renderBoard();
+    const bar = screen.getByRole("toolbar", { name: "Object properties" });
+    const end = within(bar).getByRole("button", { name: "Reconnect end" });
+    expect(end).toHaveClass("pointer-coarse:w-11", "pointer-coarse:h-11");
+    expect(end).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(end);
+    expect(state().reconnecting).toEqual({ connectorId: "wire", end: "to" });
+    expect(end).toHaveAttribute("aria-pressed", "true");
+    press(objectEl("c"), "mouse", 150, 400);
+    lift("mouse", 150, 400);
+    expect(find("wire")).toMatchObject({ fromId: "a", toId: "c", toAnchor: "auto" });
+    expect(state().reconnecting).toBeNull();
+    expect(state().selection).toEqual(["wire"]);
+    expect(canUndo()).toBe(true);
+    // Start too, from the keyboard's click.
+    fireEvent.click(
+      within(screen.getByRole("toolbar", { name: "Object properties" })).getByRole("button", {
+        name: "Reconnect start",
+      })
+    );
+    expect(state().reconnecting).toEqual({ connectorId: "wire", end: "from" });
+  });
+
+  it("isn't on the property bar for a sticky, a locked connector or two objects", () => {
+    useWorkspaceStore.setState({ whiteboardObjects: [a, b, c, wire] });
+    renderBoard();
+    const reconnects = () =>
+      within(screen.getByRole("toolbar", { name: "Object properties" })).queryByRole("group", {
+        name: "Reconnect",
+      });
+    expect(reconnects()).not.toBeNull();
+    act(() => useCanvasStore.getState().setSelection(["a"]));
+    expect(reconnects()).toBeNull();
+    act(() => useCanvasStore.getState().setSelection(["wire", "a"]));
+    expect(reconnects()).toBeNull();
+    act(() => {
+      useWorkspaceStore.setState({ whiteboardObjects: [a, b, c, { ...wire, locked: true }] });
+      useCanvasStore.getState().setSelection(["wire"]);
+    });
+    expect(reconnects()).toBeNull();
+  });
+
   it("is in the long-press menu on wider screens, for one connector", () => {
     renderBoard();
     act(() => dispatchCanvasLongPress(board(), 300, 150));

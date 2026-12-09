@@ -2104,6 +2104,7 @@ export function WhiteboardCanvas({
             onOpenCardDetail={setCardDetailId}
             objectActions={readOnly ? undefined : objectActions}
             onPickRandomSticky={randomStickies.length >= 2 ? onPickRandomSticky : undefined}
+            onReconnect={readOnly ? undefined : reconnectSelected}
             isCoarse={inputClass.isCoarse}
             chromeInsets={chromeInsets}
             keepOnCompact={readOnly}

@@ -18,7 +18,7 @@
  */
 
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { CopyPlus, Trash2, Dices } from "lucide-react";
+import { ArrowLeftToLine, ArrowRightToLine, CopyPlus, Trash2, Dices } from "lucide-react";
 import type { Camera, Rect } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { CanvasObjectActions } from "../hooks/use-canvas-shortcuts";
@@ -27,6 +27,7 @@ import { NO_CHROME_INSETS, type ChromeInsets } from "../hooks/use-stage-chrome-i
 import { BOARD_Z } from "../lib/layers";
 import { HANDLE_REACH_COARSE } from "../lib/handle-subset";
 import { PropertySections } from "./property-sections";
+import { useCanvasStore } from "../use-canvas-store";
 
 interface PropertyPanelProps {
   selection: readonly WhiteboardObject[];
@@ -51,6 +52,11 @@ interface PropertyPanelProps {
   /** Select one sticky at random from the selection (lib/whiteboard/random-sticky);
    * given only when there are two or more to pick between. */
   onPickRandomSticky?: () => void;
+  /** Reconnect start ("from") or end ("to") of the one unlocked connector
+   * selected, which then waits for the object that end goes to; given only
+   * then. The touch menus have it too; this is the mouse's and the
+   * keyboard's way, and a tablet's with a pen. */
+  onReconnect?: (end: "from" | "to") => void;
   /** Primary pointer is touch: the bar's touch-size buttons make it
    * taller, so it sits higher above the selection (see anchorScreenY). */
   isCoarse?: boolean;
@@ -187,6 +193,7 @@ function PropertyPanelImpl({
   onOpenCardDetail,
   objectActions,
   onPickRandomSticky,
+  onReconnect,
   isCoarse = false,
   chromeInsets = NO_CHROME_INSETS,
   keepOnCompact = false,
@@ -249,6 +256,8 @@ function PropertyPanelImpl({
         onOpenCardDetail={onOpenCardDetail}
       />
 
+      {onReconnect && <ReconnectButtons onReconnect={onReconnect} />}
+
       {onPickRandomSticky && (
         <button
           type="button"
@@ -292,6 +301,43 @@ function PropertyPanelImpl({
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** A Reconnect button, pressed while its end waits for an object. */
+const reconnectButton = (pressed: boolean) =>
+  cn(
+    "w-7 h-7 pointer-coarse:w-11 pointer-coarse:h-11 shrink-0 rounded flex items-center justify-center transition-colors",
+    pressed ? "bg-accent/20 text-accent" : "text-sub hover:text-text hover:bg-surface-deep"
+  );
+
+/** A connector's Reconnect start and end; the one waiting shows pressed. */
+function ReconnectButtons({ onReconnect }: { onReconnect: (end: "from" | "to") => void }) {
+  const waiting = useCanvasStore((s) => s.reconnecting?.end ?? null);
+  return (
+    <div role="group" aria-label="Reconnect" className="flex shrink-0 items-center gap-0.5">
+      <div className="w-px h-4 bg-border/70 mx-1.5" />
+      <button
+        type="button"
+        onClick={() => onReconnect("from")}
+        aria-label="Reconnect start"
+        aria-pressed={waiting === "from"}
+        title="Reconnect start: then pick the object it starts on"
+        className={reconnectButton(waiting === "from")}
+      >
+        <ArrowLeftToLine className="w-4 h-4" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        onClick={() => onReconnect("to")}
+        aria-label="Reconnect end"
+        aria-pressed={waiting === "to"}
+        title="Reconnect end: then pick the object it ends on"
+        className={reconnectButton(waiting === "to")}
+      >
+        <ArrowRightToLine className="w-4 h-4" aria-hidden="true" />
+      </button>
     </div>
   );
 }
