@@ -59,7 +59,7 @@ export function ZoomControls({ onFit, viewportSize, fillScreen, commenter }: Zoo
 
   return (
     <div
-      // Phones: the touch-only row (Undo / Redo, full screen) stacks
+      // Phones: the touch-only row (Undo / Redo, Focus board) stacks
       // above the zoom bar, left-aligned. From sm up it goes beside the
       // zoom bar, which keeps a short landscape board's bottom free. On
       // touch the whole stack sits bottom-left, clear of Amr (see
@@ -124,26 +124,29 @@ export function ZoomControls({ onFit, viewportSize, fillScreen, commenter }: Zoo
             </div>
           )}
           {fillScreen && (
-            // A phone's board is capped below the screen's height so the
-            // page around it stays scrollable; this lets it take the whole
-            // screen under the app header instead. Pressing again gives the
-            // page back. A compact board is the whole screen already, with
-            // no page to give back: no switch there.
+            // A tablet's board is capped below the screen's height so the
+            // page around it stays scrollable; Focus board lets it take the
+            // whole screen under the app header instead, and pressed again
+            // gives the page back. A labelled toggle, its name the same
+            // either way (aria-pressed says which). A compact board is the
+            // whole screen already, with no page to give back: no toggle
+            // there. A mouse has no touch row, so no toggle either.
             <div className="pointer-events-auto flex bg-surface/95 border border-border rounded-lg p-1 shadow-lg backdrop-blur-sm compact-board:hidden">
               <button
                 type="button"
                 onClick={fillScreen.toggle}
                 onMouseDown={keepBoardFocus}
-                aria-label="Full-screen board"
                 aria-pressed={fillScreen.on}
-                title={fillScreen.on ? "Exit full screen" : "Full screen"}
-                className="w-11 h-11 rounded flex items-center justify-center text-sub hover:text-text hover:bg-surface-deep"
+                title={fillScreen.on ? "Show the page around the board" : "Board fills the screen"}
+                data-testid="focus-board"
+                className={`h-11 min-w-11 px-2.5 rounded flex items-center justify-center gap-1.5 text-sm whitespace-nowrap hover:text-text hover:bg-surface-deep ${fillScreen.on ? "text-accent bg-accent/10" : "text-sub"}`}
               >
                 {fillScreen.on ? (
                   <Shrink className="w-4 h-4" aria-hidden="true" />
                 ) : (
                   <Expand className="w-4 h-4" aria-hidden="true" />
                 )}
+                Focus board
               </button>
             </div>
           )}

@@ -61,7 +61,7 @@ vi.mock("@/app/(tools)/canvas/components/zoom-controls", () => ({
     const fill = props.fillScreen as { on: boolean; toggle: () => void } | undefined;
     return fill ? (
       <button type="button" aria-pressed={fill.on} onClick={fill.toggle}>
-        Full-screen board
+        Focus board
       </button>
     ) : null;
   },
@@ -157,14 +157,14 @@ describe("CanvasClient stage height", () => {
       expect(height).not.toContain("100dvh");
     }
     // Full screen keeps the fallback (it's on the stage, not STAGE_HEIGHT).
-    fireEvent.click(screen.getByRole("button", { name: "Full-screen board" }));
+    fireEvent.click(screen.getByRole("button", { name: "Focus board" }));
     expect(stage).toHaveClass("[--board-vh:100vh]", "supports-[height:100dvh]:[--board-vh:100dvh]");
   });
 
   it("fills the screen on request, and gives the page back", async () => {
     render(<CanvasClient />);
     const stage = await findStage();
-    const toggle = screen.getByRole("button", { name: "Full-screen board" });
+    const toggle = screen.getByRole("button", { name: "Focus board" });
     expect(toggle).toHaveAttribute("aria-pressed", "false");
 
     fireEvent.click(toggle);
@@ -191,7 +191,7 @@ describe("CanvasClient stage height", () => {
   it("re-aligns the full-screen board when the phone rotates", async () => {
     render(<CanvasClient />);
     await findStage();
-    fireEvent.click(screen.getByRole("button", { name: "Full-screen board" }));
+    fireEvent.click(screen.getByRole("button", { name: "Focus board" }));
     const calls = vi.mocked(window.scrollTo).mock.calls.length;
     act(() => {
       window.dispatchEvent(new Event("resize"));
@@ -227,7 +227,7 @@ describe("CanvasClient stage height", () => {
       render(<CanvasClient />);
       await findStage();
       vi.mocked(window.scrollTo).mockClear();
-      fireEvent.click(screen.getByRole("button", { name: "Full-screen board" }));
+      fireEvent.click(screen.getByRole("button", { name: "Focus board" }));
       expect(window.scrollTo).toHaveBeenCalledWith({ top: 244, behavior: "instant" });
       // The probes leave nothing behind.
       expect(document.querySelector("[data-css-length]")).toBeNull();
@@ -258,7 +258,7 @@ describe("CanvasClient stage height", () => {
     try {
       render(<CanvasClient />);
       const stage = await findStage();
-      fireEvent.click(screen.getByRole("button", { name: "Full-screen board" }));
+      fireEvent.click(screen.getByRole("button", { name: "Focus board" }));
       expect(stage).toHaveAttribute("data-fill-screen", "true");
       expect(listeners.size).toBe(1);
 
@@ -380,7 +380,7 @@ describe("CanvasClient text fields on touch", () => {
     const stage = await findStage();
     expect(stage).toHaveClass(FLOOR);
     // Full screen keeps it.
-    fireEvent.click(screen.getByRole("button", { name: "Full-screen board" }));
+    fireEvent.click(screen.getByRole("button", { name: "Focus board" }));
     expect(stage).toHaveClass(FLOOR);
   });
 
@@ -410,10 +410,10 @@ describe("CanvasClient's board surfaces and presenting", () => {
     render(<CanvasClient />);
     await findStage();
     // The zoom controls (their stand-in) and the empty-board card.
-    expect(screen.queryByRole("button", { name: "Full-screen board" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Focus board" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Start your board" })).toBeNull();
     act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
-    expect(screen.getByRole("button", { name: "Full-screen board" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Focus board" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Start your board" })).toBeInTheDocument();
   });
 
