@@ -458,6 +458,65 @@ describe("a palm under a pen ends nothing of the pen's", () => {
   });
 });
 
+describe("a palm still resting once the pen's 500 ms are up puts no selection back", () => {
+  let clock = 80_000;
+  beforeEach(() => {
+    clock = 80_000;
+    vi.spyOn(performance, "now").mockImplementation(() => clock);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+  const pen = { pointerId: 30 };
+  const palm = { pointerId: 31 };
+  const secondContact = { pointerId: 32, isPrimary: false };
+  /** The pen, already down at (380, 80), marquee-selects s2 and lifts. */
+  function penMarqueesS2() {
+    fireEvent(board(), pointerAt("pointermove", "pen", 450, 150, pen));
+    fireEvent(board(), pointerAt("pointermove", "pen", 520, 220, pen));
+    act(() => frames.run());
+    fireEvent(board(), pointerAt("pointerup", "pen", 520, 220, pen));
+    expect(state().selection).toEqual(["s2"]);
+  }
+
+  it("landing under the pen: the pen's selection stays as the palm moves on and lifts", () => {
+    useCanvasStore.setState({ selection: ["s1"] });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    fireEvent(board(), pointerAt("pointerdown", "pen", 380, 80, pen));
+    palmLands();
+    penMarqueesS2();
+    clock += PALM_AFTER_PEN_MS + 100;
+    fireEvent(board(), pointerAt("pointermove", "touch", 705, 503, palm));
+    fireEvent(board(), pointerAt("pointerup", "touch", 705, 503, palm));
+    expect(state().selection).toEqual(["s2"]);
+  });
+
+  it("landing just before the pen, as a finger would: the same", () => {
+    useCanvasStore.setState({ selection: ["s1"] });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    fireEvent(board(), pointerAt("pointerdown", "touch", 700, 500, palm));
+    fireEvent(board(), pointerAt("pointerdown", "pen", 380, 80, pen));
+    fireEvent(board(), pointerAt("pointerdown", "touch", 720, 520, secondContact));
+    penMarqueesS2();
+    clock += PALM_AFTER_PEN_MS + 100;
+    fireEvent(board(), pointerAt("pointermove", "touch", 705, 503, palm));
+    fireEvent(board(), pointerAt("pointerup", "touch", 705, 503, palm));
+    expect(state().selection).toEqual(["s2"]);
+  });
+
+  it("its second contact landing only after the 500 ms: the same", () => {
+    useCanvasStore.setState({ selection: ["s1"] });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    fireEvent(board(), pointerAt("pointerdown", "pen", 380, 80, pen));
+    fireEvent(board(), pointerAt("pointerdown", "touch", 700, 500, palm));
+    penMarqueesS2();
+    clock += PALM_AFTER_PEN_MS + 100;
+    fireEvent(board(), pointerAt("pointerdown", "touch", 720, 520, secondContact));
+    expect(state().selection).toEqual(["s2"]);
+    fireEvent(board(), pointerAt("pointerup", "touch", 720, 520, secondContact));
+    fireEvent(board(), pointerAt("pointerup", "touch", 700, 500, palm));
+    expect(state().selection).toEqual(["s2"]);
+  });
+});
+
 describe("the timers and the pinch", () => {
   /** Holds a finger on the harness's item for `ms`. */
   function hold(ms: number) {

@@ -555,7 +555,13 @@ export function useCanvasPointerMachine(params: {
     if (endsDrag || !s.drag) dragSnapIndexRef.current = null;
     if (!palm) isPanningRef.current = false;
     if ((endsDrag || !palm) && (dragGuidesRef.current?.length ?? 0) > 0) setDragGuides([]);
-    if (palm) return;
+    if (palm) {
+      // The selection is the pen's from here on: this touch's later
+      // cancels (the palm still resting, moving or lifting once its
+      // window is over) put back nothing either.
+      touchStartSelectionRef.current = null;
+      return;
+    }
     const before = touchStartSelectionRef.current;
     const now = useCanvasStore.getState().selection;
     if (before && (before.length !== now.length || before.some((id, i) => now[i] !== id))) {
@@ -592,10 +598,15 @@ export function useCanvasPointerMachine(params: {
       if (e.pointerType === "pen") notePenOnBoard();
       if (e.pointerType !== "touch") return;
       if (e.isPrimary || ids.size === 0) {
-        // A fresh first finger: a new touch.
+        // A fresh first finger: a new touch. One that's a palm under a
+        // pen selects nothing, so a pinch it turns into (a second contact
+        // landing once the pen's window is over) has nothing to put back:
+        // the selection is the pen's.
         ids.clear();
         multiTouchRef.current = false;
-        touchStartSelectionRef.current = [...useCanvasStore.getState().selection];
+        touchStartSelectionRef.current = ignoresTouch(e.pointerType)
+          ? null
+          : [...useCanvasStore.getState().selection];
       }
       ids.add(e.pointerId);
       if (ids.size >= 2 && !multiTouchRef.current) {
