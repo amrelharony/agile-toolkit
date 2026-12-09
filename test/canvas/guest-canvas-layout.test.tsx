@@ -191,12 +191,18 @@ describe("guest board on a compact screen", () => {
     const box = board.closest(".relative") as HTMLElement;
     expect(box.style.getPropertyValue("--board-amr-reserve")).toBe("0px");
     // The page is fixed to the whole screen, so the row counts the safe
-    // areas itself (the home indicator; the notch, held sideways), once.
+    // areas itself (the home indicator; the notch, held sideways), once,
+    // and the dock's column held sideways (its room unset otherwise).
     expect(box.style.getPropertyValue("--board-row-left")).toBe(
-      "calc(0.5rem + env(safe-area-inset-left, 0px))"
+      "calc(0.5rem + env(safe-area-inset-left, 0px) + var(--board-dock-col-left, 0px))"
     );
     expect(box.style.getPropertyValue("--board-row-right")).toBe(
-      "calc(0.5rem + env(safe-area-inset-right, 0px))"
+      "calc(0.5rem + env(safe-area-inset-right, 0px) + var(--board-dock-col-right, 0px))"
+    );
+    // The size container the dock's and the edit bar's height queries read.
+    expect(box).toHaveClass(
+      "compact-board:[container-type:size]",
+      "compact-board:[container-name:board]"
     );
     expect(box.style.getPropertyValue("--board-row-bottom")).toBe(
       "calc(0.5rem + env(safe-area-inset-bottom, 0px))"

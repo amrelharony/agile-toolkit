@@ -21,13 +21,15 @@ const MINIMAP_BORDER = 1;
  * Where the mini-map sits on a touch screen (the zoom stack it clears is
  * in zoom-controls.tsx).
  *
- * - On touch the zoom stack (Undo / Redo, full screen, the zoom bar) sits
+ * - On touch the zoom stack (Undo / Redo, Focus board, the zoom bar) sits
  *   bottom-left. Its top is 4rem + 2px up from the board's bottom, and
- *   from sm up its right end is 26.875rem + 6px in from the left. On a
- *   board narrower than 28.125rem + 206px (656 px) the map's corner came
+ *   from sm up its right end is 26.875rem + 6px in from the left, or
+ *   32rem + 6px where Focus board shows its name (zoom-controls'
+ *   FOCUS_BOARD_NAME: on a board 33.25rem wide or more). On a board
+ *   narrower than 33.25rem + 206px (738 px) the map's corner would come
  *   down 10 px over that end. There the map rises 1rem + 2px, to 0.5rem
  *   above the stack. A margin's percentage is of the board's width, so
- *   the clamp is a step: the whole rise under 656 px, none from there up,
+ *   the clamp is a step: the whole rise under 738 px, none from there up,
  *   where the map already clears the stack and stays where it was.
  * - The board toolbar (top-3) is the same 4rem + 2px tall, and a short
  *   landscape board has little room between the two. On touch the map is
@@ -39,7 +41,7 @@ const MINIMAP_BORDER = 1;
  * With a mouse it stays right-3 bottom-14 at 200x140.
  */
 export const MINI_MAP_TOUCH_PLACE =
-  "pointer-coarse:mb-[clamp(0px,calc((28.125rem+206px-100%)*99),calc(1rem+2px))] pointer-coarse:h-[min(140px,calc(100%-9rem-4px))]";
+  "pointer-coarse:mb-[clamp(0px,calc((33.25rem+206px-100%)*99),calc(1rem+2px))] pointer-coarse:h-[min(140px,calc(100%-9rem-4px))]";
 
 /** On touch the map fills MINI_MAP_TOUCH_PLACE's height at its own 10:7 shape. */
 export const MINI_MAP_TOUCH_SIZE =

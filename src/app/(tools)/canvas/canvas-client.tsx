@@ -50,7 +50,7 @@ import { BoardTopBar } from "./components/board-top-bar";
 import { BoardsSheet } from "./components/boards-sheet";
 import { PeopleSheet } from "./components/people-sheet";
 import { BoardMenuSheet } from "./components/board-menu-sheet";
-import { BoardBottomRow } from "./components/thumb-dock";
+import { BOARD_SIZE_CONTAINER, BoardBottomRow } from "./components/thumb-dock";
 import { BottomRowBar } from "./components/selection-action-bar";
 import { UtilityPill } from "./components/utility-pill";
 import { useBoardBottomRow } from "./hooks/use-board-bottom-row";
@@ -99,8 +99,8 @@ const STAGE_HEIGHT =
 /**
  * The empty-board card on a touch screen keeps clear of the board
  * toolbar (top, ends by 68 px) and of the bottom-left zoom controls with
- * the hint above them (EMPTY_HINT_TOUCH_PLACE): 136 px + two hint lines
- * + a gap on phones, 76 px + one line + a gap from sm up. It loses its
+ * the hint above them (EMPTY_HINT_TOUCH_PLACE): 76 px + one line + a
+ * gap. It loses its
  * decorative icon there, and some padding on short (landscape) screens.
  *
  * From sm up the mini-map (mini-map.tsx: right-3 bottom-14, 200x140)
@@ -116,7 +116,7 @@ const STAGE_HEIGHT =
  * --board-chrome-bottom), across the board's width.
  */
 const EMPTY_CARD_TOUCH_ROOM =
-  "pointer-coarse:pt-[4.5rem] pointer-coarse:pb-[11rem] sm:pointer-coarse:pb-[6.25rem] sm:pointer-coarse:[@media(max-height:600px)]:pl-[4.5rem] sm:pointer-coarse:[@media(max-height:600px)]:pr-[13.5rem] compact-board:!pt-[3.75rem] compact-board:!pb-[calc(var(--board-chrome-bottom,0px)+0.5rem)] compact-board:!px-0";
+  "pointer-coarse:pt-[4.5rem] pointer-coarse:pb-[6.25rem] sm:pointer-coarse:[@media(max-height:600px)]:pl-[4.5rem] sm:pointer-coarse:[@media(max-height:600px)]:pr-[13.5rem] compact-board:!pt-[3.75rem] compact-board:!pb-[calc(var(--board-chrome-bottom,0px)+0.5rem)] compact-board:!px-0";
 
 /** Per-board access mode. Resolved from the URL with `?share=<token>`
  * winning over `?view=<role>` — the token's role is the source of
@@ -879,12 +879,15 @@ export function CanvasClient() {
           //     keeps for Amr on his side, and the row's box
           //     (--board-row-*), from useBoardBottomRow; none elsewhere.
           //     His corner is data-amr-corner.
+          //   - A compact board's stage is the `board` size container
+          //     (BOARD_SIZE_CONTAINER) its dock and edit bar follow.
           className={cn(
             "relative w-full rounded-lg border border-border overflow-hidden bg-bg board-stage",
             BOARD_VH,
             TOUCH_INPUT_FONT_FLOOR,
             !fillScreen.on && STAGE_HEIGHT,
-            COMPACT_STAGE
+            COMPACT_STAGE,
+            BOARD_SIZE_CONTAINER
           )}
           style={
             {
@@ -911,7 +914,7 @@ export function CanvasClient() {
               Pick or create a board to start.
             </div>
           )}
-          {!readOnly && !presenting && <ToolbarLeft clearBoardBar />}
+          {!readOnly && !presenting && <ToolbarLeft />}
           {/* The board toolbar on wider screens and the top bar on a
             compact board, each hidden by CSS on the other layout. Each
             has the board's one mic (Phase 33) for its layout: the
@@ -923,7 +926,7 @@ export function CanvasClient() {
           {/* An open mic's Listening pill, live region and errors: one
             place for every layout, on show over the slides and the
             board's sheets too (it renders into the portal host). */}
-          {!readOnly && activeBoardId && <VoiceStatus voice={voice} />}
+          {!readOnly && activeBoardId && <VoiceStatus voice={voice} stageRef={canvasViewportRef} />}
           {!presenting && (
             <ZoomControls
               onFit={onFit}
@@ -938,7 +941,11 @@ export function CanvasClient() {
             utility pill. The selection's Style peek takes its place, and
             the edit bar while an object's text is edited. */}
           {compact && !presenting && activeBoardId && (
-            <BoardBottomRow side={bottomRow.side} hidden={sheet === "style" || editingText}>
+            <BoardBottomRow
+              side={bottomRow.side}
+              column={bottomRow.column}
+              hidden={sheet === "style" || editingText}
+            >
               <BottomRowBar role={mode} />
               <UtilityPill
                 boardId={activeBoardId}

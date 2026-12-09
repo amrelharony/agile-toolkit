@@ -997,6 +997,15 @@ export function useCanvasPointerMachine(params: {
         return;
       }
 
+      // Presenting holds the board still, and a finger's drag swipes to
+      // another frame (presentation-mode): whatever tool is armed (a
+      // finger's Pen stays armed, its dock gone while presenting), a
+      // finger's press only taps or swipes. It never draws, makes or pans.
+      if (e.pointerType === "touch" && isPresenting()) {
+        onBoardPress(e);
+        return;
+      }
+
       const middleButton = e.button === 1;
       const shouldPan = tool === "hand" || middleButton || spaceHeldRef.current;
       if (shouldPan) {

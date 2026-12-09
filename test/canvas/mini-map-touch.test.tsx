@@ -5,10 +5,11 @@ import { pointerAt } from "./touch-harness";
 /**
  * The board's mini-map on touch screens.
  *
- * On touch the zoom stack (Undo / Redo, full screen, the zoom bar) sits
+ * On touch the zoom stack (Undo / Redo, Focus board, the zoom bar) sits
  * bottom-left (zoom-controls.tsx). From sm up, on a board narrower than
- * about 656 px, the mini-map's corner (right-3 bottom-14, 200x140) came
- * down 10 px over the stack's right end. There it now rises above the
+ * about 738 px (656 px before Focus board showed its name), the mini-map's
+ * corner (right-3 bottom-14, 200x140) came down 10 px over the stack's
+ * right end. There it now rises above the
  * stack, and on a short landscape board it shrinks so it never reaches
  * the board toolbar. A mouse keeps the old corner and size.
  */
@@ -18,7 +19,10 @@ import {
   MINI_MAP_TOUCH_PLACE,
   MINI_MAP_TOUCH_SIZE,
 } from "@/app/(tools)/canvas/components/mini-map";
-import { ZOOM_CONTROLS_TOUCH_LEFT } from "@/app/(tools)/canvas/components/zoom-controls";
+import {
+  FOCUS_BOARD_NAME,
+  ZOOM_CONTROLS_TOUCH_LEFT,
+} from "@/app/(tools)/canvas/components/zoom-controls";
 
 const REM = 16;
 const CAMERA = { x: 0, y: 0, zoom: 1 };
@@ -77,18 +81,24 @@ describe("MiniMap on touch", () => {
     expect(wrapper).toHaveClass(...MINI_MAP_TOUCH_PLACE.split(" "));
     // The stack: bottom-3, a 44 px button in a p-1 bordered bar, so its top
     // is 66 px up; from sm up it ends 436 px in (from 4.5rem, 364 px wide).
+    // Where Focus board shows its name (its stack 28rem wide: a board of
+    // 532 px or more), 32rem + 6px in, the name allowed 5.25rem
+    // (canvas-zoom-controls checks the sums).
     expect(ZOOM_CONTROLS_TOUCH_LEFT).toContain("pointer-coarse:left-[4.5rem]");
+    expect(FOCUS_BOARD_NAME).toBe("sr-only @[28rem]:not-sr-only");
     const stackTop = 0.75 * REM + 3.25 * REM + 2;
-    const stackEnd = 4.5 * REM + 364;
+    const namedFrom = (4.5 + 28 + 0.75) * REM;
+    const stackEnd = (width: number) => (width >= namedFrom ? 32 * REM + 6 : 4.5 * REM + 364);
     expect(stackTop).toBe(66);
-    // 640x360 (606 px inside) and 667x375 (633 px): 18 px up, 8 px clear.
-    for (const width of [606, 633, 655]) {
-      expect(width - 12 - 200).toBeLessThan(stackEnd + 8);
+    // 640x360 (606 px inside) and 667x375 (633 px), and the boards an
+    // iPad held upright has (about 700 px): 18 px up, 8 px clear.
+    for (const width of [606, 633, 655, 700, 737]) {
+      expect(width - 12 - 200).toBeLessThan(stackEnd(width) + 8);
       expect(3.5 * REM + riseAt(width)).toBe(stackTop + 8);
     }
-    // From 656 px the map clears the stack beside it, and stays put.
-    for (const width of [656, 700, 912]) {
-      expect(width - 12 - 200).toBeGreaterThanOrEqual(stackEnd + 8);
+    // From 738 px the map clears the stack beside it, and stays put.
+    for (const width of [738, 800, 912]) {
+      expect(width - 12 - 200).toBeGreaterThanOrEqual(stackEnd(width) + 8);
       expect(riseAt(width)).toBe(0);
     }
   });

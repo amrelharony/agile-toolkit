@@ -46,6 +46,15 @@ const isPinchFinger = (e: React.PointerEvent, multiTouchRef: RefObject<boolean>)
   e.pointerType === "touch" && multiTouchRef.current === true;
 
 /**
+ * A finger while frames are presented: presenting holds the board still,
+ * and a finger's drag swipes to another frame (presentation-mode), so its
+ * press only taps or swipes, whatever tool is armed. A mouse and a pen
+ * press as they always have.
+ */
+const presentingFinger = (e: React.PointerEvent) =>
+  e.pointerType === "touch" && useCanvasStore.getState().presentationFrameIndex !== null;
+
+/**
  * Palm rejection (lib/palm-rejection) for a press on an object, a
  * connector or a handle: a palm under a pen presses nothing, and a finger,
  * once a pen has been seen, only moves the board (a board press whose tap
@@ -244,10 +253,16 @@ export function useObjectInteractions(params: {
 
   const onObjectPointerDown = useCallback(
     (e: React.PointerEvent, id: string) => {
+      // Presenting holds the board still (presentingFinger): a finger on an
+      // object taps it (selects it, so an embed can play) or swipes to
+      // another frame, and never drags it along or draws over it.
+      const presenting = !readOnly && !!onBoardPress && presentingFinger(e);
       // An armed tool (a finger's Pen, Line or Arrow) draws over what's on
       // the board (drawsOverObjects): the press goes on to the board's own
       // handler, which starts the stroke, rather than selecting this.
-      if (!readOnly && drawsOverObjects({ tool, pointerType: e.pointerType })) return;
+      if (!readOnly && !presenting && drawsOverObjects({ tool, pointerType: e.pointerType })) {
+        return;
+      }
       e.stopPropagation();
       if (isPinchFinger(e, multiTouchRef)) return;
       if (palmTook(e, onBoardPress)) return;
@@ -257,6 +272,10 @@ export function useObjectInteractions(params: {
       if (readOnly) {
         if (e.pointerType === "touch" && onBoardPress) onBoardPress(e, id);
         else setSelection([id]);
+        return;
+      }
+      if (presenting && onBoardPress) {
+        onBoardPress(e, id);
         return;
       }
       if (tool === "hand") return;
@@ -714,6 +733,12 @@ export function useObjectInteractions(params: {
     (handle: ResizeHandle, e: React.PointerEvent) => {
       if (isPinchFinger(e, multiTouchRef) || selection.length === 0) return;
       if (palmTook(e, onBoardPress)) return;
+      // A finger's press on a handle while presenting is a tap or a swipe
+      // like any other (a tap here does nothing), never a resize.
+      if (presentingFinger(e)) {
+        onBoardPress?.(e, null);
+        return;
+      }
       // Collect every (non-locked) selected object's initial rect so
       // multi-object resize scales each one proportionally to the
       // union bbox change. Locked objects excluded — toolbar still
@@ -808,6 +833,11 @@ export function useObjectInteractions(params: {
     (e: React.PointerEvent) => {
       if (isPinchFinger(e, multiTouchRef)) return;
       if (palmTook(e, onBoardPress)) return;
+      // Nor a rotation (as on a handle above).
+      if (presentingFinger(e)) {
+        onBoardPress?.(e, null);
+        return;
+      }
       const objs = selection
         .map((id) => objectsById.get(id))
         .filter((o): o is WhiteboardObject => !!o && !o.locked);

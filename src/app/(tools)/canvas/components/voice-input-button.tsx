@@ -15,19 +15,149 @@
  *    Listening pill and the error notice.
  */
 
-import { useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type RefObject,
+} from "react";
 import { Mic, MicOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { AMR_SHEET_ATTR, isAmrSheetOpen } from "@/lib/layout/amr-sheet";
+import { readHeaderBottom } from "@/lib/layout/use-visible-area";
 import { useVoiceInputState, type VoiceInput } from "../hooks/use-voice-input";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
+import { measureChromeInsets } from "../hooks/use-stage-chrome-insets";
 import { BOARD_Z } from "../lib/layers";
+import { SAFE_RECT_AMR } from "../lib/board-safe-rect";
 import { BoardSurface } from "./board-portal-host";
 
 interface Props {
   /** The board's dictation (useVoiceInput in canvas-client). */
   voice: VoiceInput;
+}
+
+/** A box on the screen, px. */
+interface Box {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/** The pill's and the notice's height kept free for them, px (44 px Stop on touch, padded). */
+const SPOT_H = 52;
+/** The narrowest room inside the stage worth taking, px; less, and the foot it is. */
+export const SPOT_MIN_W = 160;
+
+/**
+ * Where the pill and the error notice stand on a board that isn't compact:
+ * inside its stage, centred under its top chrome (the toolbar and the tag
+ * row: `insets.top`, from measureChromeInsets) and past the rail on its
+ * left (`insets.left`), clear of what stands over the board's top there
+ * (`avoid`: the board's open panel, the Find bar, Amr's figure) on the
+ * side each is on. Never over the site's header (`headerBottom`, its
+ * bottom edge on screen, 0 out of sight): with the page scrolled so the
+ * board's top is under it, they stand 8 px under the header, and the room
+ * and what's in the way are reckoned there. Null where the stage has no
+ * such room on screen (scrolled off, or too narrow): they stay at the
+ * screen's foot then (AT_FOOT).
+ */
+export function voiceSpotInStage(
+  stage: Box,
+  insets: Readonly<{ top: number; left: number }>,
+  avoid: readonly Box[],
+  screenH: number,
+  headerBottom = 0
+): { top: number; left: number; maxWidth: number } | null {
+  const top = Math.round(Math.max(stage.top + insets.top + 8, headerBottom + 8));
+  if (top + SPOT_H > Math.min(stage.bottom, screenH)) return null;
+  let left = stage.left + insets.left + 8;
+  let right = stage.right - 8;
+  const middle = (stage.left + stage.right) / 2;
+  for (const a of avoid) {
+    if (a.bottom <= top || a.top >= top + SPOT_H) continue;
+    if (a.right <= left || a.left >= right) continue;
+    if ((a.left + a.right) / 2 >= middle) right = Math.min(right, a.left - 8);
+    else left = Math.max(left, a.right + 8);
+  }
+  if (right - left < SPOT_MIN_W) return null;
+  return { top, left: Math.round((left + right) / 2), maxWidth: Math.floor(right - left) };
+}
+
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+/** What a board's top stands under: its open panel, the Find bar, and Amr. */
+const SPOT_AVOID = `[data-sheet-placement="panel"], [data-find-bar], ${SAFE_RECT_AMR}`;
+
+/**
+ * The pill's spot in the stage while `on` (voiceSpotInStage), as inline
+ * style, kept current as the page scrolls or resizes, the stage changes
+ * size or what it avoids comes and goes (`deps`); null for the foot.
+ */
+function useStageSpot(
+  stageRef: RefObject<HTMLElement | null> | undefined,
+  on: boolean,
+  deps: readonly unknown[]
+): CSSProperties | null {
+  const [spot, setSpot] = useState<CSSProperties | null>(null);
+  useIsomorphicLayoutEffect(() => {
+    const stage = stageRef?.current;
+    if (!on || !stage) {
+      setSpot(null);
+      return;
+    }
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const avoid = Array.from(document.querySelectorAll<HTMLElement>(SPOT_AVOID)).map((el) =>
+        el.getBoundingClientRect()
+      );
+      const at = voiceSpotInStage(
+        stage.getBoundingClientRect(),
+        measureChromeInsets(stage),
+        avoid,
+        window.innerHeight,
+        readHeaderBottom()
+      );
+      setSpot((prev) => {
+        if (!at) return null;
+        const next = {
+          top: `${at.top}px`,
+          left: `${at.left}px`,
+          maxWidth: `${at.maxWidth}px`,
+        };
+        return prev &&
+          prev.top === next.top &&
+          prev.left === next.left &&
+          prev.maxWidth === next.maxWidth
+          ? prev
+          : next;
+      });
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    measure();
+    // Once more after what it avoids has placed itself (the Find bar
+    // measures its own top as it opens).
+    schedule();
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
+    ro?.observe(stage);
+    window.addEventListener("resize", schedule);
+    window.addEventListener("scroll", schedule, true);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      ro?.disconnect();
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("scroll", schedule, true);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stageRef, on, ...deps]);
+  return on ? spot : null;
 }
 
 /** The mic button. `className` sizes it for the bar it sits in. */
@@ -155,15 +285,38 @@ const OVER_AMR_SHEET = cn(
  * `isolate`) under every sheet whatever its layer, and in `main`, which
  * Amr's phone sheet makes inert. An open mic is sensitive state: one
  * hidden behind a sheet is one people forget is still recording.
+ *
+ * On a board that isn't compact (a tablet, a desktop) they stand inside
+ * the board's stage (`stageRef`), under its toolbar, clear of the rail,
+ * an open panel, the Find bar and Amr (voiceSpotInStage), not at the
+ * screen's foot over the zoom bar and the page; still in the host,
+ * positioned from the stage's box. Where the stage has no room on screen,
+ * the foot as before.
  */
-export function VoiceStatus({ voice }: Props) {
+export function VoiceStatus({
+  voice,
+  stageRef,
+}: Props & {
+  /** The board's stage, which the pill stands in on a board that isn't compact. */
+  stageRef?: RefObject<HTMLElement | null>;
+}) {
   const { stop, dismissError } = voice;
   const { connecting, listening, active, liveText, interim, error } = useVoiceInputState(voice);
-  const boardSheetOpen = useBoardChromeStore((s) => s.sheet !== null);
+  const sheet = useBoardChromeStore((s) => s.sheet);
+  const findOpen = useBoardChromeStore((s) => s.findOpen);
+  const boardSheetOpen = sheet !== null;
   const amrSheetOpen = useSyncExternalStore(subscribeAmrSheet, isAmrSheetOpen, () => false);
   const compact = useCompactBoard();
   const covered = boardSheetOpen || amrSheetOpen;
-  const spot = amrSheetOpen || (compact && boardSheetOpen) ? OVER_AMR_SHEET : AT_FOOT;
+  const inStage = useStageSpot(stageRef, !compact && !amrSheetOpen && (active || !!error), [
+    sheet,
+    findOpen,
+  ]);
+  const spot = inStage
+    ? BOARD_Z.voiceListening
+    : amrSheetOpen || (compact && boardSheetOpen)
+      ? OVER_AMR_SHEET
+      : AT_FOOT;
 
   return (
     <BoardSurface>
@@ -182,6 +335,8 @@ export function VoiceStatus({ voice }: Props) {
             spot,
             !covered && "compact-board:hidden"
           )}
+          style={inStage ?? undefined}
+          data-voice-spot={inStage ? "stage" : undefined}
           data-canvas-export-ignore="true"
           data-testid="voice-listening-pill"
         >
@@ -223,6 +378,12 @@ export function VoiceStatus({ voice }: Props) {
             "fixed left-1/2 -translate-x-1/2 bg-surface border border-warning/40 rounded-full px-4 py-2 shadow-xl",
             spot
           )}
+          // Under the pill while both are up.
+          style={
+            inStage
+              ? { ...inStage, top: active ? `calc(${inStage.top} + ${SPOT_H}px)` : inStage.top }
+              : undefined
+          }
           data-canvas-export-ignore="true"
         >
           <span className="text-xs text-warning">{error}</span>

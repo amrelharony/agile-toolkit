@@ -196,7 +196,7 @@ function ShortcutsHarness({ params }: { params: Parameters<typeof useCanvasShort
 }
 
 describe("ZoomControls Undo / Redo", () => {
-  it("adds touch Undo / Redo above the zoom bar while an editable board is open", () => {
+  it("adds touch Undo / Redo beside the zoom bar while an editable board is open", () => {
     const params = shortcutParams();
     const { unmount } = render(
       <>
@@ -215,13 +215,15 @@ describe("ZoomControls Undo / Redo", () => {
     expect(params.redo).toHaveBeenCalledTimes(1);
     // The zoom bar itself is untouched.
     const zoomBar = screen.getByRole("toolbar", { name: "Zoom controls" });
-    // In the touch row (with the full-screen switch, where the page has
-    // one), stacked above the zoom bar on phones and beside it from sm up.
+    // In the touch row (with Focus board, where the page has one), beside
+    // the zoom bar. Nothing below sm: a board that narrow is compact, and
+    // a compact board has none of this.
     const wrapper = zoomBar.parentElement!;
     const touchRow = bar.parentElement!;
     expect(touchRow).toHaveClass("hidden", "pointer-coarse:flex");
     expect(touchRow.parentElement).toBe(wrapper);
-    expect(wrapper).toHaveClass("flex-col", "sm:flex-row", "sm:items-end");
+    expect(wrapper).toHaveClass("flex", "items-end");
+    expect(wrapper.className).not.toMatch(/flex-col|(^|\s)sm:/);
     expect(wrapper.firstElementChild).toBe(touchRow);
     expect(touchRow.firstElementChild).toBe(bar);
     unmount();

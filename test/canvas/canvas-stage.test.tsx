@@ -61,7 +61,7 @@ vi.mock("@/app/(tools)/canvas/components/zoom-controls", () => ({
     const fill = props.fillScreen as { on: boolean; toggle: () => void } | undefined;
     return fill ? (
       <button type="button" aria-pressed={fill.on} onClick={fill.toggle}>
-        Full-screen board
+        Focus board
       </button>
     ) : null;
   },
@@ -157,14 +157,14 @@ describe("CanvasClient stage height", () => {
       expect(height).not.toContain("100dvh");
     }
     // Full screen keeps the fallback (it's on the stage, not STAGE_HEIGHT).
-    fireEvent.click(screen.getByRole("button", { name: "Full-screen board" }));
+    fireEvent.click(screen.getByRole("button", { name: "Focus board" }));
     expect(stage).toHaveClass("[--board-vh:100vh]", "supports-[height:100dvh]:[--board-vh:100dvh]");
   });
 
   it("fills the screen on request, and gives the page back", async () => {
     render(<CanvasClient />);
     const stage = await findStage();
-    const toggle = screen.getByRole("button", { name: "Full-screen board" });
+    const toggle = screen.getByRole("button", { name: "Focus board" });
     expect(toggle).toHaveAttribute("aria-pressed", "false");
 
     fireEvent.click(toggle);
@@ -191,7 +191,7 @@ describe("CanvasClient stage height", () => {
   it("re-aligns the full-screen board when the phone rotates", async () => {
     render(<CanvasClient />);
     await findStage();
-    fireEvent.click(screen.getByRole("button", { name: "Full-screen board" }));
+    fireEvent.click(screen.getByRole("button", { name: "Focus board" }));
     const calls = vi.mocked(window.scrollTo).mock.calls.length;
     act(() => {
       window.dispatchEvent(new Event("resize"));
@@ -227,7 +227,7 @@ describe("CanvasClient stage height", () => {
       render(<CanvasClient />);
       await findStage();
       vi.mocked(window.scrollTo).mockClear();
-      fireEvent.click(screen.getByRole("button", { name: "Full-screen board" }));
+      fireEvent.click(screen.getByRole("button", { name: "Focus board" }));
       expect(window.scrollTo).toHaveBeenCalledWith({ top: 244, behavior: "instant" });
       // The probes leave nothing behind.
       expect(document.querySelector("[data-css-length]")).toBeNull();
@@ -258,7 +258,7 @@ describe("CanvasClient stage height", () => {
     try {
       render(<CanvasClient />);
       const stage = await findStage();
-      fireEvent.click(screen.getByRole("button", { name: "Full-screen board" }));
+      fireEvent.click(screen.getByRole("button", { name: "Focus board" }));
       expect(stage).toHaveAttribute("data-fill-screen", "true");
       expect(listeners.size).toBe(1);
 
@@ -325,8 +325,7 @@ describe("CanvasClient empty-board card", () => {
     const card = await findCard();
     expect(card.parentElement).toHaveClass(
       "pointer-coarse:pt-[4.5rem]",
-      "pointer-coarse:pb-[11rem]",
-      "sm:pointer-coarse:pb-[6.25rem]"
+      "pointer-coarse:pb-[6.25rem]"
     );
     // Its decorative icon goes on touch, to fit a landscape board.
     expect(card.querySelector("svg")).toHaveClass("pointer-coarse:hidden");
@@ -380,7 +379,7 @@ describe("CanvasClient text fields on touch", () => {
     const stage = await findStage();
     expect(stage).toHaveClass(FLOOR);
     // Full screen keeps it.
-    fireEvent.click(screen.getByRole("button", { name: "Full-screen board" }));
+    fireEvent.click(screen.getByRole("button", { name: "Focus board" }));
     expect(stage).toHaveClass(FLOOR);
   });
 
@@ -410,10 +409,10 @@ describe("CanvasClient's board surfaces and presenting", () => {
     render(<CanvasClient />);
     await findStage();
     // The zoom controls (their stand-in) and the empty-board card.
-    expect(screen.queryByRole("button", { name: "Full-screen board" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Focus board" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Start your board" })).toBeNull();
     act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
-    expect(screen.getByRole("button", { name: "Full-screen board" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Focus board" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Start your board" })).toBeInTheDocument();
   });
 
@@ -461,7 +460,12 @@ describe("VoiceStatus", () => {
     {
       error = null,
       wrap = (status) => status,
-    }: { error?: string | null; wrap?: (status: ReactNode) => ReactNode } = {}
+      stage,
+    }: {
+      error?: string | null;
+      wrap?: (status: ReactNode) => ReactNode;
+      stage?: HTMLElement;
+    } = {}
   ) {
     const { VoiceStatus } = await vi.importActual<
       typeof import("@/app/(tools)/canvas/components/voice-input-button")
@@ -476,9 +480,160 @@ describe("VoiceStatus", () => {
       subscribe: () => () => {},
       getState: () => state,
     };
-    render(<>{wrap(<VoiceStatus voice={voice} />)}</>);
+    render(
+      <>{wrap(<VoiceStatus voice={voice} stageRef={stage ? { current: stage } : undefined} />)}</>
+    );
     return voice;
   }
+
+  /** A desktop stage from (80, 120) to (1260, 760), its toolbar 56 px down into it. */
+  function desktopStage() {
+    const box = (el: HTMLElement, top: number, right: number, bottom: number, left: number) => {
+      el.getBoundingClientRect = () =>
+        ({
+          top,
+          right,
+          bottom,
+          left,
+          x: left,
+          y: top,
+          width: right - left,
+          height: bottom - top,
+          toJSON: () => ({}),
+        }) as DOMRect;
+      return el;
+    };
+    const stage = box(document.createElement("div"), 120, 1260, 760, 80);
+    const toolbar = box(document.createElement("div"), 132, 900, 176, 440);
+    toolbar.setAttribute("data-board-chrome", "top");
+    stage.append(toolbar);
+    document.body.append(stage);
+    return { stage, box };
+  }
+
+  it("stands inside the stage on a board that isn't compact, under its toolbar", async () => {
+    const { stage, box } = desktopStage();
+    try {
+      await renderStatus(true, { error: "Microphone blocked", stage });
+      const pill = screen.getByTestId("voice-listening-pill");
+      expect(pill).toHaveAttribute("data-voice-spot", "stage");
+      // Off the screen's foot: no bottom, its own top and width.
+      expect(pill.className).not.toMatch(/(^|\s)bottom-\[/);
+      expect(pill).toHaveClass("fixed", "-translate-x-1/2", BOARD_Z.voiceListening);
+      expect(pill.style.top).toBe("184px");
+      expect(pill.style.left).toBe(`${(88 + 1252) / 2}px`);
+      expect(pill.style.maxWidth).toBe(`${1252 - 88}px`);
+      // The error under it.
+      const alert = screen.getByRole("alert");
+      // 52 px under it (calc(184px + 52px), as jsdom writes it).
+      expect(alert.style.top).toBe("calc(236px)");
+      expect(alert.className).not.toMatch(/(^|\s)bottom-\[/);
+      // An open panel on the right: it keeps to the left of it.
+      const panel = box(document.createElement("div"), 200, 1268, 788, 948);
+      panel.setAttribute("data-sheet-placement", "panel");
+      document.body.append(panel);
+      const { useBoardChromeStore } =
+        await import("@/app/(tools)/canvas/hooks/use-board-chrome-store");
+      try {
+        act(() => useBoardChromeStore.getState().openSheet("board"));
+        expect(pill.style.left).toBe(`${(88 + 940) / 2}px`);
+        expect(pill.style.maxWidth).toBe(`${940 - 88}px`);
+      } finally {
+        act(() => useBoardChromeStore.getState().closeSheet());
+        panel.remove();
+      }
+    } finally {
+      stage.remove();
+    }
+  });
+
+  it("keeps clear of the Find bar as it opens, which shares the band under the toolbar", async () => {
+    const { stage, box } = desktopStage();
+    const { useBoardChromeStore } =
+      await import("@/app/(tools)/canvas/hooks/use-board-chrome-store");
+    // The Find bar on the right under the toolbar (right-3, 20rem wide).
+    const find = box(document.createElement("div"), 184, 1248, 228, 928);
+    find.setAttribute("data-find-bar", "");
+    try {
+      await renderStatus(true, { stage });
+      const pill = screen.getByTestId("voice-listening-pill");
+      expect(pill.style.left).toBe(`${(88 + 1252) / 2}px`);
+      stage.append(find);
+      act(() => useBoardChromeStore.getState().setFindOpen(true));
+      // Left of it, 8 px clear.
+      expect(pill.style.left).toBe(`${(88 + 920) / 2}px`);
+      expect(pill.style.maxWidth).toBe(`${920 - 88}px`);
+      find.remove();
+      act(() => useBoardChromeStore.getState().setFindOpen(false));
+      expect(pill.style.left).toBe(`${(88 + 1252) / 2}px`);
+    } finally {
+      act(() => useBoardChromeStore.getState().setFindOpen(false));
+      find.remove();
+      stage.remove();
+    }
+  });
+
+  it("stands under the site's header, and reckons its room there, with the page scrolled", async () => {
+    const { stage, box } = desktopStage();
+    // A 56 px header over the page.
+    const header = box(document.createElement("header"), 0, 1280, 56, 0);
+    header.setAttribute("data-chrome", "header");
+    document.body.append(header);
+    // The board scrolled up under it: its top 150 px above the screen,
+    // its toolbar still 56 px down into it.
+    box(stage, -150, 1260, 490, 80);
+    box(stage.firstElementChild as HTMLElement, -138, 900, -94, 440);
+    try {
+      await renderStatus(true, { stage });
+      const pill = screen.getByTestId("voice-listening-pill");
+      expect(pill).toHaveAttribute("data-voice-spot", "stage");
+      // Where it's drawn is where it was reckoned: 8 px under the header.
+      expect(pill.style.top).toBe("64px");
+    } finally {
+      header.remove();
+      stage.remove();
+    }
+  });
+
+  it("keeps a compact board's places and Amr's sheet's, stage or no stage", async () => {
+    const { stage } = desktopStage();
+    const real = window.matchMedia;
+    window.matchMedia = ((query: string) =>
+      ({
+        matches: query === COMPACT_BOARD_MEDIA,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList) as typeof window.matchMedia;
+    try {
+      await renderStatus(true, { stage });
+      const pill = screen.getByTestId("voice-listening-pill");
+      expect(pill).not.toHaveAttribute("data-voice-spot");
+      expect(pill).toHaveClass("compact-board:hidden");
+      expect(pill.getAttribute("style")).toBeNull();
+    } finally {
+      window.matchMedia = real;
+      stage.remove();
+    }
+  });
+
+  it("goes over Amr's sheet as before while it's open", async () => {
+    const { stage } = desktopStage();
+    try {
+      await renderStatus(true, { stage });
+      const pill = screen.getByTestId("voice-listening-pill");
+      expect(pill).toHaveAttribute("data-voice-spot", "stage");
+      await act(async () => {
+        document.documentElement.setAttribute("data-amr-sheet", "");
+      });
+      expect(pill).not.toHaveAttribute("data-voice-spot");
+      expect(pill).toHaveClass(BOARD_Z.voiceOverAmrSheet);
+      expect(pill.className).toMatch(/(^|\s)top-\[var\(--amr-toast-top,/);
+    } finally {
+      document.documentElement.removeAttribute("data-amr-sheet");
+      stage.remove();
+    }
+  });
 
   it("shows an open mic's pill with Stop, and says what it hears", async () => {
     const voice = await renderStatus(true);

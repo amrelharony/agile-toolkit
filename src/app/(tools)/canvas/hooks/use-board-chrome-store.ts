@@ -34,8 +34,8 @@ export type BoardSheetId =
  *
  *  - `selectMore` — each pressed object joins the selection (a selected
  *    one leaves it on a tap) instead of replacing it: Shift for a finger.
- *    Turned on from the board's long-press menu; the stage pill's Done
- *    turns it off. The board resets it on a board switch and whenever the
+ *    Turned on from the board's long-press menu; the status slot's Done
+ *    (board-status-slot) turns it off. The board resets it on a board switch and whenever the
  *    tool leaves Select.
  *  - `keepToolLocked` — the Tools sheet's "Keep tool selected": a used
  *    tool stays armed, whatever the pointer, while the board is compact
@@ -61,6 +61,10 @@ export type BoardSheetId =
  *  - `findOpen` — the Find bar, open or not. Beside the one sheet rather
  *    than in its slot: opening Find closes nothing, and a sheet opening
  *    (a comment pin found with it) leaves the search as it was.
+ *  - `dockColumn` — the compact board's dock stands as a column down its
+ *    side (use-board-bottom-row: the board is wider than it is tall).
+ *    Sheets then open as side sheets beside it, whatever the screen's
+ *    own orientation says (canvas-sheet), so the two never disagree.
  */
 interface BoardChromeState {
   selectMore: boolean;
@@ -72,6 +76,7 @@ interface BoardChromeState {
   commentThreadId: string | null;
   cardDetailId: string | null;
   findOpen: boolean;
+  dockColumn: boolean;
   setSelectMore: (v: boolean) => void;
   setKeepToolLocked: (v: boolean) => void;
   setKeepProportions: (v: boolean | null) => void;
@@ -85,6 +90,7 @@ interface BoardChromeState {
   /** Open a card's details, or close them with null. */
   openCardDetail: (cardId: string | null) => void;
   setFindOpen: (open: boolean) => void;
+  setDockColumn: (column: boolean) => void;
 }
 
 const NO_SHEET = {
@@ -101,6 +107,7 @@ export const useBoardChromeStore = create<BoardChromeState>()((set, get) => ({
   boardPointer: null,
   ...NO_SHEET,
   findOpen: false,
+  dockColumn: false,
   setSelectMore: (v) => set({ selectMore: v }),
   setKeepToolLocked: (v) => set({ keepToolLocked: v }),
   setKeepProportions: (v) => set({ keepProportions: v }),
@@ -139,5 +146,8 @@ export const useBoardChromeStore = create<BoardChromeState>()((set, get) => ({
   },
   setFindOpen: (open) => {
     if (get().findOpen !== open) set({ findOpen: open });
+  },
+  setDockColumn: (column) => {
+    if (get().dockColumn !== column) set({ dockColumn: column });
   },
 }));

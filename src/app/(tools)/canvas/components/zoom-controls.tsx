@@ -23,11 +23,27 @@ import { BOARD_Z } from "../lib/layers";
  * edge sits when it is scrolled fully into view, so on touch the bars
  * move to the bottom-LEFT, just past the tool rail (which ends 59 px in
  * from the stage edge at every width). The zoom bar is also tightened
- * there (no divider, 2 px gaps) so even at 360 px wide its last button
+ * there (no divider, 2 px gaps) so even on a narrow board its last button
  * stops short of Amr's figure, and Fit to content, the control he used to
  * cover, comes first. With a mouse the bars stay bottom-right, as before.
+ *
+ * On touch the stack's box runs on to right-3 (the bars still start at
+ * its left, the rest of it letting taps through), so it is a width
+ * container: the Focus board toggle shows its name only where the stack
+ * has room for it (FOCUS_BOARD_NAME).
  */
-export const ZOOM_CONTROLS_TOUCH_LEFT = "pointer-coarse:right-auto pointer-coarse:left-[4.5rem]";
+export const ZOOM_CONTROLS_TOUCH_LEFT =
+  "pointer-coarse:left-[4.5rem] pointer-coarse:[container-type:inline-size]";
+
+/**
+ * The Focus board toggle's visible name: from a 28rem stack (a board
+ * 33.25rem wide, 532 px), which the touch row with it and the zoom bar
+ * need (the stack then ends 32rem + 6px in, the name allowed 5.25rem);
+ * on a narrower board (a tablet with the sidebar open) an icon as it
+ * was, its name still its accessible one. The mini-map rises clear of
+ * the longer stack (mini-map's MINI_MAP_TOUCH_PLACE).
+ */
+export const FOCUS_BOARD_NAME = "sr-only @[28rem]:not-sr-only";
 
 /** Hidden on a compact board, whose bottom row takes their place. */
 export const ZOOM_CONTROLS_COMPACT = "compact-board:!hidden";
@@ -59,19 +75,21 @@ export function ZoomControls({ onFit, viewportSize, fillScreen, commenter }: Zoo
 
   return (
     <div
-      // Phones: the touch-only row (Undo / Redo, full screen) stacks
-      // above the zoom bar, left-aligned. From sm up it goes beside the
-      // zoom bar, which keeps a short landscape board's bottom free. On
-      // touch the whole stack sits bottom-left, clear of Amr (see
+      // On touch (a tablet: a compact board has none of this) the
+      // touch-only row (Undo / Redo, Focus board) sits beside the zoom
+      // bar, the whole stack bottom-left, clear of Amr (see
       // ZOOM_CONTROLS_TOUCH_LEFT). Clicks pass through the empty space
       // around the bars. With a mouse only the zoom bar renders, at the
       // bottom-right, so desktop is unchanged. A compact board has none of
       // it: its bottom row (thumb-dock) has the utility pill (Undo, Redo,
       // the zoom menu) and a commenter's Comment toggle in their dock.
-      className={`pointer-events-none absolute right-3 bottom-3 ${BOARD_Z.zoomControls} flex flex-col items-start gap-2 sm:flex-row sm:items-end ${ZOOM_CONTROLS_TOUCH_LEFT} ${ZOOM_CONTROLS_COMPACT}`}
+      className={`pointer-events-none absolute right-3 bottom-3 ${BOARD_Z.zoomControls} flex items-end gap-2 ${ZOOM_CONTROLS_TOUCH_LEFT} ${ZOOM_CONTROLS_COMPACT}`}
       // PNG export filters out anything carrying this attribute.
       data-canvas-export-ignore="true"
-      // A compact board's bottom row: fits keep above it (board-safe-rect).
+      // Bottom chrome: a small selection's handles keep clear of it
+      // (useHandleSubset). A compact board hides it, so that board's fits
+      // and bottom row (board-safe-rect, use-board-bottom-row) never
+      // count it.
       data-board-chrome="bottom"
     >
       {(history || fillScreen || commenter) && (
@@ -124,26 +142,30 @@ export function ZoomControls({ onFit, viewportSize, fillScreen, commenter }: Zoo
             </div>
           )}
           {fillScreen && (
-            // A phone's board is capped below the screen's height so the
-            // page around it stays scrollable; this lets it take the whole
-            // screen under the app header instead. Pressing again gives the
-            // page back. A compact board is the whole screen already, with
-            // no page to give back: no switch there.
+            // A tablet's board is capped below the screen's height so the
+            // page around it stays scrollable; Focus board lets it take the
+            // whole screen under the app header instead, and pressed again
+            // gives the page back. A labelled toggle, its name the same
+            // either way (aria-pressed says which), shown where the stack
+            // has room (FOCUS_BOARD_NAME). A compact board is the
+            // whole screen already, with no page to give back: no toggle
+            // there. A mouse has no touch row, so no toggle either.
             <div className="pointer-events-auto flex bg-surface/95 border border-border rounded-lg p-1 shadow-lg backdrop-blur-sm compact-board:hidden">
               <button
                 type="button"
                 onClick={fillScreen.toggle}
                 onMouseDown={keepBoardFocus}
-                aria-label="Full-screen board"
                 aria-pressed={fillScreen.on}
-                title={fillScreen.on ? "Exit full screen" : "Full screen"}
-                className="w-11 h-11 rounded flex items-center justify-center text-sub hover:text-text hover:bg-surface-deep"
+                title={fillScreen.on ? "Show the page around the board" : "Board fills the screen"}
+                data-testid="focus-board"
+                className={`h-11 min-w-11 px-2.5 rounded flex items-center justify-center gap-1.5 text-sm whitespace-nowrap hover:text-text hover:bg-surface-deep ${fillScreen.on ? "text-accent bg-accent/10" : "text-sub"}`}
               >
                 {fillScreen.on ? (
                   <Shrink className="w-4 h-4" aria-hidden="true" />
                 ) : (
                   <Expand className="w-4 h-4" aria-hidden="true" />
                 )}
+                <span className={FOCUS_BOARD_NAME}>Focus board</span>
               </button>
             </div>
           )}
@@ -190,7 +212,8 @@ export function ZoomControls({ onFit, viewportSize, fillScreen, commenter }: Zoo
           // On touch Fit leads the bar, as far from Amr's corner as it
           // can be: the bar is rem-sized and Amr is not, so with a larger
           // root font (a browser text-size setting) the bar's right end
-          // grows toward him at 360 px. Fit was the control he covered.
+          // grows toward him on a narrow board. Fit was the control he
+          // covered.
           <button
             type="button"
             onClick={onFit}

@@ -71,15 +71,13 @@ function TagFilterRowImpl({ objects }: Props) {
         WebkitMaskImage:
           "linear-gradient(to right, black 0%, black calc(100% - 24px), transparent 100%)",
       }}
-      // Below the board toolbar, which is 54 px tall on touch (44 px
-      // controls): it ends at 62 px below `sm` (top-2) and 66 px from
-      // `sm` up (top-3), so this row (later in the DOM, same z) would
-      // cover the bottom of its controls at top-14. Below `sm` the row
-      // shares the tool rail's band (4.25rem) and starts right of the
-      // rail instead of centring over it. Mouse layouts from `sm` up keep
-      // top-14 (a 38 px toolbar ends at 50 px).
-      // A compact board filters from its Board menu (Filter by tag).
-      className={`absolute top-[4.25rem] left-[4.25rem] max-w-[calc(100%-4.75rem)] sm:top-14 sm:pointer-coarse:top-[4.5rem] sm:left-1/2 sm:-translate-x-1/2 sm:max-w-[80vw] flex items-center gap-1 bg-surface/95 border border-border rounded-lg px-2 py-1 shadow-md backdrop-blur-sm ${BOARD_Z.tagFilter} overflow-x-auto compact-board:!hidden`}
+      // Centred below the board toolbar: top-14 under a mouse's 38 px
+      // toolbar (it ends at 50 px), 4.5rem under a touch one, which is
+      // 54 px tall (44 px controls) and ends at 66 px, so this row (later
+      // in the DOM, same z) would cover the bottom of its controls at
+      // top-14. A compact board (every board under `sm`) filters from its
+      // Board menu (Filter by tag) instead.
+      className={`absolute top-14 pointer-coarse:top-[4.5rem] left-1/2 -translate-x-1/2 max-w-[80vw] flex items-center gap-1 bg-surface/95 border border-border rounded-lg px-2 py-1 shadow-md backdrop-blur-sm ${BOARD_Z.tagFilter} overflow-x-auto compact-board:!hidden`}
       aria-label="Filter objects by tag"
       // The selection's bars keep below it (use-stage-chrome-insets).
       data-board-chrome="top"

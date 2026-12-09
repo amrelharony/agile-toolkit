@@ -28,9 +28,9 @@ export interface BoardManagement {
 }
 
 /**
- * Switch, create, rename and delete boards. The board toolbar's picker
- * uses this, as will the phone's Boards sheet and Board menu, so both
- * log and signal a change the same way.
+ * Switch, create, rename and delete boards. The board toolbar's picker,
+ * a compact board's top bar, its Boards sheet and its Board menu all use
+ * this, so each logs and signals a change the same way.
  */
 export function useBoardManagement(): BoardManagement {
   const allBoards = useWorkspaceStore((s) => s.whiteboards);

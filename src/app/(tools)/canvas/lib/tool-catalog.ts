@@ -29,8 +29,8 @@ import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 /**
  * Every board tool, in one list.
  *
- * The tool rail (ToolbarLeft) draws its buttons from here, and the phone's
- * dock and Tools sheet will too, so a tool's label, icon and shortcut
+ * The tool rail (ToolbarLeft), a compact board's dock (thumb-dock) and
+ * its Tools sheet all draw from here, so a tool's label, icon and shortcut
  * can't drift apart between them. The shortcut letters are the ones
  * defaultCanvasShortcuts binds (lib/whiteboard/keyboard).
  */

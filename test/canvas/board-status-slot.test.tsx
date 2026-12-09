@@ -176,6 +176,43 @@ describe("the status slot on a compact board", () => {
     expect(liveRegion().textContent).not.toBe(second);
   });
 
+  it("says nothing new as the edit bar gives the slot back with its status still standing", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useBoardChromeStore.getState().setSelectMore(true));
+    const said = liveRegion().textContent;
+    expect(said).toBe(SELECT_MORE_ANNOUNCEMENT);
+    // Editing a sticky's text: the edit bar takes the slot's place.
+    act(() => useCanvasStore.setState({ editingObjectId: "a" }));
+    expect(slot()).toBeNull();
+    // Done: the slot is back, Select more still on, and the region as it
+    // was, so a screen reader doesn't repeat the instruction.
+    act(() => useCanvasStore.setState({ editingObjectId: null }));
+    expect(slot()).toHaveTextContent("Selecting more");
+    expect(liveRegion().textContent).toBe(said);
+  });
+
+  it("says a status that comes back while the edit bar has the slot", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.setState({ tagFilter: ["Ideas"] }));
+    const first = liveRegion().textContent;
+    expect(first).toBe("Filtered by Ideas");
+    // A sticky selected, then edited: the edit bar takes the slot's place.
+    act(() => useCanvasStore.setState({ selection: ["a"] }));
+    expect(slot()).toHaveTextContent("1 selected");
+    act(() => useCanvasStore.setState({ editingObjectId: "a" }));
+    expect(slot()).toBeNull();
+    // A tap on bare board ends the selection before the edit ends: the
+    // filter is back, and heard, though the slot isn't.
+    act(() => useCanvasStore.setState({ selection: [] }));
+    const back = liveRegion().textContent;
+    expect(back).not.toBe(first);
+    expect(back).toContain("Filtered by Ideas");
+    // The edit ends and the slot returns with it: nothing more is said.
+    act(() => useCanvasStore.setState({ editingObjectId: null }));
+    expect(slot()).toHaveTextContent("Filtered by Ideas");
+    expect(liveRegion().textContent).toBe(back);
+  });
+
   it("keeps off the slides while presenting, but for an open mic", () => {
     const { rerender } = render(<WhiteboardCanvas boardId={BOARD} />);
     tap(stickyEl(0), 150, 150);

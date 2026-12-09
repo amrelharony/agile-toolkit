@@ -63,6 +63,31 @@ describe("CanvasTouchTips", () => {
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
   });
 
+  it("goes out of view while paused, its countdown held, and comes back with its full time", () => {
+    vi.useFakeTimers();
+    const { rerender } = render(<CanvasTouchTips enabled readOnly={false} />);
+    expect(screen.getByRole("note")).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(TOUCH_TIPS_MS - 1000);
+    });
+    rerender(<CanvasTouchTips enabled readOnly={false} paused />);
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    // Long past its time: still held.
+    act(() => {
+      vi.advanceTimersByTime(TOUCH_TIPS_MS * 3);
+    });
+    rerender(<CanvasTouchTips enabled readOnly={false} />);
+    expect(screen.getByRole("note")).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(TOUCH_TIPS_MS - 1);
+    });
+    expect(screen.getByRole("note")).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
   it("counts as seen only once the card is on screen", () => {
     // The board often starts below the fold on a phone: the flag and the
     // countdown wait for the card to scroll into view.
@@ -201,6 +226,9 @@ describe("CanvasTouchTips", () => {
       "utf8"
     );
     expect(src.match(/<CanvasTouchTips\b/g)).toHaveLength(1);
+    // Paused while presenting (presentation-touch has the behaviour).
     expect(src).toMatch(/\{objects\.length > 0 && \(?\s*<CanvasTouchTips\b/);
+    expect(src).toMatch(/paused=\{presentationFrameIndex !== null\}/);
+    expect(src).not.toMatch(/presentationFrameIndex === null && \(?\s*<CanvasTouchTips\b/);
   });
 });

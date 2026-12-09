@@ -1850,6 +1850,12 @@ export function WhiteboardCanvas({
       objects.some((o) => o.type === "mindMapNode" && o.parentNodeId === id)
     );
   }, [inputClass.isCoarse, selection, objectsById, editingObjectId, objects]);
+  // Presenting on a touch screen, a selection's editing chrome (its
+  // handles and knob, the align and property bars) steps aside: a finger's
+  // drag there is a swipe and its handles do nothing, while their targets
+  // would sit over the presentation's edge zones and take their taps. A
+  // mouse keeps them, as before.
+  const editChromeAside = presentationFrameIndex !== null && inputClass.isCoarse;
   const handlesAvoid = useMemo<{
     avoid: readonly ResizeHandle[];
     over: readonly ResizeHandle[];
@@ -2143,7 +2149,7 @@ export function WhiteboardCanvas({
           Resize handles now render for multi-select too (Phase 24);
           dragging a corner scales every selected object proportionally
           to the union bbox change. */}
-      {selectionBbox && tool === "select" && (
+      {selectionBbox && tool === "select" && !editChromeAside && (
         <SelectionHandles
           bbox={selectionBbox}
           camera={camera}
@@ -2167,6 +2173,7 @@ export function WhiteboardCanvas({
       {selectionBbox &&
         tool === "select" &&
         selection.length >= 2 &&
+        !editChromeAside &&
         !drag &&
         !resize &&
         !marquee && (
@@ -2201,6 +2208,7 @@ export function WhiteboardCanvas({
       {selectionBbox &&
         tool === "select" &&
         selection.length >= 1 &&
+        !editChromeAside &&
         !drag &&
         !resize &&
         !marquee &&
@@ -2334,6 +2342,7 @@ export function WhiteboardCanvas({
             )
           }
           onExit={() => setPresentationFrameIndex(null)}
+          viewportRef={viewportRef}
         />
       )}
 
@@ -2380,7 +2389,7 @@ export function WhiteboardCanvas({
         clusters={clusters}
         insights={insights}
         setSelection={setSelection}
-        setShowAIPanel={closeAIPanel}
+        onCloseAIPanel={closeAIPanel}
         selection={selection}
         onApplyAiStickies={onApplyAiStickies}
         onApplyClusterSummary={onApplyClusterSummary}
@@ -2407,12 +2416,15 @@ export function WhiteboardCanvas({
           object: an empty board shows the "Start your board" card
           (canvas-client), which sits in the tips' band on a phone or a
           short landscape board, and its hint (EmptyCanvasHint) already
-          gives the drag to pan and the pinch. Back to empty, they go. */}
+          gives the drag to pan and the pinch. Back to empty, they go.
+          Paused while presenting (they'd stand under the presentation's
+          bar and point to a dock that's gone), and back after it. */}
       {objects.length > 0 && (
         <CanvasTouchTips
           enabled={inputClass.isCoarse}
           readOnly={readOnly}
           canComment={canComment}
+          paused={presentationFrameIndex !== null}
         />
       )}
     </div>

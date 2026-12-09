@@ -13,6 +13,14 @@ import { amrReservePx, type AmrReserveInput } from "./amr-reserve";
  * classes do it with container queries (`@[NNrem]:`), and these numbers are
  * the same ones, so a test can say which slots show at a width
  * (test/canvas/thumb-dock.test.tsx checks the classes against them).
+ *
+ * On a landscape board (a phone on its side) the dock is a column down the
+ * side away from Amr instead, from the board's bottom edge up towards the
+ * top bar, and the slots drop by the board's height the same way (the
+ * stage's `board-from-[NNrem]:` height queries, DOCK_COLUMN_SHOW_FROM).
+ * On a landscape board BOARD_SHORT_REM tall or less, the column's names
+ * go: each slot is a 44 px square named by its aria-label (`board-short:`).
+ * An upright board's row keeps them, at any text size.
  */
 
 /** A dock slot: one of four tools, or Tools. */
@@ -39,6 +47,55 @@ const DOCK_FRAME_REM = 0.5 + 0.125;
 /** The dock's width with `n` slots, rem. */
 export function dockWidthRem(n: number): number {
   return n * DOCK_SLOT_REM + (n - 1) * SLOT_GAP_REM + DOCK_FRAME_REM;
+}
+
+/**
+ * The stage height (rem) at or under which a landscape board is short (a
+ * phone on its side, about 300 px): the slots' names go, here and on the
+ * edit bar. The `board-short:` variant (tailwind.config.ts) is the same
+ * height, for a board wider than it is tall only (isDockColumn's shape):
+ * in rem, an upright board at a large text size could be that short too,
+ * and its row has room for the names.
+ */
+export const BOARD_SHORT_REM = 20.625;
+
+/**
+ * A column's room from the stage's top: the compact top bar (top-2, h-11)
+ * and a 0.5rem gap under it.
+ */
+export const DOCK_COLUMN_TOP_REM = 0.5 + 2.75 + 0.5;
+
+/** The dock's height as a column with `n` slots, their names shown or not, rem. */
+export function dockColumnHeightRem(n: number, named: boolean): number {
+  const slot = named ? DOCK_SLOT_H_REM : DOCK_SLOT_REM;
+  return n * slot + (n - 1) * SLOT_GAP_REM + DOCK_FRAME_REM;
+}
+
+/** The dock's a column: on a landscape board, wider than it is tall (once laid out). */
+export function isDockColumn(stageWidth: number, stageHeight: number): boolean {
+  return stageHeight > 0 && stageWidth > stageHeight;
+}
+
+/**
+ * The stage height (rem) from which each droppable slot shows in the
+ * column: its slots as squares (a board this short has no names), under
+ * the top bar's room and above the board's edge (0.5rem, DOCK_EDGE_REM).
+ * Over BOARD_SHORT_REM the names come back and all five still fit
+ * (test/canvas/landscape-compact).
+ */
+export const DOCK_COLUMN_SHOW_FROM: Readonly<Record<(typeof DOCK_DROP_ORDER)[number], number>> = {
+  text: DOCK_COLUMN_TOP_REM + dockColumnHeightRem(5, false) + 0.5,
+  freehand: DOCK_COLUMN_TOP_REM + dockColumnHeightRem(4, false) + 0.5,
+  sticky: DOCK_COLUMN_TOP_REM + dockColumnHeightRem(3, false) + 0.5,
+};
+
+/** The slots that show in a column on a stage `stageHeightPx` tall at a `remPx` root. */
+export function dockColumnSlotsFor(stageHeightPx: number, remPx: number): DockSlotId[] {
+  const rem = stageHeightPx / remPx;
+  return DOCK_SLOTS.filter((id) => {
+    if (id === "select" || id === "tools") return true;
+    return rem >= DOCK_COLUMN_SHOW_FROM[id];
+  });
 }
 
 /**

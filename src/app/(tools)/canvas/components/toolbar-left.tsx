@@ -23,18 +23,6 @@ import { DIAGRAM_TOOL, TOOL_GROUPS, type ToolGroup } from "../lib/tool-catalog";
 import { useBoardPortal } from "./board-portal-host";
 
 /**
- * Rail top below `sm` when the board toolbar (ToolbarTop) shares the
- * stage: that bar starts at the stage's left edge at `top-2` (it stops
- * short of the corner voice button) and is 54 px tall on touch
- * (44 px controls + padding + border), so the rail starts under it
- * (8 + 54 + a 6 px gap = 68 px = 4.25rem). From `sm` up the board
- * toolbar is narrowed to clear the rail, and both sit at `top-3`. A
- * compact board has no rail: its thumb dock and Tools sheet hold the tools.
- */
-export const RAIL_TOP_UNDER_BOARD_BAR = "top-[4.25rem] sm:top-3";
-const RAIL_TOP_ALONE = "top-2 sm:top-3";
-
-/**
  * A rail button: 36 px with a mouse, 44 px on a touch screen (a tablet;
  * a phone's board is compact, with no rail). Sized by pointer, not width,
  * so a narrow window with a mouse keeps the dense rail.
@@ -124,14 +112,13 @@ function ToolFlyout({
   );
 }
 
-interface ToolbarLeftProps {
-  /** The board toolbar shares the stage (the /canvas page; the guest
-   * board has none). Below `sm` the rail then starts under it, so that
-   * bar never covers Select. */
-  clearBoardBar?: boolean;
-}
-
-export function ToolbarLeft({ clearBoardBar = false }: ToolbarLeftProps = {}) {
+/**
+ * The tool rail, top-left at `top-3`, beside the board toolbar (which keeps
+ * 4.5rem clear of it). A compact board (every board under `sm`, and a
+ * short touch one) has no rail: its thumb dock and Tools sheet hold the
+ * tools.
+ */
+export function ToolbarLeft() {
   const tool = useCanvasStore((s) => s.tool);
   const setTool = useCanvasStore((s) => s.setTool);
   const coarse = useMediaQuery("(pointer: coarse)");
@@ -152,9 +139,9 @@ export function ToolbarLeft({ clearBoardBar = false }: ToolbarLeftProps = {}) {
     setPickerAnchor(null);
     if (focusInPicker) diagramBtnRef.current?.focus({ preventScroll: true });
   }, []);
-  // The 22-tool rail scrolls on phones (about 8 tools fit at 360x640)
-  // and touch browsers hide its scrollbar, so a faded end shows there
-  // is more above / below.
+  // The 22-tool rail scrolls where the board is too short for it, and
+  // touch browsers hide its scrollbar, so a faded end shows there is more
+  // above / below.
   const railRef = useRef<HTMLDivElement | null>(null);
   const fadeMask = scrollFadeMask("y", useScrollEdges(railRef, "y"));
 
@@ -180,9 +167,8 @@ export function ToolbarLeft({ clearBoardBar = false }: ToolbarLeftProps = {}) {
       className={cn(
         // pointer-events-auto: the guest board wraps the rail in a
         // full-size box that lets presses through to the board.
-        "pointer-events-auto absolute left-2 sm:left-3 bottom-2 sm:bottom-auto sm:max-h-[calc(100%-1.5rem)] flex flex-col gap-0.5 bg-surface/95 border border-border rounded-lg p-1 shadow-lg backdrop-blur-sm overflow-y-auto overscroll-contain [scrollbar-width:thin] compact-board:!hidden",
+        "pointer-events-auto absolute left-3 top-3 max-h-[calc(100%-1.5rem)] flex flex-col gap-0.5 bg-surface/95 border border-border rounded-lg p-1 shadow-lg backdrop-blur-sm overflow-y-auto overscroll-contain [scrollbar-width:thin] compact-board:!hidden",
         BOARD_Z.toolRail,
-        clearBoardBar ? RAIL_TOP_UNDER_BOARD_BAR : RAIL_TOP_ALONE,
         COARSE_SCROLL_FADE
       )}
       // Faded ends (touch only) while there is more to scroll that way.

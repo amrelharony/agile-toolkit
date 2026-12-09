@@ -1022,8 +1022,8 @@ describe("the edit bar", () => {
         const label = b.getAttribute("aria-label")!;
         const name = b.querySelector("span")!;
         expect(name.className).toContain(fit.name);
-        // Never on a short screen, as the dock's.
-        expect(name).toHaveClass("[@media(max-height:400px)]:!hidden");
+        // Never on a short board, as the dock's.
+        expect(name).toHaveClass("board-short:!hidden");
         if (EDIT_BAR_WIDE_KEYS.has(label)) expect(b.className).toContain(fit.wide);
         else expect(b.className).not.toContain("w-[3.75rem]");
       }

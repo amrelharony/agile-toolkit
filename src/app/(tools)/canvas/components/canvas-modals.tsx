@@ -63,7 +63,8 @@ export function CanvasModals(props: {
   clusters: readonly ClusterResult[];
   insights: readonly BoardInsight[];
   setSelection: (ids: string[]) => void;
-  setShowAIPanel: (v: boolean) => void;
+  /** Closes the AI panel: its sheet, and on a wider board the synced flag (use-ai-panel). */
+  onCloseAIPanel: () => void;
   onApplyAiStickies: (texts: string[]) => void;
   onApplyClusterSummary: (cluster: ClusterResult, text: string) => void;
   onApplyTextUpdates: (updates: Record<string, string>) => void;
@@ -95,7 +96,7 @@ export function CanvasModals(props: {
     clusters,
     insights,
     setSelection,
-    setShowAIPanel,
+    onCloseAIPanel,
     onApplyAiStickies,
     onApplyClusterSummary,
     onApplyTextUpdates,
@@ -147,7 +148,7 @@ export function CanvasModals(props: {
           insights={insights}
           objects={objects}
           onSelectCluster={(ids) => setSelection(ids)}
-          onClose={() => setShowAIPanel(false)}
+          onClose={onCloseAIPanel}
           onApplyStickies={onApplyAiStickies}
           onApplyClusterSummary={onApplyClusterSummary}
           onApplyTextUpdates={onApplyTextUpdates}

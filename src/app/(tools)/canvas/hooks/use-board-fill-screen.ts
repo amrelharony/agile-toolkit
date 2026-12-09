@@ -65,7 +65,9 @@ export interface BoardFillScreen {
 }
 
 /**
- * "Board fills the screen" for phones. The stage stays where it is in the
+ * "Board fills the screen": forced on a compact board (a phone), and the
+ * "Focus board" switch on a touch board that isn't compact (a tablet).
+ * The stage stays where it is in the
  * page (so nothing remounts and no `position: fixed` has to fight the tool
  * page's transformed wrapper or the sidebar); it grows to BOARD_FILL_H,
  * the page scrolls its top up under the header, and the page stops

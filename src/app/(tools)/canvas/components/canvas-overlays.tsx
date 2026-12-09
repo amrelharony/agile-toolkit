@@ -251,13 +251,12 @@ export const BOARD_BOTTOM_NOTE_VAR = "--board-bottom-note";
  * there (BOARD_BOTTOM_NOTE_VAR). It used to be top-centre, which is the
  * board toolbar's place: the board viewport is its own stacking context
  * now (lib/layers.ts), so the toolbar, out on the stage, would paint over
- * it. Below `sm` with a mouse it sits above the zoom bar in the
- * bottom-right corner; on a touch screen it takes the empty-board hint's
- * place, above the zoom controls on the left (EMPTY_HINT_TOUCH_PLACE),
- * and wraps rather than run off the board.
+ * it. On a touch screen it takes the empty-board hint's place, above the
+ * zoom controls on the left (EMPTY_HINT_TOUCH_PLACE), and wraps rather
+ * than run off the board.
  */
 export const CONNECTOR_BANNER_PLACE =
-  "bottom-[calc(0.75rem+var(--board-bottom-note,0px))] left-1/2 -translate-x-1/2 pointer-fine:[@media(max-width:639px)]:bottom-[max(4rem,calc(0.75rem+var(--board-bottom-note,0px)))] pointer-coarse:bottom-[8.5rem] sm:pointer-coarse:bottom-[4.75rem] pointer-coarse:left-[4.5rem] pointer-coarse:right-3 pointer-coarse:translate-x-0";
+  "bottom-[calc(0.75rem+var(--board-bottom-note,0px))] left-1/2 -translate-x-1/2 pointer-coarse:bottom-[4.75rem] pointer-coarse:left-[4.5rem] pointer-coarse:right-3 pointer-coarse:translate-x-0";
 
 /**
  * Tiny instructional banner when the connector tool is active
@@ -295,12 +294,12 @@ export const TOUCH_NAV_HINT = "Drag to pan · pinch to zoom · long-press for mo
  * Where the hint sits on a touch screen: just above the zoom controls,
  * which move to the bottom-left there (ZOOM_CONTROLS_TOUCH_LEFT), and
  * left-aligned with them so it clears the tool rail and Amr's corner.
- * Phones stack the touch row (Undo / Redo, full screen) on the zoom bar:
- * 12 + 54 + 8 + 54 = 128 px, so the hint starts at 136 px. From sm up
- * that row goes beside the zoom bar (12 + 54 = 66 px): 76 px.
+ * The touch row (Undo / Redo, Focus board) sits beside the zoom bar
+ * (12 + 54 = 66 px), so the hint starts at 76 px. A compact board (every
+ * board under `sm`) places it over its own bottom row instead.
  */
 export const EMPTY_HINT_TOUCH_PLACE =
-  "pointer-coarse:bottom-[8.5rem] sm:pointer-coarse:bottom-[4.75rem] pointer-coarse:left-[4.5rem] pointer-coarse:right-3 pointer-coarse:translate-x-0 pointer-coarse:text-left";
+  "pointer-coarse:bottom-[4.75rem] pointer-coarse:left-[4.5rem] pointer-coarse:right-3 pointer-coarse:translate-x-0 pointer-coarse:text-left";
 
 /**
  * On a compact board, with no rail or zoom bars: centred over its bottom

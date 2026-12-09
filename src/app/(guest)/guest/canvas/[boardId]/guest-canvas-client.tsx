@@ -45,7 +45,7 @@ import {
   BoardPortalHost,
   TOUCH_INPUT_FONT_FLOOR,
 } from "@/app/(tools)/canvas/components/board-portal-host";
-import { BoardBottomRow } from "@/app/(tools)/canvas/components/thumb-dock";
+import { BOARD_SIZE_CONTAINER, BoardBottomRow } from "@/app/(tools)/canvas/components/thumb-dock";
 import { BottomRowBar } from "@/app/(tools)/canvas/components/selection-action-bar";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { UtilityPill } from "@/app/(tools)/canvas/components/utility-pill";
@@ -77,11 +77,15 @@ const REALTIME_ALERT_COMPACT =
  * counted once. The page is fixed to the whole screen, so the board's box
  * runs under the home indicator and, held sideways, the notch; /canvas's
  * stage stops short of them (its fill height, the page's side padding).
- * Amr isn't on this route, so the row has no side of his to keep.
+ * Amr isn't on this route, so the row has no side of his to keep; on a
+ * landscape board the dock's column takes the left (use-board-bottom-row's
+ * dockColumnRoomVar, unset otherwise).
  */
 const GUEST_ROW_BOX = {
-  "--board-row-left": "calc(0.5rem + env(safe-area-inset-left, 0px))",
-  "--board-row-right": "calc(0.5rem + env(safe-area-inset-right, 0px))",
+  "--board-row-left":
+    "calc(0.5rem + env(safe-area-inset-left, 0px) + var(--board-dock-col-left, 0px))",
+  "--board-row-right":
+    "calc(0.5rem + env(safe-area-inset-right, 0px) + var(--board-dock-col-right, 0px))",
   "--board-row-bottom": "calc(0.5rem + env(safe-area-inset-bottom, 0px))",
 } as CSSProperties;
 
@@ -250,7 +254,11 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
 
         <div
           ref={setBoardBox}
-          className={cn("relative flex-1 min-h-0", !realtimeOn && REALTIME_ALERT_ROOM)}
+          className={cn(
+            "relative flex-1 min-h-0",
+            BOARD_SIZE_CONTAINER,
+            !realtimeOn && REALTIME_ALERT_ROOM
+          )}
           style={{ ...bottomRow.vars, ...GUEST_ROW_BOX }}
         >
           {/* A full-size box, like the zoom controls' below, so the rail
@@ -284,7 +292,11 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
             while an object's text is edited. */}
           {compact && !presenting && (
             <div className={`pointer-events-none absolute inset-0 ${BOARD_Z.guestChrome}`}>
-              <BoardBottomRow side={bottomRow.side} hidden={styleOpen || editingText}>
+              <BoardBottomRow
+                side={bottomRow.side}
+                column={bottomRow.column}
+                hidden={styleOpen || editingText}
+              >
                 <BottomRowBar role={role} />
                 <UtilityPill boardId={boardId} className="ml-auto" />
               </BoardBottomRow>
