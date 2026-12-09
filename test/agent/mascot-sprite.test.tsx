@@ -316,6 +316,50 @@ describe("<MascotSprite />", () => {
     ).toMatch(/^(9|10|11)deg$/);
   });
 
+  // A busy phone or a throttled tab hands him 100 ms+ frames. The squash used
+  // to grow x1.64 a frame then (scale(-1.5e7, 3.0e7) was seen in the browser).
+  it.each([
+    ["100 ms apart", [100]],
+    ["100-250 ms apart", [100, 250]],
+  ])("keeps his size through a squash when frames come %s", (_, gaps) => {
+    let clock = 0;
+    let frames = 0;
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      const gap = gaps[frames++ % gaps.length];
+      return setTimeout(() => cb((clock += gap)), gap);
+    });
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
+    const images = stubImage();
+    const { container, unmount } = render(<MascotSprite />);
+    try {
+      act(() => images[0].onload?.());
+      const body = container.querySelector<HTMLElement>(`.${styles.body}`)!;
+      const scaleOf = () => {
+        const m = /scale\(([^,]+), ([^)]+)\)/.exec(body.style.transform);
+        return m ? [Number(m[1]), Number(m[2])] : [1, 1];
+      };
+
+      let squashed = false;
+      for (const r of ["land", "wave", "land"] as const) {
+        act(() => useMascotStore.getState().queueReaction(r));
+        for (let i = 0; i < 20; i++) {
+          act(() => {
+            vi.advanceTimersByTime(100);
+          });
+          for (const v of scaleOf()) {
+            if (v !== 1) squashed = true;
+            expect(v).toBeGreaterThan(0.5);
+            expect(v).toBeLessThan(1.5);
+          }
+        }
+      }
+      expect(squashed).toBe(true);
+    } finally {
+      // Unmount while the frame stubs (setTimeouts) are still in place.
+      unmount();
+    }
+  });
+
   it("shows the aura only when one is set, as a hard 2px offset marked data-amr-aura", () => {
     const images = stubImage();
     const { container } = render(<MascotSprite />);
