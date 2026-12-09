@@ -247,6 +247,37 @@ describe("a finger drags a connector out", () => {
     expect(connectors()).toEqual([]);
   });
 
+  it("Esc mid-pull ends it: letting go on the target makes nothing", () => {
+    renderBoard({ tool: "connector" });
+    press(objectEl("a"), "pen", 150, 150);
+    move("pen", 300, 160);
+    expect(state().pendingConnectorFromId).toBe("a");
+    fireEvent.keyDown(board(), { key: "Escape" });
+    expect(state().pendingConnectorFromId).toBeNull();
+    move("pen", 420, 150);
+    expect(rubberBand()).toBeNull();
+    lift("pen", 450, 150);
+    expect(connectors()).toEqual([]);
+    expect(state().pendingConnectorFromId).toBeNull();
+  });
+
+  it("so do the status slot's Cancel and another tool", () => {
+    renderBoard({ compact: true, tool: "connector" });
+    press(objectEl("a"), "pen", 150, 150);
+    move("pen", 300, 160);
+    fireEvent.click(within(slot()!).getByRole("button", { name: "Cancel the connector" }));
+    lift("pen", 450, 150);
+    expect(connectors()).toEqual([]);
+    expect(state().pendingConnectorFromId).toBeNull();
+
+    press(objectEl("a"), "pen", 150, 150);
+    move("pen", 300, 160);
+    act(() => useCanvasStore.getState().setTool("select"));
+    lift("pen", 450, 150);
+    expect(connectors()).toEqual([]);
+    expect(state().pendingConnectorFromId).toBeNull();
+  });
+
   it("a pinch over a tapped source puts back the one picked before", () => {
     renderBoard({ tool: "connector" });
     tap(objectEl("a"), "touch", 150, 150);

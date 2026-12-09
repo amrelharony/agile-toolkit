@@ -73,6 +73,29 @@ import { connectorTargetAt, newConnector } from "../lib/connector-pick";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
+/** A finger's or a pen's press on an object with the Connector tool. */
+type ConnectorPress = {
+  pointerId: number;
+  pointerType: string;
+  fromId: string;
+  before: string | null;
+  clientX: number;
+  clientY: number;
+  dragging: boolean;
+};
+
+/**
+ * Whether a connector press still stands: Esc, the status slot's Cancel or
+ * another tool clears the source it waits on (its own once pulled out,
+ * else the one picked before it), and then the press makes nothing.
+ */
+function connectorPressStands(cp: ConnectorPress): boolean {
+  const s = useCanvasStore.getState();
+  return (
+    s.tool === "connector" && s.pendingConnectorFromId === (cp.dragging ? cp.fromId : cp.before)
+  );
+}
+
 /** Frames are being presented: the camera stays on the current one. */
 const isPresenting = () => useCanvasStore.getState().presentationFrameIndex !== null;
 
@@ -385,15 +408,7 @@ export function useCanvasPointerMachine(params: {
   // out: the object is the source (ringed), a dashed line runs from it to
   // the pointer, and the board pans near an edge. `before` is the source
   // picked before the press, which a pinch puts back.
-  const connectorPressRef = useRef<{
-    pointerId: number;
-    pointerType: string;
-    fromId: string;
-    before: string | null;
-    clientX: number;
-    clientY: number;
-    dragging: boolean;
-  } | null>(null);
+  const connectorPressRef = useRef<ConnectorPress | null>(null);
   // The latest callbacks, for the cleanups and the long-press handler.
   const onHoldRef = useRef(onHold);
   const cancelTouchPressRef = useRef(cancelTouchPress);
@@ -1406,7 +1421,8 @@ export function useCanvasPointerMachine(params: {
       const s = useCanvasStore.getState();
       const at = edgePanPointerRef.current;
       const rect = viewportRectRef.current;
-      const pulling = connectorPressRef.current?.dragging === true;
+      const cp = connectorPressRef.current;
+      const pulling = !!cp && cp.dragging && connectorPressStands(cp);
       if (!at || !rect || (!s.drag && !s.resize && !pulling)) {
         stopEdgePan();
         return;
@@ -1456,6 +1472,14 @@ export function useCanvasPointerMachine(params: {
       // ─── A connector pulled out by a finger or a pen ─────────────────
       const cp = connectorPressRef.current;
       if (cp && e.pointerId === cp.pointerId) {
+        // Cancelled (Esc, Cancel, another tool): the band goes, and the
+        // pointer moves nothing else.
+        if (!connectorPressStands(cp)) {
+          connectorPressRef.current = null;
+          setPreviewCursor(null);
+          stopEdgePan();
+          return;
+        }
         if (!cp.dragging) {
           if (
             !pastDragSlop(
@@ -1756,6 +1780,7 @@ export function useCanvasPointerMachine(params: {
     [
       cancelForPinch,
       endTouchPress,
+      stopEdgePan,
       readOnly,
       clearSelection,
       camera,
@@ -1823,6 +1848,8 @@ export function useCanvasPointerMachine(params: {
           viewportRef.current.releasePointerCapture(e.pointerId);
         }
         setPreviewCursor(null);
+        // Cancelled on the way (Esc, Cancel, another tool): nothing to make.
+        if (!connectorPressStands(cp)) return;
         if (e.type === "pointercancel") {
           setPendingConnectorFromId(cp.before);
           return;
