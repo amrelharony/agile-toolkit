@@ -23,7 +23,7 @@ import { BOARD_Z } from "../lib/layers";
  * edge sits when it is scrolled fully into view, so on touch the bars
  * move to the bottom-LEFT, just past the tool rail (which ends 59 px in
  * from the stage edge at every width). The zoom bar is also tightened
- * there (no divider, 2 px gaps) so even at 360 px wide its last button
+ * there (no divider, 2 px gaps) so even on a narrow board its last button
  * stops short of Amr's figure, and Fit to content, the control he used to
  * cover, comes first. With a mouse the bars stay bottom-right, as before.
  *
@@ -87,7 +87,10 @@ export function ZoomControls({ onFit, viewportSize, fillScreen, commenter }: Zoo
       className={`pointer-events-none absolute right-3 bottom-3 ${BOARD_Z.zoomControls} flex flex-col items-start gap-2 sm:flex-row sm:items-end ${ZOOM_CONTROLS_TOUCH_LEFT} ${ZOOM_CONTROLS_COMPACT}`}
       // PNG export filters out anything carrying this attribute.
       data-canvas-export-ignore="true"
-      // A compact board's bottom row: fits keep above it (board-safe-rect).
+      // Bottom chrome: a small selection's handles keep clear of it
+      // (useHandleSubset). A compact board hides it, so that board's fits
+      // and bottom row (board-safe-rect, use-board-bottom-row) never
+      // count it.
       data-board-chrome="bottom"
     >
       {(history || fillScreen || commenter) && (
@@ -210,7 +213,8 @@ export function ZoomControls({ onFit, viewportSize, fillScreen, commenter }: Zoo
           // On touch Fit leads the bar, as far from Amr's corner as it
           // can be: the bar is rem-sized and Amr is not, so with a larger
           // root font (a browser text-size setting) the bar's right end
-          // grows toward him at 360 px. Fit was the control he covered.
+          // grows toward him on a narrow board. Fit was the control he
+          // covered.
           <button
             type="button"
             onClick={onFit}

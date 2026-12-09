@@ -144,10 +144,10 @@ const MENU_GAP = 12 + 8;
 /**
  * Which side of the finger the menu opens on. Above it, so the hand
  * doesn't hide it, whenever the whole menu fits above or below (Radix
- * flips top to bottom by itself). On a short screen, such as a landscape
- * phone, it fits neither way and would scroll with Delete out of view,
- * so it opens beside the finger instead: Radix slides it up or down to
- * fit and flips it to the left near the right edge.
+ * flips top to bottom by itself). On a short board, such as a tablet's
+ * with a table's longer menu, it fits neither way and would scroll with
+ * Delete out of view, so it opens beside the finger instead: Radix slides
+ * it up or down to fit and flips it to the left near the right edge.
  */
 export function objectMenuSide(
   clientY: number,

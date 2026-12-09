@@ -63,10 +63,11 @@ function rememberSeen() {
  * the empty-board card, which the old bottom toast covered. The card
  * lets every touch through to the board except on its own dismiss button.
  *
- * On a phone the board often starts below the fold (the page header and
+ * On a tablet the board often starts below the fold (the page header and
  * intro come first), so the tips only count as seen — the device flag
  * written and the 15 s countdown started — once the card is actually on
- * screen. Until then they wait.
+ * screen. Until then they wait. (A compact board is the page: its card is
+ * on screen at once.)
  */
 export function CanvasTouchTips({
   enabled,

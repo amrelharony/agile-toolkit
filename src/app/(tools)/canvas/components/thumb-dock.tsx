@@ -143,10 +143,11 @@ export function BoardBottomRow({
   /** The dock is a column (useBoardBottomRow's `column`). */
   column?: boolean;
   /**
-   * A peek stands in for it (the selection's Style): out of view, still
-   * mounted, so focus goes back to the slot that opened the peek as it
-   * closes. Marked, so the room it takes is measured again as it comes
-   * back (useBoardBottomRow), and not while it's gone.
+   * Something stands in for it (the selection's Style peek, or the edit
+   * bar while text is edited): out of view, still mounted, so focus goes
+   * back to the slot that opened the peek as it closes. Marked, so the
+   * room it takes is measured again as it comes back (useBoardBottomRow),
+   * and not while it's gone.
    */
   hidden?: boolean;
   children: ReactNode;

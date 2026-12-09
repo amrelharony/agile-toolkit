@@ -34,8 +34,8 @@ export type BoardSheetId =
  *
  *  - `selectMore` — each pressed object joins the selection (a selected
  *    one leaves it on a tap) instead of replacing it: Shift for a finger.
- *    Turned on from the board's long-press menu; the stage pill's Done
- *    turns it off. The board resets it on a board switch and whenever the
+ *    Turned on from the board's long-press menu; the status slot's Done
+ *    (board-status-slot) turns it off. The board resets it on a board switch and whenever the
  *    tool leaves Select.
  *  - `keepToolLocked` — the Tools sheet's "Keep tool selected": a used
  *    tool stays armed, whatever the pointer, while the board is compact

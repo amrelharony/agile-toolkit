@@ -19,9 +19,10 @@ const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : us
 export const DOCK_ROW_ATTR = "data-board-dock-row";
 
 /**
- * On the row while a peek stands in for it (the selection's Style): it has
- * no box then, so its room isn't measured, and it is measured again as
- * the mark comes off. A class change alone would go unseen.
+ * On the row while something stands in for it (the selection's Style peek,
+ * or the edit bar while text is edited): it has no box then, so its room
+ * isn't measured, and it is measured again as the mark comes off. A class
+ * change alone would go unseen.
  */
 export const DOCK_ROW_HIDDEN_ATTR = "data-row-hidden";
 

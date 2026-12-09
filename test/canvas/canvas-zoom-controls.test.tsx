@@ -168,7 +168,7 @@ describe("ZoomControls on touch", () => {
     expect(stack).toHaveClass("absolute", "right-3", "bottom-3", "flex");
   });
 
-  it("is the board's bottom row that fits keep above", () => {
+  it("is bottom chrome, which a small selection's handles keep clear of", () => {
     render(<ZoomControls onFit={() => {}} />);
     const stack = stackOf(screen.getByRole("toolbar", { name: "Zoom controls" }));
     expect(stack).toHaveAttribute("data-board-chrome", "bottom");
