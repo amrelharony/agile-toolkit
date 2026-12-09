@@ -48,6 +48,7 @@ import {
   penHasBeenSeen,
 } from "@/app/(tools)/canvas/lib/palm-rejection";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { SHAPE_DEFAULT } from "@/app/(tools)/canvas/constants";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 
@@ -149,6 +150,14 @@ function swipe(el: Element, type: string, x: number, y: number, dx: number, dy: 
   fireEvent(board(), pointerAt("pointerup", type, x + dx, y + dy));
 }
 const tap = (el: Element, type: string, x: number, y: number) => swipe(el, type, x, y, 0, 0);
+/** The heel of the hand lands beside a pen that's down: two contacts. */
+function palmLands() {
+  fireEvent(board(), pointerAt("pointerdown", "touch", 700, 500, { pointerId: 31 }));
+  fireEvent(
+    board(),
+    pointerAt("pointerdown", "touch", 720, 520, { pointerId: 32, isPrimary: false })
+  );
+}
 
 describe("once a pen has been seen, a finger only moves the board", () => {
   it("on an object: it pans, and selects and drags nothing", () => {
@@ -201,28 +210,6 @@ describe("once a pen has been seen, a finger only moves the board", () => {
     expect(find("s1")).toMatchObject({ x: 140, y: 100 });
   });
 
-  it("a palm's two touches during a pen's stroke: the stroke draws on, and is kept", () => {
-    render(<WhiteboardCanvas boardId={BOARD} />);
-    act(() => useCanvasStore.getState().setTool("freehand"));
-    const pen = { pointerId: 30 };
-    fireEvent(board(), pointerAt("pointerdown", "pen", 600, 400, pen));
-    fireEvent(board(), pointerAt("pointermove", "pen", 620, 400, pen));
-    // The heel of the hand lands: two contacts.
-    fireEvent(board(), pointerAt("pointerdown", "touch", 700, 500, { pointerId: 31 }));
-    fireEvent(
-      board(),
-      pointerAt("pointerdown", "touch", 720, 520, { pointerId: 32, isPrimary: false })
-    );
-    fireEvent(board(), pointerAt("pointermove", "pen", 640, 410, pen));
-    fireEvent(board(), pointerAt("pointerup", "pen", 640, 410, pen));
-    const ink = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
-      (o) => o.type === "freehand"
-    );
-    expect(ink).toHaveLength(1);
-    expect(ink[0]).toMatchObject({ points: [600, 400, 620, 400, 640, 410] });
-    expect(state().camera).toEqual({ x: 0, y: 0, zoom: 1 });
-  });
-
   it("the board learns of a pen from its press anywhere on the page", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
     expect(penHasBeenSeen()).toBe(false);
@@ -256,6 +243,112 @@ describe("the palm under a pen: a touch does nothing at all", () => {
     clock += 1;
     swipe(board(), "touch", 600, 400, 60, 20);
     expect(state().camera).toEqual({ x: -60, y: -20, zoom: 1 });
+  });
+});
+
+describe("a palm under a pen ends nothing of the pen's", () => {
+  it("a palm's two touches during a pen's stroke: the stroke draws on, and is kept", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("freehand"));
+    const pen = { pointerId: 30 };
+    fireEvent(board(), pointerAt("pointerdown", "pen", 600, 400, pen));
+    fireEvent(board(), pointerAt("pointermove", "pen", 620, 400, pen));
+    palmLands();
+    fireEvent(board(), pointerAt("pointermove", "pen", 640, 410, pen));
+    fireEvent(board(), pointerAt("pointerup", "pen", 640, 410, pen));
+    const ink = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+      (o) => o.type === "freehand"
+    );
+    expect(ink).toHaveLength(1);
+    expect(ink[0]).toMatchObject({ points: [600, 400, 620, 400, 640, 410] });
+    expect(state().camera).toEqual({ x: 0, y: 0, zoom: 1 });
+  });
+
+  it("a palm's two touches during a pen's shape: a tap still makes the default size", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("rect"));
+    const pen = { pointerId: 30 };
+    fireEvent(board(), pointerAt("pointerdown", "pen", 700, 400, pen));
+    palmLands();
+    fireEvent(board(), pointerAt("pointerup", "pen", 700, 400, pen));
+    const made = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+      (o) => o.type === "rect"
+    );
+    expect(made).toHaveLength(1);
+    expect(made[0]).toMatchObject({
+      x: 700 - SHAPE_DEFAULT.w / 2,
+      y: 400 - SHAPE_DEFAULT.h / 2,
+      w: SHAPE_DEFAULT.w,
+      h: SHAPE_DEFAULT.h,
+    });
+    expect(state().drawing).toBeNull();
+  });
+
+  it("and a drag still sizes it, never below its minimum", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("rect"));
+    const pen = { pointerId: 30 };
+    fireEvent(board(), pointerAt("pointerdown", "pen", 600, 400, pen));
+    fireEvent(board(), pointerAt("pointermove", "pen", 610, 410, pen));
+    palmLands();
+    fireEvent(board(), pointerAt("pointermove", "pen", 620, 405, pen));
+    fireEvent(board(), pointerAt("pointerup", "pen", 620, 405, pen));
+    const made = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+      (o) => o.type === "rect"
+    );
+    expect(made).toHaveLength(1);
+    expect(made[0]).toMatchObject({ x: 600, y: 400, w: 40, h: 30 });
+  });
+
+  it("a palm's two touches during a pen's connector pull: it goes on, onto its target", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("connector"));
+    const pen = { pointerId: 30 };
+    fireEvent(objectEl("s1"), pointerAt("pointerdown", "pen", 150, 150, pen));
+    fireEvent(board(), pointerAt("pointermove", "pen", 300, 150, pen));
+    expect(state().pendingConnectorFromId).toBe("s1");
+    palmLands();
+    expect(state().pendingConnectorFromId).toBe("s1");
+    fireEvent(board(), pointerAt("pointermove", "pen", 450, 150, pen));
+    fireEvent(board(), pointerAt("pointerup", "pen", 450, 150, pen));
+    const wires = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+      (o) => o.type === "connector"
+    );
+    expect(wires).toEqual([expect.objectContaining({ fromId: "s1", toId: "s2" })]);
+  });
+
+  it("a palm's two touches during a pen's marquee: it goes on, and selects", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    const pen = { pointerId: 30 };
+    fireEvent(board(), pointerAt("pointerdown", "pen", 380, 80, pen));
+    fireEvent(board(), pointerAt("pointermove", "pen", 450, 150, pen));
+    palmLands();
+    expect(state().marquee).not.toBeNull();
+    fireEvent(board(), pointerAt("pointermove", "pen", 520, 220, pen));
+    act(() => frames.run());
+    fireEvent(board(), pointerAt("pointerup", "pen", 520, 220, pen));
+    expect(state().selection).toEqual(["s2"]);
+  });
+
+  it("a palm lifting under a pen's stroke commits nothing: the stroke goes on", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("freehand"));
+    const pen = { pointerId: 30 };
+    const palm = { pointerId: 31 };
+    fireEvent(board(), pointerAt("pointerdown", "pen", 600, 400, pen));
+    fireEvent(board(), pointerAt("pointermove", "pen", 620, 400, pen));
+    fireEvent(board(), pointerAt("pointerdown", "touch", 700, 500, palm));
+    fireEvent(board(), pointerAt("pointermove", "touch", 730, 540, palm));
+    fireEvent(board(), pointerAt("pointerup", "touch", 730, 540, palm));
+    expect(state().drawing).not.toBeNull();
+    fireEvent(board(), pointerAt("pointermove", "pen", 640, 410, pen));
+    fireEvent(board(), pointerAt("pointerup", "pen", 640, 410, pen));
+    const ink = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+      (o) => o.type === "freehand"
+    );
+    expect(ink).toHaveLength(1);
+    expect(ink[0]).toMatchObject({ points: [600, 400, 620, 400, 640, 410] });
+    expect(state().camera).toEqual({ x: 0, y: 0, zoom: 1 });
   });
 });
 

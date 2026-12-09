@@ -66,7 +66,7 @@ import {
   readVisibleClientRect,
   type EdgeRect,
 } from "../lib/edge-auto-pan";
-import { fingerOnlyPans, ignoresTouch } from "../lib/palm-rejection";
+import { fingerOnlyPans, ignoresTouch, inPalmWindow } from "../lib/palm-rejection";
 import { appendStrokeSamples, samplePressure, strokeSamples } from "../lib/freehand-sampling";
 import { nearestThinStroke } from "../lib/thin-stroke-hit";
 import { connectorTargetAt, newConnector } from "../lib/connector-pick";
@@ -468,8 +468,15 @@ export function useCanvasPointerMachine(params: {
   const touchStartSelectionRef = useRef<string[] | null>(null);
 
   const cancelForPinch = useCallback(() => {
+    // Two touches while a pen is down, or just lifted, are the palm under
+    // it, not a pinch (lib/palm-rejection: the pinch doesn't run then).
+    // They end only what a finger began; the pen's drag, resize, turn,
+    // marquee, stroke, shape, connector or pan goes on, and so does the
+    // selection it made.
+    const palm = inPalmWindow();
+    const ends = (pointerType: string | null | undefined) => !palm || pointerType === "touch";
     // The pinch moves the camera now.
-    stopEdgePan();
+    if (!palm) stopEdgePan();
     // A finger's pending long-press and double-tap go with its gesture,
     // and a one-finger pan hands over where it is: its last frame lands
     // now, so the pinch starts from the camera the finger left.
@@ -479,17 +486,17 @@ export function useCanvasPointerMachine(params: {
     // Only the objects the gesture touched are written back, never the
     // board's snapshot: a collaborator's edits in the meantime stay, and
     // so do the redo steps (lib/gesture-step). Only a finger's gesture
-    // goes back; a pen's or a mouse's just ends, as it always did, with
-    // its change and undo step kept: two touches during a pen stroke are
-    // usually a resting palm (the pinch doesn't run while a pen is down),
-    // and the user never sees a pinch that explains the jump back.
+    // goes back; a mouse's just ends, as it always did, with its change
+    // and undo step kept, and the user never sees a pinch that explains
+    // the jump back.
     for (const step of [s.drag?.step, s.resize?.step, s.rotation?.step]) {
       if (step?.pointerType === "touch") step.revert();
     }
-    if (s.drag) setDrag(null);
-    if (s.resize) setResize(null);
-    if (s.rotation) setRotation(null);
-    if (s.marquee) {
+    const endsDrag = !!s.drag && ends(s.drag.step?.pointerType);
+    if (endsDrag) setDrag(null);
+    if (s.resize && ends(s.resize.step?.pointerType)) setResize(null);
+    if (s.rotation && ends(s.rotation.step?.pointerType)) setRotation(null);
+    if (s.marquee && !palm) {
       if (lassoRafRef.current != null) {
         cancelAnimationFrame(lassoRafRef.current);
         lassoRafRef.current = null;
@@ -498,24 +505,28 @@ export function useCanvasPointerMachine(params: {
       lastLassoWorldRef.current = null;
       setMarquee(null);
     }
-    // A finger's stroke goes; a pen's goes on, as the palm under it is
-    // what touched (lib/palm-rejection).
-    if (s.drawing && drawingPointerRef.current !== "pen") {
+    // A finger's stroke or shape goes; a pen's goes on, as the palm under
+    // it is what touched, and a shape's start with it (its tap size, its
+    // minimum).
+    const keepsDrawing =
+      !!s.drawing && (drawingPointerRef.current === "pen" || !ends(drawingPointerRef.current));
+    if (s.drawing && !keepsDrawing) {
       setDrawing(null);
       wetInkApiRef.current?.reset();
     }
+    if (!keepsDrawing) createStartRef.current = null;
     // A finger's connector, tapped or pulled out, goes back to the source
-    // picked before it; a pen's just ends, its source kept.
+    // picked before it; a pen's goes on.
     const cp = connectorPressRef.current;
-    if (cp) {
+    if (cp && ends(cp.pointerType)) {
       connectorPressRef.current = null;
       if (cp.pointerType === "touch") setPendingConnectorFromId(cp.before);
       setPreviewCursor(null);
     }
-    createStartRef.current = null;
-    dragSnapIndexRef.current = null;
-    isPanningRef.current = false;
-    if ((dragGuidesRef.current?.length ?? 0) > 0) setDragGuides([]);
+    if (endsDrag || !s.drag) dragSnapIndexRef.current = null;
+    if (!palm) isPanningRef.current = false;
+    if ((endsDrag || !palm) && (dragGuidesRef.current?.length ?? 0) > 0) setDragGuides([]);
+    if (palm) return;
     const before = touchStartSelectionRef.current;
     const now = useCanvasStore.getState().selection;
     if (before && (before.length !== now.length || before.some((id, i) => now[i] !== id))) {
@@ -1430,6 +1441,13 @@ export function useCanvasPointerMachine(params: {
         cancelForPinch();
         return;
       }
+      // A palm under a pen (lib/palm-rejection) moves nothing, and what a
+      // finger began before the pen landed ends (the cancel, in the
+      // palm's window, ends only that).
+      if (ignoresTouch(e.pointerType)) {
+        cancelForPinch();
+        return;
+      }
       // Capture latest pointer position BEFORE any early returns so the
       // chat composer + emoji reactions can still spawn at cursor.
       const prev = lastPointerRef.current;
@@ -1770,6 +1788,16 @@ export function useCanvasPointerMachine(params: {
   // ─── Pointer up ──────────────────────────────────────────────────────
   const onCanvasPointerUp = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
+      // A palm under a pen lifting ends what a finger began, never the
+      // pen's gesture: its stroke isn't committed under it, nor its pan
+      // or edge pan stopped (lib/palm-rejection).
+      if (ignoresTouch(e.pointerType)) {
+        cancelForPinch();
+        if (viewportRef.current?.hasPointerCapture?.(e.pointerId)) {
+          viewportRef.current.releasePointerCapture(e.pointerId);
+        }
+        return;
+      }
       isPanningRef.current = false;
       lastPointerRef.current = null;
       stopEdgePan();
@@ -2209,6 +2237,7 @@ export function useCanvasPointerMachine(params: {
           }
           if (typesInto) setEditingObjectId(committed.id);
           createStartRef.current = null;
+          drawingPointerRef.current = null;
           setDrawing(null);
           // Pointer capture may not have been acquired (e.g. when the user
           // never moved past the trivial-stroke threshold), so guard the

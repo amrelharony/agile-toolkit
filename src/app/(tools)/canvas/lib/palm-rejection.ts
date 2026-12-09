@@ -6,9 +6,10 @@
  *
  * 1. While a pen touches the screen, and for PALM_AFTER_PEN_MS after it
  *    lifts (the palm stays down between strokes), every touch on the board
- *    is ignored: it presses, pans, taps, holds and pinches nothing. (Two
- *    of its touches still count as a pinch's to the pointer machine, as
- *    before: a pen's drag ends there, kept; a pen's stroke draws on.)
+ *    is ignored: it presses, pans, taps, holds and pinches nothing, and
+ *    its moves and lifts end nothing of the pen's (its drag, stroke,
+ *    shape, marquee or connector goes on). It only ends what a finger
+ *    began before the pen landed.
  * 2. Once a pen has been seen (pressed, anywhere, since the page loaded), a
  *    finger on the board only moves it: one finger pans, two pinch and pan.
  *    It no longer selects, drags, resizes or turns an object, draws or adds
