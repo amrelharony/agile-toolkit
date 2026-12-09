@@ -12,14 +12,20 @@ import {
   AlignVerticalDistributeCenter,
   ArrowLeftToLine,
   ArrowRightToLine,
+  BetweenHorizontalEnd,
+  BetweenVerticalEnd,
   Bookmark,
   ClipboardPaste,
   CreditCard,
   Dices,
+  FoldHorizontal,
+  FoldVertical,
   GitBranchPlus,
   Group,
   IndentDecrease,
   ListPlus,
+  Minus,
+  Plus,
   Scissors,
   SquareDashedMousePointer,
   Sparkles,
@@ -28,7 +34,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import type { WhiteboardObject, WhiteboardTable } from "@/lib/stores/workspace-types";
 import type { AlignOp, DistributeOp } from "@/lib/whiteboard/align";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
@@ -36,6 +42,15 @@ import { NO_SELECTION_ACTIONS, useSelectionActions } from "../hooks/use-selectio
 import { mindMapActionChangesTree } from "../hooks/use-mind-map-structural";
 import { useCanvasStore } from "../use-canvas-store";
 import { keepProportionsShown, keepsShapeByDefault } from "../lib/resize-proportions";
+import {
+  addTableColumn,
+  addTableRow,
+  removeTableColumn,
+  removeTableRow,
+  stepTableColumn,
+  tableColumnCount,
+  tableFractions,
+} from "../lib/table-edit";
 import { CanvasSheet } from "./canvas-sheet";
 import { TILE, TILE_GRID, TILE_NAME, TILE_ON } from "./tools-sheet";
 
@@ -53,11 +68,24 @@ const DISTRIBUTE_TILES: readonly { op: DistributeOp; label: string; icon: Lucide
   { op: "distribute-v", label: "Space down", icon: AlignVerticalDistributeCenter },
 ];
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({
+  title,
+  children,
+  lead,
+  after,
+}: {
+  title: string;
+  children: ReactNode;
+  /** Above the tiles (a summary), and below them (a stepper). */
+  lead?: ReactNode;
+  after?: ReactNode;
+}) {
   return (
     <section aria-label={title} className="space-y-1">
       <h3 className="px-1 pt-3 text-xs font-semibold uppercase tracking-wider text-sub">{title}</h3>
+      {lead}
       <div className={TILE_GRID}>{children}</div>
+      {after}
     </section>
   );
 }
@@ -87,6 +115,107 @@ function Tile({
       <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
       <span className={TILE_NAME}>{label}</span>
     </button>
+  );
+}
+
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/**
+ * A table's rows, columns and column widths, for a finger (a mouse has
+ * the buttons on the selected table's edges and the drag between its
+ * columns). Each change goes through the board's one mutate path, one
+ * undo step, and the sheet stays open for the next. The width stepper
+ * works on the column of the cell edited or last tapped (the first,
+ * before one is), and says the width it leaves.
+ */
+function TableSection({
+  table,
+  patch,
+}: {
+  table: WhiteboardTable;
+  patch: (p: Partial<WhiteboardObject> | null) => void;
+}) {
+  const tableCell = useCanvasStore((s) => s.tableCell);
+  const numRows = table.rows?.length ?? 0;
+  const numCols = tableColumnCount(table);
+  const locked = !!table.locked;
+  const col = Math.min(tableCell?.id === table.id ? tableCell.col : 0, Math.max(0, numCols - 1));
+  const width = Math.round((tableFractions(table)[col] ?? 0) * 100);
+  const narrower = locked ? null : stepTableColumn(table, col, -1);
+  const wider = locked ? null : stepTableColumn(table, col, 1);
+  const rowGone = locked ? null : removeTableRow(table);
+  const colGone = locked ? null : removeTableColumn(table);
+  const step =
+    "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border text-text hover:bg-surface-deep focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 disabled:hover:bg-transparent";
+  return (
+    <Section
+      title="Table"
+      lead={
+        <p className="px-1 text-xs text-sub" aria-live="polite">
+          {plural(numRows, "row")}, {plural(numCols, "column")}
+        </p>
+      }
+      after={
+        numCols > 1 && (
+          <div
+            role="group"
+            aria-label={`Column ${col + 1} width`}
+            className="flex items-center gap-2 px-1 pt-2"
+          >
+            <span className="min-w-0 flex-1 text-sm text-text">
+              Column {col + 1} width
+              <span className="block text-xs text-sub">Tap a cell to pick its column.</span>
+            </span>
+            <button
+              type="button"
+              aria-label={`Make column ${col + 1} narrower`}
+              disabled={!narrower}
+              onClick={() => patch(narrower)}
+              className={step}
+            >
+              <Minus className="h-5 w-5" aria-hidden="true" />
+            </button>
+            <output aria-live="polite" className="w-12 text-center text-sm tabular-nums text-text">
+              {width}%
+            </output>
+            <button
+              type="button"
+              aria-label={`Make column ${col + 1} wider`}
+              disabled={!wider}
+              onClick={() => patch(wider)}
+              className={step}
+            >
+              <Plus className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
+        )
+      }
+    >
+      <Tile
+        label="Add row"
+        icon={BetweenHorizontalEnd}
+        disabled={locked}
+        onClick={() => patch(addTableRow(table))}
+      />
+      <Tile
+        label="Remove last row"
+        icon={FoldVertical}
+        disabled={!rowGone}
+        onClick={() => patch(rowGone)}
+      />
+      <Tile
+        label="Add column"
+        icon={BetweenVerticalEnd}
+        disabled={locked}
+        onClick={() => patch(addTableColumn(table))}
+      />
+      <Tile
+        label="Remove last column"
+        icon={FoldHorizontal}
+        disabled={!colGone}
+        onClick={() => patch(colGone)}
+      />
+    </Section>
   );
 }
 
@@ -138,11 +267,12 @@ function SwitchRow({
  * else that can be done to the selection, in groups. Arrange, Clipboard
  * and Group always; Align with two objects or more, Distribute with three;
  * a frame's bookmark, a card's details, a connector's Reconnect start and
- * end, and a mind-map node's Add child, Add sibling and Promote for one
- * of those; Keep proportions and Select
- * more; a random sticky's pick and the AI insights where they are offered.
- * Each tile runs the board's own handler (the edit API, the align bar's)
- * and closes the sheet; the switches leave it open.
+ * end, a mind-map node's Add child, Add sibling and Promote, and a
+ * table's rows, columns and column widths for one of those; Keep
+ * proportions and Select more; a random sticky's pick and the AI insights
+ * where they are offered. Each tile runs the board's own handler (the
+ * edit API, the align bar's) and closes the sheet; the switches, and the
+ * table's tiles (taken one after another), leave it open.
  */
 export function MoreSheet({
   boardId,
@@ -195,6 +325,7 @@ export function MoreSheet({
   const card = one?.type === "card" ? one : null;
   const node = one?.type === "mindMapNode" ? one : null;
   const connector = one?.type === "connector" ? one : null;
+  const table = one?.type === "table" ? one : null;
   const setReconnecting = useCanvasStore((s) => s.setReconnecting);
   const grouped = selection.some((o) => o.groupId);
   const bookmarked = !!frame && (bookmarks ?? []).includes(frame.id);
@@ -315,6 +446,14 @@ export function MoreSheet({
                 onClick={run(() => edit.mindMapStructural(node.id, "promote"))}
               />
             </Section>
+          )}
+          {table && (
+            <TableSection
+              table={table}
+              patch={(patch) => {
+                if (patch) edit.patchStyles([{ id: table.id, patch }]);
+              }}
+            />
           )}
           {onPickRandomSticky && (
             <Section title="Stickies">
