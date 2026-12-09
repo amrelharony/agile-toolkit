@@ -11,6 +11,8 @@
  *   box (the status slot, the tips) moves past the column.
  * - Side sheets open away from Amr, past the column, so it stays in reach.
  * - The app's sidebar stays off while the board is compact.
+ * - The edit bar stays on the board, under its top bar, however tall the
+ *   keyboard.
  *
  * jsdom lays nothing out: the board's size and the column's box are given
  * by hand, and the rest is the classes, checked against the numbers they
@@ -79,6 +81,10 @@ import {
   useBoardBottomRow,
 } from "@/app/(tools)/canvas/hooks/use-board-bottom-row";
 import { sheetPlacement, sideSheetEdge } from "@/app/(tools)/canvas/components/canvas-sheet";
+import {
+  EditAccessoryBar,
+  editBarMaxLift,
+} from "@/app/(tools)/canvas/components/edit-accessory-bar";
 import { amrReservePx } from "@/app/(tools)/canvas/lib/amr-reserve";
 import { useMascotStore } from "@/lib/agent/mascot/store";
 import { COMPACT_BOARD_MEDIA } from "@/lib/layout/breakpoints";
@@ -463,5 +469,81 @@ describe("side sheets held sideways", () => {
       right: `var(${DOCK_SHEET_RIGHT_VAR}, 0px)`,
       borderRightWidth: `min(1px, var(${DOCK_SHEET_RIGHT_VAR}, 0px))`,
     });
+  });
+});
+
+describe("the edit bar held sideways", () => {
+  it("is lifted no higher than the board's top bar allows", () => {
+    // A 319 px board, its top bar reaching 52 px in, a 56 px bar.
+    expect(editBarMaxLift(319, 52, 56)).toBe(207);
+    // No room at all: it stands on the board's edge.
+    expect(editBarMaxLift(100, 52, 56)).toBe(0);
+  });
+
+  it("stays on the board, under its top bar, over a keyboard taller than the board's visible part", () => {
+    const restore: Array<() => void> = [];
+    const define = (target: object, name: string, desc: PropertyDescriptor) => {
+      const real = Object.getOwnPropertyDescriptor(target, name);
+      Object.defineProperty(target, name, { configurable: true, ...desc });
+      restore.push(() =>
+        real ? Object.defineProperty(target, name, real) : Reflect.deleteProperty(target, name)
+      );
+    };
+    const rect = (top: number, bottom: number, width = 812) =>
+      ({
+        x: 0,
+        y: top,
+        left: 0,
+        top,
+        right: width,
+        bottom,
+        width,
+        height: bottom - top,
+      }) as DOMRect;
+    try {
+      // An 812 x 375 page, its board from 56 down; 255 px of keyboard.
+      define(document.documentElement, "clientHeight", { value: 375 });
+      define(window, "visualViewport", {
+        value: {
+          height: 120,
+          offsetTop: 0,
+          scale: 1,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        },
+      });
+      // The bar, laid out 56 px tall.
+      define(HTMLElement.prototype, "offsetHeight", {
+        get(this: HTMLElement) {
+          return this.getAttribute("aria-label") === "Editing" ? 56 : 0;
+        },
+      });
+      const viewport = document.createElement("div");
+      viewport.getBoundingClientRect = () => rect(56, 375);
+      Object.defineProperty(viewport, "clientHeight", { value: 319 });
+      // The top bar, reaching 52 px into the board.
+      const topBar = document.createElement("div");
+      topBar.setAttribute("data-board-chrome", "top");
+      topBar.getBoundingClientRect = () => rect(64, 108, 796);
+      viewport.append(topBar);
+      document.body.append(viewport);
+      restore.push(() => viewport.remove());
+      render(
+        <EditAccessoryBar
+          viewportRef={{ current: viewport }}
+          onDone={() => {}}
+          onStyle={() => {}}
+        />
+      );
+      const box = screen.getByRole("toolbar", { name: "Editing" }).parentElement!;
+      // 8 px over the keyboard would be 263 px up, out past the top bar:
+      // it stops under it instead (319 - 52 - 56 - 4).
+      expect(box.style.bottom).toBe("max(var(--board-row-bottom, 0.5rem), 207px)");
+      // Clear of Amr as the row is.
+      expect(box.style.right).toBe("var(--board-row-right, 0.5rem)");
+    } finally {
+      cleanup();
+      while (restore.length) restore.pop()!();
+    }
   });
 });

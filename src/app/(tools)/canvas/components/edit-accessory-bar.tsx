@@ -23,6 +23,7 @@ import { useEditSessionStore } from "../hooks/use-edit-session";
 import { mindMapActionChangesTree, type MindMapAction } from "../hooks/use-mind-map-structural";
 import { BOARD_Z } from "../lib/layers";
 import { SAFE_RECT_AMR } from "../lib/board-safe-rect";
+import { measureChromeInsets } from "../hooks/use-stage-chrome-insets";
 import { BOTTOM_BAR, DOCK_SLOT_CLASSES as S } from "./thumb-dock";
 
 /**
@@ -33,6 +34,17 @@ import { BOTTOM_BAR, DOCK_SLOT_CLASSES as S } from "./thumb-dock";
  */
 export function editBarLift(viewportBottom: number, clientHeight: number, areaBottom: number) {
   return Math.max(0, Math.round(viewportBottom - (clientHeight - areaBottom)));
+}
+
+/**
+ * The most the bar can be lifted and still stand on the board, under its
+ * top chrome (the top bar): a keyboard taller than the board's visible
+ * part (a landscape phone's) would otherwise push it out of the board's
+ * top, where the stage clips it away. `boardHeight` is the viewport's,
+ * `topInset` the top chrome's reach into it, `barHeight` the bar's, px.
+ */
+export function editBarMaxLift(boardHeight: number, topInset: number, barHeight: number) {
+  return Math.max(0, Math.floor(boardHeight - topInset - barHeight - 4));
 }
 
 /**
@@ -117,7 +129,7 @@ export function amrUnderKeyboard(
  * bottom row's place (the dock or the selection bar, the utility pill and
  * the status slot step aside), standing just above the on-screen
  * keyboard and moving with it (the visual viewport's resize and scroll),
- * clear of Amr as the row is (or the full width while he's under the
+ * never out past the board's top bar (editBarMaxLift), clear of Amr as the row is (or the full width while he's under the
  * keyboard). A touch keyboard has no Shift+Return, no Tab and no Esc:
  * [Done] finishes the edit and [Style] opens the selection's style peek;
  * between them, rich text has [B] [I] (bold and italic), a mind-map node
@@ -158,6 +170,7 @@ export function EditAccessoryBar({
   const session = useEditSessionStore((s) => s.session);
   const marks = useEditSessionStore((s) => s.marks);
   const probeRef = useRef<HTMLSpanElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
   const [lift, setLift] = useState<number | null>(null);
   const [overAmr, setOverAmr] = useState(false);
 
@@ -170,7 +183,20 @@ export function EditAccessoryBar({
       if (!viewport) return;
       const area = measureVisibleArea(probeRef.current);
       const clientHeight = document.documentElement.clientHeight || window.innerHeight;
-      const next = editBarLift(viewport.getBoundingClientRect().bottom, clientHeight, area.bottom);
+      const lifted = editBarLift(
+        viewport.getBoundingClientRect().bottom,
+        clientHeight,
+        area.bottom
+      );
+      // Its laid-out height (0 before it's laid out: no clamp yet).
+      const bar = barRef.current?.offsetHeight ?? 0;
+      const next =
+        bar > 0
+          ? Math.min(
+              lifted,
+              editBarMaxLift(viewport.clientHeight, measureChromeInsets(viewport).top, bar)
+            )
+          : lifted;
       const amr = document.querySelector(SAFE_RECT_AMR)?.getBoundingClientRect();
       const wide = amrUnderKeyboard(amr, clientHeight - area.kb, area.keyboardUp);
       const place = () => {
@@ -239,6 +265,7 @@ export function EditAccessoryBar({
         style={SAFE_AREA_PROBE_STYLE}
       />
       <div
+        ref={barRef}
         role="toolbar"
         aria-label="Editing"
         {...{ [ROVING_TOOLBAR_ATTR]: "" }}
