@@ -1,0 +1,108 @@
+"use client";
+
+import { useCallback, useMemo } from "react";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { Whiteboard } from "@/lib/stores/workspace-types";
+import { emitSignal } from "@/lib/signals/signal-bus";
+import { wbId } from "@/lib/whiteboard/clipboard";
+import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
+import { useCanvasStore } from "../use-canvas-store";
+
+export interface BoardManagement {
+  /** Every board, in the workspace's order. */
+  boards: readonly Whiteboard[];
+  /** The open board, if it still exists. */
+  board: Whiteboard | undefined;
+  /** Opens another board. */
+  switchBoard: (id: string) => void;
+  /** Adds "Board N" and opens it. */
+  createBoard: () => void;
+  /** Renames the open board (blank names become "Untitled board"). */
+  renameBoard: (name: string) => void;
+  /**
+   * Deletes the open board, at once, and opens the next one. Asking
+   * first is the caller's job (the board toolbar arms its button).
+   */
+  deleteBoard: () => void;
+}
+
+/**
+ * Switch, create, rename and delete boards. The board toolbar's picker
+ * uses this, as will the phone's Boards sheet and Board menu, so both
+ * log and signal a change the same way.
+ */
+export function useBoardManagement(): BoardManagement {
+  const allBoards = useWorkspaceStore((s) => s.whiteboards);
+  const boards = useMemo(() => allBoards ?? [], [allBoards]);
+  const activeBoardId = useCanvasStore((s) => s.activeBoardId);
+  const setActiveBoard = useCanvasStore((s) => s.setActiveBoard);
+  const upsertBoard = useWorkspaceStore((s) => s.upsertWhiteboard);
+  const removeBoard = useWorkspaceStore((s) => s.removeWhiteboard);
+  const board = boards.find((b) => b.id === activeBoardId);
+  // History logger — board create/delete are MILESTONE_PAIRS in
+  // event-actions.ts, but until now the toolbar wasn't actually
+  // calling `log()`, so /history filtered to canvas saw nothing.
+  const { log } = useHistoryLogger("canvas");
+
+  const createBoard = useCallback(() => {
+    const now = new Date().toISOString();
+    const id = wbId("wb_board");
+    upsertBoard({ id, name: `Board ${boards.length + 1}`, createdAt: now, updatedAt: now });
+    setActiveBoard(id);
+    log(CANVAS_ACTIONS.BOARD_CREATED, { boardId: id, totalBoards: boards.length + 1 });
+    // Cross-tool signal — anything subscribed to "whiteboard.boardCreated"
+    // (analytics, dashboards) wakes up. Existed in the SignalKind union
+    // since Phase 22 but had no emit site, so subscribers never fired.
+    emitSignal({
+      kind: "whiteboard.boardCreated",
+      at: now,
+      toolId: "canvas",
+      payload: { boardId: id },
+    });
+  }, [boards.length, upsertBoard, setActiveBoard, log]);
+
+  const renameBoard = useCallback(
+    (name: string) => {
+      if (!board) return;
+      // R11-fix: reject empty / whitespace-only names. The previous
+      // implementation accepted "" and the board picker rendered a
+      // blank <option> the user couldn't visually identify or recover.
+      // Fall back to "Untitled board" if the input trims to empty.
+      const trimmed = name.trim();
+      const safeName = trimmed.length > 0 ? trimmed : "Untitled board";
+      if (safeName === board.name) return; // no-op rename
+      upsertBoard({ ...board, name: safeName, updatedAt: new Date().toISOString() });
+      log(CANVAS_ACTIONS.BOARD_RENAMED, { boardId: board.id });
+    },
+    [board, upsertBoard, log]
+  );
+
+  const deleteBoard = useCallback(() => {
+    if (!board) return;
+    const deletedId = board.id;
+    removeBoard(deletedId);
+    // R5: read the LIVE boards list after removal so we don't pick the
+    // board we just deleted (the closure-captured `boards` still
+    // contains it). Use getState() to avoid the stale closure.
+    const liveBoards = useWorkspaceStore.getState().whiteboards ?? [];
+    const next = liveBoards.find((b) => b.id !== deletedId);
+    setActiveBoard(next?.id ?? null);
+    log(CANVAS_ACTIONS.BOARD_DELETED, { boardId: deletedId });
+    emitSignal({
+      kind: "whiteboard.boardDeleted",
+      at: new Date().toISOString(),
+      toolId: "canvas",
+      payload: { boardId: deletedId },
+    });
+  }, [board, removeBoard, setActiveBoard, log]);
+
+  return {
+    boards,
+    board,
+    switchBoard: setActiveBoard,
+    createBoard,
+    renameBoard,
+    deleteBoard,
+  };
+}

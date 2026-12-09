@@ -10,7 +10,7 @@ import {
   type CSSProperties,
 } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { LayoutTemplate, FileInput, Share2, Activity, Sparkles, Maximize2 } from "lucide-react";
+import { LayoutTemplate, FileInput, Sparkles } from "lucide-react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
@@ -20,15 +20,6 @@ import { generateCanvasPrompts } from "@/lib/ai-prompts/canvas";
 import { boardInsights, boardInsightsCross } from "@/lib/analytics/board-insights";
 import { clusterObjects } from "@/lib/whiteboard/cluster-bridge";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
-import {
-  exportPng,
-  exportSvg,
-  exportJson,
-  exportJpg,
-  exportPdf,
-  exportCsv,
-  exportPptx,
-} from "@/lib/whiteboard/export";
 import { resolveShareToken } from "@/lib/whiteboard/share-link";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
 import { toast } from "@/lib/utils/toast";
@@ -47,9 +38,12 @@ import { ShareModal } from "./components/share-modal";
 import { ActivityStream } from "./components/activity-stream";
 import { TagFilterRow } from "./components/tag-filter-row";
 import { VoiceInputButton } from "./components/voice-input-button";
-import { ExportMenu, type BoardExportFormat } from "./components/export-menu";
+import { ExportMenu } from "./components/export-menu";
 import { useLiveBoards } from "./hooks/use-live-boards";
 import { useFitToContent } from "./hooks/use-fit-to-content";
+import { useBoardActions, type BoardAction } from "./hooks/use-board-actions";
+import { useBoardExport } from "./hooks/use-board-export";
+import { useVoiceInput } from "./hooks/use-voice-input";
 import {
   BOARD_FILL_H,
   BOARD_MAX_H,
@@ -213,6 +207,31 @@ function stripShareParams(): boolean {
   } catch {
     return false;
   }
+}
+
+/** One of the board's actions in the action bar: icon-only below sm. */
+function BoardActionButton({
+  action,
+  className = "gap-1.5",
+}: {
+  action: BoardAction;
+  className?: string;
+}) {
+  const Icon = action.icon;
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={action.run}
+      disabled={action.disabled}
+      className={className}
+      title={action.hint}
+      aria-label={action.name}
+    >
+      <Icon className="w-4 h-4" />
+      <span className="hidden sm:inline">{action.label}</span>
+    </Button>
+  );
 }
 
 export function CanvasClient() {
@@ -608,11 +627,11 @@ export function CanvasClient() {
   const onFit = useFitToContent(objects, viewportSize);
 
   // World-space centre of the current viewport — passed into the voice
-  // input button so dictated stickies land where the user is looking
-  // when they tapped the mic. Memoised so the prop identity stays
-  // stable across renders that don't change viewport size (otherwise
-  // VoiceInputButton's `start` callback re-creates on every render,
-  // invalidating refs the recognizer's lifetime handlers rely on).
+  // input so dictated stickies land where the user is looking when they
+  // tapped the mic. Memoised so the identity stays stable across renders
+  // that don't change viewport size (otherwise useVoiceInput's `start`
+  // callback re-creates on every render, invalidating refs the
+  // recognizer's lifetime handlers rely on).
   const voiceWorldCenter = useCallback(() => {
     const camera = useCanvasStore.getState().camera;
     return {
@@ -620,13 +639,21 @@ export function CanvasClient() {
       y: viewportSize.h > 0 ? camera.y + viewportSize.h / 2 / camera.zoom : camera.y + 300,
     };
   }, [viewportSize.w, viewportSize.h]);
+  // The board's one dictation; the mic button is a view of it. Only the
+  // views subscribe to its live state, so talking never re-renders this
+  // page (and the board inside it).
+  const voice = useVoiceInput({
+    boardId: activeBoardId,
+    worldCenter: voiceWorldCenter,
+    readOnly,
+  });
 
-  // ─── Template / Import / Export wiring ───────────────────────────────
-  const [showTemplates, setShowTemplates] = useState(false);
-  const [showImport, setShowImport] = useState(false);
-  const [showFindBar, setShowFindBar] = useState(false);
-  const [showShare, setShowShare] = useState(false);
-  const [showActivity, setShowActivity] = useState(false);
+  // ─── Template / Import / Share / Activity / Find wiring ──────────────
+  const { panels, openPanel, closePanel, actions } = useBoardActions({
+    hasBoard: !!activeBoardId,
+    objectCount: objects.length,
+    onFit,
+  });
   const canvasViewportRef = useRef<HTMLDivElement | null>(null);
   // Touch only (the toggle sits in the touch row of ZoomControls).
   const fillScreen = useBoardFillScreen(canvasViewportRef);
@@ -635,142 +662,13 @@ export function CanvasClient() {
   // select an object after panning to it.
   const setSelection = useCanvasStore((s) => s.setSelection);
 
-  // Cmd+F / Ctrl+F opens the find bar. Captured at the window level
-  // so it works regardless of focus inside the canvas. We deliberately
-  // intercept before the browser's native find shortcut would scroll
-  // the page — for an infinite canvas the native browser find is
-  // useless anyway since most text lives in SVGs and absolutely-
-  // positioned divs outside the document flow.
-  //
-  // INPUT/TEXTAREA/contentEditable guard: while a user is editing a
-  // sticky / card title / comment textarea, Cmd+F is text-input
-  // territory (some browsers offer in-field find, and we shouldn't
-  // hijack typed input). Without this, hitting Cmd+F while editing a
-  // sticky would yank focus away from the editor.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!((e.metaKey || e.ctrlKey) && (e.key === "f" || e.key === "F"))) return;
-      const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
-      e.preventDefault();
-      setShowFindBar(true);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
-  // R5: sanitize the board name when used as a filename. A name like
-  // "Goals / Q1" produces "Goals / Q1.png" which Chrome interprets as
-  // a path component on Windows, dropping the file in a different
-  // directory or failing entirely. Strip the Windows-illegal set plus
-  // trim whitespace; fall back to "canvas" for blank/whitespace names.
-  const exportFilename = (ext: string) => {
-    const raw = (activeBoard?.name ?? "").trim();
-    // eslint-disable-next-line no-control-regex
-    const safe = (raw || "canvas").replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").slice(0, 100);
-    return `${safe}.${ext}`;
-  };
-  /**
-   * Fit the camera to the BOARD bounding box, await two animation frames
-   * so the CSS transform applied by WhiteboardCanvas actually paints,
-   * invoke the rasterise step, then restore the camera. We need the
-   * temporary camera change because html-to-image captures the DOM as-
-   * is — without fit-to-content the PNG/JPG/PDF would only contain
-   * whatever happened to be visible in the viewport at click time.
-   *
-   * Restore is wrapped in a try/finally so an export error doesn't leave
-   * the user looking at a zoomed-out blank canvas.
-   *
-   * Fit-margin is 10% (matches `onFit`), with a 40px world-space floor
-   * baked into `fitToRects` so a tight cluster doesn't crop at the very
-   * edge.
-   */
-  const exportFullBoard = async (
-    rasterise: (node: HTMLElement) => Promise<void>
-  ): Promise<void> => {
-    const node = canvasViewportRef.current;
-    if (!node || !activeBoard) return;
-    if (objects.length === 0) {
-      // Nothing to capture — fall back to a plain viewport snapshot so
-      // the user at least gets the empty board's background.
-      await rasterise(node);
-      return;
-    }
-    const savedCamera = useCanvasStore.getState().camera;
-    try {
-      const rects = objects.map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h }));
-      const fitted = fitToRects(rects, viewportSize.w, viewportSize.h, 0.1);
-      if (fitted) {
-        setCamera(fitted);
-        // Two rAFs: first lands React's state→DOM transform, second
-        // gives the browser a paint tick so html-to-image reads the
-        // post-transform layout. One rAF was occasionally insufficient
-        // on Chromium when DevTools was open (paint debounced).
-        await new Promise<void>((r) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => r()))
-        );
-      }
-      await rasterise(node);
-    } finally {
-      setCamera(savedCamera);
-    }
-  };
-
-  const doExportPng = async () => {
-    if (!canvasViewportRef.current || !activeBoard) return;
-    try {
-      await exportFullBoard((node) => exportPng(node, exportFilename("png")));
-    } catch (err) {
-      // html-to-image can fail when remote images haven't CORS-loaded.
-      // Surface to the user via console only — the toast layer isn't
-      // wired here yet.
-      console.warn("[canvas] PNG export failed:", err);
-    }
-  };
-  const doExportSvg = () => {
-    if (!activeBoard) return;
-    exportSvg(activeBoard, objects, exportFilename("svg"));
-  };
-  const doExportJson = () => {
-    if (!activeBoard) return;
-    exportJson(activeBoard, objects, comments, exportFilename("json"));
-  };
-  const doExportJpg = async () => {
-    if (!canvasViewportRef.current || !activeBoard) return;
-    try {
-      await exportFullBoard((node) => exportJpg(node, exportFilename("jpg")));
-    } catch (err) {
-      console.warn("[canvas] JPG export failed:", err);
-    }
-  };
-  const doExportPdf = async () => {
-    if (!canvasViewportRef.current || !activeBoard) return;
-    try {
-      await exportFullBoard((node) => exportPdf(node, exportFilename("pdf")));
-    } catch (err) {
-      console.warn("[canvas] PDF export failed:", err);
-    }
-  };
-  const doExportCsv = () => {
-    if (!activeBoard) return;
-    exportCsv(objects, exportFilename("csv"));
-  };
-  const doExportPptx = () => {
-    if (!activeBoard) return;
-    exportPptx(activeBoard, objects, exportFilename("html"));
-  };
-  const exportBoard = (format: BoardExportFormat) => {
-    const run: Record<BoardExportFormat, () => void> = {
-      png: () => void doExportPng(),
-      svg: doExportSvg,
-      jpg: () => void doExportJpg(),
-      pdf: () => void doExportPdf(),
-      csv: doExportCsv,
-      pptx: doExportPptx,
-      json: doExportJson,
-    };
-    run[format]();
-  };
+  const exportBoard = useBoardExport({
+    board: activeBoard,
+    objects,
+    comments,
+    viewportSize,
+    viewportRef: canvasViewportRef,
+  });
 
   return (
     <ToolPageWrapper
@@ -793,70 +691,17 @@ export function CanvasClient() {
       <div className="flex items-center gap-1.5 sm:gap-2 mb-3 flex-wrap">
         {/* Cluster 1 — content actions (create / fill the board) */}
         <AiPromptGenerator config={promptConfig} />
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setShowTemplates(true)}
-          className="gap-1.5"
-          title="Browse templates"
-          aria-label="Browse templates"
-        >
-          <LayoutTemplate className="w-4 h-4" />
-          <span className="hidden sm:inline">Templates</span>
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setShowImport(true)}
-          className="gap-1.5"
-          title="Import from another tool"
-          aria-label="Import from another tool"
-        >
-          <FileInput className="w-4 h-4" />
-          <span className="hidden sm:inline">Import</span>
-        </Button>
+        <BoardActionButton action={actions.templates} />
+        <BoardActionButton action={actions.import} />
         <ExportMenu onExport={exportBoard} />
         {/* Cluster 2 — share + observe (less-frequent ops) */}
         <div className="w-px h-5 bg-border mx-1 hidden sm:block" aria-hidden="true" />
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setShowShare(true)}
-          disabled={!activeBoardId}
-          className="gap-1.5"
-          title="Share this board"
-          aria-label="Share this board"
-        >
-          <Share2 className="w-4 h-4" />
-          <span className="hidden sm:inline">Share</span>
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setShowActivity((v) => !v)}
-          disabled={!activeBoardId}
-          className="gap-1.5"
-          title="Show activity stream"
-          aria-label="Show activity stream"
-        >
-          <Activity className="w-4 h-4" />
-          <span className="hidden sm:inline">Activity</span>
-        </Button>
+        <BoardActionButton action={actions.share} />
+        <BoardActionButton action={actions.activity} />
         {/* Cluster 3 — view utility, pushed right (auto-spaced from the
             cluster above by `ml-auto` so it sits on the opposite edge of
             the action bar — natural home for view-control actions). */}
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onFit}
-          disabled={objects.length === 0}
-          className="ml-auto gap-1.5"
-          title="Pan and zoom so every object fits the viewport"
-          aria-label="Fit to content"
-        >
-          <Maximize2 className="w-4 h-4" />
-          <span className="hidden sm:inline">Fit to content</span>
-        </Button>
+        <BoardActionButton action={actions.fit} className="ml-auto gap-1.5" />
       </div>
 
       <div
@@ -922,7 +767,7 @@ export function CanvasClient() {
             className={`absolute top-2 right-2 sm:top-3 sm:right-3 ${BOARD_Z.voiceCorner} bg-surface/95 border border-border rounded-lg p-0.5 shadow-md backdrop-blur-sm`}
             data-canvas-export-ignore="true"
           >
-            <VoiceInputButton boardId={activeBoardId} worldCenter={voiceWorldCenter} />
+            <VoiceInputButton voice={voice} />
           </div>
         )}
         <ZoomControls onFit={onFit} viewportSize={viewportSize} fillScreen={fillScreen} />
@@ -936,13 +781,13 @@ export function CanvasClient() {
             {mode === "commenter" ? "Commenter view — drop comments only" : "Read-only view"}
           </div>
         )}
-        {showFindBar && (
+        {panels.find && (
           <FindBar
             objects={objects}
             viewportSize={viewportSize}
             onPanToRect={setCamera}
             onSelect={setSelection}
-            onClose={() => setShowFindBar(false)}
+            onClose={() => closePanel("find")}
           />
         )}
         {/* Empty-state — only on an editor's first encounter with an
@@ -993,7 +838,7 @@ export function CanvasClient() {
               <div className="flex items-center justify-center gap-2">
                 <Button
                   size="sm"
-                  onClick={() => setShowTemplates(true)}
+                  onClick={() => openPanel("templates")}
                   className="pointer-events-auto gap-1.5 bg-accent text-bg hover:bg-accent/90 font-semibold"
                 >
                   <LayoutTemplate className="w-3.5 h-3.5" />
@@ -1002,7 +847,7 @@ export function CanvasClient() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setShowImport(true)}
+                  onClick={() => openPanel("import")}
                   className="pointer-events-auto gap-1.5"
                 >
                   <FileInput className="w-3.5 h-3.5" />
@@ -1050,28 +895,28 @@ export function CanvasClient() {
       {/* No box of its own (the dialogs are fixed overlays); it only
           carries the touch input-size floor to their fields. */}
       <div className={cn("contents", TOUCH_INPUT_FONT_FLOOR)}>
-        {showTemplates && activeBoardId && (
+        {panels.templates && activeBoardId && (
           <TemplateGallery
             boardId={activeBoardId}
-            onClose={() => setShowTemplates(false)}
+            onClose={() => closePanel("templates")}
             onApplied={(rect) => {
               const camera = fitToRects([rect], viewportSize.w, viewportSize.h, 0.1);
               if (camera) setCamera(camera);
             }}
           />
         )}
-        {showImport && activeBoardId && (
-          <ImportModal boardId={activeBoardId} onClose={() => setShowImport(false)} />
+        {panels.import && activeBoardId && (
+          <ImportModal boardId={activeBoardId} onClose={() => closePanel("import")} />
         )}
-        {showShare && activeBoardId && activeBoard && (
+        {panels.share && activeBoardId && activeBoard && (
           <ShareModal
             boardId={activeBoardId}
             boardName={activeBoard.name}
-            onClose={() => setShowShare(false)}
+            onClose={() => closePanel("share")}
           />
         )}
-        {showActivity && activeBoardId && (
-          <ActivityStream boardId={activeBoardId} onClose={() => setShowActivity(false)} />
+        {panels.activity && activeBoardId && (
+          <ActivityStream boardId={activeBoardId} onClose={() => closePanel("activity")} />
         )}
       </div>
     </ToolPageWrapper>

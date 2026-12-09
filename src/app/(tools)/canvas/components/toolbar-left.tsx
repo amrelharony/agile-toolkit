@@ -2,33 +2,10 @@
 
 import { useCallback, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import {
-  MousePointer2,
-  StickyNote,
-  Square,
-  Circle,
-  Diamond,
-  Triangle,
-  Slash,
-  ArrowRight,
-  Type,
-  PenTool,
-  GitBranch,
-  Frame,
-  Hand,
-  MessageCircle,
-  CreditCard,
-  Timer as TimerIcon,
-  Vote,
-  Columns,
-  Table as TableIcon,
-  Network,
-  Boxes,
-} from "lucide-react";
 import { DiagramShapePicker } from "./diagram-shape-picker";
 import { cn } from "@/lib/utils";
 import { keepBoardFocus } from "@/lib/whiteboard/keyboard";
-import { useCanvasStore, type CanvasTool } from "../use-canvas-store";
+import { useCanvasStore } from "../use-canvas-store";
 import {
   COARSE_SCROLL_FADE,
   scrollFadeMask,
@@ -36,66 +13,7 @@ import {
   useScrollEdges,
 } from "../hooks/use-scroll-edges";
 import { BOARD_Z } from "../lib/layers";
-
-interface ToolDef {
-  id: CanvasTool;
-  label: string;
-  icon: typeof MousePointer2;
-  shortcut: string;
-}
-
-/**
- * Tool groups for the left toolbar. A hairline separator renders between
- * groups so the user can chunk the 18 tools by purpose:
- *
- *   1. Cursor — Select + Pan (modes, not creation tools)
- *   2. Notes — Sticky + Card (the two text-bearing primitives)
- *   3. Shapes — Rectangle / Ellipse / Diamond / Triangle
- *   4. Lines — Line / Arrow / Connector
- *   5. Text & Pen — Text / Pen
- *   6. Containers — Frame / Kanban
- *   7. Interactive — Timer / Vote / Comment
- *
- * Without the grouping every tool sat in a single 18-deep column with
- * no visual hierarchy, making it harder to find a known tool quickly
- * and creating decision overload for new users.
- */
-const TOOL_GROUPS: ToolDef[][] = [
-  [
-    { id: "select", label: "Select", icon: MousePointer2, shortcut: "V" },
-    { id: "hand", label: "Pan", icon: Hand, shortcut: "H" },
-  ],
-  [
-    { id: "sticky", label: "Sticky", icon: StickyNote, shortcut: "N" },
-    { id: "card", label: "Card", icon: CreditCard, shortcut: "K" },
-  ],
-  [
-    { id: "rect", label: "Rectangle", icon: Square, shortcut: "R" },
-    { id: "ellipse", label: "Ellipse", icon: Circle, shortcut: "O" },
-    { id: "diamond", label: "Diamond", icon: Diamond, shortcut: "" },
-    { id: "triangle", label: "Triangle", icon: Triangle, shortcut: "" },
-  ],
-  [
-    { id: "line", label: "Line", icon: Slash, shortcut: "L" },
-    { id: "arrow", label: "Arrow", icon: ArrowRight, shortcut: "A" },
-    { id: "connector", label: "Connector", icon: GitBranch, shortcut: "C" },
-  ],
-  [
-    { id: "text", label: "Text", icon: Type, shortcut: "T" },
-    { id: "freehand", label: "Pen", icon: PenTool, shortcut: "P" },
-  ],
-  [
-    { id: "frame", label: "Frame", icon: Frame, shortcut: "F" },
-    { id: "kanban", label: "Kanban", icon: Columns, shortcut: "" },
-    { id: "table", label: "Table", icon: TableIcon, shortcut: "" },
-    { id: "mindMap", label: "Mind map", icon: Network, shortcut: "" },
-  ],
-  [
-    { id: "timer", label: "Timer", icon: TimerIcon, shortcut: "" },
-    { id: "voting", label: "Vote", icon: Vote, shortcut: "" },
-    { id: "comment", label: "Comment", icon: MessageCircle, shortcut: "" },
-  ],
-];
+import { DIAGRAM_TOOL, TOOL_GROUPS } from "../lib/tool-catalog";
 
 /**
  * Rail top below `sm` when the board toolbar (ToolbarTop) shares the
@@ -118,6 +36,7 @@ interface ToolbarLeftProps {
 export function ToolbarLeft({ clearBoardBar = false }: ToolbarLeftProps = {}) {
   const tool = useCanvasStore((s) => s.tool);
   const setTool = useCanvasStore((s) => s.setTool);
+  const DiagramIcon = DIAGRAM_TOOL.icon;
   // Diagram picker — anchored on the Diagrams button. We capture the
   // button's bounding rect on open so the popover renders next to it
   // (rather than at a fixed viewport position).
@@ -176,9 +95,9 @@ export function ToolbarLeft({ clearBoardBar = false }: ToolbarLeftProps = {}) {
       data-canvas-export-ignore="true"
     >
       {TOOL_GROUPS.map((group, gi) => (
-        <div key={gi} className="contents">
+        <div key={group.id} className="contents">
           {gi > 0 && <div aria-hidden="true" className="h-px bg-border/50 mx-1.5 my-1" />}
-          {group.map((t) => {
+          {group.tools.map((t) => {
             const Icon = t.icon;
             const active = tool === t.id;
             return (
@@ -218,9 +137,9 @@ export function ToolbarLeft({ clearBoardBar = false }: ToolbarLeftProps = {}) {
       <button
         ref={diagramBtnRef}
         type="button"
-        title="Diagram shapes"
-        aria-label="Diagram shapes"
-        aria-pressed={tool === "diagramShape"}
+        title={DIAGRAM_TOOL.label}
+        aria-label={DIAGRAM_TOOL.label}
+        aria-pressed={tool === DIAGRAM_TOOL.id}
         onClick={() => {
           // Toggle: re-click closes the picker if it's already open.
           if (pickerAnchor) {
@@ -232,12 +151,12 @@ export function ToolbarLeft({ clearBoardBar = false }: ToolbarLeftProps = {}) {
         }}
         className={cn(
           "w-10 h-10 sm:w-9 sm:h-9 rounded-md flex items-center justify-center transition-colors shrink-0",
-          tool === "diagramShape"
+          tool === DIAGRAM_TOOL.id
             ? "bg-accent/20 text-accent"
             : "text-sub hover:text-text hover:bg-surface-deep"
         )}
       >
-        <Boxes className="w-4 h-4" aria-hidden="true" />
+        <DiagramIcon className="w-4 h-4" aria-hidden="true" />
       </button>
       {/* Portalled to <body>: the picker is position:fixed beside the
           rail, and inside the rail it would be cut off by the rail's

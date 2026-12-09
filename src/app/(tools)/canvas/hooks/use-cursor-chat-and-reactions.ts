@@ -3,17 +3,15 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { isInsideScope, isTextEntryTarget } from "@/lib/whiteboard/keyboard";
 
+/** The quick reactions, in key order: keys 1-6 send them at the cursor. */
+export const REACTION_EMOJI = ["👍", "❤️", "😂", "🎉", "🤔", "👀"] as const;
+
 // Module-scope keymap for quick emoji reactions — hoisted out of the
 // render path so the `EMOJI_KEYS` object isn't allocated on every render
 // (and so the keydown effect's dependency tree doesn't need to list it).
-const EMOJI_KEYS: Record<string, string> = {
-  "1": "👍",
-  "2": "❤️",
-  "3": "😂",
-  "4": "🎉",
-  "5": "🤔",
-  "6": "👀",
-};
+const EMOJI_KEYS: Record<string, string> = Object.fromEntries(
+  REACTION_EMOJI.map((emoji, i) => [String(i + 1), emoji])
+);
 
 type PresencePatch = {
   reaction?: { emoji: string; x: number; y: number; expiresAt: number };
