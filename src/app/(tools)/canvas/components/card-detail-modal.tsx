@@ -27,6 +27,8 @@ import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { X, User, Calendar, Hash, Activity, Tag } from "lucide-react";
 import type { WhiteboardCard, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
+import { BOARD_Z } from "../lib/layers";
 
 interface Props {
   card: WhiteboardCard;
@@ -148,6 +150,8 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      // A menu or popover above closed on this Escape; it wasn't ours.
+      if (escapeTakenAbove(e)) return;
       // Don't steal Esc from form fields — users expect Esc to clear
       // the IME composition / native autocomplete, not to discard the
       // form (and the textarea's in-progress draft).
@@ -158,12 +162,17 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
       ) {
         return;
       }
-      e.stopPropagation();
+      // Marked handled, so the board's own Escape (clear the selection)
+      // stands down: closing the card never clears the selection.
+      claimPanelEscape(e);
       onCloseRef.current();
     };
     // Non-capture phase — gives form fields a chance to handle Esc first.
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // On document, not window: document's listeners run before window's,
+    // where the board's shortcuts listen, so the Escape is marked handled
+    // in time whichever mounted first.
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, []);
 
   // R11-fix: removed the standalone focus-restore effect — `useFocusTrap`
@@ -245,7 +254,7 @@ export function CardDetailModal({ card, onPatch, onClose, linkNote, statusChoice
     // the keyboard). The dialog role sits on the panel itself.
     <div
       role="presentation"
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-bg/80 backdrop-blur-sm p-3"
+      className={`fixed inset-0 ${BOARD_Z.cardDetail} flex items-center justify-center bg-bg/80 backdrop-blur-sm p-3`}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

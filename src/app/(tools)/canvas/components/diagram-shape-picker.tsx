@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import { useCanvasStore } from "../use-canvas-store";
 import { DIAGRAM_SHAPE_KINDS } from "./objects/diagram-shape";
+import { BOARD_Z } from "../lib/layers";
 
 /** Viewport gap the picker keeps when it has to move up. */
 const EDGE_GAP = 8;
@@ -50,16 +52,17 @@ export function DiagramShapePicker({
     return () => document.removeEventListener("pointerdown", onDocPointerDown);
   }, [onClose]);
 
-  // Esc closes.
+  // Esc closes, marked handled so the board's own Escape (clear the
+  // selection) stands down. On document, not window: document's
+  // listeners run before window's, where the board's shortcuts listen.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
+      if (e.key !== "Escape" || escapeTakenAbove(e)) return;
+      claimPanelEscape(e);
+      onClose();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
 
   // Default positioning when no anchor (component mounted without
@@ -95,7 +98,7 @@ export function DiagramShapePicker({
         position: "fixed",
         left,
         top,
-        zIndex: 60,
+        zIndex: BOARD_Z.diagramPicker,
         background: "rgba(11,15,23,0.98)",
         border: "1px solid #475569",
         borderRadius: 8,

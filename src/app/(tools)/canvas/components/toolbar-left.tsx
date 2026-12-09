@@ -35,6 +35,7 @@ import {
   scrollFadeStyle,
   useScrollEdges,
 } from "../hooks/use-scroll-edges";
+import { BOARD_Z } from "../lib/layers";
 
 interface ToolDef {
   id: CanvasTool;
@@ -159,7 +160,10 @@ export function ToolbarLeft({ clearBoardBar = false }: ToolbarLeftProps = {}) {
       // larger so touch users get a 44px-class hit area when you
       // include the toolbar padding.
       className={cn(
-        "absolute left-2 sm:left-3 bottom-2 sm:bottom-auto sm:max-h-[calc(100%-1.5rem)] flex flex-col gap-0.5 bg-surface/95 border border-border rounded-lg p-1 shadow-lg backdrop-blur-sm z-10 overflow-y-auto overscroll-contain [scrollbar-width:thin]",
+        // pointer-events-auto: the guest board wraps the rail in a
+        // full-size box that lets presses through to the board.
+        "pointer-events-auto absolute left-2 sm:left-3 bottom-2 sm:bottom-auto sm:max-h-[calc(100%-1.5rem)] flex flex-col gap-0.5 bg-surface/95 border border-border rounded-lg p-1 shadow-lg backdrop-blur-sm overflow-y-auto overscroll-contain [scrollbar-width:thin]",
+        BOARD_Z.toolRail,
         clearBoardBar ? RAIL_TOP_UNDER_BOARD_BAR : RAIL_TOP_ALONE,
         COARSE_SCROLL_FADE
       )}

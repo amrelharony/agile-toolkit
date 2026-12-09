@@ -10,9 +10,11 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { wbId } from "@/lib/whiteboard/clipboard";
+import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import type { Rect } from "@/lib/geometry/bbox";
 import { withoutLiveChildren } from "../lib/live-boards";
 import { LiveBoardTemplates, matchingLiveBoards } from "./live-board-templates";
+import { BOARD_Z } from "../lib/layers";
 
 interface Props {
   boardId: string;
@@ -32,17 +34,17 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
 
   // Esc closes the modal — standard a11y pattern. Bubble phase so the
   // search input gets first crack at Esc (browsers commonly use Esc to
-  // clear the IME composition / native autocomplete dropdown). We still
-  // swallow propagation so the canvas-level Esc handler doesn't ALSO
-  // clear the selection at the same time. INPUT/TEXTAREA guard avoids
-  // eating an in-progress search query.
+  // clear the IME composition / native autocomplete dropdown). It marks
+  // the key handled, so the canvas-level Esc handler doesn't ALSO clear
+  // the selection at the same time. INPUT/TEXTAREA guard avoids eating
+  // an in-progress search query.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       // An open menu inside the gallery (the live Sprint board's sprint
       // picker) closes itself on Esc and marks the event handled; that Esc
       // must not take the whole gallery with it.
-      if (e.defaultPrevented) return;
+      if (escapeTakenAbove(e)) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -50,11 +52,14 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
       ) {
         return;
       }
-      e.stopPropagation();
+      claimPanelEscape(e);
       onCloseRef.current();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // On document, not window: document's listeners run before window's,
+    // where the board's shortcuts listen, so the Escape is marked handled
+    // in time whichever mounted first.
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, []);
   const upsertMany = useWorkspaceStore((s) => s.upsertWhiteboardObjects);
   // R9: previously `useWorkspaceStore((s) => (...).filter(...))` returned
@@ -227,7 +232,7 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
     // the keyboard). The dialog role sits on the panel itself.
     <div
       role="presentation"
-      className="fixed inset-0 z-modal flex items-center justify-center bg-bg/80 backdrop-blur-sm p-3"
+      className={`fixed inset-0 ${BOARD_Z.modal} flex items-center justify-center bg-bg/80 backdrop-blur-sm p-3`}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

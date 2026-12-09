@@ -38,6 +38,12 @@ export interface AlertDialogProps {
   overlayStyle?: React.CSSProperties;
   /** Extra style for the content box (e.g. centre it between Amr's bands). */
   contentStyle?: React.CSSProperties;
+  /**
+   * Where the alert (and its overlay) is portalled. Left out it goes to
+   * <body>; a board passes its own host so the alert takes the board's
+   * theme and input sizes.
+   */
+  container?: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Portal>["container"];
 }
 
 export function AlertDialog({
@@ -53,10 +59,11 @@ export function AlertDialog({
   returnFocus,
   overlayStyle,
   contentStyle,
+  container,
 }: AlertDialogProps) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
-      <DialogPrimitive.Portal>
+      <DialogPrimitive.Portal container={container}>
         <DialogPrimitive.Overlay
           className="fixed inset-0 z-modal bg-black/70 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 motion-reduce:animate-none"
           style={overlayStyle}

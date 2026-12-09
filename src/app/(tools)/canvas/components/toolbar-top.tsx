@@ -16,6 +16,7 @@ import {
   scrollFadeStyle,
   useScrollEdges,
 } from "../hooks/use-scroll-edges";
+import { BOARD_Z } from "../lib/layers";
 
 export function ToolbarTop() {
   const boards = useWorkspaceStore((s) => s.whiteboards ?? []);
@@ -159,7 +160,7 @@ export function ToolbarTop() {
       //   - The controls scroll sideways in an inner strip when they
       //     don't fit; `flex-wrap` would split groups across rows,
       //     which looks worse than a horizontal scroll — keep it nowrap.
-      className="absolute left-2 top-2 w-max max-w-[calc(100%-4.5rem)] sm:inset-x-0 sm:mx-auto sm:top-3 sm:max-w-[calc(100%-9rem)] flex items-center bg-surface/95 border border-border rounded-lg shadow-lg backdrop-blur-sm z-10"
+      className={`absolute left-2 top-2 w-max max-w-[calc(100%-4.5rem)] sm:inset-x-0 sm:mx-auto sm:top-3 sm:max-w-[calc(100%-9rem)] flex items-center bg-surface/95 border border-border rounded-lg shadow-lg backdrop-blur-sm ${BOARD_Z.boardToolbar}`}
       // PNG export filters out anything carrying this attribute.
       data-canvas-export-ignore="true"
     >

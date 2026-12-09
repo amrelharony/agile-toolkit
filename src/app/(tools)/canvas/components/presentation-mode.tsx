@@ -17,6 +17,7 @@ import { memo, useEffect } from "react";
 import { ChevronLeft, ChevronRight, X, PlayCircle } from "lucide-react";
 import type { WhiteboardFrame } from "@/lib/stores/workspace-types";
 import { controlOwnsKey } from "@/lib/whiteboard/keyboard";
+import { BOARD_Z } from "../lib/layers";
 
 interface PresentationModeProps {
   frames: readonly WhiteboardFrame[];
@@ -78,7 +79,7 @@ function PresentationModeImpl({ frames, index, onPrev, onNext, onExit }: Present
         aria-modal="true"
         aria-label="Presentation mode"
         data-canvas-export-ignore="true"
-        className="absolute inset-0 z-40 bg-bg/95 backdrop-blur-sm flex items-center justify-center"
+        className={`absolute inset-0 ${BOARD_Z.presentationEmpty} bg-bg/95 backdrop-blur-sm flex items-center justify-center`}
       >
         <div className="bg-surface border border-border rounded-lg p-6 max-w-md text-center">
           <PlayCircle className="w-10 h-10 text-accent mx-auto mb-3" />
@@ -115,7 +116,7 @@ function PresentationModeImpl({ frames, index, onPrev, onNext, onExit }: Present
       style={{
         position: "absolute",
         inset: 0,
-        zIndex: 40,
+        zIndex: BOARD_Z.presentation,
         pointerEvents: "none",
         // Lightbox: dim everything outside the focused frame. Since
         // the frame is inside the world-transform div and we can't

@@ -23,6 +23,11 @@
  * Escape and modifier chords stay window-wide, except the chords listed
  * in `scopedChords` (the board's zoom keys), which also need focus on the
  * board so they don't take over the browser's own page zoom elsewhere.
+ *
+ * An Escape that something else already handled (`defaultPrevented`: a
+ * Radix menu or dialog closing, or one of the canvas's own panels) is
+ * left alone, so closing a menu or dialog never also clears the selection.
+ * The panels' own closers follow claimPanelEscape / escapeTakenAbove below.
  */
 
 type Bindings = Record<string, (e: KeyboardEvent) => void>;
@@ -51,6 +56,14 @@ export function isInsideScope(
 ): boolean {
   return !!scope && target instanceof Node && scope.contains(target);
 }
+
+/**
+ * Marks a toolbar whose buttons the arrow keys move between (the WAI-ARIA
+ * toolbar pattern, see rovingToolbarKeyDown). Opt-in rather than every
+ * `role="toolbar"`: the property bar's arrow keys still nudge the
+ * selection, as they always have.
+ */
+export const ROVING_TOOLBAR_ATTR = "data-roving-toolbar";
 
 // Controls that act on Space / Enter themselves, and controls that use
 // the arrow keys. A canvas shortcut that reuses one of those keys must
@@ -93,6 +106,7 @@ const ARROW_CONTROLS = [
   '[role="tree"]',
   '[role="treeitem"]',
   '[role="grid"]',
+  `[${ROVING_TOOLBAR_ATTR}]`,
 ].join(",");
 
 /**
@@ -107,6 +121,86 @@ export function controlOwnsKey(target: EventTarget | null, key: string): boolean
   if (key === " " || key === "Enter") return target.closest(ACTIVATION_CONTROLS) !== null;
   if (key.startsWith("Arrow")) return target.closest(ARROW_CONTROLS) !== null;
   return false;
+}
+
+/** The buttons a roving toolbar moves between: enabled, and its own
+ *  (not those of a toolbar nested in it). */
+function rovingItems(toolbar: Element): HTMLElement[] {
+  return Array.from(
+    toolbar.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), a[href], [role="button"]:not([aria-disabled="true"])'
+    )
+  ).filter((el) => el.closest(`[${ROVING_TOOLBAR_ATTR}]`) === toolbar);
+}
+
+/**
+ * `onKeyDown` for a toolbar marked with ROVING_TOOLBAR_ATTR. The arrow keys
+ * along the toolbar (Left / Right, or Up / Down with
+ * `aria-orientation="vertical"`) move focus to the previous / next button,
+ * wrapping at the ends; Home and End go to the first and last. Keys with a
+ * modifier, keys in a text field and toolbars without the mark are left
+ * alone. Returns true when it moved focus (and took the key).
+ */
+export function rovingToolbarKeyDown(e: {
+  key: string;
+  target: EventTarget | null;
+  altKey?: boolean;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  preventDefault(): void;
+}): boolean {
+  if (e.altKey || e.ctrlKey || e.metaKey) return false;
+  if (!(e.target instanceof Element) || isTextEntryTarget(e.target)) return false;
+  const toolbar = e.target.closest(`[${ROVING_TOOLBAR_ATTR}]`);
+  if (!toolbar) return false;
+  const vertical = toolbar.getAttribute("aria-orientation") === "vertical";
+  const prevKey = vertical ? "ArrowUp" : "ArrowLeft";
+  const nextKey = vertical ? "ArrowDown" : "ArrowRight";
+  if (e.key !== prevKey && e.key !== nextKey && e.key !== "Home" && e.key !== "End") {
+    return false;
+  }
+  const items = rovingItems(toolbar);
+  if (items.length === 0) return false;
+  const current = items.findIndex((el) => el === e.target || el.contains(e.target as Node));
+  let next: number;
+  if (e.key === "Home") next = 0;
+  else if (e.key === "End") next = items.length - 1;
+  else if (current < 0) next = e.key === nextKey ? 0 : items.length - 1;
+  else next = (current + (e.key === nextKey ? 1 : -1) + items.length) % items.length;
+  e.preventDefault();
+  items[next].focus();
+  return true;
+}
+
+// Escapes that one of the canvas's own panels closed on (claimPanelEscape).
+const panelEscapes = new WeakSet<Event>();
+
+/**
+ * For the Escape closers of the canvas's own panels, modals and overlays
+ * (Find, the comment drawer, Activity, Share, Import, Templates, the card
+ * detail, the Diagrams picker, voice). They listen on document, ahead of
+ * the board's window listener. Marks the key handled, so the board's
+ * Escape (cancel a gesture, clear the selection) stands down, and records
+ * it as a panel's, so another open panel still closes on the same key.
+ */
+export function claimPanelEscape(e: KeyboardEvent): void {
+  e.preventDefault();
+  panelEscapes.add(e);
+}
+
+/**
+ * True when a layer above the canvas's panels already used this Escape,
+ * and a panel's closer must leave it alone: a Radix menu or dialog (they
+ * close from a document capture listener and preventDefault), Amr's panel,
+ * or a React onKeyDown such as the Tags popover's. The app's React root is
+ * `document` itself, so a React handler's stopPropagation can't keep the
+ * key from the panels' document listeners; it has to preventDefault.
+ * Another panel's claim doesn't count: panels run in the order they
+ * mounted, so honouring it would close the one opened first and leave the
+ * one in use open.
+ */
+export function escapeTakenAbove(e: KeyboardEvent): boolean {
+  return e.defaultPrevented && !panelEscapes.has(e);
 }
 
 /** Marks the board viewport so toolbar buttons can hand focus back to it. */
@@ -180,6 +274,9 @@ export function makeShortcutHandler(
 
   return (e: KeyboardEvent) => {
     if (isTextEntryTarget(e.target)) return;
+    // Already handled: a menu, dialog or panel closed on this Escape, and
+    // it must not also cancel the board's gesture or clear its selection.
+    if (e.key === "Escape" && e.defaultPrevented) return;
     const mods: string[] = [];
     if (e.ctrlKey) mods.push("ctrl");
     if (e.shiftKey) mods.push("shift");

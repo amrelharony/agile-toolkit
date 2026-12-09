@@ -6,6 +6,7 @@ import { resetCamera } from "@/lib/whiteboard/canvas-transform";
 import { keepBoardFocus } from "@/lib/whiteboard/keyboard";
 import { zoomStep } from "../hooks/use-pan-zoom-controls";
 import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
+import { BOARD_Z } from "../lib/layers";
 
 /**
  * Where the zoom controls sit on a touch screen. Amr stands in the
@@ -48,7 +49,7 @@ export function ZoomControls({ onFit, viewportSize, fillScreen }: ZoomControlsPr
       // ZOOM_CONTROLS_TOUCH_LEFT). Clicks pass through the empty space
       // around the bars. With a mouse only the zoom bar renders, at the
       // bottom-right, so desktop is unchanged.
-      className={`pointer-events-none absolute right-3 bottom-3 z-10 flex flex-col items-start gap-2 sm:flex-row sm:items-end ${ZOOM_CONTROLS_TOUCH_LEFT}`}
+      className={`pointer-events-none absolute right-3 bottom-3 ${BOARD_Z.zoomControls} flex flex-col items-start gap-2 sm:flex-row sm:items-end ${ZOOM_CONTROLS_TOUCH_LEFT}`}
       // PNG export filters out anything carrying this attribute.
       data-canvas-export-ignore="true"
     >

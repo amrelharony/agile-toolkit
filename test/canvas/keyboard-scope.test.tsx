@@ -1,11 +1,17 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   CANVAS_BOARD_ATTR,
   CANVAS_ZOOM_CHORDS,
+  ROVING_TOOLBAR_ATTR,
+  claimPanelEscape,
   controlOwnsKey,
   defaultCanvasShortcuts,
+  escapeTakenAbove,
   makeShortcutHandler,
+  rovingToolbarKeyDown,
 } from "@/lib/whiteboard/keyboard";
 import { describeSelection } from "@/lib/whiteboard/search";
 import { TableObject } from "@/app/(tools)/canvas/components/objects/table-object";
@@ -16,6 +22,10 @@ import {
 } from "@/app/(tools)/canvas/hooks/use-pan-zoom-controls";
 import { useFocusBoardOnMount } from "@/app/(tools)/canvas/hooks/use-contextual-shortcuts";
 import { ToolbarLeft } from "@/app/(tools)/canvas/components/toolbar-left";
+import { ActivityStream } from "@/app/(tools)/canvas/components/activity-stream";
+import { ExportMenu } from "@/app/(tools)/canvas/components/export-menu";
+import { FindBar } from "@/app/(tools)/canvas/components/find-bar";
+import { PropertyPanel } from "@/app/(tools)/canvas/components/property-panel";
 import { useCanvasStore, type CanvasTool } from "@/app/(tools)/canvas/use-canvas-store";
 import { stickyFixture, tableFixture } from "./object-fixtures";
 
@@ -85,6 +95,28 @@ describe("makeShortcutHandler scope", () => {
     press(outside, "z", { metaKey: true });
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(undo).toHaveBeenCalled();
+    cleanup();
+  });
+
+  it("lets a panel's Escape close the panel without clearing the selection", () => {
+    // The board's handler is on window and was there first; a panel that
+    // closes on Escape listens on document, which runs before window, and
+    // marks the key handled.
+    const { inner, cancel, cleanup } = setup();
+    const closePanel = vi.fn();
+    const onPanelKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      closePanel();
+    };
+    document.addEventListener("keydown", onPanelKey);
+    press(inner, "Escape");
+    expect(closePanel).toHaveBeenCalledTimes(1);
+    expect(cancel).not.toHaveBeenCalled();
+    document.removeEventListener("keydown", onPanelKey);
+    // With the panel gone, Escape is the board's again.
+    press(inner, "Escape");
+    expect(cancel).toHaveBeenCalledTimes(1);
     cleanup();
   });
 
@@ -210,6 +242,271 @@ describe("controlOwnsKey", () => {
     document.body.append(input);
     expect(controlOwnsKey(input, "ArrowLeft")).toBe(true);
     expect(controlOwnsKey(input, " ")).toBe(true);
+  });
+});
+
+describe("Escape in the canvas's own panels", () => {
+  // Each one closes on an Escape from document (ahead of the board's
+  // window listener) and marks it handled, so closing it keeps the
+  // selection. A window listener could run after the board's and lose.
+  // Each also leaves alone an Escape a menu or popover above already took.
+  it.each([
+    "share-modal.tsx",
+    "import-modal.tsx",
+    "template-gallery.tsx",
+    "find-bar.tsx",
+    "card-detail-modal.tsx",
+    "comment-drawer.tsx",
+    "diagram-shape-picker.tsx",
+    "activity-stream.tsx",
+    "voice-input-button.tsx",
+  ])("%s", (file) => {
+    const src = readFileSync(
+      join(process.cwd(), "src/app/(tools)/canvas/components", file),
+      "utf8"
+    );
+    expect(src).toContain('document.addEventListener("keydown", onKey)');
+    expect(src).not.toContain('window.addEventListener("keydown", onKey)');
+    expect(src).toContain("claimPanelEscape(e);");
+    expect(src).toContain("escapeTakenAbove(e)");
+  });
+});
+
+describe("one Escape, one layer", () => {
+  beforeAll(() => {
+    // Radix menus lean on layout APIs jsdom doesn't have.
+    Element.prototype.hasPointerCapture ??= () => false;
+    Element.prototype.scrollIntoView ??= () => {};
+  });
+
+  /** The board's Escape (cancel, else clear the selection), on window. */
+  function boardEscape() {
+    const cancel = vi.fn();
+    const handler = makeShortcutHandler(defaultCanvasShortcuts({ cancel }));
+    window.addEventListener("keydown", handler);
+    return { cancel, cleanup: () => window.removeEventListener("keydown", handler) };
+  }
+
+  /** A panel's closer, as the canvas's panels write it. */
+  function panelCloser(close: () => void) {
+    return (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || escapeTakenAbove(e)) return;
+      claimPanelEscape(e);
+      close();
+    };
+  }
+
+  it("leaves an Escape a layer above took to that layer", () => {
+    // In the app React's root is document, so a React onKeyDown runs from a
+    // document listener added before any panel's, and its stopPropagation
+    // can't stop the panels' listeners there. Radix menus close from a
+    // document capture listener. Either way preventDefault is the signal.
+    const reactRoot = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    document.addEventListener("keydown", reactRoot);
+    const closePanel = vi.fn();
+    const panel = panelCloser(closePanel);
+    document.addEventListener("keydown", panel);
+    const { cancel, cleanup } = boardEscape();
+    const button = document.createElement("button");
+    document.body.append(button);
+
+    press(button, "Escape");
+    expect(closePanel).not.toHaveBeenCalled();
+    expect(cancel).not.toHaveBeenCalled();
+
+    document.removeEventListener("keydown", reactRoot);
+    const radixMenu = (e: KeyboardEvent) => e.preventDefault();
+    document.addEventListener("keydown", radixMenu, true);
+    press(button, "Escape");
+    expect(closePanel).not.toHaveBeenCalled();
+    expect(cancel).not.toHaveBeenCalled();
+
+    // With the menu gone, the Escape is the panel's again.
+    document.removeEventListener("keydown", radixMenu, true);
+    press(button, "Escape");
+    expect(closePanel).toHaveBeenCalledTimes(1);
+    expect(cancel).not.toHaveBeenCalled();
+    document.removeEventListener("keydown", panel);
+    cleanup();
+  });
+
+  it("still closes every open panel on one Escape, as before, keeping the selection", () => {
+    // Panels run in mount order; if the first one's claim stopped the
+    // rest, Escape in the newer panel (in use) would close the older one.
+    const closeFind = vi.fn();
+    const closeShare = vi.fn();
+    const find = panelCloser(closeFind);
+    const share = panelCloser(closeShare);
+    document.addEventListener("keydown", find);
+    document.addEventListener("keydown", share);
+    const { cancel, cleanup } = boardEscape();
+    press(document.body, "Escape");
+    expect(closeFind).toHaveBeenCalledTimes(1);
+    expect(closeShare).toHaveBeenCalledTimes(1);
+    expect(cancel).not.toHaveBeenCalled();
+    document.removeEventListener("keydown", find);
+    document.removeEventListener("keydown", share);
+    cleanup();
+  });
+
+  const panels = {
+    Find: (onClose: () => void) => (
+      <FindBar
+        objects={[]}
+        viewportSize={{ w: 800, h: 600 }}
+        onPanToRect={vi.fn()}
+        onSelect={vi.fn()}
+        onClose={onClose}
+      />
+    ),
+    Activity: (onClose: () => void) => <ActivityStream boardId="b1" onClose={onClose} />,
+  };
+
+  it.each(Object.keys(panels) as (keyof typeof panels)[])(
+    "closing the Export menu with Escape leaves %s open",
+    async (name) => {
+      const { cancel, cleanup } = boardEscape();
+      const onClose = vi.fn();
+      try {
+        render(
+          <>
+            {panels[name](onClose)}
+            <ExportMenu onExport={() => {}} />
+          </>
+        );
+        const exportButton = screen.getByRole("button", { name: "Export the board" });
+        exportButton.focus();
+        fireEvent.keyDown(exportButton, { key: "ArrowDown" });
+        await waitFor(() => expect(screen.queryByRole("menu")).not.toBeNull());
+        fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+        expect(onClose).not.toHaveBeenCalled();
+        expect(cancel).not.toHaveBeenCalled();
+
+        // The next Escape is the panel's, and the selection still stays.
+        fireEvent.keyDown(exportButton, { key: "Escape" });
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(cancel).not.toHaveBeenCalled();
+      } finally {
+        cleanup();
+      }
+    }
+  );
+
+  it("closes Activity on Escape without clearing the selection", () => {
+    const onClose = vi.fn();
+    render(<ActivityStream boardId="b1" onClose={onClose} />);
+    // The board re-adds its window listener on every selection change, so
+    // it often runs after the panel's: on window too, the panel's
+    // stopPropagation couldn't stop it.
+    const { cancel, cleanup } = boardEscape();
+    press(screen.getByRole("button", { name: /close/i }), "Escape");
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(cancel).not.toHaveBeenCalled();
+    cleanup();
+  });
+
+  it("the Tags popover marks its Escape handled, so Find and the drawer stay open", () => {
+    render(
+      <PropertyPanel
+        selection={[stickyFixture({ tags: ["alpha"] })]}
+        selectionBbox={{ x: 100, y: 200, w: 200, h: 160 }}
+        camera={{ x: 0, y: 0, zoom: 1 }}
+        viewportHeight={600}
+        onPatch={vi.fn()}
+      />
+    );
+    const tagsButton = screen.getByRole("button", { name: "Tags" });
+    fireEvent.click(tagsButton);
+    const remove = screen.getByRole("button", { name: "Remove tag alpha" });
+    remove.focus();
+    // fireEvent returns false when a handler called preventDefault().
+    expect(fireEvent.keyDown(remove, { key: "Escape" })).toBe(false);
+    expect(screen.queryByRole("dialog", { name: "Tags" })).toBeNull();
+    expect(document.activeElement).toBe(tagsButton);
+  });
+});
+
+describe("roving toolbars", () => {
+  function toolbar(attrs: Record<string, string> = {}, labels = ["One", "Two", "Three"]) {
+    const bar = document.createElement("div");
+    bar.setAttribute("role", "toolbar");
+    for (const [k, v] of Object.entries(attrs)) bar.setAttribute(k, v);
+    const buttons = labels.map((label) => {
+      const b = document.createElement("button");
+      b.textContent = label;
+      bar.append(b);
+      return b;
+    });
+    document.body.append(bar);
+    return { bar, buttons };
+  }
+
+  function key(target: Element, k: string, init: KeyboardEventInit = {}) {
+    const e = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...init });
+    Object.defineProperty(e, "target", { value: target });
+    return { handled: rovingToolbarKeyDown(e), e };
+  }
+
+  it("moves focus along a marked toolbar with the arrows, wrapping, and Home / End", () => {
+    const { buttons } = toolbar({ [ROVING_TOOLBAR_ATTR]: "" });
+    buttons[0].focus();
+    const first = key(buttons[0], "ArrowRight");
+    expect(first.handled).toBe(true);
+    expect(first.e.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(buttons[1]);
+    key(buttons[1], "ArrowLeft");
+    expect(document.activeElement).toBe(buttons[0]);
+    key(buttons[0], "ArrowLeft");
+    expect(document.activeElement).toBe(buttons[2]);
+    key(buttons[2], "ArrowRight");
+    expect(document.activeElement).toBe(buttons[0]);
+    key(buttons[0], "End");
+    expect(document.activeElement).toBe(buttons[2]);
+    key(buttons[2], "Home");
+    expect(document.activeElement).toBe(buttons[0]);
+    // Up / Down belong to the other axis.
+    expect(key(buttons[0], "ArrowDown").handled).toBe(false);
+  });
+
+  it("uses Up / Down on a vertical toolbar and skips disabled buttons", () => {
+    const { buttons } = toolbar({ [ROVING_TOOLBAR_ATTR]: "", "aria-orientation": "vertical" });
+    buttons[1].disabled = true;
+    buttons[0].focus();
+    key(buttons[0], "ArrowDown");
+    expect(document.activeElement).toBe(buttons[2]);
+    key(buttons[2], "ArrowUp");
+    expect(document.activeElement).toBe(buttons[0]);
+    expect(key(buttons[0], "ArrowRight").handled).toBe(false);
+  });
+
+  it("leaves a toolbar without the mark alone (the property bar's arrows still nudge)", () => {
+    const { buttons } = toolbar();
+    buttons[0].focus();
+    const { handled, e } = key(buttons[0], "ArrowRight");
+    expect(handled).toBe(false);
+    expect(e.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(buttons[0]);
+    // …and the board's arrow keys still apply there.
+    expect(controlOwnsKey(buttons[0], "ArrowRight")).toBe(false);
+  });
+
+  it("owns the arrows inside a marked toolbar, so the board's nudge stands down", () => {
+    const { buttons } = toolbar({ [ROVING_TOOLBAR_ATTR]: "" });
+    expect(controlOwnsKey(buttons[0], "ArrowLeft")).toBe(true);
+    expect(controlOwnsKey(buttons[0], "Enter")).toBe(true);
+  });
+
+  it("ignores modified keys and text fields", () => {
+    const { bar, buttons } = toolbar({ [ROVING_TOOLBAR_ATTR]: "" });
+    buttons[0].focus();
+    expect(key(buttons[0], "ArrowRight", { ctrlKey: true }).handled).toBe(false);
+    const input = document.createElement("input");
+    bar.append(input);
+    expect(key(input, "ArrowRight").handled).toBe(false);
   });
 });
 

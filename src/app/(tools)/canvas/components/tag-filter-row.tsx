@@ -17,6 +17,7 @@ import { memo, useMemo } from "react";
 import { X, Tag } from "lucide-react";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useCanvasStore } from "../use-canvas-store";
+import { BOARD_Z } from "../lib/layers";
 
 interface Props {
   objects: readonly WhiteboardObject[];
@@ -69,7 +70,7 @@ function TagFilterRowImpl({ objects }: Props) {
       // shares the tool rail's band (4.25rem) and starts right of the
       // rail instead of centring over it. Mouse layouts from `sm` up keep
       // top-14 (a 38 px toolbar ends at 50 px).
-      className="absolute top-[4.25rem] left-[4.25rem] max-w-[calc(100%-4.75rem)] sm:top-14 sm:pointer-coarse:top-[4.5rem] sm:left-1/2 sm:-translate-x-1/2 sm:max-w-[80vw] flex items-center gap-1 bg-surface/95 border border-border rounded-lg px-2 py-1 shadow-md backdrop-blur-sm z-10 overflow-x-auto"
+      className={`absolute top-[4.25rem] left-[4.25rem] max-w-[calc(100%-4.75rem)] sm:top-14 sm:pointer-coarse:top-[4.5rem] sm:left-1/2 sm:-translate-x-1/2 sm:max-w-[80vw] flex items-center gap-1 bg-surface/95 border border-border rounded-lg px-2 py-1 shadow-md backdrop-blur-sm ${BOARD_Z.tagFilter} overflow-x-auto`}
       aria-label="Filter objects by tag"
     >
       <Tag className="w-3 h-3 text-sub flex-shrink-0" aria-hidden="true" />

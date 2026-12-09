@@ -15,6 +15,7 @@
  */
 
 import { memo, useEffect, useRef, useState } from "react";
+import { BOARD_Z } from "../lib/layers";
 
 interface ChatComposerProps {
   /** Screen-coords (client-relative) anchor for the textbox. */
@@ -43,7 +44,7 @@ function ChatComposerImpl({ screen, viewportRect, onPublish, onClose }: ChatComp
         position: "absolute",
         left: localX + 20,
         top: localY + 20,
-        zIndex: 9994,
+        zIndex: BOARD_Z.chatComposer,
       }}
       data-canvas-export-ignore="true"
     >

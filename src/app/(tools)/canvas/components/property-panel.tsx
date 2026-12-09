@@ -60,6 +60,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { isSprintBoard } from "../lib/live-board-ids";
 import type { CanvasObjectActions } from "../hooks/use-canvas-shortcuts";
+import { BOARD_Z } from "../lib/layers";
 
 interface PropertyPanelProps {
   selection: readonly WhiteboardObject[];
@@ -264,7 +265,7 @@ function PropertyPanelImpl({
         left: screenLeft,
         top: screenTop,
         transform: "translateX(-50%)",
-        zIndex: 9997,
+        zIndex: BOARD_Z.propertyPanel,
       }}
       // Single-row scrollable: was `flex-wrap max-w-[680px]` which split
       // a busy selection onto two rows + reserved the orphaned tag chip
@@ -980,12 +981,16 @@ function TagsEditor({
         <div
           role="dialog"
           aria-label="Tags"
-          className="absolute top-full right-0 mt-1 bg-surface border border-border rounded-lg shadow-lg p-2 w-[min(17.5rem,calc(100vw-1.5rem))] z-[9998]"
+          className={`absolute top-full right-0 mt-1 bg-surface border border-border rounded-lg shadow-lg p-2 w-[min(17.5rem,calc(100vw-1.5rem))] ${BOARD_Z.tagsPopover}`}
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => {
             if (e.key !== "Escape") return;
             // Keep the board's Esc (clear selection) from also firing —
             // it would unmount this panel and drop focus to <body>.
+            // preventDefault marks it handled for the panels' document
+            // listeners (Find, the comment drawer), which stopPropagation
+            // can't reach: the app's React root is document itself.
+            e.preventDefault();
             e.stopPropagation();
             setOpen(false);
             triggerRef.current?.focus();

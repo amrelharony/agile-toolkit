@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { CanvasObjectActions } from "../hooks/use-canvas-shortcuts";
 import { isCanvasLongPress } from "../hooks/use-canvas-touch-gestures";
+import { BOARD_Z } from "../lib/layers";
 
 interface CanvasObjectMenuProps {
   /** The board viewport the long-press `contextmenu` bubbles to. */
@@ -116,7 +117,7 @@ export function CanvasObjectMenu({
         // know the theme's named z values, so a class would sit beside
         // the menu's z-modal and win only by stylesheet order. Radix
         // copies this onto its positioning wrapper.
-        style={{ zIndex: 10000 }}
+        style={{ zIndex: BOARD_Z.objectMenu }}
         // Above the finger, so the hand doesn't hide it (flips below near
         // the top edge); beside it on a short screen (objectMenuSide).
         side={at?.side ?? "top"}

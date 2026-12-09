@@ -3,6 +3,7 @@
 import type { Camera } from "@/lib/geometry/bbox";
 import { rectFromCorners } from "@/lib/geometry/bbox";
 import type { MarqueeState } from "../use-canvas-store";
+import { BOARD_Z } from "../lib/layers";
 
 // Mirrors LASSO_MAX_POINTS in use-canvas-pointer-machine.ts. When the
 // buffer fills, the pointer-machine silently drops further points; we
@@ -62,7 +63,7 @@ export function Marquee({ marquee, camera }: { marquee: MarqueeState; camera: Ca
             height: 1,
             overflow: "visible",
             pointerEvents: "none",
-            zIndex: 9999,
+            zIndex: BOARD_Z.marquee,
           }}
         >
           <path
@@ -97,7 +98,7 @@ export function Marquee({ marquee, camera }: { marquee: MarqueeState; camera: Ca
               fontSize: 10,
               fontWeight: 600,
               pointerEvents: "none",
-              zIndex: 10000,
+              zIndex: BOARD_Z.lassoFullNote,
               whiteSpace: "nowrap",
               boxShadow: "0 1px 4px rgba(0,0,0,0.4)",
             }}
@@ -126,7 +127,7 @@ export function Marquee({ marquee, camera }: { marquee: MarqueeState; camera: Ca
         border: "1px solid var(--accent)",
         background: "color-mix(in srgb, var(--accent) 8%, transparent)",
         pointerEvents: "none",
-        zIndex: 9999,
+        zIndex: BOARD_Z.marquee,
       }}
     />
   );

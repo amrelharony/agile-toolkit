@@ -15,6 +15,8 @@ interface MockKey {
   shiftKey?: boolean;
   altKey?: boolean;
   metaKey?: boolean;
+  /** Something earlier (a menu, dialog or panel) already handled it. */
+  defaultPrevented?: boolean;
 }
 
 function press(handler: (e: KeyboardEvent) => void, k: MockKey) {
@@ -23,6 +25,7 @@ function press(handler: (e: KeyboardEvent) => void, k: MockKey) {
     shiftKey: false,
     altKey: false,
     metaKey: false,
+    defaultPrevented: false,
     ...k,
     target: null,
     preventDefault: () => {},
@@ -50,5 +53,31 @@ describe("canvas keyboard shortcuts — zoom chords", () => {
     const handler = makeShortcutHandler(defaultCanvasShortcuts({ setTool }));
     press(handler, { key: "v" });
     expect(setTool).toHaveBeenCalledWith("select");
+  });
+});
+
+describe("canvas keyboard shortcuts — Escape", () => {
+  it("cancels on a fresh Escape", () => {
+    const cancel = vi.fn();
+    const handler = makeShortcutHandler(defaultCanvasShortcuts({ cancel }));
+    press(handler, { key: "Escape" });
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves an Escape alone that a menu, dialog or panel already handled", () => {
+    // Closing the Export menu or the Share dialog used to clear the
+    // selection on the same key press.
+    const cancel = vi.fn();
+    const handler = makeShortcutHandler(defaultCanvasShortcuts({ cancel }));
+    press(handler, { key: "Escape", defaultPrevented: true });
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it("still runs other bindings whatever their defaultPrevented", () => {
+    // Only Escape stands down: a chord keeps working as before.
+    const undo = vi.fn();
+    const handler = makeShortcutHandler(defaultCanvasShortcuts({ undo }));
+    press(handler, { key: "z", ctrlKey: true, defaultPrevented: true });
+    expect(undo).toHaveBeenCalledTimes(1);
   });
 });

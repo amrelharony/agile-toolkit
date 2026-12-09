@@ -2,6 +2,7 @@
 
 import type { Camera, Rect } from "@/lib/geometry/bbox";
 import type { CanvasTool } from "../use-canvas-store";
+import { BOARD_Z } from "../lib/layers";
 
 type PeerMember = {
   id: string;
@@ -49,7 +50,7 @@ export function PresenceChips(props: {
 
   return (
     <div
-      className="absolute top-3 right-3 z-20 flex items-center gap-1"
+      className={`absolute top-3 right-3 ${BOARD_Z.presenceChips} flex items-center gap-1`}
       data-canvas-export-ignore="true"
     >
       {members
@@ -171,7 +172,7 @@ export function SpotlightCutout(props: {
         position: "absolute",
         inset: 0,
         pointerEvents: "none",
-        zIndex: 9993,
+        zIndex: BOARD_Z.spotlight,
         background: `
           linear-gradient(to bottom, rgba(0,0,0,0.55) ${sy}px, transparent ${sy}px, transparent ${sy + sh}px, rgba(0,0,0,0.55) ${sy + sh}px),
           linear-gradient(to right, rgba(0,0,0,0.55) ${sx}px, transparent ${sx}px, transparent ${sx + sw}px, rgba(0,0,0,0.55) ${sx + sw}px)
@@ -208,7 +209,9 @@ export function ConnectorBanner(props: {
   const { tool, pendingConnectorFromId } = props;
   if (tool !== "connector") return null;
   return (
-    <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
+    <div
+      className={`absolute top-3 left-1/2 -translate-x-1/2 ${BOARD_Z.connectorBanner} pointer-events-none`}
+    >
       <div className="bg-card border border-accent text-accent text-xs px-3 py-1.5 rounded-full font-mono backdrop-blur-sm">
         {pendingConnectorFromId
           ? "Now click the target object · Esc to cancel"

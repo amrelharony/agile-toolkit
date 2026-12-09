@@ -6,6 +6,8 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardCommentThread } from "@/lib/stores/workspace-types";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { wbId } from "@/lib/whiteboard/clipboard";
+import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
+import { BOARD_Z } from "../lib/layers";
 
 /**
  * @mention character class. Uses Unicode property escapes (`\p{L}` =
@@ -150,6 +152,8 @@ export function CommentDrawer({ thread, onClose }: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      // A menu or popover above closed on this Escape; it wasn't ours.
+      if (escapeTakenAbove(e)) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -157,13 +161,16 @@ export function CommentDrawer({ thread, onClose }: Props) {
       ) {
         return;
       }
-      // Stop propagation only after we've decided to act so a parent
-      // modal doesn't also close on the same keystroke.
-      e.stopPropagation();
+      // Marked handled, so the board's own Escape (clear the selection)
+      // stands down: closing the drawer never clears the selection.
+      claimPanelEscape(e);
       onCloseRef.current();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // On document, not window: document's listeners run before window's,
+    // where the board's shortcuts listen, so the Escape is marked handled
+    // in time whichever mounted first.
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, []);
 
   // Focus restore — when the drawer unmounts, return focus to whatever
@@ -290,7 +297,7 @@ export function CommentDrawer({ thread, onClose }: Props) {
       // region rather than a blocking dialog.
       role="complementary"
       aria-label={`Comment thread${thread.resolved ? " (resolved)" : ""}`}
-      className="fixed right-3 top-20 bottom-3 w-[min(20rem,calc(100vw-1.5rem))] z-[60] bg-surface border border-border rounded-lg shadow-xl flex flex-col pr-safe pb-safe"
+      className={`fixed right-3 top-20 bottom-3 w-[min(20rem,calc(100vw-1.5rem))] ${BOARD_Z.commentDrawer} bg-surface border border-border rounded-lg shadow-xl flex flex-col pr-safe pb-safe`}
       data-canvas-export-ignore="true"
     >
       <div className="flex items-center justify-between p-3 border-b border-border">

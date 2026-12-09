@@ -14,8 +14,8 @@
  * can keep scanning.
  *
  * Auto-closes on Esc (also commits any unsaved camera focus to the
- * last hit). Esc is captured so the canvas-level Esc handler doesn't
- * also clear the selection at the same time.
+ * last hit). Esc is marked handled so the canvas-level Esc handler
+ * doesn't also clear the selection at the same time.
  */
 
 import { memo, useEffect, useMemo, useRef, useState } from "react";
@@ -23,7 +23,9 @@ import { Search, X, ChevronDown, ChevronUp } from "lucide-react";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { searchObjects, type SearchHit } from "@/lib/whiteboard/search";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
+import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import type { Camera } from "@/lib/geometry/bbox";
+import { BOARD_Z } from "../lib/layers";
 
 interface FindBarProps {
   objects: readonly WhiteboardObject[];
@@ -69,7 +71,7 @@ function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: 
     el.setSelectionRange(0, el.value.length);
   }, []);
 
-  // Window-level Esc handler. Previously Esc only fired when focus was
+  // Document-level Esc handler. Previously Esc only fired when focus was
   // INSIDE the find bar (onKeyDown on the wrapper div), so a user who
   // had clicked back onto the canvas couldn't dismiss the bar via Esc.
   // We close when:
@@ -83,6 +85,9 @@ function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      // A menu or popover above closed on this Escape (the Export menu,
+      // Tags): it was meant for that, not for Find.
+      if (escapeTakenAbove(e)) return;
       const target = e.target as HTMLElement | null;
       const insideFindBar =
         target && target.tagName === "INPUT" && target.closest("[data-find-bar]");
@@ -90,19 +95,24 @@ function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: 
         target &&
         (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable) &&
         !insideFindBar;
+      // Either way the key is marked handled, so the board's own Escape
+      // (clear the selection) stands down: closing Find keeps it.
       if (insideFindBar) {
         // Esc in the find bar input — close.
-        e.stopPropagation();
+        claimPanelEscape(e);
         onCloseRef.current();
       } else if (!inForeignInput) {
         // Esc outside any input (canvas / non-input element) — close.
-        e.stopPropagation();
+        claimPanelEscape(e);
         onCloseRef.current();
       }
       // Otherwise: Esc is in some unrelated input. Let it through.
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // On document, not window: document's listeners run before window's,
+    // where the board's shortcuts listen, so the Escape is marked handled
+    // in time whichever mounted first.
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, []);
 
   const hits = useMemo<SearchHit[]>(
@@ -157,7 +167,7 @@ function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: 
       role="search"
       aria-label="Find on board"
       data-find-bar=""
-      className="absolute top-3 right-3 z-30 flex flex-col bg-surface/95 border border-border rounded-lg shadow-xl backdrop-blur-sm w-[min(20rem,calc(100vw-1.5rem))]"
+      className={`absolute top-3 right-3 ${BOARD_Z.findBar} flex flex-col bg-surface/95 border border-border rounded-lg shadow-xl backdrop-blur-sm w-[min(20rem,calc(100vw-1.5rem))]`}
       data-canvas-export-ignore="true"
     >
       <div className="flex items-center gap-2 px-3 py-2 border-b border-border">
