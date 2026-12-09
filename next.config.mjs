@@ -42,6 +42,25 @@ const nextConfig = {
   // tests and scripts, which CI's own `tsc --noEmit` still checks. With them,
   // the build's type check needed about 4.9 GB of heap; without, about 3.6 GB.
   typescript: { tsconfigPath: "tsconfig.build.json" },
+  // Vercel builds without webpack's persistent cache. Vercel restores
+  // .next/cache from the last deploy, and webpack keeps cache entries for 60
+  // days, so by 2026-12-09 the restored cache was 5.1 GB. Loading it took the
+  // webpack worker past 7 GB, over the 8 GB, no-swap Standard build machine,
+  // and every production build was killed for running out of memory. Measured
+  // on preview builds of the same commit: with the cache off the build peaked
+  // at 5.9 GB and took 5 minutes, about as long as with the cache. Local
+  // builds and CI keep the cache (CI starts without one anyway).
+  // scripts/next-build.mjs deletes the stale cache, so Vercel stops uploading it.
+  webpack(config, { dev }) {
+    if (!dev && process.env.VERCEL === "1") config.cache = false;
+    return config;
+  },
+  experimental: {
+    // Next 14 compiles in separate worker processes, which free their memory
+    // between the server, edge and client builds, only when there is no custom
+    // webpack config unless this says so. The webpack() above would turn it off.
+    webpackBuildWorker: true,
+  },
   async redirects() {
     return [
       // The old comic reader. Its pages were a PDF's, so they map to nothing
