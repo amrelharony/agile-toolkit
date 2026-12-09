@@ -248,4 +248,19 @@ describe("the Listening pill's spot in the stage", () => {
     // Stage scrolled up past its toolbar: still on screen, 8 px down.
     expect(voiceSpotInStage({ ...stage, top: -200, bottom: 440 }, insets, [], 800)!.top).toBe(8);
   });
+
+  it("reckons its room and what's in its way under the site's header, where it's drawn", async () => {
+    const { voiceSpotInStage } = await actual();
+    // Scrolled so the board's top is 150 px over the screen's: 8 px under
+    // a 56 px header, not 8 px down the screen.
+    const scrolled = { ...stage, top: -150, bottom: 490 };
+    expect(voiceSpotInStage(scrolled, insets, [], 800, 56)!.top).toBe(64);
+    // A board whose last 90 px are on screen has no room under the header.
+    expect(voiceSpotInStage({ ...stage, top: -150, bottom: 90 }, insets, [], 800)).not.toBeNull();
+    expect(voiceSpotInStage({ ...stage, top: -150, bottom: 90 }, insets, [], 800, 56)).toBeNull();
+    // Amr parked top-right hangs under the header: the pill keeps left of him.
+    const amr = { top: 64, right: 1268, bottom: 207, left: 1136 };
+    const at = voiceSpotInStage(scrolled, insets, [amr], 800, 56)!;
+    expect(at.left + at.maxWidth / 2).toBeLessThanOrEqual(amr.left - 8);
+  });
 });

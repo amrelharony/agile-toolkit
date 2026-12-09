@@ -27,6 +27,7 @@ import { Mic, MicOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { AMR_SHEET_ATTR, isAmrSheetOpen } from "@/lib/layout/amr-sheet";
+import { readHeaderBottom } from "@/lib/layout/use-visible-area";
 import { useVoiceInputState, type VoiceInput } from "../hooks/use-voice-input";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { measureChromeInsets } from "../hooks/use-stage-chrome-insets";
@@ -57,17 +58,22 @@ export const SPOT_MIN_W = 160;
  * inside its stage, centred under its top chrome (the toolbar and the tag
  * row: `insets.top`, from measureChromeInsets) and past the rail on its
  * left (`insets.left`), clear of what stands over the board's top there
- * (`avoid`: the board's open panel, Amr's figure) on the side each is on.
- * Null where the stage has no such room on screen (scrolled off, or too
- * narrow): they stay at the screen's foot then (AT_FOOT).
+ * (`avoid`: the board's open panel, the Find bar, Amr's figure) on the
+ * side each is on. Never over the site's header (`headerBottom`, its
+ * bottom edge on screen, 0 out of sight): with the page scrolled so the
+ * board's top is under it, they stand 8 px under the header, and the room
+ * and what's in the way are reckoned there. Null where the stage has no
+ * such room on screen (scrolled off, or too narrow): they stay at the
+ * screen's foot then (AT_FOOT).
  */
 export function voiceSpotInStage(
   stage: Box,
   insets: Readonly<{ top: number; left: number }>,
   avoid: readonly Box[],
-  screenH: number
+  screenH: number,
+  headerBottom = 0
 ): { top: number; left: number; maxWidth: number } | null {
-  const top = Math.round(Math.max(stage.top + insets.top + 8, 8));
+  const top = Math.round(Math.max(stage.top + insets.top + 8, headerBottom + 8));
   if (top + SPOT_H > Math.min(stage.bottom, screenH)) return null;
   let left = stage.left + insets.left + 8;
   let right = stage.right - 8;
@@ -84,8 +90,8 @@ export function voiceSpotInStage(
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
-/** What a board's top stands under: its open panel, and Amr. */
-const SPOT_AVOID = `[data-sheet-placement="panel"], ${SAFE_RECT_AMR}`;
+/** What a board's top stands under: its open panel, the Find bar, and Amr. */
+const SPOT_AVOID = `[data-sheet-placement="panel"], [data-find-bar], ${SAFE_RECT_AMR}`;
 
 /**
  * The pill's spot in the stage while `on` (voiceSpotInStage), as inline
@@ -114,13 +120,13 @@ function useStageSpot(
         stage.getBoundingClientRect(),
         measureChromeInsets(stage),
         avoid,
-        window.innerHeight
+        window.innerHeight,
+        readHeaderBottom()
       );
       setSpot((prev) => {
         if (!at) return null;
-        // Under the site's header if the page has scrolled it over.
         const next = {
-          top: `max(${at.top}px, calc(var(--header-h, 56px) + 8px))`,
+          top: `${at.top}px`,
           left: `${at.left}px`,
           maxWidth: `${at.maxWidth}px`,
         };
@@ -136,6 +142,9 @@ function useStageSpot(
       if (!frame) frame = requestAnimationFrame(measure);
     };
     measure();
+    // Once more after what it avoids has placed itself (the Find bar
+    // measures its own top as it opens).
+    schedule();
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
     ro?.observe(stage);
     window.addEventListener("resize", schedule);
@@ -279,9 +288,10 @@ const OVER_AMR_SHEET = cn(
  *
  * On a board that isn't compact (a tablet, a desktop) they stand inside
  * the board's stage (`stageRef`), under its toolbar, clear of the rail,
- * an open panel and Amr (voiceSpotInStage), not at the screen's foot
- * over the zoom bar and the page; still in the host, positioned from the
- * stage's box. Where the stage has no room on screen, the foot as before.
+ * an open panel, the Find bar and Amr (voiceSpotInStage), not at the
+ * screen's foot over the zoom bar and the page; still in the host,
+ * positioned from the stage's box. Where the stage has no room on screen,
+ * the foot as before.
  */
 export function VoiceStatus({
   voice,
@@ -293,11 +303,15 @@ export function VoiceStatus({
   const { stop, dismissError } = voice;
   const { connecting, listening, active, liveText, interim, error } = useVoiceInputState(voice);
   const sheet = useBoardChromeStore((s) => s.sheet);
+  const findOpen = useBoardChromeStore((s) => s.findOpen);
   const boardSheetOpen = sheet !== null;
   const amrSheetOpen = useSyncExternalStore(subscribeAmrSheet, isAmrSheetOpen, () => false);
   const compact = useCompactBoard();
   const covered = boardSheetOpen || amrSheetOpen;
-  const inStage = useStageSpot(stageRef, !compact && !amrSheetOpen && (active || !!error), [sheet]);
+  const inStage = useStageSpot(stageRef, !compact && !amrSheetOpen && (active || !!error), [
+    sheet,
+    findOpen,
+  ]);
   const spot = inStage
     ? BOARD_Z.voiceListening
     : amrSheetOpen || (compact && boardSheetOpen)

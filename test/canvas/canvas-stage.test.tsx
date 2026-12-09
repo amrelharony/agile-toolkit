@@ -521,12 +521,13 @@ describe("VoiceStatus", () => {
       // Off the screen's foot: no bottom, its own top and width.
       expect(pill.className).not.toMatch(/(^|\s)bottom-\[/);
       expect(pill).toHaveClass("fixed", "-translate-x-1/2", BOARD_Z.voiceListening);
-      expect(pill.style.top).toBe("max(184px, calc(var(--header-h, 56px) + 8px))");
+      expect(pill.style.top).toBe("184px");
       expect(pill.style.left).toBe(`${(88 + 1252) / 2}px`);
       expect(pill.style.maxWidth).toBe(`${1252 - 88}px`);
       // The error under it.
       const alert = screen.getByRole("alert");
-      expect(alert.style.top).toBe("calc(max(184px, calc(var(--header-h, 56px) + 8px)) + 52px)");
+      // 52 px under it (calc(184px + 52px), as jsdom writes it).
+      expect(alert.style.top).toBe("calc(236px)");
       expect(alert.className).not.toMatch(/(^|\s)bottom-\[/);
       // An open panel on the right: it keeps to the left of it.
       const panel = box(document.createElement("div"), 200, 1268, 788, 948);
@@ -543,6 +544,54 @@ describe("VoiceStatus", () => {
         panel.remove();
       }
     } finally {
+      stage.remove();
+    }
+  });
+
+  it("keeps clear of the Find bar as it opens, which shares the band under the toolbar", async () => {
+    const { stage, box } = desktopStage();
+    const { useBoardChromeStore } =
+      await import("@/app/(tools)/canvas/hooks/use-board-chrome-store");
+    // The Find bar on the right under the toolbar (right-3, 20rem wide).
+    const find = box(document.createElement("div"), 184, 1248, 228, 928);
+    find.setAttribute("data-find-bar", "");
+    try {
+      await renderStatus(true, { stage });
+      const pill = screen.getByTestId("voice-listening-pill");
+      expect(pill.style.left).toBe(`${(88 + 1252) / 2}px`);
+      stage.append(find);
+      act(() => useBoardChromeStore.getState().setFindOpen(true));
+      // Left of it, 8 px clear.
+      expect(pill.style.left).toBe(`${(88 + 920) / 2}px`);
+      expect(pill.style.maxWidth).toBe(`${920 - 88}px`);
+      find.remove();
+      act(() => useBoardChromeStore.getState().setFindOpen(false));
+      expect(pill.style.left).toBe(`${(88 + 1252) / 2}px`);
+    } finally {
+      act(() => useBoardChromeStore.getState().setFindOpen(false));
+      find.remove();
+      stage.remove();
+    }
+  });
+
+  it("stands under the site's header, and reckons its room there, with the page scrolled", async () => {
+    const { stage, box } = desktopStage();
+    // A 56 px header over the page.
+    const header = box(document.createElement("header"), 0, 1280, 56, 0);
+    header.setAttribute("data-chrome", "header");
+    document.body.append(header);
+    // The board scrolled up under it: its top 150 px above the screen,
+    // its toolbar still 56 px down into it.
+    box(stage, -150, 1260, 490, 80);
+    box(stage.firstElementChild as HTMLElement, -138, 900, -94, 440);
+    try {
+      await renderStatus(true, { stage });
+      const pill = screen.getByTestId("voice-listening-pill");
+      expect(pill).toHaveAttribute("data-voice-spot", "stage");
+      // Where it's drawn is where it was reckoned: 8 px under the header.
+      expect(pill.style.top).toBe("64px");
+    } finally {
+      header.remove();
       stage.remove();
     }
   });
