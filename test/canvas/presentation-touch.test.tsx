@@ -33,6 +33,7 @@ import {
   presentationSwipeStep,
 } from "@/app/(tools)/canvas/components/presentation-mode";
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { PresenceChips } from "@/app/(tools)/canvas/components/canvas-overlays";
 import { useBoardBottomRow } from "@/app/(tools)/canvas/hooks/use-board-bottom-row";
 import { amrFigureBox, amrReservePx } from "@/app/(tools)/canvas/lib/amr-reserve";
 import { notePenDown, notePenUp } from "@/app/(tools)/canvas/lib/palm-rejection";
@@ -184,14 +185,53 @@ describe("the edge zones", () => {
       const el = zone(edge);
       expect(el).toHaveAttribute(PRESENT_EDGE_ATTR, edge);
       expect(el).toHaveClass("hidden", "pointer-coarse:flex", "pointer-events-auto");
-      expect(el).toHaveClass("inset-y-0", "w-[max(2.75rem,12%)]");
+      expect(el).toHaveClass("bottom-0", "w-[max(2.75rem,12%)]");
       expect(el).toHaveAttribute("aria-hidden", "true");
       // The board's long-press and double-tap leave them be.
       expect(el).toHaveAttribute("data-board-control");
       expect(el.tabIndex).toBe(-1);
     }
-    expect(zone("prev")).toHaveClass("left-0");
+    expect(zone("prev")).toHaveClass("left-0", "top-0");
     expect(zone("next")).toHaveClass("right-0");
+  });
+
+  it("leaves the presence chips' row its taps: the right one starts under it", () => {
+    render(
+      <>
+        <PresenceChips
+          members={[
+            { id: "me", name: "Me", color: "#fff" },
+            { id: "p1", name: "Pat", color: "#0f0" },
+          ]}
+          selfId="me"
+          followUserId="p1"
+          setFollowUserId={() => {}}
+          camera={{ x: 0, y: 0, zoom: 1 }}
+          size={{ w: 800, h: 600 }}
+          broadcastFocus={() => {}}
+          selectionBbox={null}
+          selection={[]}
+          logActivity={() => {}}
+        />
+        <Presenting onPrev={() => {}} onNext={() => {}} />
+      </>
+    );
+    // The chips' row: top-3 (12 px), its buttons a 1rem text line with
+    // py-1 and a 1 px border (26 px), its avatars 26 px: 38 px down.
+    const spotlight = screen.getByRole("button", { name: "Spotlight" });
+    const row = spotlight.parentElement!;
+    expect(row).toHaveClass("absolute", "top-3", "right-3");
+    for (const name of ["Spotlight", "Bring everyone to my view", "Stop following"]) {
+      const b = screen.getByRole("button", { name });
+      expect(b).toHaveClass("text-xs", "py-1", "border");
+      expect(b.className).not.toMatch(/min-touch|(^|\s)h-|min-h-/);
+    }
+    expect(screen.getByRole("button", { name: "Stop following Pat" }).style.height).toBe("26px");
+    const rowBottom = 12 + 16 + 8 + 2;
+    // The right edge zone (over the chips' layer) starts 52 px down.
+    expect(zone("next")).toHaveClass("top-[3.25rem]");
+    expect(zone("next").className).not.toMatch(/(^|\s)(inset-y-0|top-0)(\s|$)/);
+    expect(3.25 * 16).toBeGreaterThan(rowBottom + 8);
   });
 
   it("a finger's tap on one steps that way; a tap mid-board steps nothing", () => {

@@ -110,7 +110,10 @@ export function usePresentationSwipe(
 /**
  * A tap target down each side of the board on a touch screen, with a
  * faint chevron where there's a frame to go to. Not a control of its own
- * for assistive tech: Previous and Next are those.
+ * for assistive tech: Previous and Next are those. The right-hand one
+ * starts under the presence chips' row (canvas-overlays' PresenceChips,
+ * top-3 and about 26 px tall, a layer under this one), so Follow, Bring
+ * all and Spotlight still take their taps while presenting.
  */
 function EdgeZone({ edge, can }: { edge: "prev" | "next"; can: boolean }) {
   const Icon = edge === "prev" ? ChevronLeft : ChevronRight;
@@ -122,8 +125,10 @@ function EdgeZone({ edge, can }: { edge: "prev" | "next"; can: boolean }) {
       aria-hidden="true"
       data-testid={`presentation-edge-${edge}`}
       className={cn(
-        "pointer-events-auto absolute inset-y-0 hidden w-[max(2.75rem,12%)] items-center pointer-coarse:flex",
-        edge === "prev" ? "left-0 justify-start pl-1" : "right-0 justify-end pr-1"
+        "pointer-events-auto absolute bottom-0 hidden w-[max(2.75rem,12%)] items-center pointer-coarse:flex",
+        edge === "prev"
+          ? "top-0 left-0 justify-start pl-1"
+          : "top-[3.25rem] right-0 justify-end pr-1"
       )}
     >
       {can && <Icon className="h-6 w-6 text-sub opacity-60" />}
