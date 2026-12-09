@@ -239,12 +239,13 @@ export function useCanvasTouchGestures(params: {
   // board the moment it shifts (set and cleared by the listeners below).
   const palmFingersRef = useRef(false);
   /**
-   * A pinch or drag frame a palm makes: once one is, the gesture stays the
-   * palm's to its end. Only fingers mark the fingers down as a palm; a
-   * Ctrl+wheel or trackpad pinch just waits out the window, as before.
+   * A pinch or drag frame a palm makes: once one is, a finger's gesture
+   * stays the palm's to its end (its memo is PALM_GESTURE). Only fingers
+   * mark the fingers down as a palm; a Ctrl+wheel or trackpad pinch just
+   * waits out the window, as before, its memo left as it was.
    */
   const palmGesture = (memo: unknown, touch: boolean): boolean => {
-    if (memo === PALM_GESTURE) return true;
+    if (touch && memo === PALM_GESTURE) return true;
     const palmNow = anyPenActiveRef.current.size > 0 || inPalmWindow();
     if (!touch) return palmNow;
     if (palmNow) palmFingersRef.current = true;
@@ -255,7 +256,8 @@ export function useCanvasTouchGestures(params: {
     {
       onPinch: ({ origin, offset: [scale], event, first, memo }) => {
         if (presentationRef.current !== null) return memo;
-        if (palmGesture(memo, isTouchPinch(event))) return PALM_GESTURE;
+        const touch = isTouchPinch(event);
+        if (palmGesture(memo, touch)) return touch ? PALM_GESTURE : memo;
         const pt = (event as PointerEvent)?.pointerType;
         if (pt && pt !== "touch") return memo;
         const rect = viewportRectRef.current;

@@ -708,18 +708,22 @@ describe("a palm still resting once the pen's 500 ms are up pinches nothing", ()
     const throttledSetCamera = vi.fn();
     render(<GestureHarness throttledSetCamera={throttledSetCamera} />);
     penJustLifted();
-    const wheel = (memo: unknown) =>
+    const wheel = (memo: unknown, first: boolean) =>
       gesture.handlers!.onPinch({
         origin: [110, 120],
         offset: [1.2, 0],
         event: { type: "wheel" },
-        first: true,
+        first,
         memo,
       });
-    wheel(undefined);
+    // One continuous pinch (or Ctrl+wheel zoom), begun in the window:
+    // each frame gets the memo the last one returned.
+    let memo = wheel(undefined, true);
     expect(throttledSetCamera).not.toHaveBeenCalled();
     clock += PALM_AFTER_PEN_MS + 100;
-    wheel(undefined);
+    memo = wheel(memo, false);
     expect(throttledSetCamera).toHaveBeenCalledTimes(1);
+    wheel(memo, false);
+    expect(throttledSetCamera).toHaveBeenCalledTimes(2);
   });
 });
