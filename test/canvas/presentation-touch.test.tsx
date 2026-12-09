@@ -7,7 +7,9 @@
  *   the previous), through @use-gesture on the board viewport, and a tap
  *   (a finger's or a pen's) on a zone down either side steps too. A mouse
  *   drag, a pen's drag, a pinch and a palm under a pen step nothing. The
- *   arrow keys work as they did.
+ *   arrow keys work as they did. Whatever tool is armed, and from a
+ *   selection's handles too, a finger's swipe draws, makes, moves and
+ *   resizes nothing.
  * - The control bar keeps to the board's bottom row box, so on a compact
  *   board Exit stops short of Amr whichever corner he's parked in.
  */
@@ -386,6 +388,57 @@ describe("on the board", () => {
     const el = document.querySelector('[data-canvas-object-id="s1"]') as HTMLElement;
     tap(el, "touch", 20, 20);
     expect(useCanvasStore.getState().selection).toEqual(["s1"]);
+  });
+
+  // A finger's Pen, Line and Arrow stay armed (and the dock that shows
+  // them is gone while presenting); a tool picked before presenting
+  // waits too. A swipe is still only a swipe: nothing drawn or made.
+  for (const tool of ["freehand", "line", "arrow", "sticky", "rect"] as const) {
+    it(`a swipe with ${tool} armed draws and makes nothing, on bare board or an object`, () => {
+      useCanvasStore.setState({ tool });
+      render(<WhiteboardCanvas boardId={BOARD} />);
+      const count = () => useWorkspaceStore.getState().whiteboardObjects!.length;
+      const before = count();
+      // From the sticky on the first frame (off screen on the next one).
+      const el = document.querySelector('[data-canvas-object-id="s1"]') as HTMLElement;
+      const r = el.getBoundingClientRect();
+      drag(el, "touch", r.left + 10, r.top + 10, -150, 0);
+      expect(index()).toBe(1);
+      drag(board(), "touch", 300, 300, 150, 0);
+      expect(index()).toBe(0);
+      expect(count()).toBe(before);
+      expect(useCanvasStore.getState().drawing).toBeNull();
+      const s1 = useWorkspaceStore.getState().whiteboardObjects!.find((o) => o.id === "s1")!;
+      expect({ x: s1.x, y: s1.y }).toEqual({ x: 60, y: 60 });
+    });
+  }
+
+  it("a swipe that starts on a selected object's handle steps, and resizes nothing", () => {
+    useCanvasStore.setState({ selection: ["s1"] });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    const handle = document.querySelector('[data-resize-handle="se"]') as HTMLElement;
+    expect(handle).not.toBeNull();
+    const r = handle.getBoundingClientRect();
+    drag(handle, "touch", r.left + 2, r.top + 2, -150, 0);
+    expect(index()).toBe(1);
+    expect(useCanvasStore.getState().resize).toBeNull();
+    const s1 = useWorkspaceStore.getState().whiteboardObjects!.find((o) => o.id === "s1")!;
+    expect({ x: s1.x, y: s1.y, w: s1.w, h: s1.h }).toEqual({ x: 60, y: 60, w: 100, h: 100 });
+    // Nor does its rotate knob turn it.
+    const knob = screen.getByRole("slider", { name: "Rotate selection" });
+    drag(knob, "touch", 110, 20, 150, 0);
+    expect(useCanvasStore.getState().rotation).toBeNull();
+    const turned = useWorkspaceStore.getState().whiteboardObjects!.find((o) => o.id === "s1")!;
+    expect(turned.rotation ?? 0).toBe(0);
+  });
+
+  it("a mouse still drags an object's handle while presenting, as before", () => {
+    useCanvasStore.setState({ selection: ["s1"] });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    const handle = document.querySelector('[data-resize-handle="se"]') as HTMLElement;
+    fireEvent(handle, press("pointerdown", "mouse", 160, 160));
+    expect(useCanvasStore.getState().resize).not.toBeNull();
+    fireEvent(board(), press("pointerup", "mouse", 160, 160));
   });
 
   it("the arrow keys step as before", () => {
