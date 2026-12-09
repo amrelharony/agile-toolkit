@@ -770,7 +770,12 @@ export function CanvasClient() {
             <VoiceInputButton voice={voice} />
           </div>
         )}
-        <ZoomControls onFit={onFit} viewportSize={viewportSize} fillScreen={fillScreen} />
+        <ZoomControls
+          onFit={onFit}
+          viewportSize={viewportSize}
+          fillScreen={fillScreen}
+          commenter={mode === "commenter"}
+        />
         {readOnly && (
           <div
             data-canvas-export-ignore="true"

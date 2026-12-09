@@ -28,6 +28,7 @@ export function KanbanObject({
   return (
     <div
       data-canvas-object-kind="kanban"
+      data-canvas-object-id={o.id}
       onPointerDown={handle}
       style={{
         position: "absolute",
@@ -45,6 +46,8 @@ export function KanbanObject({
       }}
     >
       <div
+        // Its name tab, as a frame's (lib/board-hit-test).
+        data-canvas-title-tab={o.id}
         style={{
           position: "absolute",
           top: -22,

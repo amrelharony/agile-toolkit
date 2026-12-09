@@ -92,6 +92,7 @@ function VotingObjectImpl({
     <div
       onPointerDown={onPointerDown}
       data-canvas-object-kind="voting"
+      data-canvas-object-id={o.id}
       style={{
         position: "absolute",
         left: 0,

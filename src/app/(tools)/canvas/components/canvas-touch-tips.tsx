@@ -14,13 +14,14 @@ export const TOUCH_TIPS_MS = 15_000;
 const SEEN_RATIO = 0.5;
 
 /**
- * The gestures the board really answers to on a touch screen (see
- * use-canvas-touch-gestures). Viewers get no actions menu, so their copy
- * leaves the long-press out.
+ * The gestures the board really answers to on a touch screen (the touch
+ * model: use-canvas-touch-gestures and the pointer machine). Everyone
+ * gets the board's long-press menu; viewers edit nothing, so their copy
+ * leaves the double-tap out.
  */
 export function touchTipsCopy(readOnly: boolean): string {
-  const tips = ["Pinch to zoom", "Drag with two fingers to pan"];
-  if (!readOnly) tips.push("Long-press an item for actions");
+  const tips = ["Drag to pan", "Pinch to zoom", "Long-press for more"];
+  if (!readOnly) tips.push("Double-tap an item to edit");
   return tips.join(" · ");
 }
 

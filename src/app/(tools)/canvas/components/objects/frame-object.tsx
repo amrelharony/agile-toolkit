@@ -42,6 +42,7 @@ export function FrameObject({
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       data-canvas-object-kind="frame"
+      data-canvas-object-id={o.id}
       onPointerDown={editing ? undefined : handle}
       onDoubleClick={dblClick}
       style={{
@@ -69,6 +70,9 @@ export function FrameObject({
           into `frame.label` via the type-aware commit handler in
           whiteboard-canvas.tsx. */}
       <div
+        // A finger's press reads this: the tab grabs the frame, while the
+        // body pans the board until it's selected (lib/board-hit-test).
+        data-canvas-title-tab={o.id}
         style={{
           position: "absolute",
           top: -26,

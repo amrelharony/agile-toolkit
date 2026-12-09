@@ -1,6 +1,15 @@
 "use client";
 
-import { ZoomIn, ZoomOut, Maximize2, Undo2, Redo2, Expand, Shrink } from "lucide-react";
+import {
+  ZoomIn,
+  ZoomOut,
+  Maximize2,
+  Undo2,
+  Redo2,
+  Expand,
+  Shrink,
+  MessageCircle,
+} from "lucide-react";
 import { useCanvasStore } from "../use-canvas-store";
 import { resetCamera } from "@/lib/whiteboard/canvas-transform";
 import { keepBoardFocus } from "@/lib/whiteboard/keyboard";
@@ -26,11 +35,16 @@ interface ZoomControlsProps {
   /** The page's "board fills the screen" mode (touch only). Omit where the
    * board already fills its page (the guest board). */
   fillScreen?: { on: boolean; toggle: () => void };
+  /** A commenter is on the board: on touch, where a finger on the board
+   * pans, they drop a comment with the Comment tool, turned on here. */
+  commenter?: boolean;
 }
 
-export function ZoomControls({ onFit, viewportSize, fillScreen }: ZoomControlsProps) {
+export function ZoomControls({ onFit, viewportSize, fillScreen, commenter }: ZoomControlsProps) {
   const camera = useCanvasStore((s) => s.camera);
   const setCamera = useCanvasStore((s) => s.setCamera);
+  const commenting = useCanvasStore((s) => s.tool === "comment");
+  const setTool = useCanvasStore((s) => s.setTool);
 
   // Same step as the Cmd/Ctrl + = / - shortcuts (see useKeyboardZoomActions).
   const size = viewportSize ?? { w: 0, h: 0 };
@@ -53,8 +67,25 @@ export function ZoomControls({ onFit, viewportSize, fillScreen }: ZoomControlsPr
       // PNG export filters out anything carrying this attribute.
       data-canvas-export-ignore="true"
     >
-      {(history || fillScreen) && (
+      {(history || fillScreen || commenter) && (
         <div className="hidden items-end gap-2 pointer-coarse:flex">
+          {commenter && (
+            // The next tap on bare board drops a comment there (then the
+            // tool goes back to Select); pressed again, it's off.
+            <div className="pointer-events-auto flex bg-surface/95 border border-border rounded-lg p-1 shadow-lg backdrop-blur-sm">
+              <button
+                type="button"
+                onClick={() => setTool(commenting ? "select" : "comment")}
+                onMouseDown={keepBoardFocus}
+                aria-pressed={commenting}
+                title={commenting ? "Stop commenting" : "Tap the board to comment"}
+                className={`h-11 min-w-11 px-2 rounded flex items-center justify-center gap-1.5 text-xs font-mono hover:text-text hover:bg-surface-deep ${commenting ? "text-accent bg-accent/10" : "text-sub"}`}
+              >
+                <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                Comment
+              </button>
+            </div>
+          )}
           {history && (
             // Phones have no Cmd+Z: on coarse pointers the board's own undo /
             // redo handlers get 44 px buttons. Desktop keeps the shortcuts.

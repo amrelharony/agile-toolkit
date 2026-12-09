@@ -58,6 +58,9 @@ afterEach(() => {
 const board = () => screen.getByRole("application");
 const objectEl = (kind: string) =>
   document.querySelector(`[data-canvas-object-kind="${kind}"]`) as HTMLElement;
+/** A frame's name tab, which a finger drags it by. */
+const tabEl = (id: string) =>
+  document.querySelector(`[data-canvas-title-tab="${id}"]`) as HTMLElement;
 const find = (id: string) =>
   (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id) as
     | WhiteboardObject
@@ -194,8 +197,10 @@ describe("what goes back with it", () => {
     const card = (id: string, x: number) =>
       cardFixture({ id, boardId: BOARD, x, y: 150, w: 100, h: 60, z: 2, locked: true });
     renderBoard([map, card("map__c1", 420), card("map__c2", 560)]);
-    press(objectEl("frame"), "touch", 410, 110);
-    move("touch", 440, 140);
+    // By its name tab, above the body: a finger on an unselected frame's
+    // body pans the board instead.
+    press(tabEl("map"), "touch", 410, 80);
+    move("touch", 440, 110);
     expect(find("map")).toMatchObject({ x: 430, y: 130 });
     expect(find("map__c1")).toMatchObject({ x: 450, y: 180 });
     expect(find("map__c2")).toMatchObject({ x: 590, y: 180 });
@@ -209,8 +214,8 @@ describe("what goes back with it", () => {
     const plain = frameFixture({ id: "plain", boardId: BOARD, x: 50, y: 300, w: 300, h: 200 });
     const onIt = stickyFixture({ id: "on-it", boardId: BOARD, x: 80, y: 340, w: 60, h: 60, z: 2 });
     renderBoard([plain, onIt]);
-    press(objectEl("frame"), "touch", 60, 310);
-    move("touch", 100, 330);
+    press(tabEl("plain"), "touch", 60, 290);
+    move("touch", 100, 310);
     expect(find("plain")).toMatchObject({ x: 90, y: 320 });
     pinch();
     expect(find("plain")).toMatchObject({ x: 50, y: 300 });

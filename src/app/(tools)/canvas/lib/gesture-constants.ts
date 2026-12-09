@@ -24,6 +24,12 @@ export const LONG_PRESS_SLOP_PX = 8;
 export const DOUBLE_TAP_MS = 300;
 /** Most distance between two taps that still count as a double-tap. */
 export const DOUBLE_TAP_PX = 24;
+/**
+ * How long after a touch double-tap the browser's own `dblclick` for it
+ * is ignored: the touch model already handled the double-tap, and the
+ * object under the finger mustn't run its desktop double-click too.
+ */
+export const TOUCH_DBLCLICK_SHADOW_MS = 500;
 
 /** The slop for a pointer type; an unknown type is treated as a mouse. */
 export function dragSlopPx(pointerType: string): number {

@@ -53,6 +53,10 @@ export interface DragState {
   initialRects: Record<string, Rect>;
   /** When the drag starts (past the press's slop) and its undo step. */
   step?: GestureStep;
+  /** What the press does if it ends as a tap, without ever dragging (the
+   * touch model): edit the object tapped again, or drop objects from the
+   * selection in Select more. */
+  tap?: { edit?: string; remove?: string[] };
 }
 
 export interface ResizeState {
@@ -136,6 +140,10 @@ interface CanvasUiState {
    * Exactly one object can be in inline-edit mode at a time across the
    * whole canvas. Ephemeral — never persisted. */
   editingObjectId: string | null;
+  /** Where a touch double-tap that opened `editingObjectId` landed, in
+   * world coords: a table starts editing the cell under it. Read once by
+   * the object as its editor opens. Ephemeral. */
+  editPoint: (Vec2 & { id: string }) | null;
   /** When set, the local camera tracks this peer's viewport on every
    * presence update. Cleared by any local pan / zoom interaction (so
    * "follow" feels like a soft beacon — you can break out by moving). */
@@ -178,6 +186,7 @@ interface CanvasUiState {
   setSnapToGrid: (v: boolean) => void;
   setSnapToObjects: (v: boolean) => void;
   setEditingObjectId: (id: string | null) => void;
+  setEditPoint: (p: (Vec2 & { id: string }) | null) => void;
   setFollowUserId: (id: string | null) => void;
   toggleFrameBookmark: (boardId: string, frameId: string) => void;
   setPresentationFrameIndex: (i: number | null) => void;
@@ -207,6 +216,7 @@ export const useCanvasStore = create<CanvasUiState>()(
       snapToGrid: false,
       snapToObjects: true,
       editingObjectId: null,
+      editPoint: null,
       followUserId: null,
       frameBookmarks: {},
       presentationFrameIndex: null,
@@ -241,6 +251,7 @@ export const useCanvasStore = create<CanvasUiState>()(
       setSnapToGrid: (v) => set({ snapToGrid: v }),
       setSnapToObjects: (v) => set({ snapToObjects: v }),
       setEditingObjectId: (id) => set({ editingObjectId: id }),
+      setEditPoint: (p) => set({ editPoint: p }),
       setFollowUserId: (id) => set({ followUserId: id }),
       toggleFrameBookmark: (boardId, frameId) => {
         const cur = get().frameBookmarks ?? {};

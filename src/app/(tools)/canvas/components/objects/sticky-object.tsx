@@ -55,6 +55,7 @@ export function StickyObject({
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       data-canvas-object-kind="sticky"
+      data-canvas-object-id={o.id}
       onPointerDown={editing ? undefined : handle}
       onDoubleClick={dblClick}
       style={{

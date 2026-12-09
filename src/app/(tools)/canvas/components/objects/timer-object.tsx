@@ -95,6 +95,7 @@ function TimerObjectImpl({ object: o, selected, onPointerDown, onMutate }: Timer
     <div
       onPointerDown={onPointerDown}
       data-canvas-object-kind="timer"
+      data-canvas-object-id={o.id}
       style={{
         position: "absolute",
         left: 0,

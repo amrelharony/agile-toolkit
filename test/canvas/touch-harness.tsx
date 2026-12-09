@@ -15,13 +15,24 @@
 
 import { useRef } from "react";
 import { vi } from "vitest";
-import type { Camera } from "@/lib/geometry/bbox";
-import { useCanvasTouchGestures } from "@/app/(tools)/canvas/hooks/use-canvas-touch-gestures";
+import type { Camera, Vec2 } from "@/lib/geometry/bbox";
+import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import {
+  useCanvasTouchGestures,
+  type TouchLongPress,
+} from "@/app/(tools)/canvas/hooks/use-canvas-touch-gestures";
 
 export function GestureHarness(props: {
   camera?: Camera;
-  throttledSetCamera?: (c: Camera) => void;
+  throttledSetCamera?: ((c: Camera) => void) & { flush?: () => void };
+  /** The live camera (the store's), which can be ahead of `camera`. */
+  getCamera?: () => Camera;
   setCamera?: (c: Camera) => void;
+  /** What's on the board, for the double-tap's hit test. */
+  objects?: readonly WhiteboardObject[];
+  selection?: readonly string[];
+  onLongPress?: (p: TouchLongPress) => boolean;
+  onObjectDoubleTap?: (id: string, world: Vec2) => void;
 }) {
   const viewportRef = useRef<HTMLDivElement>(null);
   // The viewport sits at (10, 20): client (110, 120) is board (100, 100).
@@ -33,10 +44,14 @@ export function GestureHarness(props: {
     camera: props.camera ?? { x: 0, y: 0, zoom: 1 },
     throttledSetCamera: props.throttledSetCamera ?? (() => {}),
     setCamera: props.setCamera ?? (() => {}),
-    objects: [],
+    objects: props.objects ?? [],
     viewportSize: { w: 400, h: 300 },
     presentationFrameIndex: null,
     anyPenActiveRef,
+    selection: props.selection,
+    getCamera: props.getCamera,
+    onLongPress: props.onLongPress,
+    onObjectDoubleTap: props.onObjectDoubleTap,
   });
   return (
     <div ref={viewportRef} data-testid="viewport">

@@ -35,6 +35,7 @@ export function ImageObject({
     <div
       onPointerDown={handle}
       data-canvas-object-kind="image"
+      data-canvas-object-id={o.id}
       style={{
         position: "absolute",
         left: 0,

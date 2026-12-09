@@ -58,6 +58,7 @@ function CardObjectImpl({
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       data-canvas-object-kind="card"
+      data-canvas-object-id={o.id}
       onPointerDown={editing ? undefined : onPointerDown}
       onDoubleClick={onDoubleClick}
       style={{

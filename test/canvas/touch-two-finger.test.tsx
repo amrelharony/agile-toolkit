@@ -166,28 +166,41 @@ beforeEach(() => {
 });
 
 describe("two fingers on the board belong to the pinch", () => {
-  it("select tool: no marquee between the fingers, and the selection stays", () => {
-    render(<MachineHarness tool="select" />);
-    // One finger on bare board starts a marquee (and clears the selection).
+  it("select tool: no marquee or pan between the fingers, and the selection stays", () => {
+    const throttledSetCamera = vi.fn();
+    render(<MachineHarness tool="select" throttledSetCamera={throttledSetCamera} />);
+    // One finger on bare board is a touch press: no marquee, and the
+    // selection waits for a tap to clear it.
     fireEvent.pointerDown(viewport(), touch(F1, 50, 50));
-    expect(useCanvasStore.getState().marquee).not.toBeNull();
-    expect(useCanvasStore.getState().selection).toEqual([]);
-
-    // The second finger makes it a pinch: the marquee goes, the
-    // selection comes back.
-    fireEvent.pointerDown(viewport(), touch(F2, 150, 50));
     expect(useCanvasStore.getState().marquee).toBeNull();
     expect(useCanvasStore.getState().selection).toEqual(["kept"]);
 
-    // Both fingers drag across the sticky between them: nothing selects.
+    // The second finger makes it a pinch.
+    fireEvent.pointerDown(viewport(), touch(F2, 150, 50));
+
+    // Both fingers drag across the sticky between them: nothing selects,
+    // and the first finger doesn't pan over the pinch's camera.
     for (const x of [70, 90, 110]) {
       fireEvent.pointerMove(viewport(), touch(F1, x, 60));
       fireEvent.pointerMove(viewport(), touch(F2, x + 100, 60));
     }
     fireEvent.pointerUp(viewport(), touch(F1, 110, 60));
     fireEvent.pointerUp(viewport(), touch(F2, 210, 60));
+    expect(throttledSetCamera).not.toHaveBeenCalled();
     expect(useCanvasStore.getState().marquee).toBeNull();
     expect(useCanvasStore.getState().selection).toEqual(["kept"]);
+  });
+
+  it("a pinch over a one-finger pan starts where the pan got to", () => {
+    const flush = vi.fn();
+    const throttledSetCamera = Object.assign(vi.fn(), { flush });
+    render(<MachineHarness tool="select" throttledSetCamera={throttledSetCamera} />);
+    fireEvent.pointerDown(viewport(), touch(F1, 50, 50));
+    fireEvent.pointerMove(viewport(), touch(F1, 80, 50));
+    expect(throttledSetCamera).toHaveBeenLastCalledWith({ x: -30, y: 0, zoom: 1 });
+    // The pan's last frame lands before the pinch reads the camera.
+    fireEvent.pointerDown(viewport(), touch(F2, 150, 50));
+    expect(flush).toHaveBeenCalled();
   });
 
   it("hand tool: the fingers don't pan over the pinch's camera", () => {
@@ -208,7 +221,14 @@ describe("two fingers on the board belong to the pinch", () => {
 
   it("a fresh finger after the pinch is a one-finger gesture again; the mouse never waits", () => {
     let multiTouch: { readonly current: boolean | null } = { current: null };
-    render(<MachineHarness tool="select" multiTouch={(ref) => (multiTouch = ref)} />);
+    const throttledSetCamera = vi.fn();
+    render(
+      <MachineHarness
+        tool="select"
+        throttledSetCamera={throttledSetCamera}
+        multiTouch={(ref) => (multiTouch = ref)}
+      />
+    );
     fireEvent.pointerDown(viewport(), touch(F1, 50, 50));
     fireEvent.pointerDown(viewport(), touch(F2, 150, 50));
     // Object presses read this to ignore the pinch's fingers too.
@@ -226,20 +246,25 @@ describe("two fingers on the board belong to the pinch", () => {
     fireEvent.pointerUp(viewport(), { pointerType: "mouse", pointerId: 9, button: 0 });
     expect(useCanvasStore.getState().marquee).toBeNull();
 
-    // A new first finger starts a marquee again.
-    fireEvent.pointerDown(viewport(), touch({ pointerId: 3, isPrimary: true }, 40, 40));
+    // A new first finger pans the board again.
+    const F3 = { pointerId: 3, isPrimary: true };
+    fireEvent.pointerDown(viewport(), touch(F3, 40, 40));
     expect(multiTouch.current).toBe(false);
-    expect(useCanvasStore.getState().marquee).not.toBeNull();
+    fireEvent.pointerMove(viewport(), touch(F3, 60, 40));
+    expect(throttledSetCamera).toHaveBeenLastCalledWith({ x: -20, y: 0, zoom: 1 });
   });
 
   it("recovers even if a lift was never seen", () => {
-    render(<MachineHarness tool="select" />);
+    const throttledSetCamera = vi.fn();
+    render(<MachineHarness tool="select" throttledSetCamera={throttledSetCamera} />);
     fireEvent.pointerDown(viewport(), touch(F1, 50, 50));
     fireEvent.pointerDown(viewport(), touch(F2, 150, 50));
     // No pointerup reached us (say, the browser took the touch over).
     // The next touch is the primary one of a new sequence: it counts.
-    fireEvent.pointerDown(viewport(), touch({ pointerId: 4, isPrimary: true }, 40, 40));
-    expect(useCanvasStore.getState().marquee).not.toBeNull();
+    const F4 = { pointerId: 4, isPrimary: true };
+    fireEvent.pointerDown(viewport(), touch(F4, 40, 40));
+    fireEvent.pointerMove(viewport(), touch(F4, 60, 40));
+    expect(throttledSetCamera).toHaveBeenCalledWith({ x: -20, y: 0, zoom: 1 });
   });
 });
 

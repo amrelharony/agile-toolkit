@@ -64,6 +64,7 @@ export function MindMapNode({
         onDoubleClick?.();
       }}
       data-canvas-object-kind="mindMapNode"
+      data-canvas-object-id={object.id}
       style={{
         position: "absolute",
         left: 0,

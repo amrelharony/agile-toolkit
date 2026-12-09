@@ -7,14 +7,15 @@ import { claimNextZ } from "@/lib/whiteboard/z-order";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { normalizedRect } from "@/lib/geometry/bbox";
-import type { Rect } from "@/lib/geometry/bbox";
+import type { Rect, Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
-import type {
-  CanvasTool,
-  DragState,
-  ResizeHandle,
-  ResizeState,
-  RotationState,
+import {
+  useCanvasStore,
+  type CanvasTool,
+  type DragState,
+  type ResizeHandle,
+  type ResizeState,
+  type RotationState,
 } from "../use-canvas-store";
 import { resetToolAfterUse } from "../lib/tool-catalog";
 import { createGestureStep } from "../lib/gesture-step";
@@ -27,6 +28,8 @@ import {
 import { writeLiveCardEdit } from "../lib/live-card-writer";
 import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import { isInlineEditable } from "./use-contextual-shortcuts";
+import { useBoardChromeStore } from "./use-board-chrome-store";
+import { isTextBearing, pansAsBoard, titleTabOf } from "../lib/board-hit-test";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
@@ -53,7 +56,16 @@ const isPinchFinger = (e: React.PointerEvent, multiTouchRef: RefObject<boolean>)
  *    to consume).
  *
  *  - `onObjectDoubleClick` — enter inline-edit mode for text-bearing
- *    objects (sticky / text / shape).
+ *    objects (sticky / text / shape), a card's title and a frame's name.
+ *    A touch double-tap passes the board point too, and also edits the
+ *    table cell under the finger.
+ *
+ *  On touch (the touch model), a finger on an unselected frame's or
+ *  kanban's body, or on any object for a read-only user, is a press on
+ *  the board (`onBoardPress`, the pointer machine's): it pans. A second
+ *  tap on the only selected text-bearing object edits it. In Select more
+ *  (use-board-chrome-store) a press adds the object to the selection, a
+ *  tap on a selected one takes it out, and a drag moves them all.
  *
  *  - `onEditObject` — Enter's inline edit for a control (the board's
  *    edit API), by id.
@@ -119,6 +131,8 @@ export function useObjectInteractions(params: {
   logActivity: (kind: string, summary: string) => void;
   // Mode
   readOnly: boolean;
+  /** The pointer machine's touch press on the board (see above). */
+  onBoardPress?: (e: React.PointerEvent, tapSelect?: string) => void;
 }) {
   const {
     boardId,
@@ -148,6 +162,7 @@ export function useObjectInteractions(params: {
     log,
     logActivity,
     readOnly,
+    onBoardPress,
   } = params;
 
   const onObjectPointerDown = useCallback(
@@ -156,8 +171,10 @@ export function useObjectInteractions(params: {
       if (isPinchFinger(e, multiTouchRef)) return;
       // Read-only: allow selection (so viewers can highlight things
       // to talk about in chat) but block every mutating side-effect.
+      // A finger pans for them instead, and selects on a tap.
       if (readOnly) {
-        setSelection([id]);
+        if (e.pointerType === "touch" && onBoardPress) onBoardPress(e, id);
+        else setSelection([id]);
         return;
       }
       if (tool === "hand") return;
@@ -236,10 +253,22 @@ export function useObjectInteractions(params: {
       }
 
       const additive = e.shiftKey || e.metaKey || e.ctrlKey;
+      const touch = e.pointerType === "touch";
+      const selectMore = useBoardChromeStore.getState().selectMore;
       // Group selection expansion: clicking any member of a group
       // selects all members of that group. Hold a modifier to bypass
       // the expansion (select just the clicked member).
       const target = objectsById.get(id);
+      // A finger on a big frame's body would drag the frame away from
+      // under the board it meant to move: until the frame is selected,
+      // its body is board (its name tab, the element itself, always
+      // grabs it).
+      if (touch && tool === "select" && !additive && target && onBoardPress) {
+        if (pansAsBoard(target, titleTabOf(e.target) === id, selection)) {
+          onBoardPress(e);
+          return;
+        }
+      }
       const groupId = !additive && target?.groupId ? target.groupId : null;
       const groupMembers = groupId
         ? objects.filter((o) => o.groupId === groupId).map((o) => o.id)
@@ -248,16 +277,40 @@ export function useObjectInteractions(params: {
       // Decide the new selection synchronously so we can also start
       // dragging immediately without waiting for state to flush.
       let nextSelection: string[];
+      // What a tap (no drag) does when the finger lifts (DragState.tap).
+      let tap: DragState["tap"];
       if (additive) {
         nextSelection = selection.includes(id)
           ? selection.filter((x) => x !== id)
           : [...selection, id];
+      } else if (selectMore) {
+        // Select more: a press adds (its whole group); a selected object
+        // stays put for a drag of the lot, and leaves on a tap.
+        const own = groupMembers && groupMembers.length > 1 ? groupMembers : [id];
+        if (selection.includes(id)) {
+          nextSelection = [...selection];
+          tap = { remove: own };
+        } else {
+          nextSelection = [...selection, ...own.filter((x) => !selection.includes(x))];
+        }
       } else if (groupMembers && groupMembers.length > 1) {
         nextSelection = groupMembers;
       } else if (!selection.includes(id)) {
         nextSelection = [id];
       } else {
         nextSelection = [...selection];
+        // A finger's second tap on the only selected object edits it,
+        // as a double-click does (not a group's member, nor locked).
+        if (
+          touch &&
+          selection.length === 1 &&
+          target &&
+          isTextBearing(target) &&
+          !target.groupId &&
+          !target.locked
+        ) {
+          tap = { edit: id };
+        }
       }
       if (nextSelection !== selection) setSelection(nextSelection);
       // Start a drag (only with select tool and a non-empty selection).
@@ -273,7 +326,15 @@ export function useObjectInteractions(params: {
         anyMovable = true;
         initialRects[sid] = { x: o.x, y: o.y, w: o.w, h: o.h };
       }
-      if (!anyMovable) return;
+      if (!anyMovable) {
+        // Nothing to drag, so the press is the tap: out of Select more's
+        // selection now.
+        if (tap?.remove) {
+          const out = new Set(tap.remove);
+          setSelection(nextSelection.filter((x) => !out.has(x)));
+        }
+        return;
+      }
       // A live board (Sprint board, Story map) carries its cards along,
       // locked ones included: the board lays them out, so they move with
       // it instead of waiting behind until the drag ends.
@@ -311,10 +372,11 @@ export function useObjectInteractions(params: {
         candidateRects.push({ x: o.x, y: o.y, w: o.w, h: o.h });
       }
       dragSnapIndexRef.current = buildSpatialIndex(candidateRects);
-      setDrag({ startWorld: world, initialRects, step });
+      setDrag({ startWorld: world, initialRects, step, ...(tap ? { tap } : {}) });
       viewportRef.current?.setPointerCapture(e.pointerId);
     },
     [
+      onBoardPress,
       tool,
       selection,
       setSelection,
@@ -340,11 +402,17 @@ export function useObjectInteractions(params: {
   );
 
   const onObjectDoubleClick = useCallback(
-    (id: string) => {
+    (id: string, world?: Vec2) => {
       if (readOnly) return;
       const obj = objectsById.get(id);
       if (!obj) return;
+      // A card's title and a frame's name open too. A table opens the
+      // cell under a touch double-tap's board point; a mouse's
+      // double-click reaches its cells directly (TableObject).
       const editable =
+        obj.type === "card" ||
+        obj.type === "frame" ||
+        (world !== undefined && obj.type === "table") ||
         obj.type === "sticky" ||
         obj.type === "text" ||
         obj.type === "rect" ||
@@ -352,8 +420,6 @@ export function useObjectInteractions(params: {
         obj.type === "diamond" ||
         obj.type === "triangle" ||
         // Connectors: double-click anywhere on the path opens label edit.
-        // Frame/kanban/timer/card already have their own edit paths
-        // (label tab / detail modal) so they're handled elsewhere.
         obj.type === "connector" ||
         // Mind-map nodes: double-click opens the node's text editor.
         obj.type === "mindMapNode" ||
@@ -365,6 +431,10 @@ export function useObjectInteractions(params: {
       // fighting a drag mid-mount.
       setDrag(null);
       setMarquee(null);
+      // A table opens the cell under the finger (TableObject reads it).
+      useCanvasStore
+        .getState()
+        .setEditPoint(world && obj.type === "table" ? { id, ...world } : null);
       setEditingObjectId(id);
       // Make sure the object is selected so selection chrome lines up
       // with the editor (and post-edit Esc clears something sane).
@@ -387,6 +457,7 @@ export function useObjectInteractions(params: {
       if (!obj || obj.locked || !isInlineEditable(obj)) return false;
       setDrag(null);
       setMarquee(null);
+      useCanvasStore.getState().setEditPoint(null);
       setEditingObjectId(id);
       if (!(selection.length === 1 && selection[0] === id)) setSelection([id]);
       return true;

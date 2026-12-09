@@ -1,0 +1,296 @@
+"use client";
+
+import type { RefObject } from "react";
+import {
+  ClipboardPaste,
+  Maximize2,
+  MessageCircle,
+  MessageSquareText,
+  SquareDashedMousePointer,
+  StickyNote,
+  Type,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { REACTION_EMOJI } from "../hooks/use-cursor-chat-and-reactions";
+import { BOARD_Z } from "../lib/layers";
+
+/** Who is on the board: what its long-press menu offers follows from it. */
+export type BoardRole = "editor" | "commenter" | "viewer";
+
+/** One row of the board menu (the reactions are one row of six). */
+export type BoardMenuItemId =
+  | "paste"
+  | "addSticky"
+  | "addText"
+  | "comment"
+  | "say"
+  | "react"
+  | "selectAll"
+  | "selectMore"
+  | "fit";
+
+/** What each row runs: the board's own handlers (WhiteboardCanvas). */
+export interface BoardMenuActions {
+  paste: () => void;
+  addSticky: () => void;
+  addText: () => void;
+  comment: () => void;
+  say: () => void;
+  react: (emoji: string) => void;
+  selectAll: () => void;
+  fit: () => void;
+}
+
+/**
+ * The rows for a role, in groups (a separator between each). An editor
+ * gets the lot; a commenter can only view and comment, a viewer only
+ * view, so their menus keep just those rows.
+ */
+export function boardMenuItems(role: BoardRole): BoardMenuItemId[][] {
+  if (role === "viewer") return [["fit"]];
+  if (role === "commenter") return [["comment"], ["fit"]];
+  return [
+    ["paste", "addSticky", "addText"],
+    ["comment", "say", "react"],
+    ["selectAll", "selectMore"],
+    ["fit"],
+  ];
+}
+
+/** What a screen reader calls each quick reaction (REACTION_EMOJI order). */
+export const REACTION_NAMES = ["thumbs up", "heart", "laughing", "party", "thinking", "eyes"];
+
+/**
+ * Where the menu may not go: the board's chrome along its edges (the
+ * toolbar above, the tool rail on the left, the zoom controls below), so
+ * Radix keeps it clear of them as it slides the menu on screen. Fixed
+ * sizes for now; the board's measured safe area replaces them later.
+ */
+export const BOARD_MENU_COLLISION_PADDING = { top: 64, right: 8, bottom: 72, left: 64 };
+
+/** A row is 44 px on touch; the gap to the finger is the menu's sideOffset. */
+const ROW_H = 44;
+const SIDE_OFFSET = 12;
+
+/**
+ * The menu's size on touch: its 44 px rows, a separator between groups
+ * and its padding; as wide as an editor's six 44 px reactions, which
+ * are its widest row.
+ */
+export function boardMenuSize(role: BoardRole): { width: number; height: number } {
+  const groups = boardMenuItems(role);
+  const rows = groups.reduce((n, g) => n + g.length, 0);
+  const reacts = groups.some((g) => g.includes("react"));
+  return {
+    width: reacts ? 6 * ROW_H + 10 : 160,
+    height: rows * ROW_H + (groups.length - 1) * 9 + 8,
+  };
+}
+
+/** Where the board menu opens around the finger (BoardContextMenu's `at`). */
+export interface BoardMenuPlacement {
+  side: "top" | "right";
+  /**
+   * "board": inside the board, clear of its chrome. "screen": anywhere
+   * on screen 8 px from its edges, for a board too small to hold the
+   * menu once its chrome is taken off (a phone's), as the object menu.
+   */
+  within: "board" | "screen";
+}
+
+/**
+ * Which side of the finger the menu opens on, from the room there is:
+ * above it, so the hand doesn't hide it, when the whole menu fits above
+ * or below (Radix flips it); beside it when it fits to one side instead
+ * (Radix flips it left, and slides it up or down); and above again when
+ * it fits neither way, as on a portrait phone, where the menu is too
+ * wide to sit beside a finger: Radix keeps it on screen and it scrolls.
+ */
+export function boardMenuPlacement(
+  role: BoardRole,
+  at: { clientX: number; clientY: number },
+  board: { left: number; top: number; width: number; height: number },
+  screen: { width: number; height: number }
+): BoardMenuPlacement {
+  const { width, height } = boardMenuSize(role);
+  const pad = BOARD_MENU_COLLISION_PADDING;
+  // The board on screen, less its chrome.
+  const inBoard = {
+    left: Math.max(board.left, 0) + pad.left,
+    top: Math.max(board.top, 0) + pad.top,
+    right: Math.min(board.left + board.width, screen.width) - pad.right,
+    bottom: Math.min(board.top + board.height, screen.height) - pad.bottom,
+  };
+  const within =
+    inBoard.right - inBoard.left >= width && inBoard.bottom - inBoard.top >= height
+      ? "board"
+      : "screen";
+  const area =
+    within === "board"
+      ? inBoard
+      : { left: 8, top: 8, right: screen.width - 8, bottom: screen.height - 8 };
+  const above = at.clientY - SIDE_OFFSET - area.top;
+  const below = area.bottom - at.clientY - SIDE_OFFSET;
+  if (Math.max(above, below) >= height) return { side: "top", within };
+  const right = area.right - at.clientX - SIDE_OFFSET;
+  const left = at.clientX - SIDE_OFFSET - area.left;
+  if (Math.max(right, left) >= width) return { side: "right", within };
+  return { side: "top", within };
+}
+
+const ITEM = "pointer-coarse:min-h-11";
+
+const ROWS: Record<
+  Exclude<BoardMenuItemId, "react" | "selectMore">,
+  { label: string; icon: LucideIcon; run: (a: BoardMenuActions) => void }
+> = {
+  paste: { label: "Paste", icon: ClipboardPaste, run: (a) => a.paste() },
+  addSticky: { label: "Add sticky here", icon: StickyNote, run: (a) => a.addSticky() },
+  addText: { label: "Add text here", icon: Type, run: (a) => a.addText() },
+  comment: { label: "Comment here", icon: MessageCircle, run: (a) => a.comment() },
+  say: { label: "Say something", icon: MessageSquareText, run: (a) => a.say() },
+  selectAll: { label: "Select all", icon: SquareDashedMousePointer, run: (a) => a.selectAll() },
+  fit: { label: "Fit", icon: Maximize2, run: (a) => a.fit() },
+};
+
+interface BoardContextMenuProps {
+  /** Where the finger was held, in board viewport px, and where the menu
+   * goes around it (boardMenuPlacement; inside the board unless said);
+   * null while closed. */
+  at:
+    | ({ x: number; y: number } & Pick<BoardMenuPlacement, "side"> & Partial<BoardMenuPlacement>)
+    | null;
+  onClose: () => void;
+  role: BoardRole;
+  actions: BoardMenuActions;
+  /** Select more is on (use-board-chrome-store). */
+  selectMore: boolean;
+  onSelectMoreChange: (on: boolean) => void;
+  /** The board viewport: the menu stays inside it and focus returns to it. */
+  viewportRef: RefObject<HTMLDivElement | null>;
+}
+
+/**
+ * The long-press menu for bare board on touch screens: a finger held on
+ * the board (the pointer machine's touch press) opens it where it was
+ * held, as the object menu opens for a selection. Its rows reach what a
+ * mouse user does by right-click, shortcut or toolbar: paste, add a
+ * sticky or text there, comment, cursor chat and reactions, select all
+ * or Select more, fit.
+ *
+ * Portalled to <body> for now, so it carries the board's theme class
+ * (`board-stage`): on the comic's paper it stays dark, like the board.
+ */
+export function BoardContextMenu({
+  at,
+  onClose,
+  role,
+  actions,
+  selectMore,
+  onSelectMoreChange,
+  viewportRef,
+}: BoardContextMenuProps) {
+  const groups = boardMenuItems(role);
+  const onScreen = at?.within === "screen";
+  return (
+    <DropdownMenu
+      open={at !== null}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      // Non-modal, like the object menu: the finger that opened it lifts
+      // on the board, and a modal menu's `pointer-events: none` on <body>
+      // could swallow it.
+      modal={false}
+    >
+      <DropdownMenuTrigger asChild>
+        {/* Anchor only: a 1 px point where the finger was held. */}
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden="true"
+          // Names the menu too (Radix labels the content by its trigger).
+          aria-label="Board actions"
+          data-canvas-export-ignore="true"
+          className="pointer-events-none absolute h-px w-px opacity-0"
+          style={{ left: at?.x ?? 0, top: at?.y ?? 0 }}
+        />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        className="board-stage"
+        // Over the board's own layers; inline for the reason the object
+        // menu gives (cn() doesn't know the theme's named z values).
+        style={{ zIndex: BOARD_Z.boardMenu }}
+        side={at?.side ?? "top"}
+        align="center"
+        sideOffset={SIDE_OFFSET}
+        collisionBoundary={onScreen ? undefined : viewportRef.current}
+        collisionPadding={onScreen ? 8 : BOARD_MENU_COLLISION_PADDING}
+        onFocusOutside={(e) => e.preventDefault()}
+        // Back to the board, unless a row opened something that took
+        // focus (Say something's composer): Radix moves focus after the
+        // row has run, and would pull it out of that field.
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          const active = document.activeElement;
+          if (!active || active === document.body) {
+            viewportRef.current?.focus({ preventScroll: true });
+          }
+        }}
+      >
+        {groups.map((group, i) => (
+          <DropdownMenuGroup key={group.join("-")}>
+            {i > 0 && <DropdownMenuSeparator />}
+            {group.map((id) => {
+              if (id === "react") {
+                return (
+                  <div key={id} role="group" aria-label="React" className="flex">
+                    {REACTION_EMOJI.map((emoji, n) => (
+                      <DropdownMenuItem
+                        key={emoji}
+                        aria-label={`React ${REACTION_NAMES[n]}`}
+                        className="flex-1 justify-center px-1 text-base pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                        onSelect={() => actions.react(emoji)}
+                      >
+                        <span aria-hidden="true">{emoji}</span>
+                      </DropdownMenuItem>
+                    ))}
+                  </div>
+                );
+              }
+              if (id === "selectMore") {
+                return (
+                  <DropdownMenuCheckboxItem
+                    key={id}
+                    className={ITEM}
+                    checked={selectMore}
+                    onCheckedChange={(v) => onSelectMoreChange(v === true)}
+                  >
+                    Select more
+                  </DropdownMenuCheckboxItem>
+                );
+              }
+              const row = ROWS[id];
+              const Icon = row.icon;
+              return (
+                <DropdownMenuItem key={id} className={ITEM} onSelect={() => row.run(actions)}>
+                  <Icon aria-hidden="true" />
+                  {row.label}
+                </DropdownMenuItem>
+              );
+            })}
+          </DropdownMenuGroup>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

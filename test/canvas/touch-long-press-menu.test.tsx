@@ -21,6 +21,15 @@ import {
   CanvasObjectMenu,
   objectMenuSide,
 } from "@/app/(tools)/canvas/components/canvas-object-menu";
+import {
+  BoardContextMenu,
+  BOARD_MENU_COLLISION_PADDING,
+  boardMenuItems,
+  boardMenuPlacement,
+  boardMenuSize,
+  type BoardMenuActions,
+  type BoardRole,
+} from "@/app/(tools)/canvas/components/board-context-menu";
 import { GestureHarness, touchPointer } from "./touch-harness";
 
 beforeAll(() => {
@@ -108,6 +117,55 @@ describe("useCanvasTouchGestures: long-press", () => {
   it("a mouse right-click isn't a long-press", () => {
     const e = new MouseEvent("contextmenu", { bubbles: true, button: 2 });
     expect(isCanvasLongPress(e)).toBe(false);
+  });
+
+  it("asks onLongPress first: a hold it takes sends no contextmenu", () => {
+    vi.useFakeTimers();
+    const onLongPress = vi.fn(() => true);
+    render(<GestureHarness onLongPress={onLongPress} />);
+    const item = screen.getByTestId("item");
+    withHit(
+      () => item,
+      () => {
+        const seen: Event[] = [];
+        item.addEventListener("contextmenu", (e) => seen.push(e));
+        item.dispatchEvent(touchPointer("pointerdown"));
+        vi.advanceTimersByTime(500);
+        expect(onLongPress).toHaveBeenCalledWith({ pointerId: 1, clientX: 50, clientY: 60 });
+        expect(seen).toEqual([]);
+      }
+    );
+  });
+
+  it("sends the contextmenu (the object menu's) when onLongPress passes", () => {
+    vi.useFakeTimers();
+    const onLongPress = vi.fn(() => false);
+    render(<GestureHarness onLongPress={onLongPress} />);
+    const item = screen.getByTestId("item");
+    withHit(
+      () => item,
+      () => {
+        const seen: boolean[] = [];
+        item.addEventListener("contextmenu", (e) => seen.push(isCanvasLongPress(e)));
+        item.dispatchEvent(touchPointer("pointerdown"));
+        vi.advanceTimersByTime(500);
+        expect(onLongPress).toHaveBeenCalledTimes(1);
+        expect(seen).toEqual([true]);
+      }
+    );
+  });
+
+  it("isn't started by a finger that lands beside another", () => {
+    vi.useFakeTimers();
+    const onLongPress = vi.fn(() => true);
+    render(<GestureHarness onLongPress={onLongPress} />);
+    const item = screen.getByTestId("item");
+    // The first finger is on a control, so it holds no press of its own.
+    const button = screen.getByRole("button", { name: "Duplicate selection" });
+    button.dispatchEvent(touchPointer("pointerdown", { isPrimary: true }));
+    item.dispatchEvent(touchPointer("pointerdown", { pointerId: 2 }));
+    vi.advanceTimersByTime(600);
+    expect(onLongPress).not.toHaveBeenCalled();
   });
 });
 
@@ -228,5 +286,199 @@ describe("CanvasObjectMenu", () => {
     });
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(e.defaultPrevented).toBe(false);
+  });
+});
+
+function fakeBoardActions() {
+  return {
+    paste: vi.fn(),
+    addSticky: vi.fn(),
+    addText: vi.fn(),
+    comment: vi.fn(),
+    say: vi.fn(),
+    react: vi.fn(),
+    selectAll: vi.fn(),
+    fit: vi.fn(),
+  } satisfies BoardMenuActions;
+}
+
+function BoardMenuHarness(props: {
+  role: BoardRole;
+  actions: BoardMenuActions;
+  selectMore?: boolean;
+  onSelectMoreChange?: (on: boolean) => void;
+  onClose?: () => void;
+}) {
+  const viewportRef = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={viewportRef} data-testid="viewport" tabIndex={-1}>
+      <BoardContextMenu
+        at={{ x: 120, y: 200, side: "top" }}
+        onClose={props.onClose ?? (() => {})}
+        role={props.role}
+        actions={props.actions}
+        selectMore={props.selectMore ?? false}
+        onSelectMoreChange={props.onSelectMoreChange ?? (() => {})}
+        viewportRef={viewportRef}
+      />
+    </div>
+  );
+}
+
+describe("BoardContextMenu", () => {
+  /** Every row, plain and checkbox, in order. */
+  const menuRows = (menu: HTMLElement) =>
+    Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemcheckbox"]'));
+  const rows = (menu: HTMLElement) =>
+    menuRows(menu).map((el) => el.getAttribute("aria-label") ?? el.textContent);
+
+  it("gives an editor everything, in groups", () => {
+    render(<BoardMenuHarness role="editor" actions={fakeBoardActions()} />);
+    const menu = screen.getByRole("menu", { name: "Board actions" });
+    expect(rows(menu)).toEqual([
+      "Paste",
+      "Add sticky here",
+      "Add text here",
+      "Comment here",
+      "Say something",
+      "React thumbs up",
+      "React heart",
+      "React laughing",
+      "React party",
+      "React thinking",
+      "React eyes",
+      "Select all",
+      "Select more",
+      "Fit",
+    ]);
+    expect(within(menu).getAllByRole("separator")).toHaveLength(3);
+    // The reactions are one row, named as a group.
+    expect(within(menu).getByRole("group", { name: "React" })).toHaveClass("flex");
+    // Every row reaches 44 px on touch.
+    for (const row of menuRows(menu)) expect(row).toHaveClass("pointer-coarse:min-h-11");
+  });
+
+  it("keeps a commenter to viewing and commenting, a viewer to viewing", () => {
+    expect(boardMenuItems("commenter")).toEqual([["comment"], ["fit"]]);
+    expect(boardMenuItems("viewer")).toEqual([["fit"]]);
+    render(<BoardMenuHarness role="viewer" actions={fakeBoardActions()} />);
+    expect(rows(screen.getByRole("menu"))).toEqual(["Fit"]);
+  });
+
+  it("is dark like the board, over the board's layers, clear of its chrome", () => {
+    render(<BoardMenuHarness role="editor" actions={fakeBoardActions()} />);
+    const menu = screen.getByRole("menu", { name: "Board actions" });
+    // Portalled to <body> (for now), so it carries the board's theme class.
+    expect(menu).toHaveClass("board-stage", "bg-popover");
+    expect(menu.closest('[data-testid="viewport"]')).toBeNull();
+    expect(menu.style.zIndex).toBe("10000");
+    expect(BOARD_MENU_COLLISION_PADDING).toEqual({ top: 64, right: 8, bottom: 72, left: 64 });
+  });
+
+  it("runs each row's handler", () => {
+    const actions = fakeBoardActions();
+    const { unmount } = render(<BoardMenuHarness role="editor" actions={actions} />);
+    fireEvent.click(screen.getByRole("menuitem", { name: "React party" }));
+    expect(actions.react).toHaveBeenCalledWith("🎉");
+    unmount();
+    for (const [name, key] of [
+      ["Paste", "paste"],
+      ["Add sticky here", "addSticky"],
+      ["Add text here", "addText"],
+      ["Comment here", "comment"],
+      ["Say something", "say"],
+      ["Select all", "selectAll"],
+      ["Fit", "fit"],
+    ] as const) {
+      const { unmount: close } = render(<BoardMenuHarness role="editor" actions={actions} />);
+      fireEvent.click(screen.getByRole("menuitem", { name }));
+      expect(actions[key]).toHaveBeenCalledTimes(1);
+      close();
+    }
+  });
+
+  it("turns Select more on and off", () => {
+    const onSelectMoreChange = vi.fn();
+    const { rerender } = render(
+      <BoardMenuHarness
+        role="editor"
+        actions={fakeBoardActions()}
+        onSelectMoreChange={onSelectMoreChange}
+      />
+    );
+    const item = screen.getByRole("menuitemcheckbox", { name: "Select more" });
+    expect(item).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(item);
+    expect(onSelectMoreChange).toHaveBeenCalledWith(true);
+    rerender(
+      <BoardMenuHarness
+        role="editor"
+        actions={fakeBoardActions()}
+        selectMore
+        onSelectMoreChange={onSelectMoreChange}
+      />
+    );
+    expect(screen.getByRole("menuitemcheckbox", { name: "Select more" })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+  });
+
+  describe("placement", () => {
+    const at = (clientX: number, clientY: number) => ({ clientX, clientY });
+    const menu = boardMenuSize("editor");
+
+    it("measures an editor's menu: nine 44 px rows, six reactions wide", () => {
+      expect(menu).toEqual({ width: 274, height: 431 });
+    });
+
+    it("opens above the finger inside the board, clear of its chrome, on a desktop", () => {
+      const board = { left: 200, top: 150, width: 1100, height: 700 };
+      const screen = { width: 1440, height: 900 };
+      expect(boardMenuPlacement("editor", at(700, 300), board, screen)).toEqual({
+        side: "top",
+        within: "board",
+      });
+      // Mid-board it fits neither above nor below the finger: beside it.
+      expect(boardMenuPlacement("editor", at(700, 500), board, screen)).toEqual({
+        side: "right",
+        within: "board",
+      });
+    });
+
+    it.each([
+      ["375 x 667", { width: 375, height: 667 }, { left: 0, top: 100, width: 375, height: 520 }],
+      ["390 x 844", { width: 390, height: 844 }, { left: 0, top: 100, width: 390, height: 700 }],
+    ])("never opens beside a finger it can't fit beside, on a %s phone", (_size, screen, board) => {
+      // The reported case: mid-screen, where it used to run 92 px off it.
+      expect(boardMenuPlacement("editor", at(180, 330), board, screen).side).toBe("top");
+      for (let x = 0; x <= screen.width; x += 5) {
+        for (let y = board.top; y <= board.top + board.height; y += 5) {
+          const p = boardMenuPlacement("editor", at(x, y), board, screen);
+          if (p.side !== "right") continue;
+          const room = p.within === "screen" ? 8 : BOARD_MENU_COLLISION_PADDING.right;
+          const rightOk = x + 12 + menu.width <= screen.width - room;
+          const leftOk = x - 12 - menu.width >= 8;
+          expect(rightOk || leftOk, `beside at (${x}, ${y})`).toBe(true);
+        }
+      }
+    });
+
+    it("takes the whole screen on a landscape phone, beside the finger", () => {
+      // The board is about 300 px tall: less its chrome, it held ~4 rows.
+      const board = { left: 0, top: 60, width: 812, height: 300 };
+      const screen = { width: 812, height: 375 };
+      expect(boardMenuPlacement("editor", at(400, 200), board, screen)).toEqual({
+        side: "right",
+        within: "screen",
+      });
+    });
+
+    it("fits a viewer's one row above the finger anywhere", () => {
+      const board = { left: 0, top: 60, width: 812, height: 300 };
+      expect(
+        boardMenuPlacement("viewer", at(187, 200), board, { width: 812, height: 375 })
+      ).toEqual({ side: "top", within: "board" });
+    });
   });
 });

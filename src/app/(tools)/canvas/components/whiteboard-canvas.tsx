@@ -5,7 +5,8 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { rafThrottle } from "@/lib/utils/throttle";
 import { normalizedRect, rectUnion } from "@/lib/geometry/bbox";
-import type { Rect } from "@/lib/geometry/bbox";
+import type { Rect, Vec2 } from "@/lib/geometry/bbox";
+import { fire } from "@/lib/haptics/engine";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { wbId } from "@/lib/whiteboard/clipboard";
 import { claimNextZ, claimZRange } from "@/lib/whiteboard/z-order";
@@ -37,6 +38,7 @@ import {
   SpotlightCutout,
   ConnectorBanner,
   EmptyCanvasHint,
+  HoldRing,
 } from "./canvas-overlays";
 import { CanvasWorldLayer } from "./canvas-world-layer";
 import { GridBackground } from "./grid-background";
@@ -76,6 +78,16 @@ import { useCanvasTouchGestures } from "../hooks/use-canvas-touch-gestures";
 import { useBoardPinchGuard } from "../hooks/use-board-pinch-guard";
 import { CanvasObjectMenu } from "./canvas-object-menu";
 import { CanvasTouchTips } from "./canvas-touch-tips";
+import {
+  BoardContextMenu,
+  boardMenuPlacement,
+  type BoardMenuActions,
+  type BoardMenuPlacement,
+  type BoardRole,
+} from "./board-context-menu";
+import { SelectMorePill } from "./select-more-pill";
+import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
+import type { TouchLongPress } from "../hooks/use-canvas-touch-gestures";
 
 interface WhiteboardCanvasProps {
   boardId: string;
@@ -234,6 +246,26 @@ export function WhiteboardCanvas({
   const [chatComposerScreen, setChatComposerScreen] = useState<{ x: number; y: number } | null>(
     null
   );
+  // The board's long-press menu, where a finger was held on bare board
+  // (viewport px, plus the client and board points its rows act at), and
+  // the ring under that finger while it's held. Touch only.
+  const [boardMenu, setBoardMenu] = useState<
+    | ({
+        x: number;
+        y: number;
+        clientX: number;
+        clientY: number;
+        world: Vec2;
+      } & BoardMenuPlacement)
+    | null
+  >(null);
+  const [holdAt, setHoldAt] = useState<{ x: number; y: number } | null>(null);
+  // Select more (the board menu turns it on): a finger adds each object
+  // it presses. Not kept past this board, nor past the Select tool.
+  const selectMore = useBoardChromeStore((s) => s.selectMore);
+  const setSelectMore = useBoardChromeStore((s) => s.setSelectMore);
+  // Who's on the board, for that menu's rows.
+  const boardRole: BoardRole = readOnly ? (canComment ? "commenter" : "viewer") : "editor";
   const { log } = useHistoryLogger("canvas");
   const { pushSnapshot, pushUndoEffect, discardSnapshot, undo, redo } = useCanvasUndoStack(boardId);
 
@@ -258,8 +290,14 @@ export function WhiteboardCanvas({
       setPreviewCursor(null);
       setCardDetailId(null);
       setActiveCommentThreadId(null);
+      setBoardMenu(null);
+      setHoldAt(null);
+      setSelectMore(false);
     };
-  }, [boardId]);
+  }, [boardId, setSelectMore]);
+  useEffect(() => {
+    if (tool !== "select") setSelectMore(false);
+  }, [tool, setSelectMore]);
 
   // Tool-switch cleanup: ending the gesture-in-progress when the user
   // presses a tool shortcut (e.g. 'N' for sticky) while a marquee or
@@ -472,7 +510,7 @@ export function WhiteboardCanvas({
   const zoomActions = useKeyboardZoomActions({ camera, setCamera, size, objectsRef });
   // The same moves, and fitting a rect, for controls outside the board;
   // viewers too.
-  usePublishBoardViewApi({ zoomActions, setCamera, size });
+  const boardView = usePublishBoardViewApi({ zoomActions, setCamera, size });
 
   // rAF-throttled setCamera so wheel + pan don't thrash React.
   const throttledSetCamera = useRef(rafThrottle(setCamera)).current;
@@ -557,12 +595,18 @@ export function WhiteboardCanvas({
   // first-visit touch tips) also read from this same instance.
   const inputClass = useInputClass();
 
-  // Touch gestures (pinch zoom, two-finger pan, double-tap fit, long-press
-  // context menu). Gated on pointerType === "touch" inside the hook so
+  // Touch gestures (pinch zoom, two-finger pan, double-tap edit or fit,
+  // long-press menus). Gated on pointerType === "touch" inside the hook so
   // mouse / pen never collide with the existing wheel + pointer machine,
   // and gated on `anyPenActive === 0` so palm touches during stylus
   // inking don't zoom or pan the board.
-  useCanvasTouchGestures({
+  //
+  // A long-press goes to the pointer machine first (a hold on bare board
+  // is its own) and a double-tap on an object to its edit; both are
+  // wired further down, so they're reached through these refs.
+  const boardLongPressRef = useRef<(p: TouchLongPress) => boolean>(() => false);
+  const objectDoubleTapRef = useRef<(id: string, world: Vec2) => void>(() => {});
+  const { cancelPress: cancelTouchPress } = useCanvasTouchGestures({
     viewportRef,
     viewportRectRef,
     camera,
@@ -572,6 +616,10 @@ export function WhiteboardCanvas({
     viewportSize: size,
     presentationFrameIndex,
     anyPenActiveRef: inputClass.anyPenActiveRef,
+    selection,
+    getCamera: () => useCanvasStore.getState().camera,
+    onLongPress: (p) => boardLongPressRef.current(p),
+    onObjectDoubleTap: (id, world) => objectDoubleTapRef.current(id, world),
   });
   // The page itself can zoom now (no viewport lock on /canvas); a pinch
   // that starts on the board stays the board's.
@@ -955,6 +1003,39 @@ export function WhiteboardCanvas({
   // ref to push live samples at < 1 frame latency.
   const wetInkApiRef = useRef<WetInkApi | null>(null);
 
+  // A finger held on bare board: the ring under it, and a buzz where the
+  // phone can (lib/haptics: off with reduced motion or in the settings).
+  const onHold = useCallback(
+    (at: { clientX: number; clientY: number } | null) => {
+      const rect = viewportRectRef.current;
+      if (!at || !rect) {
+        setHoldAt(null);
+        return;
+      }
+      setHoldAt({ x: at.clientX - rect.left, y: at.clientY - rect.top });
+      fire("long-press-confirm");
+    },
+    [viewportRectRef]
+  );
+  const openBoardMenu = useCallback(
+    (at: { clientX: number; clientY: number; world: Vec2 }) => {
+      const rect = viewportRectRef.current;
+      if (!rect || useCanvasStore.getState().presentationFrameIndex !== null) return;
+      setBoardMenu({
+        x: at.clientX - rect.left,
+        y: at.clientY - rect.top,
+        ...boardMenuPlacement(boardRole, at, rect, {
+          width: window.innerWidth,
+          height: window.innerHeight,
+        }),
+        clientX: at.clientX,
+        clientY: at.clientY,
+        world: at.world,
+      });
+    },
+    [viewportRectRef, boardRole]
+  );
+
   // The canvas pointer state machine owns the three viewport pointer
   // handlers + every ref they share (pan latches, lasso fast-path,
   // drag-create origin, snap index). Returns the refs that the
@@ -963,6 +1044,8 @@ export function WhiteboardCanvas({
     onCanvasPointerDown,
     onCanvasPointerMove,
     onCanvasPointerUp,
+    onBoardPress,
+    onTouchLongPress,
     dragSnapIndexRef,
     lastPointerRef,
     lassoRafRef,
@@ -1015,11 +1098,17 @@ export function WhiteboardCanvas({
     setPreviewCursor,
     setActiveCommentThreadId,
     addObjectAt,
+    cancelTouchPress,
+    onHold,
+    openBoardMenu,
     pushSnapshot,
     pushUndoEffect,
     log,
     logActivity,
   });
+  useEffect(() => {
+    boardLongPressRef.current = onTouchLongPress;
+  }, [onTouchLongPress]);
 
   useCursorChatAndReactions({
     chatComposerScreen,
@@ -1051,6 +1140,7 @@ export function WhiteboardCanvas({
   // does) so the object doesn't follow the finger under the open menu.
   const onObjectMenuOpen = useCallback(() => {
     if (useCanvasStore.getState().drag) setDrag(null);
+    fire("long-press-confirm");
   }, [setDrag]);
   const selectionAllLocked = useMemo(
     () => selection.length > 0 && selection.every((id) => objectsById.get(id)?.locked),
@@ -1141,7 +1231,14 @@ export function WhiteboardCanvas({
     log,
     logActivity,
     readOnly,
+    onBoardPress,
   });
+  useEffect(() => {
+    // In Select more a tap adds or takes out, so two of them edit nothing.
+    objectDoubleTapRef.current = (id, world) => {
+      if (!useBoardChromeStore.getState().selectMore) onObjectDoubleClick(id, world);
+    };
+  }, [onObjectDoubleClick]);
 
   // Mind-map Tab/Enter/Shift+Tab routing — wired through every
   // mind-map node's inline editor. Owns layout + selection +
@@ -1228,6 +1325,41 @@ export function WhiteboardCanvas({
     },
   });
 
+  // The board menu's rows, at the point the finger was held.
+  const boardMenuActions = useMemo<BoardMenuActions>(() => {
+    const at = boardMenu;
+    const world = at?.world ?? { x: 0, y: 0 };
+    return {
+      // Centred where the finger was held, so the copy lands in view.
+      paste: () => objectActions.paste(at?.world),
+      addSticky: () => addObjectAt(world.x, world.y, "sticky"),
+      addText: () => addObjectAt(world.x, world.y, "text"),
+      comment: () => {
+        if (readOnly && !canComment) return;
+        const threadId = wbId("wbc");
+        upsertCommentThread({ id: threadId, boardId, x: world.x, y: world.y, comments: [] });
+        setActiveCommentThreadId(threadId);
+      },
+      say: () => {
+        if (at) setChatComposerScreen({ x: at.clientX, y: at.clientY });
+      },
+      react: (emoji) =>
+        publish({ reaction: { emoji, x: world.x, y: world.y, expiresAt: Date.now() + 6_000 } }),
+      selectAll: () => objectActions.selectAll(),
+      fit: () => boardView.fitToContent(),
+    };
+  }, [
+    boardMenu,
+    objectActions,
+    addObjectAt,
+    readOnly,
+    canComment,
+    upsertCommentThread,
+    boardId,
+    publish,
+    boardView,
+  ]);
+
   /**
    * World-space rect currently visible in the viewport. Used by the
    * connector layer for viewport culling — connectors whose AABB lies
@@ -1301,7 +1433,13 @@ export function WhiteboardCanvas({
     });
   }, [sortedObjects, viewportWorld, selectionSet, editingObjectId]);
 
-  const cursor = tool === "hand" ? "grab" : tool === "select" ? "default" : "crosshair";
+  // A viewer's drag pans the board, whatever the tool.
+  const cursor =
+    tool === "hand" || (readOnly && !canComment)
+      ? "grab"
+      : tool === "select"
+        ? "default"
+        : "crosshair";
 
   return (
     // role="application": the board owns its keyboard model (Tab cycles
@@ -1326,13 +1464,15 @@ export function WhiteboardCanvas({
       // keyboard shortcut routes through it); without a visible focus
       // ring, keyboard-only users couldn't tell when focus had landed
       // here vs nested element vs lost (WCAG 2.4.7).
-      // touch-none: one finger draws / drags / marquees and two fingers
+      // touch-none: one finger pans, draws or drags and two fingers
       // pinch or pan the board, so a touch here never scrolls or zooms
       // the page. That is also what keeps the page's own pinch-zoom (no
       // longer locked on /canvas) off the board. The stage is capped
       // below the screen's height (canvas-client), so there is always
       // page around it to scroll from.
-      className="relative h-full w-full overflow-hidden bg-bg select-none touch-none focus:outline-none focus-visible:outline-2 focus-visible:outline-accent focus-visible:[outline-offset:-2px]"
+      // No callout either: iOS's own long-press menu (copy, look up) would
+      // open over the board's.
+      className="relative h-full w-full overflow-hidden bg-bg select-none touch-none [-webkit-touch-callout:none] focus:outline-none focus-visible:outline-2 focus-visible:outline-accent focus-visible:[outline-offset:-2px]"
       // R8: wheel handler is attached natively via useEffect (passive:false)
       // so we can call preventDefault. React's synthetic onWheel is passive.
       onWheel={onWheel}
@@ -1480,6 +1620,19 @@ export function WhiteboardCanvas({
         />
       )}
 
+      {/* Touch long-press menu for bare board (every role, its own rows). */}
+      <BoardContextMenu
+        at={boardMenu}
+        onClose={() => setBoardMenu(null)}
+        role={boardRole}
+        actions={boardMenuActions}
+        selectMore={selectMore}
+        onSelectMoreChange={setSelectMore}
+        viewportRef={viewportRef}
+      />
+      <HoldRing at={holdAt} />
+      {!readOnly && <SelectMorePill />}
+
       {/* Marquee — only renders while a marquee drag is in progress. */}
       {marquee && <Marquee marquee={marquee} camera={camera} />}
 
@@ -1585,14 +1738,15 @@ export function WhiteboardCanvas({
 
       <ConnectorBanner tool={tool} pendingConnectorFromId={pendingConnectorFromId} />
 
-      <EmptyCanvasHint objectCount={objects.length} />
+      {/* Select more's pill takes the hint's place on touch while it's on. */}
+      {!(selectMore && !readOnly) && <EmptyCanvasHint objectCount={objects.length} />}
 
       {/* First-visit touch tips, inside the board (was a bottom toast
           over the tool rail and Amr). They wait for the board's first
           object: an empty board shows the "Start your board" card
           (canvas-client), which sits in the tips' band on a phone or a
           short landscape board, and its hint (EmptyCanvasHint) already
-          gives the pinch and two-finger pan. Back to empty, they go. */}
+          gives the drag to pan and the pinch. Back to empty, they go. */}
       {objects.length > 0 && <CanvasTouchTips enabled={inputClass.isCoarse} readOnly={readOnly} />}
     </div>
   );

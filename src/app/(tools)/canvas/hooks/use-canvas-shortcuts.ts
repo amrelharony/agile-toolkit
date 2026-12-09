@@ -23,7 +23,7 @@ import {
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
-import type { Camera, Rect } from "@/lib/geometry/bbox";
+import type { Camera, Rect, Vec2 } from "@/lib/geometry/bbox";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import type { CanvasTool } from "../use-canvas-store";
 import type { CanvasUndoEffect } from "../use-undo-stack";
@@ -92,7 +92,12 @@ export interface BoardEdits {
 export interface BoardEditApi extends CanvasObjectActions, Omit<BoardEdits, "mindMapStructural"> {
   selectAll: () => void;
   cut: () => void;
-  paste: () => void;
+  /**
+   * Cmd+V's paste: offset from where the copies were. With `at` (a board
+   * point, as the board menu's Paste gives where the finger was held),
+   * centred there instead, so it lands in view.
+   */
+  paste: (at?: Vec2) => void;
   group: () => void;
   ungroup: () => void;
   /** Esc: ends the gesture in progress, or clears the selection. */
@@ -105,11 +110,12 @@ export interface BoardEditApi extends CanvasObjectActions, Omit<BoardEdits, "min
   mindMapStructural: (nodeId: string, action: MindMapAction, committedText?: string) => void;
 }
 
-/** Every keymap action this hook owns (the zoom chords come from the caller). */
+/** Every keymap action this hook owns (the zoom chords come from the
+ * caller), and a paste at a board point for the board menu. */
 type BoardHandlers = Omit<
   CanvasShortcutActions,
   "setTool" | "zoomIn" | "zoomOut" | "resetZoom" | "fitToContent"
->;
+> & { pasteAt: (at: Vec2) => void };
 
 // The open, editable board's actions, for controls rendered outside
 // WhiteboardCanvas (the zoom bar is a sibling in canvas-client and the
@@ -437,6 +443,22 @@ export function useCanvasShortcuts(params: {
       upsertMany(updates);
     };
 
+    // Paste: offset from the copied objects, or centred on `pasteAt`.
+    const pasteFrom = (pasteAt?: Vec2) => {
+      void (async () => {
+        const pasted = await readClipboardObjects(boardId, pasteAt ? { pasteAt } : {});
+        if (pasted.length === 0) return;
+        pushSnapshot();
+        // O(1) read via cached topZRef instead of scanning the
+        // entire object list.
+        const topZ = topZRef.current ?? 0;
+        const repositioned = pasted.map((p, i) => ({ ...p, z: topZ + i + 1 }));
+        upsertMany(repositioned);
+        log(CANVAS_ACTIONS.OBJECTS_PASTED, { count: repositioned.length });
+        setSelection(repositioned.map((p) => p.id));
+      })();
+    };
+
     // ReadOnly-gated wrapper: any callback wrapped here is a no-op in
     // viewer/commenter mode. Defense-in-depth — even if a key reaches
     // the handler, the mutation is silenced. Non-mutating shortcuts
@@ -493,20 +515,8 @@ export function useCanvasShortcuts(params: {
         logActivity("cut", sel.length === 1 ? `Cut ${sel[0].type}` : `Cut ${sel.length} objects`);
         clearSelection();
       }),
-      paste: guardMut(() => {
-        void (async () => {
-          const pasted = await readClipboardObjects(boardId);
-          if (pasted.length === 0) return;
-          pushSnapshot();
-          // O(1) read via cached topZRef instead of scanning the
-          // entire object list.
-          const topZ = topZRef.current ?? 0;
-          const repositioned = pasted.map((p, i) => ({ ...p, z: topZ + i + 1 }));
-          upsertMany(repositioned);
-          log(CANVAS_ACTIONS.OBJECTS_PASTED, { count: repositioned.length });
-          setSelection(repositioned.map((p) => p.id));
-        })();
-      }),
+      paste: guardMut(() => pasteFrom()),
+      pasteAt: guardMut((at: Vec2) => pasteFrom(at)),
       duplicate: guardMut(() => {
         const all = objectsRef.current ?? [];
         const sel = withoutLiveChildren(
@@ -654,7 +664,7 @@ export function useCanvasShortcuts(params: {
       redo: () => handlersRef.current.redo(),
       selectAll: () => handlersRef.current.selectAll(),
       cut: () => handlersRef.current.cut(),
-      paste: () => handlersRef.current.paste(),
+      paste: (at) => (at ? handlersRef.current.pasteAt(at) : handlersRef.current.paste()),
       group: () => handlersRef.current.groupSelection(),
       ungroup: () => handlersRef.current.ungroupSelection(),
       cancel: () => handlersRef.current.cancel(),

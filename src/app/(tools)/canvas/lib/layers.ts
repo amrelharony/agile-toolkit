@@ -80,10 +80,14 @@ export const BOARD_Z = {
   alignToolbar: 9997,
   /** The property bar over a selection. */
   propertyPanel: 9997,
+  /** "Selecting more · Done" while Select more is on. */
+  selectMorePill: 9997,
   /** The selection's outline. */
   selectionOutline: 9998,
   /** The marquee and the lasso. */
   marquee: 9999,
+  /** The ring under a finger held on the board (the long-press). */
+  holdRing: 9999,
   /** The stem from a selection to its rotation handle. */
   rotationStem: 9999,
   /** Resize and rotation handles. */
@@ -92,6 +96,8 @@ export const BOARD_Z = {
   lassoFullNote: 10000,
   /** The object menu (long-press / right-click). */
   objectMenu: 10000,
+  /** The board's long-press menu (Paste, Add sticky here, Fit …). */
+  boardMenu: 10000,
 
   // ── Over the page (classes) ──
   /** The property bar's Tags popover. */
