@@ -17,6 +17,10 @@ import { memo, useEffect, useState } from "react";
 import { Play, Pause, RotateCcw, Timer as TimerIcon } from "lucide-react";
 import type { WhiteboardTimer } from "@/lib/stores/workspace-types";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
+import {
+  WORLD_TOUCH_HIT_PAIR_FIRST_CLASS,
+  WORLD_TOUCH_HIT_PAIR_SECOND_CLASS,
+} from "../../lib/touch-hit";
 
 interface TimerObjectProps {
   object: WhiteboardTimer;
@@ -148,7 +152,8 @@ function TimerObjectImpl({ object: o, selected, onPointerDown, onMutate }: Timer
         style={{ display: "flex", gap: 4, marginTop: 4 }}
         // Stop the buttons' pointer events from starting a drag; to a
         // finger they're the board's controls, a tap working them at once
-        // (selected or not), 44 px on a coarse pointer.
+        // (selected or not), 44 px on screen on a coarse pointer and drawn
+        // as they are (lib/touch-hit): the timer's box holds no bigger.
         data-board-control
         onPointerDown={(e) => e.stopPropagation()}
       >
@@ -157,7 +162,7 @@ function TimerObjectImpl({ object: o, selected, onPointerDown, onMutate }: Timer
             type="button"
             onClick={onPause}
             data-board-control
-            className="min-touch-coarse"
+            className={WORLD_TOUCH_HIT_PAIR_FIRST_CLASS}
             aria-label="Pause timer"
             style={{ ...btn, background: "rgba(245,158,11,0.15)", color: "#fcd34d" }}
           >
@@ -168,7 +173,7 @@ function TimerObjectImpl({ object: o, selected, onPointerDown, onMutate }: Timer
             type="button"
             onClick={onStart}
             data-board-control
-            className="min-touch-coarse"
+            className={WORLD_TOUCH_HIT_PAIR_FIRST_CLASS}
             aria-label="Start timer"
             style={{ ...btn, background: "rgba(52,211,153,0.15)", color: "#6ee7b7" }}
           >
@@ -179,7 +184,7 @@ function TimerObjectImpl({ object: o, selected, onPointerDown, onMutate }: Timer
           type="button"
           onClick={onReset}
           data-board-control
-          className="min-touch-coarse"
+          className={WORLD_TOUCH_HIT_PAIR_SECOND_CLASS}
           aria-label="Reset timer"
           style={{ ...btn, background: "rgba(148,163,184,0.15)", color: "#cbd5e1" }}
         >
@@ -194,6 +199,8 @@ function TimerObjectImpl({ object: o, selected, onPointerDown, onMutate }: Timer
 }
 
 const btn: React.CSSProperties = {
+  // Its finger's hit area (a ::before) sits on it.
+  position: "relative",
   width: 22,
   height: 22,
   borderRadius: 4,

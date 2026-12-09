@@ -1,9 +1,10 @@
 /**
  * Small controls on the board, grown to a fingertip on a coarse pointer
- * without changing what's drawn: an invisible ::before, centred on the
- * control, takes its presses (a press on a pseudo-element is its
- * element's). A fine pointer keeps the control's own box. The control
- * must be positioned (absolute or relative) for its ::before to sit on it.
+ * without changing what's drawn or how it's laid out: an invisible
+ * ::before over the control takes its presses (a press on a
+ * pseudo-element is its element's). A fine pointer keeps the control's own
+ * box. The control must be positioned (absolute or relative) for its
+ * ::before to sit on it.
  *
  * Literal class strings, so Tailwind finds them here.
  */
@@ -24,6 +25,20 @@ export const TOUCH_HIT_PX = 44;
  */
 export const WORLD_CORNER_TOUCH_HIT_CLASS =
   "pointer-coarse:before:absolute pointer-coarse:before:content-[''] pointer-coarse:before:bottom-0 pointer-coarse:before:left-0 pointer-coarse:before:h-[max(100%,44px/var(--board-zoom,1))] pointer-coarse:before:w-[max(100%,44px/var(--board-zoom,1))]";
+
+/**
+ * A widget's pair of small buttons side by side in the world layer, 4 px
+ * apart (a timer's Start or Pause, then its Reset): each one's hit area
+ * TOUCH_HIT_PX on screen at the board's zoom, centred on the button's
+ * height and grown sideways away from the other, from half the gap, so
+ * the two never overlap. Grown in layout instead (min-touch-coarse), they
+ * would spill the timer's content out of its fixed box. The 44 is
+ * TOUCH_HIT_PX.
+ */
+export const WORLD_TOUCH_HIT_PAIR_FIRST_CLASS =
+  "pointer-coarse:before:absolute pointer-coarse:before:content-[''] pointer-coarse:before:right-[-2px] pointer-coarse:before:top-[calc((100%_-_max(100%,44px/var(--board-zoom,1)))/2)] pointer-coarse:before:h-[max(100%,44px/var(--board-zoom,1))] pointer-coarse:before:w-[max(100%_+_2px,44px/var(--board-zoom,1))]";
+export const WORLD_TOUCH_HIT_PAIR_SECOND_CLASS =
+  "pointer-coarse:before:absolute pointer-coarse:before:content-[''] pointer-coarse:before:left-[-2px] pointer-coarse:before:top-[calc((100%_-_max(100%,44px/var(--board-zoom,1)))/2)] pointer-coarse:before:h-[max(100%,44px/var(--board-zoom,1))] pointer-coarse:before:w-[max(100%_+_2px,44px/var(--board-zoom,1))]";
 
 /**
  * A 24 px control over the board, in screen px (a comment pin): 12 px more

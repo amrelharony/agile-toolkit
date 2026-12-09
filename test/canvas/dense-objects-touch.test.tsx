@@ -72,6 +72,8 @@ import {
 import {
   KANBAN_HEADER_HIT_CLASS,
   WORLD_CORNER_TOUCH_HIT_CLASS,
+  WORLD_TOUCH_HIT_PAIR_FIRST_CLASS,
+  WORLD_TOUCH_HIT_PAIR_SECOND_CLASS,
 } from "@/app/(tools)/canvas/lib/touch-hit";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { FORCE_COMPACT_ATTR, FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
@@ -718,11 +720,42 @@ describe("votes and timers", () => {
     expect(option.style.height).toBe("32px");
     for (const name of ["Vote 3", "Reveal votes", "Reset votes", "Start timer", "Reset timer"]) {
       const button = screen.getByRole("button", { name });
-      expect(button).toHaveClass("min-touch-coarse");
       expect(button).toHaveAttribute("data-board-control");
       // Their rows are the controls' too, gaps and all.
       expect(button.parentElement).toHaveAttribute("data-board-control");
     }
+    for (const name of ["Vote 3", "Reveal votes", "Reset votes"]) {
+      expect(screen.getByRole("button", { name })).toHaveClass("min-touch-coarse");
+    }
+  });
+
+  it("keeps a timer's buttons 22 px in its box, 44 on screen to a finger from a hit area each", () => {
+    const classesOf = (el: HTMLElement) => el.className.split(/\s+/).filter(Boolean);
+    const hasAll = (el: HTMLElement, cls: string) =>
+      cls.split(" ").every((c) => classesOf(el).includes(c));
+    renderBoard();
+    const start = screen.getByRole("button", { name: "Start timer" });
+    const reset = screen.getByRole("button", { name: "Reset timer" });
+    for (const button of [start, reset]) {
+      // Laid out as drawn: a 44 px minimum would spill the timer's label
+      // and buttons out of its 100 px box.
+      expect(button).not.toHaveClass("min-touch-coarse");
+      expect(classesOf(button).some((c) => /^(pointer-coarse:)?min-[hw]-/.test(c))).toBe(false);
+      expect(button.style).toMatchObject({ position: "relative", width: "22px", height: "22px" });
+      // A coarse pointer's only, 44 px on screen at the board's zoom.
+      for (const c of classesOf(button)) expect(c.startsWith("pointer-coarse:before:")).toBe(true);
+    }
+    expect(hasAll(start, WORLD_TOUCH_HIT_PAIR_FIRST_CLASS)).toBe(true);
+    expect(hasAll(reset, WORLD_TOUCH_HIT_PAIR_SECOND_CLASS)).toBe(true);
+    expect(WORLD_TOUCH_HIT_PAIR_FIRST_CLASS).toContain("44px/var(--board-zoom,1)");
+    // Each grows away from the other, from half the 4 px gap: never over it.
+    expect(classesOf(start)).toContain("pointer-coarse:before:right-[-2px]");
+    expect(classesOf(reset)).toContain("pointer-coarse:before:left-[-2px]");
+    // Pause, in Start's place, the same.
+    fireEvent.click(start);
+    expect(
+      hasAll(screen.getByRole("button", { name: "Pause timer" }), WORLD_TOUCH_HIT_PAIR_FIRST_CLASS)
+    ).toBe(true);
   });
 
   it("a timer starts in one tap, selecting nothing", () => {
