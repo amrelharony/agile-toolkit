@@ -39,10 +39,11 @@ const TABLE_FONT_PX = 12;
  *     row below same column (Excel-style).
  *   - Column-resize handles between columns: drag to change
  *     `columnFractions`. Locked objects skip the resize handle. A finger
- *     steps a column's width in the More sheet instead.
+ *     steps a column's width in the More sheet (a phone's) or the hold
+ *     menu (a tablet's) instead.
  *   - Add / remove a row or a column: buttons on the selected table's
- *     edges (a mouse's), and the More sheet's Table group (a finger's),
- *     both through lib/table-edit.
+ *     edges (a mouse's or a pen's), and the More sheet's Table group or
+ *     the hold menu (a finger's), all through lib/table-edit.
  *
  * By touch (the touch model): a finger on an unselected table pans the
  * board and its tap selects the table (use-object-interactions). On the
@@ -509,6 +510,10 @@ export function TableObject({
  *
  * Each button stops pointer-down propagation so clicks don't
  * initiate a drag on the parent table object.
+ *
+ * Not on a coarse pointer: there they sit under the s and e resize
+ * handles' 44 px targets, which take a finger's tap, so they'd be drawn
+ * but dead. A finger has the More sheet's Table group and the hold menu.
  */
 function TableEditAffordances({
   canRemoveRow,
@@ -544,12 +549,12 @@ function TableEditAffordances({
     <>
       {/* Bottom-edge row controls */}
       <div
+        className="flex pointer-coarse:hidden"
         style={{
           position: "absolute",
           left: "50%",
           bottom: -10,
           transform: "translateX(-50%)",
-          display: "flex",
           gap: 4,
           zIndex: 2,
         }}
@@ -578,12 +583,12 @@ function TableEditAffordances({
       </div>
       {/* Right-edge column controls */}
       <div
+        className="flex pointer-coarse:hidden"
         style={{
           position: "absolute",
           right: -10,
           top: "50%",
           transform: "translateY(-50%)",
-          display: "flex",
           flexDirection: "column",
           gap: 4,
           zIndex: 2,

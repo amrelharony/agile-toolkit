@@ -670,6 +670,22 @@ describe("the More sheet's Table group", () => {
     expect(findTable()).toMatchObject({ rows: table.rows, columnFractions: [0.6, 0.6] });
   });
 
+  it("stands in for the table's edge buttons, which a coarse pointer doesn't draw", () => {
+    renderBoard();
+    select("t");
+    const own = (name: string) => within(objectEl("t")).getByRole("button", { name });
+    // The bottom edge's row buttons and the right edge's column ones: a
+    // finger's s and e handle targets sit over them.
+    const rows = own("Add row").parentElement!;
+    const cols = own("Add column").parentElement!;
+    expect(rows).not.toBe(cols);
+    for (const edge of [rows, cols]) {
+      expect(edge).toHaveClass("flex", "pointer-coarse:hidden");
+      // Laid out by the class, so a coarse pointer's display: none wins.
+      expect(edge.style.display).toBe("");
+    }
+  });
+
   it("isn't there for anything but one table", () => {
     renderBoard();
     select("t", "v");
