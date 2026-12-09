@@ -101,10 +101,12 @@ function isTouchPinch(event: unknown): boolean {
  * Controls that sit on the board (the selection bar, buttons inside
  * widgets, text fields). A press on one is the control's, not a board
  * gesture: two quick taps on Duplicate must not also fit the board, and
- * holding a swatch must not open the actions menu.
+ * holding a swatch must not open the actions menu. `data-board-control`
+ * marks more that is a control as a whole: a widget's row of buttons (a
+ * vote's options, a timer's), gaps and all.
  */
 const BOARD_CONTROL_SELECTOR =
-  'button, a[href], input, textarea, select, [contenteditable="true"], [role="toolbar"], [role="menu"]';
+  'button, a[href], input, textarea, select, [contenteditable="true"], [role="toolbar"], [role="menu"], [data-board-control]';
 
 function isBoardControl(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(BOARD_CONTROL_SELECTOR) !== null;

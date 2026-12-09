@@ -146,13 +146,18 @@ function TimerObjectImpl({ object: o, selected, onPointerDown, onMutate }: Timer
       </div>
       <div
         style={{ display: "flex", gap: 4, marginTop: 4 }}
-        // Stop the buttons' pointer events from starting a drag.
+        // Stop the buttons' pointer events from starting a drag; to a
+        // finger they're the board's controls, a tap working them at once
+        // (selected or not), 44 px on a coarse pointer.
+        data-board-control
         onPointerDown={(e) => e.stopPropagation()}
       >
         {o.running ? (
           <button
             type="button"
             onClick={onPause}
+            data-board-control
+            className="min-touch-coarse"
             aria-label="Pause timer"
             style={{ ...btn, background: "rgba(245,158,11,0.15)", color: "#fcd34d" }}
           >
@@ -162,6 +167,8 @@ function TimerObjectImpl({ object: o, selected, onPointerDown, onMutate }: Timer
           <button
             type="button"
             onClick={onStart}
+            data-board-control
+            className="min-touch-coarse"
             aria-label="Start timer"
             style={{ ...btn, background: "rgba(52,211,153,0.15)", color: "#6ee7b7" }}
           >
@@ -171,6 +178,8 @@ function TimerObjectImpl({ object: o, selected, onPointerDown, onMutate }: Timer
         <button
           type="button"
           onClick={onReset}
+          data-board-control
+          className="min-touch-coarse"
           aria-label="Reset timer"
           style={{ ...btn, background: "rgba(148,163,184,0.15)", color: "#cbd5e1" }}
         >
