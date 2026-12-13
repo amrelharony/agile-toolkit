@@ -63,6 +63,11 @@ export function TextColorSection({ sel, onPatch }: SectionProps) {
 
 type SizeValue = "auto" | FontSizeStepId;
 
+/** The size a sticky or a text draws its text at. */
+function drawnFontSize(o: WhiteboardSticky | WhiteboardText): number {
+  return o.type === "sticky" ? stickyFontSize(o) : o.fontSize;
+}
+
 /** What the size control shows for a selection of stickies and texts. */
 export function readTextSize(targets: readonly (WhiteboardSticky | WhiteboardText)[]): {
   /** The segment to mark: Auto, a named step, or none. */
@@ -77,9 +82,7 @@ export function readTextSize(targets: readonly (WhiteboardSticky | WhiteboardTex
     o.fontSize === undefined ? "auto" : String(o.fontSize)
   );
   const step = FONT_SIZE_STEPS.find((s) => String(s.px) === shared);
-  const drawn = sharedValue(targets, (o) =>
-    String(o.type === "sticky" ? stickyFontSize(o) : o.fontSize)
-  );
+  const drawn = sharedValue(targets, (o) => String(drawnFontSize(o)));
   return {
     value: shared === "auto" ? "auto" : step ? step.id : null,
     custom: shared !== null && shared !== "auto" && !step ? Number(shared) : null,
@@ -135,28 +138,57 @@ export function SizeSection({ sel, onPatch }: SectionProps) {
       <SizeStepper
         custom={custom}
         drawn={drawn}
+        sizes={targets.map(drawnFontSize)}
         onSize={(px) => patchAll(onPatch, targets, { fontSize: px })}
+        onStep={(dir) => stepEach(onPatch, targets, dir)}
       />
     </div>
   );
 }
 
 /**
+ * Each of `targets` one rung up (1) or down (-1) the ladder from the size
+ * it draws at, as one undo step: a mix of sizes keeps its spread rather
+ * than all jumping to an end of the range. One already at that end (or
+ * past it, from before the range) is left as it is.
+ */
+function stepEach(
+  onPatch: SectionProps["onPatch"],
+  targets: readonly (WhiteboardSticky | WhiteboardText)[],
+  dir: 1 | -1
+): void {
+  const updates = targets.flatMap((o) => {
+    const from = drawnFontSize(o);
+    const next = clampFontSize(nextFontSize(from, dir));
+    if (dir > 0 ? next <= from : next >= from) return [];
+    return [{ id: o.id, patch: { fontSize: next } as Partial<WhiteboardObject> }];
+  });
+  if (updates.length > 0) onPatch(updates);
+}
+
+/**
  * The custom size: a chip that reads "Custom n" when the size is off the
  * steps, opening a − / field / + stepper. The buttons go up and down the
- * ladder of usual sizes (shared FONT_SIZE_LADDER); the field takes any
- * whole size from 10 to 96 px, set on Enter or as focus leaves it, and
- * left as it was on Escape.
+ * ladder of usual sizes (shared FONT_SIZE_LADDER), each object from its
+ * own size when they differ (the field then says "Mixed"); the field
+ * takes any whole size from 10 to 96 px for them all, set on Enter or as
+ * focus leaves it, and left as it was on Escape.
  */
 function SizeStepper({
   custom,
   drawn,
+  sizes,
   onSize,
+  onStep,
 }: {
   custom: number | null;
   /** The size the selection draws at, or null when it differs. */
   drawn: number | null;
+  /** The size each object draws at. */
+  sizes: readonly number[];
   onSize: (px: number) => void;
+  /** Every object a rung up or down from its own size. */
+  onStep: (dir: 1 | -1) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
@@ -178,6 +210,13 @@ function SizeStepper({
     const n = Number(draft);
     if (draft.trim() !== "" && Number.isFinite(n)) set(n);
   };
+  // One size: the field shows where it went. A mix steps each its own way.
+  const step = (dir: 1 | -1) => {
+    if (drawn !== null) set(nextFontSize(drawn, dir));
+    else onStep(dir);
+  };
+  const smallest = Math.min(...sizes);
+  const largest = Math.max(...sizes);
   const stepButton = cn(
     controlBox(layout),
     "flex items-center justify-center rounded transition-colors disabled:opacity-40",
@@ -212,8 +251,8 @@ function SizeStepper({
           type="button"
           aria-label="Smaller"
           title="Smaller"
-          disabled={drawn !== null && drawn <= FONT_SIZE_MIN}
-          onClick={() => set(nextFontSize(drawn ?? FONT_SIZE_MIN + 1, -1))}
+          disabled={largest <= FONT_SIZE_MIN}
+          onClick={() => step(-1)}
           className={stepButton}
         >
           <Minus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -244,8 +283,8 @@ function SizeStepper({
           type="button"
           aria-label="Larger"
           title="Larger"
-          disabled={drawn !== null && drawn >= FONT_SIZE_MAX}
-          onClick={() => set(nextFontSize(drawn ?? FONT_SIZE_MAX - 1, 1))}
+          disabled={smallest >= FONT_SIZE_MAX}
+          onClick={() => step(1)}
           className={stepButton}
         >
           <Plus className="h-3.5 w-3.5" aria-hidden="true" />

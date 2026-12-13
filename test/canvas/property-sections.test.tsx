@@ -241,6 +241,47 @@ describe("a sticky's compact bar", () => {
     expect(onPatch).toHaveBeenLastCalledWith([{ id: note.id, patch: { fontSize: 96 } }]);
   });
 
+  it("steps each note of a mix from its own size, in one patch", () => {
+    // Auto on both, drawn at 22 and 28 px: no one size to step from.
+    const a = stickyFixture({ w: 200, h: 160 });
+    const b = stickyFixture({ w: 240, h: 200 });
+    expect([stickyAutoFontSize(200, 160), stickyAutoFontSize(240, 200)]).toEqual([22, 28]);
+    const onPatch = renderBar([a, b]);
+    fireEvent.click(screen.getByRole("button", { name: "Custom size" }));
+    expect(screen.getByRole("spinbutton", { name: "Font size in px" })).toHaveAttribute(
+      "placeholder",
+      "Mixed"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Larger" }));
+    expect(onPatch).toHaveBeenLastCalledWith([
+      { id: a.id, patch: { fontSize: 24 } },
+      { id: b.id, patch: { fontSize: 32 } },
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Smaller" }));
+    expect(onPatch).toHaveBeenLastCalledWith([
+      { id: a.id, patch: { fontSize: 20 } },
+      { id: b.id, patch: { fontSize: 24 } },
+    ]);
+    expect(onPatch).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves a note of a mix that's already at the end of the range as it is", () => {
+    const small = textFixture({ fontSize: 10 });
+    const other = textFixture({ fontSize: 12 });
+    const onPatch = renderBar([small, other]);
+    fireEvent.click(screen.getByRole("button", { name: "Custom size" }));
+    fireEvent.click(screen.getByRole("button", { name: "Smaller" }));
+    expect(onPatch).toHaveBeenLastCalledWith([{ id: other.id, patch: { fontSize: 10 } }]);
+    // Larger goes up from each, never down to the top of the range.
+    cleanup();
+    const huge = textFixture({ fontSize: 120 });
+    const mid = textFixture({ fontSize: 40 });
+    const onPatch2 = renderBar([huge, mid]);
+    fireEvent.click(screen.getByRole("button", { name: "Custom size" }));
+    fireEvent.click(screen.getByRole("button", { name: "Larger" }));
+    expect(onPatch2).toHaveBeenLastCalledWith([{ id: mid.id, patch: { fontSize: 48 } }]);
+  });
+
   it("leaves the size as it was when the stepper is closed with Escape", () => {
     const note = stickyFixture({ fontSize: 16 });
     const onPatch = renderBar([note]);
