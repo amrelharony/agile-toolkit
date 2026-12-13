@@ -361,7 +361,9 @@ export function TiptapInlineEditor({
             top: (padding ?? 10) / s,
             left: (padding ?? 10) / s,
             right: (padding ?? 10) / s,
-            opacity: 0.45,
+            // Faint, but it's an instruction: the ink at this strength
+            // still reads at 4.5:1 on every sticky colour.
+            opacity: 0.65,
             pointerEvents: "none",
           }}
         >

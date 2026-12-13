@@ -39,6 +39,12 @@ import {
   nextStickyRect,
 } from "@/app/(tools)/canvas/lib/next-sticky";
 import { createFreshEdits, isBlankText } from "@/app/(tools)/canvas/lib/fresh-edits";
+import {
+  MIN_TEXT_CONTRAST,
+  contrastRatio,
+  parseHexColor,
+} from "@/app/(tools)/canvas/lib/color-contrast";
+import { STICKY_COLORS } from "@/app/(tools)/canvas/components/property-sections/shared";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 
@@ -363,6 +369,23 @@ describe("chaining from a sticky's editor", () => {
     );
     typeInto(field, "x");
     expect(objectEl(a.id).querySelector("[data-editor-placeholder]")).toBeNull();
+  });
+
+  it("draws its placeholder readable on every sticky colour, at 4.5:1 or more", async () => {
+    renderBoard();
+    fireEvent.keyDown(await editS1(), { key: "Tab" });
+    const a = added()[0];
+    await editorOf(a.id);
+    const hint = objectEl(a.id).querySelector<HTMLElement>("[data-editor-placeholder]")!;
+    const alpha = Number(hint.style.opacity);
+    const ink = parseHexColor("#0b0f17")!;
+    const hex = (rgb: number[]) =>
+      `#${rgb.map((c) => Math.round(c).toString(16).padStart(2, "0")).join("")}`;
+    for (const fill of STICKY_COLORS) {
+      const paper = parseHexColor(fill)!;
+      const seen = hex(ink.map((c, i) => alpha * c + (1 - alpha) * paper[i]));
+      expect(contrastRatio(seen, fill)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+    }
   });
 
   it("tells a screen reader the hint, and that Tab chains and Esc finishes", async () => {
