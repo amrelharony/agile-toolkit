@@ -1,0 +1,101 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+
+/**
+ * The desktop tool rail's Sticky and its lock (Canvas round 2, PR 2). The
+ * Sticky shows the colour it places as a dot, and a click on it while it's
+ * armed opens its six colours beside the rail. A double-click on a tool
+ * keeps it on after each use (as Q does), shown by a lock on it until Esc,
+ * V or Select lets go (armed-tools.test.tsx has the keys).
+ */
+
+import { ToolbarLeft } from "@/app/(tools)/canvas/components/toolbar-left";
+import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
+
+const rail = () => screen.getByRole("toolbar", { name: "Canvas tools" });
+const tool = (name: string | RegExp) => within(rail()).getByRole("button", { name });
+
+beforeEach(() => {
+  useCanvasStore.setState({ tool: "select", stickyColor: "#fde68a" });
+  useBoardChromeStore.setState({ keepToolLocked: false });
+});
+
+afterEach(() => {
+  cleanup();
+  useCanvasStore.setState({ tool: "select" });
+  useBoardChromeStore.setState({ keepToolLocked: false });
+});
+
+describe("the rail's Sticky", () => {
+  const dot = () => tool(/^Sticky/).querySelector('[data-testid="rail-sticky-dot"]') as HTMLElement;
+
+  it("shows the colour the next sticky gets", () => {
+    render(<ToolbarLeft />);
+    expect(dot()).toHaveStyle({ background: "#fde68a" });
+    act(() => useCanvasStore.getState().setStickyColor("#fca5a5"));
+    expect(dot()).toHaveStyle({ background: "#fca5a5" });
+  });
+
+  it("arms on a click, and opens its six colours on a click while armed", () => {
+    render(<ToolbarLeft />);
+    fireEvent.click(tool("Sticky"), { detail: 1 });
+    expect(useCanvasStore.getState().tool).toBe("sticky");
+    expect(screen.queryByRole("toolbar", { name: "Sticky colour" })).toBeNull();
+    expect(tool("Sticky")).toHaveAttribute("aria-haspopup", "dialog");
+    expect(tool("Sticky")).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(tool("Sticky"), { detail: 1 });
+    expect(tool("Sticky")).toHaveAttribute("aria-expanded", "true");
+    const colours = screen.getByRole("toolbar", { name: "Sticky colour" });
+    const swatches = within(colours).getAllByRole("button");
+    expect(swatches).toHaveLength(6);
+    expect(swatches[0]).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(colours).getByRole("button", { name: "Sticky colour Lime" }));
+    expect(useCanvasStore.getState().stickyColor).toBe("#bef264");
+    expect(useCanvasStore.getState().toolStyles.sticky.color).toBe("#bef264");
+    // A pick closes them, and Sticky stays armed.
+    expect(screen.queryByRole("toolbar", { name: "Sticky colour" })).toBeNull();
+    expect(useCanvasStore.getState().tool).toBe("sticky");
+  });
+});
+
+describe("a double-click on a rail tool", () => {
+  it("arms it and keeps it on, with a lock on it", () => {
+    render(<ToolbarLeft />);
+    const rect = tool("Rectangle");
+    fireEvent.click(rect, { detail: 1 });
+    fireEvent.click(rect, { detail: 2 });
+    expect(useCanvasStore.getState().tool).toBe("rect");
+    expect(useBoardChromeStore.getState().keepToolLocked).toBe(true);
+    expect(tool("Rectangle (kept selected)")).toBe(rect);
+    expect(rect.querySelector('[data-testid="rail-lock"]')).not.toBeNull();
+    // The tooltip still names its key.
+    expect(rect).toHaveAttribute("title", "Rectangle (R)");
+  });
+
+  it("on the Sticky keeps it, rather than opening its colours", () => {
+    render(<ToolbarLeft />);
+    const sticky = tool("Sticky");
+    fireEvent.click(sticky, { detail: 1 });
+    fireEvent.click(sticky, { detail: 2 });
+    expect(useBoardChromeStore.getState().keepToolLocked).toBe(true);
+    expect(screen.queryByRole("toolbar", { name: "Sticky colour" })).toBeNull();
+  });
+
+  it("is let go of by the rail's Select, back on Select", () => {
+    render(<ToolbarLeft />);
+    fireEvent.click(tool("Ellipse"), { detail: 2 });
+    expect(useBoardChromeStore.getState().keepToolLocked).toBe(true);
+    fireEvent.click(tool("Select"), { detail: 1 });
+    expect(useBoardChromeStore.getState().keepToolLocked).toBe(false);
+    expect(useCanvasStore.getState().tool).toBe("select");
+    expect(within(rail()).queryByTestId("rail-lock")).toBeNull();
+  });
+
+  it("on Select or Pan keeps nothing", () => {
+    render(<ToolbarLeft />);
+    fireEvent.click(tool("Pan"), { detail: 2 });
+    expect(useCanvasStore.getState().tool).toBe("hand");
+    expect(useBoardChromeStore.getState().keepToolLocked).toBe(false);
+  });
+});

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Check, Lock } from "lucide-react";
 import { createPortal } from "react-dom";
 import { DiagramShapePicker } from "./diagram-shape-picker";
 import { cn } from "@/lib/utils";
@@ -10,7 +11,7 @@ import {
   rovingToolbarKeyDown,
 } from "@/lib/whiteboard/keyboard";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useCanvasStore, type CanvasTool } from "../use-canvas-store";
 import {
   COARSE_SCROLL_FADE,
@@ -19,8 +20,17 @@ import {
   useScrollEdges,
 } from "../hooks/use-scroll-edges";
 import { BOARD_Z } from "../lib/layers";
-import { DIAGRAM_TOOL, TOOL_GROUPS, type ToolGroup } from "../lib/tool-catalog";
+import {
+  DIAGRAM_TOOL,
+  TOOL_GROUPS,
+  isCreationTool,
+  releaseToolLock,
+  type ToolDef,
+  type ToolGroup,
+} from "../lib/tool-catalog";
+import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useBoardPortal } from "./board-portal-host";
+import { STICKY_COLORS, colorName, onColor } from "./property-sections/shared";
 
 /**
  * A rail button: 36 px with a mouse, 44 px on a touch screen (a tablet;
@@ -113,6 +123,175 @@ function ToolFlyout({
 }
 
 /**
+ * A rail tool. A click arms it; a double-click arms it and keeps it on
+ * after each use (as Q does: lib/tool-catalog's toggleToolLock), shown by
+ * a lock in its corner until Esc, V or Select lets go. The Sticky shows
+ * the colour it places as a dot, and a click on it while it's armed opens
+ * its six colours beside the rail (StickyColors).
+ */
+function RailTool({
+  def,
+  tool,
+  setTool,
+  kept,
+}: {
+  def: ToolDef;
+  tool: CanvasTool;
+  setTool: (t: CanvasTool) => void;
+  kept: boolean;
+}) {
+  const Icon = def.icon;
+  const active = tool === def.id;
+  const locked = active && kept && isCreationTool(def.id);
+  const sticky = def.id === "sticky";
+  const stickyColor = useCanvasStore((s) => s.stickyColor);
+  const [colorsOpen, setColorsOpen] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const button = (
+    <button
+      ref={buttonRef}
+      type="button"
+      onClick={(e) => {
+        // The second click of a double-click keeps the tool on.
+        if (e.detail === 2 && isCreationTool(def.id)) {
+          setTool(def.id);
+          useBoardChromeStore.getState().setKeepToolLocked(true);
+          setColorsOpen(false);
+          return;
+        }
+        if (def.id === "select" && releaseToolLock(setTool)) return;
+        if (sticky && active) {
+          setColorsOpen((open) => !open);
+          return;
+        }
+        setTool(def.id);
+      }}
+      // Keep focus on the board so N / R / Delete keep working
+      // after a mouse pick; Tab + Enter still reach the button.
+      onMouseDown={keepBoardFocus}
+      title={def.shortcut ? `${def.label} (${def.shortcut})` : def.label}
+      aria-label={locked ? `${def.label} (kept selected)` : def.label}
+      aria-pressed={active}
+      aria-haspopup={sticky && active ? "dialog" : undefined}
+      aria-expanded={sticky && active ? colorsOpen : undefined}
+      // RAIL_BUTTON: 36 px with a mouse, 44 px on touch.
+      // shrink-0 protects the row from squashing when the
+      // toolbar's scrollable height fights for space.
+      className={cn("relative", RAIL_BUTTON, active ? RAIL_ON : RAIL_OFF)}
+    >
+      <Icon className="w-4 h-4" aria-hidden="true" />
+      {sticky && (
+        <span
+          aria-hidden="true"
+          data-testid="rail-sticky-dot"
+          className="absolute bottom-1 right-1 h-2 w-2 rounded-full border border-black/20"
+          style={{ background: stickyColor }}
+        />
+      )}
+      {locked && (
+        <Lock
+          aria-hidden="true"
+          data-testid="rail-lock"
+          className="absolute left-0.5 top-0.5 h-2.5 w-2.5"
+          strokeWidth={2.5}
+        />
+      )}
+    </button>
+  );
+  if (!sticky) return button;
+  return (
+    <StickyColors open={colorsOpen} onOpenChange={setColorsOpen} anchorRef={buttonRef}>
+      {button}
+    </StickyColors>
+  );
+}
+
+/**
+ * The armed Sticky's six colours, beside the rail: a pick is the colour
+ * of every sticky after (lib/tool-styles), and closes them.
+ */
+function StickyColors({
+  open,
+  onOpenChange,
+  anchorRef,
+  children,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  anchorRef: RefObject<HTMLButtonElement | null>;
+  children: ReactNode;
+}) {
+  const host = useBoardPortal();
+  const stickyColor = useCanvasStore((s) => s.stickyColor);
+  const setStickyColor = useCanvasStore((s) => s.setStickyColor);
+  const pressedOutside = useRef(false);
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverAnchor asChild>{children}</PopoverAnchor>
+      <PopoverContent
+        container={host}
+        side="right"
+        align="start"
+        sideOffset={8}
+        aria-label="Sticky colour"
+        className="w-auto p-1"
+        style={{ zIndex: BOARD_Z.chromeMenu }}
+        data-canvas-export-ignore="true"
+        // A press on the Sticky itself toggles them (its click), rather
+        // than closing them here and opening them again on the click.
+        onInteractOutside={(e) => {
+          if (anchorRef.current?.contains(e.target as Node)) e.preventDefault();
+          else pressedOutside.current = true;
+        }}
+        // Back to the Sticky after a pick or Escape, as a flyout's trigger
+        // gets it back; a press elsewhere keeps the focus it gave.
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          if (!pressedOutside.current) anchorRef.current?.focus({ preventScroll: true });
+          pressedOutside.current = false;
+        }}
+      >
+        <div
+          role="toolbar"
+          aria-label="Sticky colour"
+          {...{ [ROVING_TOOLBAR_ATTR]: "" }}
+          onKeyDown={(e) => {
+            rovingToolbarKeyDown(e);
+          }}
+          className="flex gap-0.5"
+        >
+          {STICKY_COLORS.map((c) => {
+            const on = stickyColor.toLowerCase() === c;
+            return (
+              <button
+                key={c}
+                type="button"
+                aria-label={`Sticky colour ${colorName(c)}`}
+                aria-pressed={on}
+                title={colorName(c)}
+                onClick={() => {
+                  setStickyColor(c);
+                  onOpenChange(false);
+                }}
+                className={cn(RAIL_BUTTON, on ? RAIL_ON : RAIL_OFF)}
+              >
+                <span
+                  aria-hidden="true"
+                  className="flex h-5 w-5 items-center justify-center rounded-full border border-black/20"
+                  style={{ background: c }}
+                >
+                  {on && <Check className={cn("h-3 w-3", onColor(c))} strokeWidth={3.5} />}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/**
  * The tool rail, top-left at `top-3`, beside the board toolbar (which keeps
  * 4.5rem clear of it). A compact board (every board under `sm`, and a
  * short touch one) has no rail: its thumb dock and Tools sheet hold the
@@ -121,6 +300,8 @@ function ToolFlyout({
 export function ToolbarLeft() {
   const tool = useCanvasStore((s) => s.tool);
   const setTool = useCanvasStore((s) => s.setTool);
+  // A kept tool (a double-click on the rail, or Q): the armed one shows a lock.
+  const kept = useBoardChromeStore((s) => s.keepToolLocked);
   const coarse = useMediaQuery("(pointer: coarse)");
   const DiagramIcon = DIAGRAM_TOOL.icon;
   // Diagram picker — anchored on the Diagrams button. We capture the
@@ -188,29 +369,9 @@ export function ToolbarLeft() {
             <ToolFlyout group={group} tool={tool} setTool={setTool} />
           ) : null}
           {(!coarse || group.tools.length < FLYOUT_FROM) &&
-            group.tools.map((t) => {
-              const Icon = t.icon;
-              const active = tool === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setTool(t.id)}
-                  // Keep focus on the board so N / R / Delete keep working
-                  // after a mouse pick; Tab + Enter still reach the button.
-                  onMouseDown={keepBoardFocus}
-                  title={t.shortcut ? `${t.label} (${t.shortcut})` : t.label}
-                  aria-label={t.label}
-                  aria-pressed={active}
-                  // RAIL_BUTTON: 36 px with a mouse, 44 px on touch.
-                  // shrink-0 protects the row from squashing when the
-                  // toolbar's scrollable height fights for space.
-                  className={cn(RAIL_BUTTON, active ? RAIL_ON : RAIL_OFF)}
-                >
-                  <Icon className="w-4 h-4" aria-hidden="true" />
-                </button>
-              );
-            })}
+            group.tools.map((t) => (
+              <RailTool key={t.id} def={t} tool={tool} setTool={setTool} kept={kept} />
+            ))}
         </div>
       ))}
       {/* Diagram shape picker — separate from the regular tool grid
