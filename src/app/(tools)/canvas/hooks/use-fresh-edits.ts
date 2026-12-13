@@ -1,10 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
+import type { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { useCanvasStore } from "../use-canvas-store";
 import { createFreshEdits, isBlankText, type FreshEdits } from "../lib/fresh-edits";
 import type { UndoToken } from "../use-undo-stack";
+
+type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
 export interface BoardFreshEdits extends FreshEdits {
   /**
@@ -37,6 +41,7 @@ export interface BoardFreshEdits extends FreshEdits {
  * removed, its making's undo step taken back off the stack while it's
  * the newest; under a newer step, the removal is a step of its own. Any
  * other note's edit ending leaves it be. None is carried to another board.
+ * Its making was logged, and told to the room's activity: so is its going.
  */
 export function useFreshEdits(params: {
   boardId: string;
@@ -44,6 +49,8 @@ export function useFreshEdits(params: {
   removeMany: (ids: string[]) => void;
   pushSnapshot: () => UndoToken | null;
   discardSnapshot: (token: UndoToken | null | undefined) => boolean;
+  log: LogFn;
+  logActivity: (kind: string, summary: string) => void;
 }): BoardFreshEdits {
   const { boardId, editingObjectId } = params;
   // Read when an edit ends, so a change of these doesn't re-run that.
@@ -77,9 +84,11 @@ export function useFreshEdits(params: {
         ) {
           return false;
         }
-        const { removeMany, pushSnapshot, discardSnapshot } = paramsRef.current;
+        const { removeMany, pushSnapshot, discardSnapshot, log, logActivity } = paramsRef.current;
         if (!discardSnapshot(token)) pushSnapshot();
         removeMany([id]);
+        log(CANVAS_ACTIONS.OBJECT_REMOVED, { count: 1, ids: [id], action: "empty" });
+        logActivity("deleted", `Removed empty ${note.type}`);
         wentInRef.current = pressRef.current;
         const canvas = useCanvasStore.getState();
         if (canvas.selection.includes(id)) {

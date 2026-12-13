@@ -371,13 +371,17 @@ export function WhiteboardCanvas({
   const { pushSnapshot, pushUndoEffect, discardSnapshot, isTopSnapshot, undo, redo } =
     useCanvasUndoStack(boardId);
   // New stickies and text boxes opened for their text: one left empty
-  // goes again as its edit ends (hooks/use-fresh-edits).
+  // goes again as its edit ends (hooks/use-fresh-edits), logged as its
+  // making was (logActivity comes further down, with the room).
+  const logActivityRef = useRef<(kind: string, summary: string) => void>(() => {});
   const fresh = useFreshEdits({
     boardId,
     editingObjectId,
     removeMany,
     pushSnapshot,
     discardSnapshot,
+    log,
+    logActivity: (kind, summary) => logActivityRef.current(kind, summary),
   });
   // A kept tool's next note (Keep tool selected) is about to be made while
   // another is being typed in: that edit ends now, as a tap outside ends
@@ -564,6 +568,7 @@ export function WhiteboardCanvas({
     },
     [appendActivity, boardId, self.name, broadcastActivity, isGuest]
   );
+  logActivityRef.current = logActivity;
 
   // Publish selection + tool changes to peers. Cursor updates happen
   // inside onCanvasPointerMove so they ride along with the local move.

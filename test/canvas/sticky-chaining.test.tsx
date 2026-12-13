@@ -424,6 +424,20 @@ describe("a new note's empty first edit", () => {
     expect(canUndo()).toBe(false);
   });
 
+  it("logs its going as its making was: the activity matches the board", async () => {
+    useWorkspaceStore.setState({ whiteboardActivityLog: [] });
+    renderBoard();
+    act(() => state().setTool("sticky"));
+    click(600, 300);
+    const placed = added()[0];
+    fireEvent.keyDown(await editorOf(placed.id), { key: "Escape" });
+    expect(find(placed.id)).toBeUndefined();
+    const lines = (useWorkspaceStore.getState().whiteboardActivityLog ?? [])
+      .filter((e) => e.boardId === BOARD)
+      .map((e) => `${e.kind}: ${e.summary}`);
+    expect(lines).toEqual(["added: Created sticky", "deleted: Removed empty sticky"]);
+  });
+
   it("leaves no undo step behind when it was the first edit", async () => {
     renderBoard();
     act(() => state().setTool("sticky"));
