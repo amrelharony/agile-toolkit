@@ -190,7 +190,8 @@ const ROW_BOX: CSSProperties = {
  * by plan). Pen stays armed between strokes; a tap on it while it's
  * armed opens its colour and width (PenPeekSheet; Tools has a way in too,
  * for when the dock has no room for Pen), and a tap on the armed Sticky
- * its colour (StickyPeekSheet; the dot on it is the colour it places).
+ * its colour (StickyPeekSheet, Tools' way in again; the dot on it is the
+ * colour it places).
  * The armed tool shows a lock while it's kept on. Tools opens every tool
  * (ToolsSheet); it lights up while a tool without a slot here is armed.
  *

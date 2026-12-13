@@ -40,10 +40,10 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
  * A compact board's Tools sheet, opened from the thumb dock's Tools slot:
  * every tool as a labelled 44 px tile, in the tool catalog's groups (so it
  * names them as the desktop rail does), the diagram shapes in place of the
- * rail's picker, "Keep tool selected", the Pen's colour and width, and a
- * photo or image from the device (the Board menu's picker,
- * ImagePickerInput). A pick arms the tool and closes the sheet; the dock
- * and the status slot ("Rectangle on · Done") say what's armed.
+ * rail's picker, "Keep tool selected", the Pen's colour and width, the
+ * Sticky's colour, and a photo or image from the device (the Board menu's
+ * picker, ImagePickerInput). A pick arms the tool and closes the sheet;
+ * the dock and the status slot ("Rectangle on · Done") say what's armed.
  */
 export function ToolsSheet() {
   const open = useBoardChromeStore((s) => s.sheet === "tools");
@@ -51,6 +51,7 @@ export function ToolsSheet() {
   const tool = useCanvasStore((s) => s.tool);
   const setTool = useCanvasStore((s) => s.setTool);
   const pickedDiagramShape = useCanvasStore((s) => s.pickedDiagramShape);
+  const stickyColor = useCanvasStore((s) => s.stickyColor);
   const setPickedDiagramShape = useCanvasStore((s) => s.setPickedDiagramShape);
   const openSheet = useBoardChromeStore((s) => s.openSheet);
   const edit = useOpenCanvasActions();
@@ -129,6 +130,25 @@ export function ToolsSheet() {
         >
           <Palette className="h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
           Pen colour and width
+        </button>
+        {/* The same for the Sticky's colours (its slot goes into Tools
+            last, but it does go): the dot is the next sticky's colour. */}
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => {
+            setTool("sticky");
+            openSheet("sticky");
+          }}
+          className="flex w-full min-h-11 items-center gap-3 rounded-lg px-2 text-left text-sm text-text hover:bg-surface-deep"
+        >
+          <span
+            aria-hidden="true"
+            data-testid="tools-sheet-sticky-dot"
+            className="h-4 w-4 shrink-0 rounded-full border border-black/20"
+            style={{ background: stickyColor }}
+          />
+          Sticky colour
         </button>
         <button
           type="button"
@@ -227,8 +247,8 @@ function PeekSwatch({
 }
 
 /**
- * The Sticky's peek: a tap on the dock's Sticky while it's armed. Its six
- * colours, kept as the Sticky's own (lib/tool-styles) for every sticky
+ * The Sticky's peek: a tap on the dock's Sticky while it's armed, or the
+ * Tools sheet's "Sticky colour" (which arms it). Its six colours, kept as the Sticky's own (lib/tool-styles) for every sticky
  * after, and Keep tool selected (the Tools sheet's), for a run of them.
  * The board stays in use under it, so a colour picked, the next tap
  * places one.

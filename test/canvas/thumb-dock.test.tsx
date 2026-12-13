@@ -34,6 +34,7 @@ import {
   DOCK_SHOW_FROM,
   DOCK_SLOT_H_REM,
   DOCK_SLOTS,
+  dockColumnSlotsFor,
   dockPlacement,
   dockSlotsFor,
   dockWidthRem,
@@ -414,6 +415,29 @@ describe("ThumbDock", () => {
     const peek = screen.getByTestId("pen-peek-sheet");
     fireEvent.click(within(peek).getByRole("button", { name: `Pen width ${PEN_WIDTHS[0]} px` }));
     expect(useCanvasStore.getState().penWidth).toBe(PEN_WIDTHS[0]);
+    expect(screen.queryByTestId("tools-sheet")).toBeNull();
+  });
+
+  it("opens the Sticky's colours from Tools, for when the dock has no Sticky", () => {
+    // A landscape phone's column dock at 200% text has no room for Sticky.
+    expect(dockColumnSlotsFor(330, 32)).not.toContain("sticky");
+    render(<ThumbDock />);
+    fireEvent.click(slot("Tools"));
+    const way = within(screen.getByTestId("tools-sheet")).getByRole("button", {
+      name: "Sticky colour",
+    });
+    expect(way).toHaveAttribute("aria-haspopup", "dialog");
+    // Its dot is the next sticky's colour.
+    expect(way.querySelector('[data-testid="tools-sheet-sticky-dot"]')).toHaveStyle({
+      background: "#fde68a",
+    });
+    fireEvent.click(way);
+    // The Sticky armed, and its peek in Tools' place.
+    expect(useCanvasStore.getState().tool).toBe("sticky");
+    expect(useBoardChromeStore.getState().sheet).toBe("sticky");
+    const peek = screen.getByTestId("sticky-peek-sheet");
+    fireEvent.click(within(peek).getByRole("button", { name: "Sticky colour Pink" }));
+    expect(useCanvasStore.getState().stickyColor).toBe("#fbcfe8");
     expect(screen.queryByTestId("tools-sheet")).toBeNull();
   });
 
