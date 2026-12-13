@@ -77,6 +77,7 @@ import { useCanvasPointerMachine } from "../hooks/use-canvas-pointer-machine";
 import { useObjectInteractions } from "../hooks/use-object-interactions";
 import { useFreshEdits } from "../hooks/use-fresh-edits";
 import { useStickyChain } from "../hooks/use-sticky-chain";
+import { QUICK_ADD_MIN_ZOOM, StickyQuickAdd } from "./sticky-quick-add";
 import { useMindMapStructural } from "../hooks/use-mind-map-structural";
 import { useInputClass } from "../hooks/use-input-class";
 import { useHandleSubset } from "../hooks/use-handle-subset";
@@ -1958,6 +1959,33 @@ export function WhiteboardCanvas({
     over: handlesAvoid.over,
   });
 
+  // One selected sticky's + buttons (components/sticky-quick-add): an
+  // editor's, the Select tool on, the note unlocked and not being typed
+  // in, nothing being dragged, resized or rotated, the board at 50% or
+  // closer, and not in Select more or while presenting.
+  const quickAddSticky = useMemo(() => {
+    if (readOnly || selection.length !== 1 || editingObjectId !== null || selectMore) return null;
+    const one = objectsById.get(selection[0]);
+    return one?.type === "sticky" && !one.locked ? one : null;
+  }, [readOnly, selection, editingObjectId, selectMore, objectsById]);
+  const showQuickAdd =
+    quickAddSticky !== null &&
+    selectionBbox !== null &&
+    tool === "select" &&
+    !editChromeAside &&
+    presentationFrameIndex === null &&
+    camera.zoom >= QUICK_ADD_MIN_ZOOM &&
+    !drag &&
+    !resize &&
+    !rotation &&
+    !marquee;
+  const onQuickAdd = useCallback(
+    (dir: "right" | "below" | "left") => {
+      if (quickAddSticky) chainSticky(quickAddSticky.id, dir);
+    },
+    [quickAddSticky, chainSticky]
+  );
+
   // The board menu's rows, at the point the finger was held.
   const boardMenuActions = useMemo<BoardMenuActions>(() => {
     const at = boardMenu;
@@ -2206,6 +2234,27 @@ export function WhiteboardCanvas({
             selection.length === 1 ? (objectsById.get(selection[0])?.rotation ?? 0) : 0
           }
           isCoarse={inputClass.isCoarse}
+        />
+      )}
+      {showQuickAdd && selectionBbox && (
+        <StickyQuickAdd
+          box={screenBox(selectionBbox, camera)}
+          coarse={inputClass.isCoarse}
+          knobUnder={knobUnder}
+          // The property bar, where it has come down under the note (a
+          // compact board's editors have the bottom row's bar instead).
+          barBelow={
+            compactBoard
+              ? null
+              : propertyBarSpan(
+                  selectionBbox,
+                  camera,
+                  size.h,
+                  inputClass.isCoarse,
+                  chromeInsets.top
+                )
+          }
+          onAdd={onQuickAdd}
         />
       )}
 
