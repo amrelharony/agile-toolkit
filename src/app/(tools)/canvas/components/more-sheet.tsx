@@ -1,6 +1,5 @@
 "use client";
 
-import type { ReactNode } from "react";
 import {
   AlignCenterHorizontal,
   AlignCenterVertical,
@@ -46,7 +45,8 @@ import { useCanvasStore } from "../use-canvas-store";
 import { keepProportionsShown, keepsShapeByDefault } from "../lib/resize-proportions";
 import { useTableEdit } from "../hooks/use-table-edit";
 import { CanvasSheet } from "./canvas-sheet";
-import { TILE, TILE_GRID, TILE_NAME, TILE_ON } from "./tools-sheet";
+import { Section } from "./section";
+import { TILE, TILE_NAME, TILE_ON } from "./tools-sheet";
 
 const ALIGN_TILES: readonly { op: AlignOp; label: string; icon: LucideIcon }[] = [
   { op: "align-left", label: "Align left", icon: AlignStartVertical },
@@ -61,28 +61,6 @@ const DISTRIBUTE_TILES: readonly { op: DistributeOp; label: string; icon: Lucide
   { op: "distribute-h", label: "Space across", icon: AlignHorizontalDistributeCenter },
   { op: "distribute-v", label: "Space down", icon: AlignVerticalDistributeCenter },
 ];
-
-function Section({
-  title,
-  children,
-  lead,
-  after,
-}: {
-  title: string;
-  children: ReactNode;
-  /** Above the tiles (a summary), and below them (a stepper). */
-  lead?: ReactNode;
-  after?: ReactNode;
-}) {
-  return (
-    <section aria-label={title} className="space-y-1">
-      <h3 className="px-1 pt-3 text-xs font-semibold uppercase tracking-wider text-sub">{title}</h3>
-      {lead}
-      <div className={TILE_GRID}>{children}</div>
-      {after}
-    </section>
-  );
-}
 
 function Tile({
   label,
