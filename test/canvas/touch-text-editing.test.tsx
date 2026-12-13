@@ -528,16 +528,35 @@ describe("the keyboard proxy", () => {
     expect(seen).not.toContain(proxy());
   });
 
-  it("leaves a mouse's new sticky selected, not edited, as it always was", () => {
+  it("opens a mouse's new sticky for its text at once, without the keyboard proxy", () => {
+    // Canvas round 2: typed into straight away, so Tab chains the next.
     reset(false);
     renderBoard();
     act(() => state().setTool("sticky"));
+    const seen = focusedDuring(() => {
+      fireEvent(board(), pointerAt("pointerdown", "mouse", 600, 500));
+      fireEvent(board(), pointerAt("pointerup", "mouse", 600, 500));
+    });
+    const added = (useWorkspaceStore.getState().whiteboardObjects ?? []).find(
+      (o) => !ALL.some((a) => a.id === o.id)
+    );
+    expect(added?.type).toBe("sticky");
+    expect(state().tool).toBe("select");
+    expect(state().editingObjectId).toBe(added!.id);
+    expect(state().selection).toEqual([added!.id]);
+    expect(seen).not.toContain(proxy());
+  });
+
+  it("leaves a mouse's new text box selected, not edited, as it always was", () => {
+    reset(false);
+    renderBoard();
+    act(() => state().setTool("text"));
     fireEvent(board(), pointerAt("pointerdown", "mouse", 600, 500));
     fireEvent(board(), pointerAt("pointerup", "mouse", 600, 500));
     const added = (useWorkspaceStore.getState().whiteboardObjects ?? []).find(
       (o) => !ALL.some((a) => a.id === o.id)
     );
-    expect(added?.type).toBe("sticky");
+    expect(added?.type).toBe("text");
     expect(state().tool).toBe("select");
     // N, Delete and the arrows act on it, not on its text.
     expect(state().editingObjectId).toBeNull();

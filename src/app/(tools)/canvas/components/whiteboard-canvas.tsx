@@ -425,17 +425,25 @@ export function WhiteboardCanvas({
   // `drawing` here — those have an active pointer capture, and their
   // pointer-up handler is the right place to finalise them.
   // Also exits text edit mode — switching tools means the user has moved
-  // on from the textarea. Not an edit a finger's or a pen's press opened
-  // as it put the tool back to Select (a new sticky's or text box's),
-  // which this used to close the moment it opened, the keyboard with it:
-  // a mouse's new object is left selected, not edited, as it always was.
+  // on from the textarea. Not an edit the press that put the tool back to
+  // Select opened: a finger's or a pen's new sticky or text box, which
+  // this used to close the moment it opened, the keyboard with it, and a
+  // mouse's new sticky, typed into at once as on touch (so Tab chains the
+  // next). A mouse's new text box is left selected, not edited, as it
+  // always was; its edit closing here, it isn't a fresh one to clean up.
   const editingAtToolRef = useRef(editingObjectId);
   useEffect(() => {
     setMarquee(null);
     setPendingConnectorFromId(null);
     useCanvasStore.getState().setReconnecting(null);
     const editing = useCanvasStore.getState().editingObjectId;
-    const openedByThisPress = editing !== editingAtToolRef.current && lastPressWasTouch();
+    const opened = editing !== null && editing !== editingAtToolRef.current;
+    const openedByThisPress =
+      opened &&
+      (lastPressWasTouch() ||
+        (useWorkspaceStore.getState().whiteboardObjects ?? []).some(
+          (o) => o.id === editing && o.type === "sticky"
+        ));
     if (editing !== null && !openedByThisPress) fresh.forget(editing);
     if (editing === null || !openedByThisPress) setEditingObjectId(null);
     // Close the cursor-chat composer when the user switches tools.
@@ -1986,6 +1994,30 @@ export function WhiteboardCanvas({
     [quickAddSticky, chainSticky]
   );
 
+  // A press with a tool whose new object opens for typing (a kept
+  // Sticky's next click), while a note is being typed in: that edit ends
+  // first, as a tap outside ends it, so each press places one more and
+  // the edit closing never closes the new one's.
+  const onViewportPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (
+        (tool === "sticky" || tool === "text" || tool === "card") &&
+        useCanvasStore.getState().editingObjectId !== null
+      ) {
+        const active = document.activeElement;
+        if (
+          active instanceof HTMLElement &&
+          viewportRef.current?.contains(active) &&
+          active.closest('input, textarea, [contenteditable]:not([contenteditable="false"])')
+        ) {
+          active.blur();
+        }
+      }
+      onCanvasPointerDown(e);
+    },
+    [tool, viewportRef, onCanvasPointerDown]
+  );
+
   // The board menu's rows, at the point the finger was held.
   const boardMenuActions = useMemo<BoardMenuActions>(() => {
     const at = boardMenu;
@@ -2145,7 +2177,7 @@ export function WhiteboardCanvas({
       // R8: wheel handler is attached natively via useEffect (passive:false)
       // so we can call preventDefault. React's synthetic onWheel is passive.
       onWheel={onWheel}
-      onPointerDown={onCanvasPointerDown}
+      onPointerDown={onViewportPointerDown}
       onPointerMove={onCanvasPointerMove}
       onPointerUp={onCanvasPointerUp}
       onPointerCancel={onCanvasPointerUp}
