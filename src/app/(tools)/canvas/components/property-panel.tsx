@@ -115,7 +115,11 @@ const BAR_SPACE_FINE = BAR_H_FINE + ROTATE_OFFSET_FINE + (HANDLE_SIZE_FINE + 4) 
  * less, the knob's target lands on the bar and takes its taps.
  */
 const BAR_SPACE_COARSE = BAR_H_COARSE + HANDLE_REACH_COARSE.above + HANDLE_GAP;
-/** Room the bar needs below the selection on touch, from where it starts. */
+/**
+ * Room the bar needs below the selection, from where it starts: its height
+ * and a margin. No knob down there, so less than BAR_SPACE_FINE above.
+ */
+const BAR_BELOW_FINE = 56;
 const BAR_BELOW_COARSE = 58;
 /**
  * Where the bar starts under the selection: 8 px down, or on touch past
@@ -192,7 +196,7 @@ export function anchorScreenY(
   const above = top - (coarse ? BAR_SPACE_COARSE : BAR_SPACE_FINE);
   if (above >= floor) return { top: above, below: false };
   const below = top + bbox.h * camera.zoom + (coarse ? BAR_BELOW_GAP_COARSE : BAR_BELOW_GAP_FINE);
-  const belowSpace = coarse ? BAR_BELOW_COARSE : BAR_SPACE_FINE;
+  const belowSpace = coarse ? BAR_BELOW_COARSE : BAR_BELOW_FINE;
   if (below >= floor && below + belowSpace <= viewportHeight) return { top: below, below: true };
   // Last resort: just under the top chrome, over the selection.
   return { top: floor, below: false };

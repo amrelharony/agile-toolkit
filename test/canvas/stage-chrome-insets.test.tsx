@@ -97,6 +97,18 @@ describe("anchorScreenY and clampBarCenterX with the chrome's reach", () => {
     });
   });
 
+  it("needs room below only for the bar, the rotation knob being above", () => {
+    // Its bottom at 525: the bar starts at 533 and ends by 567, well
+    // inside 600. Only the slot above makes room for the knob.
+    const tall = { x: 300, y: 100, w: 300, h: 425 };
+    expect(anchorScreenY(tall, camera, 600, false, 54)).toEqual({ top: 533, below: true });
+    // Too low for even that: just under the chrome, as a last resort.
+    expect(anchorScreenY({ ...tall, h: 450 }, camera, 600, false, 54)).toEqual({
+      top: 62,
+      below: false,
+    });
+  });
+
   it("keeps the bar right of the tool rail", () => {
     expect(clampBarCenterX(60, 200, 800)).toBe(108);
     expect(clampBarCenterX(60, 200, 800, 8, 52)).toBe(160);
