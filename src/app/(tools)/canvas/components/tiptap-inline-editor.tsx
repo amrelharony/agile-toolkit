@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 // NOTE: do NOT import @tiptap/extension-link here — StarterKit v3 bundles
@@ -13,6 +13,7 @@ import { sanitizeRichHtml } from "@/lib/utils/safe-html";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { TOUCH_EDITOR_MIN_FONT_PX, editorFontFit, returnAddsLine } from "../lib/touch-text";
 import { setEditMarks, useEditSession, type EditSession } from "../hooks/use-edit-session";
+import { isBlankText } from "../lib/fresh-edits";
 
 /**
  * Rich-text inline editor for sticky / text objects. Wraps Tiptap's
@@ -46,8 +47,15 @@ import { setEditMarks, useEditSession, type EditSession } from "../hooks/use-edi
  *
  * IME (composition) handling: ProseMirror, which Tiptap is built on,
  * handles `compositionstart` / `compositionend` natively and only
- * commits to the doc on `compositionend`. We don't have to layer the
- * `isComposing` guard that the textarea version needed.
+ * commits to the doc on `compositionend`, and passes no key that's part
+ * of a composition to handleKeyDown. Ours still checks `isComposing`
+ * (and the 229 keyCode some browsers send instead), so a candidate's
+ * Enter or Tab never commits or chains.
+ *
+ * A sticky's editor (`onCommitAndNext`) chains: Tab commits and opens
+ * the next sticky to the right, Shift+Tab or Mod+Enter one below (a
+ * list's Tab and Shift+Tab still indent it). Esc still only commits, so
+ * the keyboard is never trapped. Other editors leave Tab to the board.
  *
  * On a touch screen, text under 16 px is set at 16 px and scaled back down
  * to its own size, as InlineEditor's is (lib/touch-text's editorFontFit),
@@ -63,6 +71,8 @@ export function TiptapInlineEditor({
   fontWeight,
   align,
   padding,
+  onCommitAndNext,
+  placeholder,
 }: {
   initialText: string;
   onCommit: (text: string) => void;
@@ -74,6 +84,14 @@ export function TiptapInlineEditor({
   fontWeight?: number;
   align?: "left" | "center" | "right";
   padding?: number;
+  /**
+   * A sticky's: commits `text` and opens the next sticky that way (Tab,
+   * Shift+Tab, Mod+Enter, the edit bar's Next). True when the edit ended
+   * on it; false when nothing happened (the editor stays as it is).
+   */
+  onCommitAndNext?: (text: string, dir: "right" | "below") => boolean;
+  /** Shown, faint, while there's no text. */
+  placeholder?: string;
 }) {
   // Track the most recent value so blur reads the latest text even
   // if a fresh keystroke arrives in the same tick as blur.
@@ -85,6 +103,34 @@ export function TiptapInlineEditor({
   // initialRef and we skip the commit, preventing the parent from
   // clearing editingObjectId and tearing the editor down for good.
   const initialRef = useRef(initialText);
+  // The callbacks as last rendered: the editor's key handler is set once,
+  // as it mounts, and a commit must never reach a stale one.
+  const onCommitRef = useRef(onCommit);
+  onCommitRef.current = onCommit;
+  const onCommitAndNextRef = useRef(onCommitAndNext);
+  onCommitAndNextRef.current = onCommitAndNext;
+  const chains = !!onCommitAndNext;
+  // The raw text last handed out. Enter, Esc, Done, Tab and the like
+  // commit, then the blur and the unmount that follow would commit the
+  // same text again: a second write and a second undo step, and (for a
+  // new note that ended empty and was removed) the note back again.
+  const sentRef = useRef<string | null>(null);
+  const commit = (raw: string) => {
+    if (sentRef.current === raw) return;
+    sentRef.current = raw;
+    onCommitRef.current(sanitizeRichHtml(raw));
+  };
+  const commitAndNext = (dir: "right" | "below") => {
+    const raw = latestRef.current;
+    const before = sentRef.current;
+    // Marked sent first: the next sticky's editor takes focus (and a
+    // touch keyboard's proxy) while this runs, and this one's blur must
+    // not commit again.
+    sentRef.current = raw;
+    const ended = onCommitAndNextRef.current?.(sanitizeRichHtml(raw), dir) ?? false;
+    if (!ended) sentRef.current = before;
+  };
+  const [empty, setEmpty] = useState(() => isBlankText(initialText));
   const coarse = useMediaQuery("(pointer: coarse)");
   const fit = editorFontFit(fontSize ?? 14, coarse);
   // Drawn at `scale`: the box and its padding and outline that much larger.
@@ -135,20 +181,38 @@ export function TiptapInlineEditor({
         // A touch keyboard's Return key says what it does here.
         enterkeyhint: coarse ? "enter" : "done",
         ...(ownFont ? { "data-own-font": "" } : {}),
+        ...(placeholder ? { "aria-placeholder": placeholder } : {}),
       },
-      handleKeyDown(_view, event) {
+      handleKeyDown(view, event) {
+        // A key that's part of an IME composition is the IME's.
+        if (event.isComposing || event.keyCode === 229) return false;
+        // A sticky's chain: Tab to the right, Shift+Tab or Mod+Enter below.
+        // Not Tab in a list, which indents it (and Shift+Tab outdents).
+        if (onCommitAndNextRef.current && !event.altKey) {
+          const mod = event.metaKey || event.ctrlKey;
+          if (event.key === "Tab" && !mod && !inListItem(view.state.selection.$from)) {
+            event.preventDefault();
+            commitAndNext(event.shiftKey ? "below" : "right");
+            return true;
+          }
+          if (event.key === "Enter" && mod && !event.shiftKey) {
+            event.preventDefault();
+            commitAndNext("below");
+            return true;
+          }
+        }
         // Enter commits unless Shift is held (Tiptap default: Enter
         // adds a new paragraph). We pre-empt and commit so the
         // canvas convention ("Enter = done") wins, but for a touch
         // screen's Return, which has no Shift to go with it.
         if (event.key === "Enter" && !event.shiftKey && !returnAddsLine(true)) {
           event.preventDefault();
-          onCommit(sanitizeRichHtml(latestRef.current));
+          commit(latestRef.current);
           return true;
         }
         if (event.key === "Escape") {
           event.preventDefault();
-          onCommit(sanitizeRichHtml(latestRef.current));
+          commit(latestRef.current);
           return true;
         }
         return false;
@@ -168,12 +232,14 @@ export function TiptapInlineEditor({
       } else {
         latestRef.current = html;
       }
+      setEmpty(ed.isEmpty);
     },
     immediatelyRender: false, // SSR-safe; the editor mounts in useEffect
   });
 
   // The edit bar's B and I (components/edit-accessory-bar): the marks
   // toggle at the selection, the editor keeping focus.
+  // A sticky's Next, below it (the phone's Tab).
   const session = useMemo<EditSession | null>(
     () =>
       editor
@@ -184,9 +250,12 @@ export function TiptapInlineEditor({
                 (mark === "bold" ? chain.toggleBold() : chain.toggleItalic()).run();
               },
             },
+            ...(chains ? { next: () => commitAndNext("below") } : {}),
           }
         : null,
-    [editor]
+    // commitAndNext reads refs only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [editor, chains]
   );
   useEditSession(session);
 
@@ -216,10 +285,10 @@ export function TiptapInlineEditor({
   useEffect(() => {
     return () => {
       if (latestRef.current === initialRef.current) return;
-      onCommit(sanitizeRichHtml(latestRef.current));
+      commit(latestRef.current);
     };
-    // onCommit deliberately omitted from deps — we want unmount-only
-    // semantics here, not "commit whenever the callback changes".
+    // commit reads refs only: unmount-only semantics here, not "commit
+    // whenever the callback changes".
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -227,11 +296,11 @@ export function TiptapInlineEditor({
   // store, realtime broadcast) never see unsafe HTML. The render path
   // re-sanitizes defensively, but the realtime broadcast layer would
   // otherwise send raw HTML to peers. Every commit path (Enter,
-  // Escape, blur, unmount) now sanitizes — see handleKeyDown above
-  // and the unmount-cleanup below.
-  const wrappedOnCommit = (raw: string) => {
-    onCommit(sanitizeRichHtml(raw));
-  };
+  // Escape, blur, unmount, a chain's) goes through `commit` or
+  // `commitAndNext` above, which sanitize.
+  // The placeholder, with a chain's hint where there's a Tab key to press.
+  const shownPlaceholder =
+    placeholder && chains && !coarse ? `${placeholder} · Tab for next` : placeholder;
 
   return (
     <div
@@ -240,7 +309,7 @@ export function TiptapInlineEditor({
       role="presentation"
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
-      onBlur={() => wrappedOnCommit(latestRef.current)}
+      onBlur={() => commit(latestRef.current)}
       style={{
         position: "absolute",
         ...(s < 1
@@ -269,7 +338,31 @@ export function TiptapInlineEditor({
         cursor: "text",
       }}
     >
+      {shownPlaceholder && empty && (
+        <span
+          aria-hidden="true"
+          data-editor-placeholder=""
+          style={{
+            position: "absolute",
+            top: (padding ?? 10) / s,
+            left: (padding ?? 10) / s,
+            right: (padding ?? 10) / s,
+            opacity: 0.45,
+            pointerEvents: "none",
+          }}
+        >
+          {shownPlaceholder}
+        </span>
+      )}
       <EditorContent editor={editor} />
     </div>
   );
+}
+
+/** Whether a position sits in a list's item (where Tab indents). */
+function inListItem($pos: { depth: number; node: (depth: number) => { type: { name: string } } }) {
+  for (let d = $pos.depth; d > 0; d--) {
+    if ($pos.node(d).type.name === "listItem") return true;
+  }
+  return false;
 }

@@ -36,7 +36,8 @@ export function useTabNavigation(params: {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Tab") return;
+      // A Tab an editor used (a sticky's: its next sticky) is the editor's.
+      if (e.key !== "Tab" || e.defaultPrevented) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
       const viewport = viewportRef.current;

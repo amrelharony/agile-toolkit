@@ -17,6 +17,12 @@ export interface EditSession {
   mindMap?: { run: (action: MindMapAction) => void };
   /** A table cell's: the previous or next cell, or a new row below. */
   table?: { move: (dir: "prev" | "next") => void; addRow: () => void };
+  /**
+   * A sticky's Next: keeps what's typed and opens a new sticky below it,
+   * its editor taking the keyboard over in the same tap (a touch keyboard
+   * has no Tab).
+   */
+  next?: () => void;
 }
 
 /** The marks on at the rich editor's selection now, for B and I's pressed state. */

@@ -24,14 +24,18 @@ function setup(selection: string[]) {
       viewportRef: { current: viewport },
     })
   );
-  const tab = (target: HTMLElement, shiftKey = false) => {
+  const tab = (target: HTMLElement, shiftKey = false, usedBy?: HTMLElement) => {
     const e = new KeyboardEvent("keydown", {
       key: "Tab",
       shiftKey,
       bubbles: true,
       cancelable: true,
     });
+    // An editor's own handler, before the board's (a sticky's next sticky).
+    const use = (ev: Event) => ev.preventDefault();
+    usedBy?.addEventListener("keydown", use);
     target.dispatchEvent(e);
+    usedBy?.removeEventListener("keydown", use);
     return e;
   };
   return { viewport, outside, setSelection, tab };
@@ -48,6 +52,24 @@ describe("canvas Tab navigation", () => {
   it("cycles objects while focus is on the board", () => {
     const { viewport, setSelection, tab } = setup([]);
     const e = tab(viewport);
+    expect(e.defaultPrevented).toBe(true);
+    expect(setSelection).toHaveBeenCalledWith(["a"]);
+  });
+
+  it("leaves a Tab an editor on the board used to it, Shift+Tab too", () => {
+    const { viewport, setSelection, tab } = setup([]);
+    const note = document.createElement("div");
+    viewport.append(note);
+    tab(note, false, note);
+    tab(note, true, note);
+    expect(setSelection).not.toHaveBeenCalled();
+  });
+
+  it("cycles as before from inside the board when nothing used the Tab", () => {
+    const { viewport, setSelection, tab } = setup([]);
+    const inner = document.createElement("div");
+    viewport.append(inner);
+    const e = tab(inner);
     expect(e.defaultPrevented).toBe(true);
     expect(setSelection).toHaveBeenCalledWith(["a"]);
   });
