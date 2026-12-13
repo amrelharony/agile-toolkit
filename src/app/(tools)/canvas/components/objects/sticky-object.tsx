@@ -10,6 +10,7 @@ import React from "react";
 import type { WhiteboardSticky } from "@/lib/stores/workspace-types";
 import { TiptapInlineEditor } from "../tiptap-inline-editor";
 import { isRichHtml } from "../../lib/object-render-utils";
+import { isBlankText } from "../../lib/fresh-edits";
 import { stickyFontSize } from "../../lib/sticky-font";
 import { RichContent, LockBadge } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
@@ -83,10 +84,13 @@ export function StickyObject({
           color={o.textColor ?? "#0b0f17"}
           fontSize={fontSize}
         />
+      ) : isBlankText(o.content) ? (
+        // Also for an editor's empty paragraph ("<p></p>"), which shows nothing.
+        <span style={{ opacity: 0.4 }}>Sticky note</span>
       ) : isRichHtml(o.content) ? (
         <RichContent html={o.content} />
       ) : (
-        o.content || <span style={{ opacity: 0.4 }}>Sticky note</span>
+        o.content
       )}
       {o.locked && !editing && <LockBadge z={o.z} />}
     </div>

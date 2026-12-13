@@ -9,6 +9,7 @@ import React from "react";
 import type { WhiteboardText } from "@/lib/stores/workspace-types";
 import { TiptapInlineEditor } from "../tiptap-inline-editor";
 import { isRichHtml } from "../../lib/object-render-utils";
+import { isBlankText } from "../../lib/fresh-edits";
 import { RichContent, LockBadge } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
 
@@ -72,10 +73,13 @@ export function TextObject({
           align={o.align ?? "left"}
           padding={0}
         />
+      ) : isBlankText(o.content) ? (
+        // Also for an editor's empty paragraph ("<p></p>"), which shows nothing.
+        <span style={{ opacity: 0.4 }}>Text</span>
       ) : isRichHtml(o.content) ? (
         <RichContent html={o.content} />
       ) : (
-        o.content || <span style={{ opacity: 0.4 }}>Text</span>
+        o.content
       )}
       {o.locked && !editing && <LockBadge z={o.z} />}
     </div>

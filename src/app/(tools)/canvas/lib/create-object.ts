@@ -373,10 +373,12 @@ export function makeForTool(
     case "triangle":
       return makeShape(ctx, tool, centredRect(at, SHAPE_DEFAULT), styles.shape);
     case "text":
+      // Empty, its editor open: nothing to type over, and the faint "Text"
+      // shows only while it's left blank (a new one left blank goes again).
       return makeText(
         ctx,
         { x: at.x - TEXT_DEFAULT.w / 2, y: at.y, w: TEXT_DEFAULT.w, h: TEXT_DEFAULT.h },
-        { content: "Text", style: styles.text }
+        { style: styles.text }
       );
     case "frame":
       return makeFrame(ctx, centredRect(at, FRAME_DEFAULT));

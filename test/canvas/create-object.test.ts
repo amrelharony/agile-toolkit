@@ -246,11 +246,11 @@ describe("makeForTool: a click with a tool", () => {
       w: SHAPE_DEFAULT.w,
       h: SHAPE_DEFAULT.h,
     });
-    // Text sits on the click's line, its words "Text" ready to type over.
+    // Text sits on the click's line, empty and ready to type in.
     expect(makeForTool(ctx(), "text", at)).toMatchObject({
       x: 400 - TEXT_DEFAULT.w / 2,
       y: 300,
-      content: "Text",
+      content: "",
     });
   });
 
