@@ -49,32 +49,55 @@ const RAIL_OFF = "text-sub hover:text-text hover:bg-surface-deep";
  */
 const FLYOUT_FROM = 3;
 
+/**
+ * The lock in the corner of a kept tool's button (a double-click on the
+ * rail, or Q), on whichever button shows the armed tool: its own, its
+ * group's flyout, or Diagram shapes. Its name says so too (KEPT_NAME).
+ */
+function KeptLock() {
+  return (
+    <Lock
+      aria-hidden="true"
+      data-testid="rail-lock"
+      className="absolute left-0.5 top-0.5 h-2.5 w-2.5"
+      strokeWidth={2.5}
+    />
+  );
+}
+
+/** What a kept tool's button adds to its name. */
+const KEPT_NAME = " (kept selected)";
+
 /** A group's flyout on a touch screen: the button, and the group beside the rail. */
 function ToolFlyout({
   group,
   tool,
   setTool,
+  kept,
 }: {
   group: ToolGroup;
   tool: CanvasTool;
   setTool: (t: CanvasTool) => void;
+  kept: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const host = useBoardPortal();
   const armed = group.tools.find((t) => t.id === tool);
   const shown = armed ?? group.tools[0];
+  const locked = !!armed && kept && isCreationTool(armed.id);
   const Icon = shown.icon;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`${group.label}: ${shown.label}`}
+          aria-label={`${group.label}: ${shown.label}${locked ? KEPT_NAME : ""}`}
           title={group.label}
           data-tool-flyout={group.id}
-          className={cn(RAIL_BUTTON, armed ? RAIL_ON : RAIL_OFF)}
+          className={cn("relative", RAIL_BUTTON, armed ? RAIL_ON : RAIL_OFF)}
         >
           <Icon className="w-4 h-4" aria-hidden="true" />
+          {locked && <KeptLock />}
         </button>
       </PopoverTrigger>
       <PopoverContent
@@ -170,7 +193,7 @@ function RailTool({
       // after a mouse pick; Tab + Enter still reach the button.
       onMouseDown={keepBoardFocus}
       title={def.shortcut ? `${def.label} (${def.shortcut})` : def.label}
-      aria-label={locked ? `${def.label} (kept selected)` : def.label}
+      aria-label={locked ? `${def.label}${KEPT_NAME}` : def.label}
       aria-pressed={active}
       aria-haspopup={sticky && active ? "dialog" : undefined}
       aria-expanded={sticky && active ? colorsOpen : undefined}
@@ -188,14 +211,7 @@ function RailTool({
           style={{ background: stickyColor }}
         />
       )}
-      {locked && (
-        <Lock
-          aria-hidden="true"
-          data-testid="rail-lock"
-          className="absolute left-0.5 top-0.5 h-2.5 w-2.5"
-          strokeWidth={2.5}
-        />
-      )}
+      {locked && <KeptLock />}
     </button>
   );
   if (!sticky) return button;
@@ -304,6 +320,7 @@ export function ToolbarLeft() {
   const kept = useBoardChromeStore((s) => s.keepToolLocked);
   const coarse = useMediaQuery("(pointer: coarse)");
   const DiagramIcon = DIAGRAM_TOOL.icon;
+  const diagramKept = kept && tool === DIAGRAM_TOOL.id;
   // Diagram picker — anchored on the Diagrams button. We capture the
   // button's bounding rect on open so the popover renders next to it
   // (rather than at a fixed viewport position).
@@ -366,7 +383,7 @@ export function ToolbarLeft() {
         <div key={group.id} className="contents">
           {gi > 0 && <div aria-hidden="true" className="h-px bg-border/50 mx-1.5 my-1" />}
           {coarse && group.tools.length >= FLYOUT_FROM ? (
-            <ToolFlyout group={group} tool={tool} setTool={setTool} />
+            <ToolFlyout group={group} tool={tool} setTool={setTool} kept={kept} />
           ) : null}
           {(!coarse || group.tools.length < FLYOUT_FROM) &&
             group.tools.map((t) => (
@@ -384,7 +401,7 @@ export function ToolbarLeft() {
         ref={diagramBtnRef}
         type="button"
         title={DIAGRAM_TOOL.label}
-        aria-label={DIAGRAM_TOOL.label}
+        aria-label={`${DIAGRAM_TOOL.label}${diagramKept ? KEPT_NAME : ""}`}
         aria-pressed={tool === DIAGRAM_TOOL.id}
         onClick={() => {
           // Toggle: re-click closes the picker if it's already open.
@@ -395,9 +412,10 @@ export function ToolbarLeft() {
           const rect = diagramBtnRef.current?.getBoundingClientRect() ?? null;
           setPickerAnchor(rect);
         }}
-        className={cn(RAIL_BUTTON, tool === DIAGRAM_TOOL.id ? RAIL_ON : RAIL_OFF)}
+        className={cn("relative", RAIL_BUTTON, tool === DIAGRAM_TOOL.id ? RAIL_ON : RAIL_OFF)}
       >
         <DiagramIcon className="w-4 h-4" aria-hidden="true" />
+        {diagramKept && <KeptLock />}
       </button>
       {/* Portalled to <body>: the picker is position:fixed beside the
           rail, and inside the rail it would be cut off by the rail's
