@@ -249,7 +249,10 @@ export function TiptapInlineEditor({
       } else {
         latestRef.current = html;
       }
-      setEmpty(ed.isEmpty);
+      // Blank by the test a chain's refusal uses (isBlankText), not Tiptap's
+      // isEmpty, for which a typed space is text: Next stays off, and the
+      // placeholder up, for exactly as long as Next would do nothing.
+      setEmpty(isBlankText(latestRef.current));
     },
     immediatelyRender: false, // SSR-safe; the editor mounts in useEffect
   });

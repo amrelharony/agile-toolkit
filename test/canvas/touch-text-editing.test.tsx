@@ -909,6 +909,39 @@ describe("the edit bar", () => {
     expect(next()).toHaveAttribute("title", "Next sticky, below this one");
   });
 
+  it("keeps Next off, and the placeholder up, through spaces alone: they're still blank", async () => {
+    touchScreen();
+    renderBoard();
+    act(() => state().setTool("sticky"));
+    tap(board(), 600, 500);
+    const placed = state().editingObjectId!;
+    const field = await waitFor(() => {
+      const f = objectEl(placed)?.querySelector<HTMLElement>('[role="textbox"]');
+      expect(f).toBeTruthy();
+      return f!;
+    });
+    await waitFor(() =>
+      expect(within(editBar()).getByRole("button", { name: "Bold" })).toBeEnabled()
+    );
+    const next = () => within(editBar()).getByRole("button", { name: "Next" });
+    const hint = () => objectEl(placed).querySelector("[data-editor-placeholder]");
+    const editor = (field as HTMLElement & { editor?: Editor }).editor!;
+    // A space, as a thumb can tap by accident: a blank sticky still has no
+    // next, so Next must not turn on only to do nothing.
+    act(() => {
+      editor.commands.insertContent(" ");
+    });
+    expect(editor.getText()).toBe(" ");
+    expect(next()).toBeDisabled();
+    expect(next()).toHaveAttribute("title", "Type something first");
+    expect(hint()).toHaveTextContent("Type an idea");
+    act(() => {
+      editor.commands.insertContent("Idea");
+    });
+    expect(next()).toBeEnabled();
+    expect(hint()).toBeNull();
+  });
+
   it("Style keeps a new sticky, empty as it is, for the Style peek", () => {
     renderBoard();
     act(() => state().setTool("sticky"));

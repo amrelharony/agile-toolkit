@@ -371,6 +371,20 @@ describe("chaining from a sticky's editor", () => {
     expect(objectEl(a.id).querySelector("[data-editor-placeholder]")).toBeNull();
   });
 
+  it("keeps its hint up through spaces alone, as Tab still has no next", async () => {
+    renderBoard();
+    fireEvent.keyDown(await editS1(), { key: "Tab" });
+    const a = added()[0];
+    const field = await editorOf(a.id);
+    typeInto(field, " ");
+    expect(objectEl(a.id).querySelector("[data-editor-placeholder]")).toHaveTextContent(
+      "Type an idea, then Tab for next"
+    );
+    fireEvent.keyDown(field, { key: "Tab" });
+    expect(added()).toHaveLength(1);
+    expect(state().editingObjectId).toBe(a.id);
+  });
+
   it("draws its placeholder readable on every sticky colour, at 4.5:1 or more", async () => {
     renderBoard();
     fireEvent.keyDown(await editS1(), { key: "Tab" });
