@@ -159,6 +159,17 @@ describe("what pasted text is read as", () => {
     expect(readPastedText("Reach 1,250,000\nSpend 3,400,500").kind).toBe("lines");
     // A decimal comma in a line of words.
     expect(readPastedText("Velocity 32,5\nFocus 40,0").kind).toBe("lines");
+    // A number's comma and a sentence's in the same lines.
+    expect(
+      readPastedText("Closed 1,024 tickets, mostly bugs\nOpened 2,048 tickets, mostly features")
+    ).toEqual({
+      kind: "lines",
+      lines: ["Closed 1,024 tickets, mostly bugs", "Opened 2,048 tickets, mostly features"],
+      dropped: 0,
+    });
+    expect(readPastedText("Velocity 32,5, up from 30\nFocus 40,0, flat").kind).toBe("lines");
+    // One comma that's neither is a cell's end: still a table.
+    expect(readPastedText("Login, 3,Ana\nSignup, 5,Bo").kind).toBe("table");
     // Numbers that are cells stay a table: a CSV of numbers, quoted ones.
     expect(readPastedText("10,20\n30,40").kind).toBe("table");
     expect(readPastedText('"1,200","3,400"\n"5,600","7,800"')).toMatchObject({

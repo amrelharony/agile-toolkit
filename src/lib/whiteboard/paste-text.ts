@@ -7,11 +7,10 @@
  *   - a block of tab- or comma-separated rows (a spreadsheet's copy, a
  *     CSV file's text): a table. At least 2 rows and 2 columns with
  *     something in them, every row as wide as the first, so one line with
- *     a tab or a comma in it stays a note. Commas that are all followed by
- *     a space read as sentences ("Standups ran long, again"), not cells,
- *     as do commas that are all inside numbers ("Closed 1,024 tickets"),
- *     and a list whose labels have a tab after them (Word's, Outlook's,
- *     TextEdit's) is a list;
+ *     a tab or a comma in it stays a note. Commas that are each followed
+ *     by a space or inside a number read as sentences ("Closed 1,024
+ *     tickets, mostly bugs"), not cells, and a list whose labels have a
+ *     tab after them (Word's, Outlook's, TextEdit's) is a list;
  *   - anything else: a sticky per line, bullets and numbering taken off
  *     and blank lines dropped, PASTE_LINES_MAX of them at most.
  *
@@ -126,16 +125,21 @@ const count = (text: string, pattern: RegExp) => (text.match(pattern) ?? []).len
 const LETTER = new RegExp("\\p{L}", "u");
 
 /**
- * Whether every comma in `text` sits inside a number rather than between
- * cells: a thousands separator ("1,200", "1,250,000"), or, in rows with
- * words in them, a decimal comma ("Velocity 32,5"). A CSV of bare numbers
- * ("10,20") keeps its cells.
+ * Whether every comma in `text` is a sentence's or a number's rather than
+ * a cell's end, each on its own terms, so one line can have both ("Closed
+ * 1,024 tickets, mostly bugs"): followed by a space or the end ("Standups
+ * ran long, again"), a thousands separator ("1,200", "1,250,000"), or, in
+ * text with words in it, a decimal comma ("Velocity 32,5"). A CSV of bare
+ * numbers ("10,20") or quoted cells ('"1,200","3,400"') keeps its cells.
  */
-function commasInNumbers(text: string, rows: readonly string[][]): boolean {
+function commasInProse(text: string): boolean {
   const commas = count(text, /,/g);
-  if (commas === 0 || count(text, /\d,(?=\d)/g) !== commas) return false;
-  if (count(text, /\d,(?=\d{3}(?!\d))/g) === commas) return true;
-  return rows.some((r) => r.some((cell) => LETTER.test(cell)));
+  const spaced = count(text, /,(?=\s|$)/g);
+  // Each matches a digit and the comma after it, so no comma counts twice.
+  const inNumbers = LETTER.test(text)
+    ? count(text, /\d,(?=\d)/g)
+    : count(text, /\d,(?=\d{3}(?!\d))/g);
+  return commas > 0 && spaced + inNumbers === commas;
 }
 
 /**
@@ -155,12 +159,7 @@ export function pastedTable(text: string): string[][] | null {
   let filled = 0;
   for (let c = 0; c < width; c++) if (rows.some((r) => r[c].trim().length > 0)) filled++;
   if (filled < 2) return null;
-  if (
-    delimiter === "," &&
-    (rows.every((r) => r.slice(1).every((cell) => /^\s/.test(cell))) || commasInNumbers(text, rows))
-  ) {
-    return null;
-  }
+  if (delimiter === "," && commasInProse(text)) return null;
   return rows;
 }
 
