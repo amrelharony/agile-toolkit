@@ -75,6 +75,7 @@ import { useCanvasImports } from "../hooks/use-canvas-imports";
 import { useAddObjectAt } from "../hooks/use-add-object-at";
 import { useCanvasPointerMachine } from "../hooks/use-canvas-pointer-machine";
 import { useObjectInteractions } from "../hooks/use-object-interactions";
+import { useFreshEdits } from "../hooks/use-fresh-edits";
 import { useMindMapStructural } from "../hooks/use-mind-map-structural";
 import { useInputClass } from "../hooks/use-input-class";
 import { useHandleSubset } from "../hooks/use-handle-subset";
@@ -367,6 +368,15 @@ export function WhiteboardCanvas({
   const { log } = useHistoryLogger("canvas");
   const { pushSnapshot, pushUndoEffect, discardSnapshot, isTopSnapshot, undo, redo } =
     useCanvasUndoStack(boardId);
+  // New stickies and text boxes opened for their text: one left empty
+  // goes again as its edit ends (hooks/use-fresh-edits).
+  const fresh = useFreshEdits({
+    boardId,
+    editingObjectId,
+    removeMany,
+    pushSnapshot,
+    discardSnapshot,
+  });
   // "Deleted 3 objects · Undo" after Delete and Cut, and after a finger's
   // move of several objects.
   const offerUndo = useUndoToast({ boardId, isTopSnapshot, undo });
@@ -424,6 +434,7 @@ export function WhiteboardCanvas({
     useCanvasStore.getState().setReconnecting(null);
     const editing = useCanvasStore.getState().editingObjectId;
     const openedByThisPress = editing !== editingAtToolRef.current && lastPressWasTouch();
+    if (editing !== null && !openedByThisPress) fresh.forget(editing);
     if (editing === null || !openedByThisPress) setEditingObjectId(null);
     // Close the cursor-chat composer when the user switches tools.
     // Without this, an open chat composer survives a tool change and
@@ -1195,6 +1206,7 @@ export function WhiteboardCanvas({
     // after creating one reverted the previous edit too.
     pushSnapshot,
     logActivity,
+    markFresh: fresh.mark,
   });
 
   // Wet-ink layer is mounted below; the pointer machine writes into this
@@ -1310,6 +1322,7 @@ export function WhiteboardCanvas({
     pushSnapshot,
     pushUndoEffect,
     onUndoable: offerUndo,
+    markFresh: fresh.mark,
     log,
     logActivity,
   });
@@ -1459,6 +1472,19 @@ export function WhiteboardCanvas({
     onBoardPress,
     onConnectorPress,
   });
+
+  // An edit's commit, through the fresh notes' gate: a new note committed
+  // empty writes nothing, its edit only ends (and the note goes with it).
+  const commitObjectEdit = useCallback(
+    (id: string, text: string) => {
+      if (fresh.dropsCommit(id, text)) {
+        if (useCanvasStore.getState().editingObjectId === id) setEditingObjectId(null);
+        return;
+      }
+      onCommitObjectEdit(id, text);
+    },
+    [fresh, onCommitObjectEdit, setEditingObjectId]
+  );
 
   // With one table selected, the hold menu's rows for its rows, columns
   // and column widths: a tablet finger's way to them (the table's own edge
@@ -1806,9 +1832,12 @@ export function WhiteboardCanvas({
   // anyway: it ends first, keeping what was typed, and the peek opens on
   // the object.
   const styleFromEdit = useCallback(() => {
+    // A new note stays, empty or not: it's being styled.
+    const editing = useCanvasStore.getState().editingObjectId;
+    if (editing) fresh.forget(editing);
     finishEdit();
     useBoardChromeStore.getState().openSheet("style");
-  }, [finishEdit]);
+  }, [finishEdit, fresh]);
 
   // The pointer working the board, as its last press says: the More
   // sheet's Keep proportions shows what that pointer's resize does.
@@ -2125,7 +2154,7 @@ export function WhiteboardCanvas({
         onConnectorPointerDown={onConnectorPointerDown}
         onObjectPointerDown={onObjectPointerDown}
         onObjectDoubleClick={onObjectDoubleClick}
-        onCommitObjectEdit={onCommitObjectEdit}
+        onCommitObjectEdit={commitObjectEdit}
         onObjectMutate={onObjectMutate}
         onMindMapStructural={onMindMapStructural}
       />

@@ -6,6 +6,7 @@ import { selectToolStyles, useCanvasStore, type CanvasTool } from "../use-canvas
 import { resetToolAfterUse } from "../lib/tool-catalog";
 import { canvasAuthor } from "../lib/canvas-author";
 import { makeForTool } from "../lib/create-object";
+import type { UndoToken } from "../use-undo-stack";
 
 /**
  * Click-to-create factory: spawns a tool-appropriate object at the
@@ -42,8 +43,13 @@ export function useAddObjectAt(params: {
   setSelection: (ids: string[]) => void;
   setEditingObjectId: (id: string | null) => void;
   /** Snapshots the board slice for undo — see the call below. */
-  pushSnapshot: () => void;
+  pushSnapshot: () => UndoToken | null | void;
   logActivity: (kind: string, summary: string) => void;
+  /**
+   * A sticky or text box made here opens for its text: it's fresh
+   * (hooks/use-fresh-edits), with `token` the step that made it.
+   */
+  markFresh?: (id: string, token: UndoToken | null) => void;
 }) {
   const {
     boardId,
@@ -56,6 +62,7 @@ export function useAddObjectAt(params: {
     setEditingObjectId,
     pushSnapshot,
     logActivity,
+    markFresh,
   } = params;
 
   return useCallback(
@@ -75,9 +82,12 @@ export function useAddObjectAt(params: {
         // hook does. `undo()` restores the whole board slice, so a
         // click-created widget with no snapshot of its own meant Cmd+Z
         // rolled the board back past the previous edit as well.
-        pushSnapshot();
+        const token = pushSnapshot();
         upsert(obj);
         logActivity("added", `Created ${obj.type}`);
+        if (obj.type === "sticky" || obj.type === "text") {
+          markFresh?.(obj.id, typeof token === "number" ? token : null);
+        }
         // Revert to select so we don't keep spawning more.
         if (!kind) resetToolAfterUse(setTool, { tool });
         // Auto-enter edit mode for text-bearing objects so the user
@@ -105,6 +115,7 @@ export function useAddObjectAt(params: {
       setEditingObjectId,
       pushSnapshot,
       logActivity,
+      markFresh,
       topZRef,
       pickedDiagramShape,
     ]

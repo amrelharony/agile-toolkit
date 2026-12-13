@@ -290,11 +290,13 @@ export function useCanvasPointerMachine(params: {
   /** A hold on the board ended where it began: open the board menu. */
   openBoardMenu?: (at: { clientX: number; clientY: number; world: Vec2 }) => void;
   // Undo + logging
-  pushSnapshot: () => void;
+  pushSnapshot: () => UndoToken | null | void;
   /** Records a change made elsewhere (a live card's story move) as a Cmd+Z step. */
   pushUndoEffect?: (effect: CanvasUndoEffect) => void;
   /** Offers an Undo for a finger's move of several objects (useUndoToast). */
   onUndoable?: (label: string, token: UndoToken | null) => void;
+  /** A new sticky or text box opens for its text: fresh (hooks/use-fresh-edits). */
+  markFresh?: (id: string, token: UndoToken | null) => void;
   log: LogFn;
   logActivity: (kind: string, summary: string) => void;
 }): {
@@ -375,6 +377,7 @@ export function useCanvasPointerMachine(params: {
     pushSnapshot,
     pushUndoEffect,
     onUndoable,
+    markFresh,
     log,
     logActivity,
   } = params;
@@ -2265,10 +2268,15 @@ export function useCanvasPointerMachine(params: {
               h: Math.max(drawing.h, MIN_H),
             } as WhiteboardObject;
           }
-          pushSnapshot();
+          const token = pushSnapshot();
           upsert(committed);
           log(CANVAS_ACTIONS.OBJECT_ADDED, { id: committed.id, type: committed.type });
           logActivity("added", `Created ${committed.type}`);
+          // A sticky or text box opens for its text: fresh until that edit
+          // ends (left empty, it goes again: hooks/use-fresh-edits).
+          if (committed.type === "sticky" || committed.type === "text") {
+            markFresh?.(committed.id, typeof token === "number" ? token : null);
+          }
           const typesInto =
             committed.type === "sticky" || committed.type === "text" || committed.type === "card";
           // A tool that stays armed (Keep tool selected) leaves the new
@@ -2352,6 +2360,7 @@ export function useCanvasPointerMachine(params: {
       pushSnapshot,
       pushUndoEffect,
       onUndoable,
+      markFresh,
       objectsById,
       objects,
       readOnly,
