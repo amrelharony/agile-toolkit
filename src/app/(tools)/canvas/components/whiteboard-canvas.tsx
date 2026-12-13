@@ -33,6 +33,7 @@ import { CommentPins, PIN_PX, pinWorldPoint } from "./comment-pins";
 import { clusterObjects } from "@/lib/whiteboard/cluster-bridge";
 import { boardInsights } from "@/lib/analytics/board-insights";
 import { useCanvasRoom } from "@/lib/whiteboard/use-canvas-room";
+import { usePresenceIdentityOverride } from "@/lib/realtime/presence-identity";
 import { pickPoolFor, pickRandomSticky, type StickyPick } from "@/lib/whiteboard/random-sticky";
 import { useCanvasPresence } from "@/lib/whiteboard/use-canvas-presence";
 import { CursorOverlay } from "./cursor-overlay";
@@ -465,8 +466,14 @@ export function WhiteboardCanvas({
     color: presenceColor,
   });
   // Who makes this board's new objects and comments (lib/canvas-author):
-  // the same id and name its peers see.
-  useCanvasAuthorSource(self);
+  // the room's identity, the id its patches carry as `by`, so a peer's
+  // checks on an object's maker (diff-sync: whose removal it takes) match
+  // the sender. Not presence's `self`, which is pinned at its first
+  // render: on /canvas that is before an owner's sign-in resolves, so it
+  // keeps the device's placeholder id and no name, while the room (and
+  // every patch) moves on to the signed-in identity.
+  const identity = usePresenceIdentityOverride();
+  useCanvasAuthorSource({ id: roomUserId, name: presenceName ?? identity?.name ?? "" });
 
   // Activity-log helper. Coalesces small per-keystroke events into
   // larger summaries by skipping no-op summaries and only logging

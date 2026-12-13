@@ -4,9 +4,11 @@ import { useEffect, useSyncExternalStore } from "react";
 import { authorName, type ObjectAuthor } from "@/lib/whiteboard/object-author";
 
 /**
- * Who is working the open board: its presence identity (WhiteboardCanvas's
- * `self`: the room's user id and the name it shows to peers), for the
- * board's new objects (lib/create-object stamps them) and its comments.
+ * Who is working the open board: its room identity (WhiteboardCanvas's
+ * room user id, the `by` its patches carry, and the name it goes by), for
+ * the board's new objects (lib/create-object stamps them) and its
+ * comments. It follows the identity as it changes (an owner's sign-in
+ * resolving after the board has mounted).
  *
  * One board is open at a time, so this is one module-level value, as the
  * open board's actions are (use-canvas-shortcuts' `openActions`): code
@@ -30,10 +32,11 @@ export function canvasAuthor(): ObjectAuthor | null {
 }
 
 /**
- * Sets the open board's author from its presence identity, for as long as
- * the calling board is mounted. The name is kept as an object carries it
- * (lib/whiteboard/object-author): cleaned, cut to 40 characters, and none
- * for presence's "Anonymous".
+ * Sets the open board's author from its room identity, for as long as the
+ * calling board is mounted, and again whenever the id or name changes.
+ * The name is kept as an object carries it (lib/whiteboard/object-author):
+ * cleaned, cut to 40 characters, and none for a blank one or presence's
+ * "Anonymous".
  */
 export function useCanvasAuthorSource(self: { id: string; name: string } | null): void {
   const id = self?.id ?? "";
