@@ -565,6 +565,41 @@ describe("a mouse's new sticky", () => {
     expect(added()).toHaveLength(2);
   });
 
+  it("its keys go to its text, not the board: Delete, the arrows, Mod+D", async () => {
+    renderBoard();
+    fireEvent.keyDown(board(), { key: "n" });
+    click(600, 300);
+    const placed = added()[0];
+    const field = await editorOf(placed.id);
+    // What a browser says of an editor's field (jsdom doesn't).
+    Object.defineProperty(field, "isContentEditable", { value: true });
+    for (const key of [{ key: "Delete" }, { key: "ArrowRight" }, { key: "d", ctrlKey: true }]) {
+      fireEvent.keyDown(field, key);
+    }
+    expect(find(placed.id)).toMatchObject({ x: placed.x, y: placed.y });
+    expect(added()).toHaveLength(1);
+    expect(state().editingObjectId).toBe(placed.id);
+    // Esc ends it; left blank, it goes (a stray click leaves nothing).
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(find(placed.id)).toBeUndefined();
+  });
+
+  it("a press on its own handles keeps it, blank, to be sized or turned", async () => {
+    renderBoard();
+    act(() => state().setTool("sticky"));
+    click(600, 300);
+    const placed = added()[0];
+    await editorOf(placed.id);
+    const handle = document.querySelector<HTMLElement>("[data-resize-handle]")!;
+    expect(handle).toBeTruthy();
+    fireEvent(handle, pointerAt("pointerdown", "mouse", 700, 300));
+    // The press takes focus off the editor (a browser's mousedown): the edit ends.
+    act(() => state().setEditingObjectId(null));
+    fireEvent(board(), pointerAt("pointerup", "mouse", 700, 300));
+    expect(find(placed.id)).toMatchObject({ type: "sticky", content: "" });
+    expect(state().selection).toEqual([placed.id]);
+  });
+
   it("with Sticky kept: each click ends the edit before and places one more", async () => {
     useBoardChromeStore.setState({ keepToolLocked: true });
     renderBoard();

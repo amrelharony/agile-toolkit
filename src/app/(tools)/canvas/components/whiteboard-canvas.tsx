@@ -1523,6 +1523,29 @@ export function WhiteboardCanvas({
     onConnectorPress,
   });
 
+  // A press on the selection's own handles while its new note is being
+  // typed in (a mouse's new sticky opens for its text at once): it's
+  // being arranged, not abandoned, so it stays as that edit ends, blank
+  // or not, as one sent to the Style peek does.
+  const keepNoteBeingArranged = useCallback(() => {
+    const { editingObjectId: editing, selection: sel } = useCanvasStore.getState();
+    if (editing !== null && sel.includes(editing)) fresh.forget(editing);
+  }, [fresh]);
+  const onHandlePress = useCallback(
+    (handle: ResizeHandle, e: React.PointerEvent) => {
+      keepNoteBeingArranged();
+      onResizeHandlePointerDown(handle, e);
+    },
+    [keepNoteBeingArranged, onResizeHandlePointerDown]
+  );
+  const onRotatePress = useCallback(
+    (e: React.PointerEvent) => {
+      keepNoteBeingArranged();
+      onRotateStart(e);
+    },
+    [keepNoteBeingArranged, onRotateStart]
+  );
+
   // An edit's commit, through the fresh notes' gate: a new note committed
   // empty writes nothing, its edit only ends, and the note goes with it
   // there and then (in the press that ended it: see undoPressed).
@@ -2287,8 +2310,8 @@ export function WhiteboardCanvas({
           showResizeHandles={selection.length >= 1}
           handles={shownHandles}
           knobUnder={knobUnder}
-          onHandlePointerDown={onResizeHandlePointerDown}
-          onRotateStart={onRotateStart}
+          onHandlePointerDown={onHandlePress}
+          onRotateStart={onRotatePress}
           onRotateByDelta={onRotateByDelta}
           currentRotationDeg={
             selection.length === 1 ? (objectsById.get(selection[0])?.rotation ?? 0) : 0
