@@ -128,17 +128,22 @@ const LETTER = new RegExp("\\p{L}", "u");
  * Whether every comma in `text` is a sentence's or a number's rather than
  * a cell's end, each on its own terms, so one line can have both ("Closed
  * 1,024 tickets, mostly bugs"): followed by a space or the end ("Standups
- * ran long, again"), a thousands separator ("1,200", "1,250,000"), or, in
- * text with words in it, a decimal comma ("Velocity 32,5"). A CSV of bare
- * numbers ("10,20") or quoted cells ('"1,200","3,400"') keeps its cells.
+ * ran long, again"), a thousands separator ("1,200", "1,250,000"), or, on
+ * a line with words in it, a decimal comma ("Velocity 32,5"). A CSV of bare
+ * numbers ("10,20") or quoted cells ('"1,200","3,400"') keeps its cells,
+ * and so do a header's words ("Sprint, Points") over rows of bare numbers.
  */
 function commasInProse(text: string): boolean {
   const commas = count(text, /,/g);
   const spaced = count(text, /,(?=\s|$)/g);
   // Each matches a digit and the comma after it, so no comma counts twice.
-  const inNumbers = LETTER.test(text)
-    ? count(text, /\d,(?=\d)/g)
-    : count(text, /\d,(?=\d{3}(?!\d))/g);
+  // Line by line, so a header's letters never make its data rows' commas decimal.
+  const inNumbers = text
+    .split(/\r\n|\n|\r/)
+    .reduce(
+      (n, line) => n + count(line, LETTER.test(line) ? /\d,(?=\d)/g : /\d,(?=\d{3}(?!\d))/g),
+      0
+    );
   return commas > 0 && spaced + inNumbers === commas;
 }
 

@@ -172,6 +172,9 @@ describe("what pasted text is read as", () => {
     expect(readPastedText("Login, 3,Ana\nSignup, 5,Bo").kind).toBe("table");
     // Numbers that are cells stay a table: a CSV of numbers, quoted ones.
     expect(readPastedText("10,20\n30,40").kind).toBe("table");
+    // A header's words never make the number rows' commas decimal ones.
+    expect(readPastedText("Sprint, Points\n1,32\n2,40").kind).toBe("table");
+    expect(readPastedText("Year, Revenue\n2023,1200\n2024,1500").kind).toBe("table");
     expect(readPastedText('"1,200","3,400"\n"5,600","7,800"')).toMatchObject({
       kind: "table",
       rows: [
