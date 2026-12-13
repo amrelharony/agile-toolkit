@@ -29,6 +29,7 @@ import { StyleSheet } from "@/app/(tools)/canvas/components/style-sheet";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { colorName } from "@/app/(tools)/canvas/components/property-sections/shared";
+import { PEN_WIDTHS, PenPeekSheet } from "@/app/(tools)/canvas/components/tools-sheet";
 import {
   freehandFixture,
   lineFixture,
@@ -268,6 +269,36 @@ describe("a colour picked in a phone's Style sheet", () => {
     fireEvent.click(within(stroke).getByRole("button", { name: `Stroke ${colorName("#a78bfa")}` }));
     expect(onPatch).toHaveBeenLastCalledWith([{ id: "r", patch: { stroke: "#a78bfa" } }]);
     expect(place("rect")).toMatchObject({ stroke: "#a78bfa" });
+  });
+});
+
+describe("the Pen's peek", () => {
+  it("shows a width picked on the bar, off its own four, pressed as a Custom", () => {
+    // The bar's stroke widths aren't the peek's: 4 is only the bar's.
+    expect(PEN_WIDTHS).not.toContain(4);
+    const f = freehandFixture({ id: "f" });
+    patchThroughBar([f], [{ id: "f", patch: { strokeWidth: 4 } }]);
+    useBoardChromeStore.setState({ sheet: "pen" });
+    render(
+      <BoardPortalHost>
+        <PenPeekSheet />
+      </BoardPortalHost>
+    );
+    const widths = within(screen.getByRole("group", { name: "Pen width" })).getAllByRole("button");
+    expect(widths.filter((b) => b.getAttribute("aria-pressed") === "true")).toEqual([
+      screen.getByRole("button", { name: "Pen width 4 px" }),
+    ]);
+    expect(screen.getByRole("button", { name: "Pen width 4 px" })).toHaveAttribute(
+      "title",
+      "Custom"
+    );
+    // One of its own picked, the Custom goes.
+    fireEvent.click(screen.getByRole("button", { name: `Pen width ${PEN_WIDTHS[2]} px` }));
+    expect(useCanvasStore.getState().penWidth).toBe(PEN_WIDTHS[2]);
+    expect(screen.queryByRole("button", { name: "Pen width 4 px" })).toBeNull();
+    expect(
+      within(screen.getByRole("group", { name: "Pen width" })).getAllByRole("button")
+    ).toHaveLength(PEN_WIDTHS.length);
   });
 });
 

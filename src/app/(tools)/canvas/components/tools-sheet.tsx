@@ -292,6 +292,9 @@ export function StickyPeekSheet() {
 /** The Pen's widths, px: fine to marker. */
 export const PEN_WIDTHS = [2, 3, 5, 8] as const;
 
+/** A width's line in its button, px: as drawn, up to what the button holds. */
+const widthLine = (w: number) => Math.min(w, 12);
+
 /**
  * The Pen's peek: a tap on the dock's Pen while it's armed, or the Tools
  * sheet's "Pen colour and width" (which arms it). Its colour and width,
@@ -306,6 +309,11 @@ export function PenPeekSheet() {
   const penWidth = useCanvasStore((s) => s.penWidth);
   const setPenColor = useCanvasStore((s) => s.setPenColor);
   const setPenWidth = useCanvasStore((s) => s.setPenWidth);
+  // A width off the four, from a stroke restyled on the bar (its widths
+  // are the property bar's) or another device: shown pressed after them,
+  // as a Custom, so the peek never says the next stroke is a width it isn't.
+  const widths: readonly number[] = PEN_WIDTHS;
+  const custom = widths.includes(penWidth) ? null : penWidth;
 
   return (
     <CanvasSheet
@@ -346,10 +354,25 @@ export function PenPeekSheet() {
             <span
               aria-hidden="true"
               className="block w-6 rounded-full bg-text"
-              style={{ height: w }}
+              style={{ height: widthLine(w) }}
             />
           </button>
         ))}
+        {custom !== null && (
+          <button
+            type="button"
+            aria-label={`Pen width ${custom} px`}
+            aria-pressed
+            title="Custom"
+            className="flex h-11 min-w-11 flex-1 items-center justify-center rounded-lg bg-accent/15 ring-1 ring-accent/50 hover:bg-surface-deep"
+          >
+            <span
+              aria-hidden="true"
+              className="block w-6 rounded-full bg-text"
+              style={{ height: widthLine(custom) }}
+            />
+          </button>
+        )}
       </div>
     </CanvasSheet>
   );
