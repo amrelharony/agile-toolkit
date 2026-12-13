@@ -52,7 +52,7 @@ import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 import { countObjects } from "./use-canvas-shortcuts";
 import { toast } from "@/lib/utils/toast";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
+import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT, TEXT_DEFAULT_FONT_SIZE } from "../constants";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { drawsOverObjects, resetToolAfterUse, toolStaysArmed } from "../lib/tool-catalog";
 import { objectIdOf } from "../lib/board-hit-test";
@@ -1198,7 +1198,7 @@ export function useCanvasPointerMachine(params: {
             ...baseProps,
             type: "text",
             content: "",
-            fontSize: 18,
+            fontSize: TEXT_DEFAULT_FONT_SIZE,
             color: "#e5e7eb",
             align: "left",
           };

@@ -5,7 +5,7 @@ import { wbId } from "@/lib/whiteboard/clipboard";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { CanvasTool } from "../use-canvas-store";
 import { resetToolAfterUse } from "../lib/tool-catalog";
-import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
+import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT, TEXT_DEFAULT_FONT_SIZE } from "../constants";
 import { MIND_MAP_NODE_DEFAULT } from "@/lib/whiteboard/mind-map-layout";
 import { DIAGRAM_SHAPE_DEFAULT, DIAGRAM_SHAPE_KINDS } from "../components/objects/diagram-shape";
 
@@ -118,7 +118,7 @@ export function useAddObjectAt(params: {
             w: TEXT_DEFAULT.w,
             h: TEXT_DEFAULT.h,
             content: "Text",
-            fontSize: 18,
+            fontSize: TEXT_DEFAULT_FONT_SIZE,
             color: "#e5e7eb",
             align: "left",
           };
