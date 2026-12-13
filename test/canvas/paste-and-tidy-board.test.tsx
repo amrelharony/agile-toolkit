@@ -208,6 +208,40 @@ describe("pasting text", () => {
     expect(toast).toHaveBeenCalledWith("Added a table", expect.anything());
   });
 
+  it("makes nothing of text pasted behind an open dialog, but still from a button beside the board", async () => {
+    render(
+      <>
+        <WhiteboardCanvas boardId={BOARD} />
+        <button type="button">Sticky</button>
+        <div role="dialog" aria-modal="true" aria-label="Import">
+          <button type="button">Close import dialog</button>
+        </div>
+      </>
+    );
+    clip.text = "Story,Points\nLogin,3";
+    // Focus on the dialog's close button: the paste was meant for its field.
+    fireEvent.keyDown(screen.getByRole("button", { name: "Close import dialog" }), {
+      key: "v",
+      ctrlKey: true,
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(added()).toEqual([]);
+    expect(toast).not.toHaveBeenCalled();
+
+    // The dialog closed: a tool button beside the board (the rail) pastes.
+    cleanup();
+    render(
+      <>
+        <WhiteboardCanvas boardId={BOARD} />
+        <button type="button">Sticky</button>
+      </>
+    );
+    fireEvent.keyDown(screen.getByRole("button", { name: "Sticky" }), { key: "v", ctrlKey: true });
+    await waitFor(() => expect(added()).toHaveLength(1));
+    expect(added()[0].type).toBe("table");
+  });
+
   it("does nothing on a viewer's board", async () => {
     render(<WhiteboardCanvas boardId={BOARD} readOnly />);
     clip.text = "one\ntwo";

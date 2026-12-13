@@ -17,6 +17,7 @@ import {
 import { copyObjects, duplicateObjects, readClipboard, wbId } from "@/lib/whiteboard/clipboard";
 import { readPastedText } from "@/lib/whiteboard/paste-text";
 import { claimZRange } from "@/lib/whiteboard/z-order";
+import { isDialogOpen } from "@/lib/notify/dialog-open";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
@@ -128,7 +129,11 @@ export interface BoardEditApi extends CanvasObjectActions, Omit<BoardEdits, "min
 type BoardHandlers = Omit<
   CanvasShortcutActions,
   "setTool" | "zoomIn" | "zoomOut" | "resetZoom" | "fitToContent"
-> & { pasteAt: (at: Vec2) => void };
+> & {
+  pasteAt: (at: Vec2) => void;
+  /** Cmd+V's paste: text stays off the board while a modal dialog is open. */
+  pasteFromKeys: () => void;
+};
 
 // The open, editable board's actions, for controls rendered outside
 // WhiteboardCanvas (the zoom bar is a sibling in canvas-client and the
@@ -509,13 +514,14 @@ export function useCanvasShortcuts(params: {
     };
 
     // Paste: offset from the copied objects, or centred on `pasteAt`.
-    const pasteFrom = (pasteAt?: Vec2) => {
+    // `keepTextOff`: other text makes nothing (Cmd+V behind a dialog).
+    const pasteFrom = (pasteAt?: Vec2, keepTextOff = false) => {
       void (async () => {
         // The copies are the paster's own (lib/canvas-author).
         const author = canvasAuthor();
         const read = await readClipboard(boardId, pasteAt ? { pasteAt, author } : { author });
         if (read.kind === "text") {
-          pasteText(read.text, pasteAt);
+          if (!keepTextOff) pasteText(read.text, pasteAt);
           return;
         }
         if (read.kind === "none") return;
@@ -598,6 +604,11 @@ export function useCanvasShortcuts(params: {
         if (chosen > 0) onUndoable?.(`Cut ${countObjects(chosen)}`, token ?? null);
       }),
       paste: guardMut(() => pasteFrom()),
+      // The keymap's Mod+V runs window-wide. With a modal dialog open (an
+      // import's, focus on its Close button) text pressed there was meant
+      // for the dialog's field, not stickies behind it; a copy of the
+      // board's objects still pastes, as it always has.
+      pasteFromKeys: guardMut(() => pasteFrom(undefined, isDialogOpen())),
       pasteAt: guardMut((at: Vec2) => pasteFrom(at)),
       duplicate: guardMut(() => {
         const all = objectsRef.current ?? [];
@@ -733,6 +744,7 @@ export function useCanvasShortcuts(params: {
           setTool(t as CanvasTool);
         },
         ...handlers,
+        paste: handlers.pasteFromKeys,
         // Camera only — no guardMut, viewers can zoom too.
         ...zoomActions,
       }),
