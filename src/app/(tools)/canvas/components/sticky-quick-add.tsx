@@ -4,7 +4,7 @@ import { memo } from "react";
 import { Plus } from "lucide-react";
 import type { Rect } from "@/lib/geometry/bbox";
 import { BOARD_Z } from "../lib/layers";
-import { HANDLE_REACH_COARSE, HANDLE_SIZE_FINE } from "../lib/handle-subset";
+import { HANDLE_REACH_COARSE } from "../lib/handle-subset";
 import type { NextStickyDir } from "../lib/next-sticky";
 
 /** A mouse's + button, px. */
@@ -15,9 +15,12 @@ export const QUICK_ADD_COARSE = 44;
 const QUICK_ADD_GAP = 4;
 /**
  * How far a mouse's + button's centre stands out of the selection's
- * edge: past the half of an 8 px handle over the edge, and a gap.
+ * edge, where the 8 px handle's centre is: 24 px, so these two targets,
+ * both under 24 px, keep WCAG 2.5.8's spacing (a 24 px circle round
+ * each doesn't meet the other's). A press that overshoots the handle
+ * by a few px doesn't land on the +.
  */
-export const QUICK_ADD_OUT_FINE = HANDLE_SIZE_FINE / 2 + 6 + QUICK_ADD_FINE / 2;
+export const QUICK_ADD_OUT_FINE = 24;
 /** Under this zoom the note is too small on screen for them. */
 export const QUICK_ADD_MIN_ZOOM = 0.5;
 

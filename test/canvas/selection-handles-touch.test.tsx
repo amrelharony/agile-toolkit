@@ -969,6 +969,9 @@ describe("a sticky's + buttons, outside the handles' reach", () => {
         expect(
           meet({ x: b.x, y: b.y, w: b.size, h: b.size }, { x: p.x - 4, y: p.y - 4, w: 8, h: 8 })
         ).toBe(false);
+        // Both under 24 px: their centres 24 px apart or more (WCAG 2.5.8).
+        const centre = { x: b.x + b.size / 2, y: b.y + b.size / 2 };
+        expect(Math.hypot(centre.x - p.x, centre.y - p.y)).toBeGreaterThanOrEqual(24);
       }
     }
   });
