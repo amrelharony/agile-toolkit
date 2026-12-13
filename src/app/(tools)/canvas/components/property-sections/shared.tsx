@@ -18,7 +18,7 @@ import type {
   WhiteboardKanbanFrame,
 } from "@/lib/stores/workspace-types";
 import { isSprintBoard } from "../../lib/live-board-ids";
-import { TOUCH, useBarLayout } from "./primitives";
+import { TOUCH, useBarLayout, useInBarPopover } from "./primitives";
 
 export { TOUCH };
 
@@ -280,12 +280,22 @@ export function PaletteRow({
   );
 }
 
-/** A named row of swatches: one line in the bar, wrapping in the sheet. */
+/**
+ * A named row of swatches: one line in the bar's strip, wrapping in the
+ * sheet and in a bar's popover. A popover is at most 20rem wide, and on a
+ * touch screen with the bar (a tablet) seven 44 px swatches are wider
+ * than that, so a row that didn't wrap would scroll sideways in it.
+ */
 export function SwatchGroup({ label, children }: { label: string; children: ReactNode }) {
   const sheet = useBarLayout() === "sheet";
+  const wrap = useInBarPopover() || sheet;
   return (
     <div
-      className={cn("flex items-center", sheet ? "flex-wrap gap-1" : "shrink-0 gap-0.5")}
+      className={cn(
+        "flex items-center",
+        wrap ? "flex-wrap" : "shrink-0",
+        sheet ? "gap-1" : "gap-0.5"
+      )}
       role="group"
       aria-label={label}
       title={sheet ? undefined : label}

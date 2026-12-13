@@ -53,6 +53,16 @@ export function useBarLayout(): BarLayout {
   return useContext(BarLayoutContext);
 }
 
+const InBarPopoverContext = createContext(false);
+
+/**
+ * Inside a BarPopover, whose width is capped: a row of controls wraps
+ * there. On the bar's strip it stays one line, and the strip scrolls.
+ */
+export function useInBarPopover(): boolean {
+  return useContext(InBarPopoverContext);
+}
+
 /** A control that is on: the accent pill. */
 export const PRESSED = "bg-accent/20 text-accent";
 /** A control that is off. */
@@ -336,7 +346,7 @@ export function BarPopover({
         )}
         style={{ zIndex: BOARD_Z.barPopover }}
       >
-        {children}
+        <InBarPopoverContext.Provider value>{children}</InBarPopoverContext.Provider>
       </PopoverContent>
     </Popover>
   );

@@ -365,6 +365,24 @@ describe("the text colour (A)", () => {
     expect(onPatch).toHaveBeenCalledWith([{ id: note.id, patch: { textColor: undefined } }]);
   });
 
+  it("wraps its swatches in the popover, where the bar's rows stay one line", () => {
+    // On a touch screen with the bar (a tablet) each swatch is 44 px:
+    // Auto and six inks are 320 px, wider than the popover's 302 px inside.
+    renderBar([stickyFixture({ color: "#fde68a" }), shapeFixture()]);
+    fireEvent.click(screen.getByRole("button", { name: "Text colour: Auto" }));
+    const inks = within(screen.getByRole("dialog", { name: "Text colour" })).getByRole("group", {
+      name: "Text colour",
+    });
+    expect(inks).toHaveClass("flex-wrap");
+    expect(inks).not.toHaveClass("shrink-0");
+    fireEvent.click(screen.getByRole("button", { name: "Sticky colour: Yellow" }));
+    expect(screen.getByRole("group", { name: "Sticky colour" })).toHaveClass("flex-wrap");
+    // A shape's fill sits in the bar's strip, which scrolls instead.
+    const fill = within(strip()).getByRole("group", { name: "Fill" });
+    expect(fill).toHaveClass("shrink-0");
+    expect(fill).not.toHaveClass("flex-wrap");
+  });
+
   it("shows an ink that no longer reads as a pressed Custom", () => {
     renderBar([stickyFixture({ color: "#fde68a", textColor: "#e5e7eb" })]);
     fireEvent.click(screen.getByRole("button", { name: "Text colour: Custom" }));
