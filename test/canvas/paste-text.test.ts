@@ -70,6 +70,20 @@ describe("what pasted text is read as", () => {
       "One a",
       "One a ii",
     ]);
+    // Word's other library bullets come out as their Wingdings codes: the
+    // check mark "ü", the arrow "Ø", the diamond "v".
+    expect(lines("ü\tFix CI\r\nü\tUpdate docs\r\n")).toEqual(["Fix CI", "Update docs"]);
+    expect(lines("Ø\tFix CI\nØ\tUpdate docs")).toEqual(["Fix CI", "Update docs"]);
+    expect(lines("v\tFix CI\nv\tUpdate docs")).toEqual(["Fix CI", "Update docs"]);
+    // Any other one-symbol bullet, as a custom bullet or another app has it.
+    expect(lines("➢\tFix CI\n✓\tUpdate docs\n¨\tShip")).toEqual(["Fix CI", "Update docs", "Ship"]);
+    // Multilevel numbering, and letters or numerals in parentheses.
+    expect(lines("1.\tGoals\n1.1.\tShip login\n1.2.1.\tFix CI")).toEqual([
+      "Goals",
+      "Ship login",
+      "Fix CI",
+    ]);
+    expect(lines("(a)\tOne\n(b)\tTwo\n(ii)\tTwo ii")).toEqual(["One", "Two", "Two ii"]);
     // TextEdit and Pages: a tab before the bullet too.
     expect(lines("\t•\tFix CI\n\t•\tUpdate docs")).toEqual(["Fix CI", "Update docs"]);
     // Markdown with commas in it is a list too, not a table of "- a".
@@ -107,6 +121,8 @@ describe("what pasted text is read as", () => {
     });
     // A "#" column's header looks like a heading's marker; its numbers don't.
     expect(readPastedText("#\tStory\n1\tLogin\n2\tSignup").kind).toBe("table");
+    // Nor does a column of decimals look like multilevel numbering.
+    expect(readPastedText("3.5\tLogin\n2.5\tSignup").kind).toBe("table");
   });
 
   it("reads comma-separated rows as a table, quotes and all", () => {

@@ -46,10 +46,16 @@ export type EmbedKind = "youtube" | "loom" | "figma";
 // heading or checkbox. Only with a space after it, so "3.5 points" and
 // "*really*" keep theirs.
 const LIST_MARKER = /^(?:[-*+•◦▪‣·–—]|\(?\d{1,3}[.)]|#{1,6}|\[[ xX]\])\s+/;
-// Word's and Outlook's labels for a nested item, as their plain text has
-// them: an "o" or "§" bullet, a letter or a roman numeral. Only with the
-// tab those apps put after a label, so "o boy" and "A. Smith" keep theirs.
-const TAB_LIST_MARKER = /^(?:[o§]|[a-zA-Z][.)]|[ivx]{2,5}[.)]|[IVX]{2,5}[.)])\t\s*/;
+// Word's and Outlook's other labels, as their plain text has them: a
+// library bullet as its font's code ("o", and Wingdings' "ü" check mark,
+// "Ø" arrow and "v" diamond), any other one-symbol bullet ("§", "➢"),
+// multilevel numbering ("1.1."), a letter or a roman numeral, in
+// parentheses or not. Only with the tab those apps put after a label, so
+// "o boy", "A. Smith" and a column of decimals ("3.5\tLogin") keep theirs.
+const TAB_LIST_MARKER = new RegExp(
+  "^(?:[oüØv]|[^\\p{L}\\p{N}\\s]|\\d{1,3}(?:\\.\\d{1,3})+\\.|\\(?(?:[a-zA-Z]|[ivx]{2,5}|[IVX]{2,5})[.)])\\t\\s*",
+  "u"
+);
 
 function markerOf(line: string): RegExp | null {
   if (LIST_MARKER.test(line)) return LIST_MARKER;
