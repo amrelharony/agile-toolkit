@@ -183,13 +183,15 @@ function escapeHtml(s: string): string {
 }
 
 /**
- * A pasted line as a sticky's content: the text as it is, or, when it
- * starts like a tag ("<div> breaks on Safari", which the sticky would
- * render as markup), escaped in a paragraph. Never longer than the
- * validator takes.
+ * A pasted line as a sticky's content: the text as it is, or, when it has
+ * a "<" or an "&" in it, escaped in a paragraph, as a typed sticky keeps
+ * its text. A line that starts like a tag ("<div> breaks on Safari") the
+ * sticky would render as markup, and its editor reads any content as HTML,
+ * so a tag or an entity mid-line ("Swap <div> for <main>") would be lost
+ * on the first edit. Never longer than the validator takes.
  */
 export function stickyContent(line: string): string {
-  if (!/^\s*<[a-z]/i.test(line)) return line.slice(0, MAX_TEXT_LEN);
+  if (!/[<&]/.test(line)) return line.slice(0, MAX_TEXT_LEN);
   // An escaped character is at most 6 long (&quot;), and <p></p> is 7.
   const fits =
     line.length * 6 + 7 <= MAX_TEXT_LEN ? line : line.slice(0, Math.floor((MAX_TEXT_LEN - 7) / 6));

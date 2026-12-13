@@ -177,9 +177,15 @@ describe("what pasted text is read as", () => {
     expect(embedKindOf("https://github.com/x/y")).toBeNull();
   });
 
-  it("escapes a line that would render as markup", () => {
-    expect(stickyContent("plain < text")).toBe("plain < text");
+  it("escapes a line the sticky or its editor would read as markup", () => {
+    expect(stickyContent("Ship it")).toBe("Ship it");
     expect(stickyContent("<b>bold</b> & co")).toBe("<p>&lt;b&gt;bold&lt;/b&gt; &amp; co</p>");
+    // A tag mid-line shows as text, but the editor (which reads its text as
+    // HTML) would drop it: escaped too, as are entities.
+    expect(stickyContent("Replace <div> wrapper with <section>")).toBe(
+      "<p>Replace &lt;div&gt; wrapper with &lt;section&gt;</p>"
+    );
+    expect(stickyContent("R&amp;D")).toBe("<p>R&amp;amp;D</p>");
   });
 });
 
