@@ -1,0 +1,32 @@
+/**
+ * A sticky's text size. With no `fontSize` of its own a sticky's text
+ * scales with the note's SHORTER side, so a tall thin note still fits
+ * its text across and a wide one still fits it down. Floor 16 (the
+ * smallest legible body text), ceiling 64 (a 500x400 note reads like a
+ * poster). Divisor 7:
+ *
+ *   80x60 (thumbnail) → 60/7 = 8   → floor 16
+ *   200x160 (default) → 160/7 = 22 → 22 px
+ *   400x300           → 300/7 = 42 → 42 px
+ *   600x500           → 500/7 = 71 → ceiling 64
+ *
+ * The renderer (objects/sticky-object) and the property bar's Auto size
+ * both read it from here, so the bar marks the size the note is drawn at.
+ */
+
+export const STICKY_AUTO_FONT_MIN = 16;
+export const STICKY_AUTO_FONT_MAX = 64;
+const STICKY_AUTO_FONT_DIVISOR = 7;
+
+/** The size a sticky of `w` x `h` draws its text at when it has none set. */
+export function stickyAutoFontSize(w: number, h: number): number {
+  return Math.max(
+    STICKY_AUTO_FONT_MIN,
+    Math.min(STICKY_AUTO_FONT_MAX, Math.floor(Math.min(w, h) / STICKY_AUTO_FONT_DIVISOR))
+  );
+}
+
+/** The size a sticky draws its text at: its own, or the auto size. */
+export function stickyFontSize(o: { fontSize?: number; w: number; h: number }): number {
+  return o.fontSize ?? stickyAutoFontSize(o.w, o.h);
+}

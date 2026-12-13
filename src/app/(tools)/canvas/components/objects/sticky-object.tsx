@@ -3,13 +3,14 @@
 /**
  * Sticky-note object view. Extracted verbatim from object-renderer's
  * `case "sticky"`. Font auto-scales with the shorter dimension unless the user
- * set an explicit fontSize.
+ * set an explicit fontSize (lib/sticky-font).
  */
 
 import React from "react";
 import type { WhiteboardSticky } from "@/lib/stores/workspace-types";
 import { TiptapInlineEditor } from "../tiptap-inline-editor";
 import { isRichHtml } from "../../lib/object-render-utils";
+import { stickyFontSize } from "../../lib/sticky-font";
 import { RichContent, LockBadge } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
 
@@ -31,23 +32,9 @@ export function StickyObject({
       }
     : undefined;
 
-  // Sticky font scales with the SHORTER dimension so a tall-thin
-  // sticky still fits text horizontally and a stretched-wide sticky
-  // still keeps text vertically. Floor 16 (smallest legible body
-  // text), ceiling 64 (huge stickies read like posters — a 500×400
-  // sticky should have giant text, not tiny chrome-sized text).
-  // Divisor 7 keeps the scaling visually pleasant:
-  //
-  //   80×60 (thumbnail) → 60/7=8 → floor 16
-  //   200×160 (default) → 160/7=22 → 22 px
-  //   400×300           → 300/7=42 → 42 px
-  //   600×500           → 500/7=71 → ceiling 64
-  //
-  // Respects an explicitly-set `fontSize` if the user has
-  // customised it via the property panel — only the auto-default
-  // case is scaled.
-  const stickyFontSize =
-    o.fontSize ?? Math.max(16, Math.min(64, Math.floor(Math.min(o.w, o.h) / 7)));
+  // Scales with the note's shorter side unless the user set a size
+  // (lib/sticky-font, which the property bar's Auto reads too).
+  const fontSize = stickyFontSize(o);
   return (
     // Pointer surface only: keyboard users select objects with Tab and
     // edit with Enter on the board (role="application"), which announces
@@ -75,7 +62,7 @@ export function StickyObject({
         padding: 10,
         boxSizing: "border-box",
         borderRadius: 6,
-        fontSize: stickyFontSize,
+        fontSize,
         lineHeight: 1.2,
         fontFamily: o.fontFamily ?? "ui-sans-serif, system-ui, sans-serif",
         whiteSpace: "pre-wrap",
@@ -94,7 +81,7 @@ export function StickyObject({
           label="Sticky note text"
           background="transparent"
           color={o.textColor ?? "#0b0f17"}
-          fontSize={stickyFontSize}
+          fontSize={fontSize}
         />
       ) : isRichHtml(o.content) ? (
         <RichContent html={o.content} />
