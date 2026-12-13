@@ -3,6 +3,7 @@ import type {
   WhiteboardCard,
   WhiteboardConnector,
   WhiteboardDiagramShape,
+  WhiteboardEmbed,
   WhiteboardFrame,
   WhiteboardFreehand,
   WhiteboardKanbanFrame,
@@ -210,11 +211,27 @@ export function makeCard(
   ctx: CreateContext,
   rect: Rect,
   fields: Partial<
-    Pick<WhiteboardCard, "title" | "assignee" | "color" | "sourceRef" | "status" | "frameId">
+    Pick<
+      WhiteboardCard,
+      "title" | "description" | "assignee" | "color" | "sourceRef" | "status" | "frameId"
+    >
   > = {}
 ): WhiteboardCard {
   const { title = "New card", color = CARD_COLOR, ...rest } = fields;
   return { ...objectBase(ctx), type: "card", ...rect, title, color, ...definedOnly(rest) };
+}
+
+/** An embed, 480 x 270 (a video's 16:9) when pasted as a link. */
+export const EMBED_DEFAULT = { w: 480, h: 270 } as const;
+
+/** A YouTube, Loom or Figma link shown in place (components/objects/embed-object). */
+export function makeEmbed(
+  ctx: CreateContext,
+  rect: Rect,
+  src: string,
+  kind: WhiteboardEmbed["kind"]
+): WhiteboardEmbed {
+  return { ...objectBase(ctx), type: "embed", ...rect, src, kind };
 }
 
 /** `o` without its undefined fields, so a new object never carries an empty key. */

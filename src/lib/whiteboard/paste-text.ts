@@ -1,0 +1,154 @@
+/**
+ * Plain text pasted on the board (not a copy of the board's own objects,
+ * lib/whiteboard/clipboard), read as what it most likely is:
+ *
+ *   - a link on its own: one object for it (the canvas makes an embed of
+ *     a YouTube, Loom or Figma link, a card holding any other);
+ *   - a block of tab- or comma-separated rows (a spreadsheet's copy, a
+ *     CSV file's text): a table. At least 2 rows and 2 columns with
+ *     something in them, every row as wide as the first, so one line with
+ *     a tab or a comma in it stays a note. Commas that are all followed by
+ *     a space read as sentences ("Standups ran long, again"), not cells;
+ *   - anything else: a sticky per line, bullets and numbering taken off
+ *     and blank lines dropped, PASTE_LINES_MAX of them at most.
+ *
+ * Pure. The canvas builds the objects (its lib/paste-objects) and lays
+ * them out where the paste goes.
+ */
+
+import { parseCsv } from "@/lib/utils/csv";
+import { tableDelimiter } from "./csv-to-table";
+import { MAX_TEXT_LEN } from "./object-validator";
+
+/** The most stickies one paste makes. */
+export const PASTE_LINES_MAX = 100;
+/** A pasted table's limits, the validator's: peers drop a larger one. */
+export const PASTE_TABLE_MAX_ROWS = 500;
+export const PASTE_TABLE_MAX_COLS = 50;
+/** Longer than this, a link is read as text. */
+const URL_MAX_LEN = 2048;
+
+export type PastedText =
+  | { kind: "none" }
+  | { kind: "url"; url: string }
+  /** `dropped`: rows past PASTE_TABLE_MAX_ROWS, left out. */
+  | { kind: "table"; rows: string[][]; dropped: number }
+  /** `dropped`: lines past PASTE_LINES_MAX, left out. */
+  | { kind: "lines"; lines: string[]; dropped: number };
+
+/** The embeddable kinds a link's host gives (WhiteboardEmbed's). */
+export type EmbedKind = "youtube" | "loom" | "figma";
+
+// A list item's marker: a bullet, a number ("1." "2)" "(3)"), a markdown
+// heading or checkbox. Only with a space after it, so "3.5 points" and
+// "*really*" keep theirs.
+const LIST_MARKER = /^(?:[-*+•◦▪‣·–—]|\(?\d{1,3}[.)]|#{1,6}|\[[ xX]\])\s+/;
+
+/** `line` without its list marker(s) ("- [ ] Ship it" is "Ship it") and outer spaces. */
+export function stripListMarker(line: string): string {
+  let out = line.trim();
+  for (let i = 0; i < 2; i++) {
+    const next = out.replace(LIST_MARKER, "");
+    if (next === out) break;
+    out = next.trim();
+  }
+  return out;
+}
+
+/** The lines a paste makes stickies of, and how many past the cap were left out. */
+export function pastedLines(text: string): { lines: string[]; dropped: number } {
+  const all = text
+    .replace(/^﻿/, "")
+    .split(/\r\n|\n|\r/)
+    .map(stripListMarker)
+    .filter((line) => line.length > 0);
+  return {
+    lines: all.slice(0, PASTE_LINES_MAX),
+    dropped: Math.max(0, all.length - PASTE_LINES_MAX),
+  };
+}
+
+/** `text` when it's one http(s) link and nothing else, else null. */
+export function pastedUrl(text: string): string | null {
+  const t = text.trim();
+  if (t.length > URL_MAX_LEN || !/^https?:\/\/\S+$/i.test(t)) return null;
+  try {
+    const u = new URL(t);
+    return u.protocol === "http:" || u.protocol === "https:" ? t : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The embed a link's host makes, or null (a link card instead). */
+export function embedKindOf(url: string): EmbedKind | null {
+  let host: string;
+  try {
+    host = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+  if (host === "youtube.com" || host === "m.youtube.com" || host === "youtu.be") return "youtube";
+  if (host === "loom.com") return "loom";
+  if (host === "figma.com") return "figma";
+  return null;
+}
+
+/**
+ * The rows of a table in `text`, or null when it isn't one: at least 2
+ * rows and 2 columns that have something in them (an outline indented by
+ * a tab has one), every row as wide as the first, and, for commas, not
+ * every one of them followed by a space.
+ */
+export function pastedTable(text: string): string[][] | null {
+  const delimiter = tableDelimiter(text);
+  const rows = parseCsv(text, delimiter);
+  if (rows.length < 2) return null;
+  const width = rows[0].length;
+  if (width < 2 || rows.some((r) => r.length !== width)) return null;
+  let filled = 0;
+  for (let c = 0; c < width; c++) if (rows.some((r) => r[c].trim().length > 0)) filled++;
+  if (filled < 2) return null;
+  if (delimiter === "," && rows.every((r) => r.slice(1).every((cell) => /^\s/.test(cell)))) {
+    return null;
+  }
+  return rows;
+}
+
+/** What a paste of `text` makes (see the top of this file). */
+export function readPastedText(text: string): PastedText {
+  if (typeof text !== "string" || text.trim().length === 0) return { kind: "none" };
+  const url = pastedUrl(text);
+  if (url) return { kind: "url", url };
+  const table = pastedTable(text);
+  if (table) {
+    const rows = table
+      .slice(0, PASTE_TABLE_MAX_ROWS)
+      .map((r) => r.slice(0, PASTE_TABLE_MAX_COLS).map((cell) => cell.slice(0, MAX_TEXT_LEN)));
+    return { kind: "table", rows, dropped: Math.max(0, table.length - PASTE_TABLE_MAX_ROWS) };
+  }
+  const { lines, dropped } = pastedLines(text);
+  return lines.length > 0 ? { kind: "lines", lines, dropped } : { kind: "none" };
+}
+
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/**
+ * A pasted line as a sticky's content: the text as it is, or, when it
+ * starts like a tag ("<div> breaks on Safari", which the sticky would
+ * render as markup), escaped in a paragraph. Never longer than the
+ * validator takes.
+ */
+export function stickyContent(line: string): string {
+  if (!/^\s*<[a-z]/i.test(line)) return line.slice(0, MAX_TEXT_LEN);
+  // An escaped character is at most 6 long (&quot;), and <p></p> is 7.
+  const fits =
+    line.length * 6 + 7 <= MAX_TEXT_LEN ? line : line.slice(0, Math.floor((MAX_TEXT_LEN - 7) / 6));
+  return `<p>${escapeHtml(fits)}</p>`;
+}

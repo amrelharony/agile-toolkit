@@ -7,6 +7,7 @@ import {
   makeCard,
   makeConnector,
   makeDragDraft,
+  makeEmbed,
   makeForTool,
   makeFreehandDraft,
   makeLine,
@@ -197,6 +198,26 @@ describe("the builders", () => {
     expect(card).toMatchObject({ type: "card", title: "Ship it", color: "#00f0ff" });
     expect(Object.keys(card)).not.toContain("assignee");
     expect(Object.keys(card)).not.toContain("sourceRef");
+    // A pasted link's card: its site as the title, the link under it.
+    const link = makeCard(ctx(), RECT, {
+      title: "example.com",
+      description: "https://example.com/a",
+    });
+    expect(link).toMatchObject({ description: "https://example.com/a" });
+    expect(isValidObject(link)).toBe(true);
+  });
+
+  it("make an embed of a link, which every peer takes", () => {
+    const embed = makeEmbed(ctx(), RECT, "https://youtu.be/dQw4w9WgXcQ", "youtube");
+    expect(embed).toMatchObject({
+      type: "embed",
+      src: "https://youtu.be/dQw4w9WgXcQ",
+      kind: "youtube",
+      version: 1,
+      createdBy: "user-1",
+      ...RECT,
+    });
+    expect(isValidObject(embed)).toBe(true);
   });
 
   it("make a mind map's root its own map, and a child its parent's", () => {

@@ -72,6 +72,7 @@ import {
 import { useCanvasShortcuts, usePublishBoardViewApi } from "../hooks/use-canvas-shortcuts";
 import { useAlignDistribute } from "../hooks/use-align-distribute";
 import { useCanvasImports } from "../hooks/use-canvas-imports";
+import { usePastePoint } from "../hooks/use-paste-point";
 import { useAddObjectAt } from "../hooks/use-add-object-at";
 import { useCanvasPointerMachine } from "../hooks/use-canvas-pointer-machine";
 import { useObjectInteractions } from "../hooks/use-object-interactions";
@@ -1466,6 +1467,9 @@ export function WhiteboardCanvas({
     onUndoable: offerUndo,
     readOnly,
   });
+  // Where pasted text lands when the paste names no point: the pointer
+  // over the board, or the middle of the view.
+  const pastePoint = usePastePoint(viewportRef, getSafeRect);
 
   const { importImagesAt, importPdfAt } = useCanvasImports({
     boardId,
@@ -1709,6 +1713,7 @@ export function WhiteboardCanvas({
       },
       tidyUp: onTidyUp,
     },
+    pastePoint,
   });
 
   // A compact board's Style and More are the selection's: they close as it

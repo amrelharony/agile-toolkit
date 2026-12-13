@@ -14,12 +14,9 @@ import {
   makeShortcutHandler,
   type CanvasShortcutActions,
 } from "@/lib/whiteboard/keyboard";
-import {
-  copyObjects,
-  duplicateObjects,
-  readClipboardObjects,
-  wbId,
-} from "@/lib/whiteboard/clipboard";
+import { copyObjects, duplicateObjects, readClipboard, wbId } from "@/lib/whiteboard/clipboard";
+import { readPastedText } from "@/lib/whiteboard/paste-text";
+import { claimZRange } from "@/lib/whiteboard/z-order";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
@@ -27,8 +24,9 @@ import type { Camera, Rect, Vec2 } from "@/lib/geometry/bbox";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import { fitRectsInto } from "../lib/board-safe-rect";
 import { canvasAuthor } from "../lib/canvas-author";
+import { objectsFromPaste, pastedCount } from "../lib/paste-objects";
 import { releaseToolLock, toggleToolLock as toggleKeptTool } from "../lib/tool-catalog";
-import { useCanvasStore, type CanvasTool } from "../use-canvas-store";
+import { selectToolStyles, useCanvasStore, type CanvasTool } from "../use-canvas-store";
 import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import type { KeyboardZoomActions } from "./use-pan-zoom-controls";
 import { mindMapActionChangesTree, type MindMapAction } from "./use-mind-map-structural";
@@ -104,9 +102,11 @@ export interface BoardEditApi extends CanvasObjectActions, Omit<BoardEdits, "min
   selectAll: () => void;
   cut: () => void;
   /**
-   * Cmd+V's paste: offset from where the copies were. With `at` (a board
-   * point, as the board menu's Paste gives where the finger was held),
-   * centred there instead, so it lands in view.
+   * Cmd+V's paste: a copy of the board's objects offset from where the
+   * copies were; with `at` (a board point, as the board menu's Paste gives
+   * where the finger was held), centred there instead, so it lands in
+   * view. Other text makes objects of it (lib/paste-objects) at `at`, or
+   * the edits' paste point (the pointer, or the middle of the view).
    */
   paste: (at?: Vec2) => void;
   /** Tidy up the selection (the align bar's and the More sheet's). */
@@ -345,6 +345,12 @@ export function useCanvasShortcuts(params: {
   zoomActions: KeyboardZoomActions;
   /** The board's own edits for the edit API; without them those do nothing. */
   edits?: BoardEdits;
+  /**
+   * Where pasted text lands without a point of its own (Cmd+V, the More
+   * sheet's Paste): the pointer over the board, or the middle of the view.
+   * Read at paste time; without it, nothing is made of text.
+   */
+  pastePoint?: () => Vec2 | null;
 }): BoardEditApi {
   const {
     objectsRef,
@@ -383,7 +389,10 @@ export function useCanvasShortcuts(params: {
     viewportRef,
     zoomActions,
     edits,
+    pastePoint,
   } = params;
+  const pastePointRef = useRef(pastePoint);
+  pastePointRef.current = pastePoint;
 
   // Every board action, rebuilt when what it reads changes. The keymap
   // below and the returned object actions both call THESE functions.
@@ -473,16 +482,44 @@ export function useCanvasShortcuts(params: {
       upsertMany(updates);
     };
 
+    // Text that isn't a copy of the board's objects: a sticky a line, a
+    // table, or a link's embed or card (lib/paste-objects), at `pasteAt`
+    // or the paste point, the paster's, as one undo step with an Undo.
+    const pasteText = (text: string, pasteAt?: Vec2) => {
+      const paste = readPastedText(text);
+      const count = pastedCount(paste);
+      const at = pasteAt ?? pastePointRef.current?.() ?? null;
+      if (count === 0 || !at) return;
+      const made = objectsFromPaste(
+        paste,
+        at,
+        { boardId, z: claimZRange(topZRef, count), author: canvasAuthor() },
+        selectToolStyles(useCanvasStore.getState()).sticky
+      );
+      if (!made) return;
+      const token = pushSnapshot();
+      upsertMany(made.objects);
+      log(CANVAS_ACTIONS.OBJECTS_PASTED, {
+        count: made.objects.length,
+        action: `text-${paste.kind}`,
+      });
+      logActivity("added", made.summary);
+      setSelection(made.objects.map((o) => o.id));
+      onUndoable?.(made.label, token ?? null);
+    };
+
     // Paste: offset from the copied objects, or centred on `pasteAt`.
     const pasteFrom = (pasteAt?: Vec2) => {
       void (async () => {
         // The copies are the paster's own (lib/canvas-author).
         const author = canvasAuthor();
-        const pasted = await readClipboardObjects(
-          boardId,
-          pasteAt ? { pasteAt, author } : { author }
-        );
-        if (pasted.length === 0) return;
+        const read = await readClipboard(boardId, pasteAt ? { pasteAt, author } : { author });
+        if (read.kind === "text") {
+          pasteText(read.text, pasteAt);
+          return;
+        }
+        if (read.kind === "none") return;
+        const pasted = read.objects;
         pushSnapshot();
         // O(1) read via cached topZRef instead of scanning the
         // entire object list.
