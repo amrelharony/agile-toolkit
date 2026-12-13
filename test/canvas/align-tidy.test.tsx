@@ -82,6 +82,33 @@ describe("distribute", () => {
     expect(toast.info).toHaveBeenCalledWith("Already evenly spaced");
   });
 
+  it("records no step for a second distribute, whose float sums move nothing but a hair", () => {
+    // Positions from a drag at some zoom are fractional; summing widths
+    // and gaps lands a hair (~1e-13 px) off where the first run put them.
+    const at = (id: string, x: number, w: number) => ({
+      ...stickyFixture({ id, x, y: 0, w, h: 160 }),
+    });
+    const spread = [
+      at("a", 343.386356180248, 167.79532857136581),
+      at("b", 604.2253342243961, 219.2333781017146),
+      at("c", 876.1515900847277, 68.39297815151185),
+      at("d", 1009.936464466125, 133.1998713701963),
+    ];
+    const first = setup(spread, ["a", "b", "c", "d"]);
+    act(() => first.api().onDistribute("distribute-h"));
+    expect(first.pushSnapshot).toHaveBeenCalledTimes(1);
+    // The ends are its anchors: they stay exactly where they were.
+    expect(first.written().has("a")).toBe(false);
+    expect(first.written().has("d")).toBe(false);
+    const after = spread.map((o) => first.written().get(o.id) ?? o);
+
+    const again = setup(after, ["a", "b", "c", "d"]);
+    act(() => again.api().onDistribute("distribute-h"));
+    expect(again.pushSnapshot).not.toHaveBeenCalled();
+    expect(again.upsertMany).not.toHaveBeenCalled();
+    expect(toast.info).toHaveBeenLastCalledWith("Already evenly spaced");
+  });
+
   it("writes only what it moves", () => {
     const b = setup([note("a", 0, 0), note("b", 250, 0), note("c", 600, 0)], ["a", "b", "c"]);
     act(() => b.api().onDistribute("distribute-h"));
@@ -97,6 +124,22 @@ describe("align", () => {
     act(() => b.api().onAlign("align-top"));
     expect(b.pushSnapshot).not.toHaveBeenCalled();
     expect(b.upsertMany).not.toHaveBeenCalled();
+  });
+
+  it("records no step for a second centre align, whose float sums move nothing but a hair", () => {
+    const objects = [
+      stickyFixture({ id: "a", x: 736.6116136017309, y: 0, w: 107.84745107304653, h: 160 }),
+      stickyFixture({ id: "b", x: 168.440738771316, y: 300, w: 195.87413237703691, h: 160 }),
+    ];
+    const first = setup(objects, ["a", "b"]);
+    act(() => first.api().onAlign("align-center-x"));
+    expect(first.pushSnapshot).toHaveBeenCalledTimes(1);
+    const after = objects.map((o) => first.written().get(o.id) ?? o);
+
+    const again = setup(after, ["a", "b"]);
+    act(() => again.api().onAlign("align-center-x"));
+    expect(again.pushSnapshot).not.toHaveBeenCalled();
+    expect(again.upsertMany).not.toHaveBeenCalled();
   });
 });
 

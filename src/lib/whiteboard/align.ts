@@ -157,9 +157,14 @@ export function distribute(
   }
   const gap = (span - sumSize) / (sorted.length - 1);
   // First and last keep their positions; middle ones get redistributed.
+  // The last is copied, not summed up to: adding sizes and a fractional
+  // gap lands it a hair (~1e-13) off where it is.
   let cursor = horizontal ? first.rect.x : first.rect.y;
+  const last = sorted[sorted.length - 1];
   for (const t of sorted) {
-    if (horizontal) {
+    if (t === last) {
+      out[t.id] = { x: t.rect.x, y: t.rect.y };
+    } else if (horizontal) {
       out[t.id] = { x: cursor, y: t.rect.y };
       cursor += t.rect.w + gap;
     } else {

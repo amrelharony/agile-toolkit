@@ -42,6 +42,16 @@ function moved(o: WhiteboardObject, dx: number, dy: number, now: string): Whiteb
 }
 
 /**
+ * Whether (dx, dy) moves anything. Centring halves sizes and distributing
+ * adds up fractional gaps, so running either again on objects it already
+ * placed comes out a hair (~1e-13 px) off: that is no move, and must not
+ * record an undo step or send a patch.
+ */
+const MOVE_EPSILON = 1e-6;
+const isMove = (dx: number, dy: number) =>
+  Math.abs(dx) >= MOVE_EPSILON || Math.abs(dy) >= MOVE_EPSILON;
+
+/**
  * The moves of an align or distribute `result` (each one a new min-corner
  * for the object's NORMALIZED rect: line/arrow store signed w/h, and the
  * maths needs positive extents), applied back as a delta on the object's
@@ -59,7 +69,7 @@ function movesOf(
     const norm = normalizedRect(o);
     const dx = to.x - norm.x;
     const dy = to.y - norm.y;
-    if (dx !== 0 || dy !== 0) out.push(moved(o, dx, dy, now));
+    if (isMove(dx, dy)) out.push(moved(o, dx, dy, now));
   }
   return out;
 }
@@ -201,7 +211,7 @@ export function useAlignDistribute(params: {
     for (const u of units) {
       const dx = spots[u.id].x - u.rect.x;
       const dy = spots[u.id].y - u.rect.y;
-      if (dx === 0 && dy === 0) continue;
+      if (!isMove(dx, dy)) continue;
       for (const o of u.movers) updates.push(moved(o, dx, dy, stamp));
     }
     if (updates.length === 0) {
