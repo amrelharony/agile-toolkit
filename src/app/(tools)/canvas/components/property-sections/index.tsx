@@ -27,7 +27,8 @@
  *
  * Locked objects keep their style: the controls show and change the rest
  * ("2 locked skipped"), and a selection that's all locked gets "Locked ·
- * Unlock" in their place.
+ * Unlock" in their place ("Locked · Live board" for a live board's cards,
+ * which their board locks).
  */
 
 import { Fragment, type ReactNode } from "react";
@@ -326,6 +327,12 @@ export interface SectionPlanOptions {
   mode?: PropertyBarMode;
   /** The selected objects that are locked; read from the objects when left out. */
   lockedIds?: ReadonlySet<string>;
+  /**
+   * The selected objects a live board lays out (a story map's cards, a
+   * closed sprint's): their board sets their lock, and toggleLock leaves
+   * them to it, so the bar offers no Unlock for them.
+   */
+  liveIds?: ReadonlySet<string>;
   onOpenCardDetail?: (cardId: string) => void;
 }
 
@@ -335,6 +342,8 @@ export interface SectionPlan {
   ctx: SectionContext;
   /** How many of the selected objects are locked. */
   lockedCount: number;
+  /** How many of those a live board locks (only the board unlocks them). */
+  liveLockedCount: number;
   /** Every selected object is locked. */
   allLocked: boolean;
   /** The sections on the bar (or in the sheet), in order. */
@@ -346,10 +355,12 @@ export interface SectionPlan {
 /** Which sections a selection gets, where, and for which of its objects. */
 export function planSections(
   selection: readonly WhiteboardObject[],
-  { layout = "bar", mode = "edit", lockedIds, onOpenCardDetail }: SectionPlanOptions = {}
+  { layout = "bar", mode = "edit", lockedIds, liveIds, onOpenCardDetail }: SectionPlanOptions = {}
 ): SectionPlan {
   const isLocked = (o: WhiteboardObject) => (lockedIds ? lockedIds.has(o.id) : !!o.locked);
-  const lockedCount = selection.filter(isLocked).length;
+  const locked = selection.filter(isLocked);
+  const lockedCount = locked.length;
+  const liveLockedCount = liveIds ? locked.filter((o) => liveIds.has(o.id)).length : 0;
   const allLocked = selection.length > 0 && lockedCount === selection.length;
   const editable = mode === "edit" && !allLocked;
   // A locked object keeps its style (the board skips it), so the controls
@@ -364,6 +375,7 @@ export function planSections(
     sel,
     ctx,
     lockedCount,
+    liveLockedCount,
     allLocked,
     bar: compact ? shown.filter((d) => !d.menu) : shown,
     menu: compact ? shown.filter((d) => d.menu) : [],
@@ -395,18 +407,25 @@ export function joinBarGroups(groups: readonly BarGroup[]): ReactNode {
   ));
 }
 
+/** What a live board's lock is, for a tooltip. */
+const LIVE_LOCK_TITLE = "A live board lays out its own cards and sets their lock";
+
 /**
  * "Locked · Unlock" for a selection that's all locked (Unlock is the
  * board's toggleLock, as Cmd+L), or how many locked objects the controls
- * leave as they are.
+ * leave as they are. A live board's card (`live` of the `count`) is the
+ * board's to unlock, not the user's: no Unlock for a selection of only
+ * those ("Locked · Live board"), and no advice to unlock them.
  */
 function LockNotice({
   allLocked,
   count,
+  live,
   onUnlock,
 }: {
   allLocked: boolean;
   count: number;
+  live: number;
   onUnlock?: () => void;
 }) {
   const layout = useBarLayout();
@@ -416,19 +435,32 @@ function LockNotice({
   );
   if (!allLocked) {
     return (
-      <span className={label} title="Locked objects keep their style. Unlock them to change it.">
+      <span
+        className={label}
+        title={
+          live > 0
+            ? `Locked objects keep their style. ${LIVE_LOCK_TITLE}.`
+            : "Locked objects keep their style. Unlock them to change it."
+        }
+      >
         <Lock className="h-3.5 w-3.5" aria-hidden="true" />
         {count} locked skipped
       </span>
     );
   }
+  const onlyLive = live === count;
   return (
     <div role="group" aria-label="Locked" className="flex shrink-0 items-center gap-0.5">
       <span className={label}>
         <Lock className="h-3.5 w-3.5" aria-hidden="true" />
         Locked
       </span>
-      {onUnlock && (
+      {onlyLive && (
+        <span className={label} title={LIVE_LOCK_TITLE}>
+          · Live board
+        </span>
+      )}
+      {onUnlock && !onlyLive && (
         <button
           type="button"
           onClick={(e) => {
@@ -470,6 +502,7 @@ export function PropertySections({
   layout = "bar",
   mode = "edit",
   lockedIds,
+  liveIds,
   actions,
   extraGroups = [],
 }: {
@@ -479,11 +512,13 @@ export function PropertySections({
   layout?: BarLayout;
   mode?: PropertyBarMode;
   lockedIds?: ReadonlySet<string>;
+  /** The selected objects a live board lays out (SectionPlanOptions.liveIds). */
+  liveIds?: ReadonlySet<string>;
   /** The board's handlers: the ⋯ menu's actions and Unlock. Left out in read-only views. */
   actions?: CanvasObjectActions;
   extraGroups?: readonly BarGroup[];
 }) {
-  const plan = planSections(selection, { layout, mode, lockedIds, onOpenCardDetail });
+  const plan = planSections(selection, { layout, mode, lockedIds, liveIds, onOpenCardDetail });
   const menuActions = useSelectionActions(actions ?? NO_SELECTION_ACTIONS, {
     allLocked: plan.allLocked,
   });
@@ -492,6 +527,7 @@ export function PropertySections({
     <LockNotice
       allLocked={plan.allLocked}
       count={plan.lockedCount}
+      live={plan.liveLockedCount}
       onUnlock={actions?.toggleLock}
     />
   );

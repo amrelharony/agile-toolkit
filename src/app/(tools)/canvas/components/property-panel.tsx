@@ -75,6 +75,8 @@ interface PropertyPanelProps {
   mode?: PropertyBarMode;
   /** The selected objects that are locked: the controls leave them as they are. */
   lockedIds?: ReadonlySet<string>;
+  /** The selected objects a live board lays out, whose lock is the board's (no Unlock). */
+  liveIds?: ReadonlySet<string>;
   /** Select one sticky at random from the selection (lib/whiteboard/random-sticky);
    * given only when there are two or more to pick between. */
   onPickRandomSticky?: () => void;
@@ -228,6 +230,7 @@ function PropertyPanelImpl({
   objectActions,
   mode = "edit",
   lockedIds,
+  liveIds,
   onPickRandomSticky,
   onReconnect,
   isCoarse = false,
@@ -236,7 +239,7 @@ function PropertyPanelImpl({
 }: PropertyPanelProps) {
   const [barRef, barWidth] = useElementWidth();
   if (selection.length === 0) return null;
-  const plan = planSections(selection, { mode, lockedIds, onOpenCardDetail });
+  const plan = planSections(selection, { mode, lockedIds, liveIds, onOpenCardDetail });
   // A sticky's ⋯ menu has Duplicate and Delete; any other bar gets them
   // as buttons on a touch screen.
   const touchActions = mode === "edit" && !plan.ctx.compact ? objectActions : undefined;
@@ -330,6 +333,7 @@ function PropertyPanelImpl({
         onOpenCardDetail={onOpenCardDetail}
         mode={mode}
         lockedIds={lockedIds}
+        liveIds={liveIds}
         actions={mode === "edit" ? objectActions : undefined}
         extraGroups={extraGroups}
       />

@@ -112,6 +112,7 @@ import { panRectIntoView, type OversizeReveal } from "@/lib/whiteboard/canvas-tr
 import { DRAG_SLOP_PX, pastDragSlop } from "../lib/gesture-constants";
 import { localBoxToWorld, tableCellBox, titleTabBox } from "../lib/board-hit-test";
 import { tableFractions } from "../lib/table-edit";
+import { liveContainerOf } from "../lib/live-board-ids";
 import { StyleSheet } from "./style-sheet";
 import { MoreSheet } from "./more-sheet";
 import { KeyboardProxy } from "./keyboard-proxy";
@@ -536,6 +537,17 @@ export function WhiteboardCanvas({
   const selectedLockedIds = useMemo(
     () => new Set(selectedObjects.filter((o) => o.locked).map((o) => o.id)),
     [selectedObjects]
+  );
+  // Which of those a live board lays out (a story map's cards, a closed
+  // sprint's): their board sets the lock, so the bar offers no Unlock.
+  const selectedLiveIds = useMemo(
+    () =>
+      new Set(
+        selectedObjects
+          .filter((o) => o.locked && liveContainerOf(o.id, objectsById) !== null)
+          .map((o) => o.id)
+      ),
+    [selectedObjects, objectsById]
   );
   // Top z across the board — refreshed only when the object array
   // identity changes. Replaces the prior `nextZAbove(objects)` calls,
@@ -2230,6 +2242,7 @@ export function WhiteboardCanvas({
             objectActions={readOnly ? undefined : objectActions}
             mode={readOnly ? "readOnly" : "edit"}
             lockedIds={selectedLockedIds}
+            liveIds={selectedLiveIds}
             onPickRandomSticky={randomStickies.length >= 2 ? onPickRandomSticky : undefined}
             onReconnect={readOnly ? undefined : reconnectSelected}
             isCoarse={inputClass.isCoarse}
@@ -2263,6 +2276,7 @@ export function WhiteboardCanvas({
             onPatch={onPatchStyles}
             onOpenCardDetail={setCardDetailId}
             lockedIds={selectedLockedIds}
+            liveIds={selectedLiveIds}
             actions={objectActions}
           />
           <MoreSheet

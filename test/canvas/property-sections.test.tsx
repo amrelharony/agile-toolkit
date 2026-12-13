@@ -67,6 +67,7 @@ function renderBar(
     mode?: "edit" | "readOnly";
     actions?: CanvasObjectActions;
     lockedIds?: ReadonlySet<string>;
+    liveIds?: ReadonlySet<string>;
     onPickRandomSticky?: () => void;
     onOpenCardDetail?: (id: string) => void;
     onReconnect?: (end: "from" | "to") => void;
@@ -84,6 +85,7 @@ function renderBar(
         objectActions={opts.actions}
         mode={opts.mode}
         lockedIds={opts.lockedIds}
+        liveIds={opts.liveIds}
         onPickRandomSticky={opts.onPickRandomSticky}
         onOpenCardDetail={opts.onOpenCardDetail}
         onReconnect={opts.onReconnect}
@@ -675,6 +677,56 @@ describe("locked objects", () => {
     expect(bar()).toHaveTextContent("1 locked skipped");
     fireEvent.click(screen.getByRole("button", { name: "Fill Red" }));
     expect(onPatch).toHaveBeenCalledWith([{ id: b.id, patch: { fill: "#f87171" } }]);
+  });
+
+  it("offers no Unlock for a live board's card: the board sets its lock", () => {
+    // A story map's card (or a closed sprint's) is stored locked, and
+    // toggleLock leaves it to its board.
+    const card = cardFixture({ id: "map__card-1", locked: true });
+    const actions = actionsMock();
+    renderBar([card], {
+      actions,
+      lockedIds: new Set([card.id]),
+      liveIds: new Set([card.id]),
+      onOpenCardDetail: vi.fn(),
+    });
+    const group = screen.getByRole("group", { name: "Locked" });
+    expect(group).toHaveTextContent("Live board");
+    expect(within(group).queryByRole("button", { name: "Unlock" })).toBeNull();
+    // Its Details still open.
+    expect(within(bar()).getByRole("button", { name: "Details" })).toBeInTheDocument();
+  });
+
+  it("keeps Unlock while some of a locked selection is the user's own", () => {
+    const card = cardFixture({ id: "map__card-1", locked: true });
+    const note = stickyFixture({ locked: true });
+    renderBar([card, note], {
+      actions: actionsMock(),
+      lockedIds: new Set([card.id, note.id]),
+      liveIds: new Set([card.id]),
+    });
+    expect(
+      within(screen.getByRole("group", { name: "Locked" })).getByRole("button", { name: "Unlock" })
+    ).toBeInTheDocument();
+  });
+
+  it("doesn't advise unlocking a live board's card it skips", () => {
+    const card = cardFixture({ id: "map__card-1", locked: true });
+    const note = stickyFixture();
+    renderBar([card, note], {
+      actions: actionsMock(),
+      lockedIds: new Set([card.id]),
+      liveIds: new Set([card.id]),
+    });
+    const skipped = within(bar()).getByText("1 locked skipped");
+    expect(skipped.getAttribute("title")).not.toMatch(/Unlock/);
+    cleanup();
+    const shape = shapeFixture("rect", { locked: true });
+    renderBar([shape, shapeFixture()], { actions: actionsMock(), lockedIds: new Set([shape.id]) });
+    expect(within(bar()).getByText("1 locked skipped")).toHaveAttribute(
+      "title",
+      "Locked objects keep their style. Unlock them to change it."
+    );
   });
 
   it("reads the lock from the objects when no ids are given", () => {

@@ -440,6 +440,33 @@ describe("the selection bar and the other roles", () => {
     }
   });
 
+  it("an editor gets no Unlock for a live board's card, whose board sets its lock", () => {
+    const map = frameFixture({
+      id: "map",
+      boardId: BOARD,
+      x: 100,
+      y: 700,
+      w: 600,
+      h: 300,
+      sourceRef: { tool: "story-mapper", entityId: "story-map" },
+    });
+    const mapCard = cardFixture({ id: "map__c1", boardId: BOARD, x: 120, y: 760, locked: true });
+    const note = { ...s1, id: "s9", locked: true };
+    useWorkspaceStore.setState({ whiteboardObjects: [map, mapCard, note] });
+    renderBoard();
+    select("map__c1");
+    const locked = within(propertyBar()).getByRole("group", { name: "Locked" });
+    expect(locked).toHaveTextContent("Live board");
+    expect(within(locked).queryByRole("button", { name: "Unlock" })).toBeNull();
+    // A note the user locked keeps its Unlock.
+    select("s9");
+    expect(
+      within(within(propertyBar()).getByRole("group", { name: "Locked" })).getByRole("button", {
+        name: "Unlock",
+      })
+    ).toBeInTheDocument();
+  });
+
   it("an editor's property bar steps aside for the selection bar", () => {
     renderBoard();
     select("c1");

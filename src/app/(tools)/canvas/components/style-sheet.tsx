@@ -25,6 +25,7 @@ export function StyleSheet({
   onPatch,
   onOpenCardDetail,
   lockedIds,
+  liveIds,
   actions,
 }: {
   /** The selected objects. */
@@ -33,6 +34,8 @@ export function StyleSheet({
   onOpenCardDetail?: (cardId: string) => void;
   /** The selected objects that are locked (their style is left as it is). */
   lockedIds?: ReadonlySet<string>;
+  /** The selected objects a live board lays out, whose lock is the board's. */
+  liveIds?: ReadonlySet<string>;
   /** The board's handlers: Unlock for a locked selection. */
   actions?: CanvasObjectActions;
 }) {
@@ -60,6 +63,7 @@ export function StyleSheet({
         onOpenCardDetail={onOpenCardDetail}
         layout="sheet"
         lockedIds={lockedIds}
+        liveIds={liveIds}
         actions={actions}
       />
     </CanvasSheet>
