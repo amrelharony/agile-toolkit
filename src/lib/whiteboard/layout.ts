@@ -1,16 +1,17 @@
 /**
  * Auto-layout algorithms for the whiteboard.
  *
- * Three layouts, picked from the "Auto-arrange" submenu:
  * - `gridLayout`  — pack N items into a regular grid (cols × rows).
  *                   Cheap, deterministic, good for templates.
+ * - `tidyUp`      — the selection's Tidy up (the align bar, the phone's
+ *                   More sheet): a grid in reading order, 16 px apart.
  * - `treeLayout`  — recursive layered tree (root at top, children below).
  *                   Used by the OKR import + mind-map template.
  * - `forceLayout` — Fruchterman-Reingold force-directed simulation.
  *                   Used by the "Untangle" button on a graph of nodes +
  *                   connectors. Converges in ~80 iters for ~50 nodes.
  *
- * All three return `{ id → {x, y} }` maps in world coordinates. The caller
+ * All of them return `{ id → {x, y} }` maps in world coordinates. The caller
  * applies these to actual objects via `upsertWhiteboardObjects`.
  */
 
@@ -29,26 +30,118 @@ export interface LayoutEdge {
 
 /* ─── Grid ─────────────────────────────────────────────────────────── */
 
+/**
+ * `nodes` in rows of `cols` (√n rounded up by default), `gap` apart, from
+ * the origin. Every cell is the size of the largest node; with `fit`, each
+ * column is as wide as its widest node and each row as tall as its
+ * tallest, so one big node doesn't spread out all the small ones.
+ */
 export function gridLayout(
   nodes: readonly LayoutNode[],
-  opts: { cols?: number; gap?: number; originX?: number; originY?: number } = {}
+  opts: { cols?: number; gap?: number; originX?: number; originY?: number; fit?: boolean } = {}
 ): Record<string, Vec2> {
   const cols = Math.max(1, opts.cols ?? Math.ceil(Math.sqrt(nodes.length)));
   const gap = opts.gap ?? 24;
   const originX = opts.originX ?? 0;
   const originY = opts.originY ?? 0;
-  const rowH = Math.max(...nodes.map((n) => n.h), 0);
-  const colW = Math.max(...nodes.map((n) => n.w), 0);
+  const rows = Math.ceil(nodes.length / cols);
+  const maxW = Math.max(...nodes.map((n) => n.w), 0);
+  const maxH = Math.max(...nodes.map((n) => n.h), 0);
+  const colW = new Array<number>(cols).fill(opts.fit ? 0 : maxW);
+  const rowH = new Array<number>(rows).fill(opts.fit ? 0 : maxH);
+  if (opts.fit) {
+    nodes.forEach((n, i) => {
+      colW[i % cols] = Math.max(colW[i % cols], n.w);
+      rowH[Math.floor(i / cols)] = Math.max(rowH[Math.floor(i / cols)], n.h);
+    });
+  }
+  // Where each column and row starts.
+  const colX: number[] = [];
+  for (let c = 0, x = originX; c < cols; x += colW[c] + gap, c++) colX.push(x);
+  const rowY: number[] = [];
+  for (let r = 0, y = originY; r < rows; y += rowH[r] + gap, r++) rowY.push(y);
   const out: Record<string, Vec2> = {};
   nodes.forEach((n, i) => {
-    const col = i % cols;
-    const row = Math.floor(i / cols);
-    out[n.id] = {
-      x: originX + col * (colW + gap),
-      y: originY + row * (rowH + gap),
-    };
+    out[n.id] = { x: colX[i % cols], y: rowY[Math.floor(i / cols)] };
   });
   return out;
+}
+
+/* ─── Tidy up ──────────────────────────────────────────────────────── */
+
+/** A node where it stands now: Tidy up reads its order from that. */
+export interface TidyNode extends LayoutNode {
+  x: number;
+  y: number;
+}
+
+/** The gap Tidy up leaves between neighbours, px. */
+export const TIDY_GAP = 16;
+
+function median(values: readonly number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/**
+ * `nodes` in reading order, as rows: banded by their tops, a node joining
+ * a row while its top is within half the median height of the row's first
+ * one's, and each row left to right.
+ */
+export function readingRows(nodes: readonly TidyNode[]): TidyNode[][] {
+  if (nodes.length === 0) return [];
+  const tolerance = median(nodes.map((n) => n.h)) / 2;
+  const rows: TidyNode[][] = [];
+  let row: TidyNode[] = [];
+  let top = 0;
+  for (const n of [...nodes].sort((a, b) => a.y - b.y || a.x - b.x)) {
+    if (row.length > 0 && n.y - top > tolerance) {
+      rows.push(row);
+      row = [];
+    }
+    if (row.length === 0) top = n.y;
+    row.push(n);
+  }
+  rows.push(row);
+  return rows.map((r) => r.sort((a, b) => a.x - b.x || a.y - b.y));
+}
+
+/**
+ * The columns a tidied pile has: the rows it already stands in keep their
+ * count (its longest row's), so a rough grid or a row stays one. A heap,
+ * where a node of a row starts left of its neighbour's middle, has no
+ * rows to keep: √n of them, rounded up.
+ */
+export function tidyColumns(rows: readonly (readonly TidyNode[])[]): number {
+  const n = rows.reduce((sum, r) => sum + r.length, 0);
+  const heap = rows.some((r) => r.some((node, i) => i > 0 && node.x < r[i - 1].x + r[i - 1].w / 2));
+  if (heap) return Math.max(1, Math.ceil(Math.sqrt(n)));
+  return Math.max(1, ...rows.map((r) => r.length));
+}
+
+/**
+ * Tidy up: `nodes` as a grid in reading order (readingRows), TIDY_GAP
+ * apart, its columns from tidyColumns, each as wide as its widest node
+ * and each row as tall as its tallest, from the pile's top-left corner.
+ * Returns each node's new top-left. Pure: the caller makes a group (or
+ * anything else that moves as one) a single node, and leaves out what
+ * stays put.
+ */
+export function tidyUp(
+  nodes: readonly TidyNode[],
+  opts: { gap?: number } = {}
+): Record<string, Vec2> {
+  if (nodes.length === 0) return {};
+  const rows = readingRows(nodes);
+  return gridLayout(rows.flat(), {
+    cols: tidyColumns(rows),
+    gap: opts.gap ?? TIDY_GAP,
+    originX: Math.min(...nodes.map((n) => n.x)),
+    originY: Math.min(...nodes.map((n) => n.y)),
+    fit: true,
+  });
 }
 
 /* ─── Tree ─────────────────────────────────────────────────────────── */
