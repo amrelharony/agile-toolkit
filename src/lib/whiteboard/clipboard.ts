@@ -4,10 +4,11 @@
  * Strategy: serialise to a JSON envelope under our schema name and stash
  * it on the system clipboard via `navigator.clipboard.writeText`. Pasting
  * reads the same text, recognises our envelope, and offsets all IDs +
- * positions so it doesn't collide with the original. Falls back to an
- * internal in-memory ring buffer if the Clipboard API is unavailable
- * (Safari < 13.4, file:// pages, browsers in incognito with permissions
- * denied).
+ * positions so it doesn't collide with the original. Any other text is the
+ * paste's to read (lib/whiteboard/paste-text): it never brings back an
+ * older copy of the board's. Falls back to an internal in-memory buffer
+ * only if the clipboard can't be read (Safari < 13.4, file:// pages,
+ * browsers in incognito with permissions denied).
  */
 
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
@@ -39,7 +40,21 @@ export function wbId(prefix = "wb"): string {
 interface ClipboardEnvelope {
   schema: typeof SCHEMA;
   objects: WhiteboardObject[];
+  /**
+   * A copy too big for the system clipboard writes only this mark there,
+   * naming the in-memory buffer that holds it, so a paste in this tab
+   * still finds it (and doesn't take older text for the paste instead).
+   */
+  buffered?: string;
 }
+
+/** What a paste found on the clipboard. */
+export type ClipboardRead =
+  /** A copy of the board's objects, placed as new ones. */
+  | { kind: "objects"; objects: WhiteboardObject[] }
+  /** Any other text, for lib/whiteboard/paste-text to read. */
+  | { kind: "text"; text: string }
+  | { kind: "none" };
 
 /**
  * Validate one object from an untrusted source (clipboard, drag-drop, JSON
@@ -91,6 +106,9 @@ function isSafeUrl(url: string): boolean {
 }
 
 let fallbackBuffer: ClipboardEnvelope | null = null;
+// The mark of the copy too big for the system clipboard, while the buffer
+// holds it.
+let fallbackMark: string | null = null;
 
 // Most browsers cap clipboard.writeText at a few MB; image-data-URLs can
 // easily exceed that. We always populate the in-memory fallback first so
@@ -101,9 +119,14 @@ const CLIPBOARD_TEXT_LIMIT = 4 * 1024 * 1024; // 4 MB
 export async function copyObjects(objects: readonly WhiteboardObject[]): Promise<void> {
   const env: ClipboardEnvelope = { schema: SCHEMA, objects: objects.map((o) => ({ ...o })) };
   fallbackBuffer = env;
+  fallbackMark = null;
   if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) return;
-  const serialised = JSON.stringify(env);
-  if (serialised.length > CLIPBOARD_TEXT_LIMIT) return;
+  let serialised = JSON.stringify(env);
+  if (serialised.length > CLIPBOARD_TEXT_LIMIT) {
+    fallbackMark = wbId("clip");
+    const mark: ClipboardEnvelope = { schema: SCHEMA, objects: [], buffered: fallbackMark };
+    serialised = JSON.stringify(mark);
+  }
   try {
     await navigator.clipboard.writeText(serialised);
   } catch {
@@ -112,10 +135,98 @@ export async function copyObjects(objects: readonly WhiteboardObject[]): Promise
 }
 
 /**
- * Returns objects to paste at the new position. IDs are regenerated;
- * positions are offset by `PASTE_OFFSET` from their original (and from
- * any subsequent paste). The caller is responsible for upserting them
- * via the store action.
+ * The system clipboard's text, or null when it can't be read: no
+ * Clipboard API, or reading it refused.
+ */
+async function readSystemText(): Promise<string | null> {
+  if (typeof navigator === "undefined" || !navigator.clipboard?.readText) return null;
+  try {
+    return await navigator.clipboard.readText();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Our envelope in `raw`, its objects validated, or null when `raw` is any
+ * other text. An envelope left with nothing valid in it (or a mark of
+ * another tab's buffer) is still ours: it pastes nothing, never its JSON.
+ */
+function parseEnvelope(raw: string): ClipboardEnvelope | null {
+  // Cap the raw text size — protects against accidentally JSON.parse'ing
+  // a huge non-canvas payload that happens to start with `{"schema":`.
+  if (raw.length > CLIPBOARD_TEXT_LIMIT || !raw.trimStart().startsWith("{")) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const p = parsed as Partial<ClipboardEnvelope> | null;
+  if (!p || typeof p !== "object" || p.schema !== SCHEMA || !Array.isArray(p.objects)) return null;
+  // Validate each object before trusting the envelope. Anything that
+  // fails validation is filtered out silently — pasting a
+  // partially-malicious envelope still preserves the clean items.
+  const validated: WhiteboardObject[] = [];
+  for (const candidate of p.objects as unknown[]) {
+    const v = validateClipboardObject(candidate);
+    if (v) validated.push(v);
+  }
+  const buffered = typeof p.buffered === "string" ? p.buffered : undefined;
+  return { schema: SCHEMA, objects: validated, ...(buffered ? { buffered } : {}) };
+}
+
+/** Where and by whom pasted copies are placed. */
+export interface PasteOptions {
+  offsetIndex?: number;
+  pasteAt?: { x: number; y: number };
+  author?: ObjectAuthor | null;
+}
+
+/**
+ * What a paste finds, read in this order: a copy of the board's objects
+ * (our envelope on the system clipboard), then any other text there, and
+ * the in-memory buffer only when the clipboard can't be read. Text that
+ * isn't ours is never taken for an older copy of the board's.
+ *
+ * The objects come back as `placeCopies` places them.
+ */
+export async function readClipboard(
+  targetBoardId: string,
+  options: PasteOptions = {}
+): Promise<ClipboardRead> {
+  const text = await readSystemText();
+  let env: ClipboardEnvelope | null;
+  if (text === null) {
+    env = fallbackBuffer;
+  } else {
+    env = parseEnvelope(text);
+    if (!env) return text.trim().length > 0 ? { kind: "text", text } : { kind: "none" };
+    if (env.objects.length === 0) {
+      env = env.buffered !== undefined && env.buffered === fallbackMark ? fallbackBuffer : null;
+    }
+  }
+  if (!env || env.objects.length === 0) return { kind: "none" };
+  return { kind: "objects", objects: placeCopies(env.objects, targetBoardId, options) };
+}
+
+/**
+ * Returns objects to paste at the new position: the clipboard's copy of
+ * the board's objects (readClipboard), or none when it holds anything
+ * else.
+ */
+export async function readClipboardObjects(
+  targetBoardId: string,
+  options: PasteOptions = {}
+): Promise<WhiteboardObject[]> {
+  const read = await readClipboard(targetBoardId, options);
+  return read.kind === "objects" ? read.objects : [];
+}
+
+/**
+ * Copies of `objects` to paste. IDs are regenerated; positions are offset
+ * by `PASTE_OFFSET` from their original (and from any subsequent paste).
+ * The caller is responsible for upserting them via the store action.
  *
  * If a target world point is supplied, the pasted bbox center lands at
  * that point (used by "paste here" right-click action).
@@ -123,43 +234,11 @@ export async function copyObjects(objects: readonly WhiteboardObject[]): Promise
  * The copies are new objects, made by whoever pastes them (`author`): the
  * originals' maker and last writer don't come with them.
  */
-export async function readClipboardObjects(
+function placeCopies(
+  objects: readonly WhiteboardObject[],
   targetBoardId: string,
-  options: {
-    offsetIndex?: number;
-    pasteAt?: { x: number; y: number };
-    author?: ObjectAuthor | null;
-  } = {}
-): Promise<WhiteboardObject[]> {
-  let env: ClipboardEnvelope | null = null;
-  if (typeof navigator !== "undefined" && navigator.clipboard?.readText) {
-    try {
-      const raw = await navigator.clipboard.readText();
-      // Cap the raw text size — protects against accidentally JSON.parse'ing
-      // a huge non-canvas payload that happens to start with `{"schema":`.
-      if (raw.length <= CLIPBOARD_TEXT_LIMIT) {
-        const parsed = JSON.parse(raw);
-        if (parsed && parsed.schema === SCHEMA && Array.isArray(parsed.objects)) {
-          // Validate each object before trusting the envelope. Anything
-          // that fails validation is filtered out silently — pasting a
-          // partially-malicious envelope still preserves the clean items.
-          const validated: WhiteboardObject[] = [];
-          for (const candidate of parsed.objects as unknown[]) {
-            const v = validateClipboardObject(candidate);
-            if (v) validated.push(v);
-          }
-          if (validated.length > 0) {
-            env = { schema: SCHEMA, objects: validated };
-          }
-        }
-      }
-    } catch {
-      /* fall through */
-    }
-  }
-  if (!env) env = fallbackBuffer;
-  if (!env) return [];
-
+  options: PasteOptions
+): WhiteboardObject[] {
   const offsetMult = options.offsetIndex ?? 1;
   let dx = PASTE_OFFSET * offsetMult;
   let dy = PASTE_OFFSET * offsetMult;
@@ -169,7 +248,7 @@ export async function readClipboardObjects(
       minY = Infinity,
       maxX = -Infinity,
       maxY = -Infinity;
-    for (const o of env.objects) {
+    for (const o of objects) {
       if (o.x < minX) minX = o.x;
       if (o.y < minY) minY = o.y;
       if (o.x + o.w > maxX) maxX = o.x + o.w;
@@ -184,10 +263,10 @@ export async function readClipboardObjects(
   // Remap connector endpoint IDs to the new pasted IDs so connectors
   // continue to land on their pasted copies (not the originals).
   const idMap = new Map<string, string>();
-  for (const o of env.objects) idMap.set(o.id, wbId());
+  for (const o of objects) idMap.set(o.id, wbId());
 
   const now = new Date().toISOString();
-  return env.objects
+  return objects
     .map((o) => {
       const stamp = {
         id: idMap.get(o.id)!,
