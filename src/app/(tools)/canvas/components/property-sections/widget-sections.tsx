@@ -3,10 +3,12 @@
 /**
  * Widget controls: a card's accent and its details button, timer
  * presets, voting scales and kanban column presets, plus the note an
- * embed gets in their place. Each renders nothing when the selection
- * has nothing it edits.
+ * embed gets in their place. Which of them a selection gets is the
+ * registry's call (index.tsx); each draws only its controls, never a
+ * divider. A preset that matches what the widget has shows pressed.
  */
 
+import type { ReactNode } from "react";
 import { ArrowRightCircle } from "lucide-react";
 import type {
   WhiteboardCard,
@@ -14,61 +16,80 @@ import type {
   WhiteboardVoting,
   WhiteboardKanbanFrame,
 } from "@/lib/stores/workspace-types";
+import { cn } from "@/lib/utils";
 import {
   PAINT_COLORS,
   TOUCH,
   PaletteRow,
-  SectionDivider,
   patchAll,
   sharedValue,
   type SectionProps,
 } from "./shared";
+import { ToggleButton, useBarLayout } from "./primitives";
 
-/** Card accent colour + edit-details pill (Phase 26). */
-export function CardSection({
-  sel,
-  onPatch,
-  onOpenCardDetail,
-}: SectionProps & {
-  /** Opens the card detail modal; the pill shows for one card only. */
-  onOpenCardDetail?: (cardId: string) => void;
-}) {
-  const { cards } = sel;
-  if (cards.length === 0) return null;
+/** A row of preset buttons: one line in the bar, wrapping in the sheet. */
+function PresetRow({ label, children }: { label: string; children: ReactNode }) {
+  const sheet = useBarLayout() === "sheet";
   return (
-    <>
-      <PaletteRow
-        label="Accent"
-        colors={PAINT_COLORS}
-        current={sharedValue(cards, (o) => o.color)}
-        onPick={(c) => patchAll(onPatch, cards, { color: c } as Partial<WhiteboardCard>)}
-      />
-      {cards.length === 1 && onOpenCardDetail && (
-        <button
-          type="button"
-          onClick={() => onOpenCardDetail(cards[0].id)}
-          title="Open full card details (Cmd+E)"
-          className={`${TOUCH} text-xs uppercase font-mono px-2 py-1 rounded border border-accent/40 text-accent hover:bg-accent/10 transition-colors`}
-        >
-          Details
-        </button>
+    <div
+      className={cn("flex items-center font-mono", sheet ? "flex-wrap gap-1" : "shrink-0 gap-0.5")}
+      role="group"
+      aria-label={label}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Card accent colour (Phase 26). */
+export function CardAccentSection({ sel, onPatch }: SectionProps) {
+  const { cards } = sel;
+  return (
+    <PaletteRow
+      label="Accent"
+      colors={PAINT_COLORS}
+      current={sharedValue(cards, (o) => o.color)}
+      onPick={(c) => patchAll(onPatch, cards, { color: c } as Partial<WhiteboardCard>)}
+    />
+  );
+}
+
+/**
+ * The one selected card's Details: opens the card detail modal. A viewer
+ * and a commenter get it too (it shows them the card).
+ */
+export function CardDetailsSection({
+  sel,
+  onOpenCardDetail,
+}: Pick<SectionProps, "sel"> & { onOpenCardDetail: (cardId: string) => void }) {
+  const sheet = useBarLayout() === "sheet";
+  return (
+    <button
+      type="button"
+      onClick={() => onOpenCardDetail(sel.cards[0].id)}
+      title="Open full card details (Cmd+E)"
+      className={cn(
+        sheet ? "min-h-11 px-3" : `${TOUCH} px-2 py-1`,
+        "shrink-0 text-xs uppercase font-mono rounded border border-accent/40 text-accent hover:bg-accent/10 transition-colors"
       )}
-    </>
+    >
+      Details
+    </button>
   );
 }
 
 /** Timer presets (Phase 25). */
 export function TimerSection({ sel, onPatch }: SectionProps) {
   const { timers } = sel;
-  if (timers.length === 0) return null;
+  const duration = sharedValue(timers, (o) => String(o.durationSec));
   return (
-    <div className="flex items-center gap-0.5" role="group" aria-label="Timer duration">
+    <PresetRow label="Timer duration">
       {[60, 180, 300, 600, 1200].map((sec) => (
-        <button
+        <ToggleButton
           key={sec}
-          type="button"
-          aria-label={`Set ${sec} seconds`}
+          label={`Set ${sec} seconds`}
           title={`${Math.round(sec / 60)} min`}
+          pressed={duration === String(sec)}
           onClick={() =>
             patchAll(onPatch, timers, {
               durationSec: sec,
@@ -77,13 +98,11 @@ export function TimerSection({ sel, onPatch }: SectionProps) {
               startedAt: undefined,
             } as Partial<WhiteboardTimer>)
           }
-          className={`${TOUCH} px-1.5 py-1 rounded text-xs font-mono text-sub hover:text-text hover:bg-surface-deep transition-colors`}
         >
           {Math.round(sec / 60)}m
-        </button>
+        </ToggleButton>
       ))}
-      <SectionDivider />
-    </div>
+    </PresetRow>
   );
 }
 
@@ -107,15 +126,15 @@ const VOTING_PRESETS: { name: string; hint: string; label: string; options: stri
 /** Voting scale presets (Phase 27). */
 export function VotingSection({ sel, onPatch }: SectionProps) {
   const { votings } = sel;
-  if (votings.length === 0) return null;
+  const options = sharedValue(votings, (o) => JSON.stringify(o.options ?? []));
   return (
-    <div className="flex items-center gap-0.5" role="group" aria-label="Voting options">
+    <PresetRow label="Voting options">
       {VOTING_PRESETS.map((p) => (
-        <button
+        <ToggleButton
           key={p.name}
-          type="button"
-          aria-label={p.name}
+          label={p.name}
           title={p.hint}
+          pressed={options === JSON.stringify(p.options)}
           onClick={() =>
             patchAll(onPatch, votings, {
               options: [...p.options],
@@ -123,13 +142,11 @@ export function VotingSection({ sel, onPatch }: SectionProps) {
               revealed: false,
             } as Partial<WhiteboardVoting>)
           }
-          className={`${TOUCH} px-1.5 py-1 rounded text-xs font-mono text-sub hover:text-text hover:bg-surface-deep transition-colors`}
         >
           {p.label}
-        </button>
+        </ToggleButton>
       ))}
-      <SectionDivider />
-    </div>
+    </PresetRow>
   );
 }
 
@@ -158,35 +175,31 @@ const KANBAN_PRESETS: { count: number; hint: string; columns: string[]; labels: 
 /** Kanban column presets, for plain kanbans (not Sprint boards). */
 export function KanbanSection({ sel, onPatch }: SectionProps) {
   const { kanbans } = sel;
-  if (kanbans.length === 0) return null;
+  const columns = sharedValue(kanbans, (o) => JSON.stringify(o.columns ?? []));
   return (
-    <div className="flex items-center gap-0.5" role="group" aria-label="Kanban columns">
+    <PresetRow label="Kanban columns">
       {KANBAN_PRESETS.map((p) => (
-        <button
+        <ToggleButton
           key={p.count}
-          type="button"
-          aria-label={`${p.count} columns`}
+          label={`${p.count} columns`}
           title={p.hint}
+          pressed={columns === JSON.stringify(p.columns)}
           onClick={() =>
             patchAll(onPatch, kanbans, {
               columns: [...p.columns],
               columnLabels: [...p.labels],
             } as Partial<WhiteboardKanbanFrame>)
           }
-          className={`${TOUCH} px-1.5 py-1 rounded text-xs font-mono text-sub hover:text-text hover:bg-surface-deep transition-colors`}
         >
           {p.count}
-        </button>
+        </ToggleButton>
       ))}
-      <SectionDivider />
-    </div>
+    </PresetRow>
   );
 }
 
 /** Embed has no styling — an embed-only selection says so. */
-export function EmbedNote({ sel }: Pick<SectionProps, "sel">) {
-  const { types } = sel;
-  if (!(types.size === 1 && types.has("embed"))) return null;
+export function EmbedNote() {
   return (
     <span className="text-xs text-sub italic px-2">
       <ArrowRightCircle className="w-3 h-3 inline-block mr-1" />

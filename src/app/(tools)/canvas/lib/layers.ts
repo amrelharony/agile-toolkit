@@ -142,8 +142,11 @@ export const BOARD_Z = {
   boardMenu: 10000,
   /** The utility pill's zoom menu and a tablet rail's tool flyouts. */
   chromeMenu: 10000,
-  /** The property bar's Tags popover, out of the bar (its sideways scroll cut it off). */
-  tagsPopover: 10000,
+  /**
+   * The property bar's popovers and its ⋯ menu (colour, text colour, size,
+   * tags), out of the bar: its sideways scroll would cut them off.
+   */
+  barPopover: 10000,
 } as const;
 
 /** The layers inside the board viewport, which run 1-20 (board-layers.test pins this). */

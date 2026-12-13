@@ -143,7 +143,7 @@ describe("board layers", () => {
       objectMenu: 10000,
       boardMenu: 10000,
       chromeMenu: 10000,
-      tagsPopover: 10000,
+      barPopover: 10000,
     });
   });
 

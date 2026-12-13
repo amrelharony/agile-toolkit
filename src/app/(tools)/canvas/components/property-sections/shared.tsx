@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type {
@@ -17,6 +18,9 @@ import type {
   WhiteboardKanbanFrame,
 } from "@/lib/stores/workspace-types";
 import { isSprintBoard } from "../../lib/live-board-ids";
+import { TOUCH, useBarLayout } from "./primitives";
+
+export { TOUCH };
 
 /** Sticky palette — matches templates.ts STICKY_PALETTE. */
 export const STICKY_COLORS = ["#fde68a", "#fca5a5", "#bef264", "#a5f3fc", "#fbcfe8", "#c4b5fd"];
@@ -52,9 +56,18 @@ const COLOR_NAMES: Readonly<Record<string, string>> = {
   "#00f0ff": "Cyan",
   "#a78bfa": "Purple",
   "#34d399": "Green",
-  "#f59e0b": "Yellow",
+  // Not "Yellow": that's the sticky colour above, and this one reads orange.
+  "#f59e0b": "Amber",
   "#f87171": "Red",
   "#60a5fa": "Blue",
+  // STICKY_INKS
+  "#334155": "Slate",
+  "#1e40af": "Navy",
+  "#5b21b6": "Purple",
+  "#14532d": "Forest",
+  "#7f1d1d": "Maroon",
+  "#78350f": "Brown",
+  "#ffffff": "White",
   transparent: "None",
 };
 
@@ -88,23 +101,79 @@ export function onColor(c: string): string {
   const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
   return lum > 0.55 ? "text-black" : "text-white";
 }
+/**
+ * A sticky's text when it has no colour of its own: the renderer's default
+ * (objects/sticky-object). The bar's "A" calls it Auto.
+ */
+export const AUTO_STICKY_INK = "#0b0f17";
+
+/**
+ * Text colours for a sticky, dark enough to read on every pastel (4.5:1 on
+ * the palest, Coral) plus White for a note in a dark colour. The "A" offers
+ * only those that read on every selected note (lib/color-contrast), so an
+ * ink can't make a note unreadable. Auto (AUTO_STICKY_INK) comes first.
+ */
+export const STICKY_INKS = [
+  "#334155",
+  "#1e40af",
+  "#5b21b6",
+  "#14532d",
+  "#7f1d1d",
+  "#78350f",
+  "#ffffff",
+];
+
 /** Sans-first font picker — three options is enough to avoid a
  * dropdown library while still giving users an escape hatch from the
  * default. */
-export const FONT_FAMILIES: { label: string; value: string | undefined }[] = [
-  { label: "Sans", value: undefined },
-  { label: "Serif", value: "ui-serif, Georgia, serif" },
-  { label: "Mono", value: "ui-monospace, SFMono-Regular, monospace" },
+export const FONT_FAMILIES: { id: FontFamilyId; label: string; value: string | undefined }[] = [
+  { id: "sans", label: "Sans", value: undefined },
+  { id: "serif", label: "Serif", value: "ui-serif, Georgia, serif" },
+  { id: "mono", label: "Mono", value: "ui-monospace, SFMono-Regular, monospace" },
 ];
-export const FONT_SIZES = [10, 12, 14, 16, 20, 28, 40];
-export const STROKE_WIDTHS = [1, 2, 4, 6];
+export type FontFamilyId = "sans" | "serif" | "mono";
+
+/** Which of FONT_FAMILIES a `fontFamily` is, or "other" for one set elsewhere. */
+export function fontFamilyId(value: string | undefined): FontFamilyId | "other" {
+  return FONT_FAMILIES.find((f) => f.value === (value || undefined))?.id ?? "other";
+}
 
 /**
- * Touch size for the bar's small buttons: 44 px on coarse pointers, the
- * dense desktop size unchanged. (Utilities, so they also beat a button's
- * own `min-w-[…]`.)
+ * The named text sizes, in px. Earlier picks from the old row of numbers
+ * land on a step (14, 20, 28, 40) or show as Custom; a sticky's Auto (no
+ * size of its own) comes before them.
  */
-export const TOUCH = "pointer-coarse:min-h-11 pointer-coarse:min-w-11";
+export const FONT_SIZE_STEPS = [
+  { id: "S", name: "Small", px: 14 },
+  { id: "M", name: "Medium", px: 20 },
+  { id: "L", name: "Large", px: 28 },
+  { id: "XL", name: "Extra large", px: 40 },
+] as const;
+export type FontSizeStepId = (typeof FONT_SIZE_STEPS)[number]["id"];
+
+/** The custom size's range, px. */
+export const FONT_SIZE_MIN = 10;
+export const FONT_SIZE_MAX = 96;
+/** The custom size stepper's − and + go from one of these to the next. */
+export const FONT_SIZE_LADDER = [
+  10, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 40, 48, 56, 64, 72, 80, 96,
+];
+
+/** The next size up (1) or down (-1) the ladder from `from`, kept in range. */
+export function nextFontSize(from: number, dir: 1 | -1): number {
+  if (dir > 0) return FONT_SIZE_LADDER.find((v) => v > from) ?? FONT_SIZE_MAX;
+  for (let i = FONT_SIZE_LADDER.length - 1; i >= 0; i--) {
+    if (FONT_SIZE_LADDER[i] < from) return FONT_SIZE_LADDER[i];
+  }
+  return FONT_SIZE_MIN;
+}
+
+/** A typed size, whole and in range. */
+export function clampFontSize(px: number): number {
+  return Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, Math.round(px)));
+}
+
+export const STROKE_WIDTHS = [1, 2, 4, 6];
 
 /** Patch the styles of one or more objects (the caller bumps versions). */
 export type PatchStyles = (updates: { id: string; patch: Partial<WhiteboardObject> }[]) => void;
@@ -165,19 +234,14 @@ export interface SectionProps {
   onPatch: PatchStyles;
 }
 
-/** Apply the same patch to every object in `targets`. */
-export function patchAll<T extends WhiteboardObject>(
+/** Apply the same patch to every object in `targets`, as one undo step. */
+export function patchAll(
   onPatch: PatchStyles,
-  targets: readonly T[],
-  patch: Partial<T>
+  targets: readonly { id: string }[],
+  patch: Partial<WhiteboardObject>
 ): void {
   if (targets.length === 0) return;
-  onPatch(targets.map((o) => ({ id: o.id, patch: patch as Partial<WhiteboardObject> })));
-}
-
-/** The hairline that ends a group of controls. */
-export function SectionDivider() {
-  return <div className="w-px h-4 bg-border/70 mx-1.5" />;
+  onPatch(targets.map((o) => ({ id: o.id, patch })));
 }
 
 /** Compact swatch row reused for fill / stroke / text-color pickers.
@@ -186,7 +250,8 @@ export function SectionDivider() {
  * they were taking horizontal space and the colour clusters speak for
  * themselves with tooltip-aware swatches. The aria-label on the wrapper
  * still announces the role for screen readers, and each swatch's
- * label names its colour ("Fill Yellow"). */
+ * label names its colour ("Fill Amber"). In the phone's Style sheet the
+ * row wraps, under its section's heading. */
 export function PaletteRow({
   label,
   colors,
@@ -200,7 +265,7 @@ export function PaletteRow({
   onPick: (c: string) => void;
 }) {
   return (
-    <div className="flex items-center gap-0.5" role="group" aria-label={label} title={label}>
+    <SwatchGroup label={label}>
       {colors.map((c) => (
         <Swatch
           key={c}
@@ -211,7 +276,21 @@ export function PaletteRow({
           onClick={() => onPick(c)}
         />
       ))}
-      <SectionDivider />
+    </SwatchGroup>
+  );
+}
+
+/** A named row of swatches: one line in the bar, wrapping in the sheet. */
+export function SwatchGroup({ label, children }: { label: string; children: ReactNode }) {
+  const sheet = useBarLayout() === "sheet";
+  return (
+    <div
+      className={cn("flex items-center", sheet ? "flex-wrap gap-1" : "shrink-0 gap-0.5")}
+      role="group"
+      aria-label={label}
+      title={sheet ? undefined : label}
+    >
+      {children}
     </div>
   );
 }
@@ -224,10 +303,11 @@ const NO_COLOR_BG = "repeating-conic-gradient(#374151 0% 25%, transparent 0% 50%
  * circles, a hover ring instead of scale so neighbours don't jitter);
  * on touch the button grows to a 44 px target around a 20 px dot, so a
  * fingertip doesn't land on the next colour 2 px away. The bar scrolls
- * sideways, so it can take the extra width. The picked one (aria-pressed)
- * carries a check mark as well as a ring: the ring is a shadow, which
- * high contrast mode drops, and the mark is drawn in the text colour,
- * which it keeps.
+ * sideways, so it can take the extra width. In the phone's Style sheet
+ * every swatch is 44 px around a 24 px dot, whatever the pointer. The
+ * picked one (aria-pressed) carries a check mark as well as a ring: the
+ * ring is a shadow, which high contrast mode drops, and the mark is drawn
+ * in the text colour, which it keeps.
  */
 export function Swatch({
   label,
@@ -243,6 +323,7 @@ export function Swatch({
   pressed?: boolean;
   onClick: () => void;
 }) {
+  const sheet = useBarLayout() === "sheet";
   return (
     <button
       type="button"
@@ -252,13 +333,17 @@ export function Swatch({
       onClick={onClick}
       // Named group: a plain `group` would also light up from any
       // ancestor `.group` being hovered.
-      className="group/swatch flex shrink-0 items-center justify-center rounded-full pointer-coarse:h-11 pointer-coarse:w-11"
+      className={cn(
+        "group/swatch flex shrink-0 items-center justify-center rounded-full",
+        sheet ? "h-11 w-11" : "pointer-coarse:h-11 pointer-coarse:w-11"
+      )}
     >
       <span
         aria-hidden="true"
         data-swatch-dot=""
         className={cn(
-          "flex w-3.5 h-3.5 items-center justify-center rounded-full border border-black/20 transition-shadow group-hover/swatch:ring-2 group-hover/swatch:ring-accent/50 pointer-coarse:w-5 pointer-coarse:h-5",
+          "flex items-center justify-center rounded-full border border-black/20 transition-shadow group-hover/swatch:ring-2 group-hover/swatch:ring-accent/50",
+          sheet ? "h-6 w-6" : "w-3.5 h-3.5 pointer-coarse:w-5 pointer-coarse:h-5",
           pressed && "ring-2 ring-accent group-hover/swatch:ring-accent"
         )}
         style={{ background: color === "transparent" ? NO_COLOR_BG : color }}
@@ -266,7 +351,10 @@ export function Swatch({
         {pressed && (
           <Check
             data-swatch-check=""
-            className={cn("h-2.5 w-2.5 pointer-coarse:h-3.5 pointer-coarse:w-3.5", onColor(color))}
+            className={cn(
+              sheet ? "h-4 w-4" : "h-2.5 w-2.5 pointer-coarse:h-3.5 pointer-coarse:w-3.5",
+              onColor(color)
+            )}
             strokeWidth={3.5}
           />
         )}
