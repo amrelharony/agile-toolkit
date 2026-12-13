@@ -76,6 +76,8 @@ interface ObjectRendererProps {
   mindMapHasChildrenSet?: ReadonlySet<string>;
   /** A sticky's chain from its editor (Tab, Shift+Tab, Mod+Enter, Next). Stickies only. */
   onStickyNext?: (id: string, text: string, dir: "right" | "below") => boolean;
+  /** Whether a sticky has no next while it's blank (a new one). */
+  stickyNextNeedsText?: (id: string) => boolean;
 }
 
 /**
@@ -100,6 +102,7 @@ function ObjectRendererImpl({
   onMindMapStructural,
   mindMapHasChildrenSet,
   onStickyNext,
+  stickyNextNeedsText,
 }: ObjectRendererProps) {
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
 
@@ -114,6 +117,7 @@ function ObjectRendererImpl({
           onDoubleClick={onDoubleClick}
           onCommitEdit={onCommitEdit}
           onStickyNext={readOnly ? undefined : onStickyNext}
+          stickyNextNeedsText={stickyNextNeedsText}
         />
       );
 

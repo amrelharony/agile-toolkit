@@ -65,6 +65,8 @@ export function CanvasWorldLayer(props: {
   ) => void;
   /** A sticky's chain from its editor (ObjectRenderer's onStickyNext). */
   onStickyNext?: (id: string, text: string, dir: "right" | "below") => boolean;
+  /** Whether a sticky has no next while it's blank (ObjectRenderer's). */
+  stickyNextNeedsText?: (id: string) => boolean;
 }) {
   const {
     camera,
@@ -88,6 +90,7 @@ export function CanvasWorldLayer(props: {
     onObjectMutate,
     onMindMapStructural,
     onStickyNext,
+    stickyNextNeedsText,
   } = props;
 
   // Whether the currently-edited object is a connector. ConnectorLayer
@@ -181,6 +184,7 @@ export function CanvasWorldLayer(props: {
                 onMutate={onObjectMutate}
                 onMindMapStructural={onMindMapStructural}
                 onStickyNext={onStickyNext}
+                stickyNextNeedsText={stickyNextNeedsText}
                 mindMapHasChildrenSet={mindMapHasChildrenSet}
                 selfId={selfId}
                 readOnly={readOnly}
@@ -200,6 +204,7 @@ export function CanvasWorldLayer(props: {
                 onMutate={onObjectMutate}
                 onMindMapStructural={onMindMapStructural}
                 onStickyNext={onStickyNext}
+                stickyNextNeedsText={stickyNextNeedsText}
                 mindMapHasChildrenSet={mindMapHasChildrenSet}
                 selfId={selfId}
                 readOnly={readOnly}

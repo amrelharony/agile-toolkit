@@ -52,7 +52,7 @@ import { useRemoteFocusReceiver } from "../hooks/use-remote-focus-receiver";
 import { useViewportSize } from "../hooks/use-viewport-size";
 import { useFollowMode } from "../hooks/use-follow-mode";
 import { usePublishBoardPresence } from "../hooks/use-board-presence";
-import { useBoardAnnouncer } from "../hooks/use-board-announcer";
+import { announceOnBoard, useBoardAnnouncer } from "../hooks/use-board-announcer";
 import { usePresentationMode } from "../hooks/use-presentation-mode";
 import { useTabNavigation } from "../hooks/use-tab-navigation";
 import { useArrowKeyNudge } from "../hooks/use-arrow-key-nudge";
@@ -1552,9 +1552,18 @@ export function WhiteboardCanvas({
     logActivity,
   });
   const onStickyNext = useCallback(
-    (id: string, text: string, dir: "right" | "below") => chainSticky(id, dir, text),
-    [chainSticky]
+    (id: string, text: string, dir: "right" | "below") => {
+      // A new sticky left blank has no next (no trail of empty notes as
+      // Tab is held): its placeholder says to type first, and so does this.
+      if (fresh.dropsCommit(id, text)) {
+        announceOnBoard("Type something first, then Tab for the next sticky");
+        return false;
+      }
+      return chainSticky(id, dir, text);
+    },
+    [chainSticky, fresh]
   );
+  const stickyNextNeedsText = useCallback((id: string) => fresh.has(id), [fresh]);
 
   // With one table selected, the hold menu's rows for its rows, columns
   // and column widths: a tablet finger's way to them (the table's own edge
@@ -2255,6 +2264,7 @@ export function WhiteboardCanvas({
         onObjectMutate={onObjectMutate}
         onMindMapStructural={onMindMapStructural}
         onStickyNext={readOnly ? undefined : onStickyNext}
+        stickyNextNeedsText={stickyNextNeedsText}
       />
 
       {/* Low-latency wet-ink preview for the in-progress freehand stroke. */}

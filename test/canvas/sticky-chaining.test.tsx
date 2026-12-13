@@ -123,6 +123,11 @@ const added = () => objects().filter((o) => !ALL.some((a) => a.id === o.id));
 const canUndo = () => screen.getByTestId("can-undo").textContent === "true";
 const objectEl = (id: string) =>
   document.querySelector(`[data-canvas-object-id="${id}"]`) as HTMLElement;
+/** What the board's live region says now. */
+const said = () =>
+  (board().querySelector('[role="status"][aria-live="polite"]')?.textContent ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
 
 /** The editor open in `id`, once Tiptap has mounted it. */
 async function editorOf(id: string): Promise<HTMLElement> {
@@ -314,6 +319,8 @@ describe("chaining from a sticky's editor", () => {
     fireEvent.keyDown(field, { key: "Enter", metaKey: true });
     expect(added()).toHaveLength(1);
     expect(state().editingObjectId).toBe(a.id);
+    // Not in silence: the board says why.
+    expect(said()).toBe("Type something first, then Tab for the next sticky");
     fireEvent.keyDown(field, { key: "Escape" });
     expect(state().editingObjectId).toBeNull();
     expect(find(a.id)).toBeUndefined();
@@ -340,6 +347,7 @@ describe("chaining from a sticky's editor", () => {
     renderBoard();
     act(() => state().setEditingObjectId("t1"));
     const field = await editorOf("t1");
+    expect(field).not.toHaveAttribute("aria-description");
     fireEvent.keyDown(field, { key: "Tab" });
     expect(objects()).toHaveLength(3);
   });
@@ -349,12 +357,22 @@ describe("chaining from a sticky's editor", () => {
     fireEvent.keyDown(await editS1(), { key: "Tab" });
     const a = added()[0];
     const field = await editorOf(a.id);
-    expect(field).toHaveAttribute("aria-placeholder", "Type an idea");
+    // Type first: a new sticky left blank has no next.
     expect(objectEl(a.id).querySelector("[data-editor-placeholder]")).toHaveTextContent(
-      "Type an idea · Tab for next"
+      "Type an idea, then Tab for next"
     );
     typeInto(field, "x");
     expect(objectEl(a.id).querySelector("[data-editor-placeholder]")).toBeNull();
+  });
+
+  it("tells a screen reader the hint, and that Tab chains and Esc finishes", async () => {
+    renderBoard();
+    const field = await editS1();
+    expect(field).toHaveAttribute("aria-placeholder", "Type an idea, then Tab for next");
+    expect(field).toHaveAttribute(
+      "aria-description",
+      "Tab adds the next sticky to the right, Shift+Tab one below. Esc finishes."
+    );
   });
 });
 

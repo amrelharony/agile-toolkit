@@ -72,6 +72,7 @@ export function TiptapInlineEditor({
   align,
   padding,
   onCommitAndNext,
+  nextNeedsText = false,
   placeholder,
 }: {
   initialText: string;
@@ -90,6 +91,11 @@ export function TiptapInlineEditor({
    * on it; false when nothing happened (the editor stays as it is).
    */
   onCommitAndNext?: (text: string, dir: "right" | "below") => boolean;
+  /**
+   * A new sticky's: it has no next while it's blank (hooks/use-sticky-chain),
+   * so the edit bar's Next is off until something is typed.
+   */
+  nextNeedsText?: boolean;
   /** Shown, faint, while there's no text. */
   placeholder?: string;
 }) {
@@ -131,7 +137,17 @@ export function TiptapInlineEditor({
     if (!ended) sentRef.current = before;
   };
   const [empty, setEmpty] = useState(() => isBlankText(initialText));
+  const canNext = chains && !(nextNeedsText && empty);
   const coarse = useMediaQuery("(pointer: coarse)");
+  // The placeholder, with a chain's hint where there's a Tab key to press:
+  // type first, as a new sticky left blank has no next. A screen reader
+  // hears it too, and how Tab and Esc work in here (Tab doesn't leave).
+  const shownPlaceholder =
+    placeholder && chains && !coarse ? `${placeholder}, then Tab for next` : placeholder;
+  const keysHint =
+    chains && !coarse
+      ? "Tab adds the next sticky to the right, Shift+Tab one below. Esc finishes."
+      : undefined;
   const fit = editorFontFit(fontSize ?? 14, coarse);
   // Drawn at `scale`: the box and its padding and outline that much larger.
   const s = fit.scale;
@@ -181,7 +197,8 @@ export function TiptapInlineEditor({
         // A touch keyboard's Return key says what it does here.
         enterkeyhint: coarse ? "enter" : "done",
         ...(ownFont ? { "data-own-font": "" } : {}),
-        ...(placeholder ? { "aria-placeholder": placeholder } : {}),
+        ...(shownPlaceholder ? { "aria-placeholder": shownPlaceholder } : {}),
+        ...(keysHint ? { "aria-description": keysHint } : {}),
       },
       handleKeyDown(view, event) {
         // A key that's part of an IME composition is the IME's.
@@ -239,7 +256,7 @@ export function TiptapInlineEditor({
 
   // The edit bar's B and I (components/edit-accessory-bar): the marks
   // toggle at the selection, the editor keeping focus.
-  // A sticky's Next, below it (the phone's Tab).
+  // A sticky's Next, below it (the phone's Tab), while it has a next.
   const session = useMemo<EditSession | null>(
     () =>
       editor
@@ -250,12 +267,12 @@ export function TiptapInlineEditor({
                 (mark === "bold" ? chain.toggleBold() : chain.toggleItalic()).run();
               },
             },
-            ...(chains ? { next: () => commitAndNext("below") } : {}),
+            ...(canNext ? { next: () => commitAndNext("below") } : {}),
           }
         : null,
     // commitAndNext reads refs only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [editor, chains]
+    [editor, canNext]
   );
   useEditSession(session);
 
@@ -298,9 +315,6 @@ export function TiptapInlineEditor({
   // otherwise send raw HTML to peers. Every commit path (Enter,
   // Escape, blur, unmount, a chain's) goes through `commit` or
   // `commitAndNext` above, which sanitize.
-  // The placeholder, with a chain's hint where there's a Tab key to press.
-  const shownPlaceholder =
-    placeholder && chains && !coarse ? `${placeholder} · Tab for next` : placeholder;
 
   return (
     <div

@@ -866,6 +866,33 @@ describe("the edit bar", () => {
     expect(find(added!.id)).toBeUndefined();
   });
 
+  it("has Next off on a new sticky until something is typed: a blank one has no next", async () => {
+    touchScreen();
+    renderBoard();
+    act(() => state().setTool("sticky"));
+    tap(board(), 600, 500);
+    const placed = state().editingObjectId!;
+    const field = await waitFor(() => {
+      const f = objectEl(placed)?.querySelector<HTMLElement>('[role="textbox"]');
+      expect(f).toBeTruthy();
+      return f!;
+    });
+    await waitFor(() =>
+      expect(within(editBar()).getByRole("button", { name: "Bold" })).toBeEnabled()
+    );
+    const next = () => within(editBar()).getByRole("button", { name: "Next" });
+    expect(next()).toBeDisabled();
+    expect(next()).toHaveAttribute("title", "Type something first");
+    // On a touch screen the placeholder has no Tab hint (there's no Tab).
+    expect(field).toHaveAttribute("aria-placeholder", "Type an idea");
+    const editor = (field as HTMLElement & { editor?: Editor }).editor!;
+    act(() => {
+      editor.commands.insertContent("Idea");
+    });
+    expect(next()).toBeEnabled();
+    expect(next()).toHaveAttribute("title", "Next sticky, below this one");
+  });
+
   it("Style keeps a new sticky, empty as it is, for the Style peek", () => {
     renderBoard();
     act(() => state().setTool("sticky"));

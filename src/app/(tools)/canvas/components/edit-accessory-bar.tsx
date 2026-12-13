@@ -247,7 +247,8 @@ export function EditAccessoryBar({
   // A sticky's and a text box's text is rich from the start: B and I are
   // there (off) while its editor is still coming up, so nothing shifts.
   const richText = !!rich || editing?.type === "sticky" || editing?.type === "text";
-  // A sticky's Next is there from the start too, on once its editor is up.
+  // A sticky's Next is there from the start too, on once its editor is up
+  // (and, a new sticky, once something is typed: a blank one has no next).
   const next = session?.next;
   const sticky = !!next || editing?.type === "sticky";
   const set: EditBarKeySet = mindMap
@@ -351,7 +352,7 @@ export function EditAccessoryBar({
                   label="Next"
                   icon={SquarePlus}
                   fit={fit}
-                  title="Next sticky, below this one"
+                  title={next ? "Next sticky, below this one" : "Type something first"}
                   disabled={!next}
                   onPress={() => next?.()}
                 />
