@@ -1,6 +1,9 @@
 import { useRef } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import type { Camera } from "@/lib/geometry/bbox";
+import { shapeFixture, textFixture } from "./object-fixtures";
+import { setScroll } from "./scroll-metrics";
 
 /**
  * Browser zoom on /canvas (mobile audit #70). The route locked zoom for
@@ -16,6 +19,8 @@ vi.mock("@/app/(tools)/canvas/canvas-client", () => ({ CanvasClient: () => null 
 import * as canvasPage from "@/app/(tools)/canvas/page";
 import { useBoardPinchGuard } from "@/app/(tools)/canvas/hooks/use-board-pinch-guard";
 import { useWheelZoom } from "@/app/(tools)/canvas/hooks/use-pan-zoom-controls";
+import { useCanvasTouchGestures } from "@/app/(tools)/canvas/hooks/use-canvas-touch-gestures";
+import { PropertyPanel } from "@/app/(tools)/canvas/components/property-panel";
 
 describe("/canvas viewport", () => {
   it("leaves browser zoom on for the page", () => {
@@ -136,5 +141,83 @@ describe("the board's wheel zoom", () => {
     render(<WheelHarness setCamera={setCamera} />);
     screen.getByTestId("in-bar").dispatchEvent(wheelEvent());
     expect(setCamera).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * The board as it zooms: the wheel zoom and the gestures (@use-gesture's
+ * own, which takes Ctrl+wheel and a trackpad's pinch as a pinch), with the
+ * property bar inside it, as WhiteboardCanvas lays them out.
+ */
+function BoardHarness({ setCamera }: { setCamera: (cam: Camera) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const rectRef = useRef<DOMRect | null>({ left: 0, top: 0 } as DOMRect);
+  const pens = useRef(new Set<number>());
+  const camera = { x: 0, y: 0, zoom: 1 };
+  useWheelZoom({
+    viewportRef: ref,
+    viewportRectRef: rectRef,
+    camera,
+    throttledSetCamera: setCamera,
+    presentationFrameIndex: null,
+  });
+  useCanvasTouchGestures({
+    viewportRef: ref,
+    viewportRectRef: rectRef,
+    camera,
+    throttledSetCamera: setCamera,
+    setCamera,
+    objects: [],
+    viewportSize: { w: 800, h: 600 },
+    presentationFrameIndex: null,
+    anyPenActiveRef: pens,
+  });
+  return (
+    <div ref={ref} data-testid="board">
+      <PropertyPanel
+        selection={[shapeFixture(), textFixture()]}
+        selectionBbox={{ x: 100, y: 200, w: 200, h: 160 }}
+        camera={camera}
+        viewportHeight={600}
+        onPatch={() => {}}
+      />
+    </div>
+  );
+}
+
+const pinchWheel = () =>
+  new WheelEvent("wheel", {
+    deltaY: -40,
+    ctrlKey: true,
+    bubbles: true,
+    cancelable: true,
+    clientX: 200,
+    clientY: 150,
+  });
+
+describe("a pinch (Ctrl+wheel) over the property bar", () => {
+  it("zooms the board anywhere else", () => {
+    const setCamera = vi.fn();
+    render(<BoardHarness setCamera={setCamera} />);
+    act(() => {
+      screen.getByTestId("board").dispatchEvent(pinchWheel());
+    });
+    expect(setCamera).toHaveBeenCalled();
+  });
+
+  it("neither zooms the board nor scrolls the bar", () => {
+    const setCamera = vi.fn();
+    render(<BoardHarness setCamera={setCamera} />);
+    const bar = screen.getByRole("toolbar", { name: "Object properties" });
+    const strip = bar.querySelector<HTMLElement>("[data-bar-strip]")!;
+    setScroll(strip, { scrollLeft: 100, clientWidth: 300, scrollWidth: 900 });
+    const e = pinchWheel();
+    act(() => {
+      strip.firstElementChild!.dispatchEvent(e);
+    });
+    expect(setCamera).not.toHaveBeenCalled();
+    expect(strip.scrollLeft).toBe(100);
+    // Nor the page: the browser's own zoom stays out of it.
+    expect(e.defaultPrevented).toBe(true);
   });
 });

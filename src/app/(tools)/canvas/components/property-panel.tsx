@@ -344,9 +344,10 @@ const WHEEL_LINE_PX = 16;
  * The bar's box and its scrolling strip. One row that scrolls sideways
  * with a hidden scrollbar: the mouse wheel scrolls it (natively, as a
  * React wheel listener is passive and the browser would zoom or scroll
- * the page; the board's own zoom skips `[data-board-bar]`), and an end
- * that hides controls fades out. `after` sits outside the strip, always
- * in view.
+ * the page), a pinch over it does nothing, and neither reaches the board
+ * under it (whose wheel zoom also skips `[data-board-bar]`). An end that
+ * hides controls fades out. `after` sits outside the strip, always in
+ * view.
  */
 function BarFrame({
   barRef,
@@ -381,6 +382,11 @@ function BarFrame({
     const onWheel = (e: WheelEvent) => {
       // Ctrl + wheel (a trackpad's pinch) would zoom the page here.
       e.preventDefault();
+      // Nor does it reach the board: its gestures take a Ctrl + wheel as
+      // a pinch, whatever it's over.
+      e.stopPropagation();
+      // A pinch isn't a scroll: the strip stays where it is.
+      if (e.ctrlKey) return;
       const unit = e.deltaMode === 1 ? WHEEL_LINE_PX : e.deltaMode === 2 ? strip.clientWidth : 1;
       // A plain wheel turns vertically; a trackpad swipes either way.
       const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
