@@ -75,6 +75,21 @@ describe("distribute", () => {
     expect(b.onUndoable).toHaveBeenCalledWith("Tidied 3 objects", { id: 7 });
   });
 
+  it("says which way there's no room when nothing overlaps (a column spaced across)", () => {
+    const column = [note("a", 0, 0), note("b", 0, 200), note("c", 0, 400), note("d", 0, 600)];
+    const across = setup(column, ["a", "b", "c", "d"]);
+    act(() => across.api().onDistribute("distribute-h"));
+    expect(across.pushSnapshot).not.toHaveBeenCalled();
+    const [message, opts] = vi.mocked(toast.info).mock.calls[0];
+    expect(message).toBe("No room to space these across");
+    expect((opts as { action: { label: string } }).action.label).toBe("Tidy up instead");
+
+    const row = [note("a", 0, 0), note("b", 250, 0), note("c", 500, 0)];
+    const down = setup(row, ["a", "b", "c"]);
+    act(() => down.api().onDistribute("distribute-v"));
+    expect(vi.mocked(toast.info).mock.calls[1][0]).toBe("No room to space these down");
+  });
+
   it("records no step when they're already evenly spaced", () => {
     const b = setup([note("a", 0, 0), note("b", 300, 0), note("c", 600, 0)], ["a", "b", "c"]);
     act(() => b.api().onDistribute("distribute-h"));

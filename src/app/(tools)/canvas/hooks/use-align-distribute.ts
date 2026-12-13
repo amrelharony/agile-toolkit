@@ -3,6 +3,7 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
 import {
   align as alignFn,
+  anyOverlap,
   distribute as distributeFn,
   distributeHasRoom,
   type AlignOp,
@@ -150,10 +151,11 @@ export function tidyUnits(
  * entries the user has to Cmd+Z past to reach a real edit).
  *
  * Align needs ≥2 selected objects; distribute needs ≥3. A distribute
- * that can't space them out says so: a pile that overlaps offers Tidy up
- * instead. Tidy up (≥2) lays the selection out as a grid in reading
- * order (lib/whiteboard/layout), a group moving as one, locked objects
- * staying put, as one undo step with "Tidied 12 objects · Undo".
+ * that can't space them out says why (they overlap, or there's no room
+ * that way) and offers Tidy up instead. Tidy up (≥2) lays the selection
+ * out as a grid in reading order (lib/whiteboard/layout), a group moving
+ * as one, locked objects staying put, as one undo step with "Tidied 12
+ * objects · Undo".
  */
 export function useAlignDistribute(params: {
   selection: readonly string[];
@@ -239,12 +241,16 @@ export function useAlignDistribute(params: {
       if (updates.length === 0) {
         // Nothing moved: no undo step, and a word on why. A pile that
         // overlaps (silent writing's) has no room to space out; Tidy up
-        // is what it needs.
+        // is what it needs. Rects that don't overlap but are lined up the
+        // other way (a column spaced across) have no room that way.
         if (distributeHasRoom(targets, op)) {
           toast.info("Already evenly spaced");
         } else {
           const ids = [...selection];
-          toast.info("No room to space these out: they overlap", {
+          const why = anyOverlap(targets)
+            ? "No room to space these out: they overlap"
+            : `No room to space these ${op === "distribute-h" ? "across" : "down"}`;
+          toast.info(why, {
             action: { label: "Tidy up instead", onClick: () => tidyIds(ids) },
           });
         }

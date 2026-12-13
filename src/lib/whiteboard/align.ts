@@ -121,6 +121,22 @@ export function distributeHasRoom(targets: readonly AlignTarget[], op: Distribut
 }
 
 /**
+ * Whether any two of `targets` overlap (share some area: edges that only
+ * touch don't). Says why `distribute` had no room: a pile, or rects lined
+ * up the other way (a column spaced across).
+ */
+export function anyOverlap(targets: readonly AlignTarget[]): boolean {
+  for (let i = 0; i < targets.length; i++) {
+    const a = targets[i].rect;
+    for (let j = i + 1; j < targets.length; j++) {
+      const b = targets[j].rect;
+      if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Distribute = equal spacing between rects along the axis. Requires
  * at least 3 rects (with 2, distribute is just align). Anchors the
  * leftmost/topmost and rightmost/bottommost rects in place; the
