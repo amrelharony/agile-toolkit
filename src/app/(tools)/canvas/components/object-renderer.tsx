@@ -74,6 +74,8 @@ interface ObjectRendererProps {
    * upstream so ObjectRenderer doesn't walk the whole object list
    * per node. */
   mindMapHasChildrenSet?: ReadonlySet<string>;
+  /** A sticky's chain from its editor (Tab, Shift+Tab, Mod+Enter, Next). Stickies only. */
+  onStickyNext?: (id: string, text: string, dir: "right" | "below") => boolean;
 }
 
 /**
@@ -97,6 +99,7 @@ function ObjectRendererImpl({
   readOnly = false,
   onMindMapStructural,
   mindMapHasChildrenSet,
+  onStickyNext,
 }: ObjectRendererProps) {
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
 
@@ -110,6 +113,7 @@ function ObjectRendererImpl({
           onPointerDown={onPointerDown}
           onDoubleClick={onDoubleClick}
           onCommitEdit={onCommitEdit}
+          onStickyNext={readOnly ? undefined : onStickyNext}
         />
       );
 

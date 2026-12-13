@@ -76,6 +76,7 @@ import { useAddObjectAt } from "../hooks/use-add-object-at";
 import { useCanvasPointerMachine } from "../hooks/use-canvas-pointer-machine";
 import { useObjectInteractions } from "../hooks/use-object-interactions";
 import { useFreshEdits } from "../hooks/use-fresh-edits";
+import { useStickyChain } from "../hooks/use-sticky-chain";
 import { useMindMapStructural } from "../hooks/use-mind-map-structural";
 import { useInputClass } from "../hooks/use-input-class";
 import { useHandleSubset } from "../hooks/use-handle-subset";
@@ -1485,6 +1486,29 @@ export function WhiteboardCanvas({
     },
     [fresh, onCommitObjectEdit, setEditingObjectId]
   );
+  // A chain of stickies (hooks/use-sticky-chain): from a sticky's editor
+  // (Tab, Shift+Tab, Mod+Enter, the edit bar's Next) and its + buttons.
+  const chainSticky = useStickyChain({
+    boardId,
+    readOnly,
+    topZRef,
+    viewportRef,
+    size,
+    compactBoard,
+    fresh,
+    commitEdit: commitObjectEdit,
+    upsert,
+    pushSnapshot,
+    setSelection,
+    setEditingObjectId,
+    setCamera,
+    log,
+    logActivity,
+  });
+  const onStickyNext = useCallback(
+    (id: string, text: string, dir: "right" | "below") => chainSticky(id, dir, text),
+    [chainSticky]
+  );
 
   // With one table selected, the hold menu's rows for its rows, columns
   // and column widths: a tablet finger's way to them (the table's own edge
@@ -2157,6 +2181,7 @@ export function WhiteboardCanvas({
         onCommitObjectEdit={commitObjectEdit}
         onObjectMutate={onObjectMutate}
         onMindMapStructural={onMindMapStructural}
+        onStickyNext={readOnly ? undefined : onStickyNext}
       />
 
       {/* Low-latency wet-ink preview for the in-progress freehand stroke. */}

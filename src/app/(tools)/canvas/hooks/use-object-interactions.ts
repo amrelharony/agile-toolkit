@@ -557,17 +557,23 @@ export function useObjectInteractions(params: {
 
   const onCommitObjectEdit = useCallback(
     (id: string, text: string) => {
+      // The edit ends, if it's still this object's: an editor's late
+      // commit (its blur or unmount after the next note's editor opened,
+      // a chain's) never closes another's.
+      const endEdit = () => {
+        if (useCanvasStore.getState().editingObjectId === id) setEditingObjectId(null);
+      };
       // ReadOnly defense-in-depth: even though Enter/double-click are
       // gated, if an InlineEditor somehow surfaces (e.g. DOM hack),
       // refuse to commit. Still clear the edit flag so the UI doesn't
       // get stuck.
       if (readOnly) {
-        setEditingObjectId(null);
+        endEdit();
         return;
       }
       const obj = objectsById.get(id);
       if (!obj) {
-        setEditingObjectId(null);
+        endEdit();
         return;
       }
       // A Sprint board card's title is its story's: save it there (the
@@ -590,7 +596,7 @@ export function useObjectInteractions(params: {
               log(CANVAS_ACTIONS.OBJECT_UPDATED, { id, action: "edit-text" });
             }
           }
-          setEditingObjectId(null);
+          endEdit();
           return;
         }
       }
@@ -638,7 +644,7 @@ export function useObjectInteractions(params: {
             : `Edited ${obj.type} (cleared text)`
         );
       }
-      setEditingObjectId(null);
+      endEdit();
     },
     [objectsById, upsert, log, logActivity, pushSnapshot, setEditingObjectId, readOnly]
   );

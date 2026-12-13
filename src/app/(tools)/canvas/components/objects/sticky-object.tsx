@@ -22,10 +22,18 @@ export function StickyObject({
   onPointerDown,
   onDoubleClick,
   onCommitEdit,
-}: ObjectViewBaseProps & { object: WhiteboardSticky }) {
+  onStickyNext,
+}: ObjectViewBaseProps & {
+  object: WhiteboardSticky;
+  /** The chain's next sticky from this one's editor (Tab, Next): see TiptapInlineEditor. */
+  onStickyNext?: (id: string, text: string, dir: "right" | "below") => boolean;
+}) {
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
   const dblClick = () => onDoubleClick?.(o.id);
   const commitEdit = (text: string) => onCommitEdit?.(o.id, text);
+  const next = onStickyNext
+    ? (text: string, dir: "right" | "below") => onStickyNext(o.id, text, dir)
+    : undefined;
   const selectionStyle = selected
     ? {
         boxShadow:
@@ -83,6 +91,8 @@ export function StickyObject({
           background="transparent"
           color={o.textColor ?? "#0b0f17"}
           fontSize={fontSize}
+          onCommitAndNext={next}
+          placeholder="Type an idea"
         />
       ) : isBlankText(o.content) ? (
         // Also for an editor's empty paragraph ("<p></p>"), which shows nothing.
