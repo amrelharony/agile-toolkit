@@ -9,6 +9,7 @@
  *     something in them, every row as wide as the first, so one line with
  *     a tab or a comma in it stays a note. Commas that are all followed by
  *     a space read as sentences ("Standups ran long, again"), not cells,
+ *     as do commas that are all inside numbers ("Closed 1,024 tickets"),
  *     and a list whose labels have a tab after them (Word's, Outlook's,
  *     TextEdit's) is a list;
  *   - anything else: a sticky per line, bullets and numbering taken off
@@ -115,12 +116,28 @@ export function embedKindOf(url: string): EmbedKind | null {
   return null;
 }
 
+const count = (text: string, pattern: RegExp) => (text.match(pattern) ?? []).length;
+const LETTER = new RegExp("\\p{L}", "u");
+
+/**
+ * Whether every comma in `text` sits inside a number rather than between
+ * cells: a thousands separator ("1,200", "1,250,000"), or, in rows with
+ * words in them, a decimal comma ("Velocity 32,5"). A CSV of bare numbers
+ * ("10,20") keeps its cells.
+ */
+function commasInNumbers(text: string, rows: readonly string[][]): boolean {
+  const commas = count(text, /,/g);
+  if (commas === 0 || count(text, /\d,(?=\d)/g) !== commas) return false;
+  if (count(text, /\d,(?=\d{3}(?!\d))/g) === commas) return true;
+  return rows.some((r) => r.some((cell) => LETTER.test(cell)));
+}
+
 /**
  * The rows of a table in `text`, or null when it isn't one: not a list
  * (every line with a bullet or a number), at least 2 rows and 2 columns
  * that have something in them (an outline indented by a tab has one),
  * every row as wide as the first, and, for commas, not every one of them
- * followed by a space.
+ * followed by a space or inside a number.
  */
 export function pastedTable(text: string): string[][] | null {
   if (isList(text)) return null;
@@ -132,7 +149,10 @@ export function pastedTable(text: string): string[][] | null {
   let filled = 0;
   for (let c = 0; c < width; c++) if (rows.some((r) => r[c].trim().length > 0)) filled++;
   if (filled < 2) return null;
-  if (delimiter === "," && rows.every((r) => r.slice(1).every((cell) => /^\s/.test(cell)))) {
+  if (
+    delimiter === "," &&
+    (rows.every((r) => r.slice(1).every((cell) => /^\s/.test(cell))) || commasInNumbers(text, rows))
+  ) {
     return null;
   }
   return rows;

@@ -131,6 +131,29 @@ describe("what pasted text is read as", () => {
     expect(readPastedText("Standups ran long, again\nDeploys failed, twice").kind).toBe("lines");
   });
 
+  it("reads a comma inside a number as part of it, not a cell's end", () => {
+    // Thousands separators.
+    expect(readPastedText("Velocity: 1,200 points\nBugs closed: 3,450")).toEqual({
+      kind: "lines",
+      lines: ["Velocity: 1,200 points", "Bugs closed: 3,450"],
+      dropped: 0,
+    });
+    expect(readPastedText("Closed 1,024 tickets\nOpened 2,048 tickets").kind).toBe("lines");
+    expect(readPastedText("1,200 signups\n3,400 visits").kind).toBe("lines");
+    expect(readPastedText("Reach 1,250,000\nSpend 3,400,500").kind).toBe("lines");
+    // A decimal comma in a line of words.
+    expect(readPastedText("Velocity 32,5\nFocus 40,0").kind).toBe("lines");
+    // Numbers that are cells stay a table: a CSV of numbers, quoted ones.
+    expect(readPastedText("10,20\n30,40").kind).toBe("table");
+    expect(readPastedText('"1,200","3,400"\n"5,600","7,800"')).toMatchObject({
+      kind: "table",
+      rows: [
+        ["1,200", "3,400"],
+        ["5,600", "7,800"],
+      ],
+    });
+  });
+
   it("reads a lone link as a link, and a list of links as lines", () => {
     expect(readPastedText("  https://example.com/a?b=1  ")).toEqual({
       kind: "url",
