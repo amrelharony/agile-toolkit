@@ -7,6 +7,7 @@
 import type { Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardConnector, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { hitsObject } from "./board-hit-test";
+import { makeConnector } from "./create-object";
 
 /**
  * The kinds a connector can end on. Phase 25+ added card, kanban, timer,
@@ -53,7 +54,11 @@ export function connectorTargetAt(
   return top;
 }
 
-/** The connector the Connector tool makes from `fromId` to `toId`. */
+/**
+ * The connector the Connector tool makes from `fromId` to `toId`, with no
+ * maker: lib/create-object's makeConnector, for a caller (a test's
+ * fixture) with an id and z of its own. The tool itself stamps its maker.
+ */
 export function newConnector(p: {
   id: string;
   boardId: string;
@@ -62,28 +67,10 @@ export function newConnector(p: {
   z: number;
   now?: string;
 }): WhiteboardConnector {
-  const now = p.now ?? new Date().toISOString();
-  return {
-    id: p.id,
-    boardId: p.boardId,
-    type: "connector",
-    x: 0,
-    y: 0,
-    w: 0,
-    h: 0,
-    z: p.z,
-    fromId: p.fromId,
-    toId: p.toId,
-    fromAnchor: "auto",
-    toAnchor: "auto",
-    routing: "orthogonal",
-    arrowEnd: true,
-    stroke: "#94a3b8",
-    strokeWidth: 2,
-    version: 1,
-    createdAt: now,
-    updatedAt: now,
-  };
+  return makeConnector(
+    { id: p.id, boardId: p.boardId, z: p.z, now: p.now },
+    { fromId: p.fromId, toId: p.toId }
+  );
 }
 
 /**

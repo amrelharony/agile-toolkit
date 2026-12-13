@@ -38,6 +38,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { setStoryStatus } from "@/lib/sprints/store";
 import { isStoryStatus } from "@/lib/sprints/story-status";
 import {
+  selectToolStyles,
   useCanvasStore,
   type CanvasTool,
   type DragState,
@@ -52,7 +53,7 @@ import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 import { countObjects } from "./use-canvas-shortcuts";
 import { toast } from "@/lib/utils/toast";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT, TEXT_DEFAULT_FONT_SIZE } from "../constants";
+import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { drawsOverObjects, resetToolAfterUse, toolStaysArmed } from "../lib/tool-catalog";
 import { objectIdOf } from "../lib/board-hit-test";
@@ -69,7 +70,17 @@ import {
 import { fingerOnlyPans, ignoresTouch, inPalmWindow, notePenOnBoard } from "../lib/palm-rejection";
 import { appendStrokeSamples, samplePressure, strokeSamples } from "../lib/freehand-sampling";
 import { nearestThinStroke } from "../lib/thin-stroke-hit";
-import { connectorTargetAt, newConnector } from "../lib/connector-pick";
+import { connectorTargetAt } from "../lib/connector-pick";
+import { canvasAuthor } from "../lib/canvas-author";
+import {
+  CARD_DEFAULT,
+  FRAME_DEFAULT,
+  isDragCreateTool,
+  makeConnector,
+  makeDragDraft,
+  makeFreehandDraft,
+  makeLine,
+} from "../lib/create-object";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
@@ -203,7 +214,6 @@ export function useCanvasPointerMachine(params: {
   // Canvas-store reads
   camera: Camera;
   tool: CanvasTool;
-  stickyColor: string;
   snapToGridEnabled: boolean;
   snapToObjectsEnabled: boolean;
   pendingConnectorFromId: string | null;
@@ -319,7 +329,6 @@ export function useCanvasPointerMachine(params: {
     canComment,
     camera,
     tool,
-    stickyColor,
     snapToGridEnabled,
     snapToObjectsEnabled,
     pendingConnectorFromId,
@@ -781,13 +790,10 @@ export function useCanvasPointerMachine(params: {
       setPendingConnectorFromId(null);
       const live = useWorkspaceStore.getState().whiteboardObjects ?? [];
       if (!live.some((o) => o.id === fromId) || !live.some((o) => o.id === toId)) return;
-      const connector = newConnector({
-        id: wbId("wb"),
-        boardId,
-        fromId,
-        toId,
-        z: claimNextZ(topZRef),
-      });
+      const connector = makeConnector(
+        { boardId, z: claimNextZ(topZRef), author: canvasAuthor() },
+        { fromId, toId }
+      );
       // Its own undo step, as a line's or a Pen stroke's.
       pushSnapshot();
       upsert(connector);
@@ -1058,32 +1064,16 @@ export function useCanvasPointerMachine(params: {
       if (tool === "line" || tool === "arrow" || tool === "freehand") {
         drawingPointerRef.current = e.pointerType;
       }
+      // New objects come from lib/create-object: this board, the next z,
+      // their maker, and the tool's style as last picked.
+      const create = () => ({ boardId, z: claimNextZ(topZRef), author: canvasAuthor() });
+      const styles = selectToolStyles(useCanvasStore.getState());
       if (tool === "line" || tool === "arrow") {
-        const id = wbId("wb");
-        const now = new Date().toISOString();
-        const topZ = claimNextZ(topZRef);
-        setDrawing({
-          id,
-          boardId,
-          type: tool,
-          x: world.x,
-          y: world.y,
-          w: 0,
-          h: 0,
-          stroke: "#94a3b8",
-          strokeWidth: 2,
-          version: 1,
-          z: topZ,
-          createdAt: now,
-          updatedAt: now,
-        });
+        setDrawing(makeLine(create(), tool, world, styles.line));
         viewportRef.current?.setPointerCapture(e.pointerId);
         return;
       }
       if (tool === "freehand") {
-        const id = wbId("wb");
-        const now = new Date().toISOString();
-        const topZ = claimNextZ(topZRef);
         // Only record per-sample pressure when the user is actually
         // drawing with a stylus. Mouse and finger strokes keep the
         // pre-stylus polyline render path (no `pressures` field) so
@@ -1092,29 +1082,14 @@ export function useCanvasPointerMachine(params: {
         // strokes, so pre-stylus clients render those correctly.
         const isStylus = e.pointerType === "pen";
         const pressure = e.pressure > 0 ? e.pressure : 0.5;
-        // The Pen's colour and width as last picked (the dock's Pen peek).
-        const { penColor, penWidth } = useCanvasStore.getState();
-        setDrawing({
-          id,
-          boardId,
-          type: "freehand",
-          x: world.x,
-          y: world.y,
-          w: 0,
-          h: 0,
-          points: [world.x, world.y],
-          ...(isStylus ? { pressures: [pressure] } : {}),
-          stroke: penColor,
-          strokeWidth: penWidth,
-          version: 1,
-          z: topZ,
-          createdAt: now,
-          updatedAt: now,
-        });
+        // The Pen's colour and width as last picked (the Pen peek, or a
+        // stroke restyled on the bar).
+        const pen = styles.pen;
+        setDrawing(makeFreehandDraft(create(), world, pen, isStylus ? pressure : undefined));
         if (isStylus) {
           // Prime the low-latency wet-ink layer so the first segment
           // lands on the canvas as soon as the next pointermove fires.
-          wetInkApiRef.current?.begin({ color: penColor, width: penWidth });
+          wetInkApiRef.current?.begin({ color: pen.color, width: pen.width });
           wetInkApiRef.current?.push(world.x, world.y, pressure);
         }
         viewportRef.current?.setPointerCapture(e.pointerId);
@@ -1152,75 +1127,20 @@ export function useCanvasPointerMachine(params: {
       // kanban/timer/voting are deliberately NOT drag-to-create because
       // they're composite widgets whose proportions only make sense at
       // known sizes.
-      if (
-        tool === "sticky" ||
-        tool === "rect" ||
-        tool === "ellipse" ||
-        tool === "diamond" ||
-        tool === "triangle" ||
-        tool === "text" ||
-        tool === "frame" ||
-        tool === "card"
-      ) {
-        const id = wbId("wb");
-        const now = new Date().toISOString();
-        const topZ = claimNextZ(topZRef);
-        const baseProps = {
-          id,
-          boardId,
-          version: 1,
-          z: topZ,
-          createdAt: now,
-          updatedAt: now,
+      if (isDragCreateTool(tool)) {
+        const draft = makeDragDraft(create(), tool, world, styles);
+        drawingPointerRef.current = e.pointerType;
+        createStartRef.current = {
           x: world.x,
           y: world.y,
-          w: 0,
-          h: 0,
+          clientX: e.clientX,
+          clientY: e.clientY,
+          slopPx: dragSlopPx(e.pointerType),
+          sizing: false,
         };
-        let draft: WhiteboardObject | null = null;
-        if (tool === "sticky") {
-          draft = { ...baseProps, type: "sticky", content: "", color: stickyColor };
-        } else if (
-          tool === "rect" ||
-          tool === "ellipse" ||
-          tool === "diamond" ||
-          tool === "triangle"
-        ) {
-          draft = {
-            ...baseProps,
-            type: tool,
-            stroke: "#94a3b8",
-            strokeWidth: 1.5,
-            fill: "rgba(148, 163, 184, 0.12)",
-          };
-        } else if (tool === "text") {
-          draft = {
-            ...baseProps,
-            type: "text",
-            content: "",
-            fontSize: TEXT_DEFAULT_FONT_SIZE,
-            color: "#e5e7eb",
-            align: "left",
-          };
-        } else if (tool === "frame") {
-          draft = { ...baseProps, type: "frame", label: "Frame" };
-        } else if (tool === "card") {
-          draft = { ...baseProps, type: "card", title: "New card", color: "#00f0ff" };
-        }
-        if (draft) {
-          drawingPointerRef.current = e.pointerType;
-          createStartRef.current = {
-            x: world.x,
-            y: world.y,
-            clientX: e.clientX,
-            clientY: e.clientY,
-            slopPx: dragSlopPx(e.pointerType),
-            sizing: false,
-          };
-          setDrawing(draft);
-          viewportRef.current?.setPointerCapture(e.pointerId);
-          return;
-        }
+        setDrawing(draft);
+        viewportRef.current?.setPointerCapture(e.pointerId);
+        return;
       }
 
       // Click-only creation for composite widgets (kanban, timer, voting)
@@ -1242,7 +1162,6 @@ export function useCanvasPointerMachine(params: {
       readOnly,
       canComment,
       setActiveCommentThreadId,
-      stickyColor,
       viewportRef,
       viewportRectRef,
       spaceHeldRef,
@@ -2326,8 +2245,8 @@ export function useCanvasPointerMachine(params: {
               diamond: { w: SHAPE_DEFAULT.w, h: SHAPE_DEFAULT.h },
               triangle: { w: SHAPE_DEFAULT.w, h: SHAPE_DEFAULT.h },
               text: { w: TEXT_DEFAULT.w, h: TEXT_DEFAULT.h },
-              frame: { w: 640, h: 400 },
-              card: { w: 200, h: 120 },
+              frame: FRAME_DEFAULT,
+              card: CARD_DEFAULT,
             };
             const d = DEFAULT_SIZE[drawing.type] ?? { w: 160, h: 120 };
             committed = {

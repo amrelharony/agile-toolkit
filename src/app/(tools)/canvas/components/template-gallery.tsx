@@ -13,6 +13,9 @@ import { wbId } from "@/lib/whiteboard/clipboard";
 import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import type { Rect } from "@/lib/geometry/bbox";
 import { withoutLiveChildren } from "../lib/live-boards";
+import { canvasAuthor } from "../lib/canvas-author";
+import { asNewObject } from "../lib/create-object";
+import { withAuthor } from "@/lib/whiteboard/object-author";
 import { LiveBoardTemplates, matchingLiveBoards } from "./live-board-templates";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { BoardDialogFrame } from "./board-dialog-frame";
@@ -140,9 +143,13 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
     // Look up the template in the combined list — handles both
     // built-ins (id matches TEMPLATES) and saved workspace templates.
     let seeded: WhiteboardObject[] = [];
+    // What a template puts on the board is new, made by whoever applied it.
+    const author = canvasAuthor();
     const builtIn = TEMPLATES.find((x) => x.id === id);
     if (builtIn) {
-      seeded = builtIn.build().map((o) => ({ ...o, boardId, z: o.z + zBase }) as WhiteboardObject);
+      seeded = builtIn
+        .build()
+        .map((o) => withAuthor({ ...o, boardId, z: o.z + zBase } as WhiteboardObject, author));
     } else {
       const saved = savedTemplates.find((x) => x.id === id);
       if (!saved) return;
@@ -173,15 +180,7 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
       const now = new Date().toISOString();
       seeded = source
         .map((o) => {
-          const next: WhiteboardObject = {
-            ...o,
-            id: remap[o.id],
-            boardId,
-            z: o.z + zBase,
-            version: 1,
-            createdAt: now,
-            updatedAt: now,
-          } as WhiteboardObject;
+          const next = asNewObject(o, { id: remap[o.id], boardId, z: o.z + zBase, author, now });
           // Remap connector endpoints so they continue to land on the
           // cloned objects rather than the original ids.
           if (next.type === "connector") {

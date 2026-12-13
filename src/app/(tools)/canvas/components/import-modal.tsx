@@ -20,6 +20,8 @@ import { signalGamification } from "@/lib/gamification/signal";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { BoardDialogFrame } from "./board-dialog-frame";
+import { canvasAuthor } from "../lib/canvas-author";
+import { stampNewObjects } from "../lib/create-object";
 
 interface Props {
   boardId: string;
@@ -87,6 +89,19 @@ export function ImportModal({ boardId, onClose }: Props) {
       if (o.boardId === boardId && o.z > zBase) zBase = o.z;
     }
     return zBase;
+  };
+
+  /**
+   * An import's objects raised `zBase` above the board, each one new to
+   * the board stamped as the importer's (lib/create-object). A re-import
+   * updates its stickies in place, and they keep their maker.
+   */
+  const landed = (seeded: readonly WhiteboardObject[], zBase: number): WhiteboardObject[] => {
+    const onBoard = new Map(
+      (useWorkspaceStore.getState().whiteboardObjects ?? []).map((o) => [o.id, o])
+    );
+    const raised = seeded.map((o) => ({ ...o, z: o.z + zBase }));
+    return stampNewObjects(raised, canvasAuthor(), onBoard);
   };
 
   // R10-deferred: filter to THIS board's objects so the importers'
@@ -205,7 +220,7 @@ export function ImportModal({ boardId, onClose }: Props) {
       }
     );
     if (!table) return;
-    upsertMany([table]);
+    upsertMany(landed([table], 0));
     log(CANVAS_ACTIONS.IMPORT_PERFORMED, {
       source: "csv-table",
       rows: tableRows.length,
@@ -226,8 +241,7 @@ export function ImportModal({ boardId, onClose }: Props) {
     // user can pan/zoom or use Fit-to-content right after.
     const seeded = diagramToObjects(boardId, diagramParsed, { x: 200, y: 200 });
     if (seeded.length === 0) return;
-    const zBase = freshZBaseline();
-    const offset: WhiteboardObject[] = seeded.map((o) => ({ ...o, z: o.z + zBase }));
+    const offset = landed(seeded, freshZBaseline());
     upsertMany(offset);
     log(CANVAS_ACTIONS.IMPORT_PERFORMED, {
       source: "smart-diagram",
@@ -254,8 +268,7 @@ export function ImportModal({ boardId, onClose }: Props) {
     const { issues } = parseJiraCsv(text);
     if (issues.length === 0) return;
     const seeded = issuesToCards(boardId, issues, boardObjects);
-    const zBase = freshZBaseline();
-    const offset: WhiteboardObject[] = seeded.map((o) => ({ ...o, z: o.z + zBase }));
+    const offset = landed(seeded, freshZBaseline());
     upsertMany(offset);
     log(CANVAS_ACTIONS.IMPORT_PERFORMED, { source: "jira", count: offset.length });
     emitSignal({
@@ -275,8 +288,7 @@ export function ImportModal({ boardId, onClose }: Props) {
     // Z-baseline so imports land visually on top of existing content.
     // Filter to objects on THIS board only — z-values from other boards
     // would over-inflate the baseline.
-    const zBase = freshZBaseline();
-    const offset: WhiteboardObject[] = seeded.map((o) => ({ ...o, z: o.z + zBase }));
+    const offset = landed(seeded, freshZBaseline());
     upsertMany(offset);
     log(CANVAS_ACTIONS.IMPORT_PERFORMED, { source: kind, count: offset.length });
     // "Data Migrator": workspace data (stories, risks, OKRs) imported.

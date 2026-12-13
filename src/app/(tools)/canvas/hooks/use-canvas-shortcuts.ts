@@ -26,6 +26,7 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { Camera, Rect, Vec2 } from "@/lib/geometry/bbox";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import { fitRectsInto } from "../lib/board-safe-rect";
+import { canvasAuthor } from "../lib/canvas-author";
 import { useCanvasStore, type CanvasTool } from "../use-canvas-store";
 import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import type { KeyboardZoomActions } from "./use-pan-zoom-controls";
@@ -470,7 +471,12 @@ export function useCanvasShortcuts(params: {
     // Paste: offset from the copied objects, or centred on `pasteAt`.
     const pasteFrom = (pasteAt?: Vec2) => {
       void (async () => {
-        const pasted = await readClipboardObjects(boardId, pasteAt ? { pasteAt } : {});
+        // The copies are the paster's own (lib/canvas-author).
+        const author = canvasAuthor();
+        const pasted = await readClipboardObjects(
+          boardId,
+          pasteAt ? { pasteAt, author } : { author }
+        );
         if (pasted.length === 0) return;
         pushSnapshot();
         // O(1) read via cached topZRef instead of scanning the
@@ -559,7 +565,7 @@ export function useCanvasShortcuts(params: {
         );
         if (sel.length === 0) return;
         pushSnapshot();
-        const dup = duplicateObjects(sel, boardId);
+        const dup = duplicateObjects(sel, boardId, canvasAuthor());
         const topZ = topZRef.current ?? 0;
         const repositioned = dup.map((p, i) => ({ ...p, z: topZ + i + 1 }));
         upsertMany(repositioned);

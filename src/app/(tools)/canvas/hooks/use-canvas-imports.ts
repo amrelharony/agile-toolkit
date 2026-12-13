@@ -4,9 +4,12 @@ import { useCallback, useEffect, type RefObject } from "react";
 import { fileToImage, imageToObject, extractImageFiles } from "@/lib/whiteboard/image-import";
 import { pdfToImages, pdfPagesToObjects } from "@/lib/whiteboard/pdf-import";
 import { wbId } from "@/lib/whiteboard/clipboard";
+import { withAuthor } from "@/lib/whiteboard/object-author";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { canvasAuthor } from "../lib/canvas-author";
+import { stampNewObjects } from "../lib/create-object";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
@@ -55,10 +58,18 @@ export function useCanvasImports(params: {
   viewportRectRef: RefObject<DOMRect | null>;
 }) {
   const {
-    boardId, objects, upsertMany, setSelection,
-    pushSnapshot, log, logActivity, readOnly,
-    editingObjectId, chatComposerScreen,
-    clientToWorld, viewportRectRef,
+    boardId,
+    objects,
+    upsertMany,
+    setSelection,
+    pushSnapshot,
+    log,
+    logActivity,
+    readOnly,
+    editingObjectId,
+    chatComposerScreen,
+    clientToWorld,
+    viewportRectRef,
   } = params;
 
   const importImagesAt = useCallback(
@@ -92,27 +103,35 @@ export function useCanvasImports(params: {
         // wbId() produces a crypto-strong id with deterministic length —
         // avoids the variable-length truncated-Math.random fallback.
         const id = wbId();
-        updates.push({ ...obj, id, boardId, z: topZ + i + 1 } as WhiteboardObject);
+        // Stamped as the importer's, as every new object is (lib/create-object).
+        updates.push(
+          withAuthor({ ...obj, id, boardId, z: topZ + i + 1 } as WhiteboardObject, canvasAuthor())
+        );
       }
       if (firstSkippedIdx !== -1) {
         const skippedCount = files.length - firstSkippedIdx;
         // eslint-disable-next-line no-console
-        console.warn(`[canvas] skipped ${skippedCount} image(s) — board would exceed ~3.5 MB encoded total.`);
+        console.warn(
+          `[canvas] skipped ${skippedCount} image(s) — board would exceed ~3.5 MB encoded total.`
+        );
         logActivity(
           "image-import",
-          `Imported ${updates.length} image(s); skipped ${skippedCount} to keep board under quota.`,
+          `Imported ${updates.length} image(s); skipped ${skippedCount} to keep board under quota.`
         );
       }
       if (updates.length > 0) {
         upsertMany(updates);
         log(CANVAS_ACTIONS.OBJECT_ADDED, { count: updates.length, action: "image-import" });
         if (firstSkippedIdx === -1) {
-          logActivity("image-import", `${updates.length} image${updates.length === 1 ? "" : "s"} imported`);
+          logActivity(
+            "image-import",
+            `${updates.length} image${updates.length === 1 ? "" : "s"} imported`
+          );
         }
         setSelection(updates.map((u) => u.id));
       }
     },
-    [boardId, objects, upsertMany, log, pushSnapshot, setSelection, logActivity, readOnly],
+    [boardId, objects, upsertMany, log, pushSnapshot, setSelection, logActivity, readOnly]
   );
 
   const importPdfAt = useCallback(
@@ -144,7 +163,10 @@ export function useCanvasImports(params: {
         logActivity("pdf-import", `PDF import failed: ${result.err}`);
         return;
       }
-      const seeded = pdfPagesToObjects(result, boardId, worldOrigin, zBase);
+      const seeded = stampNewObjects(
+        pdfPagesToObjects(result, boardId, worldOrigin, zBase),
+        canvasAuthor()
+      );
       if (seeded.length === 0) return;
       upsertMany(seeded);
       log(CANVAS_ACTIONS.OBJECT_ADDED, { count: seeded.length, action: "pdf-import" });
@@ -152,7 +174,7 @@ export function useCanvasImports(params: {
         "pdf-import",
         result.truncated
           ? `${seeded.length} of ${result.totalPages} pages imported from "${result.name}" (truncated at 30 pages)`
-          : `${seeded.length} page${seeded.length === 1 ? "" : "s"} imported from "${result.name}"`,
+          : `${seeded.length} page${seeded.length === 1 ? "" : "s"} imported from "${result.name}"`
       );
       // Pages land locked-by-default so freehand-over-PDF (the killer
       // use case) doesn't accidentally drag the page around. Tell the
@@ -160,7 +182,7 @@ export function useCanvasImports(params: {
       logActivity("pdf-import", "PDF pages locked — Cmd+L to unlock if you need to move them.");
       setSelection([seeded[0].id]);
     },
-    [boardId, objects, upsertMany, log, pushSnapshot, setSelection, logActivity, readOnly],
+    [boardId, objects, upsertMany, log, pushSnapshot, setSelection, logActivity, readOnly]
   );
 
   // Window-level paste listener for Cmd+V on an image.
@@ -169,8 +191,13 @@ export function useCanvasImports(params: {
     const onPaste = (e: ClipboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
-      const active = typeof document !== "undefined" ? document.activeElement as HTMLElement | null : null;
-      if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable)) return;
+      const active =
+        typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+      if (
+        active &&
+        (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable)
+      )
+        return;
       if (editingObjectId || chatComposerScreen) return;
       if (!e.clipboardData) return;
       const files = extractImageFiles(e.clipboardData.items, e.clipboardData.files);
@@ -183,7 +210,14 @@ export function useCanvasImports(params: {
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-  }, [importImagesAt, clientToWorld, editingObjectId, chatComposerScreen, readOnly, viewportRectRef]);
+  }, [
+    importImagesAt,
+    clientToWorld,
+    editingObjectId,
+    chatComposerScreen,
+    readOnly,
+    viewportRectRef,
+  ]);
 
   return { importImagesAt, importPdfAt };
 }

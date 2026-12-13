@@ -35,10 +35,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { WhiteboardObject, WhiteboardSticky } from "@/lib/stores/workspace-types";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
-import { useCanvasStore } from "../use-canvas-store";
+import { selectToolStyles, useCanvasStore } from "../use-canvas-store";
+import { canvasAuthor } from "../lib/canvas-author";
+import { centredRect, makeSticky } from "../lib/create-object";
 
 // The Web Speech API surface is two interfaces (`SpeechRecognition`
 // and `SpeechRecognitionEvent`) that TypeScript's lib.dom only ships
@@ -76,20 +77,6 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
     webkitSpeechRecognition?: SpeechRecognitionCtor;
   };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
-}
-
-// Stable, sufficiently-unique id generator. `Math.random().toString(36)
-// .slice(2, 11)` can return as little as one character (when the random
-// value happens to encode to a short base36 string) — collisions become
-// statistically certain on a busy board. Prefer `crypto.randomUUID` and
-// fall back to a timestamp-anchored hybrid that is always ≥ 16 chars.
-// The random tail is padded so a short base36 encoding still produces
-// a fixed-width id rather than a 9-char string that may collide.
-function makeStickyId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return `wb_${crypto.randomUUID()}`;
-  }
-  return `wb_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9).padEnd(7, "0")}`;
 }
 
 export interface VoiceInputOptions {
@@ -223,36 +210,25 @@ export function useVoiceInput({
       // snapshot (defensive — shouldn't happen in normal flow).
       const drop = startWorldRef.current ?? worldCenter();
       const { x, y } = drop;
-      const id = makeStickyId();
-      const now = new Date().toISOString();
       // z above every existing object ON THIS BOARD so the sticky
       // lands on top of its peers — not above objects on other boards
       // (those z-values are irrelevant and inflating maxZ wastes
       // headroom).
       const objects = useWorkspaceStore.getState().whiteboardObjects;
-      const stickyColor = useCanvasStore.getState().stickyColor;
       let maxZ = 0;
       for (const o of objects ?? []) {
         if (o.boardId === boardId && o.z > maxZ) maxZ = o.z;
       }
-      const w = 220;
-      const h = 180;
-      const sticky: WhiteboardSticky = {
-        id,
-        boardId,
-        type: "sticky",
-        x: x - w / 2,
-        y: y - h / 2,
-        w,
-        h,
-        z: maxZ + 1,
-        version: 1,
-        content: trimmed,
-        color: stickyColor,
-        createdAt: now,
-        updatedAt: now,
-      };
-      upsert(sticky as WhiteboardObject);
+      // The one creation path: in the sticky's remembered style, stamped
+      // with its maker.
+      const sticky = makeSticky(
+        { boardId, z: maxZ + 1, author: canvasAuthor() },
+        centredRect({ x, y }, { w: 220, h: 180 }),
+        { content: trimmed, style: selectToolStyles(useCanvasStore.getState()).sticky }
+      );
+      const id = sticky.id;
+      const now = sticky.createdAt;
+      upsert(sticky);
       setSelection([id]);
       // Cross-tool signal — activity log + AI insights consume this
       // to surface voice-dictated content alongside typed stickies.

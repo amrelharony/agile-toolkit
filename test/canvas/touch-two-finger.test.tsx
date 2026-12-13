@@ -72,7 +72,6 @@ function MachineHarness(props: {
     canComment: false,
     camera: s.camera,
     tool: props.tool,
-    stickyColor: "#fde68a",
     snapToGridEnabled: false,
     snapToObjectsEnabled: false,
     pendingConnectorFromId: null,

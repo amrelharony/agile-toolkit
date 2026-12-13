@@ -1642,7 +1642,6 @@ function dropDrag(objects: readonly WhiteboardObject[], ids: string[]) {
       canComment: false,
       camera: { x: 0, y: 0, zoom: 1 },
       tool: "select",
-      stickyColor: "#ffd166",
       snapToGridEnabled: false,
       snapToObjectsEnabled: false,
       pendingConnectorFromId: null,

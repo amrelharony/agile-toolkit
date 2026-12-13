@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, type RefObject, type MutableRefObject } from "react";
-import { wbId } from "@/lib/whiteboard/clipboard";
 import { buildSpatialIndex, type SpatialIndex } from "@/lib/whiteboard/snap";
 import { claimNextZ } from "@/lib/whiteboard/z-order";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
@@ -31,7 +30,9 @@ import { isInlineEditable } from "./use-contextual-shortcuts";
 import { useBoardChromeStore } from "./use-board-chrome-store";
 import { isTextBearing, pansAsBoard, titleTabOf } from "../lib/board-hit-test";
 import { fingerOnlyPans, ignoresTouch } from "../lib/palm-rejection";
-import { canReconnectTo, isConnectable, newConnector } from "../lib/connector-pick";
+import { canReconnectTo, isConnectable } from "../lib/connector-pick";
+import { canvasAuthor } from "../lib/canvas-author";
+import { makeConnector } from "../lib/create-object";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { BoardTap } from "./use-canvas-pointer-machine";
 
@@ -311,18 +312,14 @@ export function useObjectInteractions(params: {
           setPendingConnectorFromId(null);
           return;
         }
-        const newId = wbId("wb");
+        const connector = makeConnector(
+          { boardId, z: claimNextZ(topZRef), author: canvasAuthor() },
+          { fromId: pendingConnectorFromId, toId: id }
+        );
+        const newId = connector.id;
         // Its own undo step, as a line's or a Pen stroke's.
         pushSnapshot();
-        upsert(
-          newConnector({
-            id: newId,
-            boardId,
-            fromId: pendingConnectorFromId,
-            toId: id,
-            z: claimNextZ(topZRef),
-          })
-        );
+        upsert(connector);
         log(CANVAS_ACTIONS.OBJECT_ADDED, { id: newId, type: "connector" });
         setPendingConnectorFromId(null);
         // An armed Connector (touch and pen) leaves the new one unselected:

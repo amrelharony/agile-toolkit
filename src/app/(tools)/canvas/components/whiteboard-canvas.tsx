@@ -17,7 +17,9 @@ import { layoutMindMap, MIND_MAP_NODE_DEFAULT } from "@/lib/whiteboard/mind-map-
 import type { WhiteboardMindMapNode } from "@/lib/stores/workspace-types";
 import type { MindMapTreeNode } from "./ai-mind-map-section";
 import { useCanvasUndoStack } from "../use-undo-stack";
-import { useCanvasStore, type ResizeHandle } from "../use-canvas-store";
+import { selectToolStyles, useCanvasStore, type ResizeHandle } from "../use-canvas-store";
+import { canvasAuthor, useCanvasAuthorSource } from "../lib/canvas-author";
+import { makeCard, makeMindMapNode, makeSticky, nextInBatch } from "../lib/create-object";
 import { Marquee } from "./marquee";
 import { SelectionHandles } from "./selection-handles";
 import { AlignToolbar } from "./align-toolbar";
@@ -262,7 +264,6 @@ export function WhiteboardCanvas({
   const setSelection = useCanvasStore((s) => s.setSelection);
   const toggleSelection = useCanvasStore((s) => s.toggleSelection);
   const clearSelection = useCanvasStore((s) => s.clearSelection);
-  const stickyColor = useCanvasStore((s) => s.stickyColor);
   const showGrid = useCanvasStore((s) => s.showGrid);
   const drag = useCanvasStore((s) => s.drag);
   const setDrag = useCanvasStore((s) => s.setDrag);
@@ -462,6 +463,9 @@ export function WhiteboardCanvas({
     name: presenceName,
     color: presenceColor,
   });
+  // Who makes this board's new objects and comments (lib/canvas-author):
+  // the same id and name its peers see.
+  useCanvasAuthorSource(self);
 
   // Activity-log helper. Coalesces small per-keystroke events into
   // larger summaries by skipping no-op summaries and only logging
@@ -888,7 +892,6 @@ export function WhiteboardCanvas({
   const onApplyAiStickies = useCallback(
     (texts: readonly string[]) => {
       if (readOnly || texts.length === 0) return;
-      const now = new Date().toISOString();
       // Reserve a contiguous z-range up front. The prior implementation
       // read `topZRef.current + 1` and gave each sticky `z + i` — fine in
       // isolation, but subsequent synchronous creates (a follow-up paste,
@@ -909,25 +912,20 @@ export function WhiteboardCanvas({
       const rows = Math.ceil(texts.length / cols);
       const startX = centreX - (cols * cellW) / 2 + gap / 2;
       const startY = centreY - (rows * cellH) / 2 + gap / 2;
-      const stickies: WhiteboardObject[] = texts.map((text, i) => {
-        const col = i % cols;
-        const row = Math.floor(i / cols);
-        return {
-          id: wbId("wb"),
-          boardId,
-          type: "sticky",
-          x: startX + col * cellW,
-          y: startY + row * cellH,
-          w: STICKY_DEFAULT.w,
-          h: STICKY_DEFAULT.h,
-          z: z + i,
-          version: 1,
-          createdAt: now,
-          updatedAt: now,
-          content: text,
-          color: stickyColor,
-        };
-      });
+      const ctx = { boardId, z, author: canvasAuthor(), now: new Date().toISOString() };
+      const style = selectToolStyles(useCanvasStore.getState()).sticky;
+      const stickies: WhiteboardObject[] = texts.map((text, i) =>
+        makeSticky(
+          nextInBatch(ctx, i),
+          {
+            x: startX + (i % cols) * cellW,
+            y: startY + Math.floor(i / cols) * cellH,
+            w: STICKY_DEFAULT.w,
+            h: STICKY_DEFAULT.h,
+          },
+          { content: text, style }
+        )
+      );
       pushSnapshot();
       upsertMany(stickies);
       setSelection(stickies.map((s) => s.id));
@@ -945,7 +943,6 @@ export function WhiteboardCanvas({
       camera.y,
       camera.zoom,
       boardId,
-      stickyColor,
       pushSnapshot,
       upsertMany,
       setSelection,
@@ -1019,7 +1016,6 @@ export function WhiteboardCanvas({
       items: readonly { title: string; ownerId?: string; ownerName?: string; targetTool?: string }[]
     ) => {
       if (readOnly || items.length === 0) return;
-      const now = new Date().toISOString();
       const z = claimZRange(topZRef, items.length);
       const cardW = 240;
       const cardH = 110;
@@ -1037,28 +1033,20 @@ export function WhiteboardCanvas({
         originX = camera.x + viewW * 0.7;
         originY = camera.y + viewH * 0.2;
       }
-      const cards: WhiteboardObject[] = items.map(
-        (item, i) =>
-          ({
-            id: wbId("wb"),
-            boardId,
-            type: "card",
-            x: originX,
-            y: originY + i * (cardH + gap),
-            w: cardW,
-            h: cardH,
-            z: z + i,
-            version: 1,
-            createdAt: now,
-            updatedAt: now,
+      const ctx = { boardId, z, author: canvasAuthor(), now: new Date().toISOString() };
+      const cards: WhiteboardObject[] = items.map((item, i) =>
+        makeCard(
+          nextInBatch(ctx, i),
+          { x: originX, y: originY + i * (cardH + gap), w: cardW, h: cardH },
+          {
             title: item.title,
             assignee: item.ownerName,
-            color: "#00f0ff",
             sourceRef:
               item.targetTool && item.targetTool !== "none"
                 ? { tool: item.targetTool, entityId: item.ownerId ?? "" }
                 : undefined,
-          }) as WhiteboardObject
+          }
+        )
       );
       pushSnapshot();
       upsertMany(cards);
@@ -1096,7 +1084,6 @@ export function WhiteboardCanvas({
   const onApplyMindMapTree = useCallback(
     (root: MindMapTreeNode) => {
       if (readOnly) return;
-      const now = new Date().toISOString();
       // Count tree nodes so we can reserve a contiguous z-range. A naive
       // claimNextZ in the dfs body would re-read the same ref value if
       // the topZRef useEffect hasn't run yet (it WILL be stale until the
@@ -1108,34 +1095,21 @@ export function WhiteboardCanvas({
       };
       countNodes(root);
       const zBase = claimZRange(topZRef, nodeCount);
+      const ctx = { boardId, z: zBase, author: canvasAuthor(), now: new Date().toISOString() };
       // Root id doubles as the mindMapId so the whole tree shares
       // a single identifier from creation onward.
       const rootId = wbId("wb");
       const created: WhiteboardMindMapNode[] = [];
       const dfs = (n: MindMapTreeNode, parentId: string | undefined): string => {
-        const id = parentId === undefined ? rootId : wbId("wb");
-        const node: WhiteboardMindMapNode = {
-          id,
-          boardId,
-          type: "mindMapNode",
-          // Temp position — layout overwrites x/y for every node
-          // below. We seed with viewport centre so the layout sees a
-          // sensible starting point for the root.
-          x: 0,
-          y: 0,
-          w: MIND_MAP_NODE_DEFAULT.w,
-          h: MIND_MAP_NODE_DEFAULT.h,
-          z: zBase + created.length,
-          version: 1,
-          createdAt: now,
-          updatedAt: now,
-          text: n.label,
-          parentNodeId: parentId,
-          mindMapId: rootId,
-        };
+        // Temp position: the layout below places every node.
+        const node = makeMindMapNode(
+          { ...nextInBatch(ctx, created.length), id: parentId === undefined ? rootId : undefined },
+          { x: 0, y: 0 },
+          { text: n.label, parentNodeId: parentId, mindMapId: rootId }
+        );
         created.push(node);
-        for (const child of n.children) dfs(child, id);
-        return id;
+        for (const child of n.children) dfs(child, node.id);
+        return node.id;
       };
       dfs(root, undefined);
       if (created.length === 0) return;
@@ -1180,40 +1154,28 @@ export function WhiteboardCanvas({
   const onApplyClusterSummary = useCallback(
     (cluster: { bbox: { x: number; y: number; w: number; h: number } }, text: string) => {
       if (readOnly || !text) return;
-      const now = new Date().toISOString();
       const z = claimNextZ(topZRef);
       const w = Math.round(STICKY_DEFAULT.w * 1.25);
       const h = Math.round(STICKY_DEFAULT.h * 1.25);
       // Centre on the cluster bbox so it visually labels the group.
       const cx = cluster.bbox.x + cluster.bbox.w / 2;
       const cy = cluster.bbox.y + cluster.bbox.h / 2;
-      const sticky: WhiteboardObject = {
-        id: wbId("wb"),
-        boardId,
-        type: "sticky",
-        x: cx - w / 2,
-        y: cy - h / 2,
-        w,
-        h,
-        z,
-        version: 1,
-        createdAt: now,
-        updatedAt: now,
-        content: text,
-        color: stickyColor,
-      };
+      const sticky = makeSticky(
+        { boardId, z, author: canvasAuthor() },
+        { x: cx - w / 2, y: cy - h / 2, w, h },
+        { content: text, style: selectToolStyles(useCanvasStore.getState()).sticky }
+      );
       pushSnapshot();
       upsertMany([sticky]);
       setSelection([sticky.id]);
       logActivity("added", `Summarised cluster into a sticky`);
     },
-    [readOnly, topZRef, boardId, stickyColor, pushSnapshot, upsertMany, setSelection, logActivity]
+    [readOnly, topZRef, boardId, pushSnapshot, upsertMany, setSelection, logActivity]
   );
 
   const pickedDiagramShape = useCanvasStore((s) => s.pickedDiagramShape);
   const addObjectAt = useAddObjectAt({
     boardId,
-    stickyColor,
     tool,
     topZRef,
     pickedDiagramShape,
@@ -1294,7 +1256,6 @@ export function WhiteboardCanvas({
     canComment,
     camera,
     tool,
-    stickyColor,
     snapToGridEnabled,
     snapToObjectsEnabled,
     pendingConnectorFromId,
