@@ -76,7 +76,9 @@ export const CONTROL_SELECTOR = [
  * pins) move with the board and sit under him only until it's panned, so
  * standing aside for a vote's button would send him hopping about as the
  * board moves. The board's chrome, out of the marked elements (its
- * toolbars, the selection's bars, its status line), still counts.
+ * toolbars, the selection's bars, its status line), still counts. A
+ * canvas bottom sheet is marked too: it keeps its own edge above him,
+ * lifted or not (canvas-sheet's sheetBottom).
  */
 export const AMR_PASS_ATTR = "data-amr-pass";
 

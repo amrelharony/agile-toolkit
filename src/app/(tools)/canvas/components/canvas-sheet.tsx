@@ -19,6 +19,7 @@ import { useBodyScrollLock } from "@/hooks/use-body-scroll-lock";
 import { useSwipeToClose } from "@/hooks/use-swipe-to-close";
 import { useMascotStore, type MascotCorner } from "@/lib/agent/mascot/store";
 import { AMR_SHEET_ATTR, closeAmrSheet } from "@/lib/layout/amr-sheet";
+import { AMR_PASS_ATTR } from "@/components/agent/mascot/mascot-nudge";
 import { useCloseWatcher } from "@/lib/layout/use-close-watcher";
 import { keyboardHeight } from "@/lib/layout/use-visible-area";
 import {
@@ -116,9 +117,28 @@ export function sideSheetWidth(placement: "left" | "right", size: CanvasSheetSiz
   return `min(${cap}, calc(${share} - ${dockRoom(placement)}))`;
 }
 
-/** The sheet's bottom edge with `kb` px of keyboard up. */
-export function sheetBottom(kb: number): string {
-  return `max(${SHEET_BOTTOM}, ${Math.max(0, Math.round(kb))}px)`;
+/**
+ * The sheet's bottom edge with `kb` px of keyboard up, and Amr stepped
+ * `amrLift` px up from his bottom corner (mascot-nudge: he moves aside
+ * for a page control under him). His band (SHEET_BOTTOM) is where he
+ * stands at rest; lifted, he stands that much higher, and a bottom
+ * sheet's edge goes up with him so no row of it is ever under him.
+ */
+export function sheetBottom(kb: number, amrLift = 0): string {
+  const lift = Math.max(0, Math.round(amrLift));
+  const band = lift > 0 ? `calc(${SHEET_BOTTOM} + ${lift}px)` : SHEET_BOTTOM;
+  return `max(${band}, ${Math.max(0, Math.round(kb))}px)`;
+}
+
+/** sheetBottom in px, his band `band` px (what the mascot sets --amr-band-bottom to). */
+export function sheetBottomPx(band: number, kb: number, amrLift = 0): number {
+  return Math.max(band + Math.max(0, Math.round(amrLift)), Math.max(0, Math.round(kb)));
+}
+
+/** The sheet's top edge, Amr stepped `amrLift` px down from his top corner (as sheetBottom). */
+export function sheetTop(amrLift = 0): string {
+  const lift = Math.max(0, Math.round(amrLift));
+  return lift > 0 ? `calc(${SHEET_TOP} + ${lift}px)` : SHEET_TOP;
 }
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -194,21 +214,34 @@ export function sheetPlacement(
   return amrCorner === "topRight" || amrCorner === "bottomRight" ? "left" : "right";
 }
 
-/** The box's position and size, as inline style (the edges are calc()s). */
+/** Where Amr is drawn, as the mascot store has it: his edge, and how far he's stepped off it. */
+interface AmrStand {
+  edge: "top" | "bottom";
+  lift: number;
+}
+
+/**
+ * The box's position and size, as inline style (the edges are calc()s).
+ * A bottom sheet keeps clear of Amr wherever he stands (sheetBottom,
+ * sheetTop); a side sheet opens on the side away from him.
+ */
 function sheetStyle(
   placement: CanvasSheetPlacement,
   size: CanvasSheetSize,
-  kb: number
+  kb: number,
+  amr: AmrStand = { edge: "bottom", lift: 0 }
 ): CSSProperties | undefined {
   if (placement === "panel") return undefined;
-  const bottom = sheetBottom(kb);
-  const room = `calc(100dvh - ${SHEET_TOP} - ${bottom})`;
   if (placement === "bottom") {
+    const bottom = sheetBottom(kb, amr.edge === "bottom" ? amr.lift : 0);
+    const top = sheetTop(amr.edge === "top" ? amr.lift : 0);
+    const room = `calc(100dvh - ${top} - ${bottom})`;
     const base: CSSProperties = { left: SHEET_LEFT, right: 0, bottom };
-    if (size === "full") return { ...base, top: SHEET_TOP };
+    if (size === "full") return { ...base, top };
     if (size === "half") return { ...base, height: `min(50dvh, ${room})` };
     return { ...base, maxHeight: `min(45dvh, ${room})` };
   }
+  const bottom = sheetBottom(kb);
   return {
     ...sideSheetEdge(placement),
     top: SHEET_TOP,
@@ -404,6 +437,9 @@ export function CanvasSheet({
   const landscape = orientationLandscape || dockColumn;
   const amrCorner = useMascotStore((s) => s.corner);
   const placement = sheetPlacement(compact, landscape, amrCorner);
+  // Where he's drawn, which a bottom sheet keeps clear of (sheetStyle).
+  const amrEdge = useMascotStore((s) => s.placed.edge);
+  const amrLift = useMascotStore((s) => s.lift);
   const modal = placement !== "panel" && size !== "peek" && modalProp !== false;
   const kb = useKeyboardInset(open && placement !== "panel");
   const side = placement === "left" || placement === "right";
@@ -610,6 +646,11 @@ export function CanvasSheet({
       data-sheet-size={size}
       data-sheet-placement={placement}
       data-board-chrome={boardChrome && placement !== "panel" ? placement : undefined}
+      // A bottom sheet keeps clear of Amr wherever he stands (sheetStyle),
+      // so he never steps aside for it: as it slides up its rows pass his
+      // spot, and stepping up from them landed him on its lower rows,
+      // over the controls there, once it had settled.
+      {...(placement === "bottom" ? { [AMR_PASS_ATTR]: "" } : {})}
       data-canvas-export-ignore="true"
       className={cn(
         "fixed flex flex-col bg-surface shadow-xl outline-none",
@@ -617,7 +658,7 @@ export function CanvasSheet({
         PLACEMENT_CLASS[placement],
         placement === "panel" && panelClassName
       )}
-      style={sheetStyle(placement, size, kb)}
+      style={sheetStyle(placement, size, kb, { edge: amrEdge, lift: amrLift })}
       onFocus={(e) => {
         lastFocusedRef.current = e.target as HTMLElement;
         hadFocusRef.current = true;
