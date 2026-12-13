@@ -22,9 +22,10 @@ import {
   Boxes,
   type LucideIcon,
 } from "lucide-react";
-import type { CanvasTool } from "../use-canvas-store";
+import { useCanvasStore, type CanvasTool } from "../use-canvas-store";
 import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
+import { announceOnBoard } from "../hooks/use-board-announcer";
 
 /**
  * Every board tool, in one list.
@@ -222,19 +223,41 @@ export function isCreationTool(id: CanvasTool): boolean {
 }
 
 /**
- * Keeps `tool` armed after each use, or lets go of it: Q, and a
- * double-click on the rail. Only a creation tool can be kept; with one
+ * Says the kept tool's change through the board's live region. Q, a
+ * double-click on the rail, Esc and V all leave focus where it was (on
+ * the board), so a screen reader would hear nothing else of it.
+ */
+function sayKept(tool: CanvasTool, kept: boolean): void {
+  const name = isCreationTool(tool) ? toolDef(tool).label : "Tool";
+  announceOnBoard(kept ? `${name} kept selected` : `${name} no longer kept`);
+}
+
+/**
+ * Keeps `tool` armed after each use: a double-click on the rail, and Q.
+ * Only a creation tool can be kept. True when it is.
+ */
+export function keepTool(tool: CanvasTool): boolean {
+  if (!isCreationTool(tool)) return false;
+  const chrome = useBoardChromeStore.getState();
+  if (!chrome.keepToolLocked) {
+    chrome.setKeepToolLocked(true);
+    sayKept(tool, true);
+  }
+  return true;
+}
+
+/**
+ * Keeps `tool` armed after each use, or lets go of it: Q. With a tool
  * kept, Q lets go whatever is armed. True when the key did something.
  */
 export function toggleToolLock(tool: CanvasTool): boolean {
   const chrome = useBoardChromeStore.getState();
   if (chrome.keepToolLocked) {
     chrome.setKeepToolLocked(false);
+    sayKept(tool, false);
     return true;
   }
-  if (!isCreationTool(tool)) return false;
-  chrome.setKeepToolLocked(true);
-  return true;
+  return keepTool(tool);
 }
 
 /**
@@ -246,7 +269,18 @@ export function toggleToolLock(tool: CanvasTool): boolean {
 export function releaseToolLock(setTool: (t: CanvasTool) => void): boolean {
   const chrome = useBoardChromeStore.getState();
   if (!chrome.keepToolLocked || isCompactBoardViewport()) return false;
+  const was = useCanvasStore.getState().tool;
   chrome.setKeepToolLocked(false);
   setTool("select");
+  sayKept(was, false);
   return true;
+}
+
+/**
+ * A kept tool's tooltip: what's armed, and what lets go of it (the
+ * desktop layout's way: releaseToolLock), so a tool kept by a habitual
+ * double-click says how to stop.
+ */
+export function keptToolTitle(title: string): string {
+  return `${title} · kept selected until Select, V or Esc`;
 }

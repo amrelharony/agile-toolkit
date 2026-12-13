@@ -65,6 +65,11 @@ afterEach(() => {
 });
 
 const board = () => screen.getByRole("application");
+/** What the board's live region says now (spaces as a screen reader hears them). */
+const said = () =>
+  (board().querySelector('[role="status"][aria-live="polite"]')?.textContent ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
 const dock = () => screen.getByRole("toolbar", { name: "Board tools" });
 /** The selection's handles: its resize grips and its rotate slider. */
 const handlesShown = () =>
@@ -276,11 +281,14 @@ describe("a kept tool on the desktop layout", () => {
     act(() => useCanvasStore.getState().setTool("rect"));
     fireEvent.keyDown(board(), { key: "q" });
     expect(useBoardChromeStore.getState().keepToolLocked).toBe(true);
+    // Focus stays on the board, so the board's live region says so.
+    expect(said()).toBe("Rectangle kept selected");
     drawRect(100);
     expect(useCanvasStore.getState().tool).toBe("rect");
     fireEvent.keyDown(board(), { key: "Escape" });
     expect(useBoardChromeStore.getState().keepToolLocked).toBe(false);
     expect(useCanvasStore.getState().tool).toBe("select");
+    expect(said()).toBe("Rectangle no longer kept");
   });
 
   it("is let go of with V, or a second Q", () => {
@@ -289,6 +297,7 @@ describe("a kept tool on the desktop layout", () => {
     fireEvent.keyDown(board(), { key: "q" });
     fireEvent.keyDown(board(), { key: "q" });
     expect(useBoardChromeStore.getState().keepToolLocked).toBe(false);
+    expect(said()).toBe("Sticky no longer kept");
     fireEvent.keyDown(board(), { key: "q" });
     fireEvent.keyDown(board(), { key: "v" });
     expect(useBoardChromeStore.getState().keepToolLocked).toBe(false);

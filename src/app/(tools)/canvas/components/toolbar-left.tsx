@@ -24,6 +24,8 @@ import {
   DIAGRAM_TOOL,
   TOOL_GROUPS,
   isCreationTool,
+  keepTool,
+  keptToolTitle,
   releaseToolLock,
   type ToolDef,
   type ToolGroup,
@@ -92,7 +94,7 @@ function ToolFlyout({
         <button
           type="button"
           aria-label={`${group.label}: ${shown.label}${locked ? KEPT_NAME : ""}`}
-          title={group.label}
+          title={locked ? keptToolTitle(`${group.label}: ${shown.label}`) : group.label}
           data-tool-flyout={group.id}
           className={cn("relative", RAIL_BUTTON, armed ? RAIL_ON : RAIL_OFF)}
         >
@@ -147,7 +149,7 @@ function ToolFlyout({
 
 /**
  * A rail tool. A click arms it; a double-click arms it and keeps it on
- * after each use (as Q does: lib/tool-catalog's toggleToolLock), shown by
+ * after each use (as Q does: lib/tool-catalog's keepTool), shown by
  * a lock in its corner until Esc, V or Select lets go. The Sticky shows
  * the colour it places as a dot, and a click on it while it's armed opens
  * its six colours beside the rail (StickyColors).
@@ -167,6 +169,14 @@ function RailTool({
   const active = tool === def.id;
   const locked = active && kept && isCreationTool(def.id);
   const sticky = def.id === "sticky";
+  const named = def.shortcut ? `${def.label} (${def.shortcut})` : def.label;
+  // The tooltip says what a click does now: a kept tool, how to let go;
+  // the armed Sticky, that a click opens its colours.
+  const title = locked
+    ? keptToolTitle(named)
+    : sticky && active
+      ? `${named} · click again for its colours`
+      : named;
   const stickyColor = useCanvasStore((s) => s.stickyColor);
   const [colorsOpen, setColorsOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -178,7 +188,7 @@ function RailTool({
         // The second click of a double-click keeps the tool on.
         if (e.detail === 2 && isCreationTool(def.id)) {
           setTool(def.id);
-          useBoardChromeStore.getState().setKeepToolLocked(true);
+          keepTool(def.id);
           setColorsOpen(false);
           return;
         }
@@ -192,7 +202,7 @@ function RailTool({
       // Keep focus on the board so N / R / Delete keep working
       // after a mouse pick; Tab + Enter still reach the button.
       onMouseDown={keepBoardFocus}
-      title={def.shortcut ? `${def.label} (${def.shortcut})` : def.label}
+      title={title}
       aria-label={locked ? `${def.label}${KEPT_NAME}` : def.label}
       aria-pressed={active}
       aria-haspopup={sticky && active ? "dialog" : undefined}
@@ -400,7 +410,7 @@ export function ToolbarLeft() {
       <button
         ref={diagramBtnRef}
         type="button"
-        title={DIAGRAM_TOOL.label}
+        title={diagramKept ? keptToolTitle(DIAGRAM_TOOL.label) : DIAGRAM_TOOL.label}
         aria-label={`${DIAGRAM_TOOL.label}${diagramKept ? KEPT_NAME : ""}`}
         aria-pressed={tool === DIAGRAM_TOOL.id}
         onClick={() => {

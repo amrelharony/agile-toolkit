@@ -59,6 +59,8 @@ describe("the rail's Sticky", () => {
     expect(screen.queryByRole("toolbar", { name: "Sticky colour" })).toBeNull();
     expect(tool("Sticky")).toHaveAttribute("aria-haspopup", "dialog");
     expect(tool("Sticky")).toHaveAttribute("aria-expanded", "false");
+    // Its tooltip says a click now opens them.
+    expect(tool("Sticky")).toHaveAttribute("title", "Sticky (N) · click again for its colours");
     fireEvent.click(tool("Sticky"), { detail: 1 });
     expect(tool("Sticky")).toHaveAttribute("aria-expanded", "true");
     const colours = screen.getByRole("toolbar", { name: "Sticky colour" });
@@ -79,13 +81,15 @@ describe("a double-click on a rail tool", () => {
     render(<ToolbarLeft />);
     const rect = tool("Rectangle");
     fireEvent.click(rect, { detail: 1 });
+    expect(rect).toHaveAttribute("title", "Rectangle (R)");
     fireEvent.click(rect, { detail: 2 });
     expect(useCanvasStore.getState().tool).toBe("rect");
     expect(useBoardChromeStore.getState().keepToolLocked).toBe(true);
     expect(tool("Rectangle (kept selected)")).toBe(rect);
     expect(rect.querySelector('[data-testid="rail-lock"]')).not.toBeNull();
-    // The tooltip still names its key.
-    expect(rect).toHaveAttribute("title", "Rectangle (R)");
+    // The tooltip still names its key, and says how to let go: a tool kept
+    // by a habitual double-click shouldn't leave a mouse wondering.
+    expect(rect).toHaveAttribute("title", "Rectangle (R) · kept selected until Select, V or Esc");
   });
 
   it("on the Sticky keeps it, rather than opening its colours", () => {
@@ -124,6 +128,10 @@ describe("a kept tool's lock", () => {
     const shapes = rail().querySelector<HTMLElement>('[data-tool-flyout="shapes"]')!;
     expect(shapes).toHaveAccessibleName("Shapes: Rectangle (kept selected)");
     expect(shapes.querySelector('[data-testid="rail-lock"]')).not.toBeNull();
+    expect(shapes).toHaveAttribute(
+      "title",
+      "Shapes: Rectangle · kept selected until Select, V or Esc"
+    );
     // Only the flyout with the armed tool: the others keep their names.
     const lines = rail().querySelector<HTMLElement>('[data-tool-flyout="lines"]')!;
     expect(lines.querySelector('[data-testid="rail-lock"]')).toBeNull();
