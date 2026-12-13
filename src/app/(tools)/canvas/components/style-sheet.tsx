@@ -3,6 +3,7 @@
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { CanvasObjectActions } from "../hooks/use-canvas-shortcuts";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
+import { useStylePatch } from "../hooks/use-style-patch";
 import { CanvasSheet } from "./canvas-sheet";
 import { PropertySections, type PatchStyles } from "./property-sections";
 
@@ -41,6 +42,8 @@ export function StyleSheet({
 }) {
   const open = useBoardChromeStore((s) => s.sheet === "style");
   const closeSheet = useBoardChromeStore((s) => s.closeSheet);
+  // A style picked for one kind becomes its tool's next (use-style-patch).
+  const patchAndRemember = useStylePatch(selection, onPatch);
   const what =
     selection.length === 1 ? "the selected object" : `the ${selection.length} selected objects`;
   return (
@@ -59,7 +62,7 @@ export function StyleSheet({
     >
       <PropertySections
         selection={selection}
-        onPatch={onPatch}
+        onPatch={patchAndRemember}
         onOpenCardDetail={onOpenCardDetail}
         layout="sheet"
         lockedIds={lockedIds}

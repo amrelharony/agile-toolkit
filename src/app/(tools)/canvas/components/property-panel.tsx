@@ -49,6 +49,7 @@ import {
   type PropertyBarMode,
 } from "./property-sections";
 import { useCanvasStore } from "../use-canvas-store";
+import { useStylePatch } from "../hooks/use-style-patch";
 
 interface PropertyPanelProps {
   selection: readonly WhiteboardObject[];
@@ -238,6 +239,8 @@ function PropertyPanelImpl({
   keepOnCompact = false,
 }: PropertyPanelProps) {
   const [barRef, barWidth] = useElementWidth();
+  // A style picked for one kind becomes its tool's next (use-style-patch).
+  const patchAndRemember = useStylePatch(selection, onPatch);
   if (selection.length === 0) return null;
   const plan = planSections(selection, { mode, lockedIds, liveIds, onOpenCardDetail });
   // A sticky's ⋯ menu has Duplicate and Delete; any other bar gets them
@@ -329,7 +332,7 @@ function PropertyPanelImpl({
     >
       <PropertySections
         selection={selection}
-        onPatch={onPatch}
+        onPatch={patchAndRemember}
         onOpenCardDetail={onOpenCardDetail}
         mode={mode}
         lockedIds={lockedIds}
