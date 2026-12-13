@@ -5,12 +5,21 @@
  * resolved, so it starts on the device's placeholder id and moves to the
  * signed-in one; an object stamped with the placeholder would have a maker
  * no patch of its sender's names, and a peer would refuse its removal.
- * A copy (Mod+D) is the duplicater's too, with the original's maker and
- * last writer dropped.
+ * A copy is the copier's too, with the original's maker and last writer
+ * dropped: a duplicate (Mod+D), a paste (Mod+V) and the board menu's
+ * Paste at the held point.
  */
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { pointerAt, stubBoardLayout } from "./touch-harness";
 import { stickyFixture } from "./object-fixtures";
 
@@ -24,6 +33,7 @@ vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { canvasAuthor } from "@/app/(tools)/canvas/lib/canvas-author";
+import { useOpenCanvasActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -114,5 +124,40 @@ describe("the open board's author", () => {
     const copy = objects().find((o) => o.id !== "s1");
     expect(copy).toMatchObject({ createdBy: "owner-1", createdByName: "Mona Owner" });
     expect(copy).not.toHaveProperty("updatedBy");
+  });
+
+  // The paste reads the clipboard asynchronously, so the copy lands a
+  // tick after the key.
+  const pastedCopy = () =>
+    waitFor(() => {
+      const copy = objects().find((o) => o.id !== "s1");
+      expect(copy).toBeDefined();
+      return copy;
+    });
+
+  it("makes a paste (Mod+C, Mod+V) the paster's, not the original's maker or last writer", async () => {
+    render(<OwnerPage />);
+    act(() => signIn({ id: "owner-1", name: "Mona Owner" }));
+    act(() => useCanvasStore.getState().setSelection(["s1"]));
+    fireEvent.keyDown(board(), { key: "c", ctrlKey: true });
+    fireEvent.keyDown(board(), { key: "v", ctrlKey: true });
+    const copy = await pastedCopy();
+    expect(copy).toMatchObject({ createdBy: "owner-1", createdByName: "Mona Owner" });
+    expect(copy).not.toHaveProperty("updatedBy");
+  });
+
+  it("makes the board menu's Paste at a point the paster's as well", async () => {
+    render(<OwnerPage />);
+    act(() => signIn({ id: "owner-1", name: "Mona Owner" }));
+    act(() => useCanvasStore.getState().setSelection(["s1"]));
+    fireEvent.keyDown(board(), { key: "c", ctrlKey: true });
+    // The open board's edit API, which the menu's Paste calls with the
+    // held point (pasteAt).
+    const edit = renderHook(() => useOpenCanvasActions());
+    act(() => edit.result.current?.paste({ x: 600, y: 600 }));
+    const copy = await pastedCopy();
+    expect(copy).toMatchObject({ createdBy: "owner-1", createdByName: "Mona Owner" });
+    expect(copy).not.toHaveProperty("updatedBy");
+    expect(copy!.x + copy!.w / 2).toBe(600);
   });
 });
