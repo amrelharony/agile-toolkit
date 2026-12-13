@@ -592,12 +592,23 @@ describe("pressed states", () => {
       "false"
     );
     cleanup();
-    renderBar([votingFixture({ options: ["1", "2", "3", "5", "8", "13", "?"] })]);
+    renderBar([votingFixture({ options: ["1", "2", "3", "5", "8", "13", "?", "☕"] })]);
     const voting = screen.getByRole("group", { name: "Voting options" });
-    const pressed = within(voting)
-      .getAllByRole("button")
-      .filter((b) => b.getAttribute("aria-pressed") === "true");
-    expect(pressed.length).toBeLessThanOrEqual(1);
+    expect(within(voting).getByRole("button", { name: "Fibonacci scale" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    for (const name of ["T-shirt sizes", "Dot vote"]) {
+      expect(within(voting).getByRole("button", { name })).toHaveAttribute("aria-pressed", "false");
+    }
+    cleanup();
+    // A scale of its own matches no preset: none shows pressed.
+    renderBar([votingFixture({ options: ["1", "2", "3", "5", "8", "13", "?"] })]);
+    expect(
+      within(screen.getByRole("group", { name: "Voting options" }))
+        .getAllByRole("button")
+        .filter((b) => b.getAttribute("aria-pressed") === "true")
+    ).toHaveLength(0);
     cleanup();
     renderBar([kanbanFixture({ columns: ["todo", "in_progress", "done"] })]);
     expect(screen.getByRole("button", { name: "3 columns" })).toHaveAttribute(

@@ -440,6 +440,23 @@ describe("the selection bar and the other roles", () => {
     }
   });
 
+  it("a commenter or a viewer gets no style controls: no bar for a sticky, Details for a card", () => {
+    for (const role of ["commenter", "viewer"] as const) {
+      renderBoard(role);
+      select("s1");
+      expect(screen.queryByRole("toolbar", { name: "Object properties" })).toBeNull();
+      select("c1");
+      expect(propertyBar().querySelector("[data-swatch-dot]")).toBeNull();
+      expect(
+        within(propertyBar())
+          .getAllByRole("button")
+          .map((b) => b.textContent)
+      ).toEqual(["Details"]);
+      select();
+      cleanup();
+    }
+  });
+
   it("an editor gets no Unlock for a live board's card, whose board sets its lock", () => {
     const map = frameFixture({
       id: "map",
