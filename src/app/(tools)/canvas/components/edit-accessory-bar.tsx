@@ -13,6 +13,7 @@ import {
   Italic,
   ListPlus,
   Palette,
+  SquarePlus,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -50,14 +51,15 @@ export function editBarMaxLift(boardHeight: number, topInset: number, barHeight:
 /**
  * The bar's keys for what's being edited, in order: Done first, then the
  * keys a touch keyboard lacks for it (a mind-map node's, a table cell's,
- * rich text's bold and italic), then Style. Text with no bold or italic
- * (a shape's, a title) has neither key: two that could never be used
- * took room the others need.
+ * rich text's bold and italic, a sticky's Next before them), then Style.
+ * Text with no bold or italic (a shape's, a title) has neither key: two
+ * that could never be used took room the others need.
  */
-export type EditBarKeySet = "plain" | "rich" | "mindMap" | "table";
+export type EditBarKeySet = "plain" | "rich" | "sticky" | "mindMap" | "table";
 export const EDIT_BAR_KEYS: Readonly<Record<EditBarKeySet, readonly string[]>> = {
   plain: ["Done", "Style"],
   rich: ["Done", "Bold", "Italic", "Style"],
+  sticky: ["Done", "Next", "Bold", "Italic", "Style"],
   mindMap: ["Done", "Child", "Sibling", "Promote", "Style"],
   table: ["Done", "Prev cell", "Next cell", "Add row", "Style"],
 };
@@ -105,6 +107,7 @@ export const EDIT_BAR_NAMES_FROM: Readonly<Record<EditBarKeySet, { name: string;
   {
     plain: { name: "hidden @[6.25rem]:block", wide: "" },
     rich: { name: "hidden @[12rem]:block", wide: "" },
+    sticky: { name: "hidden @[14.875rem]:block", wide: "" },
     mindMap: { name: "hidden @[15.875rem]:block", wide: "@[15.875rem]:w-[3.75rem]" },
     table: { name: "hidden @[17.875rem]:block", wide: "@[17.875rem]:w-[3.75rem]" },
   };
@@ -132,7 +135,8 @@ export function amrUnderKeyboard(
  * never out past the board's top bar (editBarMaxLift), clear of Amr as the row is (or the full width while he's under the
  * keyboard). A touch keyboard has no Shift+Return, no Tab and no Esc:
  * [Done] finishes the edit and [Style] opens the selection's style peek;
- * between them, rich text has [B] [I] (bold and italic), a mind-map node
+ * between them, rich text has [B] [I] (bold and italic), a sticky [Next]
+ * before them (its Tab: a new sticky below, typed into at once), a mind-map node
  * [Child] [Sibling] [Promote] (Sibling and Promote off where its tree
  * can't take them, as in More: a root has no siblings, and neither it
  * nor a first-level node goes higher), a table's cell [Prev cell]
@@ -243,7 +247,18 @@ export function EditAccessoryBar({
   // A sticky's and a text box's text is rich from the start: B and I are
   // there (off) while its editor is still coming up, so nothing shifts.
   const richText = !!rich || editing?.type === "sticky" || editing?.type === "text";
-  const set: EditBarKeySet = mindMap ? "mindMap" : table ? "table" : richText ? "rich" : "plain";
+  // A sticky's Next is there from the start too, on once its editor is up.
+  const next = session?.next;
+  const sticky = !!next || editing?.type === "sticky";
+  const set: EditBarKeySet = mindMap
+    ? "mindMap"
+    : table
+      ? "table"
+      : sticky
+        ? "sticky"
+        : richText
+          ? "rich"
+          : "plain";
   const fit = EDIT_BAR_NAMES_FROM[set];
   // Whether a mind-map move changes the tree: one that can't would only
   // commit the text and end the edit, the keyboard going down with it.
@@ -331,6 +346,16 @@ export function EditAccessoryBar({
         ) : (
           richText && (
             <>
+              {sticky && (
+                <BarButton
+                  label="Next"
+                  icon={SquarePlus}
+                  fit={fit}
+                  title="Next sticky, below this one"
+                  disabled={!next}
+                  onPress={() => next?.()}
+                />
+              )}
               <BarButton
                 label="Bold"
                 icon={Bold}

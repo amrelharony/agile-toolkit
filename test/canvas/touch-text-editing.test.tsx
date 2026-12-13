@@ -749,11 +749,13 @@ describe("the edit bar", () => {
     act(() => (document.activeElement as HTMLElement).blur());
     select("s1");
     tap(objectEl("s1"), 150, 150);
-    // A sticky's: B and I from the start, on once its rich editor is up.
-    expect(names()).toEqual(EDIT_BAR_KEYS.rich);
+    // A sticky's: Next, B and I from the start, on once its rich editor is up.
+    expect(names()).toEqual(EDIT_BAR_KEYS.sticky);
+    expect(names()).toEqual(["Done", "Next", "Bold", "Italic", "Style"]);
     await waitFor(() =>
       expect(within(editBar()).getByRole("button", { name: "Bold" })).toBeEnabled()
     );
+    expect(within(editBar()).getByRole("button", { name: "Next" })).toBeEnabled();
     expect(within(editBar()).getByRole("button", { name: "Bold" })).toHaveAttribute(
       "aria-pressed",
       "false"
@@ -785,6 +787,75 @@ describe("the edit bar", () => {
       ],
     });
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Row 2, column 1" }));
+  });
+
+  it("has Next for a sticky only: a text box's rich text has B and I, no Next", async () => {
+    const text = {
+      ...s1,
+      id: "x1",
+      type: "text" as const,
+      x: 620,
+      y: 100,
+      color: "#e2e8f0",
+    } as WhiteboardObject;
+    useWorkspaceStore.setState({ whiteboardObjects: [...ALL, text] });
+    renderBoard();
+    act(() => state().setEditingObjectId("x1"));
+    const names = () =>
+      within(editBar())
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("aria-label"));
+    expect(names()).toEqual(EDIT_BAR_KEYS.rich);
+    await waitFor(() =>
+      expect(within(editBar()).getByRole("button", { name: "Bold" })).toBeEnabled()
+    );
+    expect(within(editBar()).queryByRole("button", { name: "Next" })).toBeNull();
+  });
+
+  it("Next keeps the sticky's text and opens a new one below, the keyboard kept up", async () => {
+    renderBoard();
+    select("s1");
+    tap(objectEl("s1"), 150, 150);
+    const next = await waitFor(() => {
+      const key = within(editBar()).getByRole("button", { name: "Next" });
+      expect(key).toBeEnabled();
+      return key;
+    });
+    // Typing in it: its editor has the keyboard from the proxy by now.
+    const field = objectEl("s1").querySelector<HTMLElement>('[role="textbox"]')!;
+    act(() => field.focus());
+    const seen = focusedDuring(() => tapButton(next));
+    const added = (useWorkspaceStore.getState().whiteboardObjects ?? []).find(
+      (o) => !ALL.some((a) => a.id === o.id)
+    );
+    expect(added).toMatchObject({
+      type: "sticky",
+      x: s1.x,
+      y: s1.y + s1.h + 16,
+      w: s1.w,
+      h: s1.h,
+      color: s1.color,
+    });
+    expect(find("s1")).toMatchObject({ content: s1.content });
+    expect(state().editingObjectId).toBe(added!.id);
+    // The new editor's keyboard comes up in the same tap.
+    expectProxyFirst(seen, added!.id);
+    // Left blank, Done takes it away again.
+    tapButton(within(editBar()).getByRole("button", { name: "Done" }));
+    expect(state().editingObjectId).toBeNull();
+    expect(find(added!.id)).toBeUndefined();
+  });
+
+  it("Style keeps a new sticky, empty as it is, for the Style peek", () => {
+    renderBoard();
+    act(() => state().setTool("sticky"));
+    tap(board(), 600, 500);
+    const placed = state().editingObjectId!;
+    expect(find(placed)).toMatchObject({ type: "sticky" });
+    tapButton(within(editBar()).getByRole("button", { name: "Style" }));
+    expect(state().editingObjectId).toBeNull();
+    expect(find(placed)).toBeDefined();
+    expect(useBoardChromeStore.getState().sheet).toBe("style");
   });
 
   it("has a mind map's Sibling and Promote off where its tree can't take them, as More does", () => {
