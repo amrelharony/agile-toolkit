@@ -41,6 +41,7 @@ import { groupSelection, type PatchStyles, type SelectionGroups } from "./shared
 import {
   BarLayoutProvider,
   ToolbarSeparator,
+  boardOf,
   controlBox,
   useBarLayout,
   type BarLayout,
@@ -430,7 +431,17 @@ function LockNotice({
       {onUnlock && (
         <button
           type="button"
-          onClick={onUnlock}
+          onClick={(e) => {
+            const button = e.currentTarget;
+            const board = boardOf(button);
+            onUnlock();
+            // Unlocked, the notice gives way to the controls and focus
+            // would drop to <body>: the board takes it instead.
+            setTimeout(() => {
+              const lost = !document.activeElement || document.activeElement === document.body;
+              if (!button.isConnected && lost) board?.focus({ preventScroll: true });
+            }, 0);
+          }}
           title="Unlock (Mod+L)"
           className={cn(
             controlBox(layout),

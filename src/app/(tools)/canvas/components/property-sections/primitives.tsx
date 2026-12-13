@@ -256,6 +256,16 @@ export const ChipButton = forwardRef<HTMLButtonElement, ChipButtonProps>(functio
   );
 });
 
+/**
+ * The board viewport a control of the bar sits in (role="application"),
+ * or null in the phone's sheet. Focus goes back there when a control
+ * takes itself away (Delete, Lock, Unlock): left on <body>, the board's
+ * unmodified keys (N, V, Delete, the arrows) would do nothing.
+ */
+export function boardOf(el: Element | null | undefined): HTMLElement | null {
+  return el?.closest<HTMLElement>('[role="application"]') ?? null;
+}
+
 /** The picked control in `root`, or its first control: where a popover's focus starts. */
 export function pickedOrFirst(root: HTMLElement | null): HTMLElement | null {
   if (!root) return null;

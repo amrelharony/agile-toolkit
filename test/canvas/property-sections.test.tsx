@@ -7,6 +7,7 @@
  * that patches for a viewer, the lock said out loud, and a ratchet on how
  * many tab stops each bar has.
  */
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { WhiteboardConnector, WhiteboardObject } from "@/lib/stores/workspace-types";
@@ -442,6 +443,63 @@ describe("the ⋯ menu", () => {
     fireEvent.keyDown(input, { key: "Escape" });
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole("button", { name: "More options" }))
+    );
+  });
+
+  /**
+   * The bar in a stand-in board (role="application", where the board's
+   * unmodified shortcuts listen), whose selection the actions change.
+   */
+  function LiveBar({ initial }: { initial: WhiteboardObject[] }) {
+    const [selection, setSelection] = useState(initial);
+    const actions: CanvasObjectActions = {
+      ...actionsMock(),
+      deleteSelected: () => setSelection([]),
+      toggleLock: () => setSelection((sel) => sel.map((o) => ({ ...o, locked: !o.locked }))),
+    };
+    return (
+      <div role="application" aria-label="Board" tabIndex={0}>
+        <PropertyPanel
+          selection={selection}
+          selectionBbox={{ x: 100, y: 200, w: 200, h: 160 }}
+          camera={{ x: 0, y: 0, zoom: 1 }}
+          viewportHeight={600}
+          onPatch={vi.fn()}
+          objectActions={actions}
+        />
+      </div>
+    );
+  }
+
+  it.each(["Delete", "Lock"])(
+    "puts focus on the board after %s takes ⋯ away, so its keys still work",
+    async (row) => {
+      render(
+        <BoardPortalHost>
+          <LiveBar initial={[stickyFixture()]} />
+        </BoardPortalHost>
+      );
+      const menu = openMore();
+      fireEvent.click(within(menu).getByRole("menuitem", { name: row }));
+      expect(screen.queryByRole("button", { name: "More options" })).toBeNull();
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole("application", { name: "Board" }))
+      );
+    }
+  );
+
+  it("puts focus on the board after Unlock takes itself away", async () => {
+    render(
+      <BoardPortalHost>
+        <LiveBar initial={[stickyFixture({ locked: true })]} />
+      </BoardPortalHost>
+    );
+    const unlock = screen.getByRole("button", { name: "Unlock" });
+    unlock.focus();
+    fireEvent.click(unlock);
+    expect(screen.getByRole("button", { name: "More options" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("application", { name: "Board" }))
     );
   });
 

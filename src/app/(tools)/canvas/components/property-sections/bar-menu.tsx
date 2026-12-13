@@ -24,7 +24,7 @@ import {
 import { BOARD_Z } from "../../lib/layers";
 import type { SelectionAction, SelectionActionId } from "../../hooks/use-selection-actions";
 import { useBoardPortal } from "../board-portal-host";
-import { ChipButton } from "./primitives";
+import { ChipButton, boardOf } from "./primitives";
 
 /** What a menu row can ask of the menu. */
 export interface BarMenuApi {
@@ -86,6 +86,8 @@ export function BarOverflowMenu({
 }) {
   const host = useBoardPortal();
   const triggerRef = useRef<HTMLButtonElement>(null);
+  // The board ⋯ sits in, kept as the menu opens: a row can take ⋯ away.
+  const boardRef = useRef<HTMLElement | null>(null);
   // The popover a row asked for, opened as the menu finishes closing.
   const pendingRef = useRef<string | null>(null);
   const [popover, setPopover] = useState<string | null>(null);
@@ -96,7 +98,11 @@ export function BarOverflowMenu({
   };
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu
+        onOpenChange={(open) => {
+          if (open) boardRef.current = boardOf(triggerRef.current);
+        }}
+      >
         <DropdownMenuTrigger asChild>
           <ChipButton ref={triggerRef} label="More options" chevron={false}>
             <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
@@ -114,9 +120,16 @@ export function BarOverflowMenu({
           onCloseAutoFocus={(e) => {
             const next = pendingRef.current;
             pendingRef.current = null;
-            if (!next) return;
+            if (next) {
+              e.preventDefault();
+              setPopover(next);
+              return;
+            }
+            // Back on ⋯, as Radix does, unless the row took it away:
+            // Delete empties the selection, Lock swaps ⋯ for Unlock.
+            if (triggerRef.current?.isConnected) return;
             e.preventDefault();
-            setPopover(next);
+            boardRef.current?.focus({ preventScroll: true });
           }}
         >
           {groups.map((g, i) => (
