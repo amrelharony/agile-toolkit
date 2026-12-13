@@ -115,10 +115,7 @@ export function ToolsSheet() {
         })}
       </Group>
       <div className="mt-4 space-y-1 border-t border-border pt-3">
-        <KeepToolSwitch
-          label="Keep tool selected"
-          hint="A tool stays on after each use, until you pick Select."
-        />
+        <KeepToolSwitch />
         {/* The dock's Pen slot opens this too, but at a large text size
             the dock has no room for Pen: this way in is always here. */}
         <button
@@ -150,11 +147,13 @@ export function ToolsSheet() {
 
 /**
  * The switch that keeps the armed tool on after each use (the chrome
- * store's keepToolLocked): in the Tools sheet for every tool, and in the
- * Sticky peek for a run of stickies. The dock's tool shows a lock while
- * it's on.
+ * store's keepToolLocked): in the Tools sheet, and in the Sticky peek for
+ * a run of stickies. One setting for every tool, so it has one name in
+ * both: called "Keep Sticky selected" in the peek, it read as Sticky's
+ * alone, and a Rectangle picked later stayed on with nothing saying why.
+ * The dock's tool shows a lock while it's on.
  */
-function KeepToolSwitch({ label, hint }: { label: string; hint: string }) {
+function KeepToolSwitch() {
   const keepToolLocked = useBoardChromeStore((s) => s.keepToolLocked);
   const setKeepToolLocked = useBoardChromeStore((s) => s.setKeepToolLocked);
   return (
@@ -166,8 +165,10 @@ function KeepToolSwitch({ label, hint }: { label: string; hint: string }) {
       className="flex w-full min-h-11 items-center gap-3 rounded-lg px-2 text-left text-sm text-text hover:bg-surface-deep"
     >
       <span className="min-w-0 flex-1">
-        {label}
-        <span className="block text-xs text-sub">{hint}</span>
+        Keep tool selected
+        <span className="block text-xs text-sub">
+          A tool stays on after each use, until you pick Select.
+        </span>
       </span>
       <span
         aria-hidden="true"
@@ -228,8 +229,9 @@ function PeekSwatch({
 /**
  * The Sticky's peek: a tap on the dock's Sticky while it's armed. Its six
  * colours, kept as the Sticky's own (lib/tool-styles) for every sticky
- * after, and the switch that keeps Sticky on for a run of them. The board
- * stays in use under it, so a colour picked, the next tap places one.
+ * after, and Keep tool selected (the Tools sheet's), for a run of them.
+ * The board stays in use under it, so a colour picked, the next tap
+ * places one.
  */
 export function StickyPeekSheet() {
   const open = useBoardChromeStore((s) => s.sheet === "sticky");
@@ -261,10 +263,7 @@ export function StickyPeekSheet() {
         ))}
       </div>
       <div className="mt-2">
-        <KeepToolSwitch
-          label="Keep Sticky selected"
-          hint="Place one sticky after another, until you pick Select."
-        />
+        <KeepToolSwitch />
       </div>
     </CanvasSheet>
   );

@@ -329,8 +329,10 @@ describe("ThumbDock", () => {
     expect(useCanvasStore.getState().stickyColor).toBe("#a5f3fc");
     expect(useCanvasStore.getState().toolStyles.sticky.color).toBe("#a5f3fc");
     expect(dot()).toHaveStyle({ background: "#a5f3fc" });
-    // Keep Sticky selected, for a run of them: a lock on the slot says so.
-    const keep = within(peek).getByRole("switch", { name: /Keep Sticky selected/ });
+    // Keep tool selected, for a run of them: a lock on the slot says so.
+    // The Tools sheet's own switch, by the same name: one setting, which
+    // keeps whatever tool is picked next on as well.
+    const keep = within(peek).getByRole("switch", { name: /^Keep tool selected/ });
     expect(keep).toHaveAttribute("aria-checked", "false");
     fireEvent.click(keep);
     expect(useBoardChromeStore.getState().keepToolLocked).toBe(true);
