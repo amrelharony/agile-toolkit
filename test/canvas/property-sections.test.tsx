@@ -1,0 +1,645 @@
+/**
+ * The property bar's sections (Canvas round 2, PR 1): a sticky's compact
+ * bar (one colour chip of the six pastels, Auto/S/M/L/XL, the "A" text
+ * colour and ⋯), controls that show what the selection has (pressed
+ * states, Auto for a note with no size of its own, Custom for a size off
+ * the steps), one separator between groups and none at an end, nothing
+ * that patches for a viewer, the lock said out loud, and a ratchet on how
+ * many tab stops each bar has.
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { WhiteboardConnector, WhiteboardObject } from "@/lib/stores/workspace-types";
+import {
+  cardFixture,
+  embedFixture,
+  frameFixture,
+  freehandFixture,
+  imageFixture,
+  kanbanFixture,
+  lineFixture,
+  shapeFixture,
+  stickyFixture,
+  textFixture,
+  timerFixture,
+  votingFixture,
+} from "./object-fixtures";
+import { setScroll } from "./scroll-metrics";
+
+import { PropertyPanel } from "@/app/(tools)/canvas/components/property-panel";
+import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
+import { BAR_BUDGET, planSections } from "@/app/(tools)/canvas/components/property-sections";
+import { STICKY_COLORS, colorName } from "@/app/(tools)/canvas/components/property-sections/shared";
+import { NO_SELECTION_ACTIONS } from "@/app/(tools)/canvas/hooks/use-selection-actions";
+import type { CanvasObjectActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
+import { stickyAutoFontSize } from "@/app/(tools)/canvas/lib/sticky-font";
+import { contrastRatio } from "@/app/(tools)/canvas/lib/color-contrast";
+import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
+
+afterEach(() => cleanup());
+
+const connectorFixture = (extra: Partial<WhiteboardConnector> = {}): WhiteboardConnector => ({
+  ...lineFixture("line"),
+  type: "connector",
+  fromId: "a",
+  toId: "b",
+  routing: "straight",
+  stroke: "#94a3b8",
+  strokeWidth: 2,
+  ...extra,
+});
+
+function actionsMock(): CanvasObjectActions {
+  return {
+    ...NO_SELECTION_ACTIONS,
+    deleteSelected: vi.fn(),
+    duplicate: vi.fn(),
+    bringToFront: vi.fn(),
+    sendToBack: vi.fn(),
+    toggleLock: vi.fn(),
+  };
+}
+
+function renderBar(
+  selection: WhiteboardObject[],
+  opts: {
+    mode?: "edit" | "readOnly";
+    actions?: CanvasObjectActions;
+    lockedIds?: ReadonlySet<string>;
+    onPickRandomSticky?: () => void;
+    onOpenCardDetail?: (id: string) => void;
+    onReconnect?: (end: "from" | "to") => void;
+  } = {}
+) {
+  const onPatch = vi.fn();
+  render(
+    <BoardPortalHost>
+      <PropertyPanel
+        selection={selection}
+        selectionBbox={{ x: 100, y: 200, w: 200, h: 160 }}
+        camera={{ x: 0, y: 0, zoom: 1 }}
+        viewportHeight={600}
+        onPatch={onPatch}
+        objectActions={opts.actions}
+        mode={opts.mode}
+        lockedIds={opts.lockedIds}
+        onPickRandomSticky={opts.onPickRandomSticky}
+        onOpenCardDetail={opts.onOpenCardDetail}
+        onReconnect={opts.onReconnect}
+      />
+    </BoardPortalHost>
+  );
+  return onPatch;
+}
+
+const bar = () => screen.getByRole("toolbar", { name: "Object properties" });
+const strip = () => bar().querySelector<HTMLElement>("[data-bar-strip]")!;
+
+/** Opens the ⋯ menu (Radix opens it on a primary pointer press). */
+function openMore() {
+  fireEvent.pointerDown(screen.getByRole("button", { name: "More options" }), {
+    button: 0,
+    ctrlKey: false,
+    pointerType: "mouse",
+  });
+  return screen.getByRole("menu");
+}
+
+/** Tab stops in the bar: what Tab lands on, a radiogroup counted once. */
+function tabStops(root: HTMLElement): HTMLElement[] {
+  return Array.from(
+    root.querySelectorAll<HTMLElement>("button, input, select, textarea, [tabindex]")
+  ).filter((el) => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled);
+}
+
+describe("separators", () => {
+  const cases: [string, WhiteboardObject[], number][] = [
+    // colour | size | A | ⋯
+    ["a sticky", [stickyFixture()], 3],
+    // fill | stroke | width + dashed | tags
+    ["a shape", [shapeFixture()], 3],
+    // colour | size | font | bold + align | tags
+    ["a text", [textFixture()], 4],
+    // stroke | width + dashed | routing + arrows | tags
+    ["a connector", [connectorFixture()], 3],
+    // sticky colour | fill | stroke | width + dashed | size | A | ⋯
+    ["a sticky and a shape", [stickyFixture(), shapeFixture()], 6],
+    // timer | tags
+    ["a timer", [timerFixture()], 1],
+    // the note only
+    ["an embed", [embedFixture()], 0],
+  ];
+
+  it.each(cases)("go between the groups %s gets, never at an end or two together", (_, sel, n) => {
+    renderBar(sel, { actions: actionsMock() });
+    const kids = Array.from(strip().children);
+    const isSep = (el: Element | undefined) => !!el?.hasAttribute("data-bar-separator");
+    expect(kids.filter(isSep)).toHaveLength(n);
+    expect(isSep(kids[0])).toBe(false);
+    expect(isSep(kids[kids.length - 1])).toBe(false);
+    kids.forEach((k, i) => {
+      if (isSep(k)) expect(isSep(kids[i + 1])).toBe(false);
+    });
+    // A section draws none of its own: every one is the bar's.
+    for (const s of Array.from(strip().querySelectorAll("[data-bar-separator]"))) {
+      expect(s.parentElement).toBe(strip());
+      expect(s).toHaveAttribute("role", "separator");
+    }
+  });
+
+  it("puts one before the touch Duplicate and Delete, outside the strip", () => {
+    renderBar([shapeFixture()], { actions: actionsMock() });
+    const group = screen.getByRole("group", { name: "Object actions" });
+    expect(group.firstElementChild).toHaveAttribute("data-bar-separator");
+  });
+});
+
+describe("a sticky's compact bar", () => {
+  it("is colour, size, text colour and ⋯, with Font and Tags in the menu", () => {
+    renderBar([stickyFixture({ color: "#fde68a" })], { actions: actionsMock() });
+    expect(screen.getByRole("button", { name: "Sticky colour: Yellow" })).toBeInTheDocument();
+    expect(screen.getByRole("radiogroup", { name: "Font size" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Text colour: Auto" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "More options" })).toBeInTheDocument();
+    // No row of swatches on the bar, no font buttons, no Tags button.
+    expect(within(bar()).queryByRole("group", { name: "Sticky colour" })).toBeNull();
+    expect(within(bar()).queryByRole("radiogroup", { name: "Font family" })).toBeNull();
+    expect(within(bar()).queryByRole("button", { name: "Tags" })).toBeNull();
+  });
+
+  it("offers a sticky only the six pastels, and a saturated one as a pressed Custom", () => {
+    const onPatch = renderBar([stickyFixture({ color: "#f59e0b" })]);
+    fireEvent.click(screen.getByRole("button", { name: "Sticky colour: Custom" }));
+    const group = screen.getByRole("group", { name: "Sticky colour" });
+    const names = within(group)
+      .getAllByRole("button")
+      .map((b) => b.getAttribute("aria-label"));
+    expect(names).toEqual([
+      ...STICKY_COLORS.map((c) => `Sticky colour ${colorName(c)}`),
+      "Sticky colour Custom",
+    ]);
+    expect(within(group).getByRole("button", { name: "Sticky colour Custom" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    // Its popover is the bar's, in the board's host over the chrome.
+    expect(screen.getByRole("dialog", { name: "Sticky colour" }).style.zIndex).toBe(
+      String(BOARD_Z.barPopover)
+    );
+    // Picking the colour it has already adds no undo step.
+    fireEvent.click(within(group).getByRole("button", { name: "Sticky colour Custom" }));
+    expect(onPatch).not.toHaveBeenCalled();
+  });
+
+  it("marks Auto on a note with no size of its own, with what that draws at", () => {
+    const note = stickyFixture({ w: 200, h: 160 });
+    const onPatch = renderBar([note]);
+    const auto = screen.getByRole("radio", { name: "Auto" });
+    expect(auto).toHaveAttribute("aria-checked", "true");
+    expect(auto).toHaveAttribute("title", `Auto · ${stickyAutoFontSize(200, 160)} px`);
+    // One tab stop: the picked segment.
+    expect(auto).toHaveAttribute("tabindex", "0");
+    expect(screen.getByRole("radio", { name: "Large" })).toHaveAttribute("tabindex", "-1");
+    expect(screen.getByRole("radio", { name: "Large" })).toHaveAttribute("title", "Large · 28 px");
+    fireEvent.click(screen.getByRole("radio", { name: "Large" }));
+    expect(onPatch).toHaveBeenLastCalledWith([{ id: note.id, patch: { fontSize: 28 } }]);
+    // Re-picking Auto does nothing.
+    fireEvent.click(auto);
+    expect(onPatch).toHaveBeenCalledTimes(1);
+  });
+
+  it("puts Auto back by clearing the size", () => {
+    const note = stickyFixture({ fontSize: 20 });
+    const onPatch = renderBar([note]);
+    expect(screen.getByRole("radio", { name: "Medium" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("radio", { name: "Auto" }));
+    expect(onPatch).toHaveBeenCalledWith([{ id: note.id, patch: { fontSize: undefined } }]);
+  });
+
+  it("shows an old size off the steps as Custom, marking no step", () => {
+    renderBar([stickyFixture({ fontSize: 16 })]);
+    for (const r of screen.getAllByRole("radio")) {
+      expect(r).toHaveAttribute("aria-checked", "false");
+    }
+    const custom = screen.getByRole("button", { name: "Custom size: 16 px" });
+    expect(custom).toHaveTextContent("Custom 16");
+    // Shown as set, as a pressed control is (it opens a popover: no aria-pressed).
+    expect(custom).toHaveClass("bg-accent/20", "text-accent");
+  });
+
+  it("sets a custom size from 10 to 96 px with the stepper", () => {
+    const note = stickyFixture({ fontSize: 16 });
+    const onPatch = renderBar([note]);
+    fireEvent.click(screen.getByRole("button", { name: "Custom size: 16 px" }));
+    const input = screen.getByRole("spinbutton", { name: "Font size in px" });
+    expect(document.activeElement).toBe(input);
+    expect(input).toHaveValue(16);
+    fireEvent.click(screen.getByRole("button", { name: "Larger" }));
+    expect(onPatch).toHaveBeenLastCalledWith([{ id: note.id, patch: { fontSize: 18 } }]);
+    fireEvent.change(input, { target: { value: "200" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onPatch).toHaveBeenLastCalledWith([{ id: note.id, patch: { fontSize: 96 } }]);
+  });
+
+  it("leaves the size as it was when the stepper is closed with Escape", () => {
+    const note = stickyFixture({ fontSize: 16 });
+    const onPatch = renderBar([note]);
+    const chip = screen.getByRole("button", { name: "Custom size: 16 px" });
+    fireEvent.click(chip);
+    const input = screen.getByRole("spinbutton", { name: "Font size in px" });
+    fireEvent.change(input, { target: { value: "50" } });
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByRole("spinbutton", { name: "Font size in px" })).toBeNull();
+    expect(document.activeElement).toBe(chip);
+    expect(onPatch).not.toHaveBeenCalled();
+  });
+
+  it("moves through the sizes with the arrow keys, picking as it goes", () => {
+    const note = stickyFixture();
+    const onPatch = renderBar([note]);
+    const auto = screen.getByRole("radio", { name: "Auto" });
+    auto.focus();
+    fireEvent.keyDown(auto, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(screen.getByRole("radio", { name: "Small" }));
+    expect(onPatch).toHaveBeenLastCalledWith([{ id: note.id, patch: { fontSize: 14 } }]);
+  });
+
+  it("gives a text S to XL, never Auto (its size is its own)", () => {
+    renderBar([textFixture({ fontSize: 28 })]);
+    const sizes = within(screen.getByRole("radiogroup", { name: "Font size" })).getAllByRole(
+      "radio"
+    );
+    expect(sizes.map((r) => r.getAttribute("aria-label"))).toEqual([
+      "Small",
+      "Medium",
+      "Large",
+      "Extra large",
+    ]);
+    expect(screen.getByRole("radio", { name: "Large" })).toHaveAttribute("aria-checked", "true");
+  });
+});
+
+describe("the text colour (A)", () => {
+  const inkNames = () =>
+    within(screen.getByRole("group", { name: "Text colour" }))
+      .getAllByRole("button")
+      .map((b) => b.getAttribute("aria-label"));
+
+  it("offers on a pastel only inks that read on it, Auto marked when unset", () => {
+    renderBar([stickyFixture({ color: "#fca5a5" })]);
+    fireEvent.click(screen.getByRole("button", { name: "Text colour: Auto" }));
+    expect(screen.getByRole("button", { name: "Text colour Auto" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    const offered = inkNames().slice(1);
+    expect(offered).not.toContain("Text colour White");
+    expect(offered.length).toBe(6);
+  });
+
+  it("offers White and no dark ink on a black note", () => {
+    renderBar([stickyFixture({ color: "#0b0f17" })]);
+    fireEvent.click(screen.getByRole("button", { name: "Text colour: Auto" }));
+    expect(inkNames()).toEqual(["Text colour Auto", "Text colour White"]);
+  });
+
+  it("offers only what reads on every selected note", () => {
+    renderBar([stickyFixture({ color: "#f59e0b" }), stickyFixture({ color: "#fde68a" })]);
+    fireEvent.click(screen.getByRole("button", { name: "Text colour: Auto" }));
+    expect(inkNames()).toEqual(["Text colour Auto", "Text colour Slate", "Text colour Maroon"]);
+    for (const ink of ["#334155", "#7f1d1d"]) {
+      expect(contrastRatio(ink, "#f59e0b")!).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("sets an ink, and Auto clears it", () => {
+    const note = stickyFixture({ color: "#fde68a", textColor: "#1e40af" });
+    const onPatch = renderBar([note]);
+    fireEvent.click(screen.getByRole("button", { name: "Text colour: Navy" }));
+    expect(screen.getByRole("button", { name: "Text colour Navy" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Text colour Auto" }));
+    expect(onPatch).toHaveBeenCalledWith([{ id: note.id, patch: { textColor: undefined } }]);
+  });
+
+  it("shows an ink that no longer reads as a pressed Custom", () => {
+    renderBar([stickyFixture({ color: "#fde68a", textColor: "#e5e7eb" })]);
+    fireEvent.click(screen.getByRole("button", { name: "Text colour: Custom" }));
+    expect(screen.getByRole("button", { name: "Text colour Custom" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+  });
+});
+
+describe("the ⋯ menu", () => {
+  it("has Font, Tags…, the selection's actions and Delete last", () => {
+    const actions = actionsMock();
+    renderBar([stickyFixture()], { actions });
+    const menu = openMore();
+    expect(
+      within(menu)
+        .getAllByRole("menuitemradio")
+        .map((i) => i.textContent)
+    ).toEqual(["Sans", "Serif", "Mono"]);
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((i) => i.textContent)
+    ).toEqual(["Tags…", "Lock", "Bring to front", "Send to back", "Duplicate", "Delete"]);
+    expect(menu.style.zIndex === "" ? menu.parentElement!.style.zIndex : menu.style.zIndex).toBe(
+      String(BOARD_Z.barPopover)
+    );
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Delete" }));
+    expect(actions.deleteSelected).toHaveBeenCalledTimes(1);
+  });
+
+  it("sets the font from its rows", () => {
+    const note = stickyFixture();
+    const onPatch = renderBar([note], { actions: actionsMock() });
+    const menu = openMore();
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Serif" }));
+    expect(onPatch).toHaveBeenCalledWith([
+      { id: note.id, patch: { fontFamily: "ui-serif, Georgia, serif" } },
+    ]);
+  });
+
+  it("opens Tags beside ⋯ once the menu has closed", async () => {
+    const onPatch = renderBar([stickyFixture({ tags: ["alpha"] })], { actions: actionsMock() });
+    const menu = openMore();
+    fireEvent.click(within(menu).getByRole("menuitem", { name: /Tags/ }));
+    const popover = await screen.findByRole("dialog", { name: "Tags" });
+    expect(popover.style.zIndex).toBe(String(BOARD_Z.barPopover));
+    const input = within(popover).getByRole("textbox", { name: "Add tag" });
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    fireEvent.change(input, { target: { value: "beta" } });
+    fireEvent.submit(input.closest("form")!);
+    expect(onPatch).toHaveBeenCalledWith([
+      expect.objectContaining({ patch: { tags: ["alpha", "beta"] } }),
+    ]);
+    // Escape closes it, focus back on ⋯.
+    fireEvent.keyDown(input, { key: "Escape" });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "More options" }))
+    );
+  });
+
+  it("isn't there for a sticky that's all locked: Unlock stands in", () => {
+    renderBar([stickyFixture({ locked: true })], { actions: actionsMock() });
+    expect(screen.queryByRole("button", { name: "More options" })).toBeNull();
+    expect(
+      within(screen.getByRole("group", { name: "Locked" })).getByRole("button", { name: "Unlock" })
+    ).toBeInTheDocument();
+  });
+});
+
+describe("pressed states", () => {
+  it("shows a text's Bold and alignment", () => {
+    renderBar([textFixture({ fontWeight: 700, align: "center" })]);
+    expect(screen.getByRole("button", { name: "Bold" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("radio", { name: "Align center" })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+    expect(screen.getByRole("radio", { name: "Align left" })).toHaveAttribute(
+      "aria-checked",
+      "false"
+    );
+  });
+
+  it("shows a connector's routing as an icon, and its arrowheads", () => {
+    const onPatch = renderBar([
+      connectorFixture({ routing: "orthogonal", arrowEnd: true, arrowStart: false }),
+    ]);
+    const routing = screen.getByRole("radiogroup", { name: "Routing" });
+    expect(
+      within(routing)
+        .getAllByRole("radio")
+        .map((r) => r.getAttribute("aria-label"))
+    ).toEqual(["Straight", "Elbow", "Curved"]);
+    expect(within(routing).getByRole("radio", { name: "Elbow" })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+    // Icons, not the first letter of a word.
+    expect(
+      within(routing).getByRole("radio", { name: "Elbow" }).querySelector("svg")
+    ).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Arrow at end" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(screen.getByRole("button", { name: "Arrow at start" })).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+    fireEvent.click(within(routing).getByRole("radio", { name: "Curved" }));
+    expect(onPatch).toHaveBeenCalledWith([
+      expect.objectContaining({ patch: { routing: "curved" } }),
+    ]);
+  });
+
+  it("shows the stroke width and dashed", () => {
+    renderBar([lineFixture("line", { strokeWidth: 4, dashed: true })]);
+    expect(screen.getByRole("button", { name: "Stroke width 4" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(screen.getByRole("button", { name: "Stroke width 2" })).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+    expect(screen.getByRole("button", { name: "Toggle dashed stroke" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+  });
+
+  it("shows the timer, voting and kanban presets a widget has", () => {
+    renderBar([timerFixture({ durationSec: 300 })]);
+    expect(screen.getByRole("button", { name: "Set 300 seconds" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(screen.getByRole("button", { name: "Set 60 seconds" })).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+    cleanup();
+    renderBar([votingFixture({ options: ["1", "2", "3", "5", "8", "13", "?"] })]);
+    const voting = screen.getByRole("group", { name: "Voting options" });
+    const pressed = within(voting)
+      .getAllByRole("button")
+      .filter((b) => b.getAttribute("aria-pressed") === "true");
+    expect(pressed.length).toBeLessThanOrEqual(1);
+    cleanup();
+    renderBar([kanbanFixture({ columns: ["todo", "in_progress", "done"] })]);
+    expect(screen.getByRole("button", { name: "3 columns" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(screen.getByRole("button", { name: "4 columns" })).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+  });
+
+  it("gives shapes, lines, connectors and pen strokes one Stroke row", () => {
+    const onPatch = renderBar([
+      shapeFixture(),
+      lineFixture(),
+      connectorFixture(),
+      freehandFixture(),
+    ]);
+    expect(screen.getAllByRole("group", { name: "Stroke" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Stroke Red" }));
+    expect(onPatch).toHaveBeenCalledTimes(1);
+    expect(onPatch.mock.calls[0][0]).toHaveLength(4);
+  });
+});
+
+describe("a viewer or a commenter", () => {
+  it("gets no swatches and nothing that patches, only a card's Details", () => {
+    const open = vi.fn();
+    const card = cardFixture();
+    renderBar([card], { mode: "readOnly", onOpenCardDetail: open });
+    expect(bar().querySelector("[data-swatch-dot]")).toBeNull();
+    expect(
+      within(bar())
+        .getAllByRole("button")
+        .map((b) => b.textContent)
+    ).toEqual(["Details"]);
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    expect(open).toHaveBeenCalledWith(card.id);
+  });
+
+  it("gets the random pick on two stickies, and no bar for one", () => {
+    renderBar([stickyFixture(), stickyFixture()], {
+      mode: "readOnly",
+      onPickRandomSticky: vi.fn(),
+    });
+    expect(
+      within(bar())
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("aria-label"))
+    ).toEqual(["Pick a random sticky"]);
+    cleanup();
+    renderBar([stickyFixture()], { mode: "readOnly" });
+    expect(screen.queryByRole("toolbar", { name: "Object properties" })).toBeNull();
+  });
+});
+
+describe("locked objects", () => {
+  it("says a selection that's all locked is, with Unlock (the board's toggleLock)", () => {
+    const actions = actionsMock();
+    renderBar([shapeFixture("rect", { locked: true })], { actions });
+    const group = screen.getByRole("group", { name: "Locked" });
+    expect(screen.queryByRole("group", { name: "Fill" })).toBeNull();
+    fireEvent.click(within(group).getByRole("button", { name: "Unlock" }));
+    expect(actions.toggleLock).toHaveBeenCalledTimes(1);
+  });
+
+  it("changes the rest and says how many it skips", () => {
+    const a = shapeFixture("rect", { locked: true });
+    const b = shapeFixture("rect");
+    const onPatch = renderBar([a, b], { lockedIds: new Set([a.id]), actions: actionsMock() });
+    expect(bar()).toHaveTextContent("1 locked skipped");
+    fireEvent.click(screen.getByRole("button", { name: "Fill Red" }));
+    expect(onPatch).toHaveBeenCalledWith([{ id: b.id, patch: { fill: "#f87171" } }]);
+  });
+
+  it("reads the lock from the objects when no ids are given", () => {
+    const plan = planSections([shapeFixture("rect", { locked: true }), shapeFixture()]);
+    expect(plan.lockedCount).toBe(1);
+    expect(plan.sel.shapes).toHaveLength(1);
+    expect(plan.allLocked).toBe(false);
+  });
+});
+
+describe("the mouse wheel over the bar", () => {
+  it("scrolls it sideways, and the page doesn't get the wheel", () => {
+    renderBar([shapeFixture(), textFixture()]);
+    const s = strip();
+    setScroll(s, { scrollLeft: 0, clientWidth: 300, scrollWidth: 900 });
+    const wheel = new WheelEvent("wheel", { deltaY: 120, bubbles: true, cancelable: true });
+    act(() => {
+      s.firstElementChild!.dispatchEvent(wheel);
+    });
+    expect(s.scrollLeft).toBe(120);
+    expect(wheel.defaultPrevented).toBe(true);
+    // A line-mode wheel (Firefox): 3 lines.
+    act(() => {
+      s.dispatchEvent(
+        new WheelEvent("wheel", { deltaY: 3, deltaMode: 1, bubbles: true, cancelable: true })
+      );
+    });
+    expect(s.scrollLeft).toBe(120 + 48);
+  });
+
+  it("fades an end that hides controls", () => {
+    renderBar([shapeFixture(), textFixture()]);
+    const s = strip();
+    setScroll(s, { scrollLeft: 0, clientWidth: 300, scrollWidth: 900 });
+    act(() => {
+      s.dispatchEvent(new Event("scroll"));
+    });
+    expect(s).toHaveClass("[mask-image:var(--scroll-fade)]");
+    const fade = () => s.style.getPropertyValue("--scroll-fade");
+    // The far end fades; the near one, with nothing before it, doesn't.
+    expect(fade()).toMatch(/transparent 100%/);
+    expect(fade()).not.toMatch(/to right, transparent 0/);
+    setScroll(s, { scrollLeft: 600 });
+    act(() => {
+      s.dispatchEvent(new Event("scroll"));
+    });
+    expect(fade()).toMatch(/to right, transparent 0/);
+    expect(fade()).not.toMatch(/transparent 100%/);
+  });
+
+  it("marks the bar for the board's wheel zoom to leave alone", () => {
+    renderBar([shapeFixture()]);
+    expect(bar()).toHaveAttribute("data-board-bar");
+  });
+});
+
+describe("BAR_BUDGET", () => {
+  const cases: [keyof typeof BAR_BUDGET, WhiteboardObject[]][] = [
+    ["sticky", [stickyFixture()]],
+    ["shape", [shapeFixture()]],
+    ["text", [textFixture()]],
+    ["line", [lineFixture()]],
+    ["connector", [connectorFixture()]],
+    ["freehand", [freehandFixture()]],
+    ["frame", [frameFixture()]],
+    ["card", [cardFixture()]],
+    ["timer", [timerFixture()]],
+    ["voting", [votingFixture()]],
+    ["kanban", [kanbanFixture()]],
+    ["embed", [embedFixture()]],
+    ["image", [imageFixture()]],
+  ];
+
+  it.each(cases)("holds a %s's bar to its tab stops", (kind, selection) => {
+    renderBar(selection, {
+      actions: actionsMock(),
+      onPickRandomSticky: kind === "sticky" ? vi.fn() : undefined,
+      onOpenCardDetail: vi.fn(),
+      onReconnect: kind === "connector" ? vi.fn() : undefined,
+    });
+    expect(tabStops(bar()).length).toBeLessThanOrEqual(BAR_BUDGET[kind]);
+  });
+
+  it("keeps a sticky's bar to 6, whatever its size and colours", () => {
+    expect(BAR_BUDGET.sticky).toBeLessThanOrEqual(6);
+    for (const selection of [
+      [stickyFixture({ fontSize: 16, color: "#f59e0b", textColor: "#ff00aa" })],
+      [stickyFixture(), stickyFixture({ color: "#bef264", fontSize: 40 })],
+    ]) {
+      renderBar(selection, { actions: actionsMock(), onPickRandomSticky: vi.fn() });
+      expect(tabStops(bar()).length).toBeLessThanOrEqual(BAR_BUDGET.sticky);
+      cleanup();
+    }
+  });
+});

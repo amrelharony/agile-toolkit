@@ -15,6 +15,7 @@ vi.mock("@/app/(tools)/canvas/canvas-client", () => ({ CanvasClient: () => null 
 
 import * as canvasPage from "@/app/(tools)/canvas/page";
 import { useBoardPinchGuard } from "@/app/(tools)/canvas/hooks/use-board-pinch-guard";
+import { useWheelZoom } from "@/app/(tools)/canvas/hooks/use-pan-zoom-controls";
 
 describe("/canvas viewport", () => {
   it("leaves browser zoom on for the page", () => {
@@ -87,5 +88,53 @@ describe("useBoardPinchGuard", () => {
     const pinch = touchMove(2);
     board.dispatchEvent(pinch);
     expect(pinch.defaultPrevented).toBe(false);
+  });
+});
+
+function WheelHarness({ setCamera }: { setCamera: (cam: unknown) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const rectRef = useRef<DOMRect | null>({ left: 0, top: 0 } as DOMRect);
+  useWheelZoom({
+    viewportRef: ref,
+    viewportRectRef: rectRef,
+    camera: { x: 0, y: 0, zoom: 1 },
+    throttledSetCamera: setCamera,
+    presentationFrameIndex: null,
+  });
+  return (
+    <div ref={ref} data-testid="board">
+      <div data-board-bar="">
+        <button type="button" data-testid="in-bar">
+          Bold
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const wheelEvent = () =>
+  new WheelEvent("wheel", {
+    deltaY: 100,
+    bubbles: true,
+    cancelable: true,
+    clientX: 10,
+    clientY: 10,
+  });
+
+describe("the board's wheel zoom", () => {
+  it("zooms under the wheel on the board", () => {
+    const setCamera = vi.fn();
+    render(<WheelHarness setCamera={setCamera} />);
+    const e = wheelEvent();
+    screen.getByTestId("board").dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+    expect(setCamera).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a wheel over the property bar to the bar, which scrolls sideways", () => {
+    const setCamera = vi.fn();
+    render(<WheelHarness setCamera={setCamera} />);
+    screen.getByTestId("in-bar").dispatchEvent(wheelEvent());
+    expect(setCamera).not.toHaveBeenCalled();
   });
 });

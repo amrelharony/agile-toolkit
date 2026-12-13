@@ -531,6 +531,12 @@ export function WhiteboardCanvas({
     () => selection.map((id) => objectsById.get(id)).filter((o): o is WhiteboardObject => !!o),
     [selection, objectsById]
   );
+  // Which of them are locked: the property bar and the Style sheet leave
+  // their style alone (onPatchStyles skips them) and say so.
+  const selectedLockedIds = useMemo(
+    () => new Set(selectedObjects.filter((o) => o.locked).map((o) => o.id)),
+    [selectedObjects]
+  );
   // Top z across the board — refreshed only when the object array
   // identity changes. Replaces the prior `nextZAbove(objects)` calls,
   // which were O(n) per invocation and got hot on pointer-down for
@@ -2222,6 +2228,8 @@ export function WhiteboardCanvas({
             onPatch={onPatchStyles}
             onOpenCardDetail={setCardDetailId}
             objectActions={readOnly ? undefined : objectActions}
+            mode={readOnly ? "readOnly" : "edit"}
+            lockedIds={selectedLockedIds}
             onPickRandomSticky={randomStickies.length >= 2 ? onPickRandomSticky : undefined}
             onReconnect={readOnly ? undefined : reconnectSelected}
             isCoarse={inputClass.isCoarse}
@@ -2254,6 +2262,8 @@ export function WhiteboardCanvas({
             selection={selectedObjects}
             onPatch={onPatchStyles}
             onOpenCardDetail={setCardDetailId}
+            lockedIds={selectedLockedIds}
+            actions={objectActions}
           />
           <MoreSheet
             boardId={boardId}

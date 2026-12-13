@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { frameFixture, shapeFixture, stickyFixture } from "./object-fixtures";
+import { frameFixture, shapeFixture, stickyFixture, textFixture } from "./object-fixtures";
 import { stubBoardLayout } from "./touch-harness";
 
 // For the whole board (WhiteboardCanvas), in the align bar's touch case.
@@ -132,53 +132,81 @@ describe("PropertyPanel inside the stage", () => {
 });
 
 describe("PropertyPanel touch sizes", () => {
-  const renderSticky = (onPatch = vi.fn()) =>
+  const renderWith = (
+    selection: Parameters<typeof PropertyPanel>[0]["selection"],
+    onPatch = vi.fn()
+  ) =>
     render(
-      <PropertyPanel
-        selection={[stickyFixture()]}
-        selectionBbox={{ x: 100, y: 200, w: 200, h: 160 }}
-        camera={{ x: 0, y: 0, zoom: 1 }}
-        viewportHeight={600}
-        onPatch={onPatch}
-      />
+      <BoardPortalHost>
+        <PropertyPanel
+          selection={selection}
+          selectionBbox={{ x: 100, y: 200, w: 200, h: 160 }}
+          camera={{ x: 0, y: 0, zoom: 1 }}
+          viewportHeight={600}
+          onPatch={onPatch}
+        />
+      </BoardPortalHost>
     );
 
-  it("gives every colour swatch a 44 px touch target around a small dot", () => {
-    renderSticky();
-    for (const name of ["Sticky color", "Text"]) {
-      const swatches = within(screen.getByRole("group", { name })).getAllByRole("button");
-      expect(swatches.length).toBeGreaterThan(5);
-      for (const b of swatches) {
-        expect(b).toHaveClass("pointer-coarse:h-11", "pointer-coarse:w-11", "shrink-0");
-        // The visible dot: 14 px with a mouse (unchanged), 20 px on touch.
-        const dot = b.firstElementChild as HTMLElement;
-        expect(dot).toHaveClass("w-3.5", "h-3.5", "rounded-full", "pointer-coarse:w-5");
-        expect(dot).toHaveAttribute("aria-hidden", "true");
-      }
+  const expectTouchSwatches = (group: HTMLElement) => {
+    const swatches = within(group).getAllByRole("button");
+    expect(swatches.length).toBeGreaterThan(5);
+    for (const b of swatches) {
+      expect(b).toHaveClass("pointer-coarse:h-11", "pointer-coarse:w-11", "shrink-0");
+      // The visible dot: 14 px with a mouse (unchanged), 20 px on touch.
+      const dot = b.firstElementChild as HTMLElement;
+      expect(dot).toHaveClass("w-3.5", "h-3.5", "rounded-full", "pointer-coarse:w-5");
+      expect(dot).toHaveAttribute("aria-hidden", "true");
     }
+  };
+
+  it("gives every colour swatch a 44 px touch target around a small dot", () => {
+    renderWith([shapeFixture()]);
+    for (const name of ["Fill", "Stroke"]) expectTouchSwatches(screen.getByRole("group", { name }));
+  });
+
+  it("gives a sticky's colours, in its colour chip's popover, the same targets", () => {
+    renderWith([stickyFixture({ color: "#bef264" })]);
+    fireEvent.click(screen.getByRole("button", { name: "Sticky colour: Lime" }));
+    expectTouchSwatches(screen.getByRole("group", { name: "Sticky colour" }));
   });
 
   it("swatches still set the colour", () => {
     const onPatch = vi.fn();
-    renderSticky(onPatch);
-    fireEvent.click(screen.getByRole("button", { name: "Sticky color Coral" }));
+    renderWith([stickyFixture({ color: "#bef264" })], onPatch);
+    fireEvent.click(screen.getByRole("button", { name: "Sticky colour: Lime" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sticky colour Coral" }));
     expect(onPatch).toHaveBeenCalledWith([
       expect.objectContaining({ patch: { color: "#fca5a5" } }),
     ]);
+    // The popover closes on a pick.
+    expect(screen.queryByRole("group", { name: "Sticky colour" })).not.toBeInTheDocument();
   });
 
   it("makes font size, font family and Tags 44 px on touch", () => {
-    renderSticky();
+    renderWith([textFixture({ fontSize: 20 })]);
     const buttons = [
-      ...within(screen.getByRole("group", { name: "Font size" })).getAllByRole("button"),
-      ...within(screen.getByRole("group", { name: "Font family" })).getAllByRole("button"),
+      ...within(screen.getByRole("radiogroup", { name: "Font size" })).getAllByRole("radio"),
+      ...within(screen.getByRole("radiogroup", { name: "Font family" })).getAllByRole("radio"),
+      screen.getByRole("button", { name: "Custom size" }),
       screen.getByRole("button", { name: "Tags" }),
     ];
     for (const b of buttons) {
       expect(b).toHaveClass("pointer-coarse:min-h-11", "pointer-coarse:min-w-11");
     }
     // Desktop density unchanged.
-    expect(screen.getByRole("button", { name: "Font size 16" })).toHaveClass("h-6", "min-w-[22px]");
+    expect(screen.getByRole("radio", { name: "Medium" })).toHaveClass("h-6", "min-w-6");
+  });
+
+  it("makes a sticky's chips 44 px on touch", () => {
+    renderWith([stickyFixture()]);
+    for (const name of [/^Sticky colour/, /^Text colour/, "Custom size", "More options"]) {
+      expect(screen.getByRole("button", { name })).toHaveClass(
+        "pointer-coarse:min-h-11",
+        "pointer-coarse:min-w-11",
+        "h-7"
+      );
+    }
   });
 });
 
@@ -197,7 +225,8 @@ describe("PropertyPanel colour swatches", () => {
   it("names each colour rather than reading out its hex", () => {
     renderWith([shapeFixture("rect", { fill: "#f59e0b" })]);
     const fill = screen.getByRole("group", { name: "Fill" });
-    expect(within(fill).getByRole("button", { name: "Fill Yellow" })).toBeInTheDocument();
+    // #f59e0b is Amber: Yellow is the sticky's pastel.
+    expect(within(fill).getByRole("button", { name: "Fill Amber" })).toBeInTheDocument();
     expect(within(fill).getByRole("button", { name: "Fill None" })).toBeInTheDocument();
     for (const b of within(fill).getAllByRole("button")) {
       expect(b.getAttribute("aria-label")).not.toMatch(/#/);
@@ -207,10 +236,10 @@ describe("PropertyPanel colour swatches", () => {
   it("presses the selection's colour, with a check mark high contrast keeps", () => {
     renderWith([shapeFixture("rect", { fill: "#f59e0b", stroke: "#94a3b8" })]);
     const fill = screen.getByRole("group", { name: "Fill" });
-    const yellow = within(fill).getByRole("button", { name: "Fill Yellow" });
-    expect(yellow).toHaveAttribute("aria-pressed", "true");
+    const amber = within(fill).getByRole("button", { name: "Fill Amber" });
+    expect(amber).toHaveAttribute("aria-pressed", "true");
     // Drawn in the text colour inside the dot, not a ring (a shadow).
-    expect(yellow.querySelector("[data-swatch-check]")).not.toBeNull();
+    expect(amber.querySelector("[data-swatch-check]")).not.toBeNull();
     const red = within(fill).getByRole("button", { name: "Fill Red" });
     expect(red).toHaveAttribute("aria-pressed", "false");
     expect(red.querySelector("[data-swatch-check]")).toBeNull();
@@ -247,8 +276,19 @@ describe("PropertyPanel colour swatches", () => {
   });
 
   it("presses a sticky's colour by name", () => {
-    renderWith([stickyFixture({ color: "#bef264" })]);
-    expect(screen.getByRole("button", { name: "Sticky color Lime" })).toHaveAttribute(
+    render(
+      <BoardPortalHost>
+        <PropertyPanel
+          selection={[stickyFixture({ color: "#bef264" })]}
+          selectionBbox={{ x: 100, y: 200, w: 200, h: 160 }}
+          camera={{ x: 0, y: 0, zoom: 1 }}
+          viewportHeight={600}
+          onPatch={vi.fn()}
+        />
+      </BoardPortalHost>
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Sticky colour: Lime" }));
+    expect(screen.getByRole("button", { name: "Sticky colour Lime" })).toHaveAttribute(
       "aria-pressed",
       "true"
     );
@@ -261,7 +301,7 @@ describe("PropertyPanel Tags popover", () => {
     render(
       <BoardPortalHost>
         <PropertyPanel
-          selection={[stickyFixture({ tags: ["alpha"] })]}
+          selection={[shapeFixture("rect", { tags: ["alpha"] })]}
           selectionBbox={{ x: 100, y: 200, w: 200, h: 160 }}
           camera={{ x: 0, y: 0, zoom: 1 }}
           viewportHeight={600}
@@ -278,7 +318,7 @@ describe("PropertyPanel Tags popover", () => {
     expect(host!.contains(popover)).toBe(true);
     // Not inside the bar, whose overflow cut the old popover off.
     expect(trigger.closest("[class*='overflow-x-auto']")?.contains(popover)).toBe(false);
-    expect(popover.style.zIndex).toBe(String(BOARD_Z.tagsPopover));
+    expect(popover.style.zIndex).toBe(String(BOARD_Z.barPopover));
     // The input takes focus, as before; a new tag goes on the selection.
     const input = within(popover).getByRole("textbox", { name: "Add tag" });
     expect(document.activeElement).toBe(input);
@@ -356,8 +396,9 @@ describe("the align bar", () => {
       top: 150 + HANDLE_REACH_COARSE.below + 4,
       below: true,
     });
-    // A mouse's handles reach no further than before: its bars are where they were.
-    expect(propertyBarSpan(sel, camera, 600, false, 0)).toEqual({ top: 144, bottom: 178 });
+    // A mouse's handles reach no further than before.
+    // The property bar now keeps clear of the rotation knob too (70 px over the top).
+    expect(propertyBarSpan(sel, camera, 600, false, 0)).toEqual({ top: 130, bottom: 164 });
     expect(alignBarTop(sel, camera, 600, 0, null, false)).toBe(312);
     expect(anchorScreenY({ ...sel, y: 50 }, camera, 600, false)).toEqual({ top: 158, below: true });
   });

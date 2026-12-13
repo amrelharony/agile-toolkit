@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
-import { stickyFixture } from "./object-fixtures";
+import { shapeFixture, stickyFixture } from "./object-fixtures";
 
 /**
  * Phone object actions (mobile audit #1): Delete, Duplicate, Undo and Redo
@@ -24,6 +24,7 @@ import { PropertyPanel } from "@/app/(tools)/canvas/components/property-panel";
 import { HANDLE_REACH_COARSE } from "@/app/(tools)/canvas/lib/handle-subset";
 import { ZoomControls } from "@/app/(tools)/canvas/components/zoom-controls";
 import { CanvasObjectMenu } from "@/app/(tools)/canvas/components/canvas-object-menu";
+import { NO_SELECTION_ACTIONS } from "@/app/(tools)/canvas/hooks/use-selection-actions";
 import { dispatchCanvasLongPress } from "@/app/(tools)/canvas/hooks/use-canvas-touch-gestures";
 import { FORCE_COMPACT_ATTR } from "@/lib/layout/breakpoints";
 import { GestureHarness, touchPointer } from "./touch-harness";
@@ -129,10 +130,13 @@ describe("useCanvasShortcuts object actions", () => {
 });
 
 describe("PropertyPanel object actions", () => {
-  const panel = (objectActions?: Pick<CanvasObjectActions, "duplicate" | "deleteSelected">) =>
+  const panel = (
+    objectActions?: CanvasObjectActions,
+    selection: WhiteboardObject[] = [shapeFixture()]
+  ) =>
     render(
       <PropertyPanel
-        selection={[stickyFixture()]}
+        selection={selection}
         selectionBbox={{ x: 100, y: 200, w: 200, h: 160 }}
         camera={{ x: 0, y: 0, zoom: 1 }}
         viewportHeight={600}
@@ -142,11 +146,13 @@ describe("PropertyPanel object actions", () => {
     );
 
   it("ends the selection bar with Duplicate and Delete for touch", () => {
-    const actions = { duplicate: vi.fn(), deleteSelected: vi.fn() };
+    const actions = { ...NO_SELECTION_ACTIONS, duplicate: vi.fn(), deleteSelected: vi.fn() };
     panel(actions);
     const group = screen.getByRole("group", { name: "Object actions" });
-    // Touch only, and pinned in view when the bar scrolls sideways.
-    expect(group).toHaveClass("hidden", "pointer-coarse:flex", "sticky", "right-0");
+    // Touch only, and out of the scrolling strip, so in view when the
+    // bar scrolls sideways.
+    expect(group).toHaveClass("hidden", "pointer-coarse:flex");
+    expect(group.closest("[data-bar-strip]")).toBeNull();
     const duplicate = within(group).getByRole("button", { name: "Duplicate selection" });
     const remove = within(group).getByRole("button", { name: "Delete selection" });
     for (const b of [duplicate, remove]) expect(b).toHaveClass("w-11", "h-11");
@@ -159,9 +165,18 @@ describe("PropertyPanel object actions", () => {
     expect(bar.lastElementChild).toBe(group);
   });
 
+  it("leaves a sticky's Duplicate and Delete to its ⋯ menu", () => {
+    panel({ ...NO_SELECTION_ACTIONS, duplicate: vi.fn(), deleteSelected: vi.fn() }, [
+      stickyFixture(),
+    ]);
+    expect(screen.queryByRole("group", { name: "Object actions" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "More options" })).toBeInTheDocument();
+  });
+
   it("sits higher on touch, clear of the rotation handle", () => {
-    // The bbox top is at y 200. With a mouse the bar keeps its 56 px
-    // slot; on touch its 44 px buttons make it ~50 px tall, and it ends
+    // The bbox top is at y 200. With a mouse the bar takes 70 px: its
+    // 34 px, the rotation knob 24 px out (half its 12 px dot past that)
+    // and 6 px of air. On touch its 44 px buttons make it ~50 px tall, and it ends
     // 4 px over the rotation knob's 44 px target (36 px above the object,
     // over the bar in z), which would otherwise take its taps.
     const props = {
@@ -173,7 +188,7 @@ describe("PropertyPanel object actions", () => {
     };
     const { rerender } = render(<PropertyPanel {...props} />);
     const bar = screen.getByRole("toolbar", { name: "Object properties" });
-    expect(bar.style.top).toBe("144px");
+    expect(bar.style.top).toBe("130px");
     rerender(<PropertyPanel {...props} isCoarse />);
     expect(bar.style.top).toBe(`${200 - HANDLE_REACH_COARSE.above - 4 - 50}px`);
     // No room above on touch: below the selection instead, past the

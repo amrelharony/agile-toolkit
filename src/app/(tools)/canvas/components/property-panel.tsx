@@ -15,18 +15,39 @@
  * update immediately. The controls themselves are the sections in
  * ./property-sections (what each type can edit is listed there); this
  * file places them over the selection.
+ *
+ * A viewer or a commenter gets only what changes nothing (a card's
+ * Details, the random pick); a selection with none of that gets no bar.
+ * The mouse wheel over the bar scrolls it sideways rather than zooming
+ * the board under it, and an end that hides controls fades out.
  */
 
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefCallback,
+} from "react";
 import { ArrowLeftToLine, ArrowRightToLine, CopyPlus, Trash2, Dices } from "lucide-react";
 import type { Camera, Rect } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { CanvasObjectActions } from "../hooks/use-canvas-shortcuts";
 import { cn } from "@/lib/utils";
 import { NO_CHROME_INSETS, type ChromeInsets } from "../hooks/use-stage-chrome-insets";
+import { scrollFadeMask, scrollFadeStyle, useScrollEdges } from "../hooks/use-scroll-edges";
 import { BOARD_Z } from "../lib/layers";
-import { HANDLE_REACH_COARSE } from "../lib/handle-subset";
-import { PropertySections } from "./property-sections";
+import { HANDLE_REACH_COARSE, HANDLE_SIZE_FINE, ROTATE_OFFSET_FINE } from "../lib/handle-subset";
+import {
+  PropertySections,
+  ToolbarSeparator,
+  planHasContent,
+  planSections,
+  type BarGroup,
+  type PropertyBarMode,
+} from "./property-sections";
 import { useCanvasStore } from "../use-canvas-store";
 
 interface PropertyPanelProps {
@@ -45,10 +66,15 @@ interface PropertyPanelProps {
   /** Open the card detail modal. Surface as a pill on the panel when a
    * single card is selected. */
   onOpenCardDetail?: (cardId: string) => void;
-  /** Duplicate / Delete for the selection — the board's own Cmd+D and
-   * Delete handlers. Shown as 44 px buttons on coarse pointers only (a
-   * phone has no keyboard); omitted in read-only views. */
-  objectActions?: Pick<CanvasObjectActions, "duplicate" | "deleteSelected">;
+  /** The board's own handlers for the selection (Cmd+D, Delete, Mod+L …):
+   * a sticky's ⋯ menu and Unlock use them, and coarse pointers get
+   * Duplicate and Delete as 44 px buttons (a phone has no keyboard) on a
+   * bar with no ⋯. Omitted in read-only views. */
+  objectActions?: CanvasObjectActions;
+  /** "readOnly" for a viewer or a commenter: only what changes nothing shows. */
+  mode?: PropertyBarMode;
+  /** The selected objects that are locked: the controls leave them as they are. */
+  lockedIds?: ReadonlySet<string>;
   /** Select one sticky at random from the selection (lib/whiteboard/random-sticky);
    * given only when there are two or more to pick between. */
   onPickRandomSticky?: () => void;
@@ -76,8 +102,12 @@ const BAR_H_FINE = 34;
 const BAR_H_COARSE = 50;
 /** Gap kept between the bar and a finger's handle targets, px. */
 const HANDLE_GAP = 4;
-/** Room the bar takes above the selection: its height plus a margin. */
-const BAR_SPACE_FINE = 56;
+/**
+ * Room the bar takes above the selection: its height, then the rotation
+ * knob (24 px over the top edge, half its 12 px dot above that) and 6 px
+ * of air, so the bar never sits on the knob.
+ */
+const BAR_SPACE_FINE = BAR_H_FINE + ROTATE_OFFSET_FINE + (HANDLE_SIZE_FINE + 4) / 2 + 6;
 /**
  * On touch the bar's 44 px buttons make it about 50 px tall, and it must
  * end above the rotation knob's 44 px target (centred 36 px over the
@@ -192,6 +222,8 @@ function PropertyPanelImpl({
   onPatch,
   onOpenCardDetail,
   objectActions,
+  mode = "edit",
+  lockedIds,
   onPickRandomSticky,
   onReconnect,
   isCoarse = false,
@@ -200,6 +232,12 @@ function PropertyPanelImpl({
 }: PropertyPanelProps) {
   const [barRef, barWidth] = useElementWidth();
   if (selection.length === 0) return null;
+  const plan = planSections(selection, { mode, lockedIds, onOpenCardDetail });
+  // A sticky's ⋯ menu has Duplicate and Delete; any other bar gets them
+  // as buttons on a touch screen.
+  const touchActions = mode === "edit" && !plan.ctx.compact ? objectActions : undefined;
+  const sectionsShown = planHasContent(plan);
+  if (!sectionsShown && !onReconnect && !onPickRandomSticky && !touchActions) return null;
 
   // Project to screen position: centred over the selection, kept inside
   // the stage so neither end is clipped.
@@ -220,45 +258,15 @@ function PropertyPanelImpl({
     chromeInsets.top
   );
 
-  return (
-    <div
-      ref={barRef}
-      role="toolbar"
-      aria-label="Object properties"
-      data-canvas-export-ignore="true"
-      style={{
-        position: "absolute",
-        left: screenLeft,
-        top: screenTop,
-        transform: "translateX(-50%)",
-        zIndex: BOARD_Z.propertyPanel,
-      }}
-      // Single-row scrollable: was `flex-wrap max-w-[680px]` which split
-      // a busy selection onto two rows + reserved the orphaned tag chip
-      // at the bottom-left. Now: `flex-nowrap overflow-x-auto` keeps
-      // everything on one row and scrolls horizontally when content
-      // overflows, with a hidden scrollbar for the sleek look. Padding
-      // tightened: gap-1 → gap-0.5, px-2 py-1 → px-1.5 py-0.5.
-      // Width: its content (`w-max`, so a bar near the stage edge never
-      // shrink-wraps), capped at 640 px and at the STAGE width less 8 px
-      // a side — the old `95vw` cap was wider than a phone's stage,
-      // which clips it. `left` is clamped to match (clampBarCenterX).
-      // A compact board has the selection bar and its Style peek instead,
-      // for an editor (keepOnCompact).
-      className={cn(
-        "flex w-max items-center gap-0.5 bg-surface/95 border border-border rounded-lg px-1.5 py-0.5 shadow-lg backdrop-blur-sm flex-nowrap max-w-[min(calc(100%-1rem),640px)] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-        !keepOnCompact && "compact-board:!hidden"
-      )}
-    >
-      <PropertySections
-        selection={selection}
-        onPatch={onPatch}
-        onOpenCardDetail={onOpenCardDetail}
-      />
-
-      {onReconnect && <ReconnectButtons onReconnect={onReconnect} />}
-
-      {onPickRandomSticky && (
+  // The bar's own groups, before a sticky's ⋯.
+  const extraGroups: BarGroup[] = [];
+  if (onReconnect) {
+    extraGroups.push({ id: "reconnect", node: <ReconnectButtons onReconnect={onReconnect} /> });
+  }
+  if (onPickRandomSticky) {
+    extraGroups.push({
+      id: "random",
+      node: (
         <button
           type="button"
           onClick={onPickRandomSticky}
@@ -268,39 +276,152 @@ function PropertyPanelImpl({
         >
           <Dices className="w-4 h-4" aria-hidden="true" />
         </button>
-      )}
+      ),
+    });
+  }
 
-      {/* ─── Object actions (touch only) ─────────────────────────────
-       * A phone can't press Delete or Cmd+D, so coarse pointers get both
-       * as buttons. Pinned to the bar's right edge (sticky) so they stay
-       * in view when a busy selection makes the row scroll sideways. */}
-      {objectActions && (
-        <div
-          role="group"
-          aria-label="Object actions"
-          className="sticky right-0 hidden shrink-0 items-center gap-0.5 bg-surface pointer-coarse:flex"
-        >
-          <div className="w-px h-5 bg-border mx-1" />
-          <button
-            type="button"
-            onClick={objectActions.duplicate}
-            aria-label="Duplicate selection"
-            title="Duplicate (Cmd+D)"
-            className="w-11 h-11 rounded flex items-center justify-center text-sub hover:text-text hover:bg-surface-deep transition-colors"
+  return (
+    <BarFrame
+      barRef={barRef}
+      left={screenLeft}
+      top={screenTop}
+      keepOnCompact={keepOnCompact}
+      after={
+        /* ─── Object actions (touch only) ─────────────────────────────
+         * A phone can't press Delete or Cmd+D, so coarse pointers get both
+         * as buttons, outside the scrolling strip so they stay in view
+         * when a busy selection makes it scroll sideways. */
+        touchActions && (
+          <div
+            role="group"
+            aria-label="Object actions"
+            className="hidden shrink-0 items-center gap-0.5 pr-1.5 pointer-coarse:flex"
           >
-            <CopyPlus className="w-4 h-4" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={objectActions.deleteSelected}
-            aria-label="Delete selection"
-            title="Delete (Del)"
-            className="w-11 h-11 rounded flex items-center justify-center text-danger hover:bg-danger/10 transition-colors"
-          >
-            <Trash2 className="w-4 h-4" aria-hidden="true" />
-          </button>
-        </div>
+            <ToolbarSeparator />
+            <button
+              type="button"
+              onClick={touchActions.duplicate}
+              aria-label="Duplicate selection"
+              title="Duplicate (Cmd+D)"
+              className="w-11 h-11 rounded flex items-center justify-center text-sub hover:text-text hover:bg-surface-deep transition-colors"
+            >
+              <CopyPlus className="w-4 h-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={touchActions.deleteSelected}
+              aria-label="Delete selection"
+              title="Delete (Del)"
+              className="w-11 h-11 rounded flex items-center justify-center text-danger hover:bg-danger/10 transition-colors"
+            >
+              <Trash2 className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        )
+      }
+    >
+      <PropertySections
+        selection={selection}
+        onPatch={onPatch}
+        onOpenCardDetail={onOpenCardDetail}
+        mode={mode}
+        lockedIds={lockedIds}
+        actions={mode === "edit" ? objectActions : undefined}
+        extraGroups={extraGroups}
+      />
+    </BarFrame>
+  );
+}
+
+/** px a wheel's line (deltaMode 1) scrolls; a page (2) is the strip's width. */
+const WHEEL_LINE_PX = 16;
+
+/**
+ * The bar's box and its scrolling strip. One row that scrolls sideways
+ * with a hidden scrollbar: the mouse wheel scrolls it (natively, as a
+ * React wheel listener is passive and the browser would zoom or scroll
+ * the page; the board's own zoom skips `[data-board-bar]`), and an end
+ * that hides controls fades out. `after` sits outside the strip, always
+ * in view.
+ */
+function BarFrame({
+  barRef,
+  left,
+  top,
+  keepOnCompact,
+  after,
+  children,
+}: {
+  barRef: RefCallback<HTMLElement>;
+  left: number;
+  top: number;
+  keepOnCompact: boolean;
+  after?: ReactNode;
+  children: ReactNode;
+}) {
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const setFrame = useCallback(
+    (el: HTMLDivElement | null) => {
+      frameRef.current = el;
+      barRef(el);
+    },
+    [barRef]
+  );
+  const mask = scrollFadeMask("x", useScrollEdges(stripRef, "x"));
+
+  useEffect(() => {
+    const frame = frameRef.current;
+    const strip = stripRef.current;
+    if (!frame || !strip) return;
+    const onWheel = (e: WheelEvent) => {
+      // Ctrl + wheel (a trackpad's pinch) would zoom the page here.
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? WHEEL_LINE_PX : e.deltaMode === 2 ? strip.clientWidth : 1;
+      // A plain wheel turns vertically; a trackpad swipes either way.
+      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      if (delta !== 0) strip.scrollLeft += delta * unit;
+    };
+    frame.addEventListener("wheel", onWheel, { passive: false });
+    return () => frame.removeEventListener("wheel", onWheel);
+  }, []);
+
+  return (
+    <div
+      ref={setFrame}
+      role="toolbar"
+      aria-label="Object properties"
+      data-canvas-export-ignore="true"
+      // The board's wheel zoom and its gestures leave the bar alone.
+      data-board-bar=""
+      style={{
+        position: "absolute",
+        left,
+        top,
+        transform: "translateX(-50%)",
+        zIndex: BOARD_Z.propertyPanel,
+      }}
+      // Width: its content (`w-max`, so a bar near the stage edge never
+      // shrink-wraps), capped at 640 px and at the STAGE width less 8 px
+      // a side — a `95vw` cap was wider than a phone's stage, which clips
+      // it. `left` is clamped to match (clampBarCenterX). A compact board
+      // has the selection bar and its Style peek instead, for an editor
+      // (keepOnCompact).
+      className={cn(
+        "flex w-max items-center bg-surface/95 border border-border rounded-lg shadow-lg backdrop-blur-sm max-w-[min(calc(100%-1rem),640px)]",
+        !keepOnCompact && "compact-board:!hidden"
       )}
+    >
+      <div
+        ref={stripRef}
+        data-bar-strip=""
+        // The fade on every pointer: the bar hides its scrollbar for a mouse too.
+        className="flex min-w-0 flex-nowrap items-center gap-0.5 overflow-x-auto px-1.5 py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [mask-image:var(--scroll-fade)] [-webkit-mask-image:var(--scroll-fade)]"
+        style={scrollFadeStyle(mask)}
+      >
+        {children}
+      </div>
+      {after}
     </div>
   );
 }
@@ -317,7 +438,6 @@ function ReconnectButtons({ onReconnect }: { onReconnect: (end: "from" | "to") =
   const waiting = useCanvasStore((s) => s.reconnecting?.end ?? null);
   return (
     <div role="group" aria-label="Reconnect" className="flex shrink-0 items-center gap-0.5">
-      <div className="w-px h-4 bg-border/70 mx-1.5" />
       <button
         type="button"
         onClick={() => onReconnect("from")}

@@ -652,8 +652,9 @@ export function useObjectInteractions(params: {
       /** What the edit changed elsewhere (a Sprint board card's story), for Cmd+Z. */
       effect?: CanvasUndoEffect
     ) => {
-      // ReadOnly: PropertyPanel is hidden in viewer/commenter mode,
-      // but defense-in-depth against a hacked DOM injecting a panel.
+      // ReadOnly: a viewer's or a commenter's property bar has nothing
+      // that patches (only a card's Details and the random pick), but
+      // defense-in-depth against a hacked DOM or a stray caller.
       if (readOnly) return;
       if (entries.length === 0) return;
       const updates: WhiteboardObject[] = [];
