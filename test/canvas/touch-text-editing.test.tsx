@@ -14,7 +14,7 @@
  * - The edited object is panned (never zoomed) clear of the keyboard and
  *   the bar.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Editor } from "@tiptap/react";
 import {
@@ -82,6 +82,22 @@ const m3 = mindMapNodeFixture({ ...node, id: "m3", x: 500, parentNodeId: "m2" })
 const ALL: WhiteboardObject[] = [s1, r1, card, frame, table, root, m2, m3];
 
 let restoreLayout: () => void;
+
+// Tiptap's focus scrolls the caret into view a frame later, and jsdom's
+// ranges have no boxes to measure. An editor that opens as a test ends (a
+// chain's next sticky) can take that frame before it's destroyed, and its
+// throw lands in the file's run as an unhandled error. A browser's ranges
+// have boxes; these are empty ones, for the whole file.
+const rangeProto = Range.prototype as unknown as Record<string, unknown>;
+const rangeHad = [rangeProto.getClientRects, rangeProto.getBoundingClientRect];
+beforeAll(() => {
+  const none = { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 };
+  rangeProto.getClientRects = () => [];
+  rangeProto.getBoundingClientRect = () => none;
+});
+afterAll(() => {
+  [rangeProto.getClientRects, rangeProto.getBoundingClientRect] = rangeHad;
+});
 
 function reset(compact: boolean) {
   localStorage.clear();
@@ -951,26 +967,17 @@ describe("the edit bar", () => {
     });
 
     it("B and I keep the edit open", async () => {
-      // B and I focus the editor, which scrolls its caret into view:
-      // jsdom's ranges have no boxes to measure.
-      const range = Range.prototype as unknown as Record<string, unknown>;
-      const had = [range.getClientRects, range.getBoundingClientRect];
-      const none = { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 };
-      range.getClientRects = () => [];
-      range.getBoundingClientRect = () => none;
-      try {
-        renderKept();
-        const a = placeKept();
-        typeInto(await fieldOf(a), "Two");
-        await waitFor(() => expect(key("Bold")).toBeEnabled());
-        tapButton(key("Bold"));
-        tapButton(key("Italic"));
-        expect(state().editingObjectId).toBe(a);
-        expect(key("Bold")).toHaveAttribute("aria-pressed", "true");
-        expect(key("Italic")).toHaveAttribute("aria-pressed", "true");
-      } finally {
-        [range.getClientRects, range.getBoundingClientRect] = had;
-      }
+      // (B and I focus the editor, which scrolls its caret into view: the
+      // file's empty range boxes stand in for a browser's.)
+      renderKept();
+      const a = placeKept();
+      typeInto(await fieldOf(a), "Two");
+      await waitFor(() => expect(key("Bold")).toBeEnabled());
+      tapButton(key("Bold"));
+      tapButton(key("Italic"));
+      expect(state().editingObjectId).toBe(a);
+      expect(key("Bold")).toHaveAttribute("aria-pressed", "true");
+      expect(key("Italic")).toHaveAttribute("aria-pressed", "true");
     });
 
     it("Style keeps a blank new sticky", async () => {
