@@ -397,7 +397,7 @@ export function joinBarGroups(groups: readonly BarGroup[]): ReactNode {
 
 /**
  * "Locked · Unlock" for a selection that's all locked (Unlock is the
- * board's toggleLock, as Mod+L), or how many locked objects the controls
+ * board's toggleLock, as Cmd+L), or how many locked objects the controls
  * leave as they are.
  */
 function LockNotice({
@@ -442,7 +442,7 @@ function LockNotice({
               if (!button.isConnected && lost) board?.focus({ preventScroll: true });
             }, 0);
           }}
-          title="Unlock (Mod+L)"
+          title="Unlock (Cmd+L)"
           className={cn(
             controlBox(layout),
             "flex shrink-0 items-center justify-center gap-1 rounded text-accent transition-colors hover:bg-accent/10"

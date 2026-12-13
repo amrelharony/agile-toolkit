@@ -222,8 +222,9 @@ describe("a sticky's compact bar", () => {
     for (const r of screen.getAllByRole("radio")) {
       expect(r).toHaveAttribute("aria-checked", "false");
     }
-    const custom = screen.getByRole("button", { name: "Custom size: 16 px" });
+    const custom = screen.getByRole("button", { name: "Custom 16 px" });
     expect(custom).toHaveTextContent("Custom 16");
+    expect(custom.getAttribute("aria-label")!.startsWith(custom.textContent!)).toBe(true);
     // Shown as set, as a pressed control is (it opens a popover: no aria-pressed).
     expect(custom).toHaveClass("bg-accent/20", "text-accent");
   });
@@ -231,7 +232,7 @@ describe("a sticky's compact bar", () => {
   it("sets a custom size from 10 to 96 px with the stepper", () => {
     const note = stickyFixture({ fontSize: 16 });
     const onPatch = renderBar([note]);
-    fireEvent.click(screen.getByRole("button", { name: "Custom size: 16 px" }));
+    fireEvent.click(screen.getByRole("button", { name: "Custom 16 px" }));
     const input = screen.getByRole("spinbutton", { name: "Font size in px" });
     expect(document.activeElement).toBe(input);
     expect(input).toHaveValue(16);
@@ -286,7 +287,7 @@ describe("a sticky's compact bar", () => {
   it("leaves the size as it was when the stepper is closed with Escape", () => {
     const note = stickyFixture({ fontSize: 16 });
     const onPatch = renderBar([note]);
-    const chip = screen.getByRole("button", { name: "Custom size: 16 px" });
+    const chip = screen.getByRole("button", { name: "Custom 16 px" });
     fireEvent.click(chip);
     const input = screen.getByRole("spinbutton", { name: "Font size in px" });
     fireEvent.change(input, { target: { value: "50" } });
@@ -315,8 +316,12 @@ describe("a sticky's compact bar", () => {
       "Small",
       "Medium",
       "Large",
-      "Extra large",
+      "XL, extra large",
     ]);
+    // Each is named from what it shows (WCAG 2.5.3): "tap XL" finds it.
+    for (const r of sizes) {
+      expect(r.getAttribute("aria-label")!.startsWith(r.textContent!)).toBe(true);
+    }
     expect(screen.getByRole("radio", { name: "Large" })).toHaveAttribute("aria-checked", "true");
   });
 });
@@ -654,6 +659,11 @@ describe("locked objects", () => {
     renderBar([shapeFixture("rect", { locked: true })], { actions });
     const group = screen.getByRole("group", { name: "Locked" });
     expect(screen.queryByRole("group", { name: "Fill" })).toBeNull();
+    // Its key as every board tooltip writes one.
+    expect(within(group).getByRole("button", { name: "Unlock" })).toHaveAttribute(
+      "title",
+      "Unlock (Cmd+L)"
+    );
     fireEvent.click(within(group).getByRole("button", { name: "Unlock" }));
     expect(actions.toggleLock).toHaveBeenCalledTimes(1);
   });

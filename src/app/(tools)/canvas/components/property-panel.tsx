@@ -66,7 +66,7 @@ interface PropertyPanelProps {
   /** Open the card detail modal. Surface as a pill on the panel when a
    * single card is selected. */
   onOpenCardDetail?: (cardId: string) => void;
-  /** The board's own handlers for the selection (Cmd+D, Delete, Mod+L …):
+  /** The board's own handlers for the selection (Cmd+D, Delete, Cmd+L …):
    * a sticky's ⋯ menu and Unlock use them, and coarse pointers get
    * Duplicate and Delete as 44 px buttons (a phone has no keyboard) on a
    * bar with no ⋯. Omitted in read-only views. */

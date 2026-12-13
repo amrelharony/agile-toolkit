@@ -106,7 +106,9 @@ export function SizeSection({ sel, onPatch }: SectionProps) {
   const hi = Math.max(...autos);
   const options: SegmentedOption<SizeValue>[] = FONT_SIZE_STEPS.map((s) => ({
     value: s.id,
-    name: s.name,
+    // Named from what it shows (WCAG 2.5.3), so "tap XL" finds it:
+    // "Small" for S, "XL, extra large" for XL.
+    name: s.name.startsWith(s.id) ? s.name : `${s.id}, ${s.name.toLowerCase()}`,
     title: `${s.name} · ${s.px} px`,
     label: s.id,
   }));
@@ -233,8 +235,9 @@ function SizeStepper({
       }}
       trigger={
         <ChipButton
-          label={custom !== null ? `Custom size: ${custom} px` : "Custom size"}
-          title={custom !== null ? `Custom · ${custom} px` : "Custom size (10–96 px)"}
+          // Its name starts with what it shows ("Custom 16").
+          label={custom !== null ? `Custom ${custom} px` : "Custom size"}
+          title={custom !== null ? `Custom size · ${custom} px` : "Custom size (10–96 px)"}
           pressed={custom !== null}
           chevron={false}
         >
