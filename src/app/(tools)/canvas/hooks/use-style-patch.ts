@@ -22,12 +22,25 @@ export function useStylePatch(
   return useCallback(
     (updates: Patches) => {
       onPatch(updates);
-      const learned = rememberedStyle(selection, updates);
-      if (!learned) return;
-      // mergeStyle checks each value, as it does a synced copy's.
-      const style = learned.style as Partial<ToolStyles[StyleKind]>;
-      useCanvasStore.getState().rememberStyle(learned.kind, style);
+      rememberStylePick(selection, updates);
     },
     [selection, onPatch]
   );
+}
+
+/**
+ * Teaches the tools what `updates` would set on `selection`, as
+ * useStylePatch does, without patching it: for a pick that changes no
+ * object (a sticky's own colour picked again, which adds no undo step)
+ * but still says "the next one like this".
+ */
+export function rememberStylePick(
+  selection: readonly WhiteboardObject[],
+  updates: readonly { id: string; patch: Partial<WhiteboardObject> }[]
+): void {
+  const learned = rememberedStyle(selection, updates);
+  if (!learned) return;
+  // mergeStyle checks each value, as it does a synced copy's.
+  const style = learned.style as Partial<ToolStyles[StyleKind]>;
+  useCanvasStore.getState().rememberStyle(learned.kind, style);
 }

@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, renderHook } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  within,
+} from "@testing-library/react";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import {
   applyCanvasSnapshot,
@@ -16,6 +24,11 @@ import {
 } from "@/app/(tools)/canvas/lib/tool-styles";
 import type { CanvasTool } from "@/app/(tools)/canvas/use-canvas-store";
 import { setCanvasAuthorForTest } from "@/app/(tools)/canvas/lib/canvas-author";
+import { PropertyPanel } from "@/app/(tools)/canvas/components/property-panel";
+import { StyleSheet } from "@/app/(tools)/canvas/components/style-sheet";
+import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
+import { colorName } from "@/app/(tools)/canvas/components/property-sections/shared";
 import {
   freehandFixture,
   lineFixture,
@@ -38,7 +51,11 @@ beforeEach(() => {
   useCanvasStore.setState(initial, true);
   setCanvasAuthorForTest(null);
 });
-afterEach(() => setCanvasAuthorForTest(null));
+afterEach(() => {
+  cleanup();
+  setCanvasAuthorForTest(null);
+  useBoardChromeStore.setState({ sheet: null });
+});
 
 type Updates = { id: string; patch: Partial<WhiteboardObject> }[];
 
@@ -165,6 +182,92 @@ describe("a style picked on the bar", () => {
     const a = stickyFixture({ id: "a" });
     patchThroughBar([a], [{ id: "a", patch: { color: "url(javascript:x)" } }]);
     expect(useCanvasStore.getState().stickyColor).toBe(DEFAULT_TOOL_STYLES.sticky.color);
+  });
+});
+
+describe("a colour picked on the desktop bar", () => {
+  /** The bar for `selection`, as the board mounts it: its onPatch is the board's. */
+  function renderBar(selection: WhiteboardObject[]) {
+    const onPatch = vi.fn<(u: Updates) => void>();
+    render(
+      <BoardPortalHost>
+        <PropertyPanel
+          selection={selection}
+          selectionBbox={{ x: 100, y: 200, w: 200, h: 160 }}
+          camera={{ x: 0, y: 0, zoom: 1 }}
+          viewportHeight={600}
+          onPatch={onPatch}
+        />
+      </BoardPortalHost>
+    );
+    return onPatch;
+  }
+  const pickSticky = (chip: string, swatch: string) => {
+    fireEvent.click(screen.getByRole("button", { name: `Sticky colour: ${chip}` }));
+    const group = screen.getByRole("group", { name: "Sticky colour" });
+    fireEvent.click(within(group).getByRole("button", { name: `Sticky colour ${swatch}` }));
+  };
+
+  it("on one sticky is the next sticky's", () => {
+    const onPatch = renderBar([stickyFixture({ id: "a", color: "#fde68a" })]);
+    pickSticky("Yellow", "Lime");
+    expect(onPatch).toHaveBeenCalledWith([{ id: "a", patch: { color: "#bef264" } }]);
+    expect(useCanvasStore.getState().toolStyles.sticky.color).toBe("#bef264");
+    expect(place("sticky")).toMatchObject({ color: "#bef264" });
+  });
+
+  it("that the sticky has already is the next sticky's too, with nothing patched", () => {
+    // The next sticky is Lime; a Yellow one's own Yellow, picked, says
+    // "make mine like this one", with no undo step for a change that isn't.
+    act(() => useCanvasStore.getState().setStickyColor("#bef264"));
+    const onPatch = renderBar([stickyFixture({ id: "a", color: "#fde68a" })]);
+    pickSticky("Yellow", "Yellow");
+    expect(onPatch).not.toHaveBeenCalled();
+    expect(useCanvasStore.getState().stickyColor).toBe("#fde68a");
+    expect(place("sticky")).toMatchObject({ color: "#fde68a" });
+  });
+
+  it("isn't the next sticky's when other kinds are selected with it, or it's a Custom", () => {
+    const before = selectToolStyles(useCanvasStore.getState());
+    const sticky = stickyFixture({ id: "a", color: "#fde68a" });
+    const shape = shapeFixture("rect", { id: "r" });
+    const onPatch = renderBar([sticky, shape]);
+    pickSticky("Yellow", "Yellow");
+    pickSticky("Yellow", "Lime");
+    expect(onPatch).toHaveBeenCalledTimes(1);
+    expect(selectToolStyles(useCanvasStore.getState())).toEqual(before);
+    cleanup();
+    // A saturated colour from before the pastels: shown honestly, never offered for new ones.
+    renderBar([stickyFixture({ id: "b", color: "#f59e0b" })]);
+    pickSticky("Custom", "Custom");
+    expect(selectToolStyles(useCanvasStore.getState())).toEqual(before);
+  });
+});
+
+describe("a colour picked in a phone's Style sheet", () => {
+  it("is the next sticky's, and the next shape's for a shape", () => {
+    useBoardChromeStore.setState({ sheet: "style" });
+    const onPatch = vi.fn<(u: Updates) => void>();
+    const { rerender } = render(
+      <BoardPortalHost>
+        <StyleSheet selection={[stickyFixture({ id: "a" })]} onPatch={onPatch} />
+      </BoardPortalHost>
+    );
+    const sheet = () => screen.getByTestId("style-sheet");
+    const stickyColours = within(sheet()).getByRole("group", { name: "Sticky colour" });
+    fireEvent.click(within(stickyColours).getByRole("button", { name: "Sticky colour Aqua" }));
+    expect(onPatch).toHaveBeenCalledWith([{ id: "a", patch: { color: "#a5f3fc" } }]);
+    expect(place("sticky")).toMatchObject({ color: "#a5f3fc" });
+    const shape = shapeFixture("rect", { id: "r", stroke: "#94a3b8" });
+    rerender(
+      <BoardPortalHost>
+        <StyleSheet selection={[shape]} onPatch={onPatch} />
+      </BoardPortalHost>
+    );
+    const stroke = within(sheet()).getByRole("group", { name: "Stroke" });
+    fireEvent.click(within(stroke).getByRole("button", { name: `Stroke ${colorName("#a78bfa")}` }));
+    expect(onPatch).toHaveBeenLastCalledWith([{ id: "r", patch: { stroke: "#a78bfa" } }]);
+    expect(place("rect")).toMatchObject({ stroke: "#a78bfa" });
   });
 });
 
