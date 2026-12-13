@@ -7,7 +7,7 @@ import { create } from "zustand";
  * comment thread, a card's details, Activity, and the Share, Import and
  * Templates dialogs; and a compact board's own sheets, opened from its
  * top bar: its Boards, the People on it and its Board menu, from its
- * thumb dock: Tools and the Pen's colour and width, and from its selection
+ * thumb dock: Tools, the Pen's colour and width and the Sticky's colour, and from its selection
  * bar: the selection's Style and More. Not Find: a small bar, not a sheet,
  * which stays open beside whichever one is.
  */
@@ -24,6 +24,7 @@ export type BoardSheetId =
   | "board"
   | "tools"
   | "pen"
+  | "sticky"
   | "style"
   | "more";
 

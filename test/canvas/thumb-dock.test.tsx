@@ -56,6 +56,7 @@ const phone = (width: number, height: number, corner: AmrCorner = "bottomRight")
 beforeEach(() => {
   useCanvasStore.setState({
     tool: "select",
+    stickyColor: "#fde68a",
     penColor: PEN_DEFAULTS.color,
     penWidth: PEN_DEFAULTS.width,
   });
@@ -265,7 +266,9 @@ describe("ThumbDock", () => {
     render(<ThumbDock />);
     fireEvent.click(slot("Sticky"));
     expect(useCanvasStore.getState().tool).toBe("sticky");
-    expect(slot("Sticky")).toHaveAttribute("aria-pressed", "true");
+    // Armed, the Sticky opens its colours (below) rather than toggling off.
+    expect(slot("Sticky colour")).toHaveAttribute("aria-pressed", "true");
+    expect(useBoardChromeStore.getState().sheet).toBeNull();
     fireEvent.click(slot("Pen"));
     expect(useCanvasStore.getState().tool).toBe("freehand");
     expect(useBoardChromeStore.getState().sheet).toBeNull();
@@ -290,6 +293,64 @@ describe("ThumbDock", () => {
     );
     // The Pen stays armed through it.
     expect(useCanvasStore.getState().tool).toBe("freehand");
+  });
+
+  it("shows the sticky's colour as a dot, and a tap on the armed Sticky opens its six", () => {
+    render(<ThumbDock />);
+    const dot = () =>
+      slot(/^Sticky/).querySelector('[data-testid="dock-color-dot"]') as HTMLElement;
+    // The dot is the colour the next sticky gets, armed or not, after the name.
+    expect(dot()).toHaveStyle({ background: "#fde68a" });
+    expect(slot("Sticky").querySelector("span")).toHaveTextContent("Sticky");
+    fireEvent.click(slot("Sticky"));
+    const sticky = slot("Sticky colour");
+    expect(sticky).toHaveAttribute("aria-haspopup", "dialog");
+    expect(sticky).toHaveAttribute("aria-expanded", "false");
+    expect(sticky).toHaveTextContent("Sticky");
+    fireEvent.click(sticky);
+    expect(useBoardChromeStore.getState().sheet).toBe("sticky");
+    expect(sticky).toHaveAttribute("aria-expanded", "true");
+    const peek = screen.getByTestId("sticky-peek-sheet");
+    const swatches = within(
+      within(peek).getByRole("group", { name: "Sticky colour" })
+    ).getAllByRole("button");
+    expect(swatches.map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Sticky colour Yellow",
+      "Sticky colour Coral",
+      "Sticky colour Lime",
+      "Sticky colour Aqua",
+      "Sticky colour Pink",
+      "Sticky colour Lavender",
+    ]);
+    // 44 px targets.
+    for (const b of swatches) expect(b).toHaveClass("h-11", "w-11");
+    expect(swatches[0]).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(peek).getByRole("button", { name: "Sticky colour Aqua" }));
+    expect(useCanvasStore.getState().stickyColor).toBe("#a5f3fc");
+    expect(useCanvasStore.getState().toolStyles.sticky.color).toBe("#a5f3fc");
+    expect(dot()).toHaveStyle({ background: "#a5f3fc" });
+    // Keep Sticky selected, for a run of them: a lock on the slot says so.
+    const keep = within(peek).getByRole("switch", { name: /Keep Sticky selected/ });
+    expect(keep).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(keep);
+    expect(useBoardChromeStore.getState().keepToolLocked).toBe(true);
+    expect(slot("Sticky colour (kept selected)")).toBe(sticky);
+    expect(sticky.querySelector('[data-testid="dock-lock"]')).not.toBeNull();
+    // Sticky stays armed through it.
+    expect(useCanvasStore.getState().tool).toBe("sticky");
+  });
+
+  it("shows a kept tool with no slot of its own on Tools", () => {
+    useBoardChromeStore.setState({ keepToolLocked: true });
+    useCanvasStore.setState({ tool: "rect" });
+    render(<ThumbDock />);
+    const tools = slot("Tools (Rectangle on, kept selected)");
+    expect(tools.querySelector('[data-testid="dock-lock"]')).not.toBeNull();
+    // Select and Pan are never kept.
+    act(() => useCanvasStore.setState({ tool: "hand" }));
+    expect(slot("Tools (Pan on)")).toBeInTheDocument();
+    act(() => useCanvasStore.setState({ tool: "select" }));
+    expect(slot("Select").querySelector('[data-testid="dock-lock"]')).toBeNull();
   });
 
   it("opens Tools, where a pick arms the tool and closes the sheet", () => {
@@ -385,7 +446,7 @@ describe("ThumbDock", () => {
   });
 
   it("closes its sheets when it goes (the board no longer compact)", () => {
-    for (const id of ["tools", "pen"] as const) {
+    for (const id of ["tools", "pen", "sticky"] as const) {
       const { unmount } = render(<ThumbDock />);
       act(() => useBoardChromeStore.getState().openSheet(id));
       unmount();

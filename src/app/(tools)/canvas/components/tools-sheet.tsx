@@ -10,7 +10,7 @@ import { DIAGRAM_TOOL, TOOL_GROUPS } from "../lib/tool-catalog";
 import { CanvasSheet } from "./canvas-sheet";
 import { DIAGRAM_SHAPE_KINDS } from "./objects/diagram-shape";
 import { ImagePickerInput } from "./image-picker-input";
-import { PAINT_COLORS, colorName, onColor } from "./property-sections/shared";
+import { PAINT_COLORS, STICKY_COLORS, colorName, onColor } from "./property-sections/shared";
 
 /**
  * A labelled 44 px tile: an icon over its name, which wraps rather than
@@ -48,8 +48,6 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 export function ToolsSheet() {
   const open = useBoardChromeStore((s) => s.sheet === "tools");
   const closeSheet = useBoardChromeStore((s) => s.closeSheet);
-  const keepToolLocked = useBoardChromeStore((s) => s.keepToolLocked);
-  const setKeepToolLocked = useBoardChromeStore((s) => s.setKeepToolLocked);
   const tool = useCanvasStore((s) => s.tool);
   const setTool = useCanvasStore((s) => s.setTool);
   const pickedDiagramShape = useCanvasStore((s) => s.pickedDiagramShape);
@@ -117,34 +115,10 @@ export function ToolsSheet() {
         })}
       </Group>
       <div className="mt-4 space-y-1 border-t border-border pt-3">
-        <button
-          type="button"
-          role="switch"
-          aria-checked={keepToolLocked}
-          onClick={() => setKeepToolLocked(!keepToolLocked)}
-          className="flex w-full min-h-11 items-center gap-3 rounded-lg px-2 text-left text-sm text-text hover:bg-surface-deep"
-        >
-          <span className="min-w-0 flex-1">
-            Keep tool selected
-            <span className="block text-xs text-sub">
-              A tool stays on after each use, until you pick Select.
-            </span>
-          </span>
-          <span
-            aria-hidden="true"
-            className={cn(
-              "relative h-6 w-10 shrink-0 rounded-full border transition-colors",
-              keepToolLocked ? "border-accent bg-accent/40" : "border-border bg-surface-deep"
-            )}
-          >
-            <span
-              className={cn(
-                "absolute top-0.5 h-4 w-4 rounded-full bg-text transition-[left]",
-                keepToolLocked ? "left-5" : "left-0.5"
-              )}
-            />
-          </span>
-        </button>
+        <KeepToolSwitch
+          label="Keep tool selected"
+          hint="A tool stays on after each use, until you pick Select."
+        />
         {/* The dock's Pen slot opens this too, but at a large text size
             the dock has no room for Pen: this way in is always here. */}
         <button
@@ -174,14 +148,136 @@ export function ToolsSheet() {
   );
 }
 
+/**
+ * The switch that keeps the armed tool on after each use (the chrome
+ * store's keepToolLocked): in the Tools sheet for every tool, and in the
+ * Sticky peek for a run of stickies. The dock's tool shows a lock while
+ * it's on.
+ */
+function KeepToolSwitch({ label, hint }: { label: string; hint: string }) {
+  const keepToolLocked = useBoardChromeStore((s) => s.keepToolLocked);
+  const setKeepToolLocked = useBoardChromeStore((s) => s.setKeepToolLocked);
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={keepToolLocked}
+      onClick={() => setKeepToolLocked(!keepToolLocked)}
+      className="flex w-full min-h-11 items-center gap-3 rounded-lg px-2 text-left text-sm text-text hover:bg-surface-deep"
+    >
+      <span className="min-w-0 flex-1">
+        {label}
+        <span className="block text-xs text-sub">{hint}</span>
+      </span>
+      <span
+        aria-hidden="true"
+        className={cn(
+          "relative h-6 w-10 shrink-0 rounded-full border transition-colors",
+          keepToolLocked ? "border-accent bg-accent/40" : "border-border bg-surface-deep"
+        )}
+      >
+        <span
+          className={cn(
+            "absolute top-0.5 h-4 w-4 rounded-full bg-text transition-[left]",
+            keepToolLocked ? "left-5" : "left-0.5"
+          )}
+        />
+      </span>
+    </button>
+  );
+}
+
+/**
+ * A peek's colour: a 44 px target round a swatch, ringed and ticked when
+ * it's the one in use.
+ */
+function PeekSwatch({
+  color,
+  label,
+  on,
+  onPick,
+}: {
+  color: string;
+  label: string;
+  on: boolean;
+  onPick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={on}
+      onClick={onPick}
+      className={cn(
+        "flex h-11 w-11 items-center justify-center rounded-full",
+        on && "ring-2 ring-accent"
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className="flex h-6 w-6 items-center justify-center rounded-full border border-black/20"
+        style={{ background: color }}
+      >
+        {/* The ring is a shadow, gone in high contrast; the mark stays. */}
+        {on && <Check className={cn("h-3.5 w-3.5", onColor(color))} strokeWidth={3.5} />}
+      </span>
+    </button>
+  );
+}
+
+/**
+ * The Sticky's peek: a tap on the dock's Sticky while it's armed. Its six
+ * colours, kept as the Sticky's own (lib/tool-styles) for every sticky
+ * after, and the switch that keeps Sticky on for a run of them. The board
+ * stays in use under it, so a colour picked, the next tap places one.
+ */
+export function StickyPeekSheet() {
+  const open = useBoardChromeStore((s) => s.sheet === "sticky");
+  const closeSheet = useBoardChromeStore((s) => s.closeSheet);
+  const stickyColor = useCanvasStore((s) => s.stickyColor);
+  const setStickyColor = useCanvasStore((s) => s.setStickyColor);
+
+  return (
+    <CanvasSheet
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) closeSheet("sticky");
+      }}
+      size="peek"
+      title="Sticky"
+      closeLabel="Close sticky"
+      data-testid="sticky-peek-sheet"
+      bodyClassName="px-3 pb-3"
+    >
+      <div role="group" aria-label="Sticky colour" className="flex flex-wrap gap-1">
+        {STICKY_COLORS.map((c) => (
+          <PeekSwatch
+            key={c}
+            color={c}
+            label={`Sticky colour ${colorName(c)}`}
+            on={stickyColor.toLowerCase() === c}
+            onPick={() => setStickyColor(c)}
+          />
+        ))}
+      </div>
+      <div className="mt-2">
+        <KeepToolSwitch
+          label="Keep Sticky selected"
+          hint="Place one sticky after another, until you pick Select."
+        />
+      </div>
+    </CanvasSheet>
+  );
+}
+
 /** The Pen's widths, px: fine to marker. */
 export const PEN_WIDTHS = [2, 3, 5, 8] as const;
 
 /**
  * The Pen's peek: a tap on the dock's Pen while it's armed, or the Tools
  * sheet's "Pen colour and width" (which arms it). Its colour and width,
- * kept as the Pen's own (the canvas store's penColor and penWidth)
- * for every stroke after. A peek leaves the board in use under it, so a
+ * kept as the Pen's own (lib/tool-styles, mirrored as the canvas store's
+ * penColor and penWidth) for every stroke after. A peek leaves the board in use under it, so a
  * colour picked, the next stroke goes straight on.
  */
 export function PenPeekSheet() {
@@ -206,28 +302,13 @@ export function PenPeekSheet() {
     >
       <div role="group" aria-label="Pen colour" className="flex flex-wrap gap-1">
         {PAINT_COLORS.map((c) => (
-          <button
+          <PeekSwatch
             key={c}
-            type="button"
-            aria-label={`Pen colour ${colorName(c)}`}
-            aria-pressed={penColor === c}
-            onClick={() => setPenColor(c)}
-            className={cn(
-              "flex h-11 w-11 items-center justify-center rounded-full",
-              penColor === c && "ring-2 ring-accent"
-            )}
-          >
-            <span
-              aria-hidden="true"
-              className="flex h-6 w-6 items-center justify-center rounded-full border border-black/20"
-              style={{ background: c }}
-            >
-              {/* The ring is a shadow, gone in high contrast; the mark stays. */}
-              {penColor === c && (
-                <Check className={cn("h-3.5 w-3.5", onColor(c))} strokeWidth={3.5} />
-              )}
-            </span>
-          </button>
+            color={c}
+            label={`Pen colour ${colorName(c)}`}
+            on={penColor === c}
+            onPick={() => setPenColor(c)}
+          />
         ))}
       </div>
       <div role="group" aria-label="Pen width" className="mt-2 flex gap-1">
