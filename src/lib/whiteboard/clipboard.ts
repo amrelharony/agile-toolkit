@@ -13,6 +13,7 @@
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { isValidObject } from "./object-validator";
 import { translateFlatPoints } from "./freehand";
+import { withAuthor, type ObjectAuthor } from "./object-author";
 
 const SCHEMA = "agile-toolkit/canvas-clipboard/v1";
 const PASTE_OFFSET = 24;
@@ -118,10 +119,17 @@ export async function copyObjects(objects: readonly WhiteboardObject[]): Promise
  *
  * If a target world point is supplied, the pasted bbox center lands at
  * that point (used by "paste here" right-click action).
+ *
+ * The copies are new objects, made by whoever pastes them (`author`): the
+ * originals' maker and last writer don't come with them.
  */
 export async function readClipboardObjects(
   targetBoardId: string,
-  options: { offsetIndex?: number; pasteAt?: { x: number; y: number } } = {}
+  options: {
+    offsetIndex?: number;
+    pasteAt?: { x: number; y: number };
+    author?: ObjectAuthor | null;
+  } = {}
 ): Promise<WhiteboardObject[]> {
   let env: ClipboardEnvelope | null = null;
   if (typeof navigator !== "undefined" && navigator.clipboard?.readText) {
@@ -195,10 +203,12 @@ export async function readClipboardObjects(
       // its bbox sits at the offset position. Branched ternary (not a
       // conditional spread) so TS keeps the per-type narrowing — `card`
       // has a numeric `points` field.
-      const next: WhiteboardObject =
+      const next: WhiteboardObject = withAuthor(
         o.type === "freehand"
           ? { ...o, ...stamp, points: translateFlatPoints(o.points, dx, dy) }
-          : { ...o, ...stamp };
+          : { ...o, ...stamp },
+        options.author
+      );
       if (next.type === "connector") {
         const mappedFrom = idMap.get(next.fromId);
         const mappedTo = idMap.get(next.toId);
@@ -212,10 +222,14 @@ export async function readClipboardObjects(
     .filter((x): x is WhiteboardObject => x !== null);
 }
 
-/** Synchronous duplicate — used by Cmd+D. Bypasses the system clipboard. */
+/**
+ * Synchronous duplicate — used by Cmd+D. Bypasses the system clipboard.
+ * The copies are `author`'s, as a paste's are.
+ */
 export function duplicateObjects(
   objects: readonly WhiteboardObject[],
-  targetBoardId: string
+  targetBoardId: string,
+  author?: ObjectAuthor | null
 ): WhiteboardObject[] {
   const idMap = new Map<string, string>();
   for (const o of objects) idMap.set(o.id, wbId());
@@ -232,10 +246,12 @@ export function duplicateObjects(
     };
     // Same world-absolute freehand `points` translation as paste — see
     // readClipboardObjects above.
-    const next: WhiteboardObject =
+    const next: WhiteboardObject = withAuthor(
       o.type === "freehand"
         ? { ...o, ...stamp, points: translateFlatPoints(o.points, PASTE_OFFSET, PASTE_OFFSET) }
-        : { ...o, ...stamp };
+        : { ...o, ...stamp },
+      author
+    );
     if (next.type === "connector") {
       const mappedFrom = idMap.get(next.fromId) ?? next.fromId;
       const mappedTo = idMap.get(next.toId) ?? next.toId;

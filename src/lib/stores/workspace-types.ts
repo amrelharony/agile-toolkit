@@ -2036,7 +2036,11 @@ export interface WhiteboardObjectBase {
   version: number;
   updatedBy?: string;
   updatedAt: ISODateString;
+  /** Who made it: the maker's room id (receivers also record the sender's). */
   createdBy?: string;
+  /** The maker's display name when it was made, at most 40 characters
+   * (lib/whiteboard/object-author); for showing who wrote it. */
+  createdByName?: string;
   createdAt: ISODateString;
   /** Optional back-reference to another tool's entity. */
   sourceRef?: { tool: string; entityId: string };
@@ -2316,7 +2320,10 @@ export interface Whiteboard {
 
 export interface WhiteboardComment {
   id: string;
+  /** The writer's display name as it was when they wrote it. */
   author: string;
+  /** The writer's room id (the board's presence identity), when known. */
+  authorId?: string;
   text: string;
   at: ISODateString;
   /** @mention TeamMember ids referenced in this comment. Surfaces in
