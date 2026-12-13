@@ -27,6 +27,7 @@ import type { Camera, Rect, Vec2 } from "@/lib/geometry/bbox";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import { fitRectsInto } from "../lib/board-safe-rect";
 import { canvasAuthor } from "../lib/canvas-author";
+import { releaseToolLock, toggleToolLock as toggleKeptTool } from "../lib/tool-catalog";
 import { useCanvasStore, type CanvasTool } from "../use-canvas-store";
 import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import type { KeyboardZoomActions } from "./use-pan-zoom-controls";
@@ -639,7 +640,13 @@ export function useCanvasShortcuts(params: {
           setMarquee(null);
           return;
         }
+        // A kept tool lets go, back to Select (the desktop layout's lock:
+        // Q or a double-click on the rail).
+        if (releaseToolLock(useCanvasStore.getState().setTool)) return;
         if (selection.length > 0) clearSelection();
+      },
+      toggleToolLock: () => {
+        toggleKeptTool(useCanvasStore.getState().tool);
       },
     };
     // Refs (objectsRef, objectsByIdRef, topZRef, lassoRafRef,
@@ -679,7 +686,11 @@ export function useCanvasShortcuts(params: {
   useEffect(() => {
     const handler = makeShortcutHandler(
       defaultCanvasShortcuts({
-        setTool: (t) => setTool(t as CanvasTool),
+        setTool: (t) => {
+          // V lets go of a kept tool too, as Esc does (desktop layout).
+          if (t === "select") releaseToolLock(setTool);
+          setTool(t as CanvasTool);
+        },
         ...handlers,
         // Camera only — no guardMut, viewers can zoom too.
         ...zoomActions,

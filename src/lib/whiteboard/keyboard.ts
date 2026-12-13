@@ -320,6 +320,8 @@ export interface CanvasShortcutActions {
   bringForward: () => void;
   sendBackward: () => void;
   toggleLock: () => void;
+  /** Keeps the armed tool armed after each use, or lets go of it (Q). */
+  toggleToolLock: () => void;
   cancel: () => void;
   zoomIn: () => void;
   zoomOut: () => void;
@@ -359,6 +361,11 @@ export function defaultCanvasShortcuts(a: Partial<CanvasShortcutActions>): Bindi
     p: tool("freehand"),
     c: tool("connector"),
     f: tool("frame"),
+    d: tool("diamond"),
+    m: tool("mindMap"),
+    w: tool("timer"),
+    u: tool("voting"),
+    q: run("toggleToolLock"),
     Delete: run("deleteSelected"),
     Backspace: run("deleteSelected"),
     "Mod+a": run("selectAll"),

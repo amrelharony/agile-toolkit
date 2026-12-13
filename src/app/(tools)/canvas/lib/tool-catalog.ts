@@ -95,7 +95,7 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
     tools: [
       tool("rect", "Rectangle", Square, "R"),
       tool("ellipse", "Ellipse", Circle, "O"),
-      tool("diamond", "Diamond", Diamond),
+      tool("diamond", "Diamond", Diamond, "D"),
       tool("triangle", "Triangle", Triangle),
     ],
   },
@@ -120,15 +120,15 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
       tool("frame", "Frame", Frame, "F"),
       tool("kanban", "Kanban", Columns),
       tool("table", "Table", TableIcon),
-      tool("mindMap", "Mind map", Network),
+      tool("mindMap", "Mind map", Network, "M"),
     ],
   },
   {
     id: "interactive",
     label: "Interactive",
     tools: [
-      tool("timer", "Timer", TimerIcon),
-      tool("voting", "Vote", Vote),
+      tool("timer", "Timer", TimerIcon, "W"),
+      tool("voting", "Vote", Vote, "U"),
       tool("comment", "Comment", MessageCircle),
     ],
   },
@@ -164,11 +164,11 @@ export interface ToolUse {
  * Whether a used tool stays armed rather than going back to Select: the
  * drawing tools (`touchArmed`) on touch and pen, so a second line or a few
  * pen strokes don't each need the tool picked again; and any tool while
- * the Tools sheet's "Keep tool selected" (`keepLocked`) is on. That switch
- * counts only on a compact board, where it can be seen and turned off: a
- * window widened past compact with it on would otherwise keep a mouse's
- * tools armed with nothing on the desktop layout to say so. With a mouse
- * and the switch off, every tool goes back to Select, as it always did.
+ * it's kept (`keepLocked`): the Tools sheet's "Keep tool selected" on a
+ * compact board, a double-click on the rail or Q on the desktop layout.
+ * Either layout shows it (the switch, or a lock on the rail's and the
+ * dock's tool), so a window resized with it on still says so. With a
+ * mouse and nothing kept, every tool goes back to Select, as it always did.
  *
  * While a tool stays armed, what it made isn't selected: the selection's
  * handles and bars show only on Select, and a pen's next stroke would
@@ -176,7 +176,7 @@ export interface ToolUse {
  */
 export function toolStaysArmed(
   use: ToolUse,
-  keepLocked: boolean = useBoardChromeStore.getState().keepToolLocked && isCompactBoardViewport()
+  keepLocked: boolean = useBoardChromeStore.getState().keepToolLocked
 ): boolean {
   if (keepLocked) return true;
   const touchOrPen = use.pointerType === "touch" || use.pointerType === "pen";
@@ -212,6 +212,41 @@ export function drawsOverObjects(use: ToolUse): boolean {
  */
 export function resetToolAfterUse(setTool: (t: CanvasTool) => void, use: ToolUse): boolean {
   if (toolStaysArmed(use)) return false;
+  setTool("select");
+  return true;
+}
+
+/** Select and Pan: modes, never "kept" (there is nothing to place again). */
+export function isCreationTool(id: CanvasTool): boolean {
+  return id !== "select" && id !== "hand";
+}
+
+/**
+ * Keeps `tool` armed after each use, or lets go of it: Q, and a
+ * double-click on the rail. Only a creation tool can be kept; with one
+ * kept, Q lets go whatever is armed. True when the key did something.
+ */
+export function toggleToolLock(tool: CanvasTool): boolean {
+  const chrome = useBoardChromeStore.getState();
+  if (chrome.keepToolLocked) {
+    chrome.setKeepToolLocked(false);
+    return true;
+  }
+  if (!isCreationTool(tool)) return false;
+  chrome.setKeepToolLocked(true);
+  return true;
+}
+
+/**
+ * On the desktop layout, lets go of a kept tool (Esc, V, the rail's
+ * Select) and puts the board back on Select. A compact board's lock is
+ * its Tools sheet's switch, which stays on through Select until it's
+ * turned off there. True when there was a kept tool to let go of.
+ */
+export function releaseToolLock(setTool: (t: CanvasTool) => void): boolean {
+  const chrome = useBoardChromeStore.getState();
+  if (!chrome.keepToolLocked || isCompactBoardViewport()) return false;
+  chrome.setKeepToolLocked(false);
   setTool("select");
   return true;
 }

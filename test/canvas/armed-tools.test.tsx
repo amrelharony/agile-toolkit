@@ -237,30 +237,79 @@ describe("toolStaysArmed", () => {
     expect(setTool).toHaveBeenCalledWith("select");
   });
 
-  it("counts the switch only on a compact board, where it can be seen", () => {
-    // Turned on in a narrow window, which is then widened: the desktop
-    // layout has no switch to show it or turn it off.
+  it("counts the switch on every layout, where a lock on the tool shows it", () => {
+    // Turned on in a narrow window, which is then widened: the rail's
+    // armed tool shows the lock, and Esc, V or Select lets go of it.
     useBoardChromeStore.setState({ keepToolLocked: true });
     const setTool = vi.fn();
-    expect(resetToolAfterUse(setTool, { tool: "rect", pointerType: "mouse" })).toBe(true);
-    expect(setTool).toHaveBeenCalledWith("select");
+    expect(resetToolAfterUse(setTool, { tool: "rect", pointerType: "mouse" })).toBe(false);
+    expect(setTool).not.toHaveBeenCalled();
   });
 });
 
-describe("Keep tool selected off a compact board", () => {
-  it("leaves a mouse's rectangle selected and the board back on Select", () => {
-    localStorage.removeItem(FORCE_COMPACT_STORAGE_KEY);
+describe("a kept tool on the desktop layout", () => {
+  beforeEach(() => localStorage.removeItem(FORCE_COMPACT_STORAGE_KEY));
+
+  const drawRect = (x: number) => {
+    fireEvent(board(), pointerAt("pointerdown", "mouse", x, 100));
+    fireEvent(board(), pointerAt("pointermove", "mouse", x + 100, 180));
+    fireEvent(board(), pointerAt("pointerup", "mouse", x + 100, 180));
+  };
+  const rects = () =>
+    (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+      (o) => o.boardId === BOARD && o.type === "rect"
+    );
+
+  it("draws one rectangle after another with a mouse, selecting none", () => {
     useBoardChromeStore.setState({ keepToolLocked: true });
     render(<WhiteboardCanvas boardId={BOARD} />);
     act(() => useCanvasStore.getState().setTool("rect"));
-    fireEvent(board(), pointerAt("pointerdown", "mouse", 100, 100));
-    fireEvent(board(), pointerAt("pointermove", "mouse", 200, 180));
-    fireEvent(board(), pointerAt("pointerup", "mouse", 200, 180));
-    const rects = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
-      (o) => o.boardId === BOARD && o.type === "rect"
-    );
-    expect(rects).toHaveLength(1);
+    drawRect(100);
+    drawRect(300);
+    expect(rects()).toHaveLength(2);
+    expect(useCanvasStore.getState().tool).toBe("rect");
+    expect(useCanvasStore.getState().selection).toEqual([]);
+  });
+
+  it("is kept with Q, and let go of with Esc, back on Select", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("rect"));
+    fireEvent.keyDown(board(), { key: "q" });
+    expect(useBoardChromeStore.getState().keepToolLocked).toBe(true);
+    drawRect(100);
+    expect(useCanvasStore.getState().tool).toBe("rect");
+    fireEvent.keyDown(board(), { key: "Escape" });
+    expect(useBoardChromeStore.getState().keepToolLocked).toBe(false);
     expect(useCanvasStore.getState().tool).toBe("select");
-    expect(useCanvasStore.getState().selection).toEqual([rects[0].id]);
+  });
+
+  it("is let go of with V, or a second Q", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("sticky"));
+    fireEvent.keyDown(board(), { key: "q" });
+    fireEvent.keyDown(board(), { key: "q" });
+    expect(useBoardChromeStore.getState().keepToolLocked).toBe(false);
+    fireEvent.keyDown(board(), { key: "q" });
+    fireEvent.keyDown(board(), { key: "v" });
+    expect(useBoardChromeStore.getState().keepToolLocked).toBe(false);
+    expect(useCanvasStore.getState().tool).toBe("select");
+  });
+
+  it("isn't Select or Pan: Q there keeps nothing", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    fireEvent.keyDown(board(), { key: "q" });
+    expect(useBoardChromeStore.getState().keepToolLocked).toBe(false);
+  });
+});
+
+describe("Keep tool selected on a compact board", () => {
+  it("stays on through Esc and Select, until it's turned off in Tools", () => {
+    useBoardChromeStore.setState({ keepToolLocked: true });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("rect"));
+    fireEvent.keyDown(board(), { key: "Escape" });
+    fireEvent.keyDown(board(), { key: "v" });
+    expect(useBoardChromeStore.getState().keepToolLocked).toBe(true);
+    expect(useCanvasStore.getState().tool).toBe("select");
   });
 });

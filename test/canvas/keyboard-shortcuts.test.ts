@@ -81,3 +81,26 @@ describe("canvas keyboard shortcuts — Escape", () => {
     expect(undo).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("canvas keyboard shortcuts — tool letters", () => {
+  it("picks Diamond on D, Mind map on M, Timer on W and Vote on U", () => {
+    const setTool = vi.fn();
+    const handler = makeShortcutHandler(defaultCanvasShortcuts({ setTool }));
+    for (const key of ["d", "m", "w", "u"]) press(handler, { key });
+    expect(setTool.mock.calls.map((c) => c[0])).toEqual(["diamond", "mindMap", "timer", "voting"]);
+  });
+
+  it("keeps the armed tool on Q, and leaves Cmd+D to Duplicate", () => {
+    const setTool = vi.fn();
+    const toggleToolLock = vi.fn();
+    const duplicate = vi.fn();
+    const handler = makeShortcutHandler(
+      defaultCanvasShortcuts({ setTool, toggleToolLock, duplicate })
+    );
+    press(handler, { key: "q" });
+    expect(toggleToolLock).toHaveBeenCalledTimes(1);
+    press(handler, { key: "d", ctrlKey: true });
+    expect(duplicate).toHaveBeenCalledTimes(1);
+    expect(setTool).not.toHaveBeenCalled();
+  });
+});
