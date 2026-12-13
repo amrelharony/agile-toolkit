@@ -44,6 +44,36 @@ describe("what pasted text is read as", () => {
     expect(stripListMarker("*really* slow")).toBe("*really* slow");
     expect(stripListMarker("#123 broke")).toBe("#123 broke");
     expect(stripListMarker("-1 for this")).toBe("-1 for this");
+    // Word's nested labels count only with its tab after them.
+    expect(stripListMarker("o boy")).toBe("o boy");
+    expect(stripListMarker("A. Smith said so")).toBe("A. Smith said so");
+  });
+
+  it("reads a list copied from Word, Outlook or TextEdit (a tab after each label) as lines", () => {
+    const lines = (text: string) => {
+      const paste = readPastedText(text);
+      return paste.kind === "lines" ? paste.lines : paste;
+    };
+    // Word and Outlook: a number or a bullet, then a tab.
+    expect(lines("1.\tToo many meetings\r\n2.\tPairing helped\r\n")).toEqual([
+      "Too many meetings",
+      "Pairing helped",
+    ]);
+    expect(lines("•\tFix CI\n•\tUpdate docs")).toEqual(["Fix CI", "Update docs"]);
+    expect(lines("·\tFix CI\n·\tUpdate docs")).toEqual(["Fix CI", "Update docs"]);
+    // Word's nested levels: "o" and "§" bullets, letters and roman numerals.
+    expect(lines("·\tTop\no\tUnder it\n§\tDeeper\n1.\tOne\na.\tOne a\nii.\tOne a ii")).toEqual([
+      "Top",
+      "Under it",
+      "Deeper",
+      "One",
+      "One a",
+      "One a ii",
+    ]);
+    // TextEdit and Pages: a tab before the bullet too.
+    expect(lines("\t•\tFix CI\n\t•\tUpdate docs")).toEqual(["Fix CI", "Update docs"]);
+    // Markdown with commas in it is a list too, not a table of "- a".
+    expect(lines("- Login, fast\n- Signup,slow")).toEqual(["Login, fast", "Signup,slow"]);
   });
 
   it("makes one line one sticky, a tab or a comma in it included", () => {
@@ -75,6 +105,8 @@ describe("what pasted text is read as", () => {
       ],
       dropped: 0,
     });
+    // A "#" column's header looks like a heading's marker; its numbers don't.
+    expect(readPastedText("#\tStory\n1\tLogin\n2\tSignup").kind).toBe("table");
   });
 
   it("reads comma-separated rows as a table, quotes and all", () => {

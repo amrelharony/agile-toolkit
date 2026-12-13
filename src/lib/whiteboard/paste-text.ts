@@ -8,7 +8,9 @@
  *     CSV file's text): a table. At least 2 rows and 2 columns with
  *     something in them, every row as wide as the first, so one line with
  *     a tab or a comma in it stays a note. Commas that are all followed by
- *     a space read as sentences ("Standups ran long, again"), not cells;
+ *     a space read as sentences ("Standups ran long, again"), not cells,
+ *     and a list whose labels have a tab after them (Word's, Outlook's,
+ *     TextEdit's) is a list;
  *   - anything else: a sticky per line, bullets and numbering taken off
  *     and blank lines dropped, PASTE_LINES_MAX of them at most.
  *
@@ -43,16 +45,35 @@ export type EmbedKind = "youtube" | "loom" | "figma";
 // heading or checkbox. Only with a space after it, so "3.5 points" and
 // "*really*" keep theirs.
 const LIST_MARKER = /^(?:[-*+•◦▪‣·–—]|\(?\d{1,3}[.)]|#{1,6}|\[[ xX]\])\s+/;
+// Word's and Outlook's labels for a nested item, as their plain text has
+// them: an "o" or "§" bullet, a letter or a roman numeral. Only with the
+// tab those apps put after a label, so "o boy" and "A. Smith" keep theirs.
+const TAB_LIST_MARKER = /^(?:[o§]|[a-zA-Z][.)]|[ivx]{2,5}[.)]|[IVX]{2,5}[.)])\t\s*/;
+
+function markerOf(line: string): RegExp | null {
+  if (LIST_MARKER.test(line)) return LIST_MARKER;
+  return TAB_LIST_MARKER.test(line) ? TAB_LIST_MARKER : null;
+}
 
 /** `line` without its list marker(s) ("- [ ] Ship it" is "Ship it") and outer spaces. */
 export function stripListMarker(line: string): string {
   let out = line.trim();
   for (let i = 0; i < 2; i++) {
-    const next = out.replace(LIST_MARKER, "");
-    if (next === out) break;
-    out = next.trim();
+    const marker = markerOf(out);
+    if (!marker) break;
+    out = out.replace(marker, "").trim();
   }
   return out;
+}
+
+/**
+ * Whether every line of `text` is a list item. Word, Outlook and TextEdit
+ * put a tab after each label ("1.\tFix CI", "\t•\tFix CI"), which would
+ * otherwise read as a table with a column of bullets.
+ */
+function isList(text: string): boolean {
+  const lines = text.split(/\r\n|\n|\r/).filter((line) => line.trim().length > 0);
+  return lines.length > 0 && lines.every((line) => markerOf(line.trim()) !== null);
 }
 
 /** The lines a paste makes stickies of, and how many past the cap were left out. */
@@ -95,12 +116,14 @@ export function embedKindOf(url: string): EmbedKind | null {
 }
 
 /**
- * The rows of a table in `text`, or null when it isn't one: at least 2
- * rows and 2 columns that have something in them (an outline indented by
- * a tab has one), every row as wide as the first, and, for commas, not
- * every one of them followed by a space.
+ * The rows of a table in `text`, or null when it isn't one: not a list
+ * (every line with a bullet or a number), at least 2 rows and 2 columns
+ * that have something in them (an outline indented by a tab has one),
+ * every row as wide as the first, and, for commas, not every one of them
+ * followed by a space.
  */
 export function pastedTable(text: string): string[][] | null {
+  if (isList(text)) return null;
   const delimiter = tableDelimiter(text);
   const rows = parseCsv(text, delimiter);
   if (rows.length < 2) return null;
