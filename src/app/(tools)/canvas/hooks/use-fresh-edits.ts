@@ -20,6 +20,14 @@ export interface BoardFreshEdits extends FreshEdits {
    * Whether it went.
    */
   settle(id: string): boolean;
+  /**
+   * Whether a blank new note went in the press (a pointer's or a key's)
+   * under way, once: an Undo or Redo pressed with one open takes only it
+   * away. The press's own default (the button taking the board's focus)
+   * ends that edit just before its click, and the note's going already
+   * took its step back: popping one more would undo the edit before too.
+   */
+  wentThisPress(): boolean;
 }
 
 /**
@@ -41,11 +49,19 @@ export function useFreshEdits(params: {
   // Read when an edit ends, so a change of these doesn't re-run that.
   const paramsRef = useRef(params);
   paramsRef.current = params;
+  // The page's presses so far, and the one a blank new note last went in.
+  const pressRef = useRef(0);
+  const wentInRef = useRef(-1);
   const [fresh] = useState<BoardFreshEdits>(() => {
     const base = createFreshEdits();
     return {
       ...base,
       dropsCommit: (id, text) => base.has(id) && isBlankText(text),
+      wentThisPress: () => {
+        const went = wentInRef.current === pressRef.current;
+        wentInRef.current = -1;
+        return went;
+      },
       settle: (id) => {
         // Still being typed in: not yet.
         if (useCanvasStore.getState().editingObjectId === id) return false;
@@ -64,6 +80,7 @@ export function useFreshEdits(params: {
         const { removeMany, pushSnapshot, discardSnapshot } = paramsRef.current;
         if (!discardSnapshot(token)) pushSnapshot();
         removeMany([id]);
+        wentInRef.current = pressRef.current;
         const canvas = useCanvasStore.getState();
         if (canvas.selection.includes(id)) {
           canvas.setSelection(canvas.selection.filter((s) => s !== id));
@@ -74,6 +91,18 @@ export function useFreshEdits(params: {
   });
 
   useEffect(() => () => fresh.clear(), [boardId, fresh]);
+
+  useEffect(() => {
+    const onPress = () => {
+      pressRef.current += 1;
+    };
+    document.addEventListener("pointerdown", onPress, true);
+    document.addEventListener("keydown", onPress, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPress, true);
+      document.removeEventListener("keydown", onPress, true);
+    };
+  }, []);
 
   const prevRef = useRef(editingObjectId);
   useEffect(() => {

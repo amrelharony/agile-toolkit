@@ -29,6 +29,7 @@ vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
+import { ZoomControls } from "@/app/(tools)/canvas/components/zoom-controls";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useUndoAvailability } from "@/app/(tools)/canvas/use-undo-stack";
@@ -393,6 +394,66 @@ describe("a new note's empty first edit", () => {
     fireEvent.keyDown(field, { key: "Enter" });
     expect(find(placed.id)).toBeUndefined();
     expect(canUndo()).toBe(false);
+  });
+
+  describe("an Undo or Redo button pressed with it open", () => {
+    /** The board with a touch screen's Undo and Redo beside it (ZoomControls). */
+    function renderWithButtons() {
+      return render(
+        <BoardPortalHost>
+          <WhiteboardCanvas boardId={BOARD} />
+          <ZoomControls />
+          <UndoProbe />
+        </BoardPortalHost>
+      );
+    }
+    /** A press on a button: its default takes the board's focus, then its click. */
+    function press(name: string) {
+      const button = screen.getByRole("button", { name });
+      fireEvent.pointerDown(button);
+      fireEvent.mouseDown(button);
+      fireEvent.click(button);
+    }
+    /** A blank new sticky, typed in (its editor has focus). */
+    async function placeBlank() {
+      act(() => state().setTool("sticky"));
+      click(600, 300);
+      const placed = added()[0];
+      const field = await editorOf(placed.id);
+      // What a browser says of an editor's field (jsdom doesn't).
+      Object.defineProperty(field, "isContentEditable", { value: true });
+      act(() => field.focus());
+      expect(document.activeElement).toBe(field);
+      return placed;
+    }
+
+    it("Undo takes only it away, not the edit before as well", async () => {
+      renderWithButtons();
+      act(() => state().setSelection(["r1"]));
+      fireEvent.keyDown(board(), { key: "Delete" });
+      expect(find("r1")).toBeUndefined();
+      const placed = await placeBlank();
+      press("Undo");
+      expect(find(placed.id)).toBeUndefined();
+      expect(state().editingObjectId).toBeNull();
+      // The delete stands, the next Undo's.
+      expect(find("r1")).toBeUndefined();
+      expect(canUndo()).toBe(true);
+      press("Undo");
+      expect(find("r1")).toBeDefined();
+    });
+
+    it("Redo takes only it away, and redoes nothing undone before it", async () => {
+      renderWithButtons();
+      act(() => state().setSelection(["r1"]));
+      fireEvent.keyDown(board(), { key: "Delete" });
+      fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+      expect(find("r1")).toBeDefined();
+      const placed = await placeBlank();
+      press("Redo");
+      expect(find(placed.id)).toBeUndefined();
+      expect(find("r1")).toBeDefined();
+    });
   });
 
   it("keeps a note that was there before and was emptied", async () => {

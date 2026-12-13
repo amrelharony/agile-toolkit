@@ -404,6 +404,15 @@ export function WhiteboardCanvas({
     },
     [fresh, setEditingId, viewportRef]
   );
+  // Cmd+Z and Undo's buttons, and Redo's. A button pressed while a blank
+  // new note is open ends that edit as it takes the board's focus, and
+  // the note goes with its step: that is the Undo (or the Redo) done.
+  const undoPressed = useCallback(() => {
+    if (!fresh.wentThisPress()) undo();
+  }, [fresh, undo]);
+  const redoPressed = useCallback(() => {
+    if (!fresh.wentThisPress()) redo();
+  }, [fresh, redo]);
   // "Deleted 3 objects · Undo" after Delete and Cut, and after a finger's
   // move of several objects.
   const offerUndo = useUndoToast({ boardId, isTopSnapshot, undo });
@@ -1510,11 +1519,13 @@ export function WhiteboardCanvas({
   });
 
   // An edit's commit, through the fresh notes' gate: a new note committed
-  // empty writes nothing, its edit only ends (and the note goes with it).
+  // empty writes nothing, its edit only ends, and the note goes with it
+  // there and then (in the press that ended it: see undoPressed).
   const commitObjectEdit = useCallback(
     (id: string, text: string) => {
       if (fresh.dropsCommit(id, text)) {
         if (useCanvasStore.getState().editingObjectId === id) setEditingObjectId(null);
+        fresh.settle(id);
         return;
       }
       onCommitObjectEdit(id, text);
@@ -1635,8 +1646,8 @@ export function WhiteboardCanvas({
     removeMany,
     upsertMany,
     pushSnapshot,
-    undo,
-    redo,
+    undo: undoPressed,
+    redo: redoPressed,
     onUndoable: offerUndo,
     log,
     logActivity,
