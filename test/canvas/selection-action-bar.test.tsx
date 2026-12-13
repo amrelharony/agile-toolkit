@@ -532,6 +532,23 @@ describe("the More sheet", () => {
     expect(tile("Space across")).toBeInTheDocument();
   });
 
+  it("tidies two objects or more up from the Align group, closing as it runs", () => {
+    renderBoard();
+    select("s1", "r1", "img");
+    const before = ["s1", "r1", "img"].map((id) => ({ ...find(id)! }));
+    openMore();
+    fireEvent.click(tile("Tidy up"));
+    expect(useBoardChromeStore.getState().sheet).toBeNull();
+    // Laid out in reading order as a grid: something moved, and the
+    // reading order's first one stayed at the pile's top-left.
+    const after = ["s1", "r1", "img"].map((id) => find(id)!);
+    expect(after.some((o, i) => o.x !== before[i].x || o.y !== before[i].y)).toBe(true);
+    const left = Math.min(...before.map((o) => o.x));
+    const top = Math.min(...before.map((o) => o.y));
+    expect(Math.min(...after.map((o) => o.x))).toBe(left);
+    expect(Math.min(...after.map((o) => o.y))).toBe(top);
+  });
+
   it("has a frame's bookmark, a card's details and a mind-map node's moves", () => {
     renderBoard();
     select("f1");

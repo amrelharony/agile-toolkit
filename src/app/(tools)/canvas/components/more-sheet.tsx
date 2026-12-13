@@ -22,6 +22,7 @@ import {
   FoldHorizontal,
   FoldVertical,
   GitBranchPlus,
+  Grid2x2Check,
   Group,
   IndentDecrease,
   ListPlus,
@@ -264,9 +265,10 @@ function SwitchRow({
  * A compact board's More sheet, opened from the selection bar's More, a
  * long-press on an object, or a mouse's right-click on one: everything
  * else that can be done to the selection, in groups. Arrange, Clipboard
- * and Group always; Align with two objects or more, Distribute with three;
- * a frame's bookmark, a card's details, a connector's Reconnect start and
- * end, a mind-map node's Add child, Add sibling and Promote, and a
+ * and Group always; Align (with Tidy up) with two objects or more,
+ * Distribute with three; a frame's bookmark, a card's details, a
+ * connector's Reconnect start and end, a mind-map node's Add child, Add
+ * sibling and Promote, and a
  * table's rows, columns and column widths for one of those; Keep
  * proportions and Select more; a random sticky's pick and the AI insights
  * where they are offered. Each tile runs the board's own handler (the
@@ -374,6 +376,8 @@ export function MoreSheet({
               {ALIGN_TILES.map((t) => (
                 <Tile key={t.op} label={t.label} icon={t.icon} onClick={run(() => onAlign(t.op))} />
               ))}
+              {/* A grid in reading order, a group as one: the align bar's. */}
+              <Tile label="Tidy up" icon={Grid2x2Check} onClick={run(edit.tidyUp)} />
             </Section>
           )}
           {selection.length >= 3 && (

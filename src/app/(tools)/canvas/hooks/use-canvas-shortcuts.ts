@@ -89,6 +89,8 @@ export interface BoardEdits {
    * drag and drop to offer.
    */
   importImages?: (files: readonly File[], at?: Vec2) => void;
+  /** Tidy up: the selection as a grid in reading order (use-align-distribute). */
+  tidyUp?: () => void;
 }
 
 /**
@@ -107,6 +109,8 @@ export interface BoardEditApi extends CanvasObjectActions, Omit<BoardEdits, "min
    * centred there instead, so it lands in view.
    */
   paste: (at?: Vec2) => void;
+  /** Tidy up the selection (the align bar's and the More sheet's). */
+  tidyUp: () => void;
   group: () => void;
   ungroup: () => void;
   /** Esc: ends the gesture in progress, or clears the selection. */
@@ -740,6 +744,7 @@ export function useCanvasShortcuts(params: {
       },
       toggleFrameBookmark: (frameId) => editsRef.current?.toggleFrameBookmark(frameId),
       importImages: (files, at) => editsRef.current?.importImages?.(files, at),
+      tidyUp: () => editsRef.current?.tidyUp?.(),
     }),
     // objectsByIdRef is a stable ref, read at call time.
     // eslint-disable-next-line react-hooks/exhaustive-deps

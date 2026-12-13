@@ -126,6 +126,8 @@ describe("the board's edit API", () => {
         "toggleFrameBookmark",
         // The Board menu's Photo or image (mobile-first PR 7).
         "importImages",
+        // The align bar's and the More sheet's Tidy up (canvas round 2 PR 4).
+        "tidyUp",
       ].sort()
     );
     unmount();

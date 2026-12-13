@@ -1,0 +1,229 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+
+/**
+ * Align, distribute and Tidy up (hooks/use-align-distribute, canvas round
+ * 2 PR 4). Only what moves is written, and nothing records an undo step
+ * that changes nothing: a distribute of a pile that overlaps says so and
+ * offers Tidy up instead. Tidy up moves a group as one, leaves locked
+ * objects (and a group with one) where they are, brings a live board's
+ * cards with it, and offers "Tidied N objects · Undo".
+ */
+
+vi.mock("@/lib/utils/toast", () => ({
+  toast: Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
+}));
+
+import { toast } from "@/lib/utils/toast";
+import { useAlignDistribute } from "@/app/(tools)/canvas/hooks/use-align-distribute";
+import { SPRINT_BOARD_TOOL } from "@/app/(tools)/canvas/lib/live-board-ids";
+import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import {
+  cardFixture,
+  freehandFixture,
+  kanbanFixture,
+  lineFixture,
+  stickyFixture,
+} from "./object-fixtures";
+
+const note = (id: string, x: number, y: number, extra: Partial<WhiteboardObject> = {}) =>
+  ({ ...stickyFixture({ id, x, y, w: 200, h: 160 }), ...extra }) as WhiteboardObject;
+
+function setup(objects: WhiteboardObject[], selection: string[], readOnly = false) {
+  const objectsById = new Map(objects.map((o) => [o.id, o]));
+  const upsertMany = vi.fn();
+  const pushSnapshot = vi.fn(() => ({ id: 7 }) as never);
+  const log = vi.fn();
+  const onUndoable = vi.fn();
+  const hook = renderHook(() =>
+    useAlignDistribute({
+      selection,
+      objectsById,
+      upsertMany,
+      pushSnapshot,
+      log,
+      onUndoable,
+      readOnly,
+    })
+  );
+  const written = () =>
+    new Map<string, WhiteboardObject>(
+      upsertMany.mock.calls.flatMap((c) => c[0] as WhiteboardObject[]).map((o) => [o.id, o])
+    );
+  return { api: () => hook.result.current, upsertMany, pushSnapshot, onUndoable, written };
+}
+
+afterEach(() => {
+  vi.mocked(toast.info).mockClear();
+});
+
+describe("distribute", () => {
+  it("records no step for a pile that overlaps, and offers Tidy up instead", () => {
+    const b = setup([note("a", 0, 0), note("b", 20, 10), note("c", 40, 20)], ["a", "b", "c"]);
+    act(() => b.api().onDistribute("distribute-h"));
+    expect(b.pushSnapshot).not.toHaveBeenCalled();
+    expect(b.upsertMany).not.toHaveBeenCalled();
+    expect(toast.info).toHaveBeenCalledTimes(1);
+    const [message, opts] = vi.mocked(toast.info).mock.calls[0];
+    expect(message).toBe("No room to space these out: they overlap");
+    const action = (opts as { action: { label: string; onClick: () => void } }).action;
+    expect(action.label).toBe("Tidy up instead");
+
+    act(() => action.onClick());
+    expect(b.pushSnapshot).toHaveBeenCalledTimes(1);
+    expect(b.written().get("b")).toMatchObject({ x: 216, y: 0 });
+    expect(b.onUndoable).toHaveBeenCalledWith("Tidied 3 objects", { id: 7 });
+  });
+
+  it("records no step when they're already evenly spaced", () => {
+    const b = setup([note("a", 0, 0), note("b", 300, 0), note("c", 600, 0)], ["a", "b", "c"]);
+    act(() => b.api().onDistribute("distribute-h"));
+    expect(b.pushSnapshot).not.toHaveBeenCalled();
+    expect(toast.info).toHaveBeenCalledWith("Already evenly spaced");
+  });
+
+  it("writes only what it moves", () => {
+    const b = setup([note("a", 0, 0), note("b", 250, 0), note("c", 600, 0)], ["a", "b", "c"]);
+    act(() => b.api().onDistribute("distribute-h"));
+    expect(b.pushSnapshot).toHaveBeenCalledTimes(1);
+    expect(Array.from(b.written().keys())).toEqual(["b"]);
+    expect(b.written().get("b")).toMatchObject({ x: 300, version: 2 });
+  });
+});
+
+describe("align", () => {
+  it("records no step when everything is aligned already", () => {
+    const b = setup([note("a", 0, 0), note("b", 300, 0)], ["a", "b"]);
+    act(() => b.api().onAlign("align-top"));
+    expect(b.pushSnapshot).not.toHaveBeenCalled();
+    expect(b.upsertMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("Tidy up", () => {
+  it("lays the selection out in reading order as one undo step, with an Undo", () => {
+    const b = setup(
+      [note("c", 40, 30), note("a", 10, 5), note("b", 25, 20), note("d", 55, 45)],
+      ["a", "b", "c", "d"]
+    );
+    act(() => b.api().onTidyUp());
+    expect(b.pushSnapshot).toHaveBeenCalledTimes(1);
+    expect(b.upsertMany).toHaveBeenCalledTimes(1);
+    // Four in a heap: 2 columns, from the pile's top-left, where the
+    // first one already is.
+    const w = b.written();
+    expect(w.has("a")).toBe(false);
+    expect(w.get("b")).toMatchObject({ x: 226, y: 5 });
+    expect(w.get("c")).toMatchObject({ x: 10, y: 181 });
+    expect(w.get("d")).toMatchObject({ x: 226, y: 181 });
+    expect(b.onUndoable).toHaveBeenCalledWith("Tidied 4 objects", { id: 7 });
+  });
+
+  it("moves a group as one, its members keeping their places in it", () => {
+    const g = { groupId: "g1" };
+    const b = setup(
+      [note("g-a", 0, 0, g), note("g-b", 210, 0, g), note("x", 100, 40), note("y", 150, 60)],
+      ["g-a", "g-b", "x", "y"]
+    );
+    act(() => b.api().onTidyUp());
+    const w = b.written();
+    const ga = w.get("g-a") ?? note("g-a", 0, 0);
+    const gb = w.get("g-b") ?? note("g-b", 210, 0);
+    expect(gb.x - ga.x).toBe(210);
+    expect(gb.y - ga.y).toBe(0);
+    // Three units (the group, x, y) in a heap: 2 columns; the group is
+    // first, and its 410 px wide column puts x 16 px past it.
+    expect(w.get("x")).toMatchObject({ x: 426, y: 0 });
+    expect(b.onUndoable).toHaveBeenCalledWith("Tidied 4 objects", { id: 7 });
+  });
+
+  it("leaves locked objects, and a group with a locked member, where they are", () => {
+    const b = setup(
+      [
+        note("a", 0, 0),
+        note("b", 30, 30),
+        note("lock", 10, 10, { locked: true }),
+        note("g-a", 20, 20, { groupId: "g" }),
+        note("g-b", 40, 40, { groupId: "g", locked: true }),
+      ],
+      ["a", "b", "lock", "g-a", "g-b"]
+    );
+    act(() => b.api().onTidyUp());
+    const w = b.written();
+    expect(w.has("lock")).toBe(false);
+    expect(w.has("g-a")).toBe(false);
+    expect(w.has("g-b")).toBe(false);
+    expect(w.get("b")).toMatchObject({ x: 216, y: 0 });
+    expect(b.onUndoable).toHaveBeenCalledWith("Tidied 2 objects, 3 locked stayed put", {
+      id: 7,
+    });
+  });
+
+  it("moves ink with its box and lines by their normalised box; connectors follow their ends", () => {
+    const ink = freehandFixture({
+      id: "ink",
+      x: 300,
+      y: 0,
+      w: 10,
+      h: 10,
+      points: [300, 0, 310, 10],
+    });
+    // Drawn right to left: its box is x 380..400.
+    const line = lineFixture("line", { id: "ln", x: 400, y: 5, w: -20, h: 0 });
+    const conn = {
+      ...lineFixture("line", { id: "cn" }),
+      type: "connector",
+      fromId: "a",
+      toId: "ink",
+    } as unknown as WhiteboardObject;
+    const b = setup([note("a", 0, 0), ink, line, conn], ["a", "ink", "ln", "cn"]);
+    act(() => b.api().onTidyUp());
+    const w = b.written();
+    expect(w.has("cn")).toBe(false);
+    // A row of three (no heap): a, ink, then the line's box.
+    expect(w.get("ink")).toMatchObject({ x: 216, y: 0, points: [216, 0, 226, 10] });
+    expect(w.get("ln")).toMatchObject({ x: 216 + 26 + 20, y: 0, w: -20 });
+  });
+
+  it("brings a live board's cards along, and never tidies them on their own", () => {
+    const board = kanbanFixture({
+      id: "sb",
+      x: 500,
+      y: 0,
+      w: 600,
+      h: 400,
+      sourceRef: { tool: SPRINT_BOARD_TOOL, entityId: "sprint-1" },
+    } as Partial<WhiteboardObject> as never);
+    const card = cardFixture({ id: "sb__story-1", x: 520, y: 60, w: 180, h: 100, locked: true });
+    const b = setup([note("a", 0, 0), board, card], ["a", "sb", "sb__story-1"]);
+    act(() => b.api().onTidyUp());
+    const w = b.written();
+    // The board goes 16 px right of the note; its card the same 284 px left.
+    expect(w.get("sb")).toMatchObject({ x: 216, y: 0 });
+    expect(w.get("sb__story-1")).toMatchObject({ x: 520 - 284, y: 60 });
+    expect(b.onUndoable).toHaveBeenCalledWith("Tidied 2 objects", { id: 7 });
+  });
+
+  it("says when there's nothing to tidy, and records nothing", () => {
+    const tidy = setup([note("a", 0, 0), note("b", 216, 0)], ["a", "b"]);
+    act(() => tidy.api().onTidyUp());
+    expect(toast.info).toHaveBeenCalledWith("Already tidy");
+    expect(tidy.pushSnapshot).not.toHaveBeenCalled();
+
+    const group = setup(
+      [note("a", 0, 0, { groupId: "g" }), note("b", 50, 50, { groupId: "g" })],
+      ["a", "b"]
+    );
+    act(() => group.api().onTidyUp());
+    expect(toast.info).toHaveBeenCalledWith("Nothing to tidy: a group moves as one");
+    expect(group.pushSnapshot).not.toHaveBeenCalled();
+  });
+
+  it("does nothing on a read-only board", () => {
+    const b = setup([note("a", 0, 0), note("b", 30, 30)], ["a", "b"], true);
+    act(() => b.api().onTidyUp());
+    act(() => b.api().onAlign("align-left"));
+    expect(b.pushSnapshot).not.toHaveBeenCalled();
+    expect(b.upsertMany).not.toHaveBeenCalled();
+  });
+});

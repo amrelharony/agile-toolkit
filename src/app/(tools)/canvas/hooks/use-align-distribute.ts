@@ -1,132 +1,251 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import {
   align as alignFn,
   distribute as distributeFn,
+  distributeHasRoom,
   type AlignOp,
+  type AlignTarget,
   type DistributeOp,
 } from "@/lib/whiteboard/align";
-import { normalizedRect } from "@/lib/geometry/bbox";
+import { normalizedRect, type Rect } from "@/lib/geometry/bbox";
 import { translateFlatPoints } from "@/lib/whiteboard/freehand";
+import { tidyUp, type TidyNode } from "@/lib/whiteboard/layout";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { toast } from "@/lib/utils/toast";
+import { isLiveContainer, liveChildrenOf, liveContainerOf } from "../lib/live-board-ids";
+import type { UndoToken } from "../use-undo-stack";
+import { countObjects } from "./use-canvas-shortcuts";
+import type { OfferUndo } from "./use-undo-toast";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
+/** `o` moved by (dx, dy), version-bumped; a freehand's ink with its box. */
+function moved(o: WhiteboardObject, dx: number, dy: number, now: string): WhiteboardObject {
+  // Freehand ink lives in world-absolute `points` — translate them with
+  // the bbox or the move shifts the box, not the ink. Branched ternary
+  // (not a conditional spread) so TS keeps the per-type narrowing —
+  // `card` has a numeric `points` field.
+  return o.type === "freehand"
+    ? {
+        ...o,
+        x: o.x + dx,
+        y: o.y + dy,
+        points: translateFlatPoints(o.points, dx, dy),
+        version: o.version + 1,
+        updatedAt: now,
+      }
+    : { ...o, x: o.x + dx, y: o.y + dy, version: o.version + 1, updatedAt: now };
+}
+
 /**
- * Align + distribute callbacks for the floating align toolbar.
+ * The moves of an align or distribute `result` (each one a new min-corner
+ * for the object's NORMALIZED rect: line/arrow store signed w/h, and the
+ * maths needs positive extents), applied back as a delta on the object's
+ * own x/y. Only the objects it actually moves.
+ */
+function movesOf(
+  movable: readonly WhiteboardObject[],
+  result: Record<string, { x: number; y: number }>
+): WhiteboardObject[] {
+  const now = new Date().toISOString();
+  const out: WhiteboardObject[] = [];
+  for (const o of movable) {
+    const to = result[o.id];
+    if (!to) continue;
+    const norm = normalizedRect(o);
+    const dx = to.x - norm.x;
+    const dy = to.y - norm.y;
+    if (dx !== 0 || dy !== 0) out.push(moved(o, dx, dy, now));
+  }
+  return out;
+}
+
+const targetsOf = (objects: readonly WhiteboardObject[]): AlignTarget[] =>
+  objects.map((o) => ({ id: o.id, rect: normalizedRect(o) }));
+
+/** One thing Tidy up moves as a whole: an object, a group, a live board with its cards. */
+interface TidyUnit {
+  id: string;
+  /** The selected objects in it. */
+  members: WhiteboardObject[];
+  /** Everything that moves with it: its members, and a live board's cards. */
+  movers: WhiteboardObject[];
+  rect: Rect;
+}
+
+function unionRect(objects: readonly WhiteboardObject[]): Rect {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const o of objects) {
+    const r = normalizedRect(o);
+    minX = Math.min(minX, r.x);
+    minY = Math.min(minY, r.y);
+    maxX = Math.max(maxX, r.x + r.w);
+    maxY = Math.max(maxY, r.y + r.h);
+  }
+  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+}
+
+/**
+ * The selection as Tidy up's units, and how many selected objects stay
+ * put. A group is one unit; one with a locked member stays put whole, as
+ * a locked object does. Connectors follow their ends and a live board's
+ * cards their board (which brings them along, as a drag does), so neither
+ * is a unit of its own.
+ */
+export function tidyUnits(
+  selection: readonly string[],
+  objectsById: ReadonlyMap<string, WhiteboardObject>
+): { units: TidyUnit[]; locked: number } {
+  const byKey = new Map<string, WhiteboardObject[]>();
+  for (const id of selection) {
+    const o = objectsById.get(id);
+    if (!o || o.type === "connector" || liveContainerOf(o.id, objectsById)) continue;
+    const key = o.groupId ? `group:${o.groupId}` : `object:${o.id}`;
+    const members = byKey.get(key);
+    if (members) members.push(o);
+    else byKey.set(key, [o]);
+  }
+  const all = Array.from(objectsById.values());
+  const units: TidyUnit[] = [];
+  let locked = 0;
+  for (const [key, members] of Array.from(byKey.entries())) {
+    if (members.some((o) => o.locked)) {
+      locked += members.length;
+      continue;
+    }
+    const movers = [...members];
+    for (const o of members) {
+      if (isLiveContainer(o)) movers.push(...liveChildrenOf(o.id, all));
+    }
+    units.push({ id: key, members, movers, rect: unionRect(members) });
+  }
+  return { units, locked };
+}
+
+/**
+ * Align, distribute and Tidy up, for the floating align toolbar and a
+ * compact board's More sheet (the board's edit API has Tidy up too).
  *
  * Locked objects are filtered out — the toolbar still works on the
- * remaining selection, matching Miro's behaviour. Both callbacks
- * version-bump every moved object so realtime peers see the change,
- * and snapshot only when there's a real mutation to record (so the
- * undo stack doesn't fill with no-op entries the user has to Cmd+Z
- * past to reach a real edit).
+ * remaining selection, matching Miro's behaviour. Each one version-bumps
+ * every object it moves so realtime peers see the change, and snapshots
+ * only when something moves (so the undo stack doesn't fill with no-op
+ * entries the user has to Cmd+Z past to reach a real edit).
  *
- * Align needs ≥2 selected objects; distribute needs ≥3.
+ * Align needs ≥2 selected objects; distribute needs ≥3. A distribute
+ * that can't space them out says so: a pile that overlaps offers Tidy up
+ * instead. Tidy up (≥2) lays the selection out as a grid in reading
+ * order (lib/whiteboard/layout), a group moving as one, locked objects
+ * staying put, as one undo step with "Tidied 12 objects · Undo".
  */
 export function useAlignDistribute(params: {
   selection: readonly string[];
   objectsById: ReadonlyMap<string, WhiteboardObject>;
   upsertMany: (objs: WhiteboardObject[]) => void;
-  pushSnapshot: () => void;
+  pushSnapshot: () => UndoToken | null | void;
   log: LogFn;
+  /** Offers an Undo for a Tidy up (useUndoToast). */
+  onUndoable?: OfferUndo;
+  /** A viewer's or commenter's board: none of these edit it. */
+  readOnly?: boolean;
 }) {
-  const { selection, objectsById, upsertMany, pushSnapshot, log } = params;
+  const { selection, objectsById, upsertMany, pushSnapshot, log, readOnly } = params;
+  // The latest board, for a Tidy up run later from a toast's button.
+  const latest = useRef(params);
+  useLayoutEffect(() => {
+    latest.current = params;
+  });
 
   const onAlign = useCallback(
     (op: AlignOp) => {
+      if (readOnly) return;
       const movable = selection
         .map((id) => objectsById.get(id))
         .filter((o): o is WhiteboardObject => !!o && !o.locked);
       if (movable.length < 2) return;
-      // normalizedRect: line/arrow store signed w/h — align math needs
-      // positive extents. The result is a new min-corner for the
-      // NORMALIZED rect, so apply it back as a delta on the object's
-      // own x/y (identical for every non-delta kind).
-      const result = alignFn(
-        movable.map((o) => ({ id: o.id, rect: normalizedRect(o) })),
-        op
-      );
-      const updates = movable
-        .filter((o) => result[o.id])
-        .map((o): WhiteboardObject => {
-          const norm = normalizedRect(o);
-          const dx = result[o.id].x - norm.x;
-          const dy = result[o.id].y - norm.y;
-          // Freehand ink lives in world-absolute `points` — translate
-          // them with the bbox or align moves the box, not the ink.
-          // Branched ternary (not a conditional spread) so TS keeps the
-          // per-type narrowing — `card` has a numeric `points` field.
-          return o.type === "freehand"
-            ? {
-                ...o,
-                x: o.x + dx,
-                y: o.y + dy,
-                points: translateFlatPoints(o.points, dx, dy),
-                version: o.version + 1,
-                updatedAt: new Date().toISOString(),
-              }
-            : {
-                ...o,
-                x: o.x + dx,
-                y: o.y + dy,
-                version: o.version + 1,
-                updatedAt: new Date().toISOString(),
-              };
-        });
+      const updates = movesOf(movable, alignFn(targetsOf(movable), op));
       if (updates.length === 0) return;
       pushSnapshot();
       upsertMany(updates);
       log(CANVAS_ACTIONS.OBJECTS_MOVED, { count: updates.length, action: op });
     },
-    [selection, objectsById, upsertMany, log, pushSnapshot]
+    [selection, objectsById, upsertMany, log, pushSnapshot, readOnly]
   );
+
+  const tidyIds = useCallback((ids: readonly string[]) => {
+    const now = latest.current;
+    if (now.readOnly) return;
+    const { units, locked } = tidyUnits(ids, now.objectsById);
+    const keptNote = locked > 0 ? `, ${locked} locked stayed put` : "";
+    if (units.length < 2) {
+      toast.info(
+        locked > 0
+          ? "Nothing to tidy: locked objects stay put"
+          : units.length === 1 && units[0].members.length > 1
+            ? "Nothing to tidy: a group moves as one"
+            : "Nothing to tidy"
+      );
+      return;
+    }
+    const nodes: TidyNode[] = units.map((u) => ({ id: u.id, ...u.rect }));
+    const spots = tidyUp(nodes);
+    const stamp = new Date().toISOString();
+    const updates: WhiteboardObject[] = [];
+    for (const u of units) {
+      const dx = spots[u.id].x - u.rect.x;
+      const dy = spots[u.id].y - u.rect.y;
+      if (dx === 0 && dy === 0) continue;
+      for (const o of u.movers) updates.push(moved(o, dx, dy, stamp));
+    }
+    if (updates.length === 0) {
+      toast.info("Already tidy");
+      return;
+    }
+    const token = now.pushSnapshot();
+    now.upsertMany(updates);
+    const count = units.reduce((n, u) => n + u.members.length, 0);
+    now.log(CANVAS_ACTIONS.OBJECTS_MOVED, { count, action: "tidy-up" });
+    now.onUndoable?.(`Tidied ${countObjects(count)}${keptNote}`, token ?? null);
+  }, []);
+
+  const onTidyUp = useCallback(() => tidyIds(selection), [tidyIds, selection]);
 
   const onDistribute = useCallback(
     (op: DistributeOp) => {
+      if (readOnly) return;
       const movable = selection
         .map((id) => objectsById.get(id))
         .filter((o): o is WhiteboardObject => !!o && !o.locked);
       if (movable.length < 3) return;
-      // Same normalized-rect + delta-application scheme as onAlign —
-      // see the comment there.
-      const result = distributeFn(
-        movable.map((o) => ({ id: o.id, rect: normalizedRect(o) })),
-        op
-      );
-      const updates = movable
-        .filter((o) => result[o.id])
-        .map((o): WhiteboardObject => {
-          const norm = normalizedRect(o);
-          const dx = result[o.id].x - norm.x;
-          const dy = result[o.id].y - norm.y;
-          return o.type === "freehand"
-            ? {
-                ...o,
-                x: o.x + dx,
-                y: o.y + dy,
-                points: translateFlatPoints(o.points, dx, dy),
-                version: o.version + 1,
-                updatedAt: new Date().toISOString(),
-              }
-            : {
-                ...o,
-                x: o.x + dx,
-                y: o.y + dy,
-                version: o.version + 1,
-                updatedAt: new Date().toISOString(),
-              };
-        });
-      if (updates.length === 0) return;
+      const targets = targetsOf(movable);
+      const updates = movesOf(movable, distributeFn(targets, op));
+      if (updates.length === 0) {
+        // Nothing moved: no undo step, and a word on why. A pile that
+        // overlaps (silent writing's) has no room to space out; Tidy up
+        // is what it needs.
+        if (distributeHasRoom(targets, op)) {
+          toast.info("Already evenly spaced");
+        } else {
+          const ids = [...selection];
+          toast.info("No room to space these out: they overlap", {
+            action: { label: "Tidy up instead", onClick: () => tidyIds(ids) },
+          });
+        }
+        return;
+      }
       pushSnapshot();
       upsertMany(updates);
       log(CANVAS_ACTIONS.OBJECTS_MOVED, { count: updates.length, action: op });
     },
-    [selection, objectsById, upsertMany, log, pushSnapshot]
+    [selection, objectsById, upsertMany, log, pushSnapshot, readOnly, tidyIds]
   );
 
-  return { onAlign, onDistribute };
+  return { onAlign, onDistribute, onTidyUp };
 }

@@ -1456,12 +1456,15 @@ export function WhiteboardCanvas({
     setSelection([id]);
   }, [randomStickies, selection, lastStickyPick, setSelection]);
 
-  const { onAlign, onDistribute } = useAlignDistribute({
+  const { onAlign, onDistribute, onTidyUp } = useAlignDistribute({
     selection,
     objectsById,
     upsertMany,
     pushSnapshot,
     log,
+    // "Tidied 12 objects · Undo".
+    onUndoable: offerUndo,
+    readOnly,
   });
 
   const { importImagesAt, importPdfAt } = useCanvasImports({
@@ -1704,6 +1707,7 @@ export function WhiteboardCanvas({
           (rect ? clientToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2) : null);
         if (world) void importImagesAt(Array.from(files), world);
       },
+      tidyUp: onTidyUp,
     },
   });
 
@@ -2341,11 +2345,12 @@ export function WhiteboardCanvas({
         />
       )}
 
-      {/* Floating align toolbar — visible only when 2+ objects are
-          selected, the select tool is active, and no in-flight gesture
-          would compete with it. It keeps clear of the property bar
-          (shown unless an object is being edited). */}
-      {selectionBbox &&
+      {/* Floating align toolbar — an editor's, visible only when 2+
+          objects are selected, the select tool is active, and no
+          in-flight gesture would compete with it. It keeps clear of the
+          property bar (shown unless an object is being edited). */}
+      {!readOnly &&
+        selectionBbox &&
         tool === "select" &&
         selection.length >= 2 &&
         !editChromeAside &&
@@ -2358,6 +2363,7 @@ export function WhiteboardCanvas({
             canDistribute={selection.length >= 3}
             onAlign={onAlign}
             onDistribute={onDistribute}
+            onTidyUp={onTidyUp}
             chromeInsets={chromeInsets}
             viewportHeight={size.h}
             viewportWidth={size.w}
