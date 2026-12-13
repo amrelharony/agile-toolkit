@@ -379,6 +379,31 @@ export function WhiteboardCanvas({
     pushSnapshot,
     discardSnapshot,
   });
+  // A kept tool's next note (Keep tool selected) is about to be made while
+  // another is being typed in: that edit ends now, as a tap outside ends
+  // it, and a blank new note goes again before the next one's step. A
+  // finger's or a pen's: the keyboard proxy takes focus for the next
+  // note's editor first, so the keyboard stays up as this editor loses
+  // it (and commits); a mouse's has already moved focus with its press.
+  const endOpenEdit = useCallback(
+    (nextId: string) => {
+      const open = useCanvasStore.getState().editingObjectId;
+      if (open === null || open === nextId) return;
+      if (!beginTouchEdit(nextId)) {
+        const active = document.activeElement;
+        if (
+          active instanceof HTMLElement &&
+          viewportRef.current?.contains(active) &&
+          isTextEntryTarget(active)
+        ) {
+          active.blur();
+        }
+      }
+      if (useCanvasStore.getState().editingObjectId === open) setEditingId(null);
+      fresh.settle(open);
+    },
+    [fresh, setEditingId, viewportRef]
+  );
   // "Deleted 3 objects · Undo" after Delete and Cut, and after a finger's
   // move of several objects.
   const offerUndo = useUndoToast({ boardId, isTopSnapshot, undo });
@@ -1333,6 +1358,7 @@ export function WhiteboardCanvas({
     pushUndoEffect,
     onUndoable: offerUndo,
     markFresh: fresh.mark,
+    endOpenEdit,
     log,
     logActivity,
   });
@@ -1994,30 +2020,6 @@ export function WhiteboardCanvas({
     [quickAddSticky, chainSticky]
   );
 
-  // A press with a tool whose new object opens for typing (a kept
-  // Sticky's next click), while a note is being typed in: that edit ends
-  // first, as a tap outside ends it, so each press places one more and
-  // the edit closing never closes the new one's.
-  const onViewportPointerDown = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      if (
-        (tool === "sticky" || tool === "text" || tool === "card") &&
-        useCanvasStore.getState().editingObjectId !== null
-      ) {
-        const active = document.activeElement;
-        if (
-          active instanceof HTMLElement &&
-          viewportRef.current?.contains(active) &&
-          active.closest('input, textarea, [contenteditable]:not([contenteditable="false"])')
-        ) {
-          active.blur();
-        }
-      }
-      onCanvasPointerDown(e);
-    },
-    [tool, viewportRef, onCanvasPointerDown]
-  );
-
   // The board menu's rows, at the point the finger was held.
   const boardMenuActions = useMemo<BoardMenuActions>(() => {
     const at = boardMenu;
@@ -2177,7 +2179,7 @@ export function WhiteboardCanvas({
       // R8: wheel handler is attached natively via useEffect (passive:false)
       // so we can call preventDefault. React's synthetic onWheel is passive.
       onWheel={onWheel}
-      onPointerDown={onViewportPointerDown}
+      onPointerDown={onCanvasPointerDown}
       onPointerMove={onCanvasPointerMove}
       onPointerUp={onCanvasPointerUp}
       onPointerCancel={onCanvasPointerUp}

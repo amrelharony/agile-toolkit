@@ -297,6 +297,11 @@ export function useCanvasPointerMachine(params: {
   onUndoable?: (label: string, token: UndoToken | null) => void;
   /** A new sticky or text box opens for its text: fresh (hooks/use-fresh-edits). */
   markFresh?: (id: string, token: UndoToken | null) => void;
+  /**
+   * Ends the edit open on another object, as a tap outside would, before
+   * `nextId` (a kept tool's next note, to be typed into) is made.
+   */
+  endOpenEdit?: (nextId: string) => void;
   log: LogFn;
   logActivity: (kind: string, summary: string) => void;
 }): {
@@ -378,6 +383,7 @@ export function useCanvasPointerMachine(params: {
     pushUndoEffect,
     onUndoable,
     markFresh,
+    endOpenEdit,
     log,
     logActivity,
   } = params;
@@ -2268,6 +2274,14 @@ export function useCanvasPointerMachine(params: {
               h: Math.max(drawing.h, MIN_H),
             } as WhiteboardObject;
           }
+          const typesInto =
+            committed.type === "sticky" || committed.type === "text" || committed.type === "card";
+          // A kept tool's next note while one is being typed in: that edit
+          // ends first, so what was typed there (or a blank new note going
+          // again) is a step before this one's. Only now, as it's made: a
+          // pinch's first finger, a palm or a press on the edit bar makes
+          // nothing, and leaves the edit open.
+          if (typesInto) endOpenEdit?.(committed.id);
           const token = pushSnapshot();
           upsert(committed);
           log(CANVAS_ACTIONS.OBJECT_ADDED, { id: committed.id, type: committed.type });
@@ -2277,8 +2291,6 @@ export function useCanvasPointerMachine(params: {
           if (committed.type === "sticky" || committed.type === "text") {
             markFresh?.(committed.id, typeof token === "number" ? token : null);
           }
-          const typesInto =
-            committed.type === "sticky" || committed.type === "text" || committed.type === "card";
           // A tool that stays armed (Keep tool selected) leaves the new
           // shape unselected, unless it's one being typed into.
           if (typesInto || !toolStaysArmed({ tool, pointerType: e.pointerType })) {
@@ -2361,6 +2373,7 @@ export function useCanvasPointerMachine(params: {
       pushUndoEffect,
       onUndoable,
       markFresh,
+      endOpenEdit,
       objectsById,
       objects,
       readOnly,

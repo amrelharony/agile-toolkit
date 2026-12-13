@@ -470,6 +470,23 @@ describe("a mouse's new sticky", () => {
     expect(added()).toHaveLength(2);
   });
 
+  it("with Sticky kept: a blank note clicked past goes before the next is made, its step with it", async () => {
+    useBoardChromeStore.setState({ keepToolLocked: true });
+    renderBoard();
+    act(() => state().setTool("sticky"));
+    click(600, 300);
+    const a = added()[0];
+    await editorOf(a.id);
+    click(300, 450);
+    expect(find(a.id)).toBeUndefined();
+    const b = added()[0];
+    expect(state().editingObjectId).toBe(b.id);
+    // Left blank too, it goes: nothing of either is left to undo.
+    fireEvent.keyDown(await editorOf(b.id), { key: "Escape" });
+    expect(added()).toHaveLength(0);
+    expect(canUndo()).toBe(false);
+  });
+
   it("isn't a text box: a mouse's new text box stays selected, not edited, and stays", () => {
     renderBoard();
     act(() => state().setTool("text"));
