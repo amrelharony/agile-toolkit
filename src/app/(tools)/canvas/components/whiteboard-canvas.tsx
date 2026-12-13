@@ -129,6 +129,7 @@ import { isTextEntryTarget } from "@/lib/whiteboard/keyboard";
 const SHEETS_BESIDE_THE_BOARD: ReadonlySet<BoardSheetId> = new Set<BoardSheetId>([
   "style",
   "pen",
+  "sticky",
   "ai",
 ]);
 
@@ -1697,10 +1698,12 @@ export function WhiteboardCanvas({
 
   // An edit on a compact board has its bottom, and the keyboard, to
   // itself: a sheet that stays open beside the board (the selection's
-  // Style peek, the Pen's, the AI insights) gives way as one opens. Left
-  // open, it rises with the keyboard over the edit bar (both sit on it, the
-  // sheet a layer above) and over the object being typed in. The edit
-  // bar's Style brings the peek back once the edit is done.
+  // Style peek, the Pen's, the Sticky's, the AI insights) gives way as one
+  // opens. Left open, it rises with the keyboard over the edit bar (both
+  // sit on it, the sheet a layer above) and over the object being typed
+  // in: the Sticky's would, with every sticky it places, as each opens
+  // for its text. The edit bar's Style brings the peek back once the edit
+  // is done.
   useEffect(() => {
     if (!compactBoard || editingObjectId === null) return;
     const chrome = useBoardChromeStore.getState();

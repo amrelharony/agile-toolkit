@@ -849,13 +849,29 @@ describe("the edit bar", () => {
     expect(useBoardChromeStore.getState().sheet).toBeNull();
     expect(screen.queryByTestId("style-sheet")).toBeNull();
     expect(editBar()).toBeInTheDocument();
-    // The Pen's peek and the AI insights, the other two, the same.
-    for (const sheet of ["pen", "ai"] as const) {
+    // The Pen's peek, the Sticky's and the AI insights, the others, the same.
+    for (const sheet of ["pen", "sticky", "ai"] as const) {
       endEdit();
       act(() => useBoardChromeStore.getState().openSheet(sheet, { focus: false }));
       act(() => state().setEditingObjectId("r1"));
       expect(useBoardChromeStore.getState().sheet).toBeNull();
     }
+  });
+
+  it("is never under the Sticky's peek, which gives way to each sticky it places", () => {
+    // Sticky kept on, a colour picked in its peek, then a tap on the board:
+    // the sticky placed opens for its text, and the peek goes.
+    useBoardChromeStore.setState({ keepToolLocked: true });
+    renderBoard();
+    act(() => state().setTool("sticky"));
+    act(() => useBoardChromeStore.getState().openSheet("sticky", { focus: false }));
+    expect(useBoardChromeStore.getState().sheet).toBe("sticky");
+    tap(board(), 720, 420);
+    const placed = state().editingObjectId;
+    expect(placed).not.toBeNull();
+    expect(find(placed!)).toMatchObject({ type: "sticky" });
+    expect(useBoardChromeStore.getState().sheet).toBeNull();
+    expect(state().tool).toBe("sticky");
   });
 
   it("Style finishes the edit, keeping the text, and opens the Style peek", () => {
