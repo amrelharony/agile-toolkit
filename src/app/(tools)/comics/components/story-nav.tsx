@@ -1,45 +1,38 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Check, Share2 } from "lucide-react";
+import type { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { EVENT_SCENES } from "@/components/agent/mascot/engine/scenes";
-import { playEventScene, useVisitOnce } from "@/lib/agent/mascot/event-scenes";
-import { COMICS_ROUTE, FIRST_WEEKLY_EP, comicHref } from "@/lib/comics/entry";
-import { beaconStats } from "@/lib/comics/stats-client";
-import { copyToClipboard } from "@/lib/utils/export";
-import { toast } from "@/lib/utils/toast";
-import { useFlash } from "@/hooks/use-flash";
-import { useCounting } from "./use-counting";
+import { COMICS_ROUTE, comicHref } from "@/lib/comics/entry";
+import { INTRO_ATTR, OVERLAY_ATTR } from "@/lib/comics/intro";
+import { isSaveData } from "@/lib/holiday/save-data";
 
 /**
- * Share the address only: never where the visit came from, never a file. True
- * when it went: shared, or the link copied.
+ * Next 14.2's router.prefetch defaults to "full"; "auto" loads what a link
+ * would, and reuses a copy already loaded.
  */
-async function shareStory(ep: number, title: string, onCopied: () => void): Promise<boolean> {
-  const url = `${window.location.origin}${comicHref(ep)}`;
-  if (typeof navigator.share === "function") {
-    try {
-      await navigator.share({ title, url });
-      return true;
-    } catch {
-      // Dismissing the share sheet is a choice, not a failure.
-      return false;
-    }
-  }
-  if (await copyToClipboard(url)) {
-    onCopied();
-    return true;
-  }
-  toast.error("Couldn't copy the link");
-  return false;
-}
+const AUTO = "auto" as PrefetchKind.AUTO;
 
-/** Arrow keys belong to whatever is open or being typed in, not to the story. */
+/** The neighbours load by this long after the page, idle or not. */
+const PREFETCH_IDLE_TIMEOUT_MS = 2000;
+
+/** The idle callback, where the browser has one (Safari has none). */
+type IdleWindow = Window & {
+  requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+  cancelIdleCallback?: (id: number) => void;
+};
+
+/**
+ * Arrow keys belong to whatever is open or being typed in, not to the story.
+ * An intro's overlay is always in a poster's page, shown only while it plays,
+ * so it counts only while <html> says an intro is playing.
+ */
 function arrowsAreTaken(target: EventTarget | null): boolean {
-  if (document.querySelector('[role="dialog"]')) return true;
+  if (document.querySelector(`[role="dialog"]:not([${OVERLAY_ATTR}])`)) return true;
+  if (document.documentElement.hasAttribute(INTRO_ATTR)) return true;
   return (
     target instanceof Element &&
     target.closest('input, textarea, select, [contenteditable="true"], [role="listbox"]') !== null
@@ -47,28 +40,23 @@ function arrowsAreTaken(target: EventTarget | null): boolean {
 }
 
 interface StoryNavProps {
-  ep: number;
-  title: string;
   prevEp: number | null;
   nextEp: number | null;
 }
 
-/** Previous, next and share under a story. The arrow keys do the same. */
-export function StoryNav({ ep, title, prevEp, nextEp }: StoryNavProps) {
+/**
+ * Previous, next and all comics under a story. The arrow keys do the same.
+ * The buttons say "Previous" and "Next"; a hidden "story" keeps their names
+ * whole (the space before it stays outside, so every name keeps it). Once the page is idle the previous and next stories load ahead, so a turn is
+ * instant, and again when the buttons come into view (Next forgets an "auto"
+ * copy after five minutes). Not with Data Saver on.
+ */
+export function StoryNav({ prevEp, nextEp }: StoryNavProps) {
   const router = useRouter();
-  const { flash, isFlashing } = useFlash();
-  const copied = isFlashing();
-  const counting = useCounting();
-  const once = useVisitOnce(`story-share:${ep}`);
-
-  const share = async () => {
-    const went = await shareStory(ep, title, () => flash("Link copied"));
-    if (!went) return;
-    if (counting && ep >= FIRST_WEEKLY_EP) beaconStats(ep, ["share"]);
-    // Shared or copied, never a dismissed sheet or a failed copy: Amr offers his copy
-    // of the book with care (X006), once a visit. It shows no one receiving it.
-    once(() => playEventScene(EVENT_SCENES.share));
-  };
+  // Held in a ref: the prefetch runs once per pair of neighbours, not per render.
+  const routerRef = useRef(router);
+  routerRef.current = router;
+  const nav = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -81,20 +69,54 @@ export function StoryNav({ ep, title, prevEp, nextEp }: StoryNavProps) {
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [prevEp, nextEp, router]);
 
+  useEffect(() => {
+    const targets = [prevEp, nextEp].filter((n): n is number => n !== null);
+    if (targets.length === 0 || isSaveData()) return;
+    const run = () => {
+      for (const n of targets) routerRef.current.prefetch?.(comicHref(n), { kind: AUTO });
+    };
+    let ready = false;
+    const first = () => {
+      ready = true;
+      run();
+    };
+    const w = window as IdleWindow;
+    let idleId: number | undefined;
+    let timer: number | undefined;
+    if (w.requestIdleCallback) {
+      idleId = w.requestIdleCallback(first, { timeout: PREFETCH_IDLE_TIMEOUT_MS });
+    } else {
+      timer = window.setTimeout(first, 1);
+    }
+    const node = nav.current;
+    const observer =
+      node && typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver((entries) => {
+            if (ready && entries[entries.length - 1]?.isIntersecting) run();
+          })
+        : null;
+    if (node) observer?.observe(node);
+    return () => {
+      if (idleId !== undefined) w.cancelIdleCallback?.(idleId);
+      window.clearTimeout(timer);
+      observer?.disconnect();
+    };
+  }, [prevEp, nextEp]);
+
   return (
-    <nav aria-label="Stories" className="flex flex-wrap items-center gap-2">
+    <nav ref={nav} aria-label="Stories" className="flex flex-wrap items-center gap-2">
       {prevEp !== null ? (
         <Button asChild variant="outline">
           <Link href={comicHref(prevEp)} prefetch={false} rel="prev">
             <ArrowLeft aria-hidden="true" />
-            Previous story
+            Previous <span className="sr-only">story</span>
           </Link>
         </Button>
       ) : null}
       {nextEp !== null ? (
         <Button asChild variant="outline">
           <Link href={comicHref(nextEp)} prefetch={false} rel="next">
-            Next story
+            Next <span className="sr-only">story</span>
             <ArrowRight aria-hidden="true" />
           </Link>
         </Button>
@@ -103,10 +125,6 @@ export function StoryNav({ ep, title, prevEp, nextEp }: StoryNavProps) {
         <Link href={COMICS_ROUTE} prefetch={false}>
           All comics
         </Link>
-      </Button>
-      <Button type="button" variant="ghost" onClick={() => void share()}>
-        {copied ? <Check aria-hidden="true" /> : <Share2 aria-hidden="true" />}
-        {copied ? "Link copied" : "Share a link"}
       </Button>
     </nav>
   );

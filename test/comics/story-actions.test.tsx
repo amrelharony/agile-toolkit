@@ -28,6 +28,7 @@ import {
   READ_DWELL_MS,
   ReadTracker,
 } from "@/app/(tools)/comics/components/story-actions";
+import { TakeItToYourTeam } from "@/app/(tools)/comics/components/take-it-to-your-team";
 import { useMascotStore } from "@/lib/agent/mascot/store";
 import { EVENT_SCENES } from "@/components/agent/mascot/engine/scenes";
 import { READING_KEY, hasRead, reachedMilestone, sentLinks } from "@/lib/comics/reading";
@@ -162,6 +163,40 @@ describe("Discuss in your retro", () => {
     h.hydrated = false;
     render(<DiscussInRetro ep={1} question={QUESTION} />);
     expect(screen.getByRole("button", { name: "Discuss in your retro" })).toBeDisabled();
+  });
+});
+
+describe("Take it to your team", () => {
+  const send = () => fireEvent.click(screen.getByRole("button", { name: "Discuss in your retro" }));
+
+  it("sends a weekly story's Try line to the retro", () => {
+    render(
+      <TakeItToYourTeam ep={31} question="" themes={[]} tryAction="Name one owner for each." />
+    );
+    send();
+    expect(board()!.cards.map((c) => c.text)).toEqual(["Try this week: Name one owner for each."]);
+  });
+
+  it("sends an older story's question when it has no Try line", () => {
+    render(<TakeItToYourTeam ep={30} question={QUESTION} themes={[]} />);
+    send();
+    expect(board()!.cards.map((c) => c.text)).toEqual([QUESTION]);
+  });
+
+  it("offers no retro card with neither, and shows nothing with nothing to take", () => {
+    render(<TakeItToYourTeam ep={31} question="  " themes={["T08"]} tryAction={null} />);
+    expect(screen.queryByRole("button", { name: "Discuss in your retro" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Take it to your team" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: toolForThemes(["T08"])!.name })).toBeTruthy();
+    cleanup();
+    const { container } = render(<TakeItToYourTeam ep={31} question="" themes={[]} />);
+    expect(container.innerHTML).toBe("");
+  });
+
+  it("keeps a book episode's kudos without a question", () => {
+    render(<TakeItToYourTeam ep={12} question="" themes={[]} kudos />);
+    expect(screen.queryByRole("button", { name: "Discuss in your retro" })).toBeNull();
+    expect(screen.getByRole("link", { name: /Thank someone for this habit/ })).toBeTruthy();
   });
 });
 

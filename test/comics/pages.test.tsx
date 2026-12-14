@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   listThrows: false,
   weeklyLimits: [] as (number | undefined)[],
   push: vi.fn(),
+  prefetch: vi.fn(),
   extras: { quiz: null, tryTool: null } as StoryExtras,
   extrasCalls: [] as number[],
   totals: { views: 0, visitors: 0, readers: 0, loves: 0, shares: 0, retros: 0, tools: 0 },
@@ -42,7 +43,7 @@ vi.mock("@/lib/auth/use-is-owner", async (importOriginal) => ({
   useIsOwner: () => h.owner,
 }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: h.push }),
+  useRouter: () => ({ push: h.push, prefetch: h.prefetch }),
   // Outside the app router there are no search params; the visit recorder reads the address.
   useSearchParams: () => null,
   notFound: () => {
@@ -61,6 +62,7 @@ import { BOOK_SHARE_URL } from "@/lib/book/art";
 import { bookDescriptionFor } from "@/lib/comics/book-descriptions";
 import { BOOK_DIALOGUE } from "@/lib/comics/book-dialogue";
 import { BOOK_EPISODES } from "@/lib/comics/book-episodes";
+import { INTRO_ATTR, INTRO_RUN_ATTR } from "@/lib/comics/intro";
 import { POSTER_ART } from "@/lib/comics/poster-panels.generated";
 import { EVENT_SCENES } from "@/components/agent/mascot/engine/scenes";
 import { useMascotStore } from "@/lib/agent/mascot/store";
@@ -152,6 +154,7 @@ beforeEach(() => {
   h.listThrows = false;
   h.weeklyLimits = [];
   h.push.mockClear();
+  h.prefetch.mockClear();
   h.extras = { quiz: null, tryTool: null };
   h.extrasCalls = [];
   h.totals = { views: 0, visitors: 0, readers: 0, loves: 0, shares: 0, retros: 0, tools: 0 };
@@ -166,10 +169,54 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   document.querySelectorAll("[inert]").forEach((el) => el.removeAttribute("inert"));
+  // A test that plays an intro must not leave the arrows taken for the rest.
+  document.documentElement.removeAttribute(INTRO_ATTR);
+  document.documentElement.removeAttribute(INTRO_RUN_ATTR);
 });
 
 /** Any image but Amr beside an empty state's balloon. */
 const comicArt = () => document.querySelector('img:not([alt="Amr, waiting"])');
+
+/**
+ * The browser's idle callback, held until `run()`; and every IntersectionObserver
+ * with what it watches, so `seen(el)` brings that element into view.
+ */
+function stubIdleAndView() {
+  const idle: (() => void)[] = [];
+  vi.stubGlobal("requestIdleCallback", (cb: () => void) => idle.push(cb));
+  vi.stubGlobal("cancelIdleCallback", () => {});
+  const watchers: { el: Element | null; cb: IntersectionObserverCallback }[] = [];
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      private readonly watcher: { el: Element | null; cb: IntersectionObserverCallback };
+      constructor(cb: IntersectionObserverCallback) {
+        this.watcher = { el: null, cb };
+        watchers.push(this.watcher);
+      }
+      observe(el: Element) {
+        this.watcher.el = el;
+      }
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
+    }
+  );
+  return {
+    pending: () => idle.length,
+    run: () => act(() => idle.splice(0).forEach((cb) => cb())),
+    seen: (el: Element) =>
+      act(() => {
+        for (const w of watchers.filter((w) => w.el === el)) {
+          w.cb([{ target: el, isIntersecting: true } as unknown as IntersectionObserverEntry], {
+            disconnect() {},
+          } as never);
+        }
+      }),
+  };
+}
 
 describe("a book episode", () => {
   beforeEach(() => {
@@ -323,6 +370,61 @@ describe("a book episode", () => {
     expect(screen.getByRole("link", { name: "Next story" }).getAttribute("href")).toBe(
       "/comics?ep=13"
     );
+  });
+
+  it("turns the page with the arrow keys, the poster intro waiting unseen in the page", async () => {
+    render(await ComicStoryPage(params(12)));
+    // Always in a poster's page, shown only while it plays: it isn't an open dialog.
+    expect(document.querySelector('[role="dialog"][data-intro-overlay="poster"]')).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    expect(h.push).toHaveBeenCalledWith("/comics?ep=13");
+    fireEvent.keyDown(document.body, { key: "ArrowLeft" });
+    expect(h.push).toHaveBeenCalledWith("/comics?ep=11");
+  });
+
+  it("leaves the arrow keys to the intro while it plays", async () => {
+    render(await ComicStoryPage(params(12)));
+    document.documentElement.setAttribute(INTRO_ATTR, "poster");
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    fireEvent.keyDown(document.body, { key: "ArrowLeft" });
+    expect(h.push).not.toHaveBeenCalled();
+  });
+
+  it("still leaves the arrow keys to a panel open full screen", async () => {
+    render(await ComicStoryPage(params(12)));
+    fireEvent.click(screen.getByRole("button", { name: "Open panel 1 of 4 full screen" }));
+    fireEvent.keyDown(document, { key: "ArrowRight" });
+    expect(h.push).not.toHaveBeenCalled();
+    fireEvent.keyDown(document, { key: "Escape" });
+  });
+
+  it("loads the episodes either side once the page is idle", async () => {
+    const browser = stubIdleAndView();
+    render(await ComicStoryPage(params(12)));
+    expect(h.prefetch).not.toHaveBeenCalled();
+    browser.run();
+    expect(h.prefetch.mock.calls).toEqual([
+      ["/comics?ep=11", { kind: "auto" }],
+      ["/comics?ep=13", { kind: "auto" }],
+    ]);
+  });
+
+  it("puts Share a link beside the story buttons, outside them", async () => {
+    const share = vi.fn(async () => {});
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { share }));
+    render(await ComicStoryPage(params(12)));
+    const nav = screen.getByRole("navigation", { name: "Stories" });
+    const button = screen.getByRole("button", { name: "Share a link" });
+    expect(nav.contains(button)).toBe(false);
+    expect(button.parentElement).toBe(nav.parentElement);
+    expect(nav.nextElementSibling).toBe(button);
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    expect(share).toHaveBeenCalledWith({
+      title: "But You Were Closed!",
+      url: `${window.location.origin}/comics?ep=12`,
+    });
   });
 
   it("stays out of search, points at the public address and previews as its poster", async () => {
@@ -713,6 +815,58 @@ describe("the story reader", () => {
     expect(h.push).toHaveBeenCalledWith("/comics?ep=27");
   });
 
+  it("says Previous and Next, and names them whole for a screen reader", async () => {
+    render(await ComicStoryPage(params(30)));
+    for (const [name, shown] of [
+      ["Previous story", "Previous"],
+      ["Next story", "Next"],
+    ]) {
+      const link = screen.getByRole("link", { name });
+      const hidden = link.querySelector(".sr-only")!;
+      expect(hidden.textContent).toBe("story");
+      expect(link.textContent?.replace(hidden.textContent, "").trim()).toBe(shown);
+    }
+  });
+
+  it("loads the stories either side once the page is idle, and again as the buttons come into view", async () => {
+    const browser = stubIdleAndView();
+    render(await ComicStoryPage(params(30)));
+    const nav = screen.getByRole("navigation", { name: "Stories" });
+    // Not before the page settles, even with the buttons in view.
+    browser.seen(nav);
+    expect(h.prefetch).not.toHaveBeenCalled();
+    expect(browser.pending()).toBe(1);
+    browser.run();
+    const once = [
+      ["/comics?ep=27", { kind: "auto" }],
+      ["/comics?ep=33", { kind: "auto" }],
+    ];
+    expect(h.prefetch.mock.calls).toEqual(once);
+    // A copy Next has since dropped comes back when the reader reaches the buttons.
+    browser.seen(nav);
+    expect(h.prefetch.mock.calls).toEqual([...once, ...once]);
+  });
+
+  it("loads nothing ahead with Data Saver on", async () => {
+    const browser = stubIdleAndView();
+    vi.stubGlobal(
+      "navigator",
+      Object.assign(Object.create(navigator), { connection: { saveData: true } })
+    );
+    render(await ComicStoryPage(params(30)));
+    expect(browser.pending()).toBe(0);
+    browser.seen(screen.getByRole("navigation", { name: "Stories" }));
+    expect(h.prefetch).not.toHaveBeenCalled();
+  });
+
+  it("loads only the side there is", async () => {
+    const browser = stubIdleAndView();
+    h.released = [30, 33];
+    render(await ComicStoryPage(params(30)));
+    browser.run();
+    expect(h.prefetch.mock.calls).toEqual([["/comics?ep=33", { kind: "auto" }]]);
+  });
+
   it("leaves arrow keys alone while someone types", async () => {
     render(
       <>
@@ -739,8 +893,13 @@ describe("the story reader", () => {
 
   it("shows the lesson, the question and the rights notice", async () => {
     render(await ComicStoryPage(params(30)));
-    expect(screen.getByText(STORY.lesson)).toBeTruthy();
-    expect(screen.getByText(STORY.squadQuestion)).toBeTruthy();
+    // A story from before the Try line keeps its question, in the field note.
+    const note = within(screen.getByRole("region", { name: "Field note" }));
+    expect(note.getByText(STORY.lesson)).toBeTruthy();
+    expect(note.getByRole("heading", { level: 3, name: "Ask your team:" })).toBeTruthy();
+    expect(note.getByText(STORY.squadQuestion)).toBeTruthy();
+    expect(note.queryByRole("heading", { name: "Try this week" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "The lesson" })).toBeNull();
     expect(screen.queryByText(/Read the full story/)).toBeNull();
     expect(screen.queryByRole("link", { name: /Thank someone for this habit/ })).toBeNull();
     expect(screen.getByText(/private property of this website/)).toBeTruthy();
@@ -758,6 +917,56 @@ describe("the story reader", () => {
     const heart = screen.getByRole("button", { name: "Love this" });
     expect(heart.getAttribute("aria-pressed")).toBe("false");
     expect(screen.getByText("24 readers love this")).toBeTruthy();
+  });
+
+  it("reads top to bottom in one column: strip, note, heart and share, Seen, team, buttons, rights", async () => {
+    render(await ComicStoryPage(params(30)));
+    const order = [
+      screen.getByRole("region", { name: "Comic panels" }),
+      screen.getByRole("region", { name: "Field note" }),
+      screen.getByRole("button", { name: "Love this" }),
+      screen.getByRole("button", { name: "Share a link" }),
+      screen.getByRole("region", { name: "Seen this at work?" }),
+      screen.getByRole("region", { name: "Take it to your team" }),
+      screen.getByRole("navigation", { name: "Stories" }),
+      screen.getByText(/private property of this website/),
+    ];
+    for (let i = 1; i < order.length; i++) {
+      expect(
+        order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING,
+        `${i - 1} before ${i}`
+      ).toBeTruthy();
+    }
+    // The strip's width, centred, for the words as well as the art.
+    const column = order[0].parentElement!;
+    expect(column.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["mx-auto", "w-full", "max-w-[48rem]"])
+    );
+    for (const el of order) expect(column.contains(el)).toBe(true);
+    // Share sits right after the heart, before the count line that changes after mount.
+    expect(order[2].nextElementSibling).toBe(order[3]);
+    expect(order[3].nextElementSibling?.textContent).toMatch(/love this/);
+    // Seen this at work is a heading and a row of its own, not another card.
+    expect(Array.from(order[4].children).map((el) => el.tagName)).toEqual(["H2", "DIV"]);
+  });
+
+  it("counts a read once the field note's end has been seen", async () => {
+    render(await ComicStoryPage(params(30)));
+    const note = screen.getByRole("region", { name: "Field note" });
+    const end = document.querySelector("[data-story-end]");
+    expect(end).toBeTruthy();
+    // After the note's card, outside its spacing.
+    expect(end!.parentElement).toBe(note);
+    expect(note.lastElementChild).toBe(end);
+  });
+
+  it("still offers Share for a story whose art is missing, but no heart and no read", async () => {
+    h.story = { ...STORY, panels: [] };
+    render(await ComicStoryPage(params(30)));
+    expect(screen.getByRole("button", { name: "Share a link" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Love this" })).toBeNull();
+    expect(document.querySelector("[data-story-end]")).toBeNull();
+    expect(screen.getByRole("region", { name: "Field note" })).toBeTruthy();
   });
 
   it("names the licence and credit in structured data, using the small files", async () => {
@@ -974,6 +1183,8 @@ describe("a story's own tool, and no quiz", () => {
       "href",
       "/retro-actions"
     );
+    // A story from before the Try line sends its question to the retro.
+    expect(within(team).getByRole("button", { name: "Discuss in your retro" })).toBeTruthy();
   });
 
   it("reads no extras for a book episode that has no story yet", async () => {
@@ -983,7 +1194,7 @@ describe("a story's own tool, and no quiz", () => {
   });
 });
 
-describe("Seen this at work and Try it this week", () => {
+describe("Seen this at work and Try this week", () => {
   type Call = { url: string; init?: RequestInit };
   let calls: Call[];
   let reply: { counts: number[]; shares: number[] | null };
@@ -1048,11 +1259,38 @@ describe("Seen this at work and Try it this week", () => {
     });
   });
 
-  it("puts Try it this week above the team's tool", async () => {
+  it("puts Try this week in the field note, once, and the retro button under the team", async () => {
     render(await ComicStoryPage(params(30)));
-    const team = screen.getByRole("region", { name: "Take it to your team" });
-    expect(within(team).getByRole("heading", { name: "Try it this week" })).toBeTruthy();
-    expect(within(team).getByText("Ask who else keeps notes only on paper.")).toBeTruthy();
+    const note = within(screen.getByRole("region", { name: "Field note" }));
+    expect(note.getByRole("heading", { level: 2, name: "Field note" })).toBeTruthy();
+    expect(note.getByText(STORY.lesson)).toBeTruthy();
+    expect(note.getByRole("heading", { level: 3, name: "Try this week" })).toBeTruthy();
+    expect(note.getByText("Ask who else keeps notes only on paper.")).toBeTruthy();
+    // The Try line takes the question's place.
+    expect(note.queryByText("Ask your team:")).toBeNull();
+    expect(screen.queryByText(STORY.squadQuestion)).toBeNull();
+    expect(screen.getAllByText("Ask who else keeps notes only on paper.")).toHaveLength(1);
+    const team = within(screen.getByRole("region", { name: "Take it to your team" }));
+    expect(team.queryByRole("heading", { name: /Try it this week/ })).toBeNull();
+    expect(team.getByRole("button", { name: "Discuss in your retro" })).toBeTruthy();
+  });
+
+  it("sends a story with neither a Try line nor a question no retro card", async () => {
+    h.story = { ...STORY, tryAction: null, squadQuestion: "" };
+    const { unmount } = render(await ComicStoryPage(params(30)));
+    expect(screen.queryByRole("button", { name: "Discuss in your retro" })).toBeNull();
+    // Never an empty heading in the note either.
+    const note = within(screen.getByRole("region", { name: "Field note" }));
+    expect(note.queryByText("Ask your team:")).toBeNull();
+    expect(note.queryByRole("heading", { level: 3 })).toBeNull();
+    // Its theme's tool is still there to take.
+    expect(screen.getByRole("region", { name: "Take it to your team" })).toBeTruthy();
+    unmount();
+
+    // With no tool either, there's nothing to take.
+    h.story = { ...STORY, tryAction: null, squadQuestion: "", themes: [] };
+    render(await ComicStoryPage(params(30)));
+    expect(screen.queryByRole("region", { name: "Take it to your team" })).toBeNull();
   });
 
   describe("and Amr", () => {

@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 
 const KEY = "testkey12345";
@@ -298,9 +298,33 @@ describe("/comics/early", () => {
     render(await open("31"));
     expect(screen.getByRole("heading", { level: 1, name: "Story 31" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Panel of 31" })).toBeInTheDocument();
-    expect(screen.getByText("Lesson 31")).toBeInTheDocument();
-    expect(screen.getByText("Question 31")).toBeInTheDocument();
+    // The field note, with this week's Try line in the question's place.
+    const note = within(screen.getByRole("region", { name: "Field note" }));
+    expect(note.getByText("Lesson 31")).toBeInTheDocument();
+    expect(note.getByRole("heading", { level: 3, name: "Try this week" })).toBeInTheDocument();
+    expect(note.getByText("Try 31")).toBeInTheDocument();
+    expect(screen.queryByText("Question 31")).toBeNull();
+    expect(screen.queryByRole("heading", { name: /Try it this week/ })).toBeNull();
     expect(screen.getByText(/private property of this website/)).toBeInTheDocument();
+    // In the public reader's column, with no share, heart or story buttons, and no read counted.
+    const column = screen.getByRole("region", { name: "Comic panels" }).parentElement!;
+    expect(column.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["mx-auto", "w-full", "max-w-[48rem]"])
+    );
+    expect(column.contains(screen.getByRole("region", { name: "Field note" }))).toBe(true);
+    expect(screen.queryByRole("button", { name: "Share a link" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Love this" })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Stories" })).toBeNull();
+    expect(document.querySelector("[data-story-end]")).toBeNull();
+  });
+
+  it("keeps an older early story's question, as Ask your team", async () => {
+    h.client = fakeClient([{ ...row(31, "weekly", iso(8)), try_action: null }]);
+    render(await open("31"));
+    const note = within(screen.getByRole("region", { name: "Field note" }));
+    expect(note.getByRole("heading", { level: 3, name: "Ask your team:" })).toBeInTheDocument();
+    expect(note.getByText("Question 31")).toBeInTheDocument();
+    expect(note.queryByRole("heading", { name: "Try this week" })).toBeNull();
   });
 
   it("sends a released number to its public address", async () => {

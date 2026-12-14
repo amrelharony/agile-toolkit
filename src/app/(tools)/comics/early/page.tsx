@@ -19,7 +19,7 @@ import { hasVipAccess } from "@/lib/vip/access";
 import { comicMetadata } from "../comic-metadata";
 import { ComicCard } from "../components/comic-card";
 import { ComicPanels } from "../components/comic-panels";
-import { EpisodeNotes } from "../components/episode-notes";
+import { FieldNote } from "../components/field-note";
 import { RightsNotice } from "../components/rights-notice";
 import { SeenAtWork } from "../components/seen-at-work";
 import { releaseDayLabel } from "./release-day";
@@ -124,18 +124,11 @@ function EarlyStory({ story }: { story: Story }) {
       title={story.title}
       description={`Episode ${story.ep}, by Amr Elharony. ${releaseDayLabel(story.releaseAt)}`}
     >
-      <div className="space-y-4">
+      {/* The public reader's column. Early reads aren't counted, so no read tracker. */}
+      <div className="mx-auto w-full max-w-[48rem] space-y-4">
         <ComicPanels panels={story.panels} title={story.title} layout="strip" />
-        <EpisodeNotes lesson={story.lesson} question={story.squadQuestion} />
+        <FieldNote note={story.lesson} tryAction={story.tryAction} question={story.squadQuestion} />
         {readable ? <SeenAtWork ep={story.ep} /> : null}
-        {story.tryAction ? (
-          <section aria-labelledby="try-heading" className="space-y-1">
-            <h2 id="try-heading" className="font-display font-semibold text-text">
-              Try it this week
-            </h2>
-            <p className="text-sub">{story.tryAction}</p>
-          </section>
-        ) : null}
         <BackToEarly />
         <RightsNotice />
       </div>

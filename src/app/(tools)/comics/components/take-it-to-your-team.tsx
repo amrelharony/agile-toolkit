@@ -8,10 +8,12 @@ import { DiscussInRetro } from "./story-actions";
 import { ToolLink } from "./tool-link";
 
 /**
- * Under a story's notes: its question for the team's retro, its "Try it this
- * week" line when it has one, a tool for the story's theme when it has one,
- * and, for a book episode, a kudos for the habit on the episode's printed card. Not a client component: only the retro button
- * is, and it gets the number and the question, nothing else.
+ * Under a story: a card for the team's retro, a tool for the story's theme
+ * when it has one, and, for a book episode, a kudos for the habit on the
+ * episode's printed card. The retro card is the story's "Try this week" line
+ * when it has one, else its question; a story with neither sends no card.
+ * Nothing at all when there's nothing to take. Not a client component: only
+ * the retro button is, and it gets the number and the card's words, nothing else.
  */
 export function TakeItToYourTeam({
   ep,
@@ -32,6 +34,8 @@ export function TakeItToYourTeam({
   kudos?: boolean;
 }) {
   const tool = toolForStory(tryTool, themes);
+  const topic = tryAction ? `Try this week: ${tryAction}` : question.trim();
+  if (!topic && !tool && !kudos) return null;
   return (
     <section aria-labelledby="take-it-heading">
       <Card>
@@ -39,21 +43,17 @@ export function TakeItToYourTeam({
           <h2 id="take-it-heading" className="font-display font-semibold text-text">
             Take it to your team
           </h2>
-          <div className="flex flex-wrap gap-2">
-            <DiscussInRetro ep={ep} question={question} />
-            {kudos ? (
-              <Button asChild variant="outline">
-                <Link href={thankSomeoneHref(ep)} prefetch={false}>
-                  <HeartHandshake aria-hidden="true" />
-                  Thank someone for this habit
-                </Link>
-              </Button>
-            ) : null}
-          </div>
-          {tryAction ? (
-            <div>
-              <h3 className="font-medium text-text">Try it this week</h3>
-              <p className="mt-1 text-sub">{tryAction}</p>
+          {topic || kudos ? (
+            <div className="flex flex-wrap gap-2">
+              {topic ? <DiscussInRetro ep={ep} question={topic} /> : null}
+              {kudos ? (
+                <Button asChild variant="outline">
+                  <Link href={thankSomeoneHref(ep)} prefetch={false}>
+                    <HeartHandshake aria-hidden="true" />
+                    Thank someone for this habit
+                  </Link>
+                </Button>
+              ) : null}
             </div>
           ) : null}
           {tool ? (

@@ -22,6 +22,7 @@ import { LatestComics } from "../../components/comic-card";
 import { ComicPanels } from "../../components/comic-panels";
 import { ComingSoon } from "../../components/coming-soon";
 import { EpisodeNotes } from "../../components/episode-notes";
+import { FieldNote } from "../../components/field-note";
 import { LoveButton } from "../../components/love-button";
 import { PosterIntro } from "../../components/intro/poster-intro";
 import { ReplayIntro } from "../../components/intro/replay-intro";
@@ -29,6 +30,7 @@ import { PrintThemeChip } from "../../components/print-theme-chip";
 import { ReadAheadLink } from "../../components/read-ahead-link";
 import { RightsNotice } from "../../components/rights-notice";
 import { SeenAtWork } from "../../components/seen-at-work";
+import { ShareStoryButton } from "../../components/share-story-button";
 import { StreakNote } from "../../components/reader-progress";
 import { ReadTracker } from "../../components/story-actions";
 import { StoryNav } from "../../components/story-nav";
@@ -143,12 +145,14 @@ function BookEpisodePage({
           />
           <TakeItToYourTeam ep={ep} question={episode.question} themes={[]} kudos />
           <LatestComics stories={latest} />
-          <StoryNav
-            ep={ep}
-            title={title}
-            prevEp={ep > 1 ? ep - 1 : null}
-            nextEp={ep < BOOK_EPISODE_COUNT ? ep + 1 : null}
-          />
+          {/* Share beside the story buttons, outside their landmark. */}
+          <div className="flex flex-wrap items-center gap-2">
+            <StoryNav
+              prevEp={ep > 1 ? ep - 1 : null}
+              nextEp={ep < BOOK_EPISODE_COUNT ? ep + 1 : null}
+            />
+            <ShareStoryButton ep={ep} title={title} variant="ghost" />
+          </div>
           <RightsNotice />
           <ReadAheadLink />
           <div className="flex items-baseline gap-4">
@@ -195,12 +199,20 @@ function WeeklyStoryPage({
         dangerouslySetInnerHTML={{ __html: jsonLdScript(storyJsonLd(story)) }}
       />
       <VisitRecorder path="/comics" />
-      <div className="space-y-4">
+      {/* One reading column, the strip's width, under the page's full-width header. */}
+      <div className="mx-auto w-full max-w-[48rem] space-y-4">
         <ComicPanels panels={story.panels} title={title} layout="strip" />
+        <FieldNote note={story.lesson} tryAction={story.tryAction} question={story.squadQuestion}>
+          {/* Only a story with its art can be read to the end: once the note's end is seen. */}
+          {readable ? <ReadTracker ep={ep} /> : null}
+        </FieldNote>
         {readable ? (
-          <LoveButton ep={ep} initialLoves={totals.loves} initialReaders={totals.readers} />
-        ) : null}
-        <EpisodeNotes lesson={story.lesson} question={story.squadQuestion} />
+          <LoveButton ep={ep} initialLoves={totals.loves} initialReaders={totals.readers}>
+            <ShareStoryButton ep={ep} title={title} />
+          </LoveButton>
+        ) : (
+          <ShareStoryButton ep={ep} title={title} />
+        )}
         {readable ? <SeenAtWork ep={ep} /> : null}
         <TakeItToYourTeam
           ep={ep}
@@ -209,9 +221,7 @@ function WeeklyStoryPage({
           tryTool={extras.tryTool}
           tryAction={story.tryAction}
         />
-        <StoryNav ep={ep} title={title} prevEp={prevEp} nextEp={nextEp} />
-        {/* Only a story with its art can be read to the end. */}
-        {readable ? <ReadTracker ep={ep} /> : null}
+        <StoryNav prevEp={prevEp} nextEp={nextEp} />
         {readable ? <StoryStats ep={ep} /> : null}
         {readable ? <StreakNote /> : null}
         <RightsNotice />
