@@ -18,6 +18,7 @@ import { BOARD_Z } from "../lib/layers";
 import {
   CANVAS_SEND_ROUTES,
   blockedSummary,
+  canvasHeldIds,
   canvasSendRoute,
   canvasSentLinks,
   handoffSourceOf,
@@ -180,6 +181,11 @@ export function SendToDialog({
   const objects = useWorkspaceStore((s) => s.whiteboardObjects);
   const byId = useMemo(() => new Map((objects ?? []).map((o) => [o.id, o])), [objects]);
   const sentLinks = useCanvasSentLinks(boardId);
+  // The stories and risks there are, so an object linked to one that's gone
+  // isn't held back as one already (sendBlock).
+  const stories = useWorkspaceStore((s) => s.stories);
+  const risks = useWorkspaceStore((s) => s.risks);
+  const held = useMemo(() => canvasHeldIds({ stories, risks }), [stories, risks]);
 
   const rows = useMemo<PreviewRow[]>(() => {
     const out: PreviewRow[] = [];
@@ -190,7 +196,7 @@ export function SendToDialog({
       const src = handoffSourceOf(o, boardId, undefined, route);
       const row = { object: o, title: src.title, owner: src.owner };
       const link = sentLinks.get(id)?.find((l) => l.route === route);
-      const block = sendBlock(o, route, byId);
+      const block = sendBlock(o, route, byId, held);
       if (!src.title) out.push({ ...row, status: "blank", note: "No text" });
       else if (block) out.push({ ...row, status: "blocked", note: block });
       else if (link) {
@@ -203,7 +209,7 @@ export function SendToDialog({
       } else out.push({ ...row, status: "ready" });
     }
     return out;
-  }, [ids, byId, boardId, route, sentLinks]);
+  }, [ids, byId, boardId, route, sentLinks, held]);
 
   const ready = rows.filter((r) => r.status === "ready");
   const needsRating = route === "risk" && (likelihood === null || impact === null);

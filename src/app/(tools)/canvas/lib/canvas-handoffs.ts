@@ -178,33 +178,59 @@ const BLOCKS = {
   },
 } as const;
 
-/** Whether `o` mirrors an item of `tools` (an import, a live board's card): its own sourceRef names one. */
-const mirrors = (o: WhiteboardObject, ...tools: string[]): boolean =>
-  !!o.sourceRef?.entityId && tools.includes(o.sourceRef.tool);
+/** The ids of the stories and risks the workspace holds: what an object's link can still lead to. */
+export interface CanvasHeldIds {
+  stories: ReadonlySet<string>;
+  risks: ReadonlySet<string>;
+}
+
+/** `ws`'s story and risk ids, for sendBlock. */
+export function canvasHeldIds(ws: {
+  stories?: readonly { id: string }[];
+  risks?: readonly { id: string }[];
+}): CanvasHeldIds {
+  return {
+    stories: new Set((ws.stories ?? []).map((s) => s.id)),
+    risks: new Set((ws.risks ?? []).map((r) => r.id)),
+  };
+}
+
+/**
+ * Whether `o` mirrors an item of `tools` (an import, a live board's card)
+ * that is still in `held`: its own sourceRef names one that exists.
+ */
+const mirrors = (o: WhiteboardObject, held: ReadonlySet<string>, ...tools: string[]): boolean =>
+  !!o.sourceRef?.entityId && tools.includes(o.sourceRef.tool) && held.has(o.sourceRef.entityId);
 
 /**
  * Why `o` can't go on `route` whatever is chosen, or null: it is there
  * already. A story imported onto the board (Import → Stories) or a live
  * board's card that is one (a Sprint board's, a sent Story map card's)
  * is a backlog story already, and an imported risk is in the Risk Register;
- * their sourceRef says which (a removal clears it, workspace-store), and
- * sending them would make a second. A Story map card not yet a story goes
- * to the backlog from Story Mapper, which keeps the link and never offers
- * it again; from here it would.
+ * their sourceRef says which, and sending them would make a second. Only
+ * while that story or risk is still there (`held`): a removal clears the
+ * link (workspace-store), but one from before that cascade can outlive it
+ * (board-insights' card-disconnected), and the board has no way to unlink
+ * it, so a gone item never holds its object back. A Story map card not yet
+ * a story goes to the backlog from Story Mapper, which keeps the link and
+ * never offers it again; from here it would.
  */
 export function sendBlock(
   o: WhiteboardObject,
   route: CanvasSendRouteId,
-  byId: ReadonlyMap<string, WhiteboardObject>
+  byId: ReadonlyMap<string, WhiteboardObject>,
+  held: CanvasHeldIds
 ): string | null {
   if (route === "backlog-story") {
     // "backlog": the canvas wizard's older name for a story link.
-    if (mirrors(o, "story", "backlog")) return BLOCKS.story.note;
+    if (mirrors(o, held.stories, "story", "backlog")) return BLOCKS.story.note;
     const live = liveContainerOf(o.id, byId);
+    // A Sprint board's cards are its sprint's stories, kept in step by
+    // lib/live-boards, which takes a card off when its story goes.
     if (isSprintBoard(live)) return BLOCKS.story.note;
     if (isStoryMapBoard(live)) return BLOCKS.storyMap.note;
   }
-  if (route === "risk" && mirrors(o, "risk")) return BLOCKS.risk.note;
+  if (route === "risk" && mirrors(o, held.risks, "risk")) return BLOCKS.risk.note;
   return null;
 }
 
