@@ -59,13 +59,14 @@ beforeEach(() => {
     drag: null,
     marquee: null,
   });
-  useBoardChromeStore.setState({ selectMore: false });
+  useBoardChromeStore.setState({ selectMore: false, keepToolLocked: false });
 });
 
 afterEach(() => {
   cleanup();
   restoreLayout();
-  useBoardChromeStore.setState({ selectMore: false });
+  vi.restoreAllMocks();
+  useBoardChromeStore.setState({ selectMore: false, keepToolLocked: false });
 });
 
 const board = () => screen.getByRole("application");
@@ -73,13 +74,24 @@ const objectEl = (id: string) =>
   document.querySelector<HTMLElement>(`[data-canvas-object-kind][data-canvas-object-id="${id}"]`)!;
 const editing = () => useCanvasStore.getState().editingObjectId;
 
-/** Two clicks of `pointerType` pressed on `on` at (x, y), the double-click coming to the board at (dx, dy). */
-function doubleClick(on: HTMLElement, x: number, y: number, pointerType = "mouse", at = { x, y }) {
+/**
+ * Two clicks of `pointerType` pressed on `on` at (x, y), the double-click
+ * coming to the board at `at` (where it was pressed, unless given).
+ * `keys`: modifiers held throughout.
+ */
+function doubleClick(
+  on: HTMLElement,
+  x: number,
+  y: number,
+  pointerType = "mouse",
+  at = { x, y },
+  keys: { shiftKey?: boolean; metaKey?: boolean; ctrlKey?: boolean } = {}
+) {
   for (let i = 0; i < 2; i++) {
-    fireEvent(on, pointerAt("pointerdown", pointerType, x, y, { button: 0, buttons: 1 }));
-    fireEvent(board(), pointerAt("pointerup", pointerType, at.x, at.y, { button: 0 }));
+    fireEvent(on, pointerAt("pointerdown", pointerType, x, y, { button: 0, buttons: 1, ...keys }));
+    fireEvent(board(), pointerAt("pointerup", pointerType, at.x, at.y, { button: 0, ...keys }));
   }
-  fireEvent.doubleClick(board(), { clientX: at.x, clientY: at.y, detail: 2 });
+  fireEvent.doubleClick(board(), { clientX: at.x, clientY: at.y, detail: 2, ...keys });
 }
 
 describe("a mouse's double-click", () => {
@@ -120,11 +132,21 @@ describe("a mouse's double-click", () => {
 
   it("edits nothing with an armed tool, whose presses go over what's under them", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
-    for (const tool of ["pen", "sticky"] as const) {
-      act(() => useCanvasStore.setState({ tool, editingObjectId: null }));
+    // Kept, the Pen's stroke and the Sticky's new note go over the sticky
+    // (drawsOverObjects), the board taking the pointer, so the browser's
+    // double-click comes to the board.
+    act(() => useBoardChromeStore.setState({ keepToolLocked: true }));
+    for (const tool of ["freehand", "sticky"] as const) {
+      act(() => useCanvasStore.setState({ tool, editingObjectId: null, selection: [] }));
       doubleClick(objectEl("s1"), 200, 180);
       expect(editing()).not.toBe("s1");
+      expect(useCanvasStore.getState().tool).toBe(tool);
     }
+    // A stylus keeps a Line armed by itself (touchArmed).
+    act(() => useBoardChromeStore.setState({ keepToolLocked: false }));
+    act(() => useCanvasStore.setState({ tool: "line", editingObjectId: null, selection: [] }));
+    doubleClick(objectEl("s1"), 200, 180, "pen");
+    expect(editing()).not.toBe("s1");
   });
 
   it("goes by each press once: a double-click with none before it edits nothing", () => {
@@ -137,6 +159,8 @@ describe("a mouse's double-click", () => {
   });
 
   it("that reaches the object itself is the object's, handled once", () => {
+    // Spied before the board reads it, so it's the same function throughout.
+    const opened = vi.spyOn(useCanvasStore.getState(), "setEditingObjectId");
     render(<WhiteboardCanvas boardId={BOARD} />);
     fireEvent(
       objectEl("s1"),
@@ -145,5 +169,6 @@ describe("a mouse's double-click", () => {
     fireEvent(objectEl("s1"), pointerAt("pointerup", "mouse", 200, 180, { button: 0 }));
     fireEvent.doubleClick(objectEl("s1"), { clientX: 200, clientY: 180, detail: 2 });
     expect(editing()).toBe("s1");
+    expect(opened.mock.calls.filter(([id]) => id === "s1")).toHaveLength(1);
   });
 });

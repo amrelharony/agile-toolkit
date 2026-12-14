@@ -123,13 +123,7 @@ import type { TouchLongPress } from "../hooks/use-canvas-touch-gestures";
 import { useUndoToast } from "../hooks/use-undo-toast";
 import { panRectIntoView, type OversizeReveal } from "@/lib/whiteboard/canvas-transform";
 import { DRAG_SLOP_PX, pastDragSlop } from "../lib/gesture-constants";
-import {
-  localBoxToWorld,
-  objectIdOf,
-  tableCellBox,
-  titleTabBox,
-  titleTabOf,
-} from "../lib/board-hit-test";
+import { localBoxToWorld, objectIdOf, tableCellBox, titleTabBox } from "../lib/board-hit-test";
 import { tableFractions } from "../lib/table-edit";
 import { liveContainerOf } from "../lib/live-board-ids";
 import {
@@ -1890,19 +1884,11 @@ export function WhiteboardCanvas({
   // (nothing captured it) was the object's own to handle. Only with
   // Select: an armed tool's press goes over what's under it (a Pen's
   // stroke, a kept Sticky's new note), so two of them edit nothing.
-  const objectPressRef = useRef<{
-    id: string;
-    x: number;
-    y: number;
-    /** On its name tab (a frame's or a kanban's). */
-    onTab: boolean;
-  } | null>(null);
+  const objectPressRef = useRef<{ id: string; x: number; y: number } | null>(null);
   const onBoardPointerDownCapture = useCallback((e: React.PointerEvent) => {
     const select = useCanvasStore.getState().tool === "select";
     const id = select && e.pointerType !== "touch" ? objectIdOf(e.target) : null;
-    objectPressRef.current = id
-      ? { id, x: e.clientX, y: e.clientY, onTab: titleTabOf(e.target) === id }
-      : null;
+    objectPressRef.current = id ? { id, x: e.clientX, y: e.clientY } : null;
   }, []);
   const onBoardDoubleClick = useCallback(
     (e: React.MouseEvent) => {
