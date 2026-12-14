@@ -671,6 +671,13 @@ describe("the More sheet", () => {
     expect(useCanvasStore.getState().selection).toEqual(["in"]);
     select("f1");
     openMore();
+    // A bulk delete: last of the Frame tiles, in the danger colour.
+    const frameTiles = within(within(sheet()).getByRole("region", { name: "Frame" }))
+      .getAllByRole("button")
+      .filter((b) => !b.getAttribute("aria-label")?.startsWith("New sticky colour"));
+    expect(frameTiles.at(-1)).toHaveTextContent("Delete with contents");
+    expect(tile("Delete with contents")).toHaveClass("text-danger", "hover:bg-danger/10");
+    expect(tile("Select contents")).not.toHaveClass("text-danger");
     fireEvent.click(tile("Delete with contents"));
     expect(find("f1")).toBeUndefined();
     expect(find("in")).toBeUndefined();

@@ -80,6 +80,7 @@ function Tile({
   onClick,
   disabled = false,
   pressed,
+  destructive = false,
 }: {
   label: string;
   icon: LucideIcon;
@@ -87,6 +88,8 @@ function Tile({
   disabled?: boolean;
   /** A tile that turns something on and off (Bookmark), on now or not. */
   pressed?: boolean;
+  /** Deletes something: in the danger colour, as the menus' and the bar's Delete are. */
+  destructive?: boolean;
 }) {
   return (
     <button
@@ -94,7 +97,12 @@ function Tile({
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
-      className={cn(TILE, pressed && TILE_ON, "disabled:opacity-40 disabled:hover:bg-transparent")}
+      className={cn(
+        TILE,
+        pressed && TILE_ON,
+        destructive && "text-danger hover:bg-danger/10",
+        "disabled:opacity-40 disabled:hover:bg-transparent"
+      )}
     >
       <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
       <span className={TILE_NAME}>{label}</span>
@@ -532,9 +540,11 @@ export function MoreSheet({
                     icon={actions.selectContents.icon}
                     onClick={run(edit.selectContents)}
                   />
+                  {/* Last, and in the danger colour, away from the rows a thumb reaches for. */}
                   <Tile
                     label={actions.deleteWithContents.label}
                     icon={actions.deleteWithContents.icon}
+                    destructive
                     disabled={!!frame.locked}
                     onClick={run(edit.deleteWithContents)}
                   />
