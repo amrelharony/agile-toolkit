@@ -19,19 +19,22 @@ afterEach(cleanup);
 describe("a shape's text colour", () => {
   it("draws the text in its own colour", () => {
     render(
-      <ShapeObject object={shapeFixture("rect", { content: "Ship", contentColor: "#0b0f17" })} />
+      <ShapeObject
+        selected={false}
+        object={shapeFixture("rect", { content: "Ship", contentColor: "#0b0f17" })}
+      />
     );
     expect(screen.getByText("Ship")).toHaveStyle({ color: "#0b0f17" });
   });
 
   it("stays light grey without one", () => {
-    render(<ShapeObject object={shapeFixture("rect", { content: "Ship" })} />);
+    render(<ShapeObject selected={false} object={shapeFixture("rect", { content: "Ship" })} />);
     expect(screen.getByText("Ship")).toHaveStyle({ color: SHAPE_TEXT_DEFAULT });
   });
 
   it("draws no outline for None", () => {
     const { container } = render(
-      <ShapeObject object={shapeFixture("ellipse", { stroke: "transparent" })} />
+      <ShapeObject selected={false} object={shapeFixture("ellipse", { stroke: "transparent" })} />
     );
     expect(container.querySelector("ellipse")).toHaveAttribute("stroke", "transparent");
   });
