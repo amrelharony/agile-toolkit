@@ -25,7 +25,13 @@ import {
   liveChildrenOf,
   liveContainerOf,
 } from "../lib/live-board-ids";
-import { isClockPatch, patchForUse, touchesClock, type ClockChange } from "../lib/widget-use";
+import {
+  isClockPatch,
+  isUsePatch,
+  patchForUse,
+  touchesClock,
+  type ClockChange,
+} from "../lib/widget-use";
 import { isPlainKanban } from "../lib/kanban-columns";
 import { writeLiveCardEdit } from "../lib/live-card-writer";
 import { clockOf } from "../lib/timer-clock";
@@ -132,8 +138,8 @@ function palmTook(
  *
  *  - `onObjectUse` — the same for a widget's own buttons (a timer's, a
  *    vote's): using it, not editing it, so a locked one still works for
- *    its clock or its ballots (lib/widget-use). A timer's Start and Pause
- *    add no undo step; its Reset and +1m do.
+ *    its clock, or its ballots, reveal and rounds (lib/widget-use). A
+ *    timer's Start and Pause add no undo step; its Reset and +1m do.
  *
  *  - `onObjectMeasured` — a text box's measured height, saved as its `h`
  *    after a change made here (lib/text-height): part of that change, so
@@ -761,12 +767,12 @@ export function useObjectInteractions(params: {
       entries: { id: string; patch: Partial<WhiteboardObject> }[],
       /** What the edit changed elsewhere (a Sprint board card's story), for Cmd+Z. */
       effect?: CanvasUndoEffect
-    ) => {
+    ): UndoToken | null => {
       // ReadOnly: a viewer's or a commenter's property bar has nothing
       // that patches (only a card's Details and the random pick), but
       // defense-in-depth against a hacked DOM or a stray caller.
-      if (readOnly) return;
-      if (entries.length === 0) return;
+      if (readOnly) return null;
+      if (entries.length === 0) return null;
       const updates: WhiteboardObject[] = [];
       // A timer's new length or ±1m from the bar sets its clock: the
       // step's undo takes that back too (use-undo-stack).
@@ -775,8 +781,9 @@ export function useObjectInteractions(params: {
         const obj = objectsById.get(id);
         if (!obj) continue;
         // A locked object keeps its style; a locked timer still takes a
-        // new length or ±1m from the bar, its clock alone (lib/widget-use).
-        if (obj.locked && !isClockPatch(obj, patch)) continue;
+        // new length or ±1m from the bar, its clock alone, and a locked
+        // vote its Reveal and New round (lib/widget-use).
+        if (obj.locked && !isUsePatch(obj, patch)) continue;
         const next = {
           ...obj,
           ...patch,
@@ -790,11 +797,11 @@ export function useObjectInteractions(params: {
         if (next.type === "text" && changesTextHeight(patch)) askTextHeight(id, next.version);
         updates.push(next);
       }
-      if (updates.length === 0) return;
-      if (clock.length > 0) pushSnapshot(effect, clock);
-      else pushSnapshot(effect);
+      if (updates.length === 0) return null;
+      const token = clock.length > 0 ? pushSnapshot(effect, clock) : pushSnapshot(effect);
       upsertMany(updates);
       log(CANVAS_ACTIONS.OBJECT_UPDATED, { count: updates.length, action: "style" });
+      return token ?? null;
     },
     [objectsById, upsertMany, log, pushSnapshot, readOnly]
   );
@@ -813,7 +820,8 @@ export function useObjectInteractions(params: {
 
   // A widget used, not edited (lib/widget-use): a locked timer still
   // starts, pauses, resets and takes ±1m, and a locked vote still takes
-  // ballots and its reveal; nothing else of a locked one changes. A
+  // ballots, its reveal and a new round; nothing else of a locked one
+  // changes. A
   // timer's Start, Pause and end are live (`change` "live"): no undo
   // step. Its Reset and +1m ("step") are a step whose undo takes back
   // that change; a ballot is one too, as it was. Read from the store, as

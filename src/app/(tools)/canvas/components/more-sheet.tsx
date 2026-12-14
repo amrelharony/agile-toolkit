@@ -20,6 +20,7 @@ import {
   ClipboardPaste,
   CreditCard,
   Dices,
+  Eye,
   FoldHorizontal,
   FoldVertical,
   GitBranchPlus,
@@ -29,6 +30,7 @@ import {
   ListPlus,
   Minus,
   Plus,
+  RotateCcw,
   Scissors,
   Send,
   SquareDashedMousePointer,
@@ -39,7 +41,11 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import type { WhiteboardObject, WhiteboardTable } from "@/lib/stores/workspace-types";
+import type {
+  WhiteboardObject,
+  WhiteboardTable,
+  WhiteboardVoting,
+} from "@/lib/stores/workspace-types";
 import type { AlignOp, DistributeOp } from "@/lib/whiteboard/align";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
@@ -53,6 +59,7 @@ import {
 import { isHoldingFrame } from "../lib/frame-membership";
 import { mindMapActionChangesTree } from "../hooks/use-mind-map-structural";
 import { isSendable } from "../lib/canvas-handoffs";
+import { newRoundPatch } from "../lib/vote-stats";
 import { useCanvasStore } from "../use-canvas-store";
 import { keepProportionsShown, keepsShapeByDefault } from "../lib/resize-proportions";
 import { useTableEdit } from "../hooks/use-table-edit";
@@ -357,6 +364,8 @@ export function MoreSheet({
   const node = one?.type === "mindMapNode" ? one : null;
   const connector = one?.type === "connector" ? one : null;
   const table = one?.type === "table" ? one : null;
+  const votes = selection.filter((o): o is WhiteboardVoting => o.type === "voting");
+  const hiddenVotes = votes.filter((v) => !v.revealed);
   const setReconnecting = useCanvasStore((s) => s.setReconnecting);
   const grouped = selection.some((o) => o.groupId);
   const bookmarked = !!frame && (bookmarks ?? []).includes(frame.id);
@@ -559,6 +568,31 @@ export function MoreSheet({
                 icon={CreditCard}
                 onClick={run(() => edit.openCardDetail(card.id))}
               />
+            </Section>
+          )}
+          {votes.length > 0 && (
+            // The round's one action, as on the vote and the bar: Reveal
+            // while any is hidden, then New round. A locked vote's too.
+            <Section title="Vote">
+              {hiddenVotes.length > 0 ? (
+                <Tile
+                  label="Reveal votes"
+                  icon={Eye}
+                  onClick={run(() =>
+                    edit.patchStyles(
+                      hiddenVotes.map((v) => ({ id: v.id, patch: { revealed: true } }))
+                    )
+                  )}
+                />
+              ) : (
+                <Tile
+                  label="New round"
+                  icon={RotateCcw}
+                  onClick={run(() =>
+                    edit.patchStyles(votes.map((v) => ({ id: v.id, patch: newRoundPatch(v) })))
+                  )}
+                />
+              )}
             </Section>
           )}
           {connector && (

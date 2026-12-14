@@ -21,7 +21,8 @@
  *   freehand  → stroke, strokeWidth
  *   frame     → fill (label edited via inline-edit)
  *   card      → accent, details
- *   timer / voting / kanban → presets
+ *   timer / kanban → presets
+ *   voting    → Reveal / New round, scale (presets or a comma list)
  *   embed     → (no style)
  * Tags are common to everything but embeds.
  *
@@ -29,8 +30,8 @@
  * ("2 locked skipped"), and a selection that's all locked gets "Locked ·
  * Unlock" in their place ("Locked · Live board" for a live board's cards,
  * which their board locks). Locking stops moving and editing, not use: a
- * timer's clock (its length, −1m and +1m) shows for a locked timer too
- * (`usableWhenLocked`, lib/widget-use).
+ * timer's clock (its length, −1m and +1m) and a vote's Reveal and New
+ * round show for a locked one too (`usableWhenLocked`, lib/widget-use).
  */
 
 import { Fragment, type ReactNode } from "react";
@@ -84,6 +85,7 @@ import {
   EmbedNote,
   KanbanSection,
   TimerSection,
+  VoteRoundSection,
   VotingSection,
 } from "./widget-sections";
 import { TagsEditor, TagsMenuRow, TagsPopover } from "./tags-editor";
@@ -275,9 +277,18 @@ export const PROPERTY_SECTIONS: readonly PropertySectionDef[] = [
     render: (p) => <TimerSection {...p} />,
   },
   {
+    // Reveal, then New round: using the vote, so a locked one gets it.
+    id: "voteRound",
+    group: "voteRound",
+    title: () => "Round",
+    when: (s) => s.votings.length > 0,
+    usableWhenLocked: true,
+    render: (p) => <VoteRoundSection {...p} />,
+  },
+  {
     id: "voting",
     group: "voting",
-    title: () => "Voting",
+    title: () => "Scale",
     when: (s) => s.votings.length > 0,
     render: (p) => <VotingSection {...p} />,
   },

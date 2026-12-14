@@ -592,7 +592,7 @@ describe("pressed states", () => {
     );
   });
 
-  it("shows the timer, voting and kanban presets a widget has", () => {
+  it("shows the timer, voting and kanban presets a widget has", async () => {
     renderBar([timerFixture({ durationSec: 300 })]);
     // A timer's lengths are one choice, a radiogroup: the one it has is picked.
     const lengths = screen.getByRole("radiogroup", { name: "Timer length" });
@@ -615,8 +615,11 @@ describe("pressed states", () => {
     ).toHaveLength(0);
     expect(screen.getByRole("textbox", { name: /^Timer length/ })).toHaveValue("7:30");
     cleanup();
+    // A vote's scale is one chip on the bar (PR 11), naming the preset it
+    // has; its popover shows that preset picked.
     renderBar([votingFixture({ options: ["1", "2", "3", "5", "8", "13", "?", "☕"] })]);
-    const voting = screen.getByRole("group", { name: "Voting options" });
+    fireEvent.click(screen.getByRole("button", { name: "Voting scale: Fibonacci scale" }));
+    const voting = await screen.findByRole("group", { name: "Voting scale" });
     expect(within(voting).getByRole("button", { name: "Fibonacci scale" })).toHaveAttribute(
       "aria-pressed",
       "true"
@@ -625,10 +628,11 @@ describe("pressed states", () => {
       expect(within(voting).getByRole("button", { name })).toHaveAttribute("aria-pressed", "false");
     }
     cleanup();
-    // A scale of its own matches no preset: none shows pressed.
+    // A scale of its own matches no preset: the chip says Custom, and none shows pressed.
     renderBar([votingFixture({ options: ["1", "2", "3", "5", "8", "13", "?"] })]);
+    fireEvent.click(screen.getByRole("button", { name: "Voting scale: Custom" }));
     expect(
-      within(screen.getByRole("group", { name: "Voting options" }))
+      within(await screen.findByRole("group", { name: "Voting scale" }))
         .getAllByRole("button")
         .filter((b) => b.getAttribute("aria-pressed") === "true")
     ).toHaveLength(0);

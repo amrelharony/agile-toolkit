@@ -17,7 +17,7 @@ import { makeActivityId } from "../lib/whiteboard-utils";
 import { layoutMindMap, MIND_MAP_NODE_DEFAULT } from "@/lib/whiteboard/mind-map-layout";
 import type { WhiteboardMindMapNode } from "@/lib/stores/workspace-types";
 import type { MindMapTreeNode } from "./ai-mind-map-section";
-import { useCanvasUndoStack, type UndoOutcome } from "../use-undo-stack";
+import { useCanvasUndoStack, type CanvasUndoEffect, type UndoOutcome } from "../use-undo-stack";
 import { selectToolStyles, useCanvasStore, type ResizeHandle } from "../use-canvas-store";
 import { canvasAuthor, useCanvasAuthorSource } from "../lib/canvas-author";
 import { personName, usePublishBoardPeople } from "../lib/board-people";
@@ -1795,6 +1795,28 @@ export function WhiteboardCanvas({
 
   objectUseRef.current = onObjectUse;
 
+  // The bar's, the Style sheet's and the edit API's style patches. A new
+  // scale or custom options start a vote's next round with no ballots
+  // (lib/vote-stats): when that clears votes, a toast offers the Undo,
+  // whose undo brings them back on every screen that saw them.
+  const patchStyles = useCallback(
+    (entries: { id: string; patch: Partial<WhiteboardObject> }[], effect?: CanvasUndoEffect) => {
+      let cleared = 0;
+      for (const { id, patch } of entries) {
+        const o = objectsByIdRef.current.get(id);
+        if (o?.type === "voting" && !o.locked && "options" in patch) {
+          cleared += Object.keys(o.votes ?? {}).length;
+        }
+      }
+      const token = onPatchStyles(entries, effect);
+      if (cleared > 0) {
+        offerUndo(`New scale, ${cleared} vote${cleared === 1 ? "" : "s"} cleared`, token);
+      }
+      return token;
+    },
+    [onPatchStyles, offerUndo]
+  );
+
   // A plain kanban column's "+ Add card": a card under the column's last
   // (the kanban grows to hold it; a locked one has no room past its foot,
   // and says so), in the column (its status and frameId), with its title
@@ -2110,7 +2132,7 @@ export function WhiteboardCanvas({
     viewportRef,
     zoomActions,
     edits: {
-      patchStyles: onPatchStyles,
+      patchStyles,
       openCardDetail,
       editObject: onEditObject,
       mindMapStructural: onMindMapStructural,
@@ -2848,7 +2870,7 @@ export function WhiteboardCanvas({
             camera={camera}
             viewportHeight={size.h}
             viewportWidth={size.w}
-            onPatch={onPatchStyles}
+            onPatch={patchStyles}
             onOpenCardDetail={setCardDetailId}
             onAddKanbanCard={readOnly ? undefined : onKanbanAddCard}
             // A viewer's ⋯ has the rows that change nothing (Copy, Zoom to
@@ -2892,7 +2914,7 @@ export function WhiteboardCanvas({
         <>
           <StyleSheet
             selection={selectedObjects}
-            onPatch={onPatchStyles}
+            onPatch={patchStyles}
             onOpenCardDetail={setCardDetailId}
             onAddKanbanCard={onKanbanAddCard}
             lockedIds={selectedLockedIds}
@@ -3064,7 +3086,7 @@ export function WhiteboardCanvas({
         cardDetailId={cardDetailId}
         setCardDetailId={setCardDetailId}
         objectsById={objectsById}
-        onPatchStyles={onPatchStyles}
+        onPatchStyles={patchStyles}
       />
 
       {/* In the status slot's place (CONNECTOR_BANNER_PLACE): it gives way
