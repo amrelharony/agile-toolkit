@@ -1,0 +1,324 @@
+/**
+ * Frames carry their contents (Canvas round 2, PR 10), on the whole board:
+ *
+ *  - a frame dragged (by its tab, or its body once selected) takes what it
+ *    holds along and goes under it, its locked things staying put, as one
+ *    undo step; Alt, or a finger's Move frame alone, moves it by itself;
+ *  - a mouse's press on an unselected frame's body starts a marquee, which
+ *    takes the frame only round all of it;
+ *  - the tab counts what it holds, a drag lights up the frame it takes
+ *    objects into, and the drop records the frame and goes over it;
+ *  - a sticky made in a frame takes the frame's sticky colour;
+ *  - the frame's menu: Select contents, Tidy contents, New sticky colour,
+ *    Delete frame (what it holds stays) and Delete with contents.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { frameFixture, stickyFixture, textFixture } from "./object-fixtures";
+import { pointerAt, stubBoardLayout, stubFrames } from "./touch-harness";
+
+vi.mock("@/lib/auth/auth-provider", () => ({
+  useAuthOptional: () => ({ status: "anonymous", user: null }),
+}));
+vi.mock("@/lib/utils/toast", () => ({
+  toast: Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
+}));
+vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
+
+import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
+import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+
+const BOARD = "board-frames";
+// "Glad", drawn after (over) what's in it.
+const frame = frameFixture({
+  id: "f",
+  boardId: BOARD,
+  label: "Glad",
+  x: 100,
+  y: 100,
+  w: 400,
+  h: 300,
+  z: 5,
+});
+const a = stickyFixture({ id: "a", boardId: BOARD, x: 150, y: 150, w: 80, h: 80, z: 2 });
+const b = stickyFixture({ id: "b", boardId: BOARD, x: 300, y: 250, w: 80, h: 80, z: 3 });
+const locked = stickyFixture({
+  id: "lk",
+  boardId: BOARD,
+  x: 400,
+  y: 150,
+  w: 60,
+  h: 60,
+  z: 4,
+  locked: true,
+});
+const heading = textFixture({ id: "t", boardId: BOARD, x: 120, y: 110, w: 200, h: 30, z: 6 });
+const outside = stickyFixture({ id: "o", boardId: BOARD, x: 600, y: 100, w: 60, h: 60, z: 7 });
+const ALL: WhiteboardObject[] = [frame, a, b, locked, heading, outside];
+
+let restoreLayout: () => void;
+let frames: ReturnType<typeof stubFrames>;
+
+function setBoard(objects: WhiteboardObject[] = ALL, selection: string[] = []) {
+  useWorkspaceStore.setState({ whiteboardObjects: objects });
+  useCanvasStore.setState({
+    activeBoardId: BOARD,
+    selection,
+    tool: "select",
+    editingObjectId: null,
+    camera: { x: 0, y: 0, zoom: 1 },
+    snapToGrid: false,
+    snapToObjects: false,
+    drag: null,
+    resize: null,
+    rotation: null,
+    marquee: null,
+    drawing: null,
+    presentationFrameIndex: null,
+  });
+}
+
+beforeEach(() => {
+  restoreLayout = stubBoardLayout();
+  frames = stubFrames();
+  localStorage.clear();
+  useBoardChromeStore.setState({ sheet: null, selectMore: false, frameAloneId: null });
+  setBoard();
+});
+
+afterEach(() => {
+  cleanup();
+  frames.restore();
+  restoreLayout();
+  vi.restoreAllMocks();
+});
+
+const renderBoard = () => render(<WhiteboardCanvas boardId={BOARD} />);
+const board = () => screen.getByRole("application");
+const objectEl = (id: string) =>
+  document.querySelector<HTMLElement>(`[data-canvas-object-id="${id}"]`)!;
+const tabEl = (id: string) =>
+  document.querySelector<HTMLElement>(`[data-canvas-title-tab="${id}"]`)!;
+const find = (id: string) =>
+  (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id);
+const state = () => useCanvasStore.getState();
+
+/** A press on `el` at (x, y), a move by (dx, dy), and the lift. */
+function dragFrom(
+  el: Element,
+  x: number,
+  y: number,
+  dx: number,
+  dy: number,
+  type = "mouse",
+  init: PointerEventInit = {}
+) {
+  fireEvent(el, pointerAt("pointerdown", type, x, y, init));
+  fireEvent(board(), pointerAt("pointermove", type, x + dx, y + dy, init));
+  act(() => frames.run());
+  fireEvent(board(), pointerAt("pointerup", type, x + dx, y + dy, init));
+}
+
+/** A mouse's right-click on `el`: its press, then its menu event. */
+function rightClick(el: Element, x: number, y: number) {
+  fireEvent(el, pointerAt("pointerdown", "mouse", x, y, { button: 2, buttons: 2 }));
+  act(() => {
+    el.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        button: 2,
+        clientX: x,
+        clientY: y,
+      })
+    );
+  });
+  fireEvent(el, pointerAt("pointerup", "mouse", x, y, { button: 2 }));
+}
+
+describe("a frame dragged", () => {
+  it("takes what it holds along by its tab, leaves its locked things, and goes under the rest", () => {
+    renderBoard();
+    dragFrom(tabEl("f"), 150, 90, 40, 20);
+    expect(find("f")).toMatchObject({ x: 140, y: 120 });
+    expect(find("a")).toMatchObject({ x: 190, y: 170 });
+    expect(find("b")).toMatchObject({ x: 340, y: 270 });
+    expect(find("t")).toMatchObject({ x: 160, y: 130 });
+    // Locked: the board's background, it stays; and what's outside too.
+    expect(find("lk")).toMatchObject({ x: 400, y: 150 });
+    expect(find("o")).toMatchObject({ x: 600, y: 100 });
+    // Under all it carried, so they show over it wherever it lands.
+    expect(find("f")!.z).toBeLessThan(Math.min(find("a")!.z, find("b")!.z, find("t")!.z));
+    // Only the frame is selected: its contents came along.
+    expect(state().selection).toEqual(["f"]);
+  });
+
+  it("takes them along from its body once it's selected, with a mouse or a finger", () => {
+    setBoard(ALL, ["f"]);
+    renderBoard();
+    dragFrom(objectEl("f"), 450, 350, 40, 20);
+    expect(find("f")).toMatchObject({ x: 140, y: 120 });
+    expect(find("a")).toMatchObject({ x: 190, y: 170 });
+    dragFrom(objectEl("f"), 450, 350, -40, -20, "touch");
+    expect(find("f")).toMatchObject({ x: 100, y: 100 });
+    expect(find("a")).toMatchObject({ x: 150, y: 150 });
+  });
+
+  it("moves by itself with Alt", () => {
+    renderBoard();
+    dragFrom(tabEl("f"), 150, 90, 40, 20, "mouse", { altKey: true });
+    expect(find("f")).toMatchObject({ x: 140, y: 120, z: 5 });
+    expect(find("a")).toMatchObject({ x: 150, y: 150 });
+    expect(find("b")).toMatchObject({ x: 300, y: 250 });
+  });
+
+  it("moves by itself once with a finger's Move frame alone, which says so with a Cancel", () => {
+    setBoard(ALL, ["f"]);
+    renderBoard();
+    act(() => useBoardChromeStore.getState().setFrameAloneId("f"));
+    expect(screen.getByTestId("board-status-slot")).toHaveTextContent("Frame moves alone");
+    dragFrom(objectEl("f"), 450, 350, 40, 20, "touch");
+    expect(find("f")).toMatchObject({ x: 140, y: 120 });
+    expect(find("a")).toMatchObject({ x: 150, y: 150 });
+    // Used up: the next drag carries them again.
+    expect(useBoardChromeStore.getState().frameAloneId).toBeNull();
+    dragFrom(objectEl("f"), 450, 350, 10, 0, "touch");
+    expect(find("a")).toMatchObject({ x: 160, y: 150 });
+  });
+
+  it("is one undo step, its z with it", () => {
+    renderBoard();
+    dragFrom(tabEl("f"), 150, 90, 40, 20);
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    expect(find("f")).toMatchObject({ x: 100, y: 100, z: 5 });
+    expect(find("a")).toMatchObject({ x: 150, y: 150 });
+    expect(find("b")).toMatchObject({ x: 300, y: 250 });
+    expect(find("t")).toMatchObject({ x: 120, y: 110 });
+  });
+});
+
+describe("a mouse on a frame's body", () => {
+  it("starts a marquee while the frame isn't selected, which takes what's in it, not the frame", () => {
+    renderBoard();
+    fireEvent(objectEl("f"), pointerAt("pointerdown", "mouse", 130, 145));
+    fireEvent(board(), pointerAt("pointermove", "mouse", 390, 340));
+    fireEvent(board(), pointerAt("pointerup", "mouse", 390, 340));
+    expect(find("f")).toMatchObject({ x: 100, y: 100 });
+    expect(state().selection).toEqual(expect.arrayContaining(["a", "b"]));
+    expect(state().selection).not.toContain("f");
+  });
+
+  it("takes the frame in a marquee round all of it", () => {
+    renderBoard();
+    fireEvent(board(), pointerAt("pointerdown", "mouse", 60, 60));
+    fireEvent(board(), pointerAt("pointermove", "mouse", 540, 440));
+    fireEvent(board(), pointerAt("pointerup", "mouse", 540, 440));
+    expect(state().selection).toContain("f");
+  });
+
+  it("puts a sticky made there in the frame, in the frame's sticky colour", () => {
+    setBoard([{ ...frame, stickyColor: "#bef264" }, outside]);
+    useCanvasStore.setState({ tool: "sticky" });
+    renderBoard();
+    fireEvent(objectEl("f"), pointerAt("pointerdown", "mouse", 300, 300));
+    fireEvent(board(), pointerAt("pointerup", "mouse", 300, 300));
+    const made = (useWorkspaceStore.getState().whiteboardObjects ?? []).find(
+      (o) => o.type === "sticky" && o.id !== "o"
+    );
+    expect(made).toMatchObject({ frameId: "f", color: "#bef264" });
+    expect(made!.z).toBeGreaterThan(5);
+  });
+});
+
+describe("a frame's tab and drops", () => {
+  it("counts what the frame holds, its text boxes aside", () => {
+    renderBoard();
+    expect(tabEl("f")).toHaveTextContent("Glad · 3");
+  });
+
+  it("lights up the frame a drag takes a sticky into, and the drop records it, over the frame", () => {
+    const sad = frameFixture({
+      id: "sad",
+      boardId: BOARD,
+      label: "Sad",
+      x: 700,
+      y: 300,
+      w: 300,
+      h: 200,
+      z: 20,
+    });
+    setBoard([...ALL, sad]);
+    renderBoard();
+    fireEvent(objectEl("o"), pointerAt("pointerdown", "mouse", 630, 130));
+    fireEvent(board(), pointerAt("pointermove", "mouse", 780, 380));
+    act(() => frames.run());
+    expect(objectEl("sad")).toHaveAttribute("data-drop-target", "true");
+    expect(objectEl("f")).not.toHaveAttribute("data-drop-target");
+    fireEvent(board(), pointerAt("pointerup", "mouse", 780, 380));
+    expect(find("o")).toMatchObject({ x: 750, y: 350, frameId: "sad" });
+    expect(find("o")!.z).toBeGreaterThan(20);
+    expect(objectEl("sad")).not.toHaveAttribute("data-drop-target");
+    expect(tabEl("sad")).toHaveTextContent("Sad · 1");
+  });
+});
+
+describe("a frame's menu", () => {
+  it("has its rows, and Select contents selects what it holds but the locked", () => {
+    renderBoard();
+    rightClick(objectEl("f"), 450, 350);
+    const menu = screen.getByRole("menu", { name: "Object actions" });
+    for (const name of ["Tidy contents", "Select contents", "New sticky colour"]) {
+      expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument();
+    }
+    expect(within(menu).getByRole("menuitem", { name: /^Delete frame/ })).toBeInTheDocument();
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Select contents" }));
+    expect([...state().selection].sort()).toEqual(["a", "b", "t"]);
+  });
+
+  it("deletes the frame alone, or with what it holds but the locked", () => {
+    renderBoard();
+    rightClick(objectEl("f"), 450, 350);
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Delete frame/ }));
+    expect(find("f")).toBeUndefined();
+    expect(find("a")).toBeDefined();
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    expect(find("f")).toBeDefined();
+    rightClick(objectEl("f"), 450, 350);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete with contents" }));
+    expect(["f", "a", "b", "t"].map(find)).toEqual([undefined, undefined, undefined, undefined]);
+    expect(find("lk")).toBeDefined();
+    expect(find("o")).toBeDefined();
+  });
+
+  it("sets the colour stickies made in it take", () => {
+    renderBoard();
+    rightClick(objectEl("f"), 450, 350);
+    fireEvent.click(screen.getByRole("menuitem", { name: "New sticky colour" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Lime" }));
+    expect(find("f")).toMatchObject({ stickyColor: "#bef264" });
+    rightClick(objectEl("f"), 450, 350);
+    fireEvent.click(screen.getByRole("menuitem", { name: "New sticky colour" }));
+    expect(screen.getByRole("menuitemradio", { name: "Lime" })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+  });
+
+  it("tidies what it holds into the columns that fit it, as one undo step", () => {
+    renderBoard();
+    rightClick(objectEl("f"), 450, 350);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Tidy contents" }));
+    // Under its heading (the text box above the rest), from the frame's
+    // left inside its margin; the locked one stays put.
+    expect(find("a")).toMatchObject({ x: 116, y: 148 });
+    expect(find("b")).toMatchObject({ x: 212, y: 148 });
+    expect(find("t")).toMatchObject({ x: 120, y: 110 });
+    expect(find("lk")).toMatchObject({ x: 400, y: 150 });
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    expect(find("a")).toMatchObject({ x: 150, y: 150 });
+    expect(find("b")).toMatchObject({ x: 300, y: 250 });
+  });
+});
