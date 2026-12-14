@@ -124,6 +124,12 @@ export interface UndoOutcome {
   label: string;
   restored: string[];
   kept: { id: string; by?: string }[];
+  /**
+   * Whether it took anything back (or made it again): an object put back
+   * or taken away, or a change elsewhere (a live card's story). Not when
+   * a teammate's later changes kept every one of the step's objects.
+   */
+  changed: boolean;
 }
 
 /** What UI outside the canvas can do to an open board's stack. */
@@ -518,7 +524,12 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
     };
     redoStack.current.push(back);
     publishAvailability();
-    let outcome: UndoOutcome = { label: "the last change", restored: [], kept: [] };
+    let outcome: UndoOutcome = {
+      label: "the last change",
+      restored: [],
+      kept: [],
+      changed: !!previous.effect,
+    };
     if (previous.slice) {
       const done = applyBoardStep(
         activeBoardId,
@@ -528,7 +539,7 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
         "undo"
       );
       back.clock = done.clock;
-      outcome = done.outcome;
+      outcome = { ...done.outcome, changed: done.outcome.changed || outcome.changed };
     }
     previous.effect?.undo();
     return outcome;
@@ -548,7 +559,12 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
     };
     undoStack.current.push(again);
     publishAvailability();
-    let outcome: UndoOutcome = { label: "the last change", restored: [], kept: [] };
+    let outcome: UndoOutcome = {
+      label: "the last change",
+      restored: [],
+      kept: [],
+      changed: !!next.effect,
+    };
     if (next.slice) {
       const done = applyBoardStep(
         activeBoardId,
@@ -558,7 +574,7 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
         "redo"
       );
       again.clock = done.clock;
-      outcome = done.outcome;
+      outcome = { ...done.outcome, changed: done.outcome.changed || outcome.changed };
     }
     next.effect?.redo();
     return outcome;
@@ -635,6 +651,7 @@ function applyBoardStep(
     label: way === "undo" ? describeStep(slice, current, ids) : describeStep(current, slice, ids),
     restored: done.written.map((o) => o.id),
     kept: done.kept,
+    changed: back.length > 0,
   };
   if (clock.length === 0) return { clock: undefined, outcome };
   const left = done.next.flatMap((o): ClockMark[] =>

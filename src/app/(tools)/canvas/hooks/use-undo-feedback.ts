@@ -6,9 +6,10 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { normalizedRect, rectUnion, type Rect } from "@/lib/geometry/bbox";
 import { panRectIntoView } from "@/lib/whiteboard/canvas-transform";
 import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
+import { DURATION_MS } from "@/lib/notify/policy";
 import { useCanvasStore } from "../use-canvas-store";
 import { readBoardSafeRect } from "../lib/board-safe-rect";
-import { keptNote } from "../lib/scoped-undo";
+import { keptNote, keptWho } from "../lib/scoped-undo";
 import type { UndoOutcome } from "../use-undo-stack";
 
 /** One toast for every undo and redo: the newest takes its place. */
@@ -17,7 +18,8 @@ export const UNDO_STEP_TOAST_ID = "canvas-undo-step";
 /**
  * What an undo or a redo says: "Undone: moved 3 stickies", with "· 1
  * kept: Sam changed it" when a teammate's later edit kept one of the
- * step's objects as it is. Nothing for a step that names nothing (a live
+ * step's objects as it is, or "Nothing undone: Sam changed it since"
+ * when it kept every one. Nothing for a step that names nothing (a live
  * card's move, which its board lays out again).
  */
 export function undoStepText(
@@ -25,7 +27,13 @@ export function undoStepText(
   way: "undo" | "redo",
   nameOf: (id: string) => string | null
 ): string | null {
-  const note = keptNote(outcome.kept, nameOf);
+  const { kept } = outcome;
+  if (!outcome.changed && kept.length > 0) {
+    const them = kept.length === 1 ? "it" : "them";
+    const nothing = way === "undo" ? "Nothing undone" : "Nothing redone";
+    return `${nothing}: ${keptWho(kept, nameOf)} changed ${them} since`;
+  }
+  const note = keptNote(kept, nameOf);
   const named = outcome.label !== "the last change";
   if (!named && !note) return null;
   const done = way === "undo" ? "Undone" : "Redone";
@@ -54,7 +62,12 @@ export function useUndoFeedback(params: {
     if (!outcome) return;
     const { boardId, viewportRef, size, nameOf } = latest.current;
     const text = undoStepText(outcome, way, nameOf);
-    if (text) toast.info(text, { id: UNDO_STEP_TOAST_ID });
+    // Said at once, as the board changes: an undo's kind, which the
+    // notification policy never holds back (a board is a quiet route,
+    // where an info toast waits for the next page) nor learns to mute.
+    if (text) {
+      toast.info(text, { id: UNDO_STEP_TOAST_ID, kind: "undo", duration: DURATION_MS.info });
+    }
     if (outcome.restored.length === 0) return;
     const s = useCanvasStore.getState();
     if (s.drag || s.resize || s.rotation || s.presentationFrameIndex !== null) return;

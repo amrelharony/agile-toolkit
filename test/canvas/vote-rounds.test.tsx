@@ -311,9 +311,10 @@ describe("on the board", () => {
     act(() => undo.last!.revert());
     // The scale and the votes back, in the next round, so every peer takes it.
     expect(find("v")).toMatchObject({ options: FIB, votes: { ana: "3", sam: "5" }, round: 2 });
-    expect(toast.info).toHaveBeenLastCalledWith("Undone: changed a vote", {
-      id: UNDO_STEP_TOAST_ID,
-    });
+    expect(toast.info).toHaveBeenLastCalledWith(
+      "Undone: changed a vote",
+      expect.objectContaining({ id: UNDO_STEP_TOAST_ID, kind: "undo" })
+    );
   });
 
   it("a scale picked with no votes in offers nothing to undo in a toast", async () => {

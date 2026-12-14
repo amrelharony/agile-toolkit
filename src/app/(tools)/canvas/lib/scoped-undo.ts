@@ -317,10 +317,17 @@ export function keptNote(
   nameOf: (id: string) => string | null
 ): string | null {
   if (kept.length === 0) return null;
+  return `${kept.length} kept: ${keptWho(kept, nameOf)} changed ${kept.length === 1 ? "it" : "them"}`;
+}
+
+/** Whose later changes kept them: "Sam", "Sam and Ana", "a teammate", "teammates". */
+export function keptWho(
+  kept: readonly { by?: string }[],
+  nameOf: (id: string) => string | null
+): string {
   const ids = Array.from(new Set(kept.map((k) => k.by ?? "")));
   const named = ids.map((id) => (id ? nameOf(id) : null));
-  let who = "teammates";
-  if (ids.length === 1) who = named[0] ?? "a teammate";
-  else if (ids.length === 2 && named[0] && named[1]) who = `${named[0]} and ${named[1]}`;
-  return `${kept.length} kept: ${who} changed ${kept.length === 1 ? "it" : "them"}`;
+  if (ids.length === 1) return named[0] ?? "a teammate";
+  if (ids.length === 2 && named[0] && named[1]) return `${named[0]} and ${named[1]}`;
+  return "teammates";
 }

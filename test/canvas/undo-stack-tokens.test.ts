@@ -131,7 +131,12 @@ describe("undo tokens", () => {
     });
     // Back to Sam's version: the move goes, their words stay, nothing kept.
     expect(x()).toBe(0);
-    expect(outcome).toEqual({ label: "moved a sticky", restored: ["s1"], kept: [] });
+    expect(outcome).toEqual({
+      label: "moved a sticky",
+      restored: ["s1"],
+      kept: [],
+      changed: true,
+    });
   });
 
   it("a step taken over that way can be discarded by its new holder, restoring nothing", () => {

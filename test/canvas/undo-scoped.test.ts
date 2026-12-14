@@ -318,6 +318,7 @@ describe("in a live room, undo takes back only your change", () => {
       label: "moved a sticky",
       restored: ["a"],
       kept: [{ id: "b", by: "sam" }],
+      changed: true,
     });
   });
 
@@ -372,6 +373,20 @@ describe("in a live room, undo takes back only your change", () => {
     expect(find("s")).toBeDefined();
     expect(find("x")).toBeUndefined();
     expect(outcome!.kept).toEqual([{ id: "s", by: "sam" }]);
+  });
+
+  it("a teammate's later change to all of the step takes nothing back, and says so", () => {
+    setBoard([sticky("a")]);
+    const { result } = renderHook(() => useCanvasUndoStack(BOARD));
+    act(() => void result.current.pushSnapshot());
+    edit("a", { x: 100 });
+    remote("sam", "a", { content: "Sam" } as Partial<WhiteboardObject>);
+    let outcome: UndoOutcome | null = null;
+    act(() => {
+      outcome = result.current.undo();
+    });
+    expect(find("a")).toMatchObject({ x: 100, content: "Sam" });
+    expect(outcome).toMatchObject({ restored: [], kept: [{ id: "a", by: "sam" }], changed: false });
   });
 
   it("a teammate's delete of one of the step's objects keeps it gone", () => {

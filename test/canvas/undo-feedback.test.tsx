@@ -81,6 +81,9 @@ const board = () => screen.getByRole("application");
 const find = (id: string) =>
   (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id);
 
+/** The step's toast: one at a time, of the undo kind no quiet route holds back. */
+const STEP_TOAST = expect.objectContaining({ id: UNDO_STEP_TOAST_ID, kind: "undo" });
+
 function renderBoard() {
   return render(
     <BoardPortalHost>
@@ -108,9 +111,7 @@ describe.each([
     act(() => useCanvasStore.setState({ camera: { x: 4000, y: 3000, zoom: 1 }, selection: [] }));
     fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
     expect(find("a")).toBeDefined();
-    expect(toast.info).toHaveBeenLastCalledWith("Undone: deleted a sticky", {
-      id: UNDO_STEP_TOAST_ID,
-    });
+    expect(toast.info).toHaveBeenLastCalledWith("Undone: deleted a sticky", STEP_TOAST);
     const { camera, selection } = useCanvasStore.getState();
     expect(selection).toEqual(["a"]);
     // A pan, never a zoom, that puts it inside the view.
@@ -128,9 +129,7 @@ describe.each([
     fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
     fireEvent.keyDown(board(), { key: "z", ctrlKey: true, shiftKey: true });
     expect(find("a")).toBeUndefined();
-    expect(toast.info).toHaveBeenLastCalledWith("Redone: deleted a sticky", {
-      id: UNDO_STEP_TOAST_ID,
-    });
+    expect(toast.info).toHaveBeenLastCalledWith("Redone: deleted a sticky", STEP_TOAST);
   });
 });
 
@@ -155,18 +154,53 @@ describe("the undo toast's words", () => {
 
   it("says what the step did, and what a teammate's edit kept", () => {
     expect(
-      undoStepText({ label: "moved 3 stickies", restored: ["a"], kept: [] }, "undo", names)
+      undoStepText(
+        { label: "moved 3 stickies", restored: ["a"], kept: [], changed: true },
+        "undo",
+        names
+      )
     ).toBe("Undone: moved 3 stickies");
     expect(
       undoStepText(
-        { label: "moved 2 stickies", restored: ["a", "b"], kept: [{ id: "c", by: "sam" }] },
+        {
+          label: "moved 2 stickies",
+          restored: ["a", "b"],
+          kept: [{ id: "c", by: "sam" }],
+          changed: true,
+        },
         "redo",
         names
       )
     ).toBe("Redone: moved 2 stickies · 1 kept: Sam changed it");
     // A step that names nothing (a live card's move) says nothing.
     expect(
-      undoStepText({ label: "the last change", restored: [], kept: [] }, "undo", names)
+      undoStepText(
+        { label: "the last change", restored: [], kept: [], changed: true },
+        "undo",
+        names
+      )
     ).toBeNull();
+  });
+
+  it("never says Undone when a teammate's change kept all of it", () => {
+    const keptAll = (kept: { id: string; by?: string }[]) => ({
+      label: "changed a vote",
+      restored: [],
+      kept,
+      changed: false,
+    });
+    expect(undoStepText(keptAll([{ id: "v", by: "sam" }]), "undo", names)).toBe(
+      "Nothing undone: Sam changed it since"
+    );
+    expect(
+      undoStepText(
+        keptAll([
+          { id: "a", by: "sam" },
+          { id: "b", by: "lee" },
+        ]),
+        "redo",
+        names
+      )
+    ).toBe("Nothing redone: teammates changed them since");
   });
 });
