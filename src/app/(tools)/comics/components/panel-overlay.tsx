@@ -28,9 +28,10 @@ interface PanelOverlayProps {
 
 /**
  * One panel at its full size, over everything. That is the 1536 px file for the
- * book's posters, the older stories and a weekly edition's wide panels, the only
- * place it is loaded; a weekly edition's square and tall panels are stored once,
- * at their own size, so this shows the file the page already has. Zoom is the
+ * book's posters, the older stories and any weekly panel drawn wider than 768 px
+ * (the wide singles, and a single square drawn at strip size), the only place it
+ * is loaded; a narrower one, as in most 2 x 2 and paired strips, is stored once,
+ * at its own size, so this shows the file the page already has. Zoom is the
  * browser's own pinch: the page stays zoomable, and touch-action below keeps the
  * gesture ours to give. No JS zoom and no Fullscreen API, which iPhones don't
  * have anyway.
