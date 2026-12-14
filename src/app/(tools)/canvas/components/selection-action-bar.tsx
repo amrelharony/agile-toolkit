@@ -17,6 +17,7 @@ import { NO_SELECTION_ACTIONS, useSelectionActions } from "../hooks/use-selectio
 import { useBottomBarFocus } from "../hooks/use-bottom-bar-focus";
 import { isInlineEditable } from "../hooks/use-contextual-shortcuts";
 import { DOCK_SLOT_REM, dockWidthRem } from "../lib/thumb-dock-layout";
+import { isUserLocked } from "../lib/locked-background";
 import { BOTTOM_BAR, DOCK_SLOT_CLASSES as S, ThumbDock } from "./thumb-dock";
 
 /** One of the bar's slots. */
@@ -142,6 +143,15 @@ export function SelectionActionBar() {
   useBottomBarFocus(ref);
   const allLocked = objects.length > 0 && objects.every((o) => o.locked);
   const actions = useSelectionActions(edit ?? NO_SELECTION_ACTIONS, { allLocked });
+  // Delete passes by what its user locked (lib/locked-background): with
+  // only that selected it would do nothing, so it's off, and says why. A
+  // live board's cards keep it, as it says where to change them.
+  const board = useWorkspaceStore((s) => (allLocked ? s.whiteboardObjects : null));
+  const nothingDeletes = useMemo(() => {
+    if (!board) return false;
+    const byId = new Map(board.map((o) => [o.id, o]));
+    return objects.every((o) => isUserLocked(o, byId));
+  }, [board, objects]);
   if (!edit || objects.length === 0) return null;
 
   const slots = selectionBarSlots(objects);
@@ -236,6 +246,8 @@ export function SelectionActionBar() {
                 label={actions.delete.label}
                 icon={actions.delete.icon}
                 destructive
+                disabled={nothingDeletes}
+                title={nothingDeletes ? "Unlock to delete" : undefined}
                 onClick={actions.delete.run}
               />
             );

@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
-import { shapeFixture, stickyFixture } from "./object-fixtures";
+import { cardFixture, shapeFixture, stickyFixture } from "./object-fixtures";
 
 /**
  * Phone object actions (mobile audit #1): Delete, Duplicate, Undo and Redo
@@ -172,10 +172,30 @@ describe("PropertyPanel object actions", () => {
     expect(bar.lastElementChild).toBe(group);
   });
 
-  it("keeps a locked selection's ⋯ off: its Unlock stands in", () => {
+  it("keeps a locked selection's ⋯ and Delete off: its Unlock stands in, and Delete would pass it by", () => {
     panel(NO_SELECTION_ACTIONS, [shapeFixture("rect", { locked: true })]);
+    expect(screen.queryByRole("group", { name: "Object actions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Delete selection" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "More options" })).toBeNull();
+  });
+
+  it("keeps Delete on touch for a live board's cards: it says where to change them", () => {
+    const card = cardFixture({ id: "k1__a", locked: true });
+    render(
+      <PropertyPanel
+        selection={[card]}
+        selectionBbox={{ x: 100, y: 200, w: 200, h: 160 }}
+        camera={{ x: 0, y: 0, zoom: 1 }}
+        viewportHeight={600}
+        onPatch={vi.fn()}
+        objectActions={NO_SELECTION_ACTIONS}
+        lockedIds={new Set(["k1__a"])}
+        liveIds={new Set(["k1__a"])}
+      />
+    );
     const group = screen.getByRole("group", { name: "Object actions" });
     expect(group).toHaveClass("hidden", "pointer-coarse:flex");
+    expect(within(group).getByRole("button", { name: "Delete selection" })).toBeInTheDocument();
     expect(within(group).queryByRole("button", { name: "More options" })).toBeNull();
   });
 

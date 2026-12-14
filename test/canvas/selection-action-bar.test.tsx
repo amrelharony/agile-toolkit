@@ -350,6 +350,32 @@ describe("the selection bar on a compact board", () => {
     expect(document.activeElement).toBe(within(dock()!).getByRole("button", { name: "Select" }));
   });
 
+  it("Delete is off for what its user locked, which it would pass by, and says why", () => {
+    const map = frameFixture({
+      id: "map",
+      boardId: BOARD,
+      x: 100,
+      y: 700,
+      w: 600,
+      h: 300,
+      sourceRef: { tool: "story-mapper", entityId: "story-map" },
+    });
+    const mapCard = cardFixture({ id: "map__c1", boardId: BOARD, x: 120, y: 760, locked: true });
+    const note = { ...s1, id: "s9", locked: true };
+    useWorkspaceStore.setState({ whiteboardObjects: [s1, map, mapCard, note] });
+    renderBoard();
+    select("s9");
+    const del = () => within(bar()).getByRole("button", { name: "Delete" });
+    expect(del()).toBeDisabled();
+    expect(del()).toHaveAttribute("title", "Unlock to delete");
+    // With an unlocked one, it deletes that.
+    select("s9", "s1");
+    expect(del()).toBeEnabled();
+    // A live board's card stays on: its Delete says where to change it.
+    select("map__c1");
+    expect(del()).toBeEnabled();
+  });
+
   it("takes focus from the dock as a selection brings it in", () => {
     renderBoard();
     const selectSlot = within(dock()!).getByRole("button", { name: "Select" });

@@ -257,6 +257,10 @@ function PropertyPanelImpl({
   // selection that's all locked: its Unlock stands in), and with Delete as
   // a button on a touch screen.
   const touchActions = mode === "edit" && !plan.ctx.compact ? objectActions : undefined;
+  // Delete passes by what its user locked (lib/locked-background): with
+  // only that selected it would do nothing, so it isn't offered. A live
+  // board's cards keep it, as it says where to change them.
+  const deletes = !plan.allLocked || plan.liveLockedCount > 0;
   const sectionsShown = planHasContent(plan);
   if (!sectionsShown && !onReconnect && !onPickRandomSticky && !touchActions) return null;
 
@@ -313,7 +317,8 @@ function PropertyPanelImpl({
          * screen Delete, which a phone has no key for; outside the
          * scrolling strip so they stay in view when a busy selection
          * makes it scroll sideways. Duplicate is in ⋯. */
-        touchActions && (
+        touchActions &&
+        deletes && (
           <div
             role="group"
             aria-label="Object actions"
