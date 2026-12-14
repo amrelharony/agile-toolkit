@@ -626,4 +626,15 @@ describe("running an import", () => {
       )
     ).toEqual([27]);
   });
+
+  it("needs only numbers and source ids, as the portal's summaries give them", () => {
+    // AAW-N002 has moved to 35 in a reorder: its own number in the plan is free.
+    const summaries = [
+      { ep: 27, sourceId: "OTHER" },
+      { ep: 35, sourceId: "AAW-N002" },
+    ];
+    expect(planConflicts([planned(27, "AAW-N001"), planned(28, "AAW-N002")], summaries)).toEqual([
+      27,
+    ]);
+  });
 });

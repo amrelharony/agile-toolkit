@@ -15,7 +15,7 @@ import {
   saveDraft,
   type StoryDraft,
 } from "@/lib/comics/draft-store";
-import type { OwnerStory } from "@/lib/comics/story-input";
+import { toOwnerSummary, type OwnerStory } from "@/lib/comics/story-input";
 import { isBackupKey } from "@/lib/data/backup";
 
 const h = vi.hoisted(() => ({ auth: null as Partial<AuthContextValue> | null }));
@@ -71,6 +71,24 @@ function respond(body: unknown, status = 200) {
   };
 }
 
+/**
+ * The owner's story reads over `listed`: the list as summaries, a range read
+ * whole, and one story whole. Null for anything else, writes included.
+ */
+function storyRoutes(url: string, init?: RequestInit) {
+  if (init?.method && init.method !== "GET") return null;
+  if (url === "/api/comics/stories") return respond({ stories: listed.map(toOwnerSummary) });
+  const range = /^\/api\/comics\/stories\?full=1&from=(\d+)&to=(\d+)$/.exec(url);
+  if (range) {
+    const [from, to] = [Number(range[1]), Number(range[2])];
+    return respond({ stories: listed.filter((s) => s.ep >= from && s.ep <= to) });
+  }
+  const one = /^\/api\/comics\/stories\/(\d+)$/.exec(url);
+  if (!one) return null;
+  const found = listed.find((s) => s.ep === Number(one[1]));
+  return found ? respond({ story: found }) : respond({ error: "not_found" }, 404);
+}
+
 beforeEach(() => {
   localStorage.clear();
   listed = [];
@@ -78,7 +96,8 @@ beforeEach(() => {
     if (url === "/api/comics/stories" && init?.method === "POST") {
       return respond({ story: story({ title: JSON.parse(String(init.body)).title }) }, 201);
     }
-    if (url === "/api/comics/stories") return respond({ stories: listed });
+    const read = storyRoutes(url, init);
+    if (read) return read;
     if (url === "/api/comics/licence-requests") return respond({ requests: [], unhandled: 0 });
     return respond({}, 404);
   });
@@ -236,7 +255,8 @@ describe("a story's quiz and tool", () => {
       if (url === "/api/comics/stories/41/extras") {
         return respond({ extras: { quiz: null, tryTool: null } });
       }
-      if (url === "/api/comics/stories") return respond({ stories: listed });
+      const read = storyRoutes(url, init);
+      if (read) return read;
       if (url === "/api/comics/licence-requests") return respond({ requests: [] });
       return respond({}, 404);
     });
@@ -267,11 +287,12 @@ describe("a story's quiz and tool", () => {
   it("refuses a half-written question before sending it", async () => {
     h.auth = owner;
     listed = [story({ ep: 41 })];
-    fetchSpy.mockImplementation(async (url: string) => {
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
       if (url === "/api/comics/stories/41/extras") {
         return respond({ extras: { quiz: null, tryTool: null } });
       }
-      if (url === "/api/comics/stories") return respond({ stories: listed });
+      const read = storyRoutes(url, init);
+      if (read) return read;
       return respond({ requests: [] });
     });
     render(<ComicsPortal />);
@@ -284,11 +305,12 @@ describe("a story's quiz and tool", () => {
   it("say they need migration 0033 until it has run", async () => {
     h.auth = owner;
     listed = [story({ ep: 41 })];
-    fetchSpy.mockImplementation(async (url: string) => {
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
       if (url === "/api/comics/stories/41/extras") {
         return respond({ error: "extras_unavailable" }, 503);
       }
-      if (url === "/api/comics/stories") return respond({ stories: listed });
+      const read = storyRoutes(url, init);
+      if (read) return read;
       return respond({ requests: [] });
     });
     render(<ComicsPortal />);
@@ -311,7 +333,8 @@ describe("a story's guess and Try it this week", () => {
       if (url === "/api/comics/stories/41/extras") {
         return respond({ extras: { quiz: null, tryTool: null } });
       }
-      if (url === "/api/comics/stories") return respond({ stories: listed });
+      const read = storyRoutes(url, init);
+      if (read) return read;
       if (url === "/api/comics/licence-requests") return respond({ requests: [] });
       return respond({}, 404);
     });

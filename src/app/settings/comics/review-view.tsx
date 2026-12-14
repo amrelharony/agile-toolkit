@@ -15,22 +15,62 @@ import {
   panelHasArt,
   type CreditCorner,
   type OwnerStory,
+  type OwnerStorySummary,
   type StoredPanel,
 } from "@/lib/comics/story-input";
 import { CORNER_LABELS, PickImages } from "./panel-editor";
-import { createArtUploader, errorMessage, panelForSave, portalApi } from "./portal-api";
+import {
+  createArtUploader,
+  errorMessage,
+  loadFullStories,
+  panelForSave,
+  portalApi,
+} from "./portal-api";
 
 const AUTOSAVE_MS = 400;
+/** Stories read whole at a time: the one on screen and the next few after it. */
+const READ_AHEAD = 10;
 
 interface ReviewItem {
   ep: number;
-  index: number;
+  /** The panel, or null while its story is still on its way. */
+  index: number | null;
 }
 
-export function reviewQueue(stories: readonly OwnerStory[]): ReviewItem[] {
-  return stories.flatMap((story) =>
-    story.panels.flatMap((panel, index) => (panel.needsReview ? [{ ep: story.ep, index }] : []))
-  );
+type ReviewSummary = Pick<OwnerStorySummary, "ep" | "unreviewedCount" | "updatedAt">;
+
+/** Panels waiting for review across these stories, from the list's counts. */
+export function reviewCount(
+  stories: readonly Pick<OwnerStorySummary, "unreviewedCount">[]
+): number {
+  return stories.reduce((sum, story) => sum + story.unreviewedCount, 0);
+}
+
+/** A whole copy that's at least as new as the list's summary of it. */
+function current(copy: OwnerStory | undefined, summary: ReviewSummary): OwnerStory | null {
+  return copy && Date.parse(copy.updatedAt) >= Date.parse(summary.updatedAt) ? copy : null;
+}
+
+/**
+ * Every panel to check, in number order: a story read whole gives its own
+ * panels; one not read yet holds its place with its count from the list.
+ */
+export function reviewQueue(
+  waiting: readonly ReviewSummary[],
+  whole: ReadonlyMap<number, OwnerStory>
+): ReviewItem[] {
+  return waiting.flatMap((summary): ReviewItem[] => {
+    const story = current(whole.get(summary.ep), summary);
+    if (!story) {
+      return Array.from({ length: summary.unreviewedCount }, () => ({
+        ep: summary.ep,
+        index: null,
+      }));
+    }
+    return story.panels.flatMap((panel, index) =>
+      panel.needsReview ? [{ ep: story.ep, index }] : []
+    );
+  });
 }
 
 function ReviewPanel({
@@ -294,34 +334,112 @@ function ReviewPanel({
   );
 }
 
+/**
+ * The panels still to check. The list holds summaries, so the stories with
+ * panels waiting are read whole a few at a time, starting at the one on screen.
+ */
 export function ReviewView({
   stories,
   canSave,
   skipEp,
   onSaved,
 }: {
-  stories: OwnerStory[] | null;
+  stories: OwnerStorySummary[] | null;
   canSave: boolean;
   /** The story open in the form: two editors on one story would overwrite each other. */
   skipEp: number | null;
   onSaved: (story: OwnerStory) => void;
 }) {
-  const items = useMemo(
-    () => reviewQueue(stories ?? []).filter((item) => item.ep !== skipEp),
+  const [whole, setWhole] = useState<ReadonlyMap<number, OwnerStory>>(() => new Map());
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const waiting = useMemo(
+    () => (stories ?? []).filter((s) => s.unreviewedCount > 0 && s.ep !== skipEp),
     [skipEp, stories]
   );
+  const items = useMemo(() => reviewQueue(waiting, whole), [waiting, whole]);
   const [position, setPosition] = useState(0);
   const at = Math.min(position, Math.max(0, items.length - 1));
   const item = items[at];
-  const story = item ? stories?.find((s) => s.ep === item.ep) : undefined;
+  const story = item && item.index !== null ? whole.get(item.ep) : undefined;
+  const needed = item && item.index === null ? item.ep : null;
 
   useEffect(() => setPosition(at), [at]);
+
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  /** Numbers being read right now, so a rerender doesn't ask for them twice. */
+  const reading = useRef(new Set<number>());
+  /** The version of each summary already asked for: asking again wouldn't change the answer. */
+  const asked = useRef(new Map<number, string>());
+
+  // The story on screen isn't here yet: read it and the next few still to come.
+  useEffect(() => {
+    if (needed === null || loadError || reading.current.has(needed)) return;
+    const from = waiting.findIndex((s) => s.ep === needed);
+    if (asked.current.get(needed) === waiting[from]?.updatedAt) {
+      setLoadError(`Episode ${needed} couldn't be read. Try again, or reload the page.`);
+      return;
+    }
+    const batch = waiting
+      .slice(from, from + READ_AHEAD)
+      .filter((s) => !reading.current.has(s.ep) && !current(whole.get(s.ep), s));
+    for (const s of batch) {
+      reading.current.add(s.ep);
+      asked.current.set(s.ep, s.updatedAt);
+    }
+    const done = () => {
+      for (const s of batch) reading.current.delete(s.ep);
+    };
+    loadFullStories(batch.map((s) => s.ep)).then(
+      (read) => {
+        done();
+        // Always a new map, even with nothing read: that's what checks again.
+        if (mounted.current) {
+          setWhole((known) => {
+            const next = new Map(known);
+            for (const s of read) next.set(s.ep, s);
+            return next;
+          });
+        }
+      },
+      (err) => {
+        done();
+        if (mounted.current) setLoadError(errorMessage(err));
+      }
+    );
+  }, [loadError, needed, waiting, whole]);
+
+  const retry = () => {
+    asked.current.clear();
+    setLoadError(null);
+  };
+
+  const saved = useCallback(
+    (next: OwnerStory) => {
+      setWhole((known) => new Map(known).set(next.ep, next));
+      onSaved(next);
+    },
+    [onSaved]
+  );
 
   if (!stories) return <p className="text-sm text-sub">Loading stories…</p>;
 
   return (
     <div className="space-y-4">
-      {item && story ? (
+      {loadError ? (
+        <div role="alert" className="space-y-2 rounded-md border border-border p-3 text-sm">
+          <p className="text-danger">{loadError}</p>
+          <Button type="button" variant="outline" onClick={retry}>
+            Try again
+          </Button>
+        </div>
+      ) : null}
+      {item && story && item.index !== null ? (
         <ReviewPanel
           key={`${item.ep}:${item.index}`}
           story={story}
@@ -329,9 +447,13 @@ export function ReviewView({
           remaining={items.length}
           position={at}
           canSave={canSave}
-          onSaved={onSaved}
+          onSaved={saved}
           onMove={(step) => setPosition(at + step)}
         />
+      ) : item ? (
+        loadError ? null : (
+          <p className="text-sm text-sub">Loading episode {item.ep}…</p>
+        )
       ) : (
         <p className="text-sm text-sub">
           Nothing to review. Panels from an{" "}

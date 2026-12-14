@@ -8,20 +8,15 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
+  MAX_SCHEDULE_ITEMS,
   QUEUE_WARNING_WEEKS,
   queueWeeksLeft,
   scheduleQueue,
-  swapInQueue,
   unreleasedWeekly,
   type ScheduledRelease,
 } from "@/lib/comics/queue";
-import {
-  publishProblems,
-  storyState,
-  unreviewedPanels,
-  type OwnerStory,
-} from "@/lib/comics/story-input";
-import { errorMessage, portalApi, type UnusedFile } from "./portal-api";
+import { storyState, type OwnerStorySummary } from "@/lib/comics/story-input";
+import { PortalError, errorMessage, portalApi, type UnusedFile } from "./portal-api";
 
 const DATE_FORMAT: Intl.DateTimeFormatOptions = {
   weekday: "short",
@@ -38,7 +33,7 @@ export function formatRelease(iso: string): string {
   return new Date(iso).toLocaleString(undefined, DATE_FORMAT);
 }
 
-function QueueNotice({ stories, now }: { stories: readonly OwnerStory[]; now: number }) {
+function QueueNotice({ stories, now }: { stories: readonly OwnerStorySummary[]; now: number }) {
   const weeks = queueWeeksLeft(stories, now);
   const scheduled = stories.some(
     (s) => s.collection === "weekly" && storyState(s.releaseAt, now) === "scheduled"
@@ -63,14 +58,44 @@ function QueueNotice({ stories, now }: { stories: readonly OwnerStory[]; now: nu
   );
 }
 
+/**
+ * Sends a schedule in chunks of MAX_SCHEDULE_ITEMS, one after another, and
+ * stops at the first that fails. Each chunk's answer is the whole list, handed
+ * on as it comes. Returns how many dates were written, with the error if one
+ * stopped it: a failed chunk says how many of its own it had written.
+ */
+export async function sendSchedule(
+  plan: readonly ScheduledRelease[],
+  allowUnreviewed: boolean,
+  onStories: (stories: OwnerStorySummary[]) => void
+): Promise<{ saved: number; error: unknown }> {
+  let saved = 0;
+  for (let i = 0; i < plan.length; i += MAX_SCHEDULE_ITEMS) {
+    const chunk = plan.slice(i, i + MAX_SCHEDULE_ITEMS);
+    try {
+      const { stories } = await portalApi.schedule(chunk, allowUnreviewed);
+      saved += chunk.length;
+      onStories(stories);
+    } catch (error) {
+      const partly = error instanceof PortalError ? error.detail.saved : undefined;
+      if (typeof partly === "number" && partly > 0) saved += Math.min(partly, chunk.length);
+      return { saved, error };
+    }
+  }
+  return { saved, error: null };
+}
+
 function ScheduleQueue({
   stories,
   now,
   onStories,
+  onRefresh,
 }: {
-  stories: readonly OwnerStory[];
+  stories: readonly OwnerStorySummary[];
   now: number;
-  onStories: (stories: OwnerStory[]) => void;
+  onStories: (stories: OwnerStorySummary[]) => void;
+  /** Reads the list again, after a schedule that stopped partway. */
+  onRefresh: () => void;
 }) {
   const [date, setDate] = useState("");
   const [plan, setPlan] = useState<ScheduledRelease[] | null>(null);
@@ -80,11 +105,11 @@ function ScheduleQueue({
   const [includeUnreviewed, setIncludeUnreviewed] = useState(false);
 
   const queue = useMemo(() => unreleasedWeekly(stories, now), [stories, now]);
-  const ready = queue.filter((s) => publishProblems(s).length === 0);
+  const ready = queue.filter((s) => s.problemCount === 0);
   const notReady = queue.length - ready.length;
-  const reviewed = ready.filter((s) => unreviewedPanels(s) === 0);
+  const reviewed = ready.filter((s) => s.unreviewedCount === 0);
   const unreviewedStories = ready.length - reviewed.length;
-  const panelsToReview = ready.reduce((sum, s) => sum + unreviewedPanels(s), 0);
+  const panelsToReview = ready.reduce((sum, s) => sum + s.unreviewedCount, 0);
   const chosen = includeUnreviewed ? ready : reviewed;
   const byEp = new Map(stories.map((s) => [s.ep, s]));
 
@@ -107,16 +132,22 @@ function ScheduleQueue({
     if (!plan) return;
     setSaving(true);
     setError(null);
-    try {
-      const { stories: fresh } = await portalApi.schedule(plan, includeUnreviewed);
-      onStories(fresh);
+    const { saved, error: failure } = await sendSchedule(plan, includeUnreviewed, onStories);
+    setSaving(false);
+    if (!failure) {
       setPlan(null);
       setDone(true);
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setSaving(false);
+      return;
     }
+    if (saved === 0) {
+      setError(errorMessage(failure));
+      return;
+    }
+    setError(
+      `${errorMessage(failure)} ${saved} of ${plan.length} dates were saved before it stopped. Preview the dates again to finish.`
+    );
+    setPlan(null);
+    onRefresh();
   };
 
   return (
@@ -197,7 +228,7 @@ function ScheduleQueue({
                     {item.ep}. {byEp.get(item.ep)?.title}
                   </span>
                   <span className="block text-sub">{formatRelease(item.releaseAt)}</span>
-                  {unreviewedPanels(byEp.get(item.ep) ?? { panels: [] }) > 0 ? (
+                  {(byEp.get(item.ep)?.unreviewedCount ?? 0) > 0 ? (
                     <span className="block text-warning">Not reviewed yet</span>
                   ) : null}
                 </li>
@@ -332,7 +363,7 @@ function StoryCard({
   onEdit,
   onMove,
 }: {
-  story: OwnerStory;
+  story: OwnerStorySummary;
   now: number;
   unsaved: boolean;
   guessDraft: boolean;
@@ -340,8 +371,8 @@ function StoryCard({
   onMove?: (step: -1 | 1) => void;
 }) {
   const state = storyState(story.releaseAt, now);
-  const problems = publishProblems(story).length;
-  const reviewing = story.panels.filter((p) => p.needsReview).length;
+  const problems = story.problemCount;
+  const reviewing = story.unreviewedCount;
   return (
     <Card>
       <CardContent className="space-y-2 p-3">
@@ -398,14 +429,26 @@ function StoryCard({
   );
 }
 
+/**
+ * The two numbers a move swaps, as the reorder route wants them: the slots are
+ * the numbers sorted, and each takes the story at its place in the order, so
+ * swapping the stories at a < b is [b, a]. Null at either end of the queue.
+ */
+export function swapPair(queueEps: readonly number[], ep: number, step: -1 | 1): number[] | null {
+  const at = queueEps.indexOf(ep);
+  const other = at < 0 ? undefined : queueEps[at + step];
+  if (other === undefined) return null;
+  return [Math.max(ep, other), Math.min(ep, other)];
+}
+
 interface StoriesViewProps {
-  stories: OwnerStory[] | null;
+  stories: OwnerStorySummary[] | null;
   loadError: string | null;
   unsavedEps: ReadonlySet<number>;
   /** A form is open. Moving stories under it would make its next save overwrite another one. */
   editing: boolean;
   onEdit: (ep: number | null) => void;
-  onStories: (stories: OwnerStory[]) => void;
+  onStories: (stories: OwnerStorySummary[]) => void;
   onRetry: () => void;
   /** Changes when a guess is saved, so the drafts still waiting are read again. */
   guessRound?: number;
@@ -456,7 +499,8 @@ export function StoriesView({
     .reverse();
 
   const move = async (ep: number, step: -1 | 1) => {
-    const order = swapInQueue(queueEps, ep, step);
+    // Just the pair: sending the whole queue would mean well over a thousand numbers.
+    const order = swapPair(queueEps, ep, step);
     if (!order || moving) return;
     if (editing) {
       setError("Close the story you have open before moving stories.");
@@ -474,7 +518,7 @@ export function StoriesView({
     }
   };
 
-  const cards = (list: OwnerStory[]) =>
+  const cards = (list: OwnerStorySummary[]) =>
     list.map((story) => (
       <StoryCard
         key={story.ep}
@@ -528,7 +572,7 @@ export function StoriesView({
         <>
           <QueueNotice stories={stories} now={now} />
           <GuessDrafts eps={guessDrafts} onEdit={onEdit} />
-          <ScheduleQueue stories={stories} now={now} onStories={onStories} />
+          <ScheduleQueue stories={stories} now={now} onStories={onStories} onRefresh={onRetry} />
 
           <section aria-labelledby="scheduled-heading" className="space-y-2">
             <h2 id="scheduled-heading" className="font-semibold text-text">

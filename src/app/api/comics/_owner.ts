@@ -11,21 +11,30 @@ import "server-only";
 import type { NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireAuthorizedUser } from "@/lib/auth/require-user";
+import { allRows } from "@/lib/comics/paged";
 import {
   OWNER_STORY_COLUMNS,
+  isValidStoryEp,
   toOwnerStory,
+  toOwnerSummary,
   type OwnerStory,
+  type OwnerStorySummary,
   type StoryRow,
 } from "@/lib/comics/story-input";
 import { PayloadTooLargeError, readBoundedText } from "@/lib/mcp/read-bounded";
 import { getSquadAdminClient } from "@/lib/squads/server";
 import { isSameOrigin } from "./_guard";
 
+/**
+ * Every row of a query, a page at a time, once each (lib/comics/paged). The
+ * owner routes' reads of anything that grows go through it.
+ */
+export { allRows };
+
 /** Well above any story, and a long way under Vercel's limit. Images never come here. */
 const MAX_BODY_BYTES = 256 * 1024;
-/** PostgREST answers 1000 rows at most, whatever the query asks for. */
-const PAGE_SIZE = 1000;
-const MAX_ROWS = 100_000;
+/** Numbers in one `in` filter: they ride in the URL, which has a limit of its own. */
+const EPS_PER_READ = 200;
 
 export const BUCKET = "comic-panels";
 
@@ -58,31 +67,6 @@ export function ownerRoute<P = Record<string, never>>(
   };
 }
 
-/**
- * Every row of a query, a page at a time, once each. The pages are read while
- * scans keep arriving: a new row moves the rows after it down
- * one, so a page can repeat the last row of the one before. Keeping each row
- * once by its key means it's never counted twice.
- */
-export async function allRows<T>(
-  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>,
-  keyOf: (row: T) => string,
-  /** Told the error when a page fails, for callers that answer differently by its code. */
-  onError?: (error: unknown) => void
-): Promise<T[] | null> {
-  const rows = new Map<string, T>();
-  for (let offset = 0; offset < MAX_ROWS; offset += PAGE_SIZE) {
-    const { data, error } = await page(offset, offset + PAGE_SIZE - 1);
-    if (error || !data) {
-      onError?.(error);
-      return null;
-    }
-    for (const row of data) rows.set(keyOf(row), row);
-    if (data.length < PAGE_SIZE) break;
-  }
-  return Array.from(rows.values());
-}
-
 /** The parsed body, or a Response to return. */
 export async function readJson(req: NextRequest): Promise<{ body: unknown } | Response> {
   try {
@@ -93,13 +77,95 @@ export async function readJson(req: NextRequest): Promise<{ body: unknown } | Re
   }
 }
 
+const byEp = (row: { ep: number }) => String(row.ep);
+
+/**
+ * Every story, whole, lowest number first, or null if any page failed. Paged:
+ * the Unused art sweep reads this, and a list cut short at 1000 rows would make
+ * live art look unused.
+ */
 export async function loadStories(admin: SupabaseClient): Promise<OwnerStory[] | null> {
-  const { data, error } = await admin
-    .from("comic_stories")
-    .select(OWNER_STORY_COLUMNS)
-    .order("ep", { ascending: true })
-    .returns<StoryRow[]>();
-  return error || !data ? null : data.map(toOwnerStory);
+  const rows = await allRows<StoryRow>(
+    (from, to) =>
+      admin
+        .from("comic_stories")
+        .select(OWNER_STORY_COLUMNS)
+        .order("ep", { ascending: true })
+        .range(from, to)
+        .returns<StoryRow[]>(),
+    byEp
+  );
+  return rows ? rows.map(toOwnerStory) : null;
+}
+
+/** Every story as the portal's list shows it, lowest number first. */
+export async function loadSummaries(admin: SupabaseClient): Promise<OwnerStorySummary[] | null> {
+  const stories = await loadStories(admin);
+  return stories ? stories.map(toOwnerSummary) : null;
+}
+
+/** Every story number in use, lowest first. */
+export async function loadEps(admin: SupabaseClient): Promise<number[] | null> {
+  const rows = await allRows<{ ep: number }>(
+    (from, to) =>
+      admin
+        .from("comic_stories")
+        .select("ep")
+        .order("ep", { ascending: true })
+        .range(from, to)
+        .returns<{ ep: number }[]>(),
+    byEp
+  );
+  return rows ? rows.map((row) => row.ep) : null;
+}
+
+/** The stories numbered from..to, inclusive and whole, lowest first. */
+export async function loadStoryRange(
+  admin: SupabaseClient,
+  from: number,
+  to: number
+): Promise<OwnerStory[] | null> {
+  const rows = await allRows<StoryRow>(
+    (start, end) =>
+      admin
+        .from("comic_stories")
+        .select(OWNER_STORY_COLUMNS)
+        .gte("ep", from)
+        .lte("ep", to)
+        .order("ep", { ascending: true })
+        .range(start, end)
+        .returns<StoryRow[]>(),
+    byEp
+  );
+  return rows ? rows.map(toOwnerStory) : null;
+}
+
+/** These stories, whole: a number with no story is just missing. Null if a read failed. */
+export async function loadStoriesByEp(
+  admin: SupabaseClient,
+  eps: readonly number[]
+): Promise<OwnerStory[] | null> {
+  // A number past the table's range can't be a story, and Postgres would refuse
+  // the whole read over it.
+  const wanted = Array.from(new Set(eps)).filter(isValidStoryEp);
+  const found: OwnerStory[] = [];
+  for (let i = 0; i < wanted.length; i += EPS_PER_READ) {
+    const chunk = wanted.slice(i, i + EPS_PER_READ);
+    const rows = await allRows<StoryRow>(
+      (from, to) =>
+        admin
+          .from("comic_stories")
+          .select(OWNER_STORY_COLUMNS)
+          .in("ep", chunk)
+          .order("ep", { ascending: true })
+          .range(from, to)
+          .returns<StoryRow[]>(),
+      byEp
+    );
+    if (!rows) return null;
+    found.push(...rows.map(toOwnerStory));
+  }
+  return found;
 }
 
 /** A story, null if there's no such number, or undefined if the read failed. */

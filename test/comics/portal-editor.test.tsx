@@ -20,7 +20,7 @@ import {
   reviewDraftKey,
   saveReviewDraft,
 } from "@/lib/comics/draft-store";
-import type { OwnerStory, StoredPanel } from "@/lib/comics/story-input";
+import { toOwnerSummary, type OwnerStory, type StoredPanel } from "@/lib/comics/story-input";
 import { isBackupKey } from "@/lib/data/backup";
 
 interface Deferred {
@@ -97,7 +97,9 @@ vi.mock("@/lib/comics/import-weekly", async (original) => {
 import { ComicsPortal } from "@/app/settings/comics/comics-portal";
 import { ImportClient } from "@/app/settings/comics/import/import-client";
 import { StoryEditor } from "@/app/settings/comics/story-editor";
+import { sendSchedule, swapPair } from "@/app/settings/comics/stories-view";
 import { useArtQueue } from "@/app/settings/comics/use-art-queue";
+import { MAX_SCHEDULE_ITEMS } from "@/lib/comics/queue";
 
 const owner = { status: "authenticated", user: { id: "o" } } as Partial<AuthContextValue>;
 const unverified: Partial<AuthContextValue> = {
@@ -163,6 +165,24 @@ const respond = (body: unknown, status = 200) => ({
   json: async () => body,
 });
 
+/**
+ * The owner's story reads over `listed`: the list as summaries, a range read
+ * whole, and one story whole. Null for anything else, writes included.
+ */
+function storyRoutes(url: string, init?: RequestInit) {
+  if (init?.method && init.method !== "GET") return null;
+  if (url === "/api/comics/stories") return respond({ stories: listed.map(toOwnerSummary) });
+  const range = /^\/api\/comics\/stories\?full=1&from=(\d+)&to=(\d+)$/.exec(url);
+  if (range) {
+    const [from, to] = [Number(range[1]), Number(range[2])];
+    return respond({ stories: listed.filter((s) => s.ep >= from && s.ep <= to) });
+  }
+  const one = /^\/api\/comics\/stories\/(\d+)$/.exec(url);
+  if (!one) return null;
+  const found = listed.find((s) => s.ep === Number(one[1]));
+  return found ? respond({ story: found }) : respond({ error: "not_found" }, 404);
+}
+
 let fetchSpy: ReturnType<typeof vi.fn>;
 const workingFetch = () =>
   fetchSpy.getMockImplementation() as (url: string, init?: RequestInit) => Promise<unknown>;
@@ -184,7 +204,8 @@ beforeEach(() => {
       const body = JSON.parse(String(init.body));
       return respond({ story: story({ ...body, updatedAt: T1 }) }, 201);
     }
-    if (url === "/api/comics/stories") return respond({ stories: listed });
+    const read = storyRoutes(url, init);
+    if (read) return read;
     if (url === "/api/comics/licence-requests") return respond({ requests: [], unhandled: 0 });
     if (/stories\/\d+\/release$/.test(url) && init?.method === "PUT") {
       const body = JSON.parse(String(init.body));
@@ -193,7 +214,9 @@ beforeEach(() => {
     if (/stories\/\d+$/.test(url) && init?.method === "PATCH") {
       return respond({ story: story({ ...JSON.parse(String(init.body)), updatedAt: T1 }) });
     }
-    if (url === "/api/comics/queue/schedule") return respond({ stories: listed });
+    if (url === "/api/comics/queue/schedule") {
+      return respond({ stories: listed.map(toOwnerSummary) });
+    }
     return respond({}, 404);
   });
   vi.stubGlobal("fetch", fetchSpy);
@@ -322,6 +345,24 @@ describe("a story's server copy arriving late", () => {
     expect(titleBox().value).toBe("From the server");
   });
 
+  it("reads the story again when it's opened again, so a new date shows", async () => {
+    h.auth = owner;
+    listed = [story()];
+    rememberOpenStory(41);
+    render(<ComicsPortal />);
+    expect(await screen.findByDisplayValue("From the server")).toBeInTheDocument();
+    const reads = () =>
+      fetchSpy.mock.calls.filter(([url, init]) => url === "/api/comics/stories/41" && !init?.method)
+        .length;
+    expect(reads()).toBe(1);
+    // Changed elsewhere (a schedule, say) while the form was open.
+    listed = [story({ title: "Rescheduled" })];
+    fireEvent.click(screen.getByRole("button", { name: "Stories" }));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    expect(await screen.findByDisplayValue("Rescheduled")).toBeInTheDocument();
+    expect(reads()).toBe(2);
+  });
+
   it("just fills the form when nothing was typed", async () => {
     h.auth = owner;
     listed = [story()];
@@ -349,17 +390,20 @@ describe("a story's server copy arriving late", () => {
   });
 });
 
-describe("when the stories list won't load", () => {
+describe("when the stories won't load", () => {
   beforeEach(() => {
     h.auth = owner;
     rememberOpenStory(41);
+    listed = [story()];
   });
 
+  /** The list and the open form's own read of its story both fail, as offline. */
   const failingList = () => {
     let failing = true;
     const original = workingFetch();
     fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
-      if (url === "/api/comics/stories" && !init?.method && failing) {
+      const read = url === "/api/comics/stories" || url === "/api/comics/stories/41";
+      if (read && !init?.method && failing) {
         return respond({ error: "service_unavailable" }, 503);
       }
       return original(url, init);
@@ -368,6 +412,16 @@ describe("when the stories list won't load", () => {
       failing = false;
     };
   };
+
+  it("reads the open form's story whole, by its number", async () => {
+    render(<ComicsPortal />);
+    expect(await screen.findByDisplayValue("From the server")).toBeInTheDocument();
+    // The list is summaries, with no panels to fill a form from: the form reads its own.
+    expect(fetchSpy).toHaveBeenCalledWith("/api/comics/stories/41", expect.anything());
+    expect(screen.getByRole("textbox", { name: /What this panel shows/ })).toHaveValue(
+      "Two colleagues at a printer."
+    );
+  });
 
   it("says so in the form, not that it's checking the owner", async () => {
     failingList();
@@ -379,7 +433,6 @@ describe("when the stories list won't load", () => {
 
   it("retries from the form", async () => {
     const heal = failingList();
-    listed = [story()];
     render(<ComicsPortal />);
     await screen.findByText(/Couldn.t load this story/);
     heal();
@@ -394,7 +447,6 @@ describe("when the stories list won't load", () => {
 
   it("retries by itself when the connection comes back", async () => {
     const heal = failingList();
-    listed = [story()];
     render(<ComicsPortal />);
     await screen.findByText(/Couldn.t load this story/);
     heal();
@@ -406,6 +458,7 @@ describe("when the stories list won't load", () => {
 
   it("can still save a new story while the list hasn't arrived, and keeps the form", async () => {
     rememberOpenStory(null);
+    listed = [];
     let finishList: (value: unknown) => void = () => undefined;
     const original = workingFetch();
     fetchSpy.mockImplementation((url: string, init?: RequestInit) =>
@@ -799,6 +852,170 @@ describe("the review queue's typing", () => {
 
   it("stays out of backup files", () => {
     expect(isBackupKey(reviewDraftKey(30, 1))).toBe(false);
+  });
+});
+
+describe("scheduling a long queue", () => {
+  const FUTURE = "2099-01-04T07:00:00.000Z";
+  const plan = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ ep: 27 + i, releaseAt: FUTURE }));
+  const scheduleBodies = () =>
+    fetchSpy.mock.calls
+      .filter(([url]) => url === "/api/comics/queue/schedule")
+      .map(([, init]) => JSON.parse(String((init as RequestInit).body)));
+
+  it("sends chunks of at most the route's limit, one after another", async () => {
+    const onStories = vi.fn();
+    const result = await sendSchedule(plan(450), true, onStories);
+    expect(result).toEqual({ saved: 450, error: null });
+    const bodies = scheduleBodies();
+    expect(bodies.map((b) => b.items.length)).toEqual([MAX_SCHEDULE_ITEMS, MAX_SCHEDULE_ITEMS, 50]);
+    expect(bodies.map((b) => b.items[0].ep)).toEqual([27, 227, 427]);
+    expect(bodies.every((b) => b.allowUnreviewed === true)).toBe(true);
+    expect(onStories).toHaveBeenCalledTimes(3);
+  });
+
+  it("stops at the first chunk that fails, and counts what was saved", async () => {
+    let sent = 0;
+    const original = workingFetch();
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url !== "/api/comics/queue/schedule") return original(url, init);
+      sent += 1;
+      return sent === 2
+        ? respond({ error: "service_unavailable", saved: 30 }, 503)
+        : respond({ stories: [] });
+    });
+    const result = await sendSchedule(plan(450), false, () => undefined);
+    expect(sent).toBe(2);
+    expect(result.saved).toBe(MAX_SCHEDULE_ITEMS + 30);
+    expect(result.error).toBeInstanceOf(Error);
+  });
+
+  it("says how many dates went in when it stopped partway", async () => {
+    h.auth = owner;
+    listed = Array.from({ length: MAX_SCHEDULE_ITEMS + 5 }, (_, i) => story({ ep: 31 + i }));
+    let sent = 0;
+    const original = workingFetch();
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url !== "/api/comics/queue/schedule") return original(url, init);
+      sent += 1;
+      return sent === 1
+        ? respond({ stories: listed.map(toOwnerSummary) })
+        : respond({ error: "service_unavailable" }, 503);
+    });
+    render(<ComicsPortal />);
+    fireEvent.change(await screen.findByLabelText("Launch date"), {
+      target: { value: "2099-01-05" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Preview the dates" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: `Save these ${MAX_SCHEDULE_ITEMS + 5} dates` })
+    );
+    expect(
+      await screen.findByText(
+        new RegExp(`${MAX_SCHEDULE_ITEMS} of ${MAX_SCHEDULE_ITEMS + 5} dates were saved`)
+      )
+    ).toBeInTheDocument();
+    expect(sent).toBe(2);
+  });
+});
+
+describe("the queue's arrows", () => {
+  it("swap a story with its neighbour by sending just the two numbers", async () => {
+    h.auth = owner;
+    listed = [27, 28, 29, 30].map((ep) => story({ ep }));
+    const original = workingFetch();
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) =>
+      url === "/api/comics/queue/reorder"
+        ? respond({ stories: listed.map(toOwnerSummary) })
+        : original(url, init)
+    );
+    render(<ComicsPortal />);
+    fireEvent.click(await screen.findByRole("button", { name: "Move episode 29 earlier" }));
+    await waitFor(() => expect(methodCalls("POST")).toHaveLength(1));
+    // One move at a time: the next waits for the first's answer.
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Move episode 29 later" }));
+    await waitFor(() => expect(methodCalls("POST")).toHaveLength(2));
+    const orders = methodCalls("POST").map(
+      ([, init]) => JSON.parse(String((init as RequestInit).body)).order
+    );
+    // The later number first: it moves into the earlier slot.
+    expect(orders).toEqual([
+      [29, 28],
+      [30, 29],
+    ]);
+  });
+
+  it("have nothing to swap with at either end", () => {
+    expect(swapPair([27, 28, 29], 27, -1)).toBeNull();
+    expect(swapPair([27, 28, 29], 29, 1)).toBeNull();
+    expect(swapPair([27, 28, 29], 99, 1)).toBeNull();
+    expect(swapPair([27, 40, 52], 40, 1)).toEqual([52, 40]);
+  });
+});
+
+describe("the review queue's reads", () => {
+  it("reads whole only the stories with panels waiting, from the list's counts", async () => {
+    h.auth = owner;
+    listed = [
+      story({ ep: 27 }),
+      story({ ep: 28, panels: [panel({ needsReview: true }), panel({ needsReview: true })] }),
+      story({ ep: 29 }),
+    ];
+    render(<ComicsPortal />);
+    expect(await screen.findByRole("button", { name: "Review queue (2)" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Review queue/ }));
+    expect(await screen.findByText(/episode 28, From the server, panel 1/)).toBeInTheDocument();
+    const reads = fetchSpy.mock.calls
+      .map(([url]) => String(url))
+      .filter((url) => url.includes("full=1") || /stories\/\d+$/.test(url));
+    expect(reads).toEqual(["/api/comics/stories?full=1&from=28&to=28"]);
+  });
+
+  it("says so, and can try again, when a story can't be read", async () => {
+    h.auth = owner;
+    listed = [story({ ep: 28, panels: [panel({ needsReview: true })] })];
+    let failing = true;
+    const original = workingFetch();
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) =>
+      failing && url.includes("full=1")
+        ? respond({ error: "service_unavailable" }, 503)
+        : original(url, init)
+    );
+    render(<ComicsPortal />);
+    fireEvent.click(await screen.findByRole("button", { name: /Review queue/ }));
+    expect(await screen.findByText(/couldn.t save that just now/)).toBeInTheDocument();
+    failing = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("textbox", { name: /What this panel shows/ })).toBeVisible();
+  });
+});
+
+describe("an import picking up where it stopped", () => {
+  const folder = () =>
+    [
+      [`Batch/editorial/${SCRIPTS}`, "[]"],
+      ["Batch/art/N001_P1.png", "x"],
+    ].map(([path, body]) => {
+      const file = new File([body], path.split("/").pop()!);
+      Object.defineProperty(file, "webkitRelativePath", { value: path });
+      return file;
+    });
+
+  it("reads whole the stories it made before, by source id, wherever they've moved", async () => {
+    h.auth = owner;
+    // AAW-N001 was planned as 27 but a reorder has moved it to 35; 27 holds nothing now.
+    listed = [story({ ep: 35, sourceId: "AAW-N001" }), story({ ep: 36, sourceId: "AAW-N900" })];
+    render(<ImportClient />);
+    fireEvent.change(screen.getByLabelText("Choose the folder"), { target: { files: folder() } });
+    fireEvent.click(await screen.findByRole("button", { name: "Start the import" }));
+    expect(await screen.findByText(/1 already finished/)).toBeInTheDocument();
+    const reads = fetchSpy.mock.calls.map(([url]) => String(url));
+    expect(reads).toContain("/api/comics/stories?full=1&from=35&to=35");
+    expect(reads.filter((url) => url.includes("full=1"))).toHaveLength(1);
+    expect(methodCalls("POST")).toEqual([]);
+    expect(h.jobs).toEqual([]);
   });
 });
 

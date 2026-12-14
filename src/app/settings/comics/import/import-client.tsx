@@ -19,7 +19,13 @@ import {
   type ImportStory,
 } from "@/lib/comics/import-weekly";
 import { OwnerOnlyNotice } from "../comics-portal";
-import { createArtUploader, errorMessage, panelForSave, portalApi } from "../portal-api";
+import {
+  createArtUploader,
+  errorMessage,
+  loadFullStories,
+  panelForSave,
+  portalApi,
+} from "../portal-api";
 
 type PickedFile = FolderFile & { file: File };
 
@@ -87,8 +93,8 @@ function ImportCard({
     setStopRequested(false);
     setStage({ name: "running", stories, progress: null });
     try {
-      const existing = (await portalApi.listStories()).stories;
-      const conflicts = planConflicts(stories, existing);
+      const summaries = (await portalApi.listStories()).stories;
+      const conflicts = planConflicts(stories, summaries);
       if (conflicts.length > 0) {
         setStage({
           name: "refused",
@@ -98,6 +104,13 @@ function ImportCard({
         });
         return;
       }
+      // A run picks up where the last stopped by source id, comparing panels, so
+      // it needs those stories whole. They're found by source id, not by the
+      // plan's numbers: the queue may have moved them since.
+      const planned = new Set(stories.map((story) => story.sourceId));
+      const existing = await loadFullStories(
+        summaries.filter((s) => s.sourceId && planned.has(s.sourceId)).map((s) => s.ep)
+      );
       const uploader = createArtUploader();
       const progress = await runImport<PickedFile>({
         plan: stories,

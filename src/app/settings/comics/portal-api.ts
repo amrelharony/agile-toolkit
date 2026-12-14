@@ -9,7 +9,13 @@ import type { StoryExtras } from "@/lib/comics/extras";
 import type { GuessDraft, StoryGuess } from "@/lib/comics/guess";
 import type { InsightStory, TapRow, TotalRow, WeekRow } from "@/lib/comics/insights";
 import type { ScheduledRelease } from "@/lib/comics/queue";
-import type { OwnerStory, StoredPanel, StoryFields } from "@/lib/comics/story-input";
+import {
+  epRanges,
+  type OwnerStory,
+  type OwnerStorySummary,
+  type StoredPanel,
+  type StoryFields,
+} from "@/lib/comics/story-input";
 import {
   sendToStorage,
   type ArtUploader,
@@ -49,6 +55,8 @@ const MESSAGES: Readonly<Record<string, string>> = {
     "The guess and Try it this week need migration 0035, which hasn't been applied yet.",
   insights_unavailable:
     "Insights and the print shortlist need migration 0036, which hasn't been applied yet.",
+  invalid_range: "That range of stories is too wide to read at once.",
+  invalid_items: "That schedule couldn't be sent. Preview the dates again.",
 };
 
 async function call<T>(url: string, init?: RequestInit & { json?: unknown }): Promise<T> {
@@ -103,7 +111,12 @@ export interface GuessSave {
 }
 
 export const portalApi = {
-  listStories: () => call<{ stories: OwnerStory[] }>(stories),
+  /** Every story as the list shows it: no panels. A form reads its story whole with getStory. */
+  listStories: () => call<{ stories: OwnerStorySummary[] }>(stories),
+  /** The stories numbered from..to, whole. At most MAX_FULL_STORY_SPAN numbers. */
+  fullStories: (from: number, to: number) =>
+    call<{ stories: OwnerStory[] }>(`${stories}?full=1&from=${from}&to=${to}`),
+  getStory: (ep: number) => call<{ story: OwnerStory }>(`${stories}/${ep}`),
   createStory: (json: StoryBody) => call<{ story: OwnerStory }>(stories, { method: "POST", json }),
   patchStory: (ep: number, json: StoryBody) =>
     call<{ story: OwnerStory; replacedPaths: string[] }>(`${stories}/${ep}`, {
@@ -118,12 +131,13 @@ export const portalApi = {
       json: { releaseAt, allowUnreviewed },
     }),
   reorder: (order: number[]) =>
-    call<{ stories: OwnerStory[] }>("/api/comics/queue/reorder", {
+    call<{ stories: OwnerStorySummary[] }>("/api/comics/queue/reorder", {
       method: "POST",
       json: { order },
     }),
+  /** One chunk of at most MAX_SCHEDULE_ITEMS dates. */
   schedule: (items: ScheduledRelease[], allowUnreviewed = false) =>
-    call<{ stories: OwnerStory[] }>("/api/comics/queue/schedule", {
+    call<{ stories: OwnerStorySummary[] }>("/api/comics/queue/schedule", {
       method: "POST",
       json: { items, allowUnreviewed },
     }),
@@ -161,6 +175,20 @@ export const portalApi = {
   deleteUnusedArt: (paths: string[]) =>
     call<{ removed: number }>("/api/comics/unused-art", { method: "POST", json: { paths } }),
 };
+
+/**
+ * These stories, whole, read a range at a time and one range after another. A
+ * number with no story is left out, so compare what comes back.
+ */
+export async function loadFullStories(eps: readonly number[]): Promise<OwnerStory[]> {
+  const wanted = new Set(eps);
+  const found: OwnerStory[] = [];
+  for (const [from, to] of epRanges(eps)) {
+    const { stories: range } = await portalApi.fullStories(from, to);
+    found.push(...range.filter((story) => wanted.has(story.ep)));
+  }
+  return found;
+}
 
 export interface LicenceRequest {
   id: string;

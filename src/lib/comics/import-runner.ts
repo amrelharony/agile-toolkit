@@ -132,10 +132,13 @@ export async function runImport<F>(options: {
   return progress;
 }
 
-/** Numbers in the plan already held by some other story, which would block it. */
+/**
+ * Numbers in the plan already held by some other story, which would block it.
+ * Only numbers and source ids, so the portal's summaries will do.
+ */
 export function planConflicts<F>(
   plan: readonly ImportStory<F>[],
-  existing: readonly OwnerStory[]
+  existing: readonly Pick<OwnerStory, "ep" | "sourceId">[]
 ): number[] {
   const bySource = new Set(existing.map((s) => s.sourceId));
   const byEp = new Map(existing.map((s) => [s.ep, s]));

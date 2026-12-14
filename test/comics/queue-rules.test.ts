@@ -9,15 +9,17 @@ import {
   queueWeeksLeft,
   releaseSlot,
   scheduleQueue,
-  swapInQueue,
   unreleasedWeekly,
 } from "@/lib/comics/queue";
 import {
+  MAX_FULL_STORY_SPAN,
+  epRanges,
   everReleased,
   nextWeeklyEp,
   parseStoryFields,
   publishProblems,
   storyState,
+  toOwnerSummary,
   unreviewedPanels,
   type OwnerStory,
 } from "@/lib/comics/story-input";
@@ -56,6 +58,78 @@ function story(ep: number, releaseAt: string | null = null, alt = "Shown."): Own
 }
 
 const NOW = Date.parse("2026-11-02T12:00:00Z");
+
+describe("a story's summary for the owner's list", () => {
+  it("counts what blocks it and what waits for review, and carries no panel text", () => {
+    const base = story(31);
+    const whole: OwnerStory = {
+      ...base,
+      sourceId: "AAW-N005",
+      themes: ["T03"],
+      panels: [
+        { ...base.panels[0], pathSmall: "first-small.webp", needsReview: true },
+        { ...base.panels[0], pathFull: "", pathSmall: "", alt: "" },
+        { ...base.panels[0], alt: "  ", needsReview: true },
+      ],
+      sharePath: null,
+    };
+    const summary = toOwnerSummary(whole);
+    expect(summary).toEqual({
+      ep: 31,
+      sourceId: "AAW-N005",
+      collection: "weekly",
+      title: "Story 31",
+      releaseAt: null,
+      firstReleasedAt: null,
+      updatedAt: "2026-11-01T00:00:00Z",
+      panelCount: 3,
+      artComplete: false,
+      hasShare: false,
+      problemCount: publishProblems(whole).length,
+      unreviewedCount: 2,
+      cover: "first-small.webp",
+      themes: ["T03"],
+    });
+    // Panel 2: no art, no description. Panel 3: a blank description.
+    expect(summary.problemCount).toBe(3);
+    expect(JSON.stringify(summary)).not.toContain("Shown.");
+  });
+
+  it("is art-complete and ready only with every panel's art, and has no cover without one", () => {
+    expect(toOwnerSummary(story(31))).toMatchObject({
+      artComplete: true,
+      hasShare: true,
+      problemCount: 0,
+      unreviewedCount: 0,
+      cover: ART,
+    });
+    const empty = toOwnerSummary({ ...story(31), panels: [] });
+    expect(empty).toMatchObject({ panelCount: 0, artComplete: false, cover: null });
+    expect(empty.problemCount).toBe(1);
+  });
+});
+
+describe("ranges of whole stories to read", () => {
+  it("groups numbers into ranges no wider than the span, each ending on a number asked for", () => {
+    expect(epRanges([31, 27, 28, 27, 40], 10)).toEqual([
+      [27, 31],
+      [40, 40],
+    ]);
+    expect(epRanges([27, 36, 37], 10)).toEqual([
+      [27, 36],
+      [37, 37],
+    ]);
+    expect(epRanges([])).toEqual([]);
+  });
+
+  it("keeps every range within what the route will read", () => {
+    const eps = Array.from({ length: 400 }, (_, i) => 27 + i * 3);
+    const ranges = epRanges(eps);
+    for (const [from, to] of ranges) expect(to - from).toBeLessThan(MAX_FULL_STORY_SPAN);
+    const covered = eps.filter((ep) => ranges.some(([from, to]) => ep >= from && ep <= to));
+    expect(covered).toEqual(eps);
+  });
+});
 
 describe("schedule dates", () => {
   it("gives 27 to 30 the launch date, then one per Sunday at 07:00 UTC in number order", () => {
@@ -223,13 +297,6 @@ describe("reorder rules", () => {
       ok: false,
       error: "invalid_order",
     });
-  });
-
-  it("swaps with a neighbour, and stops at the ends", () => {
-    expect(swapInQueue([30, 31, 32], 31, -1)).toEqual([31, 30, 32]);
-    expect(swapInQueue([30, 31, 32], 30, -1)).toBeNull();
-    expect(swapInQueue([30, 31, 32], 32, 1)).toBeNull();
-    expect(swapInQueue([30, 31], 99, 1)).toBeNull();
   });
 });
 

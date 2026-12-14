@@ -254,6 +254,75 @@ export function unreviewedPanels(story: Pick<OwnerStory, "panels">): number {
   return story.panels.filter((panel) => panel.needsReview).length;
 }
 
+/**
+ * A story as the owner's list shows it: what the cards, the queue and the
+ * counts need, without the panels' words. The list holds every story, well over
+ * a thousand of them, so a form or the review queue reads a story whole by its
+ * number when it opens (GET /api/comics/stories/N, or a range with ?full=1).
+ */
+export interface OwnerStorySummary {
+  ep: number;
+  sourceId: string | null;
+  collection: ComicCollection;
+  title: string;
+  releaseAt: string | null;
+  firstReleasedAt: string | null;
+  /** Tells a copy read whole earlier whether it's still the latest. */
+  updatedAt: string;
+  panelCount: number;
+  /** At least one panel, and every one has its art. */
+  artComplete: boolean;
+  hasShare: boolean;
+  /** publishProblems(story).length: missing art and descriptions count. */
+  problemCount: number;
+  /** unreviewedPanels(story). */
+  unreviewedCount: number;
+  /** The first panel's small image, or null when it has none yet. */
+  cover: string | null;
+  themes: string[];
+}
+
+export function toOwnerSummary(story: OwnerStory): OwnerStorySummary {
+  return {
+    ep: story.ep,
+    sourceId: story.sourceId,
+    collection: story.collection,
+    title: story.title,
+    releaseAt: story.releaseAt,
+    firstReleasedAt: story.firstReleasedAt,
+    updatedAt: story.updatedAt,
+    panelCount: story.panels.length,
+    artComplete: story.panels.length > 0 && story.panels.every(panelHasArt),
+    hasShare: Boolean(story.sharePath),
+    problemCount: publishProblems(story).length,
+    unreviewedCount: unreviewedPanels(story),
+    cover: story.panels[0]?.pathSmall || null,
+    themes: story.themes,
+  };
+}
+
+/** The most numbers one read of whole stories may span (?full=1&from&to). */
+export const MAX_FULL_STORY_SPAN = 100;
+
+/**
+ * Numbers grouped into inclusive [from, to] ranges no wider than `span`, for
+ * reading whole stories a range at a time. Each range starts and ends on a
+ * number asked for.
+ */
+export function epRanges(
+  eps: readonly number[],
+  span: number = MAX_FULL_STORY_SPAN
+): [number, number][] {
+  const sorted = Array.from(new Set(eps)).sort((a, b) => a - b);
+  const ranges: [number, number][] = [];
+  for (const ep of sorted) {
+    const last = ranges[ranges.length - 1];
+    if (last && ep - last[0] < span) last[1] = ep;
+    else ranges.push([ep, ep]);
+  }
+  return ranges;
+}
+
 export type StoryState = "draft" | "scheduled" | "released";
 
 export function storyState(releaseAt: string | null, now: number = Date.now()): StoryState {

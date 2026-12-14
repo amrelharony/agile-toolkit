@@ -1,4 +1,6 @@
 /**
+ * GET    /api/comics/stories/N: { story }, the whole story, for a form or the
+ * review queue to open (the list holds summaries only).
  * PATCH  /api/comics/stories/N: edit fields, including replacing art. The files
  * the edit stopped using come back as `replacedPaths` and are never deleted
  * here: the portal lists them for clean-up (see ../../unused-art).
@@ -33,6 +35,15 @@ import {
 export const dynamic = "force-dynamic";
 
 type Params = { ep: string };
+
+export const GET = ownerRoute<Params>(async ({ admin, params }) => {
+  const ep = parseEp(params.ep);
+  if (ep === null) return refuse(400, "invalid_ep");
+  const story = await loadStory(admin, ep);
+  if (story === undefined) return refuse(503, "service_unavailable");
+  if (story === null) return refuse(404, "not_found");
+  return answer({ story });
+});
 
 export const PATCH = ownerRoute<Params>(async ({ req, admin, params }) => {
   const ep = parseEp(params.ep);

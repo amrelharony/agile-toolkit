@@ -154,13 +154,3 @@ export function checkReorder(
   }
   return { ok: true, slots, order: eps };
 }
-
-/** The new order after swapping one queued story with its neighbour. */
-export function swapInQueue(eps: readonly number[], ep: number, step: -1 | 1): number[] | null {
-  const at = eps.indexOf(ep);
-  const to = at + step;
-  if (at < 0 || to < 0 || to >= eps.length) return null;
-  const next = [...eps];
-  [next[at], next[to]] = [next[to], next[at]];
-  return next;
-}
