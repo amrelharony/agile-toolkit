@@ -407,6 +407,10 @@ describe("a board note in the status slot (canvas round 2)", () => {
     const [text, button] = Array.from(el.children) as HTMLElement[];
     expect(text).toHaveClass("line-clamp-2", "break-words", "min-w-0");
     expect(text).not.toHaveClass("truncate");
+    // Its room above and below is margin (my-1.5 keeps the 44 px row): the
+    // clamp clips at the padding box, where a third line would peek out.
+    expect(text).toHaveClass("my-1.5");
+    expect(text.className).not.toMatch(/\bp[ybt]-/);
     // The 44 px button never shrinks.
     expect(button).toHaveClass("min-h-11", "min-w-11", "shrink-0");
     expect(liveRegion()).toHaveTextContent("Nothing to tidy: locked objects stay put");

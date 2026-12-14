@@ -295,8 +295,10 @@ export function BoardStatusSlot({
       style={{ zIndex: BOARD_Z.statusSlot }}
     >
       <span
+        // A note's room above and below is margin, not padding: the clamp
+        // clips at the padding box, where a third line's tops would show.
         className={
-          note ? "min-w-0 max-w-[28rem] py-1.5 line-clamp-2 break-words" : "min-w-0 truncate"
+          note ? "min-w-0 max-w-[28rem] my-1.5 line-clamp-2 break-words" : "min-w-0 truncate"
         }
       >
         {status.text}
