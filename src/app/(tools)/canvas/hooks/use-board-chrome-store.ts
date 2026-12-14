@@ -8,7 +8,8 @@ import { create } from "zustand";
  * Templates dialogs; and a compact board's own sheets, opened from its
  * top bar: its Boards, the People on it and its Board menu, from its
  * thumb dock: Tools, the Pen's colour and width and the Sticky's colour, and from its selection
- * bar: the selection's Style and More. Not Find: a small bar, not a sheet,
+ * bar: the selection's Style and More; and the Keyboard shortcuts ("?",
+ * the Board menu with a mouse). Not Find: a small bar, not a sheet,
  * which stays open beside whichever one is.
  */
 export type BoardSheetId =
@@ -26,7 +27,8 @@ export type BoardSheetId =
   | "pen"
   | "sticky"
   | "style"
-  | "more";
+  | "more"
+  | "shortcuts";
 
 /**
  * Modes the board's touch chrome switches, apart from the canvas store:

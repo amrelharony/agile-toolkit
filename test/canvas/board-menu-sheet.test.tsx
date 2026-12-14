@@ -30,6 +30,7 @@ import { BoardMenuSheet } from "@/app/(tools)/canvas/components/board-menu-sheet
 import { BOARD_EXPORT_FORMATS } from "@/app/(tools)/canvas/components/export-menu";
 import type { BoardAction, BoardActionId } from "@/app/(tools)/canvas/hooks/use-board-actions";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 
@@ -101,6 +102,48 @@ function exportLabels() {
 }
 
 describe("BoardMenuSheet", () => {
+  it("lists the keyboard shortcuts for a mouse or a trackpad, not for a finger", () => {
+    const realMatchMedia = window.matchMedia;
+    const media = (fine: boolean) =>
+      ((query: string) => ({
+        matches: fine && query === "(pointer: fine)",
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      })) as typeof window.matchMedia;
+    try {
+      window.matchMedia = media(false);
+      const { unmount } = render(
+        <BoardMenuSheet
+          open
+          onClose={vi.fn()}
+          mode="viewer"
+          actions={actionsFor()}
+          onExport={vi.fn()}
+          objects={[]}
+          comments={[]}
+          insights={[]}
+          toolId="canvas"
+          toolName="Canvas"
+        />
+      );
+      expect(screen.queryByRole("button", { name: "Keyboard shortcuts" })).toBeNull();
+      unmount();
+      window.matchMedia = media(true);
+      const { onClose } = sheet("viewer");
+      fireEvent.click(screen.getByRole("button", { name: "Keyboard shortcuts" }));
+      expect(onClose).toHaveBeenCalled();
+      expect(useBoardChromeStore.getState().sheet).toBe("shortcuts");
+    } finally {
+      window.matchMedia = realMatchMedia;
+      useBoardChromeStore.setState({ sheet: null });
+    }
+  });
+
   it("offers exactly the desktop Export menu's formats", () => {
     const { onExport, onClose } = sheet("editor");
     expect(exportLabels()).toEqual(BOARD_EXPORT_FORMATS.map((f) => f.label));

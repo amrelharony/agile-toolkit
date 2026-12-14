@@ -7,6 +7,7 @@ import {
   Grid3X3,
   ImagePlus,
   Info,
+  Keyboard,
   Magnet,
   MessageCircle,
   Pencil,
@@ -18,6 +19,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardCommentThread, WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { BoardInsight } from "@/lib/analytics/board-insights";
@@ -139,7 +141,8 @@ export interface BoardMenuSheetProps {
  *
  *  - Board: Rename, New, Delete (asks first), Templates, Import, Export,
  *    Share, Activity, and a photo or image from the device.
- *  - View: snapping, the grid, Fit, Find, Present frames, the frames and
+ *  - View: snapping, the grid, Fit, Find, the keyboard shortcuts (with a
+ *    mouse or trackpad), Present frames, the frames and
  *    comments lists (a pick fits it into the board's safe rect). No
  *    mini-map: it doesn't show on a compact board, where the dock and the
  *    utility pill have the board's bottom corners.
@@ -180,6 +183,9 @@ export function BoardMenuSheet({
   const [nameDraft, setNameDraft] = useState("");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  // A mouse or a trackpad (a narrow window, a tablet's keyboard cover):
+  // the board's keys are worth listing, as a finger has none.
+  const finePointer = useMediaQuery("(pointer: fine)");
 
   const frames = objects.filter(
     (o): o is Extract<WhiteboardObject, { type: "frame" }> => o.type === "frame"
@@ -345,6 +351,13 @@ export function BoardMenuSheet({
             onClick={run("fit")}
           />
           <Row icon={actions.find.icon} label={actions.find.label} onClick={run("find")} />
+          {finePointer && (
+            <Row
+              icon={Keyboard}
+              label="Keyboard shortcuts"
+              onClick={then(() => useBoardChromeStore.getState().openSheet("shortcuts"))}
+            />
+          )}
           {!editor && <ExportRows onExport={(f) => then(() => onExport(f))()} />}
           <Row
             icon={PlayCircle}
