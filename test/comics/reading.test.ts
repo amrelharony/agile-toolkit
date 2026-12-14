@@ -284,6 +284,40 @@ describe("retiring the old weekly stories", () => {
     });
   });
 
+  it("never runs for an earlier moment once a later one has: two builds' tabs don't undo each other", () => {
+    const LATER = at(1);
+    const first = retireWeekly(
+      record({ read: { 27: at(-7) } }),
+      null,
+      RESET,
+      RESET_MS + 2 * 86_400_000
+    );
+    // The later moment moves what came between the two, counting nothing twice.
+    const between = {
+      ...first.reading,
+      read: { 28: at(0.5) },
+      seen: { 28: 1 },
+      seconds: { 28: 20 },
+    };
+    const later = retireWeekly(between, first.retired, LATER, RESET_MS + 2 * 86_400_000);
+    expect(later.changed).toBe(true);
+    expect(later.retired).toEqual({
+      at: LATER,
+      reads: [
+        { ep: 27, at: at(-7) },
+        { ep: 28, at: at(0.5) },
+      ],
+      seconds: 20,
+    });
+    // A tab with the earlier moment leaves a Seen answer given since alone.
+    const since = { ...later.reading, seen: { 31: 0 } };
+    expect(retireWeekly(since, later.retired, RESET, RESET_MS + 3 * 86_400_000)).toEqual({
+      reading: since,
+      retired: later.retired,
+      changed: false,
+    });
+  });
+
   it("forgets the server's counted marks on the old stories by date, and only once the moment comes", () => {
     const counted = { 3: at(-30), 27: at(-7), 28: at(1) };
     expect(dropRetiredCounted(counted, null, RESET_MS)).toBe(counted);

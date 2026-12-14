@@ -207,7 +207,9 @@ function keepEntries<T>(map: Record<string, T>, drop: (value: T) => boolean): Re
 
 /**
  * Moves the old weekly stories' marks out of `reading` once the reset moment
- * (`resetAt`) has come, and only once for that moment (`retired.at`). "Old" is
+ * (`resetAt`) has come, and only once for that moment or a later one
+ * (`retired.at`): a tab still running a build with an earlier moment then does
+ * nothing, instead of undoing the later move and dropping Seen answers. "Old" is
  * by date: a mark from before the moment, or with no date it can read. So a mark
  * on a new edition stays, even if a tab still running an older build made it.
  * For each weekly story (27 on):
@@ -227,7 +229,8 @@ export function retireWeekly(
   nowMs: number
 ): { reading: Reading; retired: Retired | null; changed: boolean } {
   const resetMs = resetMoment(resetAt, nowMs);
-  if (resetAt === null || resetMs === null || retired?.at === resetAt) {
+  const doneMs = retired ? Date.parse(retired.at) : Number.NaN;
+  if (resetAt === null || resetMs === null || retired?.at === resetAt || doneMs >= resetMs) {
     return { reading, retired, changed: false };
   }
   const old = (at: string | undefined) => !(Date.parse(at ?? "") >= resetMs);
