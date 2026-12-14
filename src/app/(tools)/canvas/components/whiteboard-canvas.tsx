@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
-import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import type { WhiteboardObject, WhiteboardVoting } from "@/lib/stores/workspace-types";
 import { rafThrottle } from "@/lib/utils/throttle";
 import { normalizedRect, rectUnion, worldToScreen } from "@/lib/geometry/bbox";
 import type { Rect, Vec2 } from "@/lib/geometry/bbox";
@@ -144,7 +144,8 @@ import {
 } from "../lib/kanban-columns";
 import { TIMER_STEP_SEC, timerAdd } from "../lib/timer-clock";
 import { askTextHeights } from "../lib/text-height";
-import type { ClockChange } from "../lib/widget-use";
+import { isUsePatch, type ClockChange } from "../lib/widget-use";
+import { ballotsCleared, clearedLabel } from "../lib/vote-stats";
 import { useTimerAlarm } from "../hooks/use-timer-alarm";
 import { StyleSheet } from "./style-sheet";
 import { MoreSheet } from "./more-sheet";
@@ -1795,26 +1796,41 @@ export function WhiteboardCanvas({
 
   objectUseRef.current = onObjectUse;
 
-  // The bar's, the Style sheet's and the edit API's style patches. A new
-  // scale or custom options start a vote's next round with no ballots
-  // (lib/vote-stats): when that clears votes, a toast offers the Undo,
-  // whose undo brings them back on every screen that saw them.
+  // The bar's, the Style sheet's and the edit API's style patches. New
+  // round, a new scale or custom options start a vote's next round with
+  // no ballots (lib/vote-stats): when that clears votes, a toast offers
+  // the Undo, whose undo brings them back on every screen that saw them.
+  // A locked vote keeps its scale, so only its New round counts.
   const patchStyles = useCallback(
     (entries: { id: string; patch: Partial<WhiteboardObject> }[], effect?: CanvasUndoEffect) => {
       let cleared = 0;
+      let scale = false;
       for (const { id, patch } of entries) {
         const o = objectsByIdRef.current.get(id);
-        if (o?.type === "voting" && !o.locked && "options" in patch) {
-          cleared += Object.keys(o.votes ?? {}).length;
-        }
+        if (o?.type !== "voting" || (o.locked && !isUsePatch(o, patch))) continue;
+        const n = ballotsCleared(o, patch as Partial<WhiteboardVoting>);
+        cleared += n;
+        if (n > 0 && "options" in patch) scale = true;
       }
       const token = onPatchStyles(entries, effect);
-      if (cleared > 0) {
-        offerUndo(`New scale, ${cleared} vote${cleared === 1 ? "" : "s"} cleared`, token);
-      }
+      if (cleared > 0) offerUndo(clearedLabel(cleared, scale), token);
       return token;
     },
     [onPatchStyles, offerUndo]
+  );
+
+  // A widget's own buttons (onObjectUse): a vote's New round, which
+  // clears everyone's ballots, offers the Undo as the bar's does.
+  const onWidgetUse = useCallback(
+    (id: string, patch: Partial<WhiteboardObject>, change?: ClockChange) => {
+      const o = (useWorkspaceStore.getState().whiteboardObjects ?? []).find((x) => x.id === id);
+      const cleared =
+        o?.type === "voting" ? ballotsCleared(o, patch as Partial<WhiteboardVoting>) : 0;
+      const token = onObjectUse(id, patch, change);
+      if (cleared > 0) offerUndo(clearedLabel(cleared, false), token);
+      return token;
+    },
+    [onObjectUse, offerUndo]
   );
 
   // A plain kanban column's "+ Add card": a card under the column's last
@@ -2758,7 +2774,7 @@ export function WhiteboardCanvas({
         onObjectDoubleClick={onObjectDoubleClick}
         onCommitObjectEdit={worldCallbacks.commitObjectEdit}
         onObjectMutate={onObjectMutate}
-        onObjectUse={onObjectUse}
+        onObjectUse={onWidgetUse}
         onKanbanAddCard={worldCallbacks.onKanbanAddCard}
         onMindMapStructural={worldCallbacks.onMindMapStructural}
         onStickyNext={worldCallbacks.onStickyNext}

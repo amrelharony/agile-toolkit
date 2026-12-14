@@ -68,6 +68,7 @@ import {
   timerLength,
 } from "../../lib/timer-clock";
 import { newRoundPatch, parseVoteOptions, sameOptions } from "../../lib/vote-stats";
+import { useNewRoundTooSoon } from "../../hooks/use-new-round-guard";
 import {
   KANBAN_MAX_COLUMNS,
   addColumnPatch,
@@ -318,20 +319,25 @@ export function VoteRoundSection({ sel, onPatch }: SectionProps) {
   const layout = useBarLayout();
   const hidden = votings.filter((v) => !v.revealed);
   const reveal = hidden.length > 0;
+  // The same button turns into New round: a second Enter or click as it
+  // does is Reveal's, and clears nobody's votes.
+  const newRoundTooSoon = useNewRoundTooSoon(!reveal);
   return (
     <button
       type="button"
       title={reveal ? "Reveal everyone's votes" : "New round: clears the votes for everyone"}
-      onClick={() =>
-        onPatch(
-          reveal
-            ? hidden.map((v) => ({
-                id: v.id,
-                patch: { revealed: true } as Partial<WhiteboardVoting>,
-              }))
-            : votings.map((v) => ({ id: v.id, patch: newRoundPatch(v) }))
-        )
-      }
+      onClick={() => {
+        if (reveal) {
+          onPatch(
+            hidden.map((v) => ({
+              id: v.id,
+              patch: { revealed: true } as Partial<WhiteboardVoting>,
+            }))
+          );
+        } else if (!newRoundTooSoon()) {
+          onPatch(votings.map((v) => ({ id: v.id, patch: newRoundPatch(v) })));
+        }
+      }}
       className={cn(
         controlBox(layout),
         "flex shrink-0 items-center justify-center gap-1 rounded px-2 font-medium transition-colors",

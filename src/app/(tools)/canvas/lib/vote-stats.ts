@@ -16,6 +16,23 @@ import { voteRound } from "@/lib/whiteboard/diff-sync";
 export const VOTE_OPTIONS_MAX = 50;
 export const VOTE_OPTION_MAX_LEN = 100;
 
+/**
+ * How many ballots `patch` clears from `v`: every one when it starts a
+ * later round (New round, a new scale or options), none otherwise.
+ */
+export function ballotsCleared(
+  v: Pick<WhiteboardVoting, "round" | "votes">,
+  patch: Partial<WhiteboardVoting>
+): number {
+  if (typeof patch.round !== "number" || patch.round <= voteRound(v)) return 0;
+  return Object.keys(v.votes ?? {}).length;
+}
+
+/** "New round, 5 votes cleared": the Undo toast's words for a change that cleared ballots. */
+export function clearedLabel(cleared: number, scale: boolean): string {
+  return `${scale ? "New scale" : "New round"}, ${cleared} vote${cleared === 1 ? "" : "s"} cleared`;
+}
+
 /** The patch that starts `v`'s next round, with `extra` (new options). */
 export function newRoundPatch(
   v: Pick<WhiteboardVoting, "round">,

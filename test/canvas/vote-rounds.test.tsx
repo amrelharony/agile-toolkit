@@ -100,6 +100,36 @@ describe("the vote widget", () => {
     expect(screen.queryByText(/Round \d/)).toBeNull();
   });
 
+  it("a second press as Reveal turns into New round (a double-click) clears nothing", () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(50_000);
+    try {
+      const onUse = vi.fn();
+      const v = votingFixture({ options: FIB, votes: { ana: "3" } });
+      const { rerender } = render(
+        <VotingObject object={v} selected={false} selfId="me" onUse={onUse} />
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Reveal votes" }));
+      // Revealed here (or by a teammate): the same place is New round now.
+      rerender(
+        <VotingObject
+          object={{ ...v, revealed: true }}
+          selected={false}
+          selfId="me"
+          onUse={onUse}
+        />
+      );
+      now.mockReturnValue(50_300);
+      fireEvent.click(screen.getByRole("button", { name: "New round" }));
+      expect(onUse).toHaveBeenCalledTimes(1);
+      // A second on, it's a New round meant as one.
+      now.mockReturnValue(51_100);
+      fireEvent.click(screen.getByRole("button", { name: "New round" }));
+      expect(onUse).toHaveBeenLastCalledWith({ votes: {}, revealed: false, round: 1 });
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it("before the reveal: who has voted, by face; never what, nor who hasn't", () => {
     people();
     widget(votingFixture({ options: FIB, votes: { ana: "3", sam: "13" } }));
@@ -196,6 +226,39 @@ describe("the desktop bar (1440 x 900)", () => {
     expect(shown).toHaveBeenLastCalledWith([
       { id: "v", patch: { votes: {}, revealed: false, round: 5 } },
     ]);
+  });
+
+  it("Enter pressed twice on Reveal votes doesn't start a new round", () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(50_000);
+    try {
+      const onPatch = vi.fn();
+      const v = votingFixture({ id: "v", options: FIB, votes: { a: "3" } });
+      const bar = (selection: WhiteboardObject[]) => (
+        <BoardPortalHost>
+          <PropertyPanel
+            selection={selection}
+            selectionBbox={{ x: 100, y: 200, w: 280, h: 180 }}
+            camera={{ x: 0, y: 0, zoom: 1 }}
+            viewportHeight={900}
+            onPatch={onPatch}
+            objectActions={{
+              ...NO_SELECTION_ACTIONS,
+              toggleLock: vi.fn(),
+              deleteSelected: vi.fn(),
+            }}
+          />
+        </BoardPortalHost>
+      );
+      const { rerender } = render(bar([v]));
+      fireEvent.click(screen.getByRole("button", { name: "Reveal votes" }));
+      rerender(bar([{ ...v, revealed: true } as WhiteboardVoting]));
+      now.mockReturnValue(50_200);
+      fireEvent.click(screen.getByRole("button", { name: "New round" }));
+      expect(onPatch).toHaveBeenCalledTimes(1);
+      expect(onPatch).toHaveBeenLastCalledWith([{ id: "v", patch: { revealed: true } }]);
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it("keeps to its tab stops, the scale folded into one chip", () => {
@@ -334,6 +397,16 @@ describe("on the board", () => {
       "Undone: changed a vote",
       expect.objectContaining({ id: UNDO_STEP_TOAST_ID, kind: "undo" })
     );
+  });
+
+  it("New round on the vote offers an Undo, which brings the round's votes back", () => {
+    setBoard([{ ...vote, revealed: true }, note]);
+    renderBoard();
+    fireEvent.click(screen.getByRole("button", { name: "New round" }));
+    expect(find("v")).toMatchObject({ votes: {}, revealed: false, round: 1 });
+    expect(undo.last?.label).toBe("New round, 2 votes cleared");
+    act(() => undo.last!.revert());
+    expect(find("v")).toMatchObject({ votes: { ana: "3", sam: "5" }, revealed: true, round: 2 });
   });
 
   it("a scale picked with no votes in offers nothing to undo in a toast", async () => {

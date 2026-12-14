@@ -37,6 +37,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { MAX_TITLE_LEN } from "@/lib/whiteboard/object-validator";
 import { useBoardPeopleStore } from "../../lib/board-people";
 import { formatResult, newRoundPatch, voteResults } from "../../lib/vote-stats";
+import { useNewRoundTooSoon } from "../../hooks/use-new-round-guard";
 import { InlineEditor } from "./object-render-primitives";
 
 interface VotingObjectProps {
@@ -72,6 +73,9 @@ function VotingObjectImpl({
   const voters = Object.keys(o.votes);
   // A tie is listed, not settled: no option is singled out then.
   const top = o.revealed && results.top.length === 1 ? results.top[0] : null;
+  // Reveal becomes New round where it was: a second press as it does
+  // (a double-click) is Reveal's, and clears nobody's votes.
+  const newRoundTooSoon = useNewRoundTooSoon(o.revealed);
 
   // The live copy, read in the handler: two presses in one render (or a
   // peer's patch between renders) must not write over each other.
@@ -179,7 +183,9 @@ function VotingObjectImpl({
               type="button"
               data-board-control
               className="min-touch-coarse"
-              onClick={() => onUse(newRoundPatch(live()))}
+              onClick={() => {
+                if (!newRoundTooSoon()) onUse(newRoundPatch(live()));
+              }}
               aria-label="New round"
               title="New round: clears the votes for everyone"
               style={roundBtn}

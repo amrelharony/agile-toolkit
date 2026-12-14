@@ -828,26 +828,33 @@ export function useObjectInteractions(params: {
   // a vote is cast: two presses in one render must not write over each
   // other.
   const onObjectUse = useCallback(
-    (id: string, patch: Partial<WhiteboardObject>, change: ClockChange = "live") => {
-      if (readOnly) return;
+    (
+      id: string,
+      patch: Partial<WhiteboardObject>,
+      change: ClockChange = "live"
+    ): UndoToken | null => {
+      if (readOnly) return null;
       const obj =
         (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id) ??
         objectsById.get(id);
-      if (!obj) return;
+      if (!obj) return null;
       const next = obj.locked ? patchForUse(obj, patch) : patch;
-      if (!next || Object.keys(next).length === 0) return;
+      if (!next || Object.keys(next).length === 0) return null;
       const used = {
         ...obj,
         ...next,
         version: obj.version + 1,
         updatedAt: new Date().toISOString(),
       } as WhiteboardObject;
-      if (!isClockPatch(obj, next)) pushSnapshot();
+      let token: UndoToken | null = null;
+      if (!isClockPatch(obj, next)) token = pushSnapshot();
       else if (change === "step" && used.type === "timer") {
-        pushSnapshot(undefined, [{ id, clock: clockOf(used) }]);
+        token = pushSnapshot(undefined, [{ id, clock: clockOf(used) }]);
       }
       upsert(used);
       log(CANVAS_ACTIONS.OBJECT_UPDATED, { id, action: "use" });
+      // The step's token (none for a live clock), for an Undo toast.
+      return token ?? null;
     },
     [readOnly, objectsById, pushSnapshot, upsert, log]
   );
