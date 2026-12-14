@@ -177,10 +177,11 @@ export function useOpenCanvasActions(): BoardEditApi | null {
 export interface BoardViewApi extends KeyboardZoomActions {
   /**
    * Fits `rect` (world units) into view, with `padding` (a fraction of
-   * its size, 0.1 by default) around it. Does nothing before the board
-   * has been measured.
+   * its size, 0.1 by default) around it, zoomed in no further than
+   * `maxZoom` (the board's own most, by default). Does nothing before the
+   * board has been measured.
    */
-  fitRect: (rect: Rect, padding?: number) => void;
+  fitRect: (rect: Rect, padding?: number, maxZoom?: number) => void;
 }
 
 // The open board's view API; the same newest-mount-wins slot as the
@@ -231,12 +232,12 @@ export function usePublishBoardViewApi(params: {
       zoomOut: () => latest.current.zoomActions.zoomOut(),
       resetZoom: () => latest.current.zoomActions.resetZoom(),
       fitToContent: () => latest.current.zoomActions.fitToContent(),
-      fitRect: (rect, padding = 0.1) => {
+      fitRect: (rect, padding = 0.1, maxZoom) => {
         const { size, setCamera, getSafeRect } = latest.current;
         const safe = getSafeRect?.();
         const camera = safe
-          ? fitRectsInto([rect], safe, padding)
-          : fitToRects([rect], size.w, size.h, padding);
+          ? fitRectsInto([rect], safe, padding, maxZoom)
+          : fitToRects([rect], size.w, size.h, padding, maxZoom);
         if (camera) setCamera(camera);
       },
     }),

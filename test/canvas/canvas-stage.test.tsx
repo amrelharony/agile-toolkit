@@ -21,6 +21,11 @@ const h = vi.hoisted(() => ({
   zoomProps: [] as Record<string, unknown>[],
   // The board's edit API, which the stubbed board doesn't publish.
   edit: null as unknown,
+  // Its view API, likewise, and the template gallery's props.
+  view: null as unknown,
+  gallery: null as {
+    onApplied?: (rect: { x: number; y: number; w: number; h: number }) => void;
+  } | null,
 }));
 
 vi.mock("@/lib/auth/auth-provider", () => ({
@@ -67,7 +72,10 @@ vi.mock("@/app/(tools)/canvas/components/zoom-controls", () => ({
   },
 }));
 vi.mock("@/app/(tools)/canvas/components/template-gallery", () => ({
-  TemplateGallery: () => <div role="dialog" aria-label="Templates" />,
+  TemplateGallery: (props: NonNullable<typeof h.gallery>) => {
+    h.gallery = props;
+    return <div role="dialog" aria-label="Templates" />;
+  },
 }));
 vi.mock("@/app/(tools)/canvas/components/import-modal", () => ({ ImportModal: () => null }));
 vi.mock("@/app/(tools)/canvas/components/find-bar", () => ({ FindBar: () => null }));
@@ -84,6 +92,7 @@ vi.mock("@/app/(tools)/canvas/components/board-top-bar", () => ({ BoardTopBar: (
 vi.mock("@/app/(tools)/canvas/hooks/use-canvas-shortcuts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/(tools)/canvas/hooks/use-canvas-shortcuts")>()),
   useOpenCanvasActions: () => h.edit,
+  useBoardViewApi: () => h.view,
 }));
 
 import { BOARD_COMPACT_ATTR, CanvasClient } from "@/app/(tools)/canvas/canvas-client";
@@ -381,6 +390,21 @@ describe("CanvasClient text fields on touch", () => {
     // Full screen keeps it.
     fireEvent.click(screen.getByRole("button", { name: "Focus board" }));
     expect(stage).toHaveClass(FLOOR);
+  });
+
+  it("fits a template the gallery adds into view, at 100% at most", async () => {
+    const fitRect = vi.fn();
+    h.view = { fitRect };
+    try {
+      render(<CanvasClient />);
+      fireEvent.click(await screen.findByRole("button", { name: "Templates" }));
+      // One small saved note: fitted freely, it would fill the board at 400%.
+      const rect = { x: 320, y: 0, w: 200, h: 160 };
+      act(() => h.gallery?.onApplied?.(rect));
+      expect(fitRect).toHaveBeenCalledWith(rect, 0.1, 1);
+    } finally {
+      h.view = null;
+    }
   });
 
   it("floors the board's dialogs' fields too, without adding a box", async () => {

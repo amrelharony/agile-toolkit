@@ -42,7 +42,8 @@ interface Props {
   /**
    * Called with the box of what was added (a template or a live board),
    * so the canvas can fit it into view: into the board's safe rect, clear
-   * of a phone's bars and Amr.
+   * of a phone's bars and Amr, and never past 100% (a saved template can
+   * be one small note).
    */
   onApplied?: (rect: Rect) => void;
 }
