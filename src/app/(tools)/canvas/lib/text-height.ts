@@ -23,10 +23,12 @@ import type { ResizeHandle } from "../use-canvas-store";
  * no. While the text is being typed in nothing is written (the editor
  * scrolls inside the box); its commit asks once. Text boxes this screen
  * lands or rewrites in one go (an AI rewrite, a template, a paste or a
- * duplicate) ask too (`askTextHeights`). One already on the board that no
- * change made here has touched keeps the height it has: measured as a
- * board opens, before it has caught up with the room, its write could
- * put back a peer's newer text.
+ * duplicate) ask too (`askTextHeights`). A copy (a paste, a duplicate, a
+ * template the team saved) only ever grows: it keeps its source's height,
+ * room under its text included, unless its text runs past it here. One
+ * already on the board that no change made here has touched keeps the
+ * height it has: measured as a board opens, before it has caught up with
+ * the room, its write could put back a peer's newer text.
  */
 
 /** A height that differs by less than this is the same height (rounding). */
@@ -40,33 +42,55 @@ export function changesTextHeight(patch: Partial<WhiteboardObject>): boolean {
   return MOVES_THE_FOOT.some((key) => key in patch);
 }
 
-/** Text box id → the version of the change made here that asked for its height. */
-const asked = new Map<string, number>();
+/**
+ * How a text box takes the height it measures: `fit`, its text's height,
+ * growing or shrinking (a change to what it says or how it's set); `grow`,
+ * only when its text runs past its height (a copy, which keeps its
+ * source's room under the text).
+ */
+export type TextHeightFit = "fit" | "grow";
+
+/** Text box id → the version a change made here asked for its height at, and how it takes it. */
+const asked = new Map<string, { version: number; fit: TextHeightFit }>();
 
 /** A change made here wrote `version` of text box `id`: measure it once that shows. */
-export function askTextHeight(id: string, version: number): void {
-  asked.set(id, version);
+export function askTextHeight(id: string, version: number, fit: TextHeightFit = "fit"): void {
+  asked.set(id, { version, fit });
 }
 
 /**
  * `objects` as a change made here is about to write them (an AI rewrite,
  * a template, a paste): each text box among them measures its height
- * once that version shows. Others are passed over.
+ * once that version shows, and takes it as `fit` says. Others are passed
+ * over.
  */
-export function askTextHeights(objects: readonly WhiteboardObject[]): void {
-  for (const o of objects) if (o.type === "text") askTextHeight(o.id, o.version);
+export function askTextHeights(
+  objects: readonly WhiteboardObject[],
+  fit: TextHeightFit = "fit"
+): void {
+  for (const o of objects) if (o.type === "text") askTextHeight(o.id, o.version, fit);
 }
 
 /**
  * Whether text box `id`, now showing `version`, should write its measured
- * height: true once for the version a change made here asked for. Any
- * newer version (a peer's change, an undo) drops the ask unanswered.
+ * height, and how it takes it: once, for the version a change made here
+ * asked for; null otherwise. Any newer version (a peer's change, an undo)
+ * drops the ask unanswered.
  */
-export function takeTextHeightAsk(id: string, version: number): boolean {
+export function takeTextHeightAsk(id: string, version: number): TextHeightFit | null {
   const want = asked.get(id);
-  if (want === undefined || version < want) return false;
+  if (want === undefined || version < want.version) return null;
   asked.delete(id);
-  return version === want;
+  return version === want.version ? want.fit : null;
+}
+
+/**
+ * The height a text box `h` tall whose text takes `natural` writes, as
+ * `fit` says, or null when it keeps the one it has.
+ */
+export function measuredTextHeight(h: number, natural: number, fit: TextHeightFit): number | null {
+  if (fit === "grow" && natural <= h) return null;
+  return Math.abs(natural - h) >= TEXT_HEIGHT_STEP ? natural : null;
 }
 
 /**

@@ -13,7 +13,7 @@ import type { WhiteboardText } from "@/lib/stores/workspace-types";
 import { TiptapInlineEditor } from "../tiptap-inline-editor";
 import { isRichHtml } from "../../lib/object-render-utils";
 import { isBlankText } from "../../lib/fresh-edits";
-import { TEXT_HEIGHT_STEP, naturalTextHeight, takeTextHeightAsk } from "../../lib/text-height";
+import { measuredTextHeight, naturalTextHeight, takeTextHeightAsk } from "../../lib/text-height";
 import { RichContent, LockBadge } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
 
@@ -34,14 +34,18 @@ export function TextObject({
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   // Once the version a change made here asked for shows (its text
-  // committed, a new size or font), and not while it's typed in: measure
-  // it, before it paints, and save the height when it moved. A peer's
-  // version is never asked for, so it never writes (lib/text-height).
+  // committed, a new size or font, a copy landed), and not while it's
+  // typed in: measure it, before it paints, and save the height when it
+  // moved (a copy's only when it grew). A peer's version is never asked
+  // for, so it never writes (lib/text-height).
   useIsomorphicLayoutEffect(() => {
-    if (editing || !onMeasured || !takeTextHeightAsk(o.id, o.version)) return;
+    if (editing || !onMeasured) return;
+    const fit = takeTextHeightAsk(o.id, o.version);
     const el = rootRef.current;
-    const h = el ? naturalTextHeight(el) : null;
-    if (h !== null && Math.abs(h - o.h) >= TEXT_HEIGHT_STEP) onMeasured(o.id, h);
+    if (!fit || !el) return;
+    const natural = naturalTextHeight(el);
+    const h = natural === null ? null : measuredTextHeight(o.h, natural, fit);
+    if (h !== null) onMeasured(o.id, h);
     // Only a new version can have been asked for: o.h, onMeasured and the
     // rest are read as they are when it shows.
     // eslint-disable-next-line react-hooks/exhaustive-deps

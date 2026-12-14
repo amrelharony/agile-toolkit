@@ -44,6 +44,7 @@ import { useUndoAvailability } from "@/app/(tools)/canvas/use-undo-stack";
 import {
   askTextHeight,
   changesTextHeight,
+  measuredTextHeight,
   resetTextHeightAsksForTest,
   takeTextHeightAsk,
 } from "@/app/(tools)/canvas/lib/text-height";
@@ -97,6 +98,7 @@ beforeEach(() => {
       }),
     ],
     whiteboardActivityLog: [],
+    whiteboardSavedTemplates: [],
   });
   useCanvasStore.setState({
     selection: [],
@@ -161,15 +163,26 @@ async function typeOver(typed: string) {
 describe("asking for a text box's height", () => {
   it("is answered once, for the version the change made", () => {
     askTextHeight("a", 3);
-    expect(takeTextHeightAsk("a", 2)).toBe(false);
-    expect(takeTextHeightAsk("a", 3)).toBe(true);
-    expect(takeTextHeightAsk("a", 3)).toBe(false);
+    expect(takeTextHeightAsk("a", 2)).toBeNull();
+    expect(takeTextHeightAsk("a", 3)).toBe("fit");
+    expect(takeTextHeightAsk("a", 3)).toBeNull();
   });
 
   it("is dropped by a newer version: a peer's change, an undo", () => {
     askTextHeight("a", 3);
-    expect(takeTextHeightAsk("a", 4)).toBe(false);
-    expect(takeTextHeightAsk("a", 3)).toBe(false);
+    expect(takeTextHeightAsk("a", 4)).toBeNull();
+    expect(takeTextHeightAsk("a", 3)).toBeNull();
+  });
+
+  it("fits both ways, or for a copy only grows", () => {
+    askTextHeight("a", 3, "grow");
+    expect(takeTextHeightAsk("a", 3)).toBe("grow");
+    expect(measuredTextHeight(60, 22, "fit")).toBe(22);
+    expect(measuredTextHeight(60, 90, "fit")).toBe(90);
+    expect(measuredTextHeight(60, 22, "grow")).toBeNull();
+    expect(measuredTextHeight(60, 90, "grow")).toBe(90);
+    // Under a pixel is the same height.
+    expect(measuredTextHeight(60, 60.4, "fit")).toBeNull();
   });
 
   it("comes from what can move the foot: text, size, font, weight, width", () => {
@@ -409,14 +422,36 @@ describe("text boxes a change made here lands or rewrites", () => {
     expect(text()).toMatchObject({ content: "Some text", h: 60 });
   });
 
-  it("a duplicate: the copy's text's height, the original left as it was", async () => {
+  it("a duplicate: the copy keeps its source's height, growing only to hold its text", async () => {
+    // t1 has room under its one line; t2 ends above its last line.
+    useWorkspaceStore.setState({
+      whiteboardObjects: [
+        textFixture({ id: "t1", boardId: BOARD, x: 100, y: 100, w: 200, h: 60, fontSize: 18 }),
+        textFixture({
+          id: "t2",
+          boardId: BOARD,
+          x: 100,
+          y: 200,
+          w: 200,
+          h: 30,
+          fontSize: 18,
+          content: LONG,
+        }),
+      ],
+    });
     const { edit } = renderBoard();
-    act(() => useCanvasStore.getState().setSelection(["t1"]));
+    act(() => useCanvasStore.getState().setSelection(["t1", "t2"]));
     act(() => edit().duplicate());
     await settle();
-    const copy = texts().find((o) => o.id !== "t1");
-    expect(copy).toMatchObject({ content: "Some text", h: textHeight("Some text", 18, 200) });
+    const copies = texts().filter((o) => o.id !== "t1" && o.id !== "t2");
+    expect(copies).toHaveLength(2);
+    expect(copies.find((o) => o.content === "Some text")).toMatchObject({ h: 60 });
+    expect(copies.find((o) => o.content === LONG)).toMatchObject({
+      h: textHeight(LONG, 18, 200),
+    });
+    // The originals are left as they were.
     expect(text()).toMatchObject({ h: 60, version: 1 });
+    expect(texts().find((o) => o.id === "t2")).toMatchObject({ h: 30, version: 1 });
   });
 
   it("a template: its text boxes' heights, as their text sets them here", async () => {
@@ -437,5 +472,29 @@ describe("text boxes a change made here lands or rewrites", () => {
     expect(title).toBeDefined();
     expect(title!.h).toBe(textHeight("Starfish", 32, title!.w));
     expect(title!.h).not.toBe(48);
+  });
+
+  it("a template the team saved: a copy, so its boxes only grow", async () => {
+    useWorkspaceStore.setState({
+      whiteboardSavedTemplates: [
+        {
+          id: "tpl-1",
+          name: "Our retro",
+          createdAt: "2026-12-01T00:00:00.000Z",
+          objects: [
+            textFixture({ id: "a", x: 0, y: 0, w: 200, h: 120, fontSize: 18, content: "Room" }),
+            textFixture({ id: "b", x: 0, y: 140, w: 200, h: 30, fontSize: 18, content: LONG }),
+          ],
+        },
+      ],
+    });
+    renderBoard();
+    render(<TemplateGallery boardId={BOARD} onClose={() => {}} onApplied={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Our retro (custom)" }));
+    await settle();
+    expect(texts().find((o) => o.content === "Room")).toMatchObject({ h: 120 });
+    expect(texts().find((o) => o.content === LONG)).toMatchObject({
+      h: textHeight(LONG, 18, 200),
+    });
   });
 });

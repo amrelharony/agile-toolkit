@@ -647,9 +647,10 @@ export function useCanvasShortcuts(params: {
         // entire object list.
         const topZ = topZRef.current ?? 0;
         const repositioned = pasted.map((p, i) => ({ ...p, z: topZ + i + 1 }));
-        // A copied text box takes the height its text sets here
-        // (lib/text-height), as a duplicate's does.
-        askTextHeights(repositioned);
+        // A copied text box keeps its source's height, room under its
+        // text included, and grows only when its text runs past it here
+        // (lib/text-height), as a duplicate does.
+        askTextHeights(repositioned, "grow");
         upsertMany(repositioned);
         log(CANVAS_ACTIONS.OBJECTS_PASTED, { count: repositioned.length });
         setSelection(repositioned.map((p) => p.id));
@@ -755,7 +756,7 @@ export function useCanvasShortcuts(params: {
         const dup = duplicateObjects(sel, boardId, canvasAuthor());
         const topZ = topZRef.current ?? 0;
         const repositioned = dup.map((p, i) => ({ ...p, z: topZ + i + 1 }));
-        askTextHeights(repositioned);
+        askTextHeights(repositioned, "grow");
         upsertMany(repositioned);
         log(CANVAS_ACTIONS.OBJECTS_PASTED, { count: repositioned.length, action: "duplicate" });
         setSelection(repositioned.map((p) => p.id));

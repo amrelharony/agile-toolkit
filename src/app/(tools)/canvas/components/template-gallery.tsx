@@ -311,7 +311,9 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
       apply: () => {
         // Its text boxes take the height their text sets on this screen
         // (lib/text-height): a template's box can end above its last line.
-        askTextHeights(objects);
+        // One the team saved is a copy of a board's: it only grows, so a
+        // box saved with room under its text keeps it.
+        askTextHeights(objects, entry.saved ? "grow" : "fit");
         useWorkspaceStore.getState().upsertWhiteboardObjects(objects);
       },
       // What it added, and every card a live board in it (a saved Sprint
