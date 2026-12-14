@@ -278,6 +278,40 @@ describe("a group that crosses a frame's edge", () => {
     expect(nm.x + nm.w / 2).toBeLessThan(500);
     expect(nm).toMatchObject({ frameId: "f" });
   });
+
+  it("is tidied into one of two frames tidied together, whole and once", () => {
+    const column = (id: string, label: string, x: number, z: number) =>
+      frameFixture({ id, boardId: BOARD, label, x, y: 100, w: 440, h: 600, z });
+    const note = (id: string, x: number, y: number, z: number, extra = {}) =>
+      stickyFixture({ id, boardId: BOARD, x, y, w: 200, h: 160, z, ...extra });
+    // An affinity group: g1 in Glad, g2 just inside Sad.
+    const pair = { w: 100, h: 100, groupId: "g" };
+    setBoard(
+      [
+        column("glad", "Glad", 0, 1),
+        column("sad", "Sad", 456, 2),
+        note("n1", 40, 140, 3),
+        note("n2", 200, 330, 4),
+        note("g1", 300, 520, 5, pair),
+        note("g2", 460, 520, 6, pair),
+        note("s1", 600, 300, 7),
+      ],
+      ["glad", "sad"]
+    );
+    renderBoard();
+    rightClick(objectEl("glad"), 20, 650);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Tidy contents" }));
+    // Glad's (the first, on a tie): its one column (the group's too wide
+    // for two), the group under its notes, and Sad's note alone in Sad.
+    expect(find("n1")).toMatchObject({ x: 16, y: 116 });
+    expect(find("n2")).toMatchObject({ x: 16, y: 292 });
+    expect(find("g1")).toMatchObject({ x: 16, y: 468, frameId: "glad" });
+    expect(find("g2")).toMatchObject({ x: 176, y: 468, frameId: "glad" });
+    expect(find("s1")).toMatchObject({ x: 472, y: 116 });
+    expect(tabEl("glad")).toHaveTextContent("Glad · 4");
+    expect(tabEl("sad")).toHaveTextContent("Sad · 1");
+    expect(toast).toHaveBeenLastCalledWith("Tidied 5 objects", expect.anything());
+  });
 });
 
 describe("a frame's copy", () => {

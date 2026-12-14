@@ -19,7 +19,7 @@ import type { WhiteboardFrame, WhiteboardObject } from "@/lib/stores/workspace-t
 import { toast } from "@/lib/utils/toast";
 import { sayBoardNote } from "../lib/board-note";
 import { isLiveContainer, liveChildrenOf, liveContainerOf } from "../lib/live-board-ids";
-import { frameCarry, frameMembers, isHoldingFrame } from "../lib/frame-membership";
+import { frameCarry, frameMembers, heldApart, isHoldingFrame } from "../lib/frame-membership";
 import type { UndoToken } from "../use-undo-stack";
 import { countObjects } from "./use-canvas-shortcuts";
 import type { OfferUndo } from "./use-undo-toast";
@@ -130,7 +130,8 @@ function unitKeys(
     .map((id) => objectsById.get(id))
     .filter((o): o is WhiteboardFrame => isHoldingFrame(o) && !o.locked);
   if (frames.length > 0) {
-    const members = frameMembers(all, objectsById);
+    // A group two of them hold parts of moves with just one.
+    const members = heldApart(frames, frameMembers(all, objectsById));
     for (const f of frames) {
       const inside = frameCarry(f, members, all, objectsById).carried;
       held.set(f.id, inside);

@@ -242,6 +242,25 @@ describe("align", () => {
     expect(b.written().get("mate")).toMatchObject({ x: 400, y: 50 });
   });
 
+  it("moves a group two of the frames hold parts of once, with the one holding most of it", () => {
+    const f1 = frameFixture({ id: "f1", x: 0, y: 100, w: 400, h: 300, z: 1 });
+    const f2 = frameFixture({ id: "f2", x: 420, y: 200, w: 400, h: 300, z: 1 });
+    // Two of the group in f1, one in f2.
+    const g1 = note("g1", 200, 150, { z: 2, w: 80, h: 80, groupId: "g" });
+    const g2 = note("g2", 300, 250, { z: 3, w: 80, h: 80, groupId: "g" });
+    const g3 = note("g3", 440, 250, { z: 4, w: 80, h: 80, groupId: "g" });
+    const s = note("s", 2000, 0);
+    const b = setup([f1, f2, g1, g2, g3, s], ["f1", "f2", "s"]);
+    act(() => b.api().onAlign("align-top"));
+    expect(b.written().get("f1")).toMatchObject({ y: 0 });
+    expect(b.written().get("f2")).toMatchObject({ y: 0 });
+    // With f1, up 100 (f2 went up 200), each written once.
+    expect(b.written().get("g1")).toMatchObject({ x: 200, y: 50 });
+    expect(b.written().get("g3")).toMatchObject({ x: 440, y: 150 });
+    const ids = (b.upsertMany.mock.calls[0][0] as WhiteboardObject[]).map((o) => o.id);
+    expect(ids.length).toBe(new Set(ids).size);
+  });
+
   it("spaces out frames with what they hold", () => {
     const frames = [0, 500, 2000].map((x, i) =>
       frameFixture({ id: `f${i}`, x, y: 0, w: 400, h: 300, z: 1 })

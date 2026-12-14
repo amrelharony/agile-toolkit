@@ -10,6 +10,7 @@ import type { TidyNode } from "@/lib/whiteboard/layout";
 import { toast } from "@/lib/utils/toast";
 import {
   frameMembers,
+  heldApart,
   isHoldingFrame,
   tidyContentsLayout,
   tidyKeepsFrames,
@@ -161,8 +162,10 @@ export function useFrameActions(params: FrameActionParams): FrameActions {
     // another, or take another's (lib/frame-membership's tidyKeepsFrames).
     let board = p.objects;
     let cramped = 0;
+    // A group two of them hold parts of goes into just one.
+    const own = heldApart(frames, held);
     for (const f of frames) {
-      const inside = held.get(f.id) ?? [];
+      const inside = own.get(f.id) ?? [];
       if (inside.length > 0) any = true;
       const out = tidyFrame(f, inside, p.objects, p.objectsById, at);
       if (out.updates.length === 0) continue;

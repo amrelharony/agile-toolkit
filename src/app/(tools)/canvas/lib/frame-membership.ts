@@ -142,6 +142,36 @@ export function withGroupMates(
 }
 
 /**
+ * `held` (frameMembers') for `frames` aligned or tidied together: a group
+ * two of them hold parts of is left to one, the one holding the most of
+ * it (the first on a tie), which takes it whole (withGroupMates). Else
+ * each would move it, or lay it out, and the last to write would win.
+ */
+export function heldApart(
+  frames: readonly WhiteboardObject[],
+  held: ReadonlyMap<string, readonly WhiteboardObject[]>
+): Map<string, readonly WhiteboardObject[]> {
+  const owner = new Map<string, { id: string; n: number }>();
+  for (const f of frames) {
+    const counts = new Map<string, number>();
+    for (const o of held.get(f.id) ?? []) {
+      if (o.groupId) counts.set(o.groupId, (counts.get(o.groupId) ?? 0) + 1);
+    }
+    for (const [group, n] of Array.from(counts.entries())) {
+      const best = owner.get(group);
+      if (!best || n > best.n) owner.set(group, { id: f.id, n });
+    }
+  }
+  const out = new Map(held);
+  for (const f of frames) {
+    const mine = (o: WhiteboardObject) => !o.groupId || owner.get(o.groupId)?.id === f.id;
+    const own = held.get(f.id);
+    if (own) out.set(f.id, own.filter(mine));
+  }
+  return out;
+}
+
+/**
  * What frame `f` takes along when it moves (`held`: frameMembers'): what
  * it holds and the rest of a group that crosses its edge, but for locked
  * things, which stay put. With the z it goes under what it holds at, so
