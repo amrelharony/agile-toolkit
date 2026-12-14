@@ -1,6 +1,6 @@
 "use client";
 
-import type { RefObject } from "react";
+import { useState, type RefObject } from "react";
 import {
   ClipboardPaste,
   Keyboard,
@@ -240,8 +240,14 @@ export function BoardContextMenu({
   onShowShortcuts,
 }: BoardContextMenuProps) {
   const groups = boardMenuItems(role);
-  const onScreen = at?.within === "screen";
-  const byPointer = at?.by === "pointer";
+  // The point it opened at, kept as it closes: Radix plays the menu's way
+  // out after `at` goes null, and an anchor back at 0,0 sent the closing
+  // menu to the board's corner.
+  const [shown, setShown] = useState(at);
+  if (at !== null && at !== shown) setShown(at);
+  const place = at ?? shown;
+  const onScreen = place?.within === "screen";
+  const byPointer = place?.by === "pointer";
   const host = useBoardPortal();
   return (
     <DropdownMenu
@@ -264,7 +270,7 @@ export function BoardContextMenu({
           aria-label="Board actions"
           data-canvas-export-ignore="true"
           className="pointer-events-none absolute h-px w-px opacity-0"
-          style={{ left: at?.x ?? 0, top: at?.y ?? 0 }}
+          style={{ left: place?.x ?? 0, top: place?.y ?? 0 }}
         />
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -273,11 +279,11 @@ export function BoardContextMenu({
         // Over the board's own layers; inline for the reason the object
         // menu gives (cn() doesn't know the theme's named z values).
         style={{ zIndex: BOARD_Z.boardMenu }}
-        side={byPointer ? "bottom" : (at?.side ?? "top")}
+        side={byPointer ? "bottom" : (place?.side ?? "top")}
         align={byPointer ? "start" : "center"}
         sideOffset={byPointer ? 2 : SIDE_OFFSET}
         collisionBoundary={onScreen ? undefined : viewportRef.current}
-        collisionPadding={onScreen ? 8 : (at?.padding ?? BOARD_MENU_COLLISION_PADDING)}
+        collisionPadding={onScreen ? 8 : (place?.padding ?? BOARD_MENU_COLLISION_PADDING)}
         onFocusOutside={(e) => e.preventDefault()}
         // Back to the board, unless a row opened something that took
         // focus (Say something's composer): Radix moves focus after the

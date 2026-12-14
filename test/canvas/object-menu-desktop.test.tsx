@@ -395,6 +395,43 @@ describe("Open link", () => {
   });
 });
 
+describe("a menu on its way out", () => {
+  // Radix plays a closing menu's fade-out where its anchor is: an anchor
+  // that went back to 0,0 as it closed sent it to the board's corner.
+  const anchor = (name: string) =>
+    document.querySelector<HTMLElement>(`button[aria-label="${name}"]`)!;
+
+  it("stays where it opened once a row is picked", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    rightClick(objectEl("s2"), 450, 350);
+    const at = {
+      left: anchor("Object actions").style.left,
+      top: anchor("Object actions").style.top,
+    };
+    expect(at.left).not.toBe("0px");
+    const menu = screen.getByRole("menu", { name: "Object actions" });
+    fireEvent.click(
+      within(menu)
+        .getAllByRole("menuitem")
+        .find((r) => rowLabel(r) === "Copy style")!
+    );
+    expect(screen.queryByRole("menu", { name: "Object actions" })).toBeNull();
+    expect(anchor("Object actions").style.left).toBe(at.left);
+    expect(anchor("Object actions").style.top).toBe(at.top);
+  });
+
+  it("on bare board too, closed with Escape", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    rightClick(board(), 650, 80);
+    const at = { left: anchor("Board actions").style.left, top: anchor("Board actions").style.top };
+    expect(at.left).not.toBe("0px");
+    fireEvent.keyDown(screen.getByRole("menu", { name: "Board actions" }), { key: "Escape" });
+    expect(screen.queryByRole("menu", { name: "Board actions" })).toBeNull();
+    expect(anchor("Board actions").style.left).toBe(at.left);
+    expect(anchor("Board actions").style.top).toBe(at.top);
+  });
+});
+
 describe("a right-click on bare board", () => {
   it("opens the board menu there, with the keyboard shortcuts last", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);

@@ -265,7 +265,10 @@ export function CanvasObjectMenu({
 }: CanvasObjectMenuProps) {
   // Where the menu is anchored, in viewport px, where it was asked for on
   // the screen (its clientY and the screen's height), how, and where on
-  // the board (Paste here); null while closed.
+  // the board (Paste here); null until it first opens. Kept as it closes:
+  // Radix plays the menu's way out after `open` goes false, and an anchor
+  // back at 0,0 sent the closing menu to the board's corner, its Paste
+  // here renamed Paste.
   const [at, setAt] = useState<{
     x: number;
     y: number;
@@ -274,6 +277,7 @@ export function CanvasObjectMenu({
     by: OpenedBy;
     world: Vec2 | null;
   } | null>(null);
+  const [open, setOpen] = useState(false);
   const items = useSelectionActions(actions, { allLocked, pasteAt: at?.world ?? null });
   const groups = availableGroups(objectMenuGroups(objectMenuFacts(selected, readOnly)), items);
   const host = useBoardPortal();
@@ -308,6 +312,7 @@ export function CanvasObjectMenu({
         by,
         world,
       });
+      setOpen(true);
       latest.current.onOpen?.();
     };
     if (apiRef) {
@@ -390,9 +395,9 @@ export function CanvasObjectMenu({
   const byPointer = at?.by === "pointer";
   return (
     <DropdownMenu
-      open={at !== null}
-      onOpenChange={(open) => {
-        if (!open) setAt(null);
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setOpen(false);
       }}
       // Non-modal: the finger that opened it is still down, captured by
       // the board; a modal menu's `pointer-events: none` on <body> could
