@@ -1374,6 +1374,91 @@ describe("scheduling a long queue", () => {
     expect(screen.getByText(/\(saved\)$/)).toBeInTheDocument();
   });
 
+  it("goes back to a check when a reorder asked for before the stop answers after it", async () => {
+    h.auth = owner;
+    listed = [31, 32, 33].map((ep) => story({ ep }));
+    const before = listed.map(toOwnerSummary);
+    const original = workingFetch();
+    let answerMove: (() => void) | null = null;
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === "/api/comics/queue/reorder") {
+        return new Promise((resolve) => {
+          answerMove = () => resolve(respond({ stories: before }));
+        });
+      }
+      if (url !== "/api/comics/queue/schedule") return original(url, init);
+      listed = listed.map((s) =>
+        s.ep === 31 ? { ...s, releaseAt: "2099-01-04T07:00:00.000Z" } : s
+      );
+      return respond({ error: "service_unavailable", saved: 1 }, 503);
+    });
+    render(<ComicsPortal />);
+    fireEvent.change(await screen.findByLabelText("Launch date"), {
+      target: { value: "2099-01-03" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Preview the dates" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Move episode 33 earlier" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save these 3 dates" }));
+    // The read after the stop lands first: 31 is known to be in.
+    expect(
+      await screen.findByRole("button", { name: "Save the other 2 dates" })
+    ).toBeInTheDocument();
+    answerMove!();
+    // Then the move's list, made before the save wrote 31, replaces it.
+    expect(await screen.findByRole("button", { name: "Check what was saved" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Save the other/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Check what was saved" }));
+    expect(
+      await screen.findByRole("button", { name: "Save the other 2 dates" })
+    ).toBeInTheDocument();
+  });
+
+  it("closes a plan found all saved without a word about the rest, even for a frame", async () => {
+    h.auth = owner;
+    listed = [31, 32].map((ep) => story({ ep }));
+    const original = workingFetch();
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url !== "/api/comics/queue/schedule") return original(url, init);
+      // Both went in, but the answer only counts one.
+      listed = listed.map((s) => ({
+        ...s,
+        releaseAt: s.ep === 31 ? "2099-01-04T07:00:00.000Z" : "2099-01-11T07:00:00.000Z",
+      }));
+      return respond({ error: "service_unavailable", saved: 1 }, 503);
+    });
+    const shown: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const r of records) {
+        if (r.oldValue) shown.push(r.oldValue);
+        r.addedNodes.forEach((n) => shown.push(n.textContent ?? ""));
+        r.removedNodes.forEach((n) => shown.push(n.textContent ?? ""));
+      }
+    });
+    render(<ComicsPortal />);
+    fireEvent.change(await screen.findByLabelText("Launch date"), {
+      target: { value: "2099-01-03" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Preview the dates" }));
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      characterDataOldValue: true,
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Save these 2 dates" }));
+    expect(await screen.findByText("Dates saved.")).toBeInTheDocument();
+    observer.takeRecords().forEach((r) => {
+      if (r.oldValue) shown.push(r.oldValue);
+      r.addedNodes.forEach((n) => shown.push(n.textContent ?? ""));
+      r.removedNodes.forEach((n) => shown.push(n.textContent ?? ""));
+    });
+    observer.disconnect();
+    const seen = shown.join("\n");
+    expect(seen).toContain("1 of 2 dates were saved");
+    expect(seen).not.toContain("The rest are out already");
+    expect(seen).not.toContain("Nothing left to save.");
+  });
+
   it("says nothing is left when the rest are out already", async () => {
     h.auth = owner;
     listed = [31, 32].map((ep) => story({ ep }));

@@ -93,21 +93,24 @@ function QueueNotice({ stories, now }: { stories: readonly OwnerStorySummary[]; 
 /**
  * Sends a schedule in chunks of MAX_SCHEDULE_ITEMS, one after another, and
  * stops at the first that fails. Each chunk's answer is the whole list, handed
- * on as it comes. Returns how many dates were written, with the error if one
- * stopped it: a failed chunk says how many of its own it had written.
+ * on as it comes with the stamp its request took (see comics-portal). Returns
+ * how many dates were written, with the error if one stopped it: a failed
+ * chunk says how many of its own it had written.
  */
 export async function sendSchedule(
   plan: readonly ScheduledRelease[],
   allowUnreviewed: boolean,
-  onStories: (stories: OwnerStorySummary[]) => void
+  onStories: (stories: OwnerStorySummary[], stamp: number) => void,
+  nextStamp: () => number = () => 0
 ): Promise<{ saved: number; error: unknown }> {
   let saved = 0;
   for (let i = 0; i < plan.length; i += MAX_SCHEDULE_ITEMS) {
     const chunk = plan.slice(i, i + MAX_SCHEDULE_ITEMS);
+    const stamp = nextStamp();
     try {
       const { stories } = await portalApi.schedule(chunk, allowUnreviewed);
       saved += chunk.length;
-      onStories(stories);
+      onStories(stories, stamp);
     } catch (error) {
       const partly = error instanceof PortalError ? error.detail.saved : undefined;
       if (typeof partly === "number" && partly > 0) saved += Math.min(partly, chunk.length);
@@ -122,18 +125,18 @@ function ScheduleQueue({
   now,
   onStories,
   onRefresh,
-  landedRead,
-  readsStarted,
+  listStamp,
+  nextStamp,
 }: {
   stories: readonly OwnerStorySummary[];
   now: number;
-  onStories: (stories: OwnerStorySummary[]) => void;
+  onStories: (stories: OwnerStorySummary[], stamp: number) => void;
   /** Reads the list again, after a schedule that stopped partway; true when it came. */
   onRefresh: () => Promise<boolean>;
-  /** The number of the newest list read that has landed: reads are numbered as they start. */
-  landedRead: number;
-  /** How many list reads have started, read right now. */
-  readsStarted: () => number;
+  /** The stamp of the request whose list is on screen (see comics-portal). */
+  listStamp: number;
+  /** A stamp later than every request started so far. */
+  nextStamp: () => number;
 }) {
   const [date, setDate] = useState("");
   const [plan, setPlan] = useState<ScheduledRelease[] | null>(null);
@@ -141,11 +144,13 @@ function ScheduleQueue({
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
   // A save that stopped partway, or whose outcome isn't known, keeps its plan on
-  // screen to finish as planned. `stoppedAt` is how many list reads had started
-  // when it stopped: once one started after that has landed (read here, or by
-  // the portal's own retry), what went in is known. A list asked for before the
-  // stop, or a reorder's answer, may predate the writes, so it doesn't count. `stopInfo` says
-  // what the save got to; `readFailed` that this plan's last read didn't come.
+  // screen to finish as planned. `stoppedAt` is the stamp it took when it
+  // stopped: while the list on screen came from a request started after that
+  // (a read here, the portal's own retry, the finish's own chunks), what went
+  // in is known. A list from a request started before, such as a reorder's
+  // late answer, may predate the writes, so it sends the plan back to a check.
+  // `stopInfo` says what the save got to; `readFailed` that this plan's last
+  // read didn't come.
   const [stoppedAt, setStoppedAt] = useState<number | null>(null);
   const [stopInfo, setStopInfo] = useState<{
     saved: number;
@@ -158,7 +163,7 @@ function ScheduleQueue({
   // for an earlier one can't say this one's list couldn't be read.
   const generation = useRef(0);
   const stopped = stoppedAt !== null;
-  const checked = stoppedAt !== null && landedRead > stoppedAt;
+  const checked = stoppedAt !== null && listStamp > stoppedAt;
   const [includeUnreviewed, setIncludeUnreviewed] = useState(false);
 
   const queue = useMemo(() => unreleasedWeekly(stories, now), [stories, now]);
@@ -235,7 +240,8 @@ function ScheduleQueue({
   };
 
   const stopNote = (() => {
-    if (!stopInfo) return null;
+    // All in: the plan closes as "Dates saved." once this render is drawn.
+    if (!stopInfo || allSaved) return null;
     const { saved, total, refused } = stopInfo;
     const got =
       saved > 0
@@ -291,7 +297,12 @@ function ScheduleQueue({
     }
     setSaving(true);
     setError(null);
-    const { saved, error: failure } = await sendSchedule(toSend, includeUnreviewed, onStories);
+    const { saved, error: failure } = await sendSchedule(
+      toSend,
+      includeUnreviewed,
+      onStories,
+      nextStamp
+    );
     setSaving(false);
     // Every date went in even if the list couldn't be read back after: done.
     if (!failure || saved >= toSend.length) {
@@ -308,7 +319,7 @@ function ScheduleQueue({
     const refused = failure instanceof PortalError && failure.status >= 400 && failure.status < 500;
     if (saved === 0 && refused && !stopped) return;
     generation.current += 1;
-    setStoppedAt(readsStarted());
+    setStoppedAt(nextStamp());
     setStopInfo({ saved, total: toSend.length, refused });
     void recheck();
   };
@@ -434,7 +445,7 @@ function ScheduleQueue({
                   ? `Save the other ${toSend.length} ${toSend.length === 1 ? "date" : "dates"}`
                   : `Save these ${plan.length} dates`}
               </Button>
-            ) : stopped ? (
+            ) : stopped && !allSaved ? (
               <p role="status" className="text-sm text-sub">
                 Nothing left to save.
               </p>
@@ -638,11 +649,11 @@ interface StoriesViewProps {
   /** A form is open. Moving stories under it would make its next save overwrite another one. */
   editing: boolean;
   onEdit: (ep: number | null) => void;
-  onStories: (stories: OwnerStorySummary[]) => void;
+  onStories: (stories: OwnerStorySummary[], stamp: number) => void;
   onRetry: () => Promise<boolean>;
-  /** The newest list read that has landed, and how many have started (see ScheduleQueue). */
-  landedRead: number;
-  readsStarted: () => number;
+  /** The stamp of the request whose list is on screen, and a new one (see comics-portal). */
+  listStamp: number;
+  nextStamp: () => number;
 }
 
 type Section = "scheduled" | "drafts" | "released";
@@ -660,8 +671,8 @@ export function StoriesView({
   onEdit,
   onStories,
   onRetry,
-  landedRead,
-  readsStarted,
+  listStamp,
+  nextStamp,
 }: StoriesViewProps) {
   const [now, setNow] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -741,8 +752,9 @@ export function StoriesView({
     setMoving(true);
     setError(null);
     try {
+      const stamp = nextStamp();
       const { stories: fresh } = await portalApi.reorder(order);
-      onStories(fresh);
+      onStories(fresh, stamp);
       // Dates stay with the numbers, so the story's new number is in the same place in the list.
       keepShown(order[0] === ep ? order[1] : order[0]);
     } catch (err) {
@@ -860,8 +872,8 @@ export function StoriesView({
             now={now}
             onStories={onStories}
             onRefresh={onRetry}
-            landedRead={landedRead}
-            readsStarted={readsStarted}
+            listStamp={listStamp}
+            nextStamp={nextStamp}
           />
 
           <section aria-labelledby="scheduled-heading" className="space-y-2">

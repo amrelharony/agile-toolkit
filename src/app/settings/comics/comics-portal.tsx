@@ -113,33 +113,36 @@ export function ComicsPortal() {
   /** Counts list reads and whole-list answers, so an older read never lands on a newer list. */
   const listSeq = useRef(0);
   /**
-   * List reads are numbered as they start; `landedRead` is the number of the
-   * newest one that has landed. A view waiting for a list that shows what it
-   * just wrote waits for a read started after that (`readsStarted`): a list
-   * asked for earlier, or a reorder's answer, may have been made before it.
+   * Requests that bring back the whole list (reads, reorders, schedule chunks)
+   * take a stamp as they start, and `listStamp` is the stamp of the one whose
+   * list is on screen. A view that wrote something takes a stamp of its own
+   * (`nextStamp`) and trusts only a list stamped after it: one asked for
+   * earlier may have been made before the write, whenever its answer lands.
    */
-  const started = useRef(0);
-  const [landedRead, setLandedRead] = useState(0);
-  const readsStarted = useCallback(() => started.current, []);
+  const stamps = useRef(0);
+  const [listStamp, setListStamp] = useState(0);
+  const nextStamp = useCallback(() => ++stamps.current, []);
   /** Reads the list again; true when it came and is the newest. */
   const refreshStories = useCallback(async () => {
     const seq = ++listSeq.current;
-    const read = ++started.current;
+    const stamp = ++stamps.current;
     setLoadError(null);
     try {
       const { stories: fresh } = await portalApi.listStories();
       if (seq !== listSeq.current) return false;
       setStories(fresh);
-      setLandedRead((newest) => Math.max(newest, read));
+      setListStamp(stamp);
       return true;
     } catch (err) {
       if (seq === listSeq.current) setLoadError(errorMessage(err));
       return false;
     }
   }, []);
-  const takeStories = useCallback((fresh: OwnerStorySummary[]) => {
+  /** A whole list a request answered with, stamped when that request started. */
+  const takeStories = useCallback((fresh: OwnerStorySummary[], stamp: number) => {
     listSeq.current += 1;
     setStories(fresh);
+    setListStamp(stamp);
   }, []);
 
   const loadOpened = useCallback(async (ep: number) => {
@@ -345,8 +348,8 @@ export function ComicsPortal() {
           onEdit={openEditor}
           onStories={takeStories}
           onRetry={refreshStories}
-          landedRead={landedRead}
-          readsStarted={readsStarted}
+          listStamp={listStamp}
+          nextStamp={nextStamp}
         />
       </div>
       {/* Hidden, not unmounted: visiting another view can't lose what's typed. */}
