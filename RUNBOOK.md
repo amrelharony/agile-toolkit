@@ -725,7 +725,7 @@ The comics live at `/comics` and every story is `/comics?ep=NN`: book episodes a
 
 ### Cutover (once): the editions replace the old weekly stories
 
-The old weekly stories (episodes 27 on) give way to the editions, AAW-n as episode 26 + n, and their loves, taps and stats go with them. The owner runs each step, and only after saying go: nothing here runs from the repository. From the delete (step 3) until the schedule is saved (step 6), episodes 27 on show "coming soon".
+The old weekly stories (episodes 27 on) give way to the editions, AAW-n as episode 26 + n, and their loves, taps and stats go with them. The owner runs each step, and only after saying go: nothing here runs from the repository. From the delete (step 3) until the schedule is saved (step 6), episodes 27 on show "coming soon". A page cached before the delete can still show its old story, to the first visitor after a quiet spell however late, until a production deploy replaces the cached pages (step 4's).
 
 1. **Migration 0043, before the AAW pull requests deploy.** `supabase db push --dry-run` should list 0043 alone. `db push` applies everything pending, so if 0041 or 0042 are still listed, they need the owner's own yes first (see "Migrations" under the live vote rounds). Then `supabase db push`. 0043 is safe under the old code: it widens checks, adds `cover_path` and re-creates `comic_reorder_queue` with the same arguments. Then merge the AAW pull requests: the importer, the new reader and the feed's edition guids must all be live before step 2.
 2. **Back up** in the SQL editor, saving each result into `…\Comics\Backup_old_weekly_<yyyy-mm-dd>\`, and check each file's row count against a `select count(*)` with the same filter. The rows keep the retired `guess`, `extras_draft` and `quiz` as they were. The old art stays in the bucket until step 9.
@@ -734,23 +734,31 @@ The old weekly stories (episodes 27 on) give way to the editions, AAW-n as episo
    select row_to_json(t) from public.comic_story_taps t where t.ep >= 27 order by t.ep, t.kind, t.choice;
    select row_to_json(x) from public.comic_story_stats x where x.ep >= 27 order by x.ep, x.week, x.metric, x.bucket;
    ```
-3. **Delete the old weekly stories**, in one transaction. The last line prints the reset moment for step 4.
+3. **Delete the old weekly stories**, in one transaction.
    ```sql
    begin;
    delete from public.comic_story_taps where ep >= 27;
    delete from public.comic_story_stats where ep >= 27;
    delete from public.comic_stories where collection = 'weekly';
    commit;
-   select to_char(clock_timestamp() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as reset_at;
    ```
-4. **Set the reset moment:** a one-line pull request setting `WEEKLY_RESET_AT` in `src/lib/comics/weekly-reset.ts` to that `reset_at` exactly as printed, milliseconds and `Z` included (`test/comics/reading.test.ts` checks the form). Once deployed it is never changed or removed. It must be live before step 6, or a returning reader's marks on the old stories would sit on the new ones.
+4. **Set the reset moment:** a one-line pull request setting `WEEKLY_RESET_AT` in `src/lib/comics/weekly-reset.ts` to a moment about two hours ahead, printed by the line below, exactly as printed, milliseconds and `Z` included (`test/comics/reading.test.ts` checks the form). Each reader's marks on episodes 27 on from before the moment are retired at their next visit, so it has to come after the last time an old story can show: at least 15 minutes after this pull request's production deploy is live, as that deploy replaces the cached pages. If the deploy may be later than that, print a later moment before merging. Once deployed the moment is never changed or removed. A tab left open on an old story since before the deploy can still mark it read; that one browser then shows the new edition at that number as read.
+   ```sql
+   select to_char((clock_timestamp() + interval '2 hours') at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as reset_at;
+   ```
 5. **Import part 1a:** `python scripts/aaw-editions.py --source <zip> --manuscript <master.md> --out <new folder> --from 1 --to 12` makes one part folder, AAW-001 to AAW-012 (episodes 27 to 38). Import it in desktop Chrome, then review any of its panels left in the review queue.
-6. **Schedule part 1a.** First run step 3's two `comic_story_taps` / `comic_story_stats` deletes again, for counts that were on their way during the delete. Then, in Settings › Comics › Schedule the queue, choose the launch date **2026-11-08**, a Sunday: episodes 27 to 30 get that date and the rest one Sunday each after it. A past launch date is allowed only because 27 to 30 are in the plan. The preview marks each passed date "(out as soon as you save)", and saving asks once before they go out. Check that the preview lists every one of 27 to 38: a story left out (not ready, or not reviewed and not included) moves every later one up a week. Then redeploy production with an empty commit (Vercel skips a commit it has built already), so every page shows the editions at once, the book's prerendered pages included.
-   - If the schedule stops partway (it says how many dates were saved), preview 2026-11-08 again only if none was saved. Otherwise publish each story whose planned date has passed from its own page (**Publish now**), then schedule the rest as in step 8.
+6. **Schedule part 1a**, once step 4's deploy is live and its moment has passed. First delete again the counts that were on their way during the delete, with these two lines only. Never run step 3's block again: its third line deletes the editions just imported, and nothing backs them up.
+   ```sql
+   delete from public.comic_story_taps where ep >= 27;
+   delete from public.comic_story_stats where ep >= 27;
+   ```
+   Then, in Settings › Comics › Schedule the queue, choose the launch date **2026-11-08**, a Sunday: episodes 27 to 30 get that date and the rest one Sunday each after it. A past launch date is allowed only because 27 to 30 are in the plan and no weekly story has been out yet. The preview marks each passed date "(out as soon as you save)", and saving asks once before they go out. Check that the preview lists every one of 27 to 38: a story left out (not ready, or not reviewed and not included) moves every later one up a week. Then redeploy production with an empty commit (Vercel skips a commit it has built already), so every page shows the editions at once, the book's prerendered pages included.
+   - If the schedule stops partway (it says how many dates were saved), preview 2026-11-08 again: while no story has gone out the portal allows it and gives the same dates. Once one has, it refuses a past date; then publish each story whose planned date has passed from its own page (**Publish now**), and schedule the rest as in step 8.
 7. **Verify production:** the episodes whose dates have passed show the new art and field notes, and the next one is due on Sunday; the gallery, the home banner, the feed, the sitemap, the VIP early page and Insights; a phone; `vercel logs` clean.
 8. **Part 1b and the later parts.** Cut part 1b with step 5's command and `--from 13 --to 400`, into another new folder, and import it; parts 2 to 4 (`--from 401`, cut into parts of 400) can follow at any time. Schedule each with a launch date of **the day before the first still-scheduled story's date**, never 2026-11-08 again.
-   - Once 27 to 30 are out they leave the queue, so the portal refuses a past first slot: allowing one would send the queued stories out at once.
+   - Once any weekly story has been out, the portal refuses a past first slot, 27 to 30 in the plan or not: allowing one would send the queued stories out at once.
    - The queue re-dates the still-scheduled stories from the first Sunday after the launch date, so they keep their Sundays and the new ones follow in number order. Choosing that Sunday itself would push everything back a week, as the first slot is always after the launch date.
+   - A story already scheduled stays in the plan even with panels nobody has reviewed (it was let through when it got its date); an unscheduled one with unreviewed panels is left out unless "Include them anyway" is ticked. Before saving, check that the preview lists every still-scheduled story on its current Sunday.
    - If nothing is still scheduled, choose today's date: the first story goes out the next Sunday.
    - Scheduling again overwrites any date set by hand on a queued story.
 9. **Unused art, once production is verified:** Settings › Comics › Unused art › **Check for unused art** lists the old stories' files, about 2,970 (files from the last day aren't listed). **Delete these files** asks once with the total, then deletes 500 at a time ("Deleted X of N…"). If it stops, it says how many went and lists what's left, so delete again. Then check the bucket's size. This step makes the cutover final: the backup holds the rows, not the art.
