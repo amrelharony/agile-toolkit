@@ -1,5 +1,6 @@
 import { normalizedRect, type Rect, type Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { isHoldingFrame } from "./frame-membership";
 
 /**
  * Hit tests for the touch model. A finger's gesture is read from what
@@ -221,7 +222,9 @@ export function pansAsBoard(
  * on the board (`places`, a sticky's) puts it there, in the frame, the
  * frame selected or not. Its name tab (`onTab`) always takes the frame,
  * and so do Shift, Cmd and Ctrl (to add it) and the right button; a
- * selected frame's body drags it, with what it holds.
+ * selected frame's body drags it, with what it holds. Only a frame that
+ * holds what's in it is a section: a Story map's live container and a
+ * turned frame are grabbed by their body, as they always were.
  */
 export function framePressPassesToBoard(
   e: { pointerType: string; button: number; shiftKey: boolean; metaKey: boolean; ctrlKey: boolean },
@@ -240,7 +243,7 @@ export function framePressPassesToBoard(
     selection: readonly string[];
   }
 ): boolean {
-  if (o?.type !== "frame" || onTab || e.pointerType === "touch") return false;
+  if (!isHoldingFrame(o) || onTab || e.pointerType === "touch") return false;
   if (e.button !== 0 || e.shiftKey || e.metaKey || e.ctrlKey) return false;
   return select ? !selection.includes(o.id) : places;
 }

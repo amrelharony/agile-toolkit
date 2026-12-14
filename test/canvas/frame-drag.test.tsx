@@ -349,6 +349,24 @@ describe("a mouse on a frame's body", () => {
     expect(state().selection).not.toContain("f");
   });
 
+  it("grabs a Story map or a turned frame by its body, as before: neither is a section", () => {
+    const map = {
+      ...frame,
+      id: "map",
+      label: "Story map",
+      sourceRef: { tool: "story-mapper", entityId: "sm1" },
+    } as WhiteboardObject;
+    const turned = { ...frame, id: "turned", label: "Turned", y: 420, h: 150, rotation: 10 };
+    setBoard([map, turned]);
+    renderBoard();
+    dragFrom(objectEl("map"), 300, 300, 30, 20);
+    expect(state().marquee).toBeNull();
+    expect(find("map")).toMatchObject({ x: 130, y: 120 });
+    expect(state().selection).toEqual(["map"]);
+    dragFrom(objectEl("turned"), 300, 500, 30, 0);
+    expect(find("turned")).toMatchObject({ x: 130, y: 420 });
+  });
+
   it("takes the frame in a marquee round all of it", () => {
     renderBoard();
     fireEvent(board(), pointerAt("pointerdown", "mouse", 60, 60));
