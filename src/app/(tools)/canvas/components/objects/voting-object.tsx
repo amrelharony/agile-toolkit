@@ -26,6 +26,7 @@ import { memo, useMemo } from "react";
 import { Eye, EyeOff, RotateCcw, CheckCircle2 } from "lucide-react";
 import type { WhiteboardVoting } from "@/lib/stores/workspace-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { MAX_TITLE_LEN } from "@/lib/whiteboard/object-validator";
 import { InlineEditor } from "./object-render-primitives";
 
 interface VotingObjectProps {
@@ -167,6 +168,7 @@ function VotingObjectImpl({
               initialText={o.question ?? ""}
               onCommit={(text) => onCommitEdit?.(text)}
               label="Vote question"
+              maxLength={MAX_TITLE_LEN}
               background="transparent"
               color="#e5e7eb"
               fontSize={13}

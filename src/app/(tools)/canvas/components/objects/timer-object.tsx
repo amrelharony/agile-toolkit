@@ -28,6 +28,7 @@ import { AlarmClockPlus, Play, Pause, RotateCcw, Timer as TimerIcon } from "luci
 import type { Rect } from "@/lib/geometry/bbox";
 import type { WhiteboardTimer } from "@/lib/stores/workspace-types";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
+import { MAX_TITLE_LEN } from "@/lib/whiteboard/object-validator";
 import {
   WORLD_TOUCH_HIT_PAIR_FIRST_CLASS,
   WORLD_TOUCH_HIT_PAIR_SECOND_CLASS,
@@ -204,6 +205,7 @@ function TimerObjectImpl({
               initialText={o.label ?? ""}
               onCommit={(text) => onCommitEdit?.(text)}
               label="Timer label"
+              maxLength={MAX_TITLE_LEN}
               background="transparent"
               color="#e5e7eb"
               fontSize={LABEL_FONT_PX}

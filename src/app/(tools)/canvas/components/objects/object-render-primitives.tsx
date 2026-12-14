@@ -74,6 +74,7 @@ export function InlineEditor({
   fontWeight,
   align,
   padding,
+  maxLength = 50_000,
 }: {
   initialText: string;
   onCommit: (text: string) => void;
@@ -87,6 +88,8 @@ export function InlineEditor({
   fontWeight?: number;
   align?: "left" | "center" | "right";
   padding?: number;
+  /** The validator's cap for the field it saves to: a note's text unless a shorter field says. */
+  maxLength?: number;
 }) {
   const ref = useRef<HTMLTextAreaElement | null>(null);
   // Track the committed value via ref so blur can read the latest text
@@ -114,8 +117,9 @@ export function InlineEditor({
       // R10: maxLength matches the validator cap so a 10MB paste can't
       // sneak past inline edit, only to be silently rejected by
       // isValidObject on the next persist round-trip (losing the
-      // user's note entirely).
-      maxLength={50_000}
+      // user's note entirely). A widget's title field caps shorter
+      // (MAX_TITLE_LEN): a peer's validator refuses the whole patch.
+      maxLength={maxLength}
       defaultValue={initialText}
       // R8: skip writing the ref while an IME composition is in flight.
       // Android Chrome / iOS Safari fire `onChange` with INTERMEDIATE

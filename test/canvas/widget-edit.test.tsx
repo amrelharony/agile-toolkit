@@ -43,6 +43,7 @@ import {
 } from "@/app/(tools)/canvas/lib/kanban-columns";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { issuesToCards } from "@/lib/whiteboard/jira-import";
+import { MAX_SHORT_LEN, MAX_TITLE_LEN } from "@/lib/whiteboard/object-validator";
 import type {
   WhiteboardKanbanFrame,
   WhiteboardObject,
@@ -259,6 +260,8 @@ describe("a widget's text, edited in place", () => {
       fireEvent.keyDown(board(), { key: "Enter" });
       expect(state().editingObjectId).toBe(id);
       expect(field(name)).toHaveValue(value);
+      // No longer than the room's validator takes, or a peer refuses it.
+      expect(field(name)).toHaveAttribute("maxlength", String(MAX_TITLE_LEN));
       fireEvent.keyDown(field(name), { key: "Escape" });
       expect(state().editingObjectId).toBeNull();
     }
@@ -278,6 +281,7 @@ describe("a widget's text, edited in place", () => {
     expect(state().editingObjectId).toBe("k1");
     const name = field("Column name");
     expect(name).toHaveValue("Doing");
+    expect(name).toHaveAttribute("maxlength", String(MAX_SHORT_LEN));
     typeAndEnter(name, "Review");
     expect(find<WhiteboardKanbanFrame>("k1")).toMatchObject({
       label: "Team board",

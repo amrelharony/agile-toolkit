@@ -15,6 +15,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import type { WhiteboardKanbanFrame, WhiteboardObject } from "@/lib/stores/workspace-types";
+import { MAX_SHORT_LEN, MAX_TITLE_LEN } from "@/lib/whiteboard/object-validator";
 import { KANBAN_HEADER_HIT_CLASS, WORLD_ROW_TOUCH_HIT_CLASS } from "../../lib/touch-hit";
 import {
   KANBAN_HEADER_PX,
@@ -148,6 +149,7 @@ export function KanbanObject({
             initialText={o.label ?? ""}
             onCommit={commitName}
             label="Kanban name"
+            maxLength={MAX_TITLE_LEN}
             background="#0b0f17"
             color="#e5e7eb"
             fontSize={12}
@@ -221,6 +223,7 @@ export function KanbanObject({
                 initialText={columnLabel(o, i)}
                 onCommit={(text) => commitColumn(i, text)}
                 label="Column name"
+                maxLength={MAX_SHORT_LEN}
                 background="#0b0f17"
                 color="#e5e7eb"
                 fontSize={12}
