@@ -171,6 +171,35 @@ describe("a right-click on an object", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
+  it("isn't a touch screen's own long-press menu event: the board's hold opens its own", () => {
+    setBoard([s1, s2], ["s1"]);
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    // A touch's comes with the left button where the browser doesn't say
+    // which pointer it was.
+    for (const el of [objectEl("s1"), board()]) {
+      act(() => {
+        el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+      });
+      expect(screen.queryByRole("menu")).toBeNull();
+    }
+    // Where it does say, whatever the button.
+    for (const el of [objectEl("s1"), board()]) {
+      const touch = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+      Object.defineProperty(touch, "pointerType", { value: "touch" });
+      act(() => {
+        el.dispatchEvent(touch);
+      });
+      expect(screen.queryByRole("menu")).toBeNull();
+    }
+    // A pen's right-click (its barrel button) is one.
+    const pen = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+    Object.defineProperty(pen, "pointerType", { value: "pen" });
+    act(() => {
+      objectEl("s1").dispatchEvent(pen);
+    });
+    expect(screen.getByRole("menu", { name: "Object actions" })).toBeInTheDocument();
+  });
+
   it("keeps the browser's menu in a field or an editor on the board", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
     const field = document.createElement("textarea");

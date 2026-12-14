@@ -304,6 +304,9 @@ describe("Delete and Cut offer an Undo", () => {
 });
 
 describe("the object menu on a compact board", () => {
+  // A mouse's right-click: its menu event comes with the right button.
+  const RIGHT = { button: 2 };
+
   afterEach(() => {
     document.documentElement.removeAttribute(FORCE_COMPACT_ATTR);
   });
@@ -357,9 +360,9 @@ describe("the object menu on a compact board", () => {
     const onCompactMenu = vi.fn();
     render(<MenuHarness onCompactMenu={onCompactMenu} />);
     // fireEvent returns false when a handler called preventDefault().
-    expect(fireEvent.contextMenu(screen.getByTestId("object"))).toBe(false);
+    expect(fireEvent.contextMenu(screen.getByTestId("object"), RIGHT)).toBe(false);
     expect(onCompactMenu).toHaveBeenCalledTimes(1);
-    expect(fireEvent.contextMenu(screen.getByTestId("bare"))).toBe(true);
+    expect(fireEvent.contextMenu(screen.getByTestId("bare"), RIGHT)).toBe(true);
     expect(onCompactMenu).toHaveBeenCalledTimes(1);
   });
 
@@ -368,7 +371,7 @@ describe("the object menu on a compact board", () => {
     const onCompactMenu = vi.fn();
     render(<MenuHarness onCompactMenu={onCompactMenu} canOpen={() => false} />);
     act(() => dispatchCanvasLongPress(screen.getByTestId("object"), 50, 60));
-    expect(fireEvent.contextMenu(screen.getByTestId("object"))).toBe(true);
+    expect(fireEvent.contextMenu(screen.getByTestId("object"), RIGHT)).toBe(true);
     expect(onCompactMenu).not.toHaveBeenCalled();
   });
 
@@ -382,7 +385,7 @@ describe("the object menu on a compact board", () => {
     expect(menu).toHaveClass("compact-board:!hidden");
     fireEvent.keyDown(menu, { key: "Escape" });
     expect(screen.queryByRole("menu")).toBeNull();
-    expect(fireEvent.contextMenu(screen.getByTestId("object"))).toBe(false);
+    expect(fireEvent.contextMenu(screen.getByTestId("object"), RIGHT)).toBe(false);
     expect(screen.getByRole("menu")).toBeInTheDocument();
     expect(onCompactMenu).not.toHaveBeenCalled();
   });

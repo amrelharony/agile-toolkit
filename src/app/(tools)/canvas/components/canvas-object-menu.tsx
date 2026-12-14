@@ -37,6 +37,7 @@ import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 import { useBoardPortal } from "./board-portal-host";
 import { BOARD_Z } from "../lib/layers";
 import { objectIdOf } from "../lib/board-hit-test";
+import { isRightClickMenuEvent } from "../lib/secondary-click";
 import { OBJECT_MENU_ITEM, ObjectMenuGroups } from "./object-menu-rows";
 
 /**
@@ -235,7 +236,9 @@ type OpenedBy = "touch" | "pointer";
  *    at the pointer, with each row's key printed at its end; on bare board
  *    the board menu opens instead (onBoardMenu). Shift+right-click, a
  *    field or an editor, an embed and the board's bars keep the
- *    browser's own menu.
+ *    browser's own menu. A pen's right-click and a Mac's Ctrl+click are
+ *    one too; a touch screen's own long-press menu event is not
+ *    (lib/secondary-click).
  *  - Shift+F10 or the Menu key opens it by the selection (apiRef).
  *
  * The rows come from objectMenuGroups and useSelectionActions: each runs
@@ -344,6 +347,10 @@ export function CanvasObjectMenu({
     const onContextMenu = (e: MouseEvent) => {
       const { canOpen, onOpen, onCompactMenu, onBoardMenu, toWorld } = latest.current;
       const longPress = isCanvasLongPress(e);
+      // A touch screen's own long-press menu event: the board's hold sends
+      // its marked one when it's held long enough, and this one would open
+      // a mouse's menu under the finger, or open one again.
+      if (!longPress && !isRightClickMenuEvent(e)) return;
       if (onCompactMenu && isCompactBoardViewport()) {
         // A right-click on bare board keeps the browser's menu.
         if ((!longPress && objectIdOf(e.target) === null) || !canOpen()) return;
