@@ -197,8 +197,14 @@ function ScheduleQueue({
       setError(errorMessage(failure));
       return;
     }
+    // Once a story is out it leaves the queue, so the same launch date would no
+    // longer give the rest the dates they were planned for.
     setError(
-      `${errorMessage(failure)} ${saved} of ${plan.length} dates were saved before it stopped. Preview the dates again to finish.`
+      `${errorMessage(failure)} ${saved} of ${plan.length} dates were saved before it stopped. ${
+        passed > 0
+          ? "Stories whose dates had passed may be out already: publish any still waiting from its own page, then schedule the rest with a launch date the day before the first date still to come."
+          : "Preview the dates again to finish."
+      }`
     );
     setPlan(null);
     onRefresh();
