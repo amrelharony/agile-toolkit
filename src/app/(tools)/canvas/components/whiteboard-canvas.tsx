@@ -1625,7 +1625,7 @@ export function WhiteboardCanvas({
       if (col < 0 || col >= k.columns.length) return;
       const slot = kanbanCardSlot(k, col, onBoard);
       if (!slot) {
-        sayBoardNote("Column full. Unlock the kanban to make room.");
+        sayBoardNote("Column full: unlock the kanban to make room");
         return;
       }
       const { rect, growTo } = slot;

@@ -262,7 +262,7 @@ describe("+ Add card", () => {
       await Promise.resolve();
     });
     expect(screen.getByTestId("board-status-slot")).toHaveTextContent(
-      "Column full. Unlock the kanban to make room."
+      "Column full: unlock the kanban to make room"
     );
     expect(toast.info).not.toHaveBeenCalled();
     // Its other columns still take cards.

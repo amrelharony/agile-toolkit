@@ -609,7 +609,7 @@ const NOTES: [string, string][] = [
   [keptLiveNote("sprint"), "OK"],
   [keptLiveNote("story-map"), "OK"],
   [STORY_TITLE_KEPT_NOTE, "OK"],
-  ["Column full. Unlock the kanban to make room.", "OK"],
+  ["Column full: unlock the kanban to make room", "OK"],
 ];
 
 describe("every board note on a 320 px phone", () => {
