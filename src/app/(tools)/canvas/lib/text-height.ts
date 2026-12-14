@@ -90,12 +90,16 @@ export function naturalTextHeight(el: HTMLElement, width?: number): number | nul
  * the resize began) whose `h` changes, as their updates, measured in
  * `root` (the board) at the width the resize left them. A box only made
  * wider or narrower takes its text's height, growing or shrinking. One
- * whose height was pulled (an edge's n or s, a corner) keeps that height,
- * room under its text included, unless its text runs past it: then it
- * grows to hold the text, never ending shorter than what it says. A box
- * that isn't drawn or laid out, or is locked, is left as it is. The
- * resize's own step covers these writes: its undo puts the old box back
- * whole.
+ * whose height was pulled keeps that height, room under its text
+ * included, unless its text runs past it: then it grows to hold the text,
+ * never ending shorter than what it says. A box that isn't drawn or laid
+ * out, or is locked, is left as it is. The resize's own step covers these
+ * writes: its undo puts the old box back whole.
+ *
+ * An edge's n or s pulls the height. A corner moves both sides, and a
+ * finger widening a box by one (a short text box on touch has only its
+ * corners) drifts a few px up or down as it goes: a corner pulls the
+ * height only when it went at least half as far up or down as across.
  *
  * `handle` is the one the resize pulled. From the top (n, nw, ne) the
  * foot is what held still, so a box that grows back to hold its text
@@ -116,6 +120,7 @@ export function resizedTextHeights(
     const id = el.dataset.canvasObjectId;
     if (id && resized.has(id)) drawn.set(id, el);
   });
+  const corner = handle.length === 2;
   const fromTop = handle.includes("n");
   const out: WhiteboardObject[] = [];
   for (const o of objects) {
@@ -125,7 +130,7 @@ export function resizedTextHeights(
     const natural = el ? naturalTextHeight(el, Math.abs(o.w)) : null;
     if (natural === null) continue;
     const dh = Math.abs(o.h - was.h);
-    const pulled = dh >= TEXT_HEIGHT_STEP;
+    const pulled = dh >= TEXT_HEIGHT_STEP && (!corner || dh * 2 >= Math.abs(o.w - was.w));
     const h = pulled ? Math.max(o.h, natural) : natural;
     if (Math.abs(h - o.h) < TEXT_HEIGHT_STEP) continue;
     let y = o.y;

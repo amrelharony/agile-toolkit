@@ -337,6 +337,64 @@ describe("a text box on the board", () => {
     expect(undo.result.current.canUndo).toBe(false);
     expect(resizedLogged()).toEqual([]);
   });
+
+  describe("by a finger's corner", () => {
+    const realMatchMedia = window.matchMedia;
+    beforeEach(() => {
+      // A touch screen: a box under 88 px tall on screen shows only its corners.
+      window.matchMedia = ((query: string) => ({
+        matches: query === "(pointer: coarse)",
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      })) as unknown as typeof window.matchMedia;
+      useWorkspaceStore.setState({
+        whiteboardObjects: [
+          textFixture({
+            id: "t1",
+            boardId: BOARD,
+            x: 100,
+            y: 100,
+            w: 200,
+            h: textHeight(LONG, 18, 200),
+            fontSize: 18,
+            content: LONG,
+          }),
+        ],
+      });
+    });
+    afterEach(() => {
+      window.matchMedia = realMatchMedia;
+    });
+
+    /** Drags t1's se corner, at (300, 165), by (dx, dy), in two moves. */
+    function pullCorner(dx: number, dy: number) {
+      renderBoard();
+      act(() => useCanvasStore.getState().setSelection(["t1"]));
+      expect(document.querySelector('[data-resize-handle="s"]')).toBeNull();
+      const se = document.querySelector<HTMLElement>('[data-resize-handle="se"]')!;
+      expect(se).toBeTruthy();
+      fireEvent(se, pointerAt("pointerdown", "touch", 300, 165));
+      fireEvent(board(), pointerAt("pointermove", "touch", 300 + dx / 2, 165 + dy / 2));
+      fireEvent(board(), pointerAt("pointermove", "touch", 300 + dx, 165 + dy));
+      fireEvent(board(), pointerAt("pointerup", "touch", 300 + dx, 165 + dy));
+    }
+
+    it("that widens a box, drifting a little down as it goes, fits it to its text", () => {
+      // Three lines at 200 wide; at 500 it says it in one.
+      pullCorner(300, 3);
+      expect(text()).toMatchObject({ w: 500, h: textHeight(LONG, 18, 500) });
+    });
+
+    it("pulled down as far as across keeps the height it pulled", () => {
+      pullCorner(60, 60);
+      expect(text()).toMatchObject({ w: 260, h: textHeight(LONG, 18, 200) + 60 });
+    });
+  });
 });
 
 describe("text boxes a change made here lands or rewrites", () => {
