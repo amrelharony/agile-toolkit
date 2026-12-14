@@ -118,6 +118,24 @@ describe("a mouse's double-click", () => {
     expect(editing()).toBeNull();
   });
 
+  it("edits nothing with an armed tool, whose presses go over what's under them", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    for (const tool of ["pen", "sticky"] as const) {
+      act(() => useCanvasStore.setState({ tool, editingObjectId: null }));
+      doubleClick(objectEl("s1"), 200, 180);
+      expect(editing()).not.toBe("s1");
+    }
+  });
+
+  it("goes by each press once: a double-click with none before it edits nothing", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    doubleClick(objectEl("s1"), 200, 180);
+    expect(editing()).toBe("s1");
+    act(() => useCanvasStore.setState({ editingObjectId: null }));
+    fireEvent.doubleClick(board(), { clientX: 200, clientY: 180, detail: 2 });
+    expect(editing()).toBeNull();
+  });
+
   it("that reaches the object itself is the object's, handled once", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
     fireEvent(

@@ -123,7 +123,13 @@ import type { TouchLongPress } from "../hooks/use-canvas-touch-gestures";
 import { useUndoToast } from "../hooks/use-undo-toast";
 import { panRectIntoView, type OversizeReveal } from "@/lib/whiteboard/canvas-transform";
 import { DRAG_SLOP_PX, pastDragSlop } from "../lib/gesture-constants";
-import { localBoxToWorld, tableCellBox, titleTabBox } from "../lib/board-hit-test";
+import {
+  localBoxToWorld,
+  objectIdOf,
+  tableCellBox,
+  titleTabBox,
+  titleTabOf,
+} from "../lib/board-hit-test";
 import { tableFractions } from "../lib/table-edit";
 import { liveContainerOf } from "../lib/live-board-ids";
 import {
@@ -1873,29 +1879,39 @@ export function WhiteboardCanvas({
     };
   }, [onObjectDoubleClick]);
 
-  // A mouse's or a pen's double-click on an object. A press on one
-  // captures the pointer to the board, so a drag carries on past the
-  // board's edge, and the browser then sends that press's click and
+  // A mouse's or a pen's double-click on an object. A press on one with
+  // Select captures the pointer to the board, so a drag carries on past
+  // the board's edge, and the browser then sends that press's click and
   // double-click to the board, not to the object: the object's own
   // onDoubleClick never runs, and a sticky, a frame's name or a shape's
-  // label wouldn't open to edit. So the board keeps the object each press
-  // landed on, and a double-click that comes to it there edits that
-  // object, as a touch double-tap does. One that reached the object
-  // itself (nothing captured it) was the object's own to handle.
-  const objectPressRef = useRef<{ id: string; x: number; y: number } | null>(null);
+  // label wouldn't open to edit. So the board keeps the object each such
+  // press landed on, and a double-click that comes to it there edits that
+  // object, as a touch double-tap does. One that reached the object itself
+  // (nothing captured it) was the object's own to handle. Only with
+  // Select: an armed tool's press goes over what's under it (a Pen's
+  // stroke, a kept Sticky's new note), so two of them edit nothing.
+  const objectPressRef = useRef<{
+    id: string;
+    x: number;
+    y: number;
+    /** On its name tab (a frame's or a kanban's). */
+    onTab: boolean;
+  } | null>(null);
   const onBoardPointerDownCapture = useCallback((e: React.PointerEvent) => {
-    const on =
-      e.pointerType === "touch"
-        ? null
-        : (e.target as Element | null)?.closest?.<HTMLElement>("[data-canvas-object-id]");
-    const id = on?.dataset.canvasObjectId;
-    objectPressRef.current = id ? { id, x: e.clientX, y: e.clientY } : null;
+    const select = useCanvasStore.getState().tool === "select";
+    const id = select && e.pointerType !== "touch" ? objectIdOf(e.target) : null;
+    objectPressRef.current = id
+      ? { id, x: e.clientX, y: e.clientY, onTab: titleTabOf(e.target) === id }
+      : null;
   }, []);
   const onBoardDoubleClick = useCallback(
     (e: React.MouseEvent) => {
       const press = objectPressRef.current;
-      if (!press) return;
-      if ((e.target as Element | null)?.closest?.("[data-canvas-object-id]")) return;
+      // Used once: a double-click with no press of its own before it (one
+      // assistive tech sends) has nothing to go by.
+      objectPressRef.current = null;
+      if (!press || useCanvasStore.getState().tool !== "select") return;
+      if (objectIdOf(e.target) !== null) return;
       // Moved off where it pressed (a drag): not a double-click on it.
       if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > DOUBLE_CLICK_SLOP_PX) return;
       objectDoubleTapRef.current(press.id, clientToWorld(e.clientX, e.clientY));
