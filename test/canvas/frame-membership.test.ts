@@ -237,6 +237,34 @@ describe("frame membership", () => {
     expect(frameOf(notes[1], [cols[0], ...notes.slice(0, 2), drawn])?.id).toBe("c0");
   });
 
+  it("puts a section sticking out of its column over it, though it clips the next column", () => {
+    // Mad / Sad from a retro: 32 px apart, each column under the next.
+    const mad = frameFixture({ id: "mad", x: 0, y: 140, w: 440, h: 600, z: 3 });
+    const sad = frameFixture({ id: "sad", x: 472, y: 140, w: 440, h: 600, z: 6 });
+    const madNotes = [16, 232].map((x, i) =>
+      stickyFixture({ id: `m${i}`, x, y: 200, w: 200, h: 160, z: 7 + i })
+    );
+    const sadNotes = [488, 600].map((x, i) =>
+      stickyFixture({ id: `s${i}`, x, y: 200, w: 100, h: 100, z: 20 + i })
+    );
+    const board = [mad, sad, ...madNotes, ...sadNotes];
+    // "Blockers" round two of Sad's notes, 42 px past Sad's left edge and
+    // 10 px into Mad, where none of Mad's notes' middles are.
+    const drawn = frameFixture({ id: "blk", x: 430, y: 160, w: 300, h: 200, z: 30 });
+    const blockers = placedNew(drawn, board);
+    expect(blockers.z).toBeGreaterThan(sad.z);
+    const held = frameMembers([...board, blockers]);
+    expect(ids(held.get("blk"))).toEqual(["s0", "s1"]);
+    expect(ids(held.get("mad"))).toEqual(["m0", "m1"]);
+    expect(held.has("sad")).toBe(false);
+    // A frame's copy pasted there, 18 px into Mad: the same.
+    const [pasted] = placedCopies([{ ...drawn, id: "copy", x: 422, y: 200 }], board);
+    expect(pasted.z).toBeGreaterThan(sad.z);
+    const after = frameMembers([...board, pasted]);
+    expect(ids(after.get("copy"))).toEqual(["s0", "s1"]);
+    expect(ids(after.get("mad"))).toEqual(["m0", "m1"]);
+  });
+
   it("sets a frame's copy beside the frames and kanbans in its way, level with its original", () => {
     const sad = frameFixture({ id: "sad", x: 432, y: 0, w: 400, h: 300, z: 2 });
     const kanban = kanbanFixture({ id: "k", x: 864, y: 200, w: 300, h: 300, z: 3 });

@@ -246,15 +246,28 @@ const drawnInside = (o: Rect, box: Rect) => box.w * box.h > o.w * o.h && shareIn
 /**
  * The z new frame `o` takes on `board` (the board with it): under what
  * it holds there, so all of it shows and takes its own presses, and
- * under each frame or kanban it overlaps but is not drawn inside. Frames
- * never nest, so a frame drawn round a retro's columns, or across one's
- * edge, leaves that column on top with all it holds, which the topmost
- * frame would take; one drawn inside a bigger frame, round some of its
- * notes, goes over it and takes them, wherever in it it's drawn.
+ * under each frame or kanban it lands across: one whose middle it covers,
+ * or one it would take something from that it holds now. Frames never
+ * nest, so a frame drawn round a retro's columns, or across one's edge
+ * round its notes, leaves that column on top with all it holds, which
+ * the topmost frame would take. One that only clips a box, holding none
+ * of its things, needn't give way to it.
+ *
+ * One drawn inside a bigger frame, round some of its notes, goes over it
+ * and takes them, wherever in it it's drawn, and never under it for a
+ * neighbour it clips past that frame's edge: a retro's columns are only
+ * 32 px apart, each under the one to its right, and a section sticking
+ * out a little would end under its own column, holding nothing.
  */
 function newFrameZ(o: WhiteboardFrame, board: readonly WhiteboardObject[]): number {
-  const under = board.filter(
-    (x) => x.id !== o.id && isBox(x) && overlaps(o, x) && !drawnInside(o, x)
+  const before = board.filter((x) => x.id !== o.id);
+  const held = frameMembers(before);
+  const covers = (x: WhiteboardObject) => holds(o, centreOf(x));
+  const across = before.filter((x) => isBox(x) && overlaps(o, x));
+  let floor = -Infinity;
+  for (const x of across) if (drawnInside(o, x) && x.z > floor) floor = x.z;
+  const under = across.filter(
+    (x) => !drawnInside(o, x) && x.z > floor && (covers(x) || (held.get(x.id) ?? []).some(covers))
   );
   return zUnder(o, [...frameChildren(o, board), ...under]);
 }
