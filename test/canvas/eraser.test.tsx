@@ -250,6 +250,8 @@ describe("the Eraser on the board", () => {
     fireEvent(edge, pointerAt("pointerdown", "mouse", 750, 310));
     fireEvent(edge, pointerAt("pointermove", "mouse", 820, 310));
     fireEvent(board(), pointerAt("pointerup", "mouse", 820, 310));
+    // And a double-click that reaches a cell itself opens nothing.
+    fireEvent.doubleClick(cell, { clientX: 650, clientY: 360 });
     expect(onBoard()).toEqual([table]);
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(useCanvasStore.getState()).toMatchObject({

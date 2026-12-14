@@ -9,7 +9,7 @@ import { useEditSession, type EditSession } from "../../hooks/use-edit-session";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { editorFontFit } from "../../lib/touch-text";
 import { DRAG_SLOP_PX, pastDragSlop } from "../../lib/gesture-constants";
-import { drawsOverObjects } from "../../lib/tool-catalog";
+import { drawsOverObjects, isSweepTool } from "../../lib/tool-catalog";
 import {
   addTableColumn,
   addTableRow,
@@ -699,6 +699,9 @@ function CellBase({
       onPointerCancel={onCellPointerCancel}
       onDoubleClick={(e) => {
         if (readOnly) return;
+        // The Eraser's and the Laser's two presses open nothing, as on the
+        // board (use-object-interactions' onObjectDoubleClick).
+        if (isSweepTool(useCanvasStore.getState().tool)) return;
         e.stopPropagation();
         onStartEdit();
       }}

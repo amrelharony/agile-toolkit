@@ -242,6 +242,8 @@ describe("the Laser on the board", () => {
       fireEvent(board(), pointerAt("pointerup", pointerType, 140, 120));
     }
     expect(laserSaid()).toEqual([true, undefined, true, undefined]);
+    // A double-click that reaches a cell itself opens no cell either.
+    fireEvent.doubleClick(cell);
     expect(useWorkspaceStore.getState().whiteboardObjects).toBe(before);
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(useCanvasStore.getState()).toMatchObject({
