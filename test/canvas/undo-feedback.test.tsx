@@ -38,7 +38,7 @@ import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { toast } from "@/lib/utils/toast";
 import { FORCE_COMPACT_ATTR, FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
-import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import type { WhiteboardConnector, WhiteboardObject } from "@/lib/stores/workspace-types";
 
 const BOARD = "board-undo-feedback";
 const a = stickyFixture({ id: "a", boardId: BOARD, x: 100, y: 100, w: 160, h: 160, z: 1 });
@@ -130,6 +130,61 @@ describe.each([
     fireEvent.keyDown(board(), { key: "z", ctrlKey: true, shiftKey: true });
     expect(find("a")).toBeUndefined();
     expect(toast.info).toHaveBeenLastCalledWith("Redone: deleted a sticky", STEP_TOAST);
+  });
+});
+
+describe("on a desktop, a connector put back", () => {
+  it("is found by the ends it joins, never by the board's origin", () => {
+    const far = stickyFixture({
+      id: "far",
+      boardId: BOARD,
+      x: 3000,
+      y: 2000,
+      w: 160,
+      h: 160,
+      z: 1,
+    });
+    const end = stickyFixture({
+      id: "end",
+      boardId: BOARD,
+      x: 3400,
+      y: 2000,
+      w: 160,
+      h: 160,
+      z: 2,
+    });
+    const link: WhiteboardConnector = {
+      id: "link",
+      boardId: BOARD,
+      type: "connector",
+      x: 0,
+      y: 0,
+      w: 0,
+      h: 0,
+      z: 3,
+      version: 1,
+      createdAt: "2026-12-14T09:00:00.000Z",
+      updatedAt: "2026-12-14T09:00:00.000Z",
+      fromId: "far",
+      toId: "end",
+      stroke: "#94a3b8",
+      strokeWidth: 2,
+      routing: "straight",
+    };
+    setBoard([far, end, link], ["far"]);
+    renderBoard();
+    // The delete takes its connector with it.
+    fireEvent.keyDown(board(), { key: "Delete" });
+    expect(find("link")).toBeUndefined();
+    // Looking at the board's origin, where the connector is stored.
+    act(() => useCanvasStore.setState({ camera: { x: 0, y: 0, zoom: 1 }, selection: [] }));
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    const { camera, selection } = useCanvasStore.getState();
+    expect(selection).toContain("far");
+    expect(camera.x).toBeLessThanOrEqual(3000);
+    expect(camera.x + 800).toBeGreaterThanOrEqual(3160);
+    expect(camera.y).toBeLessThanOrEqual(2000);
+    expect(camera.y + 600).toBeGreaterThanOrEqual(2160);
   });
 });
 
