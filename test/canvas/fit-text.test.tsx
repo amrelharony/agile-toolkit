@@ -11,7 +11,7 @@
  * box's width, and a line is the font size times the line height.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, renderHook } from "@testing-library/react";
+import { cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import {
   FIT_TEXT_MIN,
   fitText,
@@ -24,6 +24,9 @@ import {
 } from "@/app/(tools)/canvas/lib/fit-text";
 import { stickyAutoFontSize } from "@/app/(tools)/canvas/lib/sticky-font";
 import { ObjectRenderer } from "@/app/(tools)/canvas/components/object-renderer";
+import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
+import { PropertyPanel } from "@/app/(tools)/canvas/components/property-panel";
+import { nextFontSize } from "@/app/(tools)/canvas/components/property-sections/shared";
 import { stickyFixture } from "./object-fixtures";
 
 /** The modelled height of `text` at `size` in a box `width` wide. */
@@ -231,12 +234,48 @@ describe("a sticky's text on the board", () => {
     expect(container.querySelector("[data-text-overflow]")).not.toBeNull();
   });
 
-  it("the bar's Size reads the size it draws at", () => {
+  it("stickyDrawnFontSize is the size it draws at, or the size Auto would", () => {
     // Auto would draw it smaller than the auto size, and does.
     const o = { content: LONG, w: 200, h: 160 };
     expect(stickyDrawnFontSize(o)).toBeLessThan(stickyAutoFontSize(200, 160));
     // With a set size it draws at that size; Auto would still fit it.
     expect(stickyDrawnFontSize({ ...o, fontSize: 28 })).toBe(28);
     expect(stickyDrawnFontSize({ ...o, fontSize: 28 }, true)).toBe(stickyDrawnFontSize(o));
+  });
+});
+
+describe("the bar's Size, on an Auto note set smaller to fit", () => {
+  afterEach(() => cleanup());
+
+  // Fits the 180 x 140 text box at 16 px in the model, not at 17.
+  const MEDIUM = "A note of medium length. ".repeat(6);
+
+  it("reads the size the note draws at: Auto's tooltip, the stepper and its Larger", () => {
+    const note = stickyFixture({ content: MEDIUM });
+    const fitted = stickyDrawnFontSize(note);
+    expect(fitted).toBeLessThan(stickyAutoFontSize(200, 160));
+    expect(fitted).toBeGreaterThan(FIT_TEXT_MIN);
+    const onPatch = vi.fn();
+    render(
+      <BoardPortalHost>
+        <PropertyPanel
+          selection={[note]}
+          selectionBbox={{ x: 100, y: 200, w: 200, h: 160 }}
+          camera={{ x: 0, y: 0, zoom: 1 }}
+          viewportHeight={600}
+          onPatch={onPatch}
+        />
+      </BoardPortalHost>
+    );
+    const auto = screen.getByRole("radio", { name: "Auto" });
+    expect(auto).toHaveAttribute("aria-checked", "true");
+    expect(auto).toHaveAttribute("title", `Auto · ${fitted} px`);
+    fireEvent.click(screen.getByRole("button", { name: "Custom size" }));
+    expect(screen.getByRole("spinbutton", { name: "Font size in px" })).toHaveValue(fitted);
+    // One rung up from what it shows, not from the auto size it's fitted down from.
+    fireEvent.click(screen.getByRole("button", { name: "Larger" }));
+    expect(onPatch).toHaveBeenLastCalledWith([
+      { id: note.id, patch: { fontSize: nextFontSize(fitted, 1) } },
+    ]);
   });
 });
