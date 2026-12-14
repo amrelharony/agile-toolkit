@@ -74,6 +74,7 @@ import { BoardBottomRow } from "@/app/(tools)/canvas/components/thumb-dock";
 import { BottomRowBar } from "@/app/(tools)/canvas/components/selection-action-bar";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
 import {
   CANVAS_HANDOFF_TOOL,
   aiTargetRoute,
@@ -396,7 +397,14 @@ describe("Send to… with a mouse", () => {
     const dialog = openFromMenu("s1", 150, 150);
     expect(dialog).toHaveAttribute("aria-modal", "true");
     // BoardDialogFrame: the backdrop starts under the site's header.
-    expect((dialog.parentElement as HTMLElement).style.top).toBe("var(--header-h, 0px)");
+    const backdrop = dialog.parentElement as HTMLElement;
+    expect(backdrop.style.top).toBe("var(--header-h, 0px)");
+    // In the portal host at <body> level, its backdrop is under Amr (z-50),
+    // who stays in sight and in reach, not over him at z-modal.
+    expect(backdrop.closest("[data-board-portal-host]")).not.toBeNull();
+    expect(backdrop).toHaveClass(BOARD_Z.boardDialog);
+    expect(backdrop).not.toHaveClass("z-modal");
+    expect(Number(/\d+/.exec(BOARD_Z.boardDialog)?.[0])).toBeLessThan(50);
     // In on the route chosen, a retro action to begin with.
     const retro = within(dialog).getByRole("radio", { name: /Retro action/ });
     expect(retro).toBeChecked();

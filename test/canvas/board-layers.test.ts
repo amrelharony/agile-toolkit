@@ -138,6 +138,7 @@ describe("board layers", () => {
       boardScrim: "z-[39]",
       boardSheet: "z-40",
       cardDetail: "z-40",
+      boardDialog: "z-[41]",
       voiceListening: "z-[45]",
       voiceOverAmrSheet: "z-[9999]",
       objectMenu: 10000,
@@ -165,12 +166,16 @@ describe("board layers", () => {
   });
 
   it("puts the board's sheets under Amr (z-50) and the site header, its menus over all", () => {
-    for (const name of ["boardScrim", "boardSheet", "cardDetail"] as const) {
+    for (const name of ["boardScrim", "boardSheet", "cardDetail", "boardDialog"] as const) {
       const z = Number(/\d+/.exec(BOARD_Z[name])?.[0]);
       expect(z, name).toBeLessThan(50);
       expect(z, name).toBeGreaterThan(30);
     }
     expect(Number(/\d+/.exec(BOARD_Z.boardScrim)?.[0])).toBeLessThan(
+      Number(/\d+/.exec(BOARD_Z.boardSheet)?.[0])
+    );
+    // A dialog in the host (Send to…) over a sheet left open (the AI panel).
+    expect(Number(/\d+/.exec(BOARD_Z.boardDialog)?.[0])).toBeGreaterThan(
       Number(/\d+/.exec(BOARD_Z.boardSheet)?.[0])
     );
     expect(BOARD_Z.objectMenu).toBeGreaterThanOrEqual(10000);
@@ -182,7 +187,7 @@ describe("board layers", () => {
     // is open; a sheet covers both, so the pill shows over it instead.
     const z = (v: string) => Number(/\d+/.exec(v)?.[0]);
     const pill = z(BOARD_Z.voiceListening);
-    for (const name of ["boardScrim", "boardSheet", "cardDetail"] as const) {
+    for (const name of ["boardScrim", "boardSheet", "cardDetail", "boardDialog"] as const) {
       expect(pill, name).toBeGreaterThan(z(BOARD_Z[name]));
     }
     expect(pill).toBeLessThan(50);

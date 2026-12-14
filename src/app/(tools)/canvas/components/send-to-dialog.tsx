@@ -14,6 +14,7 @@ import type { WhiteboardCard, WhiteboardSticky } from "@/lib/stores/workspace-ty
 import { cn } from "@/lib/utils";
 import { CANVAS_BOARD_ATTR, claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import { useCanvasSentLinks } from "../hooks/use-canvas-sent-links";
+import { BOARD_Z } from "../lib/layers";
 import {
   CANVAS_SEND_ROUTES,
   blockedSummary,
@@ -258,6 +259,8 @@ export function SendToDialog({
         dialogRef={boxRef}
         compactSize="half"
         footer={footer}
+        // At <body> level (BoardSurface): under Amr and the header, not over them.
+        layer={BOARD_Z.boardDialog}
         className="relative bg-surface border border-border rounded-xl p-4 sm:p-6 w-[min(32rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain-strict"
       >
         <button

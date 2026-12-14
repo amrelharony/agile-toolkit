@@ -27,6 +27,7 @@ export function BoardDialogFrame({
   className,
   compactSize = "full",
   footer,
+  layer = BOARD_Z.modal,
   children,
 }: {
   /** The dialog's accessible name. */
@@ -44,6 +45,13 @@ export function BoardDialogFrame({
   compactSize?: "half" | "full";
   /** Buttons after the body: on a compact board, pinned under it. */
   footer?: ReactNode;
+  /**
+   * The backdrop's layer on wider screens. `modal` for a dialog rendered in
+   * place, in the tool page (`isolate`, under Amr and the header whatever
+   * its value); one in the board's portal host, at <body> level, passes
+   * BOARD_Z.boardDialog, or its backdrop would cover Amr.
+   */
+  layer?: string;
   children: ReactNode;
 }) {
   const compact = useCompactBoard();
@@ -76,7 +84,7 @@ export function BoardDialogFrame({
     // had its close button under the bar, where a click hit the bar.
     <div
       role="presentation"
-      className={`fixed inset-0 ${BOARD_Z.modal} flex items-center justify-center bg-bg/80 backdrop-blur-sm p-3`}
+      className={`fixed inset-0 ${layer} flex items-center justify-center bg-bg/80 backdrop-blur-sm p-3`}
       style={{ top: HEADER_H }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();

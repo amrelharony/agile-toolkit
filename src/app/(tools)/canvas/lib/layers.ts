@@ -13,8 +13,8 @@
  *    toolbar any more; anything that must stand over the chrome renders
  *    out of the viewport, into the board's portal host.
  *  - The board's surfaces, in the portal host at the end of <body>
- *    (components/board-portal-host): its sheets, drawers and the card's
- *    details over the page, an open mic's pill over them, all under Amr
+ *    (components/board-portal-host): its sheets, drawers, the card's
+ *    details and Send to… over the page, an open mic's pill over them, all under Amr
  *    (z-50) and the site header (the pill goes over his phone sheet, at
  *    the top); its menus over everything, as before.
  *
@@ -124,6 +124,13 @@ export const BOARD_Z = {
   boardSheet: "z-40",
   /** The card detail dialog. */
   cardDetail: "z-40",
+  /**
+   * A board dialog in the portal host (Send to…): its backdrop over the
+   * page and the board's sheets (an open AI panel), and under Amr (z-50)
+   * and the site header, who stay in reach. `modal` is for the dialogs
+   * rendered in place, held under both by the tool page's `isolate`.
+   */
+  boardDialog: "z-[41]",
   /**
    * An open mic's "Listening" pill and its errors (voice-input-button): over
    * the board's sheets and the card's details, so an open mic is never out
