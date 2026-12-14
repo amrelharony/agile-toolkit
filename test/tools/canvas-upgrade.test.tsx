@@ -1367,6 +1367,27 @@ describe("TemplateGallery: Live boards", () => {
     act(() => undoRef.current?.());
     expect(byId(boardObjects(), "s1")?.x).toBe(0);
   });
+
+  it("still takes the new board back from its toast once the canvas has moved to another board", () => {
+    seedStore();
+    function Canvas({ board }: { board: string }) {
+      useCanvasUndoStack(board);
+      return null;
+    }
+    const view = (canvas: string) => (
+      <>
+        <Canvas board={canvas} />
+        <TemplateGallery boardId={BOARD} onClose={() => {}} />
+      </>
+    );
+    const { rerender } = render(view(BOARD));
+    fireEvent.click(screen.getByRole("button", { name: /Add sprint board/ }));
+    expect(boardObjects().length).toBeGreaterThan(1);
+    // The wrong board: the canvas moves on, and its stack, the step with it.
+    rerender(view("b2"));
+    act(() => lastUndo()());
+    expect(boardObjects()).toEqual([]);
+  });
 });
 
 describe("Story map frame", () => {

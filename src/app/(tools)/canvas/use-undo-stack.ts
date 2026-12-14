@@ -100,6 +100,8 @@ interface OpenBoardStack {
   push: () => UndoToken | null;
   isTop: (token: UndoToken) => boolean;
   discard: (token: UndoToken) => boolean;
+  /** Whether a step to undo or redo was recorded at or after `token`'s. */
+  hasStepSince: (token: UndoToken) => boolean;
 }
 
 /**
@@ -129,23 +131,30 @@ export function pushBoardSnapshot(boardId: string): UndoToken | null {
  * off the stack unused (discardSnapshot): the next Cmd+Z takes back the
  * edit before it, not an empty step. Once a newer step is on top it does
  * nothing, as the canvas's own toasts (useUndoToast): a step below still
- * holds the change, so Cmd+Z would bring it back. With no step (`token`
- * null: the board wasn't open) there is no stack to keep in step, and
- * `takeBack` just runs. Returns whether it did.
+ * holds the change, so Cmd+Z would bring it back; nor once Cmd+Z has taken
+ * it back itself. When no stack holds the step, `takeBack` just runs:
+ * there's none to keep in step (`token` null: the board wasn't open), or
+ * the canvas has since moved to another board or closed, which emptied
+ * its stack (the toast outlives that: it isn't the canvas's). Returns
+ * whether it did.
  */
 export function takeBackBoardStep(
   boardId: string,
   token: UndoToken | null,
   takeBack: () => void
 ): boolean {
-  if (token === null) {
-    takeBack();
-    return true;
+  if (token !== null) {
+    const stack = openBoards.get(boardId);
+    if (stack?.isTop(token)) {
+      takeBack();
+      stack.discard(token);
+      return true;
+    }
+    // A newer step (its board has the change), or this one undone and
+    // waiting to be redone: the change is Cmd+Z's and Cmd+Shift+Z's now.
+    if (stack?.hasStepSince(token)) return false;
   }
-  const stack = openBoards.get(boardId);
-  if (!stack?.isTop(token)) return false;
   takeBack();
-  stack.discard(token);
   return true;
 }
 
@@ -387,6 +396,12 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
       push: () => pushSnapshot(),
       isTop: isTopSnapshot,
       discard: discardSnapshot,
+      // Ids only grow: a step with `token` or a later one is that step
+      // (undone or not), or one recorded after it (or handed a new token
+      // then, by pushSnapshot), never one from before it.
+      hasStepSince: (token) =>
+        undoStack.current.some((s) => s.id >= token) ||
+        redoStack.current.some((s) => s.id >= token),
     };
     openBoards.set(activeBoardId, stack);
     return () => {

@@ -302,6 +302,73 @@ describe("applying a template", () => {
     expect(boardObjects()).toEqual([]);
   });
 
+  /**
+   * The gallery under a canvas that can move to another board (the board
+   * switcher), its stack's push and undo for edits on it, and a way to
+   * close the canvas.
+   */
+  function renderUnderSwitchingCanvas() {
+    const stack: { push: () => void; undo: () => void } = { push: () => {}, undo: () => {} };
+    function Canvas({ board }: { board: string }) {
+      const { pushSnapshot, undo } = useCanvasUndoStack(board);
+      stack.push = () => pushSnapshot();
+      stack.undo = undo;
+      return null;
+    }
+    const view = (canvas: string | null) => (
+      <>
+        {canvas && <Canvas board={canvas} />}
+        <TemplateGallery boardId={BOARD} onClose={() => {}} />
+      </>
+    );
+    const { rerender } = render(view(BOARD));
+    return { stack, showBoard: (canvas: string | null) => rerender(view(canvas)) };
+  }
+
+  it("still takes the template back from its toast once the canvas has moved to another board", () => {
+    const { showBoard } = renderUnderSwitchingCanvas();
+    fireEvent.click(screen.getByRole("button", { name: "Starfish" }));
+    expect(boardObjects().length).toBeGreaterThan(0);
+    // The wrong board: the canvas moves on, and its stack, the step with it.
+    showBoard("b2");
+    act(() => lastToast().undo());
+    expect(boardObjects()).toEqual([]);
+  });
+
+  it("still takes the template back from its toast once the canvas has closed", () => {
+    const { showBoard } = renderUnderSwitchingCanvas();
+    fireEvent.click(screen.getByRole("button", { name: "Starfish" }));
+    showBoard(null);
+    act(() => lastToast().undo());
+    expect(boardObjects()).toEqual([]);
+  });
+
+  it("still takes the template back from its toast on the board's canvas opened again", () => {
+    const { stack, showBoard } = renderUnderSwitchingCanvas();
+    fireEvent.click(screen.getByRole("button", { name: "Starfish" }));
+    showBoard("b2");
+    showBoard(BOARD);
+    // A new stack, empty: no Cmd+Z can take the template away now.
+    act(() => lastToast().undo());
+    expect(boardObjects()).toEqual([]);
+    act(() => stack.undo());
+    expect(boardObjects()).toEqual([]);
+  });
+
+  it("leaves the template to the reopened canvas's Cmd+Z once an edit there is on top", () => {
+    const { stack, showBoard } = renderUnderSwitchingCanvas();
+    fireEvent.click(screen.getByRole("button", { name: "Starfish" }));
+    const added = boardObjects().map((o) => o.id);
+    const note = boardObjects().find((o) => o.type === "sticky")!;
+    showBoard("b2");
+    showBoard(BOARD);
+    moveOnCanvas(stack, note.id, note.x + 300);
+    // The move's step holds the template: taken away now, its Cmd+Z would
+    // bring it back for everyone.
+    act(() => lastToast().undo());
+    expect(boardObjects().map((o) => o.id)).toEqual(added);
+  });
+
   it("takes the template back from the toast's Undo", () => {
     render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Sprint goal" }));
