@@ -79,7 +79,7 @@ const SELECTION_CAP = 100;
 const NAME_CAP = 200;
 const ID_CAP = 200;
 const COLOR_CAP = 64;
-function sanitizeCanvasPresence(v: unknown): SimplePresence | null {
+export function sanitizeCanvasPresence(v: unknown): SimplePresence | null {
   if (!v || typeof v !== "object") return null;
   const r = v as Record<string, unknown>;
   if (
@@ -139,6 +139,14 @@ function sanitizeCanvasPresence(v: unknown): SimplePresence | null {
     out.selection = ids;
   }
   if (typeof r.tool === "string" && r.tool.length > 0 && r.tool.length < 50) out.tool = r.tool;
+  if (
+    typeof r.roomId === "string" &&
+    r.roomId.length > 0 &&
+    r.roomId.length <= ID_CAP &&
+    !RTL_OVERRIDE_RE.test(r.roomId)
+  ) {
+    out.roomId = r.roomId;
+  }
   if (r.chatBubble && typeof r.chatBubble === "object") {
     const cb = r.chatBubble as { text?: unknown; expiresAt?: unknown };
     if (

@@ -23,6 +23,14 @@ export interface SimplePresence {
   /** Emoji reaction emitted at a world point; animates up and fades.
    * Same TTL pattern as chatBubble. */
   reaction?: { emoji: string; x: number; y: number; expiresAt: number };
+  /**
+   * Canvas only: the id this peer's board patches carry (its canvas
+   * room's), when its presence id, pinned as it joined, is another (on
+   * /canvas, a sign-in that resolved after the board opened). Lets its
+   * teammates name its changes (canvas lib/board-people). Advisory, as a
+   * presence name is.
+   */
+  roomId?: string;
 }
 
 const AVATAR_COLORS = [

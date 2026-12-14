@@ -614,8 +614,13 @@ export function WhiteboardCanvas({
   const identity = usePresenceIdentityOverride();
   useCanvasAuthorSource({ id: roomUserId, name: presenceName ?? identity?.name ?? "" });
   // Who's who in the room, by id: the undo's "1 kept: Sam changed it",
-  // and the vote widget's voters (lib/board-people).
-  usePublishBoardPeople(members, self);
+  // and the vote widget's voters (lib/board-people). A teammate's patches
+  // carry their room id, which can part from their presence id (above):
+  // each tells the room both, so their changes can be named.
+  useEffect(() => {
+    if (roomUserId !== self.id) publish({ roomId: roomUserId });
+  }, [publish, roomUserId, self.id]);
+  usePublishBoardPeople(members, { ...self, roomId: roomUserId });
   undoFeedbackRef.current = useUndoFeedback({
     boardId,
     viewportRef,
