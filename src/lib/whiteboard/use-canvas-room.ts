@@ -37,6 +37,11 @@ import { isValidObject, MAX_ID_LEN, MAX_COORD, MAX_VERSION } from "./object-vali
 import { boardChanges, noteRemoteChange } from "./remote-changes";
 
 const HEARTBEAT_MS = 10_000;
+
+/** `boardId`'s objects as the workspace holds them now. */
+const boardSlice = (boardId: string) =>
+  (useWorkspaceStore.getState().whiteboardObjects ?? []).filter((o) => o.boardId === boardId);
+
 /** Bidi-override / isolate codepoints + C0 controls + LRM/RLM/ALM.
  * Mirrors the regex in `use-canvas-presence.ts:72` so the activity log
  * and the presence layer reject the same hostile characters (RTL spoof
@@ -660,9 +665,12 @@ export function useCanvasRoom({
   // Without this, switching from board A → board B leaves the snapshot
   // populated with A's objects; the next local change on B computes a
   // diff against A (every object on A appears removed, every object on
-  // B appears added) and broadcasts a huge spurious patch to peers.
+  // B appears added) and broadcasts a huge spurious patch to peers. The
+  // snapshot starts as the board is: diffed against nothing, a first
+  // change sent the whole board, and a first delete no removal at all,
+  // so the deleted object came back with a peer's next heartbeat.
   useEffect(() => {
-    differRef.current?.reset([]);
+    differRef.current?.reset(boardSlice(boardId));
   }, [boardId]);
 
   // Watch the workspace store for changes on this board; broadcast diffs.
@@ -687,6 +695,8 @@ export function useCanvasRoom({
     // mutations. Even if a UI handler bypasses its `readOnly` gate, the
     // network-side broadcast effect is silent. Receive paths still run.
     if (readOnly) return;
+    // What peers are told of starts from here: the board as it is.
+    differRef.current?.reset(boardSlice(boardId));
     let prevObjectsRef = useWorkspaceStore.getState().whiteboardObjects;
     let lastSentAt = 0;
     let pendingTimer: ReturnType<typeof setTimeout> | null = null;

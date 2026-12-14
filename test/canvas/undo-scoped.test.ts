@@ -520,11 +520,28 @@ describe("the canvas room on a fake wire, with an old client", () => {
       sticky("b", { createdBy: "sam", updatedBy: "sam" }),
     ];
     const { channel, sam, ana, old } = mount(start);
-    // The room's first send is the whole board (its baseline starts empty).
     edit("a", { x: 10 });
     await settle(channel);
     act(() => useWorkspaceStore.getState().removeWhiteboardObjects(["b"]));
     await settle(channel);
+    for (const p of [sam, ana, old]) p.heartbeat();
+    await settle(channel);
+    for (const view of [board(), sam.objects, ana.objects, old.objects]) {
+      expect(view.map((o) => o.id)).toEqual(["a"]);
+    }
+  });
+
+  it("a delete that's the first change after opening the board sticks too", async () => {
+    const start = [
+      sticky("a", { createdBy: "me", updatedBy: "me" }),
+      sticky("b", { createdBy: "sam", updatedBy: "sam" }),
+    ];
+    // An idle room: nothing has come in or gone out since it opened.
+    const { channel, sam, ana, old } = mount(start);
+    act(() => useWorkspaceStore.getState().removeWhiteboardObjects(["b"]));
+    await settle(channel);
+    // Only the removal went: no copy of the rest of the board.
+    expect(channel.patches.flatMap((p) => p.patch.upserted.map((o) => o.id))).toEqual(["b"]);
     for (const p of [sam, ana, old]) p.heartbeat();
     await settle(channel);
     for (const view of [board(), sam.objects, ana.objects, old.objects]) {
