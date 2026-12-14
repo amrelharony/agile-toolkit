@@ -7,7 +7,8 @@ import { act, renderHook } from "@testing-library/react";
  * that changes nothing: a distribute of a pile that overlaps says so and
  * offers Tidy up instead. Tidy up moves a group as one, leaves locked
  * objects (and a group with one) where they are, brings a live board's
- * cards with it, and offers "Tidied N objects · Undo".
+ * cards with it, and offers "Tidied N objects · Undo". What they say when
+ * nothing moves is a board note (lib/board-note), not a toast.
  */
 
 vi.mock("@/lib/utils/toast", () => ({
@@ -16,6 +17,7 @@ vi.mock("@/lib/utils/toast", () => ({
 
 import { toast } from "@/lib/utils/toast";
 import { useAlignDistribute } from "@/app/(tools)/canvas/hooks/use-align-distribute";
+import { dismissBoardNote, getBoardNote } from "@/app/(tools)/canvas/lib/board-note";
 import { SPRINT_BOARD_TOOL } from "@/app/(tools)/canvas/lib/live-board-ids";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import {
@@ -53,21 +55,29 @@ function setup(objects: WhiteboardObject[], selection: string[], readOnly = fals
   return { api: () => hook.result.current, upsertMany, pushSnapshot, onUndoable, written };
 }
 
+/** The board note the press said, once its task ends. */
+async function said() {
+  await Promise.resolve();
+  return getBoardNote();
+}
+
 afterEach(() => {
+  dismissBoardNote();
   vi.mocked(toast.info).mockClear();
 });
 
 describe("distribute", () => {
-  it("records no step for a pile that overlaps, and offers Tidy up instead", () => {
+  it("records no step for a pile that overlaps, and offers Tidy up instead", async () => {
     const b = setup([note("a", 0, 0), note("b", 20, 10), note("c", 40, 20)], ["a", "b", "c"]);
     act(() => b.api().onDistribute("distribute-h"));
     expect(b.pushSnapshot).not.toHaveBeenCalled();
     expect(b.upsertMany).not.toHaveBeenCalled();
-    expect(toast.info).toHaveBeenCalledTimes(1);
-    const [message, opts] = vi.mocked(toast.info).mock.calls[0];
-    expect(message).toBe("No room to space these out: they overlap");
-    const action = (opts as { action: { label: string; onClick: () => void } }).action;
-    expect(action.label).toBe("Tidy up instead");
+    const overlap = await said();
+    expect(overlap?.text).toBe("No room to space these out: they overlap");
+    const action = overlap!.action!;
+    expect(action).toMatchObject({ label: "Tidy up instead", name: "Tidy up instead" });
+    // A note on the board, not a toast the quiet page would hold back.
+    expect(toast.info).not.toHaveBeenCalled();
 
     act(() => action.onClick());
     expect(b.pushSnapshot).toHaveBeenCalledTimes(1);
@@ -75,29 +85,29 @@ describe("distribute", () => {
     expect(b.onUndoable).toHaveBeenCalledWith("Tidied 3 objects", { id: 7 });
   });
 
-  it("says which way there's no room when nothing overlaps (a column spaced across)", () => {
+  it("says which way there's no room when nothing overlaps (a column spaced across)", async () => {
     const column = [note("a", 0, 0), note("b", 0, 200), note("c", 0, 400), note("d", 0, 600)];
     const across = setup(column, ["a", "b", "c", "d"]);
     act(() => across.api().onDistribute("distribute-h"));
     expect(across.pushSnapshot).not.toHaveBeenCalled();
-    const [message, opts] = vi.mocked(toast.info).mock.calls[0];
-    expect(message).toBe("No room to space these across");
-    expect((opts as { action: { label: string } }).action.label).toBe("Tidy up instead");
+    const acrossNote = await said();
+    expect(acrossNote?.text).toBe("No room to space these across");
+    expect(acrossNote?.action?.label).toBe("Tidy up instead");
 
     const row = [note("a", 0, 0), note("b", 250, 0), note("c", 500, 0)];
     const down = setup(row, ["a", "b", "c"]);
     act(() => down.api().onDistribute("distribute-v"));
-    expect(vi.mocked(toast.info).mock.calls[1][0]).toBe("No room to space these down");
+    expect((await said())?.text).toBe("No room to space these down");
   });
 
-  it("records no step when they're already evenly spaced", () => {
+  it("records no step when they're already evenly spaced", async () => {
     const b = setup([note("a", 0, 0), note("b", 300, 0), note("c", 600, 0)], ["a", "b", "c"]);
     act(() => b.api().onDistribute("distribute-h"));
     expect(b.pushSnapshot).not.toHaveBeenCalled();
-    expect(toast.info).toHaveBeenCalledWith("Already evenly spaced");
+    expect(await said()).toEqual({ text: "Already evenly spaced" });
   });
 
-  it("records no step for a second distribute, whose float sums move nothing but a hair", () => {
+  it("records no step for a second distribute, whose float sums move nothing but a hair", async () => {
     // Positions from a drag at some zoom are fractional; summing widths
     // and gaps lands a hair (~1e-13 px) off where the first run put them.
     const at = (id: string, x: number, w: number) => ({
@@ -121,7 +131,7 @@ describe("distribute", () => {
     act(() => again.api().onDistribute("distribute-h"));
     expect(again.pushSnapshot).not.toHaveBeenCalled();
     expect(again.upsertMany).not.toHaveBeenCalled();
-    expect(toast.info).toHaveBeenLastCalledWith("Already evenly spaced");
+    expect((await said())?.text).toBe("Already evenly spaced");
   });
 
   it("writes only what it moves", () => {
@@ -262,10 +272,10 @@ describe("Tidy up", () => {
     expect(b.onUndoable).toHaveBeenCalledWith("Tidied 2 objects", { id: 7 });
   });
 
-  it("says when there's nothing to tidy, and records nothing", () => {
+  it("says when there's nothing to tidy, and records nothing", async () => {
     const tidy = setup([note("a", 0, 0), note("b", 216, 0)], ["a", "b"]);
     act(() => tidy.api().onTidyUp());
-    expect(toast.info).toHaveBeenCalledWith("Already tidy");
+    expect((await said())?.text).toBe("Already tidy");
     expect(tidy.pushSnapshot).not.toHaveBeenCalled();
 
     const group = setup(
@@ -273,8 +283,17 @@ describe("Tidy up", () => {
       ["a", "b"]
     );
     act(() => group.api().onTidyUp());
-    expect(toast.info).toHaveBeenCalledWith("Nothing to tidy: a group moves as one");
+    expect((await said())?.text).toBe("Nothing to tidy: a group moves as one");
     expect(group.pushSnapshot).not.toHaveBeenCalled();
+
+    const locked = setup([note("a", 0, 0), note("b", 50, 50, { locked: true })], ["a", "b"]);
+    act(() => locked.api().onTidyUp());
+    expect((await said())?.text).toBe("Nothing to tidy: locked objects stay put");
+
+    const one = setup([note("a", 0, 0)], ["a"]);
+    act(() => one.api().onTidyUp());
+    expect((await said())?.text).toBe("Nothing to tidy");
+    expect(toast.info).not.toHaveBeenCalled();
   });
 
   it("does nothing on a read-only board", () => {

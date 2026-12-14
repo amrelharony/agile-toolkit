@@ -16,7 +16,7 @@ import { tidyUp, type TidyNode } from "@/lib/whiteboard/layout";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
-import { toast } from "@/lib/utils/toast";
+import { sayBoardNote } from "../lib/board-note";
 import { isLiveContainer, liveChildrenOf, liveContainerOf } from "../lib/live-board-ids";
 import type { UndoToken } from "../use-undo-stack";
 import { countObjects } from "./use-canvas-shortcuts";
@@ -155,7 +155,8 @@ export function tidyUnits(
  * that way) and offers Tidy up instead. Tidy up (≥2) lays the selection
  * out as a grid in reading order (lib/whiteboard/layout), a group moving
  * as one, locked objects staying put, as one undo step with "Tidied 12
- * objects · Undo".
+ * objects · Undo". What they say when nothing moves is a board note, in
+ * the board's status slot (lib/board-note).
  */
 export function useAlignDistribute(params: {
   selection: readonly string[];
@@ -169,7 +170,7 @@ export function useAlignDistribute(params: {
   readOnly?: boolean;
 }) {
   const { selection, objectsById, upsertMany, pushSnapshot, log, readOnly } = params;
-  // The latest board, for a Tidy up run later from a toast's button.
+  // The latest board, for a Tidy up run later from a note's button.
   const latest = useRef(params);
   useLayoutEffect(() => {
     latest.current = params;
@@ -197,7 +198,7 @@ export function useAlignDistribute(params: {
     const { units, locked } = tidyUnits(ids, now.objectsById);
     const keptNote = locked > 0 ? `, ${locked} locked stayed put` : "";
     if (units.length < 2) {
-      toast.info(
+      sayBoardNote(
         locked > 0
           ? "Nothing to tidy: locked objects stay put"
           : units.length === 1 && units[0].members.length > 1
@@ -217,7 +218,7 @@ export function useAlignDistribute(params: {
       for (const o of u.movers) updates.push(moved(o, dx, dy, stamp));
     }
     if (updates.length === 0) {
-      toast.info("Already tidy");
+      sayBoardNote("Already tidy");
       return;
     }
     const token = now.pushSnapshot();
@@ -244,14 +245,16 @@ export function useAlignDistribute(params: {
         // is what it needs. Rects that don't overlap but are lined up the
         // other way (a column spaced across) have no room that way.
         if (distributeHasRoom(targets, op)) {
-          toast.info("Already evenly spaced");
+          sayBoardNote("Already evenly spaced");
         } else {
           const ids = [...selection];
           const why = anyOverlap(targets)
             ? "No room to space these out: they overlap"
             : `No room to space these ${op === "distribute-h" ? "across" : "down"}`;
-          toast.info(why, {
-            action: { label: "Tidy up instead", onClick: () => tidyIds(ids) },
+          sayBoardNote(why, {
+            label: "Tidy up instead",
+            name: "Tidy up instead",
+            onClick: () => tidyIds(ids),
           });
         }
         return;
