@@ -13,11 +13,13 @@ import { selectionBox } from "../lib/selection-box";
 import type { UndoOutcome } from "../use-undo-stack";
 
 /**
- * What an undo or a redo says: "Undone: moved 3 stickies", with "· 1
+ * What an undo or a redo says: "Undone: moved 3 stickies"; "Undone · 1
  * kept: Sam changed it" when a teammate's later edit kept one of the
- * step's objects as it is, or "Nothing undone: Sam changed it since"
- * when it kept every one. Nothing for a step that names nothing (a live
- * card's move, which its board lays out again).
+ * step's objects as it is; or "Nothing undone: Sam changed it" when it
+ * kept every one. Where something was kept, whose change kept it is the
+ * news, and the step's name gives way to it (the board shows what changed),
+ * so the note fits its two lines on a 320 px phone. Nothing for a step
+ * that names nothing (a live card's move, which its board lays out again).
  */
 export function undoStepText(
   outcome: UndoOutcome,
@@ -28,13 +30,13 @@ export function undoStepText(
   if (!outcome.changed && kept.length > 0) {
     const them = kept.length === 1 ? "it" : "them";
     const nothing = way === "undo" ? "Nothing undone" : "Nothing redone";
-    return `${nothing}: ${keptWho(kept, nameOf)} changed ${them} since`;
+    return `${nothing}: ${keptWho(kept, nameOf)} changed ${them}`;
   }
   const note = keptNote(kept, nameOf);
   const named = outcome.label !== "the last change";
   if (!named && !note) return null;
   const done = way === "undo" ? "Undone" : "Redone";
-  return note ? `${done}: ${outcome.label} · ${note}` : `${done}: ${outcome.label}`;
+  return note ? `${done} · ${note}` : `${done}: ${outcome.label}`;
 }
 
 /**

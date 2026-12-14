@@ -55,6 +55,7 @@ import {
 } from "@/app/(tools)/canvas/lib/locked-background";
 import { STYLE_COPIED_NOTE } from "@/app/(tools)/canvas/lib/style-clip";
 import { DOCK_EDGE_REM, dockPlacement } from "@/app/(tools)/canvas/lib/thumb-dock-layout";
+import { undoStepText } from "@/app/(tools)/canvas/hooks/use-undo-feedback";
 import { TIMER_FINISHED, timerRemaining } from "@/app/(tools)/canvas/lib/timer-clock";
 import type { WhiteboardTimer } from "@/lib/stores/workspace-types";
 
@@ -596,6 +597,16 @@ describe("a board note in the status slot (canvas round 2)", () => {
   });
 });
 
+/** An undo's note for a step a teammate's change kept some or all of. */
+function undoNote(way: "undo" | "redo", kept: { id: string; by?: string }[], changed: boolean) {
+  const names: Record<string, string> = { sam: "Sam", ana: "Ana" };
+  return undoStepText(
+    { label: "moved 3 stickies", restored: changed ? ["a"] : [], kept, changed },
+    way,
+    (id) => names[id] ?? null
+  )!;
+}
+
 /** The board notes the canvas says, with their buttons' labels. */
 const NOTES: [string, string][] = [
   ["Nothing to tidy", "OK"],
@@ -629,13 +640,36 @@ const NOTES: [string, string][] = [
   ["Nothing in these frames", "OK"],
   ["No room to tidy this frame", "OK"],
   ["No room to tidy 12 of them", "OK"],
-  // An undo's note names its step and whose change kept what, so its
-  // length varies: these are its short forms. A kept clause ("· 1 kept:
-  // Sam changed it") can take a third line here, which the slot cuts; the
-  // board's live region says it whole.
+  // An undo's note names its step, or whose change kept what (two
+  // teammates named, or more as "teammates").
   ["Undone: deleted a sticky", "OK"],
   ["Redone: moved 3 stickies", "OK"],
-  ["Nothing undone: Sam changed it since", "OK"],
+  [undoNote("undo", [{ id: "x" }], false), "OK"],
+  [undoNote("redo", [{ id: "x" }, { id: "y", by: "sam" }], false), "OK"],
+  [
+    undoNote(
+      "undo",
+      [
+        { id: "x", by: "sam" },
+        { id: "y", by: "ana" },
+      ],
+      false
+    ),
+    "OK",
+  ],
+  [undoNote("undo", [{ id: "x", by: "sam" }], true), "OK"],
+  [
+    undoNote(
+      "undo",
+      [
+        { id: "x", by: "sam" },
+        { id: "y", by: "ana" },
+      ],
+      true
+    ),
+    "OK",
+  ],
+  [undoNote("redo", [{ id: "x" }, { id: "y" }, { id: "z", by: "sam" }], true), "OK"],
 ];
 
 describe("every board note on a 320 px phone", () => {

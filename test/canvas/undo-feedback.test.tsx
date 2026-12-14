@@ -1,9 +1,9 @@
 /**
  * What an undo says and shows (Canvas round 2, PR 11). Cmd+Z, the pill and
  * a toast's Undo take back only this person's change (use-undo-stack); a
- * board note then names the step ("Undone: deleted a sticky"), adding "1
- * kept: Sam changed it" when a teammate's later edit kept one of its
- * objects, and what it put back off-screen is brought into view (a pan,
+ * board note then names the step ("Undone: deleted a sticky"), or says
+ * "Undone · 1 kept: Sam changed it" when a teammate's later edit kept one
+ * of its objects, and what it put back off-screen is brought into view (a pan,
  * never a zoom) and selected. What's in view stays as it is, selection
  * included. The note shows in the board's status slot, never as a toast:
  * /canvas is a quiet route, where an info toast waits for the next page.
@@ -228,7 +228,7 @@ describe("on a desktop, in view", () => {
 describe("the undo note's words", () => {
   const names = (id: string) => ({ sam: "Sam" })[id] ?? null;
 
-  it("says what the step did, and what a teammate's edit kept", () => {
+  it("says what the step did, or what a teammate's edit kept", () => {
     expect(
       undoStepText(
         { label: "moved 3 stickies", restored: ["a"], kept: [], changed: true },
@@ -247,7 +247,7 @@ describe("the undo note's words", () => {
         "redo",
         names
       )
-    ).toBe("Redone: moved 2 stickies · 1 kept: Sam changed it");
+    ).toBe("Redone · 1 kept: Sam changed it");
     // A step that names nothing (a live card's move) says nothing.
     expect(
       undoStepText(
@@ -266,7 +266,7 @@ describe("the undo note's words", () => {
       changed: false,
     });
     expect(undoStepText(keptAll([{ id: "v", by: "sam" }]), "undo", names)).toBe(
-      "Nothing undone: Sam changed it since"
+      "Nothing undone: Sam changed it"
     );
     expect(
       undoStepText(
@@ -277,6 +277,6 @@ describe("the undo note's words", () => {
         "redo",
         names
       )
-    ).toBe("Nothing redone: teammates changed them since");
+    ).toBe("Nothing redone: teammates changed them");
   });
 });

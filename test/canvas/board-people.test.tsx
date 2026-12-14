@@ -41,7 +41,7 @@ describe("a teammate found by the id their patches carry", () => {
         "undo",
         personName
       )
-    ).toBe("Undone: moved a sticky · 1 kept: Sam changed it");
+    ).toBe("Undone · 1 kept: Sam changed it");
   });
 
   it("never lets a claimed room id stand for someone else's presence id", () => {
