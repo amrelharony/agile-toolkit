@@ -17,7 +17,7 @@ import {
   type RotationState,
 } from "../use-canvas-store";
 import { drawsOverObjects, placesOnBoard, resetToolAfterUse } from "../lib/tool-catalog";
-import { frameMembers, isHoldingFrame, zUnder } from "../lib/frame-membership";
+import { frameCarry, frameMembers, isHoldingFrame } from "../lib/frame-membership";
 import { createGestureStep } from "../lib/gesture-step";
 import {
   isLiveContainer,
@@ -497,10 +497,11 @@ export function useObjectInteractions(params: {
           initialRects[child.id] ??= { x: child.x, y: child.y, w: child.w, h: child.h };
         }
       }
-      // A frame carries what it holds (lib/frame-membership) but for its
-      // locked things, which stay put. Alt, or a finger's Move frame alone
-      // (the More sheet's, once), moves the frame by itself. It goes under
-      // what it carries as the drag starts, so all of it shows over it.
+      // A frame carries what it holds (lib/frame-membership), and a group
+      // that crosses its edge whole, but for locked things, which stay
+      // put. Alt, or a finger's Move frame alone (the More sheet's, once),
+      // moves the frame by itself. It goes under what it carries as the
+      // drag starts, so all of it shows over it.
       const zAtStart: Record<string, number> = {};
       const frameAlone = useBoardChromeStore.getState().frameAloneId;
       const draggedFrames = Object.keys(initialRects)
@@ -510,9 +511,8 @@ export function useObjectInteractions(params: {
       if (draggedFrames.length > 0) {
         const held = frameMembers(objects, objectsById);
         for (const f of draggedFrames) {
-          const carried = (held.get(f.id) ?? []).filter((c) => !c.locked);
+          const { carried, z } = frameCarry(f, held, objects, objectsById);
           for (const c of carried) initialRects[c.id] ??= { x: c.x, y: c.y, w: c.w, h: c.h };
-          const z = zUnder(f, carried);
           if (z !== f.z) zAtStart[f.id] = z;
         }
       }

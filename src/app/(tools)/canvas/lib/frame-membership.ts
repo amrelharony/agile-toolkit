@@ -120,6 +120,49 @@ export function frameChildren(
 }
 
 /**
+ * `members` (what a frame holds) with the rest of each group one of them
+ * is in: a group moves as one, so a frame moved or tidied takes a group
+ * that crosses its edge whole rather than split it. Locked ones too, for
+ * the caller to leave where they are.
+ */
+export function withGroupMates(
+  members: readonly WhiteboardObject[],
+  objects: readonly WhiteboardObject[],
+  byId: ReadonlyMap<string, WhiteboardObject> = byIdOf(objects)
+): WhiteboardObject[] {
+  const groups = new Set(members.flatMap((o) => (o.groupId ? [o.groupId] : [])));
+  if (groups.size === 0) return [...members];
+  const have = new Set(members.map((o) => o.id));
+  const out = [...members];
+  for (const o of objects) {
+    if (!o.groupId || !groups.has(o.groupId) || have.has(o.id)) continue;
+    if (sitsInFrames(o, byId)) out.push(o);
+  }
+  return out;
+}
+
+/**
+ * What frame `f` takes along when it moves (`held`: frameMembers'): what
+ * it holds and the rest of a group that crosses its edge, but for locked
+ * things, which stay put. With the z it goes under what it holds at, so
+ * all of that shows over it wherever it lands (its own, under it all
+ * already).
+ */
+export function frameCarry(
+  f: WhiteboardFrame,
+  held: ReadonlyMap<string, readonly WhiteboardObject[]>,
+  objects: readonly WhiteboardObject[],
+  byId: ReadonlyMap<string, WhiteboardObject>
+): { carried: WhiteboardObject[]; z: number } {
+  const own = held.get(f.id) ?? [];
+  const free = (o: WhiteboardObject) => !o.locked;
+  return {
+    carried: withGroupMates(own, objects, byId).filter(free),
+    z: zUnder(f, own.filter(free)),
+  };
+}
+
+/**
  * How many things each frame holds, for its tab ("Glad · 7"): its text
  * boxes aside, which are its headings and questions, not the team's notes.
  * A frame holding none has no entry.

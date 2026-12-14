@@ -212,6 +212,18 @@ describe("align", () => {
     expect(toast.info).toHaveBeenCalledWith("Nothing to align: a frame moves with its contents");
   });
 
+  it("moves a group that crosses a frame's edge with the frame, whole", () => {
+    const frame = frameFixture({ id: "f", x: 400, y: 0, w: 400, h: 300, z: 1 });
+    const inside = note("in", 450, 50, { z: 2, groupId: "g" });
+    // Its centre (900, 130) is past the frame's right edge.
+    const mate = note("mate", 800, 50, { z: 3, groupId: "g" });
+    const s = note("s", 0, 400);
+    const b = setup([frame, inside, mate, s], ["f", "s"]);
+    act(() => b.api().onAlign("align-left"));
+    expect(b.written().get("in")).toMatchObject({ x: 50, y: 50 });
+    expect(b.written().get("mate")).toMatchObject({ x: 400, y: 50 });
+  });
+
   it("spaces out frames with what they hold", () => {
     const frames = [0, 500, 2000].map((x, i) =>
       frameFixture({ id: `f${i}`, x, y: 0, w: 400, h: 300, z: 1 })

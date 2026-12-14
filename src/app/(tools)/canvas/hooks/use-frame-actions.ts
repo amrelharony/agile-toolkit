@@ -8,7 +8,12 @@ import type { WhiteboardFrame, WhiteboardObject } from "@/lib/stores/workspace-t
 import { translateFlatPoints } from "@/lib/whiteboard/freehand";
 import type { TidyNode } from "@/lib/whiteboard/layout";
 import { toast } from "@/lib/utils/toast";
-import { frameMembers, isHoldingFrame, tidyContentsLayout } from "../lib/frame-membership";
+import {
+  frameMembers,
+  isHoldingFrame,
+  tidyContentsLayout,
+  withGroupMates,
+} from "../lib/frame-membership";
 import { isUserLocked, keptLockedNote, leftOutLockedNote } from "../lib/locked-background";
 import { keptLiveNote, liveDeletion } from "../lib/live-boards";
 import type { UndoToken } from "../use-undo-stack";
@@ -53,15 +58,17 @@ function unionOf(objects: readonly WhiteboardObject[]): Rect {
 
 /**
  * Tidy contents for one frame: what it holds as Tidy up's units (a group
- * as one; a group with a locked member, and a locked thing, stay put),
- * its headings (the text boxes above all the rest, which stay put too),
- * and where each unit goes (lib/frame-membership's tidyContentsLayout).
- * The moves, the frame grown to hold them unless it's locked, and how
- * many things moved.
+ * as one, brought in whole when it crosses the frame's edge, as a drag
+ * carries it; a group with a locked member, and a locked thing, stay
+ * put), its headings (the text boxes above all the rest, which stay put
+ * too), and where each unit goes (lib/frame-membership's
+ * tidyContentsLayout). The moves, the frame grown to hold them unless
+ * it's locked, and how many things moved.
  */
 function tidyFrame(
   frame: WhiteboardFrame,
   held: readonly WhiteboardObject[],
+  objects: readonly WhiteboardObject[],
   byId: ReadonlyMap<string, WhiteboardObject>,
   at: string
 ): { updates: WhiteboardObject[]; moved: number } {
@@ -72,7 +79,7 @@ function tidyFrame(
   const heading = new Set(headings.map((o) => o.id));
   const units = new Map<string, WhiteboardObject[]>();
   const stuck = new Set<string>();
-  for (const o of held) {
+  for (const o of withGroupMates(held, objects, byId)) {
     if (heading.has(o.id)) continue;
     const key = o.groupId ? `group:${o.groupId}` : `object:${o.id}`;
     if (isUserLocked(o, byId)) stuck.add(key);
@@ -145,7 +152,7 @@ export function useFrameActions(params: FrameActionParams): FrameActions {
     for (const f of frames) {
       const inside = held.get(f.id) ?? [];
       if (inside.length > 0) any = true;
-      const out = tidyFrame(f, inside, p.objectsById, at);
+      const out = tidyFrame(f, inside, p.objects, p.objectsById, at);
       updates.push(...out.updates);
       moved += out.moved;
     }

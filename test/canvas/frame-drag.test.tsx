@@ -200,6 +200,43 @@ describe("a frame dragged", () => {
   });
 });
 
+describe("a group that crosses a frame's edge", () => {
+  // b in Glad, its group-mate just past Glad's right edge (its centre out).
+  const mate = stickyFixture({
+    id: "m",
+    boardId: BOARD,
+    x: 480,
+    y: 260,
+    w: 60,
+    h: 60,
+    z: 8,
+    groupId: "g",
+  });
+  const grouped = [frame, a, { ...b, groupId: "g" }, locked, heading, outside, mate];
+
+  it("goes with the frame whole", () => {
+    setBoard(grouped);
+    renderBoard();
+    dragFrom(tabEl("f"), 150, 90, 40, 20);
+    expect(find("b")).toMatchObject({ x: 340, y: 270 });
+    expect(find("m")).toMatchObject({ x: 520, y: 280 });
+    expect(find("o")).toMatchObject({ x: 600, y: 100 });
+  });
+
+  it("is tidied into the frame whole, as one", () => {
+    setBoard(grouped);
+    renderBoard();
+    rightClick(objectEl("f"), 450, 350);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Tidy contents" }));
+    const [nb, nm] = [find("b")!, find("m")!];
+    expect(nb.x).not.toBe(300);
+    expect({ dx: nm.x - nb.x, dy: nm.y - nb.y }).toEqual({ dx: 180, dy: 10 });
+    // In the frame now, and recorded so.
+    expect(nm.x + nm.w / 2).toBeLessThan(500);
+    expect(nm).toMatchObject({ frameId: "f" });
+  });
+});
+
 describe("a frame's copy", () => {
   const notOutside = ALL.filter((o) => o.id !== "o");
   const frameCopies = () =>

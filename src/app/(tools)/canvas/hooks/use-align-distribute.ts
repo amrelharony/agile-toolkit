@@ -19,7 +19,7 @@ import type { WhiteboardFrame, WhiteboardObject } from "@/lib/stores/workspace-t
 import { toast } from "@/lib/utils/toast";
 import { sayBoardNote } from "../lib/board-note";
 import { isLiveContainer, liveChildrenOf, liveContainerOf } from "../lib/live-board-ids";
-import { frameMembers, isHoldingFrame } from "../lib/frame-membership";
+import { frameCarry, frameMembers, isHoldingFrame } from "../lib/frame-membership";
 import type { UndoToken } from "../use-undo-stack";
 import { countObjects } from "./use-canvas-shortcuts";
 import type { OfferUndo } from "./use-undo-toast";
@@ -104,7 +104,7 @@ export function tidyUnits(
   if (frames.length > 0) {
     const members = frameMembers(all, objectsById);
     for (const f of frames) {
-      const inside = (members.get(f.id) ?? []).filter((c) => !c.locked);
+      const inside = frameCarry(f, members, all, objectsById).carried;
       held.set(f.id, inside);
       for (const c of inside) carried.add(c.id);
     }
