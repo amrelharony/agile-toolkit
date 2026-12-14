@@ -134,12 +134,27 @@ export function useBoardStatus(params: {
  * compact board's edit bar takes its place while text is edited) while
  * the status it shows stands, and a status that changes while it's away
  * is still heard.
+ *
+ * `note` is the board's note (lib/board-note's useBoardNote). Each note is
+ * said as it comes: the same words again too (Tidy twice, "Already tidy"),
+ * and one a more pressing status keeps out of the slot (a connector's
+ * prompt, a Reconnect, an open mic, time's up), which would otherwise run
+ * out unseen and unheard.
  */
-export function useSayBoardStatus(status: BoardStatus | null): void {
+export function useSayBoardStatus(status: BoardStatus | null, note: BoardNote | null = null): void {
   const said = useRef<string | null>(null);
   // What is said, not what shows: Select more's count changes with each
   // tap, and saying its instruction again would talk over the selection.
-  const key = status ? `${status.id}:${status.announce}` : null;
+  // A note is said once per note, not per wording.
+  const key = status
+    ? `${status.id}:${status.announce}${status.id === "note" && note ? `:${note.seq}` : ""}`
+    : null;
+  const noteShown = status?.id === "note";
+  useEffect(() => {
+    if (note && !noteShown) announceOnBoard(note.text);
+    // Once per note, as it comes: `note` is what changes it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [note]);
   useEffect(() => {
     if (key === said.current) return;
     // The status went: its words leave the region, so the same status

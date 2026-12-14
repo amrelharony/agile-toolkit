@@ -104,7 +104,7 @@ describe("distribute", () => {
     const b = setup([note("a", 0, 0), note("b", 300, 0), note("c", 600, 0)], ["a", "b", "c"]);
     act(() => b.api().onDistribute("distribute-h"));
     expect(b.pushSnapshot).not.toHaveBeenCalled();
-    expect(await said()).toEqual({ text: "Already evenly spaced" });
+    expect(await said()).toEqual({ text: "Already evenly spaced", seq: expect.any(Number) });
   });
 
   it("records no step for a second distribute, whose float sums move nothing but a hair", async () => {

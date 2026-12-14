@@ -37,9 +37,16 @@ export interface BoardNote {
   /** What the slot says. */
   text: string;
   action?: BoardNoteAction;
+  /**
+   * Which note this is: each one shown has its own, so the same words said
+   * again (Tidy twice, "Already tidy") are a new note, which the board's
+   * live region says again.
+   */
+  seq: number;
 }
 
 let current: BoardNote | null = null;
+let shown = 0;
 /** Notes said in this task, shown as one when it ends. */
 let pending: { texts: string[]; action?: BoardNoteAction } | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -74,7 +81,12 @@ function flush() {
   pending = null;
   // Taken away before it showed (the board went).
   if (!said) return;
-  show({ text: said.texts.join(" · "), ...(said.action ? { action: said.action } : {}) });
+  shown += 1;
+  show({
+    text: said.texts.join(" · "),
+    ...(said.action ? { action: said.action } : {}),
+    seq: shown,
+  });
 }
 
 /**

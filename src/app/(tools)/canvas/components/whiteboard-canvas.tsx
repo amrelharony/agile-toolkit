@@ -732,7 +732,7 @@ export function WhiteboardCanvas({
     presenting: presentationFrameIndex !== null,
     note: boardNote,
   });
-  useSayBoardStatus(boardStatus);
+  useSayBoardStatus(boardStatus, boardNote);
   const onStatusAction = useCallback(
     (id: BoardStatusId) => {
       switch (id) {

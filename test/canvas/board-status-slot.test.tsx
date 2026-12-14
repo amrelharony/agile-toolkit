@@ -454,6 +454,30 @@ describe("a board note in the status slot (canvas round 2)", () => {
     expect(slot()).toHaveTextContent("1 selected");
   });
 
+  it("says the same words again as a new note: Tidy pressed twice is heard twice", async () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    await say("Already tidy");
+    const first = liveRegion().textContent;
+    expect(first).toBe("Already tidy");
+    await say("Already tidy");
+    expect(slot()).toHaveTextContent("Already tidy");
+    // The same words (a no-break space comes or goes at their end,
+    // unheard), but the region changed, so a screen reader says them.
+    expect(liveRegion().textContent!.replace(/\u00a0$/, "")).toBe("Already tidy");
+    expect(liveRegion().textContent).not.toBe(first);
+  });
+
+  it("says a note that a more pressing status keeps out of the slot", async () => {
+    // On a phone the connector stays armed after a connection: its prompt
+    // has the slot, and an undo's note waits behind it, but is heard.
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("connector"));
+    expect(slot()).toHaveTextContent("Tap the source object, then the target");
+    await say("Undone: added a connector");
+    expect(slot()).toHaveAttribute("data-status", "connector");
+    expect(liveRegion()).toHaveTextContent("Undone: added a connector");
+  });
+
   it("shows on a viewer's board", async () => {
     render(<WhiteboardCanvas boardId={BOARD} readOnly />);
     await say("Edit this card in Story Mapper");

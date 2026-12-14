@@ -34,7 +34,20 @@ describe("a board note", () => {
     sayBoardNote("Already tidy");
     expect(getBoardNote()).toBeNull();
     await taskEnds();
-    expect(getBoardNote()).toEqual({ text: "Already tidy" });
+    expect(getBoardNote()).toEqual({ text: "Already tidy", seq: expect.any(Number) });
+  });
+
+  it("is a new note each time, the same words too", async () => {
+    sayBoardNote("Already tidy");
+    await taskEnds();
+    const first = getBoardNote()!;
+    sayBoardNote("Already tidy");
+    await taskEnds();
+    const again = getBoardNote()!;
+    // Tidy pressed twice: the board's live region says it twice.
+    expect(again.text).toBe(first.text);
+    expect(again).not.toBe(first);
+    expect(again.seq).toBeGreaterThan(first.seq);
   });
 
   it("joins what one task says into one line, each text once", async () => {
