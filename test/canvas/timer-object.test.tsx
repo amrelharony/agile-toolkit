@@ -219,6 +219,30 @@ describe("lib/timer-clock", () => {
     const back = { ...runningTen, ...timerCarry(runningTen, ten, base, at, now) };
     expect(back.durationSec).toBe(300);
     expect(timerRemaining(back, now)).toBe(270);
+    // A new length set at time's up, then started: taken back two minutes
+    // on, the length goes back and what has run stays run (3:00 of 5:00).
+    const finished = { ...base, remainingSec: 0 };
+    const twoIn = { ...ten, running: true, startedAt: now - 120_000 };
+    const undone = { ...twoIn, ...timerCarry(twoIn, ten, finished, at, now) };
+    expect(undone).toMatchObject({ durationSec: 300, running: true });
+    expect(timerRemaining(undone, now)).toBe(180);
+    expect(timerTimesUp(undone, now)).toBe(false);
+    // A Reset at time's up, then started: its undo leaves the run alone.
+    const runningFive = { ...base, running: true, startedAt: now - 60_000 };
+    expect(timerCarry(runningFive, base, finished, at, now)).toEqual({
+      durationSec: 300,
+      startedAt: runningFive.startedAt,
+    });
+    // Run past the old length: never ended by the undo, its time left
+    // stays, up to the length (3:20 of 5:00); paused, the same.
+    const late = { ...ten, running: true, startedAt: now - 400_000 };
+    const kept = { ...late, ...timerCarry(late, ten, base, at, now) };
+    expect(kept).toMatchObject({ durationSec: 300, running: true });
+    expect(timerRemaining(kept, now)).toBe(200);
+    expect(timerCarry({ ...ten, remainingSec: 200 }, ten, base, at, now)).toEqual({
+      durationSec: 300,
+      remainingSec: 200,
+    });
   });
 
   it("reads a typed length as minutes, m:ss or h:mm:ss, and writes m:ss", () => {
@@ -496,6 +520,34 @@ describe("a timer on the board", () => {
     // Its old length, less the 30 s it has run since; still running.
     expect(live()).toMatchObject({ durationSec: 300, running: true });
     expect(Math.round(timerRemaining(live(), Date.now()))).toBe(270);
+  });
+
+  it("keeps a run started after time's up and a new length going through that length's Cmd+Z", () => {
+    renderBoard([timer({ remainingSec: 0 })]);
+    expect(timerEl()).toHaveAttribute("data-times-up");
+    act(() => useCanvasStore.getState().setSelection(["t1"]));
+    const length = screen.getByRole("textbox", { name: /^Timer length/ });
+    fireEvent.change(length, { target: { value: "10" } });
+    fireEvent.keyDown(length, { key: "Enter" });
+    press("Start timer");
+    shiftMs = 120_000;
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    // Back to 5:00, two minutes of it run: 3:00 left, and still going.
+    expect(live()).toMatchObject({ durationSec: 300, running: true });
+    expect(Math.round(timerRemaining(live(), Date.now()))).toBe(180);
+    expect(timerEl()).not.toHaveAttribute("data-times-up");
+  });
+
+  it("keeps a run started after time's up and a Reset going through that Reset's Cmd+Z", () => {
+    renderBoard([timer({ remainingSec: 0 })]);
+    press("Reset timer");
+    expect(live()).toMatchObject({ running: false, remainingSec: 300 });
+    press("Start timer");
+    const startedAt = live().startedAt;
+    shiftMs = 60_000;
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    expect(live()).toMatchObject({ durationSec: 300, running: true, startedAt });
+    expect(timerEl()).not.toHaveAttribute("data-times-up");
   });
 
   it("leaves time's up as it is when a step's Cmd+Z comes after the end", () => {

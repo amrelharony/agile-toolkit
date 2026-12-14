@@ -128,15 +128,29 @@ export function sameClock(a: Clock, b: Clock): boolean {
   );
 }
 
+/** Stopped with all of its length left: what a Reset or a new length leaves. */
+function isFull(c: Clock): boolean {
+  return !c.running && (c.remainingSec ?? c.durationSec) === c.durationSec;
+}
+
 /**
  * One step's change to a timer's clock (a Reset, ±1m, a new length: from
  * `from` to `to`, at `at`), made on a clock that has moved on since: a
  * Start, a Pause or its end came after, and stays. An undo step's
  * change is the step's own, backwards. The length changes by what the
- * step's did, and the time left by what the step's did then (never
- * below zero, nor past the length); a running timer runs on, and one the
- * change takes to zero ends. A stopped one stays stopped, and time's up
- * stays up (its length aside).
+ * step's did. Time's up stays up (its length aside).
+ *
+ * The time left:
+ *   - a Reset or a new length (it stopped the clock and filled it, so
+ *     the Start since ran from that fill): by the length's change alone,
+ *     so what has run since stays run, and never to zero: past it, the
+ *     time left stays, up to the length. Cmd+Z never ends a countdown
+ *     everyone is watching for a step it started after;
+ *   - ±1m on a running or paused clock: by what the step's did then,
+ *     never below zero, nor past the length. A running timer runs on,
+ *     and one the change takes to zero ends, as a −1m in its last
+ *     minute would.
+ * A stopped one stays stopped.
  */
 export function timerCarry(o: Clock, from: Clock, to: Clock, at: number, now: number): ClockPatch {
   const length = Math.min(
@@ -147,9 +161,18 @@ export function timerCarry(o: Clock, from: Clock, to: Clock, at: number, now: nu
     // Saved finished, so a new length can't put a run back on.
     return o.running ? { durationSec: length, ...TIMER_FINISHED } : { durationSec: length };
   }
+  const running = !!(o.running && o.startedAt);
+  if (from.durationSec !== to.durationSec || isFull(from) !== isFull(to)) {
+    const live = timerRemaining(o, now);
+    const shifted = Math.min(length, live + length - o.durationSec);
+    const left = shifted > 0 ? shifted : Math.min(live, length);
+    return running
+      ? { durationSec: length, startedAt: now - (length - left) * 1000 }
+      : { durationSec: length, remainingSec: left };
+  }
   const shift = timerRemaining(to, at) - timerRemaining(from, at);
   const left = Math.min(length, Math.max(0, timerRemaining(o, now) + shift));
-  if (o.running && o.startedAt) {
+  if (running) {
     if (left <= 0) return { durationSec: length, ...TIMER_FINISHED };
     return { durationSec: length, startedAt: now - (length - left) * 1000 };
   }
