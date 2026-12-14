@@ -151,6 +151,19 @@ function savedTemplateObjects(
         // fallback when the parent wasn't saved with the template.
         if (next.parentNodeId) next.parentNodeId = remap[next.parentNodeId];
       }
+      // A widget comes back new: a timer stopped with all of its length
+      // left, a vote with nobody's votes in. Saved as they stood, a timer
+      // that was running came back long past its end (time's up), and a
+      // vote came back with the last session's votes, revealed.
+      if (next.type === "timer") {
+        next.running = false;
+        delete next.startedAt;
+        next.remainingSec = next.durationSec;
+      }
+      if (next.type === "voting") {
+        next.votes = {};
+        next.revealed = false;
+      }
       return next;
     })
     .filter((x): x is WhiteboardObject => x !== null);

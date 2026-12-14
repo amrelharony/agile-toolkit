@@ -36,7 +36,7 @@ import { FORCE_COMPACT_ATTR, FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/brea
 import { TemplateGallery } from "@/app/(tools)/canvas/components/template-gallery";
 import { useCanvasUndoStack } from "@/app/(tools)/canvas/use-undo-stack";
 import { setCanvasAuthorForTest } from "@/app/(tools)/canvas/lib/canvas-author";
-import { stickyFixture } from "./object-fixtures";
+import { stickyFixture, timerFixture, votingFixture } from "./object-fixtures";
 
 const BOARD = "b1";
 
@@ -407,6 +407,39 @@ describe("applying a template", () => {
     expect(added.some((o) => o.id === "a" || o.id === "b")).toBe(false);
     expect(onApplied).toHaveBeenCalledWith({ x: 320, y: 0, w: 500, h: 120 });
     expect(lastToast().label).toBe("Added Our wall");
+  });
+
+  it("brings a saved template's timer back stopped at its length, and its vote with no votes in", () => {
+    useWorkspaceStore.getState().upsertWhiteboardSavedTemplate({
+      id: "wbt_2",
+      name: "Retro kit",
+      objects: [
+        // Saved mid-session: a timer that was running a week ago, and a
+        // vote with the last retro's votes, revealed.
+        timerFixture({
+          id: "t",
+          boardId: "",
+          durationSec: 300,
+          running: true,
+          startedAt: Date.parse("2026-12-01T10:00:00.000Z"),
+          remainingSec: 300,
+        }),
+        votingFixture({ id: "v", boardId: "", votes: { u1: "3", u2: "5" }, revealed: true }),
+      ],
+      createdAt: "2026-12-01T00:00:00.000Z",
+    });
+    render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Retro kit (custom)" }));
+    const timer = boardObjects().find((o) => o.type === "timer");
+    expect(timer).toMatchObject({ durationSec: 300, running: false, remainingSec: 300 });
+    expect(timer && "startedAt" in timer).toBe(false);
+    expect(boardObjects().find((o) => o.type === "voting")).toMatchObject({
+      votes: {},
+      revealed: false,
+    });
+    // The saved template itself is left as it was.
+    const saved = useWorkspaceStore.getState().whiteboardSavedTemplates?.[0];
+    expect(saved?.objects.find((o) => o.id === "v")).toMatchObject({ revealed: true });
   });
 });
 
