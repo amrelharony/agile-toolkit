@@ -268,6 +268,33 @@ describe("the Eraser on the board", () => {
     expect(useCanvasStore.getState().tool).toBe("select");
   });
 
+  it("drops a drag on Esc before it has crossed anything, the Eraser staying on", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    // Pressed and moving over bare board: nothing crossed yet.
+    drag("mouse", [200, 20], [[200, 40]], board(), false);
+    fireEvent.keyDown(board(), { key: "Escape" });
+    expect(useCanvasStore.getState().tool).toBe("eraser");
+    // Still held, on across the pen stroke and the highlight: nothing fades or goes.
+    fireEvent(board(), pointerAt("pointermove", "mouse", 200, 150));
+    fireEvent(board(), pointerAt("pointermove", "mouse", 200, 250));
+    expect(objectEl("pen")).not.toHaveAttribute("data-erasing");
+    fireEvent(board(), pointerAt("pointerup", "mouse", 200, 250));
+    expect(ids()).toEqual(["pen", "hl", "note", "far"]);
+  });
+
+  it("ends a drag when another tool is picked mid-way, erasing nothing", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => board().focus());
+    drag("mouse", [200, 60], [[200, 150]], board(), false);
+    expect(objectEl("pen")).toHaveAttribute("data-erasing", "true");
+    fireEvent.keyDown(board(), { key: "v" });
+    expect(useCanvasStore.getState().tool).toBe("select");
+    expect(objectEl("pen")).not.toHaveAttribute("data-erasing");
+    fireEvent(board(), pointerAt("pointermove", "mouse", 200, 250));
+    fireEvent(board(), pointerAt("pointerup", "mouse", 200, 250));
+    expect(ids()).toEqual(["pen", "hl", "note", "far"]);
+  });
+
   it("is armed by E", () => {
     setBoard();
     useCanvasStore.setState({ tool: "select" });

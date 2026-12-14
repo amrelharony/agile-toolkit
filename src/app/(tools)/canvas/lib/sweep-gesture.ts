@@ -22,7 +22,10 @@ export interface SweepGesture {
   move(world: Vec2): void;
   /** Its pointer lifted at `world`: the gesture ends and does what it was for. */
   lift(world: Vec2): void;
-  /** Drops the gesture, doing nothing (a pinch, a cancelled touch, the board going). */
+  /**
+   * Drops the gesture, doing nothing (a pinch, a cancelled touch, its tool
+   * put away, the board going).
+   */
   cancel(): void;
   /** The pointer type of the gesture on, or null with none. */
   pointerType(): string | null;

@@ -286,6 +286,31 @@ describe("the Laser on the board", () => {
     expect(useCanvasStore.getState().tool).toBe("select");
   });
 
+  it("stops pointing when it's put away mid-drag: Esc, or another tool", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => board().focus());
+    fireEvent(board(), pointerAt("pointerdown", "mouse", 100, 100));
+    clock += 16;
+    fireEvent(board(), pointerAt("pointermove", "mouse", 150, 100));
+    fireEvent.keyDown(board(), { key: "Escape" });
+    expect(useCanvasStore.getState().tool).toBe("select");
+    expect(laserSaid()).toEqual([true, undefined]);
+    expect(useLaserStore.getState().trails.me?.live).toBe(false);
+    // The pointer's next moves, still held, point no more.
+    clock += 16;
+    fireEvent(board(), pointerAt("pointermove", "mouse", 200, 100));
+    fireEvent(board(), pointerAt("pointerup", "mouse", 200, 100));
+    expect(laserSaid()).toEqual([true, undefined]);
+    expect(useLaserStore.getState().trails.me?.points).toHaveLength(2);
+    // The same with P picked mid-way.
+    fireEvent.keyDown(board(), { key: "x" });
+    fireEvent(board(), pointerAt("pointerdown", "mouse", 300, 300));
+    fireEvent.keyDown(board(), { key: "p" });
+    expect(useCanvasStore.getState().tool).toBe("freehand");
+    expect(laserSaid()).toEqual([true, undefined, true, undefined]);
+    fireEvent(board(), pointerAt("pointerup", "mouse", 300, 300));
+  });
+
   it("is armed by X, and Esc puts it away", () => {
     useCanvasStore.setState({ tool: "select" });
     render(<WhiteboardCanvas boardId={BOARD} />);

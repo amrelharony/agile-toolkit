@@ -422,6 +422,14 @@ export function useCanvasPointerMachine(params: {
       if (sweep && type != null && ends(type)) sweep.cancel();
     }
   }, []);
+  // A sweep goes with its tool: put away mid-drag (Esc while the Laser
+  // points, V, P, the rail, the presentation bar's toggle), it erases or
+  // points no more, and its pointer's next moves and lift do nothing of it.
+  useEffect(() => {
+    const s = sweepsRef.current;
+    if (tool !== "eraser") s?.eraser?.cancel();
+    if (tool !== "laser") s?.laser?.cancel();
+  }, [tool]);
 
   // Pan latches
   const isPanningRef = useRef(false);

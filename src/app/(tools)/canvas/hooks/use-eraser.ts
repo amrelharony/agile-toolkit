@@ -108,9 +108,9 @@ export function useEraser(params: {
   });
 
   // Esc during a drag drops it (and only that: the board's own Esc, which
-  // would clear the selection or put the Eraser away, waits for the next).
+  // would clear the selection or put the Eraser away, waits for the next),
+  // from the press on, whether or not it has crossed a stroke yet.
   useEffect(() => {
-    if (!erasing) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || !dragRef.current) return;
       e.preventDefault();
@@ -119,7 +119,7 @@ export function useEraser(params: {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [erasing, gesture]);
+  }, [gesture]);
 
   // Another board: what this one's drag crossed isn't there.
   const { boardId } = params;
