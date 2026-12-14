@@ -16,7 +16,13 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { cardFixture, kanbanFixture, shapeFixture, stickyFixture } from "./object-fixtures";
+import {
+  cardFixture,
+  frameFixture,
+  kanbanFixture,
+  shapeFixture,
+  stickyFixture,
+} from "./object-fixtures";
 import { pointerAt, stubBoardLayout } from "./touch-harness";
 import { FORCE_COMPACT_ATTR, FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
 
@@ -71,6 +77,7 @@ import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import {
   CANVAS_HANDOFF_TOOL,
   aiTargetRoute,
+  blockedSummary,
   canvasSentLinks,
   handoffSourceOf,
   mostSuggestedRoute,
@@ -78,7 +85,11 @@ import {
   sendDoneLabel,
   sentBadgeLabel,
 } from "@/app/(tools)/canvas/lib/canvas-handoffs";
-import { SPRINT_BOARD_TOOL, liveChildId } from "@/app/(tools)/canvas/lib/live-board-ids";
+import {
+  SPRINT_BOARD_TOOL,
+  STORY_MAP_TOOL,
+  liveChildId,
+} from "@/app/(tools)/canvas/lib/live-board-ids";
 import { SOURCE_TOOLS, sourceHref, sourceLabel } from "@/lib/handoffs/registry";
 import { extractActionItemsPrompt } from "@/lib/whiteboard/ai-actions";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -239,6 +250,64 @@ describe("what a board's object hands over", () => {
     expect(sendBlock(child, "impediment", byId)).toBeNull();
     expect(sendBlock(s1, "backlog-story", byId)).toBeNull();
   });
+
+  it("keeps what is a story or a risk already from going there again: imports and Story map cards", () => {
+    // Import → Stories and Import → Risks (lib/whiteboard/cross-tool-import).
+    const story = stickyFixture({
+      id: "i1",
+      boardId: BOARD,
+      sourceRef: { tool: "story", entityId: "st1" },
+    });
+    const risk = stickyFixture({
+      id: "i2",
+      boardId: BOARD,
+      sourceRef: { tool: "risk", entityId: "rk1" },
+    });
+    // The canvas wizard's older name for a story link.
+    const wizard = cardFixture({
+      id: "i3",
+      boardId: BOARD,
+      sourceRef: { tool: "backlog", entityId: "st2" },
+    });
+    // A live Story map's cards: one sent to the backlog in Story Mapper, one not yet.
+    const map = frameFixture({
+      id: "map",
+      boardId: BOARD,
+      sourceRef: { tool: STORY_MAP_TOOL, entityId: "story-map" },
+    });
+    const linked = cardFixture({
+      id: liveChildId("map", "card_a"),
+      boardId: BOARD,
+      sourceRef: { tool: "story", entityId: "st3" },
+      locked: true,
+    });
+    const unlinked = cardFixture({
+      id: liveChildId("map", "card_b"),
+      boardId: BOARD,
+      sourceRef: { tool: STORY_MAP_TOOL, entityId: "card_b" },
+      locked: true,
+    });
+    const byId = new Map<string, WhiteboardObject>(
+      [story, risk, wizard, map, linked, unlinked].map((o) => [o.id, o])
+    );
+    expect(sendBlock(story, "backlog-story", byId)).toBe("Already a story");
+    expect(sendBlock(wizard, "backlog-story", byId)).toBe("Already a story");
+    expect(sendBlock(linked, "backlog-story", byId)).toBe("Already a story");
+    expect(sendBlock(unlinked, "backlog-story", byId)).toBe("Send it from Story Mapper");
+    expect(sendBlock(risk, "risk", byId)).toBe("Already a risk");
+    // Elsewhere they can go: an imported story can be a risk, a risk a story.
+    expect(sendBlock(story, "risk", byId)).toBeNull();
+    expect(sendBlock(risk, "backlog-story", byId)).toBeNull();
+    expect(sendBlock(unlinked, "retro-action", byId)).toBeNull();
+    // A link with no entity (a removed story clears it) holds nothing back.
+    expect(
+      sendBlock({ ...story, sourceRef: { tool: "story", entityId: "" } }, "backlog-story", byId)
+    ).toBeNull();
+    expect(blockedSummary("Already a story", 1)).toBe("1 already a story");
+    expect(blockedSummary("Already a story", 2)).toBe("2 already stories");
+    expect(blockedSummary("Already a risk", 3)).toBe("3 already risks");
+    expect(blockedSummary("Send it from Story Mapper", 2)).toBe("2 to send from Story Mapper");
+  });
 });
 
 describe("where a board's objects went", () => {
@@ -371,6 +440,37 @@ describe("Send to… with a mouse", () => {
     // Elsewhere it can still go.
     fireEvent.click(within(dialog).getByRole("radio", { name: /Retro action/ }));
     expect(within(dialog).getByRole("button", { name: "Send 1" })).toBeEnabled();
+  });
+
+  it("holds back imported stories from the backlog, and says so", () => {
+    const imported = stickyFixture({
+      id: "s4",
+      boardId: BOARD,
+      x: 100,
+      y: 300,
+      w: 100,
+      h: 100,
+      z: 4,
+      content: "Checkout v2",
+      sourceRef: { tool: "story", entityId: "st-checkout" },
+    });
+    setBoard([{ ...s1, content: "Fix the flaky CI" }, s2, imported], ["s1", "s2", "s4"]);
+    renderBoard();
+    const dialog = openFromMenu("s1", 150, 150);
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Backlog story/ }));
+    const rows = within(dialog).getAllByRole("listitem");
+    expect(rows.map((r) => r.getAttribute("data-send-status"))).toEqual([
+      "ready",
+      "ready",
+      "blocked",
+    ]);
+    expect(within(rows[2]).getByText("Already a story")).toBeInTheDocument();
+    expect(within(dialog).getByText("2 to send · 1 already a story")).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send 2" }));
+    expect((ws().stories as Story[]).map((s) => s.title)).toEqual([
+      "Fix the flaky CI",
+      "Book the room",
+    ]);
   });
 
   it("asks a risk's likelihood and impact before it goes", () => {

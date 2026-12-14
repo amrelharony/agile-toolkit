@@ -16,6 +16,7 @@ import { CANVAS_BOARD_ATTR, claimPanelEscape, escapeTakenAbove } from "@/lib/whi
 import { useCanvasSentLinks } from "../hooks/use-canvas-sent-links";
 import {
   CANVAS_SEND_ROUTES,
+  blockedSummary,
   canvasSendRoute,
   canvasSentLinks,
   handoffSourceOf,
@@ -122,7 +123,7 @@ function useDialogFocus(
  * Send to… (canvas round 2 PR 8): where the selection's stickies and cards
  * go (a retro action, a backlog story, an impediment, a decision, a risk),
  * a preview of each with what goes and what doesn't (sent there already,
- * no text, a live Sprint board's card to the backlog), a risk's two
+ * no text, a story or a risk already: sendBlock), a risk's two
  * ratings, and Send. One toast with Undo for the lot (sendHandoffBatch).
  *
  * A dialog below the site header on wider screens, and a half sheet with
@@ -206,10 +207,14 @@ export function SendToDialog({
     const parts = [`${ready.length} to send`];
     const sent = rows.filter((r) => r.status === "sent").length;
     const blank = rows.filter((r) => r.status === "blank").length;
-    const blocked = rows.filter((r) => r.status === "blocked").length;
     if (sent > 0) parts.push(`${sent} sent there already`);
     if (blank > 0) parts.push(`${blank} with no text`);
-    if (blocked > 0) parts.push(`${blocked} already ${blocked === 1 ? "a story" : "stories"}`);
+    // Each reason once, with how many it holds back ("2 already stories").
+    const blocked = new Map<string, number>();
+    for (const r of rows) {
+      if (r.status === "blocked" && r.note) blocked.set(r.note, (blocked.get(r.note) ?? 0) + 1);
+    }
+    blocked.forEach((n, note) => parts.push(blockedSummary(note, n)));
     return parts.join(" · ");
   })();
 

@@ -21,7 +21,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { stripRichHtmlTags } from "@/lib/whiteboard/search";
 import { isRichHtml } from "./object-render-utils";
-import { isSprintBoard, liveContainerOf } from "./live-board-ids";
+import { isSprintBoard, isStoryMapBoard, liveContainerOf } from "./live-board-ids";
 
 /** The hand-off source tool a board's sends name (lib/handoffs/sources). */
 export const CANVAS_HANDOFF_TOOL = "canvas";
@@ -138,19 +138,51 @@ export function handoffSourceOf(
   };
 }
 
+/** Why an object can't go: its preview row's note, and the summary's words for one and for more. */
+const BLOCKS = {
+  story: { note: "Already a story", one: "already a story", many: "already stories" },
+  risk: { note: "Already a risk", one: "already a risk", many: "already risks" },
+  storyMap: {
+    note: "Send it from Story Mapper",
+    one: "to send from Story Mapper",
+    many: "to send from Story Mapper",
+  },
+} as const;
+
+/** Whether `o` mirrors an item of `tools` (an import, a live board's card): its own sourceRef names one. */
+const mirrors = (o: WhiteboardObject, ...tools: string[]): boolean =>
+  !!o.sourceRef?.entityId && tools.includes(o.sourceRef.tool);
+
 /**
- * Why `o` can't go on `route` whatever is chosen, or null: a card on a live
- * Sprint board is a backlog story already (lib/live-boards).
+ * Why `o` can't go on `route` whatever is chosen, or null: it is there
+ * already. A story imported onto the board (Import → Stories) or a live
+ * board's card that is one (a Sprint board's, a sent Story map card's)
+ * is a backlog story already, and an imported risk is in the Risk Register;
+ * their sourceRef says which (a removal clears it, workspace-store), and
+ * sending them would make a second. A Story map card not yet a story goes
+ * to the backlog from Story Mapper, which keeps the link and never offers
+ * it again; from here it would.
  */
 export function sendBlock(
   o: WhiteboardObject,
   route: CanvasSendRouteId,
   byId: ReadonlyMap<string, WhiteboardObject>
 ): string | null {
-  if (route === "backlog-story" && isSprintBoard(liveContainerOf(o.id, byId))) {
-    return "Already a story";
+  if (route === "backlog-story") {
+    // "backlog": the canvas wizard's older name for a story link.
+    if (mirrors(o, "story", "backlog")) return BLOCKS.story.note;
+    const live = liveContainerOf(o.id, byId);
+    if (isSprintBoard(live)) return BLOCKS.story.note;
+    if (isStoryMapBoard(live)) return BLOCKS.storyMap.note;
   }
+  if (route === "risk" && mirrors(o, "risk")) return BLOCKS.risk.note;
   return null;
+}
+
+/** The preview summary's words for `n` objects held back by `note` (sendBlock's): "2 already stories". */
+export function blockedSummary(note: string, n: number): string {
+  const b = Object.values(BLOCKS).find((x) => x.note === note);
+  return `${n} ${b ? (n === 1 ? b.one : b.many) : note.toLowerCase()}`;
 }
 
 /** A target that keeps where it came from. */
