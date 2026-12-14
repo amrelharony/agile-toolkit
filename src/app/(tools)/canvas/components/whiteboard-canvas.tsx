@@ -5,7 +5,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { rafThrottle } from "@/lib/utils/throttle";
-import { normalizedRect, rectUnion } from "@/lib/geometry/bbox";
+import { normalizedRect, rectUnion, worldToScreen } from "@/lib/geometry/bbox";
 import type { Rect, Vec2 } from "@/lib/geometry/bbox";
 import { fire } from "@/lib/haptics/engine";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -90,7 +90,9 @@ import { timerButtonsBox } from "./objects/timer-object";
 import { WetInkLayer, type WetInkApi } from "./wet-ink-layer";
 import { useCanvasTouchGestures } from "../hooks/use-canvas-touch-gestures";
 import { useBoardPinchGuard } from "../hooks/use-board-pinch-guard";
-import { CanvasObjectMenu } from "./canvas-object-menu";
+import { CanvasObjectMenu, type ObjectMenuApi } from "./canvas-object-menu";
+import { ShortcutsSheet } from "./shortcuts-sheet";
+import { topLockedAt } from "../lib/locked-background";
 import { CanvasTouchTips } from "./canvas-touch-tips";
 import {
   BoardContextMenu,
@@ -369,6 +371,10 @@ export function WhiteboardCanvas({
         clientX: number;
         clientY: number;
         world: Vec2;
+        /** A finger's hold, or a mouse's right-click or a key. */
+        by: "touch" | "pointer";
+        /** The locked object the hold was on: its Unlock row. */
+        unlockId: string | null;
       } & BoardMenuPlacement)
     | null
   >(null);
@@ -1330,10 +1336,18 @@ export function WhiteboardCanvas({
     [viewportRectRef]
   );
   const openBoardMenu = useCallback(
-    (at: { clientX: number; clientY: number; world: Vec2 }) => {
+    (at: { clientX: number; clientY: number; world: Vec2 }, by: "touch" | "pointer" = "touch") => {
       const rect = viewportRectRef.current;
       if (!rect || useCanvasStore.getState().presentationFrameIndex !== null) return;
+      // A hold on a locked object (a finger can't select one that's in
+      // the background, such as a locked frame's body): Unlock it there.
+      const locked =
+        !readOnly && by === "touch"
+          ? topLockedAt(objectsRef.current, at.world, objectsByIdRef.current)
+          : null;
       setBoardMenu({
+        by,
+        unlockId: locked?.id ?? null,
         x: at.clientX - rect.left,
         y: at.clientY - rect.top,
         ...boardMenuPlacement(
@@ -1352,7 +1366,24 @@ export function WhiteboardCanvas({
         world: at.world,
       });
     },
-    [viewportRectRef, viewportRef, boardRole]
+    [viewportRectRef, viewportRef, boardRole, readOnly, objectsRef, objectsByIdRef]
+  );
+  // A mouse's right-click on bare board (a wider board's: a compact one
+  // keeps the browser's menu there): the board menu at the pointer. With
+  // Select (or nothing to arm, for a viewer); another tool keeps the
+  // browser's menu, as its press drew or made something.
+  const openBoardMenuAtPointer = useCallback(
+    (e: MouseEvent) => {
+      const s = useCanvasStore.getState();
+      if (s.presentationFrameIndex !== null || (!readOnly && s.tool !== "select")) return false;
+      if (s.marquee) s.setMarquee(null);
+      openBoardMenu(
+        { clientX: e.clientX, clientY: e.clientY, world: clientToWorld(e.clientX, e.clientY) },
+        "pointer"
+      );
+      return true;
+    },
+    [readOnly, openBoardMenu, clientToWorld]
   );
 
   // The canvas pointer state machine owns the three viewport pointer
@@ -1445,13 +1476,15 @@ export function WhiteboardCanvas({
   // Long-press menu gate, read when the hold completes. The press itself
   // selected the object (the pointer machine), so an empty selection
   // means it landed on bare board — no menu there.
+  // A viewer or a commenter gets it too, from a right-click or a key (a
+  // finger's hold on an object is their board menu's): Copy, Zoom to
+  // selection, Open link.
   const canOpenObjectMenu = useCallback(() => {
     const s = useCanvasStore.getState();
     return (
-      !readOnly &&
       presentationFrameIndex === null &&
       editingObjectId === null &&
-      s.tool === "select" &&
+      (s.tool === "select" || readOnly) &&
       s.selection.length > 0 &&
       !s.marquee &&
       !s.resize &&
@@ -1775,6 +1808,42 @@ export function WhiteboardCanvas({
   // path can tear down an in-flight lasso via the refs the machine
   // owns. The shortcuts also reference the same drag/resize/etc.
   // ephemeral state so they can self-suppress mid-gesture. The returned
+  // The object menu's keyboard opener (Shift+F10, the Menu key).
+  const objectMenuApiRef = useRef<ObjectMenuApi | null>(null);
+  const showShortcuts = useCallback(
+    () => useBoardChromeStore.getState().openSheet("shortcuts"),
+    []
+  );
+  // Shift+F10 or the Menu key: the selection's menu by the selection (its
+  // middle, kept inside the board), or with nothing selected the board
+  // menu in the board's middle.
+  const openKeyboardMenu = useCallback(() => {
+    const rect = viewportRectRef.current;
+    const api = objectMenuApiRef.current;
+    if (!rect || !api) return;
+    const s = useCanvasStore.getState();
+    const byId = objectsByIdRef.current;
+    let box: Rect | null = null;
+    for (const id of s.selection) {
+      const o = byId.get(id);
+      if (o) box = box ? rectUnion(box, normalizedRect(o)) : normalizedRect(o);
+    }
+    const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
+    if (box && canOpenObjectMenu()) {
+      const mid = worldToScreen({ x: box.x + box.w / 2, y: box.y + box.h / 2 }, s.camera);
+      api.openAt({
+        clientX: clamp(rect.left + mid.x, rect.left + 8, rect.right - 8),
+        clientY: clamp(rect.top + mid.y, rect.top + 8, rect.bottom - 8),
+      });
+      return;
+    }
+    if (s.selection.length > 0) return;
+    const clientX = rect.left + rect.width / 2;
+    const clientY = rect.top + rect.height / 2;
+    api.expectContextMenu();
+    openBoardMenu({ clientX, clientY, world: clientToWorld(clientX, clientY) }, "pointer");
+  }, [viewportRectRef, canOpenObjectMenu, openBoardMenu, clientToWorld]);
+
   // actions are those same handlers, for the phone buttons and the
   // long-press menu (a phone has no Delete key or Cmd+Z), plus the
   // board's own edits above: together, the board's edit API. Wired after
@@ -1833,6 +1902,9 @@ export function WhiteboardCanvas({
       tidyUp: onTidyUp,
     },
     pastePoint,
+    fitRect: boardView.fitRect,
+    onShowShortcuts: showShortcuts,
+    onKeyboardMenu: openKeyboardMenu,
   });
 
   // A compact board's Style and More are the selection's: they close as it
@@ -2212,6 +2284,13 @@ export function WhiteboardCanvas({
     [quickAddSticky, chainSticky]
   );
 
+  // The board menu's Unlock, for a hold on a locked object.
+  const boardMenuUnlockId = boardMenu?.unlockId ?? null;
+  const boardMenuUnlock = useMemo(
+    () => (boardMenuUnlockId ? () => objectActions.unlockObjects([boardMenuUnlockId]) : undefined),
+    [boardMenuUnlockId, objectActions]
+  );
+
   // The board menu's rows, at the point the finger was held.
   const boardMenuActions = useMemo<BoardMenuActions>(() => {
     const at = boardMenu;
@@ -2557,21 +2636,26 @@ export function WhiteboardCanvas({
           />
         )}
 
-      {/* Touch long-press menu for the selection (editors only); on a
-          compact board, the selection bar's More sheet instead. */}
-      {!readOnly && (
-        <CanvasObjectMenu
-          viewportRef={viewportRef}
-          actions={objectActions}
-          canOpen={canOpenObjectMenu}
-          allLocked={selectionAllLocked}
-          onOpen={onObjectMenuOpen}
-          onCompactMenu={openMoreSheet}
-          reconnect={reconnectSelected}
-          table={selectedTable}
-          patchTable={patchSelectedTable}
-        />
-      )}
+      {/* The selection's menu: a finger's hold, a mouse's right-click, or
+          Shift+F10 (every role, a viewer's rows changing nothing); on a
+          compact board, an editor's selection bar More sheet instead. A
+          right-click on bare board opens the board menu (onBoardMenu). */}
+      <CanvasObjectMenu
+        viewportRef={viewportRef}
+        actions={objectActions}
+        canOpen={canOpenObjectMenu}
+        allLocked={selectionAllLocked}
+        selected={selectedObjects}
+        readOnly={readOnly}
+        onOpen={onObjectMenuOpen}
+        onCompactMenu={readOnly ? undefined : openMoreSheet}
+        onBoardMenu={openBoardMenuAtPointer}
+        toWorld={clientToWorld}
+        apiRef={objectMenuApiRef}
+        reconnect={readOnly ? undefined : reconnectSelected}
+        table={readOnly ? undefined : selectedTable}
+        patchTable={patchSelectedTable}
+      />
 
       {/* A compact board's selection sheets, opened from its selection bar
           (the page's bottom row): editors only, the guest board's too. */}
@@ -2599,7 +2683,8 @@ export function WhiteboardCanvas({
         </>
       )}
 
-      {/* Touch long-press menu for bare board (every role, its own rows). */}
+      {/* The menu for bare board: a finger's hold, a mouse's right-click
+          (every role, its own rows). */}
       <BoardContextMenu
         at={boardMenu}
         onClose={() => setBoardMenu(null)}
@@ -2608,7 +2693,11 @@ export function WhiteboardCanvas({
         selectMore={selectMore}
         onSelectMoreChange={setSelectMore}
         viewportRef={viewportRef}
+        onUnlock={boardMenuUnlock}
+        onShowShortcuts={boardMenu?.by === "pointer" ? showShortcuts : undefined}
       />
+      {/* "?" and the board menus' Keyboard shortcuts (every role). */}
+      <ShortcutsSheet />
       <HoldRing at={holdAt} />
       {editBarShown ? (
         <EditAccessoryBar

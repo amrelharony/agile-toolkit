@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type MutableRefObject, type RefObject } from "react";
 import {
   ArrowLeftToLine,
   ArrowRightToLine,
@@ -21,29 +21,50 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { WhiteboardObject, WhiteboardTable } from "@/lib/stores/workspace-types";
+import type { Vec2 } from "@/lib/geometry/bbox";
+import { isTextEntryTarget } from "@/lib/whiteboard/keyboard";
 import type { CanvasObjectActions } from "../hooks/use-canvas-shortcuts";
 import { useTableEdit } from "../hooks/use-table-edit";
 import { isCanvasLongPress } from "../hooks/use-canvas-touch-gestures";
 import {
-  OBJECT_MENU_ACTIONS,
+  availableGroups,
+  objectMenuFacts,
+  objectMenuGroups,
   useSelectionActions,
-  type SelectionAction,
+  type ObjectMenuGroup,
 } from "../hooks/use-selection-actions";
 import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 import { useBoardPortal } from "./board-portal-host";
 import { BOARD_Z } from "../lib/layers";
 import { objectIdOf } from "../lib/board-hit-test";
+import { OBJECT_MENU_ITEM, ObjectMenuGroups } from "./object-menu-rows";
+
+/**
+ * How the board opens the menu from the keyboard (Shift+F10, the Menu
+ * key): at a point on screen, by the selection. `expectContextMenu` is for
+ * when the board menu opened instead: the browser's own `contextmenu`
+ * that follows the key is then let go by, without opening anything.
+ */
+export interface ObjectMenuApi {
+  openAt: (at: { clientX: number; clientY: number }) => void;
+  expectContextMenu: () => void;
+}
 
 interface CanvasObjectMenuProps {
   /** The board viewport the long-press `contextmenu` bubbles to. */
   viewportRef: RefObject<HTMLDivElement | null>;
   /** The board's own shortcut handlers (see useCanvasShortcuts). */
   actions: CanvasObjectActions;
-  /** Read when a long-press lands: true when there's a selection to act
-   * on and nothing else owns the gesture (select tool, no editor open). */
+  /** Read when a long-press or a right-click lands: true when there's a
+   * selection to act on and nothing else owns the gesture (select tool,
+   * no editor open). */
   canOpen: () => boolean;
   /** Every selected object is locked, so the lock item reads "Unlock". */
   allLocked: boolean;
+  /** The selected objects: which rows the menu has (objectMenuGroups). */
+  selected?: readonly WhiteboardObject[];
+  /** A viewer or a commenter: only the rows that change nothing. */
+  readOnly?: boolean;
   /** Runs as the menu opens (the caller ends the drag the press began). */
   onOpen?: () => void;
   /**
@@ -52,6 +73,16 @@ interface CanvasObjectMenuProps {
    * (after onOpen). Left out, a compact board opens the menu as any other.
    */
   onCompactMenu?: () => void;
+  /**
+   * A mouse's right-click on bare board, on a wider board: opens the
+   * board menu there and returns true, or returns false to leave the
+   * browser's own menu.
+   */
+  onBoardMenu?: (e: MouseEvent) => boolean;
+  /** Screen to board coordinates: a right-click's Paste here lands there. */
+  toWorld?: (clientX: number, clientY: number) => Vec2;
+  /** Filled with the menu's keyboard opener (ObjectMenuApi). */
+  apiRef?: MutableRefObject<ObjectMenuApi | null>;
   /**
    * With one connector selected: Reconnect start ("from") or end ("to"),
    * which then waits for a tap on the object that end goes to.
@@ -66,30 +97,40 @@ interface CanvasObjectMenuProps {
   patchTable?: (patch: Partial<WhiteboardObject>) => void;
 }
 
-/** Touch rows reach 44 px; desktop never opens this menu. */
-const ITEM = "pointer-coarse:min-h-11";
-/** Delete, set apart in the danger colour. */
-const DESTRUCTIVE_ITEM = `${ITEM} text-danger focus:bg-danger/10 focus:text-danger`;
+/** A touch row, a separator between groups, and the menu's padding. */
+const ROW_H = 44;
+const SEPARATOR_H = 9;
+const MENU_PADDING = 17;
 
-function MenuItem({ action }: { action: SelectionAction }) {
-  const Icon = action.icon;
-  return (
-    <DropdownMenuItem
-      className={action.destructive ? DESTRUCTIVE_ITEM : ITEM}
-      onSelect={action.run}
-    >
-      <Icon aria-hidden="true" />
-      {action.label}
-    </DropdownMenuItem>
-  );
+/**
+ * The menu's height with 44 px touch rows: one row per action, one for a
+ * group under a row of its own (Arrange ▸), a separator between groups,
+ * and `extra` (a connector's or a table's rows).
+ */
+export function objectMenuHeight(groups: readonly ObjectMenuGroup[], extra = 0): number {
+  const rows = groups.reduce((n, g) => n + (g.submenu ? 1 : g.ids.length), 0);
+  return rows * ROW_H + Math.max(groups.length - 1, 0) * SEPARATOR_H + MENU_PADDING + extra;
 }
 
-/** The menu's height with 44 px rows: six rows, a separator, padding. */
-export const TOUCH_MENU_HEIGHT = 290;
+/** A connector's two Reconnect rows and their separator. */
+const CONNECTOR_ROWS_H = 2 * ROW_H + SEPARATOR_H;
+/** A table's six rows, the width's label over its two, and their separator. */
+const TABLE_ROWS_H = 6 * ROW_H + 32 + SEPARATOR_H;
+
+/** The menu for one unlocked, ungrouped object: its usual height. */
+export const TOUCH_MENU_HEIGHT = objectMenuHeight(
+  objectMenuGroups({
+    readOnly: false,
+    allLocked: false,
+    canGroup: false,
+    canUngroup: false,
+    hasLink: false,
+  })
+);
 /** With a connector's two Reconnect rows and their separator. */
-export const CONNECTOR_MENU_HEIGHT = TOUCH_MENU_HEIGHT + 2 * 44 + 9;
+export const CONNECTOR_MENU_HEIGHT = TOUCH_MENU_HEIGHT + CONNECTOR_ROWS_H;
 /** With a table's six rows, the width's label over its two, and their separator. */
-export const TABLE_MENU_HEIGHT = TOUCH_MENU_HEIGHT + 6 * 44 + 32 + 9;
+export const TABLE_MENU_HEIGHT = TOUCH_MENU_HEIGHT + TABLE_ROWS_H;
 
 /**
  * A table's rows, columns and column widths: the More sheet's Table group
@@ -108,7 +149,7 @@ function TableItems({
   const n = t.col + 1;
   const row = (label: string, Icon: LucideIcon, change: Partial<WhiteboardObject> | null) => (
     <DropdownMenuItem
-      className={ITEM}
+      className={OBJECT_MENU_ITEM}
       disabled={!change}
       onSelect={(e) => {
         e.preventDefault();
@@ -159,57 +200,132 @@ export function objectMenuSide(
 }
 
 /**
- * The long-press menu for the selection on touch screens. A finger held
- * on an object selects it (the pointer machine) and, after the hold,
- * use-canvas-touch-gestures dispatches a marked `contextmenu` at the
- * touch point; this opens a menu there with the actions a keyboard user
- * reaches by shortcut. Every item calls the same handler as its key; the
- * items and their labels come from useSelectionActions. A connector's
- * menu adds Reconnect start and end (`reconnect`); a table's, its rows,
- * columns and column widths (`table`).
+ * Where a right-click keeps the browser's own menu: a field or a text
+ * being edited (its spelling, Paste), an embed's frame (its page's own
+ * menu), and the board's bars, which are controls rather than board.
+ */
+export function keepsBrowserMenu(target: EventTarget | null): boolean {
+  if (isTextEntryTarget(target)) return true;
+  if (typeof Element === "undefined" || !(target instanceof Element)) return false;
+  return !!target.closest("iframe, input, textarea, [contenteditable='true'], [data-board-bar]");
+}
+
+/** Bare board: the viewport, its grid, or a part marked empty. */
+function isBareBoard(target: EventTarget | null, viewport: HTMLElement): boolean {
+  return (
+    target === viewport ||
+    target === viewport.firstChild ||
+    (target instanceof Element && target.hasAttribute("data-canvas-empty"))
+  );
+}
+
+/** How the menu was opened: a finger's hold, or a mouse or a key. */
+type OpenedBy = "touch" | "pointer";
+
+/**
+ * The selection's menu, the one list of what can be done to it, wherever
+ * it's asked for:
  *
- * A mouse right-click isn't marked, so it keeps the browser's own menu
- * and desktop behaves exactly as before. On a compact board both open
- * the selection bar's More sheet instead (onCompactMenu), which has
- * these actions and the rest.
+ *  - A finger held on an object selects it (the pointer machine) and,
+ *    after the hold, use-canvas-touch-gestures dispatches a marked
+ *    `contextmenu` at the touch point; the menu opens there, above the
+ *    finger.
+ *  - A mouse's right-click on an object (its press selected it) opens it
+ *    at the pointer, with each row's key printed at its end; on bare board
+ *    the board menu opens instead (onBoardMenu). Shift+right-click, a
+ *    field or an editor, an embed and the board's bars keep the
+ *    browser's own menu.
+ *  - Shift+F10 or the Menu key opens it by the selection (apiRef).
+ *
+ * The rows come from objectMenuGroups and useSelectionActions: each runs
+ * the same handler as its key. A connector's menu adds Reconnect start
+ * and end (`reconnect`); a table's, its rows, columns and column widths
+ * (`table`). On a compact board the selection bar's More sheet opens
+ * instead (onCompactMenu), which has these actions and the rest.
  */
 export function CanvasObjectMenu({
   viewportRef,
   actions,
   canOpen,
   allLocked,
+  selected = [],
+  readOnly = false,
   onOpen,
   onCompactMenu,
+  onBoardMenu,
+  toWorld,
+  apiRef,
   reconnect,
   table,
   patchTable,
 }: CanvasObjectMenuProps) {
-  // Where the menu is anchored, in viewport px, and where the finger was
-  // held on the screen (its clientY and the screen's height); null while
-  // closed.
-  const [at, setAt] = useState<{ x: number; y: number; clientY: number; screenH: number } | null>(
-    null
-  );
-  const items = useSelectionActions(actions, { allLocked });
-  const menu = OBJECT_MENU_ACTIONS.map((id) => items[id]);
+  // Where the menu is anchored, in viewport px, where it was asked for on
+  // the screen (its clientY and the screen's height), how, and where on
+  // the board (Paste here); null while closed.
+  const [at, setAt] = useState<{
+    x: number;
+    y: number;
+    clientY: number;
+    screenH: number;
+    by: OpenedBy;
+    world: Vec2 | null;
+  } | null>(null);
+  const items = useSelectionActions(actions, { allLocked, pasteAt: at?.world ?? null });
+  const groups = availableGroups(objectMenuGroups(objectMenuFacts(selected, readOnly)), items);
   const host = useBoardPortal();
-  const tableRows = !!table && !!patchTable;
-  const menuHeight = reconnect
-    ? CONNECTOR_MENU_HEIGHT
-    : tableRows
-      ? TABLE_MENU_HEIGHT
-      : TOUCH_MENU_HEIGHT;
+  const showReconnect = !readOnly && !!reconnect;
+  const tableRows = !readOnly && !!table && !!patchTable;
+  const menuHeight = objectMenuHeight(
+    groups,
+    (showReconnect ? CONNECTOR_ROWS_H : 0) + (tableRows ? TABLE_ROWS_H : 0)
+  );
   // The side from the menu's height as it renders, not as the hold's
   // listener last saw it: a hold that selects what it's on (a table or a
   // connector whose press was the board's) opens the menu before the
   // board renders with that selection's rows.
   const side = at ? objectMenuSide(at.clientY, at.screenH, menuHeight) : "top";
+  // When a key opened a menu: the browser's own `contextmenu` that the
+  // Menu key (or Shift+F10) sends after it is let go by.
+  const keyOpenedAtRef = useRef(-Infinity);
+
+  const latest = useRef({ canOpen, onOpen, onCompactMenu, onBoardMenu, toWorld });
+  latest.current = { canOpen, onOpen, onCompactMenu, onBoardMenu, toWorld };
 
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
+    const openAt = (clientX: number, clientY: number, by: OpenedBy, world: Vec2 | null) => {
+      const rect = el.getBoundingClientRect();
+      setAt({
+        x: clientX - rect.left,
+        y: clientY - rect.top,
+        clientY,
+        screenH: window.innerHeight,
+        by,
+        world,
+      });
+      latest.current.onOpen?.();
+    };
+    if (apiRef) {
+      apiRef.current = {
+        openAt: ({ clientX, clientY }) => {
+          keyOpenedAtRef.current = performance.now();
+          openAt(clientX, clientY, "pointer", null);
+        },
+        expectContextMenu: () => {
+          keyOpenedAtRef.current = performance.now();
+        },
+      };
+    }
     const onContextMenu = (e: MouseEvent) => {
+      const { canOpen, onOpen, onCompactMenu, onBoardMenu, toWorld } = latest.current;
       const longPress = isCanvasLongPress(e);
+      if (!longPress && performance.now() - keyOpenedAtRef.current < 800) {
+        // The key's own menu event: its menu is open already.
+        keyOpenedAtRef.current = -Infinity;
+        e.preventDefault();
+        return;
+      }
       if (onCompactMenu && isCompactBoardViewport()) {
         // A right-click on bare board keeps the browser's menu.
         if ((!longPress && objectIdOf(e.target) === null) || !canOpen()) return;
@@ -218,21 +334,31 @@ export function CanvasObjectMenu({
         onCompactMenu();
         return;
       }
-      if (!longPress || !canOpen()) return;
-      e.preventDefault();
-      const rect = el.getBoundingClientRect();
-      setAt({
-        x: e.clientX - rect.left,
-        y: e.clientY - rect.top,
-        clientY: e.clientY,
-        screenH: window.innerHeight,
-      });
-      onOpen?.();
+      if (longPress) {
+        if (!canOpen()) return;
+        e.preventDefault();
+        openAt(e.clientX, e.clientY, "touch", toWorld?.(e.clientX, e.clientY) ?? null);
+        return;
+      }
+      // A mouse's right-click: Shift, a field, an editor, an embed or a
+      // bar keep the browser's menu.
+      if (e.shiftKey || keepsBrowserMenu(e.target)) return;
+      if (objectIdOf(e.target) !== null) {
+        if (!canOpen()) return;
+        e.preventDefault();
+        openAt(e.clientX, e.clientY, "pointer", toWorld?.(e.clientX, e.clientY) ?? null);
+        return;
+      }
+      if (isBareBoard(e.target, el) && onBoardMenu?.(e)) e.preventDefault();
     };
     el.addEventListener("contextmenu", onContextMenu);
-    return () => el.removeEventListener("contextmenu", onContextMenu);
-  }, [viewportRef, canOpen, onOpen, onCompactMenu]);
+    return () => {
+      el.removeEventListener("contextmenu", onContextMenu);
+      if (apiRef) apiRef.current = null;
+    };
+  }, [viewportRef, apiRef]);
 
+  const byPointer = at?.by === "pointer";
   return (
     <DropdownMenu
       open={at !== null}
@@ -265,13 +391,15 @@ export function CanvasObjectMenu({
         // the menu's z-modal and win only by stylesheet order. Radix
         // copies this onto its positioning wrapper.
         style={{ zIndex: BOARD_Z.objectMenu }}
-        // A compact board's More sheet stands in for it.
-        className="compact-board:!hidden"
-        // Above the finger, so the hand doesn't hide it (flips below near
-        // the top edge); beside it on a short screen (objectMenuSide).
-        side={side}
-        align="center"
-        sideOffset={12}
+        // A compact board's More sheet stands in for it (an editor's).
+        className={onCompactMenu ? "min-w-[14rem] compact-board:!hidden" : "min-w-[14rem]"}
+        // A mouse's or a key's: below and right of the point, as a
+        // desktop menu opens. A finger's: above it, so the hand doesn't
+        // hide it (flips below near the top edge); beside it on a short
+        // screen (objectMenuSide).
+        side={byPointer ? "bottom" : side}
+        align={byPointer ? "start" : "center"}
+        sideOffset={byPointer ? 2 : 12}
         collisionPadding={8}
         // Taps after a long-press can move focus to the board; only an
         // outside press, Esc or a pick should close the menu.
@@ -283,31 +411,27 @@ export function CanvasObjectMenu({
           viewportRef.current?.focus({ preventScroll: true });
         }}
       >
-        {menu
-          .filter((a) => !a.destructive)
-          .map((a) => (
-            <MenuItem key={a.id} action={a} />
-          ))}
-        {reconnect && (
+        <ObjectMenuGroups groups={groups.filter((g) => g.id !== "delete")} items={items} />
+        {showReconnect && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem className={ITEM} onSelect={() => reconnect("from")}>
+            <DropdownMenuItem className={OBJECT_MENU_ITEM} onSelect={() => reconnect?.("from")}>
               <ArrowLeftToLine aria-hidden="true" />
               Reconnect start
             </DropdownMenuItem>
-            <DropdownMenuItem className={ITEM} onSelect={() => reconnect("to")}>
+            <DropdownMenuItem className={OBJECT_MENU_ITEM} onSelect={() => reconnect?.("to")}>
               <ArrowRightToLine aria-hidden="true" />
               Reconnect end
             </DropdownMenuItem>
           </>
         )}
-        {table && patchTable && <TableItems table={table} patch={patchTable} />}
-        <DropdownMenuSeparator />
-        {menu
-          .filter((a) => a.destructive)
-          .map((a) => (
-            <MenuItem key={a.id} action={a} />
-          ))}
+        {tableRows && table && patchTable && <TableItems table={table} patch={patchTable} />}
+        {groups.some((g) => g.id === "delete") && (
+          <>
+            <DropdownMenuSeparator />
+            <ObjectMenuGroups groups={groups.filter((g) => g.id === "delete")} items={items} />
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

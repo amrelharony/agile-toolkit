@@ -3,6 +3,8 @@
 import type { RefObject } from "react";
 import {
   ClipboardPaste,
+  Keyboard,
+  LockOpen,
   Maximize2,
   MessageCircle,
   MessageSquareText,
@@ -188,9 +190,12 @@ const ROWS: Record<
 interface BoardContextMenuProps {
   /** Where the finger was held, in board viewport px, and where the menu
    * goes around it (boardMenuPlacement; inside the board unless said);
-   * null while closed. */
+   * null while closed. `by: "pointer"`: a mouse's right-click or a key
+   * opened it, so it opens below and right of the point, as a desktop
+   * menu does. */
   at:
-    | ({ x: number; y: number } & Pick<BoardMenuPlacement, "side"> & Partial<BoardMenuPlacement>)
+    | ({ x: number; y: number; by?: "touch" | "pointer" } & Pick<BoardMenuPlacement, "side"> &
+        Partial<BoardMenuPlacement>)
     | null;
   onClose: () => void;
   role: BoardRole;
@@ -200,15 +205,23 @@ interface BoardContextMenuProps {
   onSelectMoreChange: (on: boolean) => void;
   /** The board viewport: the menu stays inside it and focus returns to it. */
   viewportRef: RefObject<HTMLDivElement | null>;
+  /**
+   * The hold landed on a locked object, which a finger can't select (it
+   * stays in the background): an Unlock row for it, first.
+   */
+  onUnlock?: () => void;
+  /** Opens the keyboard shortcuts: a row for it, last (a mouse's menu only). */
+  onShowShortcuts?: () => void;
 }
 
 /**
- * The long-press menu for bare board on touch screens: a finger held on
- * the board (the pointer machine's touch press) opens it where it was
- * held, as the object menu opens for a selection. Its rows reach what a
- * mouse user does by right-click, shortcut or toolbar: paste, add a
- * sticky or text there, comment, cursor chat and reactions, select all
- * or Select more, fit.
+ * The menu for bare board: a finger held on the board (the pointer
+ * machine's touch press) opens it where it was held, as the object menu
+ * opens for a selection, and so does a mouse's right-click there on a
+ * wider board, or Shift+F10 with nothing selected. Its rows: paste, add
+ * a sticky or text there, comment, cursor chat and reactions, select all
+ * or Select more, fit; Unlock first for a hold on a locked object (a
+ * finger's way to it), and the keyboard shortcuts last for a mouse.
  *
  * Portalled into the board's portal host (board-portal-host), which
  * carries the board's theme; it keeps the theme class (`board-stage`) for
@@ -223,9 +236,12 @@ export function BoardContextMenu({
   selectMore,
   onSelectMoreChange,
   viewportRef,
+  onUnlock,
+  onShowShortcuts,
 }: BoardContextMenuProps) {
   const groups = boardMenuItems(role);
   const onScreen = at?.within === "screen";
+  const byPointer = at?.by === "pointer";
   const host = useBoardPortal();
   return (
     <DropdownMenu
@@ -257,9 +273,9 @@ export function BoardContextMenu({
         // Over the board's own layers; inline for the reason the object
         // menu gives (cn() doesn't know the theme's named z values).
         style={{ zIndex: BOARD_Z.boardMenu }}
-        side={at?.side ?? "top"}
-        align="center"
-        sideOffset={SIDE_OFFSET}
+        side={byPointer ? "bottom" : (at?.side ?? "top")}
+        align={byPointer ? "start" : "center"}
+        sideOffset={byPointer ? 2 : SIDE_OFFSET}
         collisionBoundary={onScreen ? undefined : viewportRef.current}
         collisionPadding={onScreen ? 8 : (at?.padding ?? BOARD_MENU_COLLISION_PADDING)}
         onFocusOutside={(e) => e.preventDefault()}
@@ -274,6 +290,15 @@ export function BoardContextMenu({
           }
         }}
       >
+        {onUnlock && (
+          <>
+            <DropdownMenuItem className={ITEM} onSelect={onUnlock}>
+              <LockOpen aria-hidden="true" />
+              Unlock
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
         {groups.map((group, i) => (
           <DropdownMenuGroup key={group.join("-")}>
             {i > 0 && <DropdownMenuSeparator />}
@@ -317,6 +342,12 @@ export function BoardContextMenu({
             })}
           </DropdownMenuGroup>
         ))}
+        {onShowShortcuts && (
+          <DropdownMenuItem className={ITEM} onSelect={onShowShortcuts}>
+            <Keyboard aria-hidden="true" />
+            Keyboard shortcuts
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

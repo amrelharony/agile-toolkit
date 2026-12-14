@@ -1,0 +1,301 @@
+/**
+ * One object menu everywhere (canvas round 2 PR 7), on the whole board
+ * with a mouse and a keyboard:
+ *
+ *  - A right-click on an object opens the object menu at the pointer, each
+ *    row's key printed at its end; on bare board, the board menu. Shift+
+ *    right-click, a field or an editor, an embed and the property bar keep
+ *    the browser's own menu.
+ *  - Shift+F10 (or the Menu key) opens it by the selection, and the
+ *    browser's `contextmenu` that follows the key opens nothing more.
+ *  - "?" opens the keyboard shortcuts; so does the board menu's row.
+ *  - A viewer gets the rows that change nothing: Copy, Zoom to selection.
+ *  - A link card's or an embed's web address: Open link, in a new tab that
+ *    can't reach back, never a javascript: one.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cardFixture, stickyFixture } from "./object-fixtures";
+import { pointerAt, stubBoardLayout } from "./touch-harness";
+
+vi.mock("@/lib/auth/auth-provider", () => ({
+  useAuthOptional: () => ({ status: "anonymous", user: null }),
+}));
+vi.mock("@/lib/utils/toast", () => ({
+  toast: Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
+}));
+vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
+
+import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
+import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+
+const BOARD = "board-menu";
+const s1 = stickyFixture({ id: "s1", boardId: BOARD, x: 100, y: 100, w: 100, h: 100, z: 1 });
+const s2 = stickyFixture({ id: "s2", boardId: BOARD, x: 400, y: 300, w: 100, h: 100, z: 2 });
+
+let restoreLayout: () => void;
+
+function setBoard(objects: WhiteboardObject[], selection: string[] = []) {
+  useWorkspaceStore.setState({ whiteboardObjects: objects });
+  useCanvasStore.setState({
+    activeBoardId: BOARD,
+    selection,
+    tool: "select",
+    editingObjectId: null,
+    camera: { x: 0, y: 0, zoom: 1 },
+    drag: null,
+    resize: null,
+    rotation: null,
+    marquee: null,
+    drawing: null,
+    presentationFrameIndex: null,
+    styleClip: null,
+  });
+}
+
+beforeEach(() => {
+  restoreLayout = stubBoardLayout();
+  localStorage.clear();
+  useBoardChromeStore.setState({ sheet: null, selectMore: false });
+  setBoard([s1, s2]);
+});
+
+afterEach(() => {
+  cleanup();
+  restoreLayout();
+  vi.restoreAllMocks();
+});
+
+const board = () => screen.getByRole("application");
+const objectEl = (id: string) =>
+  document.querySelector<HTMLElement>(`[data-canvas-object-id="${id}"]`)!;
+const state = () => useCanvasStore.getState();
+
+/** A mouse's right-click on `el` at (x, y): its press, then its menu event. */
+function rightClick(el: Element, x: number, y: number, init: MouseEventInit = {}) {
+  fireEvent(el, pointerAt("pointerdown", "mouse", x, y, { button: 2, buttons: 2, ...init }));
+  const e = new MouseEvent("contextmenu", {
+    bubbles: true,
+    cancelable: true,
+    button: 2,
+    clientX: x,
+    clientY: y,
+    ...init,
+  });
+  act(() => {
+    el.dispatchEvent(e);
+  });
+  fireEvent(el, pointerAt("pointerup", "mouse", x, y, { button: 2, ...init }));
+  return e;
+}
+
+/** A menu row's own words, without the key printed at its end. */
+const rowLabel = (el: Element) =>
+  Array.from(el.childNodes)
+    .filter((n) => n.nodeType === Node.TEXT_NODE)
+    .map((n) => n.textContent)
+    .join("");
+
+describe("a right-click on an object", () => {
+  it("selects it and opens its menu at the pointer, with each row's key", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    const e = rightClick(objectEl("s2"), 450, 350);
+    expect(e.defaultPrevented).toBe(true);
+    expect(state().selection).toEqual(["s2"]);
+    // The press ended as the menu opened: the object doesn't follow.
+    expect(state().drag).toBeNull();
+    const menu = screen.getByRole("menu", { name: "Object actions" });
+    // Below and right of the pointer, as a desktop menu opens.
+    expect(menu).toHaveAttribute("data-side", "bottom");
+    expect(menu).toHaveAttribute("data-align", "start");
+    const rows = within(menu).getAllByRole("menuitem");
+    expect(rows.map(rowLabel)).toEqual([
+      "Cut",
+      "Copy",
+      "Paste here",
+      "Duplicate",
+      "Copy style",
+      "Paste style",
+      "Arrange",
+      "Lock",
+      "Zoom to selection",
+      "Delete",
+    ]);
+    expect(within(rows[3]).getByText("Ctrl+D")).toBeInTheDocument();
+    expect(rows[3]).toHaveAttribute("aria-keyshortcuts", "Control+D");
+    expect(within(rows[8]).getByText("Shift+2")).toBeInTheDocument();
+  });
+
+  it("runs the board's own handlers, Arrange's a level down", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    rightClick(objectEl("s1"), 150, 150);
+    const menu = screen.getByRole("menu", { name: "Object actions" });
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Arrange" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Bring forward" }));
+    // One step: past the next object it overlaps, which is none here,
+    // so it keeps its place below s2.
+    const z = (id: string) =>
+      (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id)!.z;
+    expect(z("s1")).toBeLessThan(z("s2"));
+    rightClick(objectEl("s1"), 150, 150);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Duplicate" }));
+    expect(useWorkspaceStore.getState().whiteboardObjects).toHaveLength(3);
+  });
+
+  it("keeps the browser's menu with Shift, and on the property bar", () => {
+    setBoard([s1, s2], ["s1"]);
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    // (Its Shift press would take s1 out of the selection: the menu event alone.)
+    const shifted = new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      button: 2,
+      shiftKey: true,
+    });
+    act(() => {
+      objectEl("s1").dispatchEvent(shifted);
+    });
+    expect(shifted.defaultPrevented).toBe(false);
+    expect(screen.queryByRole("menu")).toBeNull();
+    const bar = screen.getByRole("toolbar", { name: "Object properties" });
+    const control = within(bar).getAllByRole("button")[0];
+    const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+    act(() => {
+      control.dispatchEvent(e);
+    });
+    expect(e.defaultPrevented).toBe(false);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("keeps the browser's menu in a field or an editor on the board", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    const field = document.createElement("textarea");
+    objectEl("s1").append(field);
+    const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+    act(() => {
+      field.dispatchEvent(e);
+    });
+    expect(e.defaultPrevented).toBe(false);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("gives a viewer what changes nothing", () => {
+    setBoard([s1, s2], ["s1"]);
+    render(<WhiteboardCanvas boardId={BOARD} readOnly />);
+    rightClick(objectEl("s1"), 150, 150);
+    const menu = screen.getByRole("menu", { name: "Object actions" });
+    expect(within(menu).getAllByRole("menuitem").map(rowLabel)).toEqual([
+      "Copy",
+      "Zoom to selection",
+    ]);
+  });
+});
+
+describe("Open link", () => {
+  it("opens a link card's address in a new tab that can't reach back", () => {
+    const card = cardFixture({
+      id: "c1",
+      boardId: BOARD,
+      x: 400,
+      y: 100,
+      w: 200,
+      h: 120,
+      description: "https://example.test/story",
+    });
+    setBoard([s1, card], ["c1"]);
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    rightClick(objectEl("c1"), 450, 150);
+    const menu = screen.getByRole("menu", { name: "Object actions" });
+    const rows = within(menu).getAllByRole("menuitem");
+    expect(rowLabel(rows[0])).toBe("Open link");
+    fireEvent.click(rows[0]);
+    expect(open).toHaveBeenCalledWith(
+      "https://example.test/story",
+      "_blank",
+      "noopener,noreferrer"
+    );
+  });
+
+  it("never for a javascript: or data: address", () => {
+    for (const description of ["javascript:alert(1)", "data:text/html,hi"]) {
+      const card = cardFixture({ id: "c1", boardId: BOARD, x: 400, y: 100, description });
+      setBoard([card], ["c1"]);
+      render(<WhiteboardCanvas boardId={BOARD} />);
+      rightClick(objectEl("c1"), 450, 150);
+      const menu = screen.getByRole("menu", { name: "Object actions" });
+      expect(within(menu).queryByRole("menuitem", { name: "Open link" })).toBeNull();
+      cleanup();
+    }
+  });
+});
+
+describe("a right-click on bare board", () => {
+  it("opens the board menu there, with the keyboard shortcuts last", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    const e = rightClick(board(), 650, 80);
+    expect(e.defaultPrevented).toBe(true);
+    const menu = screen.getByRole("menu", { name: "Board actions" });
+    expect(menu).toHaveAttribute("data-side", "bottom");
+    expect(screen.queryByRole("menu", { name: "Object actions" })).toBeNull();
+    // No marquee left running from the right button's press.
+    expect(state().marquee).toBeNull();
+    const rows = within(menu).getAllByRole("menuitem");
+    expect(rowLabel(rows[rows.length - 1])).toBe("Keyboard shortcuts");
+    fireEvent.click(rows[rows.length - 1]);
+    expect(useBoardChromeStore.getState().sheet).toBe("shortcuts");
+    expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeInTheDocument();
+  });
+
+  it("keeps the browser's menu while another tool is armed", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => state().setTool("rect"));
+    const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+    act(() => {
+      board().dispatchEvent(e);
+    });
+    expect(e.defaultPrevented).toBe(false);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+});
+
+describe("the keyboard", () => {
+  it("Shift+F10 opens the selection's menu, and the browser's menu event after it opens nothing", () => {
+    setBoard([s1, s2], ["s2"]);
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    fireEvent.keyDown(board(), { key: "F10", shiftKey: true });
+    const menu = screen.getByRole("menu", { name: "Object actions" });
+    expect(menu).toBeInTheDocument();
+    const follow = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 0 });
+    act(() => {
+      board().dispatchEvent(follow);
+    });
+    expect(follow.defaultPrevented).toBe(true);
+    expect(screen.queryByRole("menu", { name: "Board actions" })).toBeNull();
+  });
+
+  it("the Menu key with nothing selected opens the board menu", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    fireEvent.keyDown(board(), { key: "ContextMenu" });
+    expect(screen.getByRole("menu", { name: "Board actions" })).toBeInTheDocument();
+  });
+
+  it("? opens the keyboard shortcuts, for a viewer too", () => {
+    render(<WhiteboardCanvas boardId={BOARD} readOnly />);
+    fireEvent.keyDown(board(), { key: "?", shiftKey: true });
+    expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeInTheDocument();
+  });
+
+  it("Shift+2 zooms to the selection", () => {
+    setBoard([s1, s2], ["s2"]);
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    const before = state().camera;
+    fireEvent.keyDown(board(), { key: "@", shiftKey: true, code: "Digit2" });
+    expect(state().camera).not.toEqual(before);
+    // No closer than twice the size.
+    expect(state().camera.zoom).toBeLessThanOrEqual(2);
+  });
+});
