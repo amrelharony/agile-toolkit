@@ -307,6 +307,14 @@ export const PEN_WIDTHS = [2, 3, 5, 8] as const;
 const widthLine = (w: number) => Math.min(w, 12);
 
 /**
+ * The Pen's kit row's grid: four across where its box has 20rem (a phone
+ * held upright), two by two where it hasn't (the side sheet on a phone held
+ * sideways, at most 18rem; or a large text size). Four in a narrower box
+ * would break "Highlighter" mid-word.
+ */
+export const PEN_KIT_GRID = "grid grid-cols-2 gap-1 @[20rem]:grid-cols-4";
+
+/**
  * The Pen's kit, as a row of four 44 px segments (a radiogroup: one Tab
  * stop, the arrows pick): Pen, Highlighter, Eraser, Laser. A pick arms
  * that tool, and the peek stays open on its settings.
@@ -327,30 +335,32 @@ function PenKitRow({ value, onPick }: { value: CanvasTool; onPick: (id: CanvasTo
     onPick(PEN_KIT[next]);
   };
   return (
-    <div role="radiogroup" aria-label="Pen tool" className="grid grid-cols-4 gap-1">
-      {PEN_KIT.map((id, i) => {
-        const def = toolDef(id);
-        const Icon = def.icon;
-        const on = i === picked;
-        return (
-          <button
-            key={id}
-            ref={(el) => {
-              refs.current[i] = el;
-            }}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            tabIndex={on ? 0 : -1}
-            onClick={() => onPick(id)}
-            onKeyDown={(e) => onKeyDown(e, i)}
-            className={cn(TILE, on && TILE_ON)}
-          >
-            <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-            <span className={TILE_NAME}>{def.label}</span>
-          </button>
-        );
-      })}
+    <div className="@container">
+      <div role="radiogroup" aria-label="Pen tool" className={PEN_KIT_GRID}>
+        {PEN_KIT.map((id, i) => {
+          const def = toolDef(id);
+          const Icon = def.icon;
+          const on = i === picked;
+          return (
+            <button
+              key={id}
+              ref={(el) => {
+                refs.current[i] = el;
+              }}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              tabIndex={on ? 0 : -1}
+              onClick={() => onPick(id)}
+              onKeyDown={(e) => onKeyDown(e, i)}
+              className={cn(TILE, on && TILE_ON)}
+            >
+              <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <span className={TILE_NAME}>{def.label}</span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

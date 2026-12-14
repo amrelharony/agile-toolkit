@@ -42,7 +42,7 @@ import {
 import { useBoardBottomRow } from "@/app/(tools)/canvas/hooks/use-board-bottom-row";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { PEN_DEFAULTS, useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
-import { PEN_WIDTHS, TILE_GRID } from "@/app/(tools)/canvas/components/tools-sheet";
+import { PEN_KIT_GRID, PEN_WIDTHS, TILE_GRID } from "@/app/(tools)/canvas/components/tools-sheet";
 import { DIAGRAM_SHAPE_KINDS } from "@/app/(tools)/canvas/components/objects/diagram-shape";
 import type { AmrCorner } from "@/components/agent/mascot/amr-geometry";
 
@@ -305,6 +305,14 @@ describe("ThumbDock", () => {
     const radios = within(row).getAllByRole("radio");
     expect(radios.map((r) => r.textContent)).toEqual(["Pen", "Highlighter", "Eraser", "Laser"]);
     for (const r of radios) expect(r).toHaveClass("min-h-11");
+    // Four across only where the row's box has 20rem: two by two in the
+    // side sheet of a phone held sideways (18rem at most), so no name
+    // breaks mid-word.
+    expect(row).toHaveClass(...PEN_KIT_GRID.split(" "));
+    expect(PEN_KIT_GRID).toContain("grid-cols-2");
+    expect(PEN_KIT_GRID).toContain("@[20rem]:grid-cols-4");
+    expect(PEN_KIT_GRID.split(" ")).not.toContain("grid-cols-4");
+    expect(row.parentElement).toHaveClass("@container");
     expect(radios[0]).toHaveAttribute("aria-checked", "true");
     // One Tab stop; the arrows pick, and arm, as they go.
     expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1]);
