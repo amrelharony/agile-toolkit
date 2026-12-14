@@ -59,6 +59,10 @@ vi.mock("@/lib/squads/server", () => ({
           return chain;
         },
         order: () => chain,
+        range: (...args: unknown[]) => {
+          h.filters.push(["range", ...args]);
+          return chain;
+        },
         abortSignal: () => chain,
         maybeSingle: async () => ({ data: h.error ? null : h.row, error: h.error }),
         returns: async () => ({ data: h.error ? null : h.list, error: h.error }),
@@ -294,6 +298,8 @@ describe("the guess route", () => {
     const res = await LIST_DRAFTS(req("GET", "/api/comics/guess-drafts"), { params: {} });
     expect(await res.json()).toEqual({ eps: [27, 31] });
     expect(h.filters).toContainEqual(["not", "extras_draft", "is", null]);
+    // Paged: an import can leave more drafts than one answer holds.
+    expect(h.filters).toContainEqual(["range", 0, 999]);
   });
 });
 

@@ -63,12 +63,13 @@ const ROWS = [
  * Just enough PostgREST to run the store's queries over rows, so these tests
  * check which rows come back rather than which methods were called.
  */
-function fakeClient(rows: Row[], signals: AbortSignal[] = []) {
+function fakeClient(rows: Row[], signals: AbortSignal[] = [], ranges: [number, number][] = []) {
   return {
     from: () => {
       let result = [...rows];
       let select = "";
       let single = false;
+      const orders: [string, number][] = [];
       const builder = {
         select(columns: string) {
           select = columns;
@@ -82,17 +83,30 @@ function fakeClient(rows: Row[], signals: AbortSignal[] = []) {
           result = result.filter((r) => r[column] !== null && String(r[column]) <= value);
           return builder;
         },
+        // Each order breaks the ties of the ones before it, as in SQL.
         order(column: string, opts: { ascending: boolean }) {
-          const dir = opts.ascending ? 1 : -1;
-          const sorted = [...result];
-          sorted.sort((a, b) => (String(a[column]) < String(b[column]) ? -dir : dir));
-          // Later orders only break ties here, and the test data has none.
-          if (column === "ep" && !opts.ascending) return builder;
-          result = sorted;
+          orders.push([column, opts.ascending ? 1 : -1]);
+          result = [...result].sort((a, b) => {
+            for (const [key, dir] of orders) {
+              const [x, y] = [a[key], b[key]];
+              const diff =
+                typeof x === "number" && typeof y === "number"
+                  ? x - y
+                  : String(x).localeCompare(String(y));
+              if (diff) return diff * dir;
+            }
+            return 0;
+          });
           return builder;
         },
         limit(n: number) {
           result = result.slice(0, n);
+          return builder;
+        },
+        // PostgREST's own cap too: never more than 1000 rows in one answer.
+        range(from: number, to: number) {
+          ranges.push([from, to]);
+          result = result.slice(from, Math.min(to + 1, from + 1000));
           return builder;
         },
         abortSignal(signal: AbortSignal) {
@@ -122,7 +136,16 @@ function fakeClient(rows: Row[], signals: AbortSignal[] = []) {
 function failingClient() {
   const answer = { data: null, error: { message: "connection refused" } };
   const builder: Record<string, unknown> = {};
-  for (const method of ["select", "eq", "lte", "order", "limit", "abortSignal", "returns"]) {
+  for (const method of [
+    "select",
+    "eq",
+    "lte",
+    "order",
+    "limit",
+    "range",
+    "abortSignal",
+    "returns",
+  ]) {
     builder[method] = () => builder;
   }
   builder.maybeSingle = () => Promise.resolve(answer);
@@ -220,6 +243,41 @@ describe("public reads", () => {
     ["a draft's", 30],
   ])("keeps %s quiz and tool to itself", async (_label, ep) => {
     expect(await getStoryExtras(ep)).toEqual(NO_EXTRAS);
+  });
+
+  describe("past PostgREST's 1000 rows", () => {
+    // 1626 released weekly stories, listed out of order: only the read's own order lines pages up.
+    const MANY = Array.from({ length: 1626 }, (_, i) => {
+      const ep = 1652 - i;
+      const day = String(1 + (ep % 28)).padStart(2, "0");
+      return row(ep, "weekly", `2026-${ep % 2 ? "09" : "10"}-${day}T07:00:00.000Z`);
+    });
+    const all = Array.from({ length: 1626 }, (_, i) => i + 27);
+
+    it("lists every released number, a page at a time", async () => {
+      const ranges: [number, number][] = [];
+      h.client = fakeClient(MANY, [], ranges);
+      expect(await listReleasedEps("weekly")).toEqual(all);
+      expect(ranges).toEqual([
+        [0, 999],
+        [1000, 1999],
+      ]);
+    });
+
+    it("makes a flashcard of every story and lists every one in the gallery", async () => {
+      h.client = fakeClient(MANY);
+      expect((await listStudyCards()).map((c) => c.ep)).toEqual(all);
+      const gallery = await listReleasedWeekly();
+      expect(gallery).toHaveLength(1626);
+      expect(new Set(gallery.map((s) => s.ep)).size).toBe(1626);
+    });
+
+    it("reads a short list in one go, with no pages", async () => {
+      const ranges: [number, number][] = [];
+      h.client = fakeClient(MANY, [], ranges);
+      expect(await listReleasedWeekly(52)).toHaveLength(52);
+      expect(ranges).toEqual([]);
+    });
   });
 
   it("puts a deadline on every read", async () => {

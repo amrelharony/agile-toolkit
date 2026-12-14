@@ -127,6 +127,7 @@ function fakeClient(rows: Row[]) {
           return builder;
         },
         limit: () => builder,
+        range: () => builder,
         abortSignal: () => builder,
         returns: () => builder,
         maybeSingle() {

@@ -8,17 +8,23 @@
  * Errors: 401/403 not the owner, 503 guess_unavailable.
  */
 
-import { answer, ownerRoute, refuse } from "../_owner";
+import { allRows, answer, ownerRoute, refuse } from "../_owner";
 
 export const dynamic = "force-dynamic";
 
 export const GET = ownerRoute(async ({ admin }) => {
-  const { data, error } = await admin
-    .from("comic_stories")
-    .select("ep")
-    .not("extras_draft", "is", null)
-    .order("ep", { ascending: true })
-    .returns<{ ep: number }[]>();
-  if (error) return refuse(503, "guess_unavailable");
-  return answer({ eps: (data ?? []).map((row) => row.ep) });
+  // Paged: an import can leave a draft on every one of more than a thousand stories.
+  const rows = await allRows<{ ep: number }>(
+    (from, to) =>
+      admin
+        .from("comic_stories")
+        .select("ep")
+        .not("extras_draft", "is", null)
+        .order("ep", { ascending: true })
+        .range(from, to)
+        .returns<{ ep: number }[]>(),
+    (row) => String(row.ep)
+  );
+  if (!rows) return refuse(503, "guess_unavailable");
+  return answer({ eps: rows.map((row) => row.ep) });
 });

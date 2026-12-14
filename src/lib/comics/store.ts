@@ -20,6 +20,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSquadAdminClient } from "@/lib/squads/server";
 import { NO_EXTRAS, pickableTool, readQuiz, type StoryExtras } from "./extras";
 import { NO_GUESS, readGuess, readTryAction, type StoryGuessExtras } from "./guess";
+import { PAGE_SIZE, allPages, type OrderBy, type PageableQuery } from "./paged";
 import { NO_TOTALS, readTotals, type StoryTotals } from "./stats";
 import type {
   ComicCollection,
@@ -75,6 +76,27 @@ async function read<T>(
     throw err;
   }
 }
+
+/**
+ * Every row of a list read, a page at a time (lib/comics/paged): PostgREST
+ * answers 1000 rows at most, and there are well over a thousand weekly
+ * stories. A failed page is an error like any other read's, so `read` throws.
+ */
+async function everyPage<T>(
+  query: () => PageableQuery<T>,
+  order: readonly [OrderBy, ...OrderBy[]],
+  keyOf: (row: T) => string
+): Promise<QueryResult<T[]>> {
+  let failure: unknown = null;
+  const data = await allPages(query, order, keyOf, (error) => {
+    failure = error;
+  });
+  if (data) return { data, error: null };
+  const message = (failure as { message?: unknown } | null)?.message;
+  return { data: null, error: { message: typeof message === "string" ? message : "no rows" } };
+}
+
+const byEp = (row: { ep: unknown }) => String(row.ep);
 
 const isString = (v: unknown): v is string => typeof v === "string";
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter(isString) : []);
@@ -263,13 +285,17 @@ export async function getStoryTotals(ep: number): Promise<StoryTotals> {
 /** Every story's totals, for Readers' favourites. Soft: empty on any failure. */
 export async function listStoryTotals(): Promise<Map<number, StoryTotals>> {
   try {
-    const rows = await read<Record<string, unknown>[]>(
-      [],
-      (client, _now, signal) =>
+    const rows = await read<Record<string, unknown>[]>([], (client, _now, signal) =>
+      everyPage<Record<string, unknown>>(
         // An untyped RPC: its rows are read field by field in readTotals.
-        client.rpc("comic_story_totals").abortSignal(signal) as unknown as PromiseLike<
-          QueryResult<Record<string, unknown>[]>
-        >
+        () =>
+          client.rpc("comic_story_totals").abortSignal(signal) as unknown as PageableQuery<
+            Record<string, unknown>
+          >,
+        // One row per story (it groups by ep), so the number alone is a total order.
+        [["ep", "asc"]],
+        (row) => String(row.ep)
+      )
     );
     return new Map(
       rows
@@ -281,33 +307,61 @@ export async function listStoryTotals(): Promise<Map<number, StoryTotals>> {
   }
 }
 
-/** Released weekly stories, newest first. The book stays out by design. */
+/** Newest first; the number breaks a tie between stories out at the same time. */
+const NEWEST_FIRST: readonly [OrderBy, ...OrderBy[]] = [
+  ["release_at", "desc"],
+  ["ep", "desc"],
+];
+const LOWEST_FIRST: readonly [OrderBy, ...OrderBy[]] = [["ep", "asc"]];
+
+/**
+ * Released weekly stories, newest first. The book stays out by design. With a
+ * limit it's one read; the whole list (the gallery, the sitemap) takes pages.
+ */
 export async function listReleasedWeekly(limit?: number): Promise<StorySummary[]> {
   const rows = await read<SummaryRow[]>([], (client, now, signal) => {
-    const query = client
-      .from("comic_stories")
-      .select(SUMMARY_COLUMNS)
-      .eq("collection", "weekly")
-      .lte("release_at", now)
-      .order("release_at", { ascending: false })
-      .order("ep", { ascending: false });
-    return (limit ? query.limit(limit) : query).abortSignal(signal).returns<SummaryRow[]>();
+    const query = () =>
+      client
+        .from("comic_stories")
+        .select(SUMMARY_COLUMNS)
+        .eq("collection", "weekly")
+        .lte("release_at", now)
+        .abortSignal(signal)
+        .returns<SummaryRow[]>();
+    if (limit && limit <= PAGE_SIZE) {
+      return query()
+        .order("release_at", { ascending: false })
+        .order("ep", { ascending: false })
+        .limit(limit);
+    }
+    return everyPage(query, NEWEST_FIRST, byEp);
   });
-  return rows.map(toSummary);
+  return (limit ? rows.slice(0, limit) : rows).map(toSummary);
 }
+
+type StudyRow = {
+  ep: number;
+  title: string;
+  lesson: string;
+  squad_question: string;
+  cover: unknown;
+};
 
 /** What a flashcard needs of a released weekly story, oldest first. */
 export async function listStudyCards(): Promise<StudyCard[]> {
-  const rows = await read<
-    { ep: number; title: string; lesson: string; squad_question: string; cover: unknown }[]
-  >([], (client, now, signal) =>
-    client
-      .from("comic_stories")
-      .select("ep,title,lesson,squad_question,cover:panels->0")
-      .eq("collection", "weekly")
-      .lte("release_at", now)
-      .order("ep", { ascending: true })
-      .abortSignal(signal)
+  const rows = await read<StudyRow[]>([], (client, now, signal) =>
+    everyPage(
+      () =>
+        client
+          .from("comic_stories")
+          .select("ep,title,lesson,squad_question,cover:panels->0")
+          .eq("collection", "weekly")
+          .lte("release_at", now)
+          .abortSignal(signal)
+          .returns<StudyRow[]>(),
+      LOWEST_FIRST,
+      byEp
+    )
   );
   return rows.map((row) => ({
     ep: row.ep,
@@ -321,14 +375,18 @@ export async function listStudyCards(): Promise<StudyCard[]> {
 /** Released episode numbers in a collection, lowest first. */
 export async function listReleasedEps(collection: ComicCollection): Promise<number[]> {
   const rows = await read<{ ep: number }[]>([], (client, now, signal) =>
-    client
-      .from("comic_stories")
-      .select("ep")
-      .eq("collection", collection)
-      .lte("release_at", now)
-      .order("ep", { ascending: true })
-      .abortSignal(signal)
-      .returns<{ ep: number }[]>()
+    everyPage(
+      () =>
+        client
+          .from("comic_stories")
+          .select("ep")
+          .eq("collection", collection)
+          .lte("release_at", now)
+          .abortSignal(signal)
+          .returns<{ ep: number }[]>(),
+      LOWEST_FIRST,
+      byEp
+    )
   );
   return rows.map((row) => row.ep);
 }
@@ -360,17 +418,24 @@ function earlySince(now: string): string {
  * bound can match it, and a story further ahead stays out of reach.
  */
 export async function listEarlyWeekly(): Promise<StorySummary[]> {
+  // A few weeks' worth, but paged all the same: nothing caps how many share a date.
   const rows = await read<SummaryRow[]>([], (client, now, signal) =>
-    client
-      .from("comic_stories")
-      .select(SUMMARY_COLUMNS)
-      .eq("collection", "weekly")
-      .gt("release_at", earlySince(now))
-      .lte("release_at", earlyUntil(now))
-      .order("release_at", { ascending: true })
-      .order("ep", { ascending: true })
-      .abortSignal(signal)
-      .returns<SummaryRow[]>()
+    everyPage(
+      () =>
+        client
+          .from("comic_stories")
+          .select(SUMMARY_COLUMNS)
+          .eq("collection", "weekly")
+          .gt("release_at", earlySince(now))
+          .lte("release_at", earlyUntil(now))
+          .abortSignal(signal)
+          .returns<SummaryRow[]>(),
+      [
+        ["release_at", "asc"],
+        ["ep", "asc"],
+      ],
+      byEp
+    )
   );
   return rows.map(toSummary);
 }

@@ -42,18 +42,25 @@ const strings = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : [];
 
 export const GET = ownerRoute(async ({ admin }) => {
-  const { data: rows, error } = await admin
-    .from("comic_stories")
-    .select("ep,title,themes,cast_names,release_at,guess,print_shortlist")
-    .eq("collection", "weekly")
-    .order("ep", { ascending: true })
-    .returns<StoryRow[]>();
-  if (error) return unavailable(error);
-
   let failure: { code?: string } | null = null;
   const remember = (err: unknown) => {
     failure = (err as { code?: string } | null) ?? {};
   };
+
+  // Paged: there are well over a thousand weekly stories, more than one answer holds.
+  const rows = await allRows<StoryRow>(
+    (from, to) =>
+      admin
+        .from("comic_stories")
+        .select("ep,title,themes,cast_names,release_at,guess,print_shortlist")
+        .eq("collection", "weekly")
+        .order("ep", { ascending: true })
+        .range(from, to)
+        .returns<StoryRow[]>(),
+    (r) => String(r.ep),
+    remember
+  );
+  if (!rows) return unavailable(failure);
 
   const totals = await allRows<TotalRow>(
     (from, to) =>
@@ -95,7 +102,7 @@ export const GET = ownerRoute(async ({ admin }) => {
   );
   if (!taps) return refuse(503, "service_unavailable");
 
-  const stories: InsightStory[] = (rows ?? []).map((r) => ({
+  const stories: InsightStory[] = rows.map((r) => ({
     ep: r.ep,
     title: r.title,
     themes: strings(r.themes),
