@@ -126,8 +126,8 @@ function ScheduleQueue({
   stories: readonly OwnerStorySummary[];
   now: number;
   onStories: (stories: OwnerStorySummary[]) => void;
-  /** Reads the list again, after a schedule that stopped partway. */
-  onRefresh: () => void;
+  /** Reads the list again, after a schedule that stopped partway; true when it came. */
+  onRefresh: () => Promise<boolean>;
 }) {
   const [date, setDate] = useState("");
   const [plan, setPlan] = useState<ScheduledRelease[] | null>(null);
@@ -135,7 +135,10 @@ function ScheduleQueue({
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
   // A save that stopped partway keeps its plan on screen, to finish as planned.
+  // `checked` once the list has been read again since, so what went in is known.
   const [stopped, setStopped] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [includeUnreviewed, setIncludeUnreviewed] = useState(false);
 
   const queue = useMemo(() => unreleasedWeekly(stories, now), [stories, now]);
@@ -156,16 +159,61 @@ function ScheduleQueue({
     chosen.some((s) => (LAUNCH_EPS as readonly number[]).includes(s.ep)) &&
     !stories.some((s) => s.collection === "weekly" && everReleased(s, now));
 
-  const isSaved = (item: ScheduledRelease) =>
-    Date.parse(byEp.get(item.ep)?.releaseAt ?? "") === Date.parse(item.releaseAt);
   // Once a story is out it leaves the queue, so previewing the same launch date
   // again wouldn't give the rest the dates they were planned for: the dates that
-  // didn't go in are sent as planned instead.
-  const toSend = plan && stopped ? plan.filter((item) => !isSaved(item)) : plan;
+  // didn't go in are sent as planned instead. One out on another date, or gone,
+  // is left alone: the route would refuse the lot for it.
+  const itemState = (item: ScheduledRelease): "saved" | "out" | "gone" | "todo" => {
+    const story = byEp.get(item.ep);
+    if (!story) return "gone";
+    if (Date.parse(story.releaseAt ?? "") === Date.parse(item.releaseAt)) return "saved";
+    return everReleased(story, now) ? "out" : "todo";
+  };
+  const toSend = !plan
+    ? null
+    : !stopped
+      ? plan
+      : checked
+        ? plan.filter((item) => itemState(item) === "todo")
+        : [];
+  const mark = (item: ScheduledRelease) => {
+    if (stopped && !checked) return null;
+    if (stopped) {
+      const state = itemState(item);
+      if (state === "saved") return " (saved)";
+      if (state === "out") return " (out already, on another date)";
+      if (state === "gone") return " (no longer in the list)";
+    }
+    return Date.parse(item.releaseAt) <= now ? " (out as soon as you save)" : null;
+  };
+  const allSaved = Boolean(
+    plan && stopped && checked && plan.every((item) => itemState(item) === "saved")
+  );
+  useEffect(() => {
+    if (!allSaved) return;
+    setPlan(null);
+    setStopped(false);
+    setChecked(false);
+    setError(null);
+    setDone(true);
+  }, [allSaved]);
+
+  const recheck = async () => {
+    setChecking(true);
+    const ok = await onRefresh();
+    setChecking(false);
+    setChecked(ok);
+    if (!ok) {
+      setError(
+        "The list couldn't be read again, so which dates went in isn't known yet. Check again before saving the rest."
+      );
+    }
+  };
 
   const preview = () => {
     setDone(false);
     setStopped(false);
+    setChecked(false);
     setError(null);
     const next = scheduleQueue(
       chosen.map((s) => s.ep),
@@ -198,21 +246,27 @@ function ScheduleQueue({
     setError(null);
     const { saved, error: failure } = await sendSchedule(toSend, includeUnreviewed, onStories);
     setSaving(false);
-    if (!failure) {
+    // Every date went in even if the list couldn't be read back after: done.
+    if (!failure || saved >= toSend.length) {
       setPlan(null);
       setStopped(false);
+      setChecked(false);
       setDone(true);
+      if (failure) void onRefresh();
       return;
     }
-    if (saved === 0) {
+    if (saved === 0 && !stopped) {
       setError(errorMessage(failure));
       return;
     }
     setError(
-      `${errorMessage(failure)} ${saved} of ${toSend.length} dates were saved before it stopped. Save the other dates below to finish: each keeps the date it was planned for.`
+      saved === 0
+        ? errorMessage(failure)
+        : `${errorMessage(failure)} ${saved} of ${toSend.length} dates were saved before it stopped. Save the other dates below to finish: each keeps the date it was planned for.`
     );
     setStopped(true);
-    onRefresh();
+    setChecked(false);
+    void recheck();
   };
 
   return (
@@ -248,7 +302,8 @@ function ScheduleQueue({
                 className="size-5"
                 onChange={(e) => {
                   setIncludeUnreviewed(e.target.checked);
-                  setPlan(null);
+                  // A half-saved plan stays: the box only says whether it may go as is.
+                  if (!stopped) setPlan(null);
                 }}
               />
               Include them anyway
@@ -262,8 +317,17 @@ function ScheduleQueue({
               type="date"
               value={date}
               onChange={(e) => {
+                if (
+                  stopped &&
+                  !window.confirm("The dates that didn't go in will be dropped. Start a new plan?")
+                ) {
+                  return;
+                }
                 setDate(e.target.value);
                 setPlan(null);
+                if (stopped) setError(null);
+                setStopped(false);
+                setChecked(false);
               }}
             />
           )}
@@ -296,11 +360,7 @@ function ScheduleQueue({
                   </span>
                   <span className="block text-sub">
                     {formatRelease(item.releaseAt)}
-                    {stopped && isSaved(item)
-                      ? " (saved)"
-                      : Date.parse(item.releaseAt) <= now
-                        ? " (out as soon as you save)"
-                        : null}
+                    {mark(item)}
                   </span>
                   {(byEp.get(item.ep)?.unreviewedCount ?? 0) > 0 ? (
                     <span className="block text-warning">Not reviewed yet</span>
@@ -308,12 +368,25 @@ function ScheduleQueue({
                 </li>
               ))}
             </ol>
-            {toSend && toSend.length > 0 ? (
+            {stopped && !checked ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={checking}
+                onClick={() => void recheck()}
+              >
+                Check what was saved
+              </Button>
+            ) : toSend && toSend.length > 0 ? (
               <Button type="button" variant="toolkit" disabled={saving} onClick={save}>
                 {stopped
                   ? `Save the other ${toSend.length} ${toSend.length === 1 ? "date" : "dates"}`
                   : `Save these ${plan.length} dates`}
               </Button>
+            ) : stopped ? (
+              <p role="status" className="text-sm text-sub">
+                Nothing left to save.
+              </p>
             ) : null}
           </div>
         ) : null}
@@ -515,7 +588,7 @@ interface StoriesViewProps {
   editing: boolean;
   onEdit: (ep: number | null) => void;
   onStories: (stories: OwnerStorySummary[]) => void;
-  onRetry: () => void;
+  onRetry: () => Promise<boolean>;
 }
 
 type Section = "scheduled" | "drafts" | "released";
@@ -685,7 +758,7 @@ export function StoriesView({
       {loadError ? (
         <div role="alert" className="space-y-2 rounded-md border border-border p-3 text-sm">
           <p className="text-danger">{loadError}</p>
-          <Button type="button" variant="outline" onClick={onRetry}>
+          <Button type="button" variant="outline" onClick={() => void onRetry()}>
             Try again
           </Button>
         </div>

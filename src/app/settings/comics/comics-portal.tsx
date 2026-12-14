@@ -110,12 +110,15 @@ export function ComicsPortal() {
   const openedRef = useRef(opened);
   openedRef.current = opened;
 
+  /** Reads the list again; true when it came. */
   const refreshStories = useCallback(async () => {
     setLoadError(null);
     try {
       setStories((await portalApi.listStories()).stories);
+      return true;
     } catch (err) {
       setLoadError(errorMessage(err));
+      return false;
     }
   }, []);
 
