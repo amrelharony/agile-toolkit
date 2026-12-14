@@ -26,6 +26,11 @@ import { PortalError, errorMessage, portalApi, type UnusedFile } from "./portal-
 
 /** Cards each section of the list shows before "Show more": Drafts can hold 1,600. */
 export const CARDS_SHOWN = 50;
+/** How a read of the list went: "stale" when a newer list took its place. */
+export type ListRead = "ok" | "stale" | "failed";
+/** A save with no answer at all: the plan lives only on this page meanwhile. */
+const NO_ANSWER =
+  "No answer came back. Keep this page open: the plan below is only on this page until the rest is saved.";
 
 const AAW_QUERY = /^aaw[-\s]*(\d+)$/i;
 
@@ -131,8 +136,8 @@ function ScheduleQueue({
   stories: readonly OwnerStorySummary[];
   now: number;
   onStories: (stories: OwnerStorySummary[], stamp: number) => void;
-  /** Reads the list again, after a schedule that stopped partway; true when it came. */
-  onRefresh: () => Promise<boolean>;
+  /** Reads the list again, after a schedule that stopped partway. */
+  onRefresh: () => Promise<ListRead>;
   /** The stamp of the request whose list is on screen (see comics-portal). */
   listStamp: number;
   /** A stamp later than every request started so far. */
@@ -222,6 +227,18 @@ function ScheduleQueue({
     setReadFailed(false);
   };
 
+  // A reload or a closed tab would lose a plan that is saving or half-saved.
+  const atRisk = saving || (stopped && plan !== null);
+  useEffect(() => {
+    if (!atRisk) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [atRisk]);
+
   useEffect(() => {
     if (!allSaved) return;
     leaveStopped();
@@ -234,20 +251,24 @@ function ScheduleQueue({
     const asked = generation.current;
     setReading((n) => n + 1);
     setReadFailed(false);
-    const ok = await onRefresh();
+    const read = await onRefresh();
     setReading((n) => n - 1);
-    if (!ok && asked === generation.current) setReadFailed(true);
+    // One a newer list overtook didn't fail: that list says what's known.
+    if (read === "failed" && asked === generation.current) setReadFailed(true);
   };
 
   const stopNote = (() => {
     // All in: the plan closes as "Dates saved." once this render is drawn.
     if (!stopInfo || allSaved) return null;
+    // About the last save only: earlier ones may have put others in.
     const { saved, total, refused } = stopInfo;
     const got =
       saved > 0
-        ? `${saved} of ${total} dates were saved before it stopped. `
+        ? `${saved} of the ${total} dates sent went in before it stopped. `
         : refused
-          ? "None of these dates went in. "
+          ? total === 1
+            ? "The date sent didn't go in. "
+            : `None of the ${total} dates sent went in. `
           : checked
             ? ""
             : "It isn't known yet which dates went in. ";
@@ -256,7 +277,7 @@ function ScheduleQueue({
     }
     return toSend && toSend.length > 0
       ? `${got}Save the other dates below to finish: each keeps the date it was planned for.`
-      : `${got}The rest are out already or no longer in the list.`;
+      : `${got}The other dates are out already or no longer in the list, as marked below.`;
   })();
 
   /** Asks before a half-saved plan is dropped; true to go ahead. */
@@ -264,20 +285,26 @@ function ScheduleQueue({
     !stopped || window.confirm("The dates that didn't go in will be dropped. Start a new plan?");
 
   const preview = () => {
-    if (!dropStopped()) return;
-    setDone(false);
-    leaveStopped();
-    setError(null);
     const next = scheduleQueue(
       chosen.map((s) => s.ep),
       date,
       { launchDay: launches }
     );
+    // Checked before anything is dropped: a refused date keeps a stopped plan.
     if (!next || (!launches && Date.parse(next[0]?.releaseAt ?? "") <= now)) {
+      setDone(false);
+      if (stopped) {
+        setError("Choose a launch date in the future. The plan below is kept.");
+        return;
+      }
       setPlan(null);
       setError("Choose a launch date in the future.");
       return;
     }
+    if (!dropStopped()) return;
+    setDone(false);
+    leaveStopped();
+    setError(null);
     setPlan(next);
   };
 
@@ -312,7 +339,9 @@ function ScheduleQueue({
       if (failure) void onRefresh();
       return;
     }
-    setError(errorMessage(failure));
+    setError(
+      failure instanceof PortalError && failure.status === 0 ? NO_ANSWER : errorMessage(failure)
+    );
     // A refusal (4xx) comes before anything is written, so with nothing saved a
     // new plan simply went nowhere. Anything else (no answer, a server error)
     // may have written some dates: read the list again and finish from it.
@@ -650,7 +679,7 @@ interface StoriesViewProps {
   editing: boolean;
   onEdit: (ep: number | null) => void;
   onStories: (stories: OwnerStorySummary[], stamp: number) => void;
-  onRetry: () => Promise<boolean>;
+  onRetry: () => Promise<ListRead>;
   /** The stamp of the request whose list is on screen, and a new one (see comics-portal). */
   listStamp: number;
   nextStamp: () => number;

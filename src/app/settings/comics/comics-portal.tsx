@@ -21,7 +21,7 @@ import { GuestbookView } from "./guestbook-view";
 import { LicenceView } from "./licence-view";
 import { errorMessage, portalApi, type GuestbookNoteRow, type LicenceRequest } from "./portal-api";
 import { ReviewView, reviewCount } from "./review-view";
-import { StoriesView } from "./stories-view";
+import { StoriesView, type ListRead } from "./stories-view";
 import { LEAVE_WHILE_UPLOADING, StoryEditor } from "./story-editor";
 
 type View = "stories" | "editor" | "review" | "entries" | "insights" | "licence" | "guestbook";
@@ -122,20 +122,21 @@ export function ComicsPortal() {
   const stamps = useRef(0);
   const [listStamp, setListStamp] = useState(0);
   const nextStamp = useCallback(() => ++stamps.current, []);
-  /** Reads the list again; true when it came and is the newest. */
-  const refreshStories = useCallback(async () => {
+  /** Reads the list again: "stale" when a newer list took its place, landed or not. */
+  const refreshStories = useCallback(async (): Promise<ListRead> => {
     const seq = ++listSeq.current;
     const stamp = ++stamps.current;
     setLoadError(null);
     try {
       const { stories: fresh } = await portalApi.listStories();
-      if (seq !== listSeq.current) return false;
+      if (seq !== listSeq.current) return "stale";
       setStories(fresh);
       setListStamp(stamp);
-      return true;
+      return "ok";
     } catch (err) {
-      if (seq === listSeq.current) setLoadError(errorMessage(err));
-      return false;
+      if (seq !== listSeq.current) return "stale";
+      setLoadError(errorMessage(err));
+      return "failed";
     }
   }, []);
   /** A whole list a request answered with, stamped when that request started. */
