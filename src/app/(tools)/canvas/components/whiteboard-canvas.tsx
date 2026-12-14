@@ -94,7 +94,7 @@ import { WetInkLayer, type WetInkApi } from "./wet-ink-layer";
 import { LaserLayer } from "./laser-layer";
 import { useEraser } from "../hooks/use-eraser";
 import { useLaserPointer, useLaserStore, usePeerLasers } from "../hooks/use-laser";
-import { drawsOverObjects } from "../lib/tool-catalog";
+import { drawsOverObjects, isSweepTool } from "../lib/tool-catalog";
 import { usePrefersReducedMotion } from "@/hooks/use-media-query";
 import { useCanvasTouchGestures } from "../hooks/use-canvas-touch-gestures";
 import { useBoardPinchGuard } from "../hooks/use-board-pinch-guard";
@@ -191,7 +191,7 @@ const NO_HANDLES: readonly ResizeHandle[] = [];
 /**
  * A finger's press with the tool armed now goes over what it's on, to draw,
  * erase or point (lib/tool-catalog's drawsOverObjects): its double-tap
- * neither opens an object nor fits the board.
+ * opens no object.
  */
 const fingerDraws = () =>
   drawsOverObjects({ tool: useCanvasStore.getState().tool, pointerType: "touch" });
@@ -1120,10 +1120,11 @@ export function WhiteboardCanvas({
     onLongPress: (p) => boardLongPressRef.current(p),
     onObjectDoubleTap: (id, world) => objectDoubleTapRef.current(id, world),
     // Bare board: fit into the safe rect (an empty board goes home). Not
-    // under a finger's armed drawing tool (fingerDraws): its taps draw,
-    // erase or point, and two of them move nothing.
+    // with an editor's Eraser or Laser on (isSweepTool): their taps erase
+    // or point, and two of them move nothing. A finger's Pen, Highlighter,
+    // Line or Arrow still fits, as before: a tap of theirs draws nothing.
     fit: () => {
-      if (fingerDraws()) return;
+      if (!readOnly && isSweepTool(useCanvasStore.getState().tool)) return;
       if (objectsRef.current.length === 0) setCamera({ x: 0, y: 0, zoom: 1 });
       else boardView.fitToContent();
     },
