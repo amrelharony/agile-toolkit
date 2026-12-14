@@ -69,6 +69,7 @@ import { nearestThinStroke } from "../lib/thin-stroke-hit";
 import { connectorTargetAt } from "../lib/connector-pick";
 import { canvasAuthor } from "../lib/canvas-author";
 import { isMacContextClick } from "../lib/secondary-click";
+import { resizedTextHeights } from "../lib/text-height";
 import {
   CARD_DEFAULT,
   FRAME_DEFAULT,
@@ -2212,6 +2213,16 @@ export function useCanvasPointerMachine(params: {
       // step (set up elsewhere) logs as before.
       if (resize) {
         if (resize.step?.started ?? true) {
+          // A text box ends as tall as its text at its new width
+          // (lib/text-height), once, as the resize ends: in the resize's
+          // step, which its undo takes back whole.
+          const fitted = resizedTextHeights(
+            useWorkspaceStore.getState().whiteboardObjects ?? [],
+            resize.initialRects ? Object.keys(resize.initialRects) : [resize.objectId],
+            viewportRef.current,
+            new Date().toISOString()
+          );
+          if (fitted.length > 0) upsertMany(fitted);
           log(CANVAS_ACTIONS.OBJECT_UPDATED, { id: resize.objectId, action: "resize" });
           const count = resize.initialRects ? Object.keys(resize.initialRects).length : 1;
           logActivity(

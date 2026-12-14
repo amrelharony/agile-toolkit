@@ -137,6 +137,8 @@ export function CanvasWorldLayer(props: {
   stickyNextNeedsText?: (id: string) => boolean;
   /** Where objects were sent ("→ Backlog"), by id (lib/canvas-handoffs). */
   sentBadges?: ReadonlyMap<string, string>;
+  /** Saves a text box's measured height (ObjectRenderer's onTextMeasured). */
+  onTextMeasured?: (id: string, h: number) => void;
 }) {
   const {
     camera,
@@ -164,6 +166,7 @@ export function CanvasWorldLayer(props: {
     onStickyNext,
     stickyNextNeedsText,
     sentBadges,
+    onTextMeasured,
   } = props;
 
   // Whether the currently-edited object is a connector. ConnectorLayer
@@ -261,6 +264,7 @@ export function CanvasWorldLayer(props: {
                 onMindMapStructural={onMindMapStructural}
                 onStickyNext={onStickyNext}
                 stickyNextNeedsText={stickyNextNeedsText}
+                onTextMeasured={onTextMeasured}
                 hasChildren={o.type === "mindMapNode" && mindMapParents.has(o.id)}
                 selfId={selfId}
                 readOnly={readOnly}
@@ -283,6 +287,7 @@ export function CanvasWorldLayer(props: {
                 onMindMapStructural={onMindMapStructural}
                 onStickyNext={onStickyNext}
                 stickyNextNeedsText={stickyNextNeedsText}
+                onTextMeasured={onTextMeasured}
                 hasChildren={o.type === "mindMapNode" && mindMapParents.has(o.id)}
                 selfId={selfId}
                 readOnly={readOnly}

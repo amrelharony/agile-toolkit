@@ -1659,6 +1659,7 @@ export function WhiteboardCanvas({
     onPatchStyles,
     onObjectMutate,
     onObjectUse,
+    onObjectMeasured,
     onConnectorPointerDown,
     onResizeHandlePointerDown,
     onRotateByDelta,
@@ -2609,6 +2610,7 @@ export function WhiteboardCanvas({
         onStickyNext={worldCallbacks.onStickyNext}
         stickyNextNeedsText={worldCallbacks.stickyNextNeedsText}
         sentBadges={sentBadgeMap}
+        onTextMeasured={onObjectMeasured}
       />
 
       {/* Low-latency wet-ink preview for the in-progress freehand stroke. */}

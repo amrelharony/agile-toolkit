@@ -1,0 +1,105 @@
+import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+
+/**
+ * Text boxes as tall as their text.
+ *
+ * A text box draws at least its saved height (`minHeight: h`) and grows
+ * past it with its text, but the board read only the saved `h`: the
+ * selection's handles, a connector's anchors, snapping, the marquee and
+ * the culling of what's off screen all used a box that ended mid-text.
+ * Now the box takes its measured height as `h` after a change made here
+ * that can move its foot: an edit of its text, a new size, font or
+ * weight from the bar, or a resize (its width).
+ *
+ * Only the person who made the change writes the height, once, after it
+ * shows: a change that came from a peer is never measured here, or two
+ * screens whose fonts set the text a pixel apart would write it back and
+ * forth for ever. So the change's own write asks (`askTextHeight`) for
+ * the version it made, and the box answers only while it still shows that
+ * version (`takeTextHeightAsk`): a peer's newer version, or an undo, says
+ * no. While the text is being typed in nothing is written (the editor
+ * scrolls inside the box); its commit asks once.
+ */
+
+/** A height that differs by less than this is the same height (rounding). */
+export const TEXT_HEIGHT_STEP = 1;
+
+/** Object fields whose change can move a text box's foot. */
+const MOVES_THE_FOOT = ["content", "fontSize", "fontFamily", "fontWeight", "w"] as const;
+
+/** Whether `patch` changes something that sets a text box's height. */
+export function changesTextHeight(patch: Partial<WhiteboardObject>): boolean {
+  return MOVES_THE_FOOT.some((key) => key in patch);
+}
+
+/** Text box id → the version of the change made here that asked for its height. */
+const asked = new Map<string, number>();
+
+/** A change made here wrote `version` of text box `id`: measure it once that shows. */
+export function askTextHeight(id: string, version: number): void {
+  asked.set(id, version);
+}
+
+/**
+ * Whether text box `id`, now showing `version`, should write its measured
+ * height: true once for the version a change made here asked for. Any
+ * newer version (a peer's change, an undo) drops the ask unanswered.
+ */
+export function takeTextHeightAsk(id: string, version: number): boolean {
+  const want = asked.get(id);
+  if (want === undefined || version < want) return false;
+  asked.delete(id);
+  return version === want;
+}
+
+/**
+ * The height `el` (a text box) takes for its text alone, at `width` if
+ * given (a resize's, before it shows), else its own: its min-height is
+ * lifted for the measure and put back. Null when it isn't laid out (no
+ * layout, display none).
+ */
+export function naturalTextHeight(el: HTMLElement, width?: number): number | null {
+  const { minHeight, width: ownWidth } = el.style;
+  el.style.minHeight = "0px";
+  if (width !== undefined) el.style.width = `${width}px`;
+  const h = el.offsetHeight;
+  el.style.minHeight = minHeight;
+  if (width !== undefined) el.style.width = ownWidth;
+  return h > 0 ? h : null;
+}
+
+/**
+ * A resize's end: the text boxes among `ids` whose text takes another
+ * height than their `h` at the width the resize left them (measured in
+ * `root`, the board), as their updates. A box that isn't drawn or laid
+ * out, or is locked, is left as it is. The resize's own step covers these
+ * writes: its undo puts the old box back whole.
+ */
+export function resizedTextHeights(
+  objects: readonly WhiteboardObject[],
+  ids: Iterable<string>,
+  root: ParentNode | null,
+  now: string
+): WhiteboardObject[] {
+  const resized = new Set(ids);
+  if (!root || resized.size === 0) return [];
+  const drawn = new Map<string, HTMLElement>();
+  root.querySelectorAll<HTMLElement>('[data-canvas-object-kind="text"]').forEach((el) => {
+    const id = el.dataset.canvasObjectId;
+    if (id && resized.has(id)) drawn.set(id, el);
+  });
+  const out: WhiteboardObject[] = [];
+  for (const o of objects) {
+    if (o.type !== "text" || o.locked || !resized.has(o.id)) continue;
+    const el = drawn.get(o.id);
+    const h = el ? naturalTextHeight(el, Math.abs(o.w)) : null;
+    if (h === null || Math.abs(h - o.h) < TEXT_HEIGHT_STEP) continue;
+    out.push({ ...o, h, version: o.version + 1, updatedAt: now });
+  }
+  return out;
+}
+
+/** Forget every ask (tests). */
+export function resetTextHeightAsksForTest(): void {
+  asked.clear();
+}

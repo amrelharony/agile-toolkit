@@ -89,6 +89,8 @@ interface ObjectRendererProps {
   onStickyNext?: (id: string, text: string, dir: "right" | "below") => boolean;
   /** Whether a sticky has no next while it's blank (a new one). */
   stickyNextNeedsText?: (id: string) => boolean;
+  /** Saves a text box's measured height as its `h` (lib/text-height). Text only. */
+  onTextMeasured?: (id: string, h: number) => void;
 }
 
 /**
@@ -119,6 +121,7 @@ function ObjectRendererImpl({
   hasChildren = false,
   onStickyNext,
   stickyNextNeedsText,
+  onTextMeasured,
 }: ObjectRendererProps) {
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
   const use = (patch: Partial<WhiteboardObject>, change?: ClockChange) =>
@@ -163,6 +166,7 @@ function ObjectRendererImpl({
           onPointerDown={onPointerDown}
           onDoubleClick={onDoubleClick}
           onCommitEdit={onCommitEdit}
+          onMeasured={readOnly ? undefined : onTextMeasured}
         />
       );
 

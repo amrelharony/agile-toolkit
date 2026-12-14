@@ -1,0 +1,244 @@
+/**
+ * Text boxes save their measured height (Canvas round 2, PR 9; finding
+ * O13). After a change made here that moves a text box's foot (its text
+ * committed, a new size from the bar, a resize), the box writes the height
+ * its text takes as `h`, once, so the handles, connectors and culling use
+ * the box you see. Nothing is written while the text is typed in, nor for
+ * a peer's change, nor when the height didn't move, and the change's undo
+ * takes the height back with it.
+ *
+ * jsdom lays nothing out, so a text box's offsetHeight is a model here:
+ * each character is half the font size wide, lines wrap at the box's
+ * width, a line is 1.2 times the font size, and the box is at least its
+ * min-height.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import type { Editor } from "@tiptap/core";
+import { textFixture } from "./object-fixtures";
+import { pointerAt, stubBoardLayout } from "./touch-harness";
+
+vi.mock("@/lib/auth/auth-provider", () => ({
+  useAuthOptional: () => ({ status: "anonymous", user: null }),
+}));
+vi.mock("@/lib/utils/toast", () => ({
+  toast: Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
+}));
+vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
+
+import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { useOpenCanvasActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
+import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import {
+  askTextHeight,
+  changesTextHeight,
+  resetTextHeightAsksForTest,
+  takeTextHeightAsk,
+} from "@/app/(tools)/canvas/lib/text-height";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { WhiteboardText } from "@/lib/stores/workspace-types";
+
+const BOARD = "board-1";
+const LONG = "Agree the sprint goal before the planning poker starts";
+
+/** The modelled height of a text box's text alone. */
+function textHeight(text: string, fontSize: number, width: number): number {
+  const lines = Math.max(1, Math.ceil((text.length * fontSize * 0.5) / width));
+  return Math.ceil(lines * fontSize * 1.2);
+}
+
+let restoreLayout: () => void;
+let restoreHeight: () => void;
+
+beforeEach(() => {
+  restoreLayout = stubBoardLayout();
+  resetTextHeightAsksForTest();
+  const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+  Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+    configurable: true,
+    get(this: HTMLElement) {
+      if (this.dataset.canvasObjectKind !== "text") return 0;
+      const content = textHeight(
+        this.textContent ?? "",
+        parseFloat(this.style.fontSize),
+        parseFloat(this.style.width)
+      );
+      const min = parseFloat(this.style.minHeight) || 0;
+      return Math.max(min, content);
+    },
+  });
+  restoreHeight = () => {
+    if (own) Object.defineProperty(HTMLElement.prototype, "offsetHeight", own);
+    else Reflect.deleteProperty(HTMLElement.prototype, "offsetHeight");
+  };
+  useWorkspaceStore.setState({
+    whiteboardObjects: [
+      textFixture({
+        id: "t1",
+        boardId: BOARD,
+        x: 100,
+        y: 100,
+        w: 200,
+        h: 60,
+        fontSize: 18,
+        content: "Some text",
+      }),
+    ],
+    whiteboardActivityLog: [],
+  });
+  useCanvasStore.setState({
+    selection: [],
+    tool: "select",
+    editingObjectId: null,
+    camera: { x: 0, y: 0, zoom: 1 },
+    snapToGrid: false,
+    snapToObjects: false,
+    drag: null,
+    resize: null,
+    rotation: null,
+    marquee: null,
+    drawing: null,
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  restoreLayout();
+  restoreHeight();
+});
+
+const text = () =>
+  (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === "t1") as
+    | WhiteboardText
+    | undefined;
+const board = () => screen.getByRole("application");
+/** The microtask the measured heights are written in. */
+const settle = () => act(async () => {});
+
+function renderBoard() {
+  const edit = renderHook(() => useOpenCanvasActions());
+  render(<WhiteboardCanvas boardId={BOARD} />);
+  return { edit: () => edit.result.current! };
+}
+
+/** Opens t1's editor, types `typed` over its text, and returns the field. */
+async function typeOver(typed: string) {
+  act(() => {
+    useCanvasStore.getState().setSelection(["t1"]);
+    useCanvasStore.getState().setEditingObjectId("t1");
+  });
+  const field = await vi.waitFor(() => {
+    const el = document.querySelector<HTMLElement>('[data-canvas-object-id="t1"] [role="textbox"]');
+    expect(el).toBeTruthy();
+    return el!;
+  });
+  const editor = (field as HTMLElement & { editor?: Editor }).editor!;
+  act(() => {
+    editor.commands.setContent(`<p>${typed}</p>`, { emitUpdate: true });
+  });
+  return field;
+}
+
+describe("asking for a text box's height", () => {
+  it("is answered once, for the version the change made", () => {
+    askTextHeight("a", 3);
+    expect(takeTextHeightAsk("a", 2)).toBe(false);
+    expect(takeTextHeightAsk("a", 3)).toBe(true);
+    expect(takeTextHeightAsk("a", 3)).toBe(false);
+  });
+
+  it("is dropped by a newer version: a peer's change, an undo", () => {
+    askTextHeight("a", 3);
+    expect(takeTextHeightAsk("a", 4)).toBe(false);
+    expect(takeTextHeightAsk("a", 3)).toBe(false);
+  });
+
+  it("comes from what can move the foot: text, size, font, weight, width", () => {
+    expect(changesTextHeight({ content: "x" })).toBe(true);
+    expect(changesTextHeight({ fontSize: 28 })).toBe(true);
+    expect(changesTextHeight({ w: 300 })).toBe(true);
+    expect(changesTextHeight({ color: "#fff" })).toBe(false);
+    expect(changesTextHeight({ x: 10, y: 20 })).toBe(false);
+  });
+});
+
+describe("a text box on the board", () => {
+  it("saves its text's height once its edit is committed, as part of the edit's step", async () => {
+    const { edit } = renderBoard();
+    const field = await typeOver(LONG);
+    // Typed in, nothing is written yet.
+    expect(text()).toMatchObject({ h: 60, version: 1 });
+    fireEvent.keyDown(field, { key: "Escape" });
+    await settle();
+    const want = textHeight(LONG, 18, 200);
+    expect(want).not.toBe(60);
+    // The edit's write, then the height's: two versions, one undo step.
+    expect(text()).toMatchObject({ content: `<p>${LONG}</p>`, h: want, version: 3 });
+    act(() => edit().undo());
+    expect(text()).toMatchObject({ content: "Some text", h: 60 });
+  });
+
+  it("shrinks to its text too", async () => {
+    useWorkspaceStore.setState({
+      whiteboardObjects: [textFixture({ id: "t1", boardId: BOARD, w: 200, h: 300, fontSize: 18 })],
+    });
+    renderBoard();
+    fireEvent.keyDown(await typeOver("Short"), { key: "Escape" });
+    await settle();
+    expect(text()?.h).toBe(textHeight("Short", 18, 200));
+  });
+
+  it("writes nothing for a peer's change to its text", async () => {
+    renderBoard();
+    const before = text()!;
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertWhiteboardObject({ ...before, content: LONG, version: before.version + 1 })
+    );
+    await settle();
+    expect(text()).toMatchObject({ content: LONG, h: 60, version: 2 });
+  });
+
+  it("writes nothing when the height didn't move", async () => {
+    useWorkspaceStore.setState({
+      whiteboardObjects: [
+        textFixture({
+          id: "t1",
+          boardId: BOARD,
+          w: 200,
+          h: textHeight("Same", 18, 200),
+          fontSize: 18,
+        }),
+      ],
+    });
+    renderBoard();
+    fireEvent.keyDown(await typeOver("Same"), { key: "Escape" });
+    await settle();
+    // The edit's own version, and no other.
+    expect(text()).toMatchObject({ content: "<p>Same</p>", version: 2 });
+  });
+
+  it("saves its height after a new size from the bar", async () => {
+    renderBoard();
+    act(() => useCanvasStore.getState().setSelection(["t1"]));
+    fireEvent.click(screen.getByRole("radio", { name: "XL, extra large" }));
+    await settle();
+    expect(text()).toMatchObject({ fontSize: 40, h: textHeight("Some text", 40, 200) });
+  });
+
+  it("ends a resize as tall as its text at its new width", async () => {
+    renderBoard();
+    act(() => useCanvasStore.getState().setSelection(["t1"]));
+    const east = document.querySelector<HTMLElement>('[data-resize-handle="e"]')!;
+    expect(east).toBeTruthy();
+    // The box's right edge is at x 300: pull it in by 140 px.
+    fireEvent(east, pointerAt("pointerdown", "mouse", 300, 130));
+    fireEvent(board(), pointerAt("pointermove", "mouse", 230, 130));
+    fireEvent(board(), pointerAt("pointermove", "mouse", 160, 130));
+    // While it's being resized, the height is the drag's.
+    expect(text()).toMatchObject({ w: 60, h: 60 });
+    fireEvent(board(), pointerAt("pointerup", "mouse", 160, 130));
+    expect(text()).toMatchObject({ w: 60, h: textHeight("Some text", 18, 60) });
+  });
+});

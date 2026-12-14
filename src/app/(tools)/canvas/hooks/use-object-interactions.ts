@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, type RefObject, type MutableRefObject } from "react";
+import { useCallback, useRef, type RefObject, type MutableRefObject } from "react";
 import { buildSpatialIndex, type SpatialIndex } from "@/lib/whiteboard/snap";
 import { claimNextZ } from "@/lib/whiteboard/z-order";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
@@ -28,6 +28,7 @@ import { isClockPatch, patchForUse, touchesClock, type ClockChange } from "../li
 import { isPlainKanban } from "../lib/kanban-columns";
 import { writeLiveCardEdit } from "../lib/live-card-writer";
 import { clockOf } from "../lib/timer-clock";
+import { TEXT_HEIGHT_STEP, askTextHeight, changesTextHeight } from "../lib/text-height";
 import type { CanvasUndoEffect, ClockSet, UndoToken } from "../use-undo-stack";
 import { isInlineEditable } from "./use-contextual-shortcuts";
 import { useBoardChromeStore } from "./use-board-chrome-store";
@@ -127,6 +128,11 @@ function palmTook(
  *    vote's): using it, not editing it, so a locked one still works for
  *    its clock or its ballots (lib/widget-use). A timer's Start and Pause
  *    add no undo step; its Reset and +1m do.
+ *
+ *  - `onObjectMeasured` — a text box's measured height, saved as its `h`
+ *    after a change made here (lib/text-height): part of that change, so
+ *    no undo step of its own, and one write for every box measured in
+ *    the same render.
  *
  *  - `onConnectorPointerDown` — toggle-select a connector path. No
  *    drag because connectors don't have a draggable bbox.
@@ -676,6 +682,9 @@ export function useObjectInteractions(params: {
       const current = typeof currentRaw === "string" ? currentRaw : "";
       if (current !== text) {
         pushSnapshot();
+        // A text box's foot moves with its text: it saves its height once
+        // the new text shows (lib/text-height).
+        if (obj.type === "text") askTextHeight(id, obj.version + 1);
         upsert({
           ...obj,
           [field]: text,
@@ -728,6 +737,8 @@ export function useObjectInteractions(params: {
         if (next.type === "timer" && touchesClock(obj, patch)) {
           clock.push({ id, clock: clockOf(next) });
         }
+        // A new size, font, weight or width moves a text box's foot.
+        if (next.type === "text" && changesTextHeight(patch)) askTextHeight(id, next.version);
         updates.push(next);
       }
       if (updates.length === 0) return;
@@ -782,6 +793,36 @@ export function useObjectInteractions(params: {
       log(CANVAS_ACTIONS.OBJECT_UPDATED, { id, action: "use" });
     },
     [readOnly, objectsById, pushSnapshot, upsert, log]
+  );
+
+  // Text boxes' measured heights (TextObject), written together once the
+  // render that measured them is done: a bar's new size on ten boxes is
+  // one write. No undo step: the change that moved their feet made one,
+  // and its undo puts the old height back with the old text.
+  const measuredRef = useRef<Map<string, number> | null>(null);
+  const onObjectMeasured = useCallback(
+    (id: string, h: number) => {
+      if (readOnly) return;
+      if (measuredRef.current) {
+        measuredRef.current.set(id, h);
+        return;
+      }
+      const measured = new Map([[id, h]]);
+      measuredRef.current = measured;
+      queueMicrotask(() => {
+        measuredRef.current = null;
+        const now = new Date().toISOString();
+        const updates: WhiteboardObject[] = [];
+        for (const o of useWorkspaceStore.getState().whiteboardObjects ?? []) {
+          const to = measured.get(o.id);
+          if (to === undefined || o.type !== "text" || o.locked) continue;
+          if (Math.abs(o.h - to) < TEXT_HEIGHT_STEP) continue;
+          updates.push({ ...o, h: to, version: o.version + 1, updatedAt: now });
+        }
+        if (updates.length > 0) upsertMany(updates);
+      });
+    },
+    [readOnly, upsertMany]
   );
 
   const onConnectorPointerDown = useCallback(
@@ -997,6 +1038,7 @@ export function useObjectInteractions(params: {
     onCommitObjectEdit,
     onObjectMutate,
     onObjectUse,
+    onObjectMeasured,
     onConnectorPointerDown,
   });
 
