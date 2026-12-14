@@ -94,6 +94,34 @@ export function tidyUnits(
   selection: readonly string[],
   objectsById: ReadonlyMap<string, WhiteboardObject>
 ): { units: TidyUnit[]; locked: number } {
+  const { all, held, byKey } = unitKeys(selection, objectsById);
+  const units: TidyUnit[] = [];
+  let locked = 0;
+  for (const [key, members] of Array.from(byKey.entries())) {
+    if (members.some((o) => o.locked)) {
+      locked += members.length;
+      continue;
+    }
+    const movers = [...members];
+    for (const o of members) {
+      if (isLiveContainer(o)) movers.push(...liveChildrenOf(o.id, all));
+      movers.push(...(held.get(o.id) ?? []));
+    }
+    units.push({ id: key, members, movers, rect: unionRect(members) });
+  }
+  return { units, locked };
+}
+
+/**
+ * tidyUnits' first step: the selection by unit (a group's key, or an
+ * object's), locked or not, leaving out what follows something else (a
+ * connector, a live board's card, a selected frame's contents), and what
+ * each selected frame carries.
+ */
+function unitKeys(
+  selection: readonly string[],
+  objectsById: ReadonlyMap<string, WhiteboardObject>
+) {
   const all = Array.from(objectsById.values());
   // What the selected (unlocked) frames carry.
   const held = new Map<string, WhiteboardObject[]>();
@@ -119,21 +147,7 @@ export function tidyUnits(
     if (members) members.push(o);
     else byKey.set(key, [o]);
   }
-  const units: TidyUnit[] = [];
-  let locked = 0;
-  for (const [key, members] of Array.from(byKey.entries())) {
-    if (members.some((o) => o.locked)) {
-      locked += members.length;
-      continue;
-    }
-    const movers = [...members];
-    for (const o of members) {
-      if (isLiveContainer(o)) movers.push(...liveChildrenOf(o.id, all));
-      movers.push(...(held.get(o.id) ?? []));
-    }
-    units.push({ id: key, members, movers, rect: unionRect(members) });
-  }
-  return { units, locked };
+  return { all, held, byKey };
 }
 
 /** Each unit's moves to where `result` puts its box's min-corner: its movers by the same. */
@@ -160,22 +174,25 @@ const unitTargets = (units: readonly TidyUnit[]): AlignTarget[] =>
  * What Align or Distribute moves for `selection`: its units (tidyUnits),
  * each a group or a frame with its contents moving as one; or, when the
  * selection is one group and nothing else, its members one by one, as a
- * group is lined up inside itself. Null when that's one frame (it moves
- * with its contents, so there's nothing to line up).
+ * group is lined up inside itself, its locked ones staying put. Null when
+ * that's one frame (it moves with its contents, so there's nothing to
+ * line up).
  */
 function alignUnits(
   selection: readonly string[],
   objectsById: ReadonlyMap<string, WhiteboardObject>
 ): TidyUnit[] | null {
-  const { units } = tidyUnits(selection, objectsById);
-  if (units.length !== 1 || units[0].members.length < 2) {
-    return units.length === 1 && units[0].movers.length > 1 ? null : units;
+  const groups = Array.from(unitKeys(selection, objectsById).byKey.values());
+  if (groups.length === 1 && groups[0].length > 1) {
+    // One group: its members, each on its own (a frame among them still
+    // with what it holds). A locked one stays put, as it would alone; the
+    // group as a whole would, for tidyUnits.
+    return groups[0].flatMap((m) =>
+      tidyUnits([m.id], objectsById).units.map((u) => ({ ...u, id: `object:${m.id}` }))
+    );
   }
-  // One group: its members, each on its own (a frame among them still
-  // with what it holds).
-  return units[0].members.flatMap((m) =>
-    tidyUnits([m.id], objectsById).units.map((u) => ({ ...u, id: `object:${m.id}` }))
-  );
+  const { units } = tidyUnits(selection, objectsById);
+  return units.length === 1 && units[0].movers.length > 1 ? null : units;
 }
 
 /**

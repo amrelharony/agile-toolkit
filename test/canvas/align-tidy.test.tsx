@@ -194,6 +194,24 @@ describe("align", () => {
     expect(b.written().get("g2")).toMatchObject({ x: 300, y: 300 });
   });
 
+  it("lines up a lone group's members but its locked one, which stays put", () => {
+    const objects = [
+      note("g1", 300, 100, { groupId: "g" }),
+      note("g2", 600, 300, { groupId: "g" }),
+      note("g3", 100, 500, { groupId: "g", locked: true }),
+      note("g4", 450, 700, { groupId: "g" }),
+    ];
+    const b = setup(objects, ["g1", "g2", "g3", "g4"]);
+    act(() => b.api().onAlign("align-left"));
+    expect(b.written().get("g2")).toMatchObject({ x: 300, y: 300 });
+    expect(b.written().get("g4")).toMatchObject({ x: 300, y: 700 });
+    expect(b.written().has("g3")).toBe(false);
+    // Distribute too: three unlocked, spaced down evenly.
+    const d = setup(objects, ["g1", "g2", "g3", "g4"]);
+    act(() => d.api().onDistribute("distribute-v"));
+    expect(d.written().get("g2")).toMatchObject({ y: 400 });
+  });
+
   it("moves a frame with what it holds, and says a frame alone has nothing to line up", () => {
     const frame = frameFixture({ id: "f", x: 400, y: 0, w: 400, h: 300, z: 1 });
     const inside = note("in", 450, 50, { z: 2 });
