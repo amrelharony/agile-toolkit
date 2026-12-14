@@ -454,7 +454,7 @@ export function MoreSheet({
               after={
                 holding && (
                   // The colour its new stickies take: a choice, so the
-                  // sheet stays open on it.
+                  // sheet stays open on it. A locked frame's is kept.
                   <div
                     role="group"
                     aria-label="New sticky colour"
@@ -470,6 +470,7 @@ export function MoreSheet({
                           label={`New sticky colour: ${a.label}`}
                           on={!!a.checked}
                           onPick={a.run}
+                          disabled={!!frame.locked}
                         />
                       ) : (
                         // The sticky tool's own colour, the one a frame
@@ -482,9 +483,10 @@ export function MoreSheet({
                           aria-label={`New sticky colour: ${a.label}`}
                           title={a.label}
                           aria-pressed={!!a.checked}
+                          disabled={!!frame.locked}
                           onClick={a.run}
                           className={cn(
-                            "relative flex h-11 w-11 items-center justify-center rounded-full text-text hover:bg-surface-deep",
+                            "relative flex h-11 w-11 items-center justify-center rounded-full text-text hover:bg-surface-deep disabled:opacity-40 disabled:hover:bg-transparent",
                             a.checked && "ring-2 ring-accent"
                           )}
                         >

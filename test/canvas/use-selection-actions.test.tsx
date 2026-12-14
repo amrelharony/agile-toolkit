@@ -135,6 +135,10 @@ describe("objectMenuGroups", () => {
       ["delete", "deleteWithContents"],
     ]);
     expect(view(facts({ frames: true, readOnly: true })).flat()).not.toContain("tidyContents");
+    // A lock keeps its colour: no New sticky colour ▸ to pick from.
+    const locked = objectMenuGroups(facts({ frames: true, allLocked: true })).map((g) => g.id);
+    expect(locked).toContain("frame");
+    expect(locked).not.toContain("frameStickyColor");
     const frame = frameFixture({ stickyColor: "#bef264" });
     expect(objectMenuFacts([frame], false).frames).toBe(true);
     expect(objectMenuFacts([frame, stickyFixture()], false).frames).toBe(false);

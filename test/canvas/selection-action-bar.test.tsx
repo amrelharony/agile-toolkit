@@ -676,6 +676,19 @@ describe("the More sheet", () => {
     expect(find("in")).toBeUndefined();
   });
 
+  it("keeps a locked frame's new stickies' colour, and its Move frame alone", () => {
+    const locked = { ...frame, locked: true };
+    useWorkspaceStore.setState({ whiteboardObjects: [s1, r1, img, root, locked, card] });
+    renderBoard();
+    select("f1");
+    openMore();
+    for (const name of ["New sticky colour: Lime", "New sticky colour: Sticky tool's colour"]) {
+      expect(tile(name)).toBeDisabled();
+    }
+    expect(tile("Move frame alone")).toBeDisabled();
+    expect(tile("Delete with contents")).toBeDisabled();
+  });
+
   it("switches Keep proportions and Select more, staying open", () => {
     renderBoard();
     select("s1");

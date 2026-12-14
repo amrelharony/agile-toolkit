@@ -194,11 +194,16 @@ export function objectMenuGroups(f: ObjectMenuFacts): ObjectMenuGroup[] {
             id: "frame",
             ids: ["moveFrameAlone", "tidyContents", "selectContents"] as SelectionActionId[],
           },
-          {
-            id: "frameStickyColor",
-            ids: FRAME_STICKY_CHOICES.map((c) => c.id),
-            submenu: STICKY_COLOUR,
-          },
+          // A lock keeps a frame's colour, as it keeps its style.
+          ...(f.allLocked
+            ? []
+            : [
+                {
+                  id: "frameStickyColor",
+                  ids: FRAME_STICKY_CHOICES.map((c) => c.id),
+                  submenu: STICKY_COLOUR,
+                },
+              ]),
         ]
       : []),
     ...(f.canSend ? [{ id: "send", ids: ["sendTo"] as SelectionActionId[] }] : []),

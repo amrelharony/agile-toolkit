@@ -217,20 +217,23 @@ export function PeekSwatch({
   label,
   on,
   onPick,
+  disabled = false,
 }: {
   color: string;
   label: string;
   on: boolean;
   onPick: () => void;
+  disabled?: boolean;
 }) {
   return (
     <button
       type="button"
       aria-label={label}
       aria-pressed={on}
+      disabled={disabled}
       onClick={onPick}
       className={cn(
-        "flex h-11 w-11 items-center justify-center rounded-full",
+        "flex h-11 w-11 items-center justify-center rounded-full disabled:opacity-40",
         on && "ring-2 ring-accent"
       )}
     >
