@@ -15,9 +15,11 @@ import { translateFlatPoints } from "@/lib/whiteboard/freehand";
 import { tidyUp, type TidyNode } from "@/lib/whiteboard/layout";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
-import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import type { WhiteboardFrame, WhiteboardObject } from "@/lib/stores/workspace-types";
+import { toast } from "@/lib/utils/toast";
 import { sayBoardNote } from "../lib/board-note";
 import { isLiveContainer, liveChildrenOf, liveContainerOf } from "../lib/live-board-ids";
+import { frameMembers, isHoldingFrame } from "../lib/frame-membership";
 import type { UndoToken } from "../use-undo-stack";
 import { countObjects } from "./use-canvas-shortcuts";
 import type { OfferUndo } from "./use-undo-toast";
@@ -53,37 +55,14 @@ const isMove = (dx: number, dy: number) =>
   Math.abs(dx) >= MOVE_EPSILON || Math.abs(dy) >= MOVE_EPSILON;
 
 /**
- * The moves of an align or distribute `result` (each one a new min-corner
- * for the object's NORMALIZED rect: line/arrow store signed w/h, and the
- * maths needs positive extents), applied back as a delta on the object's
- * own x/y. Only the objects it actually moves.
+ * One thing Tidy up, Align and Distribute move as a whole: an object, a
+ * group, a live board with its cards, a frame with what it holds.
  */
-function movesOf(
-  movable: readonly WhiteboardObject[],
-  result: Record<string, { x: number; y: number }>
-): WhiteboardObject[] {
-  const now = new Date().toISOString();
-  const out: WhiteboardObject[] = [];
-  for (const o of movable) {
-    const to = result[o.id];
-    if (!to) continue;
-    const norm = normalizedRect(o);
-    const dx = to.x - norm.x;
-    const dy = to.y - norm.y;
-    if (isMove(dx, dy)) out.push(moved(o, dx, dy, now));
-  }
-  return out;
-}
-
-const targetsOf = (objects: readonly WhiteboardObject[]): AlignTarget[] =>
-  objects.map((o) => ({ id: o.id, rect: normalizedRect(o) }));
-
-/** One thing Tidy up moves as a whole: an object, a group, a live board with its cards. */
 interface TidyUnit {
   id: string;
   /** The selected objects in it. */
   members: WhiteboardObject[];
-  /** Everything that moves with it: its members, and a live board's cards. */
+  /** Everything that moves with it: its members, a live board's cards, a frame's contents. */
   movers: WhiteboardObject[];
   rect: Rect;
 }
@@ -106,24 +85,40 @@ function unionRect(objects: readonly WhiteboardObject[]): Rect {
 /**
  * The selection as Tidy up's units, and how many selected objects stay
  * put. A group is one unit; one with a locked member stays put whole, as
- * a locked object does. Connectors follow their ends and a live board's
- * cards their board (which brings them along, as a drag does), so neither
- * is a unit of its own.
+ * a locked object does. Connectors follow their ends, a live board's
+ * cards their board, and a frame's contents the frame (which brings them
+ * along, as a drag does, its locked ones aside: lib/frame-membership), so
+ * none of those is a unit of its own.
  */
 export function tidyUnits(
   selection: readonly string[],
   objectsById: ReadonlyMap<string, WhiteboardObject>
 ): { units: TidyUnit[]; locked: number } {
+  const all = Array.from(objectsById.values());
+  // What the selected (unlocked) frames carry.
+  const held = new Map<string, WhiteboardObject[]>();
+  const carried = new Set<string>();
+  const frames = selection
+    .map((id) => objectsById.get(id))
+    .filter((o): o is WhiteboardFrame => isHoldingFrame(o) && !o.locked);
+  if (frames.length > 0) {
+    const members = frameMembers(all, objectsById);
+    for (const f of frames) {
+      const inside = (members.get(f.id) ?? []).filter((c) => !c.locked);
+      held.set(f.id, inside);
+      for (const c of inside) carried.add(c.id);
+    }
+  }
   const byKey = new Map<string, WhiteboardObject[]>();
   for (const id of selection) {
     const o = objectsById.get(id);
     if (!o || o.type === "connector" || liveContainerOf(o.id, objectsById)) continue;
+    if (carried.has(o.id)) continue;
     const key = o.groupId ? `group:${o.groupId}` : `object:${o.id}`;
     const members = byKey.get(key);
     if (members) members.push(o);
     else byKey.set(key, [o]);
   }
-  const all = Array.from(objectsById.values());
   const units: TidyUnit[] = [];
   let locked = 0;
   for (const [key, members] of Array.from(byKey.entries())) {
@@ -134,10 +129,53 @@ export function tidyUnits(
     const movers = [...members];
     for (const o of members) {
       if (isLiveContainer(o)) movers.push(...liveChildrenOf(o.id, all));
+      movers.push(...(held.get(o.id) ?? []));
     }
     units.push({ id: key, members, movers, rect: unionRect(members) });
   }
   return { units, locked };
+}
+
+/** Each unit's moves to where `result` puts its box's min-corner: its movers by the same. */
+function unitMoves(
+  units: readonly TidyUnit[],
+  result: Record<string, { x: number; y: number }>
+): WhiteboardObject[] {
+  const now = new Date().toISOString();
+  const out: WhiteboardObject[] = [];
+  for (const u of units) {
+    const to = result[u.id];
+    if (!to) continue;
+    const dx = to.x - u.rect.x;
+    const dy = to.y - u.rect.y;
+    if (isMove(dx, dy)) for (const o of u.movers) out.push(moved(o, dx, dy, now));
+  }
+  return out;
+}
+
+const unitTargets = (units: readonly TidyUnit[]): AlignTarget[] =>
+  units.map((u) => ({ id: u.id, rect: u.rect }));
+
+/**
+ * What Align or Distribute moves for `selection`: its units (tidyUnits),
+ * each a group or a frame with its contents moving as one; or, when the
+ * selection is one group and nothing else, its members one by one, as a
+ * group is lined up inside itself. Null when that's one frame (it moves
+ * with its contents, so there's nothing to line up).
+ */
+function alignUnits(
+  selection: readonly string[],
+  objectsById: ReadonlyMap<string, WhiteboardObject>
+): TidyUnit[] | null {
+  const { units } = tidyUnits(selection, objectsById);
+  if (units.length !== 1 || units[0].members.length < 2) {
+    return units.length === 1 && units[0].movers.length > 1 ? null : units;
+  }
+  // One group: its members, each on its own (a frame among them still
+  // with what it holds).
+  return units[0].members.flatMap((m) =>
+    tidyUnits([m.id], objectsById).units.map((u) => ({ ...u, id: `object:${m.id}` }))
+  );
 }
 
 /**
@@ -179,11 +217,14 @@ export function useAlignDistribute(params: {
   const onAlign = useCallback(
     (op: AlignOp) => {
       if (readOnly) return;
-      const movable = selection
-        .map((id) => objectsById.get(id))
-        .filter((o): o is WhiteboardObject => !!o && !o.locked);
-      if (movable.length < 2) return;
-      const updates = movesOf(movable, alignFn(targetsOf(movable), op));
+      // Groups, and frames with their contents, line up as units.
+      const units = alignUnits(selection, objectsById);
+      if (!units) {
+        toast.info("Nothing to align: a frame moves with its contents");
+        return;
+      }
+      if (units.length < 2) return;
+      const updates = unitMoves(units, alignFn(unitTargets(units), op));
       if (updates.length === 0) return;
       pushSnapshot();
       upsertMany(updates);
@@ -233,12 +274,14 @@ export function useAlignDistribute(params: {
   const onDistribute = useCallback(
     (op: DistributeOp) => {
       if (readOnly) return;
-      const movable = selection
-        .map((id) => objectsById.get(id))
-        .filter((o): o is WhiteboardObject => !!o && !o.locked);
-      if (movable.length < 3) return;
-      const targets = targetsOf(movable);
-      const updates = movesOf(movable, distributeFn(targets, op));
+      const units = alignUnits(selection, objectsById);
+      if (!units) {
+        toast.info("Nothing to space out: a frame moves with its contents");
+        return;
+      }
+      if (units.length < 3) return;
+      const targets = unitTargets(units);
+      const updates = unitMoves(units, distributeFn(targets, op));
       if (updates.length === 0) {
         // Nothing moved: no undo step, and a word on why. A pile that
         // overlaps (silent writing's) has no room to space out; Tidy up
