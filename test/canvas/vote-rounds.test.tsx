@@ -261,6 +261,42 @@ describe("the desktop bar (1440 x 900)", () => {
     }
   });
 
+  it("New round on a revealed vote picked after a hidden one starts it straight away", () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(50_000);
+    try {
+      const onPatch = vi.fn();
+      const a = votingFixture({ id: "a", options: FIB, votes: { x: "3" } });
+      const b = votingFixture({ id: "b", options: FIB, votes: { y: "5" }, revealed: true });
+      const bar = (selection: WhiteboardObject[]) => (
+        <BoardPortalHost>
+          <PropertyPanel
+            selection={selection}
+            selectionBbox={{ x: 100, y: 200, w: 280, h: 180 }}
+            camera={{ x: 0, y: 0, zoom: 1 }}
+            viewportHeight={900}
+            onPatch={onPatch}
+            objectActions={{
+              ...NO_SELECTION_ACTIONS,
+              toggleLock: vi.fn(),
+              deleteSelected: vi.fn(),
+            }}
+          />
+        </BoardPortalHost>
+      );
+      const { rerender } = render(bar([a]));
+      expect(screen.getByRole("button", { name: "Reveal votes" })).toBeInTheDocument();
+      // The same button, now B's New round: picked, not just revealed.
+      rerender(bar([b]));
+      now.mockReturnValue(50_300);
+      fireEvent.click(screen.getByRole("button", { name: "New round" }));
+      expect(onPatch).toHaveBeenLastCalledWith([
+        { id: "b", patch: { votes: {}, revealed: false, round: 1 } },
+      ]);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it("keeps to its tab stops, the scale folded into one chip", () => {
     renderBar([votingFixture({ options: FIB })]);
     expect(tabStops(bar()).length).toBeLessThanOrEqual(BAR_BUDGET.voting);

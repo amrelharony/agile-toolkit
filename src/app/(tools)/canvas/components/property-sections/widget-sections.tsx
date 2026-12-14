@@ -320,8 +320,12 @@ export function VoteRoundSection({ sel, onPatch }: SectionProps) {
   const hidden = votings.filter((v) => !v.revealed);
   const reveal = hidden.length > 0;
   // The same button turns into New round: a second Enter or click as it
-  // does is Reveal's, and clears nobody's votes.
-  const newRoundTooSoon = useNewRoundTooSoon(!reveal);
+  // does is Reveal's, and clears nobody's votes. Picking a revealed vote
+  // turns it too, as it stays mounted: by the votes' ids, that isn't held.
+  const newRoundTooSoon = useNewRoundTooSoon(
+    !reveal,
+    votings.map((v) => v.id)
+  );
   return (
     <button
       type="button"
