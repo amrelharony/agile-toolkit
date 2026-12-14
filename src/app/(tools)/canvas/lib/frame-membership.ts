@@ -193,25 +193,47 @@ export function withFrameId<T extends WhiteboardObject>(
   return { ...o, frameId: want };
 }
 
+const isBox = (o: WhiteboardObject) => o.type === "frame" || o.type === "kanban";
+
+const overlaps = (a: Rect, b: Rect) =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** How much of `a`'s area is in `b`. */
+function shareIn(a: Rect, b: Rect): number {
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  return w > 0 && h > 0 ? (w * h) / (a.w * a.h) : 0;
+}
+
+/**
+ * Whether new frame `o` is drawn inside `box` as a section of it: `box`
+ * the bigger, with three quarters of `o` or more in it, so a section
+ * drawn a little past its edge still is one. A copy of the same size
+ * over it is not.
+ */
+const drawnInside = (o: Rect, box: Rect) => box.w * box.h > o.w * o.h && shareIn(o, box) >= 0.75;
+
 /**
  * The z new frame `o` takes on `board` (the board with it): under what
- * it holds there, so all of it shows and takes its own presses, and under
- * each frame or kanban it's drawn round (that one's centre in it). Frames
- * never nest, so a frame drawn round a retro's columns leaves each column
- * on top with what it holds, which the topmost frame would take.
+ * it holds there, so all of it shows and takes its own presses, and
+ * under each frame or kanban it overlaps but is not drawn inside. Frames
+ * never nest, so a frame drawn round a retro's columns, or across one's
+ * edge, leaves that column on top with all it holds, which the topmost
+ * frame would take; one drawn inside a bigger frame, round some of its
+ * notes, goes over it and takes them, wherever in it it's drawn.
  */
 function newFrameZ(o: WhiteboardFrame, board: readonly WhiteboardObject[]): number {
-  const round = board.filter(
-    (x) => x.id !== o.id && (x.type === "frame" || x.type === "kanban") && holds(o, centreOf(x))
+  const under = board.filter(
+    (x) => x.id !== o.id && isBox(x) && overlaps(o, x) && !drawnInside(o, x)
   );
-  return zUnder(o, [...frameChildren(o, board), ...round]);
+  return zUnder(o, [...frameChildren(o, board), ...under]);
 }
 
 /**
  * A new object as it is made where it is (`objects`: the board without
  * it): in the frame there (its frameId), and a sticky in that frame's
  * sticky colour (a retro column's pastel) in place of the tool's. A new
- * frame drawn round what is on the board goes under it (newFrameZ), so
+ * frame goes under what it is drawn round or across (newFrameZ), so
  * it all still shows and takes its own presses.
  */
 export function placedNew<T extends WhiteboardObject>(
@@ -241,11 +263,6 @@ export function withFrameIds<T extends WhiteboardObject>(
 
 /** Between a frame's copy and the frame or kanban it's set beside. */
 const BESIDE_GAP = 32;
-
-const isBox = (o: WhiteboardObject) => o.type === "frame" || o.type === "kanban";
-
-const overlaps = (a: Rect, b: Rect) =>
-  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /** `o` moved by (dx, dy); a freehand's ink with its box. */
 function shifted<T extends WhiteboardObject>(o: T, dx: number, dy: number): T {
@@ -291,7 +308,7 @@ export function besideFrames<T extends WhiteboardObject>(
 /**
  * Copies `made` (a paste's or a duplicate's, stacked over all of `board`,
  * the board without them) as they land: each frame among them under what
- * it holds and the frames it lands round, as one drawn there (newFrameZ),
+ * it holds and the frames it lands across, as one drawn there (newFrameZ),
  * then each in the frame it's in (its frameId).
  */
 export function placedCopies<T extends WhiteboardObject>(

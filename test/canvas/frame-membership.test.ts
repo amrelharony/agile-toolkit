@@ -16,6 +16,7 @@ import {
   frameDropChange,
   frameMembers,
   frameOf,
+  placedCopies,
   placedNew,
   raiseOrder,
   tidyContentsLayout,
@@ -185,6 +186,55 @@ describe("frame membership", () => {
     ]);
     expect(inner.z).toBe(4);
     expect(frameOf(note, [big, note, inner])?.id).toBe("in");
+  });
+
+  it("puts a frame drawn inside a bigger one over it, over the bigger one's middle too", () => {
+    // "Sprint 12" under its notes, and "Blockers" drawn round the middle
+    // two, over Sprint 12's centre (1000, 600).
+    const sprint = frameFixture({ id: "sprint", x: 0, y: 0, w: 2000, h: 1200, z: 1 });
+    const mid = [0, 1].map((i) =>
+      stickyFixture({ id: `m${i}`, x: 880 + i * 120, y: 520, w: 100, h: 100, z: 5 + i })
+    );
+    const far = stickyFixture({ id: "far", x: 100, y: 100, w: 100, h: 100, z: 7 });
+    const board = [sprint, ...mid, far];
+    const drawn = frameFixture({ id: "blk", x: 800, y: 450, w: 400, h: 300, z: 9 });
+    const blockers = placedNew(drawn, board);
+    expect(blockers.z).toBe(4);
+    const held = frameMembers([...board, blockers]);
+    expect(ids(held.get("blk"))).toEqual(["m0", "m1"]);
+    expect(ids(held.get("sprint"))).toEqual(["far"]);
+    // Sticking out past its edge a little: still a section of it.
+    const edge = placedNew({ ...drawn, x: 1650 }, board);
+    expect(edge.z).toBeGreaterThan(sprint.z);
+    // A smaller frame pasted there, over the same notes: the same.
+    const [pasted] = placedCopies([drawn], board);
+    expect(pasted.z).toBe(4);
+  });
+
+  it("puts a frame over another's edge under it, so each keeps what it holds", () => {
+    // Retro columns, each under its two notes, 16 px apart.
+    const cols = [0, 1].map((i) =>
+      frameFixture({ id: `c${i}`, x: i * 456, y: 0, w: 440, h: 600, z: i + 1 })
+    );
+    const notes = [0, 1].flatMap((i) => [
+      stickyFixture({ id: `n${i}a`, x: i * 456 + 16, y: 68, w: 200, h: 160, z: 3 + 2 * i }),
+      stickyFixture({ id: `n${i}b`, x: i * 456 + 232, y: 68, w: 200, h: 160, z: 4 + 2 * i }),
+    ]);
+    const board = [...cols, ...notes];
+    // A column's copy pasted round a point just inside the second column:
+    // over its centre, and over the first's right-hand notes.
+    const copy = frameFixture({ id: "copy", x: 280, y: 0, w: 440, h: 600, z: 9 });
+    const [pasted] = placedCopies([copy], board);
+    const held = frameMembers([...board, pasted]);
+    expect(ids(held.get("c0"))).toEqual(["n0a", "n0b"]);
+    expect(ids(held.get("c1"))).toEqual(["n1a", "n1b"]);
+    expect(held.has("copy")).toBe(false);
+    // One drawn over a column's right 150 px, clear of its centre, too.
+    const drawn = placedNew(frameFixture({ id: "d", x: 290, y: 40, w: 300, h: 200, z: 9 }), [
+      cols[0],
+      ...notes.slice(0, 2),
+    ]);
+    expect(frameOf(notes[1], [cols[0], ...notes.slice(0, 2), drawn])?.id).toBe("c0");
   });
 
   it("sets a frame's copy beside the frames and kanbans in its way, level with its original", () => {

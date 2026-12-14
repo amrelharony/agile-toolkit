@@ -336,6 +336,47 @@ describe("a frame's copy", () => {
     expect(tabEl(copy.id)).toHaveTextContent("Glad · 1");
     expect(tabEl("f")).toHaveTextContent("Glad · 3");
   });
+
+  it("pasted here over a neighbour's edge takes none of its notes, and drags away alone", async () => {
+    // Two retro columns, each under its notes, 16 px apart.
+    const column = (id: string, label: string, x: number, z: number) =>
+      frameFixture({ id, boardId: BOARD, label, x, y: 100, w: 440, h: 600, z });
+    const note = (id: string, x: number, z: number) =>
+      stickyFixture({ id, boardId: BOARD, x, y: 168, w: 200, h: 160, z });
+    setBoard(
+      [
+        column("glad", "Glad", 0, 1),
+        column("act", "Action", 456, 2),
+        note("g1", 16, 3),
+        note("g2", 232, 4),
+        note("a1", 472, 5),
+        note("a2", 688, 6),
+      ],
+      ["glad"]
+    );
+    renderBoard();
+    fireEvent.keyDown(board(), { key: "c", ctrlKey: true });
+    // Round a point just inside Action: over its centre, and over Glad's
+    // right-hand note.
+    rightClick(objectEl("act"), 500, 400);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Paste here" }));
+    const copy = await waitFor(() => {
+      const c = (useWorkspaceStore.getState().whiteboardObjects ?? []).find(
+        (o) => o.type === "frame" && o.id !== "glad" && o.id !== "act"
+      );
+      expect(c).toBeDefined();
+      return c!;
+    });
+    expect(copy).toMatchObject({ x: 280, y: 100 });
+    expect(tabEl("glad")).toHaveTextContent("Glad · 2");
+    expect(tabEl("act")).toHaveTextContent("Action · 2");
+    expect(tabEl(copy.id)).not.toHaveTextContent("·");
+    expect(state().selection).toEqual([copy.id]);
+    dragFrom(objectEl(copy.id), 448, 650, 0, 300);
+    expect(find(copy.id)).toMatchObject({ x: 280, y: 400 });
+    expect(find("g2")).toMatchObject({ x: 232, y: 168 });
+    expect(find("a1")).toMatchObject({ x: 472, y: 168 });
+  });
 });
 
 describe("a mouse on a frame's body", () => {

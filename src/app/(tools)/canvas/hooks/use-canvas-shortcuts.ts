@@ -672,9 +672,10 @@ export function useCanvasShortcuts(params: {
         // entire object list.
         const topZ = topZRef.current ?? 0;
         // A copied frame lands clear of the board's frames, not over its
-        // original (where, topmost, it would take all that one holds),
-        // and under what it holds; each copy is in the frame it lands in
-        // (lib/frame-membership).
+        // original (where, topmost, it would take all that one holds);
+        // pasted here, it lands where it's put, under the frames it lands
+        // across. Under what it holds either way, and each copy is in the
+        // frame it lands in (lib/frame-membership).
         const board = objectsRef.current ?? [];
         const stacked = pasted.map((p, i) => ({ ...p, z: topZ + i + 1 }));
         const placed = pasteAt
