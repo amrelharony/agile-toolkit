@@ -1,0 +1,172 @@
+/**
+ * What an undo says and shows (Canvas round 2, PR 11). Cmd+Z, the pill and
+ * a toast's Undo take back only this person's change (use-undo-stack); a
+ * toast then names the step ("Undone: deleted a sticky"), adding "1 kept:
+ * Sam changed it" when a teammate's later edit kept one of its objects,
+ * and what it put back off-screen is brought into view (a pan, never a
+ * zoom) and selected. What's in view stays as it is, selection included.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { stickyFixture } from "./object-fixtures";
+import { stubBoardLayout } from "./touch-harness";
+
+vi.mock("@/lib/utils/undoable", () => ({
+  undoable: (a: { apply: () => void }) => {
+    a.apply();
+    return "undo-toast";
+  },
+}));
+vi.mock("@/lib/auth/auth-provider", () => ({
+  useAuthOptional: () => ({ status: "anonymous", user: null }),
+}));
+vi.mock("@/lib/utils/toast", () => ({
+  toast: Object.assign(vi.fn(), {
+    info: vi.fn(),
+    error: vi.fn(),
+    success: vi.fn(),
+    dismiss: vi.fn(),
+  }),
+}));
+vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
+
+import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
+import { UNDO_STEP_TOAST_ID, undoStepText } from "@/app/(tools)/canvas/hooks/use-undo-feedback";
+import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { toast } from "@/lib/utils/toast";
+import { FORCE_COMPACT_ATTR, FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
+import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+
+const BOARD = "board-undo-feedback";
+const a = stickyFixture({ id: "a", boardId: BOARD, x: 100, y: 100, w: 160, h: 160, z: 1 });
+const b = stickyFixture({ id: "b", boardId: BOARD, x: 400, y: 100, w: 160, h: 160, z: 2 });
+
+let restoreLayout: () => void;
+
+function setBoard(objects: WhiteboardObject[], selection: string[] = []) {
+  useWorkspaceStore.setState({ whiteboardObjects: objects });
+  useCanvasStore.setState({
+    activeBoardId: BOARD,
+    selection,
+    tool: "select",
+    editingObjectId: null,
+    camera: { x: 0, y: 0, zoom: 1 },
+    drag: null,
+    resize: null,
+    rotation: null,
+    marquee: null,
+    drawing: null,
+    presentationFrameIndex: null,
+  });
+}
+
+beforeEach(() => {
+  restoreLayout = stubBoardLayout();
+  localStorage.clear();
+  vi.mocked(toast.info).mockClear();
+  useBoardChromeStore.setState({ sheet: null, selectMore: false });
+});
+
+afterEach(() => {
+  cleanup();
+  restoreLayout();
+  localStorage.clear();
+  document.documentElement.removeAttribute(FORCE_COMPACT_ATTR);
+});
+
+const board = () => screen.getByRole("application");
+const find = (id: string) =>
+  (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id);
+
+function renderBoard() {
+  return render(
+    <BoardPortalHost>
+      <WhiteboardCanvas boardId={BOARD} />
+    </BoardPortalHost>
+  );
+}
+
+describe.each([
+  ["on a desktop (1440 x 900)", false],
+  ["on a phone (375 x 812)", true],
+])("%s", (_, phone) => {
+  beforeEach(() => {
+    if (phone) localStorage.setItem(FORCE_COMPACT_STORAGE_KEY, "1");
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: phone ? 375 : 1440 });
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: phone ? 812 : 900 });
+  });
+
+  it("Cmd+Z names the step, and brings what it put back off-screen into view, selected", () => {
+    setBoard([a, b], ["a"]);
+    renderBoard();
+    fireEvent.keyDown(board(), { key: "Delete" });
+    expect(find("a")).toBeUndefined();
+    // Looking elsewhere now.
+    act(() => useCanvasStore.setState({ camera: { x: 4000, y: 3000, zoom: 1 }, selection: [] }));
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    expect(find("a")).toBeDefined();
+    expect(toast.info).toHaveBeenLastCalledWith("Undone: deleted a sticky", {
+      id: UNDO_STEP_TOAST_ID,
+    });
+    const { camera, selection } = useCanvasStore.getState();
+    expect(selection).toEqual(["a"]);
+    // A pan, never a zoom, that puts it inside the view.
+    expect(camera.zoom).toBe(1);
+    expect(camera.x).toBeLessThanOrEqual(100);
+    expect(camera.y).toBeLessThanOrEqual(100);
+    expect(camera.x + 800).toBeGreaterThanOrEqual(260);
+    expect(camera.y + 600).toBeGreaterThanOrEqual(260);
+  });
+
+  it("Cmd+Shift+Z says it too", () => {
+    setBoard([a, b], ["a"]);
+    renderBoard();
+    fireEvent.keyDown(board(), { key: "Delete" });
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true, shiftKey: true });
+    expect(find("a")).toBeUndefined();
+    expect(toast.info).toHaveBeenLastCalledWith("Redone: deleted a sticky", {
+      id: UNDO_STEP_TOAST_ID,
+    });
+  });
+});
+
+describe("on a desktop, in view", () => {
+  // A desktop's: jsdom lays out no phone chrome to be clear of (every
+  // box is the stubbed viewport's), so its view has no room to measure.
+  it("an undo of what's in view leaves the view and the selection be", () => {
+    setBoard([a, b], ["a"]);
+    renderBoard();
+    fireEvent.keyDown(board(), { key: "Delete" });
+    act(() => useCanvasStore.setState({ selection: ["b"] }));
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    expect(useCanvasStore.getState()).toMatchObject({
+      camera: { x: 0, y: 0, zoom: 1 },
+      selection: ["b"],
+    });
+  });
+});
+
+describe("the undo toast's words", () => {
+  const names = (id: string) => ({ sam: "Sam" })[id] ?? null;
+
+  it("says what the step did, and what a teammate's edit kept", () => {
+    expect(
+      undoStepText({ label: "moved 3 stickies", restored: ["a"], kept: [] }, "undo", names)
+    ).toBe("Undone: moved 3 stickies");
+    expect(
+      undoStepText(
+        { label: "moved 2 stickies", restored: ["a", "b"], kept: [{ id: "c", by: "sam" }] },
+        "redo",
+        names
+      )
+    ).toBe("Redone: moved 2 stickies · 1 kept: Sam changed it");
+    // A step that names nothing (a live card's move) says nothing.
+    expect(
+      undoStepText({ label: "the last change", restored: [], kept: [] }, "undo", names)
+    ).toBeNull();
+  });
+});

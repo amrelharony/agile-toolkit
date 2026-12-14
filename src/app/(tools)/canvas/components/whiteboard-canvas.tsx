@@ -17,9 +17,10 @@ import { makeActivityId } from "../lib/whiteboard-utils";
 import { layoutMindMap, MIND_MAP_NODE_DEFAULT } from "@/lib/whiteboard/mind-map-layout";
 import type { WhiteboardMindMapNode } from "@/lib/stores/workspace-types";
 import type { MindMapTreeNode } from "./ai-mind-map-section";
-import { useCanvasUndoStack } from "../use-undo-stack";
+import { useCanvasUndoStack, type UndoOutcome } from "../use-undo-stack";
 import { selectToolStyles, useCanvasStore, type ResizeHandle } from "../use-canvas-store";
 import { canvasAuthor, useCanvasAuthorSource } from "../lib/canvas-author";
+import { personName, usePublishBoardPeople } from "../lib/board-people";
 import { makeCard, makeMindMapNode, makeSticky, nextInBatch } from "../lib/create-object";
 import { Marquee } from "./marquee";
 import { SelectionHandles } from "./selection-handles";
@@ -122,6 +123,7 @@ import { useAiPanel, useAiPanelSync } from "../hooks/use-ai-panel";
 import { useStageChromeInsets } from "../hooks/use-stage-chrome-insets";
 import type { TouchLongPress } from "../hooks/use-canvas-touch-gestures";
 import { useUndoToast } from "../hooks/use-undo-toast";
+import { useUndoFeedback } from "../hooks/use-undo-feedback";
 import { panRectIntoView, type OversizeReveal } from "@/lib/whiteboard/canvas-transform";
 import { DRAG_SLOP_PX, pastDragSlop } from "../lib/gesture-constants";
 import {
@@ -461,18 +463,26 @@ export function WhiteboardCanvas({
     },
     [fresh, setEditingId, viewportRef]
   );
+  // An undo or a redo takes back only this person's change; what it did
+  // is said in a toast, and what it put back off-screen is brought into
+  // view (useUndoFeedback, set up once presence is: it names teammates).
+  const undoFeedbackRef = useRef<(outcome: UndoOutcome | null, way: "undo" | "redo") => void>(
+    () => {}
+  );
+  const undoStep = useCallback(() => undoFeedbackRef.current(undo(), "undo"), [undo]);
+  const redoStep = useCallback(() => undoFeedbackRef.current(redo(), "redo"), [redo]);
   // Cmd+Z and Undo's buttons, and Redo's. A button pressed while a blank
   // new note is open ends that edit as it takes the board's focus, and
   // the note goes with its step: that is the Undo (or the Redo) done.
   const undoPressed = useCallback(() => {
-    if (!fresh.wentThisPress()) undo();
-  }, [fresh, undo]);
+    if (!fresh.wentThisPress()) undoStep();
+  }, [fresh, undoStep]);
   const redoPressed = useCallback(() => {
-    if (!fresh.wentThisPress()) redo();
-  }, [fresh, redo]);
+    if (!fresh.wentThisPress()) redoStep();
+  }, [fresh, redoStep]);
   // "Deleted 3 objects · Undo" after Delete and Cut, and after a finger's
   // move of several objects.
-  const offerUndo = useUndoToast({ boardId, isTopSnapshot, undo });
+  const offerUndo = useUndoToast({ boardId, isTopSnapshot, undo: undoStep });
 
   // Ephemeral interaction state (drag / resize / marquee / drawing /
   // pendingConnectorFromId / dragGuides) is keyed implicitly by boardId.
@@ -602,6 +612,15 @@ export function WhiteboardCanvas({
   // every patch) moves on to the signed-in identity.
   const identity = usePresenceIdentityOverride();
   useCanvasAuthorSource({ id: roomUserId, name: presenceName ?? identity?.name ?? "" });
+  // Who's who in the room, by id: the undo's "1 kept: Sam changed it",
+  // and the vote widget's voters (lib/board-people).
+  usePublishBoardPeople(members, self);
+  undoFeedbackRef.current = useUndoFeedback({
+    boardId,
+    viewportRef,
+    size,
+    nameOf: personName,
+  });
 
   // Activity-log helper. Coalesces small per-keystroke events into
   // larger summaries by skipping no-op summaries and only logging
