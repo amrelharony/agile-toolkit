@@ -112,37 +112,35 @@ export function ComicsPortal() {
 
   /** Counts list reads and whole-list answers, so an older read never lands on a newer list. */
   const listSeq = useRef(0);
-  /** Whole lists that have landed, read or answered: a view waiting for a fresh one watches it. */
-  const landed = useRef(0);
-  const [listVersion, setListVersion] = useState(0);
-  const noteLanded = useCallback(() => {
-    landed.current += 1;
-    setListVersion(landed.current);
-  }, []);
-  const readListVersion = useCallback(() => landed.current, []);
+  /**
+   * List reads are numbered as they start; `landedRead` is the number of the
+   * newest one that has landed. A view waiting for a list that shows what it
+   * just wrote waits for a read started after that (`readsStarted`): a list
+   * asked for earlier, or a reorder's answer, may have been made before it.
+   */
+  const started = useRef(0);
+  const [landedRead, setLandedRead] = useState(0);
+  const readsStarted = useCallback(() => started.current, []);
   /** Reads the list again; true when it came and is the newest. */
   const refreshStories = useCallback(async () => {
     const seq = ++listSeq.current;
+    const read = ++started.current;
     setLoadError(null);
     try {
       const { stories: fresh } = await portalApi.listStories();
       if (seq !== listSeq.current) return false;
       setStories(fresh);
-      noteLanded();
+      setLandedRead((newest) => Math.max(newest, read));
       return true;
     } catch (err) {
       if (seq === listSeq.current) setLoadError(errorMessage(err));
       return false;
     }
-  }, [noteLanded]);
-  const takeStories = useCallback(
-    (fresh: OwnerStorySummary[]) => {
-      listSeq.current += 1;
-      setStories(fresh);
-      noteLanded();
-    },
-    [noteLanded]
-  );
+  }, []);
+  const takeStories = useCallback((fresh: OwnerStorySummary[]) => {
+    listSeq.current += 1;
+    setStories(fresh);
+  }, []);
 
   const loadOpened = useCallback(async (ep: number) => {
     setOpenError(null);
@@ -347,8 +345,8 @@ export function ComicsPortal() {
           onEdit={openEditor}
           onStories={takeStories}
           onRetry={refreshStories}
-          listVersion={listVersion}
-          readListVersion={readListVersion}
+          landedRead={landedRead}
+          readsStarted={readsStarted}
         />
       </div>
       {/* Hidden, not unmounted: visiting another view can't lose what's typed. */}

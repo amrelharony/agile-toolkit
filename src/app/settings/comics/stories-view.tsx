@@ -122,18 +122,18 @@ function ScheduleQueue({
   now,
   onStories,
   onRefresh,
-  listVersion,
-  readListVersion,
+  landedRead,
+  readsStarted,
 }: {
   stories: readonly OwnerStorySummary[];
   now: number;
   onStories: (stories: OwnerStorySummary[]) => void;
   /** Reads the list again, after a schedule that stopped partway; true when it came. */
   onRefresh: () => Promise<boolean>;
-  /** How many whole lists have landed, read or answered: a fresh one moves it. */
-  listVersion: number;
-  /** The same count read right now, past any render still to come. */
-  readListVersion: () => number;
+  /** The number of the newest list read that has landed: reads are numbered as they start. */
+  landedRead: number;
+  /** How many list reads have started, read right now. */
+  readsStarted: () => number;
 }) {
   const [date, setDate] = useState("");
   const [plan, setPlan] = useState<ScheduledRelease[] | null>(null);
@@ -141,9 +141,10 @@ function ScheduleQueue({
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
   // A save that stopped partway, or whose outcome isn't known, keeps its plan on
-  // screen to finish as planned. `stoppedAt` is the count of whole lists landed
-  // when it stopped: once a newer list has landed (read here, by the portal's
-  // own retry, or a reorder's answer), what went in is known. `stopInfo` says
+  // screen to finish as planned. `stoppedAt` is how many list reads had started
+  // when it stopped: once one started after that has landed (read here, or by
+  // the portal's own retry), what went in is known. A list asked for before the
+  // stop, or a reorder's answer, may predate the writes, so it doesn't count. `stopInfo` says
   // what the save got to; `readFailed` that this plan's last read didn't come.
   const [stoppedAt, setStoppedAt] = useState<number | null>(null);
   const [stopInfo, setStopInfo] = useState<{
@@ -157,7 +158,7 @@ function ScheduleQueue({
   // for an earlier one can't say this one's list couldn't be read.
   const generation = useRef(0);
   const stopped = stoppedAt !== null;
-  const checked = stoppedAt !== null && listVersion > stoppedAt;
+  const checked = stoppedAt !== null && landedRead > stoppedAt;
   const [includeUnreviewed, setIncludeUnreviewed] = useState(false);
 
   const queue = useMemo(() => unreleasedWeekly(stories, now), [stories, now]);
@@ -244,9 +245,12 @@ function ScheduleQueue({
           : checked
             ? ""
             : "It isn't known yet which dates went in. ";
-    return checked
+    if (!checked) {
+      return `${got}Once the list has been read again, save the other dates below to finish: each keeps the date it was planned for.`;
+    }
+    return toSend && toSend.length > 0
       ? `${got}Save the other dates below to finish: each keeps the date it was planned for.`
-      : `${got}Once the list has been read again, save the other dates below to finish: each keeps the date it was planned for.`;
+      : `${got}The rest are out already or no longer in the list.`;
   })();
 
   /** Asks before a half-saved plan is dropped; true to go ahead. */
@@ -304,7 +308,7 @@ function ScheduleQueue({
     const refused = failure instanceof PortalError && failure.status >= 400 && failure.status < 500;
     if (saved === 0 && refused && !stopped) return;
     generation.current += 1;
-    setStoppedAt(readListVersion());
+    setStoppedAt(readsStarted());
     setStopInfo({ saved, total: toSend.length, refused });
     void recheck();
   };
@@ -636,9 +640,9 @@ interface StoriesViewProps {
   onEdit: (ep: number | null) => void;
   onStories: (stories: OwnerStorySummary[]) => void;
   onRetry: () => Promise<boolean>;
-  /** How many whole lists have landed, and the same count read right now. */
-  listVersion: number;
-  readListVersion: () => number;
+  /** The newest list read that has landed, and how many have started (see ScheduleQueue). */
+  landedRead: number;
+  readsStarted: () => number;
 }
 
 type Section = "scheduled" | "drafts" | "released";
@@ -656,8 +660,8 @@ export function StoriesView({
   onEdit,
   onStories,
   onRetry,
-  listVersion,
-  readListVersion,
+  landedRead,
+  readsStarted,
 }: StoriesViewProps) {
   const [now, setNow] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -856,8 +860,8 @@ export function StoriesView({
             now={now}
             onStories={onStories}
             onRefresh={onRetry}
-            listVersion={listVersion}
-            readListVersion={readListVersion}
+            landedRead={landedRead}
+            readsStarted={readsStarted}
           />
 
           <section aria-labelledby="scheduled-heading" className="space-y-2">
