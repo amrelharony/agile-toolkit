@@ -40,7 +40,11 @@ import type { WhiteboardObject, WhiteboardTable } from "@/lib/stores/workspace-t
 import type { AlignOp, DistributeOp } from "@/lib/whiteboard/align";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
-import { NO_SELECTION_ACTIONS, useSelectionActions } from "../hooks/use-selection-actions";
+import {
+  NO_SELECTION_ACTIONS,
+  objectMenuFacts,
+  useSelectionActions,
+} from "../hooks/use-selection-actions";
 import { mindMapActionChangesTree } from "../hooks/use-mind-map-structural";
 import { useCanvasStore } from "../use-canvas-store";
 import { keepProportionsShown, keepsShapeByDefault } from "../lib/resize-proportions";
@@ -330,6 +334,9 @@ export function MoreSheet({
   const setReconnecting = useCanvasStore((s) => s.setReconnecting);
   const grouped = selection.some((o) => o.groupId);
   const bookmarked = !!frame && (bookmarks ?? []).includes(frame.id);
+  // Paste style waits for a style copied first (Copy style).
+  const styleCopied = useCanvasStore((s) => s.styleClip !== null);
+  const hasLink = objectMenuFacts(selection, false).hasLink;
 
   return (
     <CanvasSheet
@@ -347,11 +354,17 @@ export function MoreSheet({
       {edit && (
         <>
           <Section title="Arrange">
-            {[actions.duplicate, actions.bringToFront, actions.sendToBack, actions.toggleLock].map(
-              (a) => (
-                <Tile key={a.id} label={a.label} icon={a.icon} onClick={run(a.run)} />
-              )
-            )}
+            {/* One step (past the next object it overlaps) or all the way. */}
+            {[
+              actions.duplicate,
+              actions.forwardOne,
+              actions.backOne,
+              actions.bringToFront,
+              actions.sendToBack,
+              actions.toggleLock,
+            ].map((a) => (
+              <Tile key={a.id} label={a.label} icon={a.icon} onClick={run(a.run)} />
+            ))}
           </Section>
           <Section title="Clipboard">
             <Tile label={actions.copy.label} icon={actions.copy.icon} onClick={run(edit.copy)} />
@@ -361,6 +374,31 @@ export function MoreSheet({
               label="Select all"
               icon={SquareDashedMousePointer}
               onClick={run(edit.selectAll)}
+            />
+            <Tile
+              label={actions.copyStyle.label}
+              icon={actions.copyStyle.icon}
+              onClick={run(actions.copyStyle.run)}
+            />
+            <Tile
+              label={actions.pasteStyle.label}
+              icon={actions.pasteStyle.icon}
+              disabled={!styleCopied || allLocked}
+              onClick={run(actions.pasteStyle.run)}
+            />
+          </Section>
+          <Section title="View">
+            {hasLink && (
+              <Tile
+                label={actions.openLink.label}
+                icon={actions.openLink.icon}
+                onClick={run(actions.openLink.run)}
+              />
+            )}
+            <Tile
+              label={actions.zoomToSelection.label}
+              icon={actions.zoomToSelection.icon}
+              onClick={run(actions.zoomToSelection.run)}
             />
           </Section>
           {(selection.length >= 2 || grouped) && (

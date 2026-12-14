@@ -507,9 +507,20 @@ describe("the More sheet", () => {
     select("s1");
     openMore();
     expect(screen.getByRole("dialog", { name: "More actions" })).toBeInTheDocument();
-    expect(groups()).toEqual(["Arrange", "Clipboard", "AI"]);
+    expect(groups()).toEqual(["Arrange", "Clipboard", "View", "AI"]);
     expect(tile("Duplicate")).toBeInTheDocument();
     expect(tile("Cut")).toBeInTheDocument();
+    // One step forward or back, as well as all the way.
+    expect(tile("Bring forward")).toBeInTheDocument();
+    expect(tile("Send backward")).toBeInTheDocument();
+    expect(tile("Zoom to selection")).toBeInTheDocument();
+    // Paste style waits for a copied style.
+    expect(tile("Paste style")).toBeDisabled();
+    fireEvent.click(tile("Copy style"));
+    openMore();
+    expect(tile("Paste style")).toBeEnabled();
+    // No link on a sticky: no Open link.
+    expect(within(sheet()).queryByRole("button", { name: "Open link" })).toBeNull();
     expect(within(sheet()).getByRole("switch", { name: /Keep proportions/ })).toHaveAttribute(
       "aria-checked",
       "false"
@@ -522,7 +533,7 @@ describe("the More sheet", () => {
     select("s1", "img");
     openMore();
     expect(screen.getByRole("dialog", { name: "More actions, 2 selected" })).toBeInTheDocument();
-    expect(groups()).toEqual(["Arrange", "Clipboard", "Group", "Align", "AI"]);
+    expect(groups()).toEqual(["Arrange", "Clipboard", "View", "Group", "Align", "AI"]);
     fireEvent.click(tile("Align top"));
     expect(find("img")).toMatchObject({ y: 100 });
     expect(useBoardChromeStore.getState().sheet).toBeNull();
