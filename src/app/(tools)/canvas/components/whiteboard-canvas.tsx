@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
-import { toast } from "@/lib/utils/toast";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { rafThrottle } from "@/lib/utils/throttle";
 import { normalizedRect, rectUnion } from "@/lib/geometry/bbox";
@@ -103,7 +102,7 @@ import {
 } from "./board-context-menu";
 import { BoardStatusSlot, useBoardStatus, useSayBoardStatus } from "./board-status-slot";
 import type { BoardStatusId } from "../lib/pick-status";
-import { dismissBoardNote, getBoardNote, useBoardNote } from "../lib/board-note";
+import { dismissBoardNote, getBoardNote, sayBoardNote, useBoardNote } from "../lib/board-note";
 import type { VoiceInput } from "../hooks/use-voice-input";
 import {
   afterBoardChromeSettles,
@@ -1626,7 +1625,7 @@ export function WhiteboardCanvas({
       if (col < 0 || col >= k.columns.length) return;
       const slot = kanbanCardSlot(k, col, onBoard);
       if (!slot) {
-        toast.info("This column is full. Unlock the kanban to make room.");
+        sayBoardNote("Column full. Unlock the kanban to make room.");
         return;
       }
       const { rect, growTo } = slot;

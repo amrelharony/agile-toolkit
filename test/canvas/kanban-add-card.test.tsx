@@ -4,9 +4,11 @@
  * under the column's last, with its title open; the kanban grows to hold
  * it, in the same step. Left blank, the card goes again with its step,
  * the kanban's growing with it, as a new sticky does. A locked kanban
- * never grows: a full column there makes nothing, and says why. A card made in a column any other way (the Card tool) joins it
- * too, as one dropped there always did. A Sprint board keeps its own flow
- * (its cards are its sprint's stories): no "+ Add card" there.
+ * never grows: a full column there makes nothing, and says why in the
+ * board's status slot (lib/board-note). A card made in a column any other
+ * way (the Card tool) joins it too, as one dropped there always did. A
+ * Sprint board keeps its own flow (its cards are its sprint's stories): no
+ * "+ Add card" there.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -27,6 +29,7 @@ import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useUndoAvailability } from "@/app/(tools)/canvas/use-undo-stack";
 import { SPRINT_BOARD_TOOL } from "@/app/(tools)/canvas/lib/live-board-ids";
+import { dismissBoardNote } from "@/app/(tools)/canvas/lib/board-note";
 import {
   KANBAN_CARD_GAP,
   KANBAN_HEADER_PX,
@@ -95,6 +98,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  dismissBoardNote();
+  vi.mocked(toast.info).mockClear();
   localStorage.clear();
   restoreLayout();
 });
@@ -245,13 +250,21 @@ describe("+ Add card", () => {
     expect(canUndo()).toBe(false);
   });
 
-  it("on a locked kanban, makes nothing in a full column, and says why", () => {
+  it("on a locked kanban, makes nothing in a full column, and says why", async () => {
     renderBoard([{ ...kanban, locked: true }, low]);
     addCard("To Do");
     expect(cards()).toHaveLength(1);
     expect(find<WhiteboardKanbanFrame>("k1")?.h).toBe(400);
     expect(state().editingObjectId).toBeNull();
-    expect(toast.info).toHaveBeenCalledWith(expect.stringMatching(/Unlock the kanban/));
+    // On the board, in its status slot: not a toast, which the quiet
+    // /canvas would hold until the page is left.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId("board-status-slot")).toHaveTextContent(
+      "Column full. Unlock the kanban to make room."
+    );
+    expect(toast.info).not.toHaveBeenCalled();
     // Its other columns still take cards.
     addCard("Doing");
     expect(cards()).toHaveLength(2);
