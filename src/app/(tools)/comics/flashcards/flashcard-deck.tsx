@@ -22,8 +22,9 @@ function shuffled<T>(items: readonly T[]): T[] {
 }
 
 /**
- * The stories as flashcards: the title first, then the lesson and the question
- * to ask the team. One at a time, turned with a button, so it reads the same to
+ * The stories as flashcards: the title first, then the lesson and what to take
+ * to the team: a weekly story's "Try this week" line, else the question to ask
+ * (never an empty one). One at a time, turned with a button, so it reads the same to
  * a screen reader as to everyone else. On a touch screen a sideways swipe on
  * the card moves too. Nothing is kept.
  *
@@ -107,10 +108,17 @@ export function FlashcardDeck({ cards }: { cards: readonly StudyCard[] }) {
                     <h3 className="font-display font-semibold text-text">The lesson</h3>
                     <p className="mt-1 text-sub">{card.lesson}</p>
                   </div>
-                  <div>
-                    <h3 className="font-display font-semibold text-text">Ask your team:</h3>
-                    <p className="mt-1 text-sub">{card.question}</p>
-                  </div>
+                  {card.tryAction ? (
+                    <div>
+                      <h3 className="font-display font-semibold text-text">Try this week</h3>
+                      <p className="mt-1 text-sub">{card.tryAction}</p>
+                    </div>
+                  ) : card.question.trim() ? (
+                    <div>
+                      <h3 className="font-display font-semibold text-text">Ask your team:</h3>
+                      <p className="mt-1 text-sub">{card.question}</p>
+                    </div>
+                  ) : null}
                 </>
               ) : (
                 <p className="text-sub">What does this story teach?</p>

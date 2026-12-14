@@ -103,6 +103,41 @@ describe("the flashcards", () => {
     expect(within(deck()).queryByText(BOOK_EPISODES[0].lesson)).toBeNull();
   });
 
+  it("turn a weekly edition over to its Try line, and never to an empty question", async () => {
+    h.weekly = [
+      { ...WEEKLY, question: "", tryAction: "Name one owner for each handover." },
+      { ...WEEKLY, ep: 28, title: "Older Story" },
+      { ...WEEKLY, ep: 29, title: "Nothing to Ask", question: " ", tryAction: null },
+    ];
+    render(await FlashcardsPage());
+    const back = () => {
+      const heading = (name: string | RegExp) =>
+        within(deck()).queryByRole("heading", { level: 3, name });
+      return {
+        lesson: heading("The lesson") !== null,
+        tryThis: heading("Try this week") !== null,
+        ask: heading("Ask your team:") !== null,
+      };
+    };
+    for (let i = 0; i < 26; i++) {
+      fireEvent.click(within(deck()).getByRole("button", { name: /^Next/ }));
+    }
+    fireEvent.click(within(deck()).getByRole("button", { name: "Show the lesson" }));
+    expect(back()).toEqual({ lesson: true, tryThis: true, ask: false });
+    expect(within(deck()).getByText("Name one owner for each handover.")).toBeTruthy();
+
+    // A story from before the Try line keeps its question.
+    fireEvent.click(within(deck()).getByRole("button", { name: /^Next/ }));
+    fireEvent.click(within(deck()).getByRole("button", { name: "Show the lesson" }));
+    expect(back()).toEqual({ lesson: true, tryThis: false, ask: true });
+    expect(within(deck()).getByText(WEEKLY.question)).toBeTruthy();
+
+    // Neither: the lesson alone, no empty "Ask your team:".
+    fireEvent.click(within(deck()).getByRole("button", { name: /^Next/ }));
+    fireEvent.click(within(deck()).getByRole("button", { name: "Show the lesson" }));
+    expect(back()).toEqual({ lesson: true, tryThis: false, ask: false });
+  });
+
   it("have Amr think before he flips his own card, the first time a lesson shows on a visit", async () => {
     useMascotStore.setState({ ready: true, reactionQueue: [] });
     const { unmount } = render(await FlashcardsPage());

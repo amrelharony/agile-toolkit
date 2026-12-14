@@ -290,17 +290,48 @@ describe("public reads", () => {
 
   it("makes flashcards of released weekly stories only, oldest first, each with its cover", async () => {
     const cover = { pathSmall: "s/1-768.webp", width: 1536, height: 1024 };
-    expect(await listStudyCards()).toEqual([
-      { ep: 27, title: "Story 27", lesson: "Lesson 27", question: "Question 27", cover },
-      { ep: 28, title: "Story 28", lesson: "Lesson 28", question: "Question 28", cover },
-    ]);
+    const card = (ep: number) => ({
+      ep,
+      title: `Story ${ep}`,
+      lesson: `Lesson ${ep}`,
+      question: `Question ${ep}`,
+      tryAction: null,
+      cover,
+    });
+    expect(await listStudyCards()).toEqual([card(27), card(28)]);
   });
 
   it("makes a flashcard without a cover for a story whose first panel has no art", async () => {
     h.client = fakeClient([{ ...row(27, "weekly", PAST), panels: [{ alt: "No art" }] }]);
     expect(await listStudyCards()).toEqual([
-      { ep: 27, title: "Story 27", lesson: "Lesson 27", question: "Question 27", cover: null },
+      {
+        ep: 27,
+        title: "Story 27",
+        lesson: "Lesson 27",
+        question: "Question 27",
+        tryAction: null,
+        cover: null,
+      },
     ]);
+  });
+
+  it("gives a weekly edition's flashcard its Try line, and none past the limit", async () => {
+    const selects: string[] = [];
+    h.client = fakeClient(
+      [
+        { ...row(27, "weekly", PAST), squad_question: "", try_action: "Name one owner." },
+        { ...row(28, "weekly", PAST), squad_question: "", try_action: "x".repeat(401) },
+      ],
+      [],
+      [],
+      selects
+    );
+    const cards = await listStudyCards();
+    expect(cards.map((c) => [c.question, c.tryAction])).toEqual([
+      ["", "Name one owner."],
+      ["", null],
+    ]);
+    expect(selects[0].split(",")).toContain("try_action");
   });
 
   it("gives a released story its quiz and its own tool", async () => {

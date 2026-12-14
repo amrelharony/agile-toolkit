@@ -342,17 +342,21 @@ type StudyRow = {
   title: string;
   lesson: string;
   squad_question: string;
+  try_action?: unknown;
   cover: unknown;
 };
 
-/** What a flashcard needs of a released weekly story, oldest first. */
+/**
+ * What a flashcard needs of a released weekly story, oldest first: a weekly
+ * edition's back shows its Try line, since its question is empty.
+ */
 export async function listStudyCards(): Promise<StudyCard[]> {
   const rows = await read<StudyRow[]>([], (client, now, signal) =>
     everyPage(
       () =>
         client
           .from("comic_stories")
-          .select("ep,title,lesson,squad_question,cover:panels->0")
+          .select("ep,title,lesson,squad_question,try_action,cover:panels->0")
           .eq("collection", "weekly")
           .lte("release_at", now)
           .abortSignal(signal)
@@ -366,6 +370,7 @@ export async function listStudyCards(): Promise<StudyCard[]> {
     title: row.title,
     lesson: row.lesson,
     question: row.squad_question,
+    tryAction: readTryAction(row.try_action),
     cover: toCover(row.cover),
   }));
 }

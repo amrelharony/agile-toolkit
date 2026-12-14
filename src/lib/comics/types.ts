@@ -52,12 +52,18 @@ export interface Story {
  */
 export type StoryCover = Pick<Panel, "pathSmall" | "width" | "height">;
 
-/** One story as a flashcard: its title, and the lesson and question to recall. */
+/**
+ * One story as a flashcard: its title, and the lesson and what to take to the
+ * team: its "Try this week" line when it has one, else its question.
+ */
 export interface StudyCard {
   ep: number;
   title: string;
   lesson: string;
+  /** Empty for a weekly edition, which has a Try line instead. */
   question: string;
+  /** A weekly story's "Try this week" line; none for the book's, or a story without one. */
+  tryAction?: string | null;
   /** Its first panel, on the card's front; none when the art can't load. */
   cover?: StoryCover | null;
 }
