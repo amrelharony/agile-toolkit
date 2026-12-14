@@ -296,6 +296,54 @@ describe("ThumbDock", () => {
     expect(useCanvasStore.getState().tool).toBe("freehand");
   });
 
+  it("holds the Pen's kit in its slot: a 44 px row switches Pen, Highlighter, Eraser, Laser", () => {
+    render(<ThumbDock />);
+    fireEvent.click(slot("Pen"));
+    fireEvent.click(slot("Pen colour and width"));
+    const peek = screen.getByTestId("pen-peek-sheet");
+    const row = within(peek).getByRole("radiogroup", { name: "Pen tool" });
+    const radios = within(row).getAllByRole("radio");
+    expect(radios.map((r) => r.textContent)).toEqual(["Pen", "Highlighter", "Eraser", "Laser"]);
+    for (const r of radios) expect(r).toHaveClass("min-h-11");
+    expect(radios[0]).toHaveAttribute("aria-checked", "true");
+    // One Tab stop; the arrows pick, and arm, as they go.
+    expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1]);
+    fireEvent.keyDown(radios[0], { key: "ArrowRight" });
+    expect(useCanvasStore.getState().tool).toBe("highlighter");
+    expect(document.activeElement).toBe(radios[1]);
+    // The Highlighter's own colours and widths, kept as its style.
+    expect(within(peek).queryByRole("group", { name: "Pen colour" })).toBeNull();
+    fireEvent.click(within(peek).getByRole("button", { name: "Highlighter colour Hot pink" }));
+    fireEvent.click(within(peek).getByRole("button", { name: "Highlighter width 32 px" }));
+    expect(useCanvasStore.getState().toolStyles.highlighter).toEqual({
+      color: "#f472b6",
+      width: 32,
+    });
+    // The dock's slot shows the one armed, still named for the Pen.
+    const pen = slot(/^Pen tools/);
+    expect(pen).toHaveAccessibleName("Pen tools (Highlighter on)");
+    expect(pen).toHaveAttribute("aria-pressed", "true");
+    expect(pen).toHaveAttribute("aria-expanded", "true");
+    expect(pen.querySelector("span")).toHaveTextContent("Pen");
+    // The Eraser and the Laser say what they do, and have nothing to set.
+    fireEvent.click(within(row).getByRole("radio", { name: "Eraser" }));
+    expect(useCanvasStore.getState().tool).toBe("eraser");
+    expect(peek).toHaveTextContent("Drag across pen and highlighter strokes to erase them");
+    expect(within(peek).queryByRole("group", { name: /colour/ })).toBeNull();
+    fireEvent.click(within(row).getByRole("radio", { name: "Laser" }));
+    expect(useCanvasStore.getState().tool).toBe("laser");
+    expect(peek).toHaveTextContent("Two fingers move the board");
+    expect(slot(/^Pen tools/)).toHaveAccessibleName("Pen tools (Laser on)");
+    // The dock keeps its five slots: nothing new by Amr's corner, and
+    // Tools doesn't light up for a tool the Pen's slot shows.
+    expect(within(dock()).getAllByRole("button")).toHaveLength(5);
+    expect(slot(/^Tools/)).toHaveAccessibleName("Tools");
+    // Its tap closes the peek, and the Laser stays on.
+    fireEvent.click(slot(/^Pen tools/));
+    expect(useBoardChromeStore.getState().sheet).toBeNull();
+    expect(useCanvasStore.getState().tool).toBe("laser");
+  });
+
   it("shows the sticky's colour as a dot, and a tap on the armed Sticky opens its six", () => {
     render(<ThumbDock />);
     const dot = () =>
