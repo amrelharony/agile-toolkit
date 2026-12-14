@@ -164,7 +164,9 @@ function ReviewPanel({
     try {
       const art = await processPanelImage(file, {
         corner,
-        withShare: index === 0,
+        // A story with a cover has its share image composed from the strip:
+        // panel 1's crop would replace it with something worse.
+        withShare: index === 0 && !story.coverPath,
         uploader: uploader.current,
         onStep: (step) => setStatus(step === "converting" ? "Converting…" : "Uploading…"),
       });

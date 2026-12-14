@@ -141,6 +141,8 @@ function story(over: Partial<OwnerStory> = {}): OwnerStory {
     themes: [],
     panels: [panel()],
     sharePath: ART(3),
+    coverPath: null,
+    tryAction: null,
     bookPage: null,
     releaseAt: null,
     firstReleasedAt: null,
@@ -720,6 +722,55 @@ describe("the share image", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove panel 1" }));
     expect(screen.getByText(/still shows the old first panel/)).toBeInTheDocument();
     expect(h.jobs).toEqual([]);
+  });
+
+  it("is never cropped from panel 1 again for a story with a cover: it's composed", async () => {
+    h.auth = owner;
+    renderEditor({
+      ep: 41,
+      story: story({ coverPath: ART(5), panels: [panel(), panel({ alt: "Second" })] }),
+    });
+    fireEvent.change(screen.getAllByLabelText("Replace art")[0], {
+      target: { files: [picture("new.png")] },
+    });
+    await waitFor(() => expect(h.jobs).toHaveLength(1));
+    expect(h.jobs[0].options.withShare).toBe(false);
+    // A new panel 1 asks for nothing either.
+    fireEvent.click(screen.getByRole("button", { name: "Move panel 1 down" }));
+    await settle();
+    expect(h.jobs).toHaveLength(1);
+    expect(screen.queryByText(/still shows the old first panel/)).toBeNull();
+    await act(async () => h.jobs[0].resolve(art("new")));
+    await waitFor(() => expect(methodCalls("PATCH").length).toBeGreaterThan(0));
+    const bodies = methodCalls("PATCH").map(([, init]) =>
+      JSON.parse(String((init as RequestInit).body))
+    );
+    // The composed share image stays, and the cover isn't the form's to send.
+    expect(bodies.every((body) => body.sharePath === ART(3) && !("coverPath" in body))).toBe(true);
+  });
+
+  it("keeps a composed share image when the review queue redraws panel 1's credit", async () => {
+    h.auth = owner;
+    listed = [story({ ep: 41, coverPath: ART(5), panels: [panel({ needsReview: true })] })];
+    render(<ComicsPortal />);
+    fireEvent.click(await screen.findByRole("button", { name: /Review queue/ }));
+    fireEvent.change(await screen.findByLabelText("Choose the picture to redraw"), {
+      target: { files: [picture("original.png")] },
+    });
+    await waitFor(() => expect(h.jobs).toHaveLength(1));
+    expect(h.jobs[0].options.withShare).toBe(false);
+  });
+
+  it("is cropped again when the review queue redraws panel 1 of a story without one", async () => {
+    h.auth = owner;
+    listed = [story({ ep: 41, panels: [panel({ needsReview: true })] })];
+    render(<ComicsPortal />);
+    fireEvent.click(await screen.findByRole("button", { name: /Review queue/ }));
+    fireEvent.change(await screen.findByLabelText("Choose the picture to redraw"), {
+      target: { files: [picture("original.png")] },
+    });
+    await waitFor(() => expect(h.jobs).toHaveLength(1));
+    expect(h.jobs[0].options.withShare).toBe(true);
   });
 
   it("isn't touched by removing a later panel", async () => {

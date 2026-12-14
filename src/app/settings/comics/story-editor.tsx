@@ -310,7 +310,9 @@ export function StoryEditor({
       const panels = formRef.current.panels;
       const panel = panels.find((p) => p.key === key);
       if (!panel) return null;
-      return { corner: panel.creditCorner, withShare: panels[0]?.key === key };
+      // A story with a cover has its share image composed from the strip, not cropped from panel 1.
+      const composed = Boolean(serverRef.current?.coverPath);
+      return { corner: panel.creditCorner, withShare: !composed && panels[0]?.key === key };
     },
     onDone: (key: string, done: UploadedArt) => {
       update((f) => ({
@@ -373,10 +375,13 @@ export function StoryEditor({
     art.enqueue(key, file);
   };
 
-  /** The share image is cropped from panel 1, so a new panel 1 needs a new one. */
+  /**
+   * The share image is cropped from panel 1, so a new panel 1 needs a new one.
+   * Not a story with a cover: its share image is composed from the strip.
+   */
   const refreshShareImage = (wasFirst: string | undefined) => {
     const first = formRef.current.panels[0];
-    if (!first || first.key === wasFirst) return;
+    if (!first || first.key === wasFirst || serverRef.current?.coverPath) return;
     const file = files.current.get(first.key);
     if (file) art.enqueue(first.key, file);
     else if (panelHasArt(first)) {
