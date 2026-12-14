@@ -16,7 +16,9 @@ import { useSyncExternalStore } from "react";
  * joined with " · ", each text once, keeping the first action. A note
  * shows for NOTE_MS, or NOTE_ACTION_MS with an action to press; a newer
  * note takes its place and starts the clock again. The board takes it away
- * as it changes boards or goes (WhiteboardCanvas).
+ * as it changes boards or goes (WhiteboardCanvas). Its clock stops while
+ * the pointer is on the slot or its button has focus (holdBoardNote), as
+ * a toast's did, so it never goes from under a hand reaching for it.
  */
 
 /** How long a note shows, ms. */
@@ -50,6 +52,10 @@ let shown = 0;
 /** Notes said in this task, shown as one when it ends. */
 let pending: { texts: string[]; action?: BoardNoteAction } | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
+/** When the showing note's clock runs out (Date.now()). */
+let endsAt = 0;
+/** The time its clock had left as it was held, or null while it runs. */
+let heldLeft: number | null = null;
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void) {
@@ -59,21 +65,26 @@ function subscribe(listener: () => void) {
   };
 }
 
+function emit() {
+  listeners.forEach((listener) => listener());
+}
+
+function startClock(ms: number) {
+  endsAt = Date.now() + ms;
+  timer = setTimeout(() => {
+    timer = null;
+    current = null;
+    emit();
+  }, ms);
+}
+
 function show(note: BoardNote | null) {
   if (timer !== null) clearTimeout(timer);
   timer = null;
+  heldLeft = null;
   current = note;
-  if (note) {
-    timer = setTimeout(
-      () => {
-        timer = null;
-        current = null;
-        listeners.forEach((listener) => listener());
-      },
-      note.action ? NOTE_ACTION_MS : NOTE_MS
-    );
-  }
-  listeners.forEach((listener) => listener());
+  if (note) startClock(note.action ? NOTE_ACTION_MS : NOTE_MS);
+  emit();
 }
 
 function flush() {
@@ -114,6 +125,26 @@ export function dismissBoardNote(note?: BoardNote): void {
   }
   pending = null;
   if (current) show(null);
+}
+
+/**
+ * Stops the showing note's clock: the pointer is on the slot, or its
+ * button has focus. A newer note starts its own clock (the slot holds
+ * that one too, if it still has the pointer or focus).
+ */
+export function holdBoardNote(): void {
+  if (!current || timer === null) return;
+  clearTimeout(timer);
+  timer = null;
+  heldLeft = Math.max(0, endsAt - Date.now());
+}
+
+/** Starts a held note's clock again, with the time it had left. */
+export function releaseBoardNote(): void {
+  if (!current || heldLeft === null) return;
+  const left = heldLeft;
+  heldLeft = null;
+  startClock(left);
 }
 
 /** The note showing, or null. */

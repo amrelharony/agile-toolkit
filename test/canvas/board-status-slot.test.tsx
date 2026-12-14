@@ -29,6 +29,8 @@ import { FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
 import { describeSelection } from "@/lib/whiteboard/search";
 import type { VoiceInput } from "@/app/(tools)/canvas/hooks/use-voice-input";
 import {
+  NOTE_ACTION_MS,
+  NOTE_MS,
   getBoardNote,
   sayBoardNote,
   type BoardNoteAction,
@@ -476,6 +478,51 @@ describe("a board note in the status slot (canvas round 2)", () => {
     await say("Undone: added a connector");
     expect(slot()).toHaveAttribute("data-status", "connector");
     expect(liveRegion()).toHaveTextContent("Undone: added a connector");
+  });
+
+  it("stays while the pointer is on it, and runs out once it leaves", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      render(<WhiteboardCanvas boardId={BOARD} />);
+      await say(
+        "No room to space these down",
+        tidyInstead(() => {})
+      );
+      // Reaching for Tidy up instead: it never goes from under the pointer.
+      fireEvent.pointerEnter(slot()!);
+      act(() => vi.advanceTimersByTime(NOTE_ACTION_MS * 2));
+      expect(slot()).toHaveTextContent("No room to space these down");
+      fireEvent.pointerLeave(slot()!);
+      act(() => vi.advanceTimersByTime(NOTE_ACTION_MS));
+      expect(slot()).toBeNull();
+      expect(getBoardNote()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stays while its button has focus; a status taking its place hands focus to the board", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      render(<WhiteboardCanvas boardId={BOARD} />);
+      await say("Already tidy");
+      // Tabbed to: it stays until focus leaves it.
+      act(() => within(slot()!).getByRole("button", { name: "OK, dismiss the note" }).focus());
+      act(() => vi.advanceTimersByTime(NOTE_MS * 2));
+      expect(slot()).toHaveTextContent("Already tidy");
+      // The connector's prompt takes the slot: its Cancel is a button of
+      // its own (never the focused OK, renamed), and focus goes to the
+      // board, whose keys work, not to <body>.
+      act(() => useCanvasStore.getState().setTool("connector"));
+      expect(slot()).toHaveAttribute("data-status", "connector");
+      expect(document.activeElement).toBe(board());
+      // The note's clock runs again, hidden: it's gone when the tool is.
+      act(() => vi.advanceTimersByTime(NOTE_MS));
+      act(() => useCanvasStore.getState().setTool("select"));
+      expect(slot()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows on a viewer's board", async () => {

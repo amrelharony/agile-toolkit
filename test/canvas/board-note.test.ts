@@ -5,6 +5,8 @@ import {
   NOTE_MS,
   dismissBoardNote,
   getBoardNote,
+  holdBoardNote,
+  releaseBoardNote,
   sayBoardNote,
   useBoardNote,
 } from "@/app/(tools)/canvas/lib/board-note";
@@ -106,6 +108,38 @@ describe("a board note", () => {
     vi.advanceTimersByTime(3000);
     expect(getBoardNote()?.text).toBe("Already evenly spaced");
     vi.advanceTimersByTime(NOTE_MS - 3000);
+    expect(getBoardNote()).toBeNull();
+  });
+
+  it("stays while held, then runs on with the time it had left", async () => {
+    sayBoardNote("No room to space these down", {
+      label: "Tidy up instead",
+      name: "Tidy up instead",
+      onClick: () => {},
+    });
+    await taskEnds();
+    vi.advanceTimersByTime(3000);
+    // The pointer on the slot, or focus on its button: the clock stops.
+    holdBoardNote();
+    vi.advanceTimersByTime(NOTE_ACTION_MS * 2);
+    expect(getBoardNote()?.text).toBe("No room to space these down");
+    releaseBoardNote();
+    vi.advanceTimersByTime(NOTE_ACTION_MS - 3000 - 1);
+    expect(getBoardNote()?.text).toBe("No room to space these down");
+    vi.advanceTimersByTime(1);
+    expect(getBoardNote()).toBeNull();
+  });
+
+  it("starts a newer note's own clock while the last one is held", async () => {
+    sayBoardNote("Already tidy");
+    await taskEnds();
+    holdBoardNote();
+    sayBoardNote("Already evenly spaced");
+    await taskEnds();
+    vi.advanceTimersByTime(NOTE_MS);
+    expect(getBoardNote()).toBeNull();
+    // A release with nothing held changes nothing.
+    releaseBoardNote();
     expect(getBoardNote()).toBeNull();
   });
 

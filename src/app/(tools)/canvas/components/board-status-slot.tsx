@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { CANVAS_BOARD_ATTR, keepBoardFocus } from "@/lib/whiteboard/keyboard";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -10,7 +17,7 @@ import type { VoiceInput } from "../hooks/use-voice-input";
 import { useCanvasStore, type CanvasTool } from "../use-canvas-store";
 import { BOARD_Z } from "../lib/layers";
 import { toolDef } from "../lib/tool-catalog";
-import type { BoardNote } from "../lib/board-note";
+import { holdBoardNote, releaseBoardNote, type BoardNote } from "../lib/board-note";
 import { pickStatus, type BoardStatus, type BoardStatusId } from "../lib/pick-status";
 import { CONNECTOR_BANNER_PLACE } from "./canvas-overlays";
 
@@ -27,6 +34,11 @@ export const STATUS_SLOT_WIDTH =
  */
 export const STATUS_SLOT_COMPACT =
   "compact-board:!bottom-[calc(var(--board-dock-room,4.125rem)+0.5rem)] compact-board:!left-[var(--board-row-left,0.5rem)] compact-board:!right-auto compact-board:!translate-x-0 compact-board:!max-w-[calc(100%-var(--board-row-left,0.5rem)-var(--board-row-right,0.5rem))]";
+
+/** Focus to the board, so its keys work (the slot's buttons go). */
+function focusBoard() {
+  document.querySelector<HTMLElement>(`[${CANVAS_BOARD_ATTR}]`)?.focus({ preventScroll: true });
+}
 
 const noSubscribe = () => () => {};
 const noVoice = () => null;
@@ -194,7 +206,11 @@ export function useSayBoardStatus(status: BoardStatus | null, note: BoardNote | 
  * board, over its dock and utility pill (STATUS_SLOT_COMPACT). Each status is
  * said once by the board's live region as it appears. A press on its
  * button leaves focus on the board, so the board's keys still work once
- * the slot is gone.
+ * the slot is gone; so does a button that goes with focus on it (a note
+ * running out, a more pressing status taking its place), and each status
+ * has a button of its own, so a focused OK never turns into another
+ * status's Done. A note's clock stops while the pointer is on the slot or
+ * its button has focus (lib/board-note's holdBoardNote).
  */
 export function BoardStatusSlot({
   status,
@@ -203,10 +219,68 @@ export function BoardStatusSlot({
   status: BoardStatus | null;
   onAction: (id: BoardStatusId) => void;
 }) {
+  const note = status?.id === "note";
+  const slotRef = useRef<HTMLDivElement>(null);
+  // The pointer is on the slot; focus is in it; a note shows; and whether
+  // the slot holds that note's clock.
+  const hovered = useRef(false);
+  const focused = useRef(false);
+  const noteShows = useRef(false);
+  const holding = useRef(false);
+  const syncHold = useCallback(() => {
+    const want = noteShows.current && (hovered.current || focused.current);
+    if (want === holding.current) return;
+    holding.current = want;
+    if (want) holdBoardNote();
+    else releaseBoardNote();
+  }, []);
+  useLayoutEffect(() => {
+    noteShows.current = note;
+    // The slot went: the pointer went with it, with no leave to say so.
+    if (!status) hovered.current = false;
+    // Its button went with focus on it (no blur says so either): focus to
+    // the board, as a press hands it, not <body>.
+    if (focused.current && !slotRef.current?.contains(document.activeElement)) {
+      focused.current = false;
+      if (!document.activeElement || document.activeElement === document.body) focusBoard();
+    }
+    // A newer note under the pointer or focus is held as the last was.
+    if (note && holding.current) holdBoardNote();
+    syncHold();
+  }, [status, note, syncHold]);
+  // Taken off the board (a compact board's edit bar takes its place): a
+  // held note's clock runs again.
+  useLayoutEffect(
+    () => () => {
+      if (holding.current) releaseBoardNote();
+      holding.current = false;
+    },
+    []
+  );
   if (!status) return null;
-  const note = status.id === "note";
   return (
+    // Its pointer and focus handlers only hold a note's clock: the slot's
+    // one control is its button.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
+      ref={slotRef}
+      onPointerEnter={() => {
+        hovered.current = true;
+        syncHold();
+      }}
+      onPointerLeave={() => {
+        hovered.current = false;
+        syncHold();
+      }}
+      onFocus={() => {
+        focused.current = true;
+        syncHold();
+      }}
+      onBlur={(e) => {
+        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+        focused.current = false;
+        syncHold();
+      }}
       data-canvas-export-ignore="true"
       data-testid="board-status-slot"
       data-status={status.id}
@@ -228,17 +302,16 @@ export function BoardStatusSlot({
         {status.text}
       </span>
       <button
+        // Each status its own: focus never stays on a button whose words
+        // changed under it.
+        key={status.id}
         type="button"
         aria-label={status.action.name === status.action.label ? undefined : status.action.name}
         onMouseDown={keepBoardFocus}
         onClick={(e) => {
           // Pressed from the keyboard (or a screen reader), the button has
           // focus as it goes: hand it to the board, not <body>.
-          if (document.activeElement === e.currentTarget) {
-            document
-              .querySelector<HTMLElement>(`[${CANVAS_BOARD_ATTR}]`)
-              ?.focus({ preventScroll: true });
-          }
+          if (document.activeElement === e.currentTarget) focusBoard();
           onAction(status.id);
         }}
         // A note's button reaches the slot's end (its pr-2), beside the
