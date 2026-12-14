@@ -18,6 +18,8 @@
  * until Reset or +1m, so a peer who joins late sees it too. The alarm
  * (the chime, the title, the board's status) is the board's, which rings
  * for timers off screen as well (hooks/use-timer-alarm).
+ *
+ * A double-click on it edits its label (onDoubleClick, then `editing`).
  */
 
 import { memo, useEffect, useState } from "react";
@@ -40,11 +42,18 @@ import {
   timerStart,
   timerTimesUp,
 } from "../../lib/timer-clock";
+import { InlineEditor } from "./object-render-primitives";
 
 interface TimerObjectProps {
   object: WhiteboardTimer;
   selected: boolean;
+  /** Its label's editor is open. */
+  editing?: boolean;
   onPointerDown?: (e: React.PointerEvent) => void;
+  /** A double-click: the board decides whether it edits the label. */
+  onDoubleClick?: () => void;
+  /** The label's new text (Enter, Esc or leaving it). */
+  onCommitEdit?: (text: string) => void;
   /** Its clock changed by its own buttons (the board's onObjectUse). */
   onUse: (patch: Partial<WhiteboardTimer>) => void;
 }
@@ -77,7 +86,18 @@ export function timerButtonsBox(o: Pick<WhiteboardTimer, "x" | "y" | "w" | "h" |
   return { x: o.x + (o.w - w) / 2, y: o.y + (o.h + column) / 2 - BUTTON_PX, w, h: BUTTON_PX };
 }
 
-function TimerObjectImpl({ object: o, selected, onPointerDown, onUse }: TimerObjectProps) {
+/** A press on its buttons is theirs: no drag, and no label edit from a quick second press. */
+const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+
+function TimerObjectImpl({
+  object: o,
+  selected,
+  editing = false,
+  onPointerDown,
+  onDoubleClick,
+  onCommitEdit,
+  onUse,
+}: TimerObjectProps) {
   // R11-fix: initial state 0 → real value in useEffect. The previous
   // `useState(() => Date.now())` produced a different timestamp on
   // SSR vs client, triggering a hydration mismatch for every timer
@@ -126,8 +146,12 @@ function TimerObjectImpl({ object: o, selected, onPointerDown, onUse }: TimerObj
   const onAddMinute = () => use(timerAdd(o, TIMER_STEP_SEC, Date.now()));
 
   return (
+    // Pointer surface only: keyboard users select objects with Tab and
+    // edit with Enter on the board (role="application"), as a frame's.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
-      onPointerDown={onPointerDown}
+      onPointerDown={editing ? undefined : onPointerDown}
+      onDoubleClick={onDoubleClick}
       data-canvas-object-kind="timer"
       data-canvas-object-id={o.id}
       data-times-up={timesUp ? "" : undefined}
@@ -157,16 +181,36 @@ function TimerObjectImpl({ object: o, selected, onPointerDown, onUse }: TimerObj
         lineHeight: LINE_HEIGHT,
       }}
     >
-      {o.label && (
+      {(o.label || editing) && (
         <div
           style={{
             fontSize: LABEL_FONT_PX,
             color: "#94a3b8",
             fontFamily: "ui-sans-serif, system-ui, sans-serif",
             marginBottom: LABEL_GAP_PX,
+            ...(editing
+              ? {
+                  position: "relative",
+                  width: "100%",
+                  height: LABEL_FONT_PX * LINE_HEIGHT,
+                }
+              : null),
           }}
         >
-          {o.label}
+          {editing ? (
+            <InlineEditor
+              initialText={o.label ?? ""}
+              onCommit={(text) => onCommitEdit?.(text)}
+              label="Timer label"
+              background="transparent"
+              color="#e5e7eb"
+              fontSize={LABEL_FONT_PX}
+              align="center"
+              padding={0}
+            />
+          ) : (
+            o.label
+          )}
         </div>
       )}
       <div
@@ -186,6 +230,8 @@ function TimerObjectImpl({ object: o, selected, onPointerDown, onUse }: TimerObj
           formatClock(remaining)
         )}
       </div>
+      {/* The buttons' row: its presses are theirs (they're the controls). */}
+      {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
       <div
         style={{ display: "flex", gap: BUTTON_GAP_PX, marginTop: ROW_GAP_PX }}
         // Stop the buttons' pointer events from starting a drag; to a
@@ -194,7 +240,8 @@ function TimerObjectImpl({ object: o, selected, onPointerDown, onUse }: TimerObj
         // as they are (lib/touch-hit): the timer's box holds no bigger.
         // Selected, a finger's handles give way to them (timerButtonsBox).
         data-board-control
-        onPointerDown={(e) => e.stopPropagation()}
+        onPointerDown={stop}
+        onDoubleClick={stop}
       >
         {timesUp ? (
           <button

@@ -623,12 +623,13 @@ describe("pressed states", () => {
     ).toHaveLength(0);
     cleanup();
     renderBar([kanbanFixture({ columns: ["todo", "in_progress", "done"] })]);
-    expect(screen.getByRole("button", { name: "3 columns" })).toHaveAttribute(
-      "aria-pressed",
+    const columns = screen.getByRole("radiogroup", { name: "Kanban columns" });
+    expect(within(columns).getByRole("radio", { name: "3 columns" })).toHaveAttribute(
+      "aria-checked",
       "true"
     );
-    expect(screen.getByRole("button", { name: "4 columns" })).toHaveAttribute(
-      "aria-pressed",
+    expect(within(columns).getByRole("radio", { name: "4 columns" })).toHaveAttribute(
+      "aria-checked",
       "false"
     );
   });

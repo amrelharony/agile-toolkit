@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, type CSSProperties } from "react";
-import type { Camera, Rect } from "@/lib/geometry/bbox";
+import type { Camera, Rect, Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { ConnectorLayer } from "./connector-layer";
 import { ObjectRenderer } from "./object-renderer";
@@ -55,7 +55,7 @@ export function CanvasWorldLayer(props: {
   readOnly?: boolean;
   onConnectorPointerDown: (id: string, e: React.PointerEvent) => void;
   onObjectPointerDown: (e: React.PointerEvent, id: string) => void;
-  onObjectDoubleClick: (id: string) => void;
+  onObjectDoubleClick: (id: string, world?: Vec2) => void;
   onCommitObjectEdit: (id: string, text: string) => void;
   onObjectMutate: (id: string, patch: Partial<WhiteboardObject>) => void;
   /** A widget's own buttons (ObjectRenderer's onUse). */

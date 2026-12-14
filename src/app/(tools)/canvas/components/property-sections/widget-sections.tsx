@@ -2,21 +2,25 @@
 
 /**
  * Widget controls: a card's accent and its details button, a timer's
- * length and clock, voting scales and kanban column presets, plus the
- * note an embed gets in their place. Which of them a selection gets is
- * the registry's call (index.tsx); each draws only its controls, never a
- * divider. A preset that matches what the widget has shows picked.
+ * length and clock, voting scales, and a kanban's column presets and
+ * columns, plus the note an embed gets in their place. Which of them a
+ * selection gets is the registry's call (index.tsx); each draws only its
+ * controls, never a divider. A preset that matches what the widget has
+ * shows picked.
  */
 
-import { useEffect, useState, type ReactNode } from "react";
-import { ArrowRightCircle, Bell, BellOff } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { ArrowRightCircle, Bell, BellOff, Columns3, Plus, X } from "lucide-react";
 import type {
   WhiteboardCard,
+  WhiteboardObject,
   WhiteboardTimer,
   WhiteboardVoting,
   WhiteboardKanbanFrame,
 } from "@/lib/stores/workspace-types";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { useAlarmPrefs } from "@/lib/celebrate/alarm-prefs";
+import { MAX_SHORT_LEN } from "@/lib/whiteboard/object-validator";
 import { cn } from "@/lib/utils";
 import {
   PAINT_COLORS,
@@ -24,9 +28,12 @@ import {
   PaletteRow,
   patchAll,
   sharedValue,
+  type PatchStyles,
   type SectionProps,
 } from "./shared";
 import {
+  BarPopover,
+  ChipButton,
   IDLE,
   Segmented,
   ToggleButton,
@@ -42,6 +49,14 @@ import {
   timerAdd,
   timerLength,
 } from "../../lib/timer-clock";
+import {
+  KANBAN_MAX_COLUMNS,
+  addColumnPatch,
+  columnCardCount,
+  columnLabel,
+  removeColumnEntries,
+  renameColumnPatch,
+} from "../../lib/kanban-columns";
 
 /** A row of preset buttons: one line in the bar, wrapping in the sheet. */
 function PresetRow({ label, children }: { label: string; children: ReactNode }) {
@@ -315,29 +330,192 @@ const KANBAN_PRESETS: { count: number; hint: string; columns: string[]; labels: 
   },
 ];
 
-/** Kanban column presets, for plain kanbans (not Sprint boards). */
+const KANBAN_PRESET_OPTIONS: readonly SegmentedOption<string>[] = KANBAN_PRESETS.map((p) => ({
+  value: String(p.count),
+  label: String(p.count),
+  name: `${p.count} columns`,
+  title: p.hint,
+}));
+
+/**
+ * Kanban column presets, for plain kanbans (not Sprint boards), and with
+ * one selected, its columns to rename, add to and take away.
+ */
 export function KanbanSection({ sel, onPatch }: SectionProps) {
   const { kanbans } = sel;
+  const sheet = useBarLayout() === "sheet";
   const columns = sharedValue(kanbans, (o) => JSON.stringify(o.columns ?? []));
+  const preset = KANBAN_PRESETS.find((p) => JSON.stringify(p.columns) === columns);
   return (
-    <PresetRow label="Kanban columns">
-      {KANBAN_PRESETS.map((p) => (
-        <ToggleButton
-          key={p.count}
-          label={`${p.count} columns`}
-          title={p.hint}
-          pressed={columns === JSON.stringify(p.columns)}
-          onClick={() =>
-            patchAll(onPatch, kanbans, {
-              columns: [...p.columns],
-              columnLabels: [...p.labels],
-            } as Partial<WhiteboardKanbanFrame>)
-          }
+    <div
+      role="group"
+      aria-label="Kanban"
+      className={cn("flex items-center", sheet ? "flex-wrap gap-1" : "shrink-0 gap-0.5")}
+    >
+      <Segmented
+        label="Kanban columns"
+        options={KANBAN_PRESET_OPTIONS}
+        value={preset ? String(preset.count) : null}
+        onChange={(v) => {
+          const p = KANBAN_PRESETS.find((x) => String(x.count) === v);
+          if (!p) return;
+          patchAll(onPatch, kanbans, {
+            columns: [...p.columns],
+            columnLabels: [...p.labels],
+          } as Partial<WhiteboardKanbanFrame>);
+        }}
+        className="font-mono"
+      />
+      {kanbans.length === 1 && <KanbanColumnsEditor kanban={kanbans[0]} onPatch={onPatch} />}
+    </div>
+  );
+}
+
+/**
+ * One kanban's columns, in a popover: each name to change (Enter or
+ * leaving the field saves it; a blank one keeps the old), a column to take
+ * away while no card is in it, and a new one at the right end. Each is
+ * one undo step. A double-click on a column's name on the board renames
+ * it too.
+ */
+function KanbanColumnsEditor({
+  kanban,
+  onPatch,
+}: {
+  kanban: WhiteboardKanbanFrame;
+  onPatch: PatchStyles;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <BarPopover
+      label="Columns"
+      open={open}
+      onOpenChange={setOpen}
+      initialFocus={(root) => root?.querySelector("input") ?? null}
+      data-testid="kanban-columns-popover"
+      className="w-[min(17.5rem,calc(100vw-1.5rem))] max-w-none"
+      trigger={
+        <ChipButton label="Edit columns" title="Rename, add or remove columns">
+          <Columns3 className="h-3.5 w-3.5" aria-hidden="true" />
+        </ChipButton>
+      }
+    >
+      <KanbanColumnsPanel kanban={kanban} onPatch={onPatch} />
+    </BarPopover>
+  );
+}
+
+function KanbanColumnsPanel({
+  kanban: k,
+  onPatch,
+}: {
+  kanban: WhiteboardKanbanFrame;
+  onPatch: PatchStyles;
+}) {
+  const objects = useWorkspaceStore((s) => s.whiteboardObjects);
+  const onBoard = useMemo(
+    () => (objects ?? []).filter((o) => o.boardId === k.boardId),
+    [objects, k.boardId]
+  );
+  const [name, setName] = useState("");
+  const full = k.columns.length >= KANBAN_MAX_COLUMNS;
+  const add = () => {
+    const patch = addColumnPatch(k, name);
+    if (!patch) return;
+    onPatch([{ id: k.id, patch: patch as Partial<WhiteboardObject> }]);
+    setName("");
+  };
+  const field =
+    "min-w-0 flex-1 rounded border border-border bg-surface-deep px-2 py-1 text-sm text-text focus:border-accent focus:outline-none pointer-coarse:min-h-11";
+  return (
+    <div className="flex flex-col gap-1.5">
+      <ul aria-label="Columns" className="flex flex-col gap-1">
+        {k.columns.map((key, i) => {
+          const label = columnLabel(k, i);
+          const cards = columnCardCount(k, i, onBoard);
+          const why =
+            k.columns.length <= 1
+              ? "A kanban keeps one column at least"
+              : cards > 0
+                ? `Move its ${cards} card${cards === 1 ? "" : "s"} out first`
+                : `Remove ${label}`;
+          return (
+            <li key={key} className="flex items-center gap-1">
+              <input
+                // A new name from elsewhere (a peer, the board) shows at once.
+                key={label}
+                type="text"
+                aria-label={`Column ${i + 1} name`}
+                defaultValue={label}
+                maxLength={MAX_SHORT_LEN}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    e.currentTarget.blur();
+                  } else if (e.key === "Escape") {
+                    e.currentTarget.value = label;
+                  }
+                }}
+                onBlur={(e) => {
+                  const patch = renameColumnPatch(k, i, e.currentTarget.value);
+                  if (patch) onPatch([{ id: k.id, patch: patch as Partial<WhiteboardObject> }]);
+                  else e.currentTarget.value = label;
+                }}
+                className={field}
+              />
+              <button
+                type="button"
+                aria-label={`Remove column ${label}`}
+                title={why}
+                disabled={k.columns.length <= 1 || cards > 0}
+                onClick={() => {
+                  const entries = removeColumnEntries(k, i, onBoard);
+                  if (entries) onPatch(entries);
+                }}
+                className={cn(
+                  "flex h-7 w-7 shrink-0 items-center justify-center rounded transition-colors disabled:opacity-40",
+                  TOUCH,
+                  IDLE
+                )}
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <form
+        className="flex items-center gap-1"
+        onSubmit={(e) => {
+          e.preventDefault();
+          add();
+        }}
+      >
+        <input
+          type="text"
+          aria-label="New column name"
+          placeholder={full ? `${KANBAN_MAX_COLUMNS} columns at most` : "New column"}
+          disabled={full}
+          maxLength={MAX_SHORT_LEN}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          className={field}
+        />
+        <button
+          type="submit"
+          aria-label="Add column"
+          title="Add column"
+          disabled={full || name.trim() === ""}
+          className={cn(
+            "flex h-7 w-7 shrink-0 items-center justify-center rounded transition-colors disabled:opacity-40",
+            TOUCH,
+            IDLE
+          )}
         >
-          {p.count}
-        </ToggleButton>
-      ))}
-    </PresetRow>
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      </form>
+    </div>
   );
 }
 

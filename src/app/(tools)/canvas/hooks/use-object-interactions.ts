@@ -25,6 +25,7 @@ import {
   liveContainerOf,
 } from "../lib/live-board-ids";
 import { isClockPatch, patchForUse } from "../lib/widget-use";
+import { isPlainKanban } from "../lib/kanban-columns";
 import { writeLiveCardEdit } from "../lib/live-card-writer";
 import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import { isInlineEditable } from "./use-contextual-shortcuts";
@@ -87,9 +88,10 @@ function palmTook(
  *    to consume).
  *
  *  - `onObjectDoubleClick` — enter inline-edit mode for text-bearing
- *    objects (sticky / text / shape), a card's title and a frame's name.
- *    A touch double-tap passes the board point too, and also edits the
- *    table cell under the finger.
+ *    objects (sticky / text / shape), a card's title, a frame's name, a
+ *    timer's label, a vote's question and a plain kanban's name. With a
+ *    board point (a touch double-tap's, or a kanban's column name it was
+ *    on) it also edits the table cell or the kanban column under it.
  *
  *  On touch (the touch model), a finger on an unselected frame's or
  *  kanban's body, on an unselected table, or on any object for a
@@ -505,6 +507,12 @@ export function useObjectInteractions(params: {
       const editable =
         obj.type === "card" ||
         obj.type === "frame" ||
+        // A timer's label, a vote's question, a plain kanban's name or
+        // (at a point on its column names) a column's. A Sprint board's
+        // name and columns are its sprint's.
+        obj.type === "timer" ||
+        obj.type === "voting" ||
+        isPlainKanban(obj) ||
         (world !== undefined && obj.type === "table") ||
         obj.type === "sticky" ||
         obj.type === "text" ||
@@ -528,10 +536,13 @@ export function useObjectInteractions(params: {
       // fighting a drag mid-mount.
       setDrag(null);
       setMarquee(null);
-      // A table opens the cell under the finger (TableObject reads it).
+      // A table opens the cell under the finger, a kanban the column name
+      // (TableObject and KanbanObject read it).
       useCanvasStore
         .getState()
-        .setEditPoint(world && obj.type === "table" ? { id, ...world } : null);
+        .setEditPoint(
+          world && (obj.type === "table" || obj.type === "kanban") ? { id, ...world } : null
+        );
       setEditingObjectId(id);
       // Make sure the object is selected so selection chrome lines up
       // with the editor (and post-edit Esc clears something sane).

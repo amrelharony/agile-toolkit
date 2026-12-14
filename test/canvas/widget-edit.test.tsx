@@ -1,0 +1,374 @@
+/**
+ * A widget's own text, edited in place (Canvas round 2, PR 5): a vote's
+ * question, a timer's label, a plain kanban's name and its columns'
+ * names. A double-click (a finger's double-tap) or Enter opens it, as it
+ * opens a sticky's; Enter or a press outside saves it as one undo step.
+ * A column's name opens where it was double-clicked, and the bar's Edit
+ * columns renames, adds and takes away columns. None of these editors
+ * chains to a next one (that's a sticky's), and a Sprint board's text is
+ * its sprint's: nothing of it opens here.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cardFixture, kanbanFixture, timerFixture, votingFixture } from "./object-fixtures";
+import { pointerAt, stubBoardLayout } from "./touch-harness";
+
+vi.mock("@/lib/auth/auth-provider", () => ({
+  useAuthOptional: () => ({ status: "anonymous", user: null }),
+}));
+vi.mock("@/lib/utils/toast", () => ({
+  toast: Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
+}));
+vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
+
+import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
+import { canEditSelection } from "@/app/(tools)/canvas/components/selection-action-bar";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
+import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useUndoAvailability } from "@/app/(tools)/canvas/use-undo-stack";
+import { SPRINT_BOARD_TOOL } from "@/app/(tools)/canvas/lib/live-board-ids";
+import {
+  addColumnPatch,
+  columnKey,
+  kanbanPartAt,
+  removeColumnEntries,
+  renameColumnPatch,
+} from "@/app/(tools)/canvas/lib/kanban-columns";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type {
+  WhiteboardKanbanFrame,
+  WhiteboardObject,
+  WhiteboardVoting,
+} from "@/lib/stores/workspace-types";
+
+const BOARD = "board-widgets";
+const vote = votingFixture({ id: "v1", boardId: BOARD, x: 40, y: 40, w: 240, h: 160, z: 1 });
+const timer = timerFixture({
+  id: "t1",
+  boardId: BOARD,
+  x: 40,
+  y: 300,
+  w: 140,
+  h: 100,
+  z: 2,
+  label: "Retro",
+});
+const kanban = kanbanFixture({
+  id: "k1",
+  boardId: BOARD,
+  x: 400,
+  y: 100,
+  w: 600,
+  h: 400,
+  z: 3,
+  label: "Team board",
+  columns: ["todo", "doing", "done"],
+  columnLabels: ["To Do", "Doing", "Done"],
+});
+const sprint = kanbanFixture({
+  id: "sb",
+  boardId: BOARD,
+  x: 40,
+  y: 440,
+  w: 300,
+  h: 150,
+  z: 4,
+  label: "Sprint 7",
+  sourceRef: { tool: SPRINT_BOARD_TOOL, entityId: "sp7" },
+});
+const ALL: WhiteboardObject[] = [vote, timer, kanban, sprint];
+
+let restoreLayout: () => void;
+
+function reset(objects: WhiteboardObject[] = ALL) {
+  localStorage.clear();
+  useBoardChromeStore.setState({ selectMore: false, sheet: null });
+  useWorkspaceStore.setState({ whiteboardObjects: objects });
+  useCanvasStore.setState({
+    activeBoardId: BOARD,
+    selection: [],
+    tool: "select",
+    editingObjectId: null,
+    editPoint: null,
+    camera: { x: 0, y: 0, zoom: 1 },
+    drag: null,
+    marquee: null,
+    tagFilter: [],
+    presentationFrameIndex: null,
+  });
+}
+
+beforeEach(() => {
+  restoreLayout = stubBoardLayout();
+  reset();
+});
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  restoreLayout();
+});
+
+function UndoProbe() {
+  const { canUndo } = useUndoAvailability(BOARD);
+  return <span data-testid="can-undo">{String(canUndo)}</span>;
+}
+
+function renderBoard(objects?: WhiteboardObject[]) {
+  if (objects) reset(objects);
+  return render(
+    <BoardPortalHost>
+      <WhiteboardCanvas boardId={BOARD} />
+      <UndoProbe />
+    </BoardPortalHost>
+  );
+}
+
+const state = () => useCanvasStore.getState();
+const board = () => screen.getByRole("application");
+const objects = () =>
+  (useWorkspaceStore.getState().whiteboardObjects ?? []).filter((o) => o.boardId === BOARD);
+const find = <T extends WhiteboardObject>(id: string) =>
+  objects().find((o) => o.id === id) as T | undefined;
+const objectEl = (id: string) =>
+  document.querySelector(`[data-canvas-object-id="${id}"]`) as HTMLElement;
+const columnEl = (id: string, i: number) =>
+  objectEl(id).querySelector(`[data-kanban-column="${i}"]`) as HTMLElement;
+const canUndo = () => screen.getByTestId("can-undo").textContent === "true";
+const field = (name: string) => screen.getByRole("textbox", { name });
+
+/** Types `text` over what the editor holds, and presses Enter. */
+function typeAndEnter(el: HTMLElement, text: string, init: KeyboardEventInit = {}) {
+  fireEvent.change(el, { target: { value: text } });
+  fireEvent.keyDown(el, { key: "Enter", ...init });
+}
+
+describe("lib/kanban-columns", () => {
+  it("tells a column's name from the kanban's by where the edit started", () => {
+    expect(kanbanPartAt(kanban, { x: 450, y: 110 })).toBe(0);
+    expect(kanbanPartAt(kanban, { x: 950, y: 120 })).toBe(2);
+    expect(kanbanPartAt(kanban, { x: 450, y: 300 })).toBe("name");
+    expect(kanbanPartAt(kanban, { x: 450, y: 90 })).toBe("name");
+    // Zoomed out, a finger's band of names is 44 px on screen: deeper on the board.
+    expect(kanbanPartAt(kanban, { x: 650, y: 170 }, 0.5)).toBe(1);
+  });
+
+  it("renames, adds and takes away columns, keeping their cards where they are", () => {
+    expect(renameColumnPatch(kanban, 1, "  Review ")).toEqual({
+      columnLabels: ["To Do", "Review", "Done"],
+    });
+    // A blank or unchanged name keeps the old.
+    expect(renameColumnPatch(kanban, 1, "  ")).toBeNull();
+    expect(renameColumnPatch(kanban, 1, "Doing")).toBeNull();
+    expect(columnKey("Blocked!", ["todo"])).toBe("blocked");
+    expect(columnKey("To-do", ["to_do"])).toBe("to_do_2");
+    expect(addColumnPatch(kanban, "Blocked")).toEqual({
+      columns: ["todo", "doing", "done", "blocked"],
+      columnLabels: ["To Do", "Doing", "Done", "Blocked"],
+      w: 800,
+    });
+    const inDone = cardFixture({
+      id: "c",
+      x: 850,
+      y: 200,
+      w: 100,
+      h: 80,
+      frameId: "k1",
+      status: "done",
+    });
+    // A column with a card in it stays; the last column too.
+    expect(removeColumnEntries(kanban, 2, [kanban, inDone])).toBeNull();
+    expect(removeColumnEntries({ ...kanban, columns: ["todo"] }, 0, [kanban])).toBeNull();
+    // Taking one away moves the cards right of it left with their columns.
+    expect(removeColumnEntries(kanban, 1, [kanban, inDone])).toEqual([
+      {
+        id: "k1",
+        patch: { columns: ["todo", "done"], columnLabels: ["To Do", "Done"], w: 400 },
+      },
+      { id: "c", patch: { x: 650 } },
+    ]);
+  });
+});
+
+describe("a widget's text, edited in place", () => {
+  it("a double-click edits a vote's question; Enter saves it as one undo step", () => {
+    renderBoard();
+    fireEvent.doubleClick(objectEl("v1"));
+    expect(state().editingObjectId).toBe("v1");
+    const question = field("Vote question");
+    expect(question).toHaveValue("Estimate?");
+    expect(document.activeElement).toBe(question);
+    typeAndEnter(question, "How big is login?");
+    expect(find<WhiteboardVoting>("v1")?.question).toBe("How big is login?");
+    expect(state().editingObjectId).toBeNull();
+    expect(canUndo()).toBe(true);
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    expect(find<WhiteboardVoting>("v1")?.question).toBe("Estimate?");
+  });
+
+  it("a double-click on a vote's buttons votes, and opens nothing", () => {
+    renderBoard();
+    fireEvent.doubleClick(within(objectEl("v1")).getByRole("button", { name: "Vote 3" }));
+    fireEvent.doubleClick(within(objectEl("t1")).getByRole("button", { name: "Start timer" }));
+    expect(state().editingObjectId).toBeNull();
+  });
+
+  it("Enter opens a selected vote's, timer's or kanban's text, as a sticky's", () => {
+    renderBoard();
+    for (const [id, name, value] of [
+      ["v1", "Vote question", "Estimate?"],
+      ["t1", "Timer label", "Retro"],
+      ["k1", "Kanban name", "Team board"],
+    ] as const) {
+      act(() => state().setSelection([id]));
+      fireEvent.keyDown(board(), { key: "Enter" });
+      expect(state().editingObjectId).toBe(id);
+      expect(field(name)).toHaveValue(value);
+      fireEvent.keyDown(field(name), { key: "Escape" });
+      expect(state().editingObjectId).toBeNull();
+    }
+  });
+
+  it("the phone's Edit opens them too, but not a Sprint board's", () => {
+    expect(canEditSelection([vote])).toBe(true);
+    expect(canEditSelection([timer])).toBe(true);
+    expect(canEditSelection([kanban])).toBe(true);
+    expect(canEditSelection([sprint])).toBe(false);
+    expect(canEditSelection([{ ...timer, locked: true }])).toBe(false);
+  });
+
+  it("a double-click on a kanban's column name renames that column, and only it", () => {
+    renderBoard();
+    fireEvent.doubleClick(columnEl("k1", 1));
+    expect(state().editingObjectId).toBe("k1");
+    const name = field("Column name");
+    expect(name).toHaveValue("Doing");
+    typeAndEnter(name, "Review");
+    expect(find<WhiteboardKanbanFrame>("k1")).toMatchObject({
+      label: "Team board",
+      columns: ["todo", "doing", "done"],
+      columnLabels: ["To Do", "Review", "Done"],
+    });
+    expect(state().editingObjectId).toBeNull();
+    expect(state().editPoint).toBeNull();
+    // One step: Cmd+Z puts the old name back, and there's none left.
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    expect(find<WhiteboardKanbanFrame>("k1")?.columnLabels).toEqual(["To Do", "Doing", "Done"]);
+    expect(canUndo()).toBe(false);
+  });
+
+  it("a blank column name keeps the old one", () => {
+    renderBoard();
+    fireEvent.doubleClick(columnEl("k1", 0));
+    typeAndEnter(field("Column name"), "   ");
+    expect(find<WhiteboardKanbanFrame>("k1")?.columnLabels).toEqual(["To Do", "Doing", "Done"]);
+    expect(canUndo()).toBe(false);
+  });
+
+  it("a double-click on its body renames the kanban", () => {
+    renderBoard();
+    fireEvent.doubleClick(objectEl("k1"));
+    const name = field("Kanban name");
+    typeAndEnter(name, "Team Rocket");
+    expect(find<WhiteboardKanbanFrame>("k1")).toMatchObject({
+      label: "Team Rocket",
+      columnLabels: ["To Do", "Doing", "Done"],
+    });
+  });
+
+  it("a finger's double-tap on the column names renames the column under it", () => {
+    renderBoard();
+    const head = columnEl("k1", 2);
+    for (let i = 0; i < 2; i++) {
+      fireEvent(head, pointerAt("pointerdown", "touch", 900, 110));
+      fireEvent(head, pointerAt("pointerup", "touch", 900, 110));
+    }
+    expect(state().editingObjectId).toBe("k1");
+    expect(field("Column name")).toHaveValue("Done");
+  });
+
+  it("never chains to a next one: Tab or Mod+Enter makes no sticky", () => {
+    renderBoard();
+    const before = objects().length;
+    fireEvent.doubleClick(objectEl("v1"));
+    fireEvent.keyDown(field("Vote question"), { key: "Tab" });
+    expect(objects()).toHaveLength(before);
+    typeAndEnter(field("Vote question"), "Size?", { ctrlKey: true });
+    expect(objects()).toHaveLength(before);
+    expect(find<WhiteboardVoting>("v1")?.question).toBe("Size?");
+    expect(state().editingObjectId).toBeNull();
+  });
+
+  it("opens nothing of a Sprint board's, nor of a locked widget's", () => {
+    renderBoard([...ALL.filter((o) => o.id !== "t1"), { ...timer, locked: true }]);
+    fireEvent.doubleClick(objectEl("sb"));
+    fireEvent.doubleClick(columnEl("sb", 0));
+    expect(state().editingObjectId).toBeNull();
+    act(() => state().setSelection(["sb"]));
+    fireEvent.keyDown(board(), { key: "Enter" });
+    expect(state().editingObjectId).toBeNull();
+    fireEvent.doubleClick(objectEl("t1"));
+    expect(state().editingObjectId).toBeNull();
+  });
+});
+
+describe("the bar's Edit columns", () => {
+  async function openColumns() {
+    act(() => state().setSelection(["k1"]));
+    fireEvent.click(screen.getByRole("button", { name: "Edit columns" }));
+    return screen.findByRole("dialog", { name: "Columns" });
+  }
+
+  it("renames a column as its field is left", async () => {
+    renderBoard();
+    const pop = await openColumns();
+    const second = within(pop).getByRole("textbox", { name: "Column 2 name" });
+    fireEvent.change(second, { target: { value: "In review" } });
+    fireEvent.blur(second);
+    expect(find<WhiteboardKanbanFrame>("k1")?.columnLabels).toEqual(["To Do", "In review", "Done"]);
+  });
+
+  it("adds a column at the right end, the kanban a column wider", async () => {
+    renderBoard();
+    const pop = await openColumns();
+    const add = within(pop).getByRole("button", { name: "Add column" });
+    expect(add).toBeDisabled();
+    fireEvent.change(within(pop).getByRole("textbox", { name: "New column name" }), {
+      target: { value: "Blocked" },
+    });
+    fireEvent.click(add);
+    expect(find<WhiteboardKanbanFrame>("k1")).toMatchObject({
+      columns: ["todo", "doing", "done", "blocked"],
+      columnLabels: ["To Do", "Doing", "Done", "Blocked"],
+      w: 800,
+    });
+  });
+
+  it("takes away a column with no cards; one with cards says to move them first", async () => {
+    const card = cardFixture({
+      id: "c1",
+      boardId: BOARD,
+      x: 420,
+      y: 150,
+      w: 160,
+      h: 88,
+      z: 5,
+      frameId: "k1",
+      status: "todo",
+    });
+    renderBoard([...ALL, card]);
+    const pop = await openColumns();
+    const removeTodo = within(pop).getByRole("button", { name: "Remove column To Do" });
+    expect(removeTodo).toBeDisabled();
+    expect(removeTodo).toHaveAttribute("title", "Move its 1 card out first");
+    fireEvent.click(within(pop).getByRole("button", { name: "Remove column Doing" }));
+    expect(find<WhiteboardKanbanFrame>("k1")).toMatchObject({
+      columns: ["todo", "done"],
+      columnLabels: ["To Do", "Done"],
+      w: 400,
+    });
+    // Its card stays in its column.
+    expect(find("c1")).toMatchObject({ x: 420, status: "todo" });
+  });
+});

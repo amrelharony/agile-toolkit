@@ -1242,8 +1242,11 @@ describe("a kanban's column headers", () => {
   it("are a 44 px band to a finger, a coarse pointer's only, after the name tab", () => {
     renderBoard();
     const tabs = objectEl("k").querySelectorAll('[data-canvas-title-tab="k"]');
-    expect(tabs).toHaveLength(2);
+    // The name tab, the band, and each column's name over it (a
+    // double-tap there renames the column: Canvas round 2, PR 5).
+    expect(tabs).toHaveLength(2 + kanban.columns.length);
     expect(tabs[0]).toHaveTextContent("Sprint board");
+    expect(tabs[2]).toHaveAttribute("data-kanban-column", "0");
     expect(strip()).toHaveAttribute("aria-hidden", "true");
     expect(strip().className).toBe(KANBAN_HEADER_HIT_CLASS);
     expect(strip()).toHaveClass("hidden", "pointer-coarse:block");

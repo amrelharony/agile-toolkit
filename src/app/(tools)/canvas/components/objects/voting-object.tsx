@@ -13,7 +13,8 @@
  * never the object's, and 44 px on a coarse pointer (min-touch-coarse).
  *
  * Its buttons go through onUse (the board's onObjectUse), so a locked
- * vote still takes ballots and its reveal.
+ * vote still takes ballots and its reveal. A double-click on it edits its
+ * question (onDoubleClick, then `editing`).
  *
  * Bidirectional sync with Story.points: when `storyId` is set and the
  * vote is revealed, the canvas-level handler can push the most common
@@ -25,21 +26,34 @@ import { memo, useMemo } from "react";
 import { Eye, EyeOff, RotateCcw, CheckCircle2 } from "lucide-react";
 import type { WhiteboardVoting } from "@/lib/stores/workspace-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { InlineEditor } from "./object-render-primitives";
 
 interface VotingObjectProps {
   object: WhiteboardVoting;
   selected: boolean;
   selfId: string;
+  /** Its question's editor is open. */
+  editing?: boolean;
   onPointerDown?: (e: React.PointerEvent) => void;
+  /** A double-click: the board decides whether it edits the question. */
+  onDoubleClick?: () => void;
+  /** The question's new text (Enter, Esc or leaving it). */
+  onCommitEdit?: (text: string) => void;
   /** A ballot or the reveal (the board's onObjectUse). */
   onUse: (patch: Partial<WhiteboardVoting>) => void;
 }
+
+/** A press on its buttons is theirs: no drag, and no question edit from a quick second press. */
+const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 
 function VotingObjectImpl({
   object: o,
   selected,
   selfId,
+  editing = false,
   onPointerDown,
+  onDoubleClick,
+  onCommitEdit,
   onUse,
 }: VotingObjectProps) {
   const myVote = o.votes[selfId];
@@ -97,8 +111,12 @@ function VotingObjectImpl({
   };
 
   return (
+    // Pointer surface only: keyboard users select objects with Tab and
+    // edit with Enter on the board (role="application"), as a frame's.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
-      onPointerDown={onPointerDown}
+      onPointerDown={editing ? undefined : onPointerDown}
+      onDoubleClick={onDoubleClick}
       data-canvas-object-kind="voting"
       data-canvas-object-id={o.id}
       style={{
@@ -135,13 +153,37 @@ function VotingObjectImpl({
           marginBottom: 6,
         }}
       >
-        <div style={{ fontSize: 13, fontWeight: 600, flex: 1, lineHeight: 1.2 }}>
-          {o.question || "Untitled vote"}
+        <div
+          style={{
+            fontSize: 13,
+            fontWeight: 600,
+            flex: 1,
+            lineHeight: 1.2,
+            ...(editing ? { position: "relative", minHeight: 32 } : null),
+          }}
+        >
+          {editing ? (
+            <InlineEditor
+              initialText={o.question ?? ""}
+              onCommit={(text) => onCommitEdit?.(text)}
+              label="Vote question"
+              background="transparent"
+              color="#e5e7eb"
+              fontSize={13}
+              fontWeight={600}
+              padding={0}
+            />
+          ) : (
+            o.question || <span style={{ opacity: 0.6 }}>Untitled vote</span>
+          )}
         </div>
+        {/* The buttons' row: its presses are theirs (they're the controls). */}
+        {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
         <div
           data-board-control
           style={{ display: "flex", gap: 4 }}
-          onPointerDown={(e) => e.stopPropagation()}
+          onPointerDown={stop}
+          onDoubleClick={stop}
         >
           <button
             type="button"
@@ -171,6 +213,7 @@ function VotingObjectImpl({
           </button>
         </div>
       </div>
+      {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
       <div
         style={{
           display: "flex",
@@ -180,7 +223,8 @@ function VotingObjectImpl({
           alignContent: "flex-start",
         }}
         data-board-control
-        onPointerDown={(e) => e.stopPropagation()}
+        onPointerDown={stop}
+        onDoubleClick={stop}
       >
         {o.options.map((opt) => {
           const isMine = myVote === opt;

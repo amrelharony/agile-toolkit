@@ -1,6 +1,7 @@
 "use client";
 
 import React, { memo } from "react";
+import type { Vec2 } from "@/lib/geometry/bbox";
 import type {
   WhiteboardObject,
   WhiteboardTimer,
@@ -46,8 +47,9 @@ interface ObjectRendererProps {
   editing?: boolean;
   onPointerDown?: (e: React.PointerEvent, id: string) => void;
   /** Called on double-click — viewport handles deciding which types are
-   * editable and sets editingObjectId in the canvas store. */
-  onDoubleClick?: (id: string) => void;
+   * editable and sets editingObjectId in the canvas store. `world` is the
+   * board point it was on, when that says what to edit (a kanban's column). */
+  onDoubleClick?: (id: string, world?: Vec2) => void;
   /** Commit the new text. Called on textarea blur, on Enter (without
    * Shift), or on Esc (treated as commit; users expect their typing to
    * stick rather than disappear on accidental Esc). */
@@ -185,7 +187,10 @@ function ObjectRendererImpl({
         <TimerObject
           object={o as WhiteboardTimer}
           selected={selected}
+          editing={editing ?? false}
           onPointerDown={handle}
+          onDoubleClick={() => onDoubleClick?.(o.id)}
+          onCommitEdit={(text) => onCommitEdit?.(o.id, text)}
           onUse={(patch) => use(patch as Partial<WhiteboardObject>)}
         />
       );
@@ -196,7 +201,10 @@ function ObjectRendererImpl({
           object={o as WhiteboardVoting}
           selected={selected}
           selfId={selfId ?? "anonymous"}
+          editing={editing ?? false}
           onPointerDown={handle}
+          onDoubleClick={() => onDoubleClick?.(o.id)}
+          onCommitEdit={(text) => onCommitEdit?.(o.id, text)}
           onUse={(patch) => use(patch as Partial<WhiteboardObject>)}
         />
       );
@@ -263,7 +271,17 @@ function ObjectRendererImpl({
       );
 
     case "kanban":
-      return <KanbanObject object={o} selected={selected} onPointerDown={onPointerDown} />;
+      return (
+        <KanbanObject
+          object={o}
+          selected={selected}
+          editing={editing ?? false}
+          onPointerDown={onPointerDown}
+          onDoubleClick={onDoubleClick}
+          onCommitEdit={onCommitEdit}
+          onMutate={onMutate}
+        />
+      );
 
     default:
       // `connector` is rendered separately in a single SVG layer covering
