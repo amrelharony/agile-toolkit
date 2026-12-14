@@ -11,9 +11,10 @@
  * as a revealed round stays revealed for everyone.
  *
  * Before the reveal it says who has voted ("3 voted"), with the voters'
- * initials and, faded, who's in the room and hasn't (lib/board-people);
- * after it, each option's count, any tie, the average and median for a
- * numeric scale, and a Consensus badge when every vote agrees.
+ * initials (lib/board-people); after it, each option's count, any tie,
+ * the average and median for a numeric scale, and a Consensus badge when
+ * every vote agrees. Its round is the room's sync of New round, never
+ * shown: an undo starts another one to bring the last one back.
  *
  * By touch, one tap casts a vote, selected or not: the buttons and their
  * rows are the board's controls (data-board-control), whose presses are
@@ -34,8 +35,7 @@ import { Eye, RotateCcw, CheckCircle2 } from "lucide-react";
 import type { WhiteboardVoting } from "@/lib/stores/workspace-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { MAX_TITLE_LEN } from "@/lib/whiteboard/object-validator";
-import { voteRound } from "@/lib/whiteboard/diff-sync";
-import { useBoardPeopleStore, type BoardPerson } from "../../lib/board-people";
+import { useBoardPeopleStore } from "../../lib/board-people";
 import { formatResult, newRoundPatch, voteResults } from "../../lib/vote-stats";
 import { InlineEditor } from "./object-render-primitives";
 
@@ -70,7 +70,6 @@ function VotingObjectImpl({
   const myVote = o.votes[selfId];
   const results = useMemo(() => voteResults(o), [o]);
   const voters = Object.keys(o.votes);
-  const round = voteRound(o);
   // A tie is listed, not settled: no option is singled out then.
   const top = o.revealed && results.top.length === 1 ? results.top[0] : null;
 
@@ -261,12 +260,6 @@ function VotingObjectImpl({
         })}
       </div>
       <div
-        // aria-live="polite" so screen readers announce vote tally
-        // changes (e.g. "3 voted" → "4 voted") as peers cast votes, and
-        // the results as they're revealed. Polite (not assertive) so it
-        // doesn't interrupt ongoing speech / cursor-chat announcements.
-        aria-live="polite"
-        aria-atomic="true"
         data-vote-footer=""
         style={{
           display: "flex",
@@ -279,15 +272,19 @@ function VotingObjectImpl({
           marginTop: 4,
         }}
       >
-        {round > 0 && <span>Round {round + 1} ·</span>}
-        {o.revealed ? (
-          <VoteResultsLine results={results} />
-        ) : (
-          <>
-            <span>{voters.length} voted</span>
-            <Voters voters={voters} />
-          </>
-        )}
+        <span
+          // aria-live="polite" so screen readers announce vote tally
+          // changes (e.g. "3 voted" → "4 voted") as peers cast votes, and
+          // the results as they're revealed. Polite (not assertive) so it
+          // doesn't interrupt ongoing speech / cursor-chat announcements.
+          // The faces stay out of it: a rename would read it all again.
+          aria-live="polite"
+          aria-atomic="true"
+          style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: "2px 6px" }}
+        >
+          {o.revealed ? <VoteResultsLine results={results} /> : <span>{voters.length} voted</span>}
+        </span>
+        {!o.revealed && <Voters voters={voters} />}
       </div>
     </div>
   );
@@ -319,35 +316,23 @@ function VoteResultsLine({ results: r }: { results: ReturnType<typeof voteResult
 const MAX_FACES = 6;
 
 /**
- * Who has voted (their initials, in their presence colour) and, faded,
- * who's in the room and hasn't: never what anyone chose before the
- * reveal. Someone who has left shows as "?". Read out as names.
+ * Who has voted (their initials, in their presence colour): never what
+ * anyone chose before the reveal. Someone who has left shows as "?".
+ * Read out as names. Not who hasn't: the room can't tell a viewer, who
+ * can't vote, from an editor who hasn't yet.
  */
 function Voters({ voters }: { voters: readonly string[] }) {
   const people = useBoardPeopleStore((s) => s.people);
-  const voted = new Set(voters);
-  const waiting = Array.from(people.values()).filter((p) => !voted.has(p.id));
-  const faces: { person: BoardPerson | null; id: string; voted: boolean }[] = [
-    ...voters.map((id) => ({ id, person: people.get(id) ?? null, voted: true })),
-    ...waiting.map((p) => ({ id: p.id, person: p, voted: false })),
-  ];
-  if (faces.length === 0) return null;
+  if (voters.length === 0) return null;
+  const faces = voters.map((id) => ({ id, person: people.get(id) ?? null }));
   const shown = faces.slice(0, MAX_FACES);
-  const nameOf = (f: (typeof faces)[number]) => f.person?.name.trim() || "Someone";
-  const votedNames = faces.filter((f) => f.voted).map(nameOf);
-  const waitingNames = faces.filter((f) => !f.voted).map(nameOf);
-  const label = [
-    votedNames.length > 0 ? `Voted: ${votedNames.join(", ")}` : "",
-    waitingNames.length > 0 ? `Not yet: ${waitingNames.join(", ")}` : "",
-  ]
-    .filter(Boolean)
-    .join(". ");
+  const label = `Voted: ${faces.map((f) => f.person?.name.trim() || "Someone").join(", ")}`;
   return (
     <span role="img" aria-label={label} title={label} style={{ display: "flex", gap: 2 }}>
       {shown.map((f) => (
         <span
           key={f.id}
-          data-voter={f.voted ? "voted" : "waiting"}
+          data-voter="voted"
           style={{
             width: 16,
             height: 16,
@@ -358,9 +343,8 @@ function Voters({ voters }: { voters: readonly string[] }) {
             fontSize: 9,
             fontWeight: 700,
             boxSizing: "border-box",
-            ...(f.voted
-              ? { background: f.person?.color ?? "#94a3b8", color: "#0b0f17" }
-              : { border: "1px dashed #64748b", color: "#94a3b8", opacity: 0.8 }),
+            background: f.person?.color ?? "#94a3b8",
+            color: "#0b0f17",
           }}
         >
           {f.person?.name.trim().charAt(0).toUpperCase() || "?"}

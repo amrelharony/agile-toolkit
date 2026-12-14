@@ -96,19 +96,38 @@ describe("the vote widget", () => {
     expect(next).toHaveClass("min-touch-coarse");
     fireEvent.click(next);
     expect(onUse).toHaveBeenCalledWith({ votes: {}, revealed: false, round: 3 });
-    // Round 3 is said as such (round 0 is the first, and unnamed).
-    expect(screen.getByText(/Round 3/)).toBeInTheDocument();
+    // The round is the room's sync, never a counter: an undo moves it on too.
+    expect(screen.queryByText(/Round \d/)).toBeNull();
   });
 
-  it("before the reveal: who has voted, by face, and who in the room hasn't; never what", () => {
+  it("before the reveal: who has voted, by face; never what, nor who hasn't", () => {
     people();
     widget(votingFixture({ options: FIB, votes: { ana: "3", sam: "13" } }));
     const footer = document.querySelector("[data-vote-footer]") as HTMLElement;
     expect(footer).toHaveTextContent("2 voted");
     expect(footer).not.toHaveTextContent("13");
-    expect(footer.querySelectorAll("[data-voter='voted']")).toHaveLength(2);
-    expect(footer.querySelectorAll("[data-voter='waiting']")).toHaveLength(1);
-    expect(within(footer).getByRole("img")).toHaveAccessibleName("Voted: Ana, Sam. Not yet: Mo");
+    // Mo is in the room but may be a viewer, who can't vote: no face.
+    expect(footer.querySelectorAll("[data-voter]")).toHaveLength(2);
+    expect(within(footer).getByRole("img")).toHaveAccessibleName("Voted: Ana, Sam");
+  });
+
+  it("reads out the count and the results, never the faces as people come and go", () => {
+    people();
+    widget(votingFixture({ options: FIB, votes: { ana: "3" } }));
+    const live = document.querySelector("[data-vote-footer] [aria-live]") as HTMLElement;
+    expect(live).toHaveTextContent("1 voted");
+    expect(within(live).queryByRole("img")).toBeNull();
+    const said = live.innerHTML;
+    act(() =>
+      useBoardPeopleStore.setState({
+        key: "joined",
+        people: new Map([
+          ["ana", { id: "ana", name: "Ana B", color: "#a78bfa" }],
+          ["lee", { id: "lee", name: "Lee", color: "#f59e0b" }],
+        ]),
+      })
+    );
+    expect(live.innerHTML).toBe(said);
   });
 
   it("after the reveal: a tie, the average and the median", () => {
