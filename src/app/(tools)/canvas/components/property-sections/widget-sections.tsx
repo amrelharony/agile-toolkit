@@ -18,7 +18,7 @@ import {
   type MutableRefObject,
   type ReactNode,
 } from "react";
-import { ArrowRightCircle, Bell, BellOff, Columns3, Plus, X } from "lucide-react";
+import { ArrowRightCircle, Bell, BellOff, Columns3, Plus, SquarePlus, X } from "lucide-react";
 import type {
   WhiteboardCard,
   WhiteboardObject,
@@ -347,9 +347,14 @@ const KANBAN_PRESET_OPTIONS: readonly SegmentedOption<string>[] = KANBAN_PRESETS
 
 /**
  * Kanban column presets, for plain kanbans (not Sprint boards), and with
- * one selected, its columns to rename, add to and take away.
+ * one selected, its columns to rename, add to and take away, and to make
+ * a card in (`onAddCard`, the board's "+ Add card").
  */
-export function KanbanSection({ sel, onPatch }: SectionProps) {
+export function KanbanSection({
+  sel,
+  onPatch,
+  onAddCard,
+}: SectionProps & { onAddCard?: (kanbanId: string, col: number) => void }) {
   const { kanbans } = sel;
   const sheet = useBarLayout() === "sheet";
   const columns = sharedValue(kanbans, (o) => JSON.stringify(o.columns ?? []));
@@ -374,7 +379,9 @@ export function KanbanSection({ sel, onPatch }: SectionProps) {
         }}
         className="font-mono"
       />
-      {kanbans.length === 1 && <KanbanColumnsEditor kanban={kanbans[0]} onPatch={onPatch} />}
+      {kanbans.length === 1 && (
+        <KanbanColumnsEditor kanban={kanbans[0]} onPatch={onPatch} onAddCard={onAddCard} />
+      )}
     </div>
   );
 }
@@ -384,14 +391,18 @@ export function KanbanSection({ sel, onPatch }: SectionProps) {
  * leaving the field saves it, and Escape puts the old one back; a blank
  * one keeps the old), a column to take away while nothing is in it, and a
  * new one at the right end. Each is one undo step. A double-click on a
- * column's name on the board renames it too.
+ * column's name on the board renames it too. Each column's "Add card"
+ * is its "+ Add card" on the board, for the keyboard (Tab on the board
+ * moves between objects, never into one).
  */
 function KanbanColumnsEditor({
   kanban,
   onPatch,
+  onAddCard,
 }: {
   kanban: WhiteboardKanbanFrame;
   onPatch: PatchStyles;
+  onAddCard?: (kanbanId: string, col: number) => void;
 }) {
   const [open, setOpen] = useState(false);
   // Escape closes the popover before a name field's own keydown runs, by
@@ -419,7 +430,12 @@ function KanbanColumnsEditor({
         </ChipButton>
       }
     >
-      <KanbanColumnsPanel kanban={kanban} onPatch={onPatch} cancelledRef={cancelledRef} />
+      <KanbanColumnsPanel
+        kanban={kanban}
+        onPatch={onPatch}
+        onAddCard={onAddCard}
+        cancelledRef={cancelledRef}
+      />
     </BarPopover>
   );
 }
@@ -442,10 +458,12 @@ const COLUMN_BUTTON = cn(
 function KanbanColumnsPanel({
   kanban: k,
   onPatch,
+  onAddCard,
   cancelledRef,
 }: {
   kanban: WhiteboardKanbanFrame;
   onPatch: PatchStyles;
+  onAddCard?: (kanbanId: string, col: number) => void;
   cancelledRef: MutableRefObject<boolean>;
 }) {
   const objects = useWorkspaceStore((s) => s.whiteboardObjects);
@@ -500,6 +518,18 @@ function KanbanColumnsPanel({
                 onPatch={onPatch}
                 cancelledRef={cancelledRef}
               />
+              {onAddCard && (
+                <button
+                  type="button"
+                  aria-label={`Add card to ${label}`}
+                  title="Add card"
+                  // Its title opens on the board: the bar goes for the edit.
+                  onClick={() => onAddCard(k.id, i)}
+                  className={COLUMN_BUTTON}
+                >
+                  <SquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
               <button
                 type="button"
                 data-remove-column

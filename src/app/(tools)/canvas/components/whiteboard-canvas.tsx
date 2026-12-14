@@ -2504,6 +2504,7 @@ export function WhiteboardCanvas({
             viewportWidth={size.w}
             onPatch={onPatchStyles}
             onOpenCardDetail={setCardDetailId}
+            onAddKanbanCard={readOnly ? undefined : onKanbanAddCard}
             objectActions={readOnly ? undefined : objectActions}
             mode={readOnly ? "readOnly" : "edit"}
             lockedIds={selectedLockedIds}
@@ -2540,6 +2541,7 @@ export function WhiteboardCanvas({
             selection={selectedObjects}
             onPatch={onPatchStyles}
             onOpenCardDetail={setCardDetailId}
+            onAddKanbanCard={onKanbanAddCard}
             lockedIds={selectedLockedIds}
             liveIds={selectedLiveIds}
             actions={objectActions}

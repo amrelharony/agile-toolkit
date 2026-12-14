@@ -421,6 +421,22 @@ describe("the bar's Edit columns", () => {
     );
   });
 
+  it("makes a card in a column, for the keyboard: the column's Add card", async () => {
+    renderBoard();
+    const pop = await openColumns();
+    const add = within(pop).getByRole("button", { name: "Add card to Doing" });
+    // A key's press on a focused button is its click.
+    add.focus();
+    fireEvent.click(add);
+    const made = objects().find((o) => o.type === "card");
+    expect(made).toMatchObject({ status: "doing", frameId: "k1", title: "" });
+    expect(state().editingObjectId).toBe(made?.id);
+    const title = field("Card title");
+    expect(document.activeElement).toBe(title);
+    typeAndEnter(title, "Login");
+    expect(find(made!.id)).toMatchObject({ title: "Login", status: "doing" });
+  });
+
   it("keeps focus on the last column's Remove once the last one goes", async () => {
     renderBoard();
     const pop = await openColumns();

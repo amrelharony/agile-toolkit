@@ -110,6 +110,8 @@ export interface SectionContext {
   compact: boolean;
   /** Opens a card's details; a card's Details shows only with it. */
   onOpenCardDetail?: (cardId: string) => void;
+  /** A plain kanban column's "+ Add card": Edit columns has one per column. */
+  onAddKanbanCard?: (kanbanId: string, col: number) => void;
 }
 
 export interface SectionRenderProps {
@@ -263,7 +265,7 @@ export const PROPERTY_SECTIONS: readonly PropertySectionDef[] = [
     group: "kanban",
     title: () => "Columns",
     when: (s) => s.kanbans.length > 0,
-    render: (p) => <KanbanSection {...p} />,
+    render: (p) => <KanbanSection {...p} onAddCard={p.ctx.onAddKanbanCard} />,
   },
   {
     id: "embed",
@@ -334,6 +336,7 @@ export interface SectionPlanOptions {
    */
   liveIds?: ReadonlySet<string>;
   onOpenCardDetail?: (cardId: string) => void;
+  onAddKanbanCard?: (kanbanId: string, col: number) => void;
 }
 
 export interface SectionPlan {
@@ -355,7 +358,14 @@ export interface SectionPlan {
 /** Which sections a selection gets, where, and for which of its objects. */
 export function planSections(
   selection: readonly WhiteboardObject[],
-  { layout = "bar", mode = "edit", lockedIds, liveIds, onOpenCardDetail }: SectionPlanOptions = {}
+  {
+    layout = "bar",
+    mode = "edit",
+    lockedIds,
+    liveIds,
+    onOpenCardDetail,
+    onAddKanbanCard,
+  }: SectionPlanOptions = {}
 ): SectionPlan {
   const isLocked = (o: WhiteboardObject) => (lockedIds ? lockedIds.has(o.id) : !!o.locked);
   const locked = selection.filter(isLocked);
@@ -369,7 +379,7 @@ export function planSections(
     editable && lockedCount > 0 ? selection.filter((o) => !isLocked(o)) : selection
   );
   const compact = layout === "bar" && editable && sel.stickies.length > 0;
-  const ctx: SectionContext = { layout, mode, compact, onOpenCardDetail };
+  const ctx: SectionContext = { layout, mode, compact, onOpenCardDetail, onAddKanbanCard };
   const shown = PROPERTY_SECTIONS.filter((d) => (editable || d.readOnlySafe) && d.when(sel, ctx));
   return {
     sel,
@@ -499,6 +509,7 @@ export function PropertySections({
   selection,
   onPatch,
   onOpenCardDetail,
+  onAddKanbanCard,
   layout = "bar",
   mode = "edit",
   lockedIds,
@@ -509,6 +520,7 @@ export function PropertySections({
   selection: readonly WhiteboardObject[];
   onPatch: PatchStyles;
   onOpenCardDetail?: (cardId: string) => void;
+  onAddKanbanCard?: (kanbanId: string, col: number) => void;
   layout?: BarLayout;
   mode?: PropertyBarMode;
   lockedIds?: ReadonlySet<string>;
@@ -518,7 +530,14 @@ export function PropertySections({
   actions?: CanvasObjectActions;
   extraGroups?: readonly BarGroup[];
 }) {
-  const plan = planSections(selection, { layout, mode, lockedIds, liveIds, onOpenCardDetail });
+  const plan = planSections(selection, {
+    layout,
+    mode,
+    lockedIds,
+    liveIds,
+    onOpenCardDetail,
+    onAddKanbanCard,
+  });
   const menuActions = useSelectionActions(actions ?? NO_SELECTION_ACTIONS, {
     allLocked: plan.allLocked,
   });

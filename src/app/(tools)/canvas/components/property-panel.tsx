@@ -67,6 +67,8 @@ interface PropertyPanelProps {
   /** Open the card detail modal. Surface as a pill on the panel when a
    * single card is selected. */
   onOpenCardDetail?: (cardId: string) => void;
+  /** A plain kanban column's "+ Add card" (its Edit columns has one per column, for the keyboard). */
+  onAddKanbanCard?: (kanbanId: string, col: number) => void;
   /** The board's own handlers for the selection (Cmd+D, Delete, Cmd+L …):
    * a sticky's ⋯ menu and Unlock use them, and coarse pointers get
    * Duplicate and Delete as 44 px buttons (a phone has no keyboard) on a
@@ -228,6 +230,7 @@ function PropertyPanelImpl({
   viewportWidth = 0,
   onPatch,
   onOpenCardDetail,
+  onAddKanbanCard,
   objectActions,
   mode = "edit",
   lockedIds,
@@ -242,7 +245,13 @@ function PropertyPanelImpl({
   // A style picked for one kind becomes its tool's next (use-style-patch).
   const patchAndRemember = useStylePatch(selection, onPatch);
   if (selection.length === 0) return null;
-  const plan = planSections(selection, { mode, lockedIds, liveIds, onOpenCardDetail });
+  const plan = planSections(selection, {
+    mode,
+    lockedIds,
+    liveIds,
+    onOpenCardDetail,
+    onAddKanbanCard,
+  });
   // A sticky's ⋯ menu has Duplicate and Delete; any other bar gets them
   // as buttons on a touch screen.
   const touchActions = mode === "edit" && !plan.ctx.compact ? objectActions : undefined;
@@ -334,6 +343,7 @@ function PropertyPanelImpl({
         selection={selection}
         onPatch={patchAndRemember}
         onOpenCardDetail={onOpenCardDetail}
+        onAddKanbanCard={onAddKanbanCard}
         mode={mode}
         lockedIds={lockedIds}
         liveIds={liveIds}
