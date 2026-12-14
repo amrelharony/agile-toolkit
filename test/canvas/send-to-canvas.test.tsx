@@ -653,6 +653,19 @@ describe("guests and viewers", () => {
 });
 
 describe("the AI's Extract action items", () => {
+  it("reads this board's objects only when nothing is selected", () => {
+    const elsewhere = stickyFixture({ id: "o1", boardId: "board-other", content: "Old retro" });
+    setBoard([{ ...s1, content: "Fix the flaky CI" }, s2, elsewhere]);
+    renderBoard();
+    act(() => {
+      useCanvasStore.getState().setShowAIPanel(true);
+      useBoardChromeStore.getState().openSheet("ai");
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Extract action items/ }));
+    const call = vi.mocked(extractActionItemsPrompt).mock.calls.at(-1)!;
+    expect(call[0].map((o) => o.id)).toEqual(["s1", "s2"]);
+  });
+
   it("has the team for owners, and opens Send to… for its cards, the suggestion chosen", () => {
     setBoard([{ ...s1, content: "Fix the flaky CI" }, s2], ["s1"]);
     useWorkspaceStore.setState({ teamMembers: [{ id: "tm_1", name: "Alex Doe" }] });

@@ -74,10 +74,14 @@ export type ActionItem = {
  */
 export function AiSelectionActions({
   selection,
+  objects,
   onApplyTextUpdates,
   onApplyActionItems,
 }: {
   selection: readonly string[];
+  /** This board's objects: the workspace keeps every board's, and Extract
+   * on the whole board must read this one's only. */
+  objects: readonly WhiteboardObject[];
   /** Patch text content on existing objects by id. Used by both
    * translate and rewrite. Parent decides which field on the object
    * gets the new text (sticky.content vs frame.label vs card.title). */
@@ -86,17 +90,14 @@ export function AiSelectionActions({
   onApplyActionItems: (items: readonly ActionItem[]) => void;
 }) {
   const { isReady, openSettings } = useActiveLlm();
-  const allObjects = useWorkspaceStore(
-    (s) => s.whiteboardObjects ?? []
-  ) as readonly WhiteboardObject[];
 
   // Resolve selected objects once per change. Cheap lookup — selection
-  // sizes are typically ≤ 50, allObjects ≤ a few thousand.
+  // sizes are typically ≤ 50, a board's objects ≤ a few thousand.
   const selectedObjects = useMemo(() => {
     if (selection.length === 0) return [] as WhiteboardObject[];
     const ids = new Set(selection);
-    return allObjects.filter((o) => ids.has(o.id));
-  }, [allObjects, selection]);
+    return objects.filter((o) => ids.has(o.id));
+  }, [objects, selection]);
 
   const [language, setLanguage] = useState("Spanish");
   const [tone, setTone] = useState<Tone>("concise");
@@ -124,7 +125,7 @@ export function AiSelectionActions({
     // empty — "find me action items across the board" is a
     // legitimate ask. Translate/rewrite REQUIRE a selection so we
     // don't accidentally rewrite the whole board.
-    const targets = selectedObjects.length > 0 ? selectedObjects : allObjects;
+    const targets = selectedObjects.length > 0 ? selectedObjects : objects;
     if (targets.length === 0) return;
     // The workspace as it is now (its team), so the AI can suggest an owner
     // for each action from the team's members.
