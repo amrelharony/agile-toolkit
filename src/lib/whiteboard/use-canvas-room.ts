@@ -22,10 +22,12 @@ import { useRoom } from "@/lib/realtime/use-room";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject, WhiteboardActivityEvent } from "@/lib/stores/workspace-types";
 import {
+  MAX_PATCH_ITEMS,
   applyPatch,
   buildHeartbeat,
   createDiffer,
   detectDrift,
+  outgoingPatches,
   type Differ,
   type WhiteboardHeartbeat,
   type WhiteboardPatch,
@@ -91,7 +93,7 @@ function isValidPatch(raw: unknown): raw is WhiteboardPatch {
   if (typeof r.at !== "string" || r.at.length === 0 || r.at.length > 64) return false;
   if (!Array.isArray(r.upserted) || !Array.isArray(r.removed)) return false;
   // Cap the payload to avoid memory blow-up via a hostile peer.
-  if (r.upserted.length > 5_000 || r.removed.length > 5_000) return false;
+  if (r.upserted.length > MAX_PATCH_ITEMS || r.removed.length > MAX_PATCH_ITEMS) return false;
   for (const id of r.removed) {
     if (typeof id !== "string" || id.length === 0 || id.length > MAX_ID_LEN) return false;
   }
@@ -695,7 +697,11 @@ export function useCanvasRoom({
       const list = (state.whiteboardObjects ?? []).filter((o) => o.boardId === boardId);
       const result = differRef.current?.diff(list, roomRef.current.userId);
       if (!result || result.empty) return;
-      roomRef.current.broadcast("whiteboard:patch", result.value);
+      // A removal rides with its tombstones, so it sticks on every peer
+      // (diff-sync's outgoingPatches); a big one in a few patches.
+      for (const patch of outgoingPatches(result.value, result.removedCopies)) {
+        roomRef.current.broadcast("whiteboard:patch", patch);
+      }
     };
     const unsub = useWorkspaceStore.subscribe((state) => {
       if (state.whiteboardObjects === prevObjectsRef) return;

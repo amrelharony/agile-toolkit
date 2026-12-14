@@ -22,9 +22,18 @@
  * higher `version`. Concurrent edits to different objects merge cleanly;
  * concurrent edits to the *same* object resolve to whichever client wrote
  * last (the version field is bumped by the writer before broadcasting).
+ *
+ * Deletes stick: a peer takes a removal only from the object's maker or
+ * its last writer (applyPatch), so a removal goes out with a copy of each
+ * removed object one version on, in the same patch (outgoingPatches).
+ * Every receiver, an old client too, takes the copy first and records
+ * the sender as its last writer, then takes the removal. It's no more
+ * trust than before: any editor could already move an object, then
+ * delete it.
  */
 
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { MAX_VERSION } from "./object-validator";
 
 export interface WhiteboardPatch {
   /** Objects fully replaced (new objects use the same array). */
@@ -98,12 +107,14 @@ export interface Differ {
    * Compute the patch from the last-seen state to `next`. Returns
    * `{ empty: true }` when nothing changed (avoids broadcasting a no-op
    * patch that just stamps `at` and `by`). Otherwise advances the
-   * internal baseline to `next` automatically.
+   * internal baseline to `next` automatically. `removedCopies`: the
+   * baseline's copy of each removed object, for the removal's tombstones
+   * (outgoingPatches).
    */
   diff(
     next: readonly WhiteboardObject[],
     by: string
-  ): { empty: true } | { empty: false; value: WhiteboardPatch };
+  ): { empty: true } | { empty: false; value: WhiteboardPatch; removedCopies: WhiteboardObject[] };
   /** Reset the baseline — call on boardId change so the new board's
    *  initial state isn't diffed against the old board's. */
   reset(initial?: readonly WhiteboardObject[]): void;
@@ -117,6 +128,7 @@ export function createDiffer(initial: readonly WhiteboardObject[] = []): Differ 
     diff(next, by) {
       const upserted: WhiteboardObject[] = [];
       const removed: string[] = [];
+      const removedCopies: WhiteboardObject[] = [];
       const nextIds = new Set<string>();
       for (const o of next) {
         nextIds.add(o.id);
@@ -128,8 +140,10 @@ export function createDiffer(initial: readonly WhiteboardObject[] = []): Differ 
       // O(N) in board size but O(mutations) per call after the first).
       // Use forEach for older lib-es targets that don't support
       // iterator-spread without downlevelIteration.
-      prevById.forEach((_v, id) => {
-        if (!nextIds.has(id)) removed.push(id);
+      prevById.forEach((copy, id) => {
+        if (nextIds.has(id)) return;
+        removed.push(id);
+        removedCopies.push(copy);
       });
       if (upserted.length === 0 && removed.length === 0) return { empty: true };
       // R11-fix: advance the baseline INCREMENTALLY instead of rebuilding
@@ -141,7 +155,11 @@ export function createDiffer(initial: readonly WhiteboardObject[] = []): Differ 
       // bend the immutable contract).
       for (const o of upserted) prevById.set(o.id, { ...o });
       for (const id of removed) prevById.delete(id);
-      return { empty: false, value: { upserted, removed, by, at: new Date().toISOString() } };
+      return {
+        empty: false,
+        value: { upserted, removed, by, at: new Date().toISOString() },
+        removedCopies,
+      };
     },
     reset(initial) {
       prevById.clear();
@@ -151,6 +169,54 @@ export function createDiffer(initial: readonly WhiteboardObject[] = []): Differ 
       return prevById.size;
     },
   };
+}
+
+/** Most objects, and most removed ids, one patch may carry: a receiver drops a bigger one whole (use-canvas-room's isValidPatch). */
+export const MAX_PATCH_ITEMS = 5_000;
+
+/** Most ids one removal patch carries, each with its tombstone beside it. */
+export const REMOVAL_CHUNK = 2_000;
+
+/**
+ * A removed object's last copy, one version on and written now: sent in
+ * the removal's own patch, it makes the sender the object's last writer
+ * on every receiver, whose ownership check then takes the removal.
+ */
+function tombstone(copy: WhiteboardObject, at: string): WhiteboardObject {
+  return { ...copy, version: Math.min(copy.version + 1, MAX_VERSION), updatedAt: at };
+}
+
+/**
+ * What to broadcast for a local change (`patch`, from Differ.diff): as it
+ * is when it removes nothing. A removal goes with its tombstones (the
+ * baseline's `removedCopies`, one version on) in the same patch, so a
+ * receiver, old or new, upserts them first and then takes the removal
+ * from their now last writer: a teammate's delete sticks. Removals go in
+ * patches of at most REMOVAL_CHUNK ids; the change's other objects lead
+ * the first, or go alone first when the two would pass a receiver's cap.
+ */
+export function outgoingPatches(
+  patch: WhiteboardPatch,
+  removedCopies: readonly WhiteboardObject[]
+): WhiteboardPatch[] {
+  if (patch.removed.length === 0) return [patch];
+  const copyById = new Map(removedCopies.map((o) => [o.id, o]));
+  const out: WhiteboardPatch[] = [];
+  let lead = patch.upserted;
+  if (lead.length + REMOVAL_CHUNK > MAX_PATCH_ITEMS) {
+    out.push({ ...patch, upserted: lead, removed: [] });
+    lead = [];
+  }
+  for (let i = 0; i < patch.removed.length; i += REMOVAL_CHUNK) {
+    const ids = patch.removed.slice(i, i + REMOVAL_CHUNK);
+    const tombstones: WhiteboardObject[] = [];
+    for (const id of ids) {
+      const copy = copyById.get(id);
+      if (copy) tombstones.push(tombstone(copy, patch.at));
+    }
+    out.push({ ...patch, upserted: i === 0 ? lead.concat(tombstones) : tombstones, removed: ids });
+  }
+  return out;
 }
 
 /**
