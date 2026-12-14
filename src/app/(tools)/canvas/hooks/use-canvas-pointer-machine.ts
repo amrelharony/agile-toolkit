@@ -9,13 +9,7 @@ import {
   type MutableRefObject,
 } from "react";
 import { panBy } from "@/lib/whiteboard/canvas-transform";
-import {
-  aabbIntersect,
-  boundingBoxOfFlatPoints,
-  normalizedRect,
-  rectFromCorners,
-  rectOverlapsPolygon,
-} from "@/lib/geometry/bbox";
+import { boundingBoxOfFlatPoints, rectFromCorners } from "@/lib/geometry/bbox";
 import { translateFlatPoints } from "@/lib/whiteboard/freehand";
 import type { Camera, Vec2 } from "@/lib/geometry/bbox";
 import {
@@ -58,6 +52,7 @@ import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { drawsOverObjects, resetToolAfterUse, toolStaysArmed } from "../lib/tool-catalog";
 import { objectIdOf } from "../lib/board-hit-test";
+import { isPassedPress, lassoTakes, marqueeTakes } from "../lib/locked-background";
 import { advanceGesture } from "../lib/gesture-step";
 import { DRAG_SLOP_PX, dragSlopPx, pastDragSlop } from "../lib/gesture-constants";
 import { useBoardChromeStore } from "./use-board-chrome-store";
@@ -1003,12 +998,15 @@ export function useCanvasPointerMachine(params: {
       const target = e.target as HTMLElement;
       // BUG-T1-canvas-19: same broadened empty-canvas detection here.
       // An armed tool's press on an object comes on through it, to draw
-      // over it (onObjectPointerDown, drawsOverObjects).
+      // over it (onObjectPointerDown, drawsOverObjects), and so does a
+      // mouse's press on a locked object, the board's background
+      // (lib/locked-background): a marquee or a pan as on bare board.
       if (
         target !== viewportRef.current &&
         target !== viewportRef.current?.firstChild &&
         !target?.hasAttribute?.("data-canvas-empty") &&
-        !(objectIdOf(target) !== null && drawsOverObjects({ tool, pointerType: e.pointerType }))
+        !(objectIdOf(target) !== null && drawsOverObjects({ tool, pointerType: e.pointerType })) &&
+        !isPassedPress(e.nativeEvent)
       ) {
         return;
       }
@@ -1689,9 +1687,9 @@ export function useCanvasPointerMachine(params: {
               if (cur.length >= 6) {
                 const hit: string[] = [];
                 for (const o of objects) {
-                  // normalizedRect: line/arrow carry signed w/h — the
-                  // polygon-overlap test needs positive extents.
-                  if (rectOverlapsPolygon(normalizedRect(o), cur)) hit.push(o.id);
+                  // A locked object only when the lasso goes all round it
+                  // (lib/locked-background); normalizedRect inside.
+                  if (lassoTakes(o, cur, objectsById)) hit.push(o.id);
                 }
                 const next = liveMarquee.additive
                   ? Array.from(new Set([...liveMarquee.initialSelection, ...hit]))
@@ -1714,10 +1712,11 @@ export function useCanvasPointerMachine(params: {
           const hit: string[] = [];
           const rect = rectFromCorners(marquee.startWorld, world);
           for (const o of objects) {
-            // normalizedRect: an up-left line has negative w/h, which
-            // made aabbIntersect treat it as an empty interval — the
-            // marquee could never select it.
-            if (aabbIntersect(rect, normalizedRect(o))) hit.push(o.id);
+            // A locked object only when the marquee holds all of it
+            // (lib/locked-background). normalizedRect inside: an up-left
+            // line has negative w/h, which made aabbIntersect treat it as
+            // an empty interval — the marquee could never select it.
+            if (marqueeTakes(o, rect, objectsById)) hit.push(o.id);
           }
           const next = marquee.additive
             ? Array.from(new Set([...marquee.initialSelection, ...hit]))

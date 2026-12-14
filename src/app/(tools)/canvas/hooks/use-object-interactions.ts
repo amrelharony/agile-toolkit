@@ -36,6 +36,7 @@ import { fingerOnlyPans, ignoresTouch } from "../lib/palm-rejection";
 import { canReconnectTo, isConnectable } from "../lib/connector-pick";
 import { canvasAuthor } from "../lib/canvas-author";
 import { makeConnector } from "../lib/create-object";
+import { lockedHintOnce, passPressToBoard, pressPassesLocked } from "../lib/locked-background";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { BoardTap } from "./use-canvas-pointer-machine";
 
@@ -273,6 +274,21 @@ export function useObjectInteractions(params: {
       // the board (drawsOverObjects): the press goes on to the board's own
       // handler, which starts the stroke, rather than selecting this.
       if (!readOnly && !presenting && drawsOverObjects({ tool, pointerType: e.pointerType })) {
+        return;
+      }
+      // A locked object is the board's background (lib/locked-background):
+      // a mouse's plain press on one that isn't selected goes on to the
+      // board as well, which starts a marquee as on bare board. Shift,
+      // Cmd or Ctrl, or the right button, still select it.
+      if (
+        !readOnly &&
+        !presenting &&
+        tool === "select" &&
+        !useCanvasStore.getState().reconnecting &&
+        pressPassesLocked(e, objectsById.get(id), objectsById, selection)
+      ) {
+        passPressToBoard(e.nativeEvent);
+        lockedHintOnce();
         return;
       }
       e.stopPropagation();

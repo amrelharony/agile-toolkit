@@ -4,6 +4,8 @@ import { useEffect, useRef, type RefObject } from "react";
 import { translateFlatPoints } from "@/lib/whiteboard/freehand";
 import { controlOwnsKey, isInsideScope } from "@/lib/whiteboard/keyboard";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { toast } from "@/lib/utils/toast";
+import { isUserLocked, keptLockedNote, splitUserLocked } from "../lib/locked-background";
 
 /**
  * Arrow-key nudge — independent of `makeShortcutHandler` because that
@@ -25,6 +27,9 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
  * uses the arrows itself (a select, slider or radio group): the window
  * listener used to move the selection while the user was changing a
  * value elsewhere on the page.
+ *
+ * Locked objects stay put, the board's background (lib/locked-background):
+ * the burst says once how many it kept.
  */
 export function useArrowKeyNudge(params: {
   selection: readonly string[];
@@ -53,6 +58,8 @@ export function useArrowKeyNudge(params: {
   // `gesturePushedRef` flips on the first arrow-down of a gesture; the
   // keyup handler resets it so the NEXT gesture pushes a fresh snapshot.
   const gesturePushedRef = useRef(false);
+  // The burst has said how many locked objects it kept.
+  const lockedToldRef = useRef(false);
 
   useEffect(() => {
     let pendingDx = 0;
@@ -68,7 +75,7 @@ export function useArrowKeyNudge(params: {
       const updates: WhiteboardObject[] = [];
       for (const id of selection) {
         const o = objectsById.get(id);
-        if (!o) continue;
+        if (!o || isUserLocked(o, objectsById)) continue;
         // Bump version so peers receive the nudge — see C14.
         // Freehand ink lives in world-absolute `points` — translate
         // them with the bbox or the nudge moves the box, not the ink.
@@ -114,6 +121,12 @@ export function useArrowKeyNudge(params: {
       else if (e.key === "ArrowDown") dy = step;
       else return;
       e.preventDefault();
+      const { locked, rest } = splitUserLocked(selection, objectsById);
+      if (locked.length > 0 && !lockedToldRef.current) {
+        lockedToldRef.current = true;
+        toast.info(keptLockedNote(locked.length));
+      }
+      if (rest.length === 0) return;
       // First arrow-down of a gesture: snapshot for undo. Subsequent
       // keys before the matching keyup coalesce into the same entry,
       // so Cmd+Z reverts the entire nudge burst — not one pixel at a time.
@@ -136,6 +149,7 @@ export function useArrowKeyNudge(params: {
         e.key === "ArrowDown"
       ) {
         gesturePushedRef.current = false;
+        lockedToldRef.current = false;
       }
     };
     window.addEventListener("keydown", onKey);
