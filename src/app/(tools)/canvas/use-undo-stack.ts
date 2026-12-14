@@ -11,9 +11,15 @@
  *
  * Limitations:
  *  - 50 snapshots per board; oldest discarded
- *  - Undo restores all objects on the active board, not just the touched
- *    ones — simpler and matches Miro's "step back" semantics
- *  - Doesn't snapshot the camera or selection
+ *  - Undo takes back only this person's own change: it puts back what
+ *    differs from the step's snapshot, except what a teammate has changed
+ *    since the step was recorded (lib/scoped-undo; their changes come
+ *    from the canvas room, lib/whiteboard/remote-changes). Only what it
+ *    puts back is written, one version on, so a live room keeps every
+ *    teammate's later edit. Alone, the board comes back as the whole
+ *    snapshot did before
+ *  - Doesn't snapshot the camera or selection (the board reveals what an
+ *    undo puts back off-screen, from its outcome)
  *  - Never winds a timer's clock back: it runs on as it is now (a
  *    timer's Start and Pause add no step; lib/widget-use). A step that
  *    set it (a Reset, ±1m, a new length) puts it back as it was when
@@ -36,8 +42,16 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { onRemoteChange } from "@/lib/whiteboard/remote-changes";
 import { withLiveClock } from "./lib/widget-use";
 import { clockOf, sameClock, timerCarry, type TimerClock } from "./lib/timer-clock";
+import {
+  describeStep,
+  isClockOnlyChange,
+  restoreStep,
+  restoredVote,
+  type Touch,
+} from "./lib/scoped-undo";
 
 const STACK_LIMIT = 50;
 
@@ -93,6 +107,23 @@ interface UndoEntry {
    */
   prevRedo: UndoEntry[];
   evicted?: UndoEntry;
+  /**
+   * How many teammates' changes had landed when it was recorded: those
+   * after it (their Touch's seq) are its remoteTouched, which its undo
+   * or redo keeps as they are.
+   */
+  since: number;
+}
+
+/**
+ * What an undo or a redo did, for the board to say and show: what the
+ * step did ("moved 3 stickies"), what it put back that is on the board,
+ * and the step's objects a teammate has changed since, kept as they are.
+ */
+export interface UndoOutcome {
+  label: string;
+  restored: string[];
+  kept: { id: string; by?: string }[];
 }
 
 /** What UI outside the canvas can do to an open board's stack. */
@@ -253,12 +284,22 @@ const currentSlice = (boardId: string) =>
     (useWorkspaceStore.getState().whiteboardObjects ?? []).filter((o) => o.boardId === boardId)
   );
 
+/** How many teammates' changes land between two prunings of the touch log. */
+const PRUNE_EVERY = 100;
+
 export function useCanvasUndoStack(activeBoardId: string | null) {
   const undoStack = useRef<UndoEntry[]>([]);
   const redoStack = useRef<UndoEntry[]>([]);
   // We snapshot the *previous* state when a mutation is about to be
   // applied externally. `pushSnapshot()` is called from edit pointer-up,
   // delete, paste, etc.
+
+  // Teammates' changes on this board as they land (the canvas room's
+  // noteRemoteChange), by object, oldest first, and how many have
+  // landed: a step keeps back each object one of them changed after it
+  // was recorded (its `since`).
+  const touches = useRef(new Map<string, Touch[]>());
+  const landed = useRef(0);
 
   // This canvas's claim on its board's availability entry.
   const owner = useRef({}).current;
@@ -275,10 +316,38 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
   useEffect(() => {
     undoStack.current = [];
     redoStack.current = [];
+    touches.current = new Map();
+    landed.current = 0;
     if (!activeBoardId) return;
     availabilityOwners.set(activeBoardId, owner);
     setAvailability(activeBoardId, NOTHING_TO_UNDO);
+    const stopHearing = onRemoteChange((change) => {
+      if (change.boardId !== activeBoardId) return;
+      landed.current += 1;
+      const seq = landed.current;
+      for (const c of change.changes) {
+        const list = touches.current.get(c.id) ?? [];
+        list.push({
+          seq,
+          by: c.by,
+          beforeVersion: c.before ? c.before.version : -1,
+          live: isClockOnlyChange(c.before, c.after),
+        });
+        touches.current.set(c.id, list);
+      }
+      // What no step still on the stacks can ask about goes.
+      if (seq % PRUNE_EVERY !== 0) return;
+      let oldest = seq;
+      for (const s of undoStack.current) oldest = Math.min(oldest, s.since);
+      for (const s of redoStack.current) oldest = Math.min(oldest, s.since);
+      touches.current.forEach((list, id) => {
+        const left = list.filter((t) => t.seq > oldest);
+        if (left.length > 0) touches.current.set(id, left);
+        else touches.current.delete(id);
+      });
+    });
     return () => {
+      stopHearing();
       if (availabilityOwners.get(activeBoardId) !== owner) return;
       availabilityOwners.delete(activeBoardId);
       setAvailability(activeBoardId, null);
@@ -300,7 +369,12 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
       // Any new edit invalidates the redo stack. Kept on the step, in
       // case the step is discarded unused; so is the step a full stack
       // drops to make room.
-      const step: UndoEntry = { ...entry, id: lastUndoId, prevRedo: redoStack.current };
+      const step: UndoEntry = {
+        ...entry,
+        id: lastUndoId,
+        prevRedo: redoStack.current,
+        since: landed.current,
+      };
       undoStack.current.push(step);
       if (undoStack.current.length > STACK_LIMIT) step.evicted = undoStack.current.shift();
       redoStack.current = [];
@@ -338,6 +412,9 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
         // gesture discard it. Whoever held the old token can do neither.
         lastUndoId += 1;
         top.id = lastUndoId;
+        // It holds the board as it is now: a teammate's change before now
+        // is in it, so only the ones from here on are kept back.
+        top.since = landed.current;
         if (set?.length) {
           const kept = (top.clock ?? []).filter((c) => !set.some((n) => n.id === c.id));
           top.clock = kept.concat(set);
@@ -409,25 +486,53 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
     };
   }, [activeBoardId, pushSnapshot, isTopSnapshot, discardSnapshot]);
 
-  const undo = useCallback(() => {
-    if (!activeBoardId || undoStack.current.length === 0) return;
+  // A teammate's changes to `id` since `since`, oldest first.
+  const touchesSince = useCallback(
+    (since: number) =>
+      (id: string): readonly Touch[] =>
+        (touches.current.get(id) ?? []).filter((t) => t.seq > since),
+    []
+  );
+
+  /**
+   * Take back the newest step: only this person's change (UndoOutcome
+   * says what, and what a teammate's later edit kept), or null when
+   * there's nothing to undo.
+   */
+  const undo = useCallback((): UndoOutcome | null => {
+    if (!activeBoardId || undoStack.current.length === 0) return null;
     const previous = undoStack.current.pop()!;
     // Stash current state for redo BEFORE applying the previous. Its
-    // clocks are the ones the undo leaves.
+    // clocks are the ones the undo leaves; the teammates' changes it
+    // keeps back are the ones after now.
     const back: UndoEntry = {
       id: previous.id,
       slice: previous.slice && currentSlice(activeBoardId),
       effect: previous.effect,
       prevRedo: [],
+      since: landed.current,
     };
     redoStack.current.push(back);
     publishAvailability();
-    if (previous.slice) back.clock = applyBoardSlice(activeBoardId, previous.slice, previous.clock);
+    let outcome: UndoOutcome = { label: "the last change", restored: [], kept: [] };
+    if (previous.slice) {
+      const done = applyBoardStep(
+        activeBoardId,
+        previous.slice,
+        touchesSince(previous.since),
+        previous.clock,
+        "undo"
+      );
+      back.clock = done.clock;
+      outcome = done.outcome;
+    }
     previous.effect?.undo();
-  }, [activeBoardId, publishAvailability]);
+    return outcome;
+  }, [activeBoardId, publishAvailability, touchesSince]);
 
-  const redo = useCallback(() => {
-    if (!activeBoardId || redoStack.current.length === 0) return;
+  /** Make the newest undone step again, as `undo` takes one back. */
+  const redo = useCallback((): UndoOutcome | null => {
+    if (!activeBoardId || redoStack.current.length === 0) return null;
     const next = redoStack.current.pop()!;
     // A redone step cleared no redo steps of its own.
     const again: UndoEntry = {
@@ -435,12 +540,25 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
       slice: next.slice && currentSlice(activeBoardId),
       effect: next.effect,
       prevRedo: [],
+      since: landed.current,
     };
     undoStack.current.push(again);
     publishAvailability();
-    if (next.slice) again.clock = applyBoardSlice(activeBoardId, next.slice, next.clock);
+    let outcome: UndoOutcome = { label: "the last change", restored: [], kept: [] };
+    if (next.slice) {
+      const done = applyBoardStep(
+        activeBoardId,
+        next.slice,
+        touchesSince(next.since),
+        next.clock,
+        "redo"
+      );
+      again.clock = done.clock;
+      outcome = done.outcome;
+    }
     next.effect?.redo();
-  }, [activeBoardId, publishAvailability]);
+    return outcome;
+  }, [activeBoardId, publishAvailability, touchesSince]);
 
   const canUndo = useCallback(() => undoStack.current.length > 0, []);
   const canRedo = useCallback(() => redoStack.current.length > 0, []);
@@ -458,55 +576,69 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
 }
 
 /**
- * Replace the active board's slice of whiteboardObjects with the given
- * snapshot. Other boards' objects stay untouched. A timer keeps the clock
- * it has now, unless it's one of `clock` (the step set its clock:
- * restoredClock). Returns the clocks it leaves those timers with, for the
- * step's way back.
+ * Put the active board back as a step holds it (`slice`), only where this
+ * person changed it: what a teammate changed since the step (`touches`)
+ * stays as they left it (lib/scoped-undo). Other boards' objects stay
+ * untouched. A timer keeps the clock it has now, unless it's one of
+ * `clock` (the step set its clock: restoredClock); a vote never goes back
+ * a round (restoredVote). Returns the clocks it leaves those timers with,
+ * for the step's way back, and what it did. `way`: whether it undoes the
+ * step (the slice is from before it) or redoes it (from after).
  *
  * BUG-T1-canvas-5: use the atomic `replaceBoardWhiteboardObjects`
  * action so the restore is ONE setState (one subscriber wave, one
  * realtime broadcast) instead of the prior remove-then-upsert pair
  * that flickered on peers and split the React render into two passes.
  */
-function applyBoardSlice(
+function applyBoardStep(
   boardId: string,
   slice: WhiteboardObject[],
-  clock: readonly ClockMark[] = []
-): ClockMark[] | undefined {
+  touches: (id: string) => readonly Touch[],
+  clock: readonly ClockMark[] = [],
+  way: "undo" | "redo"
+): { clock: ClockMark[] | undefined; outcome: UndoOutcome } {
   const store = useWorkspaceStore.getState();
-  const all = store.whiteboardObjects ?? [];
-  // Deep-clone the snapshot before applying. The stack might hand us
-  // the exact same array reference more than once
-  // (push→undo→redo→undo), so storing raw stack objects would let any
-  // subsequent edit on the workspace store retroactively mutate the
-  // cached snapshot.
-  const cloned =
-    typeof structuredClone === "function"
-      ? structuredClone(slice)
-      : (JSON.parse(JSON.stringify(slice)) as WhiteboardObject[]);
-  // Version-bump anchored to live-max so concurrent peer broadcasts
-  // can't override the restore under LWW.
-  const currentOnBoard = all.filter((o) => o.boardId === boardId);
-  const currentById = new Map<string, WhiteboardObject>();
-  for (const o of currentOnBoard) currentById.set(o.id, o);
+  const current = (store.whiteboardObjects ?? []).filter((o) => o.boardId === boardId);
   const at = Date.now();
   const now = new Date(at).toISOString();
-  const bumped = cloned.map((o) => {
-    const live = currentById.get(o.id);
-    const liveVersion = live?.version ?? 0;
-    const baseVersion = Math.max(o.version, liveVersion);
-    const set = clock.find((c) => c.id === o.id);
-    return { ...restoredClock(o, live, set, at), version: baseVersion + 1, updatedAt: now };
+  const done = restoreStep(slice, current, {
+    touches,
+    restore: (o, live) => {
+      // A copy: the stack hands the same snapshot back more than once
+      // (push→undo→redo→undo), and nothing written to the store may
+      // share it.
+      const copy =
+        typeof structuredClone === "function"
+          ? structuredClone(o)
+          : (JSON.parse(JSON.stringify(o)) as WhiteboardObject);
+      const set = clock.find((c) => c.id === o.id);
+      const back = restoredVote(restoredClock(copy, live, set, at), live);
+      // Version-bump anchored to live-max so concurrent peer broadcasts
+      // can't override the restore under LWW.
+      const version = Math.max(o.version, live?.version ?? 0) + 1;
+      return { ...back, version, updatedAt: now };
+    },
   });
-  store.replaceBoardWhiteboardObjects(boardId, bumped);
-  if (clock.length === 0) return undefined;
-  const left = bumped.flatMap((o): ClockMark[] =>
+  if (done.written.length > 0 || done.removed.length > 0) {
+    store.replaceBoardWhiteboardObjects(boardId, done.next);
+  }
+  // What it took back, said as the step did it; the kept objects are
+  // said apart ("1 kept: Sam changed it"), and named here only when it
+  // took nothing back, as a teammate's change is in them now.
+  const back = done.written.map((o) => o.id).concat(done.removed);
+  const ids = back.length > 0 ? back : done.kept.map((k) => k.id);
+  const outcome: UndoOutcome = {
+    label: way === "undo" ? describeStep(slice, current, ids) : describeStep(current, slice, ids),
+    restored: done.written.map((o) => o.id),
+    kept: done.kept,
+  };
+  if (clock.length === 0) return { clock: undefined, outcome };
+  const left = done.next.flatMap((o): ClockMark[] =>
     o.type === "timer" && clock.some((c) => c.id === o.id)
       ? [{ id: o.id, clock: clockOf(o), at }]
       : []
   );
-  return left.length > 0 ? left : undefined;
+  return { clock: left.length > 0 ? left : undefined, outcome };
 }
 
 /**

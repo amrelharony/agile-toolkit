@@ -34,6 +34,7 @@ import {
   type WhiteboardRequest,
 } from "./diff-sync";
 import { isValidObject, MAX_ID_LEN, MAX_COORD, MAX_VERSION } from "./object-validator";
+import { boardChanges, noteRemoteChange } from "./remote-changes";
 
 const HEARTBEAT_MS = 10_000;
 /** Bidi-override / isolate codepoints + C0 controls + LRM/RLM/ALM.
@@ -385,9 +386,25 @@ export function useCanvasRoom({
       // from the ACTUAL post-mutation board slice instead.
       if (toUpsert.length > 0) upsertMany(toUpsert);
       if (toRemove.length > 0) removeMany(toRemove);
-      differRef.current?.reset(
-        (useWorkspaceStore.getState().whiteboardObjects ?? []).filter((o) => o.boardId === boardId)
+      const after = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+        (o) => o.boardId === boardId
       );
+      differRef.current?.reset(after);
+      // Teammates' changes, cascades too, for the undo to keep
+      // (lib/whiteboard/remote-changes). Who: a written object's carrier
+      // (applyPatch stamps it as updatedBy), a removal's sender, or the
+      // batch's one sender for what a cascade moved.
+      const senders = new Set(batch.map((p) => p.by));
+      const only = senders.size === 1 ? batch[0].by : undefined;
+      const written = new Set(toUpsert.map((o) => o.id));
+      const changes = boardChanges(before, after, (id, now) => {
+        if (now && written.has(id)) return now.updatedBy ?? only;
+        for (let i = batch.length - 1; i >= 0; i--) {
+          if (batch[i].removed.includes(id)) return batch[i].by;
+        }
+        return only;
+      });
+      noteRemoteChange({ boardId, changes });
     };
 
     const offPatch = roomRef.current.subscribeToEvent("whiteboard:patch", (raw) => {
