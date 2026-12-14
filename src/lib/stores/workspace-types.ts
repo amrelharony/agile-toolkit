@@ -2119,6 +2119,12 @@ export interface WhiteboardFreehand extends WhiteboardObjectBase {
   stroke: string;
   strokeWidth: number;
   smoothness?: number;
+  /**
+   * How opaque the ink is, 0.1 to 1 (unset: 1). The Highlighter draws at
+   * 0.35, so the text under it shows through. A client from before it
+   * draws the stroke opaque.
+   */
+  opacity?: number;
 }
 
 export interface WhiteboardImage extends WhiteboardObjectBase {

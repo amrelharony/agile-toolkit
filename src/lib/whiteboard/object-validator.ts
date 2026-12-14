@@ -400,6 +400,9 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
       if (r.points.length % 2 !== 0) return false;
       if ((r.points as unknown[]).some((p) => typeof p !== "number" || !Number.isFinite(p)))
         return false;
+      // A highlighter's see-through ink. Never under 0.1, so no peer can
+      // put an invisible stroke on the board.
+      if (!optNum(r.opacity, 0.1, 1)) return false;
       break;
     case "image":
     case "embed":

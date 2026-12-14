@@ -31,6 +31,12 @@ export interface SimplePresence {
    * presence name is.
    */
   roomId?: string;
+  /**
+   * Canvas only: the cursor is a laser pointer while true, and peers draw
+   * a short fading trail along it (canvas lib/laser-trail). Never saved.
+   * A client from before it drops the field and shows the plain cursor.
+   */
+  laser?: true;
 }
 
 const AVATAR_COLORS = [
