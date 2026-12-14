@@ -166,6 +166,9 @@ const SHEETS_BESIDE_THE_BOARD: ReadonlySet<BoardSheetId> = new Set<BoardSheetId>
 /** Below this zoom, stickies whose text doesn't read draw their colour and first line only. */
 const LOW_DETAIL_ZOOM = 0.25;
 
+/** How far a double-click may land from its press and still be on the object pressed. */
+const DOUBLE_CLICK_SLOP_PX = 6;
+
 /** No corner a finger's handles give way to (useHandleSubset's avoid). */
 const NO_HANDLES: readonly ResizeHandle[] = [];
 
@@ -1870,6 +1873,36 @@ export function WhiteboardCanvas({
     };
   }, [onObjectDoubleClick]);
 
+  // A mouse's or a pen's double-click on an object. A press on one
+  // captures the pointer to the board, so a drag carries on past the
+  // board's edge, and the browser then sends that press's click and
+  // double-click to the board, not to the object: the object's own
+  // onDoubleClick never runs, and a sticky, a frame's name or a shape's
+  // label wouldn't open to edit. So the board keeps the object each press
+  // landed on, and a double-click that comes to it there edits that
+  // object, as a touch double-tap does. One that reached the object
+  // itself (nothing captured it) was the object's own to handle.
+  const objectPressRef = useRef<{ id: string; x: number; y: number } | null>(null);
+  const onBoardPointerDownCapture = useCallback((e: React.PointerEvent) => {
+    const on =
+      e.pointerType === "touch"
+        ? null
+        : (e.target as Element | null)?.closest?.<HTMLElement>("[data-canvas-object-id]");
+    const id = on?.dataset.canvasObjectId;
+    objectPressRef.current = id ? { id, x: e.clientX, y: e.clientY } : null;
+  }, []);
+  const onBoardDoubleClick = useCallback(
+    (e: React.MouseEvent) => {
+      const press = objectPressRef.current;
+      if (!press) return;
+      if ((e.target as Element | null)?.closest?.("[data-canvas-object-id]")) return;
+      // Moved off where it pressed (a drag): not a double-click on it.
+      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > DOUBLE_CLICK_SLOP_PX) return;
+      objectDoubleTapRef.current(press.id, clientToWorld(e.clientX, e.clientY));
+    },
+    [clientToWorld]
+  );
+
   // Mind-map Tab/Enter/Shift+Tab routing — wired through every
   // mind-map node's inline editor. Owns layout + selection +
   // edit-mode transitions for the new child/sibling.
@@ -2556,7 +2589,9 @@ export function WhiteboardCanvas({
       // R8: wheel handler is attached natively via useEffect (passive:false)
       // so we can call preventDefault. React's synthetic onWheel is passive.
       onWheel={onWheel}
+      onPointerDownCapture={onBoardPointerDownCapture}
       onPointerDown={onCanvasPointerDown}
+      onDoubleClick={onBoardDoubleClick}
       onPointerMove={onCanvasPointerMove}
       onPointerUp={onCanvasPointerUp}
       onPointerCancel={onCanvasPointerUp}
