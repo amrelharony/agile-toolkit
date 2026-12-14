@@ -263,6 +263,9 @@ describe("parsers", () => {
     " AAW-004",
     "AAW-004 ",
     "AAW-0x1",
+    // The old stories' ids, from the PDF extract: never an edition.
+    "AAW-N001",
+    "AAW-N104",
   ])("%j is not a weekly edition", (id) => {
     expect(isEditionSourceId(id)).toBe(false);
   });

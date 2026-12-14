@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ArrowRight, HeartHandshake, SearchX } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
@@ -32,6 +32,9 @@ import { ReaderProgress } from "./reader-progress";
 import { comicsArt } from "@/lib/ink/drawings/pages/comics";
 
 const ALL = "all";
+
+/** Weekly cards listed before "Show more stories": the editions run to the hundreds. */
+const GALLERY_PAGE = 24;
 
 /** A book episode, as the index lists it. */
 export interface IndexEpisode {
@@ -271,10 +274,6 @@ function FilterSelect({
   );
 }
 
-/**
- * /comics. Filtering happens here in the browser, over the list the static page
- * already carries, so there's no endpoint that hands the stories out in bulk.
- */
 /** The most-loved stories so far (lib/comics/stats pickFavourites), counted anonymously. */
 function ReadersFavourites({
   stories,
@@ -299,6 +298,13 @@ function ReadersFavourites({
   );
 }
 
+/**
+ * /comics. Filtering happens here in the browser, over the list the static page
+ * already carries, so there's no endpoint that hands the stories out in bulk.
+ * The weekly list shows GALLERY_PAGE cards at a time; "Show more stories" adds
+ * the next ones and moves focus to the first of them, and a new filter starts
+ * the list again from the top.
+ */
 export function ComicsGallery({
   stories,
   bookEpisodes,
@@ -314,6 +320,19 @@ export function ComicsGallery({
 }) {
   const [theme, setTheme] = useState(ALL);
   const [character, setCharacter] = useState(ALL);
+  const [limit, setLimit] = useState(GALLERY_PAGE);
+  const listRef = useRef<HTMLUListElement>(null);
+  /** Where "Show more stories" added cards: the first of them takes focus once drawn. */
+  const focusFrom = useRef<number | null>(null);
+  const restId = useId();
+
+  useEffect(() => {
+    const from = focusFrom.current;
+    if (from === null) return;
+    focusFrom.current = null;
+    // A card is <li><Card><Link>: its first link is the card's own.
+    listRef.current?.children[from]?.querySelector("a")?.focus();
+  }, [limit]);
 
   const themes = useMemo(
     () =>
@@ -341,10 +360,26 @@ export function ComicsGallery({
   );
   // Unfiltered, the newest story is already on show just above the list.
   const shown = filtering ? matches : matches.slice(1);
+  const visible = shown.slice(0, limit);
+  const rest = shown.length - visible.length;
 
+  // A new filter is a new list, which starts again from the top.
+  const chooseTheme = (value: string) => {
+    setTheme(value);
+    setLimit(GALLERY_PAGE);
+  };
+  const chooseCharacter = (value: string) => {
+    setCharacter(value);
+    setLimit(GALLERY_PAGE);
+  };
   const clearFilters = () => {
     setTheme(ALL);
     setCharacter(ALL);
+    setLimit(GALLERY_PAGE);
+  };
+  const showMore = () => {
+    focusFrom.current = limit;
+    setLimit((l) => l + GALLERY_PAGE);
   };
 
   return (
@@ -362,7 +397,7 @@ export function ComicsGallery({
           // a phone the note fills its line and the link still drops below it.
           // Holding that line for everyone would leave visitors a blank one.
           <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${PORTAL_ROW_HEIGHT}`}>
-            <p className="text-sub">A new story comes out every week, starting soon.</p>
+            <p className="text-sub">A new story comes out every Sunday, starting soon.</p>
             <OwnerPortalLink />
           </div>
         )}
@@ -383,14 +418,14 @@ export function ComicsGallery({
                 allLabel="All themes"
                 value={theme}
                 options={themes}
-                onChange={setTheme}
+                onChange={chooseTheme}
               />
               <FilterSelect
                 label="Character"
                 allLabel="All characters"
                 value={character}
                 options={characters}
-                onChange={setCharacter}
+                onChange={chooseCharacter}
               />
             </div>
             <p className="sr-only" aria-live="polite">
@@ -409,12 +444,27 @@ export function ComicsGallery({
                 <p>No stories match these filters.</p>
               </EmptyState>
             ) : (
-              <ul className="grid list-none gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {shown.map((story) => (
+              <ul ref={listRef} className="grid list-none gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {visible.map((story) => (
                   <ComicCard key={story.ep} story={story} />
                 ))}
               </ul>
             )}
+            {rest > 0 ? (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  aria-describedby={restId}
+                  onClick={showMore}
+                >
+                  Show more stories
+                </Button>
+                <p id={restId} className="text-sm text-sub">
+                  {rest} more
+                </p>
+              </div>
+            ) : null}
           </section>
         ) : null}
 

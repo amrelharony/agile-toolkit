@@ -803,6 +803,9 @@ const CLIENT_LIB = [
   "src/lib/comics/story-input.ts",
   "src/lib/comics/queue.ts",
   "src/lib/comics/image-pipeline.ts",
+  // The image pipeline's credit comes from rights, which describes a story with describe.
+  "src/lib/comics/rights.ts",
+  "src/lib/comics/describe.ts",
   "src/lib/comics/draft-store.ts",
   "src/lib/comics/import-weekly.ts",
   "src/lib/comics/import-runner.ts",

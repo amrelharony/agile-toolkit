@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { CountDisclosure, VisitRecorder } from "@/components/visits/visit-recorder";
 import { BOOK_EPISODES, bookEpisode, type BookEpisode } from "@/lib/comics/book-episodes";
+import { storyDescription } from "@/lib/comics/describe";
 import { BOOK_EPISODE_COUNT, comicHref, parseEp } from "@/lib/comics/entry";
 import { panelImageUrl } from "@/lib/comics/images";
 import { posterPanels, posterShareUrl } from "@/lib/comics/poster-panels";
@@ -101,7 +102,8 @@ export async function generateMetadata({ params }: StoryPageProps): Promise<Meta
   if (story) {
     return comicMetadata({
       title: `${story.title} — Agile at Work`,
-      description: story.lesson,
+      // The field note's first sentence, in what a search result shows.
+      description: storyDescription(story.lesson) || `Episode ${ep}, by Amr Elharony`,
       canonical,
       index: true,
       image: story.sharePath ? panelImageUrl(story.sharePath) : null,

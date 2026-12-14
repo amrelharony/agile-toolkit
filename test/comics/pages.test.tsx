@@ -445,7 +445,7 @@ describe("the plain address", () => {
   it("lists the book's 26 episodes, colour-coded, and says the weekly stories are coming", async () => {
     render(await ComicsPage());
     expect(screen.getByRole("heading", { level: 1, name: "Agile at Work" })).toBeTruthy();
-    expect(screen.getByText("A new story comes out every week, starting soon.")).toBeTruthy();
+    expect(screen.getByText("A new story comes out every Sunday, starting soon.")).toBeTruthy();
     const index = screen.getByRole("region", { name: "The 26 episodes in the book" });
     const links = within(index)
       .getAllByRole("link")
@@ -1006,6 +1006,20 @@ describe("the story reader", () => {
     expect(script!.innerHTML).not.toContain("1536.webp");
   });
 
+  it("describes the story in structured data by its field note's first sentence", async () => {
+    h.story = { ...EDITION, lesson: "Name one owner.  The rest of the note stays on the page." };
+    render(await ComicStoryPage(params(31)));
+    const script = document.querySelector('script[type="application/ld+json"]');
+    expect(JSON.parse(script!.innerHTML).description).toBe("Name one owner.");
+  });
+
+  it("leaves the description out of structured data when there's no note", async () => {
+    h.story = { ...STORY, lesson: "  " };
+    render(await ComicStoryPage(params(30)));
+    const script = document.querySelector('script[type="application/ld+json"]');
+    expect(JSON.parse(script!.innerHTML)).not.toHaveProperty("description");
+  });
+
   it("can't be broken out of by a title", async () => {
     h.story = { ...STORY, title: "</script><script>alert(1)</script>" };
     render(await ComicStoryPage(params(30)));
@@ -1022,6 +1036,33 @@ describe("the story reader", () => {
     expect(meta.openGraph?.images).toEqual([
       "https://ref.supabase.co/storage/v1/object/public/comic-panels/stories/30/share.jpg",
     ]);
+  });
+
+  it("is described by the field note's first sentence, in what a search result shows", async () => {
+    h.story = { ...STORY, lesson: "Write it down before you leave. Then go." };
+    expect((await storyMetadata(params(30))).description).toBe("Write it down before you leave.");
+
+    // A long note: its first sentence alone runs past 160, so it's cut on a word.
+    const first = `Write it down ${"before you leave ".repeat(14)}today.`;
+    h.story = { ...STORY, lesson: `${first} ${"Then go. ".repeat(10)}`.slice(0, 300) };
+    expect(h.story.lesson).toHaveLength(300);
+    const meta = await storyMetadata(params(30));
+    const description = String(meta.description);
+    expect(description.length).toBeLessThanOrEqual(160);
+    expect(description).toMatch(/…$/);
+    expect(first.startsWith(description.slice(0, -1))).toBe(true);
+    // The share card says the same.
+    expect(meta.openGraph?.description).toBe(description);
+    expect(meta.twitter?.description).toBe(description);
+  });
+
+  it("falls back to the episode and its author when there's no note", async () => {
+    h.story = { ...STORY, lesson: "" };
+    expect((await storyMetadata(params(30))).description).toBe("Episode 30, by Amr Elharony");
+  });
+
+  it("leaves a book episode's printed lesson as its description", async () => {
+    expect((await storyMetadata(params(7))).description).toBe(BOOK_EPISODES[6].lesson);
   });
 });
 
@@ -1575,6 +1616,55 @@ describe("the gallery", () => {
     expect(read.className.split(/\s+/)).toContain("shrink-0");
     expect(portal.className.split(/\s+/)).toContain("min-w-0");
     expect(within(portal).getByText("Comics portal").className.split(/\s+/)).toContain("truncate");
+  });
+
+  describe("with more stories than one page holds", () => {
+    beforeEach(() => {
+      // Episodes 56 down to 27; every one but the last four has Dina in it.
+      h.summaries = Array.from({ length: 30 }, (_, i) =>
+        summary(56 - i, `Story ${56 - i}`, { castNames: i < 26 ? ["Amr", "Dina"] : ["Amr"] })
+      );
+    });
+
+    const cardTitles = () =>
+      within(screen.getByRole("region", { name: "Weekly stories" }))
+        .getAllByRole("listitem")
+        .map((li) => li.querySelector("h3")?.textContent);
+
+    it("lists 24 cards, then shows the rest and moves focus to the first new one", async () => {
+      render(await ComicsPage());
+      // The newest is on show above the list, so the list holds 29.
+      expect(cardTitles()).toEqual(Array.from({ length: 24 }, (_, i) => `Story ${55 - i}`));
+      const more = screen.getByRole("button", { name: "Show more stories" });
+      expect(more).toHaveAccessibleDescription("5 more");
+
+      fireEvent.click(more);
+      const titles = cardTitles();
+      expect(titles).toHaveLength(29);
+      expect(titles[titles.length - 1]).toBe("Story 27");
+      const weekly = screen.getByRole("region", { name: "Weekly stories" });
+      const twentyFifth = within(weekly).getAllByRole("listitem")[24];
+      expect(document.activeElement).toBe(within(twentyFifth).getByRole("link"));
+      expect(twentyFifth.textContent).toContain("Story 31");
+      // All on show: nothing more to offer.
+      expect(screen.queryByRole("button", { name: "Show more stories" })).toBeNull();
+    });
+
+    it("starts the list again from the top when a filter changes", async () => {
+      render(await ComicsPage());
+      fireEvent.click(screen.getByRole("button", { name: "Show more stories" }));
+      expect(cardTitles()).toHaveLength(29);
+
+      const trigger = screen.getByRole("combobox", { name: "Character" });
+      fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
+      fireEvent.click(await screen.findByRole("option", { name: "Dina" }));
+      // 26 match, the newest among them; 24 on show.
+      expect(cardTitles()).toEqual(Array.from({ length: 24 }, (_, i) => `Story ${56 - i}`));
+      expect(screen.getByRole("button", { name: "Show more stories" })).toHaveAccessibleDescription(
+        "2 more"
+      );
+      expect(screen.getByText("26 stories")).toBeTruthy();
+    });
   });
 });
 
