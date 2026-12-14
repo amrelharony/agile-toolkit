@@ -164,6 +164,7 @@ function savedTemplateObjects(
       if (next.type === "voting") {
         next.votes = {};
         next.revealed = false;
+        delete next.round;
       }
       return next;
     })

@@ -424,7 +424,13 @@ describe("applying a template", () => {
           startedAt: Date.parse("2026-12-01T10:00:00.000Z"),
           remainingSec: 300,
         }),
-        votingFixture({ id: "v", boardId: "", votes: { u1: "3", u2: "5" }, revealed: true }),
+        votingFixture({
+          id: "v",
+          boardId: "",
+          votes: { u1: "3", u2: "5" },
+          revealed: true,
+          round: 4,
+        }),
       ],
       createdAt: "2026-12-01T00:00:00.000Z",
     });
@@ -433,10 +439,10 @@ describe("applying a template", () => {
     const timer = boardObjects().find((o) => o.type === "timer");
     expect(timer).toMatchObject({ durationSec: 300, running: false, remainingSec: 300 });
     expect(timer && "startedAt" in timer).toBe(false);
-    expect(boardObjects().find((o) => o.type === "voting")).toMatchObject({
-      votes: {},
-      revealed: false,
-    });
+    const vote = boardObjects().find((o) => o.type === "voting");
+    expect(vote).toMatchObject({ votes: {}, revealed: false });
+    // A new vote's first round, not the saved board's fifth.
+    expect(vote && "round" in vote).toBe(false);
     // The saved template itself is left as it was.
     const saved = useWorkspaceStore.getState().whiteboardSavedTemplates?.[0];
     expect(saved?.objects.find((o) => o.id === "v")).toMatchObject({ revealed: true });
