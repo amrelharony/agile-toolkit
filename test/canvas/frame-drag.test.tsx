@@ -200,6 +200,48 @@ describe("a frame dragged", () => {
   });
 });
 
+describe("a frame moved with the arrow keys", () => {
+  /** A burst of `key` presses, flushed, then the key let go. */
+  function nudge(key: string, times: number, init: KeyboardEventInit = {}) {
+    for (let i = 0; i < times; i++) fireEvent.keyDown(board(), { key, ...init });
+    act(() => frames.run());
+    fireEvent.keyUp(board(), { key, ...init });
+  }
+
+  it("takes what it holds along but its locked things, as one undo step", () => {
+    setBoard(ALL, ["f"]);
+    renderBoard();
+    nudge("ArrowRight", 3, { shiftKey: true });
+    expect(find("f")).toMatchObject({ x: 130, y: 100 });
+    expect(find("a")).toMatchObject({ x: 180, y: 150 });
+    expect(find("b")).toMatchObject({ x: 330, y: 250 });
+    expect(find("t")).toMatchObject({ x: 150, y: 110 });
+    expect(find("lk")).toMatchObject({ x: 400, y: 150 });
+    expect(find("o")).toMatchObject({ x: 600, y: 100 });
+    expect(tabEl("f")).toHaveTextContent("Glad · 3");
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    expect(find("f")).toMatchObject({ x: 100, y: 100 });
+    expect(find("a")).toMatchObject({ x: 150, y: 150 });
+  });
+
+  it("moves by itself with Alt, or once with Move frame alone", () => {
+    setBoard(ALL, ["f"]);
+    renderBoard();
+    nudge("ArrowDown", 2, { altKey: true });
+    expect(find("f")).toMatchObject({ x: 100, y: 102 });
+    expect(find("a")).toMatchObject({ x: 150, y: 150 });
+    act(() => useBoardChromeStore.getState().setFrameAloneId("f"));
+    nudge("ArrowDown", 1);
+    expect(find("f")).toMatchObject({ y: 103 });
+    expect(find("a")).toMatchObject({ y: 150 });
+    // Used up: the next burst carries them again.
+    expect(useBoardChromeStore.getState().frameAloneId).toBeNull();
+    nudge("ArrowDown", 1);
+    expect(find("f")).toMatchObject({ y: 104 });
+    expect(find("a")).toMatchObject({ y: 151 });
+  });
+});
+
 describe("a group that crosses a frame's edge", () => {
   // b in Glad, its group-mate just past Glad's right edge (its centre out).
   const mate = stickyFixture({
