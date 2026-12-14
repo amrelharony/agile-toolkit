@@ -15,7 +15,13 @@ import {
   shortcutLabel,
   type CanvasShortcutActions,
 } from "@/lib/whiteboard/keyboard";
-import { copyObjects, duplicateObjects, readClipboard, wbId } from "@/lib/whiteboard/clipboard";
+import {
+  copyObjects,
+  duplicateObjects,
+  readClipboard,
+  readClipboardImages,
+  wbId,
+} from "@/lib/whiteboard/clipboard";
 import { readPastedText } from "@/lib/whiteboard/paste-text";
 import { claimZRange } from "@/lib/whiteboard/z-order";
 import { isDialogOpen } from "@/lib/notify/dialog-open";
@@ -575,18 +581,19 @@ export function useCanvasShortcuts(params: {
     // Text that isn't a copy of the board's objects: a sticky a line, a
     // table, or a link's embed or card (lib/paste-objects), at `pasteAt`
     // or the paste point, the paster's, as one undo step with an Undo.
-    const pasteText = (text: string, pasteAt?: Vec2) => {
+    // False when the text makes nothing (blank, or nowhere to put it).
+    const pasteText = (text: string, pasteAt?: Vec2): boolean => {
       const paste = readPastedText(text);
       const count = pastedCount(paste);
       const at = pasteAt ?? pastePointRef.current?.() ?? null;
-      if (count === 0 || !at) return;
+      if (count === 0 || !at) return false;
       const made = objectsFromPaste(
         paste,
         at,
         { boardId, z: claimZRange(topZRef, count), author: canvasAuthor() },
         selectToolStyles(useCanvasStore.getState()).sticky
       );
-      if (!made) return;
+      if (!made) return false;
       const token = pushSnapshot();
       upsertMany(made.objects);
       log(CANVAS_ACTIONS.OBJECTS_PASTED, {
@@ -596,20 +603,29 @@ export function useCanvasShortcuts(params: {
       logActivity("added", made.summary);
       setSelection(made.objects.map((o) => o.id));
       onUndoable?.(made.label, token ?? null);
+      return true;
     };
 
     // Paste: offset from the copied objects, or centred on `pasteAt`.
-    // `keepTextOff`: other text makes nothing (Cmd+V behind a dialog).
+    // `keepTextOff`: other text, and an image, make nothing (Cmd+V
+    // behind a dialog). With no text that makes anything, an image on the
+    // clipboard (a screenshot) lands as a drop does: Cmd+V is the keymap's,
+    // so the browser's own paste, where an image used to arrive, never
+    // comes. Text first: a clipboard with both pastes only its text.
     const pasteFrom = (pasteAt?: Vec2, keepTextOff = false) => {
       void (async () => {
         // The copies are the paster's own (lib/canvas-author).
         const author = canvasAuthor();
         const read = await readClipboard(boardId, pasteAt ? { pasteAt, author } : { author });
-        if (read.kind === "text") {
-          if (!keepTextOff) pasteText(read.text, pasteAt);
+        if (keepTextOff && read.kind !== "objects") return;
+        if (read.kind === "text" && pasteText(read.text, pasteAt)) return;
+        if (read.kind !== "objects") {
+          const images = await readClipboardImages();
+          if (images.length === 0) return;
+          const at = pasteAt ?? pastePointRef.current?.() ?? undefined;
+          editsRef.current?.importImages?.(images, at);
           return;
         }
-        if (read.kind === "none") return;
         const pasted = read.objects;
         pushSnapshot();
         // O(1) read via cached topZRef instead of scanning the

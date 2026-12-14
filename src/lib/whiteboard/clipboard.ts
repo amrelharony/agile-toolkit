@@ -148,6 +148,36 @@ async function readSystemText(): Promise<string | null> {
 }
 
 /**
+ * The images on the system clipboard, as files (a screenshot, a picture
+ * copied from a page): none when it holds no image, or can't be read
+ * (no Async Clipboard API, permission refused). Read only after its text,
+ * which wins when it holds both.
+ */
+export async function readClipboardImages(): Promise<File[]> {
+  const clip = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+  if (!clip || typeof clip.read !== "function") return [];
+  let items: readonly ClipboardItem[];
+  try {
+    items = await clip.read();
+  } catch {
+    return [];
+  }
+  const files: File[] = [];
+  for (const item of items) {
+    const type = item.types.find((t) => t.startsWith("image/"));
+    if (!type) continue;
+    try {
+      const blob = await item.getType(type);
+      const ext = type.slice("image/".length).replace(/[^a-z0-9]/gi, "") || "png";
+      files.push(new File([blob], `pasted-image.${ext}`, { type }));
+    } catch {
+      // One that can't be read is left out; the rest still paste.
+    }
+  }
+  return files;
+}
+
+/**
  * Our envelope in `raw`, its objects validated, or null when `raw` is any
  * other text. An envelope left with nothing valid in it (or a mark of
  * another tab's buffer) is still ours: it pastes nothing, never its JSON.
