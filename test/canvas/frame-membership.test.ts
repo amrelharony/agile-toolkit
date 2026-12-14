@@ -265,6 +265,42 @@ describe("frame membership", () => {
     expect(ids(after.get("mad"))).toEqual(["m0", "m1"]);
   });
 
+  it("puts a frame over part of a kanban under it, its cards over the frame", () => {
+    // A kanban's cards are its own however frames stack: a frame over
+    // its Done column, clear of its middle, still goes under it.
+    const k = kanbanFixture({ id: "k", x: 0, y: 0, w: 900, h: 600, z: 3 });
+    const cards = [40, 140].map((y, i) =>
+      cardFixture({ id: `d${i}`, x: 612, y, w: 276, h: 88, z: 4 + i })
+    );
+    const f = placedNew(frameFixture({ id: "f", x: 580, y: 0, w: 720, h: 400, z: 10 }), [
+      k,
+      ...cards,
+    ]);
+    expect(f.z).toBeLessThan(k.z);
+    expect(frameMembers([k, ...cards, f]).has("f")).toBe(false);
+  });
+
+  it("keeps a section over its column when it takes a lower neighbour's note", () => {
+    // Built by hand left to right: each column under the next. A Mad note
+    // hangs past Mad's edge, its middle still in Mad.
+    const mad = frameFixture({ id: "mad", x: 0, y: 0, w: 440, h: 600, z: 1 });
+    const m = stickyFixture({ id: "m", x: 300, y: 100, w: 200, h: 160, z: 2 });
+    const sad = frameFixture({ id: "sad", x: 472, y: 0, w: 440, h: 600, z: 3 });
+    const s0 = stickyFixture({ id: "s0", x: 488, y: 100, w: 200, h: 160, z: 4 });
+    const s1 = stickyFixture({ id: "s1", x: 600, y: 300, w: 200, h: 160, z: 5 });
+    const board = [mad, m, sad, s0, s1];
+    // A section 80% inside Sad, round Sad's notes and the hanging note's middle.
+    const section = placedNew(
+      frameFixture({ id: "sec", x: 390, y: 80, w: 400, h: 400, z: 6 }),
+      board
+    );
+    expect(section.z).toBeGreaterThanOrEqual(sad.z);
+    const held = frameMembers([...board, section]);
+    // It holds what it was drawn round, Sad's notes with it.
+    expect(ids(held.get("sec"))).toEqual(["m", "s0", "s1"]);
+    expect(held.has("sad")).toBe(false);
+  });
+
   it("sets a frame's copy beside the frames and kanbans in its way, level with its original", () => {
     const sad = frameFixture({ id: "sad", x: 432, y: 0, w: 400, h: 300, z: 2 });
     const kanban = kanbanFixture({ id: "k", x: 864, y: 200, w: 300, h: 300, z: 3 });

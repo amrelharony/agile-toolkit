@@ -246,16 +246,22 @@ const drawnInside = (o: Rect, box: Rect) => box.w * box.h > o.w * o.h && shareIn
 /**
  * The z new frame `o` takes on `board` (the board with it): under what
  * it holds there, so all of it shows and takes its own presses, and
- * under each frame or kanban it lands across: one whose middle it covers,
- * or one it would take something from that it holds now. Frames never
- * nest, so a frame drawn round a retro's columns, or across one's edge
- * round its notes, leaves that column on top with all it holds, which
- * the topmost frame would take. One that only clips a box, holding none
- * of its things, needn't give way to it.
+ * under what it lands across:
+ *
+ *   - a holding frame whose middle it covers, or that it would take
+ *     something from it holds now. Frames never nest, so a frame drawn
+ *     round a retro's columns, or across one's edge round its notes,
+ *     leaves that column on top with all it holds, which the topmost
+ *     frame would take. One that only clips a column, holding none of
+ *     its things, needn't give way to it;
+ *   - any other box it overlaps (a kanban, a story map, a turned frame),
+ *     whose things are its own however frames stack: a frame over its
+ *     cards would hide them and take their presses.
  *
  * One drawn inside a bigger frame, round some of its notes, goes over it
- * and takes them, wherever in it it's drawn, and never under it for a
- * neighbour it clips past that frame's edge: a retro's columns are only
+ * and takes them, wherever in it it's drawn: never under that frame, nor
+ * under anything that is, for a neighbour it clips past the frame's edge
+ * or a low note of the neighbour's it takes. A retro's columns are only
  * 32 px apart, each under the one to its right, and a section sticking
  * out a little would end under its own column, holding nothing.
  */
@@ -267,9 +273,13 @@ function newFrameZ(o: WhiteboardFrame, board: readonly WhiteboardObject[]): numb
   let floor = -Infinity;
   for (const x of across) if (drawnInside(o, x) && x.z > floor) floor = x.z;
   const under = across.filter(
-    (x) => !drawnInside(o, x) && x.z > floor && (covers(x) || (held.get(x.id) ?? []).some(covers))
+    (x) =>
+      !drawnInside(o, x) &&
+      x.z > floor &&
+      (!isHoldingFrame(x) || covers(x) || (held.get(x.id) ?? []).some(covers))
   );
-  return zUnder(o, [...frameChildren(o, board), ...under]);
+  const children = frameChildren(o, board).filter((c) => c.z > floor);
+  return zUnder(o, [...children, ...under]);
 }
 
 /**
