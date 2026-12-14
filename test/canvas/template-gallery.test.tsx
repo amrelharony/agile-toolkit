@@ -101,6 +101,15 @@ describe("the category filter", () => {
     fireEvent.change(screen.getByLabelText("Search templates"), { target: { value: "retro" } });
     expect(screen.getByRole("button", { name: "Sailboat" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Swimlane" })).toBeNull();
+    // The longer word finds the whole category too, not only the
+    // descriptions that happen to hold it.
+    fireEvent.change(screen.getByLabelText("Search templates"), {
+      target: { value: "Retrospective" },
+    });
+    const retro = screen.getByRole("region", { name: "Retro" });
+    expect(within(retro).getAllByRole("button")).toHaveLength(templatesIn("retro").length);
+    expect(screen.getByRole("button", { name: "Mad / Sad / Glad / Action" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Swimlane" })).toBeNull();
   });
 
   it("says so when Custom has nothing to show, rather than an empty heading", () => {

@@ -62,9 +62,20 @@ interface GalleryEntry {
   saved?: WhiteboardSavedTemplate;
 }
 
+/** Each category's label, lower case, for the search. */
 const CATEGORY_LABEL: Readonly<Record<TemplateCategory, string>> = Object.fromEntries(
-  TEMPLATE_CATEGORIES.map((c) => [c.id, c.label])
+  TEMPLATE_CATEGORIES.map((c) => [c.id, c.label.toLowerCase()])
 ) as Record<TemplateCategory, string>;
+
+/**
+ * Whether a search (lower case) names a category: part of its label
+ * ("retr"), or longer words that start with it ("retrospective",
+ * "planning poker").
+ */
+function searchNamesCategory(q: string, category: TemplateCategory): boolean {
+  const label = CATEGORY_LABEL[category];
+  return label.includes(q) || q.startsWith(label);
+}
 
 const BUILT_INS: readonly GalleryEntry[] = ALL_TEMPLATES.map((def) => ({
   id: def.id,
@@ -235,7 +246,7 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
         q.length === 0 ||
         t.name.toLowerCase().includes(q) ||
         t.description.toLowerCase().includes(q) ||
-        (t.category !== null && CATEGORY_LABEL[t.category].toLowerCase().includes(q))
+        (t.category !== null && searchNamesCategory(q, t.category))
       );
     });
     if (filter === "custom") {
