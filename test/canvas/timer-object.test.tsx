@@ -343,7 +343,7 @@ describe("a timer on the board", () => {
     act(() => useCanvasStore.getState().setSelection(["t1"]));
     // Locked: the notice, and the clock's controls with it.
     expect(screen.getByRole("group", { name: "Locked" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Add a minute" }));
+    fireEvent.click(screen.getByRole("button", { name: "+1m, add a minute" }));
     expect(live()).toMatchObject({ running: true, locked: true, x: 100, y: 100 });
     expect(Math.round(timerRemaining(live(), Date.now()))).toBe(300);
     const length = screen.getByRole("textbox", { name: /^Timer length/ });
@@ -411,12 +411,17 @@ describe("a timer on the board", () => {
     act(() => useCanvasStore.getState().setSelection(["t1"]));
     const length = screen.getByRole("textbox", { name: /^Timer length/ });
     expect(length).toHaveValue("5:00");
+    // A phone's keyboard with a ":" in it, not the number pad.
+    expect(length).toHaveAttribute("inputmode", "text");
+    // Each step's name starts with what it shows.
+    expect(screen.getByRole("button", { name: /^\+1m\b/ })).toHaveTextContent("+1m");
+    expect(screen.getByRole("button", { name: /^−1m\b/ })).toHaveTextContent("−1m");
     fireEvent.change(length, { target: { value: "7:30" } });
     fireEvent.keyDown(length, { key: "Enter" });
     expect(live()).toMatchObject({ durationSec: 450, remainingSec: 450, running: false });
-    fireEvent.click(screen.getByRole("button", { name: "Add a minute" }));
+    fireEvent.click(screen.getByRole("button", { name: "+1m, add a minute" }));
     expect(live().durationSec).toBe(510);
-    fireEvent.click(screen.getByRole("button", { name: "Take a minute off" }));
+    fireEvent.click(screen.getByRole("button", { name: "−1m, take a minute off" }));
     expect(live().durationSec).toBe(450);
     // Something it can't read puts back what the timer has.
     fireEvent.change(length, { target: { value: "soon" } });

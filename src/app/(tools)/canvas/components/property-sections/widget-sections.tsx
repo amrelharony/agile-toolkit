@@ -165,10 +165,10 @@ export function TimerSection({ sel, onPatch }: SectionProps) {
         seconds={duration === null ? null : Number(duration)}
         onLength={setLength}
       />
-      <StepButton label="Take a minute off" onClick={() => add(-TIMER_STEP_SEC)}>
+      <StepButton label="−1m, take a minute off" onClick={() => add(-TIMER_STEP_SEC)}>
         −1m
       </StepButton>
-      <StepButton label="Add a minute" onClick={() => add(TIMER_STEP_SEC)}>
+      <StepButton label="+1m, add a minute" onClick={() => add(TIMER_STEP_SEC)}>
         +1m
       </StepButton>
       <ChimeButton />
@@ -176,7 +176,10 @@ export function TimerSection({ sel, onPatch }: SectionProps) {
   );
 }
 
-/** −1m or +1m: a plain button, its name said out in full. */
+/**
+ * −1m or +1m: a plain button, its name said out in full after what it
+ * shows (WCAG 2.5.3), as the status slot's +1m is named.
+ */
 function StepButton({
   label,
   onClick,
@@ -229,7 +232,10 @@ function TimerLengthField({
   return (
     <input
       type="text"
-      inputMode="numeric"
+      // A phone's number pad has no ":" for m:ss (iOS's, Android's): its
+      // own keyboard, which has.
+      inputMode="text"
+      enterKeyHint="done"
       aria-label="Timer length, minutes and seconds"
       title="Length (m:ss)"
       placeholder={seconds === null ? "Mixed" : "m:ss"}
