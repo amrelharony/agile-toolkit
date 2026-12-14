@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthContextValue } from "@/lib/auth/types";
 import { OWNER_UNVERIFIED } from "@/lib/auth/owner-check";
@@ -30,6 +30,7 @@ vi.mock("@/lib/auth/supabase-browser", () => ({
 import { ComicsPortal } from "@/app/settings/comics/comics-portal";
 import { ImportClient } from "@/app/settings/comics/import/import-client";
 import { StoryEditor } from "@/app/settings/comics/story-editor";
+import { CARDS_SHOWN, storyMatches } from "@/app/settings/comics/stories-view";
 
 const owner = { status: "authenticated", user: { id: "o" } } as Partial<AuthContextValue>;
 const unverified: Partial<AuthContextValue> = {
@@ -379,6 +380,165 @@ describe("the stories view", () => {
     render(<ComicsPortal />);
     await screen.findByRole("button", { name: "Move episode 28 earlier" });
     expect(screen.queryByRole("button", { name: "Move episode 27 earlier" })).toBeNull();
+  });
+
+  /** The numbers of the cards on show, in order. Plain DOM: role queries over 60 cards are slow. */
+  const cardEps = () =>
+    Array.from(document.querySelectorAll("[data-ep]"), (card) =>
+      Number(card.getAttribute("data-ep"))
+    );
+
+  it("shows 50 cards a section, then the rest, moving focus to the first new card", async () => {
+    h.auth = owner;
+    listed = Array.from({ length: CARDS_SHOWN + 10 }, (_, i) => story({ ep: 27 + i }));
+    render(<ComicsPortal />);
+    const more = await screen.findByText("Show 10 more of 10");
+    expect(cardEps()).toHaveLength(CARDS_SHOWN);
+    fireEvent.click(more);
+    expect(cardEps()).toHaveLength(CARDS_SHOWN + 10);
+    expect(screen.queryByText(/^Show \d+ more of/)).toBeNull();
+    const first = document.querySelector<HTMLElement>('[data-ep="77"]')!;
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(first).getByRole("button", { name: "Edit" }))
+    );
+
+    // A new search starts from the first 50 again.
+    const find = screen.getByLabelText("Find a story");
+    fireEvent.change(find, { target: { value: "Server" } });
+    expect(cardEps()).toHaveLength(CARDS_SHOWN);
+    fireEvent.change(find, { target: { value: "" } });
+    expect(cardEps()).toHaveLength(CARDS_SHOWN);
+  });
+
+  it("finds a story by its number, its AAW number or words from its title", async () => {
+    h.auth = owner;
+    listed = [
+      story({ ep: 27, title: "The stand-up that ran long", releaseAt: "2026-01-04T07:00:00.000Z" }),
+      story({ ep: 41, title: "Approvals at the printer" }),
+      story({ ep: 42, title: "A printer jam", sourceId: "AAW-015" }),
+      story({ ep: 43, title: "Retro" }),
+    ];
+    render(<ComicsPortal />);
+    const find = await screen.findByRole("searchbox", { name: "Find a story" });
+    const released = screen.getByText("Released (1)").closest("details")!;
+    expect(released.open).toBe(false);
+    expect(cardEps()).toEqual([41, 42, 43, 27]);
+    expect(screen.getByRole("button", { name: "Move episode 42 earlier" })).toBeInTheDocument();
+
+    fireEvent.change(find, { target: { value: "41" } });
+    expect(cardEps()).toEqual([41]);
+    expect(screen.getByText("1 story matches.")).toHaveAttribute("role", "status");
+    // Its neighbour may be filtered out, so nothing moves while searching.
+    expect(screen.queryByRole("button", { name: /^Move episode/ })).toBeNull();
+    expect(released.open).toBe(true);
+    expect(screen.getByText("Drafts (1 of 3)")).toBeInTheDocument();
+    expect(screen.getAllByText("No matches.")).toHaveLength(2);
+
+    fireEvent.change(find, { target: { value: "AAW-015" } });
+    expect(cardEps()).toEqual([42]);
+    fireEvent.change(find, { target: { value: "printer" } });
+    expect(cardEps()).toEqual([41, 42]);
+    expect(screen.getByText("2 stories match.")).toBeInTheDocument();
+    fireEvent.change(find, { target: { value: "stand-up" } });
+    expect(cardEps()).toEqual([27]);
+    expect(screen.getByText("Released (1 of 1)")).toBeInTheDocument();
+
+    // Cleared, everything is back, and Released folds away as it was.
+    fireEvent.change(find, { target: { value: "" } });
+    expect(cardEps()).toEqual([41, 42, 43, 27]);
+    expect(released.open).toBe(false);
+    expect(screen.getByRole("button", { name: "Move episode 42 earlier" })).toBeInTheDocument();
+  });
+
+  it("matches a number, an AAW number and title words, and nothing else", () => {
+    const s = { ep: 41, sourceId: "AAW-015", title: "Approvals at the Printer" };
+    expect(storyMatches(s, "")).toBe(true);
+    expect(storyMatches(s, "41")).toBe(true);
+    expect(storyMatches(s, " 041 ")).toBe(true);
+    expect(storyMatches(s, "4")).toBe(false);
+    expect(storyMatches(s, "15")).toBe(false);
+    expect(storyMatches(s, "AAW-015")).toBe(true);
+    expect(storyMatches(s, "aaw 15")).toBe(true);
+    expect(storyMatches(s, "aaw15")).toBe(true);
+    expect(storyMatches(s, "AAW-N015")).toBe(false);
+    expect(storyMatches({ ...s, sourceId: "AAW-N015" }, "aaw 15")).toBe(false);
+    expect(storyMatches({ ...s, sourceId: null }, "aaw 15")).toBe(false);
+    expect(storyMatches({ ...s, sourceId: "AAW-1600" }, "AAW-1600")).toBe(true);
+    expect(storyMatches(s, "printer  APPROVALS")).toBe(true);
+    expect(storyMatches(s, "printer jam")).toBe(false);
+  });
+});
+
+describe("the unused art sweep", () => {
+  const files = Array.from({ length: 1_200 }, (_, i) => ({
+    path: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}.webp`,
+    size: 1_048_576,
+    createdAt: null,
+  }));
+  const sweepCalls = (method: string) =>
+    fetchSpy.mock.calls.filter(
+      ([url, init]) =>
+        url === "/api/comics/unused-art" &&
+        ((init as RequestInit | undefined)?.method ?? "GET") === method
+    );
+
+  /** The bucket's art over `left`; `fail` answers that POST (1-based) with a 503. */
+  function bucket(fail?: number) {
+    let left = files;
+    let posts = 0;
+    const original = fetchSpy.getMockImplementation() as (
+      url: string,
+      init?: RequestInit
+    ) => Promise<unknown>;
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url !== "/api/comics/unused-art") return original(url, init);
+      if (init?.method !== "POST") return respond({ files: left });
+      posts += 1;
+      if (posts === fail) return respond({ error: "service_unavailable" }, 503);
+      const gone = new Set<string>(JSON.parse(String(init.body)).paths);
+      left = left.filter((f) => !gone.has(f.path));
+      return respond({ removed: gone.size });
+    });
+  }
+
+  it("deletes a long list in chunks the route takes, after one confirm with the real total", async () => {
+    h.auth = owner;
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    bucket();
+    render(<ComicsPortal />);
+    fireEvent.click(await screen.findByRole("button", { name: "Check for unused art" }));
+    expect(await screen.findByText("1200 files, 1200.0 MB.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete these files" }));
+    expect(await screen.findByText("No unused art.")).toBeInTheDocument();
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(confirm).toHaveBeenCalledWith("Delete 1200 unused files? This can't be undone.");
+    expect(
+      sweepCalls("POST").map(([, init]) => JSON.parse(String((init as RequestInit).body)).paths)
+    ).toEqual([
+      files.slice(0, 500).map((f) => f.path),
+      files.slice(500, 1_000).map((f) => f.path),
+      files.slice(1_000).map((f) => f.path),
+    ]);
+    // Listed once to check, once more after the sweep.
+    expect(sweepCalls("GET")).toHaveLength(2);
+    expect(screen.getByText("Deleted 1200 of 1200 files.")).toHaveAttribute("role", "status");
+    confirm.mockRestore();
+  });
+
+  it("stops at a chunk that fails, says how many went, and lists what's left", async () => {
+    h.auth = owner;
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    bucket(2);
+    render(<ComicsPortal />);
+    fireEvent.click(await screen.findByRole("button", { name: "Check for unused art" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete these files" }));
+    expect(await screen.findByText(/It stopped after deleting 500 of 1200\.$/)).toHaveAttribute(
+      "role",
+      "alert"
+    );
+    expect(sweepCalls("POST")).toHaveLength(2);
+    expect(await screen.findByText("700 files, 700.0 MB.")).toBeInTheDocument();
+    confirm.mockRestore();
   });
 });
 

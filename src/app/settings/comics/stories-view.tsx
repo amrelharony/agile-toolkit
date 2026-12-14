@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ChevronDown, ChevronUp, Plus, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
+  LAUNCH_EPS,
   MAX_SCHEDULE_ITEMS,
   QUEUE_WARNING_WEEKS,
   queueWeeksLeft,
@@ -15,8 +16,34 @@ import {
   unreleasedWeekly,
   type ScheduledRelease,
 } from "@/lib/comics/queue";
-import { storyState, type OwnerStorySummary } from "@/lib/comics/story-input";
+import { UNUSED_ART_BATCH, storyState, type OwnerStorySummary } from "@/lib/comics/story-input";
 import { PortalError, errorMessage, portalApi, type UnusedFile } from "./portal-api";
+
+/** Cards each section of the list shows before "Show more": Drafts can hold 1,600. */
+export const CARDS_SHOWN = 50;
+
+const AAW_QUERY = /^aaw[-\s]*(\d+)$/i;
+
+/**
+ * Whether a story answers the "Find a story" box. A number finds that episode,
+ * "AAW-15" or "aaw 15" the edition with that source id (AAW-015), and anything
+ * else the stories whose title has every word of it. An empty box finds all.
+ */
+export function storyMatches(
+  story: Pick<OwnerStorySummary, "ep" | "sourceId" | "title">,
+  query: string
+): boolean {
+  const q = query.trim();
+  if (q === "") return true;
+  if (/^\d+$/.test(q)) return story.ep === Number(q);
+  const aaw = AAW_QUERY.exec(q);
+  if (aaw) return story.sourceId === `AAW-${String(Number(aaw[1])).padStart(3, "0")}`;
+  const title = story.title.toLowerCase();
+  return q
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => title.includes(word));
+}
 
 const DATE_FORMAT: Intl.DateTimeFormatOptions = {
   weekday: "short",
@@ -112,6 +139,8 @@ function ScheduleQueue({
   const panelsToReview = ready.reduce((sum, s) => sum + s.unreviewedCount, 0);
   const chosen = includeUnreviewed ? ready : reviewed;
   const byEp = new Map(stories.map((s) => [s.ep, s]));
+  // A fresh queue starting at 27, as at the cutover: its launch date may have passed.
+  const launches = chosen.some((s) => (LAUNCH_EPS as readonly number[]).includes(s.ep));
 
   const preview = () => {
     setDone(false);
@@ -120,7 +149,7 @@ function ScheduleQueue({
       chosen.map((s) => s.ep),
       date
     );
-    if (!next || Date.parse(next[0]?.releaseAt ?? "") <= now) {
+    if (!next || (!launches && Date.parse(next[0]?.releaseAt ?? "") <= now)) {
       setPlan(null);
       setError("Choose a launch date in the future.");
       return;
@@ -130,6 +159,18 @@ function ScheduleQueue({
 
   const save = async () => {
     if (!plan) return;
+    const at = Date.now();
+    const passed = plan.filter((item) => Date.parse(item.releaseAt) <= at).length;
+    if (
+      passed > 0 &&
+      !window.confirm(
+        passed === 1
+          ? "1 story has a date that has passed and goes out as soon as you save. Save these dates?"
+          : `${passed} stories have dates that have passed and go out as soon as you save. Save these dates?`
+      )
+    ) {
+      return;
+    }
     setSaving(true);
     setError(null);
     const { saved, error: failure } = await sendSchedule(plan, includeUnreviewed, onStories);
@@ -157,8 +198,10 @@ function ScheduleQueue({
       </summary>
       <div className="mt-2 space-y-3">
         <p className="text-sm text-sub">
-          Episodes 27 to 30 go out on the launch date, then one every Sunday at 07:00 UTC in number
-          order. You can still change any story&apos;s date afterwards.
+          {launches
+            ? "Episodes 27 to 30 go out on the launch date, then one every Sunday at 07:00 UTC in number order."
+            : "The first story goes out on the first Sunday after this date, then one every Sunday at 07:00 UTC in number order."}{" "}
+          You can still change any story&apos;s date afterwards.
         </p>
         {notReady > 0 ? (
           <p className="text-sm text-sub">
@@ -227,7 +270,10 @@ function ScheduleQueue({
                   <span className="font-medium text-text">
                     {item.ep}. {byEp.get(item.ep)?.title}
                   </span>
-                  <span className="block text-sub">{formatRelease(item.releaseAt)}</span>
+                  <span className="block text-sub">
+                    {formatRelease(item.releaseAt)}
+                    {Date.parse(item.releaseAt) <= now ? " (out as soon as you save)" : null}
+                  </span>
                   {(byEp.get(item.ep)?.unreviewedCount ?? 0) > 0 ? (
                     <span className="block text-warning">Not reviewed yet</span>
                   ) : null}
@@ -248,10 +294,12 @@ function UnusedArt() {
   const [files, setFiles] = useState<UnusedFile[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<string | null>(null);
 
   const check = async () => {
     setBusy(true);
     setError(null);
+    setProgress(null);
     try {
       setFiles((await portalApi.unusedArt()).files);
     } catch (err) {
@@ -261,19 +309,39 @@ function UnusedArt() {
     }
   };
 
+  /**
+   * Deletes the whole list, in chunks of the most the route takes at once, after
+   * one confirm with the real total. A chunk that fails stops the rest, and the
+   * list is read again either way, so what's shown is what's left.
+   */
   const remove = async () => {
     if (!files || files.length === 0) return;
-    if (!window.confirm(`Delete ${files.length} unused files? This can't be undone.`)) return;
+    const paths = files.map((f) => f.path);
+    const total = paths.length;
+    const noun = total === 1 ? "file" : "files";
+    if (!window.confirm(`Delete ${total} unused ${noun}? This can't be undone.`)) return;
     setBusy(true);
     setError(null);
+    let deleted = 0;
+    let failure: string | null = null;
+    setProgress(`Deleted 0 of ${total}…`);
+    for (let i = 0; i < total; i += UNUSED_ART_BATCH) {
+      try {
+        deleted += (await portalApi.deleteUnusedArt(paths.slice(i, i + UNUSED_ART_BATCH))).removed;
+        setProgress(`Deleted ${deleted} of ${total}…`);
+      } catch (err) {
+        failure = `${errorMessage(err)} It stopped after deleting ${deleted} of ${total}.`;
+        break;
+      }
+    }
+    setProgress(failure ? null : `Deleted ${deleted} of ${total} ${noun}.`);
     try {
-      await portalApi.deleteUnusedArt(files.slice(0, 500).map((f) => f.path));
       setFiles((await portalApi.unusedArt()).files);
     } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(false);
+      if (!failure) failure = errorMessage(err);
     }
+    setError(failure);
+    setBusy(false);
   };
 
   const megabytes = files ? files.reduce((sum, f) => sum + f.size, 0) / 1_048_576 : 0;
@@ -292,6 +360,11 @@ function UnusedArt() {
         {error ? (
           <p role="alert" className="text-sm text-danger">
             {error}
+          </p>
+        ) : null}
+        {progress ? (
+          <p role="status" className="text-sm text-sub">
+            {progress}
           </p>
         ) : null}
         {files ? (
@@ -335,7 +408,8 @@ function StoryCard({
   const problems = story.problemCount;
   const reviewing = story.unreviewedCount;
   return (
-    <Card>
+    // data-ep lets "Show more" find the first new card's Edit button, its first.
+    <Card data-ep={story.ep}>
       <CardContent className="space-y-2 p-3">
         <div>
           <p className="font-medium text-text">
@@ -412,6 +486,13 @@ interface StoriesViewProps {
   onRetry: () => void;
 }
 
+type Section = "scheduled" | "drafts" | "released";
+const FIRST_LIMITS: Readonly<Record<Section, number>> = {
+  scheduled: CARDS_SHOWN,
+  drafts: CARDS_SHOWN,
+  released: CARDS_SHOWN,
+};
+
 export function StoriesView({
   stories,
   loadError,
@@ -424,17 +505,69 @@ export function StoriesView({
   const [now, setNow] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
+  const [query, setQuery] = useState("");
+  const [limits, setLimits] = useState(FIRST_LIMITS);
+  const root = useRef<HTMLDivElement>(null);
+  /** The first card "Show more" brought in: its Edit button takes focus once it's drawn. */
+  const focusEp = useRef<number | null>(null);
+  const releasedRef = useRef<HTMLDetailsElement>(null);
+  /** Whether Released was open before a search opened it, to put it back after. */
+  const releasedWasOpen = useRef<boolean | null>(null);
 
   // Read in an effect: the server's clock would disagree with the browser's on hydration.
   useEffect(() => setNow(Date.now()), [stories]);
 
   const queue = useMemo(() => unreleasedWeekly(stories ?? [], now), [stories, now]);
-  const queueEps = queue.map((s) => s.ep);
-  const scheduled = (stories ?? []).filter((s) => storyState(s.releaseAt, now) === "scheduled");
-  const drafts = (stories ?? []).filter((s) => storyState(s.releaseAt, now) === "draft");
-  const released = (stories ?? [])
-    .filter((s) => storyState(s.releaseAt, now) === "released")
-    .reverse();
+  const queueEps = useMemo(() => queue.map((s) => s.ep), [queue]);
+  const queueSet = useMemo(() => new Set(queueEps), [queueEps]);
+  const lists = useMemo(() => {
+    const all = stories ?? [];
+    return {
+      scheduled: all.filter((s) => storyState(s.releaseAt, now) === "scheduled"),
+      drafts: all.filter((s) => storyState(s.releaseAt, now) === "draft"),
+      released: all.filter((s) => storyState(s.releaseAt, now) === "released").reverse(),
+    };
+  }, [stories, now]);
+  const searching = query.trim() !== "";
+  const shown: Record<Section, OwnerStorySummary[]> = searching
+    ? {
+        scheduled: lists.scheduled.filter((s) => storyMatches(s, query)),
+        drafts: lists.drafts.filter((s) => storyMatches(s, query)),
+        released: lists.released.filter((s) => storyMatches(s, query)),
+      }
+    : lists;
+  const matches = shown.scheduled.length + shown.drafts.length + shown.released.length;
+
+  useEffect(() => {
+    const ep = focusEp.current;
+    if (ep === null) return;
+    focusEp.current = null;
+    root.current?.querySelector<HTMLElement>(`[data-ep="${ep}"] button`)?.focus();
+  }, [limits]);
+
+  // Matches in Released are no use folded away. Left uncontrolled, so the owner
+  // can still fold it while searching; clearing the search puts it back as it was.
+  useEffect(() => {
+    const details = releasedRef.current;
+    if (!details) return;
+    if (searching) {
+      if (releasedWasOpen.current === null) releasedWasOpen.current = details.open;
+      details.open = true;
+    } else if (releasedWasOpen.current !== null) {
+      details.open = releasedWasOpen.current;
+      releasedWasOpen.current = null;
+    }
+  }, [searching, query]);
+
+  /** A move can carry a story past its section's last card: the limit grows to keep it on show. */
+  const keepShown = (ep: number) => {
+    for (const section of ["scheduled", "drafts"] as const) {
+      const at = lists[section].findIndex((s) => s.ep === ep);
+      if (at < 0) continue;
+      setLimits((l) => (at < l[section] ? l : { ...l, [section]: at + 1 }));
+      return;
+    }
+  };
 
   const move = async (ep: number, step: -1 | 1) => {
     // Just the pair: sending the whole queue would mean well over a thousand numbers.
@@ -449,6 +582,8 @@ export function StoriesView({
     try {
       const { stories: fresh } = await portalApi.reorder(order);
       onStories(fresh);
+      // Dates stay with the numbers, so the story's new number is in the same place in the list.
+      keepShown(order[0] === ep ? order[1] : order[0]);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -456,24 +591,52 @@ export function StoriesView({
     }
   };
 
-  const cards = (list: OwnerStorySummary[]) =>
-    list.map((story) => (
-      <StoryCard
-        key={story.ep}
-        story={story}
-        now={now}
-        unsaved={unsavedEps.has(story.ep)}
-        onEdit={() => onEdit(story.ep)}
-        onMove={
-          story.collection === "weekly" && queueEps.includes(story.ep)
-            ? (step) => move(story.ep, step)
-            : undefined
-        }
-      />
-    ));
+  const showMore = (section: Section) => {
+    focusEp.current = shown[section][limits[section]]?.ep ?? null;
+    setLimits((l) => ({ ...l, [section]: l[section] + CARDS_SHOWN }));
+  };
+
+  const cards = (section: Section) => {
+    const list = shown[section];
+    const limit = limits[section];
+    const rest = list.length - limit;
+    return (
+      <>
+        {list.slice(0, limit).map((story) => (
+          <StoryCard
+            key={story.ep}
+            story={story}
+            now={now}
+            unsaved={unsavedEps.has(story.ep)}
+            onEdit={() => onEdit(story.ep)}
+            onMove={
+              // Hidden while searching: the story it would swap with may be filtered out.
+              story.collection === "weekly" && !searching && queueSet.has(story.ep)
+                ? (step) => move(story.ep, step)
+                : undefined
+            }
+          />
+        ))}
+        {rest > 0 ? (
+          <Button type="button" variant="outline" onClick={() => showMore(section)}>
+            Show {Math.min(CARDS_SHOWN, rest)} more of {rest}
+          </Button>
+        ) : null}
+      </>
+    );
+  };
+
+  const count = (section: Section) =>
+    searching
+      ? `${shown[section].length} of ${lists[section].length}`
+      : String(lists[section].length);
+
+  const empty = (text: string) => (
+    <p className="text-sm text-sub">{searching ? "No matches." : text}</p>
+  );
 
   return (
-    <div className="space-y-4">
+    <div ref={root} className="space-y-4">
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="toolkit" onClick={() => onEdit(null)}>
           <Plus aria-hidden="true" />
@@ -507,32 +670,57 @@ export function StoriesView({
         )
       ) : (
         <>
+          <div className="space-y-1">
+            <Field
+              label="Find a story"
+              hint="An episode number, an AAW number or words from the title."
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  type="search"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setLimits(FIRST_LIMITS);
+                  }}
+                />
+              )}
+            </Field>
+            {/* Always there, so a screen reader hears the count change. */}
+            <p role="status" aria-live="polite" className="text-sm text-sub">
+              {searching ? `${matches} ${matches === 1 ? "story matches" : "stories match"}.` : ""}
+            </p>
+          </div>
+
           <QueueNotice stories={stories} now={now} />
           <ScheduleQueue stories={stories} now={now} onStories={onStories} onRefresh={onRetry} />
 
           <section aria-labelledby="scheduled-heading" className="space-y-2">
             <h2 id="scheduled-heading" className="font-semibold text-text">
-              Scheduled ({scheduled.length})
+              Scheduled ({count("scheduled")})
             </h2>
-            {scheduled.length === 0 ? (
-              <p className="text-sm text-sub">Nothing scheduled.</p>
-            ) : (
-              cards(scheduled)
-            )}
+            {shown.scheduled.length === 0 ? empty("Nothing scheduled.") : cards("scheduled")}
           </section>
 
           <section aria-labelledby="drafts-heading" className="space-y-2">
             <h2 id="drafts-heading" className="font-semibold text-text">
-              Drafts ({drafts.length})
+              Drafts ({count("drafts")})
             </h2>
-            {drafts.length === 0 ? <p className="text-sm text-sub">No drafts.</p> : cards(drafts)}
+            {shown.drafts.length === 0 ? empty("No drafts.") : cards("drafts")}
           </section>
 
-          <details className="space-y-2 rounded-lg border border-border p-3">
+          <details ref={releasedRef} className="space-y-2 rounded-lg border border-border p-3">
             <summary className="min-h-11 cursor-pointer py-2 font-medium text-text">
-              Released ({released.length})
+              Released ({count("released")})
             </summary>
-            <div className="mt-2 space-y-2">{cards(released)}</div>
+            <div className="mt-2 space-y-2">
+              {searching && shown.released.length === 0 ? (
+                <p className="text-sm text-sub">No matches.</p>
+              ) : (
+                cards("released")
+              )}
+            </div>
           </details>
 
           <UnusedArt />

@@ -1083,6 +1083,84 @@ describe("scheduling a long queue", () => {
   });
 });
 
+describe("scheduling the cutover", () => {
+  const lastSchedule = () =>
+    JSON.parse(String((methodCalls("POST").at(-1)![1] as RequestInit).body)) as {
+      items: { ep: number; releaseAt: string }[];
+    };
+
+  it("takes a past launch date for a queue starting at 27, marks it and asks once", async () => {
+    h.auth = owner;
+    listed = [27, 28, 29, 30, 31].map((ep) => story({ ep }));
+    render(<ComicsPortal />);
+    expect(
+      await screen.findByText(/Episodes 27 to 30 go out on the launch date, then one every Sunday/)
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Launch date"), { target: { value: "2020-01-05" } });
+    fireEvent.click(screen.getByRole("button", { name: "Preview the dates" }));
+    expect(await screen.findAllByText(/\(out as soon as you save\)$/)).toHaveLength(5);
+    expect(screen.queryByText("Choose a launch date in the future.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save these 5 dates" }));
+    await screen.findByText("Dates saved.");
+    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    expect(confirmSpy).toHaveBeenCalledWith(
+      "5 stories have dates that have passed and go out as soon as you save. Save these dates?"
+    );
+    expect(lastSchedule().items).toEqual([
+      ...[27, 28, 29, 30].map((ep) => ({ ep, releaseAt: "2020-01-05T07:00:00.000Z" })),
+      { ep: 31, releaseAt: "2020-01-12T07:00:00.000Z" },
+    ]);
+  });
+
+  it("saves nothing if the answer is no", async () => {
+    h.auth = owner;
+    confirmSpy.mockReturnValue(false);
+    listed = [27, 28, 29, 30].map((ep) => story({ ep }));
+    render(<ComicsPortal />);
+    fireEvent.change(await screen.findByLabelText("Launch date"), {
+      target: { value: "2020-01-05" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Preview the dates" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save these 4 dates" }));
+    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    expect(methodCalls("POST")).toEqual([]);
+    expect(screen.queryByText("Dates saved.")).toBeNull();
+  });
+
+  it("still refuses a past launch date for a queue without 27 to 30", async () => {
+    h.auth = owner;
+    listed = [31, 32].map((ep) => story({ ep }));
+    render(<ComicsPortal />);
+    fireEvent.change(await screen.findByLabelText("Launch date"), {
+      target: { value: "2020-01-05" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Preview the dates" }));
+    expect(await screen.findByText("Choose a launch date in the future.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Save these/ })).toBeNull();
+    expect(screen.queryByText(/out as soon as you save/)).toBeNull();
+  });
+
+  it("says a queue without 27 to 30 starts on the first Sunday after the date", async () => {
+    h.auth = owner;
+    listed = [31, 32].map((ep) => story({ ep }));
+    render(<ComicsPortal />);
+    expect(
+      await screen.findByText(/The first story goes out on the first Sunday after this date/)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Episodes 27 to 30/)).toBeNull();
+    // 4 January 2099 is a Sunday: the first story waits for the next one.
+    fireEvent.change(screen.getByLabelText("Launch date"), { target: { value: "2099-01-04" } });
+    fireEvent.click(screen.getByRole("button", { name: "Preview the dates" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save these 2 dates" }));
+    await screen.findByText("Dates saved.");
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(lastSchedule().items).toEqual([
+      { ep: 31, releaseAt: "2099-01-11T07:00:00.000Z" },
+      { ep: 32, releaseAt: "2099-01-18T07:00:00.000Z" },
+    ]);
+  });
+});
+
 describe("the queue's arrows", () => {
   it("swap a story with its neighbour by sending just the two numbers", async () => {
     h.auth = owner;

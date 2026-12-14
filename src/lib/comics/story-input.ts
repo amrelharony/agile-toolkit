@@ -99,6 +99,12 @@ export function isArtPath(value: unknown): value is string {
   return typeof value === "string" && ART_PATH.test(value);
 }
 
+/**
+ * The most unused art files one delete may name. The route refuses more, so the
+ * portal deletes a longer list in chunks of this size.
+ */
+export const UNUSED_ART_BATCH = 500;
+
 export function collectionForEp(ep: number): ComicCollection {
   return isBookEp(ep) ? "book" : "weekly";
 }
