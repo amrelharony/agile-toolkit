@@ -132,13 +132,16 @@ function cardsInColumn(
  * Where "+ Add card" puts column `col`'s next card: under the column's
  * lowest card (or under its name, the first), as wide as the column
  * allows. `growTo` is the kanban's new height when the card would reach
- * its foot (the "+ Add card" row), or null; a locked kanban never grows.
+ * its foot (the "+ Add card" row), or null. A locked kanban never grows:
+ * with no room left above its foot, null (no slot), so no card lands
+ * over its "+ Add card" or past its edge, where the next would be made
+ * on top of it.
  */
 export function kanbanCardSlot(
   k: WhiteboardKanbanFrame,
   col: number,
   objects: readonly WhiteboardObject[]
-): { rect: Rect; growTo: number | null } {
+): { rect: Rect; growTo: number | null } | null {
   const colW = columnWidth(k);
   const w = Math.max(40, Math.min(CARD_DEFAULT.w, colW - 2 * KANBAN_CARD_GAP));
   const cards = cardsInColumn(k, col, objects);
@@ -146,7 +149,8 @@ export function kanbanCardSlot(
   const y = cards.length > 0 ? lowest + KANBAN_CARD_GAP : k.y + KANBAN_HEADER_PX + 4;
   const rect = { x: k.x + col * colW + (colW - w) / 2, y, w, h: KANBAN_CARD_H };
   const needed = rect.y + rect.h + KANBAN_FOOT_PX - k.y;
-  return { rect, growTo: needed > k.h && !k.locked ? needed : null };
+  if (needed <= k.h) return { rect, growTo: null };
+  return k.locked ? null : { rect, growTo: needed };
 }
 
 /** Every column's name, written out (the keys' own where none was given). */

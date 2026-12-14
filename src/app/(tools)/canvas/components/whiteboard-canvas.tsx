@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
+import { toast } from "@/lib/utils/toast";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { rafThrottle } from "@/lib/utils/throttle";
 import { normalizedRect, rectUnion } from "@/lib/geometry/bbox";
@@ -1604,11 +1605,11 @@ export function WhiteboardCanvas({
   objectUseRef.current = onObjectUse;
 
   // A plain kanban column's "+ Add card": a card under the column's last
-  // (the kanban grows to hold it, unless it's locked), in the column
-  // (its status and frameId), with its title open. Fresh, as a new sticky
-  // is: left blank, it goes again with its step (hooks/use-fresh-edits).
-  // The kanban's growing is a step of its own, before the card's, so a
-  // blank card going takes only its own step.
+  // (the kanban grows to hold it; a locked one has no room past its foot,
+  // and says so), in the column (its status and frameId), with its title
+  // open. Fresh, as a new sticky is: left blank, it goes again with its
+  // step (hooks/use-fresh-edits). The kanban's growing is in the card's
+  // step, and goes with it: a stray press leaves nothing to undo.
   const onKanbanAddCard = useCallback(
     (kanbanId: string, col: number) => {
       if (readOnly) return;
@@ -1618,23 +1619,38 @@ export function WhiteboardCanvas({
       const k = onBoard.find((o) => o.id === kanbanId);
       if (!k || k.type !== "kanban" || !isPlainKanban(k)) return;
       if (col < 0 || col >= k.columns.length) return;
-      const { rect, growTo } = kanbanCardSlot(k, col, onBoard);
+      const slot = kanbanCardSlot(k, col, onBoard);
+      if (!slot) {
+        toast.info("This column is full. Unlock the kanban to make room.");
+        return;
+      }
+      const { rect, growTo } = slot;
       const card = makeCard({ boardId, z: claimNextZ(topZRef), author: canvasAuthor() }, rect, {
         title: "",
         status: k.columns[col],
         frameId: k.id,
       });
-      if (growTo !== null) {
-        pushSnapshot();
-        upsertMany([
-          { ...k, h: growTo, version: k.version + 1, updatedAt: new Date().toISOString() },
-        ]);
-      }
       const token = pushSnapshot();
-      upsertMany([card]);
+      const now = new Date().toISOString();
+      const grown =
+        growTo === null ? null : { ...k, h: growTo, version: k.version + 1, updatedAt: now };
+      upsertMany(grown ? [grown, card] : [card]);
       log(CANVAS_ACTIONS.OBJECT_ADDED, { id: card.id, type: "card" });
       logActivity("added", "Created card");
-      fresh.mark(card.id, typeof token === "number" ? token : null);
+      // Its going takes the kanban's growing back, while no one has
+      // resized it since.
+      const shrink = grown
+        ? () => {
+            const live = (useWorkspaceStore.getState().whiteboardObjects ?? []).find(
+              (o) => o.id === k.id
+            );
+            if (live?.type !== "kanban" || live.h !== growTo) return;
+            upsertMany([
+              { ...live, h: k.h, version: live.version + 1, updatedAt: new Date().toISOString() },
+            ]);
+          }
+        : undefined;
+      fresh.mark(card.id, typeof token === "number" ? token : null, shrink);
       setSelection([card.id]);
       setEditingObjectId(card.id);
     },

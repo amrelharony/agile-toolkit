@@ -38,8 +38,9 @@ export interface BoardFreshEdits extends FreshEdits {
  * The board's fresh notes (lib/fresh-edits), cleaned up as their edit
  * ends, however it ends: a commit (Enter, Esc, Done, a tap outside), a
  * chain's Tab, or an edit closed with nothing typed. One left blank is
- * removed, its making's undo step taken back off the stack while it's
- * the newest; under a newer step, the removal is a step of its own. Any
+ * removed, with what else its making changed (FreshEdits.mark), its
+ * making's undo step taken back off the stack while it's the newest;
+ * under a newer step, the removal is a step of its own. Any
  * other note's edit ending leaves it be. None is carried to another board.
  * Its making was logged, and told to the room's activity: so is its going.
  */
@@ -72,6 +73,7 @@ export function useFreshEdits(params: {
       settle: (id) => {
         // Still being typed in: not yet.
         if (useCanvasStore.getState().editingObjectId === id) return false;
+        const undoMaking = base.undoMaking(id);
         const token = base.take(id);
         if (token === undefined) return false;
         const note = (useWorkspaceStore.getState().whiteboardObjects ?? []).find(
@@ -82,6 +84,8 @@ export function useFreshEdits(params: {
         const { removeMany, pushSnapshot, discardSnapshot, log, logActivity } = paramsRef.current;
         if (!discardSnapshot(token)) pushSnapshot();
         removeMany([id]);
+        // In the same step: the kanban grown for a card shrinks back.
+        undoMaking?.();
         log(CANVAS_ACTIONS.OBJECT_REMOVED, { count: 1, ids: [id], action: "empty" });
         logActivity("deleted", `Removed empty ${note.type}`);
         wentInRef.current = pressRef.current;
