@@ -91,6 +91,11 @@ interface ObjectRendererProps {
   stickyNextNeedsText?: (id: string) => boolean;
   /** Saves a text box's measured height as its `h` (lib/text-height). Text only. */
   onTextMeasured?: (id: string, h: number) => void;
+  /**
+   * Zoomed out past 25%: a sticky draws its colour and first line only.
+   * A boolean, so a zoom draws the board again only as it crosses 25%.
+   */
+  lowDetail?: boolean;
 }
 
 /**
@@ -122,6 +127,7 @@ function ObjectRendererImpl({
   onStickyNext,
   stickyNextNeedsText,
   onTextMeasured,
+  lowDetail = false,
 }: ObjectRendererProps) {
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
   const use = (patch: Partial<WhiteboardObject>, change?: ClockChange) =>
@@ -139,6 +145,7 @@ function ObjectRendererImpl({
           onCommitEdit={onCommitEdit}
           onStickyNext={readOnly ? undefined : onStickyNext}
           stickyNextNeedsText={stickyNextNeedsText}
+          lowDetail={lowDetail}
         />
       );
 

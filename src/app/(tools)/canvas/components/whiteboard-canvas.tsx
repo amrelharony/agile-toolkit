@@ -162,6 +162,9 @@ const SHEETS_BESIDE_THE_BOARD: ReadonlySet<BoardSheetId> = new Set<BoardSheetId>
   "ai",
 ]);
 
+/** Below this zoom, stickies draw their colour and first line only. */
+const LOW_DETAIL_ZOOM = 0.25;
+
 /** No corner a finger's handles give way to (useHandleSubset's avoid). */
 const NO_HANDLES: readonly ResizeHandle[] = [];
 
@@ -265,6 +268,13 @@ export function WhiteboardCanvas({
     [allCommentThreads, boardId]
   );
   const camera = useCanvasStore((s) => s.camera);
+  // Zoomed out past 25%, stickies draw their colour and first line only:
+  // their text doesn't read at that size, and a big board zoomed out to
+  // see it whole is where it costs the most. A boolean, so a zoom draws
+  // the objects again only as it crosses 25%. An export draws them in
+  // full (use-board-export).
+  const exporting = useCanvasStore((s) => s.exporting);
+  const lowDetail = camera.zoom < LOW_DETAIL_ZOOM && !exporting;
   const setCamera = useCanvasStore((s) => s.setCamera);
   const tool = useCanvasStore((s) => s.tool);
   // R11-fix: clear pendingConnectorFromId when the user switches away
@@ -2611,6 +2621,7 @@ export function WhiteboardCanvas({
         stickyNextNeedsText={worldCallbacks.stickyNextNeedsText}
         sentBadges={sentBadgeMap}
         onTextMeasured={onObjectMeasured}
+        lowDetail={lowDetail}
       />
 
       {/* Low-latency wet-ink preview for the in-progress freehand stroke. */}

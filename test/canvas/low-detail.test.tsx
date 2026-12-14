@@ -1,0 +1,160 @@
+/**
+ * Low detail (Canvas round 2, PR 9). Zoomed out past 25%, a sticky draws
+ * its colour and its first line only: its text doesn't read at that size,
+ * and a big board zoomed out to see it whole is where drawing it in full
+ * costs the most. At 25% and closer it draws as ever; an export draws in
+ * full at any zoom, and so does a sticky being typed in.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, render, renderHook } from "@testing-library/react";
+import { stickyFixture } from "./object-fixtures";
+import { stubBoardLayout } from "./touch-harness";
+
+const exported = vi.hoisted(() => ({ exporting: [] as boolean[] }));
+vi.mock("@/lib/whiteboard/export", async (load) => {
+  const actual = (await load()) as Record<string, unknown>;
+  const { useCanvasStore } = await import("@/app/(tools)/canvas/use-canvas-store");
+  return {
+    ...actual,
+    // What the image is taken of: is the board drawing in full?
+    exportPng: vi.fn(async () => {
+      exported.exporting.push(useCanvasStore.getState().exporting);
+    }),
+  };
+});
+vi.mock("@/lib/auth/auth-provider", () => ({
+  useAuthOptional: () => ({ status: "anonymous", user: null }),
+}));
+vi.mock("@/lib/utils/toast", () => ({
+  toast: Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
+}));
+vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
+
+import { ObjectRenderer } from "@/app/(tools)/canvas/components/object-renderer";
+import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { useBoardExport } from "@/app/(tools)/canvas/hooks/use-board-export";
+import { firstTextLine } from "@/app/(tools)/canvas/lib/object-render-utils";
+import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+
+const BOARD = "board-1";
+const brief = (id = "s1") =>
+  document.querySelector(`[data-canvas-object-id="${id}"] [data-low-detail]`);
+
+describe("firstTextLine", () => {
+  it("is plain text's first line that shows something", () => {
+    expect(firstTextLine("Ship it\nThen tell people")).toBe("Ship it");
+    expect(firstTextLine("\n   \n  Second  \nThird")).toBe("Second");
+    expect(firstTextLine("")).toBe("");
+  });
+
+  it("reads rich text by its blocks and line breaks, without tags", () => {
+    expect(firstTextLine("<p>One <strong>bold</strong> idea</p><p>Two</p>")).toBe("One bold idea");
+    expect(firstTextLine("<p></p><h2>Heading</h2>")).toBe("Heading");
+    expect(firstTextLine("<p>Before<br>after</p>")).toBe("Before");
+    expect(firstTextLine("<ul><li>First</li><li>Second</li></ul>")).toBe("First");
+    expect(firstTextLine("<p>&nbsp;</p><p>​</p>")).toBe("");
+  });
+
+  it("reads entities as their characters, once", () => {
+    expect(firstTextLine("<p>R&amp;D &lt;3 Q&amp;A</p>")).toBe("R&D <3 Q&A");
+    expect(firstTextLine("<p>&amp;lt;b&amp;gt;</p>")).toBe("&lt;b&gt;");
+  });
+});
+
+describe("a sticky drawn at low detail", () => {
+  const note = stickyFixture({
+    id: "s1",
+    content: "<p>Retro <em>action</em></p><p>Owner: Sam</p>",
+    color: "#fde68a",
+  });
+
+  it("is its colour and its first line, as text", () => {
+    const { container } = render(<ObjectRenderer object={note} selected={false} lowDetail />);
+    const root = container.querySelector<HTMLElement>('[data-canvas-object-kind="sticky"]')!;
+    expect(root.style.background).toBe("rgb(253, 230, 138)");
+    expect(brief()?.textContent).toBe("Retro action");
+    expect(root.querySelector("em")).toBeNull();
+    expect(root.textContent).not.toContain("Owner");
+  });
+
+  it("is in full when it's not", () => {
+    render(<ObjectRenderer object={note} selected={false} />);
+    expect(brief()).toBeNull();
+    expect(document.querySelector("em")?.textContent).toBe("action");
+  });
+
+  it("is in full while it's typed in", () => {
+    render(<ObjectRenderer object={note} selected editing lowDetail />);
+    expect(brief()).toBeNull();
+    expect(document.querySelector('[role="textbox"]')).not.toBeNull();
+  });
+});
+
+describe("on the board", () => {
+  let restoreLayout: () => void;
+
+  beforeEach(() => {
+    restoreLayout = stubBoardLayout();
+    useWorkspaceStore.setState({
+      whiteboardObjects: [stickyFixture({ id: "s1", boardId: BOARD, content: "Ship it" })],
+      whiteboardActivityLog: [],
+    });
+    useCanvasStore.setState({
+      selection: [],
+      tool: "select",
+      editingObjectId: null,
+      camera: { x: 0, y: 0, zoom: 1 },
+      exporting: false,
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    restoreLayout();
+    useCanvasStore.setState({ exporting: false });
+  });
+
+  const zoom = (z: number) =>
+    act(() => useCanvasStore.getState().setCamera({ x: 0, y: 0, zoom: z }));
+
+  it("stickies draw in brief below 25%, and in full from 25%", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    expect(brief()).toBeNull();
+    zoom(0.25);
+    expect(brief()).toBeNull();
+    zoom(0.2);
+    expect(brief()?.textContent).toBe("Ship it");
+    zoom(0.4);
+    expect(brief()).toBeNull();
+  });
+
+  it("an export draws them in full at any zoom", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    zoom(0.1);
+    expect(brief()).not.toBeNull();
+    act(() => useCanvasStore.getState().setExporting(true));
+    expect(brief()).toBeNull();
+    act(() => useCanvasStore.getState().setExporting(false));
+    expect(brief()).not.toBeNull();
+  });
+
+  it("an image export says it's exporting while it's taken, and not after", async () => {
+    const viewport = document.createElement("div");
+    const objects = useWorkspaceStore.getState().whiteboardObjects ?? [];
+    const { result } = renderHook(() =>
+      useBoardExport({
+        board: { id: BOARD, name: "Retro", createdAt: "", updatedAt: "" },
+        objects,
+        comments: [],
+        viewportSize: { w: 800, h: 600 },
+        viewportRef: { current: viewport },
+      })
+    );
+    exported.exporting = [];
+    act(() => result.current("png"));
+    await vi.waitFor(() => expect(exported.exporting).toEqual([true]));
+    await vi.waitFor(() => expect(useCanvasStore.getState().exporting).toBe(false));
+    expect(useCanvasStore.getState().camera).toEqual({ x: 0, y: 0, zoom: 1 });
+  });
+});

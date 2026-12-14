@@ -5,13 +5,14 @@
  * `case "sticky"`. Font auto-scales with the shorter dimension unless the user
  * set an explicit fontSize (lib/sticky-font), and long text steps down to fit
  * the note; a set size keeps its size and fades out at the foot instead
- * (lib/fit-text).
+ * (lib/fit-text). Zoomed out past 25% (`lowDetail`) it draws its colour and
+ * its first line only, which is all that reads at that size.
  */
 
 import React from "react";
 import type { WhiteboardSticky } from "@/lib/stores/workspace-types";
 import { TiptapInlineEditor } from "../tiptap-inline-editor";
-import { isRichHtml } from "../../lib/object-render-utils";
+import { firstTextLine, isRichHtml } from "../../lib/object-render-utils";
 import { isBlankText } from "../../lib/fresh-edits";
 import { STICKY_FONT_FAMILY, STICKY_LINE_HEIGHT, STICKY_PADDING } from "../../lib/sticky-font";
 import { stickyFitBox, useFitText } from "../../lib/fit-text";
@@ -30,6 +31,14 @@ const OVERFLOW_STYLE: React.CSSProperties = {
   WebkitMaskImage: "linear-gradient(to bottom, #000 calc(100% - 1.2em), transparent)",
 };
 
+/** The one line a sticky shows at low detail. */
+const FIRST_LINE_STYLE: React.CSSProperties = {
+  display: "block",
+  overflow: "hidden",
+  whiteSpace: "nowrap",
+  textOverflow: "ellipsis",
+};
+
 export function StickyObject({
   object: o,
   selected,
@@ -39,8 +48,11 @@ export function StickyObject({
   onCommitEdit,
   onStickyNext,
   stickyNextNeedsText,
+  lowDetail = false,
 }: ObjectViewBaseProps & {
   object: WhiteboardSticky;
+  /** Zoomed out past 25%: its colour and first line only (whiteboard-canvas). */
+  lowDetail?: boolean;
   /** The chain's next sticky from this one's editor (Tab, Next): see TiptapInlineEditor. */
   onStickyNext?: (id: string, text: string, dir: "right" | "below") => boolean;
   /** Whether it has no next while it's blank: a new sticky (hooks/use-fresh-edits). */
@@ -64,10 +76,16 @@ export function StickyObject({
   // down for text too long to fit (lib/fit-text: measured when the text,
   // the box or the size changes, never on a move). The editor opens at the
   // same size, so the text doesn't jump as it does.
+  // At low detail nothing is measured: one line shows, at the note's size.
+  const brief = lowDetail && !editing;
   const fontFamily = o.fontFamily ?? STICKY_FONT_FAMILY;
-  const fit = useFitText(stickyFitBox(o));
+  const fit = useFitText(stickyFitBox(o), !brief);
   const fontSize = fit.fontSize;
-  const text = isBlankText(o.content) ? (
+  const text = brief ? (
+    <span data-low-detail="" style={FIRST_LINE_STYLE}>
+      {firstTextLine(o.content)}
+    </span>
+  ) : isBlankText(o.content) ? (
     // Also for an editor's empty paragraph ("<p></p>"), which shows nothing.
     <span style={{ opacity: 0.4 }}>Sticky note</span>
   ) : isRichHtml(o.content) ? (

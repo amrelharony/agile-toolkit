@@ -139,6 +139,8 @@ export function CanvasWorldLayer(props: {
   sentBadges?: ReadonlyMap<string, string>;
   /** Saves a text box's measured height (ObjectRenderer's onTextMeasured). */
   onTextMeasured?: (id: string, h: number) => void;
+  /** Zoomed out past 25%: stickies draw their colour and first line (ObjectRenderer). */
+  lowDetail?: boolean;
 }) {
   const {
     camera,
@@ -167,6 +169,7 @@ export function CanvasWorldLayer(props: {
     stickyNextNeedsText,
     sentBadges,
     onTextMeasured,
+    lowDetail,
   } = props;
 
   // Whether the currently-edited object is a connector. ConnectorLayer
@@ -265,6 +268,7 @@ export function CanvasWorldLayer(props: {
                 onStickyNext={onStickyNext}
                 stickyNextNeedsText={stickyNextNeedsText}
                 onTextMeasured={onTextMeasured}
+                lowDetail={!!lowDetail && o.type === "sticky"}
                 hasChildren={o.type === "mindMapNode" && mindMapParents.has(o.id)}
                 selfId={selfId}
                 readOnly={readOnly}
@@ -288,6 +292,7 @@ export function CanvasWorldLayer(props: {
                 onStickyNext={onStickyNext}
                 stickyNextNeedsText={stickyNextNeedsText}
                 onTextMeasured={onTextMeasured}
+                lowDetail={!!lowDetail && o.type === "sticky"}
                 hasChildren={o.type === "mindMapNode" && mindMapParents.has(o.id)}
                 selfId={selfId}
                 readOnly={readOnly}

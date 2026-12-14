@@ -219,6 +219,11 @@ interface CanvasUiState {
    * style. Ephemeral: a tab's, never persisted (lib/style-clip).
    */
   styleClip: StyleClip | null;
+  /**
+   * An export is drawing the whole board (hooks/use-board-export): objects
+   * draw in full detail at any zoom while it does. Ephemeral, never persisted.
+   */
+  exporting: boolean;
 
   setActiveBoard: (id: string | null) => void;
   setCamera: (c: Camera) => void;
@@ -255,6 +260,7 @@ interface CanvasUiState {
   toggleTagFilter: (tag: string) => void;
   setPickedDiagramShape: (kind: string) => void;
   setStyleClip: (clip: StyleClip | null) => void;
+  setExporting: (v: boolean) => void;
 }
 
 export const useCanvasStore = create<CanvasUiState>()(
@@ -290,6 +296,7 @@ export const useCanvasStore = create<CanvasUiState>()(
       tagFilter: [],
       pickedDiagramShape: "database",
       styleClip: null,
+      exporting: false,
 
       setActiveBoard: (id) => set({ activeBoardId: id, selection: [] }),
       setCamera: (c) => set({ camera: c }),
@@ -355,6 +362,7 @@ export const useCanvasStore = create<CanvasUiState>()(
         })),
       setPickedDiagramShape: (kind) => set({ pickedDiagramShape: kind }),
       setStyleClip: (clip) => set({ styleClip: clip }),
+      setExporting: (v) => set({ exporting: v }),
     }),
     {
       name: "agile-toolkit:canvas",

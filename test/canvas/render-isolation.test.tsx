@@ -214,6 +214,37 @@ describe("a 300-object board draws only what changes", () => {
     expect(othersDrawn()).toEqual([]);
   });
 
+  it("zooming out past 25% draws each sticky once, as it crosses, and nothing else", () => {
+    renderBoard();
+    const stickies = bigBoard()
+      .filter((o) => o.type === "sticky")
+      .map((o) => o.id)
+      .sort();
+    const drawnOnce = () =>
+      Array.from(renders.entries())
+        .filter(([, n]) => n === 1)
+        .map(([id]) => id)
+        .sort();
+    act(() => useCanvasStore.getState().setCamera({ x: 0, y: 0, zoom: 0.3 }));
+    expect(othersDrawn()).toEqual([]);
+    // Past 25%: every sticky draws once, in brief; no other object draws.
+    act(() => useCanvasStore.getState().setCamera({ x: 0, y: 0, zoom: 0.2 }));
+    expect(Array.from(renders.keys()).sort()).toEqual(stickies);
+    expect(drawnOnce()).toEqual(stickies);
+    expect(objectEl("s0").querySelector("[data-low-detail]")?.textContent).toBe("Idea 0");
+    // Further out, and panning there: nothing draws again.
+    renders.clear();
+    const measured = textMeasures;
+    act(() => useCanvasStore.getState().setCamera({ x: 0, y: 0, zoom: 0.15 }));
+    act(() => useCanvasStore.getState().setCamera({ x: 30, y: 20, zoom: 0.15 }));
+    expect(othersDrawn()).toEqual([]);
+    // Back in: each sticky once more, in full, its fit kept from before.
+    act(() => useCanvasStore.getState().setCamera({ x: 0, y: 0, zoom: 0.5 }));
+    expect(drawnOnce()).toEqual(stickies);
+    expect(objectEl("s0").querySelector("[data-low-detail]")).toBeNull();
+    expect(textMeasures).toBe(measured);
+  });
+
   it("an edit to one object (a peer's, say) draws only that object", () => {
     renderBoard();
     act(() => {
