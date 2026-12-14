@@ -8,7 +8,7 @@ import { ConnectorLayer } from "./connector-layer";
 import { ObjectRenderer } from "./object-renderer";
 import { MindMapEdges } from "./mind-map-edges";
 import { BOARD_ZOOM_VAR } from "../lib/thin-stroke-hit";
-import { stickyTextTooSmall } from "../lib/sticky-font";
+import { stickyDrawnTextTooSmall } from "../lib/fit-text";
 
 // Module-scope dimmed-wrapper style for tag-filter dimming. Hoisted
 // out of the render path so a 1000-object board doesn't allocate
@@ -177,9 +177,10 @@ export function CanvasWorldLayer(props: {
   } = props;
 
   // Each sticky's low detail is its own boolean: a zoom draws a note again
-  // only as its text crosses the size that reads, and no other object.
+  // only as its text, at the size it's drawn at (a long Auto note's fit
+  // included), crosses the size that reads, and no other object.
   const brief = (o: WhiteboardObject) =>
-    !!lowDetail && o.type === "sticky" && stickyTextTooSmall(o, camera.zoom);
+    !!lowDetail && o.type === "sticky" && stickyDrawnTextTooSmall(o, camera.zoom);
 
   // Whether the currently-edited object is a connector. ConnectorLayer
   // reads this to switch a connector from `<text>` label to the inline

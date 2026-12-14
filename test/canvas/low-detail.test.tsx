@@ -34,6 +34,7 @@ vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 import { ObjectRenderer } from "@/app/(tools)/canvas/components/object-renderer";
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { useBoardExport } from "@/app/(tools)/canvas/hooks/use-board-export";
+import { resetFitTextForTest, stickyDrawnFontSize } from "@/app/(tools)/canvas/lib/fit-text";
 import { firstTextLine } from "@/app/(tools)/canvas/lib/object-render-utils";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -183,6 +184,53 @@ describe("on the board", () => {
     // Further out, 64 px is under 6 px on screen too.
     zoom(0.09);
     expect(brief("big")?.textContent).toBe("What went well this sprint?");
+  });
+
+  it("a big Auto note whose long text is fitted small goes by the size it's drawn at", () => {
+    // The fit's measuring box (lib/fit-text), modelled as jsdom lays
+    // nothing out: each character is half the size wide, lines wrap at its
+    // width, a line is the size times the line height.
+    resetFitTextForTest();
+    const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight");
+    Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+      configurable: true,
+      get(this: HTMLElement) {
+        if (!this.hasAttribute("data-fit-text-measurer")) return 0;
+        const size = parseFloat(this.style.fontSize);
+        const perLine = Math.max(1, Math.floor(parseFloat(this.style.width) / (size * 0.5)));
+        const lines = Math.ceil((this.textContent ?? "").length / perLine);
+        return Math.ceil(lines * size * parseFloat(this.style.lineHeight));
+      },
+    });
+    try {
+      // Two 600 x 450 Auto notes (64 px): a header, and a page of notes
+      // that fits only at 19 px, under 4 px on screen at 20%.
+      const notes = "A retro note that goes on and on. ".repeat(30);
+      useWorkspaceStore.setState({
+        whiteboardObjects: [
+          stickyFixture({
+            id: "big",
+            boardId: BOARD,
+            w: 600,
+            h: 450,
+            content: "What went well this sprint?",
+          }),
+          stickyFixture({ id: "long", boardId: BOARD, x: 700, w: 600, h: 450, content: notes }),
+        ],
+      });
+      render(<WhiteboardCanvas boardId={BOARD} />);
+      expect(stickyDrawnFontSize({ content: notes, w: 600, h: 450 })).toBe(19);
+      expect(brief("long")).toBeNull();
+      zoom(0.2);
+      expect(brief("big")).toBeNull();
+      expect(brief("long")).not.toBeNull();
+      zoom(0.4);
+      expect(brief("long")).toBeNull();
+    } finally {
+      if (own) Object.defineProperty(HTMLElement.prototype, "scrollHeight", own);
+      else Reflect.deleteProperty(HTMLElement.prototype, "scrollHeight");
+      resetFitTextForTest();
+    }
   });
 
   it("an export draws them in full at any zoom", () => {

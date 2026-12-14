@@ -5,11 +5,13 @@ import { isRichHtml } from "./object-render-utils";
 import { isBlankText } from "./fresh-edits";
 import { cleanRichHtml } from "./rich-html";
 import {
+  STICKY_BRIEF_TEXT_PX,
   STICKY_FONT_FAMILY,
   STICKY_LINE_HEIGHT,
   STICKY_PADDING,
   stickyAutoFontSize,
   stickyFontSize,
+  stickyTextTooSmall,
 } from "./sticky-font";
 
 /**
@@ -271,6 +273,18 @@ export function stickyFitBox(o: StickyText, auto = o.fontSize === undefined): Fi
  */
 export function stickyDrawnFontSize(o: StickyText, auto = o.fontSize === undefined): number {
   return fitText(stickyFitBox(o, auto)).fontSize;
+}
+
+/**
+ * Whether sticky `o`'s text, as drawn, is under STICKY_BRIEF_TEXT_PX on
+ * screen at `zoom` (low detail: lib/sticky-font). Its own or Auto's size
+ * answers first; an Auto note big enough to pass that may still draw its
+ * long text far smaller to fit, so that note is fitted and its fitted
+ * size decides. The fit is kept: a note drawn in full uses the same one.
+ */
+export function stickyDrawnTextTooSmall(o: StickyText, zoom: number): boolean {
+  if (stickyTextTooSmall(o, zoom)) return true;
+  return o.fontSize === undefined && stickyDrawnFontSize(o) * zoom < STICKY_BRIEF_TEXT_PX;
 }
 
 /** Forget every answer and the measuring box (tests). */

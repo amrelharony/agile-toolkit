@@ -43,11 +43,13 @@ export function stickyFontSize(o: { fontSize?: number; w: number; h: number }): 
  * (whiteboard-canvas's low detail), a sticky whose text draws smaller
  * than this shows its colour and first line only: a default note's 22 px
  * is under it there, but a big note's 64 px header still reads at 20%
- * and draws in full until about 9%.
+ * and draws in full until about 9%. A big Auto note whose long text is
+ * fitted smaller goes by the size it's drawn at (lib/fit-text's
+ * stickyDrawnTextTooSmall).
  */
 export const STICKY_BRIEF_TEXT_PX = 6;
 
-/** Whether sticky `o`'s text, at `zoom`, draws under STICKY_BRIEF_TEXT_PX on screen. */
+/** Whether sticky `o`'s text, at `zoom`, draws under STICKY_BRIEF_TEXT_PX on screen, before any fit. */
 export function stickyTextTooSmall(
   o: { fontSize?: number; w: number; h: number },
   zoom: number
