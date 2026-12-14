@@ -62,6 +62,7 @@ import { BOOK_SHARE_URL } from "@/lib/book/art";
 import { bookDescriptionFor } from "@/lib/comics/book-descriptions";
 import { BOOK_DIALOGUE } from "@/lib/comics/book-dialogue";
 import { BOOK_EPISODES } from "@/lib/comics/book-episodes";
+import { COVER_HEIGHT, COVER_WIDTH } from "@/lib/comics/images";
 import { INTRO_ATTR, INTRO_RUN_ATTR } from "@/lib/comics/intro";
 import { POSTER_ART } from "@/lib/comics/poster-panels.generated";
 import { EVENT_SCENES } from "@/components/agent/mascot/engine/scenes";
@@ -1489,6 +1490,34 @@ describe("the gallery", () => {
       expect(img.hasAttribute("fetchpriority")).toBe(false);
       expect(img.getAttribute("src")).toMatch(/\/posters\/ep-\d{2}\.p1\.[0-9a-f]{10}\.768\.webp$/);
     }
+  });
+
+  it("frames this week's story and every story card in the cover's shape, the book's posters in their own", async () => {
+    h.totalsMap = new Map([[29, { loves: 12 }]]);
+    render(await ComicsPage());
+    const framed = (img: HTMLImageElement) =>
+      img.className.split(/\s+/).includes("aspect-[1200/630]") &&
+      img.className.split(/\s+/).includes("object-cover");
+    const art = Array.from(document.querySelectorAll("img")).filter(
+      (img) => !img.closest("[data-intro-overlay]")
+    );
+    const thisWeekRegion = screen.getByRole("region", { name: "Newest story" });
+    const thisWeek = within(thisWeekRegion).getByRole("presentation") as HTMLImageElement;
+    const bookIndex = screen.getByRole("region", { name: "The 26 episodes in the book" });
+    expect(framed(thisWeek)).toBe(true);
+    // Readers' favourites and the weekly list: this fixture's 3:2 first panels, cropped.
+    const cards = art.filter((img) => img !== thisWeek && !bookIndex.contains(img));
+    expect(cards.length).toBe(3);
+    for (const img of cards) expect(framed(img)).toBe(true);
+    const book = art.filter((img) => bookIndex.contains(img));
+    expect(book.length).toBe(26);
+    for (const img of book) expect(img.className).not.toMatch(/aspect-|object-cover/);
+    // A 768 x 403 cover fills that frame, cropped by under a pixel.
+    expect(Math.abs((COVER_HEIGHT * 1200) / 630 - COVER_WIDTH)).toBeLessThan(1);
+    // And a long lesson stops at three lines, as on the cards.
+    expect(
+      within(thisWeekRegion).getByText("Lesson of Newest story").className.split(/\s+/)
+    ).toContain("line-clamp-3");
   });
 
   it.each([

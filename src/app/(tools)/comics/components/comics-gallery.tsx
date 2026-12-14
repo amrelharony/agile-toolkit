@@ -77,13 +77,13 @@ function ThisWeek({ story }: { story: StorySummary }) {
     <section aria-labelledby="this-week-heading">
       <Card className="grid overflow-hidden md:grid-cols-2">
         {/* What /comics opens on, and the book intro's window shares the file. */}
-        {story.cover ? <ComicCover cover={story.cover} priority /> : null}
+        {story.cover ? <ComicCover cover={story.cover} priority card /> : null}
         <div className="space-y-3 p-4 sm:p-6">
           <Eyebrow>This week&apos;s story</Eyebrow>
           <h2 id="this-week-heading" className="font-display text-xl font-semibold text-text">
             {story.title}
           </h2>
-          <p className="text-sub">{story.lesson}</p>
+          <p className="line-clamp-3 text-sub">{story.lesson}</p>
           <div className={`flex flex-nowrap items-center gap-x-4 ${PORTAL_ROW_HEIGHT}`}>
             <Button asChild variant="toolkit" className="shrink-0">
               <Link href={comicHref(story.ep)} prefetch={false}>

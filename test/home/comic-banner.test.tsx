@@ -52,12 +52,13 @@ function card() {
 }
 
 describe("the home page's comic card", () => {
-  it("leads with this week's story, and its first panel", () => {
+  it("leads with this week's story, and its cover", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://ref.supabase.co");
     render(<ComicBanner latest={STORY} />);
     const region = screen.getByRole("region", { name: STORY.title });
     expect(within(region).getByText("Agile at Work, this week's story")).toBeTruthy();
-    expect(within(region).getByText(STORY.lesson)).toBeTruthy();
+    // A long lesson stops at three lines rather than stretching the card.
+    expect(within(region).getByText(STORY.lesson).className.split(/\s+/)).toContain("line-clamp-3");
     expect(within(region).getByRole("link", { name: "Read the story" })).toHaveAttribute(
       "href",
       "/comics?ep=30"
@@ -69,6 +70,10 @@ describe("the home page's comic card", () => {
     const img = region.querySelector("img")!;
     expect(img.getAttribute("src")).toContain("stories/30/one-768.webp");
     expect(img).toHaveAttribute("loading", "lazy");
+    // In the story cards' shape: this fixture's 3:2 first panel is cropped to it.
+    expect(img.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["aspect-[1200/630]", "object-cover"])
+    );
   });
 
   it("shows the book before any story is out", () => {

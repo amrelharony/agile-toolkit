@@ -297,7 +297,7 @@ describe("the book intro's timing", () => {
 
   it("lets a short landscape page's wider window outrank the base one", () => {
     // Same specificity, so the later rule wins: the override has to follow.
-    const base = css.search(/\n\.window \{[^}]*aspect-ratio: 3 \/ 2;/);
+    const base = css.search(/\n\.window \{[^}]*aspect-ratio: 1200 \/ 630;/);
     const landscape = css.search(
       /@media \(orientation: landscape\) and \(max-height: 540px\) \{\s*\.window \{\s*aspect-ratio: 2 \/ 1;/
     );

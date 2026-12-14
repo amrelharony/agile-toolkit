@@ -389,6 +389,21 @@ describe("the timeline in vip-intro.module.css", () => {
   });
 });
 
+describe("the fan in vip-intro.module.css", () => {
+  const source = readFileSync(path.join(process.cwd(), CSS), "utf8").replace(
+    /\/\*[\s\S]*?\*\//g,
+    ""
+  );
+
+  it("holds each cover in the story cards' 1200:630 shape, at every width", () => {
+    expect(source).toMatch(/\n\.fan \{[^}]*aspect-ratio: 1200 \/ 630;/);
+    // The wider screens change only how wide the fan is, never its shape.
+    const fans = Array.from(source.matchAll(/\.fan \{([^}]*)\}/g), (m) => m[1]);
+    expect(fans.length).toBeGreaterThan(1);
+    expect(fans.filter((body) => /aspect-ratio/.test(body))).toHaveLength(1);
+  });
+});
+
 describe("on /vip", () => {
   it("renders the intro beside the page's wrapper, not inside it", () => {
     render(<VipClient access="unlocked" earlyComics={[early(30)]} />);

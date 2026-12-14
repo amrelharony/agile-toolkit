@@ -126,12 +126,13 @@
   border-radius: var(--panel-radius);
 }
 
-/* A fixed 3:2 window, so the caption's place never moves: a panel of another
-   shape is cropped to fit, as in every intro window. */
+/* A fixed window in the story cards' shape, 1200:630, which the story's
+   768 x 403 cover fills, so the caption's place never moves: a first panel of
+   another shape is cropped to fit, as in every intro window. */
 .window {
   flex: none;
   width: 100%;
-  aspect-ratio: 3 / 2;
+  aspect-ratio: 1200 / 630;
 }
 
 /* On a phone on its side the square page is short: at the lettering's smallest
