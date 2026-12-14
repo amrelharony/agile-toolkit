@@ -79,11 +79,12 @@ interface ObjectRendererProps {
     action: "child" | "sibling" | "promote",
     committedText: string
   ) => void;
-  /** Set of mind-map node ids that have at least one child. Used to
-   * decide whether the collapse/expand toggle renders. Precomputed
-   * upstream so ObjectRenderer doesn't walk the whole object list
-   * per node. */
-  mindMapHasChildrenSet?: ReadonlySet<string>;
+  /** Whether this mind-map node has at least one child, which decides
+   * whether the collapse/expand toggle renders. Precomputed upstream
+   * (CanvasWorldLayer) so ObjectRenderer doesn't walk the whole object
+   * list per node, and handed as a boolean, not the shared Set, so the
+   * memo holds while the board around it changes. */
+  hasChildren?: boolean;
   /** A sticky's chain from its editor (Tab, Shift+Tab, Mod+Enter, Next). Stickies only. */
   onStickyNext?: (id: string, text: string, dir: "right" | "below") => boolean;
   /** Whether a sticky has no next while it's blank (a new one). */
@@ -97,7 +98,10 @@ interface ObjectRendererProps {
  *
  * The renderer is split per-type via a switch, each branch kept simple
  * so future tweaks land cleanly. Memoised so a 100-object board doesn't
- * re-render every object on every camera tick.
+ * re-render every object on every camera tick or drag frame: every prop
+ * is the object itself, a primitive, or a callback that keeps its
+ * identity (hooks/use-stable-callbacks). A new prop must be one of those
+ * too, or test/canvas/render-isolation fails.
  */
 function ObjectRendererImpl({
   object: o,
@@ -112,7 +116,7 @@ function ObjectRendererImpl({
   selfId,
   readOnly = false,
   onMindMapStructural,
-  mindMapHasChildrenSet,
+  hasChildren = false,
   onStickyNext,
   stickyNextNeedsText,
 }: ObjectRendererProps) {
@@ -261,9 +265,8 @@ function ObjectRendererImpl({
           selected={selected}
           editing={editing ?? false}
           // hasChildren is precomputed upstream so we don't walk the
-          // full object list per render. CanvasWorldLayer builds the
-          // Set once per object-array change and passes it in.
-          hasChildren={mindMapHasChildrenSet?.has(o.id) ?? false}
+          // full object list per render (CanvasWorldLayer).
+          hasChildren={hasChildren}
           onPointerDown={handle}
           onDoubleClick={() => onDoubleClick?.(o.id)}
           onCommitEdit={(text) => onCommitEdit?.(o.id, text)}

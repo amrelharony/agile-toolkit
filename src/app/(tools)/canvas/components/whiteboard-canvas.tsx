@@ -77,6 +77,7 @@ import { usePastePoint } from "../hooks/use-paste-point";
 import { useAddObjectAt } from "../hooks/use-add-object-at";
 import { useCanvasPointerMachine } from "../hooks/use-canvas-pointer-machine";
 import { useObjectInteractions } from "../hooks/use-object-interactions";
+import { useStableCallbacks } from "../hooks/use-stable-callbacks";
 import { useFreshEdits } from "../hooks/use-fresh-edits";
 import { useStickyChain } from "../hooks/use-sticky-chain";
 import { QUICK_ADD_MIN_ZOOM, StickyQuickAdd } from "./sticky-quick-add";
@@ -631,6 +632,16 @@ export function WhiteboardCanvas({
     for (const o of objects) m.set(o.id, o);
     return m;
   }, [objects]);
+  /**
+   * Memoised z-sorted view of the live object list. The previous inline
+   * `objects.slice().sort(...)` reallocated and re-sorted the full array
+   * on EVERY parent render — on a 1000-object board with a 60 Hz drag
+   * loop that's a 1000-element O(n log n) sort 60 times per second, ~600k
+   * compares/sec spent on stable order alone. Memoising on the live
+   * object array reduces the work to one sort per actual mutation. Tab's
+   * order is this one too (useTabNavigation).
+   */
+  const sortedObjects = useMemo(() => objects.slice().sort((a, b) => a.z - b.z), [objects]);
   // The selected objects still on the board, for the property bar, the
   // status slot's count and a compact board's Style and More sheets. The
   // selection can keep ids whose objects went (Cmd+Z doesn't touch it, a
@@ -923,7 +934,17 @@ export function WhiteboardCanvas({
   // `.cancel()` method that drops the pending frame.
   useEffect(() => () => throttledSetCamera.cancel?.(), [throttledSetCamera]);
 
-  useTabNavigation({ objects, selection, size, camera, setSelection, setCamera, viewportRef });
+  // Tab goes through the objects in z order: the memoised sortedObjects,
+  // not a sort of its own on every press.
+  useTabNavigation({
+    objects: sortedObjects,
+    selection,
+    size,
+    camera,
+    setSelection,
+    setCamera,
+    viewportRef,
+  });
 
   const toggleFrameBookmark = useCanvasStore((s) => s.toggleFrameBookmark);
   useFrameBookmarkShortcut({
@@ -1848,6 +1869,18 @@ export function WhiteboardCanvas({
     readOnly,
   });
 
+  // The rest of what each object on the board is handed, like
+  // useObjectInteractions' own: one identity each for the board's life
+  // (hooks/use-stable-callbacks). These close over the objects too, so a
+  // drag frame used to make them anew and every object drew again.
+  const worldCallbacks = useStableCallbacks({
+    commitObjectEdit,
+    onKanbanAddCard: readOnly ? undefined : onKanbanAddCard,
+    onMindMapStructural,
+    onStickyNext: readOnly ? undefined : onStickyNext,
+    stickyNextNeedsText,
+  });
+
   // Cmd+E's and Cmd+Shift+B's edits by id, for the edit API.
   const openCardDetail = useCallback(
     (id: string) => {
@@ -2419,15 +2452,6 @@ export function WhiteboardCanvas({
     };
   }, [camera.x, camera.y, camera.zoom, size.w, size.h]);
 
-  /**
-   * Memoised z-sorted view of the live object list. The previous inline
-   * `objects.slice().sort(...)` reallocated and re-sorted the full array
-   * on EVERY parent render — on a 1000-object board with a 60 Hz drag
-   * loop that's a 1000-element O(n log n) sort 60 times per second, ~600k
-   * compares/sec spent on stable order alone. Memoising on the live
-   * object array reduces the work to one sort per actual mutation.
-   */
-  const sortedObjects = useMemo(() => objects.slice().sort((a, b) => a.z - b.z), [objects]);
   // R9: hoist `.includes` → `Set.has`. The render loop walks N=1000
   // objects per render; without the Set, each check is O(M selection)
   // and tagFilter check is O(K tagFilter), making the loop O(N×(M+K))
@@ -2577,13 +2601,13 @@ export function WhiteboardCanvas({
         onConnectorPointerDown={onConnectorPointerDown}
         onObjectPointerDown={onObjectPointerDown}
         onObjectDoubleClick={onObjectDoubleClick}
-        onCommitObjectEdit={commitObjectEdit}
+        onCommitObjectEdit={worldCallbacks.commitObjectEdit}
         onObjectMutate={onObjectMutate}
         onObjectUse={onObjectUse}
-        onKanbanAddCard={readOnly ? undefined : onKanbanAddCard}
-        onMindMapStructural={onMindMapStructural}
-        onStickyNext={readOnly ? undefined : onStickyNext}
-        stickyNextNeedsText={stickyNextNeedsText}
+        onKanbanAddCard={worldCallbacks.onKanbanAddCard}
+        onMindMapStructural={worldCallbacks.onMindMapStructural}
+        onStickyNext={worldCallbacks.onStickyNext}
+        stickyNextNeedsText={worldCallbacks.stickyNextNeedsText}
         sentBadges={sentBadgeMap}
       />
 

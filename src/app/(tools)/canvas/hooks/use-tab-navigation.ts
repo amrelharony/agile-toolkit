@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import type { Camera } from "@/lib/geometry/bbox";
@@ -61,8 +61,13 @@ export function focusBoardBar(viewport: HTMLElement | null): boolean {
  * click), Tab and Shift+Tab go round its controls instead, as a dialog's
  * do: they used to select the next object, which swapped the bar for
  * another. Escape there takes focus back to the board, selection kept.
+ *
+ * The listener is bound once and reads the board through a ref when Tab
+ * is pressed: it used to be bound again on every drag frame, pan and
+ * zoom, and to sort the whole board on every press.
  */
 export function useTabNavigation(params: {
+  /** The board's objects in z order (WhiteboardCanvas's memoised sortedObjects). */
   objects: readonly ObjectLike[];
   selection: readonly string[];
   size: { w: number; h: number };
@@ -72,7 +77,9 @@ export function useTabNavigation(params: {
   /** The focusable board element (role="application"). */
   viewportRef: RefObject<HTMLElement | null>;
 }) {
-  const { objects, selection, size, camera, setSelection, setCamera, viewportRef } = params;
+  const { viewportRef } = params;
+  const latestRef = useRef(params);
+  latestRef.current = params;
 
   useEffect(() => {
     // Document, ahead of the board's window keymap, so its Escape (clear
@@ -109,8 +116,15 @@ export function useTabNavigation(params: {
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
       const viewport = viewportRef.current;
       if (!viewport || !t || !viewport.contains(t)) return;
-      if (objects.length === 0) return;
-      const ordered = objects.slice().sort((a, b) => a.z - b.z);
+      const {
+        objects: ordered,
+        selection,
+        size,
+        camera,
+        setSelection,
+        setCamera,
+      } = latestRef.current;
+      if (ordered.length === 0) return;
       const currentIdx =
         selection.length === 1 ? ordered.findIndex((o) => o.id === selection[0]) : -1;
       // Past either end: let the browser move focus out of the board.
@@ -143,5 +157,5 @@ export function useTabNavigation(params: {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [objects, selection, size.w, size.h, camera.zoom, setSelection, setCamera, viewportRef]);
+  }, [viewportRef]);
 }

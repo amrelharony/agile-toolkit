@@ -1,0 +1,215 @@
+/**
+ * Render isolation on a big board (Canvas round 2, PR 9). On a 300-object
+ * board, dragging one sticky draws that sticky on every frame and no other
+ * object at all; nor does a pan, a zoom, or a change to one object. This
+ * is the guard for every later change to the board: an object component
+ * gains only primitive props from memoised maps and callbacks that keep
+ * their identity (hooks/use-stable-callbacks), or this fails.
+ *
+ * Each object component is wrapped to count its renders by object id.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { pointerAt, stubBoardLayout } from "./touch-harness";
+import {
+  cardFixture,
+  frameFixture,
+  mindMapNodeFixture,
+  shapeFixture,
+  stickyFixture,
+  textFixture,
+} from "./object-fixtures";
+
+const { renders, counted } = vi.hoisted(() => {
+  const renders = new Map<string, number>();
+  /** The module with `name` swapped for a wrapper that counts its renders. */
+  const counted = async (load: () => Promise<unknown>, name: string) => {
+    const actual = (await load()) as Record<string, unknown>;
+    const { createElement } = await import("react");
+    const Real = actual[name] as (props: { object: { id: string } }) => null;
+    const Counted = (props: { object: { id: string } }) => {
+      renders.set(props.object.id, (renders.get(props.object.id) ?? 0) + 1);
+      return createElement(Real, props);
+    };
+    return { ...actual, [name]: Counted };
+  };
+  return { renders, counted };
+});
+
+vi.mock("@/app/(tools)/canvas/components/objects/sticky-object", (load) =>
+  counted(load, "StickyObject")
+);
+vi.mock("@/app/(tools)/canvas/components/objects/text-object", (load) =>
+  counted(load, "TextObject")
+);
+vi.mock("@/app/(tools)/canvas/components/objects/shape-object", (load) =>
+  counted(load, "ShapeObject")
+);
+vi.mock("@/app/(tools)/canvas/components/objects/frame-object", (load) =>
+  counted(load, "FrameObject")
+);
+vi.mock("@/app/(tools)/canvas/components/objects/card-object", (load) =>
+  counted(load, "CardObject")
+);
+vi.mock("@/app/(tools)/canvas/components/objects/mind-map-node", (load) =>
+  counted(load, "MindMapNode")
+);
+vi.mock("@/lib/auth/auth-provider", () => ({
+  useAuthOptional: () => ({ status: "anonymous", user: null }),
+}));
+vi.mock("@/lib/utils/toast", () => ({
+  toast: Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
+}));
+// The pinch recognisers aren't under test here.
+vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
+
+import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { WhiteboardObject, WhiteboardSticky } from "@/lib/stores/workspace-types";
+
+const BOARD = "board-1";
+const COLS = 20;
+const ROWS = 15;
+const CELL = 40;
+const SIZE = 30;
+
+/**
+ * 300 objects on a 20 x 15 grid of 40 px cells, all in view of the stubbed
+ * 800 x 600 viewport at zoom 1: mostly stickies, with text boxes, shapes,
+ * frames, cards and a mind map (a root whose children make it a parent).
+ * The sticky in the first cell, "s0", is the one dragged.
+ */
+function bigBoard(): WhiteboardObject[] {
+  const out: WhiteboardObject[] = [];
+  for (let i = 0; i < COLS * ROWS; i++) {
+    const at = {
+      boardId: BOARD,
+      x: (i % COLS) * CELL,
+      y: Math.floor(i / COLS) * CELL,
+      w: SIZE,
+      h: SIZE,
+      z: i + 1,
+    };
+    const kind = i % 30;
+    if (i > 0 && kind === 7) out.push(textFixture({ ...at, id: `t${i}` }));
+    else if (i > 0 && kind === 11) out.push(shapeFixture("rect", { ...at, id: `r${i}` }));
+    else if (i > 0 && kind === 13) out.push(frameFixture({ ...at, id: `f${i}` }));
+    else if (i > 0 && kind === 17) out.push(cardFixture({ ...at, id: `c${i}` }));
+    else if (i > 0 && (kind === 19 || kind === 23)) {
+      out.push(
+        mindMapNodeFixture({
+          ...at,
+          id: `m${i}`,
+          mindMapId: "mm",
+          ...(i === 19 ? {} : { parentNodeId: "m19" }),
+        })
+      );
+    } else out.push(stickyFixture({ ...at, id: `s${i}`, content: `Idea ${i}` }));
+  }
+  return out;
+}
+
+let restoreLayout: () => void;
+
+beforeEach(() => {
+  restoreLayout = stubBoardLayout();
+  useWorkspaceStore.setState({ whiteboardObjects: bigBoard(), whiteboardActivityLog: [] });
+  useCanvasStore.setState({
+    selection: [],
+    tool: "select",
+    editingObjectId: null,
+    camera: { x: 0, y: 0, zoom: 1 },
+    snapToGrid: false,
+    snapToObjects: true,
+    drag: null,
+    resize: null,
+    rotation: null,
+    marquee: null,
+    drawing: null,
+    tagFilter: [],
+  });
+  renders.clear();
+});
+
+afterEach(() => {
+  cleanup();
+  restoreLayout();
+});
+
+const board = () => screen.getByRole("application");
+const objectEl = (id: string) =>
+  document.querySelector(`[data-canvas-object-id="${id}"]`) as HTMLElement;
+const find = (id: string) =>
+  (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id);
+/** The ids drawn since the counts were cleared, other than `except`. */
+const othersDrawn = (...except: string[]) =>
+  Array.from(renders.keys()).filter((id) => !except.includes(id));
+
+function renderBoard() {
+  render(<WhiteboardCanvas boardId={BOARD} />);
+  // Every object is in view and drawn once.
+  expect(renders.size).toBe(COLS * ROWS);
+  renders.clear();
+}
+
+describe("a 300-object board draws only what changes", () => {
+  it("a drag of one sticky draws that sticky on each frame and nothing else", () => {
+    renderBoard();
+    // The press selects it: it draws again (selected), nothing else does.
+    fireEvent(objectEl("s0"), pointerAt("pointerdown", "mouse", 15, 15));
+    expect(useCanvasStore.getState().selection).toEqual(["s0"]);
+    expect(othersDrawn("s0")).toEqual([]);
+
+    renders.clear();
+    const frames = 12;
+    for (let i = 1; i <= frames; i++) {
+      fireEvent(board(), pointerAt("pointermove", "mouse", 15 + i * 7, 15 + i * 5));
+    }
+    // It moved, and drew with every frame.
+    expect(find("s0")?.x).toBeGreaterThan(40);
+    expect(renders.get("s0") ?? 0).toBeGreaterThanOrEqual(frames);
+    // Not one of the other 299 drew, on any frame.
+    expect(othersDrawn("s0")).toEqual([]);
+
+    fireEvent(board(), pointerAt("pointerup", "mouse", 15 + frames * 7, 15 + frames * 5));
+    expect(othersDrawn("s0")).toEqual([]);
+  });
+
+  it("a pan or a zoom (in the same detail) draws no object again", () => {
+    renderBoard();
+    act(() => useCanvasStore.getState().setCamera({ x: 6, y: 4, zoom: 1 }));
+    act(() => useCanvasStore.getState().setCamera({ x: 6, y: 4, zoom: 0.9 }));
+    act(() => useCanvasStore.getState().setCamera({ x: 0, y: 0, zoom: 1.1 }));
+    expect(othersDrawn()).toEqual([]);
+  });
+
+  it("an edit to one object (a peer's, say) draws only that object", () => {
+    renderBoard();
+    act(() => {
+      const s5 = find("s5") as WhiteboardSticky;
+      useWorkspaceStore
+        .getState()
+        .upsertWhiteboardObject({ ...s5, content: "Changed", version: s5.version + 1 });
+    });
+    expect(objectEl("s5").textContent).toContain("Changed");
+    expect(othersDrawn("s5")).toEqual([]);
+  });
+
+  it("a mind map's parent keeps its collapse toggle without drawing again", () => {
+    renderBoard();
+    act(() => useCanvasStore.getState().setSelection(["m19"]));
+    expect(screen.getByRole("button", { name: "Collapse children" })).toBeTruthy();
+    renders.clear();
+    // A sticky moves (a peer's): the map's nodes don't draw, and the
+    // parent still knows it has children.
+    act(() => {
+      const s1 = find("s1")!;
+      useWorkspaceStore
+        .getState()
+        .upsertWhiteboardObject({ ...s1, x: s1.x + 3, version: s1.version + 1 });
+    });
+    expect(othersDrawn("s1")).toEqual([]);
+    expect(screen.getByRole("button", { name: "Collapse children" })).toBeTruthy();
+  });
+});

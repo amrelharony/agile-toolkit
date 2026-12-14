@@ -31,6 +31,7 @@ import { clockOf } from "../lib/timer-clock";
 import type { CanvasUndoEffect, ClockSet, UndoToken } from "../use-undo-stack";
 import { isInlineEditable } from "./use-contextual-shortcuts";
 import { useBoardChromeStore } from "./use-board-chrome-store";
+import { useStableCallbacks } from "./use-stable-callbacks";
 import { isTextBearing, pansAsBoard, titleTabOf } from "../lib/board-hit-test";
 import { fingerOnlyPans, ignoresTouch } from "../lib/palm-rejection";
 import { canReconnectTo, isConnectable } from "../lib/connector-pick";
@@ -984,15 +985,25 @@ export function useObjectInteractions(params: {
     ]
   );
 
-  return {
+  // What every object on the board is handed (ObjectRenderer, the
+  // connector layer): one identity each for the board's life, reading the
+  // objects and the selection as they are when called
+  // (hooks/use-stable-callbacks). The handlers above close over both, and
+  // a drag frame writes the objects, so they used to be made anew on every
+  // frame and every object drew again with them.
+  const perObject = useStableCallbacks({
     onObjectPointerDown,
     onObjectDoubleClick,
-    onEditObject,
     onCommitObjectEdit,
-    onPatchStyles,
     onObjectMutate,
     onObjectUse,
     onConnectorPointerDown,
+  });
+
+  return {
+    ...perObject,
+    onEditObject,
+    onPatchStyles,
     onResizeHandlePointerDown,
     onRotateByDelta,
     onRotateStart,

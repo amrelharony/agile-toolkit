@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, type CSSProperties } from "react";
+import { memo, useMemo, type CSSProperties } from "react";
 import type { Camera, Rect, Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { ClockChange } from "../lib/widget-use";
@@ -27,9 +27,16 @@ const DIMMED_WRAPPER_STYLE: CSSProperties = {
  * and border, a sticky's 10 px), so it never covers what the object says:
  * a card's chips (owner, due day, points) run to the right along its foot.
  * Shows through to the object under it (no pointer), and stays out of an
- * export.
+ * export. Memoised as the objects are: a drag frame draws only the badge
+ * of what moved.
  */
-function SentBadge({ object: o, label }: { object: WhiteboardObject; label: string }) {
+const SentBadge = memo(function SentBadge({
+  object: o,
+  label,
+}: {
+  object: WhiteboardObject;
+  label: string;
+}) {
   return (
     <div
       data-canvas-export-ignore="true"
@@ -71,7 +78,7 @@ function SentBadge({ object: o, label }: { object: WhiteboardObject; label: stri
       </span>
     </div>
   );
-}
+});
 
 /**
  * The world-space rendering layer.
@@ -170,11 +177,12 @@ export function CanvasWorldLayer(props: {
 
   // Precompute "which mind-map nodes have at least one child" so
   // ObjectRenderer doesn't walk the object list per render to decide
-  // whether to show the collapse toggle. Rebuilt only when the
-  // objects array identity changes (Zustand swaps the ref on every
-  // mutation), which is roughly the same cadence as a layout
-  // re-render anyway.
-  const mindMapHasChildrenSet = useMemo(() => {
+  // whether to show the collapse toggle. Rebuilt whenever the objects
+  // array identity changes (Zustand swaps the ref on every mutation, a
+  // drag frame's too), so each node is handed its own boolean, never the
+  // Set: a new Set on every frame was a new prop for every object on the
+  // board, and every one of them drew again.
+  const mindMapParents = useMemo(() => {
     const out = new Set<string>();
     for (const o of objects) {
       if (o.type === "mindMapNode" && o.parentNodeId) out.add(o.parentNodeId);
@@ -253,7 +261,7 @@ export function CanvasWorldLayer(props: {
                 onMindMapStructural={onMindMapStructural}
                 onStickyNext={onStickyNext}
                 stickyNextNeedsText={stickyNextNeedsText}
-                mindMapHasChildrenSet={mindMapHasChildrenSet}
+                hasChildren={o.type === "mindMapNode" && mindMapParents.has(o.id)}
                 selfId={selfId}
                 readOnly={readOnly}
               />
@@ -275,7 +283,7 @@ export function CanvasWorldLayer(props: {
                 onMindMapStructural={onMindMapStructural}
                 onStickyNext={onStickyNext}
                 stickyNextNeedsText={stickyNextNeedsText}
-                mindMapHasChildrenSet={mindMapHasChildrenSet}
+                hasChildren={o.type === "mindMapNode" && mindMapParents.has(o.id)}
                 selfId={selfId}
                 readOnly={readOnly}
               />
