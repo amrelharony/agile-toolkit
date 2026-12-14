@@ -62,11 +62,20 @@ interface StoryPageProps {
   params: { n: string };
 }
 
+/**
+ * A year of weekly stories, the newest, is built ahead; older ones render on
+ * their first visit. Not exported: a page file may only export Next's own fields.
+ */
+const PRERENDERED_WEEKLY = 52;
+
+/** Every other number renders on demand, then is cached like the rest. */
+export const dynamicParams = true;
+
 export async function generateStaticParams(): Promise<{ n: string }[]> {
   const book = BOOK_EPISODES.map((e) => e.ep);
   let weekly: number[] = [];
   try {
-    weekly = await listReleasedEps("weekly");
+    weekly = (await listReleasedWeekly(PRERENDERED_WEEKLY)).map((s) => s.ep);
   } catch {
     // The rest render on first visit.
   }

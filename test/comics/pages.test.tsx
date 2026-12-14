@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   summaries: [] as StorySummary[],
   released: [] as number[],
   listThrows: false,
+  weeklyLimits: [] as (number | undefined)[],
   push: vi.fn(),
   extras: { quiz: null, tryTool: null } as StoryExtras,
   extrasCalls: [] as number[],
@@ -28,7 +29,11 @@ vi.mock("@/lib/comics/store", () => ({
   getStoryGuess: async () => h.guess,
   getStoryTotals: async () => h.totals,
   listStoryTotals: async () => h.totalsMap,
-  listReleasedWeekly: async (limit?: number) => (limit ? h.summaries.slice(0, limit) : h.summaries),
+  listReleasedWeekly: async (limit?: number) => {
+    h.weeklyLimits.push(limit);
+    if (h.listThrows) throw new Error("down");
+    return limit ? h.summaries.slice(0, limit) : h.summaries;
+  },
   listReleasedEps: async () => {
     if (h.listThrows) throw new Error("down");
     return h.released;
@@ -49,6 +54,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import ComicsPage, { metadata as galleryMetadata } from "@/app/(tools)/comics/page";
+import * as storyPage from "@/app/(tools)/comics/ep/[n]/page";
 import ComicStoryPage, {
   generateMetadata as storyMetadata,
   generateStaticParams as storyParams,
@@ -118,6 +124,7 @@ beforeEach(() => {
   h.summaries = [];
   h.released = [];
   h.listThrows = false;
+  h.weeklyLimits = [];
   h.push.mockClear();
   h.extras = { quiz: null, tryTool: null };
   h.extrasCalls = [];
@@ -1069,9 +1076,19 @@ describe("a story's guess, Seen this at work and Try it this week", () => {
 
 describe("static generation", () => {
   it("prerenders every book episode, so an outage can't lose a printed link", async () => {
-    h.released = [27, 28];
+    h.summaries = [summary(28, "Newer"), summary(27, "Older")];
     const eps = (await storyParams()).map((p) => Number(p.n));
-    expect(eps).toEqual([...BOOK_EPISODES.map((e) => e.ep), 27, 28]);
+    expect(eps).toEqual([...BOOK_EPISODES.map((e) => e.ep), 28, 27]);
+  });
+
+  it("prerenders only the newest 52 weekly stories; the rest render when first asked for", async () => {
+    // Newest first, as listReleasedWeekly answers: 1626 down to 27.
+    h.summaries = Array.from({ length: 1600 }, (_, i) => summary(1626 - i, `Story ${1626 - i}`));
+    const eps = (await storyParams()).map((p) => Number(p.n));
+    expect(eps).toHaveLength(26 + 52);
+    expect(eps.slice(26)).toEqual(Array.from({ length: 52 }, (_, i) => 1626 - i));
+    expect(h.weeklyLimits).toEqual([52]);
+    expect(storyPage.dynamicParams).not.toBe(false);
   });
 
   it("falls back to the book alone if the weekly list fails", async () => {
