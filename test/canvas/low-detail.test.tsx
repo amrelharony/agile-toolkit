@@ -233,6 +233,48 @@ describe("on the board", () => {
     }
   });
 
+  it("measures a long Auto note's fit once, not on every frame of a pan", () => {
+    // Text past what the fit's answers hold (20,000 characters): kept by
+    // the note itself, a pan at low detail measures it no more.
+    resetFitTextForTest();
+    let measured = 0;
+    const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight");
+    Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+      configurable: true,
+      get(this: HTMLElement) {
+        if (!this.hasAttribute("data-fit-text-measurer")) return 0;
+        measured += 1;
+        const size = parseFloat(this.style.fontSize);
+        const perLine = Math.max(1, Math.floor(parseFloat(this.style.width) / (size * 0.5)));
+        const lines = Math.ceil((this.textContent ?? "").length / perLine);
+        return Math.ceil(lines * size * parseFloat(this.style.lineHeight));
+      },
+    });
+    try {
+      const pasted = "A retro note that goes on and on. ".repeat(700);
+      expect(pasted.length).toBeGreaterThan(20_000);
+      useWorkspaceStore.setState({
+        whiteboardObjects: [
+          stickyFixture({ id: "long", boardId: BOARD, w: 600, h: 450, content: pasted }),
+        ],
+      });
+      render(<WhiteboardCanvas boardId={BOARD} />);
+      zoom(0.2);
+      expect(brief("long")).not.toBeNull();
+      const once = measured;
+      expect(once).toBeGreaterThan(0);
+      for (let x = 10; x <= 50; x += 10) {
+        act(() => useCanvasStore.getState().setCamera({ x, y: 0, zoom: 0.2 }));
+      }
+      expect(measured).toBe(once);
+      expect(brief("long")).not.toBeNull();
+    } finally {
+      if (own) Object.defineProperty(HTMLElement.prototype, "scrollHeight", own);
+      else Reflect.deleteProperty(HTMLElement.prototype, "scrollHeight");
+      resetFitTextForTest();
+    }
+  });
+
   it("an export draws them in full at any zoom", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
     zoom(0.1);

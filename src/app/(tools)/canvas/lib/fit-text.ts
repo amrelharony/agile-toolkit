@@ -272,8 +272,41 @@ export function stickyFitBox(o: StickyText, auto = o.fontSize === undefined): Fi
  * Auto would draw it at, whatever size it has now.
  */
 export function stickyDrawnFontSize(o: StickyText, auto = o.fontSize === undefined): number {
-  return fitText(stickyFitBox(o, auto)).fontSize;
+  if (auto !== (o.fontSize === undefined)) return fitText(stickyFitBox(o, auto)).fontSize;
+  const held = drawnSizes.get(o);
+  if (
+    held &&
+    held.fonts === fontsEpoch &&
+    held.content === o.content &&
+    held.w === o.w &&
+    held.h === o.h &&
+    held.fontSize === o.fontSize &&
+    held.fontFamily === o.fontFamily
+  ) {
+    return held.size;
+  }
+  const size = fitText(stickyFitBox(o, auto)).fontSize;
+  drawnSizes.set(o, {
+    fonts: fontsEpoch,
+    content: o.content,
+    w: o.w,
+    h: o.h,
+    fontSize: o.fontSize,
+    fontFamily: o.fontFamily,
+    size,
+  });
+  return size;
 }
+
+/**
+ * Each note's drawn size, kept by the note itself (a store object is one
+ * version of it, never changed in place) with what it was worked out
+ * from: low detail asks for every visible note on every frame of a pan or
+ * a zoom, and the answers above hold no long text and only so many notes,
+ * so a note past either would be measured again each frame. Held here it
+ * is measured once per version, its length whatever it is.
+ */
+let drawnSizes = new WeakMap<object, StickyText & { fonts: number; size: number }>();
 
 /**
  * Whether sticky `o`'s text, as drawn, is under STICKY_BRIEF_TEXT_PX on
@@ -290,6 +323,7 @@ export function stickyDrawnTextTooSmall(o: StickyText, zoom: number): boolean {
 /** Forget every answer and the measuring box (tests). */
 export function resetFitTextForTest() {
   answers.clear();
+  drawnSizes = new WeakMap();
   measurer?.remove();
   measurer = null;
   watchingFonts = false;
