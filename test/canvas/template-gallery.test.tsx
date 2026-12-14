@@ -103,6 +103,25 @@ describe("the category filter", () => {
     expect(screen.queryByRole("button", { name: "Swimlane" })).toBeNull();
   });
 
+  it("says so when Custom has nothing to show, rather than an empty heading", () => {
+    render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
+    pickCategory("custom");
+    expect(screen.queryByRole("region", { name: "Custom" })).toBeNull();
+    expect(screen.getByText(/No saved templates yet/)).toBeTruthy();
+    // A saved one that the search doesn't match.
+    act(() =>
+      useWorkspaceStore.getState().upsertWhiteboardSavedTemplate({
+        id: "wbt_1",
+        name: "Team ritual",
+        objects: [stickyFixture({ id: "s", boardId: "" })],
+        createdAt: "2026-12-01T00:00:00.000Z",
+      })
+    );
+    fireEvent.change(screen.getByLabelText("Search templates"), { target: { value: "zzz" } });
+    expect(screen.queryByRole("region", { name: "Custom" })).toBeNull();
+    expect(screen.getByText("No templates match your search.")).toBeTruthy();
+  });
+
   it("files a saved template under its category and under Custom", () => {
     const ws = useWorkspaceStore.getState();
     ws.upsertWhiteboardSavedTemplate({

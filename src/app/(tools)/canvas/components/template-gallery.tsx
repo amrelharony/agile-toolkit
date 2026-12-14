@@ -238,7 +238,9 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
         (t.category !== null && CATEGORY_LABEL[t.category].toLowerCase().includes(q))
       );
     });
-    if (filter === "custom") return [{ id: "custom", label: "Custom", entries: shown }];
+    if (filter === "custom") {
+      return shown.length > 0 ? [{ id: "custom", label: "Custom", entries: shown }] : [];
+    }
     const out = TEMPLATE_CATEGORIES.map((c) => ({
       id: c.id as string,
       label: c.label,
@@ -383,7 +385,11 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
 
       {/* Only when the live boards above don't match either. */}
       {sections.length === 0 && liveMatches === 0 && (
-        <p className="text-xs text-sub italic py-4 text-center">No templates match your search.</p>
+        <p className="text-xs text-sub italic py-4 text-center">
+          {filter === "custom" && counts.get("custom") === 0 && !search.trim()
+            ? "No saved templates yet. Save a board as one from Share, Save as template."
+            : "No templates match your search."}
+        </p>
       )}
       {sections.map((section) => {
         const headingId = `${cardId}-${section.id}`;
