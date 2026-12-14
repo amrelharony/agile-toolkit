@@ -399,8 +399,9 @@ describe("on a tablet (a touch screen, not compact)", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
     act(() => useCanvasStore.getState().setTool("connector"));
     expect(slot()).toHaveTextContent("Tap the source object, then the target");
-    // The banner (click, Esc, no button) is for a mouse only.
-    expect(screen.getByTestId("connector-banner")).toHaveClass("pointer-coarse:hidden");
+    // The banner (click, Esc, no button) is for a mouse only, and gives
+    // way to the slot in its place.
+    expect(screen.queryByTestId("connector-banner")).toBeNull();
     tap(stickyEl(0), 150, 150);
     expect(slot()).toHaveTextContent("Tap a second object");
     const cancel = within(slot()!).getByRole("button", { name: "Cancel the connector" });

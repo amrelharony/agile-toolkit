@@ -318,6 +318,23 @@ describe("a timer on the board", () => {
     expect(timesUp).not.toHaveBeenCalled();
   });
 
+  it("takes the connector banner's place while it says time's up, and gives it back", () => {
+    renderBoard([timer({ label: "Retro", running: true, startedAt: Date.now() - 100_000 })]);
+    act(() => useCanvasStore.getState().setTool("connector"));
+    expect(screen.getByTestId("connector-banner")).toBeInTheDocument();
+    act(() => {
+      useWorkspaceStore
+        .getState()
+        .upsertWhiteboardObject({ ...live(), ...TIMER_FINISHED, version: live().version + 1 });
+    });
+    // One pill at the bottom centre, not two over each other.
+    expect(slot()).toHaveTextContent("Time's up · Retro");
+    expect(screen.queryByTestId("connector-banner")).toBeNull();
+    fireEvent.click(within(slot()!).getByRole("button", { name: "+1m, add a minute" }));
+    expect(slot()).toBeNull();
+    expect(screen.getByTestId("connector-banner")).toBeInTheDocument();
+  });
+
   it("goes back to its length with Reset, and the red goes", () => {
     renderBoard([timer({ remainingSec: 0 })]);
     press("Reset timer");

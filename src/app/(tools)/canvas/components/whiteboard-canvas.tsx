@@ -2715,7 +2715,12 @@ export function WhiteboardCanvas({
         onPatchStyles={onPatchStyles}
       />
 
-      <ConnectorBanner tool={tool} pendingConnectorFromId={pendingConnectorFromId} />
+      {/* In the status slot's place (CONNECTOR_BANNER_PLACE): it gives way
+          while the slot shows something (a timer's time up comes with a
+          mouse too), and is back once that goes. */}
+      {!boardStatus && (
+        <ConnectorBanner tool={tool} pendingConnectorFromId={pendingConnectorFromId} />
+      )}
 
       {/* The status slot takes the hint's place while it shows (Select
           more, a compact board's every status), and the connector banner
