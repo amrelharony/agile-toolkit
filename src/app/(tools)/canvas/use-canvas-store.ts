@@ -82,6 +82,12 @@ export interface DragState {
    * selection in Select more. `at`: where a tap that edits a table landed
    * (world coords), so the cell under it opens (editPoint). */
   tap?: { edit?: string; at?: Vec2; remove?: string[] };
+  /**
+   * The z a dragged object takes as the drag starts moving, when it
+   * changes: a frame goes under what it carries (lib/frame-membership),
+   * so all of it shows over the frame wherever it lands.
+   */
+  zAtStart?: Record<string, number>;
 }
 
 export interface ResizeState {

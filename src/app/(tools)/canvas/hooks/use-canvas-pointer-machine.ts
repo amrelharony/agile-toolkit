@@ -42,7 +42,7 @@ import {
 } from "../use-canvas-store";
 import { liveDrop, type StoryMove } from "../lib/live-boards";
 import { columnIndexAt, kanbanAt, withKanbanColumn } from "../lib/kanban-columns";
-import { placedNew, withFrameId } from "../lib/frame-membership";
+import { frameDropChange, placedNew, withFrameId } from "../lib/frame-membership";
 import { moveSprintStories } from "../lib/live-card-writer";
 import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
@@ -1278,8 +1278,11 @@ export function useCanvasPointerMachine(params: {
       const now = new Date().toISOString();
       for (const id of ids) {
         const initial = drag.initialRects[id];
-        const obj = byId.get(id);
-        if (!obj) continue;
+        const found = byId.get(id);
+        if (!found) continue;
+        // A frame under what it carries, from the drag's first move.
+        const z = drag.zAtStart?.[id];
+        const obj = z === undefined || z === found.z ? found : { ...found, z };
         const nx = initial.x + dx;
         const ny = initial.y + dy;
         // Freehand ink lives in world-absolute `points`; translate
@@ -2047,6 +2050,41 @@ export function useCanvasPointerMachine(params: {
                 }
               }
             }
+          // ─── Into and out of frames (lib/frame-membership) ──────────
+          // What moved is in the frame it landed in (its frameId), and
+          // goes up over a frame drawn over where it landed, so it shows
+          // there. A kanban's hold comes first, above. One step with the
+          // drag's.
+          const frameUpdates: WhiteboardObject[] = [];
+          if (!readOnly && movedAny) {
+            const byIdNow = new Map(objectsById);
+            for (const u of cardUpdates) byIdNow.set(u.id, u);
+            const board = Array.from(byIdNow.values());
+            const stamp = new Date().toISOString();
+            for (const id of ids) {
+              const cur = byIdNow.get(id);
+              if (!cur) continue;
+              const change = frameDropChange(cur, board, byIdNow);
+              if (!change) continue;
+              const next = {
+                ...cur,
+                frameId: change.frameId,
+                ...(change.raise ? { z: claimNextZ(topZRef) } : {}),
+              } as WhiteboardObject;
+              const at = cardUpdates.findIndex((u) => u.id === id);
+              if (at >= 0) cardUpdates[at] = next;
+              else frameUpdates.push({ ...next, version: cur.version + 1, updatedAt: stamp });
+            }
+            // Move frame alone (the More sheet's) is used up by the move.
+            const chrome = useBoardChromeStore.getState();
+            if (chrome.frameAloneId && ids.includes(chrome.frameAloneId)) {
+              chrome.setFrameAloneId(null);
+            }
+          }
+          if (frameUpdates.length > 0) {
+            drag.step?.start();
+            upsertMany(frameUpdates);
+          }
           if (cardUpdates.length > 0) {
             // A press that never moved recorded no step yet: the drop's
             // change still needs one.
@@ -2414,6 +2452,7 @@ export function useCanvasPointerMachine(params: {
       viewportRef,
       dragGuidesRef,
       wetInkApiRef,
+      topZRef,
     ]
   );
 

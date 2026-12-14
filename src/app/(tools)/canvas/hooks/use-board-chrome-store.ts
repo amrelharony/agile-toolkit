@@ -66,6 +66,10 @@ export type BoardSheetId =
  *  - `findOpen` — the Find bar, open or not. Beside the one sheet rather
  *    than in its slot: opening Find closes nothing, and a sheet opening
  *    (a comment pin found with it) leaves the search as it was.
+ *  - `frameAloneId` — the More sheet's "Move frame alone": the frame
+ *    whose next drag leaves what it holds where it is (a finger's Alt-
+ *    drag), once. The status slot says so with a Cancel; the drag that
+ *    moves it uses it up, and so does the frame leaving the selection.
  *  - `dockColumn` — the compact board's dock stands as a column down its
  *    side (use-board-bottom-row: the board is wider than it is tall).
  *    Sheets then open as side sheets beside it, whatever the screen's
@@ -81,6 +85,7 @@ interface BoardChromeState {
   commentThreadId: string | null;
   cardDetailId: string | null;
   findOpen: boolean;
+  frameAloneId: string | null;
   dockColumn: boolean;
   setSelectMore: (v: boolean) => void;
   setKeepToolLocked: (v: boolean) => void;
@@ -95,6 +100,7 @@ interface BoardChromeState {
   /** Open a card's details, or close them with null. */
   openCardDetail: (cardId: string | null) => void;
   setFindOpen: (open: boolean) => void;
+  setFrameAloneId: (id: string | null) => void;
   setDockColumn: (column: boolean) => void;
 }
 
@@ -112,6 +118,7 @@ export const useBoardChromeStore = create<BoardChromeState>()((set, get) => ({
   boardPointer: null,
   ...NO_SHEET,
   findOpen: false,
+  frameAloneId: null,
   dockColumn: false,
   setSelectMore: (v) => set({ selectMore: v }),
   setKeepToolLocked: (v) => set({ keepToolLocked: v }),
@@ -151,6 +158,9 @@ export const useBoardChromeStore = create<BoardChromeState>()((set, get) => ({
   },
   setFindOpen: (open) => {
     if (get().findOpen !== open) set({ findOpen: open });
+  },
+  setFrameAloneId: (id) => {
+    if (get().frameAloneId !== id) set({ frameAloneId: id });
   },
   setDockColumn: (column) => {
     if (get().dockColumn !== column) set({ dockColumn: column });

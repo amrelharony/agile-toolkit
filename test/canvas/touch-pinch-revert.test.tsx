@@ -21,6 +21,7 @@ vi.mock("@/lib/utils/toast", () => ({
 vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { useOpenCanvasActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useUndoAvailability } from "@/app/(tools)/canvas/use-undo-stack";
@@ -185,7 +186,7 @@ describe("a pen's gesture isn't a finger's", () => {
 });
 
 describe("what goes back with it", () => {
-  it("a Story map frame and the cards it carries; what lies on a plain frame stays put", () => {
+  it("a Story map frame and the cards it carries", () => {
     const map = frameFixture({
       id: "map",
       boardId: BOARD,
@@ -212,16 +213,33 @@ describe("what goes back with it", () => {
     expect(find("map__c2")).toMatchObject({ x: 560, y: 150 });
   });
 
-  it("a plain frame alone: the sticky on it was never moved, so it isn't written", () => {
+  it("a plain frame and what it holds (Canvas round 2, PR 10)", () => {
     const plain = frameFixture({ id: "plain", boardId: BOARD, x: 50, y: 300, w: 300, h: 200 });
     const onIt = stickyFixture({ id: "on-it", boardId: BOARD, x: 80, y: 340, w: 60, h: 60, z: 2 });
     renderBoard([plain, onIt]);
     press(tabEl("plain"), "touch", 60, 290);
     move("touch", 100, 310);
     expect(find("plain")).toMatchObject({ x: 90, y: 320 });
+    expect(find("on-it")).toMatchObject({ x: 120, y: 360 });
+    pinch();
+    expect(find("plain")).toMatchObject({ x: 50, y: 300 });
+    expect(find("on-it")).toMatchObject({ x: 80, y: 340 });
+  });
+
+  it("a plain frame moved alone: the sticky on it was never moved, so it isn't written", () => {
+    const plain = frameFixture({ id: "plain", boardId: BOARD, x: 50, y: 300, w: 300, h: 200 });
+    const onIt = stickyFixture({ id: "on-it", boardId: BOARD, x: 80, y: 340, w: 60, h: 60, z: 2 });
+    renderBoard([plain, onIt]);
+    // The More sheet's Move frame alone, for the selected frame.
+    act(() => useCanvasStore.getState().setSelection(["plain"]));
+    act(() => useBoardChromeStore.getState().setFrameAloneId("plain"));
+    press(tabEl("plain"), "touch", 60, 290);
+    move("touch", 100, 310);
+    expect(find("plain")).toMatchObject({ x: 90, y: 320 });
     pinch();
     expect(find("plain")).toMatchObject({ x: 50, y: 300 });
     expect(find("on-it")).toEqual(onIt);
+    act(() => useBoardChromeStore.getState().setFrameAloneId(null));
   });
 
   it("a freehand stroke's points", () => {

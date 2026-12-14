@@ -59,8 +59,9 @@ const liveObjects = () => useWorkspaceStore.getState().whiteboardObjects ?? [];
 
 /**
  * What a drag, resize or rotate changes: place, size, rotation, and a
- * freehand stroke's points. Connectors have none of their own to put
- * back; they follow the objects they join.
+ * freehand stroke's points, and the z a dragged frame takes under what it
+ * carries. Connectors have none of their own to put back; they follow the
+ * objects they join.
  */
 function sameGeometry(a: WhiteboardObject, b: WhiteboardObject): boolean {
   return (
@@ -68,6 +69,7 @@ function sameGeometry(a: WhiteboardObject, b: WhiteboardObject): boolean {
     a.y === b.y &&
     a.w === b.w &&
     a.h === b.h &&
+    a.z === b.z &&
     a.rotation === b.rotation &&
     (a.type !== "freehand" || b.type !== "freehand" || a.points === b.points)
   );
@@ -81,6 +83,7 @@ function withGeometryOf(now: WhiteboardObject, was: WhiteboardObject, at: string
     y: was.y,
     w: was.w,
     h: was.h,
+    z: was.z,
     rotation: was.rotation,
     version: now.version + 1,
     updatedAt: at,
