@@ -469,30 +469,67 @@ describe("on the board", () => {
       Object.defineProperty(window, "innerHeight", { configurable: true, value: 812 });
     });
 
+    const openMore = () =>
+      fireEvent.click(
+        within(screen.getByRole("toolbar", { name: "Selection" })).getByRole("button", {
+          name: "More",
+        })
+      );
+
     it("the More sheet has the round's action, at 44 px", () => {
-      setBoard([vote], ["v"]);
-      renderBoard();
-      fireEvent.click(
-        within(screen.getByRole("toolbar", { name: "Selection" })).getByRole("button", {
-          name: "More",
-        })
-      );
-      const more = screen.getByTestId("more-sheet");
-      const section = within(more).getByRole("region", { name: "Vote" });
-      const reveal = within(section).getByRole("button", { name: "Reveal votes" });
-      expect(reveal.className).toMatch(/min-h-11|h-11/);
-      fireEvent.click(reveal);
-      expect(find("v")).toMatchObject({ revealed: true });
-      // Closed as it acts; opened again, the round's next action.
-      fireEvent.click(
-        within(screen.getByRole("toolbar", { name: "Selection" })).getByRole("button", {
-          name: "More",
-        })
-      );
-      fireEvent.click(
-        within(screen.getByTestId("more-sheet")).getByRole("button", { name: "New round" })
-      );
-      expect(find("v")).toMatchObject({ revealed: false, votes: {}, round: 1 });
+      let t = 50_000;
+      const now = vi.spyOn(Date, "now").mockImplementation(() => t);
+      try {
+        setBoard([vote], ["v"]);
+        renderBoard();
+        openMore();
+        const more = screen.getByTestId("more-sheet");
+        const section = within(more).getByRole("region", { name: "Vote" });
+        const reveal = within(section).getByRole("button", { name: "Reveal votes" });
+        expect(reveal.className).toMatch(/min-h-11|h-11/);
+        fireEvent.click(reveal);
+        expect(find("v")).toMatchObject({ revealed: true });
+        // Closed as it acts; opened again a moment on, the round's next action.
+        t += 2_000;
+        openMore();
+        fireEvent.click(
+          within(screen.getByTestId("more-sheet")).getByRole("button", { name: "New round" })
+        );
+        expect(find("v")).toMatchObject({ revealed: false, votes: {}, round: 1 });
+      } finally {
+        now.mockRestore();
+      }
+    });
+
+    it("New round in the More sheet waits out a teammate's reveal landing under the thumb", () => {
+      let t = 50_000;
+      const now = vi.spyOn(Date, "now").mockImplementation(() => t);
+      try {
+        setBoard([vote], ["v"]);
+        renderBoard();
+        openMore();
+        expect(
+          within(screen.getByTestId("more-sheet")).getByRole("button", { name: "Reveal votes" })
+        ).toBeInTheDocument();
+        // A co-facilitator's Reveal lands first: the tile is New round now.
+        act(() => useWorkspaceStore.setState({ whiteboardObjects: [{ ...vote, revealed: true }] }));
+        t += 300;
+        fireEvent.click(
+          within(screen.getByTestId("more-sheet")).getByRole("button", { name: "New round" })
+        );
+        // Taken as the Reveal it was meant for: the round stays, to be read.
+        expect(find("v")).toMatchObject({ revealed: true, votes: { ana: "3", sam: "5" } });
+        expect(undo.last).toBeNull();
+        // A second on, New round is meant as one.
+        t += 1_000;
+        openMore();
+        fireEvent.click(
+          within(screen.getByTestId("more-sheet")).getByRole("button", { name: "New round" })
+        );
+        expect(find("v")).toMatchObject({ revealed: false, votes: {}, round: 1 });
+      } finally {
+        now.mockRestore();
+      }
     });
 
     it("the Style sheet has the round and the scale as titled rows, 44 px, beside Amr", () => {

@@ -60,6 +60,7 @@ import { isHoldingFrame } from "../lib/frame-membership";
 import { mindMapActionChangesTree } from "../hooks/use-mind-map-structural";
 import { isSendable } from "../lib/canvas-handoffs";
 import { newRoundPatch } from "../lib/vote-stats";
+import { useNewRoundTooSoon } from "../hooks/use-new-round-guard";
 import { useCanvasStore } from "../use-canvas-store";
 import { keepProportionsShown, keepsShapeByDefault } from "../lib/resize-proportions";
 import { useTableEdit } from "../hooks/use-table-edit";
@@ -366,6 +367,13 @@ export function MoreSheet({
   const table = one?.type === "table" ? one : null;
   const votes = selection.filter((o): o is WhiteboardVoting => o.type === "voting");
   const hiddenVotes = votes.filter((v) => !v.revealed);
+  // Reveal turns into New round under the thumb as a teammate's reveal
+  // lands while this is open: a tap as it does is Reveal's, and clears
+  // nobody's votes (it only closes the sheet, as Reveal would).
+  const newRoundTooSoon = useNewRoundTooSoon(
+    votes.length > 0 && hiddenVotes.length === 0,
+    votes.map((v) => v.id)
+  );
   const setReconnecting = useCanvasStore((s) => s.setReconnecting);
   const grouped = selection.some((o) => o.groupId);
   const bookmarked = !!frame && (bookmarks ?? []).includes(frame.id);
@@ -588,9 +596,10 @@ export function MoreSheet({
                 <Tile
                   label="New round"
                   icon={RotateCcw}
-                  onClick={run(() =>
-                    edit.patchStyles(votes.map((v) => ({ id: v.id, patch: newRoundPatch(v) })))
-                  )}
+                  onClick={run(() => {
+                    if (newRoundTooSoon()) return;
+                    edit.patchStyles(votes.map((v) => ({ id: v.id, patch: newRoundPatch(v) })));
+                  })}
                 />
               )}
             </Section>
