@@ -3099,7 +3099,7 @@ export function WhiteboardCanvas({
           }
           onExit={() => setPresentationFrameIndex(null)}
           viewportRef={viewportRef}
-          laserOn={tool === "laser"}
+          laserOn={!readOnly && tool === "laser"}
           onLaserToggle={readOnly ? undefined : toggleLaser}
         />
       )}

@@ -29,7 +29,6 @@ import { cn } from "@/lib/utils";
 import { BOARD_Z } from "../lib/layers";
 import { DRAG_SLOP_PX } from "../lib/gesture-constants";
 import { ignoresTouch } from "../lib/palm-rejection";
-import { useCanvasStore } from "../use-canvas-store";
 
 /** How far a finger travels sideways for a swipe to change the frame, px. */
 export const PRESENT_SWIPE_PX = 48;
@@ -65,15 +64,17 @@ interface SwipeMemo {
  * frame, right to the previous; a tap (finger or pen) on an edge zone
  * (PRESENT_EDGE_ATTR) steps that way. A mouse is left alone, its look and
  * keys as they were; a palm under a pen and a pinch's fingers do nothing.
- * Nor does a press with the Laser on: it points, and the bar's arrows step.
+ * Nor does a press with the Laser on (`laserOn`): it points, and the bar's
+ * arrows step.
  */
 export function usePresentationSwipe(
   viewportRef: RefObject<HTMLElement | null> | undefined,
   onPrev: () => void,
-  onNext: () => void
+  onNext: () => void,
+  laserOn = false
 ) {
-  const steps = useRef({ onPrev, onNext });
-  steps.current = { onPrev, onNext };
+  const steps = useRef({ onPrev, onNext, laserOn });
+  steps.current = { onPrev, onNext, laserOn };
   // A stand-in ref while there's no viewport: binds to nothing.
   const none = useRef<HTMLElement | null>(null);
   useGesture(
@@ -91,7 +92,7 @@ export function usePresentationSwipe(
               pointerType === "mouse" ||
               pointerType === "" ||
               ignoresTouch(pointerType) ||
-              useCanvasStore.getState().tool === "laser",
+              steps.current.laserOn,
             swipes: pointerType === "touch",
             edge: zone === "prev" ? -1 : zone === "next" ? 1 : 0,
           };
@@ -235,7 +236,7 @@ function PresentationModeImpl({
   onLaserToggle,
 }: PresentationModeProps) {
   // No frames, nothing to step through.
-  usePresentationSwipe(frames.length > 0 ? viewportRef : undefined, onPrev, onNext);
+  usePresentationSwipe(frames.length > 0 ? viewportRef : undefined, onPrev, onNext, laserOn);
 
   // Window-level keys are handled in whiteboard-canvas.tsx; here we
   // also handle them as a safety net in case focus is inside the
@@ -335,9 +336,16 @@ function PresentationModeImpl({
         background: "radial-gradient(circle at center, transparent 40%, rgba(0,0,0,0.55) 100%)",
       }}
     >
-      {/* A finger's way to step, beside the swipe: a tap down either side. */}
-      <EdgeZone edge="prev" can={index > 0} />
-      <EdgeZone edge="next" can={index < frames.length - 1} />
+      {/* A finger's way to step, beside the swipe: a tap down either side.
+          Not while the Laser is on: a finger there points, as it does
+          anywhere on the board (the strips would take its press, and step
+          nothing either), and the bar's arrows step. */}
+      {!laserOn && (
+        <>
+          <EdgeZone edge="prev" can={index > 0} />
+          <EdgeZone edge="next" can={index < frames.length - 1} />
+        </>
+      )}
 
       {/* Control bar at the bottom-centre, clear of Amr (BAR_BOX) */}
       <div className={BAR_BOX} data-testid="presentation-bar-box">
