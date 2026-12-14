@@ -349,6 +349,10 @@ describe("the gallery's cards", () => {
     const card = screen.getByRole("button", { name: "Sailboat" });
     const thumb = card.querySelector("[data-template-thumbnail]")!;
     expect(thumb.getAttribute("aria-hidden")).toBe("true");
+    // On the board's dark ground, which its ink and pastels are made for,
+    // even where the dialog opens on the comic's paper, outside the board.
+    expect(thumb.className).toContain("board-stage");
+    expect(thumb.className).toContain("bg-bg");
     // Four tinted frames (each with its name tab), their stickies, the header and the timer.
     expect(thumb.querySelectorAll("rect").length).toBeGreaterThanOrEqual(4 * 2 + 4);
     expect(document.querySelectorAll("[data-template-thumbnail] svg")).toHaveLength(

@@ -12,6 +12,10 @@ import { cn } from "@/lib/utils";
  * line of its ink, and widgets a dark box. Decorative: the card's name
  * says what the template is.
  *
+ * It sits on the board's own ground (`board-stage`), which stays dark on
+ * the comic's paper: a template's light ink and pastels are made for it,
+ * and the centred dialog on wider screens opens outside the board.
+ *
  * Drawn from the objects once and kept (a WeakMap on the array), so the
  * gallery opening again, or re-rendering, redraws nothing; the built-in
  * templates' arrays are themselves kept (templatePreview).
@@ -249,7 +253,10 @@ export const TemplateThumbnail = memo(function TemplateThumbnail({
     <span
       aria-hidden="true"
       data-template-thumbnail=""
-      className={cn("block rounded-md border border-border bg-bg overflow-hidden", className)}
+      className={cn(
+        "board-stage block rounded-md border border-border bg-bg overflow-hidden",
+        className
+      )}
     >
       {drawn && (
         <svg
