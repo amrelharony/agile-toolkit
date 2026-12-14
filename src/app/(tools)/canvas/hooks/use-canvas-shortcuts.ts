@@ -28,7 +28,7 @@ import { isDialogOpen } from "@/lib/notify/dialog-open";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
-import { normalizedRect, rectUnion, type Camera, type Rect, type Vec2 } from "@/lib/geometry/bbox";
+import type { Camera, Rect, Vec2 } from "@/lib/geometry/bbox";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import { fitRectsInto } from "../lib/board-safe-rect";
 import { canvasAuthor } from "../lib/canvas-author";
@@ -56,6 +56,7 @@ import {
 import { objectLink, openWebLink } from "../lib/object-link";
 import { styleOf, stylePatchFor } from "../lib/style-clip";
 import { stepZ } from "../lib/z-step";
+import { selectionBox } from "../lib/selection-box";
 import { focusBoardBar } from "./use-tab-navigation";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
@@ -778,10 +779,9 @@ export function useCanvasShortcuts(params: {
       }),
       // Viewers too: it only moves their own view.
       zoomToSelection: () => {
-        const chosen = selectedNow();
-        if (chosen.length === 0) return;
-        const box = chosen.map(normalizedRect).reduce((a, b) => rectUnion(a, b));
-        latestRef.current.fitRect?.(box, 0.2, ZOOM_TO_SELECTION_MAX);
+        // A connector by the objects it joins (lib/selection-box).
+        const box = selectionBox(selectedNow(), byIdNow());
+        if (box) latestRef.current.fitRect?.(box, 0.2, ZOOM_TO_SELECTION_MAX);
       },
       openLink: () => {
         const chosen = selectedNow();

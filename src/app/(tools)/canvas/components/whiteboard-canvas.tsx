@@ -91,6 +91,7 @@ import { WetInkLayer, type WetInkApi } from "./wet-ink-layer";
 import { useCanvasTouchGestures } from "../hooks/use-canvas-touch-gestures";
 import { useBoardPinchGuard } from "../hooks/use-board-pinch-guard";
 import { CanvasObjectMenu, type ObjectMenuApi } from "./canvas-object-menu";
+import { selectionBox } from "../lib/selection-box";
 import { ShortcutsSheet } from "./shortcuts-sheet";
 import { topLockedAt } from "../lib/locked-background";
 import { CanvasTouchTips } from "./canvas-touch-tips";
@@ -1830,11 +1831,11 @@ export function WhiteboardCanvas({
     if (!rect || !api) return;
     const s = useCanvasStore.getState();
     const byId = objectsByIdRef.current;
-    let box: Rect | null = null;
-    for (const id of s.selection) {
-      const o = byId.get(id);
-      if (o) box = box ? rectUnion(box, normalizedRect(o)) : normalizedRect(o);
-    }
+    // A connector by the objects it joins (lib/selection-box).
+    const box = selectionBox(
+      s.selection.flatMap((id) => byId.get(id) ?? []),
+      byId
+    );
     const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
     if (box && canOpenObjectMenu()) {
       const mid = worldToScreen({ x: box.x + box.w / 2, y: box.y + box.h / 2 }, s.camera);

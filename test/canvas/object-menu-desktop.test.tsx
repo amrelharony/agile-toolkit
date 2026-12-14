@@ -16,6 +16,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { cardFixture, stickyFixture } from "./object-fixtures";
+import { makeConnector } from "@/app/(tools)/canvas/lib/create-object";
 import { pointerAt, stubBoardLayout } from "./touch-harness";
 import { FORCE_COMPACT_ATTR, FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
 
@@ -416,5 +417,18 @@ describe("the keyboard", () => {
     expect(state().camera).not.toEqual(before);
     // No closer than twice the size.
     expect(state().camera.zoom).toBeLessThanOrEqual(2);
+  });
+
+  it("Shift+2 on a connector zooms to what it joins", () => {
+    const link = makeConnector({ boardId: BOARD, z: 3, id: "link" }, { fromId: "s1", toId: "s2" });
+    setBoard([s1, s2, link], ["link"]);
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    fireEvent.keyDown(board(), { key: "@", shiftKey: true, code: "Digit2" });
+    const { x, y, zoom } = state().camera;
+    expect(zoom).not.toBe(1);
+    // The middle of s1 and s2 (300, 250) is in the middle of the view.
+    const size = board().getBoundingClientRect();
+    expect(x + size.width / 2 / zoom).toBeCloseTo(300, 0);
+    expect(y + size.height / 2 / zoom).toBeCloseTo(250, 0);
   });
 });

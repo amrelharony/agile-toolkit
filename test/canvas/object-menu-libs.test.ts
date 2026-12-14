@@ -5,6 +5,8 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stepZ } from "@/app/(tools)/canvas/lib/z-step";
+import { selectionBox } from "@/app/(tools)/canvas/lib/selection-box";
+import { makeConnector } from "@/app/(tools)/canvas/lib/create-object";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { stylePatchFor, styleOf } from "@/app/(tools)/canvas/lib/style-clip";
 import { objectLink, openWebLink, webLink } from "@/app/(tools)/canvas/lib/object-link";
@@ -109,6 +111,30 @@ describe("stepZ", () => {
     expect(stackAfter(pair, up)).toEqual(["second", "first"]);
     const down = stepZ(pair, new Set(["second"]), -1);
     expect(stackAfter(pair, down)).toEqual(["second", "first"]);
+  });
+});
+
+describe("selectionBox", () => {
+  const from = stickyFixture({ id: "from", x: 3000, y: 2000, w: 100, h: 100 });
+  const to = stickyFixture({ id: "to", x: 3400, y: 2100, w: 100, h: 100 });
+  const link = makeConnector({ boardId: "b", z: 3, id: "link" }, { fromId: "from", toId: "to" });
+  const byId = new Map<string, WhiteboardObject>(
+    [from, to, link].map((o) => [o.id, o] as [string, WhiteboardObject])
+  );
+
+  it("takes a connector as the objects it joins, not the board's origin it's stored at", () => {
+    expect(selectionBox([link], byId)).toEqual({ x: 3000, y: 2000, w: 500, h: 200 });
+    expect(selectionBox([from, link, to], byId)).toEqual({ x: 3000, y: 2000, w: 500, h: 200 });
+  });
+
+  it("gives a straight line a side to fit by", () => {
+    const across = lineFixture("arrow", { x: 10, y: 50, w: 300, h: 0 });
+    expect(selectionBox([across], byId)).toEqual({ x: 10, y: 49.5, w: 300, h: 1 });
+  });
+
+  it("is null for a connector whose ends have gone", () => {
+    expect(selectionBox([link], new Map([["link", link]]))).toBeNull();
+    expect(selectionBox([], byId)).toBeNull();
   });
 });
 
