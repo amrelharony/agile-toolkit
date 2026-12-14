@@ -5,9 +5,9 @@
  * portal's arrows send just the pair they swap, [later, earlier]. A story that
  * has ever been out can't be one of them.
  *
- * The swap itself is one transaction in comic_reorder_queue (migration 0038),
- * which repeats the released check under a row lock and moves the whole story:
- * all its content, and its guess and "Seen this at work?" taps.
+ * The swap itself is one transaction in comic_reorder_queue (migrations 0038
+ * and 0043), which repeats the released check under a row lock and moves the
+ * whole story: all its content, and its "Seen this at work?" taps.
  *
  * Answers { stories }, every story as the list's summaries.
  *

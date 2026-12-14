@@ -119,8 +119,8 @@ export type ReorderCheck =
  * has a date was given a yes when it got it.
  *
  * The whole story moves: every column but its number's own (collection, book
- * page, dates), and its guess and "Seen this at work?" taps with it
- * (comic_reorder_queue, migration 0038).
+ * page, dates), and its "Seen this at work?" taps with it
+ * (comic_reorder_queue, migrations 0038 and 0043).
  */
 export function checkReorder(
   stories: readonly OwnerStory[],
