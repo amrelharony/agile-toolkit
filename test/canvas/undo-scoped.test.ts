@@ -435,6 +435,26 @@ describe("in a live room, undo takes back only your change", () => {
     expect(outcome!.kept).toEqual([{ id: "b", by: "sam" }]);
   });
 
+  it("a redo a discarded step gives back still keeps a teammate's change, past a pruning", () => {
+    setBoard([sticky("x"), sticky("y")]);
+    const { result } = renderHook(() => useCanvasUndoStack(BOARD));
+    act(() => void result.current.pushSnapshot());
+    edit("x", { x: 100 });
+    act(() => void result.current.undo());
+    remote("sam", "x", { content: "Sam" } as Partial<WhiteboardObject>);
+    // A template added from the gallery: its step holds the redo aside.
+    let token: number | null = null;
+    act(() => {
+      token = result.current.pushSnapshot();
+    });
+    // A busy room: the touch log is pruned while the step is newest.
+    for (let i = 1; i < 100; i++) remote("ana", "y", { x: i });
+    // The gallery toast's Undo: the step goes, and the redo comes back.
+    act(() => void result.current.discardSnapshot(token));
+    act(() => void result.current.redo());
+    expect(find("x")).toMatchObject({ x: 0, content: "Sam" });
+  });
+
   it("an undone New round starts the next round with the step's ballots", () => {
     const v = votingFixture({
       id: "v",

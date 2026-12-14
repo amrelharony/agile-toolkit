@@ -335,11 +335,15 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
         });
         touches.current.set(c.id, list);
       }
-      // What no step still on the stacks can ask about goes.
+      // What no step still on the stacks can ask about goes, nor any the
+      // newest step would give back if discarded (its prevRedo, evicted).
       if (seq % PRUNE_EVERY !== 0) return;
       let oldest = seq;
       for (const s of undoStack.current) oldest = Math.min(oldest, s.since);
       for (const s of redoStack.current) oldest = Math.min(oldest, s.since);
+      const top = undoStack.current[undoStack.current.length - 1];
+      for (const s of top?.prevRedo ?? []) oldest = Math.min(oldest, s.since);
+      if (top?.evicted) oldest = Math.min(oldest, top.evicted.since);
       touches.current.forEach((list, id) => {
         const left = list.filter((t) => t.seq > oldest);
         if (left.length > 0) touches.current.set(id, left);
