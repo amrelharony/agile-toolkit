@@ -12,11 +12,11 @@
  * (sticky/shape/frame/…) can import them directly.
  */
 
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { memo, useEffect, useId, useRef, useState } from "react";
 import { Lock, StickyNote } from "lucide-react";
-import { sanitizeRichHtml, isRichHtmlEmpty } from "@/lib/utils/safe-html";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { TOUCH_EDITOR_MIN_FONT_PX, editorFontFit, returnAddsLine } from "../../lib/touch-text";
+import { cleanRichHtml } from "../../lib/rich-html";
 
 /**
  * Render a rich-text content string for read-only display. Sanitizes
@@ -26,8 +26,11 @@ import { TOUCH_EDITOR_MIN_FONT_PX, editorFontFit, returnAddsLine } from "../../l
  *
  * Returns an empty fragment when the HTML is effectively empty so
  * the caller can fall back to placeholder text.
+ *
+ * Memoised, and the sanitised string is cached per source string
+ * (lib/rich-html): DOMPurify ran twice on every render of every note.
  */
-export function RichContent({
+export const RichContent = memo(function RichContent({
   html,
   className,
   style,
@@ -36,8 +39,8 @@ export function RichContent({
   className?: string;
   style?: React.CSSProperties;
 }) {
-  const clean = sanitizeRichHtml(html);
-  if (!clean || isRichHtmlEmpty(clean)) return null;
+  const clean = cleanRichHtml(html);
+  if (!clean) return null;
   return (
     <div
       className={className}
@@ -46,7 +49,7 @@ export function RichContent({
       dangerouslySetInnerHTML={{ __html: clean }}
     />
   );
-}
+});
 
 /**
  * Inline textarea overlay used by sticky / text / shape edit modes. Auto-

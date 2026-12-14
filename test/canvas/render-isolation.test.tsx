@@ -54,6 +54,10 @@ vi.mock("@/app/(tools)/canvas/components/objects/card-object", (load) =>
 vi.mock("@/app/(tools)/canvas/components/objects/mind-map-node", (load) =>
   counted(load, "MindMapNode")
 );
+vi.mock("@/lib/utils/safe-html", async (load) => {
+  const actual = (await load()) as typeof import("@/lib/utils/safe-html");
+  return { ...actual, sanitizeRichHtml: vi.fn(actual.sanitizeRichHtml) };
+});
 vi.mock("@/lib/auth/auth-provider", () => ({
   useAuthOptional: () => ({ status: "anonymous", user: null }),
 }));
@@ -64,6 +68,7 @@ vi.mock("@/lib/utils/toast", () => ({
 vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { sanitizeRichHtml } from "@/lib/utils/safe-html";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject, WhiteboardSticky } from "@/lib/stores/workspace-types";
@@ -211,5 +216,24 @@ describe("a 300-object board draws only what changes", () => {
     });
     expect(othersDrawn("s1")).toEqual([]);
     expect(screen.getByRole("button", { name: "Collapse children" })).toBeTruthy();
+  });
+
+  it("rich text is sanitised once per string, not on every draw", () => {
+    // Every sticky's text is rich: 4 strings among them.
+    useWorkspaceStore.setState({
+      whiteboardObjects: bigBoard().map((o, i) =>
+        o.type === "sticky" ? { ...o, content: `<p>Rich <strong>${i % 4}</strong></p>` } : o
+      ),
+    });
+    const sanitise = vi.mocked(sanitizeRichHtml);
+    sanitise.mockClear();
+    renderBoard();
+    expect(sanitise).toHaveBeenCalledTimes(4);
+    expect(objectEl("s0").querySelector("strong")?.textContent).toBe("0");
+    // Drawn again from scratch (the board opened again): none at all.
+    cleanup();
+    sanitise.mockClear();
+    renderBoard();
+    expect(sanitise).not.toHaveBeenCalled();
   });
 });
