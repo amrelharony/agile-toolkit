@@ -99,4 +99,26 @@ describe("ShortcutsSheet", () => {
     act(() => useMascotStore.setState({ corner: "topLeft" }));
     expect(screen.getByTestId("shortcuts-sheet")).not.toHaveClass("left-3");
   });
+
+  it("on the left, stands inside the board's edge, clear of the site's sidebar", () => {
+    const board = document.createElement("div");
+    document.body.appendChild(board);
+    let left = 142;
+    board.getBoundingClientRect = () => ({ left, top: 0, right: 1356, bottom: 900 }) as DOMRect;
+    render(<ShortcutsSheet viewportRef={{ current: board }} />);
+    open();
+    const sheet = screen.getByTestId("shortcuts-sheet");
+    expect(sheet.style.left).toBe("154px");
+    // (Its width, min(22rem, the rest of the window), is past jsdom's CSS.)
+    // The sidebar opened wider: the board moved, and so does the panel.
+    left = 272;
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(sheet.style.left).toBe("284px");
+    // On the right, away from a left-hand Amr: no measured place.
+    act(() => useMascotStore.setState({ corner: "topLeft" }));
+    expect(screen.getByTestId("shortcuts-sheet").style.left).toBe("");
+    board.remove();
+  });
 });

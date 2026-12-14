@@ -355,6 +355,11 @@ export interface CanvasSheetProps {
   /** Classes for the panel on wider screens (its width, top and bottom). */
   panelClassName?: string;
   /**
+   * Inline styles for the panel on wider screens, for a place measured
+   * from the page (the board's own edge) that a class can't name.
+   */
+  panelStyle?: CSSProperties;
+  /**
    * Escape closes it wherever focus is, not only from inside it: what the
    * drawers (a comment thread, Activity) always did. A sheet that isn't
    * modal and stays open beside the board (the AI insights) leaves an
@@ -417,6 +422,7 @@ export function CanvasSheet({
   children,
   autoFocus = true,
   panelClassName,
+  panelStyle,
   escapeAnywhere = false,
   bodyClassName,
   boardChrome = false,
@@ -658,7 +664,10 @@ export function CanvasSheet({
         PLACEMENT_CLASS[placement],
         placement === "panel" && panelClassName
       )}
-      style={sheetStyle(placement, size, kb, { edge: amrEdge, lift: amrLift })}
+      style={{
+        ...sheetStyle(placement, size, kb, { edge: amrEdge, lift: amrLift }),
+        ...(placement === "panel" ? panelStyle : undefined),
+      }}
       onFocus={(e) => {
         lastFocusedRef.current = e.target as HTMLElement;
         hadFocusRef.current = true;

@@ -2710,7 +2710,7 @@ export function WhiteboardCanvas({
         onShowShortcuts={boardMenu?.by === "pointer" ? showShortcuts : undefined}
       />
       {/* "?" and the board menus' Keyboard shortcuts (every role). */}
-      <ShortcutsSheet />
+      <ShortcutsSheet viewportRef={viewportRef} />
       <HoldRing at={holdAt} />
       {editBarShown ? (
         <EditAccessoryBar
