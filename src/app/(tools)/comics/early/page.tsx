@@ -13,8 +13,7 @@ import {
   earlyComicHref,
   parseEp,
 } from "@/lib/comics/entry";
-import { NO_GUESS, type StoryGuessExtras } from "@/lib/comics/guess";
-import { getEarlyStory, getStoryGuess, listEarlyWeekly } from "@/lib/comics/store";
+import { getEarlyStory, listEarlyWeekly } from "@/lib/comics/store";
 import type { Story } from "@/lib/comics/types";
 import { hasVipAccess } from "@/lib/vip/access";
 import { comicMetadata } from "../comic-metadata";
@@ -117,7 +116,7 @@ function NothingHere() {
   );
 }
 
-function EarlyStory({ story, guess }: { story: Story; guess: StoryGuessExtras }) {
+function EarlyStory({ story }: { story: Story }) {
   const readable = story.panels.length > 0;
   return (
     <ToolPageWrapper
@@ -126,15 +125,15 @@ function EarlyStory({ story, guess }: { story: Story; guess: StoryGuessExtras })
       description={`Episode ${story.ep}, by Amr Elharony. ${releaseDayLabel(story.releaseAt)}`}
     >
       <div className="space-y-4">
-        <ComicPanels panels={story.panels} title={story.title} ep={story.ep} guess={guess.guess} />
+        <ComicPanels panels={story.panels} title={story.title} />
         <EpisodeNotes lesson={story.lesson} question={story.squadQuestion} />
         {readable ? <SeenAtWork ep={story.ep} /> : null}
-        {guess.tryAction ? (
+        {story.tryAction ? (
           <section aria-labelledby="try-heading" className="space-y-1">
             <h2 id="try-heading" className="font-display font-semibold text-text">
               Try it this week
             </h2>
-            <p className="text-sub">{guess.tryAction}</p>
+            <p className="text-sub">{story.tryAction}</p>
           </section>
         ) : null}
         <BackToEarly />
@@ -154,9 +153,7 @@ export default async function EarlyComicsPage({ searchParams }: EarlyPageProps) 
     // Outside the attempt: redirect() works by throwing.
     if (found.status === "released") redirect(comicHref(ep));
     if (found.status !== "early") return <NothingHere />;
-    // Soft like the public page's: a story still reads without its guess.
-    const guess = await getStoryGuess(ep, { early: true }).catch(() => NO_GUESS);
-    return <EarlyStory story={found.story} guess={guess} />;
+    return <EarlyStory story={found.story} />;
   }
 
   const stories = await attempt(listEarlyWeekly);

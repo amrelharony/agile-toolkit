@@ -136,6 +136,9 @@ describe("the disclosure wording", () => {
     expect(disclosures.STORY_COUNT_DISCLOSURE).toContain(
       "no cookies, no account and no IP address"
     );
+    // A story no longer asks for a guess, so the note doesn't claim one is kept.
+    expect(disclosures.STORY_COUNT_DISCLOSURE).not.toMatch(/guess/i);
+    expect(disclosures.STORY_COUNT_DISCLOSURE).toContain("What you've read and loved stays");
   });
 
   it("is the notice at the top of the estimator's page, with the facilitator's name in it", () => {

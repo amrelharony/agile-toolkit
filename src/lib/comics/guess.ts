@@ -3,15 +3,15 @@
  * brings in for the owner to approve, and the anonymous tap totals. Pure, for
  * the portal, the owner and public routes, and the pages alike.
  *
- * The guess comes before the last panel: the reader picks what happens next,
- * then the panel shows and so does how other readers picked. It isn't a test,
- * so there is no "right" or "wrong", only what happened. Wording rules for
- * anyone writing one (the drafts included): no option mocks a character or the
- * reader, every option is something a real colleague might do, and Amr is a
- * tentative, fallible colleague, never the hero who saves the day.
+ * The story pages no longer show a guess; the portal and the owner routes still
+ * keep one. It was a pick of what happens next, never a test, so there is no
+ * "right" or "wrong", only what happened. Wording rules for anyone writing one
+ * (the drafts included): no option mocks a character or the reader, every
+ * option is something a real colleague might do, and Amr is a tentative,
+ * fallible colleague, never the hero who saves the day.
  *
- * Everything here lives in the columns migration 0035 adds, read apart from the
- * story, so a story page works the same before that migration runs.
+ * Everything here lives in the columns migration 0035 adds. The story read
+ * (lib/comics/store) carries the Try line with the rest of the story.
  */
 
 import { isWeeklyEp } from "./entry";
@@ -46,13 +46,6 @@ export const TRY_ACTION_MAX = 400;
 export const GUESS_MAX_BYTES = 3_500;
 
 export const DEFAULT_GUESS_QUESTION = "What happens next?";
-
-export interface StoryGuessExtras {
-  guess: StoryGuess | null;
-  tryAction: string | null;
-}
-
-export const NO_GUESS: StoryGuessExtras = { guess: null, tryAction: null };
 
 const byteLength = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
 

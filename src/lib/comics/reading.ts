@@ -21,8 +21,6 @@ interface Reading {
   sent: Record<string, HandoffLink[]>;
   /** Story number → when its question first went to a retro (ISO): the trophy's count. */
   asked: Record<string, string>;
-  /** Story number → the option guessed, or SKIPPED for "Just show me". */
-  guessed: Record<string, number>;
   /** Story number → "Seen this at work?": 0 yes, 1 not yet. */
   seen: Record<string, number>;
   /** Story number → when this browser first opened it (ISO). */
@@ -33,14 +31,10 @@ interface Reading {
   seconds: Record<string, number>;
 }
 
-/** "Just show me": the last panel is out, and no guess was counted. */
-export const SKIPPED = -1;
-
 const empty = (): Reading => ({
   read: {},
   sent: {},
   asked: {},
-  guessed: {},
   seen: {},
   viewed: {},
   loved: {},
@@ -95,7 +89,7 @@ function load(): Reading {
         )
       ),
       asked: dates(isRecord(parsed.asked) ? parsed.asked : {}),
-      guessed: choices(parsed.guessed, SKIPPED),
+      // An old record's guesses (the guess is gone) are left out, so the next write drops them.
       seen: choices(parsed.seen, 0),
       viewed: dates(isRecord(parsed.viewed) ? parsed.viewed : {}),
       loved: dates(isRecord(parsed.loved) ? parsed.loved : {}),
@@ -199,29 +193,15 @@ export function markAsked(ep: number, now = new Date()): boolean {
   return save(reading);
 }
 
-/** What this browser guessed for story `ep`: an option, SKIPPED, or null if nothing yet. */
-export function guessFor(ep: number): number | null {
-  return load().guessed[String(ep)] ?? null;
-}
-
-/**
- * Note the guess (or SKIPPED). True the first time only, so a reload or a second
- * tab can't count the same reader twice. False too when it couldn't be kept.
- */
-export function markGuessed(ep: number, choice: number): boolean {
-  const reading = load();
-  const key = String(ep);
-  if (Object.prototype.hasOwnProperty.call(reading.guessed, key)) return false;
-  reading.guessed[key] = choice;
-  return save(reading);
-}
-
 /** This browser's "Seen this at work?" answer for story `ep`, or null. */
 export function seenFor(ep: number): number | null {
   return load().seen[String(ep)] ?? null;
 }
 
-/** Note the answer. True the first time only, like markGuessed. */
+/**
+ * Note the answer. True the first time only, so a reload or a second tab can't
+ * count the same reader twice. False too when it couldn't be kept.
+ */
 export function markSeen(ep: number, choice: number): boolean {
   const reading = load();
   const key = String(ep);

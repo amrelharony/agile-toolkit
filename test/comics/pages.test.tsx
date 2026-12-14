@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { StoryExtras } from "@/lib/comics/extras";
-import type { StoryGuessExtras } from "@/lib/comics/guess";
 import type { Story, StorySummary } from "@/lib/comics/types";
 
 const h = vi.hoisted(() => ({
@@ -13,7 +12,6 @@ const h = vi.hoisted(() => ({
   push: vi.fn(),
   extras: { quiz: null, tryTool: null } as StoryExtras,
   extrasCalls: [] as number[],
-  guess: { guess: null, tryAction: null } as StoryGuessExtras,
   totals: { views: 0, visitors: 0, readers: 0, loves: 0, shares: 0, retros: 0, tools: 0 },
   totalsMap: new Map<number, { loves: number }>(),
   owner: false,
@@ -26,7 +24,6 @@ vi.mock("@/lib/comics/store", () => ({
     h.extrasCalls.push(ep);
     return h.extras;
   },
-  getStoryGuess: async () => h.guess,
   getStoryTotals: async () => h.totals,
   listStoryTotals: async () => h.totalsMap,
   listReleasedWeekly: async (limit?: number) => {
@@ -131,7 +128,6 @@ beforeEach(() => {
   h.push.mockClear();
   h.extras = { quiz: null, tryTool: null };
   h.extrasCalls = [];
-  h.guess = { guess: null, tryAction: null };
   h.totals = { views: 0, visitors: 0, readers: 0, loves: 0, shares: 0, retros: 0, tools: 0 };
   h.totalsMap = new Map();
   h.owner = false;
@@ -739,7 +735,7 @@ describe("the story reader", () => {
   });
 });
 
-describe("a story's quiz and its own tool", () => {
+describe("a story's own tool, and no quiz", () => {
   const QUIZ = [
     { question: "What should come first?", options: ["Everything", "One job"], answer: 1 },
     {
@@ -755,30 +751,13 @@ describe("a story's quiz and its own tool", () => {
     h.released = [30];
   });
 
-  it("shows no quiz until the portal gives the story one", async () => {
-    render(await ComicStoryPage(params(30)));
-    expect(screen.queryByRole("heading", { name: "A quick quiz" })).toBeNull();
-    expect(h.extrasCalls).toEqual([30]);
-  });
-
-  it("checks the answers once every question has one, and starts again", async () => {
+  it("never shows a quiz, even one the portal saved", async () => {
     h.extras = { quiz: QUIZ, tryTool: null };
     render(await ComicStoryPage(params(30)));
-    const quiz = screen.getByRole("region", { name: "A quick quiz" });
-    const check = within(quiz).getByRole("button", { name: "Check my answers" });
-    expect(check).toBeDisabled();
-    fireEvent.click(within(quiz).getByRole("radio", { name: "One job" }));
-    fireEvent.click(within(quiz).getByRole("radio", { name: "Nobody" }));
-    fireEvent.click(check);
-    expect(within(quiz).getByRole("status")).toHaveTextContent("1 of 2 right");
-    expect(within(quiz).getByText("Right.")).toBeTruthy();
-    expect(within(quiz).getByText(/Not quite\. It's: The team/)).toBeTruthy();
-    expect(within(quiz).getByText("Together.")).toBeTruthy();
-    // The button pressed is gone: focus goes to the score, then back to the first answer.
-    expect(document.activeElement).toBe(within(quiz).getByRole("status"));
-    fireEvent.click(within(quiz).getByRole("button", { name: "Try again" }));
-    expect(within(quiz).getByRole("radio", { name: "One job" })).not.toBeChecked();
-    expect(document.activeElement).toBe(within(quiz).getByRole("radio", { name: "Everything" }));
+    expect(screen.queryByRole("heading", { name: "A quick quiz" })).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Check my answers" })).toBeNull();
+    expect(h.extrasCalls).toEqual([30]);
   });
 
   it("links the story's own tool over its theme's", async () => {
@@ -798,22 +777,14 @@ describe("a story's quiz and its own tool", () => {
   });
 });
 
-describe("a story's guess, Seen this at work and Try it this week", () => {
-  const GUESS = {
-    question: "What does Amr do next?",
-    options: ["Asks Dina where she saved them", "Prints them again", "Waits for Friday"],
-    happened: 1,
-    note: "Printing again fixed today, not next time.",
-  };
-
+describe("Seen this at work and Try it this week", () => {
   type Call = { url: string; init?: RequestInit };
   let calls: Call[];
   let reply: { counts: number[]; shares: number[] | null };
 
   beforeEach(() => {
-    h.story = STORY;
+    h.story = { ...STORY, tryAction: "Ask who else keeps notes only on paper." };
     h.released = [30];
-    h.guess = { guess: GUESS, tryAction: "Ask who else keeps notes only on paper." };
     calls = [];
     reply = { counts: [1, 0, 0], shares: null };
     vi.stubGlobal(
@@ -835,119 +806,21 @@ describe("a story's guess, Seen this at work and Try it this week", () => {
       (c) => c.url.startsWith("/api/comics/taps") && (c.init?.method ?? "GET") === method
     );
 
-  it("hides the last panel, its description and its transcript until the reader guesses", async () => {
+  it("shows every panel, its description and its transcript from the first render: no guess", async () => {
     render(await ComicStoryPage(params(30)));
-    expect(screen.getByRole("img", { name: /Panel 2 is hidden until you guess/ })).toBeTruthy();
-    expect(screen.queryByAltText("Amr shrugs by the printer.")).toBeNull();
-    expect(screen.queryByText("Amr shrugs by the printer.")).toBeNull();
-    expect(screen.queryByText("I thought you had them.")).toBeNull();
-    // The picture still loads behind the cover, so the reveal doesn't wait.
-    const covered = document.querySelectorAll("img[src*='two-768']");
-    expect(covered).toHaveLength(1);
-    expect(covered[0].getAttribute("loading")).toBe("lazy");
-    // Only the panels already read open full screen.
-    expect(screen.getAllByRole("button", { name: /Open panel \d of 2 full screen/ })).toHaveLength(
-      1
-    );
-    const question = screen.getByRole("region", { name: GUESS.question });
-    expect(within(question).getAllByRole("button")).toHaveLength(4);
-  });
-
-  it("reveals the panel on a pick, counts it once, and shows what happened", async () => {
-    render(await ComicStoryPage(params(30)));
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Waits for Friday" }));
-    });
-    expect(screen.getByAltText("Amr shrugs by the printer.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Open panel 2 of 2 full screen" })).toBeTruthy();
-    expect(taps("POST")).toHaveLength(1);
-    expect(JSON.parse(String(taps("POST")[0].init?.body))).toEqual({
-      ep: 30,
-      kind: "guess",
-      choice: 2,
-    });
-    const results = screen.getByRole("region", { name: GUESS.question });
-    expect(within(results).getByText("What happened").closest("li")).toHaveTextContent(
-      "Prints them again"
-    );
-    expect(within(results).getByText("Your guess").closest("li")).toHaveTextContent(
-      "Waits for Friday"
-    );
-    expect(within(results).getByText(/You're the first to guess/)).toBeTruthy();
-    expect(within(results).getByText(GUESS.note)).toBeTruthy();
-    // Focus goes to the panel that just appeared, which carries its own description.
-    expect(document.activeElement?.tagName).toBe("FIGURE");
-    expect(document.activeElement).toHaveAccessibleName(/Amr shrugs by the printer/);
-  });
-
-  it("scrolls the revealed panel in clear of the sticky header", async () => {
-    const scrolled: Element[] = [];
-    const original = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = function (this: Element) {
-      scrolled.push(this);
-    };
-    try {
-      render(await ComicStoryPage(params(30)));
-      await act(async () => {
-        fireEvent.click(screen.getByRole("button", { name: "Waits for Friday" }));
-      });
-      const figure = document.activeElement as HTMLElement;
-      expect(figure.tagName).toBe("FIGURE");
-      expect(scrolled).toEqual([figure]);
-      // The header's height plus a gap; on a phone html's scroll padding adds Amr's space.
-      expect(figure.className.split(/\s+/)).toContain(
-        "scroll-mt-[calc(var(--header-h,56px)+0.5rem)]"
-      );
-    } finally {
-      Element.prototype.scrollIntoView = original;
+    for (const panel of STORY.panels) {
+      expect(screen.getByAltText(panel.alt)).toBeTruthy();
+      expect(screen.getByText(panel.alt).closest("figcaption")).toBeTruthy();
     }
-  });
-
-  it("shows how readers picked once there are enough of them", async () => {
-    reply = { counts: [6, 30, 4], shares: [15, 75, 10] };
-    render(await ComicStoryPage(params(30)));
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Prints them again" }));
-    });
-    const results = screen.getByRole("region", { name: "What readers picked" });
-    expect(within(results).getByText("75%")).toBeTruthy();
-    expect(within(results).getByText("15%")).toBeTruthy();
-  });
-
-  it("lets a reader skip the guess without counting anything", async () => {
-    render(await ComicStoryPage(params(30)));
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Just show me" }));
-    });
-    expect(screen.getByAltText("Amr shrugs by the printer.")).toBeTruthy();
-    expect(taps("POST")).toHaveLength(0);
-    expect(taps("GET")).toHaveLength(1);
-    expect(screen.queryByText("Your guess")).toBeNull();
-  });
-
-  it("remembers the guess on this device: no second count, no cover", async () => {
-    localStorage.setItem(
-      "agile-toolkit:comics:reading",
-      JSON.stringify({ read: {}, sent: {}, asked: {}, guessed: { 30: 0 }, seen: {} })
+    expect(screen.getByText("I thought you had them.").closest("figcaption")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /Open panel \d of 2 full screen/ })).toHaveLength(
+      2
     );
-    await act(async () => {
-      render(await ComicStoryPage(params(30)));
-    });
-    expect(screen.getByAltText("Amr shrugs by the printer.")).toBeTruthy();
+    expect(screen.queryByRole("img", { name: /hidden until you guess/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Just show me" })).toBeNull();
-    expect(taps("POST")).toHaveLength(0);
-    expect(taps("GET")[0].url).toBe("/api/comics/taps?ep=30&kind=guess");
-    expect(screen.getByText("Your guess").closest("li")).toHaveTextContent(
-      "Asks Dina where she saved them"
-    );
-  });
-
-  it("keeps the whole story as before when there's no guess", async () => {
-    h.guess = { guess: null, tryAction: null };
-    render(await ComicStoryPage(params(30)));
-    expect(screen.getByAltText("Amr shrugs by the printer.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Just show me" })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Try it this week" })).toBeNull();
+    expect(document.querySelector(".guess-cover")).toBeNull();
+    expect(document.querySelector("noscript")).toBeNull();
+    expect(calls.filter((c) => c.url.includes("kind=guess"))).toEqual([]);
   });
 
   it("asks once whether the reader has seen this at work, then says how many have", async () => {
@@ -981,34 +854,6 @@ describe("a story's guess, Seen this at work and Try it this week", () => {
     beforeEach(() => useMascotStore.setState({ ready: true, reactionQueue: [] }));
     afterEach(() => useMascotStore.setState({ ready: false, reactionQueue: [] }));
 
-    it.each(GUESS.options)(
-      "opens his own envelope on the reader's guess, the same for “%s”",
-      async (option) => {
-        render(await ComicStoryPage(params(30)));
-        await act(async () => {
-          fireEvent.click(screen.getByRole("button", { name: option }));
-        });
-        expect(queue()).toEqual([`scene:${EVENT_SCENES.guess}`]);
-      }
-    );
-
-    it("plays nothing for Just show me, or for a guess made before", async () => {
-      const { unmount } = render(await ComicStoryPage(params(30)));
-      await act(async () => {
-        fireEvent.click(screen.getByRole("button", { name: "Just show me" }));
-      });
-      expect(queue()).toEqual([]);
-      unmount();
-      localStorage.setItem(
-        "agile-toolkit:comics:reading",
-        JSON.stringify({ read: {}, sent: {}, asked: {}, guessed: { 30: 0 }, seen: {} })
-      );
-      await act(async () => {
-        render(await ComicStoryPage(params(30)));
-      });
-      expect(queue()).toEqual([]);
-    });
-
     it("plays nothing for a Seen answer this browser didn't keep, and the love after still plays", async () => {
       // The browser can't keep the answer: nothing plays.
       const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
@@ -1030,7 +875,7 @@ describe("a story's guess, Seen this at work and Try it this week", () => {
       render(await ComicStoryPage(params(30)));
       localStorage.setItem(
         "agile-toolkit:comics:reading",
-        JSON.stringify({ read: {}, sent: {}, asked: {}, guessed: {}, seen: { 30: 1 } })
+        JSON.stringify({ read: {}, sent: {}, asked: {}, seen: { 30: 1 } })
       );
       const seen = screen.getByRole("region", { name: "Seen this at work?" });
       await act(async () => {

@@ -296,15 +296,10 @@ describe("the page pastimes", () => {
 
   it("load ahead the scenes a page's likelier moments play, and only there", () => {
     // Where stories are read (/comics?ep=NN keeps the list's path): the idea from
-    // the end, the guess, a first love or Seen answer.
-    expect(pagePreloads("/comics")).toEqual([
-      COMPANION_SCENES.storyRead,
-      EVENT_SCENES.guess,
-      EVENT_SCENES.feedback,
-    ]);
+    // the end, a first love or Seen answer.
+    expect(pagePreloads("/comics")).toEqual([COMPANION_SCENES.storyRead, EVENT_SCENES.feedback]);
     expect(pagePreloads("/comics/early")).toEqual([
       COMPANION_SCENES.storyRead,
-      EVENT_SCENES.guess,
       EVENT_SCENES.feedback,
     ]);
     expect(pagePreloads("/comics/flashcards")).toEqual([
@@ -546,16 +541,16 @@ describe("a scene played on a real event (event-scenes.ts)", () => {
   afterEach(() => useMascotStore.getState().reset());
 
   it("waits for him to be on screen", () => {
-    expect(playEventScene(EVENT_SCENES.guess)).toBe(false);
+    expect(playEventScene(EVENT_SCENES.flashcard)).toBe(false);
     expect(queue()).toEqual([]);
   });
 
   it("queues the scene once its pack ships, else the stand-in, else nothing", () => {
     useMascotStore.getState().setReady(true);
-    expect(playEventScene(EVENT_SCENES.guess)).toBe(true);
+    expect(playEventScene(EVENT_SCENES.flashcard)).toBe(true);
     expect(playEventScene("x999", "excited")).toBe(true);
     expect(playEventScene("x999")).toBe(false);
-    expect(queue()).toEqual([`scene:${EVENT_SCENES.guess}`, "excited"]);
+    expect(queue()).toEqual([`scene:${EVENT_SCENES.flashcard}`, "excited"]);
   });
 
   describe("once a visit", () => {

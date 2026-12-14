@@ -1,8 +1,8 @@
 // @vitest-environment node
 /**
  * A story's guess and "Try it this week" line: their shape, what the portal may
- * send, the owner routes that save and list them, the soft page read, the tap
- * maths, and migration 0035 agreeing with all of it.
+ * send, the owner routes that save and list them, the tap maths, and migration
+ * 0035 agreeing with all of it. The story pages no longer read the guess.
  */
 
 import { readFileSync } from "node:fs";
@@ -88,7 +88,6 @@ import {
   shares,
   tapCounts,
 } from "@/lib/comics/guess";
-import { getStoryGuess } from "@/lib/comics/store";
 import { STORY_LIMITS } from "@/lib/comics/story-input";
 
 const G = {
@@ -309,29 +308,6 @@ describe("the guess route", () => {
     expect(h.filters).toContainEqual(["not", "extras_draft", "is", null]);
     // Paged: an import can leave more drafts than one answer holds.
     expect(h.filters).toContainEqual(["range", 0, 999]);
-  });
-});
-
-describe("the page's read", () => {
-  it("shows the live guess and line of a released weekly story, never a draft", async () => {
-    h.row = { guess: G, try_action: "Ask first." };
-    expect(await getStoryGuess(30)).toEqual({ guess: G, tryAction: "Ask first." });
-    expect(h.selects).toEqual(["guess,try_action"]);
-    expect(h.filters).toContainEqual(["eq", "collection", "weekly"]);
-  });
-
-  it("reaches four weeks ahead only for the VIP page", async () => {
-    await getStoryGuess(30);
-    await getStoryGuess(30, { early: true });
-    const [now, early] = h.filters
-      .filter((f) => f[0] === "lte")
-      .map((f) => Date.parse(f[2] as string));
-    expect(early - now).toBeGreaterThan(27 * 86_400_000);
-  });
-
-  it("is none at all when the read fails, so the story page still works", async () => {
-    h.error = { message: "column comic_stories.guess does not exist" };
-    expect(await getStoryGuess(30)).toEqual({ guess: null, tryAction: null });
   });
 });
 

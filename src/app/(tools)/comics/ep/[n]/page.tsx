@@ -10,14 +10,12 @@ import { jsonLdScript, storyJsonLd } from "@/lib/comics/rights";
 import {
   getReleasedStory,
   getStoryExtras,
-  getStoryGuess,
   getStoryTotals,
   listReleasedEps,
   listReleasedWeekly,
 } from "@/lib/comics/store";
 import type { StoryTotals } from "@/lib/comics/stats";
 import type { StoryExtras } from "@/lib/comics/extras";
-import type { StoryGuessExtras } from "@/lib/comics/guess";
 import type { Story, StorySummary } from "@/lib/comics/types";
 import { NOT_FOUND_METADATA, comicMetadata } from "../../comic-metadata";
 import { LatestComics } from "../../components/comic-card";
@@ -34,7 +32,6 @@ import { SeenAtWork } from "../../components/seen-at-work";
 import { StreakNote } from "../../components/reader-progress";
 import { ReadTracker } from "../../components/story-actions";
 import { StoryNav } from "../../components/story-nav";
-import { StoryQuiz } from "../../components/story-quiz";
 import { StoryStats } from "../../components/story-stats";
 import { TakeItToYourTeam } from "../../components/take-it-to-your-team";
 import { comicsArt } from "@/lib/ink/drawings/pages/comics";
@@ -138,7 +135,7 @@ function BookEpisodePage({
             <span className="sr-only">Habit: </span>
             <PrintThemeChip theme={episode.theme} />
           </p>
-          <ComicPanels panels={panels} title={title} ep={ep} />
+          <ComicPanels panels={panels} title={title} />
           <EpisodeNotes
             lesson={episode.lesson}
             question={episode.question}
@@ -181,14 +178,12 @@ function WeeklyStoryPage({
   prevEp,
   nextEp,
   extras,
-  guess,
   totals,
 }: {
   story: Story;
   prevEp: number | null;
   nextEp: number | null;
   extras: StoryExtras;
-  guess: StoryGuessExtras;
   totals: StoryTotals;
 }) {
   const { ep, title } = story;
@@ -201,7 +196,7 @@ function WeeklyStoryPage({
       />
       <VisitRecorder path="/comics" />
       <div className="space-y-4">
-        <ComicPanels panels={story.panels} title={title} ep={ep} guess={guess.guess} />
+        <ComicPanels panels={story.panels} title={title} />
         {readable ? (
           <LoveButton ep={ep} initialLoves={totals.loves} initialReaders={totals.readers} />
         ) : null}
@@ -212,9 +207,8 @@ function WeeklyStoryPage({
           question={story.squadQuestion}
           themes={story.themes}
           tryTool={extras.tryTool}
-          tryAction={guess.tryAction}
+          tryAction={story.tryAction}
         />
-        {extras.quiz ? <StoryQuiz ep={ep} quiz={extras.quiz} /> : null}
         <StoryNav ep={ep} title={title} prevEp={prevEp} nextEp={nextEp} />
         {/* Only a story with its art can be read to the end. */}
         {readable ? <ReadTracker ep={ep} /> : null}
@@ -245,10 +239,9 @@ export default async function ComicStoryPage({ params }: StoryPageProps) {
         <ComingSoon />
       </>
     );
-  const [{ prevEp, nextEp }, extras, guess, totals] = await Promise.all([
+  const [{ prevEp, nextEp }, extras, totals] = await Promise.all([
     weeklyNeighbours(ep),
     getStoryExtras(ep),
-    getStoryGuess(ep),
     getStoryTotals(ep),
   ]);
   return (
@@ -257,7 +250,6 @@ export default async function ComicStoryPage({ params }: StoryPageProps) {
       prevEp={prevEp}
       nextEp={nextEp}
       extras={extras}
-      guess={guess}
       totals={totals}
     />
   );

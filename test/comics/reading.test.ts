@@ -13,9 +13,6 @@ import {
   setSentLinks,
   weekNumber,
   weekStreak,
-  SKIPPED,
-  guessFor,
-  markGuessed,
   markSeen,
   seenFor,
 } from "@/lib/comics/reading";
@@ -112,35 +109,39 @@ describe("where a story's question went", () => {
   });
 });
 
-describe("a story's guess and Seen this at work", () => {
+describe("Seen this at work", () => {
   it("keeps each story's first answer only, so a reload can't count twice", () => {
-    expect(guessFor(30)).toBeNull();
-    expect(markGuessed(30, 2)).toBe(true);
-    expect(markGuessed(30, 0)).toBe(false);
-    expect(guessFor(30)).toBe(2);
-    expect(markGuessed(31, SKIPPED)).toBe(true);
-    expect(guessFor(31)).toBe(SKIPPED);
     expect(seenFor(30)).toBeNull();
     expect(markSeen(30, 1)).toBe(true);
     expect(markSeen(30, 0)).toBe(false);
     expect(seenFor(30)).toBe(1);
+    expect(markSeen(31, 0)).toBe(true);
+    expect(seenFor(31)).toBe(0);
   });
 
   it("drops a damaged answer rather than trusting it", () => {
-    localStorage.setItem(
-      READING_KEY,
-      JSON.stringify({ guessed: { 30: 9, 31: "1", 32: 1 }, seen: { 30: -1, 31: 0 } })
-    );
-    expect(guessFor(30)).toBeNull();
-    expect(guessFor(31)).toBeNull();
-    expect(guessFor(32)).toBe(1);
+    localStorage.setItem(READING_KEY, JSON.stringify({ seen: { 30: -1, 31: 0, 32: "1", 33: 9 } }));
     expect(seenFor(30)).toBeNull();
     expect(seenFor(31)).toBe(0);
+    expect(seenFor(32)).toBeNull();
+    expect(seenFor(33)).toBeNull();
   });
 
   it("leaves the reading record's other parts alone", () => {
     markRead(30, SUNDAY);
-    markGuessed(30, 1);
+    markSeen(30, 1);
     expect(hasRead(30)).toBe(true);
+  });
+
+  it("drops an old record's guesses at the next write, keeping the rest", () => {
+    localStorage.setItem(
+      READING_KEY,
+      JSON.stringify({ read: { 30: SUNDAY.toISOString() }, guessed: { 30: 1, 31: -1 } })
+    );
+    expect(markSeen(30, 0)).toBe(true);
+    const stored = JSON.parse(localStorage.getItem(READING_KEY)!);
+    expect(stored).not.toHaveProperty("guessed");
+    expect(stored.read).toEqual({ 30: SUNDAY.toISOString() });
+    expect(stored.seen).toEqual({ 30: 0 });
   });
 });
