@@ -3,7 +3,6 @@
  * numbers a reorder may touch. Pure, so the route and the portal agree.
  */
 
-import { FIRST_WEEKLY_EP } from "./entry";
 import { everReleased, publishProblems, unreviewedPanels, type OwnerStory } from "./story-input";
 
 const DAY_MS = 86_400_000;
@@ -16,11 +15,17 @@ export const LAUNCH_EPS = [27, 28, 29, 30] as const;
 /** Under this many weeks of stories, the portal warns. */
 export const QUEUE_WARNING_WEEKS = 4;
 /**
- * Every weekly number there can be (27 to 999, the table's limit), so one
- * reorder or one schedule can cover the whole queue. The portal's arrows send
- * every queued story at once.
+ * The most stories one reorder may name. The portal's arrows swap a story with
+ * its neighbour, two stories, so this only stops a runaway request; it is still
+ * more than the whole queue of editions there are today.
  */
-export const MAX_QUEUE_STORIES = 999 - FIRST_WEEKLY_EP + 1;
+export const MAX_QUEUE_STORIES = 2_000;
+/**
+ * The most dates one schedule may carry. Each is its own write and a serverless
+ * function has only so long, so the portal sends a longer schedule in chunks of
+ * this size.
+ */
+export const MAX_SCHEDULE_ITEMS = 200;
 
 const LAUNCH_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 

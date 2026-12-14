@@ -202,7 +202,7 @@ describe("reorder rules", () => {
       order,
     });
 
-    expect(MAX_QUEUE_STORIES).toBe(999 - 27 + 1);
+    expect(MAX_QUEUE_STORIES).toBe(2_000);
     const every = run(27, MAX_QUEUE_STORIES);
     expect(
       checkReorder(
@@ -212,7 +212,7 @@ describe("reorder rules", () => {
       ).ok
     ).toBe(true);
 
-    const tooMany = run(27, 1000);
+    const tooMany = run(27, MAX_QUEUE_STORIES + 1);
     expect(
       checkReorder(
         tooMany.map((ep) => story(ep)),

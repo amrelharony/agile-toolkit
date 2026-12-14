@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { MAX_QUEUE_STORIES, MAX_SCHEDULE_ITEMS } from "@/lib/comics/queue";
 import type { OwnerStory, StoredPanel } from "@/lib/comics/story-input";
 
 const ART = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}.webp`;
@@ -684,8 +685,8 @@ describe("reordering the queue", () => {
     expect(h.rpc).toHaveBeenCalledWith("comic_reorder_queue", { p_slots: queue, p_stories: order });
   });
 
-  it("refuses more numbers than there can be weekly stories", async () => {
-    const order = Array.from({ length: 1000 }, (_, i) => 27 + i);
+  it("refuses more numbers than one reorder may name", async () => {
+    const order = Array.from({ length: MAX_QUEUE_STORIES + 1 }, (_, i) => 27 + i);
     h.rows = order.map((ep) => row(ep));
     const res = await call(reorder.POST, req("POST", "/", { order }));
     expect(res.status).toBe(400);
@@ -764,18 +765,18 @@ describe("POST /api/comics/queue/schedule", () => {
     expect(h.writes).toEqual([]);
   });
 
-  it("dates the whole queue in one call", async () => {
-    const eps = Array.from({ length: 326 }, (_, i) => 31 + i);
+  it("dates a whole chunk in one call", async () => {
+    const eps = Array.from({ length: MAX_SCHEDULE_ITEMS }, (_, i) => 31 + i);
     h.rows = eps.map((ep) => row(ep));
     const items = eps.map((ep) => ({ ep, releaseAt: FUTURE }));
     const res = await call(schedule.POST, req("POST", "/", { items }));
     expect(res.status).toBe(200);
     expect(h.rows.every((r) => r.release_at === FUTURE)).toBe(true);
-    expect(h.writes).toHaveLength(326);
+    expect(h.writes).toHaveLength(MAX_SCHEDULE_ITEMS);
   });
 
-  it("refuses more items than there can be weekly stories", async () => {
-    const eps = Array.from({ length: 1000 }, (_, i) => 27 + i);
+  it("refuses more items than one chunk", async () => {
+    const eps = Array.from({ length: MAX_SCHEDULE_ITEMS + 1 }, (_, i) => 27 + i);
     h.rows = eps.map((ep) => row(ep));
     const items = eps.map((ep) => ({ ep, releaseAt: FUTURE }));
     const res = await call(schedule.POST, req("POST", "/", { items }));
