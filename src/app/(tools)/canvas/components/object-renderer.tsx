@@ -97,6 +97,14 @@ interface ObjectRendererProps {
    * only as it crosses (canvas-world-layer, lib/sticky-font).
    */
   lowDetail?: boolean;
+  /**
+   * How many things a frame holds, for its tab ("Glad · 7"), and whether
+   * a drag is taking objects into it (its highlight). Frames only, worked
+   * out upstream (canvas-world-layer, lib/frame-membership) and handed as
+   * a number and a boolean, so the memo holds.
+   */
+  childCount?: number;
+  dropTarget?: boolean;
 }
 
 /**
@@ -129,6 +137,8 @@ function ObjectRendererImpl({
   stickyNextNeedsText,
   onTextMeasured,
   lowDetail = false,
+  childCount = 0,
+  dropTarget = false,
 }: ObjectRendererProps) {
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
   const use = (patch: Partial<WhiteboardObject>, change?: ClockChange) =>
@@ -188,6 +198,8 @@ function ObjectRendererImpl({
           onDoubleClick={onDoubleClick}
           onCommitEdit={onCommitEdit}
           onMutate={onMutate}
+          childCount={childCount}
+          dropTarget={dropTarget}
         />
       );
 

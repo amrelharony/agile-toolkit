@@ -2664,6 +2664,7 @@ export function WhiteboardCanvas({
         sentBadges={sentBadgeMap}
         onTextMeasured={onObjectMeasured}
         lowDetail={lowDetail}
+        dragFrom={drag?.initialRects ?? null}
       />
 
       {/* Low-latency wet-ink preview for the in-progress freehand stroke. */}

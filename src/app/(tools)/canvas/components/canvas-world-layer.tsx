@@ -9,6 +9,7 @@ import { ObjectRenderer } from "./object-renderer";
 import { MindMapEdges } from "./mind-map-edges";
 import { BOARD_ZOOM_VAR } from "../lib/thin-stroke-hit";
 import { stickyDrawnTextTooSmall } from "../lib/fit-text";
+import { dropTargets, frameCounts } from "../lib/frame-membership";
 
 // Module-scope dimmed-wrapper style for tag-filter dimming. Hoisted
 // out of the render path so a 1000-object board doesn't allocate
@@ -145,6 +146,11 @@ export function CanvasWorldLayer(props: {
    * draw their colour and first line (ObjectRenderer, lib/sticky-font).
    */
   lowDetail?: boolean;
+  /**
+   * Where a drag's objects started (its initialRects), while one is on:
+   * the frames it takes them into light up (lib/frame-membership).
+   */
+  dragFrom?: Readonly<Record<string, Rect>> | null;
 }) {
   const {
     camera,
@@ -174,6 +180,7 @@ export function CanvasWorldLayer(props: {
     sentBadges,
     onTextMeasured,
     lowDetail,
+    dragFrom = null,
   } = props;
 
   // Each sticky's low detail is its own boolean: a zoom draws a note again
@@ -205,6 +212,19 @@ export function CanvasWorldLayer(props: {
     }
     return out;
   }, [objects]);
+
+  // What each frame holds, for its tab's count, and the frames a drag is
+  // taking objects into: each frame is handed its own number and boolean,
+  // never the map or the set, as with mindMapParents above.
+  const frameHeld = useMemo(() => frameCounts(objects), [objects]);
+  const dropInto = useMemo(
+    () => (dragFrom ? dropTargets(objects, dragFrom) : null),
+    [objects, dragFrom]
+  );
+  const frameProps = (o: WhiteboardObject) =>
+    o.type === "frame"
+      ? { childCount: frameHeld.get(o.id) ?? 0, dropTarget: dropInto?.has(o.id) ?? false }
+      : undefined;
 
   // The connector's source, ringed while the Connector tool waits for
   // its target (a finger's tap or drag picked it, or a mouse's click).
@@ -280,6 +300,7 @@ export function CanvasWorldLayer(props: {
                 onTextMeasured={onTextMeasured}
                 lowDetail={brief(o)}
                 hasChildren={o.type === "mindMapNode" && mindMapParents.has(o.id)}
+                {...frameProps(o)}
                 selfId={selfId}
                 readOnly={readOnly}
               />
@@ -304,6 +325,7 @@ export function CanvasWorldLayer(props: {
                 onTextMeasured={onTextMeasured}
                 lowDetail={brief(o)}
                 hasChildren={o.type === "mindMapNode" && mindMapParents.has(o.id)}
+                {...frameProps(o)}
                 selfId={selfId}
                 readOnly={readOnly}
               />
