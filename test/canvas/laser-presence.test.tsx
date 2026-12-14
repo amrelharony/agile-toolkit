@@ -12,7 +12,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { SimplePresence } from "@/lib/realtime/use-presence";
-import { frameFixture, stickyFixture } from "./object-fixtures";
+import { frameFixture, stickyFixture, tableFixture } from "./object-fixtures";
 import { pointerAt, stubBoardLayout, stubFrames } from "./touch-harness";
 
 const presence = vi.hoisted(() => ({
@@ -226,6 +226,29 @@ describe("the Laser on the board", () => {
     clock += LASER_TTL_MS;
     act(() => frames.run(1));
     expect(trail("me")).toBeNull();
+  });
+
+  it("points from a press on a table's cell, with a mouse or a stylus", () => {
+    const table = tableFixture({ id: "tbl", boardId: BOARD, x: 50, y: 50, w: 200, h: 100, z: 2 });
+    useWorkspaceStore.setState({ whiteboardObjects: [frame, note, table] as WhiteboardObject[] });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    const before = useWorkspaceStore.getState().whiteboardObjects;
+    const cell = objectEl("tbl").querySelector("td") as HTMLElement;
+    for (const pointerType of ["mouse", "pen"]) {
+      fireEvent(cell, pointerAt("pointerdown", pointerType, 80, 120));
+      clock += 16;
+      fireEvent(board(), pointerAt("pointermove", pointerType, 140, 120));
+      expect(trail("me"), pointerType).not.toBeNull();
+      fireEvent(board(), pointerAt("pointerup", pointerType, 140, 120));
+    }
+    expect(laserSaid()).toEqual([true, undefined, true, undefined]);
+    expect(useWorkspaceStore.getState().whiteboardObjects).toBe(before);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(useCanvasStore.getState()).toMatchObject({
+      selection: [],
+      editingObjectId: null,
+      tool: "laser",
+    });
   });
 
   it("with reduced motion, nothing fades and the trail goes as the pointer lifts", () => {

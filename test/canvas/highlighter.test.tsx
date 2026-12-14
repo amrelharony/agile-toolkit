@@ -8,7 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { freehandFixture, stickyFixture } from "./object-fixtures";
+import { freehandFixture, stickyFixture, tableFixture } from "./object-fixtures";
 import { pointerAt, stubBoardLayout } from "./touch-harness";
 
 vi.mock("@/lib/auth/auth-provider", () => ({
@@ -259,6 +259,39 @@ describe("the Highlighter on the board", () => {
       tool: "select",
       selection: [strokes()[0].id],
     });
+  });
+
+  it("marks a table row from a mouse's or a stylus's press on a cell, never selecting or opening it", () => {
+    const table = tableFixture({ id: "tbl", boardId: BOARD, x: 80, y: 80, w: 300, h: 120, z: 2 });
+    useWorkspaceStore.setState({ whiteboardObjects: [table] as WhiteboardObject[] });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => board().focus());
+    fireEvent.keyDown(board(), { key: "i" });
+    const cell = () => document.querySelector('[data-canvas-object-id="tbl"] td') as HTMLElement;
+    const across = (pointerType: string, y: number) => {
+      fireEvent(cell(), pointerAt("pointerdown", pointerType, 100, y));
+      for (let i = 1; i <= 5; i++) {
+        fireEvent(board(), pointerAt("pointermove", pointerType, 100 + i * 50, y + 2));
+      }
+      fireEvent(board(), pointerAt("pointerup", pointerType, 350, y + 2));
+    };
+    across("mouse", 150);
+    expect(strokes()).toHaveLength(1);
+    expect(strokes()[0]).toMatchObject({ opacity: 0.35, strokeWidth: 20 });
+    // The mouse's is one-shot: back on Select, with its mark selected.
+    expect(useCanvasStore.getState()).toMatchObject({
+      tool: "select",
+      selection: [strokes()[0].id],
+    });
+    // A stylus's stays on, and marks the next row the same way.
+    act(() => useCanvasStore.setState({ tool: "highlighter", selection: [] }));
+    across("pen", 170);
+    expect(strokes()).toHaveLength(2);
+    expect(useCanvasStore.getState()).toMatchObject({ tool: "highlighter", selection: [] });
+    // The table never moved, and no cell of it opened.
+    const after = useWorkspaceStore.getState().whiteboardObjects!.find((o) => o.id === "tbl")!;
+    expect({ x: after.x, y: after.y }).toEqual({ x: 80, y: 80 });
+    expect(screen.queryByRole("textbox")).toBeNull();
   });
 
   it("stays on for a finger, takes its remembered style, and a pen's stroke has no pressures", () => {

@@ -9,6 +9,7 @@ import { useEditSession, type EditSession } from "../../hooks/use-edit-session";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { editorFontFit } from "../../lib/touch-text";
 import { DRAG_SLOP_PX, pastDragSlop } from "../../lib/gesture-constants";
+import { drawsOverObjects } from "../../lib/tool-catalog";
 import {
   addTableColumn,
   addTableRow,
@@ -234,6 +235,15 @@ export function TableObject({
   } | null>(null);
   // The open cell editor's own commit, which the tap runs before it moves on.
   const cellEditorRef = useRef<CellEditorHandle | null>(null);
+  // A tool whose press goes over objects (lib/tool-catalog's
+  // drawsOverObjects: the Highlighter, the Eraser, the Laser, a stylus's
+  // Pen) goes over the table too, a mouse's and a stylus's press included:
+  // on to the board, to mark, erase or point across the rows, rather than
+  // being a cell's or a column edge's. Not while a cell is edited.
+  const drawsOver = (e: React.PointerEvent) =>
+    !readOnly &&
+    editing === null &&
+    drawsOverObjects({ tool: useCanvasStore.getState().tool, pointerType: e.pointerType });
   const onCellPointerDown = (row: number, col: number, e: React.PointerEvent) => {
     // A finger on a cell while none is edited is the table's: on to its
     // press (use-object-interactions), which taps, pans, drags or edits.
@@ -246,6 +256,7 @@ export function TableObject({
       if (selected) e.preventDefault();
       return;
     }
+    if (drawsOver(e)) return;
     e.stopPropagation();
     if (editing === null) noteCell(row, col);
     if (e.pointerType !== "touch" || readOnly || object.locked) return;
@@ -289,7 +300,7 @@ export function TableObject({
 
   const onResizePointerDown = (colIdx: number, e: React.PointerEvent) => {
     // A finger presses the cell (a stepper in the More sheet sets its width).
-    if (readOnly || object.locked || e.pointerType === "touch") return;
+    if (readOnly || object.locked || e.pointerType === "touch" || drawsOver(e)) return;
     e.stopPropagation();
     e.preventDefault();
     (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);

@@ -17,6 +17,7 @@ import {
   lineFixture,
   shapeFixture,
   stickyFixture,
+  tableFixture,
 } from "./object-fixtures";
 
 const wire = vi.hoisted(() => ({ room: null as unknown }));
@@ -232,6 +233,30 @@ describe("the Eraser on the board", () => {
     fireEvent.doubleClick(objectEl("note"), { clientX: 460, clientY: 110 });
     expect(useCanvasStore.getState()).toMatchObject({ selection: [], editingObjectId: null });
     expect(ids()).toContain("note");
+  });
+
+  it("erases from a press on a table's cell or column edge, never resizing, selecting or opening it", () => {
+    const table = tableFixture({ id: "tbl", boardId: BOARD, x: 600, y: 300, w: 300, h: 120, z: 2 });
+    const over = stroke("over", [620, 380, 880, 380], { z: 4 });
+    setBoard([table, over]);
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    const cell = objectEl("tbl").querySelector("td") as HTMLElement;
+    // A mouse's press on a cell, then down through the mark over the row.
+    drag("mouse", [650, 360], [[650, 400]], cell);
+    expect(ids()).toEqual(["tbl"]);
+    // A press on a column's edge, where a mouse's drag would resize it.
+    const edge = objectEl("tbl").querySelector('th [aria-hidden="true"]') as HTMLElement;
+    expect(edge).not.toBeNull();
+    fireEvent(edge, pointerAt("pointerdown", "mouse", 750, 310));
+    fireEvent(edge, pointerAt("pointermove", "mouse", 820, 310));
+    fireEvent(board(), pointerAt("pointerup", "mouse", 820, 310));
+    expect(onBoard()).toEqual([table]);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(useCanvasStore.getState()).toMatchObject({
+      selection: [],
+      editingObjectId: null,
+      tool: "eraser",
+    });
   });
 
   it("erases with a finger too, staying on; a second finger landing erases nothing", () => {
