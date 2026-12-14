@@ -1,5 +1,6 @@
 import type { Rect } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import type { ResizeHandle } from "../use-canvas-store";
 
 /**
  * Text boxes as tall as their text.
@@ -95,10 +96,16 @@ export function naturalTextHeight(el: HTMLElement, width?: number): number | nul
  * that isn't drawn or laid out, or is locked, is left as it is. The
  * resize's own step covers these writes: its undo puts the old box back
  * whole.
+ *
+ * `handle` is the one the resize pulled. From the top (n, nw, ne) the
+ * foot is what held still, so a box that grows back to hold its text
+ * grows back up, its foot where the resize left it: a top pulled down
+ * into the text ends as it began, as a foot pushed up into it does.
  */
 export function resizedTextHeights(
   objects: readonly WhiteboardObject[],
   initial: Readonly<Record<string, Rect>>,
+  handle: ResizeHandle,
   root: ParentNode | null,
   now: string
 ): WhiteboardObject[] {
@@ -109,6 +116,7 @@ export function resizedTextHeights(
     const id = el.dataset.canvasObjectId;
     if (id && resized.has(id)) drawn.set(id, el);
   });
+  const fromTop = handle.includes("n");
   const out: WhiteboardObject[] = [];
   for (const o of objects) {
     const was = resized.get(o.id);
@@ -116,10 +124,19 @@ export function resizedTextHeights(
     const el = drawn.get(o.id);
     const natural = el ? naturalTextHeight(el, Math.abs(o.w)) : null;
     if (natural === null) continue;
-    const pulled = Math.abs(o.h - was.h) >= TEXT_HEIGHT_STEP;
+    const dh = Math.abs(o.h - was.h);
+    const pulled = dh >= TEXT_HEIGHT_STEP;
     const h = pulled ? Math.max(o.h, natural) : natural;
     if (Math.abs(h - o.h) < TEXT_HEIGHT_STEP) continue;
-    out.push({ ...o, h, version: o.version + 1, updatedAt: now });
+    let y = o.y;
+    if (pulled && fromTop) {
+      // Back at its first height and foot, it's back at its first y
+      // exactly, not a float's rounding off it: a resize that changed
+      // nothing is seen as one (GestureStep.dropIfUnchanged).
+      const foot = o.y + o.h;
+      y = h === was.h && Math.abs(foot - (was.y + was.h)) < 1e-6 ? was.y : foot - h;
+    }
+    out.push({ ...o, y, h, version: o.version + 1, updatedAt: now });
   }
   return out;
 }

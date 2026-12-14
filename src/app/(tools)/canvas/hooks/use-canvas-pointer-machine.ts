@@ -2220,12 +2220,14 @@ export function useCanvasPointerMachine(params: {
           const fitted = resizedTextHeights(
             useWorkspaceStore.getState().whiteboardObjects ?? [],
             resize.initialRects ?? { [resize.objectId]: resize.initialRect },
+            resize.handle,
             viewportRef.current,
             new Date().toISOString()
           );
           if (fitted.length > 0) upsertMany(fitted);
-          // One that ended as it began (a text box pulled up into its
-          // text grows back) changed nothing: no undo step, no log.
+          // One that ended as it began (a text box's foot or top pulled
+          // into its text grows back) changed nothing: no undo step, no
+          // log.
           if (!resize.step?.dropIfUnchanged()) {
             log(CANVAS_ACTIONS.OBJECT_UPDATED, { id: resize.objectId, action: "resize" });
             const count = resize.initialRects ? Object.keys(resize.initialRects).length : 1;

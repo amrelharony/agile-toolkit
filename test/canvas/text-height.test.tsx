@@ -311,6 +311,32 @@ describe("a text box on the board", () => {
     expect(undo.result.current.canUndo).toBe(false);
     expect(resizedLogged()).toEqual([]);
   });
+
+  it("grows a top pulled down into its text back up, its foot where it was, as a step that changed nothing", () => {
+    const fits = textHeight(LONG, 18, 200);
+    useWorkspaceStore.setState({
+      whiteboardObjects: [
+        textFixture({
+          id: "t1",
+          boardId: BOARD,
+          x: 100,
+          y: 100,
+          w: 200,
+          h: fits,
+          fontSize: 18,
+          content: LONG,
+        }),
+      ],
+    });
+    const undo = renderHook(() => useUndoAvailability(BOARD));
+    renderBoard();
+    // The top, pulled 30 px down: the drag moves the box's top with it.
+    pullHandle("n", 200, 100, 30);
+    // Its foot held still, so it grows back up: not moved, not logged.
+    expect(text()).toMatchObject({ y: 100, h: fits });
+    expect(undo.result.current.canUndo).toBe(false);
+    expect(resizedLogged()).toEqual([]);
+  });
 });
 
 describe("text boxes a change made here lands or rewrites", () => {
