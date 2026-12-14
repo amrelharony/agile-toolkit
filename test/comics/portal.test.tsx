@@ -246,65 +246,71 @@ describe("the guestbook view", () => {
   });
 });
 
-describe("a story's quiz and tool", () => {
-  it("are written under a saved story and saved on their own", async () => {
-    h.auth = owner;
-    listed = [story({ ep: 41 })];
+describe("a story's own tool", () => {
+  beforeEach(() => {
+    // Radix Select leans on layout APIs jsdom doesn't have.
+    Element.prototype.hasPointerCapture ??= () => false;
+    Element.prototype.scrollIntoView ??= () => {};
+  });
+
+  /** The extras route over one stored tool: a PUT answers with what it was sent. */
+  function extrasRoutes(tryTool: string | null) {
     fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
       if (url === "/api/comics/stories/41/extras" && init?.method === "PUT") {
         return respond({ extras: JSON.parse(String(init.body)) });
       }
-      if (url === "/api/comics/stories/41/extras") {
-        return respond({ extras: { quiz: null, tryTool: null } });
-      }
+      if (url === "/api/comics/stories/41/extras") return respond({ extras: { tryTool } });
       const read = storyRoutes(url, init);
       if (read) return read;
       if (url === "/api/comics/licence-requests") return respond({ requests: [] });
       return respond({}, 404);
     });
-    render(<ComicsPortal />);
-    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
-    fireEvent.click(await screen.findByRole("button", { name: "Add a question" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Question" }), {
-      target: { value: "What comes first?" },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: "Answer 1" }), {
-      target: { value: "All of it" },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: "Answer 2" }), {
-      target: { value: "One job" },
-    });
-    fireEvent.click(screen.getByRole("radio", { name: "Answer 2 is right" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save quiz and tool" }));
-    expect(await screen.findByText(/Saved\. The story's pages show it now/)).toBeInTheDocument();
+  }
+
+  const putBody = () => {
     const put = fetchSpy.mock.calls.find(
       ([url, init]) => url === "/api/comics/stories/41/extras" && init?.method === "PUT"
     );
-    expect(JSON.parse(String(put![1]!.body))).toEqual({
-      quiz: [{ question: "What comes first?", options: ["All of it", "One job"], answer: 1 }],
-      tryTool: null,
-    });
-  });
+    return JSON.parse(String(put![1]!.body));
+  };
 
-  it("refuses a half-written question before sending it", async () => {
+  const pick = async (option: string) => {
+    const trigger = screen.getByRole("combobox", { name: "Try this with your team" });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
+    fireEvent.click(await screen.findByRole("option", { name: option }));
+  };
+
+  it("is picked under a saved story and saved on its own, with no quiz", async () => {
     h.auth = owner;
     listed = [story({ ep: 41 })];
-    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
-      if (url === "/api/comics/stories/41/extras") {
-        return respond({ extras: { quiz: null, tryTool: null } });
-      }
-      const read = storyRoutes(url, init);
-      if (read) return read;
-      return respond({ requests: [] });
-    });
+    extrasRoutes(null);
     render(<ComicsPortal />);
     fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
-    fireEvent.click(await screen.findByRole("button", { name: "Add a question" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save quiz and tool" }));
-    expect(await screen.findByText(/Each question needs its wording/)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "The story's own tool" })).toBeTruthy();
+    const trigger = await screen.findByRole("combobox", { name: "Try this with your team" });
+    expect(trigger).toHaveTextContent("From the story's theme");
+    expect(screen.queryByRole("button", { name: "Add a question" })).toBeNull();
+    await pick("Kudos Wall");
+    fireEvent.click(screen.getByRole("button", { name: "Save the tool" }));
+    expect(await screen.findByText(/Saved\. The story's pages show it now/)).toBeInTheDocument();
+    expect(putBody()).toEqual({ tryTool: "kudos" });
   });
 
-  it("say they need migration 0033 until it has run", async () => {
+  it("sends no tool of its own for the story's theme", async () => {
+    h.auth = owner;
+    listed = [story({ ep: 41 })];
+    extrasRoutes("kudos");
+    render(<ComicsPortal />);
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    const trigger = await screen.findByRole("combobox", { name: "Try this with your team" });
+    expect(trigger).toHaveTextContent("Kudos Wall");
+    await pick("From the story's theme");
+    fireEvent.click(screen.getByRole("button", { name: "Save the tool" }));
+    expect(await screen.findByText(/Saved\. The story's pages show it now/)).toBeInTheDocument();
+    expect(putBody()).toEqual({ tryTool: null });
+  });
+
+  it("says it needs migration 0033 until that has run", async () => {
     h.auth = owner;
     listed = [story({ ep: 41 })];
     fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -317,7 +323,7 @@ describe("a story's quiz and tool", () => {
     });
     render(<ComicsPortal />);
     fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
-    expect(await screen.findByText(/need migration 0033/)).toBeInTheDocument();
+    expect(await screen.findByText(/needs migration 0033/)).toBeInTheDocument();
   });
 });
 

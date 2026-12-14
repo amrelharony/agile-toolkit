@@ -46,6 +46,7 @@ const PAST = "2026-10-01T07:00:00.000Z";
 const OLDER = "2026-09-01T07:00:00.000Z";
 const FUTURE = "2999-01-01T07:00:00.000Z";
 
+// The quiz an older portal saved stays in its column, and the reads leave it there.
 const QUIZ = [{ question: "What comes first?", options: ["Everything", "One job"], answer: 1 }];
 const EXTRAS = { quiz: QUIZ, try_tool: "retro-actions" };
 
@@ -334,14 +335,17 @@ describe("public reads", () => {
     expect(selects[0].split(",")).toContain("try_action");
   });
 
-  it("gives a released story its quiz and its own tool", async () => {
-    expect(await getStoryExtras(28)).toEqual({ quiz: QUIZ, tryTool: "retro-actions" });
+  it("gives a released story its own tool, and never the quiz stored beside it", async () => {
+    const selects: string[] = [];
+    h.client = fakeClient(ROWS, [], [], selects);
+    expect(await getStoryExtras(28)).toEqual({ tryTool: "retro-actions" });
+    expect(selects).toEqual(["try_tool"]);
   });
 
   it.each([
     ["a scheduled story's", 29],
     ["a draft's", 30],
-  ])("keeps %s quiz and tool to itself", async (_label, ep) => {
+  ])("keeps %s tool to itself", async (_label, ep) => {
     expect(await getStoryExtras(ep)).toEqual(NO_EXTRAS);
   });
 

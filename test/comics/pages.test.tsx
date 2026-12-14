@@ -11,7 +11,7 @@ const h = vi.hoisted(() => ({
   weeklyLimits: [] as (number | undefined)[],
   push: vi.fn(),
   prefetch: vi.fn(),
-  extras: { quiz: null, tryTool: null } as StoryExtras,
+  extras: { tryTool: null } as StoryExtras,
   extrasCalls: [] as number[],
   totals: { views: 0, visitors: 0, readers: 0, loves: 0, shares: 0, retros: 0, tools: 0 },
   totalsMap: new Map<number, { loves: number }>(),
@@ -158,7 +158,7 @@ beforeEach(() => {
   h.weeklyLimits = [];
   h.push.mockClear();
   h.prefetch.mockClear();
-  h.extras = { quiz: null, tryTool: null };
+  h.extras = { tryTool: null };
   h.extrasCalls = [];
   h.totals = { views: 0, visitors: 0, readers: 0, loves: 0, shares: 0, retros: 0, tools: 0 };
   h.totalsMap = new Map();
@@ -1170,34 +1170,18 @@ describe("a weekly story's strip, as drawn", () => {
   });
 });
 
-describe("a story's own tool, and no quiz", () => {
-  const QUIZ = [
-    { question: "What should come first?", options: ["Everything", "One job"], answer: 1 },
-    {
-      question: "Who says what can wait?",
-      options: ["Nobody", "The team", "The loudest"],
-      answer: 1,
-      explain: "Together.",
-    },
-  ];
-
+describe("a story's own tool", () => {
   beforeEach(() => {
     h.story = STORY;
     h.released = [30];
   });
 
-  it("never shows a quiz, even one the portal saved", async () => {
-    h.extras = { quiz: QUIZ, tryTool: null };
+  it("links the story's own tool over its theme's, and shows no quiz", async () => {
+    h.extras = { tryTool: "retro-actions" };
     render(await ComicStoryPage(params(30)));
-    expect(screen.queryByRole("heading", { name: "A quick quiz" })).toBeNull();
-    expect(screen.queryByRole("radio")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Check my answers" })).toBeNull();
     expect(h.extrasCalls).toEqual([30]);
-  });
-
-  it("links the story's own tool over its theme's", async () => {
-    h.extras = { quiz: null, tryTool: "retro-actions" };
-    render(await ComicStoryPage(params(30)));
+    expect(screen.queryByRole("heading", { name: "A quick quiz" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Check my answers" })).toBeNull();
     const team = screen.getByRole("region", { name: "Take it to your team" });
     expect(within(team).getByRole("link", { name: "Retro Actions" })).toHaveAttribute(
       "href",

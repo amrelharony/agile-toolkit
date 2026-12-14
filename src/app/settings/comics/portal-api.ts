@@ -48,8 +48,7 @@ const MESSAGES: Readonly<Record<string, string>> = {
   art_missing: "A picture in this story is no longer in storage. Choose its art again, then save.",
   taken: "That number or source is already used by another story.",
   not_found: "That's gone. Reload the page to see the latest.",
-  extras_unavailable:
-    "Quizzes and a story's own tool need migration 0033, which hasn't been applied yet.",
+  extras_unavailable: "A story's own tool needs migration 0033, which hasn't been applied yet.",
   insights_unavailable:
     "Insights and the print shortlist need migration 0036, which hasn't been applied yet.",
   invalid_range: "That range of stories is too wide to read at once.",
