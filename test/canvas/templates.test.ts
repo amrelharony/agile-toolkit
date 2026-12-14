@@ -81,8 +81,12 @@ describe("every built-in template", () => {
           createdBy: "u1",
           createdByName: "Sam",
         });
-        // A frame's own sticky colour isn't a field yet.
-        expect(o, t.id).not.toHaveProperty("stickyColor");
+        // Only a frame gives its new stickies a colour, and only a pastel.
+        if (o.type === "frame" && o.stickyColor !== undefined) {
+          expect(STICKY_PALETTE as readonly string[], t.id).toContain(o.stickyColor);
+        } else {
+          expect(o, t.id).not.toHaveProperty("stickyColor");
+        }
       }
     }
   });
@@ -147,6 +151,8 @@ describe("the retro pack", () => {
         expect(inside, `${format.id} ${column.key}`).toHaveLength(1);
         expect(inside[0]).toMatchObject({ content: "" });
         expect(STICKY_COLORS).toContain((inside[0] as { color: string }).color);
+        // The stickies made in the column later take the same pastel.
+        expect(fs[i].stickyColor).toBe((inside[0] as { color: string }).color);
         expect(inside[0].y).toBeGreaterThanOrEqual(prompts[0].y + prompts[0].h);
         expect(inside[0].y + inside[0].h).toBeLessThanOrEqual(fs[i].y + fs[i].h);
       });

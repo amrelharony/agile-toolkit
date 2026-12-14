@@ -2136,6 +2136,12 @@ export interface WhiteboardFrame extends WhiteboardObjectBase {
    * frame is the active slide. Plain text; multi-line. The frame
    * itself stays unchanged — notes are presenter-only. */
   presenterNotes?: string;
+  /**
+   * The colour a sticky made inside it takes (a retro column's pastel),
+   * in place of the sticky tool's last pick. Optional: an old client's
+   * frames have none, and its stickies keep the tool's colour.
+   */
+  stickyColor?: string;
 }
 
 export interface WhiteboardEmbed extends WhiteboardObjectBase {

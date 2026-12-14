@@ -426,6 +426,8 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
       break;
     case "frame":
       if (!optStr(r.label, MAX_TITLE_LEN)) return false;
+      // The colour its new stickies take: inline style, so the whitelist.
+      if (!optColor(r.stickyColor)) return false;
       break;
     case "line":
     case "arrow":
