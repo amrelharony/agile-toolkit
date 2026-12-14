@@ -61,6 +61,7 @@ import {
   KANBAN_MAX_COLUMNS,
   addColumnPatch,
   columnItems,
+  lockedRightOf,
   columnLabel,
   removeColumnEntries,
   renameColumnPatch,
@@ -396,11 +397,12 @@ export function KanbanSection({
 /**
  * One kanban's columns, in a popover: each name to change (Enter or
  * leaving the field saves it, and Escape puts the old one back; a blank
- * one keeps the old), a column to take away while nothing is in it, and a
- * new one at the right end. Each is one undo step. A double-click on a
- * column's name on the board renames it too. Each column's "Add card"
- * is its "+ Add card" on the board, for the keyboard (Tab on the board
- * moves between objects, never into one).
+ * one keeps the old), a column to take away while nothing is in it (nor
+ * locked right of it, which can't move left with it), and a new one at
+ * the right end. Each is one undo step. A double-click on a column's
+ * name on the board renames it too. Each column's "Add card" is its
+ * "+ Add card" on the board, for the keyboard (Tab on the board moves
+ * between objects, never into one).
  */
 function KanbanColumnsEditor({
   kanban,
@@ -510,12 +512,15 @@ function KanbanColumnsPanel({
         {k.columns.map((key, i) => {
           const label = columnLabel(k, i);
           const items = columnItems(k, i, onBoard);
+          const locked = items.length > 0 ? [] : lockedRightOf(k, i, onBoard);
           const why =
             k.columns.length <= 1
               ? "A kanban keeps one column at least"
               : items.length > 0
                 ? `Move its ${countOf(items)} out first`
-                : null;
+                : locked.length > 0
+                  ? `Unlock ${countOf(locked)} right of it first`
+                  : null;
           return (
             <li key={key} className="flex items-center gap-1">
               <ColumnNameField

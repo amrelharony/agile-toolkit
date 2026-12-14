@@ -38,6 +38,7 @@ import {
   addColumnPatch,
   columnKey,
   kanbanPartAt,
+  lockedRightOf,
   removeColumnEntries,
   renameColumnPatch,
 } from "@/app/(tools)/canvas/lib/kanban-columns";
@@ -223,6 +224,17 @@ describe("lib/kanban-columns", () => {
     expect(entries?.[1].patch).toEqual({ x: done.x - colW });
     expect(entries?.[2].patch).toEqual({ x: inDone.x - colW });
     expect(entries?.some((e) => e.id === todo.id)).toBe(false);
+  });
+
+  it("keeps a column while something locked right of it would have to move", () => {
+    // A locked sticky in Done (locked so nobody drags it) can't slide left.
+    const wip = stickyFixture({ id: "w", x: 850, y: 300, w: 100, h: 100, locked: true });
+    expect(lockedRightOf(kanban, 1, [kanban, wip])).toEqual([wip]);
+    expect(removeColumnEntries(kanban, 1, [kanban, wip])).toBeNull();
+    // Right of the last column there's nothing to move: Done can go.
+    const inTodo = { ...wip, x: 450 };
+    expect(lockedRightOf(kanban, 2, [kanban, inTodo])).toEqual([]);
+    expect(removeColumnEntries(kanban, 2, [kanban, inTodo])?.map((e) => e.id)).toEqual(["k1"]);
   });
 });
 
@@ -423,6 +435,30 @@ describe("the bar's Edit columns", () => {
     expect(document.activeElement).toBe(
       within(pop).getByRole("button", { name: "Remove column Done" })
     );
+  });
+
+  it("keeps a column while something locked right of it would be left behind", async () => {
+    const wip = stickyFixture({
+      id: "w1",
+      boardId: BOARD,
+      x: 850,
+      y: 300,
+      w: 100,
+      h: 100,
+      z: 6,
+      locked: true,
+    });
+    renderBoard([...ALL, wip]);
+    const pop = await openColumns();
+    const removeDoing = within(pop).getByRole("button", { name: "Remove column Doing" });
+    expect(removeDoing).toHaveAttribute("aria-disabled", "true");
+    expect(removeDoing).toHaveAttribute("title", "Unlock 1 item right of it first");
+    fireEvent.click(removeDoing);
+    expect(within(pop).getByRole("status")).toHaveTextContent(
+      "Doing: Unlock 1 item right of it first"
+    );
+    expect(find<WhiteboardKanbanFrame>("k1")).toMatchObject({ w: 600 });
+    expect(find("w1")).toMatchObject({ x: 850 });
   });
 
   it("makes a card in a column, for the keyboard: the column's Add card", async () => {

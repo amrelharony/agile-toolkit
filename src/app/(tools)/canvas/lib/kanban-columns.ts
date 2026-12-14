@@ -250,13 +250,37 @@ function inKanban(k: WhiteboardKanbanFrame, o: WhiteboardObject): boolean {
   return c.x >= k.x && c.x <= k.x + k.w && c.y >= k.y && c.y <= k.y + k.h;
 }
 
+/** What is in `k` right of column `i`: it moves left as that column goes. */
+function rightOf(
+  k: WhiteboardKanbanFrame,
+  i: number,
+  objects: readonly WhiteboardObject[]
+): WhiteboardObject[] {
+  const cut = k.x + (i + 1) * columnWidth(k);
+  return objects.filter((o) => inKanban(k, o) && centreOf(o).x >= cut);
+}
+
+/**
+ * What is locked right of column `i` (locked so nobody drags it): it
+ * can't move left as the column goes, so it would be left behind, out of
+ * its own column or past the kanban's edge. Unlock it first.
+ */
+export function lockedRightOf(
+  k: WhiteboardKanbanFrame,
+  i: number,
+  objects: readonly WhiteboardObject[]
+): WhiteboardObject[] {
+  return rightOf(k, i, objects).filter((o) => o.locked);
+}
+
 /**
  * Column `i` taken away, as one change of the kanban and what is in it,
  * or null: the last column stays, and so does one with anything in it
  * (columnItems: a card would be left with a status no column has, and
- * any of it over the next column; move them first). The kanban loses
- * that column's width, and everything in it right of that column moves
- * left with its own, by where it is: cards and stickies alike.
+ * any of it over the next column; move them first), or with anything
+ * locked right of it (lockedRightOf). The kanban loses that column's
+ * width, and everything in it right of that column moves left with its
+ * own, by where it is: cards and stickies alike.
  */
 export function removeColumnEntries(
   k: WhiteboardKanbanFrame,
@@ -265,8 +289,9 @@ export function removeColumnEntries(
 ): { id: string; patch: Partial<WhiteboardObject> }[] | null {
   if (k.columns.length <= 1 || i < 0 || i >= k.columns.length) return null;
   if (columnItems(k, i, objects).length > 0) return null;
+  const moved = rightOf(k, i, objects);
+  if (moved.some((o) => o.locked)) return null;
   const colW = columnWidth(k);
-  const cut = k.x + (i + 1) * colW;
   const labels = labelsOf(k);
   const entries: { id: string; patch: Partial<WhiteboardObject> }[] = [
     {
@@ -278,8 +303,7 @@ export function removeColumnEntries(
       } as Partial<WhiteboardObject>,
     },
   ];
-  for (const o of objects) {
-    if (!inKanban(k, o) || centreOf(o).x < cut) continue;
+  for (const o of moved) {
     // A pen stroke's points are the board's own, not from its corner.
     const patch =
       o.type === "freehand"
