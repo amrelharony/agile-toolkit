@@ -8,7 +8,7 @@ import {
   type Rect,
   type Vec2,
 } from "@/lib/geometry/bbox";
-import { toast } from "@/lib/utils/toast";
+import { sayBoardNote } from "./board-note";
 import { hitsObject } from "./board-hit-test";
 import { liveContainerOf } from "./live-board-ids";
 
@@ -144,6 +144,12 @@ export function pressPassesLocked(
 
 export const LOCKED_HINT_KEY = "agile-toolkit:canvas-locked-hint";
 
+/**
+ * How to reach a locked object, said in the board's status slot
+ * (lib/board-note): two lines there on a 320 px window.
+ */
+export const LOCKED_HINT_NOTE = "Locked: Shift-click or right-click to select";
+
 /** The first press that goes through a locked object says how to reach one; once per browser. */
 export function lockedHintOnce(): void {
   try {
@@ -152,5 +158,5 @@ export function lockedHintOnce(): void {
   } catch {
     return;
   }
-  toast.info("Locked objects stay in the background. Shift-click or right-click one to select it.");
+  sayBoardNote(LOCKED_HINT_NOTE);
 }

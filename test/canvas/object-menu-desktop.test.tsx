@@ -12,6 +12,8 @@
  *  - A viewer gets the rows that change nothing: Copy, Zoom to selection.
  *  - A link card's or an embed's web address: Open link, in a new tab that
  *    can't reach back, never a javascript: one.
+ *  - Copy style and Paste style say what they did, or why they did
+ *    nothing, in the board's status slot (lib/board-note), not a toast.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -31,6 +33,8 @@ vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { dismissBoardNote } from "@/app/(tools)/canvas/lib/board-note";
+import { STYLE_COPIED_NOTE } from "@/app/(tools)/canvas/lib/style-clip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { toast } from "@/lib/utils/toast";
@@ -242,9 +246,22 @@ describe("a right-click on an object", () => {
 describe("Copy style and Paste style", () => {
   beforeEach(() => {
     vi.mocked(toast.info).mockClear();
+    dismissBoardNote();
   });
 
-  it("put one sticky's look on others, passing a locked one by, as one undo step", () => {
+  /** The board note a menu row said, once its task ends; never a toast. */
+  async function noteSaid(): Promise<string | null> {
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(toast.info).not.toHaveBeenCalled();
+    const slot = screen.getByTestId("board-status-slot");
+    expect(slot).toHaveAttribute("data-status", "note");
+    // Its words, without its OK.
+    return slot.firstElementChild?.textContent ?? null;
+  }
+
+  it("put one sticky's look on others, passing a locked one by, as one undo step", async () => {
     const pink = stickyFixture({
       id: "pink",
       boardId: BOARD,
@@ -261,6 +278,8 @@ describe("Copy style and Paste style", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
     rightClick(objectEl("pink"), 150, 450);
     fireEvent.click(screen.getByRole("menuitem", { name: "Copy style" }));
+    // What the copy is for, not only that it happened.
+    expect(await noteSaid()).toBe(STYLE_COPIED_NOTE);
     act(() => state().setSelection(["s2", "held"]));
     rightClick(objectEl("s2"), 450, 350);
     fireEvent.click(screen.getByRole("menuitem", { name: "Paste style" }));
@@ -268,24 +287,25 @@ describe("Copy style and Paste style", () => {
       (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id);
     expect(find("s2")).toMatchObject({ color: "#fbcfe8", fontSize: 30 });
     expect(find("held")).toMatchObject({ color: held.color });
-    expect(toast.info).toHaveBeenCalledWith("Kept 1 locked");
+    expect(await noteSaid()).toBe("Kept 1 locked");
     fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
     expect(find("s2")).toMatchObject({ color: s2.color });
   });
 
-  it("says what to do with nothing copied, and when nothing selected takes the style", () => {
+  it("says what to do with nothing copied, and when nothing selected takes the style", async () => {
     const line = lineFixture("arrow", { id: "ln", boardId: BOARD, x: 600, y: 100, w: 100, h: 0 });
     setBoard([s1, s2, line], ["s2"]);
     render(<WhiteboardCanvas boardId={BOARD} />);
     rightClick(objectEl("s2"), 450, 350);
     fireEvent.click(screen.getByRole("menuitem", { name: "Paste style" }));
-    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining("Copy a style first"));
+    expect(await noteSaid()).toBe("Copy a style first (Ctrl+Alt+C)");
     rightClick(objectEl("s2"), 450, 350);
     fireEvent.click(screen.getByRole("menuitem", { name: "Copy style" }));
+    expect(await noteSaid()).toBe(STYLE_COPIED_NOTE);
     act(() => state().setSelection(["ln"]));
     rightClick(objectEl("ln"), 650, 100);
     fireEvent.click(screen.getByRole("menuitem", { name: "Paste style" }));
-    expect(toast.info).toHaveBeenCalledWith("Nothing selected takes that style");
+    expect(await noteSaid()).toBe("Nothing selected takes that style");
   });
 });
 

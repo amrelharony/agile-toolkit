@@ -10,6 +10,12 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
  * never lands on the other.
  */
 
+/**
+ * What Copy style says in the board's status slot (lib/board-note): what
+ * the copy is for, not only that it happened. Two lines on a 320 px phone.
+ */
+export const STYLE_COPIED_NOTE = "Style copied · Paste style to use it";
+
 type ObjectType = WhiteboardObject["type"];
 
 /** What each kind's style is made of. */

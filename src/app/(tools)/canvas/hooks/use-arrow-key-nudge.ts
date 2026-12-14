@@ -4,7 +4,7 @@ import { useEffect, useRef, type RefObject } from "react";
 import { translateFlatPoints } from "@/lib/whiteboard/freehand";
 import { controlOwnsKey, isInsideScope } from "@/lib/whiteboard/keyboard";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
-import { toast } from "@/lib/utils/toast";
+import { sayBoardNote } from "../lib/board-note";
 import { isUserLocked, keptLockedNote, splitUserLocked } from "../lib/locked-background";
 
 /**
@@ -29,7 +29,8 @@ import { isUserLocked, keptLockedNote, splitUserLocked } from "../lib/locked-bac
  * value elsewhere on the page.
  *
  * Locked objects stay put, the board's background (lib/locked-background):
- * the burst says once how many it kept.
+ * the burst says once how many it kept, in the board's status slot
+ * (lib/board-note).
  */
 export function useArrowKeyNudge(params: {
   selection: readonly string[];
@@ -124,7 +125,7 @@ export function useArrowKeyNudge(params: {
       const { locked, rest } = splitUserLocked(selection, objectsById);
       if (locked.length > 0 && !lockedToldRef.current) {
         lockedToldRef.current = true;
-        toast.info(keptLockedNote(locked.length));
+        sayBoardNote(keptLockedNote(locked.length));
       }
       if (rest.length === 0) return;
       // First arrow-down of a gesture: snapshot for undo. Subsequent

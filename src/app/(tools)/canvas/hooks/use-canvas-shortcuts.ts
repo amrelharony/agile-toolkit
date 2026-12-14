@@ -38,7 +38,6 @@ import { selectToolStyles, useCanvasStore, type CanvasTool } from "../use-canvas
 import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import type { KeyboardZoomActions } from "./use-pan-zoom-controls";
 import { mindMapActionChangesTree, type MindMapAction } from "./use-mind-map-structural";
-import { toast } from "@/lib/utils/toast";
 import { sayBoardNote } from "../lib/board-note";
 import {
   LIVE_LOCK_NOTE,
@@ -54,7 +53,7 @@ import {
   splitUserLocked,
 } from "../lib/locked-background";
 import { objectLink, openWebLink } from "../lib/object-link";
-import { styleOf, stylePatchFor } from "../lib/style-clip";
+import { STYLE_COPIED_NOTE, styleOf, stylePatchFor } from "../lib/style-clip";
 import { stepZ } from "../lib/z-step";
 import { selectionBox } from "../lib/selection-box";
 import { focusBoardBar } from "./use-tab-navigation";
@@ -662,7 +661,7 @@ export function useCanvasShortcuts(params: {
         if (selection.length === 0) return;
         // Locked objects are the board's background: Delete passes them by.
         const { locked, rest } = splitUserLocked(selection, byIdNow());
-        if (locked.length > 0) toast.info(keptLockedNote(locked.length));
+        if (locked.length > 0) sayBoardNote(keptLockedNote(locked.length));
         // A live board goes with its cards; a card of a board that stays
         // can't go (the board would rebuild it), so say where to change it.
         const { ids, kept, keptFrom } = liveDeletion(rest, objectsRef.current ?? []);
@@ -674,7 +673,7 @@ export function useCanvasShortcuts(params: {
           ids.length === 1
             ? `Deleted ${objectsByIdRef.current?.get(ids[0])?.type ?? "object"}`
             : `Deleted ${ids.length} objects`;
-        // The toast counts what was chosen: a live board's cards go with
+        // The Undo toast counts what was chosen: a live board's cards go with
         // it, but it was one board.
         const gone = new Set(ids);
         const chosen = rest.filter((id) => gone.has(id) && objectsByIdRef.current?.has(id)).length;
@@ -694,7 +693,7 @@ export function useCanvasShortcuts(params: {
         }
         const byId = byIdNow();
         const picked = all.filter((o) => !isUserLocked(o, byId));
-        if (picked.length < all.length) toast.info(leftOutLockedNote(all.length - picked.length));
+        if (picked.length < all.length) sayBoardNote(leftOutLockedNote(all.length - picked.length));
         setSelection(picked.map((o) => o.id));
       },
       // A copied live board leaves its cards out: the pasted board
@@ -708,7 +707,7 @@ export function useCanvasShortcuts(params: {
       cut: guardMut(() => {
         const all = objectsRef.current ?? [];
         const { locked, rest } = splitUserLocked(selection, byIdNow());
-        if (locked.length > 0) toast.info(keptLockedNote(locked.length));
+        if (locked.length > 0) sayBoardNote(keptLockedNote(locked.length));
         const { ids, kept, keptFrom } = liveDeletion(rest, all);
         if (kept > 0) sayBoardNote(keptLiveNote(keptFrom));
         const cutIds = new Set(ids);
@@ -759,28 +758,28 @@ export function useCanvasShortcuts(params: {
           .map(styleOf)
           .find((c) => c !== null);
         if (!clip) {
-          if (selection.length > 0) toast.info("Nothing selected has a style to copy");
+          if (selection.length > 0) sayBoardNote("Nothing selected has a style to copy");
           return;
         }
         useCanvasStore.getState().setStyleClip(clip);
-        toast.info("Style copied");
+        sayBoardNote(STYLE_COPIED_NOTE);
       },
       pasteStyle: guardMut(() => {
         const clip = useCanvasStore.getState().styleClip;
         if (selection.length === 0) return;
         if (!clip) {
-          toast.info(`Copy a style first (${shortcutLabel("Mod+Alt+c")})`);
+          sayBoardNote(`Copy a style first (${shortcutLabel("Mod+Alt+c")})`);
           return;
         }
         const chosen = selectedNow();
         const open = chosen.filter((o) => !o.locked);
-        if (open.length < chosen.length) toast.info(keptLockedNote(chosen.length - open.length));
+        if (open.length < chosen.length) sayBoardNote(keptLockedNote(chosen.length - open.length));
         const entries = open.flatMap((o) => {
           const patch = stylePatchFor(o, clip);
           return patch ? [{ id: o.id, patch }] : [];
         });
         if (entries.length === 0) {
-          if (open.length > 0) toast.info("Nothing selected takes that style");
+          if (open.length > 0) sayBoardNote("Nothing selected takes that style");
           return;
         }
         editsRef.current?.patchStyles(entries);

@@ -48,6 +48,12 @@ import {
   keptLiveNote,
 } from "@/app/(tools)/canvas/lib/live-boards";
 import { STORY_TITLE_KEPT_NOTE } from "@/app/(tools)/canvas/lib/live-card-writer";
+import {
+  LOCKED_HINT_NOTE,
+  keptLockedNote,
+  leftOutLockedNote,
+} from "@/app/(tools)/canvas/lib/locked-background";
+import { STYLE_COPIED_NOTE } from "@/app/(tools)/canvas/lib/style-clip";
 import { DOCK_EDGE_REM, dockPlacement } from "@/app/(tools)/canvas/lib/thumb-dock-layout";
 import { TIMER_FINISHED, timerRemaining } from "@/app/(tools)/canvas/lib/timer-clock";
 import type { WhiteboardTimer } from "@/lib/stores/workspace-types";
@@ -610,6 +616,13 @@ const NOTES: [string, string][] = [
   [keptLiveNote("story-map"), "OK"],
   [STORY_TITLE_KEPT_NOTE, "OK"],
   ["Column full: unlock the kanban to make room", "OK"],
+  [keptLockedNote(12), "OK"],
+  [leftOutLockedNote(12), "OK"],
+  [LOCKED_HINT_NOTE, "OK"],
+  ["Nothing selected has a style to copy", "OK"],
+  [STYLE_COPIED_NOTE, "OK"],
+  ["Copy a style first (Ctrl+Alt+C)", "OK"],
+  ["Nothing selected takes that style", "OK"],
 ];
 
 describe("every board note on a 320 px phone", () => {
