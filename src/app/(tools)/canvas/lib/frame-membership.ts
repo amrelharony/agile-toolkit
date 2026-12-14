@@ -357,14 +357,20 @@ export function zUnder(frame: WhiteboardObject, held: readonly WhiteboardObject[
   return low > frame.z ? frame.z : low - 1;
 }
 
-/** Tidy contents' margin inside a frame, and its gap under the frame's headings. */
+/**
+ * Tidy contents' margin inside a frame (top and left), the narrower one
+ * at its right, and its gap under the frame's headings. A retro column
+ * (440 wide) then holds two of its 200 px notes side by side, at 16 and
+ * 232, where its template and Tab put them.
+ */
 const TIDY_INSET = 16;
+const TIDY_RIGHT = 8;
 const UNDER_HEADING = 8;
 
 /**
  * Where Tidy contents puts a frame's things (`units`, a group as one, the
  * locked left out by the caller): in reading order (lib/whiteboard/layout),
- * TIDY_GAP apart, from the frame's top-left inside a margin, and under
+ * TIDY_GAP apart, from the frame's top-left inside its margins, and under
  * its headings (`headings`: the text boxes it holds above the rest, which
  * stay put), in as many columns as fit its width (one, when even one
  * doesn't). `h`: the frame's height to hold them all, its own when they
@@ -378,7 +384,7 @@ export function tidyContentsLayout(
   if (units.length === 0) return { spots: {}, h: frame.h };
   let top = frame.y + TIDY_INSET;
   for (const t of headings) top = Math.max(top, t.y + t.h + UNDER_HEADING);
-  const room = frame.w - 2 * TIDY_INSET;
+  const room = frame.w - TIDY_INSET - TIDY_RIGHT;
   const ordered = readingRows(units).flat();
   // The most columns whose widest node each still fits across the frame.
   let cols = 1;

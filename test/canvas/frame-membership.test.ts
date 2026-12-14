@@ -247,6 +247,26 @@ describe("frame membership", () => {
     expect(tidyContentsLayout(frame, [])).toEqual({ spots: {}, h: 200 });
   });
 
+  it("tidies a retro column's notes two to a row, where its template and Tab put them", () => {
+    // A retro column: 440 wide, its question at the top, 200 x 160 notes.
+    const column = { x: 0, y: 0, w: 440, h: 600 };
+    const question = { x: 16, y: 12, w: 408, h: 48 };
+    const notes = Array.from({ length: 6 }, (_, i) => ({
+      id: `n${i}`,
+      x: 16,
+      y: 68 + i * 30,
+      w: 200,
+      h: 160,
+    }));
+    const { spots, h } = tidyContentsLayout(column, notes, [question]);
+    const xs = new Set(Object.values(spots).map((p) => p.x));
+    expect(Array.from(xs).sort((a, b) => a - b)).toEqual([16, 232]);
+    const ys = new Set(Object.values(spots).map((p) => p.y));
+    expect(Array.from(ys).sort((a, b) => a - b)).toEqual([68, 244, 420]);
+    // Three rows fit: the column stays as it is.
+    expect(h).toBe(600);
+  });
+
   it("lights up the frame a drag takes objects into, not the one they started in", () => {
     const sad = frameFixture({ id: "sad", x: 500, y: 0, w: 300, h: 300, z: 1 });
     const start = { x: 100, y: 100, w: 80, h: 80 };
