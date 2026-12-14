@@ -10,7 +10,8 @@
  *   length on the bar (lib/timer-clock).
  * - A locked timer still starts, pauses and resets. Start and Pause add
  *   no undo step, and Cmd+Z never winds them back; a Reset, ±1m and a
- *   new length are steps, whose Cmd+Z puts the clock back.
+ *   new length are steps, whose Cmd+Z puts the clock back, or takes back
+ *   just that change once it has been started, paused or ended since.
  *
  * Wall time is moved with a Date subclass (not fake timers), as the
  * board's own intervals and React's scheduling run on real ones.
@@ -43,7 +44,9 @@ import {
   TIMER_FINISHED,
   formatClock,
   parseClock,
+  sameClock,
   timerAdd,
+  timerCarry,
   timerPause,
   timerRemaining,
   timerStart,
@@ -180,6 +183,42 @@ describe("lib/timer-clock", () => {
     expect(timerRemaining(again, now)).toBe(60);
     expect(timerTimesUp(again, now)).toBe(false);
     expect(timerAdd(up, -60, now)).toBeNull();
+  });
+
+  it("carries a step's change onto a clock moved on since, running or stopped as it is", () => {
+    // +1m at 3:00 left: its start a minute later.
+    const at = now - 300_000;
+    const before = { ...base, running: true, startedAt: at - 120_000 };
+    const plus = { ...before, startedAt: at - 60_000 };
+    // Nothing since: the same clock, which the step's undo puts back whole.
+    expect(sameClock(plus, { ...plus, remainingSec: undefined })).toBe(true);
+    expect(sameClock(plus, before)).toBe(false);
+    // Paused since at 3:00: taken back, it's paused at 2:00.
+    const paused = { ...base, remainingSec: 180 };
+    expect(timerCarry(paused, plus, before, at, now)).toEqual({
+      durationSec: 300,
+      remainingSec: 120,
+    });
+    // Started again since, 1:30 left: it runs on with 0:30.
+    const running = { ...base, running: true, startedAt: now - 210_000 };
+    const carried = { ...running, ...timerCarry(running, plus, before, at, now) };
+    expect(carried.running).toBe(true);
+    expect(timerRemaining(carried, now)).toBe(30);
+    // Taken under zero, a running one ends; time's up stays up.
+    const last = { ...base, running: true, startedAt: now - 270_000 };
+    expect(timerCarry(last, plus, before, at, now)).toEqual({
+      durationSec: 300,
+      ...TIMER_FINISHED,
+    });
+    expect(timerCarry({ ...base, remainingSec: 0 }, plus, before, at, now)).toEqual({
+      durationSec: 300,
+    });
+    // A new length taken back: the old length, less what has run since.
+    const ten = { ...base, durationSec: 600, remainingSec: 600 };
+    const runningTen = { ...ten, running: true, startedAt: now - 30_000 };
+    const back = { ...runningTen, ...timerCarry(runningTen, ten, base, at, now) };
+    expect(back.durationSec).toBe(300);
+    expect(timerRemaining(back, now)).toBe(270);
   });
 
   it("reads a typed length as minutes, m:ss or h:mm:ss, and writes m:ss", () => {
@@ -421,6 +460,58 @@ describe("a timer on the board", () => {
     expect(live()).toMatchObject({ running: true, startedAt });
     fireEvent.keyDown(board(), { key: "z", ctrlKey: true, shiftKey: true });
     expect(live()).toMatchObject({ running: false, remainingSec: 300 });
+  });
+
+  it("takes back only a step's own minute once it's been paused since: Cmd+Z never runs it", () => {
+    // 5:00, started two minutes ago: 3:00 left, and +1m makes it 4:00.
+    renderBoard([timer({ running: true, startedAt: Date.now() - 120_000 })]);
+    act(() => useCanvasStore.getState().setSelection(["t1"]));
+    fireEvent.click(screen.getByRole("button", { name: "+1m, add a minute" }));
+    expect(Math.round(timerRemaining(live(), Date.now()))).toBe(240);
+    shiftMs = 60_000;
+    press("Pause timer");
+    expect(live().running).toBe(false);
+    expect(Math.round(live().remainingSec!)).toBe(180);
+    // Five minutes on, Cmd+Z takes the minute back: paused at 2:00.
+    shiftMs = 360_000;
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    expect(live()).toMatchObject({ running: false, durationSec: 300 });
+    expect(Math.round(live().remainingSec!)).toBe(120);
+    expect(timerEl()).not.toHaveAttribute("data-times-up");
+    // Its redo gives it again, still paused.
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true, shiftKey: true });
+    expect(live().running).toBe(false);
+    expect(Math.round(live().remainingSec!)).toBe(180);
+  });
+
+  it("keeps a countdown started after a new length running through that length's Cmd+Z", () => {
+    renderBoard([timer()]);
+    act(() => useCanvasStore.getState().setSelection(["t1"]));
+    const length = screen.getByRole("textbox", { name: /^Timer length/ });
+    fireEvent.change(length, { target: { value: "10" } });
+    fireEvent.keyDown(length, { key: "Enter" });
+    press("Start timer");
+    shiftMs = 30_000;
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    // Its old length, less the 30 s it has run since; still running.
+    expect(live()).toMatchObject({ durationSec: 300, running: true });
+    expect(Math.round(timerRemaining(live(), Date.now()))).toBe(270);
+  });
+
+  it("leaves time's up as it is when a step's Cmd+Z comes after the end", () => {
+    // 0:30 left, +1m: 1:30; then it runs out, saved finished.
+    renderBoard([timer({ running: true, startedAt: Date.now() - 270_000 })]);
+    act(() => useCanvasStore.getState().setSelection(["t1"]));
+    fireEvent.click(screen.getByRole("button", { name: "+1m, add a minute" }));
+    shiftMs = 100_000;
+    act(() => {
+      useWorkspaceStore
+        .getState()
+        .upsertWhiteboardObject({ ...live(), ...TIMER_FINISHED, version: live().version + 1 });
+    });
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    expect(live()).toMatchObject({ running: false, remainingSec: 0, durationSec: 300 });
+    expect(timerEl()).toHaveAttribute("data-times-up");
   });
 
   it("sets a typed length from the bar, and each length and ±1m there is an undo step", () => {

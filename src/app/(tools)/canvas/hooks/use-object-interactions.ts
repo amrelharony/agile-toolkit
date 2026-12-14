@@ -27,7 +27,8 @@ import {
 import { isClockPatch, patchForUse, touchesClock, type ClockChange } from "../lib/widget-use";
 import { isPlainKanban } from "../lib/kanban-columns";
 import { writeLiveCardEdit } from "../lib/live-card-writer";
-import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
+import { clockOf } from "../lib/timer-clock";
+import type { CanvasUndoEffect, ClockSet, UndoToken } from "../use-undo-stack";
 import { isInlineEditable } from "./use-contextual-shortcuts";
 import { useBoardChromeStore } from "./use-board-chrome-store";
 import { isTextBearing, pansAsBoard, titleTabOf } from "../lib/board-hit-test";
@@ -112,8 +113,8 @@ function palmTook(
  *
  *  - `onPatchStyles` — multi-object style patch from the floating
  *    property panel. Snapshots + version-bumps once per batch (a timer's
- *    new length or ±1m is a step whose undo puts its clock back:
- *    lib/widget-use).
+ *    new length or ±1m is a step whose undo takes back its clock's
+ *    change: lib/widget-use).
  *
  *  - `onObjectMutate` — stable per-object adapter passed to every
  *    <ObjectRenderer>. Without identity stability, memoised renderers
@@ -166,7 +167,7 @@ export function useObjectInteractions(params: {
   // Coords
   clientToWorld: (clientX: number, clientY: number) => { x: number; y: number };
   // Undo + logging
-  pushSnapshot: (effect?: CanvasUndoEffect, clock?: readonly string[]) => UndoToken | null;
+  pushSnapshot: (effect?: CanvasUndoEffect, clock?: readonly ClockSet[]) => UndoToken | null;
   /** Takes a gesture's step back off when a pinch cancels it (lib/gesture-step). */
   discardSnapshot: (token: UndoToken) => boolean;
   log: LogFn;
@@ -681,21 +682,24 @@ export function useObjectInteractions(params: {
       if (entries.length === 0) return;
       const updates: WhiteboardObject[] = [];
       // A timer's new length or ±1m from the bar sets its clock: the
-      // step's undo puts that back too (use-undo-stack).
-      const clock: string[] = [];
+      // step's undo takes that back too (use-undo-stack).
+      const clock: ClockSet[] = [];
       for (const { id, patch } of entries) {
         const obj = objectsById.get(id);
         if (!obj) continue;
         // A locked object keeps its style; a locked timer still takes a
         // new length or ±1m from the bar, its clock alone (lib/widget-use).
         if (obj.locked && !isClockPatch(obj, patch)) continue;
-        if (touchesClock(obj, patch)) clock.push(id);
-        updates.push({
+        const next = {
           ...obj,
           ...patch,
           version: obj.version + 1,
           updatedAt: new Date().toISOString(),
-        } as WhiteboardObject);
+        } as WhiteboardObject;
+        if (next.type === "timer" && touchesClock(obj, patch)) {
+          clock.push({ id, clock: clockOf(next) });
+        }
+        updates.push(next);
       }
       if (updates.length === 0) return;
       if (clock.length > 0) pushSnapshot(effect, clock);
@@ -722,9 +726,10 @@ export function useObjectInteractions(params: {
   // starts, pauses, resets and takes ±1m, and a locked vote still takes
   // ballots and its reveal; nothing else of a locked one changes. A
   // timer's Start, Pause and end are live (`change` "live"): no undo
-  // step. Its Reset and +1m ("step") are a step whose undo puts its clock
-  // back; a ballot is one too, as it was. Read from the store, as a vote
-  // is cast: two presses in one render must not write over each other.
+  // step. Its Reset and +1m ("step") are a step whose undo takes back
+  // that change; a ballot is one too, as it was. Read from the store, as
+  // a vote is cast: two presses in one render must not write over each
+  // other.
   const onObjectUse = useCallback(
     (id: string, patch: Partial<WhiteboardObject>, change: ClockChange = "live") => {
       if (readOnly) return;
@@ -734,14 +739,17 @@ export function useObjectInteractions(params: {
       if (!obj) return;
       const next = obj.locked ? patchForUse(obj, patch) : patch;
       if (!next || Object.keys(next).length === 0) return;
-      if (!isClockPatch(obj, next)) pushSnapshot();
-      else if (change === "step") pushSnapshot(undefined, [id]);
-      upsert({
+      const used = {
         ...obj,
         ...next,
         version: obj.version + 1,
         updatedAt: new Date().toISOString(),
-      } as WhiteboardObject);
+      } as WhiteboardObject;
+      if (!isClockPatch(obj, next)) pushSnapshot();
+      else if (change === "step" && used.type === "timer") {
+        pushSnapshot(undefined, [{ id, clock: clockOf(used) }]);
+      }
+      upsert(used);
       log(CANVAS_ACTIONS.OBJECT_UPDATED, { id, action: "use" });
     },
     [readOnly, objectsById, pushSnapshot, upsert, log]

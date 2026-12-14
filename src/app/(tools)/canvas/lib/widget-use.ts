@@ -12,13 +12,16 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
  * never wind them back (withLiveClock), so a facilitator's Cmd+Z can't
  * stop everyone's timer. A Reset, ±1m and a new length are edits of it:
  * each is an undo step, whose undo and redo put that timer's clock back
- * (a mistaken Reset of a running timer comes back running).
+ * (a mistaken Reset of a running timer comes back running) if nothing has
+ * moved it since; after a Start, a Pause or its end, they take back (or
+ * make again) that change alone, and it stays running or stopped as it is
+ * (timerCarry).
  */
 
 /**
  * How a change to a timer's clock is kept: "live" (Start, Pause, its end)
- * adds no undo step; "step" (Reset, ±1m, a new length) is one, which puts
- * the clock back.
+ * adds no undo step; "step" (Reset, ±1m, a new length) is one, which takes
+ * the change back.
  */
 export type ClockChange = "live" | "step";
 

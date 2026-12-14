@@ -14,9 +14,11 @@
  *  - Undo restores all objects on the active board, not just the touched
  *    ones — simpler and matches Miro's "step back" semantics
  *  - Doesn't snapshot the camera or selection
- *  - Never winds a timer's clock back, unless the step being undone or
- *    redone set it (a Reset, ±1m, a new length): it runs on as it is now
- *    (a timer's Start and Pause add no step; lib/widget-use)
+ *  - Never winds a timer's clock back: it runs on as it is now (a
+ *    timer's Start and Pause add no step; lib/widget-use). A step that
+ *    set it (a Reset, ±1m, a new length) puts it back as it was when
+ *    nothing has moved it since, or else takes back that change alone
+ *    (timerCarry)
  *
  * Why not `withTimeTravel`? It registers a per-tool middleware and binds
  * to a single Zustand store. The workspace store is shared; per-tool
@@ -35,6 +37,7 @@ import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { withLiveClock } from "./lib/widget-use";
+import { clockOf, sameClock, timerCarry, type TimerClock } from "./lib/timer-clock";
 
 const STACK_LIMIT = 50;
 
@@ -59,6 +62,15 @@ export interface CanvasUndoEffect {
   redo: () => void;
 }
 
+/** A timer's clock as an edit sets it (a Reset, ±1m, a new length). */
+export interface ClockSet {
+  id: string;
+  clock: TimerClock;
+}
+
+/** A ClockSet, and when it was set (ms). */
+type ClockMark = ClockSet & { at: number };
+
 /** One undo step: the board's objects as they were, a change elsewhere, or both. */
 interface UndoEntry {
   /** The step's token. It keeps it across undo and redo: it is the same edit. */
@@ -66,11 +78,14 @@ interface UndoEntry {
   slice: WhiteboardObject[] | null;
   effect?: CanvasUndoEffect;
   /**
-   * The timers whose clock this step set (a Reset, ±1m, a new length):
-   * its undo and redo put their clock back too. Every other timer's
-   * clock runs on as it is (withLiveClock).
+   * The timers whose clock this step set (a Reset, ±1m, a new length),
+   * each with the clock it left and when (`at`, ms). Its undo and redo
+   * put that clock back if it is still so; if a Start, a Pause or its
+   * end has moved it since, they keep that and take back (or make again)
+   * only what the step changed (timerCarry). Every other timer's clock
+   * runs on as it is (withLiveClock).
    */
-  clock?: readonly string[];
+  clock?: readonly ClockMark[];
   /**
    * What this step's push took off the stacks, given back if it is
    * discarded: the redo steps it cleared, and the oldest step it pushed
@@ -251,16 +266,19 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
 
   /**
    * Snapshot the board before an edit; `effect` is what the edit changes
-   * elsewhere, and `clock` the timers whose clock it sets (UndoEntry).
+   * elsewhere, and `clock` the timers whose clock it sets, as it sets
+   * them (UndoEntry).
    * Returns the token of the step that undoes the edit, or null when no
    * board is open. When the board hasn't changed since the newest step
    * was recorded, that step stands for this edit too: it is handed over
    * with a new token, and the one it had is spent.
    */
   const pushSnapshot = useCallback(
-    (effect?: CanvasUndoEffect, clock?: readonly string[]): UndoToken | null => {
+    (effect?: CanvasUndoEffect, clock?: readonly ClockSet[]): UndoToken | null => {
       if (!activeBoardId) return null;
       const slice = currentSlice(activeBoardId);
+      const at = Date.now();
+      const set = clock?.map((c): ClockMark => ({ id: c.id, clock: { ...c.clock }, at }));
       // Skip when this snapshot matches the top of the undo stack — no-op
       // pushes (e.g. an align that returns early, a paste of zero items
       // wrapped by a snapshot, undo→redo cycles) would otherwise bloat
@@ -274,13 +292,13 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
         // gesture discard it. Whoever held the old token can do neither.
         lastUndoId += 1;
         top.id = lastUndoId;
-        if (clock?.length) {
-          const had = top.clock ?? [];
-          top.clock = had.concat(clock.filter((id) => !had.includes(id)));
+        if (set?.length) {
+          const kept = (top.clock ?? []).filter((c) => !set.some((n) => n.id === c.id));
+          top.clock = kept.concat(set);
         }
         return top.id;
       }
-      return push({ slice, effect, clock: clock?.length ? [...clock] : undefined });
+      return push({ slice, effect, clock: set?.length ? set : undefined });
     },
     [activeBoardId, push]
   );
@@ -338,16 +356,17 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
   const undo = useCallback(() => {
     if (!activeBoardId || undoStack.current.length === 0) return;
     const previous = undoStack.current.pop()!;
-    // Stash current state for redo BEFORE applying the previous.
-    redoStack.current.push({
+    // Stash current state for redo BEFORE applying the previous. Its
+    // clocks are the ones the undo leaves.
+    const back: UndoEntry = {
       id: previous.id,
       slice: previous.slice && currentSlice(activeBoardId),
       effect: previous.effect,
-      clock: previous.clock,
       prevRedo: [],
-    });
+    };
+    redoStack.current.push(back);
     publishAvailability();
-    if (previous.slice) applyBoardSlice(activeBoardId, previous.slice, previous.clock);
+    if (previous.slice) back.clock = applyBoardSlice(activeBoardId, previous.slice, previous.clock);
     previous.effect?.undo();
   }, [activeBoardId, publishAvailability]);
 
@@ -355,15 +374,15 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
     if (!activeBoardId || redoStack.current.length === 0) return;
     const next = redoStack.current.pop()!;
     // A redone step cleared no redo steps of its own.
-    undoStack.current.push({
+    const again: UndoEntry = {
       id: next.id,
       slice: next.slice && currentSlice(activeBoardId),
       effect: next.effect,
-      clock: next.clock,
       prevRedo: [],
-    });
+    };
+    undoStack.current.push(again);
     publishAvailability();
-    if (next.slice) applyBoardSlice(activeBoardId, next.slice, next.clock);
+    if (next.slice) again.clock = applyBoardSlice(activeBoardId, next.slice, next.clock);
     next.effect?.redo();
   }, [activeBoardId, publishAvailability]);
 
@@ -385,7 +404,9 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
 /**
  * Replace the active board's slice of whiteboardObjects with the given
  * snapshot. Other boards' objects stay untouched. A timer keeps the clock
- * it has now, unless it's one of `clock` (the step set its clock).
+ * it has now, unless it's one of `clock` (the step set its clock:
+ * restoredClock). Returns the clocks it leaves those timers with, for the
+ * step's way back.
  *
  * BUG-T1-canvas-5: use the atomic `replaceBoardWhiteboardObjects`
  * action so the restore is ONE setState (one subscriber wave, one
@@ -395,8 +416,8 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
 function applyBoardSlice(
   boardId: string,
   slice: WhiteboardObject[],
-  clock: readonly string[] = []
-) {
+  clock: readonly ClockMark[] = []
+): ClockMark[] | undefined {
   const store = useWorkspaceStore.getState();
   const all = store.whiteboardObjects ?? [];
   // Deep-clone the snapshot before applying. The stack might hand us
@@ -413,13 +434,41 @@ function applyBoardSlice(
   const currentOnBoard = all.filter((o) => o.boardId === boardId);
   const currentById = new Map<string, WhiteboardObject>();
   for (const o of currentOnBoard) currentById.set(o.id, o);
-  const now = new Date().toISOString();
+  const at = Date.now();
+  const now = new Date(at).toISOString();
   const bumped = cloned.map((o) => {
     const live = currentById.get(o.id);
     const liveVersion = live?.version ?? 0;
     const baseVersion = Math.max(o.version, liveVersion);
-    const restored = clock.includes(o.id) ? o : withLiveClock(o, live);
-    return { ...restored, version: baseVersion + 1, updatedAt: now };
+    const set = clock.find((c) => c.id === o.id);
+    return { ...restoredClock(o, live, set, at), version: baseVersion + 1, updatedAt: now };
   });
   store.replaceBoardWhiteboardObjects(boardId, bumped);
+  if (clock.length === 0) return undefined;
+  const left = bumped.flatMap((o): ClockMark[] =>
+    o.type === "timer" && clock.some((c) => c.id === o.id)
+      ? [{ id: o.id, clock: clockOf(o), at }]
+      : []
+  );
+  return left.length > 0 ? left : undefined;
+}
+
+/**
+ * `o`, a step's copy, with the clock it is put back with. Any timer the
+ * step didn't set keeps the clock `live` has. One it set (`set`: the
+ * clock it left, and when) gets `o`'s back if nothing has moved it since;
+ * after a Start, a Pause or its end, it keeps that, and only the step's
+ * change is taken back (timerCarry): Cmd+Z never starts or pauses
+ * everyone's countdown, nor runs again one that has ended.
+ */
+function restoredClock(
+  o: WhiteboardObject,
+  live: WhiteboardObject | undefined,
+  set: ClockMark | undefined,
+  now: number
+): WhiteboardObject {
+  if (!set) return withLiveClock(o, live);
+  if (o.type !== "timer" || live?.type !== "timer" || sameClock(live, set.clock)) return o;
+  const carried = timerCarry(live, set.clock, o, set.at, now);
+  return withLiveClock(o, { ...live, ...carried });
 }

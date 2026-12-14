@@ -9,11 +9,14 @@ import type { WhiteboardTimer } from "@/lib/stores/workspace-types";
  *
  * Each change is a patch of those fields only (the timer's clock,
  * lib/widget-use): it works on a locked timer. Start and Pause record no
- * undo step; Reset, ±1m and a new length do, and their undo puts the
- * clock back. Pure: the caller passes `now` (ms).
+ * undo step; Reset, ±1m and a new length do, and their undo takes back
+ * that change alone (timerCarry). Pure: the caller passes `now` (ms).
  */
 
 type Clock = Pick<WhiteboardTimer, "durationSec" | "running" | "startedAt" | "remainingSec">;
+
+/** A timer's clock: the fields above, and nothing else of it. */
+export type TimerClock = Clock;
 
 /** A change to a timer's clock. */
 export type ClockPatch = Partial<
@@ -105,6 +108,52 @@ export function timerAdd(o: Clock, deltaSec: number, now: number): ClockPatch | 
   }
   const next = Math.min(TIMER_MAX_SEC, Math.max(0, left + deltaSec));
   return next === left ? null : { remainingSec: next };
+}
+
+/** `o`'s clock alone, without the fields it doesn't have. */
+export function clockOf(o: Clock): TimerClock {
+  const out: TimerClock = { durationSec: o.durationSec, running: o.running };
+  if (o.startedAt !== undefined) out.startedAt = o.startedAt;
+  if (o.remainingSec !== undefined) out.remainingSec = o.remainingSec;
+  return out;
+}
+
+/** Whether two clocks are the same: nothing started, paused or ended it between them. */
+export function sameClock(a: Clock, b: Clock): boolean {
+  return (
+    a.durationSec === b.durationSec &&
+    !!a.running === !!b.running &&
+    (a.startedAt ?? null) === (b.startedAt ?? null) &&
+    (a.remainingSec ?? null) === (b.remainingSec ?? null)
+  );
+}
+
+/**
+ * One step's change to a timer's clock (a Reset, ±1m, a new length: from
+ * `from` to `to`, at `at`), made on a clock that has moved on since: a
+ * Start, a Pause or its end came after, and stays. An undo step's
+ * change is the step's own, backwards. The length changes by what the
+ * step's did, and the time left by what the step's did then (never
+ * below zero, nor past the length); a running timer runs on, and one the
+ * change takes to zero ends. A stopped one stays stopped, and time's up
+ * stays up (its length aside).
+ */
+export function timerCarry(o: Clock, from: Clock, to: Clock, at: number, now: number): ClockPatch {
+  const length = Math.min(
+    TIMER_MAX_SEC,
+    Math.max(1, o.durationSec + to.durationSec - from.durationSec)
+  );
+  if (timerTimesUp(o, now)) {
+    // Saved finished, so a new length can't put a run back on.
+    return o.running ? { durationSec: length, ...TIMER_FINISHED } : { durationSec: length };
+  }
+  const shift = timerRemaining(to, at) - timerRemaining(from, at);
+  const left = Math.min(length, Math.max(0, timerRemaining(o, now) + shift));
+  if (o.running && o.startedAt) {
+    if (left <= 0) return { durationSec: length, ...TIMER_FINISHED };
+    return { durationSec: length, startedAt: now - (length - left) * 1000 };
+  }
+  return { durationSec: length, remainingSec: left };
 }
 
 /** "4:05": minutes (any number of them) and seconds, rounded down. */
