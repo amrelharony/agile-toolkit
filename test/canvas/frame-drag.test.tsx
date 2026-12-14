@@ -30,6 +30,7 @@ import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { toast } from "@/lib/utils/toast";
 
 const BOARD = "board-frames";
 // "Glad", drawn after (over) what's in it.
@@ -498,5 +499,32 @@ describe("a frame's menu", () => {
     fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
     expect(find("a")).toMatchObject({ x: 150, y: 150 });
     expect(find("b")).toMatchObject({ x: 300, y: 250 });
+  });
+
+  it("leaves a frame that would grow into the one under it as it is, and says so", () => {
+    // A Celebration Grid's pair of cells: the lower one made later, so on top.
+    const upper = frameFixture({ id: "up", boardId: BOARD, x: 0, y: 0, w: 440, h: 420, z: 1 });
+    const lower = frameFixture({ id: "low", boardId: BOARD, x: 0, y: 476, w: 440, h: 420, z: 2 });
+    const question = textFixture({ id: "q", boardId: BOARD, x: 16, y: 12, w: 408, h: 48, z: 3 });
+    // Five notes: a third row would sit across the lower cell's top.
+    const notes = Array.from({ length: 5 }, (_, i) =>
+      stickyFixture({
+        id: `n${i}`,
+        boardId: BOARD,
+        x: 20 + (i % 3) * 100,
+        y: 70 + Math.floor(i / 3) * 150,
+        w: 200,
+        h: 160,
+        z: 4 + i,
+      })
+    );
+    setBoard([upper, lower, question, ...notes]);
+    renderBoard();
+    rightClick(objectEl("up"), 430, 410);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Tidy contents" }));
+    expect(toast.info).toHaveBeenCalledWith("No room to tidy this frame");
+    expect(notes.map((n) => find(n.id))).toEqual(notes);
+    expect(find("up")).toMatchObject({ h: 420 });
+    expect(tabEl("up")).toHaveTextContent("· 5");
   });
 });

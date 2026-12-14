@@ -19,6 +19,7 @@ import {
   placedNew,
   raiseOrder,
   tidyContentsLayout,
+  tidyKeepsFrames,
   withFrameId,
   withFrameIds,
   zUnder,
@@ -265,6 +266,29 @@ describe("frame membership", () => {
     expect(Array.from(ys).sort((a, b) => a - b)).toEqual([68, 244, 420]);
     // Three rows fit: the column stays as it is.
     expect(h).toBe(600);
+  });
+
+  it("lets a tidy through only when every frame keeps what it held", () => {
+    const upper = frameFixture({ id: "up", x: 0, y: 0, w: 440, h: 400, z: 5 });
+    const lower = frameFixture({ id: "low", x: 0, y: 450, w: 440, h: 400, z: 1 });
+    const mine = stickyFixture({ id: "m", x: 20, y: 20, w: 200, h: 160, z: 6 });
+    const theirs = stickyFixture({ id: "t", x: 20, y: 460, w: 200, h: 40, z: 2 });
+    const board = [upper, lower, mine, theirs];
+    // Moved within its frame: fine.
+    expect(tidyKeepsFrames("up", [{ ...mine, x: 16, y: 16 }], board)).toBe(true);
+    // Grown over the lower frame's top, the upper (on top) would take its note.
+    expect(
+      tidyKeepsFrames(
+        "up",
+        [
+          { ...upper, h: 520 },
+          { ...mine, x: 16 },
+        ],
+        board
+      )
+    ).toBe(false);
+    // A note laid out past the frame's bottom leaves it.
+    expect(tidyKeepsFrames("up", [{ ...mine, y: 600 }], board)).toBe(false);
   });
 
   it("lights up the frame a drag takes objects into, not the one they started in", () => {

@@ -410,6 +410,36 @@ export function tidyContentsLayout(
   return { spots, h: Math.max(frame.h, bottom + TIDY_INSET - frame.y) };
 }
 
+/** The frame holding each object on `objects`, by the object's id (none: no entry). */
+function holders(objects: readonly WhiteboardObject[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [id, members] of Array.from(frameMembers(objects).entries())) {
+    for (const o of members) out.set(o.id, id);
+  }
+  return out;
+}
+
+/**
+ * Whether Tidy contents' `updates` for frame `frameId` on `objects` leave
+ * every frame holding what it held, and what they move in that frame. A
+ * frame grown down into the one under it, or notes laid out past a
+ * locked frame's edge, would hand notes from one frame to another.
+ */
+export function tidyKeepsFrames(
+  frameId: string,
+  updates: readonly WhiteboardObject[],
+  objects: readonly WhiteboardObject[]
+): boolean {
+  const changed = new Map(updates.map((u) => [u.id, u]));
+  const before = holders(objects);
+  const after = holders(objects.map((o) => changed.get(o.id) ?? o));
+  return objects.every((o) =>
+    changed.has(o.id) && o.id !== frameId
+      ? after.get(o.id) === frameId
+      : after.get(o.id) === before.get(o.id)
+  );
+}
+
 /**
  * The frames a drag is taking objects into, for their highlight: each a
  * dragged object's centre is over now that it wasn't in as the drag began

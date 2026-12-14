@@ -12,6 +12,7 @@ import {
   frameMembers,
   isHoldingFrame,
   tidyContentsLayout,
+  tidyKeepsFrames,
   withGroupMates,
 } from "../lib/frame-membership";
 import { isUserLocked, keptLockedNote, leftOutLockedNote } from "../lib/locked-background";
@@ -149,10 +150,22 @@ export function useFrameActions(params: FrameActionParams): FrameActions {
     const updates: WhiteboardObject[] = [];
     let moved = 0;
     let any = false;
+    // The board as the frames tidied so far leave it, and how many frames
+    // had no room: a frame stays as it is rather than hand its notes to
+    // another, or take another's (lib/frame-membership's tidyKeepsFrames).
+    let board = p.objects;
+    let cramped = 0;
     for (const f of frames) {
       const inside = held.get(f.id) ?? [];
       if (inside.length > 0) any = true;
       const out = tidyFrame(f, inside, p.objects, p.objectsById, at);
+      if (out.updates.length === 0) continue;
+      if (!tidyKeepsFrames(f.id, out.updates, board)) {
+        cramped += 1;
+        continue;
+      }
+      const changed = new Map(out.updates.map((u) => [u.id, u]));
+      board = board.map((o) => changed.get(o.id) ?? o);
       updates.push(...out.updates);
       moved += out.moved;
     }
@@ -160,8 +173,13 @@ export function useFrameActions(params: FrameActionParams): FrameActions {
       toast.info(frames.length === 1 ? "Nothing in this frame" : "Nothing in these frames");
       return;
     }
+    if (cramped > 0) {
+      toast.info(
+        frames.length === 1 ? "No room to tidy this frame" : `No room to tidy ${cramped} of them`
+      );
+    }
     if (updates.length === 0) {
-      toast.info("Already tidy");
+      if (cramped === 0) toast.info("Already tidy");
       return;
     }
     const token = p.pushSnapshot();
