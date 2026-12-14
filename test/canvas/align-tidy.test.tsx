@@ -212,7 +212,7 @@ describe("align", () => {
     expect(d.written().get("g2")).toMatchObject({ y: 400 });
   });
 
-  it("moves a frame with what it holds, and says a frame alone has nothing to line up", () => {
+  it("moves a frame with what it holds, and says a frame alone has nothing to line up", async () => {
     const frame = frameFixture({ id: "f", x: 400, y: 0, w: 400, h: 300, z: 1 });
     const inside = note("in", 450, 50, { z: 2 });
     const locked = note("lk", 600, 100, { z: 3, locked: true });
@@ -227,7 +227,12 @@ describe("align", () => {
     const alone = setup([frame, inside, s], ["f", "in"]);
     act(() => alone.api().onAlign("align-left"));
     expect(alone.upsertMany).not.toHaveBeenCalled();
-    expect(toast.info).toHaveBeenCalledWith("Nothing to align: a frame moves with its contents");
+    expect((await said())?.text).toBe("Nothing to align: one frame holds it all");
+    act(() => alone.api().onDistribute("distribute-h"));
+    expect(alone.upsertMany).not.toHaveBeenCalled();
+    expect((await said())?.text).toBe("Nothing to space out: one frame holds it all");
+    // A board note, not a toast held until the visitor leaves /canvas.
+    expect(toast.info).not.toHaveBeenCalled();
   });
 
   it("moves a group that crosses a frame's edge with the frame, whole", () => {

@@ -16,7 +16,6 @@ import { tidyUp, type TidyNode } from "@/lib/whiteboard/layout";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import type { WhiteboardFrame, WhiteboardObject } from "@/lib/stores/workspace-types";
-import { toast } from "@/lib/utils/toast";
 import { sayBoardNote } from "../lib/board-note";
 import { isLiveContainer, liveChildrenOf, liveContainerOf } from "../lib/live-board-ids";
 import { frameCarry, frameMembers, heldApart, isHoldingFrame } from "../lib/frame-membership";
@@ -238,7 +237,7 @@ export function useAlignDistribute(params: {
       // Groups, and frames with their contents, line up as units.
       const units = alignUnits(selection, objectsById);
       if (!units) {
-        toast.info("Nothing to align: a frame moves with its contents");
+        sayBoardNote("Nothing to align: one frame holds it all");
         return;
       }
       if (units.length < 2) return;
@@ -294,7 +293,7 @@ export function useAlignDistribute(params: {
       if (readOnly) return;
       const units = alignUnits(selection, objectsById);
       if (!units) {
-        toast.info("Nothing to space out: a frame moves with its contents");
+        sayBoardNote("Nothing to space out: one frame holds it all");
         return;
       }
       if (units.length < 3) return;

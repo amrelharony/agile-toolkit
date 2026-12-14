@@ -623,6 +623,12 @@ const NOTES: [string, string][] = [
   [STYLE_COPIED_NOTE, "OK"],
   ["Copy a style first (Ctrl+Alt+C)", "OK"],
   ["Nothing selected takes that style", "OK"],
+  ["Nothing to align: one frame holds it all", "OK"],
+  ["Nothing to space out: one frame holds it all", "OK"],
+  ["Nothing in this frame", "OK"],
+  ["Nothing in these frames", "OK"],
+  ["No room to tidy this frame", "OK"],
+  ["No room to tidy 12 of them", "OK"],
 ];
 
 describe("every board note on a 320 px phone", () => {

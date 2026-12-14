@@ -10,7 +10,8 @@
  *    objects into, and the drop records the frame and goes over it;
  *  - a sticky made in a frame takes the frame's sticky colour;
  *  - the frame's menu: Select contents, Tidy contents, New sticky colour,
- *    Delete frame (what it holds stays) and Delete with contents.
+ *    Delete frame (what it holds stays) and Delete with contents, and
+ *    what they say, a board note in the board's status slot.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -27,6 +28,8 @@ vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
+import { dismissBoardNote } from "@/app/(tools)/canvas/lib/board-note";
+import { keptLockedNote, leftOutLockedNote } from "@/app/(tools)/canvas/lib/locked-background";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
@@ -538,7 +541,24 @@ describe("a frame's tab and drops", () => {
 });
 
 describe("a frame's menu", () => {
-  it("has its rows, and Select contents selects what it holds but the locked", () => {
+  beforeEach(() => {
+    vi.mocked(toast.info).mockClear();
+    dismissBoardNote();
+  });
+
+  /** The board note a menu row said, once its task ends; never a toast. */
+  async function noteSaid(): Promise<string | null> {
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(toast.info).not.toHaveBeenCalled();
+    const slot = screen.getByTestId("board-status-slot");
+    expect(slot).toHaveAttribute("data-status", "note");
+    // Its words, without its OK.
+    return slot.firstElementChild?.textContent ?? null;
+  }
+
+  it("has its rows, and Select contents selects what it holds but the locked", async () => {
     renderBoard();
     rightClick(objectEl("f"), 450, 350);
     const menu = screen.getByRole("menu", { name: "Object actions" });
@@ -548,6 +568,20 @@ describe("a frame's menu", () => {
     expect(within(menu).getByRole("menuitem", { name: /^Delete frame/ })).toBeInTheDocument();
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Select contents" }));
     expect([...state().selection].sort()).toEqual(["a", "b", "t"]);
+    expect(await noteSaid()).toBe(leftOutLockedNote(1));
+  });
+
+  it("says when the frame holds nothing to select or tidy", async () => {
+    setBoard([frame, outside]);
+    renderBoard();
+    rightClick(objectEl("f"), 450, 350);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Select contents" }));
+    expect(state().selection).toEqual(["f"]);
+    expect(await noteSaid()).toBe("Nothing in this frame");
+    act(() => dismissBoardNote());
+    rightClick(objectEl("f"), 450, 350);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Tidy contents" }));
+    expect(await noteSaid()).toBe("Nothing in this frame");
   });
 
   it("has Move frame alone for a finger with no Alt, on and off, and the next drag leaves the rest", () => {
@@ -570,7 +604,7 @@ describe("a frame's menu", () => {
     expect(find("a")).toMatchObject({ x: 150, y: 150 });
   });
 
-  it("deletes the frame alone, or with what it holds but the locked", () => {
+  it("deletes the frame alone, or with what it holds but the locked, and says so", async () => {
     renderBoard();
     rightClick(objectEl("f"), 450, 350);
     fireEvent.click(screen.getByRole("menuitem", { name: /^Delete frame/ }));
@@ -583,6 +617,7 @@ describe("a frame's menu", () => {
     expect(["f", "a", "b", "t"].map(find)).toEqual([undefined, undefined, undefined, undefined]);
     expect(find("lk")).toBeDefined();
     expect(find("o")).toBeDefined();
+    expect(await noteSaid()).toBe(keptLockedNote(1));
   });
 
   it("sets the colour stickies made in it take", () => {
@@ -599,7 +634,28 @@ describe("a frame's menu", () => {
     );
   });
 
-  it("tidies what it holds into the columns that fit it, as one undo step", () => {
+  it("leaves a locked frame's sticky colour as it is, and says so", async () => {
+    const shut = frameFixture({
+      id: "g",
+      boardId: BOARD,
+      x: 700,
+      y: 300,
+      w: 200,
+      h: 200,
+      z: 9,
+      locked: true,
+    });
+    setBoard([...ALL, shut], ["f", "g"]);
+    renderBoard();
+    rightClick(objectEl("f"), 450, 350);
+    fireEvent.click(screen.getByRole("menuitem", { name: "New sticky colour" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Lime" }));
+    expect(find("f")).toMatchObject({ stickyColor: "#bef264" });
+    expect(find("g")).not.toHaveProperty("stickyColor");
+    expect(await noteSaid()).toBe(keptLockedNote(1));
+  });
+
+  it("tidies what it holds into the columns that fit it, as one undo step", async () => {
     renderBoard();
     rightClick(objectEl("f"), 450, 350);
     fireEvent.click(screen.getByRole("menuitem", { name: "Tidy contents" }));
@@ -609,12 +665,16 @@ describe("a frame's menu", () => {
     expect(find("b")).toMatchObject({ x: 212, y: 148 });
     expect(find("t")).toMatchObject({ x: 120, y: 110 });
     expect(find("lk")).toMatchObject({ x: 400, y: 150 });
+    // Again: nothing moves, it says so, and records no step.
+    rightClick(objectEl("f"), 450, 350);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Tidy contents" }));
+    expect(await noteSaid()).toBe("Already tidy");
     fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
     expect(find("a")).toMatchObject({ x: 150, y: 150 });
     expect(find("b")).toMatchObject({ x: 300, y: 250 });
   });
 
-  it("leaves a frame that would grow into the one under it as it is, and says so", () => {
+  it("leaves a frame that would grow into the one under it as it is, and says so", async () => {
     // A Celebration Grid's pair of cells: the lower one made later, so on top.
     const upper = frameFixture({ id: "up", boardId: BOARD, x: 0, y: 0, w: 440, h: 420, z: 1 });
     const lower = frameFixture({ id: "low", boardId: BOARD, x: 0, y: 476, w: 440, h: 420, z: 2 });
@@ -635,7 +695,7 @@ describe("a frame's menu", () => {
     renderBoard();
     rightClick(objectEl("up"), 430, 410);
     fireEvent.click(screen.getByRole("menuitem", { name: "Tidy contents" }));
-    expect(toast.info).toHaveBeenCalledWith("No room to tidy this frame");
+    expect(await noteSaid()).toBe("No room to tidy this frame");
     expect(notes.map((n) => find(n.id))).toEqual(notes);
     expect(find("up")).toMatchObject({ h: 420 });
     expect(tabEl("up")).toHaveTextContent("· 5");

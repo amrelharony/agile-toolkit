@@ -7,7 +7,7 @@ import type { useHistoryLogger } from "@/lib/history/use-history-logger";
 import type { WhiteboardFrame, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { translateFlatPoints } from "@/lib/whiteboard/freehand";
 import type { TidyNode } from "@/lib/whiteboard/layout";
-import { toast } from "@/lib/utils/toast";
+import { sayBoardNote } from "../lib/board-note";
 import {
   frameMembers,
   heldApart,
@@ -141,8 +141,10 @@ function readFrames(p: FrameActionParams) {
  * The frame rows of the menus and the More sheet (Canvas round 2, PR 10):
  * Move frame alone, Tidy contents, Select contents, New sticky colour, and
  * Delete with contents, on the selected frames. Each edit is one undo
- * step, and none runs on a viewer's or commenter's board. Read when run,
- * so the board's edit API (use-canvas-shortcuts) wraps them once.
+ * step, and none runs on a viewer's or commenter's board. What they say
+ * ("Already tidy", "Kept 2 locked") is a board note, in the board's status
+ * slot (lib/board-note). Read when run, so the board's edit API
+ * (use-canvas-shortcuts) wraps them once.
  */
 export function useFrameActions(params: FrameActionParams): FrameActions {
   const latest = useRef(params);
@@ -179,16 +181,16 @@ export function useFrameActions(params: FrameActionParams): FrameActions {
       moved += out.moved;
     }
     if (!any) {
-      toast.info(frames.length === 1 ? "Nothing in this frame" : "Nothing in these frames");
+      sayBoardNote(frames.length === 1 ? "Nothing in this frame" : "Nothing in these frames");
       return;
     }
     if (cramped > 0) {
-      toast.info(
+      sayBoardNote(
         frames.length === 1 ? "No room to tidy this frame" : `No room to tidy ${cramped} of them`
       );
     }
     if (updates.length === 0) {
-      if (cramped === 0) toast.info("Already tidy");
+      if (cramped === 0) sayBoardNote("Already tidy");
       return;
     }
     const token = p.pushSnapshot();
@@ -202,12 +204,13 @@ export function useFrameActions(params: FrameActionParams): FrameActions {
     if (p.readOnly || frames.length === 0) return;
     const inside = frames.flatMap((f) => held.get(f.id) ?? []);
     if (inside.length === 0) {
-      toast.info(frames.length === 1 ? "Nothing in this frame" : "Nothing in these frames");
+      sayBoardNote(frames.length === 1 ? "Nothing in this frame" : "Nothing in these frames");
       return;
     }
     // Locked things stay out, as Select all leaves them.
     const picked = inside.filter((o) => !isUserLocked(o, p.objectsById));
-    if (picked.length < inside.length) toast.info(leftOutLockedNote(inside.length - picked.length));
+    if (picked.length < inside.length)
+      sayBoardNote(leftOutLockedNote(inside.length - picked.length));
     if (picked.length > 0) p.setSelection(picked.map((o) => o.id));
   }, []);
 
@@ -215,7 +218,7 @@ export function useFrameActions(params: FrameActionParams): FrameActions {
     const { p, frames } = readFrames(latest.current);
     if (p.readOnly || frames.length === 0) return;
     const open = frames.filter((f) => !isUserLocked(f, p.objectsById));
-    if (open.length < frames.length) toast.info(keptLockedNote(frames.length - open.length));
+    if (open.length < frames.length) sayBoardNote(keptLockedNote(frames.length - open.length));
     // "" for the tool's colour: a cleared field every peer takes as one.
     const want = color ?? "";
     const at = new Date().toISOString();
@@ -237,9 +240,9 @@ export function useFrameActions(params: FrameActionParams): FrameActions {
     // go with it, or stay with a board that stays.
     const all = Array.from(chosen);
     const rest = all.filter((id) => !isUserLocked(p.objectsById.get(id), p.objectsById));
-    if (rest.length < all.length) toast.info(keptLockedNote(all.length - rest.length));
+    if (rest.length < all.length) sayBoardNote(keptLockedNote(all.length - rest.length));
     const { ids, kept, keptFrom } = liveDeletion(rest, p.objects);
-    if (kept > 0) toast.info(keptLiveNote(keptFrom));
+    if (kept > 0) sayBoardNote(keptLiveNote(keptFrom));
     if (ids.length === 0) return;
     const token = p.pushSnapshot();
     p.removeMany(ids);
