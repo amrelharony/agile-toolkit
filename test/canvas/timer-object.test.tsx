@@ -35,6 +35,7 @@ vi.mock("@/lib/celebrate/chime", async (importOriginal) => ({
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
 import { PropertyPanel } from "@/app/(tools)/canvas/components/property-panel";
+import { planSections } from "@/app/(tools)/canvas/components/property-sections";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useUndoAvailability } from "@/app/(tools)/canvas/use-undo-stack";
@@ -334,6 +335,37 @@ describe("a timer on the board", () => {
     press("Reset timer");
     expect(live().remainingSec).toBe(300);
     expect(live()).toMatchObject({ x: 100, y: 100, locked: true });
+  });
+
+  it("a locked running timer still takes +1m and a new length from its bar, and nothing else", () => {
+    const startedAt = Date.now() - 60_000;
+    renderBoard([timer({ locked: true, running: true, startedAt })]);
+    act(() => useCanvasStore.getState().setSelection(["t1"]));
+    // Locked: the notice, and the clock's controls with it.
+    expect(screen.getByRole("group", { name: "Locked" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add a minute" }));
+    expect(live()).toMatchObject({ running: true, locked: true, x: 100, y: 100 });
+    expect(Math.round(timerRemaining(live(), Date.now()))).toBe(300);
+    const length = screen.getByRole("textbox", { name: /^Timer length/ });
+    fireEvent.change(length, { target: { value: "10" } });
+    fireEvent.keyDown(length, { key: "Enter" });
+    expect(live()).toMatchObject({ durationSec: 600, running: false, locked: true });
+    // Its undo puts the clock back, and leaves it locked.
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    expect(live()).toMatchObject({ durationSec: 300, running: true, locked: true });
+  });
+
+  it("puts a locked timer's clock on the bar for an editor, not a viewer", () => {
+    const locked = timer({ locked: true });
+    expect(planSections([locked]).bar.map((d) => d.id)).toContain("timer");
+    expect(planSections([locked], { mode: "readOnly" }).bar.map((d) => d.id)).not.toContain(
+      "timer"
+    );
+    // With an unlocked sticky, the locked timer's clock still shows.
+    const mixed = planSections([locked, stickyFixture()]);
+    expect(mixed.bar.map((d) => d.id)).toContain("timer");
+    expect(mixed.usableSel.timers).toEqual([locked]);
+    expect(mixed.sel.timers).toEqual([]);
   });
 
   it("adds no undo step as it starts and pauses, and Cmd+Z never stops it", () => {

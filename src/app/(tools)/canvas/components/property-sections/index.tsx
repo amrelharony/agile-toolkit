@@ -28,7 +28,9 @@
  * Locked objects keep their style: the controls show and change the rest
  * ("2 locked skipped"), and a selection that's all locked gets "Locked ·
  * Unlock" in their place ("Locked · Live board" for a live board's cards,
- * which their board locks).
+ * which their board locks). Locking stops moving and editing, not use: a
+ * timer's clock (its length, −1m and +1m) shows for a locked timer too
+ * (`usableWhenLocked`, lib/widget-use).
  */
 
 import { Fragment, type ReactNode } from "react";
@@ -131,6 +133,12 @@ export interface PropertySectionDef {
   when: (sel: SelectionGroups, ctx: SectionContext) => boolean;
   /** Shown to a viewer or a commenter too: it changes nothing on the board. */
   readOnlySafe?: boolean;
+  /**
+   * Using its objects, not editing them (a timer's clock): an editor gets
+   * it for the locked ones too, and the board lets a locked one take only
+   * those fields (onPatchStyles, lib/widget-use).
+   */
+  usableWhenLocked?: boolean;
   render: (p: SectionRenderProps) => ReactNode;
   /** On a compact bar, its rows in the ⋯ menu in place of a control on the bar. */
   menu?: (p: SectionRenderProps & { api: BarMenuApi }) => ReactNode;
@@ -251,6 +259,7 @@ export const PROPERTY_SECTIONS: readonly PropertySectionDef[] = [
     group: "timer",
     title: () => "Timer",
     when: (s) => s.timers.length > 0,
+    usableWhenLocked: true,
     render: (p) => <TimerSection {...p} />,
   },
   {
@@ -342,6 +351,8 @@ export interface SectionPlanOptions {
 export interface SectionPlan {
   /** The objects the controls show and change: the unlocked ones, for an editor. */
   sel: SelectionGroups;
+  /** What a section `usableWhenLocked` shows and changes: every selected object. */
+  usableSel: SelectionGroups;
   ctx: SectionContext;
   /** How many of the selected objects are locked. */
   lockedCount: number;
@@ -378,11 +389,17 @@ export function planSections(
   const sel = groupSelection(
     editable && lockedCount > 0 ? selection.filter((o) => !isLocked(o)) : selection
   );
+  const usableSel = mode === "edit" && lockedCount > 0 ? groupSelection(selection) : sel;
   const compact = layout === "bar" && editable && sel.stickies.length > 0;
   const ctx: SectionContext = { layout, mode, compact, onOpenCardDetail, onAddKanbanCard };
-  const shown = PROPERTY_SECTIONS.filter((d) => (editable || d.readOnlySafe) && d.when(sel, ctx));
+  const shown = PROPERTY_SECTIONS.filter((d) =>
+    d.usableWhenLocked && mode === "edit"
+      ? d.when(usableSel, ctx)
+      : (editable || d.readOnlySafe) && d.when(sel, ctx)
+  );
   return {
     sel,
+    usableSel,
     ctx,
     lockedCount,
     liveLockedCount,
@@ -542,6 +559,8 @@ export function PropertySections({
     allLocked: plan.allLocked,
   });
   const props: SectionRenderProps = { sel: plan.sel, onPatch, ctx: plan.ctx };
+  const usableProps: SectionRenderProps = { ...props, sel: plan.usableSel };
+  const propsFor = (d: PropertySectionDef) => (d.usableWhenLocked ? usableProps : props);
   const notice = hasLockNotice(plan) && (
     <LockNotice
       allLocked={plan.allLocked}
@@ -561,7 +580,7 @@ export function PropertySections({
             title={d.title(plan.sel)}
             bodyClassName="flex flex-wrap items-center gap-1"
           >
-            {d.render(props)}
+            {d.render(propsFor(d))}
           </Section>
         ))}
       </BarLayoutProvider>
@@ -576,11 +595,11 @@ export function PropertySections({
       last.node = (
         <>
           {last.node}
-          {d.render(props)}
+          {d.render(propsFor(d))}
         </>
       );
     } else {
-      groups.push({ id: d.group, node: d.render(props) });
+      groups.push({ id: d.group, node: d.render(propsFor(d)) });
     }
   }
   groups.push(...extraGroups);

@@ -685,7 +685,10 @@ export function useObjectInteractions(params: {
       const clock: string[] = [];
       for (const { id, patch } of entries) {
         const obj = objectsById.get(id);
-        if (!obj || obj.locked) continue;
+        if (!obj) continue;
+        // A locked object keeps its style; a locked timer still takes a
+        // new length or ±1m from the bar, its clock alone (lib/widget-use).
+        if (obj.locked && !isClockPatch(obj, patch)) continue;
         if (touchesClock(obj, patch)) clock.push(id);
         updates.push({
           ...obj,
