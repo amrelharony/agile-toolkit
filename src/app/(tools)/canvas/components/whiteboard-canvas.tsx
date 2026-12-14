@@ -123,7 +123,12 @@ import { DRAG_SLOP_PX, pastDragSlop } from "../lib/gesture-constants";
 import { localBoxToWorld, tableCellBox, titleTabBox } from "../lib/board-hit-test";
 import { tableFractions } from "../lib/table-edit";
 import { liveContainerOf } from "../lib/live-board-ids";
-import { isPlainKanban, kanbanCardSlot } from "../lib/kanban-columns";
+import {
+  KANBAN_HEADER_PX,
+  columnWidth,
+  isPlainKanban,
+  kanbanCardSlot,
+} from "../lib/kanban-columns";
 import { TIMER_STEP_SEC, timerAdd } from "../lib/timer-clock";
 import type { ClockChange } from "../lib/widget-use";
 import { useTimerAlarm } from "../hooks/use-timer-alarm";
@@ -1984,7 +1989,8 @@ export function WhiteboardCanvas({
   // a pen opened (a tablet's keyboard covers its board too): a mouse's
   // leaves the view be. A table's edited cell, not the whole table (taller
   // than the room above a phone's keyboard as it often is), and again as
-  // the editor moves to another cell.
+  // the editor moves to another cell. A kanban column's name, edited in
+  // its own cell of the names' band, not the kanban's name tab.
   const revealEditing = useCallback(
     (id: string) => {
       const viewport = viewportRef.current;
@@ -1996,6 +2002,21 @@ export function WhiteboardCanvas({
       // A frame's or kanban's name is edited in its tab, over its top edge.
       const tab = titleTabBox(o);
       let box = tab ? { x: r.x + tab.x, y: r.y + tab.y, w: tab.w, h: tab.h } : r;
+      if (o.type === "kanban") {
+        // The column whose name is open (KanbanObject read which from the
+        // edit's point as it opened).
+        const root = Array.from(
+          viewport.querySelectorAll<HTMLElement>('[data-canvas-object-kind="kanban"]')
+        ).find((el) => el.dataset.canvasObjectId === id);
+        const cell = root
+          ?.querySelector("[data-kanban-column] textarea")
+          ?.closest<HTMLElement>("[data-kanban-column]");
+        const col = Number(cell?.dataset.kanbanColumn);
+        if (cell && Number.isInteger(col)) {
+          const w = columnWidth(o);
+          box = { x: r.x + col * w, y: r.y, w, h: KANBAN_HEADER_PX };
+        }
+      }
       if (o.type === "table" && s.tableCell?.id === id) {
         const root = Array.from(
           viewport.querySelectorAll<HTMLElement>('[data-canvas-object-kind="table"]')

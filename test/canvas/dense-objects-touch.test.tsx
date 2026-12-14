@@ -634,6 +634,40 @@ describe("the edited cell kept above the keyboard", () => {
     act(() => frames.run(2));
     expect(500 - state().camera.y).toBe(236);
   });
+
+  it("keeps a kanban column's name in view as it's edited, not the kanban's name tab", () => {
+    // Three columns of 400: Done's from 900 to 1300 on the board.
+    const wide = kanbanFixture({
+      id: "wk",
+      boardId: BOARD,
+      x: 100,
+      y: 100,
+      w: 1200,
+      h: 300,
+      z: 1,
+      label: "Team",
+      columns: ["todo", "doing", "done"],
+      columnLabels: ["To Do", "Doing", "Done"],
+    });
+    reset([wide]);
+    stubChrome();
+    keyboard(300);
+    renderBoard();
+    // Panned to Done: 300 to 700 on the 800 px screen.
+    act(() => useCanvasStore.setState({ camera: { x: 600, y: 0, zoom: 1 } }));
+    const head = objectEl("wk").querySelector('[data-kanban-column="2"]')!;
+    tap(head, 500, 114);
+    tap(head, 500, 114);
+    expect(state().editingObjectId).toBe("wk");
+    expect(field("Column name")).toHaveValue("Done");
+    act(() => frames.run(2));
+    // Done's name still on screen (the name tab, at 106, would take the
+    // board back left and Done off its right edge).
+    const left = 900 - state().camera.x;
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(left + 400).toBeLessThanOrEqual(800);
+    expect(state().camera.zoom).toBe(1);
+  });
 });
 
 describe("the More sheet's Table group", () => {
