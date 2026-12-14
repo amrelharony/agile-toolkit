@@ -25,6 +25,7 @@ const story = (ep: number, extra: Partial<StorySummary> = {}): StorySummary => (
   lesson: `Lesson ${ep}`,
   castNames: ["Amr"],
   themes: ["T01"],
+  sourceId: null,
   cover: { pathSmall: `stories/${ep}/one-768.webp`, width: 1536, height: 1024 },
   releaseAt: "2026-10-26T07:00:00.000Z",
   updatedAt: "2026-10-27T08:00:00.000Z",

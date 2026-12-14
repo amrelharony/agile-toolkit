@@ -80,6 +80,7 @@ const STORY: StorySummary = {
   lesson: "Say the blocker first.",
   castNames: [],
   themes: [],
+  sourceId: null,
   cover: null,
   releaseAt: "2026-11-01T00:00:00Z",
   updatedAt: "2026-11-01T00:00:00Z",

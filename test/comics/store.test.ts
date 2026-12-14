@@ -63,7 +63,12 @@ const ROWS = [
  * Just enough PostgREST to run the store's queries over rows, so these tests
  * check which rows come back rather than which methods were called.
  */
-function fakeClient(rows: Row[], signals: AbortSignal[] = [], ranges: [number, number][] = []) {
+function fakeClient(
+  rows: Row[],
+  signals: AbortSignal[] = [],
+  ranges: [number, number][] = [],
+  selects: string[] = []
+) {
   return {
     from: () => {
       let result = [...rows];
@@ -73,6 +78,7 @@ function fakeClient(rows: Row[], signals: AbortSignal[] = [], ranges: [number, n
       const builder = {
         select(columns: string) {
           select = columns;
+          selects.push(columns);
           return builder;
         },
         eq(column: string, value: unknown) {
@@ -201,6 +207,69 @@ describe("public reads", () => {
     expect(card.cover).toEqual({ pathSmall: "s/1-768.webp", width: 1536, height: 1024 });
     expect(JSON.stringify(card)).not.toContain("1536.webp");
     expect(JSON.stringify(card)).not.toContain("Which one first?");
+  });
+
+  it("gives a card the story's cover when it has one, at the one size every cover is", async () => {
+    const coverPath = "0b9f6c1e-3a4d-4c2b-9e8f-1a2b3c4d5e6f.webp";
+    h.client = fakeClient([
+      { ...row(28, "weekly", PAST), cover_path: coverPath },
+      { ...row(27, "weekly", OLDER), cover_path: null },
+    ]);
+    const [withCover, without] = await listReleasedWeekly();
+    expect(withCover.cover).toEqual({ pathSmall: coverPath, width: 768, height: 403 });
+    // No cover yet (a story made in the portal, or one from before 0043): its first panel.
+    expect(without.cover).toEqual({ pathSmall: "s/1-768.webp", width: 1536, height: 1024 });
+  });
+
+  it("falls back to the first panel for an empty or malformed cover path", async () => {
+    h.client = fakeClient([
+      { ...row(28, "weekly", PAST), cover_path: "" },
+      { ...row(27, "weekly", OLDER), cover_path: 42 },
+    ]);
+    for (const card of await listReleasedWeekly()) {
+      expect(card.cover?.pathSmall, String(card.ep)).toBe("s/1-768.webp");
+    }
+  });
+
+  it("reads the cover only for cards, so a story page never needs migration 0043", async () => {
+    const selects: string[] = [];
+    h.client = fakeClient(ROWS, [], [], selects);
+    await getReleasedStory(28);
+    await listReleasedWeekly();
+    const [story, summary] = selects;
+    expect(story).not.toContain("cover_path");
+    expect(story).toContain("try_action");
+    expect(story).toContain("source_id");
+    expect(summary).toContain("cover_path");
+    expect(summary).toContain("source_id");
+  });
+
+  it("gives a story and its card the id it was imported under, and the story its Try line", async () => {
+    h.client = fakeClient([
+      { ...row(28, "weekly", PAST), source_id: "AAW-002", try_action: "  Ask one person first. " },
+      { ...row(27, "weekly", OLDER), source_id: null, try_action: null },
+    ]);
+    expect(await getReleasedStory(28)).toMatchObject({
+      sourceId: "AAW-002",
+      tryAction: "Ask one person first.",
+    });
+    expect(await getReleasedStory(27)).toMatchObject({ sourceId: null, tryAction: null });
+    expect((await listReleasedWeekly()).map((s) => s.sourceId)).toEqual(["AAW-002", null]);
+  });
+
+  it("reads a story with neither column as having none", async () => {
+    const story = await getReleasedStory(28);
+    expect(story?.sourceId).toBeNull();
+    expect(story?.tryAction).toBeNull();
+  });
+
+  it("keeps a Try line of 400 characters and drops a longer one rather than cut it", async () => {
+    h.client = fakeClient([
+      { ...row(28, "weekly", PAST), try_action: "x".repeat(400) },
+      { ...row(27, "weekly", OLDER), try_action: "x".repeat(401) },
+    ]);
+    expect((await getReleasedStory(28))?.tryAction).toHaveLength(400);
+    expect((await getReleasedStory(27))?.tryAction).toBeNull();
   });
 
   it("honours a limit", async () => {

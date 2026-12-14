@@ -81,6 +81,7 @@ const early = (ep: number, withCover = true): StorySummary => ({
   lesson: `Lesson of ${ep}`,
   castNames: ["Amr"],
   themes: [],
+  sourceId: null,
   cover: withCover ? cover(ep) : null,
   releaseAt: "2026-11-08T07:00:00.000Z",
   updatedAt: "2026-11-01T07:00:00.000Z",

@@ -39,6 +39,13 @@ export function isWeeklyEp(value: unknown): value is number {
 }
 
 /**
+ * Whether a story's source id names a weekly edition: "AAW-" and three or more
+ * digits, as scripts/aaw-editions.py writes them ("AAW-004", "AAW-1626").
+ */
+export const isEditionSourceId = (id: string | null | undefined): id is string =>
+  !!id && /^AAW-\d{3,}$/.test(id);
+
+/**
  * What a printed QR code says it's on, as `?src=`:
  * - poster: the 26 A2 posters (/comics?ep=NN&src=poster);
  * - kudos: the kudos cards, an episode's (/comics?ep=NN&src=kudos) or an open one (/comics?src=kudos);

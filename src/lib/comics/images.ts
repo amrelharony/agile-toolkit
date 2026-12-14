@@ -5,6 +5,13 @@
 
 const BUCKET = "comic-panels";
 
+/**
+ * A story's cover card (cover_path, migration 0043): cut from the share image's
+ * crop at card size. Every cover is this one size, so it isn't stored.
+ */
+export const COVER_WIDTH = 768;
+export const COVER_HEIGHT = 403;
+
 export function panelImageUrl(path: string): string {
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/+$/, "") ?? "";
   const encoded = path.split("/").filter(Boolean).map(encodeURIComponent).join("/");

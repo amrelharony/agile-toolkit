@@ -9,6 +9,7 @@ import {
   arrivalSource,
   comicRewritePath,
   isBookEp,
+  isEditionSourceId,
   parseEp,
   thankSomeoneHref,
 } from "@/lib/comics/entry";
@@ -245,5 +246,24 @@ describe("parsers", () => {
   it("links an episode's kudos to its printed card, padded like the print", () => {
     expect(thankSomeoneHref(7)).toBe("/kudos?ep=07&src=comics");
     expect(thankSomeoneHref(26)).toBe("/kudos?ep=26&src=comics");
+  });
+
+  it.each(["AAW-001", "AAW-004", "AAW-1626", "AAW-100000"])("%s is a weekly edition", (id) => {
+    expect(isEditionSourceId(id)).toBe(true);
+  });
+
+  it.each([
+    null,
+    undefined,
+    "",
+    "AAW-29",
+    "AAW-",
+    "aaw-004",
+    "N001",
+    " AAW-004",
+    "AAW-004 ",
+    "AAW-0x1",
+  ])("%j is not a weekly edition", (id) => {
+    expect(isEditionSourceId(id)).toBe(false);
   });
 });

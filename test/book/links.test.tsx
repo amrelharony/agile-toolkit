@@ -58,6 +58,7 @@ describe("links to /book", () => {
       lesson: "Lesson",
       castNames: [],
       themes: [],
+      sourceId: null,
       cover: null,
       releaseAt: "2026-11-02T07:00:00.000Z",
       updatedAt: "2026-11-02T07:00:00.000Z",

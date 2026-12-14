@@ -100,6 +100,8 @@ const STORY: Story = {
   ],
   sharePath: "stories/30/share.jpg",
   bookPage: null,
+  sourceId: null,
+  tryAction: null,
   releaseAt: "2026-10-26T07:00:00.000Z",
   updatedAt: "2026-10-26T07:00:00.000Z",
 };
@@ -110,6 +112,7 @@ const summary = (ep: number, title: string, extra: Partial<StorySummary> = {}): 
   lesson: `Lesson of ${title}`,
   castNames: ["Amr"],
   themes: ["T01"],
+  sourceId: null,
   cover: { pathSmall: `stories/${ep}/one-768.webp`, width: 1536, height: 1024 },
   releaseAt: "2026-10-26T07:00:00.000Z",
   updatedAt: "2026-10-26T07:00:00.000Z",

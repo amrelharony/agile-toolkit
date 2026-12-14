@@ -61,12 +61,17 @@ type Row = Record<string, unknown>;
 
 const iso = (offsetDays: number) => new Date(NOW + offsetDays * DAY).toISOString();
 
+const weekly = (collection: string) => collection === "weekly";
+
 const row = (ep: number, collection: string, release_at: string | null): Row => ({
   ep,
   collection,
+  // Edition n is episode 26 + n.
+  source_id: weekly(collection) ? `AAW-${String(ep - 26).padStart(3, "0")}` : null,
   title: `Story ${ep}`,
   lesson: `Lesson ${ep}`,
   squad_question: `Question ${ep}`,
+  try_action: weekly(collection) ? `Try ${ep}` : null,
   cast_names: ["Amr"],
   themes: ["T01"],
   panels: [
@@ -175,6 +180,18 @@ describe("listEarlyWeekly", () => {
     expect(first.cover?.pathSmall).toBe("s/30-768.webp");
     expect(first).not.toHaveProperty("panels");
   });
+
+  it("shows a story's cover on its card when it has one, else its first panel", async () => {
+    const coverPath = "0b9f6c1e-3a4d-4c2b-9e8f-1a2b3c4d5e6f.webp";
+    h.client = fakeClient(ROWS.map((r) => (r.ep === 31 ? { ...r, cover_path: coverPath } : r)));
+    const cards = await listEarlyWeekly();
+    expect(cards.map((s) => [s.ep, s.sourceId, s.cover?.pathSmall])).toEqual([
+      [30, "AAW-004", "s/30-768.webp"],
+      [31, "AAW-005", coverPath],
+      [32, "AAW-006", "s/32-768.webp"],
+    ]);
+    expect(cards[1].cover).toEqual({ pathSmall: coverPath, width: 768, height: 403 });
+  });
 });
 
 describe("getEarlyStory", () => {
@@ -182,6 +199,14 @@ describe("getEarlyStory", () => {
     const found = await getEarlyStory(31);
     expect(found.status).toBe("early");
     if (found.status === "early") expect(found.story.panels).toHaveLength(1);
+  });
+
+  it("brings the story's Try line and the id it was imported under", async () => {
+    const found = await getEarlyStory(31);
+    expect(found).toMatchObject({
+      status: "early",
+      story: { sourceId: "AAW-005", tryAction: "Try 31" },
+    });
   });
 
   it("calls a released story released, without its content", async () => {

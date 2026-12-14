@@ -34,6 +34,7 @@ const STORY: StorySummary = {
   lesson: "Hand work over in words the next person can act on.",
   castNames: ["Amr"],
   themes: ["T01"],
+  sourceId: null,
   cover: { pathSmall: "stories/30/one-768.webp", width: 1536, height: 1024 },
   releaseAt: "2026-11-02T07:00:00.000Z",
   updatedAt: "2026-11-02T07:00:00.000Z",

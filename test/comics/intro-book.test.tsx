@@ -61,6 +61,7 @@ const summary = (ep: number, title: string, cover: StoryCover | null = COVER): S
   lesson: `Lesson of ${title}`,
   castNames: ["Amr"],
   themes: ["T01"],
+  sourceId: null,
   cover,
   releaseAt: "2026-10-26T07:00:00.000Z",
   updatedAt: "2026-10-26T07:00:00.000Z",

@@ -74,6 +74,8 @@ const STORY: Story = {
   })),
   sharePath: null,
   bookPage: 73,
+  sourceId: null,
+  tryAction: null,
   releaseAt: "2026-10-26T07:00:00.000Z",
   updatedAt: "2026-10-26T07:00:00.000Z",
 };

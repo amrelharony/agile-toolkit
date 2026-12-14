@@ -20,6 +20,7 @@
  * body at about 4.5 MB.
  */
 
+import { COVER_HEIGHT, COVER_WIDTH } from "./images";
 import { COPYRIGHT_NOTICE } from "./rights";
 import { CREDIT_CORNERS, DEFAULT_CREDIT_CORNER, type CreditCorner } from "./story-input";
 
@@ -27,9 +28,11 @@ export const SMALL_WIDTH = 768;
 export const FULL_WIDTH = 1536;
 export const SHARE_WIDTH = 1200;
 export const SHARE_HEIGHT = 630;
-/** The cover card (cover_path): the share image's crop at card size. */
-export const COVER_WIDTH = 768;
-export const COVER_HEIGHT = 403;
+/**
+ * The cover card (cover_path): the share image's crop at card size. Defined in
+ * ./images, where the pages read it without this file's canvas code.
+ */
+export { COVER_HEIGHT, COVER_WIDTH };
 export const WEBP_QUALITY = 0.78;
 export const JPEG_QUALITY = 0.82;
 /** A year. The Storage default of an hour would defeat the long cache on this art. */

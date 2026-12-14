@@ -20,6 +20,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSquadAdminClient } from "@/lib/squads/server";
 import { NO_EXTRAS, pickableTool, readQuiz, type StoryExtras } from "./extras";
 import { NO_GUESS, readGuess, readTryAction, type StoryGuessExtras } from "./guess";
+import { COVER_HEIGHT, COVER_WIDTH } from "./images";
 import { PAGE_SIZE, allPages, type OrderBy, type PageableQuery } from "./paged";
 import { NO_TOTALS, readTotals, type StoryTotals } from "./stats";
 import type {
@@ -35,10 +36,18 @@ import type {
 /** Well under Vercel's limit, and short enough to give up and keep the last copy. */
 const READ_TIMEOUT_MS = 5_000;
 
+/**
+ * No cover_path: no story page needs it, and leaving it out keeps the story
+ * read working whether or not migration 0043 has run.
+ */
 const STORY_COLUMNS =
-  "ep,collection,title,lesson,squad_question,cast_names,themes,panels,share_path,book_page,release_at,updated_at";
-/** The first panel only: a gallery card has no business carrying the whole story. */
-const SUMMARY_COLUMNS = "ep,title,lesson,cast_names,themes,cover:panels->0,release_at,updated_at";
+  "ep,collection,source_id,title,lesson,squad_question,try_action,cast_names,themes,panels,share_path,book_page,release_at,updated_at";
+/**
+ * The cover card (0043) and the first panel only, the panel for a story with no
+ * cover: a gallery card has no business carrying the whole story.
+ */
+const SUMMARY_COLUMNS =
+  "ep,source_id,title,lesson,cast_names,themes,cover_path,cover:panels->0,release_at,updated_at";
 
 interface QueryResult<T> {
   data: T | null;
@@ -115,6 +124,16 @@ function toCover(raw: unknown): StoryCover | null {
   return { pathSmall: p.pathSmall, width: p.width, height: p.height };
 }
 
+/**
+ * A card's picture: the story's cover when it has one, else its first panel.
+ * Migration 0043 checks the path's form, and every cover is one size.
+ */
+function toCardCover(coverPath: unknown, panel: unknown): StoryCover | null {
+  return isString(coverPath) && coverPath
+    ? { pathSmall: coverPath, width: COVER_WIDTH, height: COVER_HEIGHT }
+    : toCover(panel);
+}
+
 /** A panel missing its art is dropped rather than shown as a broken image. */
 function toPanels(raw: unknown): Panel[] {
   if (!Array.isArray(raw)) return [];
@@ -144,6 +163,9 @@ interface StoryRow {
   panels: unknown;
   share_path: string | null;
   book_page: number | null;
+  /** Both read as none when missing or malformed. */
+  source_id?: string | null;
+  try_action?: unknown;
   release_at: string;
   updated_at: string;
 }
@@ -160,6 +182,8 @@ function toStory(row: StoryRow): Story {
     panels: toPanels(row.panels),
     sharePath: row.share_path,
     bookPage: row.book_page,
+    sourceId: isString(row.source_id) ? row.source_id : null,
+    tryAction: readTryAction(row.try_action),
     releaseAt: row.release_at,
     updatedAt: row.updated_at,
   };
@@ -181,10 +205,13 @@ export async function getReleasedStory(ep: number): Promise<Story | null> {
 
 interface SummaryRow {
   ep: number;
+  source_id?: string | null;
   title: string;
   lesson: string;
   cast_names: unknown;
   themes: unknown;
+  cover_path?: unknown;
+  /** The first panel. */
   cover: unknown;
   release_at: string;
   updated_at: string;
@@ -197,7 +224,8 @@ function toSummary(row: SummaryRow): StorySummary {
     lesson: row.lesson,
     castNames: strings(row.cast_names),
     themes: strings(row.themes),
-    cover: toCover(row.cover),
+    sourceId: isString(row.source_id) ? row.source_id : null,
+    cover: toCardCover(row.cover_path, row.cover),
     releaseAt: row.release_at,
     updatedAt: row.updated_at,
   };
