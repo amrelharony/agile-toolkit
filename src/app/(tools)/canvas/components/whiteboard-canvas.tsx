@@ -1577,6 +1577,7 @@ export function WhiteboardCanvas({
     chatComposerScreen,
     clientToWorld,
     viewportRectRef,
+    settleParked: fresh.settleParked,
   });
 
   const {
@@ -1622,6 +1623,7 @@ export function WhiteboardCanvas({
     readOnly,
     onBoardPress,
     onConnectorPress,
+    settleParked: fresh.settleParked,
   });
 
   // A press on the selection's own handles while its new note is being
@@ -1910,6 +1912,7 @@ export function WhiteboardCanvas({
       tidyUp: onTidyUp,
     },
     pastePoint,
+    settleParked: fresh.settleParked,
     fitRect: boardView.fitRect,
     onShowShortcuts: showShortcuts,
     onKeyboardMenu: openKeyboardMenu,
