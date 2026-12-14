@@ -129,6 +129,7 @@ export function ComicsPortal() {
     setLoadError(null);
     try {
       const { stories: fresh } = await portalApi.listStories();
+      if (!Array.isArray(fresh)) throw new Error("The list came back unreadable. Try again.");
       if (seq !== listSeq.current) return "stale";
       setStories(fresh);
       setListStamp(stamp);
@@ -140,11 +141,19 @@ export function ComicsPortal() {
     }
   }, []);
   /** A whole list a request answered with, stamped when that request started. */
-  const takeStories = useCallback((fresh: OwnerStorySummary[], stamp: number) => {
-    listSeq.current += 1;
-    setStories(fresh);
-    setListStamp(stamp);
-  }, []);
+  const takeStories = useCallback(
+    (fresh: OwnerStorySummary[], stamp: number) => {
+      // Never an empty screen for an answer that didn't hold a list: read it instead.
+      if (!Array.isArray(fresh)) {
+        void refreshStories();
+        return;
+      }
+      listSeq.current += 1;
+      setStories(fresh);
+      setListStamp(stamp);
+    },
+    [refreshStories]
+  );
 
   const loadOpened = useCallback(async (ep: number) => {
     setOpenError(null);

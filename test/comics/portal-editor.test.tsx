@@ -100,6 +100,7 @@ import { ComicsPortal } from "@/app/settings/comics/comics-portal";
 import { ImportClient } from "@/app/settings/comics/import/import-client";
 import { StoryEditor } from "@/app/settings/comics/story-editor";
 import { sendSchedule, swapPair } from "@/app/settings/comics/stories-view";
+import { PortalError, portalApi } from "@/app/settings/comics/portal-api";
 import { useArtQueue } from "@/app/settings/comics/use-art-queue";
 import { MAX_SCHEDULE_ITEMS } from "@/lib/comics/queue";
 
@@ -1527,6 +1528,76 @@ describe("scheduling a long queue", () => {
       )
     ).toBeInTheDocument();
     expect(screen.queryByText(/save the other dates below/i)).toBeNull();
+    // Done: the stop's error is gone, and leaving the page no longer asks.
+    expect(screen.queryByText(/couldn't save that just now/)).toBeNull();
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
+  });
+
+  it("reads the list again when a save's answer holds no list", async () => {
+    h.auth = owner;
+    listed = [31, 32].map((ep) => story({ ep }));
+    const original = workingFetch();
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url !== "/api/comics/queue/schedule") return original(url, init);
+      listed = listed.map((s, i) => ({
+        ...s,
+        releaseAt: i === 0 ? "2099-01-04T07:00:00.000Z" : "2099-01-11T07:00:00.000Z",
+      }));
+      return respond({});
+    });
+    const reads = () =>
+      fetchSpy.mock.calls.filter(
+        ([url, init]) => url === "/api/comics/stories" && !(init as RequestInit | undefined)?.method
+      ).length;
+    render(<ComicsPortal />);
+    fireEvent.change(await screen.findByLabelText("Launch date"), {
+      target: { value: "2099-01-03" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Preview the dates" }));
+    const before = reads();
+    fireEvent.click(await screen.findByRole("button", { name: "Save these 2 dates" }));
+    expect(await screen.findByText("Dates saved.")).toBeInTheDocument();
+    await waitFor(() => expect(reads()).toBe(before + 1));
+    expect(screen.queryByText(/Loading stories/)).toBeNull();
+  });
+
+  it.each([
+    ["cut off mid-body", '{"stories":[{"ep":31'],
+    ["readable but without a list", "{}"],
+  ])("keeps a stopped plan when the list read after it comes back %s", async (_, cut) => {
+    h.auth = owner;
+    listed = [31, 32].map((ep) => story({ ep }));
+    const original = workingFetch();
+    let cutNextList = false;
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === "/api/comics/stories" && cutNextList) {
+        cutNextList = false;
+        // The status and headers came, then the connection dropped mid-body.
+        return new Response(cut, {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (url !== "/api/comics/queue/schedule") return original(url, init);
+      listed = listed.map((s) =>
+        s.ep === 31 ? { ...s, releaseAt: "2099-01-04T07:00:00.000Z" } : s
+      );
+      cutNextList = true;
+      return respond({ error: "service_unavailable", saved: 1 }, 503);
+    });
+    render(<ComicsPortal />);
+    fireEvent.change(await screen.findByLabelText("Launch date"), {
+      target: { value: "2099-01-03" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Preview the dates" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save these 2 dates" }));
+    expect(await screen.findByText(/couldn't be read again/)).toBeInTheDocument();
+    // The plan is still there, with a way forward, not an empty "Loading stories…".
+    expect(screen.queryByText(/Loading stories/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Check what was saved" }));
+    expect(
+      await screen.findByRole("button", { name: "Save the other 1 date" })
+    ).toBeInTheDocument();
   });
 
   it("asks before a new date drops a half-saved plan", async () => {
@@ -1903,5 +1974,21 @@ describe("the first release migration", () => {
 
   it("adds the column the owner routes read", () => {
     expect(sql).toMatch(/add column if not exists first_released_at timestamptz/);
+  });
+});
+
+describe("the portal's requests", () => {
+  it("take a success whose body was cut off as no answer", async () => {
+    fetchSpy.mockImplementation(async () => new Response('{"stories":[', { status: 200 }));
+    const failure = await portalApi.listStories().catch((err: unknown) => err);
+    expect(failure).toBeInstanceOf(PortalError);
+    expect((failure as PortalError).status).toBe(0);
+  });
+
+  it("still say what status a refusal had when its body was cut off", async () => {
+    fetchSpy.mockImplementation(async () => new Response("{", { status: 503 }));
+    const failure = await portalApi.listStories().catch((err: unknown) => err);
+    expect((failure as PortalError).status).toBe(503);
+    expect((failure as PortalError).message).toBe("The server answered 503.");
   });
 });

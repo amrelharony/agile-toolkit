@@ -55,6 +55,8 @@ const MESSAGES: Readonly<Record<string, string>> = {
   invalid_items: "That schedule couldn't be sent. Preview the dates again.",
 };
 
+const NO_CONNECTION = "No connection. Your typing is kept on this device.";
+
 async function call<T>(url: string, init?: RequestInit & { json?: unknown }): Promise<T> {
   const { json, ...rest } = init ?? {};
   let res: Response;
@@ -70,9 +72,17 @@ async function call<T>(url: string, init?: RequestInit & { json?: unknown }): Pr
           }),
     });
   } catch {
-    throw new PortalError("No connection. Your typing is kept on this device.", 0, null);
+    throw new PortalError(NO_CONNECTION, 0, null);
   }
-  const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  let body: Record<string, unknown>;
+  try {
+    body = (await res.json()) as Record<string, unknown>;
+  } catch {
+    // Every owner route answers with JSON, so a success whose body can't be
+    // read was cut off on the way: what it did isn't known, as with no answer.
+    if (res.ok) throw new PortalError(NO_CONNECTION, 0, null);
+    body = {};
+  }
   if (!res.ok) {
     const code = typeof body.error === "string" ? body.error : null;
     throw new PortalError(

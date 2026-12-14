@@ -227,8 +227,13 @@ function ScheduleQueue({
     setReadFailed(false);
   };
 
-  // A reload or a closed tab would lose a plan that is saving or half-saved.
-  const atRisk = saving || (stopped && plan !== null);
+  // A reload or a closed tab would lose a plan that is saving or half-saved,
+  // until the list shows there is nothing left of it to send.
+  const nothingLeft = stopped && checked && !allSaved && (!toSend || toSend.length === 0);
+  const atRisk = saving || (stopped && plan !== null && !nothingLeft);
+  useEffect(() => {
+    if (nothingLeft) setError(null);
+  }, [nothingLeft]);
   useEffect(() => {
     if (!atRisk) return;
     const warn = (event: BeforeUnloadEvent) => {
