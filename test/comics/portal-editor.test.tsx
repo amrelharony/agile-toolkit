@@ -1106,7 +1106,7 @@ describe("scheduling a long queue", () => {
         new RegExp(`${MAX_SCHEDULE_ITEMS} of ${MAX_SCHEDULE_ITEMS + 5} dates were saved`)
       )
     ).toBeInTheDocument();
-    expect(screen.getByText(/Save the other dates below to finish/)).toBeInTheDocument();
+    expect(screen.getByText(/save the other dates below to finish/)).toBeInTheDocument();
     expect(sent).toBe(2);
   });
 
@@ -1165,11 +1165,102 @@ describe("scheduling a long queue", () => {
     // The list couldn't be read back: nothing to save until it is.
     fireEvent.click(await screen.findByRole("button", { name: "Check what was saved" }));
     const finish = await screen.findByRole("button", { name: "Save the other 1 date" });
+    // The read worked: its error goes, and the count of what was saved stays.
+    expect(screen.queryByText(/couldn't be read again/)).toBeNull();
+    expect(screen.getByText(/1 of 3 dates were saved before it stopped/)).toBeInTheDocument();
     expect(screen.getByText(/\(saved\)$/)).toBeInTheDocument();
     expect(screen.getByText(/\(out already, on another date\)$/)).toBeInTheDocument();
     fireEvent.click(finish);
     await screen.findByText("Dates saved.");
     expect(bodies[1].items.map((i) => i.ep)).toEqual([33]);
+  });
+
+  it("finishes from the list when it isn't known what a save got to", async () => {
+    h.auth = owner;
+    listed = [31, 32].map((ep) => story({ ep }));
+    const original = workingFetch();
+    const bodies: { items: { ep: number }[] }[] = [];
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url !== "/api/comics/queue/schedule") return original(url, init);
+      bodies.push(JSON.parse(String(init?.body)));
+      if (bodies.length === 1) {
+        // 31 went in, but the answer never came.
+        listed = listed.map((s) =>
+          s.ep === 31 ? { ...s, releaseAt: "2099-01-04T07:00:00.000Z" } : s
+        );
+        throw new TypeError("Failed to fetch");
+      }
+      return respond({ stories: listed.map(toOwnerSummary) });
+    });
+    render(<ComicsPortal />);
+    fireEvent.change(await screen.findByLabelText("Launch date"), {
+      target: { value: "2099-01-03" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Preview the dates" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save these 2 dates" }));
+    expect(await screen.findByText(/It isn't known yet which dates went in/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Save the other 1 date" }));
+    await screen.findByText("Dates saved.");
+    expect(bodies[1].items.map((i) => i.ep)).toEqual([32]);
+  });
+
+  it("keeps a new plan as it was when the save is refused before anything went in", async () => {
+    h.auth = owner;
+    listed = [31, 32].map((ep) => story({ ep }));
+    const original = workingFetch();
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) =>
+      url === "/api/comics/queue/schedule"
+        ? respond({ error: "incomplete_story", ep: 31 }, 409)
+        : original(url, init)
+    );
+    render(<ComicsPortal />);
+    fireEvent.change(await screen.findByLabelText("Launch date"), {
+      target: { value: "2099-01-03" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Preview the dates" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save these 2 dates" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save these 2 dates" })).toBeInTheDocument();
+    expect(screen.queryByText(/dates went in|were saved before it stopped/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Check what was saved" })).toBeNull();
+  });
+
+  it("lets a read of the list that comes back after the plan was left change nothing", async () => {
+    h.auth = owner;
+    listed = [31, 32].map((ep) => story({ ep }));
+    const original = workingFetch();
+    let hold = false;
+    let release: (() => void) | null = null;
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === "/api/comics/stories" && hold) {
+        hold = false;
+        return new Promise((resolve) => {
+          release = () => resolve(respond({ error: "service_unavailable" }, 503));
+        });
+      }
+      if (url !== "/api/comics/queue/schedule") return original(url, init);
+      hold = true;
+      return respond({ error: "service_unavailable", saved: 1 }, 503);
+    });
+    render(<ComicsPortal />);
+    fireEvent.change(await screen.findByLabelText("Launch date"), {
+      target: { value: "2099-01-03" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Preview the dates" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save these 2 dates" }));
+    await screen.findByText(/1 of 2 dates were saved/);
+    await waitFor(() => expect(release).not.toBeNull());
+    // The owner starts again while the read is still on its way; then it fails.
+    fireEvent.change(screen.getByLabelText("Launch date"), { target: { value: "2099-02-07" } });
+    fireEvent.click(screen.getByRole("button", { name: "Preview the dates" }));
+    await screen.findByRole("button", { name: "Save these 2 dates" });
+    release!();
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Check what was saved" })).toBeNull()
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.queryByText(/couldn't be read again/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Save these 2 dates" })).toBeInTheDocument();
   });
 
   it("asks before a new date drops a half-saved plan", async () => {
@@ -1194,6 +1285,10 @@ describe("scheduling a long queue", () => {
       "The dates that didn't go in will be dropped. Start a new plan?"
     );
     expect(screen.getByLabelText("Launch date")).toHaveValue("2099-01-03");
+    expect(screen.getByText(/1 of 2 dates were saved/)).toBeInTheDocument();
+    // Previewing again asks the same, and a no keeps the plan too.
+    fireEvent.click(screen.getByRole("button", { name: "Preview the dates" }));
+    expect(confirmSpy).toHaveBeenCalledTimes(2);
     expect(screen.getByText(/1 of 2 dates were saved/)).toBeInTheDocument();
     expect(screen.getAllByRole("listitem").some((li) => /31\./.test(li.textContent ?? ""))).toBe(
       true

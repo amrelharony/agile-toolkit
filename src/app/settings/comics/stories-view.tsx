@@ -134,11 +134,18 @@ function ScheduleQueue({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
-  // A save that stopped partway keeps its plan on screen, to finish as planned.
-  // `checked` once the list has been read again since, so what went in is known.
+  // A save that stopped partway, or whose outcome isn't known, keeps its plan on
+  // screen to finish as planned. `checked` once the list has been read again
+  // since, so what went in is known; `stopNote` says what the save got to, and
+  // `readError` that the list couldn't be read back.
   const [stopped, setStopped] = useState(false);
   const [checked, setChecked] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [stopNote, setStopNote] = useState<string | null>(null);
+  const [readError, setReadError] = useState<string | null>(null);
+  // Bumped whenever a plan is left or stops again, so a read of the list that
+  // comes back for an earlier one changes nothing.
+  const generation = useRef(0);
   const [includeUnreviewed, setIncludeUnreviewed] = useState(false);
 
   const queue = useMemo(() => unreleasedWeekly(stories, now), [stories, now]);
@@ -189,31 +196,46 @@ function ScheduleQueue({
   const allSaved = Boolean(
     plan && stopped && checked && plan.every((item) => itemState(item) === "saved")
   );
-  useEffect(() => {
-    if (!allSaved) return;
-    setPlan(null);
+  /** Leaves any half-saved plan behind: what's on screen is a new start. */
+  const leaveStopped = () => {
+    generation.current += 1;
     setStopped(false);
     setChecked(false);
+    setStopNote(null);
+    setReadError(null);
+  };
+
+  useEffect(() => {
+    if (!allSaved) return;
+    leaveStopped();
+    setPlan(null);
     setError(null);
     setDone(true);
   }, [allSaved]);
 
   const recheck = async () => {
+    const asked = generation.current;
     setChecking(true);
+    setReadError(null);
     const ok = await onRefresh();
     setChecking(false);
+    if (asked !== generation.current) return;
     setChecked(ok);
-    if (!ok) {
-      setError(
-        "The list couldn't be read again, so which dates went in isn't known yet. Check again before saving the rest."
-      );
-    }
+    setReadError(
+      ok
+        ? null
+        : "The list couldn't be read again, so which dates went in isn't known yet. Check again before saving the rest."
+    );
   };
 
+  /** Asks before a half-saved plan is dropped; true to go ahead. */
+  const dropStopped = () =>
+    !stopped || window.confirm("The dates that didn't go in will be dropped. Start a new plan?");
+
   const preview = () => {
+    if (!dropStopped()) return;
     setDone(false);
-    setStopped(false);
-    setChecked(false);
+    leaveStopped();
     setError(null);
     const next = scheduleQueue(
       chosen.map((s) => s.ep),
@@ -248,24 +270,30 @@ function ScheduleQueue({
     setSaving(false);
     // Every date went in even if the list couldn't be read back after: done.
     if (!failure || saved >= toSend.length) {
+      leaveStopped();
       setPlan(null);
-      setStopped(false);
-      setChecked(false);
       setDone(true);
       if (failure) void onRefresh();
       return;
     }
-    if (saved === 0 && !stopped) {
-      setError(errorMessage(failure));
-      return;
-    }
-    setError(
-      saved === 0
-        ? errorMessage(failure)
-        : `${errorMessage(failure)} ${saved} of ${toSend.length} dates were saved before it stopped. Save the other dates below to finish: each keeps the date it was planned for.`
-    );
+    setError(errorMessage(failure));
+    // A refusal (4xx) comes before anything is written, so with nothing saved a
+    // new plan simply went nowhere. Anything else (no answer, a server error)
+    // may have written some dates: read the list again and finish from it.
+    const refused = failure instanceof PortalError && failure.status >= 400 && failure.status < 500;
+    if (saved === 0 && refused && !stopped) return;
+    generation.current += 1;
     setStopped(true);
     setChecked(false);
+    const got =
+      saved > 0
+        ? `${saved} of ${toSend.length} dates were saved before it stopped.`
+        : refused
+          ? "None of these dates went in."
+          : "It isn't known yet which dates went in.";
+    setStopNote(
+      `${got} Once the list has been read again, save the other dates below to finish: each keeps the date it was planned for.`
+    );
     void recheck();
   };
 
@@ -317,17 +345,11 @@ function ScheduleQueue({
               type="date"
               value={date}
               onChange={(e) => {
-                if (
-                  stopped &&
-                  !window.confirm("The dates that didn't go in will be dropped. Start a new plan?")
-                ) {
-                  return;
-                }
+                if (!dropStopped()) return;
                 setDate(e.target.value);
                 setPlan(null);
                 if (stopped) setError(null);
-                setStopped(false);
-                setChecked(false);
+                leaveStopped();
               }}
             />
           )}
@@ -343,6 +365,16 @@ function ScheduleQueue({
         {error ? (
           <p role="alert" className="text-sm text-danger">
             {error}
+          </p>
+        ) : null}
+        {stopNote ? (
+          <p role="status" className="text-sm text-text">
+            {stopNote}
+          </p>
+        ) : null}
+        {readError ? (
+          <p role="alert" className="text-sm text-danger">
+            {readError}
           </p>
         ) : null}
         {done ? (

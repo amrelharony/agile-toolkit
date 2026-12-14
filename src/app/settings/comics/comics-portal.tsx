@@ -110,16 +110,25 @@ export function ComicsPortal() {
   const openedRef = useRef(opened);
   openedRef.current = opened;
 
-  /** Reads the list again; true when it came. */
+  /** Counts list reads and whole-list answers, so an older read never lands on a newer list. */
+  const listSeq = useRef(0);
+  /** Reads the list again; true when it came and is the newest. */
   const refreshStories = useCallback(async () => {
+    const seq = ++listSeq.current;
     setLoadError(null);
     try {
-      setStories((await portalApi.listStories()).stories);
+      const { stories: fresh } = await portalApi.listStories();
+      if (seq !== listSeq.current) return false;
+      setStories(fresh);
       return true;
     } catch (err) {
-      setLoadError(errorMessage(err));
+      if (seq === listSeq.current) setLoadError(errorMessage(err));
       return false;
     }
+  }, []);
+  const takeStories = useCallback((fresh: OwnerStorySummary[]) => {
+    listSeq.current += 1;
+    setStories(fresh);
   }, []);
 
   const loadOpened = useCallback(async (ep: number) => {
@@ -323,7 +332,7 @@ export function ComicsPortal() {
           unsavedEps={unsavedEps}
           editing={Boolean(editing)}
           onEdit={openEditor}
-          onStories={setStories}
+          onStories={takeStories}
           onRetry={refreshStories}
         />
       </div>
