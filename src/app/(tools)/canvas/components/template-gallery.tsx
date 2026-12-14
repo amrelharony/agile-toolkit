@@ -25,7 +25,7 @@ import { undoable } from "@/lib/utils/undoable";
 import { livePlacement, withoutLiveChildren } from "../lib/live-boards";
 import { canvasAuthor } from "../lib/canvas-author";
 import { asNewObject } from "../lib/create-object";
-import { pushBoardSnapshot } from "../use-undo-stack";
+import { pushBoardSnapshot, takeBackBoardStep } from "../use-undo-stack";
 import { LiveBoardTemplates, matchingLiveBoards } from "./live-board-templates";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { BoardDialogFrame } from "./board-dialog-frame";
@@ -269,12 +269,17 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
     // where a live board would go.
     const { objects, bounds } = placeTemplate(built, livePlacement(onBoard));
     const ids = objects.map((o) => o.id);
-    // The canvas's Cmd+Z takes the template away too (and only it).
-    pushBoardSnapshot(boardId);
+    // The canvas's Cmd+Z takes the template away too (and only it), and
+    // the toast's Undo is that same step.
+    const token = pushBoardSnapshot(boardId);
     undoable({
       label: `Added ${entry.name}`,
       apply: () => useWorkspaceStore.getState().upsertWhiteboardObjects(objects),
-      revert: () => useWorkspaceStore.getState().removeWhiteboardObjects(ids),
+      revert: () => {
+        takeBackBoardStep(boardId, token, () =>
+          useWorkspaceStore.getState().removeWhiteboardObjects(ids)
+        );
+      },
     });
     log(CANVAS_ACTIONS.TEMPLATE_APPLIED, { template: entry.id, count: objects.length });
     emitSignal({

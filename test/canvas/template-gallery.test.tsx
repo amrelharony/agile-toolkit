@@ -212,6 +212,68 @@ describe("applying a template", () => {
     expect(boardObjects()[0]).toMatchObject({ color: "#a5f3fc" });
   });
 
+  /** The gallery over an open canvas: its stack's push and undo, for edits around the apply. */
+  function renderOverCanvas() {
+    const stack: {
+      push: () => void;
+      undo: () => void;
+    } = { push: () => {}, undo: () => {} };
+    function Canvas() {
+      const { pushSnapshot, undo } = useCanvasUndoStack(BOARD);
+      stack.push = () => pushSnapshot();
+      stack.undo = undo;
+      return null;
+    }
+    render(
+      <>
+        <Canvas />
+        <TemplateGallery boardId={BOARD} onClose={() => {}} />
+      </>
+    );
+    return stack;
+  }
+
+  /** An edit on the canvas, with its own step: `id` moved to `x`. */
+  function moveOnCanvas(stack: { push: () => void }, id: string, x: number) {
+    act(() => {
+      stack.push();
+      const o = boardObjects().find((b) => b.id === id)!;
+      useWorkspaceStore
+        .getState()
+        .upsertWhiteboardObjects([{ ...o, x, version: o.version + 1 } as WhiteboardObject]);
+    });
+  }
+
+  it("takes the template off the stack with its toast's Undo, so Cmd+Z then takes back the edit before", () => {
+    useWorkspaceStore
+      .getState()
+      .upsertWhiteboardObjects([stickyFixture({ id: "s1", boardId: BOARD, x: 0, y: 0 })]);
+    const stack = renderOverCanvas();
+    moveOnCanvas(stack, "s1", 500);
+    fireEvent.click(screen.getByRole("button", { name: "Starfish" }));
+    act(() => lastToast().undo());
+    expect(boardObjects().map((o) => o.id)).toEqual(["s1"]);
+    // The first Cmd+Z after it is the move's, not an empty step's.
+    act(() => stack.undo());
+    expect(boardObjects().map((o) => [o.id, o.x])).toEqual([["s1", 0]]);
+  });
+
+  it("leaves the template to Cmd+Z once a later edit is on top, so it never comes back", () => {
+    const stack = renderOverCanvas();
+    fireEvent.click(screen.getByRole("button", { name: "Starfish" }));
+    const added = boardObjects().map((o) => o.id);
+    const note = boardObjects().find((o) => o.type === "sticky")!;
+    moveOnCanvas(stack, note.id, note.x + 300);
+    // Cmd+Z would take back the move first, from a step that holds the
+    // template: the toast's Undo leaves it, as the canvas's own toasts do.
+    act(() => lastToast().undo());
+    expect(boardObjects().map((o) => o.id)).toEqual(added);
+    act(() => stack.undo());
+    expect(boardObjects().find((o) => o.id === note.id)?.x).toBe(note.x);
+    act(() => stack.undo());
+    expect(boardObjects()).toEqual([]);
+  });
+
   it("takes the template back from the toast's Undo", () => {
     render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Sprint goal" }));

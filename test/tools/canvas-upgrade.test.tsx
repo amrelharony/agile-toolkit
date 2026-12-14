@@ -1308,6 +1308,46 @@ describe("TemplateGallery: Live boards", () => {
     expect(boardObjects().map((o) => o.id)).toEqual(["s1"]);
     expect(byId(boardObjects(), "s1")?.x).toBe(400);
   });
+
+  it("takes the new board off the stack with its toast's Undo, so Cmd+Z then takes back the edit before", () => {
+    seedStore();
+    useWorkspaceStore
+      .getState()
+      .upsertWhiteboardObjects([stickyFixture({ id: "s1", boardId: BOARD, x: 0 })]);
+    const undoRef: { current: (() => void) | null } = { current: null };
+    function Canvas() {
+      const { pushSnapshot, undo } = useCanvasUndoStack(BOARD);
+      undoRef.current = undo;
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            pushSnapshot();
+            useWorkspaceStore
+              .getState()
+              .upsertWhiteboardObjects([
+                stickyFixture({ id: "s1", boardId: BOARD, x: 400, version: 2 }),
+              ]);
+          }}
+        >
+          Edit
+        </button>
+      );
+    }
+    render(
+      <>
+        <Canvas />
+        <TemplateGallery boardId={BOARD} onClose={() => {}} />
+      </>
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("button", { name: /Add sprint board/ }));
+    act(() => lastUndo()());
+    expect(boardObjects().map((o) => o.id)).toEqual(["s1"]);
+    // The first Cmd+Z after it is the edit's, not an empty step's.
+    act(() => undoRef.current?.());
+    expect(byId(boardObjects(), "s1")?.x).toBe(0);
+  });
 });
 
 describe("Story map frame", () => {

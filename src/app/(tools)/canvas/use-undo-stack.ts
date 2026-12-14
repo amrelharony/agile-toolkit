@@ -95,11 +95,19 @@ interface UndoEntry {
   evicted?: UndoEntry;
 }
 
+/** What UI outside the canvas can do to an open board's stack. */
+interface OpenBoardStack {
+  push: () => UndoToken | null;
+  isTop: (token: UndoToken) => boolean;
+  discard: (token: UndoToken) => boolean;
+}
+
 /**
- * The open canvas's `pushSnapshot` for each board, so UI outside the
- * canvas (the template gallery) can record its own undo step.
+ * The open canvas's stack for each board, so UI outside the canvas (the
+ * template gallery) can record its own undo step, and its toast take it
+ * back.
  */
-const openBoards = new Map<string, () => UndoToken | null>();
+const openBoards = new Map<string, OpenBoardStack>();
 
 /**
  * Record an undo step on `boardId`'s canvas, if it is open, before
@@ -109,7 +117,36 @@ const openBoards = new Map<string, () => UndoToken | null>();
  * (see `pushSnapshot`), or null when the board isn't open.
  */
 export function pushBoardSnapshot(boardId: string): UndoToken | null {
-  return openBoards.get(boardId)?.() ?? null;
+  return openBoards.get(boardId)?.push() ?? null;
+}
+
+/**
+ * The "Undo" toast's revert for a change made from outside the canvas (a
+ * template added from the gallery) whose step `token` names (from
+ * pushBoardSnapshot), kept the same step as Cmd+Z. While that step is
+ * still the board's newest, `takeBack` removes what the change added
+ * (only that, so a collaborator's edits since stay) and the step comes
+ * off the stack unused (discardSnapshot): the next Cmd+Z takes back the
+ * edit before it, not an empty step. Once a newer step is on top it does
+ * nothing, as the canvas's own toasts (useUndoToast): a step below still
+ * holds the change, so Cmd+Z would bring it back. With no step (`token`
+ * null: the board wasn't open) there is no stack to keep in step, and
+ * `takeBack` just runs. Returns whether it did.
+ */
+export function takeBackBoardStep(
+  boardId: string,
+  token: UndoToken | null,
+  takeBack: () => void
+): boolean {
+  if (token === null) {
+    takeBack();
+    return true;
+  }
+  const stack = openBoards.get(boardId);
+  if (!stack?.isTop(token)) return false;
+  takeBack();
+  stack.discard(token);
+  return true;
 }
 
 /** Whether a board has a step to undo, and one to redo. */
@@ -346,12 +383,16 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
 
   useEffect(() => {
     if (!activeBoardId) return;
-    const record = () => pushSnapshot();
-    openBoards.set(activeBoardId, record);
-    return () => {
-      if (openBoards.get(activeBoardId) === record) openBoards.delete(activeBoardId);
+    const stack: OpenBoardStack = {
+      push: () => pushSnapshot(),
+      isTop: isTopSnapshot,
+      discard: discardSnapshot,
     };
-  }, [activeBoardId, pushSnapshot]);
+    openBoards.set(activeBoardId, stack);
+    return () => {
+      if (openBoards.get(activeBoardId) === stack) openBoards.delete(activeBoardId);
+    };
+  }, [activeBoardId, pushSnapshot, isTopSnapshot, discardSnapshot]);
 
   const undo = useCallback(() => {
     if (!activeBoardId || undoStack.current.length === 0) return;
