@@ -20,9 +20,10 @@
  * owner, 503 guess_unavailable.
  */
 
-import { checkGuess, readGuess, readGuessDraft, readTryAction } from "@/lib/comics/guess";
+import { checkGuess, readGuess, readGuessDraft } from "@/lib/comics/guess";
 import { parseEp } from "@/lib/comics/entry";
 import { revalidateComics } from "@/lib/comics/revalidate";
+import { readTryAction } from "@/lib/comics/try-action";
 import { answer, ownerRoute, readJson, refuse } from "../../../_owner";
 
 export const dynamic = "force-dynamic";

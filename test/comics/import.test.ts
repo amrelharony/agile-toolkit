@@ -7,7 +7,7 @@ import {
   runImport,
   type ImportDeps,
 } from "@/lib/comics/import-runner";
-import { TRY_ACTION_MAX } from "@/lib/comics/guess";
+import { TRY_ACTION_MAX } from "@/lib/comics/try-action";
 import {
   MAX_IMPORT_STORIES,
   PANEL_KEYS,

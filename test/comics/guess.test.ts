@@ -78,17 +78,15 @@ import {
   GUESS_LIMITS,
   GUESS_MAX_BYTES,
   SHOW_SHARES_AT,
-  TRY_ACTION_MAX,
   checkGuess,
   choicesFor,
   parseTap,
   readGuess,
   readGuessDraft,
-  readTryAction,
   shares,
   tapCounts,
 } from "@/lib/comics/guess";
-import { STORY_LIMITS } from "@/lib/comics/story-input";
+import { TRY_ACTION_MAX } from "@/lib/comics/try-action";
 
 const G = {
   question: "What happens next?",
@@ -163,13 +161,6 @@ describe("what the portal may send", () => {
       ok: false,
       field: "tryAction",
     });
-  });
-
-  it("holds the line to the same limit here as on the story's own routes", () => {
-    expect(TRY_ACTION_MAX).toBe(400);
-    expect(STORY_LIMITS.tryAction).toBe(TRY_ACTION_MAX);
-    expect(readTryAction("x".repeat(TRY_ACTION_MAX))).toHaveLength(TRY_ACTION_MAX);
-    expect(readTryAction("x".repeat(TRY_ACTION_MAX + 1))).toBeNull();
   });
 
   it("passes a tool on only when one is sent, and only a main tool", () => {

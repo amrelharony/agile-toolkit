@@ -21,7 +21,7 @@
 
 import { BOOK_EPISODE_COUNT, MAX_EP } from "./entry";
 import { cleanText } from "./extras";
-import { TRY_ACTION_MAX, readGuessDraft, type GuessDraft } from "./guess";
+import { readGuessDraft, type GuessDraft } from "./guess";
 import { rectsOverlap, type Rect, type Size } from "./image-pipeline";
 import {
   DEFAULT_CREDIT_CORNER,
@@ -29,6 +29,7 @@ import {
   type CreditCorner,
   type StoredPanel,
 } from "./story-input";
+import { TRY_ACTION_MAX } from "./try-action";
 import type { DialogueLine } from "./types";
 
 /** What aaw-editions.py and extract-weekly-pdf.py write. Looked for first. */

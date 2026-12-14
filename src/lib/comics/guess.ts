@@ -1,7 +1,8 @@
 /**
- * A weekly story's guess, its "Try it this week" line, the drafts an import
- * brings in for the owner to approve, and the anonymous tap totals. Pure, for
- * the portal, the owner and public routes, and the pages alike.
+ * A weekly story's guess, the drafts an import brings in for the owner to
+ * approve, and the anonymous tap totals. Pure, for the portal, the owner and
+ * public routes, and the pages alike. The "Try this week" line, its limit and
+ * how a stored one reads, live in lib/comics/try-action.
  *
  * The story pages no longer show a guess; the portal and the owner routes still
  * keep one. It was a pick of what happens next, never a test, so there is no
@@ -16,6 +17,7 @@
 
 import { isWeeklyEp } from "./entry";
 import { cleanText, pickableTool } from "./extras";
+import { readTryAction } from "./try-action";
 
 export interface StoryGuess {
   question: string;
@@ -34,13 +36,6 @@ export const GUESS_LIMITS = {
   option: 120,
   note: 280,
 } as const;
-
-/**
- * Mirrors comic_stories_try_action_check: 160 in migration 0035, 400 since
- * 0043, for the weekly editions' longer "Try this week" lines. The story's own
- * routes hold it to STORY_LIMITS.tryAction, the same number.
- */
-export const TRY_ACTION_MAX = 400;
 
 /** Under the database's 4,000 bytes, with room for how jsonb spaces what it stores. */
 export const GUESS_MAX_BYTES = 3_500;
@@ -71,10 +66,6 @@ export function readGuess(raw: unknown): StoryGuess | null {
       : cleanText(g.note, GUESS_LIMITS.note);
   if (note === null) return null;
   return { question, options: options as string[], happened, ...(note ? { note } : {}) };
-}
-
-export function readTryAction(raw: unknown): string | null {
-  return cleanText(raw, TRY_ACTION_MAX);
 }
 
 /** What an import drafted for one story, waiting for the owner. */

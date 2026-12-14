@@ -10,11 +10,11 @@ import { pickableTools } from "@/lib/comics/extras";
 import {
   DEFAULT_GUESS_QUESTION,
   GUESS_LIMITS,
-  TRY_ACTION_MAX,
   checkGuess,
   type GuessDraft,
   type StoryGuess,
 } from "@/lib/comics/guess";
+import { TRY_ACTION_MAX } from "@/lib/comics/try-action";
 import { PortalError, errorMessage, portalApi, type GuessSave } from "./portal-api";
 
 interface DraftGuess {

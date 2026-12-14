@@ -19,7 +19,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSquadAdminClient } from "@/lib/squads/server";
 import { NO_EXTRAS, pickableTool, readQuiz, type StoryExtras } from "./extras";
-import { readTryAction } from "./guess";
+import { readTryAction } from "./try-action";
 import { COVER_HEIGHT, COVER_WIDTH } from "./images";
 import { PAGE_SIZE, allPages, type OrderBy, type PageableQuery } from "./paged";
 import { NO_TOTALS, readTotals, type StoryTotals } from "./stats";

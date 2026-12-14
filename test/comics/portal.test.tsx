@@ -761,6 +761,7 @@ const CLIENT_LIB = [
   "src/lib/comics/draft-store.ts",
   "src/lib/comics/import-weekly.ts",
   "src/lib/comics/import-runner.ts",
+  "src/lib/comics/try-action.ts",
   "src/lib/comics/entries-summary.ts",
   "src/lib/comics/entry.ts",
   "src/lib/comics/visits.ts",

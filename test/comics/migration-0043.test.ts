@@ -9,8 +9,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { FIRST_WEEKLY_EP, MAX_EP, parseEp } from "@/lib/comics/entry";
-import { TRY_ACTION_MAX } from "@/lib/comics/guess";
 import { ART_PATH } from "@/lib/comics/story-input";
+import { TRY_ACTION_MAX } from "@/lib/comics/try-action";
 
 const sql = readFileSync(
   path.join(process.cwd(), "supabase/migrations/0043_comic_editions.sql"),

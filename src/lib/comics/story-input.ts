@@ -73,8 +73,9 @@ export const STORY_LIMITS = {
   lesson: 800,
   squadQuestion: 400,
   /**
-   * TRY_ACTION_MAX in guess.ts, which test/comics/guess.test.ts holds this to.
-   * Not imported from there: guess.ts brings the tools catalog with it.
+   * TRY_ACTION_MAX in try-action.ts, which test/comics/try-action.test.ts
+   * holds this to. Not imported: try-action.ts reads through extras.ts, which
+   * brings the tools catalog.
    */
   tryAction: 400,
   castNames: 40,
@@ -426,7 +427,7 @@ export interface StoryRow {
   updated_at: string;
 }
 
-/** A stored "Try this week", as readTryAction in guess.ts reads it: whole, or null. */
+/** A stored "Try this week", as readTryAction in try-action.ts reads it: whole, or null. */
 function storedLine(raw: unknown): string | null {
   if (!isString(raw)) return null;
   const line = clean(raw);
