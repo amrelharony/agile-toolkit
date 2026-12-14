@@ -12,6 +12,7 @@ import {
   CANVAS_ZOOM_CHORDS,
   defaultCanvasShortcuts,
   makeShortcutHandler,
+  shortcutLabel,
   type CanvasShortcutActions,
 } from "@/lib/whiteboard/keyboard";
 import { copyObjects, duplicateObjects, readClipboard, wbId } from "@/lib/whiteboard/clipboard";
@@ -21,7 +22,7 @@ import { isDialogOpen } from "@/lib/notify/dialog-open";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
-import type { Camera, Rect, Vec2 } from "@/lib/geometry/bbox";
+import { normalizedRect, rectUnion, type Camera, type Rect, type Vec2 } from "@/lib/geometry/bbox";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import { fitRectsInto } from "../lib/board-safe-rect";
 import { canvasAuthor } from "../lib/canvas-author";
@@ -31,6 +32,7 @@ import { selectToolStyles, useCanvasStore, type CanvasTool } from "../use-canvas
 import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import type { KeyboardZoomActions } from "./use-pan-zoom-controls";
 import { mindMapActionChangesTree, type MindMapAction } from "./use-mind-map-structural";
+import { toast } from "@/lib/utils/toast";
 import { sayBoardNote } from "../lib/board-note";
 import {
   LIVE_LOCK_NOTE,
@@ -39,6 +41,16 @@ import {
   liveDeletion,
   withoutLiveChildren,
 } from "../lib/live-boards";
+import {
+  isUserLocked,
+  keptLockedNote,
+  leftOutLockedNote,
+  splitUserLocked,
+} from "../lib/locked-background";
+import { objectLink, openWebLink } from "../lib/object-link";
+import { styleOf, stylePatchFor } from "../lib/style-clip";
+import { stepZ } from "../lib/z-step";
+import { focusBoardBar } from "./use-tab-navigation";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
@@ -47,10 +59,12 @@ type MarqueeStateLike = { initialSelection: string[] } | null;
 /**
  * The board's object actions as plain calls, for the controls a phone
  * needs because it has no keyboard: Delete / Duplicate on the selection
- * bar, Undo / Redo by the zoom bar, and the long-press menu. Each one IS
- * the handler its shortcut runs (Delete, Cmd+D, Cmd+C, Cmd+], Cmd+[,
- * Cmd+L, Cmd+Z, Cmd+Shift+Z), with the same read-only and mid-gesture
- * guards, so a button and its key can't drift apart.
+ * bar, Undo / Redo by the zoom bar, and the object menu (a right-click, a
+ * long-press, the bar's ⋯). Each one IS the handler its shortcut runs
+ * (Delete, Cmd+D, Cmd+C, Cmd+], Cmd+[, Cmd+L, Cmd+Z, Cmd+Shift+Z), with
+ * the same read-only and mid-gesture guards, so a button and its key
+ * can't drift apart. The optional ones are the object menu's further
+ * rows: a surface leaves out a row it has no handler for.
  */
 export interface CanvasObjectActions {
   deleteSelected: () => void;
@@ -61,6 +75,22 @@ export interface CanvasObjectActions {
   toggleLock: () => void;
   undo: () => void;
   redo: () => void;
+  /** Cmd+X: copies, then deletes (locked objects stay). */
+  cut?: () => void;
+  /** Cmd+V: centred on `at` (a board point) when given. */
+  paste?: (at?: Vec2) => void;
+  group?: () => void;
+  ungroup?: () => void;
+  /** One step up or down the stack, past the next object over or under it (lib/z-step). */
+  forwardOne?: () => void;
+  backOne?: () => void;
+  /** Cmd+Alt+C / Cmd+Alt+V: one object's look, onto the selection (lib/style-clip). */
+  copyStyle?: () => void;
+  pasteStyle?: () => void;
+  /** Shift+2: fits the selection into view. */
+  zoomToSelection?: () => void;
+  /** The one selected object's web link, in a new tab (lib/object-link). */
+  openLink?: () => void;
 }
 
 /** A style patch per object, as the property panel sends it. */
@@ -116,6 +146,18 @@ export interface BoardEditApi extends CanvasObjectActions, Omit<BoardEdits, "min
   ungroup: () => void;
   /** Esc: ends the gesture in progress, or clears the selection. */
   cancel: () => void;
+  forwardOne: () => void;
+  backOne: () => void;
+  copyStyle: () => void;
+  pasteStyle: () => void;
+  zoomToSelection: () => void;
+  openLink: () => void;
+  /**
+   * Unlocks these objects (a long-press on a locked one: the board menu's
+   * Unlock), as Cmd+L would with them selected. A live board's cards
+   * keep their board's lock.
+   */
+  unlockObjects: (ids: readonly string[]) => void;
   /**
    * `committedText` is the node's text as typed so far, from an open
    * editor; without one, its saved text, and an action that doesn't
@@ -133,7 +175,14 @@ type BoardHandlers = Omit<
   pasteAt: (at: Vec2) => void;
   /** Cmd+V's paste: text stays off the board while a modal dialog is open. */
   pasteFromKeys: () => void;
+  forwardOne: () => void;
+  backOne: () => void;
+  openLink: () => void;
+  unlockObjects: (ids: readonly string[]) => void;
 };
+
+/** Zoom to selection fits it no closer than this: a lone sticky at 8x helps no one. */
+export const ZOOM_TO_SELECTION_MAX = 2;
 
 // The open, editable board's actions, for controls rendered outside
 // WhiteboardCanvas (the zoom bar is a sibling in canvas-client and the
@@ -357,6 +406,12 @@ export function useCanvasShortcuts(params: {
    * Read at paste time; without it, nothing is made of text.
    */
   pastePoint?: () => Vec2 | null;
+  /** Fits a rect into view (BoardViewApi.fitRect): Zoom to selection. */
+  fitRect?: (rect: Rect, padding?: number, maxZoom?: number) => void;
+  /** ?: opens the keyboard shortcuts panel. */
+  onShowShortcuts?: () => void;
+  /** Shift+F10 / the Menu key: the selection's menu, or the board's. */
+  onKeyboardMenu?: () => void;
 }): BoardEditApi {
   const {
     objectsRef,
@@ -399,6 +454,13 @@ export function useCanvasShortcuts(params: {
   } = params;
   const pastePointRef = useRef(pastePoint);
   pastePointRef.current = pastePoint;
+  // The callbacks the handlers reach at call time, so a new one from the
+  // caller doesn't rebuild them.
+  const latestRef = useRef(params);
+  latestRef.current = params;
+  // None while read-only: the keymap's guard, for the board's edits too.
+  const editsRef = useRef(edits);
+  editsRef.current = readOnly ? undefined : edits;
 
   // Every board action, rebuilt when what it reads changes. The keymap
   // below and the returned object actions both call THESE functions.
@@ -488,6 +550,28 @@ export function useCanvasShortcuts(params: {
       upsertMany(updates);
     };
 
+    // Bring forward / Send backward: past the next object over or under.
+    const stepSelection = (dir: 1 | -1) => {
+      const all = objectsRef.current ?? [];
+      const moves = stepZ(all, new Set(selection), dir);
+      if (moves.size === 0) return;
+      pushSnapshot();
+      const now = new Date().toISOString();
+      upsertMany(
+        all
+          .filter((o) => moves.has(o.id))
+          .map((o) => ({ ...o, z: moves.get(o.id)!, version: o.version + 1, updatedAt: now }))
+      );
+    };
+    const byIdNow = (): ReadonlyMap<string, WhiteboardObject> =>
+      objectsByIdRef.current ?? new Map((objectsRef.current ?? []).map((o) => [o.id, o]));
+    const selectedNow = () => {
+      const byId = byIdNow();
+      return selection
+        .map((id) => byId.get(id))
+        .filter((o): o is WhiteboardObject => o !== undefined);
+    };
+
     // Text that isn't a copy of the board's objects: a sticky a line, a
     // table, or a link's embed or card (lib/paste-objects), at `pasteAt`
     // or the paste point, the paster's, as one undo step with an Undo.
@@ -551,9 +635,12 @@ export function useCanvasShortcuts(params: {
     return {
       deleteSelected: guardMut(() => {
         if (selection.length === 0) return;
+        // Locked objects are the board's background: Delete passes them by.
+        const { locked, rest } = splitUserLocked(selection, byIdNow());
+        if (locked.length > 0) toast.info(keptLockedNote(locked.length));
         // A live board goes with its cards; a card of a board that stays
         // can't go (the board would rebuild it), so say where to change it.
-        const { ids, kept, keptFrom } = liveDeletion(selection, objectsRef.current ?? []);
+        const { ids, kept, keptFrom } = liveDeletion(rest, objectsRef.current ?? []);
         if (kept > 0) sayBoardNote(keptLiveNote(keptFrom));
         if (ids.length === 0) return;
         const token = pushSnapshot();
@@ -565,16 +652,26 @@ export function useCanvasShortcuts(params: {
         // The toast counts what was chosen: a live board's cards go with
         // it, but it was one board.
         const gone = new Set(ids);
-        const chosen = selection.filter(
-          (id) => gone.has(id) && objectsByIdRef.current?.has(id)
-        ).length;
+        const chosen = rest.filter((id) => gone.has(id) && objectsByIdRef.current?.has(id)).length;
         removeMany(ids);
         log(CANVAS_ACTIONS.OBJECT_REMOVED, { count: ids.length, ids });
         logActivity("deleted", summary);
         clearSelection();
         if (chosen > 0) onUndoable?.(`Deleted ${countObjects(chosen)}`, token ?? null);
       }),
-      selectAll: () => setSelection((objectsRef.current ?? []).map((o) => o.id)),
+      // Locked objects stay out for an editor: Select all, then Delete or
+      // a drag, would take the background with it.
+      selectAll: () => {
+        const all = objectsRef.current ?? [];
+        if (readOnly) {
+          setSelection(all.map((o) => o.id));
+          return;
+        }
+        const byId = byIdNow();
+        const picked = all.filter((o) => !isUserLocked(o, byId));
+        if (picked.length < all.length) toast.info(leftOutLockedNote(all.length - picked.length));
+        setSelection(picked.map((o) => o.id));
+      },
       // A copied live board leaves its cards out: the pasted board
       // builds its own from the sprint or map, so copies would double up.
       // A live card copied without its board pastes as a plain card.
@@ -585,7 +682,9 @@ export function useCanvasShortcuts(params: {
       },
       cut: guardMut(() => {
         const all = objectsRef.current ?? [];
-        const { ids, kept, keptFrom } = liveDeletion(selection, all);
+        const { locked, rest } = splitUserLocked(selection, byIdNow());
+        if (locked.length > 0) toast.info(keptLockedNote(locked.length));
+        const { ids, kept, keptFrom } = liveDeletion(rest, all);
         if (kept > 0) sayBoardNote(keptLiveNote(keptFrom));
         const cutIds = new Set(ids);
         const sel = all.filter((o) => cutIds.has(o.id));
@@ -628,6 +727,66 @@ export function useCanvasShortcuts(params: {
       }),
       bringForward: guardMut(() => bringForward(1)),
       sendBackward: guardMut(() => bringForward(-1)),
+      forwardOne: guardMut(() => stepSelection(1)),
+      backOne: guardMut(() => stepSelection(-1)),
+      copyStyle: () => {
+        const clip = selectedNow()
+          .map(styleOf)
+          .find((c) => c !== null);
+        if (!clip) {
+          if (selection.length > 0) toast.info("Nothing selected has a style to copy");
+          return;
+        }
+        useCanvasStore.getState().setStyleClip(clip);
+        toast.info("Style copied");
+      },
+      pasteStyle: guardMut(() => {
+        const clip = useCanvasStore.getState().styleClip;
+        if (selection.length === 0) return;
+        if (!clip) {
+          toast.info(`Copy a style first (${shortcutLabel("Mod+Alt+c")})`);
+          return;
+        }
+        const chosen = selectedNow();
+        const open = chosen.filter((o) => !o.locked);
+        if (open.length < chosen.length) toast.info(keptLockedNote(chosen.length - open.length));
+        const entries = open.flatMap((o) => {
+          const patch = stylePatchFor(o, clip);
+          return patch ? [{ id: o.id, patch }] : [];
+        });
+        if (entries.length === 0) {
+          if (open.length > 0) toast.info("Nothing selected takes that style");
+          return;
+        }
+        editsRef.current?.patchStyles(entries);
+      }),
+      // Viewers too: it only moves their own view.
+      zoomToSelection: () => {
+        const chosen = selectedNow();
+        if (chosen.length === 0) return;
+        const box = chosen.map(normalizedRect).reduce((a, b) => rectUnion(a, b));
+        latestRef.current.fitRect?.(box, 0.2, ZOOM_TO_SELECTION_MAX);
+      },
+      openLink: () => {
+        const chosen = selectedNow();
+        const url = chosen.length === 1 ? objectLink(chosen[0]) : null;
+        if (url) openWebLink(url);
+      },
+      unlockObjects: guardMut((ids: readonly string[]) => {
+        const byId = byIdNow();
+        const chosen = ids
+          .map((id) => byId.get(id))
+          .filter((o): o is WhiteboardObject => isUserLocked(o, byId));
+        if (chosen.length === 0) return;
+        pushSnapshot();
+        const now = new Date().toISOString();
+        upsertMany(
+          chosen.map((o) => ({ ...o, locked: false, version: o.version + 1, updatedAt: now }))
+        );
+      }),
+      showShortcuts: () => latestRef.current.onShowShortcuts?.(),
+      focusBar: () => focusBoardBar(viewportRef.current),
+      openMenu: () => latestRef.current.onKeyboardMenu?.(),
       toggleLock: guardMut(toggleLock),
       groupSelection: guardMut(groupSelection),
       ungroupSelection: guardMut(ungroupSelection),
@@ -760,9 +919,6 @@ export function useCanvasShortcuts(params: {
   // selection or gesture change just because the handlers were rebuilt.
   const handlersRef = useRef(handlers);
   handlersRef.current = handlers;
-  // None while read-only: the keymap's guard, for the board's edits too.
-  const editsRef = useRef(edits);
-  editsRef.current = readOnly ? undefined : edits;
   const actions = useMemo<BoardEditApi>(
     () => ({
       deleteSelected: () => handlersRef.current.deleteSelected(),
@@ -779,6 +935,13 @@ export function useCanvasShortcuts(params: {
       group: () => handlersRef.current.groupSelection(),
       ungroup: () => handlersRef.current.ungroupSelection(),
       cancel: () => handlersRef.current.cancel(),
+      forwardOne: () => handlersRef.current.forwardOne(),
+      backOne: () => handlersRef.current.backOne(),
+      copyStyle: () => handlersRef.current.copyStyle(),
+      pasteStyle: () => handlersRef.current.pasteStyle(),
+      zoomToSelection: () => handlersRef.current.zoomToSelection(),
+      openLink: () => handlersRef.current.openLink(),
+      unlockObjects: (ids) => handlersRef.current.unlockObjects(ids),
       patchStyles: (entries, effect) => editsRef.current?.patchStyles(entries, effect),
       openCardDetail: (id) => editsRef.current?.openCardDetail(id),
       editObject: (id) => editsRef.current?.editObject(id) ?? false,

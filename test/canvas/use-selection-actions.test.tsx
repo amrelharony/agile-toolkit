@@ -1,16 +1,32 @@
 /**
  * useSelectionActions: what can be done with the selection, with the
- * labels and icons every surface shows. The long-press object menu reads
- * its items from it; each item runs the board's own shortcut handler.
+ * labels, icons and keys every surface shows, and objectMenuGroups, the
+ * one list the right-click and long-press menu and the bar's ⋯ read their
+ * rows from. Each row runs the board's own shortcut handler.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, renderHook } from "@testing-library/react";
-import { BringToFront, Copy, CopyPlus, Lock, LockOpen, SendToBack, Trash2 } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  BringToFront,
+  Copy,
+  CopyPlus,
+  Lock,
+  LockOpen,
+  SendToBack,
+  Trash2,
+} from "lucide-react";
 import type { CanvasObjectActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
 import {
-  OBJECT_MENU_ACTIONS,
+  availableGroups,
+  objectMenuFacts,
+  objectMenuGroups,
   useSelectionActions,
+  type ObjectMenuFacts,
+  type SelectionActionId,
 } from "@/app/(tools)/canvas/hooks/use-selection-actions";
+import { cardFixture, embedFixture, shapeFixture, stickyFixture } from "./object-fixtures";
 
 afterEach(cleanup);
 
@@ -27,32 +43,145 @@ function boardActions(): CanvasObjectActions {
   };
 }
 
+/** Every handler the board's edit API has. */
+function fullActions(): Required<CanvasObjectActions> {
+  return {
+    ...boardActions(),
+    selectAll: vi.fn(),
+    cancel: vi.fn(),
+    cut: vi.fn(),
+    paste: vi.fn(),
+    group: vi.fn(),
+    ungroup: vi.fn(),
+    forwardOne: vi.fn(),
+    backOne: vi.fn(),
+    copyStyle: vi.fn(),
+    pasteStyle: vi.fn(),
+    zoomToSelection: vi.fn(),
+    openLink: vi.fn(),
+  } as Required<CanvasObjectActions>;
+}
+
+const facts = (over: Partial<ObjectMenuFacts> = {}): ObjectMenuFacts => ({
+  readOnly: false,
+  allLocked: false,
+  canGroup: false,
+  canUngroup: false,
+  hasLink: false,
+  ...over,
+});
+
+/** The groups as their rows' ids, a submenu's marked with its label. */
+const view = (f: ObjectMenuFacts) =>
+  objectMenuGroups(f).map((g) => (g.submenu ? { [g.submenu.label]: g.ids } : g.ids));
+
+describe("objectMenuGroups", () => {
+  it("gives an editor the clipboard, style, Arrange ▸, Lock and Zoom, Delete apart", () => {
+    expect(view(facts())).toEqual([
+      ["cut", "copy", "paste", "duplicate"],
+      ["copyStyle", "pasteStyle"],
+      { Arrange: ["forwardOne", "backOne", "bringToFront", "sendToBack"] },
+      ["toggleLock", "zoomToSelection"],
+      ["delete"],
+    ]);
+  });
+
+  it("adds Group or Ungroup, and Open link first", () => {
+    const groups = view(facts({ canGroup: true, canUngroup: true, hasLink: true }));
+    expect(groups[0]).toEqual(["openLink"]);
+    expect(groups).toContainEqual(["group", "ungroup"]);
+  });
+
+  it("keeps a locked selection to what a lock doesn't stop", () => {
+    const ids = objectMenuGroups(facts({ allLocked: true })).flatMap((g) => g.ids);
+    expect(ids).not.toContain("cut");
+    expect(ids).not.toContain("pasteStyle");
+    expect(ids).not.toContain("delete");
+    expect(ids).toEqual(expect.arrayContaining(["copy", "duplicate", "toggleLock"]));
+  });
+
+  it("gives a viewer or a commenter only what changes nothing", () => {
+    expect(view(facts({ readOnly: true }))).toEqual([["copy"], ["zoomToSelection"]]);
+    expect(view(facts({ readOnly: true, hasLink: true }))[0]).toEqual(["openLink"]);
+  });
+
+  it("reads its facts from the selection", () => {
+    const a = stickyFixture({ groupId: "g1" });
+    const b = shapeFixture("rect", { locked: true });
+    expect(objectMenuFacts([a, b], false)).toEqual({
+      readOnly: false,
+      allLocked: false,
+      canGroup: true,
+      canUngroup: true,
+      hasLink: false,
+    });
+    // Two of one group already: nothing more to group.
+    expect(objectMenuFacts([a, { ...a, id: "a2" }], false).canGroup).toBe(false);
+    expect(objectMenuFacts([b], true)).toMatchObject({ readOnly: true, allLocked: true });
+    // One link card or one embed with a web address.
+    expect(objectMenuFacts([cardFixture({ description: "https://x.test/a" })], false).hasLink).toBe(
+      true
+    );
+    expect(objectMenuFacts([embedFixture({ src: "https://x.test/v" })], false).hasLink).toBe(true);
+    expect(
+      objectMenuFacts([cardFixture({ description: "javascript:alert(1)" })], false).hasLink
+    ).toBe(false);
+  });
+
+  it("leaves out a row the board gave no handler for, and a group left empty", () => {
+    const { result } = renderHook(() => useSelectionActions(boardActions(), { allLocked: false }));
+    const left = availableGroups(objectMenuGroups(facts()), result.current);
+    expect(left.map((g) => g.ids)).toEqual([
+      ["copy", "duplicate"],
+      ["bringToFront", "sendToBack"],
+      ["toggleLock"],
+      ["delete"],
+    ]);
+  });
+});
+
 describe("useSelectionActions", () => {
-  it("the object menu's items, in order, with Delete last", () => {
-    expect(OBJECT_MENU_ACTIONS).toEqual([
+  it("labels, icons and keys for every surface", () => {
+    const { result } = renderHook(() => useSelectionActions(fullActions(), { allLocked: false }));
+    const ids: SelectionActionId[] = [
       "duplicate",
       "copy",
+      "forwardOne",
+      "backOne",
       "bringToFront",
       "sendToBack",
       "toggleLock",
       "delete",
+    ];
+    expect(
+      ids.map((id) => {
+        const a = result.current[id];
+        return [a.id, a.label, a.icon, a.destructive, a.shortcut ?? null];
+      })
+    ).toEqual([
+      ["duplicate", "Duplicate", CopyPlus, false, "Ctrl+D"],
+      ["copy", "Copy", Copy, false, "Ctrl+C"],
+      ["forwardOne", "Bring forward", ArrowUp, false, null],
+      ["backOne", "Send backward", ArrowDown, false, null],
+      ["bringToFront", "Bring to front", BringToFront, false, "Ctrl+]"],
+      ["sendToBack", "Send to back", SendToBack, false, "Ctrl+["],
+      ["toggleLock", "Lock", Lock, false, "Ctrl+L"],
+      ["delete", "Delete", Trash2, true, "Del"],
     ]);
+    expect(result.current.copyStyle.shortcut).toBe("Ctrl+Alt+C");
+    expect(result.current.zoomToSelection.shortcut).toBe("Shift+2");
+    expect(result.current.ungroup.ariaKeys).toBe("Control+Shift+G");
   });
 
-  it("labels and icons match the object menu's", () => {
-    const { result } = renderHook(() => useSelectionActions(boardActions(), { allLocked: false }));
-    const view = OBJECT_MENU_ACTIONS.map((id) => {
-      const a = result.current[id];
-      return [a.id, a.label, a.icon, a.destructive];
-    });
-    expect(view).toEqual([
-      ["duplicate", "Duplicate", CopyPlus, false],
-      ["copy", "Copy", Copy, false],
-      ["bringToFront", "Bring to front", BringToFront, false],
-      ["sendToBack", "Send to back", SendToBack, false],
-      ["toggleLock", "Lock", Lock, false],
-      ["delete", "Delete", Trash2, true],
-    ]);
+  it("reads Paste here, and pastes there, with a point", () => {
+    const actions = fullActions();
+    const at = { x: 40, y: 60 };
+    const { result } = renderHook(() =>
+      useSelectionActions(actions, { allLocked: false, pasteAt: at })
+    );
+    expect(result.current.paste.label).toBe("Paste here");
+    result.current.paste.run();
+    expect(actions.paste).toHaveBeenCalledWith(at);
   });
 
   it("the lock action reads Unlock when everything selected is locked", () => {
@@ -68,20 +197,30 @@ describe("useSelectionActions", () => {
   });
 
   it("each action runs the board's own handler, the one its key runs", () => {
-    const actions = boardActions();
+    const actions = fullActions();
     const { result } = renderHook(() => useSelectionActions(actions, { allLocked: false }));
-    const handlerFor: Record<string, keyof CanvasObjectActions> = {
+    const handlerFor: Partial<Record<SelectionActionId, keyof CanvasObjectActions>> = {
       duplicate: "duplicate",
       copy: "copy",
+      cut: "cut",
+      copyStyle: "copyStyle",
+      pasteStyle: "pasteStyle",
+      group: "group",
+      ungroup: "ungroup",
+      forwardOne: "forwardOne",
+      backOne: "backOne",
       bringToFront: "bringToFront",
       sendToBack: "sendToBack",
       toggleLock: "toggleLock",
+      zoomToSelection: "zoomToSelection",
+      openLink: "openLink",
       delete: "deleteSelected",
     };
-    for (const id of OBJECT_MENU_ACTIONS) {
-      result.current[id].run();
-      const handler = actions[handlerFor[id]];
-      expect(handler).toHaveBeenCalledTimes(1);
+    for (const [id, handler] of Object.entries(handlerFor)) {
+      const action = result.current[id as SelectionActionId];
+      expect(action.available).toBe(true);
+      action.run();
+      expect(actions[handler!]).toHaveBeenCalledTimes(1);
     }
     expect(actions.undo).not.toHaveBeenCalled();
     expect(actions.redo).not.toHaveBeenCalled();

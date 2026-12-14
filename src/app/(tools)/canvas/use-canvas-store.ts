@@ -18,6 +18,7 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { AlignmentGuide } from "@/lib/whiteboard/snap";
 import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 import type { GestureStep } from "./lib/gesture-step";
+import type { StyleClip } from "./lib/style-clip";
 import {
   DEFAULT_TOOL_STYLES,
   mergeStyle,
@@ -213,6 +214,11 @@ interface CanvasUiState {
    * lands the right shape. Persisted so the picker remembers the
    * last selection across sessions. */
   pickedDiagramShape: string;
+  /**
+   * The style Copy style took (Cmd+Alt+C, the object menu), for Paste
+   * style. Ephemeral: a tab's, never persisted (lib/style-clip).
+   */
+  styleClip: StyleClip | null;
 
   setActiveBoard: (id: string | null) => void;
   setCamera: (c: Camera) => void;
@@ -248,6 +254,7 @@ interface CanvasUiState {
   setTagFilter: (tags: string[]) => void;
   toggleTagFilter: (tag: string) => void;
   setPickedDiagramShape: (kind: string) => void;
+  setStyleClip: (clip: StyleClip | null) => void;
 }
 
 export const useCanvasStore = create<CanvasUiState>()(
@@ -282,6 +289,7 @@ export const useCanvasStore = create<CanvasUiState>()(
       presentationFrameIndex: null,
       tagFilter: [],
       pickedDiagramShape: "database",
+      styleClip: null,
 
       setActiveBoard: (id) => set({ activeBoardId: id, selection: [] }),
       setCamera: (c) => set({ camera: c }),
@@ -346,6 +354,7 @@ export const useCanvasStore = create<CanvasUiState>()(
             : [...(state.tagFilter ?? []), tag],
         })),
       setPickedDiagramShape: (kind) => set({ pickedDiagramShape: kind }),
+      setStyleClip: (clip) => set({ styleClip: clip }),
     }),
     {
       name: "agile-toolkit:canvas",
