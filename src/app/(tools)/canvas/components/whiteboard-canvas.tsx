@@ -488,7 +488,9 @@ export function WhiteboardCanvas({
   // this used to close the moment it opened, the keyboard with it, and a
   // mouse's new sticky, typed into at once as on touch (so Tab chains the
   // next). A mouse's new text box is left selected, not edited, as it
-  // always was; its edit closing here, it isn't a fresh one to clean up.
+  // always was: parked (use-fresh-edits), so if it's let go of still
+  // blank it goes, as a blank new sticky does, and a stray click with the
+  // Text tool leaves no empty box behind.
   const editingAtToolRef = useRef(editingObjectId);
   useEffect(() => {
     setMarquee(null);
@@ -502,7 +504,10 @@ export function WhiteboardCanvas({
         (useWorkspaceStore.getState().whiteboardObjects ?? []).some(
           (o) => o.id === editing && o.type === "sticky"
         ));
-    if (editing !== null && !openedByThisPress) fresh.forget(editing);
+    if (editing !== null && !openedByThisPress) {
+      if (opened) fresh.park(editing);
+      else fresh.forget(editing);
+    }
     if (editing === null || !openedByThisPress) setEditingObjectId(null);
     // Close the cursor-chat composer when the user switches tools.
     // Without this, an open chat composer survives a tool change and

@@ -662,6 +662,36 @@ describe("a mouse's new sticky", () => {
     expect(state().selection).toEqual([placed.id]);
     expect(find(placed.id)).toBeDefined();
   });
+
+  it("a stray click with the Text tool leaves nothing once the box is let go of blank", () => {
+    renderBoard();
+    act(() => state().setTool("text"));
+    click(600, 300);
+    const placed = added()[0];
+    expect(state().selection).toEqual([placed.id]);
+    // A click on bare board lets go of it: blank, it goes with its step.
+    click(300, 500);
+    expect(find(placed.id)).toBeUndefined();
+    expect(canUndo()).toBe(false);
+  });
+
+  it("a mouse's new text box typed into first stays when let go of", async () => {
+    renderBoard();
+    act(() => state().setTool("text"));
+    click(600, 300);
+    const placed = added()[0];
+    // Enter opens it for its text.
+    fireEvent.keyDown(board(), { key: "Enter" });
+    expect(state().editingObjectId).toBe(placed.id);
+    act(() => {
+      useWorkspaceStore
+        .getState()
+        .upsertWhiteboardObject({ ...placed, content: "Kept" } as WhiteboardObject);
+      state().setEditingObjectId(null);
+    });
+    click(300, 500);
+    expect(find(placed.id)).toMatchObject({ content: "Kept" });
+  });
 });
 
 describe("the + buttons", () => {

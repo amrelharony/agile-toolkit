@@ -25,6 +25,15 @@ export interface BoardFreshEdits extends FreshEdits {
    */
   settle(id: string): boolean;
   /**
+   * Keeps `id` fresh with no edit open, while it stays selected: a mouse's
+   * new text box, placed selected rather than typed into (so N, Delete
+   * and the arrows act on it). Let go of still blank (the selection moves
+   * on), it goes as a blank new note does, with its step: a stray click
+   * with the Text tool leaves nothing behind. Typed into first (Enter, a
+   * double-click), it stays.
+   */
+  park(id: string): void;
+  /**
    * Whether a blank new note went in the press (a pointer's or a key's)
    * under way, once: an Undo or Redo pressed with one open takes only it
    * away. The press's own default (the button taking the board's focus)
@@ -60,10 +69,24 @@ export function useFreshEdits(params: {
   // The page's presses so far, and the one a blank new note last went in.
   const pressRef = useRef(0);
   const wentInRef = useRef(-1);
+  // Fresh notes kept with no edit open while selected (park).
+  const parkedRef = useRef(new Set<string>());
   const [fresh] = useState<BoardFreshEdits>(() => {
     const base = createFreshEdits();
+    const parked = parkedRef.current;
     return {
       ...base,
+      park: (id) => {
+        if (base.has(id)) parked.add(id);
+      },
+      forget: (id) => {
+        parked.delete(id);
+        base.forget(id);
+      },
+      clear: () => {
+        parked.clear();
+        base.clear();
+      },
       dropsCommit: (id, text) => base.has(id) && isBlankText(text),
       wentThisPress: () => {
         const went = wentInRef.current === pressRef.current;
@@ -71,8 +94,11 @@ export function useFreshEdits(params: {
         return went;
       },
       settle: (id) => {
-        // Still being typed in: not yet.
-        if (useCanvasStore.getState().editingObjectId === id) return false;
+        // Still being typed in, or parked and still selected: not yet.
+        const canvasNow = useCanvasStore.getState();
+        if (canvasNow.editingObjectId === id) return false;
+        if (parked.has(id) && canvasNow.selection.includes(id)) return false;
+        parked.delete(id);
         const undoMaking = base.undoMaking(id);
         const token = base.take(id);
         if (token === undefined) return false;
@@ -99,6 +125,18 @@ export function useFreshEdits(params: {
   });
 
   useEffect(() => () => fresh.clear(), [boardId, fresh]);
+
+  // A parked note let go of (park): settled as the selection moves on.
+  useEffect(
+    () =>
+      useCanvasStore.subscribe((s, prev) => {
+        if (s.selection === prev.selection || parkedRef.current.size === 0) return;
+        for (const id of Array.from(parkedRef.current)) {
+          if (!s.selection.includes(id)) fresh.settle(id);
+        }
+      }),
+    [fresh]
+  );
 
   useEffect(() => {
     const onPress = () => {
