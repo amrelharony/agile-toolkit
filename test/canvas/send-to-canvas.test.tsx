@@ -456,7 +456,11 @@ describe("Send to… with a mouse", () => {
     expect(badge("s2")).toHaveTextContent("→ Backlog");
     expect(badge("s1")).toHaveAttribute("data-canvas-export-ignore", "true");
     expect(badge("s1")).toHaveClass("pointer-events-none");
-    expect(within(badge("s1")!).getByRole("img", { name: "Sent to Backlog" })).toBeTruthy();
+    const pill = within(badge("s1")!).getByRole("img", { name: "Sent to Backlog" });
+    // On the object's bottom edge, half below it: clear of a card's chips
+    // along its foot, in the padding under them.
+    expect(pill.style.bottom).toBe("0px");
+    expect(pill.style.transform).toBe("translateY(50%)");
     // Undo takes both stories back, and the badges with them.
     act(() => undo.last!.revert());
     expect(ws().stories).toEqual([]);

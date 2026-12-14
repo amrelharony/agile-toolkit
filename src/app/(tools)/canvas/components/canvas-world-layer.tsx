@@ -20,11 +20,14 @@ const DIMMED_WRAPPER_STYLE: CSSProperties = {
 };
 
 /**
- * The badge of an object sent on with Send to… ("→ Backlog"): a pill in
- * its bottom-right corner (clear of a card's chips, which start at the
- * left), in a box laid over it as the object is (its
- * place, size and turn), one z above it. Shows through to the object
- * under it (no pointer), and stays out of an export.
+ * The badge of an object sent on with Send to… ("→ Backlog"): a pill on
+ * its bottom edge at the right, like a tab, in a box laid over it as the
+ * object is (its place, size and turn), one z above it. Half of it hangs
+ * below the edge and half lies in the object's own padding (a card's 8 px
+ * and border, a sticky's 10 px), so it never covers what the object says:
+ * a card's chips (owner, due day, points) run to the right along its foot.
+ * Shows through to the object under it (no pointer), and stays out of an
+ * export.
  */
 function SentBadge({ object: o, label }: { object: WhiteboardObject; label: string }) {
   return (
@@ -48,7 +51,9 @@ function SentBadge({ object: o, label }: { object: WhiteboardObject; label: stri
         style={{
           position: "absolute",
           right: 6,
-          bottom: 6,
+          bottom: 0,
+          // 18 px tall (16 px line, 1 px above and below): 9 px either side of the edge.
+          transform: "translateY(50%)",
           maxWidth: "calc(100% - 12px)",
           overflow: "hidden",
           textOverflow: "ellipsis",
