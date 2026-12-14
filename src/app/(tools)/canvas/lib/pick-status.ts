@@ -11,17 +11,18 @@
  *   4. a board note, for a few seconds (lib/board-note)
  *   5. following someone
  *   6. a spotlight from someone
- *   7. Select more, or what is selected
- *   8. a tool armed
- *   9. a tag filter
+ *   7. Move frame alone, waiting for the frame's drag
+ *   8. Select more, or what is selected
+ *   9. a tool armed
+ *  10. a tag filter
  *
  * Each has one action (Cancel, Stop, +1m, OK, Done, Clear). Wider
- * screens keep their own banner, pill and chips, so there only Select
- * more, a Reconnect (which has no banner), a timer's time up and a board
- * note show here, as Select more's pill always did; on a touch screen (a
- * tablet) the connector's too, as the banner says click and Esc and has
- * no button. A note shows on a viewer's board too. While presenting, the
- * slides are the board: only an open mic shows.
+ * screens keep their own banner, pill and chips, so there only Move frame
+ * alone, Select more, a Reconnect (which has no banner), a timer's time up
+ * and a board note show here, as Select more's pill always did; on a
+ * touch screen (a tablet) the connector's too, as the banner says click
+ * and Esc and has no button. A note shows on a viewer's board too. While
+ * presenting, the slides are the board: only an open mic shows.
  *
  * Pure: the slot works the input out and announces what this returns.
  */
@@ -42,6 +43,8 @@ export interface BoardStatusInput {
   spotlight: boolean;
   /** Select more is on. */
   selectMore: boolean;
+  /** Move frame alone (the More sheet's) waits for the frame's next drag. */
+  frameAlone?: boolean;
   /** Objects selected. */
   selectionCount: number;
   /** The armed tool's label (null on Select or Pan). */
@@ -71,6 +74,7 @@ export type BoardStatusId =
   | "note"
   | "following"
   | "spotlight"
+  | "frameAlone"
   | "selectMore"
   | "selection"
   | "tool"
@@ -177,6 +181,14 @@ export function pickStatus(
       text: "Spotlight on",
       action: { label: "Dismiss", name: "Dismiss the spotlight" },
       announce: "Someone spotlighted part of the board.",
+    };
+  }
+  if (input.frameAlone && !input.readOnly) {
+    return {
+      id: "frameAlone",
+      text: "Frame moves alone",
+      action: { label: "Cancel", name: "Cancel, the frame moves with its contents" },
+      announce: "The frame's next move leaves its contents where they are.",
     };
   }
   if (input.selectMore && !input.readOnly) {

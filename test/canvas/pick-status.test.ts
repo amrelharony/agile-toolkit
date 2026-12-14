@@ -372,3 +372,26 @@ describe("pickStatus for a timer's time up (Canvas round 2, PR 5)", () => {
     expect(pickStatus({ ...NONE, ...up, presenting: true }, { compact: false })).toBeNull();
   });
 });
+
+describe("pickStatus for Move frame alone (Canvas round 2, PR 10)", () => {
+  it("says the frame's next move leaves its contents, with a Cancel, after the spotlight", () => {
+    expect(pickStatus({ ...NONE, frameAlone: true }, compact)).toEqual({
+      id: "frameAlone",
+      text: "Frame moves alone",
+      action: { label: "Cancel", name: "Cancel, the frame moves with its contents" },
+      announce: "The frame's next move leaves its contents where they are.",
+    });
+    // Who's driving comes first; then this, before Select more and the rest.
+    const before = { ...ALL, connector: null, voice: null, frameAlone: true };
+    expect(pickStatus(before, compact)?.id).toBe("following");
+    expect(pickStatus({ ...before, following: null }, compact)?.id).toBe("spotlight");
+    expect(pickStatus({ ...before, following: null, spotlight: false }, compact)?.id).toBe(
+      "frameAlone"
+    );
+  });
+
+  it("shows on wider screens too, but not for a viewer", () => {
+    expect(pickStatus({ ...NONE, frameAlone: true }, { compact: false })?.id).toBe("frameAlone");
+    expect(pickStatus({ ...NONE, frameAlone: true, readOnly: true }, compact)).toBeNull();
+  });
+});

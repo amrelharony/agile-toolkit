@@ -27,11 +27,13 @@ import {
   IndentDecrease,
   ListPlus,
   Minus,
+  Move,
   Plus,
   Scissors,
   Send,
   SquareDashedMousePointer,
   Sparkles,
+  StickyNote,
   Ungroup,
   type LucideIcon,
 } from "lucide-react";
@@ -42,10 +44,13 @@ import type { AlignOp, DistributeOp } from "@/lib/whiteboard/align";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
 import {
+  FRAME_STICKY_CHOICES,
   NO_SELECTION_ACTIONS,
+  frameMenuOptions,
   objectMenuFacts,
   useSelectionActions,
 } from "../hooks/use-selection-actions";
+import { isHoldingFrame } from "../lib/frame-membership";
 import { mindMapActionChangesTree } from "../hooks/use-mind-map-structural";
 import { isSendable } from "../lib/canvas-handoffs";
 import { useCanvasStore } from "../use-canvas-store";
@@ -53,7 +58,7 @@ import { keepProportionsShown, keepsShapeByDefault } from "../lib/resize-proport
 import { useTableEdit } from "../hooks/use-table-edit";
 import { CanvasSheet } from "./canvas-sheet";
 import { Section } from "./section";
-import { TILE, TILE_NAME, TILE_ON } from "./tools-sheet";
+import { PeekSwatch, TILE, TILE_NAME, TILE_ON } from "./tools-sheet";
 
 const ALIGN_TILES: readonly { op: AlignOp; label: string; icon: LucideIcon }[] = [
   { op: "align-left", label: "Align left", icon: AlignStartVertical },
@@ -272,7 +277,9 @@ function SwitchRow({
  * long-press on an object, or a mouse's right-click on one: everything
  * else that can be done to the selection, in groups. Arrange, Clipboard
  * and Group always; Align (with Tidy up) with two objects or more,
- * Distribute with three; a frame's bookmark, a card's details, a
+ * Distribute with three; a frame's bookmark, Move frame alone (a finger's
+ * Alt-drag, once), Tidy contents, Select contents, Delete with contents and
+ * the colour its new stickies take, a card's details, a
  * connector's Reconnect start and end, a mind-map node's Add child, Add
  * sibling and Promote, and a
  * table's rows, columns and column widths for one of those; Keep
@@ -321,7 +328,12 @@ export function MoreSheet({
   const bookmarks = useCanvasStore((s) => s.frameBookmarks?.[boardId]);
   const edit = useOpenCanvasActions();
   const allLocked = selection.length > 0 && selection.every((o) => o.locked);
-  const actions = useSelectionActions(edit ?? NO_SELECTION_ACTIONS, { allLocked });
+  const actions = useSelectionActions(edit ?? NO_SELECTION_ACTIONS, {
+    allLocked,
+    ...frameMenuOptions(selection),
+  });
+  const frameAloneId = useBoardChromeStore((s) => s.frameAloneId);
+  const setFrameAloneId = useBoardChromeStore((s) => s.setFrameAloneId);
   const close = () => closeSheet("more");
   // Closed first, in the same update: the sheet gives focus back as it
   // goes, to the More slot, or to the board when the action took the
@@ -333,6 +345,8 @@ export function MoreSheet({
 
   const one = selection.length === 1 ? selection[0] : null;
   const frame = one?.type === "frame" ? one : null;
+  // A frame that holds what's in it (not a story map's): its own rows.
+  const holding = isHoldingFrame(frame);
   const card = one?.type === "card" ? one : null;
   const node = one?.type === "mindMapNode" ? one : null;
   const connector = one?.type === "connector" ? one : null;
@@ -437,13 +451,82 @@ export function MoreSheet({
             </Section>
           )}
           {frame && (
-            <Section title="Frame">
+            <Section
+              title="Frame"
+              after={
+                holding && (
+                  // The colour its new stickies take: a choice, so the
+                  // sheet stays open on it.
+                  <div
+                    role="group"
+                    aria-label="New sticky colour"
+                    className="flex flex-wrap items-center gap-1 px-1 pt-1"
+                  >
+                    <span className="w-full text-xs text-sub">New sticky colour</span>
+                    {FRAME_STICKY_CHOICES.map(({ id, color }) => {
+                      const a = actions[id];
+                      return color ? (
+                        <PeekSwatch
+                          key={id}
+                          color={color}
+                          label={`New sticky colour ${a.label}`}
+                          on={!!a.checked}
+                          onPick={a.run}
+                        />
+                      ) : (
+                        <button
+                          key={id}
+                          type="button"
+                          aria-label="New sticky colour: the sticky tool's"
+                          aria-pressed={!!a.checked}
+                          onClick={a.run}
+                          className={cn(
+                            "flex h-11 w-11 items-center justify-center rounded-full text-text hover:bg-surface-deep",
+                            a.checked && "ring-2 ring-accent"
+                          )}
+                        >
+                          <StickyNote className="h-5 w-5" aria-hidden="true" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )
+              }
+            >
               <Tile
                 label="Bookmark"
                 icon={Bookmark}
                 pressed={bookmarked}
                 onClick={run(() => edit.toggleFrameBookmark(frame.id))}
               />
+              {holding && (
+                <>
+                  {/* A finger's Alt-drag: the next drag leaves what it holds. */}
+                  <Tile
+                    label="Move frame alone"
+                    icon={Move}
+                    pressed={frameAloneId === frame.id}
+                    disabled={!!frame.locked}
+                    onClick={run(() => setFrameAloneId(frame.id))}
+                  />
+                  <Tile
+                    label={actions.tidyContents.label}
+                    icon={actions.tidyContents.icon}
+                    onClick={run(edit.tidyContents)}
+                  />
+                  <Tile
+                    label={actions.selectContents.label}
+                    icon={actions.selectContents.icon}
+                    onClick={run(edit.selectContents)}
+                  />
+                  <Tile
+                    label={actions.deleteWithContents.label}
+                    icon={actions.deleteWithContents.icon}
+                    disabled={!!frame.locked}
+                    onClick={run(edit.deleteWithContents)}
+                  />
+                </>
+              )}
             </Section>
           )}
           {card && (

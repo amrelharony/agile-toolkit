@@ -77,6 +77,7 @@ beforeEach(() => {
     keepProportions: null,
     boardPointer: null,
     sheet: null,
+    frameAloneId: null,
   });
   useWorkspaceStore.setState({ whiteboardObjects: [s1, r1, img, root, frame, card] });
   useCanvasStore.setState({
@@ -610,6 +611,37 @@ describe("the More sheet", () => {
     expect(tile("Add child")).toBeEnabled();
     expect(tile("Add sibling")).toBeDisabled();
     expect(tile("Promote")).toBeDisabled();
+  });
+
+  it("has a frame's Move frame alone, its contents' rows and its new stickies' colour", () => {
+    // A sticky inside the frame, for its contents' rows (Canvas round 2, PR 10).
+    const inside = stickyFixture({ id: "in", boardId: BOARD, x: 950, y: 150, w: 60, h: 60, z: 2 });
+    useWorkspaceStore.setState({ whiteboardObjects: [s1, r1, img, root, frame, card, inside] });
+    renderBoard();
+    select("f1");
+    openMore();
+    // A colour is a choice: the sheet stays open on it.
+    fireEvent.click(tile("New sticky colour Lime"));
+    expect(find("f1")).toMatchObject({ stickyColor: "#bef264" });
+    expect(tile("New sticky colour Lime")).toHaveAttribute("aria-pressed", "true");
+    expect(tile("New sticky colour: the sticky tool's")).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(tile("Move frame alone"));
+    expect(useBoardChromeStore.getState()).toMatchObject({ frameAloneId: "f1", sheet: null });
+    expect(screen.getByTestId("board-status-slot")).toHaveTextContent("Frame moves alone");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Cancel, the frame moves with its contents" })
+    );
+    expect(useBoardChromeStore.getState().frameAloneId).toBeNull();
+
+    openMore();
+    fireEvent.click(tile("Select contents"));
+    expect(useCanvasStore.getState().selection).toEqual(["in"]);
+    select("f1");
+    openMore();
+    fireEvent.click(tile("Delete with contents"));
+    expect(find("f1")).toBeUndefined();
+    expect(find("in")).toBeUndefined();
   });
 
   it("switches Keep proportions and Select more, staying open", () => {

@@ -91,6 +91,7 @@ export function useBoardStatus(params: {
   const compact = useCompactBoard();
   const coarse = useMediaQuery("(pointer: coarse)");
   const selectMore = useBoardChromeStore((s) => s.selectMore);
+  const frameAlone = useBoardChromeStore((s) => s.frameAloneId !== null);
   const tagFilter = useCanvasStore((s) => s.tagFilter);
   const reconnectEnd = useCanvasStore((s) => s.reconnecting?.end ?? null);
   const voicePhase = useVoicePhase(voice);
@@ -108,6 +109,7 @@ export function useBoardStatus(params: {
           following,
           spotlight,
           selectMore,
+          frameAlone,
           selectionCount,
           armedTool,
           tagFilter,
@@ -133,6 +135,7 @@ export function useBoardStatus(params: {
       following,
       spotlight,
       selectMore,
+      frameAlone,
       selectionCount,
       armedTool,
       tagFilter,

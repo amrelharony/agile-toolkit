@@ -212,7 +212,7 @@ function KeepToolSwitch() {
  * A peek's colour: a 44 px target round a swatch, ringed and ticked when
  * it's the one in use.
  */
-function PeekSwatch({
+export function PeekSwatch({
   color,
   label,
   on,

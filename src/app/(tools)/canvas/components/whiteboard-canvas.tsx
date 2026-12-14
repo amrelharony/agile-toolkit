@@ -491,6 +491,7 @@ export function WhiteboardCanvas({
       setBoardMenu(null);
       setHoldAt(null);
       setSelectMore(false);
+      useBoardChromeStore.getState().setFrameAloneId(null);
       // The selection's sheets go with the board.
       useBoardChromeStore.getState().closeSheet("style");
       useBoardChromeStore.getState().closeSheet("more");
@@ -501,6 +502,14 @@ export function WhiteboardCanvas({
   useEffect(() => {
     if (tool !== "select") setSelectMore(false);
   }, [tool, setSelectMore]);
+  // Move frame alone is for the frame it was asked for: it goes as that
+  // frame leaves the selection.
+  const frameAloneId = useBoardChromeStore((s) => s.frameAloneId);
+  useEffect(() => {
+    if (frameAloneId && !selection.includes(frameAloneId)) {
+      useBoardChromeStore.getState().setFrameAloneId(null);
+    }
+  }, [frameAloneId, selection]);
 
   // Tool-switch cleanup: ending the gesture-in-progress when the user
   // presses a tool shortcut (e.g. 'N' for sticky) while a marquee or
@@ -883,6 +892,9 @@ export function WhiteboardCanvas({
           break;
         case "spotlight":
           setDismissedSpotlight(spotlightRect);
+          break;
+        case "frameAlone":
+          useBoardChromeStore.getState().setFrameAloneId(null);
           break;
         case "selectMore":
           setSelectMore(false);
