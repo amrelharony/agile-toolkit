@@ -457,6 +457,26 @@ describe("a frame's menu", () => {
     expect([...state().selection].sort()).toEqual(["a", "b", "t"]);
   });
 
+  it("has Move frame alone for a finger with no Alt, on and off, and the next drag leaves the rest", () => {
+    // A tablet's long-press or a mouse's right-click: the same menu.
+    renderBoard();
+    rightClick(objectEl("f"), 450, 350);
+    const row = () => screen.getByRole("menuitemcheckbox", { name: "Move frame alone" });
+    expect(row()).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(row());
+    expect(useBoardChromeStore.getState().frameAloneId).toBe("f");
+    expect(screen.getByTestId("board-status-slot")).toHaveTextContent("Frame moves alone");
+    rightClick(objectEl("f"), 450, 350);
+    expect(row()).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(row());
+    expect(useBoardChromeStore.getState().frameAloneId).toBeNull();
+    rightClick(objectEl("f"), 450, 350);
+    fireEvent.click(row());
+    dragFrom(objectEl("f"), 450, 350, 40, 20, "touch");
+    expect(find("f")).toMatchObject({ x: 140, y: 120 });
+    expect(find("a")).toMatchObject({ x: 150, y: 150 });
+  });
+
   it("deletes the frame alone, or with what it holds but the locked", () => {
     renderBoard();
     rightClick(objectEl("f"), 450, 350);

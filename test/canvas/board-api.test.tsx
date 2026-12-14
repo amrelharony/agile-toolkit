@@ -140,6 +140,7 @@ describe("the board's edit API", () => {
         "tidyContents",
         "selectContents",
         "setFrameStickyColor",
+        "toggleFrameAlone",
         "deleteWithContents",
       ].sort()
     );

@@ -14,6 +14,7 @@ import {
   Layers,
   Lock,
   LockOpen,
+  Move,
   Paintbrush,
   PaintBucket,
   Scissors,
@@ -33,6 +34,7 @@ import { objectLink } from "../lib/object-link";
 import { isSendable } from "../lib/canvas-handoffs";
 import { isHoldingFrame } from "../lib/frame-membership";
 import { STICKY_COLORS, colorName } from "../components/property-sections/shared";
+import { useBoardChromeStore } from "./use-board-chrome-store";
 import type { CanvasObjectActions } from "./use-canvas-shortcuts";
 
 /**
@@ -73,6 +75,7 @@ export type SelectionActionId =
   | "toggleLock"
   | "zoomToSelection"
   | "sendTo"
+  | "moveFrameAlone"
   | "tidyContents"
   | "selectContents"
   | FrameStickyChoiceId
@@ -98,6 +101,8 @@ export interface SelectionAction {
   swatch?: string;
   /** One of a set of choices: whether it's the one now (a menu's radio row). */
   checked?: boolean;
+  /** Something it turns on and off: whether it's on now (a menu's checkbox row). */
+  pressed?: boolean;
 }
 
 /**
@@ -157,9 +162,9 @@ const STICKY_COLOUR = { label: "New sticky colour", icon: StickyNote };
  * a commenter gets what changes nothing: Open link, Copy and Zoom to
  * selection. A selection that's all locked keeps what a lock doesn't stop
  * (Copy, Duplicate, Copy style, Arrange, Unlock, Send to…), as the board
- * would skip it for the rest. Frames get their own rows (Tidy contents,
- * Select contents, New sticky colour ▸), and Delete with contents beside
- * Delete, which leaves what they hold.
+ * would skip it for the rest. Frames get their own rows (Move frame alone,
+ * Tidy contents, Select contents, New sticky colour ▸), and Delete with
+ * contents beside Delete, which leaves what they hold.
  */
 export function objectMenuGroups(f: ObjectMenuFacts): ObjectMenuGroup[] {
   const link: ObjectMenuGroup[] = f.hasLink ? [{ id: "link", ids: ["openLink"] }] : [];
@@ -185,7 +190,10 @@ export function objectMenuGroups(f: ObjectMenuFacts): ObjectMenuGroup[] {
     { id: "lock", ids: ["toggleLock", "zoomToSelection"] },
     ...(f.frames
       ? [
-          { id: "frame", ids: ["tidyContents", "selectContents"] as SelectionActionId[] },
+          {
+            id: "frame",
+            ids: ["moveFrameAlone", "tidyContents", "selectContents"] as SelectionActionId[],
+          },
           {
             id: "frameStickyColor",
             ids: FRAME_STICKY_CHOICES.map((c) => c.id),
@@ -246,6 +254,7 @@ export function useSelectionActions(
     pasteAt,
     frames = 0,
     stickyColor,
+    frameId,
   }: {
     allLocked: boolean;
     pasteAt?: Vec2 | null;
@@ -253,8 +262,11 @@ export function useSelectionActions(
     frames?: number;
     /** The selected frames' sticky colour ("" or none: the tool's), for New sticky colour's tick. */
     stickyColor?: string | null;
+    /** The one frame selected, alone: Move frame alone's, on for it or not. */
+    frameId?: string;
   }
 ): Record<SelectionActionId, SelectionAction> {
+  const aloneId = useBoardChromeStore((s) => s.frameAloneId);
   return useMemo(() => {
     const make = (
       id: SelectionActionId,
@@ -331,6 +343,17 @@ export function useSelectionActions(
         "Shift+2"
       ),
       sendTo: make("sendTo", "Send to…", Send, actions.sendTo),
+      // Alt-drag's, for a finger or a menu: the frame's next move leaves
+      // what it holds. On and off; a locked frame doesn't move.
+      moveFrameAlone: {
+        ...make(
+          "moveFrameAlone",
+          "Move frame alone",
+          Move,
+          frameId !== undefined && !allLocked ? actions.toggleFrameAlone : undefined
+        ),
+        pressed: frameId !== undefined && aloneId === frameId,
+      },
       tidyContents: make("tidyContents", "Tidy contents", Grid2x2Check, actions.tidyContents),
       selectContents: make(
         "selectContents",
@@ -357,22 +380,25 @@ export function useSelectionActions(
         true
       ),
     };
-  }, [actions, allLocked, pasteAt, frames, stickyColor]);
+  }, [actions, allLocked, pasteAt, frames, stickyColor, frameId, aloneId]);
 }
 
 /**
  * useSelectionActions' frame options for `selected`: how many frames (only
- * frames, else none) and the colour their new stickies take, when they
- * share one ("" for the tool's), else undefined.
+ * frames, else none), the colour their new stickies take, when they
+ * share one ("" for the tool's), else undefined, and the frame's id when
+ * it's one.
  */
 export function frameMenuOptions(selected: readonly WhiteboardObject[]): {
   frames: number;
   stickyColor?: string | null;
+  frameId?: string;
 } {
   if (selected.length === 0 || !selected.every(isHoldingFrame)) return { frames: 0 };
   const colors = new Set(selected.map((o) => (o.type === "frame" ? (o.stickyColor ?? "") : "")));
   return {
     frames: selected.length,
     ...(colors.size === 1 ? { stickyColor: Array.from(colors)[0] } : {}),
+    ...(selected.length === 1 ? { frameId: selected[0].id } : {}),
   };
 }

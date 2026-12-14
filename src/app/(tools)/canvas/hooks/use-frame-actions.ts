@@ -20,6 +20,7 @@ import { keptLiveNote, liveDeletion } from "../lib/live-boards";
 import type { UndoToken } from "../use-undo-stack";
 import { countObjects } from "./use-canvas-shortcuts";
 import type { OfferUndo } from "./use-undo-toast";
+import { useBoardChromeStore } from "./use-board-chrome-store";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
@@ -33,6 +34,11 @@ export interface FrameActions {
   setFrameStickyColor: (color: string | null) => void;
   /** Deletes the selection with what its frames hold. */
   deleteWithContents: () => void;
+  /**
+   * Move frame alone, on or off, for the one frame selected: its next
+   * move (a drag, or the arrow keys) leaves what it holds, as Alt does.
+   */
+  toggleMoveAlone: () => void;
 }
 
 const bump = <T extends WhiteboardObject>(o: T, patch: Partial<WhiteboardObject>, at: string) =>
@@ -132,10 +138,10 @@ function readFrames(p: FrameActionParams) {
 
 /**
  * The frame rows of the menus and the More sheet (Canvas round 2, PR 10):
- * Tidy contents, Select contents, New sticky colour, and Delete with
- * contents, on the selected frames. Each edit is one undo step, and none
- * runs on a viewer's or commenter's board. Read when run, so the board's
- * edit API (use-canvas-shortcuts) wraps them once.
+ * Move frame alone, Tidy contents, Select contents, New sticky colour, and
+ * Delete with contents, on the selected frames. Each edit is one undo
+ * step, and none runs on a viewer's or commenter's board. Read when run,
+ * so the board's edit API (use-canvas-shortcuts) wraps them once.
  */
 export function useFrameActions(params: FrameActionParams): FrameActions {
   const latest = useRef(params);
@@ -243,5 +249,20 @@ export function useFrameActions(params: FrameActionParams): FrameActions {
     p.onUndoable?.(`Deleted ${countObjects(ids.length)}`, token ?? null);
   }, []);
 
-  return { tidyContents, selectContents, setFrameStickyColor, deleteWithContents };
+  const toggleMoveAlone = useCallback(() => {
+    const { p, frames } = readFrames(latest.current);
+    if (p.readOnly || p.selection.length !== 1 || frames.length !== 1) return;
+    const [f] = frames;
+    if (isUserLocked(f, p.objectsById)) return;
+    const chrome = useBoardChromeStore.getState();
+    chrome.setFrameAloneId(chrome.frameAloneId === f.id ? null : f.id);
+  }, []);
+
+  return {
+    tidyContents,
+    selectContents,
+    setFrameStickyColor,
+    deleteWithContents,
+    toggleMoveAlone,
+  };
 }

@@ -116,6 +116,8 @@ export interface CanvasObjectActions {
   selectContents?: () => void;
   deleteWithContents?: () => void;
   setFrameStickyColor?: (color: string | null) => void;
+  /** Move frame alone on or off for the one frame selected (Alt-drag's, for a finger or a menu). */
+  toggleFrameAlone?: () => void;
 }
 
 /** A style patch per object, as the property panel sends it. */
@@ -163,6 +165,7 @@ export interface BoardEditApi
   selectContents: () => void;
   deleteWithContents: () => void;
   setFrameStickyColor: (color: string | null) => void;
+  toggleFrameAlone: () => void;
   cut: () => void;
   /**
    * Cmd+V's paste: a copy of the board's objects offset from where the
@@ -1034,6 +1037,7 @@ export function useCanvasShortcuts(params: {
       selectContents: () => editsRef.current?.frames?.selectContents(),
       deleteWithContents: () => editsRef.current?.frames?.deleteWithContents(),
       setFrameStickyColor: (color) => editsRef.current?.frames?.setFrameStickyColor(color),
+      toggleFrameAlone: () => editsRef.current?.frames?.toggleMoveAlone(),
     }),
     // objectsByIdRef is a stable ref, read at call time.
     // eslint-disable-next-line react-hooks/exhaustive-deps

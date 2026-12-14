@@ -28,18 +28,24 @@ const DESTRUCTIVE_ITEM = `${OBJECT_MENU_ITEM} text-danger focus:bg-danger/10 foc
  * One of the selection's actions as a menu row, with its key at the end
  * ("Ctrl+D"): shown to a mouse, named to a screen reader with
  * aria-keyshortcuts, left off on a touch screen. A colour choice shows its
- * swatch in place of the icon, and one of a set of choices (`checked`) is
- * a radio row, ticked when it's the one now.
+ * swatch in place of the icon; one of a set of choices (`checked`) is a
+ * radio row, and something turned on and off (`pressed`) a checkbox row,
+ * each ticked when it's on.
  */
 export function ObjectMenuRow({ action }: { action: SelectionAction }) {
   const Icon = action.icon;
-  const choice = action.checked !== undefined;
+  const role =
+    action.checked !== undefined
+      ? { role: "menuitemradio", "aria-checked": action.checked }
+      : action.pressed !== undefined
+        ? { role: "menuitemcheckbox", "aria-checked": action.pressed }
+        : {};
   return (
     <DropdownMenuItem
       className={action.destructive ? DESTRUCTIVE_ITEM : OBJECT_MENU_ITEM}
       onSelect={action.run}
       aria-keyshortcuts={action.ariaKeys}
-      {...(choice ? { role: "menuitemradio", "aria-checked": action.checked } : {})}
+      {...role}
     >
       {action.swatch ? (
         <span
@@ -51,7 +57,7 @@ export function ObjectMenuRow({ action }: { action: SelectionAction }) {
         <Icon aria-hidden="true" />
       )}
       {action.label}
-      {action.checked && <Check aria-hidden="true" className="ml-auto" />}
+      {(action.checked || action.pressed) && <Check aria-hidden="true" className="ml-auto" />}
       {action.shortcut && (
         <DropdownMenuShortcut aria-hidden="true" className="pl-4 pointer-coarse:hidden">
           {action.shortcut}

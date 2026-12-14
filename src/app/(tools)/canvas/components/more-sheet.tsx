@@ -27,7 +27,6 @@ import {
   IndentDecrease,
   ListPlus,
   Minus,
-  Move,
   Plus,
   Scissors,
   Send,
@@ -332,8 +331,6 @@ export function MoreSheet({
     allLocked,
     ...frameMenuOptions(selection),
   });
-  const frameAloneId = useBoardChromeStore((s) => s.frameAloneId);
-  const setFrameAloneId = useBoardChromeStore((s) => s.setFrameAloneId);
   const close = () => closeSheet("more");
   // Closed first, in the same update: the sheet gives focus back as it
   // goes, to the More slot, or to the board when the action took the
@@ -501,13 +498,13 @@ export function MoreSheet({
               />
               {holding && (
                 <>
-                  {/* A finger's Alt-drag: the next drag leaves what it holds. */}
+                  {/* A finger's Alt-drag: the next move leaves what it holds. On and off. */}
                   <Tile
-                    label="Move frame alone"
-                    icon={Move}
-                    pressed={frameAloneId === frame.id}
-                    disabled={!!frame.locked}
-                    onClick={run(() => setFrameAloneId(frame.id))}
+                    label={actions.moveFrameAlone.label}
+                    icon={actions.moveFrameAlone.icon}
+                    pressed={actions.moveFrameAlone.pressed}
+                    disabled={!actions.moveFrameAlone.available}
+                    onClick={run(actions.moveFrameAlone.run)}
                   />
                   <Tile
                     label={actions.tidyContents.label}

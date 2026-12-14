@@ -5,7 +5,7 @@
  * rows from. Each row runs the board's own shortcut handler.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import {
   ArrowDown,
   ArrowUp,
@@ -18,6 +18,7 @@ import {
   Trash2,
 } from "lucide-react";
 import type { CanvasObjectActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import {
   availableGroups,
   frameMenuOptions,
@@ -119,7 +120,7 @@ describe("objectMenuGroups", () => {
       ["copyStyle", "pasteStyle"],
       { Arrange: ["forwardOne", "backOne", "bringToFront", "sendToBack"] },
       ["toggleLock", "zoomToSelection"],
-      ["tidyContents", "selectContents"],
+      ["moveFrameAlone", "tidyContents", "selectContents"],
       {
         "New sticky colour": [
           "stickyColorTool",
@@ -137,7 +138,11 @@ describe("objectMenuGroups", () => {
     const frame = frameFixture({ stickyColor: "#bef264" });
     expect(objectMenuFacts([frame], false).frames).toBe(true);
     expect(objectMenuFacts([frame, stickyFixture()], false).frames).toBe(false);
-    expect(frameMenuOptions([frame])).toEqual({ frames: 1, stickyColor: "#bef264" });
+    expect(frameMenuOptions([frame])).toEqual({
+      frames: 1,
+      stickyColor: "#bef264",
+      frameId: frame.id,
+    });
     expect(frameMenuOptions([frame, frameFixture()])).toEqual({ frames: 2 });
     expect(frameMenuOptions([stickyFixture()])).toEqual({ frames: 0 });
   });
@@ -163,6 +168,36 @@ describe("objectMenuGroups", () => {
     expect(setFrameStickyColor).toHaveBeenLastCalledWith(null);
     // Not given: the rows aren't there.
     expect(result.current.tidyContents.available).toBe(false);
+  });
+
+  it("turns Move frame alone on and off for one unlocked frame, and says which it is", () => {
+    const toggleFrameAlone = vi.fn();
+    const actions = { ...boardActions(), toggleFrameAlone };
+    const { result, rerender } = renderHook(
+      ({ allLocked, frameId }: { allLocked: boolean; frameId?: string }) =>
+        useSelectionActions(actions, { allLocked, frames: 1, frameId }),
+      {
+        initialProps: { allLocked: false, frameId: "f" } as {
+          allLocked: boolean;
+          frameId?: string;
+        },
+      }
+    );
+    expect(result.current.moveFrameAlone).toMatchObject({
+      label: "Move frame alone",
+      available: true,
+      pressed: false,
+    });
+    result.current.moveFrameAlone.run();
+    expect(toggleFrameAlone).toHaveBeenCalledTimes(1);
+    act(() => useBoardChromeStore.getState().setFrameAloneId("f"));
+    expect(result.current.moveFrameAlone.pressed).toBe(true);
+    // A locked frame doesn't move; several frames have no one to name.
+    rerender({ allLocked: true, frameId: "f" });
+    expect(result.current.moveFrameAlone.available).toBe(false);
+    rerender({ allLocked: false, frameId: undefined });
+    expect(result.current.moveFrameAlone).toMatchObject({ available: false, pressed: false });
+    act(() => useBoardChromeStore.getState().setFrameAloneId(null));
   });
 
   it("gives a viewer or a commenter only what changes nothing", () => {

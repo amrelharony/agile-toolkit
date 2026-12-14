@@ -651,6 +651,13 @@ describe("the More sheet", () => {
       screen.getByRole("button", { name: "Cancel, the frame moves with its contents" })
     );
     expect(useBoardChromeStore.getState().frameAloneId).toBeNull();
+    // A toggle: pressed, it turns it off again.
+    openMore();
+    fireEvent.click(tile("Move frame alone"));
+    openMore();
+    expect(tile("Move frame alone")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(tile("Move frame alone"));
+    expect(useBoardChromeStore.getState().frameAloneId).toBeNull();
 
     openMore();
     fireEvent.click(tile("Select contents"));
