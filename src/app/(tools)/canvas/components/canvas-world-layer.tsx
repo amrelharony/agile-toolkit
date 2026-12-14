@@ -3,6 +3,7 @@
 import { useMemo, type CSSProperties } from "react";
 import type { Camera, Rect, Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import type { ClockChange } from "../lib/widget-use";
 import { ConnectorLayer } from "./connector-layer";
 import { ObjectRenderer } from "./object-renderer";
 import { MindMapEdges } from "./mind-map-edges";
@@ -59,7 +60,7 @@ export function CanvasWorldLayer(props: {
   onCommitObjectEdit: (id: string, text: string) => void;
   onObjectMutate: (id: string, patch: Partial<WhiteboardObject>) => void;
   /** A widget's own buttons (ObjectRenderer's onUse). */
-  onObjectUse?: (id: string, patch: Partial<WhiteboardObject>) => void;
+  onObjectUse?: (id: string, patch: Partial<WhiteboardObject>, change?: ClockChange) => void;
   /** A plain kanban column's "+ Add card" (ObjectRenderer's onAddCard). */
   onKanbanAddCard?: (kanbanId: string, col: number) => void;
   onMindMapStructural?: (

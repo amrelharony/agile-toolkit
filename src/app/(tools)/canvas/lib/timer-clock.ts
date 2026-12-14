@@ -8,8 +8,9 @@ import type { WhiteboardTimer } from "@/lib/stores/workspace-types";
  * joiner sees what everyone else sees, time's up included.
  *
  * Each change is a patch of those fields only (the timer's clock,
- * lib/widget-use): it works on a locked timer, and records no undo step.
- * Pure: the caller passes `now` (ms).
+ * lib/widget-use): it works on a locked timer. Start and Pause record no
+ * undo step; Reset, ±1m and a new length do, and their undo puts the
+ * clock back. Pure: the caller passes `now` (ms).
  */
 
 type Clock = Pick<WhiteboardTimer, "durationSec" | "running" | "startedAt" | "remainingSec">;

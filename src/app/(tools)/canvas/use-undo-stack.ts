@@ -14,8 +14,9 @@
  *  - Undo restores all objects on the active board, not just the touched
  *    ones — simpler and matches Miro's "step back" semantics
  *  - Doesn't snapshot the camera or selection
- *  - Never winds a timer's clock back: it runs on as it is now (a
- *    timer's Start and Pause add no step; lib/widget-use)
+ *  - Never winds a timer's clock back, unless the step being undone or
+ *    redone set it (a Reset, ±1m, a new length): it runs on as it is now
+ *    (a timer's Start and Pause add no step; lib/widget-use)
  *
  * Why not `withTimeTravel`? It registers a per-tool middleware and binds
  * to a single Zustand store. The workspace store is shared; per-tool
@@ -64,6 +65,12 @@ interface UndoEntry {
   id: UndoToken;
   slice: WhiteboardObject[] | null;
   effect?: CanvasUndoEffect;
+  /**
+   * The timers whose clock this step set (a Reset, ±1m, a new length):
+   * its undo and redo put their clock back too. Every other timer's
+   * clock runs on as it is (withLiveClock).
+   */
+  clock?: readonly string[];
   /**
    * What this step's push took off the stacks, given back if it is
    * discarded: the redo steps it cleared, and the oldest step it pushed
@@ -218,7 +225,7 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
   }, [activeBoardId, owner]);
 
   const push = useCallback(
-    (entry: Pick<UndoEntry, "slice" | "effect">): UndoToken => {
+    (entry: Pick<UndoEntry, "slice" | "effect" | "clock">): UndoToken => {
       lastUndoId += 1;
       // A step is discarded straight after its own push (a gesture
       // cancelled part-way), so once a newer one is recorded the step
@@ -244,13 +251,14 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
 
   /**
    * Snapshot the board before an edit; `effect` is what the edit changes
-   * elsewhere. Returns the token of the step that undoes the edit, or
-   * null when no board is open. When the board hasn't changed since the
-   * newest step was recorded, that step stands for this edit too: it is
-   * handed over with a new token, and the one it had is spent.
+   * elsewhere, and `clock` the timers whose clock it sets (UndoEntry).
+   * Returns the token of the step that undoes the edit, or null when no
+   * board is open. When the board hasn't changed since the newest step
+   * was recorded, that step stands for this edit too: it is handed over
+   * with a new token, and the one it had is spent.
    */
   const pushSnapshot = useCallback(
-    (effect?: CanvasUndoEffect): UndoToken | null => {
+    (effect?: CanvasUndoEffect, clock?: readonly string[]): UndoToken | null => {
       if (!activeBoardId) return null;
       const slice = currentSlice(activeBoardId);
       // Skip when this snapshot matches the top of the undo stack — no-op
@@ -266,9 +274,13 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
         // gesture discard it. Whoever held the old token can do neither.
         lastUndoId += 1;
         top.id = lastUndoId;
+        if (clock?.length) {
+          const had = top.clock ?? [];
+          top.clock = had.concat(clock.filter((id) => !had.includes(id)));
+        }
         return top.id;
       }
-      return push({ slice, effect });
+      return push({ slice, effect, clock: clock?.length ? [...clock] : undefined });
     },
     [activeBoardId, push]
   );
@@ -331,10 +343,11 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
       id: previous.id,
       slice: previous.slice && currentSlice(activeBoardId),
       effect: previous.effect,
+      clock: previous.clock,
       prevRedo: [],
     });
     publishAvailability();
-    if (previous.slice) applyBoardSlice(activeBoardId, previous.slice);
+    if (previous.slice) applyBoardSlice(activeBoardId, previous.slice, previous.clock);
     previous.effect?.undo();
   }, [activeBoardId, publishAvailability]);
 
@@ -346,10 +359,11 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
       id: next.id,
       slice: next.slice && currentSlice(activeBoardId),
       effect: next.effect,
+      clock: next.clock,
       prevRedo: [],
     });
     publishAvailability();
-    if (next.slice) applyBoardSlice(activeBoardId, next.slice);
+    if (next.slice) applyBoardSlice(activeBoardId, next.slice, next.clock);
     next.effect?.redo();
   }, [activeBoardId, publishAvailability]);
 
@@ -370,14 +384,19 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
 
 /**
  * Replace the active board's slice of whiteboardObjects with the given
- * snapshot. Other boards' objects stay untouched.
+ * snapshot. Other boards' objects stay untouched. A timer keeps the clock
+ * it has now, unless it's one of `clock` (the step set its clock).
  *
  * BUG-T1-canvas-5: use the atomic `replaceBoardWhiteboardObjects`
  * action so the restore is ONE setState (one subscriber wave, one
  * realtime broadcast) instead of the prior remove-then-upsert pair
  * that flickered on peers and split the React render into two passes.
  */
-function applyBoardSlice(boardId: string, slice: WhiteboardObject[]) {
+function applyBoardSlice(
+  boardId: string,
+  slice: WhiteboardObject[],
+  clock: readonly string[] = []
+) {
   const store = useWorkspaceStore.getState();
   const all = store.whiteboardObjects ?? [];
   // Deep-clone the snapshot before applying. The stack might hand us
@@ -399,7 +418,8 @@ function applyBoardSlice(boardId: string, slice: WhiteboardObject[]) {
     const live = currentById.get(o.id);
     const liveVersion = live?.version ?? 0;
     const baseVersion = Math.max(o.version, liveVersion);
-    return { ...withLiveClock(o, live), version: baseVersion + 1, updatedAt: now };
+    const restored = clock.includes(o.id) ? o : withLiveClock(o, live);
+    return { ...restored, version: baseVersion + 1, updatedAt: now };
   });
   store.replaceBoardWhiteboardObjects(boardId, bumped);
 }

@@ -7,10 +7,20 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
  * it away mid-retro) still works. The board's onObjectUse lets a locked
  * object take these fields only.
  *
- * A timer's clock is live state, not a document edit: changing it records
- * no undo step, and undo and redo never wind it back (withLiveClock), so a
- * facilitator's Cmd+Z can't stop everyone's timer.
+ * A timer's clock runs on its own: Start, Pause and its end are live
+ * state, not a document edit. They record no undo step, and undo and redo
+ * never wind them back (withLiveClock), so a facilitator's Cmd+Z can't
+ * stop everyone's timer. A Reset, ±1m and a new length are edits of it:
+ * each is an undo step, whose undo and redo put that timer's clock back
+ * (a mistaken Reset of a running timer comes back running).
  */
+
+/**
+ * How a change to a timer's clock is kept: "live" (Start, Pause, its end)
+ * adds no undo step; "step" (Reset, ±1m, a new length) is one, which puts
+ * the clock back.
+ */
+export type ClockChange = "live" | "step";
 
 /** A timer's clock: what Start, Pause, Reset, ±1m and a new length change. */
 export const TIMER_CLOCK_FIELDS: readonly string[] = [
@@ -43,6 +53,11 @@ export function patchForUse(
   return Object.keys(out).length > 0 ? (out as Partial<WhiteboardObject>) : null;
 }
 
+/** Whether `patch` changes any of `o`'s clock (`o` a timer). */
+export function touchesClock(o: WhiteboardObject, patch: Partial<WhiteboardObject>): boolean {
+  return o.type === "timer" && Object.keys(patch).some((k) => TIMER_CLOCK_FIELDS.includes(k));
+}
+
 /** Whether `patch` changes `o`'s clock and nothing else (`o` a timer). */
 export function isClockPatch(o: WhiteboardObject, patch: Partial<WhiteboardObject>): boolean {
   if (o.type !== "timer") return false;
@@ -52,8 +67,8 @@ export function isClockPatch(o: WhiteboardObject, patch: Partial<WhiteboardObjec
 
 /**
  * `restored` (an undo or redo step's copy) with the clock `live` has now,
- * when both are the same timer: the step puts back its name, place and
- * look, and the countdown goes on as it is.
+ * when both are the same timer: a step that didn't set its clock puts
+ * back its name, place and look, and the countdown goes on as it is.
  */
 export function withLiveClock(
   restored: WhiteboardObject,

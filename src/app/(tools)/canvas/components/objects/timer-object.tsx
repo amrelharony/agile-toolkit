@@ -9,9 +9,10 @@
  * by subtracting `(now - startedAt) / 1000` from `durationSec`.
  *
  * Play / pause / reset buttons change the clock via the supplied onUse
- * prop (the board's onObjectUse: it works on a locked timer, and adds no
- * undo step); the canvas's diff-sync pipeline broadcasts the change so
- * all peers see synchronised counts.
+ * prop (the board's onObjectUse: it works on a locked timer). Start and
+ * Pause add no undo step; Reset and +1m are one, whose undo puts the
+ * clock back (lib/widget-use). The canvas's diff-sync pipeline broadcasts
+ * the change so all peers see synchronised counts.
  *
  * Time's up is read from those same fields (lib/timer-clock): stopped at
  * zero, or running past its end. It stays red, with +1m in Start's place,
@@ -42,6 +43,7 @@ import {
   timerStart,
   timerTimesUp,
 } from "../../lib/timer-clock";
+import type { ClockChange } from "../../lib/widget-use";
 import { InlineEditor } from "./object-render-primitives";
 
 interface TimerObjectProps {
@@ -55,7 +57,7 @@ interface TimerObjectProps {
   /** The label's new text (Enter, Esc or leaving it). */
   onCommitEdit?: (text: string) => void;
   /** Its clock changed by its own buttons (the board's onObjectUse). */
-  onUse: (patch: Partial<WhiteboardTimer>) => void;
+  onUse: (patch: Partial<WhiteboardTimer>, change?: ClockChange) => void;
 }
 
 /** Its text's line height: its own, so timerButtonsBox lays it out as drawn. */
@@ -137,13 +139,13 @@ function TimerObjectImpl({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [finished]);
 
-  const use = (patch: Partial<WhiteboardTimer> | null) => {
-    if (patch) onUse(patch);
+  const use = (patch: Partial<WhiteboardTimer> | null, change: ClockChange) => {
+    if (patch) onUse(patch, change);
   };
-  const onStart = () => use(timerStart(o, Date.now()));
-  const onPause = () => use(timerPause(o, Date.now()));
-  const onReset = () => use(timerReset(o));
-  const onAddMinute = () => use(timerAdd(o, TIMER_STEP_SEC, Date.now()));
+  const onStart = () => use(timerStart(o, Date.now()), "live");
+  const onPause = () => use(timerPause(o, Date.now()), "live");
+  const onReset = () => use(timerReset(o), "step");
+  const onAddMinute = () => use(timerAdd(o, TIMER_STEP_SEC, Date.now()), "step");
 
   return (
     // Pointer surface only: keyboard users select objects with Tab and

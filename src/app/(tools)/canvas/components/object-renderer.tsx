@@ -2,6 +2,7 @@
 
 import React, { memo } from "react";
 import type { Vec2 } from "@/lib/geometry/bbox";
+import type { ClockChange } from "../lib/widget-use";
 import type {
   WhiteboardObject,
   WhiteboardTimer,
@@ -58,9 +59,10 @@ interface ObjectRendererProps {
    * + persists via the canvas's diff-sync upstream. */
   onMutate?: (id: string, patch: Partial<WhiteboardObject>) => void;
   /** A widget's own buttons (a timer's clock, a vote's ballots): the
-   * board's onObjectUse, which a locked one still takes (lib/widget-use).
-   * Falls back to onMutate. */
-  onUse?: (id: string, patch: Partial<WhiteboardObject>) => void;
+   * board's onObjectUse, which a locked one still takes (lib/widget-use);
+   * `change` says whether a clock's change is an undo step. Falls back to
+   * onMutate. */
+  onUse?: (id: string, patch: Partial<WhiteboardObject>, change?: ClockChange) => void;
   /** A plain kanban column's "+ Add card". */
   onAddCard?: (kanbanId: string, col: number) => void;
   /** Current user id — passed to voting widget so it knows which
@@ -115,7 +117,8 @@ function ObjectRendererImpl({
   stickyNextNeedsText,
 }: ObjectRendererProps) {
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
-  const use = (patch: Partial<WhiteboardObject>) => (onUse ?? onMutate)?.(o.id, patch);
+  const use = (patch: Partial<WhiteboardObject>, change?: ClockChange) =>
+    onUse ? onUse(o.id, patch, change) : onMutate?.(o.id, patch);
 
   switch (o.type) {
     case "sticky":
@@ -194,7 +197,7 @@ function ObjectRendererImpl({
           onPointerDown={handle}
           onDoubleClick={() => onDoubleClick?.(o.id)}
           onCommitEdit={(text) => onCommitEdit?.(o.id, text)}
-          onUse={(patch) => use(patch as Partial<WhiteboardObject>)}
+          onUse={(patch, change) => use(patch as Partial<WhiteboardObject>, change)}
         />
       );
 

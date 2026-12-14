@@ -124,6 +124,7 @@ import { tableFractions } from "../lib/table-edit";
 import { liveContainerOf } from "../lib/live-board-ids";
 import { isPlainKanban, kanbanCardSlot } from "../lib/kanban-columns";
 import { TIMER_STEP_SEC, timerAdd } from "../lib/timer-clock";
+import type { ClockChange } from "../lib/widget-use";
 import { useTimerAlarm } from "../hooks/use-timer-alarm";
 import { StyleSheet } from "./style-sheet";
 import { MoreSheet } from "./more-sheet";
@@ -728,7 +729,9 @@ export function WhiteboardCanvas({
     [timesUpNotice]
   );
   // The widgets' own use (onObjectUse), from further down.
-  const objectUseRef = useRef<(id: string, patch: Partial<WhiteboardObject>) => void>(() => {});
+  const objectUseRef = useRef<
+    (id: string, patch: Partial<WhiteboardObject>, change?: ClockChange) => void
+  >(() => {});
 
   // The status slot's one line (lib/pick-status) and its button.
   const setTagFilter = useCanvasStore((s) => s.setTagFilter);
@@ -772,7 +775,8 @@ export function WhiteboardCanvas({
           const t = (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id);
           if (!readOnly && t?.type === "timer") {
             const patch = timerAdd(t, TIMER_STEP_SEC, Date.now());
-            if (patch) objectUseRef.current(t.id, patch as Partial<WhiteboardObject>);
+            // A step: Cmd+Z takes the minute back.
+            if (patch) objectUseRef.current(t.id, patch as Partial<WhiteboardObject>, "step");
           }
           dismissTimesUp();
           break;

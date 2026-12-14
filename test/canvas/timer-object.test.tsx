@@ -8,8 +8,9 @@
  *   open: never for a timer already over when the board opens.
  * - +1m, from the widget or the status slot; −1m and +1m and a typed
  *   length on the bar (lib/timer-clock).
- * - A locked timer still starts, pauses and resets; its clock adds no
- *   undo step, and Cmd+Z never winds it back.
+ * - A locked timer still starts, pauses and resets. Start and Pause add
+ *   no undo step, and Cmd+Z never winds them back; a Reset, ±1m and a
+ *   new length are steps, whose Cmd+Z puts the clock back.
  *
  * Wall time is moved with a Date subclass (not fake timers), as the
  * board's own intervals and React's scheduling run on real ones.
@@ -342,22 +343,38 @@ describe("a timer on the board", () => {
     expect(canUndo()).toBe(false);
     press("Pause timer");
     expect(canUndo()).toBe(false);
-    press("Start timer");
-    // A move is an edit: a step.
+    // A move is an edit: a step, recorded while the timer is stopped.
     fireEvent(timerEl(), pointerAt("pointerdown", "mouse", 120, 120));
     fireEvent(board(), pointerAt("pointermove", "mouse", 160, 120));
     fireEvent(board(), pointerAt("pointermove", "mouse", 220, 120));
     fireEvent(board(), pointerAt("pointerup", "mouse", 220, 120));
     expect(live().x).toBe(200);
     expect(canUndo()).toBe(true);
+    press("Start timer");
     const startedAt = live().startedAt;
     fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
-    // The move goes back; the countdown runs on as it was.
+    // The move goes back; the countdown, started after it, runs on.
     expect(live().x).toBe(100);
+    expect(live()).toMatchObject({ running: true, startedAt });
+    // And on through its redo.
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true, shiftKey: true });
+    expect(live().x).toBe(200);
     expect(live()).toMatchObject({ running: true, startedAt });
   });
 
-  it("sets a typed length from the bar, and ±1m there takes no undo step", () => {
+  it("takes a Reset as an undo step: Cmd+Z brings the running countdown back", () => {
+    const startedAt = Date.now() - 60_000;
+    renderBoard([timer({ running: true, startedAt })]);
+    press("Reset timer");
+    expect(live()).toMatchObject({ running: false, remainingSec: 300 });
+    expect(canUndo()).toBe(true);
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    expect(live()).toMatchObject({ running: true, startedAt });
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true, shiftKey: true });
+    expect(live()).toMatchObject({ running: false, remainingSec: 300 });
+  });
+
+  it("sets a typed length from the bar, and each length and ±1m there is an undo step", () => {
     renderBoard([timer()]);
     act(() => useCanvasStore.getState().setSelection(["t1"]));
     const length = screen.getByRole("textbox", { name: /^Timer length/ });
@@ -374,6 +391,14 @@ describe("a timer on the board", () => {
     fireEvent.blur(length);
     expect(length).toHaveValue("7:30");
     expect(live().durationSec).toBe(450);
+    // Cmd+Z takes them back one by one, the clock with them.
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    expect(live().durationSec).toBe(510);
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    expect(live().durationSec).toBe(450);
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    expect(live()).toMatchObject({ durationSec: 300, running: false });
+    expect(timerRemaining(live(), Date.now())).toBe(300);
     expect(canUndo()).toBe(false);
   });
 });

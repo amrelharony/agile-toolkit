@@ -131,7 +131,8 @@ const TIMER_PRESET_OPTIONS: readonly SegmentedOption<string>[] = TIMER_PRESETS.m
  * +1m (lib/timer-clock: the time left while it runs or is paused, its
  * length before it starts, and a minute more once time's up), and the
  * chime. Its own Start, Pause and Reset are on the widget. A new length
- * and ±1m are the clock, so none adds an undo step (lib/widget-use).
+ * and ±1m are each an undo step, whose undo puts the clock back
+ * (lib/widget-use).
  */
 export function TimerSection({ sel, onPatch }: SectionProps) {
   const { timers } = sel;
