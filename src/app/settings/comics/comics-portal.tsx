@@ -112,6 +112,14 @@ export function ComicsPortal() {
 
   /** Counts list reads and whole-list answers, so an older read never lands on a newer list. */
   const listSeq = useRef(0);
+  /** Whole lists that have landed, read or answered: a view waiting for a fresh one watches it. */
+  const landed = useRef(0);
+  const [listVersion, setListVersion] = useState(0);
+  const noteLanded = useCallback(() => {
+    landed.current += 1;
+    setListVersion(landed.current);
+  }, []);
+  const readListVersion = useCallback(() => landed.current, []);
   /** Reads the list again; true when it came and is the newest. */
   const refreshStories = useCallback(async () => {
     const seq = ++listSeq.current;
@@ -120,16 +128,21 @@ export function ComicsPortal() {
       const { stories: fresh } = await portalApi.listStories();
       if (seq !== listSeq.current) return false;
       setStories(fresh);
+      noteLanded();
       return true;
     } catch (err) {
       if (seq === listSeq.current) setLoadError(errorMessage(err));
       return false;
     }
-  }, []);
-  const takeStories = useCallback((fresh: OwnerStorySummary[]) => {
-    listSeq.current += 1;
-    setStories(fresh);
-  }, []);
+  }, [noteLanded]);
+  const takeStories = useCallback(
+    (fresh: OwnerStorySummary[]) => {
+      listSeq.current += 1;
+      setStories(fresh);
+      noteLanded();
+    },
+    [noteLanded]
+  );
 
   const loadOpened = useCallback(async (ep: number) => {
     setOpenError(null);
@@ -334,6 +347,8 @@ export function ComicsPortal() {
           onEdit={openEditor}
           onStories={takeStories}
           onRetry={refreshStories}
+          listVersion={listVersion}
+          readListVersion={readListVersion}
         />
       </div>
       {/* Hidden, not unmounted: visiting another view can't lose what's typed. */}

@@ -122,12 +122,18 @@ function ScheduleQueue({
   now,
   onStories,
   onRefresh,
+  listVersion,
+  readListVersion,
 }: {
   stories: readonly OwnerStorySummary[];
   now: number;
   onStories: (stories: OwnerStorySummary[]) => void;
   /** Reads the list again, after a schedule that stopped partway; true when it came. */
   onRefresh: () => Promise<boolean>;
+  /** How many whole lists have landed, read or answered: a fresh one moves it. */
+  listVersion: number;
+  /** The same count read right now, past any render still to come. */
+  readListVersion: () => number;
 }) {
   const [date, setDate] = useState("");
   const [plan, setPlan] = useState<ScheduledRelease[] | null>(null);
@@ -135,17 +141,23 @@ function ScheduleQueue({
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
   // A save that stopped partway, or whose outcome isn't known, keeps its plan on
-  // screen to finish as planned. `checked` once the list has been read again
-  // since, so what went in is known; `stopNote` says what the save got to, and
-  // `readError` that the list couldn't be read back.
-  const [stopped, setStopped] = useState(false);
-  const [checked, setChecked] = useState(false);
-  const [checking, setChecking] = useState(false);
-  const [stopNote, setStopNote] = useState<string | null>(null);
-  const [readError, setReadError] = useState<string | null>(null);
-  // Bumped whenever a plan is left or stops again, so a read of the list that
-  // comes back for an earlier one changes nothing.
+  // screen to finish as planned. `stoppedAt` is the count of whole lists landed
+  // when it stopped: once a newer list has landed (read here, by the portal's
+  // own retry, or a reorder's answer), what went in is known. `stopInfo` says
+  // what the save got to; `readFailed` that this plan's last read didn't come.
+  const [stoppedAt, setStoppedAt] = useState<number | null>(null);
+  const [stopInfo, setStopInfo] = useState<{
+    saved: number;
+    total: number;
+    refused: boolean;
+  } | null>(null);
+  const [readFailed, setReadFailed] = useState(false);
+  const [reading, setReading] = useState(0);
+  // Bumped whenever a plan is left or stops again, so a read that comes back
+  // for an earlier one can't say this one's list couldn't be read.
   const generation = useRef(0);
+  const stopped = stoppedAt !== null;
+  const checked = stoppedAt !== null && listVersion > stoppedAt;
   const [includeUnreviewed, setIncludeUnreviewed] = useState(false);
 
   const queue = useMemo(() => unreleasedWeekly(stories, now), [stories, now]);
@@ -199,10 +211,9 @@ function ScheduleQueue({
   /** Leaves any half-saved plan behind: what's on screen is a new start. */
   const leaveStopped = () => {
     generation.current += 1;
-    setStopped(false);
-    setChecked(false);
-    setStopNote(null);
-    setReadError(null);
+    setStoppedAt(null);
+    setStopInfo(null);
+    setReadFailed(false);
   };
 
   useEffect(() => {
@@ -215,18 +226,28 @@ function ScheduleQueue({
 
   const recheck = async () => {
     const asked = generation.current;
-    setChecking(true);
-    setReadError(null);
+    setReading((n) => n + 1);
+    setReadFailed(false);
     const ok = await onRefresh();
-    setChecking(false);
-    if (asked !== generation.current) return;
-    setChecked(ok);
-    setReadError(
-      ok
-        ? null
-        : "The list couldn't be read again, so which dates went in isn't known yet. Check again before saving the rest."
-    );
+    setReading((n) => n - 1);
+    if (!ok && asked === generation.current) setReadFailed(true);
   };
+
+  const stopNote = (() => {
+    if (!stopInfo) return null;
+    const { saved, total, refused } = stopInfo;
+    const got =
+      saved > 0
+        ? `${saved} of ${total} dates were saved before it stopped. `
+        : refused
+          ? "None of these dates went in. "
+          : checked
+            ? ""
+            : "It isn't known yet which dates went in. ";
+    return checked
+      ? `${got}Save the other dates below to finish: each keeps the date it was planned for.`
+      : `${got}Once the list has been read again, save the other dates below to finish: each keeps the date it was planned for.`;
+  })();
 
   /** Asks before a half-saved plan is dropped; true to go ahead. */
   const dropStopped = () =>
@@ -283,17 +304,8 @@ function ScheduleQueue({
     const refused = failure instanceof PortalError && failure.status >= 400 && failure.status < 500;
     if (saved === 0 && refused && !stopped) return;
     generation.current += 1;
-    setStopped(true);
-    setChecked(false);
-    const got =
-      saved > 0
-        ? `${saved} of ${toSend.length} dates were saved before it stopped.`
-        : refused
-          ? "None of these dates went in."
-          : "It isn't known yet which dates went in.";
-    setStopNote(
-      `${got} Once the list has been read again, save the other dates below to finish: each keeps the date it was planned for.`
-    );
+    setStoppedAt(readListVersion());
+    setStopInfo({ saved, total: toSend.length, refused });
     void recheck();
   };
 
@@ -327,6 +339,7 @@ function ScheduleQueue({
               <input
                 type="checkbox"
                 checked={includeUnreviewed}
+                disabled={saving}
                 className="size-5"
                 onChange={(e) => {
                   setIncludeUnreviewed(e.target.checked);
@@ -344,6 +357,7 @@ function ScheduleQueue({
               {...props}
               type="date"
               value={date}
+              disabled={saving}
               onChange={(e) => {
                 if (!dropStopped()) return;
                 setDate(e.target.value);
@@ -357,7 +371,7 @@ function ScheduleQueue({
         <Button
           type="button"
           variant="outline"
-          disabled={!date || chosen.length === 0}
+          disabled={saving || !date || chosen.length === 0}
           onClick={preview}
         >
           Preview the dates
@@ -372,9 +386,10 @@ function ScheduleQueue({
             {stopNote}
           </p>
         ) : null}
-        {readError ? (
+        {stopped && !checked && readFailed ? (
           <p role="alert" className="text-sm text-danger">
-            {readError}
+            The list couldn&apos;t be read again, so which dates went in isn&apos;t known yet. Check
+            again before saving the rest.
           </p>
         ) : null}
         {done ? (
@@ -404,7 +419,7 @@ function ScheduleQueue({
               <Button
                 type="button"
                 variant="outline"
-                disabled={checking}
+                disabled={reading > 0}
                 onClick={() => void recheck()}
               >
                 Check what was saved
@@ -621,6 +636,9 @@ interface StoriesViewProps {
   onEdit: (ep: number | null) => void;
   onStories: (stories: OwnerStorySummary[]) => void;
   onRetry: () => Promise<boolean>;
+  /** How many whole lists have landed, and the same count read right now. */
+  listVersion: number;
+  readListVersion: () => number;
 }
 
 type Section = "scheduled" | "drafts" | "released";
@@ -638,6 +656,8 @@ export function StoriesView({
   onEdit,
   onStories,
   onRetry,
+  listVersion,
+  readListVersion,
 }: StoriesViewProps) {
   const [now, setNow] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -831,7 +851,14 @@ export function StoriesView({
           </div>
 
           <QueueNotice stories={stories} now={now} />
-          <ScheduleQueue stories={stories} now={now} onStories={onStories} onRefresh={onRetry} />
+          <ScheduleQueue
+            stories={stories}
+            now={now}
+            onStories={onStories}
+            onRefresh={onRetry}
+            listVersion={listVersion}
+            readListVersion={readListVersion}
+          />
 
           <section aria-labelledby="scheduled-heading" className="space-y-2">
             <h2 id="scheduled-heading" className="font-semibold text-text">
