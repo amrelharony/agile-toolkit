@@ -2,9 +2,44 @@
 
 import { useEffect, type RefObject } from "react";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
+import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import type { Camera } from "@/lib/geometry/bbox";
 
 type ObjectLike = { id: string; x: number; y: number; w: number; h: number; z: number };
+
+/** The selection's property bar (PropertyPanel's BarFrame). */
+const BAR_SELECTOR = "[data-board-bar]";
+
+/** What Tab lands on in the bar: shown, enabled controls, a radiogroup once. */
+export function barTabStops(bar: Element): HTMLElement[] {
+  return Array.from(
+    bar.querySelectorAll<HTMLElement>("button, input, select, textarea, [tabindex]")
+  ).filter((el) => {
+    if (el.tabIndex < 0 || (el as HTMLButtonElement).disabled) return false;
+    // Hidden by a pointer's class (the touch-only buttons with a mouse).
+    for (let node: Element | null = el; node && node !== bar; node = node.parentElement) {
+      if (getComputedStyle(node).display === "none") return false;
+    }
+    return true;
+  });
+}
+
+/**
+ * F6 / Alt+F10: focus into the selection's property bar, on its pressed
+ * control or its first. False when there's no bar in view (nothing
+ * selected, or a compact board's, hidden there), so the key is the
+ * browser's.
+ */
+export function focusBoardBar(viewport: HTMLElement | null): boolean {
+  const bar = viewport?.querySelector<HTMLElement>(BAR_SELECTOR);
+  if (!bar || getComputedStyle(bar).display === "none") return false;
+  const stops = barTabStops(bar);
+  const target =
+    stops.find((el) => el.matches('[aria-pressed="true"], [aria-checked="true"]')) ?? stops[0];
+  if (!target) return false;
+  target.focus();
+  return true;
+}
 
 /**
  * Tab / Shift+Tab to cycle through objects in z-order (a11y).
@@ -21,6 +56,11 @@ type ObjectLike = { id: string; x: number; y: number; w: number; h: number; z: n
  * trapping keyboard users away from the toolbars, header and sidebar
  * (WCAG 2.1.2). Tabbing past the last object (or Shift+Tab before the
  * first) clears the selection and lets focus leave the board normally.
+ *
+ * In the selection's property bar (reached with F6 or Alt+F10, or a
+ * click), Tab and Shift+Tab go round its controls instead, as a dialog's
+ * do: they used to select the next object, which swapped the bar for
+ * another. Escape there takes focus back to the board, selection kept.
  */
 export function useTabNavigation(params: {
   objects: readonly ObjectLike[];
@@ -35,10 +75,37 @@ export function useTabNavigation(params: {
   const { objects, selection, size, camera, setSelection, setCamera, viewportRef } = params;
 
   useEffect(() => {
+    // Document, ahead of the board's window keymap, so its Escape (clear
+    // the selection) stands down for this one.
+    const onBarEscape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || escapeTakenAbove(e)) return;
+      const viewport = viewportRef.current;
+      const t = e.target as Element | null;
+      if (!viewport || !t?.closest?.(BAR_SELECTOR) || !viewport.contains(t)) return;
+      claimPanelEscape(e);
+      viewport.focus({ preventScroll: true });
+    };
+    document.addEventListener("keydown", onBarEscape);
+    return () => document.removeEventListener("keydown", onBarEscape);
+  }, [viewportRef]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // A Tab an editor used (a sticky's: its next sticky) is the editor's.
       if (e.key !== "Tab" || e.defaultPrevented) return;
       const t = e.target as HTMLElement | null;
+      const bar = t?.closest?.(BAR_SELECTOR);
+      if (bar && viewportRef.current?.contains(bar)) {
+        const stops = barTabStops(bar);
+        if (stops.length === 0) return;
+        e.preventDefault();
+        const at = stops.findIndex((el) => el === t || el.contains(t));
+        const next = e.shiftKey
+          ? stops[at <= 0 ? stops.length - 1 : at - 1]
+          : stops[at < 0 || at === stops.length - 1 ? 0 : at + 1];
+        next.focus();
+        return;
+      }
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
       const viewport = viewportRef.current;
       if (!viewport || !t || !viewport.contains(t)) return;
