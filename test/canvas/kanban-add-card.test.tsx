@@ -266,6 +266,18 @@ describe("+ Add card", () => {
     expect(within(objectEl("k1")).queryByRole("button", { name: /^Add card/ })).toBeNull();
   });
 
+  it("takes a finger's press 44 px tall, but never past the kanban's bottom edge", () => {
+    renderBoard();
+    for (const b of within(objectEl("k1")).getAllByRole("button", { name: /^Add card/ })) {
+      // 6 px over the edge, its hit area at most 6 px under it (jsdom has
+      // no layout: the classes say it).
+      expect(b.style.bottom).toBe("6px");
+      expect(b.className).toContain("pointer-coarse:before:h-[max(100%,44px/var(--board-zoom,1))]");
+      expect(b.className).toContain("pointer-coarse:before:bottom-[max(-6px,");
+      expect(b.className).not.toMatch(/before:top-/);
+    }
+  });
+
   it("is left out of an export", () => {
     renderBoard();
     for (const b of within(objectEl("k1")).getAllByRole("button", { name: /^Add card/ })) {

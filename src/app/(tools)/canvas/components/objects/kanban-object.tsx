@@ -247,6 +247,8 @@ export function KanbanObject({
               style={{
                 position: "absolute",
                 left: i * colW + 6,
+                // Its finger's hit area reaches this far under it, and no
+                // further (WORLD_ROW_TOUCH_HIT_CLASS): the kanban's edge.
                 bottom: 6,
                 width: Math.max(0, colW - 12),
                 height: 24,

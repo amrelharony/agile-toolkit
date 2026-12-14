@@ -46,11 +46,14 @@ export const WORLD_TOUCH_HIT_PAIR_SECOND_CLASS =
 /**
  * A wide, short control in the world layer (a kanban column's "+ Add
  * card"): its hit area TOUCH_HIT_PX tall on screen at the board's zoom,
- * centred on its height, never under its own size, and as wide as it is.
+ * never under its own size, and as wide as it is. It grows about its
+ * middle, but never more than 6 px under it (the button's inset from the
+ * kanban's bottom edge, kanban-object), so zoomed out it stays inside the
+ * kanban and a press on bare board under it pans the board, as it looks.
  * The 44 is TOUCH_HIT_PX.
  */
 export const WORLD_ROW_TOUCH_HIT_CLASS =
-  "pointer-coarse:before:absolute pointer-coarse:before:content-[''] pointer-coarse:before:inset-x-0 pointer-coarse:before:top-[calc((100%_-_max(100%,44px/var(--board-zoom,1)))/2)] pointer-coarse:before:h-[max(100%,44px/var(--board-zoom,1))]";
+  "pointer-coarse:before:absolute pointer-coarse:before:content-[''] pointer-coarse:before:inset-x-0 pointer-coarse:before:bottom-[max(-6px,(100%_-_max(100%,44px/var(--board-zoom,1)))/2)] pointer-coarse:before:h-[max(100%,44px/var(--board-zoom,1))]";
 
 /**
  * Where a WORLD_TOUCH_HIT_PAIR takes a finger's presses, on screen: `pair`
