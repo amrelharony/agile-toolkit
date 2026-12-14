@@ -196,7 +196,7 @@ function WeeklyStoryPage({
       />
       <VisitRecorder path="/comics" />
       <div className="space-y-4">
-        <ComicPanels panels={story.panels} title={title} />
+        <ComicPanels panels={story.panels} title={title} layout="strip" />
         {readable ? (
           <LoveButton ep={ep} initialLoves={totals.loves} initialReaders={totals.readers} />
         ) : null}

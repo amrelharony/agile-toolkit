@@ -125,7 +125,7 @@ function EarlyStory({ story }: { story: Story }) {
       description={`Episode ${story.ep}, by Amr Elharony. ${releaseDayLabel(story.releaseAt)}`}
     >
       <div className="space-y-4">
-        <ComicPanels panels={story.panels} title={story.title} />
+        <ComicPanels panels={story.panels} title={story.title} layout="strip" />
         <EpisodeNotes lesson={story.lesson} question={story.squadQuestion} />
         {readable ? <SeenAtWork ep={story.ep} /> : null}
         {story.tryAction ? (

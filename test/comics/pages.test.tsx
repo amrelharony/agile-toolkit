@@ -103,6 +103,32 @@ const STORY: Story = {
   updatedAt: "2026-10-26T07:00:00.000Z",
 };
 
+/** A weekly edition's panel: one file at its own size, so the overlay shows the page's file. */
+const editionPanel = (n: number, width: number, height: number) => ({
+  pathFull: `stories/31/p${n}.webp`,
+  pathSmall: `stories/31/p${n}.webp`,
+  width,
+  height,
+  alt: `Edition panel ${n}.`,
+  dialogue: [{ speaker: "Dina", line: `Line ${n}.` }],
+  signs: [],
+});
+
+/** A 4-panel weekly edition, drawn as a 2 x 2 of near-square panels. */
+const EDITION: Story = {
+  ...STORY,
+  ep: 31,
+  title: "Who Owns the Handover?",
+  sourceId: "AAW-004",
+  tryAction: "Name one owner for each handover.",
+  panels: [
+    editionPanel(1, 622, 624),
+    editionPanel(2, 618, 624),
+    editionPanel(3, 622, 621),
+    editionPanel(4, 618, 621),
+  ],
+};
+
 const summary = (ep: number, title: string, extra: Partial<StorySummary> = {}): StorySummary => ({
   ep,
   title,
@@ -202,14 +228,26 @@ describe("a book episode", () => {
     expect(pictures[0].getAttribute("srcset")).toBeNull();
     expect(pictures[0].getAttribute("loading")).toBe("eager");
     expect(pictures[1].getAttribute("loading")).toBe("lazy");
+    // The poster's square panels keep the plain grid, never a weekly strip's frame or cap.
+    const region = screen.getByRole("region", { name: "Comic panels" });
+    expect(region.className).toBe("space-y-3");
+    expect(region.hasAttribute("style")).toBe(false);
+    expect(region.querySelector("ol")!.className).toBe("grid list-none gap-3 sm:grid-cols-2");
   });
 
   it("opens a panel full screen at its larger size", async () => {
     render(await ComicStoryPage(params(12)));
     fireEvent.click(screen.getByRole("button", { name: "Open panel 2 of 4 full screen" }));
     const dialog = screen.getByRole("dialog", { name: /panel 2 of 4/ });
-    expect(within(dialog).getByRole("img").getAttribute("src")).toBe(
-      `${STORAGE}${POSTER_ART[12].panels[1].full}`
+    const img = within(dialog).getByRole("img");
+    expect(img.getAttribute("src")).toBe(`${STORAGE}${POSTER_ART[12].panels[1].full}`);
+    // A square poster panel still fills an upright phone and pans: it's a 1536 px file.
+    expect(img.className.split(/\s+/)).toEqual(
+      expect.arrayContaining([
+        "max-sm:portrait:h-full",
+        "max-sm:portrait:max-w-none",
+        "max-sm:portrait:shrink-0",
+      ])
     );
   });
 
@@ -452,13 +490,13 @@ describe("the story reader", () => {
     expect(img.hasAttribute("srcset")).toBe(false);
   });
 
-  it("opens on the first panel at high priority and leaves the rest lazy", async () => {
+  it("loads every strip panel with the page, the first at high priority", async () => {
     render(await ComicStoryPage(params(30)));
     const first = screen.getByAltText("Dina holds a thick folder at her desk.");
     expect(first.getAttribute("loading")).toBe("eager");
     expect(first.getAttribute("fetchpriority")).toBe("high");
     const second = screen.getByAltText("Amr shrugs by the printer.");
-    expect(second.getAttribute("loading")).toBe("lazy");
+    expect(second.getAttribute("loading")).toBe("eager");
     expect(second.hasAttribute("fetchpriority")).toBe(false);
   });
 
@@ -473,13 +511,36 @@ describe("the story reader", () => {
     );
   });
 
-  it("the transcript button only shows what's already there", async () => {
+  it("the transcript button under the art shows the words in one block screen readers skip", async () => {
     render(await ComicStoryPage(params(30)));
-    fireEvent.click(screen.getByRole("button", { name: "Show transcript" }));
-    expect(screen.getByText("Where did the notes go?").closest("figcaption")?.className).not.toBe(
-      "sr-only"
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Hide transcript" }));
+    const region = screen.getByRole("region", { name: "Comic panels" });
+    const toggle = within(region).getByRole("button", { name: "Transcript" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    // Under the art, not above it.
+    const list = region.querySelector("ol")!;
+    expect(list.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.querySelector("[data-transcript]")).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    // The captions already read the words out, so the block isn't read again.
+    expect(toggle.hasAttribute("aria-controls")).toBe(false);
+    const block = document.querySelector<HTMLElement>('[data-transcript][aria-hidden="true"]')!;
+    expect(block).toBeTruthy();
+    expect(toggle.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(block).getByText("Panel 1")).toBeTruthy();
+    expect(within(block).getByText("Where did the notes go?")).toBeTruthy();
+    expect(within(block).getByText("Amr shrugs by the printer.")).toBeTruthy();
+    expect(block.querySelector("a, button, input, [tabindex]")).toBeNull();
+    // Each caption stays as it was, for screen readers.
+    const captions = Array.from(region.querySelectorAll("figcaption"));
+    expect(captions).toHaveLength(2);
+    expect(captions.every((caption) => caption.className === "sr-only")).toBe(true);
+    expect(within(captions[0]).getByText("Where did the notes go?")).toBeTruthy();
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelector("[data-transcript]")).toBeNull();
     expect(screen.getByText("Where did the notes go?").closest("figcaption")?.className).toBe(
       "sr-only"
     );
@@ -732,6 +793,151 @@ describe("the story reader", () => {
     expect(meta.openGraph?.images).toEqual([
       "https://ref.supabase.co/storage/v1/object/public/comic-panels/stories/30/share.jpg",
     ]);
+  });
+});
+
+describe("a weekly story's strip, as drawn", () => {
+  beforeEach(() => {
+    h.story = EDITION;
+    h.released = [30, 31, 33];
+  });
+
+  const region = () => screen.getByRole("region", { name: "Comic panels" });
+  const classesOf = (el: Element) => el.className.split(/\s+/);
+
+  it("frames four near-square panels as one 2 x 2, capped to fit a laptop's screen", async () => {
+    render(await ComicStoryPage(params(31)));
+    const list = region().querySelector("ol")!;
+    // Row by row, so the panels read 1 2 / 3 4 as drawn.
+    expect(classesOf(list)).toEqual(
+      expect.arrayContaining(["panel", "grid", "gap-2", "bg-white", "p-2", "sm:grid-cols-2"])
+    );
+    // One frame round the lot, and none round each panel; nothing clips a focus ring.
+    expect(classesOf(list)).not.toContain("overflow-hidden");
+    const buttons = within(region()).getAllByRole("button", { name: /^Open panel \d of 4/ });
+    expect(buttons).toHaveLength(4);
+    for (const button of buttons) expect(classesOf(button)).not.toContain("panel");
+    // The cap is the strip's own shape, so the whole 2 x 2 fits under the header.
+    expect(classesOf(region())).toEqual(
+      expect.arrayContaining([
+        "mx-auto",
+        "max-w-[48rem]",
+        "md-fine:max-w-[min(48rem,calc((100svh-var(--header-h,56px)-1.5rem)*var(--strip-ratio,1)))]",
+      ])
+    );
+    expect(region().style.getPropertyValue("--strip-ratio")).toBe("0.996");
+  });
+
+  it("loads all four with the page, only the first at high priority, each at its real size", async () => {
+    render(await ComicStoryPage(params(31)));
+    const pictures = within(region()).getAllByRole("img");
+    expect(pictures.map((img) => img.getAttribute("loading"))).toEqual([
+      "eager",
+      "eager",
+      "eager",
+      "eager",
+    ]);
+    expect(pictures.map((img) => img.getAttribute("fetchpriority"))).toEqual([
+      "high",
+      null,
+      null,
+      null,
+    ]);
+    expect(pictures.map((img) => [img.getAttribute("width"), img.getAttribute("height")])).toEqual(
+      EDITION.panels.map((p) => [String(p.width), String(p.height)])
+    );
+    expect(pictures.every((img) => !img.hasAttribute("srcset") && !img.hasAttribute("sizes"))).toBe(
+      true
+    );
+    expect(pictures.every((img) => img.className === "h-auto w-full")).toBe(true);
+  });
+
+  it("lays two panels out as a pair in the frame", async () => {
+    h.story = { ...STORY, ep: 31 };
+    render(await ComicStoryPage(params(31)));
+    expect(classesOf(region().querySelector("ol")!)).toEqual(
+      expect.arrayContaining(["panel", "bg-white", "sm:grid-cols-2"])
+    );
+    expect(region().style.getPropertyValue("--strip-ratio")).toBe("3.000");
+  });
+
+  it("shows one wide panel on its own, and its overlay still fills an upright phone", async () => {
+    h.story = { ...EDITION, panels: [editionPanel(1, 1672, 941)] };
+    render(await ComicStoryPage(params(31)));
+    expect(region().querySelector("ol")!.className).toBe("grid list-none");
+    expect(region().style.getPropertyValue("--strip-ratio")).toBe("1.777");
+    const button = within(region()).getByRole("button", { name: "Open panel 1 of 1 full screen" });
+    expect(classesOf(button)).toContain("panel");
+
+    fireEvent.click(button);
+    const img = within(screen.getByRole("dialog")).getByRole("img");
+    expect(classesOf(img)).toEqual(
+      expect.arrayContaining([
+        "max-sm:portrait:h-full",
+        "max-sm:portrait:max-w-none",
+        "max-sm:portrait:shrink-0",
+      ])
+    );
+    fireEvent.keyDown(document, { key: "Escape" });
+  });
+
+  it("keeps today's grid, uncapped, for an older story's four 3:2 panels", async () => {
+    h.story = {
+      ...STORY,
+      ep: 31,
+      panels: [1, 2, 3, 4].map((n) => ({
+        ...STORY.panels[0],
+        pathFull: `stories/31/${n}-1536.webp`,
+        pathSmall: `stories/31/${n}-768.webp`,
+        alt: `Old panel ${n}.`,
+      })),
+    };
+    render(await ComicStoryPage(params(31)));
+    expect(region().className).toBe("space-y-3");
+    expect(region().hasAttribute("style")).toBe(false);
+    expect(region().querySelector("ol")!.className).toBe("grid list-none gap-3 sm:grid-cols-2");
+    const pictures = within(region()).getAllByRole("img");
+    expect(pictures.map((img) => img.getAttribute("loading"))).toEqual([
+      "eager",
+      "lazy",
+      "lazy",
+      "lazy",
+    ]);
+  });
+
+  it("fits a square panel to the screen full screen, from the file the page already has", async () => {
+    render(await ComicStoryPage(params(31)));
+    const inPage = screen.getByAltText("Edition panel 1.").getAttribute("src");
+    fireEvent.click(screen.getByRole("button", { name: "Open panel 1 of 4 full screen" }));
+    const img = within(screen.getByRole("dialog")).getByRole("img");
+    expect(img.getAttribute("src")).toBe(inPage);
+    const classes = classesOf(img);
+    // No panning: filling the height would only blow a 620 px file up.
+    for (const pan of [
+      "max-sm:portrait:h-full",
+      "max-sm:portrait:max-w-none",
+      "max-sm:portrait:shrink-0",
+    ]) {
+      expect(classes).not.toContain(pan);
+    }
+    expect(classes).toEqual(
+      expect.arrayContaining(["m-auto", "max-h-full", "max-w-full", "object-contain"])
+    );
+    fireEvent.keyDown(document, { key: "Escape" });
+  });
+
+  it("swipes straight on from a fitted panel", async () => {
+    render(await ComicStoryPage(params(31)));
+    fireEvent.click(screen.getByRole("button", { name: "Open panel 1 of 4 full screen" }));
+    const dialog = screen.getByRole("dialog");
+    const scroller = within(dialog).getByRole("img").parentElement!;
+    // Fitted, so nothing to pan: both edges are open at once.
+    Object.defineProperty(scroller, "scrollWidth", { configurable: true, value: 360 });
+    Object.defineProperty(scroller, "clientWidth", { configurable: true, value: 360 });
+    fireEvent.touchStart(scroller, { touches: [{ clientX: 300, clientY: 300 }] });
+    fireEvent.touchEnd(scroller, { touches: [], changedTouches: [{ clientX: 100, clientY: 300 }] });
+    expect(within(dialog).getByRole("img").getAttribute("alt")).toBe("Edition panel 2.");
+    fireEvent.keyDown(document, { key: "Escape" });
   });
 });
 

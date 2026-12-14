@@ -29,3 +29,11 @@ export function artLoading(first: boolean) {
     ? ({ loading: "eager", fetchPriority: "high" } as const)
     : ({ loading: "lazy" } as const);
 }
+
+/**
+ * A weekly strip's panels (four at most) are all the story, so they all load
+ * with the page; the first, what it opens on, at high priority.
+ */
+export function stripArtLoading(index: number) {
+  return index === 0 ? artLoading(true) : ({ loading: "eager" } as const);
+}
