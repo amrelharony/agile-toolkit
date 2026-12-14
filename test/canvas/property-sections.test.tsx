@@ -119,8 +119,8 @@ describe("separators", () => {
   const cases: [string, WhiteboardObject[], number][] = [
     // colour | size | A | ⋯
     ["a sticky", [stickyFixture()], 3],
-    // fill | stroke | width + dashed | tags
-    ["a shape", [shapeFixture()], 3],
+    // fill | stroke | width + dashed | A | tags
+    ["a shape", [shapeFixture()], 4],
     // colour | size | font | bold + align | tags
     ["a text", [textFixture()], 4],
     // stroke | width + dashed | routing + arrows | tags
@@ -641,10 +641,64 @@ describe("pressed states", () => {
       connectorFixture(),
       freehandFixture(),
     ]);
+    // One ring chip, its swatches in a popover.
+    fireEvent.click(screen.getByRole("button", { name: /^Stroke: / }));
     expect(screen.getAllByRole("group", { name: "Stroke" })).toHaveLength(1);
+    // No None for a line, a connector or a pen stroke: they'd vanish.
+    expect(screen.queryByRole("button", { name: "Stroke None" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Stroke Red" }));
     expect(onPatch).toHaveBeenCalledTimes(1);
     expect(onPatch.mock.calls[0][0]).toHaveLength(4);
+  });
+});
+
+describe("a shape's stroke and text colour", () => {
+  it("offers None for a shape's outline, and shows the stroke as a ring chip", () => {
+    const onPatch = renderBar([shapeFixture("rect", { stroke: "#f87171" })]);
+    const chip = screen.getByRole("button", { name: "Stroke: Red" });
+    expect(chip.querySelector("[data-stroke-ring]")).not.toBeNull();
+    // The nine swatches aren't nine tab stops on the bar any more.
+    expect(within(strip()).queryByRole("button", { name: "Stroke Red" })).toBeNull();
+    fireEvent.click(chip);
+    fireEvent.click(screen.getByRole("button", { name: "Stroke None" }));
+    expect(onPatch).toHaveBeenCalledWith([
+      { id: expect.any(String), patch: { stroke: "transparent" } },
+    ]);
+  });
+
+  it("presses None for a shape with no outline", () => {
+    renderBar([shapeFixture("rect", { stroke: "transparent" })]);
+    fireEvent.click(screen.getByRole("button", { name: "Stroke: None" }));
+    expect(screen.getByRole("button", { name: "Stroke None" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+  });
+
+  it("sets a shape's text colour with its A, and Auto takes it off", () => {
+    const shape = shapeFixture("rect", { content: "Decide", contentColor: "#0b0f17" });
+    const onPatch = renderBar([shape]);
+    fireEvent.click(screen.getByRole("button", { name: "Text colour: Black" }));
+    const swatches = screen.getByRole("group", { name: "Text colour" });
+    expect(within(swatches).getByRole("button", { name: "Text colour Black" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    fireEvent.click(within(swatches).getByRole("button", { name: "Text colour White" }));
+    expect(onPatch).toHaveBeenLastCalledWith([
+      { id: shape.id, patch: { contentColor: "#ffffff" } },
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Text colour: Black" }));
+    fireEvent.click(screen.getByRole("button", { name: "Text colour Auto" }));
+    expect(onPatch).toHaveBeenLastCalledWith([
+      { id: shape.id, patch: { contentColor: undefined } },
+    ]);
+  });
+
+  it("names a shape's A apart from a sticky's beside it", () => {
+    renderBar([stickyFixture(), shapeFixture()], { actions: actionsMock() });
+    expect(screen.getByRole("button", { name: "Text colour: Auto" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Shape text colour: Auto" })).toBeInTheDocument();
   });
 });
 

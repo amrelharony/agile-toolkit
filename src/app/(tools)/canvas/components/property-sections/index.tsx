@@ -14,7 +14,7 @@
  *
  * What's editable per type:
  *   sticky    → color (pastels), textColor ("A"), fontSize (Auto/S–XL), fontFamily
- *   shape     → fill, stroke, strokeWidth, dashed
+ *   shape     → fill, stroke (None too), strokeWidth, dashed, contentColor ("A")
  *   text      → color, fontSize (S–XL), fontWeight, align, fontFamily
  *   line/arrow→ stroke, strokeWidth, dashed
  *   connector → stroke, strokeWidth, dashed, routing, arrowStart, arrowEnd
@@ -63,6 +63,7 @@ import {
   DashedToggle,
   FrameFillSection,
   ShapeFillSection,
+  ShapeInkSection,
   StrokeColorSection,
   StrokeWidthSection,
 } from "./paint-sections";
@@ -218,6 +219,14 @@ export const PROPERTY_SECTIONS: readonly PropertySectionDef[] = [
     render: (p) => <StickyInkSection {...p} />,
   },
   {
+    // A shape's "A", beside a sticky's in a mixed selection.
+    id: "shapeInk",
+    group: "ink",
+    title: (s) => (s.stickies.length > 0 ? "Shape text colour" : "Text colour"),
+    when: (s) => s.shapes.length > 0,
+    render: (p) => <ShapeInkSection {...p} />,
+  },
+  {
     id: "font",
     group: "font",
     title: () => "Font",
@@ -313,17 +322,17 @@ export const PROPERTY_SECTIONS: readonly PropertySectionDef[] = [
  * with a sticky's random pick and a connector's Reconnect. A ratchet: the
  * test holds each bar to it, so a new control takes another's place or
  * goes in a menu, and a number only goes down. A sticky's is the compact
- * bar: colour, size, custom size, text colour, the pick and ⋯. The rest
- * are what they are today: one per swatch (the next rounds fold those
- * into chips).
+ * bar: colour, size, custom size, text colour, the pick and ⋯. The stroke
+ * is one ring chip for every stroked kind; the rest are what they are
+ * today: one per swatch (the next rounds fold those into chips).
  */
 export const BAR_BUDGET = {
   sticky: 6,
-  shape: 27,
+  shape: 20,
   text: 17,
-  line: 17,
-  connector: 22,
-  freehand: 16,
+  line: 9,
+  connector: 14,
+  freehand: 8,
   frame: 13,
   card: 13,
   timer: 8,

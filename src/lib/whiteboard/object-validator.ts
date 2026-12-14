@@ -242,6 +242,8 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
   if (!optColor(r.stroke)) return false;
   if (!optColor(r.fill)) return false;
   if (!optColor(r.textColor)) return false;
+  // A shape's text colour (its "A").
+  if (!optColor(r.contentColor)) return false;
   // fontFamily reaches inline styles too. CSS injection here is less
   // dangerous (font-family doesn't accept url()), but a value like
   // `serif; background-image: url(...)` still works. Restrict to a
