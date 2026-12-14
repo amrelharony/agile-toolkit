@@ -11,9 +11,9 @@ import { TIMER_CLOCK_FIELDS } from "./widget-use";
  * recorded (their Touch): that stays as it is, their edit kept, and the
  * toast says so when the object was one the step changed ("1 kept: Sam
  * changed it"). So does what a connector of theirs joins, though this
- * person made it since. Alone, nothing is a teammate's, and the board comes back
- * as the whole copy did before: only what changed is written, so only that
- * goes out to peers, one version on.
+ * person made it since. Alone, nothing is a teammate's, and the board
+ * comes back as the whole copy did before: only what changed is written,
+ * so only that goes out to peers, one version on.
  *
  * Pure: the hook keeps the teammates' changes as they land
  * (lib/whiteboard/remote-changes) and writes the result.
