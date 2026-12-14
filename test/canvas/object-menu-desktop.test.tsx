@@ -224,6 +224,40 @@ describe("a right-click on an object", () => {
   });
 });
 
+describe("a Mac's Ctrl+click", () => {
+  // Its press is the left button's, with Ctrl held.
+  const CTRL_CLICK = { button: 0, buttons: 1, ctrlKey: true };
+
+  beforeEach(() => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+  });
+
+  it("is a right-click: the menu for what it's on, not one more in the selection", () => {
+    setBoard([s1, s2], ["s1"]);
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    const e = rightClick(objectEl("s2"), 450, 350, CTRL_CLICK);
+    expect(e.defaultPrevented).toBe(true);
+    expect(state().selection).toEqual(["s2"]);
+    expect(screen.getByRole("menu", { name: "Object actions" })).toBeInTheDocument();
+  });
+
+  it("on what's selected keeps it selected, and opens its menu", () => {
+    setBoard([s1, s2], ["s1"]);
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    rightClick(objectEl("s1"), 150, 150, CTRL_CLICK);
+    expect(state().selection).toEqual(["s1"]);
+    expect(screen.getByRole("menu", { name: "Object actions" })).toBeInTheDocument();
+  });
+
+  it("on bare board does as a right-click there does: its press isn't a Ctrl-marquee", () => {
+    setBoard([s1, s2], ["s1"]);
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    rightClick(board(), 650, 80, CTRL_CLICK);
+    expect(state().selection).toEqual([]);
+    expect(screen.getByRole("menu", { name: "Board actions" })).toBeInTheDocument();
+  });
+});
+
 describe("Open link", () => {
   it("opens a link card's address in a new tab that can't reach back", () => {
     const card = cardFixture({

@@ -68,6 +68,7 @@ import { appendStrokeSamples, samplePressure, strokeSamples } from "../lib/freeh
 import { nearestThinStroke } from "../lib/thin-stroke-hit";
 import { connectorTargetAt } from "../lib/connector-pick";
 import { canvasAuthor } from "../lib/canvas-author";
+import { isMacContextClick } from "../lib/secondary-click";
 import {
   CARD_DEFAULT,
   FRAME_DEFAULT,
@@ -1046,8 +1047,10 @@ export function useCanvasPointerMachine(params: {
           return;
         }
         // Start a marquee — additive when shift is held. Alt-drag = lasso.
+        // A Mac's Ctrl+click is its right-click, which opens the board
+        // menu: its press is the right button's, not an added marquee.
         const world = clientToWorld(e.clientX, e.clientY);
-        const additive = e.shiftKey || e.metaKey || e.ctrlKey;
+        const additive = e.shiftKey || e.metaKey || (e.ctrlKey && !isMacContextClick(e));
         const lasso = e.altKey;
         if (!additive) clearSelection();
         if (lasso) {

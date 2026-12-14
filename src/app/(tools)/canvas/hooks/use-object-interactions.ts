@@ -37,6 +37,7 @@ import { canReconnectTo, isConnectable } from "../lib/connector-pick";
 import { canvasAuthor } from "../lib/canvas-author";
 import { makeConnector } from "../lib/create-object";
 import { lockedHintOnce, passPressToBoard, pressPassesLocked } from "../lib/locked-background";
+import { isMacContextClick } from "../lib/secondary-click";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { BoardTap } from "./use-canvas-pointer-machine";
 
@@ -357,7 +358,9 @@ export function useObjectInteractions(params: {
         return;
       }
 
-      const additive = e.shiftKey || e.metaKey || e.ctrlKey;
+      // A Mac's Ctrl+click is its right-click (it opens the object menu),
+      // so it selects as the right button's press does.
+      const additive = e.shiftKey || e.metaKey || (e.ctrlKey && !isMacContextClick(e));
       const touch = e.pointerType === "touch";
       const selectMore = useBoardChromeStore.getState().selectMore;
       // Group selection expansion: clicking any member of a group
