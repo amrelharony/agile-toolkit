@@ -64,9 +64,11 @@ export type ActionItem = {
  *     patch flow as translate.
  *
  *   - **Extract action items**: scan selected objects (or the
- *     whole board when nothing useful is selected), parse `[{title,
- *     ownerId, ownerName, targetTool}]`, hand to the parent which
- *     drops a column of cards on the canvas.
+ *     whole board when nothing useful is selected), with the team's
+ *     members for owners, parse `[{title, ownerId, ownerName,
+ *     targetTool}]`, hand to the parent which drops a column of cards
+ *     on the canvas and opens Send to… for them, the AI's suggested
+ *     tool chosen.
  *
  * The section hides itself when there's no selection to act on.
  */
@@ -124,7 +126,9 @@ export function AiSelectionActions({
     // don't accidentally rewrite the whole board.
     const targets = selectedObjects.length > 0 ? selectedObjects : allObjects;
     if (targets.length === 0) return;
-    armRun("extract", extractActionItemsPrompt(targets).prompt);
+    // The workspace as it is now (its team), so the AI can suggest an owner
+    // for each action from the team's members.
+    armRun("extract", extractActionItemsPrompt(targets, useWorkspaceStore.getState()).prompt);
   };
 
   if (selection.length === 0 && !isReady) {

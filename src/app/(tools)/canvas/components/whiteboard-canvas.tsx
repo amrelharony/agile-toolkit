@@ -140,6 +140,7 @@ import { SendToDialog } from "./send-to-dialog";
 import { useCanvasSentLinks } from "../hooks/use-canvas-sent-links";
 import {
   isSendable,
+  mostSuggestedRoute,
   sendActivityLabel,
   sentBadges,
   type CanvasSendRouteId,
@@ -1183,8 +1184,10 @@ export function WhiteboardCanvas({
    * for each action item. Cards land to the RIGHT of the selection
    * bbox (or right of the viewport centre when selection is empty)
    * so they sit next to the source material without overlapping it.
-   * The owner name lands in `card.assignee`; targetTool is captured
-   * in card.sourceRef so a future "push to backlog" flow can use it.
+   * The owner lands in `card.assignee`: the team member the AI picked by
+   * id (extractActionItemsPrompt has the team), else the name it gave.
+   * Then Send to… opens for the new cards, with the tool most of them
+   * were suggested for chosen (an owner's board only).
    */
   const onApplyActionItems = useCallback(
     (
@@ -1209,27 +1212,30 @@ export function WhiteboardCanvas({
         originY = camera.y + viewH * 0.2;
       }
       const ctx = { boardId, z, author: canvasAuthor(), now: new Date().toISOString() };
+      const members = useWorkspaceStore.getState().teamMembers ?? [];
+      const ownerOf = (item: { ownerId?: string; ownerName?: string }) => {
+        const member = item.ownerId ? members.find((m) => m.id === item.ownerId) : undefined;
+        return (member?.name ?? item.ownerName ?? "").trim().slice(0, 80) || undefined;
+      };
+      // The suggested tool isn't kept on the card: a sourceRef names a
+      // live link (a "backlog" one reads as a story's), and Send to… takes
+      // the suggestion instead.
       const cards: WhiteboardObject[] = items.map((item, i) =>
         makeCard(
           nextInBatch(ctx, i),
           { x: originX, y: originY + i * (cardH + gap), w: cardW, h: cardH },
-          {
-            title: item.title,
-            assignee: item.ownerName,
-            sourceRef:
-              item.targetTool && item.targetTool !== "none"
-                ? { tool: item.targetTool, entityId: item.ownerId ?? "" }
-                : undefined,
-          }
+          { title: item.title, assignee: ownerOf(item) }
         )
       );
       pushSnapshot();
       upsertMany(cards);
-      setSelection(cards.map((c) => c.id));
+      const ids = cards.map((c) => c.id);
+      setSelection(ids);
       logActivity(
         "added",
         `AI-extracted ${cards.length} action item${cards.length === 1 ? "" : "s"}`
       );
+      if (sendEnabled) openSendTo(ids, mostSuggestedRoute(items.map((i) => i.targetTool)));
     },
     [
       readOnly,
@@ -1245,6 +1251,8 @@ export function WhiteboardCanvas({
       upsertMany,
       setSelection,
       logActivity,
+      sendEnabled,
+      openSendTo,
     ]
   );
 
