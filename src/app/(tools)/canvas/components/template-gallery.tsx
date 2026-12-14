@@ -22,7 +22,12 @@ import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import type { ObjectAuthor } from "@/lib/whiteboard/object-author";
 import type { Rect } from "@/lib/geometry/bbox";
 import { undoable } from "@/lib/utils/undoable";
-import { livePlacement, withoutLiveChildren } from "../lib/live-boards";
+import {
+  isLiveContainer,
+  liveChildrenOf,
+  livePlacement,
+  withoutLiveChildren,
+} from "../lib/live-boards";
 import { canvasAuthor } from "../lib/canvas-author";
 import { asNewObject } from "../lib/create-object";
 import { pushBoardSnapshot, takeBackBoardStep } from "../use-undo-stack";
@@ -269,16 +274,23 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
     // where a live board would go.
     const { objects, bounds } = placeTemplate(built, livePlacement(onBoard));
     const ids = objects.map((o) => o.id);
+    const liveIds = objects.filter(isLiveContainer).map((o) => o.id);
     // The canvas's Cmd+Z takes the template away too (and only it), and
     // the toast's Undo is that same step.
     const token = pushBoardSnapshot(boardId);
     undoable({
       label: `Added ${entry.name}`,
       apply: () => useWorkspaceStore.getState().upsertWhiteboardObjects(objects),
+      // What it added, and every card a live board in it (a saved Sprint
+      // board or Story map) has filled itself with since: with the board
+      // gone, nothing would take those away.
       revert: () => {
-        takeBackBoardStep(boardId, token, () =>
-          useWorkspaceStore.getState().removeWhiteboardObjects(ids)
-        );
+        takeBackBoardStep(boardId, token, () => {
+          const st = useWorkspaceStore.getState();
+          const all = st.whiteboardObjects ?? [];
+          const cards = liveIds.flatMap((id) => liveChildrenOf(id, all).map((o) => o.id));
+          st.removeWhiteboardObjects([...ids, ...cards]);
+        });
       },
     });
     log(CANVAS_ACTIONS.TEMPLATE_APPLIED, { template: entry.id, count: objects.length });

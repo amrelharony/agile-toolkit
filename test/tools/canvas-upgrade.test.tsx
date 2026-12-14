@@ -1269,6 +1269,25 @@ describe("TemplateGallery: Live boards", () => {
     expect(cards.every((o) => o.id.startsWith(`${applied1[0].id}__`))).toBe(true);
   });
 
+  it("takes a saved Sprint board back from the toast's Undo with every card it filled itself with", () => {
+    seedStore();
+    useWorkspaceStore.getState().upsertWhiteboardSavedTemplate({
+      id: "wbt_1",
+      name: "Our sprint wall",
+      objects: [{ ...sprintBoard(), boardId: "" }],
+      createdAt: T0,
+    });
+    render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: /Our sprint wall/ }));
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe("Added Our sprint wall");
+    // The board fills itself from the sprint (useLiveBoards), after the apply.
+    act(() => useWorkspaceStore.getState().upsertWhiteboardObjects(settle(boardObjects())));
+    expect(boardObjects().filter((o) => o.type === "card")).toHaveLength(5);
+    act(() => lastUndo()());
+    // No card is left behind where the board was.
+    expect(boardObjects()).toEqual([]);
+  });
+
   it("records a canvas undo step, so Cmd+Z takes away only the new board", () => {
     seedStore();
     useWorkspaceStore
