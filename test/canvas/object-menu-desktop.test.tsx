@@ -15,7 +15,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { cardFixture, stickyFixture } from "./object-fixtures";
+import { cardFixture, lineFixture, stickyFixture } from "./object-fixtures";
 import { makeConnector } from "@/app/(tools)/canvas/lib/create-object";
 import { pointerAt, stubBoardLayout } from "./touch-harness";
 import { FORCE_COMPACT_ATTR, FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
@@ -33,6 +33,7 @@ import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { toast } from "@/lib/utils/toast";
 
 const BOARD = "board-menu";
 const s1 = stickyFixture({ id: "s1", boardId: BOARD, x: 100, y: 100, w: 100, h: 100, z: 1 });
@@ -235,6 +236,56 @@ describe("a right-click on an object", () => {
       "Copy",
       "Zoom to selection",
     ]);
+  });
+});
+
+describe("Copy style and Paste style", () => {
+  beforeEach(() => {
+    vi.mocked(toast.info).mockClear();
+  });
+
+  it("put one sticky's look on others, passing a locked one by, as one undo step", () => {
+    const pink = stickyFixture({
+      id: "pink",
+      boardId: BOARD,
+      x: 100,
+      y: 400,
+      w: 100,
+      h: 100,
+      z: 3,
+      color: "#fbcfe8",
+      fontSize: 30,
+    });
+    const held = stickyFixture({ id: "held", boardId: BOARD, x: 250, y: 400, z: 4, locked: true });
+    setBoard([s1, s2, pink, held]);
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    rightClick(objectEl("pink"), 150, 450);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Copy style" }));
+    act(() => state().setSelection(["s2", "held"]));
+    rightClick(objectEl("s2"), 450, 350);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Paste style" }));
+    const find = (id: string) =>
+      (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id);
+    expect(find("s2")).toMatchObject({ color: "#fbcfe8", fontSize: 30 });
+    expect(find("held")).toMatchObject({ color: held.color });
+    expect(toast.info).toHaveBeenCalledWith("Kept 1 locked");
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    expect(find("s2")).toMatchObject({ color: s2.color });
+  });
+
+  it("says what to do with nothing copied, and when nothing selected takes the style", () => {
+    const line = lineFixture("arrow", { id: "ln", boardId: BOARD, x: 600, y: 100, w: 100, h: 0 });
+    setBoard([s1, s2, line], ["s2"]);
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    rightClick(objectEl("s2"), 450, 350);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Paste style" }));
+    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining("Copy a style first"));
+    rightClick(objectEl("s2"), 450, 350);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Copy style" }));
+    act(() => state().setSelection(["ln"]));
+    rightClick(objectEl("ln"), 650, 100);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Paste style" }));
+    expect(toast.info).toHaveBeenCalledWith("Nothing selected takes that style");
   });
 });
 
