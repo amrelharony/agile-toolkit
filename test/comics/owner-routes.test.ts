@@ -1077,6 +1077,17 @@ describe("POST /api/comics/queue/schedule", () => {
     expect(h.rows.map((r) => r.release_at)).toEqual([FUTURE, FUTURE]);
   });
 
+  it("moves a story already dated with unreviewed panels without asking again", async () => {
+    h.rows = [row(28, { release_at: FUTURE, panels: [panel({ needsReview: true })] })];
+    const later = new Date(Date.parse(FUTURE) + 7 * 86_400_000).toISOString();
+    const res = await call(
+      schedule.POST,
+      req("POST", "/", { items: [{ ep: 28, releaseAt: later }] })
+    );
+    expect(res.status).toBe(200);
+    expect(h.rows[0].release_at).toBe(later);
+  });
+
   it("won't redate a story that has been out and was unpublished", async () => {
     h.rows = [row(27, { first_released_at: PAST })];
     const res = await call(

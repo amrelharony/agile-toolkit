@@ -57,11 +57,14 @@ export interface ScheduledRelease {
 /**
  * Launch-day episodes get that date, then one per Sunday in number order. Null
  * if the date isn't a real one. Numbers are sorted here, so the caller's order
- * can't put a later story ahead of an earlier one.
+ * can't put a later story ahead of an earlier one. Without `launchDay` (a
+ * launch episode scheduled after the launch has gone), 27 to 30 take Sundays
+ * like the rest.
  */
 export function scheduleQueue(
   eps: readonly number[],
-  launchDate: string
+  launchDate: string,
+  { launchDay = true }: { launchDay?: boolean } = {}
 ): ScheduledRelease[] | null {
   const launch = releaseSlot(launchDate);
   if (!launch) return null;
@@ -69,7 +72,7 @@ export function scheduleQueue(
   const plan: ScheduledRelease[] = [];
   let last = launch;
   for (const ep of sorted) {
-    if ((LAUNCH_EPS as readonly number[]).includes(ep)) {
+    if (launchDay && (LAUNCH_EPS as readonly number[]).includes(ep)) {
       plan.push({ ep, releaseAt: launch.toISOString() });
       continue;
     }

@@ -16,7 +16,12 @@ import {
   unreleasedWeekly,
   type ScheduledRelease,
 } from "@/lib/comics/queue";
-import { UNUSED_ART_BATCH, storyState, type OwnerStorySummary } from "@/lib/comics/story-input";
+import {
+  UNUSED_ART_BATCH,
+  everReleased,
+  storyState,
+  type OwnerStorySummary,
+} from "@/lib/comics/story-input";
 import { PortalError, errorMessage, portalApi, type UnusedFile } from "./portal-api";
 
 /** Cards each section of the list shows before "Show more": Drafts can hold 1,600. */
@@ -134,20 +139,28 @@ function ScheduleQueue({
   const queue = useMemo(() => unreleasedWeekly(stories, now), [stories, now]);
   const ready = queue.filter((s) => s.problemCount === 0);
   const notReady = queue.length - ready.length;
-  const reviewed = ready.filter((s) => s.unreviewedCount === 0);
-  const unreviewedStories = ready.length - reviewed.length;
-  const panelsToReview = ready.reduce((sum, s) => sum + s.unreviewedCount, 0);
-  const chosen = includeUnreviewed ? ready : reviewed;
+  // A story that already has its date was let through when it got it, so it
+  // keeps its place: left out, it would keep its old Sunday while the rest
+  // moved up into it.
+  const unchecked = ready.filter((s) => s.unreviewedCount > 0 && !s.releaseAt);
+  const unreviewedStories = unchecked.length;
+  const panelsToReview = unchecked.reduce((sum, s) => sum + s.unreviewedCount, 0);
+  const chosen = includeUnreviewed ? ready : ready.filter((s) => !unchecked.includes(s));
   const byEp = new Map(stories.map((s) => [s.ep, s]));
-  // A fresh queue starting at 27, as at the cutover: its launch date may have passed.
-  const launches = chosen.some((s) => (LAUNCH_EPS as readonly number[]).includes(s.ep));
+  // A fresh queue starting at 27, as at the cutover, before any weekly story has
+  // been out: only then may its launch date have passed. Once one has, a past
+  // date would send every queued story out at once.
+  const launches =
+    chosen.some((s) => (LAUNCH_EPS as readonly number[]).includes(s.ep)) &&
+    !stories.some((s) => s.collection === "weekly" && everReleased(s, now));
 
   const preview = () => {
     setDone(false);
     setError(null);
     const next = scheduleQueue(
       chosen.map((s) => s.ep),
-      date
+      date,
+      { launchDay: launches }
     );
     if (!next || (!launches && Date.parse(next[0]?.releaseAt ?? "") <= now)) {
       setPlan(null);

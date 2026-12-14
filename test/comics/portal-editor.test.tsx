@@ -711,6 +711,33 @@ describe("panels still marked for review", () => {
     expect(body.allowUnreviewed).toBe(true);
   });
 
+  it("keeps a story dated earlier in the plan, so the rest don't move into its Sunday", async () => {
+    h.auth = owner;
+    listed = [
+      story({
+        ep: 36,
+        title: "Dated earlier",
+        releaseAt: "2099-01-04T07:00:00.000Z",
+        panels: [panel({ needsReview: true })],
+      }),
+      story({ ep: 37, title: "Undated, checked" }),
+      story({ ep: 38, title: "Undated, unchecked", panels: [panel({ needsReview: true })] }),
+    ];
+    render(<ComicsPortal />);
+    // Only the undated one waits for the box.
+    expect(await screen.findByText(/1 story has 1 panel nobody has reviewed/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Launch date"), { target: { value: "2099-01-03" } });
+    fireEvent.click(screen.getByRole("button", { name: "Preview the dates" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save these 2 dates" }));
+    await screen.findByText("Dates saved.");
+    const body = JSON.parse(String((methodCalls("POST").at(-1)![1] as RequestInit).body));
+    expect(body.items).toEqual([
+      { ep: 36, releaseAt: "2099-01-04T07:00:00.000Z" },
+      { ep: 37, releaseAt: "2099-01-11T07:00:00.000Z" },
+    ]);
+    expect(body.allowUnreviewed).toBe(false);
+  });
+
   it("offers nothing to schedule by default straight after an import", async () => {
     h.auth = owner;
     listed = [story({ ep: 27, panels: [panel({ needsReview: true })] })];
@@ -1091,7 +1118,11 @@ describe("scheduling the cutover", () => {
 
   it("takes a past launch date for a queue starting at 27, marks it and asks once", async () => {
     h.auth = owner;
-    listed = [27, 28, 29, 30, 31].map((ep) => story({ ep }));
+    // The book's episodes have all been out: they don't count against a launch.
+    listed = [
+      story({ ep: 6, collection: "book", releaseAt: PAST, firstReleasedAt: PAST }),
+      ...[27, 28, 29, 30, 31].map((ep) => story({ ep })),
+    ];
     render(<ComicsPortal />);
     expect(
       await screen.findByText(/Episodes 27 to 30 go out on the launch date, then one every Sunday/)
@@ -1125,6 +1156,34 @@ describe("scheduling the cutover", () => {
     expect(confirmSpy).toHaveBeenCalledTimes(1);
     expect(methodCalls("POST")).toEqual([]);
     expect(screen.queryByText("Dates saved.")).toBeNull();
+  });
+
+  it("refuses a past launch date once a weekly story has been out, 27 to 30 or not", async () => {
+    h.auth = owner;
+    // A schedule that stopped partway: 28 went out, 27 and 36 are still to date.
+    listed = [
+      story({ ep: 27 }),
+      story({ ep: 28, releaseAt: PAST, firstReleasedAt: PAST }),
+      story({ ep: 36, releaseAt: "2099-01-04T07:00:00.000Z" }),
+    ];
+    render(<ComicsPortal />);
+    expect(
+      await screen.findByText(/The first story goes out on the first Sunday after this date/)
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Launch date"), { target: { value: "2020-01-05" } });
+    fireEvent.click(screen.getByRole("button", { name: "Preview the dates" }));
+    expect(await screen.findByText("Choose a launch date in the future.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Save these/ })).toBeNull();
+
+    // A future date gives the leftover 27 a Sunday like the rest, not the date itself.
+    fireEvent.change(screen.getByLabelText("Launch date"), { target: { value: "2099-01-03" } });
+    fireEvent.click(screen.getByRole("button", { name: "Preview the dates" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save these 2 dates" }));
+    await screen.findByText("Dates saved.");
+    expect(lastSchedule().items).toEqual([
+      { ep: 27, releaseAt: "2099-01-04T07:00:00.000Z" },
+      { ep: 36, releaseAt: "2099-01-11T07:00:00.000Z" },
+    ]);
   });
 
   it("still refuses a past launch date for a queue without 27 to 30", async () => {

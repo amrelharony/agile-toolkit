@@ -154,6 +154,14 @@ describe("schedule dates", () => {
     ]);
   });
 
+  it("gives 27 to 30 Sundays like the rest once the launch has gone", () => {
+    // 2 Jan 2099 is a Friday: 27 is a launch episode left over, 36 follows it.
+    expect(scheduleQueue([36, 27], "2099-01-02", { launchDay: false })).toEqual([
+      { ep: 27, releaseAt: "2099-01-04T07:00:00.000Z" },
+      { ep: 36, releaseAt: "2099-01-11T07:00:00.000Z" },
+    ]);
+  });
+
   it("leaves a full week after a launch on a Sunday", () => {
     const plan = scheduleQueue([30, 31], "2026-11-15")!;
     expect(plan[1].releaseAt).toBe("2026-11-22T07:00:00.000Z");

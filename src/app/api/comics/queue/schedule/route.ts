@@ -58,7 +58,9 @@ export const POST = ownerRoute(async ({ req, admin }) => {
       return refuse(409, "not_in_queue", { ep });
     }
     if (publishProblems(story).length > 0) return refuse(409, "incomplete_story", { ep });
-    if (body?.allowUnreviewed !== true && unreviewedPanels(story) > 0) {
+    // A story already dated was let through when it got that date: moving it
+    // keeps it in order with the rest rather than holding it to its old Sunday.
+    if (body?.allowUnreviewed !== true && !story.releaseAt && unreviewedPanels(story) > 0) {
       return refuse(409, "needs_review", { ep });
     }
   }
