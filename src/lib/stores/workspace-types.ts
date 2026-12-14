@@ -2295,6 +2295,13 @@ export interface WhiteboardVoting extends WhiteboardObjectBase {
   options: string[];
   /** When false, render hidden tallies; flip to true to reveal everyone's vote. */
   revealed: boolean;
+  /**
+   * Which round of voting this is (unset: 0). "New round", a new scale or
+   * custom options start the next one with no ballots: a peer takes a
+   * higher round over its own whatever the versions, and never a lower
+   * one (lib/whiteboard/diff-sync), so a reset reaches everyone.
+   */
+  round?: number;
 }
 
 export type WhiteboardObject =

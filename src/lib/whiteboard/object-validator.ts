@@ -311,6 +311,17 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
         }
       }
       if (typeof r.revealed !== "boolean") return false;
+      // Its round: optional, so an old client's votes pass; a whole
+      // number, capped like a version so nobody can lock a vote in a
+      // round no other can pass.
+      if (
+        r.round !== undefined &&
+        (typeof r.round !== "number" ||
+          !Number.isInteger(r.round) ||
+          r.round < 0 ||
+          r.round > MAX_VERSION)
+      )
+        return false;
       break;
     case "card":
       if (typeof r.title !== "string" || r.title.length > MAX_TITLE_LEN) return false;

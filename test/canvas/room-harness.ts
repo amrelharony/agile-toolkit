@@ -7,17 +7,17 @@
  *   sender), queued until `deliver()`, so a test decides when.
  * - fakeRoom(channel, id): what useRoom returns, for a real
  *   useCanvasRoom (mock "@/lib/realtime/use-room" with it).
- * - Peer: a client in memory, on the new rules (diff-sync's applyPatch
+ * - Peer: a client in memory, on the new rules (diff-sync's mergeInbound
  *   and outgoingPatches) or an OLD one (master's applyPatch, which knows
  *   no rounds, and a removal sent bare, without tombstones), with its own
  *   copy of the board.
  */
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import {
-  applyPatch,
   buildHeartbeat,
   createDiffer,
   detectDrift,
+  mergeInbound,
   outgoingPatches,
   type Differ,
   type WhiteboardHeartbeat,
@@ -91,6 +91,7 @@ export function fakeRoom(channel: FakeChannel, userId: string) {
 export class Peer {
   objects: WhiteboardObject[];
   private readonly differ: Differ;
+  private readonly prior = new Map<string, Record<string, string>>();
 
   constructor(
     readonly id: string,
@@ -148,7 +149,7 @@ export class Peer {
   private receive(patch: WhiteboardPatch): void {
     if (patch.by === this.id) return;
     if (this.rules === "new") {
-      this.objects = applyPatch(this.objects, patch);
+      this.objects = mergeInbound(this.objects, [patch], this.prior).merged;
     } else {
       this.objects = oldApplyPatch(this.objects, patch);
     }

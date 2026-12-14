@@ -20,13 +20,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRoom } from "@/lib/realtime/use-room";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { WhiteboardObject, WhiteboardActivityEvent } from "@/lib/stores/workspace-types";
+import type { WhiteboardActivityEvent } from "@/lib/stores/workspace-types";
 import {
   MAX_PATCH_ITEMS,
-  applyPatch,
   buildHeartbeat,
   createDiffer,
   detectDrift,
+  mergeInbound,
   outgoingPatches,
   type Differ,
   type WhiteboardHeartbeat,
@@ -357,32 +357,22 @@ export function useCanvasRoom({
     // higher version wins regardless of arrival order).
     const inboundQueue: WhiteboardPatch[] = [];
     let flushRaf: ReturnType<typeof requestAnimationFrame> | null = null;
+    // The ballots each vote held before a peer's new round cleared them
+    // here, so an undone "New round" can bring back what this screen saw
+    // (diff-sync's PriorBallots). Kept for this board's session.
+    const priorBallots = new Map<string, Record<string, string>>();
     const flushInbound = () => {
       flushRaf = null;
       if (inboundQueue.length === 0) return;
       const batch = inboundQueue.splice(0, inboundQueue.length);
       // Snapshot the live list ONCE and fold every queued patch into it.
       // The per-patch board-filter + boardId guard already ran on
-      // ingest; here we just apply the merge.
-      let merged = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+      // ingest; here we just apply the merge. Each patch keeps its own
+      // `by` for applyPatch's removal-permission check.
+      const before = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
         (o) => o.boardId === boardId
       );
-      const localById = new Map(merged.map((o) => [o.id, o]));
-      // Accumulate "what each patch wanted to remove" so the final
-      // ownership check in applyPatch still runs once per patch (each
-      // patch can carry its own `by` author for the removal-permission
-      // check). applyPatch is pure so we just keep folding it.
-      for (const patch of batch) {
-        merged = applyPatch(merged, patch);
-      }
-      const toUpsert: WhiteboardObject[] = [];
-      for (const o of merged) {
-        const existing = localById.get(o.id);
-        if (!existing || existing.version !== o.version) toUpsert.push(o);
-      }
-      const toRemoveSet = new Set(localById.keys());
-      for (const o of merged) toRemoveSet.delete(o.id);
-      const toRemove = Array.from(toRemoveSet);
+      const { upserted: toUpsert, removed: toRemove } = mergeInbound(before, batch, priorBallots);
       // Suppress the echo: prime the differ baseline so the outbound
       // listener's next diff against the freshly-written store is empty.
       // `removeWhiteboardObjects` CASCADES (drops connectors pointing at a
