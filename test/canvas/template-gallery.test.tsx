@@ -439,6 +439,19 @@ describe("the gallery's cards", () => {
     expect(card.getAttribute("title")).toBe(getTemplate("retro-celebration-grid")!.description);
   });
 
+  it("opens below the site's top bar, no taller than the room left, so its close button is never under it", () => {
+    render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
+    const dialog = screen.getByRole("dialog", { name: "Template gallery" });
+    // The tool page is `isolate`: the bar stacks over the backdrop whatever
+    // its z-index, so the backdrop starts where the bar ends.
+    const backdrop = dialog.parentElement!;
+    expect(backdrop.getAttribute("role")).toBe("presentation");
+    expect(backdrop.getAttribute("style")).toContain("top: var(--header-h, 0px)");
+    expect(dialog.getAttribute("style")).toContain(
+      "max-height: calc(100dvh - var(--header-h, 0px) - 1.5rem)"
+    );
+  });
+
   it("is one column of 44 px targets on a phone", () => {
     window.localStorage.setItem(FORCE_COMPACT_STORAGE_KEY, "1");
     render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);

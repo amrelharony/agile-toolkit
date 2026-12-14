@@ -5,6 +5,9 @@ import { useCompactBoard } from "@/hooks/use-compact-board";
 import { BOARD_Z } from "../lib/layers";
 import { CanvasSheet } from "./canvas-sheet";
 
+/** The site's top bar's height (globals.css), 0 where a page has none. */
+const HEADER_H = "var(--header-h, 0px)";
+
 /**
  * The frame of the board's own dialogs (Share, Import, Templates): a
  * centred dialog over a backdrop on wider screens, as they always were,
@@ -56,14 +59,28 @@ export function BoardDialogFrame({
   return (
     // Backdrop: clicking outside the panel closes (Esc does the same from
     // the keyboard). The dialog role sits on the panel itself.
+    //
+    // It starts below the site's top bar (--header-h, 0 on a guest's
+    // board), and the panel is no taller than the room left. The tool
+    // page is `isolate`, so this backdrop stacks under that bar whatever
+    // its z-index: a panel as tall as the window (the template gallery)
+    // had its close button under the bar, where a click hit the bar.
     <div
       role="presentation"
       className={`fixed inset-0 ${BOARD_Z.modal} flex items-center justify-center bg-bg/80 backdrop-blur-sm p-3`}
+      style={{ top: HEADER_H }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div role="dialog" aria-modal="true" aria-label={label} ref={dialogRef} className={className}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        ref={dialogRef}
+        className={className}
+        style={{ maxHeight: `calc(100dvh - ${HEADER_H} - 1.5rem)` }}
+      >
         {children}
       </div>
     </div>
