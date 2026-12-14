@@ -583,14 +583,26 @@ describe("pressed states", () => {
 
   it("shows the timer, voting and kanban presets a widget has", () => {
     renderBar([timerFixture({ durationSec: 300 })]);
-    expect(screen.getByRole("button", { name: "Set 300 seconds" })).toHaveAttribute(
-      "aria-pressed",
+    // A timer's lengths are one choice, a radiogroup: the one it has is picked.
+    const lengths = screen.getByRole("radiogroup", { name: "Timer length" });
+    expect(within(lengths).getByRole("radio", { name: "5 minutes" })).toHaveAttribute(
+      "aria-checked",
       "true"
     );
-    expect(screen.getByRole("button", { name: "Set 60 seconds" })).toHaveAttribute(
-      "aria-pressed",
+    expect(within(lengths).getByRole("radio", { name: "1 minute" })).toHaveAttribute(
+      "aria-checked",
       "false"
     );
+    expect(screen.getByRole("textbox", { name: /^Timer length/ })).toHaveValue("5:00");
+    cleanup();
+    // A length of its own matches no preset: none is picked, and the field shows it.
+    renderBar([timerFixture({ durationSec: 450 })]);
+    expect(
+      within(screen.getByRole("radiogroup", { name: "Timer length" }))
+        .getAllByRole("radio")
+        .filter((b) => b.getAttribute("aria-checked") === "true")
+    ).toHaveLength(0);
+    expect(screen.getByRole("textbox", { name: /^Timer length/ })).toHaveValue("7:30");
     cleanup();
     renderBar([votingFixture({ options: ["1", "2", "3", "5", "8", "13", "?", "☕"] })]);
     const voting = screen.getByRole("group", { name: "Voting options" });

@@ -6,7 +6,8 @@
  *   Reset or +1m, so a peer who opens the board late sees it too.
  * - The alarm rings once per run, as the time runs out while the board is
  *   open: never for a timer already over when the board opens.
- * - +1m, from the widget or the status slot (lib/timer-clock).
+ * - +1m, from the widget or the status slot; −1m and +1m and a typed
+ *   length on the bar (lib/timer-clock).
  * - A locked timer still starts, pauses and resets; its clock adds no
  *   undo step, and Cmd+Z never winds it back.
  *
@@ -32,6 +33,7 @@ vi.mock("@/lib/celebrate/chime", async (importOriginal) => ({
 
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
+import { PropertyPanel } from "@/app/(tools)/canvas/components/property-panel";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useUndoAvailability } from "@/app/(tools)/canvas/use-undo-stack";
@@ -353,5 +355,47 @@ describe("a timer on the board", () => {
     // The move goes back; the countdown runs on as it was.
     expect(live().x).toBe(100);
     expect(live()).toMatchObject({ running: true, startedAt });
+  });
+
+  it("sets a typed length from the bar, and ±1m there takes no undo step", () => {
+    renderBoard([timer()]);
+    act(() => useCanvasStore.getState().setSelection(["t1"]));
+    const length = screen.getByRole("textbox", { name: /^Timer length/ });
+    expect(length).toHaveValue("5:00");
+    fireEvent.change(length, { target: { value: "7:30" } });
+    fireEvent.keyDown(length, { key: "Enter" });
+    expect(live()).toMatchObject({ durationSec: 450, remainingSec: 450, running: false });
+    fireEvent.click(screen.getByRole("button", { name: "Add a minute" }));
+    expect(live().durationSec).toBe(510);
+    fireEvent.click(screen.getByRole("button", { name: "Take a minute off" }));
+    expect(live().durationSec).toBe(450);
+    // Something it can't read puts back what the timer has.
+    fireEvent.change(length, { target: { value: "soon" } });
+    fireEvent.blur(length);
+    expect(length).toHaveValue("7:30");
+    expect(live().durationSec).toBe(450);
+    expect(canUndo()).toBe(false);
+  });
+});
+
+describe("the timer's bar", () => {
+  it("keeps the chime off until it's turned on, in this browser", () => {
+    render(
+      <BoardPortalHost>
+        <PropertyPanel
+          selection={[timer()]}
+          selectionBbox={{ x: 100, y: 200, w: 140, h: 100 }}
+          camera={{ x: 0, y: 0, zoom: 1 }}
+          viewportHeight={600}
+          onPatch={vi.fn()}
+        />
+      </BoardPortalHost>
+    );
+    const chime = screen.getByRole("button", { name: "Chime when time is up" });
+    expect(chime).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(chime);
+    expect(useAlarmPrefs.getState().sound).toBe(true);
+    expect(chime).toHaveAttribute("aria-pressed", "true");
+    act(() => useAlarmPrefs.getState().setSound(false));
   });
 });
