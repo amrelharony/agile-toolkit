@@ -68,6 +68,7 @@ vi.mock("@/lib/utils/toast", () => ({
 vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { resetFitTextForTest } from "@/app/(tools)/canvas/lib/fit-text";
 import { sanitizeRichHtml } from "@/lib/utils/safe-html";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -116,9 +117,26 @@ function bigBoard(): WhiteboardObject[] {
 }
 
 let restoreLayout: () => void;
+/** Reads of the fit's measuring box (lib/fit-text): one per measure tried. */
+let textMeasures = 0;
+let restoreMeasures: () => void;
 
 beforeEach(() => {
   restoreLayout = stubBoardLayout();
+  resetFitTextForTest();
+  textMeasures = 0;
+  const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight");
+  Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+    configurable: true,
+    get(this: HTMLElement) {
+      if (this.hasAttribute("data-fit-text-measurer")) textMeasures += 1;
+      return 0;
+    },
+  });
+  restoreMeasures = () => {
+    if (own) Object.defineProperty(HTMLElement.prototype, "scrollHeight", own);
+    else Reflect.deleteProperty(HTMLElement.prototype, "scrollHeight");
+  };
   useWorkspaceStore.setState({ whiteboardObjects: bigBoard(), whiteboardActivityLog: [] });
   useCanvasStore.setState({
     selection: [],
@@ -140,6 +158,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   restoreLayout();
+  restoreMeasures();
 });
 
 const board = () => screen.getByRole("application");
@@ -161,12 +180,15 @@ function renderBoard() {
 describe("a 300-object board draws only what changes", () => {
   it("a drag of one sticky draws that sticky on each frame and nothing else", () => {
     renderBoard();
+    // Each sticky's text was measured for its fit as it was first drawn.
+    expect(textMeasures).toBeGreaterThan(0);
     // The press selects it: it draws again (selected), nothing else does.
     fireEvent(objectEl("s0"), pointerAt("pointerdown", "mouse", 15, 15));
     expect(useCanvasStore.getState().selection).toEqual(["s0"]);
     expect(othersDrawn("s0")).toEqual([]);
 
     renders.clear();
+    const measuredBefore = textMeasures;
     const frames = 12;
     for (let i = 1; i <= frames; i++) {
       fireEvent(board(), pointerAt("pointermove", "mouse", 15 + i * 7, 15 + i * 5));
@@ -176,6 +198,9 @@ describe("a 300-object board draws only what changes", () => {
     expect(renders.get("s0") ?? 0).toBeGreaterThanOrEqual(frames);
     // Not one of the other 299 drew, on any frame.
     expect(othersDrawn("s0")).toEqual([]);
+    // Nor was its text measured again for its fit (lib/fit-text): a move
+    // changes neither its text nor its box.
+    expect(textMeasures).toBe(measuredBefore);
 
     fireEvent(board(), pointerAt("pointerup", "mouse", 15 + frames * 7, 15 + frames * 5));
     expect(othersDrawn("s0")).toEqual([]);

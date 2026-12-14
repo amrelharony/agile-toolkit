@@ -3,7 +3,9 @@
 /**
  * Sticky-note object view. Extracted verbatim from object-renderer's
  * `case "sticky"`. Font auto-scales with the shorter dimension unless the user
- * set an explicit fontSize (lib/sticky-font).
+ * set an explicit fontSize (lib/sticky-font), and long text steps down to fit
+ * the note; a set size keeps its size and fades out at the foot instead
+ * (lib/fit-text).
  */
 
 import React from "react";
@@ -11,9 +13,22 @@ import type { WhiteboardSticky } from "@/lib/stores/workspace-types";
 import { TiptapInlineEditor } from "../tiptap-inline-editor";
 import { isRichHtml } from "../../lib/object-render-utils";
 import { isBlankText } from "../../lib/fresh-edits";
-import { stickyFontSize } from "../../lib/sticky-font";
+import { STICKY_FONT_FAMILY, STICKY_LINE_HEIGHT, STICKY_PADDING } from "../../lib/sticky-font";
+import { stickyFitBox, useFitText } from "../../lib/fit-text";
 import { RichContent, LockBadge } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
+
+/**
+ * Text that runs past the note at its size: clipped at the note's padding,
+ * its last line fading out, so it never runs over the next note. Shared by
+ * every such sticky (module scope, one style object).
+ */
+const OVERFLOW_STYLE: React.CSSProperties = {
+  height: "100%",
+  overflow: "hidden",
+  maskImage: "linear-gradient(to bottom, #000 calc(100% - 1.2em), transparent)",
+  WebkitMaskImage: "linear-gradient(to bottom, #000 calc(100% - 1.2em), transparent)",
+};
 
 export function StickyObject({
   object: o,
@@ -45,8 +60,21 @@ export function StickyObject({
     : undefined;
 
   // Scales with the note's shorter side unless the user set a size
-  // (lib/sticky-font, which the property bar's Auto reads too).
-  const fontSize = stickyFontSize(o);
+  // (lib/sticky-font, which the property bar's Auto reads too), and steps
+  // down for text too long to fit (lib/fit-text: measured when the text,
+  // the box or the size changes, never on a move). The editor opens at the
+  // same size, so the text doesn't jump as it does.
+  const fontFamily = o.fontFamily ?? STICKY_FONT_FAMILY;
+  const fit = useFitText(stickyFitBox(o));
+  const fontSize = fit.fontSize;
+  const text = isBlankText(o.content) ? (
+    // Also for an editor's empty paragraph ("<p></p>"), which shows nothing.
+    <span style={{ opacity: 0.4 }}>Sticky note</span>
+  ) : isRichHtml(o.content) ? (
+    <RichContent html={o.content} />
+  ) : (
+    o.content
+  );
   return (
     // Pointer surface only: keyboard users select objects with Tab and
     // edit with Enter on the board (role="application"), which announces
@@ -71,12 +99,12 @@ export function StickyObject({
         height: o.h,
         background: o.color,
         color: o.textColor ?? "#0b0f17",
-        padding: 10,
+        padding: STICKY_PADDING,
         boxSizing: "border-box",
         borderRadius: 6,
         fontSize,
-        lineHeight: 1.2,
-        fontFamily: o.fontFamily ?? "ui-sans-serif, system-ui, sans-serif",
+        lineHeight: STICKY_LINE_HEIGHT,
+        fontFamily,
         whiteSpace: "pre-wrap",
         wordWrap: "break-word",
         cursor: editing ? "text" : o.locked ? "default" : "move",
@@ -98,13 +126,12 @@ export function StickyObject({
           nextNeedsText={!!next && !!stickyNextNeedsText?.(o.id)}
           placeholder="Type an idea"
         />
-      ) : isBlankText(o.content) ? (
-        // Also for an editor's empty paragraph ("<p></p>"), which shows nothing.
-        <span style={{ opacity: 0.4 }}>Sticky note</span>
-      ) : isRichHtml(o.content) ? (
-        <RichContent html={o.content} />
+      ) : fit.overflows ? (
+        <div data-text-overflow="" style={OVERFLOW_STYLE}>
+          {text}
+        </div>
       ) : (
-        o.content
+        text
       )}
       {o.locked && !editing && <LockBadge z={o.z} />}
     </div>

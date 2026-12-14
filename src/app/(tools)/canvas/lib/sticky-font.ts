@@ -12,7 +12,14 @@
  *
  * The renderer (objects/sticky-object) and the property bar's Auto size
  * both read it from here, so the bar marks the size the note is drawn at.
+ * Text too long for that size is set smaller still, down to 12 px, so it
+ * fits the note (lib/fit-text, which sets it in the note's own box below).
  */
+
+/** A sticky's padding, line height and font when it has none of its own. */
+export const STICKY_PADDING = 10;
+export const STICKY_LINE_HEIGHT = 1.2;
+export const STICKY_FONT_FAMILY = "ui-sans-serif, system-ui, sans-serif";
 
 export const STICKY_AUTO_FONT_MIN = 16;
 export const STICKY_AUTO_FONT_MAX = 64;
