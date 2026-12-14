@@ -1,0 +1,294 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+
+/**
+ * The template gallery (components/template-gallery): its category filter
+ * shows the built-ins, a template goes beside the board's content as one
+ * step Cmd+Z takes back, with an "Added … · Undo" toast and a fit to it,
+ * and a phone gets one column of 44 px targets. Thumbnails come from each
+ * template's own objects.
+ */
+
+const toastSpy = vi.hoisted(() =>
+  Object.assign(
+    vi.fn<(message: unknown, opts?: unknown) => string>(() => "t"),
+    {
+      dismiss: vi.fn(),
+      info: vi.fn(),
+      error: vi.fn(),
+      success: vi.fn(),
+      warning: vi.fn(),
+      message: vi.fn(),
+    }
+  )
+);
+const spies = vi.hoisted(() => ({ log: vi.fn() }));
+vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
+vi.mock("@/lib/history/use-history-logger", () => ({
+  useHistoryLogger: () => ({ log: spies.log, toolRunId: "test" }),
+}));
+
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { TEMPLATE_CATEGORIES, templateBounds } from "@/lib/whiteboard/templates";
+import { ALL_TEMPLATES, getTemplate, templatesIn } from "@/lib/whiteboard/template-pack";
+import { FORCE_COMPACT_ATTR, FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
+import { TemplateGallery } from "@/app/(tools)/canvas/components/template-gallery";
+import { useCanvasUndoStack } from "@/app/(tools)/canvas/use-undo-stack";
+import { setCanvasAuthorForTest } from "@/app/(tools)/canvas/lib/canvas-author";
+import { stickyFixture } from "./object-fixtures";
+
+const BOARD = "b1";
+
+const boardObjects = (): WhiteboardObject[] =>
+  (useWorkspaceStore.getState().whiteboardObjects ?? []).filter((o) => o.boardId === BOARD);
+
+/** The latest toast's label and its Undo. */
+function lastToast(): { label: unknown; undo: () => void } {
+  const call = toastSpy.mock.calls.at(-1);
+  const opts = call?.[1] as { action?: { label: string; onClick: () => void } } | undefined;
+  if (!opts?.action || opts.action.label !== "Undo") throw new Error("no Undo toast");
+  return { label: call?.[0], undo: opts.action.onClick };
+}
+
+const pickCategory = (value: string) =>
+  fireEvent.change(screen.getByLabelText("Filter by category"), { target: { value } });
+
+beforeEach(() => {
+  useWorkspaceStore.getState().resetWorkspace();
+  toastSpy.mockClear();
+  spies.log.mockClear();
+  setCanvasAuthorForTest(null);
+});
+
+afterEach(() => {
+  window.localStorage.removeItem(FORCE_COMPACT_STORAGE_KEY);
+  document.documentElement.removeAttribute(FORCE_COMPACT_ATTR);
+});
+
+describe("the category filter", () => {
+  it("shows each category's built-in templates, and only them", () => {
+    render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
+    for (const { id, label } of TEMPLATE_CATEGORIES) {
+      pickCategory(id);
+      const section = screen.getByRole("region", { name: label });
+      const names = within(section)
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("aria-label"));
+      expect(names, id).toEqual(templatesIn(id).map((t) => t.name));
+      // Nothing from another category.
+      expect(screen.getAllByRole("region").filter((r) => r !== section).length).toBe(
+        id === "planning" ? 1 : 0
+      );
+    }
+  });
+
+  it("shows every category under All, and counts each in the filter", () => {
+    render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
+    for (const { id, label } of TEMPLATE_CATEGORIES) {
+      expect(screen.getByRole("heading", { name: label })).toBeTruthy();
+      expect(
+        screen.getByRole("option", { name: `${label} (${templatesIn(id).length})` })
+      ).toBeTruthy();
+    }
+    expect(screen.getByRole("option", { name: `All (${ALL_TEMPLATES.length})` })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Custom (0)" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Starfish" })).toHaveLength(1);
+  });
+
+  it("finds a category's templates by its name in the search", () => {
+    render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
+    fireEvent.change(screen.getByLabelText("Search templates"), { target: { value: "retro" } });
+    expect(screen.getByRole("button", { name: "Sailboat" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Swimlane" })).toBeNull();
+  });
+
+  it("files a saved template under its category and under Custom", () => {
+    const ws = useWorkspaceStore.getState();
+    ws.upsertWhiteboardSavedTemplate({
+      id: "wbt_1",
+      name: "Our strategy wall",
+      category: "strategy",
+      objects: [stickyFixture({ id: "s", boardId: "" })],
+      createdAt: "2026-12-01T00:00:00.000Z",
+    });
+    ws.upsertWhiteboardSavedTemplate({
+      id: "wbt_2",
+      name: "Team ritual",
+      category: "custom",
+      objects: [stickyFixture({ id: "t", boardId: "" })],
+      createdAt: "2026-12-01T00:00:00.000Z",
+    });
+    render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
+    // All: the old Strategy one under Discovery, the uncategorised one as Custom.
+    const discovery = screen.getByRole("region", { name: "Discovery" });
+    expect(
+      within(discovery).getByRole("button", { name: "Our strategy wall (custom)" })
+    ).toBeTruthy();
+    const custom = screen.getByRole("region", { name: "Custom" });
+    expect(
+      within(custom)
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("aria-label"))
+    ).toEqual(["Team ritual (custom)"]);
+    pickCategory("custom");
+    expect(screen.getByRole("button", { name: "Our strategy wall (custom)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Team ritual (custom)" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Starfish" })).toBeNull();
+    pickCategory("retro");
+    expect(screen.queryByRole("button", { name: "Team ritual (custom)" })).toBeNull();
+  });
+});
+
+describe("applying a template", () => {
+  it("adds it beside the content, as one step Cmd+Z takes back, and fits the view to it", () => {
+    setCanvasAuthorForTest({ id: "u1", name: "Sam" });
+    useWorkspaceStore
+      .getState()
+      .upsertWhiteboardObjects([
+        stickyFixture({ id: "s1", boardId: BOARD, x: 0, y: 40, w: 200, h: 100, z: 3 }),
+      ]);
+    const undoRef: { current: (() => void) | null } = { current: null };
+    function Canvas() {
+      const { pushSnapshot, undo } = useCanvasUndoStack(BOARD);
+      undoRef.current = undo;
+      // An earlier edit on the canvas, with its own step.
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            pushSnapshot();
+            useWorkspaceStore.getState().upsertWhiteboardObjects([
+              stickyFixture({
+                id: "s1",
+                boardId: BOARD,
+                x: 0,
+                y: 40,
+                w: 200,
+                h: 100,
+                z: 3,
+                color: "#a5f3fc",
+                version: 2,
+              }),
+            ]);
+          }}
+        >
+          Edit
+        </button>
+      );
+    }
+    const onClose = vi.fn();
+    const onApplied = vi.fn();
+    render(
+      <>
+        <Canvas />
+        <TemplateGallery boardId={BOARD} onClose={onClose} onApplied={onApplied} />
+      </>
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    // One click, content or not: it goes beside, so there's nothing to confirm.
+    fireEvent.click(screen.getByRole("button", { name: "Starfish" }));
+
+    const added = boardObjects().filter((o) => o.id !== "s1");
+    expect(added).toHaveLength(getTemplate("retro-starfish")!.build().length);
+    const box = templateBounds(added)!;
+    // To the right of the sticky, level with its top (livePlacement).
+    expect({ x: box.x, y: box.y }).toEqual({ x: 320, y: 40 });
+    for (const o of added) {
+      expect(o.z).toBeGreaterThan(3);
+      expect(o).toMatchObject({ version: 1, createdBy: "u1", createdByName: "Sam" });
+    }
+    expect(onApplied).toHaveBeenCalledWith(box);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(lastToast().label).toBe("Added Starfish");
+    expect(spies.log).toHaveBeenCalledWith("template_applied", {
+      template: "retro-starfish",
+      count: added.length,
+    });
+
+    // Cmd+Z takes back the template alone: the earlier edit stays.
+    act(() => undoRef.current?.());
+    expect(boardObjects().map((o) => o.id)).toEqual(["s1"]);
+    expect(boardObjects()[0]).toMatchObject({ color: "#a5f3fc" });
+  });
+
+  it("takes the template back from the toast's Undo", () => {
+    render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Sprint goal" }));
+    expect(boardObjects().length).toBeGreaterThan(0);
+    // An empty board: it starts where a live board would, at 80, 80.
+    expect(templateBounds(boardObjects())).toMatchObject({ x: 80, y: 80 });
+    const { label, undo } = lastToast();
+    expect(label).toBe("Added Sprint goal");
+    act(() => undo());
+    expect(boardObjects()).toEqual([]);
+  });
+
+  it("places a saved template beside the content too, as new objects", () => {
+    useWorkspaceStore
+      .getState()
+      .upsertWhiteboardObjects([
+        stickyFixture({ id: "s1", boardId: BOARD, x: 0, y: 0, w: 200, h: 100, z: 1 }),
+      ]);
+    useWorkspaceStore.getState().upsertWhiteboardSavedTemplate({
+      id: "wbt_1",
+      name: "Our wall",
+      objects: [
+        stickyFixture({ id: "a", boardId: "", x: 500, y: 500, w: 200, h: 100, z: 1 }),
+        stickyFixture({ id: "b", boardId: "", x: 800, y: 520, w: 200, h: 100, z: 2 }),
+      ],
+      createdAt: "2026-12-01T00:00:00.000Z",
+    });
+    const onApplied = vi.fn();
+    render(<TemplateGallery boardId={BOARD} onClose={() => {}} onApplied={onApplied} />);
+    fireEvent.click(screen.getByRole("button", { name: "Our wall (custom)" }));
+    const added = boardObjects().filter((o) => o.id !== "s1");
+    expect(added.map((o) => [o.x, o.y])).toEqual([
+      [320, 0],
+      [620, 20],
+    ]);
+    expect(added.some((o) => o.id === "a" || o.id === "b")).toBe(false);
+    expect(onApplied).toHaveBeenCalledWith({ x: 320, y: 0, w: 500, h: 120 });
+    expect(lastToast().label).toBe("Added Our wall");
+  });
+});
+
+describe("the gallery's cards", () => {
+  it("draws a thumbnail for every template from what it builds", () => {
+    render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
+    const card = screen.getByRole("button", { name: "Sailboat" });
+    const thumb = card.querySelector("[data-template-thumbnail]")!;
+    expect(thumb.getAttribute("aria-hidden")).toBe("true");
+    // Four tinted frames (each with its name tab), their stickies, the header and the timer.
+    expect(thumb.querySelectorAll("rect").length).toBeGreaterThanOrEqual(4 * 2 + 4);
+    expect(document.querySelectorAll("[data-template-thumbnail] svg")).toHaveLength(
+      ALL_TEMPLATES.length
+    );
+    // The card says what it is: its name, and its description.
+    const desc = document.getElementById(card.getAttribute("aria-describedby")!);
+    expect(desc?.textContent).toBe(getTemplate("retro-sailboat")!.description);
+  });
+
+  it("is one column of 44 px targets on a phone", () => {
+    window.localStorage.setItem(FORCE_COMPACT_STORAGE_KEY, "1");
+    render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
+    // A full sheet on a compact board, not the centred dialog.
+    expect(screen.getByRole("dialog", { name: "Template gallery" })).toBeTruthy();
+    const grids = document.querySelectorAll("[data-template-grid]");
+    expect(grids.length).toBe(TEMPLATE_CATEGORIES.length);
+    // compact-board: sorts before sm:/md:, so it needs ! to beat their columns.
+    grids.forEach((g) => expect(g.className).toContain("compact-board:!grid-cols-1"));
+    expect(screen.getByLabelText("Search templates").className).toContain(
+      "pointer-coarse:min-h-11"
+    );
+    expect(screen.getByLabelText("Filter by category").className).toContain(
+      "pointer-coarse:min-h-11"
+    );
+    const card = screen.getByRole("button", { name: "Starfish" });
+    expect(card.className).toContain("min-h-11");
+    // A row on a phone: the thumbnail beside the name.
+    expect(card.className).toContain("compact-board:flex-row");
+    const live = screen.getByRole("region", { name: "Live boards" });
+    expect(live.querySelector(".grid")?.className).toContain("compact-board:!grid-cols-1");
+  });
+});

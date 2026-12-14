@@ -1,32 +1,154 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { X, Sparkles, Search } from "lucide-react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject, WhiteboardSavedTemplate } from "@/lib/stores/workspace-types";
-import { TEMPLATES } from "@/lib/whiteboard/templates";
+import {
+  TEMPLATE_CATEGORIES,
+  placeTemplate,
+  savedTemplateCategory,
+  templatePreview,
+  type TemplateCategory,
+  type TemplateDef,
+} from "@/lib/whiteboard/templates";
+import { ALL_TEMPLATES } from "@/lib/whiteboard/template-pack";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { wbId } from "@/lib/whiteboard/clipboard";
 import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
+import type { ObjectAuthor } from "@/lib/whiteboard/object-author";
 import type { Rect } from "@/lib/geometry/bbox";
-import { withoutLiveChildren } from "../lib/live-boards";
+import { undoable } from "@/lib/utils/undoable";
+import { livePlacement, withoutLiveChildren } from "../lib/live-boards";
 import { canvasAuthor } from "../lib/canvas-author";
 import { asNewObject } from "../lib/create-object";
-import { withAuthor } from "@/lib/whiteboard/object-author";
+import { pushBoardSnapshot } from "../use-undo-stack";
 import { LiveBoardTemplates, matchingLiveBoards } from "./live-board-templates";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { BoardDialogFrame } from "./board-dialog-frame";
+import { TemplateThumbnail } from "./template-thumbnail";
 
 interface Props {
   boardId: string;
   onClose: () => void;
-  /** Called with a live board's rect after it is added, so the canvas can bring it into view. */
+  /**
+   * Called with the box of what was added (a template or a live board),
+   * so the canvas can fit it into view: into the board's safe rect, clear
+   * of a phone's bars and Amr.
+   */
   onApplied?: (rect: Rect) => void;
 }
 
+/** What the category filter shows: everything, the team's saved templates, or one category. */
+type Filter = "all" | "custom" | TemplateCategory;
+
+/** A card in the gallery: a built-in template or one the team saved. */
+interface GalleryEntry {
+  id: string;
+  name: string;
+  description: string;
+  /** Its category; a saved one under none shows under All and Custom only. */
+  category: TemplateCategory | null;
+  kind: "builtin" | "saved";
+  def?: TemplateDef;
+  saved?: WhiteboardSavedTemplate;
+}
+
+const CATEGORY_LABEL: Readonly<Record<TemplateCategory, string>> = Object.fromEntries(
+  TEMPLATE_CATEGORIES.map((c) => [c.id, c.label])
+) as Record<TemplateCategory, string>;
+
+const BUILT_INS: readonly GalleryEntry[] = ALL_TEMPLATES.map((def) => ({
+  id: def.id,
+  name: def.name,
+  description: def.description,
+  category: def.category,
+  kind: "builtin",
+  def,
+}));
+
+/**
+ * A saved template's objects as new ones on `boardId`: fresh ids, every
+ * link between them (a connector's ends, a group, a frame, a mind map)
+ * following the copies, stamped as `author`'s and stacked from `zBase`.
+ */
+function savedTemplateObjects(
+  saved: WhiteboardSavedTemplate,
+  ctx: { boardId: string; zBase: number; author: ObjectAuthor | null; now: string }
+): WhiteboardObject[] {
+  // A live board in the template fills itself from the sprint or the
+  // map once applied: its saved cards would be a second, stale set
+  // under the new ones (saving leaves them out; a template saved
+  // before that may still hold them).
+  const source = withoutLiveChildren(saved.objects);
+  const remap: Record<string, string> = {};
+  for (const o of source) remap[o.id] = wbId("wb");
+  // `groupId` / `mindMapId` are grouping keys, not always object
+  // ids (a group id is minted as `wbg_…`; a mindMapId is normally
+  // the root node's id, which IS in `remap`). Mint one fresh value
+  // per distinct old key so members of the same group/map stay
+  // together within this apply, while a SECOND apply of the same
+  // template gets its own keys — otherwise both copies shared one
+  // groupId and selecting a member of one selected the other too.
+  const keyRemap: Record<string, string> = {};
+  const remapKey = (old: string): string => {
+    const mapped = remap[old];
+    if (mapped) return mapped;
+    keyRemap[old] ??= wbId("wbg");
+    return keyRemap[old];
+  };
+  return source
+    .map((o) => {
+      const next = asNewObject(o, {
+        id: remap[o.id],
+        boardId: ctx.boardId,
+        z: o.z + ctx.zBase,
+        author: ctx.author,
+        now: ctx.now,
+      });
+      // Remap connector endpoints so they continue to land on the
+      // cloned objects rather than the original ids.
+      if (next.type === "connector") {
+        next.fromId = remap[next.fromId] ?? next.fromId;
+        next.toId = remap[next.toId] ?? next.toId;
+        // If an endpoint isn't in the saved set, drop the connector.
+        if (!remap[(o as { fromId: string }).fromId] || !remap[(o as { toId: string }).toId]) {
+          return null;
+        }
+      }
+      // Every OTHER structural back-reference needs the same
+      // treatment — remapping connectors alone left these pointing
+      // at ids that no longer exist, so a saved mind map re-applied
+      // as disconnected bubbles (`mind-map-edges` skips a child
+      // whose parent id is missing) and frame membership dangled.
+      if (next.groupId) next.groupId = remapKey(next.groupId);
+      // A frame that wasn't part of the saved set can't be cloned —
+      // drop the membership rather than leave a dangling id.
+      if (next.frameId) next.frameId = remap[next.frameId];
+      if (next.type === "mindMapNode") {
+        next.mindMapId = remapKey(next.mindMapId);
+        // Undefined parent = root node, which is the correct
+        // fallback when the parent wasn't saved with the template.
+        if (next.parentNodeId) next.parentNodeId = remap[next.parentNodeId];
+      }
+      return next;
+    })
+    .filter((x): x is WhiteboardObject => x !== null);
+}
+
+/**
+ * The template gallery: the built-in templates by category (Retro,
+ * Planning, Refinement, Discovery, Diagrams), each with a thumbnail drawn
+ * from what it builds, the team's saved templates, and the live boards.
+ *
+ * Applying one adds it beside what the board already has (livePlacement,
+ * as a live board goes), as one step Cmd+Z takes back, with an
+ * "Added Starfish · Undo" toast, and the canvas fits the view to it. A
+ * compact board shows it as a full sheet of one column.
+ */
 export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
   // Stable callback ref so the keydown effect doesn't re-register on
   // every parent render (the canvas typically passes an inline
@@ -65,161 +187,103 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, []);
-  const upsertMany = useWorkspaceStore((s) => s.upsertWhiteboardObjects);
-  // R9: previously `useWorkspaceStore((s) => (...).filter(...))` returned
-  // a FRESH array per snapshot — Zustand's default equality check sees
-  // identity change and re-renders this gallery on EVERY whiteboard
-  // mutation, even ones from peers on this board. Select the raw array
-  // (reference-stable across unrelated changes) then filter in useMemo.
-  const allObjects = useWorkspaceStore((s) => s.whiteboardObjects);
-  const objects = useMemo(
-    () => (allObjects ?? []).filter((o) => o.boardId === boardId),
-    [allObjects, boardId]
-  );
-  // Saved templates from the workspace (Phase 31). These appear in a
-  // "Custom" category alongside the 11 built-ins.
-  const savedTemplates = useWorkspaceStore((s) => s.whiteboardSavedTemplates ?? []);
+  // Saved templates from the workspace (Phase 31), filed by the category
+  // they were saved under, and all of them under Custom.
+  const savedTemplates = useWorkspaceStore((s) => s.whiteboardSavedTemplates);
   const { log } = useHistoryLogger("canvas");
-  const [confirm, setConfirm] = useState<string | null>(null);
-  // Phase 31 — search + category filter for the gallery.
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState<
-    "all" | "custom" | "retro" | "planning" | "strategy" | "brainstorm"
-  >("all");
+  const [filter, setFilter] = useState<Filter>("all");
+  const cardId = useId();
 
-  // Combine built-ins + saved templates into a single filterable list.
-  const allTemplates = useMemo(() => {
-    type GalleryEntry = {
-      id: string;
-      name: string;
-      description: string;
-      category?: string;
-      kind: "builtin" | "saved";
-      saved?: WhiteboardSavedTemplate;
-    };
-    const builtins: GalleryEntry[] = TEMPLATES.map((t) => ({
-      id: t.id,
-      name: t.name,
-      description: t.description,
-      kind: "builtin" as const,
-    }));
-    const saved: GalleryEntry[] = savedTemplates.map((t) => ({
+  const allTemplates = useMemo<GalleryEntry[]>(() => {
+    const saved: GalleryEntry[] = (savedTemplates ?? []).map((t) => ({
       id: t.id,
       name: t.name,
       description: t.description ?? "Saved by your team.",
-      category: t.category ?? "custom",
-      kind: "saved" as const,
+      category: savedTemplateCategory(t.category),
+      kind: "saved",
       saved: t,
     }));
-    return [...builtins, ...saved];
+    return [...BUILT_INS, ...saved];
   }, [savedTemplates]);
 
-  const filteredTemplates = useMemo(() => {
+  const counts = useMemo(() => {
+    const out = new Map<Filter, number>([
+      ["all", allTemplates.length],
+      ["custom", 0],
+    ]);
+    for (const t of allTemplates) {
+      if (t.kind === "saved") out.set("custom", (out.get("custom") ?? 0) + 1);
+      if (t.category) out.set(t.category, (out.get(t.category) ?? 0) + 1);
+    }
+    return out;
+  }, [allTemplates]);
+
+  // The cards to show, in sections: by category for All (saved ones with
+  // no category of the gallery's last, as Custom), or the one filter's.
+  const sections = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return allTemplates.filter((t) => {
-      if (category !== "all") {
-        const c = t.category ?? "builtin";
-        if (category === "custom" && t.kind !== "saved") return false;
-        if (category !== "custom" && c !== category) return false;
-      }
-      if (q.length === 0) return true;
-      return t.name.toLowerCase().includes(q) || t.description.toLowerCase().includes(q);
+    const shown = allTemplates.filter((t) => {
+      if (filter === "custom" && t.kind !== "saved") return false;
+      if (filter !== "all" && filter !== "custom" && t.category !== filter) return false;
+      return (
+        q.length === 0 ||
+        t.name.toLowerCase().includes(q) ||
+        t.description.toLowerCase().includes(q) ||
+        (t.category !== null && CATEGORY_LABEL[t.category].toLowerCase().includes(q))
+      );
     });
-  }, [allTemplates, search, category]);
+    if (filter === "custom") return [{ id: "custom", label: "Custom", entries: shown }];
+    const out = TEMPLATE_CATEGORIES.map((c) => ({
+      id: c.id as string,
+      label: c.label,
+      entries: shown.filter((t) => t.category === c.id),
+    }));
+    if (filter === "all") {
+      out.push({ id: "custom", label: "Custom", entries: shown.filter((t) => !t.category) });
+    }
+    return out.filter((s) => s.entries.length > 0);
+  }, [allTemplates, search, filter]);
+
   // The live boards are planning boards, listed above the templates.
-  const showLive = category === "all" || category === "planning";
+  const showLive = filter === "all" || filter === "planning";
   const liveMatches = showLive ? matchingLiveBoards(search).length : 0;
 
-  const apply = (id: string) => {
-    if (objects.length > 0 && confirm !== id) {
-      setConfirm(id);
+  const apply = (entry: GalleryEntry) => {
+    const ws = useWorkspaceStore.getState();
+    const onBoard = (ws.whiteboardObjects ?? []).filter((o) => o.boardId === boardId);
+    // On top of everything the board has, made by whoever applies it.
+    const zBase = onBoard.reduce((top, o) => Math.max(top, o.z), 0);
+    const author = canvasAuthor();
+    const now = new Date().toISOString();
+    const built = entry.def
+      ? entry.def.build({ boardId, author, z: zBase + 1, now })
+      : entry.saved
+        ? savedTemplateObjects(entry.saved, { boardId, zBase, author, now })
+        : [];
+    if (built.length === 0) {
+      onClose();
       return;
     }
-    // Z-baseline: templates emit z-values starting at 1. Offset every
-    // template object's z by max(existing.z) + 1 so applied templates
-    // land visibly on top.
-    let zBase = 0;
-    for (const o of objects) if (o.z > zBase) zBase = o.z;
-    // Look up the template in the combined list — handles both
-    // built-ins (id matches TEMPLATES) and saved workspace templates.
-    let seeded: WhiteboardObject[] = [];
-    // What a template puts on the board is new, made by whoever applied it.
-    const author = canvasAuthor();
-    const builtIn = TEMPLATES.find((x) => x.id === id);
-    if (builtIn) {
-      seeded = builtIn
-        .build()
-        .map((o) => withAuthor({ ...o, boardId, z: o.z + zBase } as WhiteboardObject, author));
-    } else {
-      const saved = savedTemplates.find((x) => x.id === id);
-      if (!saved) return;
-      // A live board in the template fills itself from the sprint or the
-      // map once applied: its saved cards would be a second, stale set
-      // under the new ones (saving leaves them out; a template saved
-      // before that may still hold them).
-      const source = withoutLiveChildren(saved.objects);
-      // Saved templates carry their own objects array. Assign fresh
-      // ids + boardId so they don't collide with the source board.
-      const remap: Record<string, string> = {};
-      const freshId = () => wbId("wb");
-      for (const o of source) remap[o.id] = freshId();
-      // `groupId` / `mindMapId` are grouping keys, not always object
-      // ids (a group id is minted as `wbg_…`; a mindMapId is normally
-      // the root node's id, which IS in `remap`). Mint one fresh value
-      // per distinct old key so members of the same group/map stay
-      // together within this apply, while a SECOND apply of the same
-      // template gets its own keys — otherwise both copies shared one
-      // groupId and selecting a member of one selected the other too.
-      const keyRemap: Record<string, string> = {};
-      const remapKey = (old: string): string => {
-        const mapped = remap[old];
-        if (mapped) return mapped;
-        keyRemap[old] ??= wbId("wbg");
-        return keyRemap[old];
-      };
-      const now = new Date().toISOString();
-      seeded = source
-        .map((o) => {
-          const next = asNewObject(o, { id: remap[o.id], boardId, z: o.z + zBase, author, now });
-          // Remap connector endpoints so they continue to land on the
-          // cloned objects rather than the original ids.
-          if (next.type === "connector") {
-            next.fromId = remap[next.fromId] ?? next.fromId;
-            next.toId = remap[next.toId] ?? next.toId;
-            // If an endpoint isn't in the saved set, drop the connector.
-            if (!remap[(o as { fromId: string }).fromId] || !remap[(o as { toId: string }).toId]) {
-              return null;
-            }
-          }
-          // Every OTHER structural back-reference needs the same
-          // treatment — remapping connectors alone left these pointing
-          // at ids that no longer exist, so a saved mind map re-applied
-          // as disconnected bubbles (`mind-map-edges` skips a child
-          // whose parent id is missing) and frame membership dangled.
-          if (next.groupId) next.groupId = remapKey(next.groupId);
-          // A frame that wasn't part of the saved set can't be cloned —
-          // drop the membership rather than leave a dangling id.
-          if (next.frameId) next.frameId = remap[next.frameId];
-          if (next.type === "mindMapNode") {
-            next.mindMapId = remapKey(next.mindMapId);
-            // Undefined parent = root node, which is the correct
-            // fallback when the parent wasn't saved with the template.
-            if (next.parentNodeId) next.parentNodeId = remap[next.parentNodeId];
-          }
-          return next;
-        })
-        .filter((x): x is WhiteboardObject => x !== null);
-    }
-    if (seeded.length > 0) {
-      upsertMany(seeded);
-      log(CANVAS_ACTIONS.TEMPLATE_APPLIED, { template: id, count: seeded.length });
-      emitSignal({
-        kind: "whiteboard.templateApplied",
-        at: new Date().toISOString(),
-        toolId: "canvas",
-        payload: { template: id, boardId },
-      });
-    }
+    // Beside the board's content, never over it: the template's top-left
+    // where a live board would go.
+    const { objects, bounds } = placeTemplate(built, livePlacement(onBoard));
+    const ids = objects.map((o) => o.id);
+    // The canvas's Cmd+Z takes the template away too (and only it).
+    pushBoardSnapshot(boardId);
+    undoable({
+      label: `Added ${entry.name}`,
+      apply: () => useWorkspaceStore.getState().upsertWhiteboardObjects(objects),
+      revert: () => useWorkspaceStore.getState().removeWhiteboardObjects(ids),
+    });
+    log(CANVAS_ACTIONS.TEMPLATE_APPLIED, { template: entry.id, count: objects.length });
+    emitSignal({
+      kind: "whiteboard.templateApplied",
+      at: now,
+      toolId: "canvas",
+      payload: { template: entry.id, boardId },
+    });
+    if (bounds) onApplied?.(bounds);
     onClose();
   };
 
@@ -228,6 +292,8 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
   const dialogRef = useRef<HTMLDivElement>(null);
   // On wider screens; a compact board's sheet has a trap of its own.
   useFocusTrap(dialogRef, { active: !compact });
+
+  const optionLabel = (f: Filter, label: string) => `${label} (${counts.get(f) ?? 0})`;
 
   return (
     <BoardDialogFrame
@@ -251,17 +317,11 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
         Templates
       </h2>
       <p className="text-sm text-sub mb-3">
-        Click a template to add it to the active board.{" "}
-        {objects.length > 0 && (
-          <span className="text-warning">
-            {" "}
-            The board has content, so a template asks for a second click: it adds to the board,
-            never replaces. Live boards go beside your content, with Undo.
-          </span>
-        )}
+        Pick a template to add it to the board. It goes beside anything already there, and Undo
+        takes it back.
       </p>
 
-      {/* Search + category filter (Phase 31). */}
+      {/* Search + category filter (Phase 31). 44 px on a touch screen. */}
       <div className="flex items-center gap-2 mb-3">
         <div className="relative flex-1">
           <Search
@@ -274,21 +334,22 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search templates…"
             aria-label="Search templates"
-            className="w-full bg-surface-deep border border-border rounded pl-7 pr-2 py-1.5 text-xs text-text focus:outline-none focus:border-accent"
+            className="w-full bg-surface-deep border border-border rounded pl-7 pr-2 py-1.5 pointer-coarse:min-h-11 text-xs text-text focus:outline-none focus:border-accent"
           />
         </div>
         <select
-          value={category}
-          onChange={(e) => setCategory(e.target.value as typeof category)}
+          value={filter}
+          onChange={(e) => setFilter(e.target.value as Filter)}
           aria-label="Filter by category"
-          className="bg-surface-deep border border-border rounded px-2 py-1.5 text-xs text-text focus:outline-none focus:border-accent"
+          className="bg-surface-deep border border-border rounded px-2 py-1.5 pointer-coarse:min-h-11 text-xs text-text focus:outline-none focus:border-accent"
         >
-          <option value="all">All ({allTemplates.length})</option>
-          <option value="custom">Custom ({savedTemplates.length})</option>
-          <option value="retro">Retro</option>
-          <option value="planning">Planning</option>
-          <option value="strategy">Strategy</option>
-          <option value="brainstorm">Brainstorm</option>
+          <option value="all">{optionLabel("all", "All")}</option>
+          {TEMPLATE_CATEGORIES.map((c) => (
+            <option key={c.id} value={c.id}>
+              {optionLabel(c.id, c.label)}
+            </option>
+          ))}
+          <option value="custom">{optionLabel("custom", "Custom")}</option>
         </select>
       </div>
 
@@ -303,42 +364,57 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
         />
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-        {/* Only when the live boards above don't match either. */}
-        {filteredTemplates.length === 0 && liveMatches === 0 && (
-          <div className="col-span-full text-xs text-sub italic py-4 text-center">
-            No templates match your search.
-          </div>
-        )}
-        {filteredTemplates.map((t) => {
-          const armed = confirm === t.id;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => apply(t.id)}
-              className={`text-left border rounded-lg p-4 transition-colors relative ${
-                armed
-                  ? "border-warning bg-warning/10"
-                  : "border-border bg-surface-deep hover:border-accent/40 hover:bg-accent/5"
-              }`}
+      {/* Only when the live boards above don't match either. */}
+      {sections.length === 0 && liveMatches === 0 && (
+        <p className="text-xs text-sub italic py-4 text-center">No templates match your search.</p>
+      )}
+      {sections.map((section) => {
+        const headingId = `${cardId}-${section.id}`;
+        return (
+          <section key={section.id} aria-labelledby={headingId} className="mb-4 last:mb-0">
+            <h3 id={headingId} className="text-sm font-semibold text-text mb-2">
+              {section.label}
+            </h3>
+            {/* One column on a phone, whatever its width (a landscape phone is sm+). */}
+            <div
+              data-template-grid=""
+              className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 compact-board:!grid-cols-1 gap-3"
             >
-              {t.kind === "saved" && (
-                <span className="absolute top-2 right-2 text-xs uppercase font-bold text-accent bg-accent/10 px-1.5 py-0.5 rounded">
-                  Custom
-                </span>
-              )}
-              <div className="font-semibold text-sm text-text mb-1 pr-12">{t.name}</div>
-              <div className="text-xs text-sub line-clamp-3">{t.description}</div>
-              {armed && (
-                <div className="text-xs text-warning mt-2">
-                  Click again to confirm — will add to existing content
-                </div>
-              )}
-            </button>
-          );
-        })}
-      </div>
+              {section.entries.map((t) => {
+                const descId = `${cardId}-${section.id}-${t.id}`;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => apply(t)}
+                    aria-label={t.kind === "saved" ? `${t.name} (custom)` : t.name}
+                    aria-describedby={descId}
+                    className="text-left border border-border rounded-lg p-3 min-h-11 bg-surface-deep hover:border-accent/40 hover:bg-accent/5 transition-colors flex flex-col gap-2 compact-board:flex-row compact-board:items-center"
+                  >
+                    <TemplateThumbnail
+                      objects={t.def ? templatePreview(t.def) : (t.saved?.objects ?? [])}
+                      className="w-full h-24 compact-board:w-24 compact-board:h-16 shrink-0"
+                    />
+                    <span className="flex flex-col gap-1 min-w-0">
+                      <span className="font-semibold text-sm text-text flex items-center gap-1.5 min-w-0">
+                        <span className="truncate">{t.name}</span>
+                        {t.kind === "saved" && (
+                          <span className="text-xs uppercase font-bold text-accent bg-accent/10 px-1.5 py-0.5 rounded shrink-0">
+                            Custom
+                          </span>
+                        )}
+                      </span>
+                      <span id={descId} className="text-xs text-sub line-clamp-2">
+                        {t.description}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
     </BoardDialogFrame>
   );
 }

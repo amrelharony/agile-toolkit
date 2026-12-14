@@ -1230,11 +1230,19 @@ describe("TemplateGallery: Live boards", () => {
     expect(screen.queryByText("No templates match your search.")).toBeNull();
   });
 
-  it("only asks for a second click on the static templates", () => {
-    useWorkspaceStore.getState().upsertWhiteboardObjects([stickyFixture({ boardId: BOARD })]);
+  it("adds a static template on the first click too, beside the content as a live board goes", () => {
+    useWorkspaceStore
+      .getState()
+      .upsertWhiteboardObjects([
+        stickyFixture({ id: "s1", boardId: BOARD, x: 0, y: 40, w: 200, h: 100 }),
+      ]);
     render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
-    expect(screen.getByText(/a template asks for a second click/)).toBeTruthy();
-    expect(screen.getByText(/Live boards go beside your content, with Undo/)).toBeTruthy();
+    expect(screen.getByText(/It goes beside anything already there/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Swimlane" }));
+    const added = boardObjects().filter((o) => o.id !== "s1");
+    expect(added.length).toBeGreaterThan(0);
+    expect(Math.min(...added.map((o) => o.x))).toBe(320);
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe("Added Swimlane");
   });
 
   it("applies a saved template holding a Sprint board with one card per story", () => {

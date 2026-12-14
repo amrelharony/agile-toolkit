@@ -160,7 +160,8 @@ export function LiveBoardTemplates({
       <p className="text-xs text-sub mb-2">
         Bound to your sprint and story map, so they never go stale.
       </p>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      {/* One column on a phone, as the gallery's templates are. */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 compact-board:!grid-cols-1 gap-3">
         {sprintEntry && (
           <div className="border border-border rounded-lg p-4 bg-surface-deep flex flex-col gap-2 min-w-0">
             <div className="font-semibold text-sm text-text">{sprintEntry.name}</div>
