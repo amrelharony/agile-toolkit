@@ -25,7 +25,11 @@ vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { ThumbDock } from "@/app/(tools)/canvas/components/thumb-dock";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
-import { applyCanvasSnapshot, useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import {
+  applyCanvasSnapshot,
+  canvasSnapshot,
+  useCanvasStore,
+} from "@/app/(tools)/canvas/use-canvas-store";
 import { resetToolAfterUse, toolStaysArmed } from "@/app/(tools)/canvas/lib/tool-catalog";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { FORCE_COMPACT_ATTR, FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
@@ -214,6 +218,44 @@ describe("the tool on a compact board's load", () => {
     document.documentElement.removeAttribute(FORCE_COMPACT_ATTR);
     applyCanvasSnapshot({ tool: "freehand", showGrid: true });
     expect(useCanvasStore.getState()).toMatchObject({ tool: "freehand", showGrid: true });
+  });
+});
+
+describe("the Eraser and the Laser, saved and synced", () => {
+  // The desktop layout, where a saved or synced tool is taken.
+  beforeEach(() => localStorage.removeItem(FORCE_COMPACT_STORAGE_KEY));
+  const saved = () => JSON.parse(localStorage.getItem("agile-toolkit:canvas")!).state.tool;
+
+  it("are saved and sent as Select: a reload or another device never wakes up erasing", () => {
+    for (const tool of ["eraser", "laser"] as const) {
+      act(() => useCanvasStore.setState({ tool }));
+      expect(useCanvasStore.getState().tool).toBe(tool);
+      expect(canvasSnapshot().tool).toBe("select");
+      expect(saved()).toBe("select");
+    }
+    // Every other tool goes across as it always did.
+    act(() => useCanvasStore.setState({ tool: "freehand" }));
+    expect(canvasSnapshot().tool).toBe("freehand");
+    expect(saved()).toBe("freehand");
+  });
+
+  it("aren't taken from another device's sync, the rest of its prefs are", () => {
+    useCanvasStore.setState({ tool: "rect", showGrid: true });
+    applyCanvasSnapshot({ tool: "eraser", showGrid: false });
+    expect(useCanvasStore.getState()).toMatchObject({ tool: "rect", showGrid: false });
+    applyCanvasSnapshot({ tool: "laser", showGrid: true });
+    expect(useCanvasStore.getState()).toMatchObject({ tool: "rect", showGrid: true });
+    applyCanvasSnapshot({ tool: "freehand" });
+    expect(useCanvasStore.getState().tool).toBe("freehand");
+  });
+
+  it("open on Select from a copy saved with one on", async () => {
+    localStorage.setItem(
+      "agile-toolkit:canvas",
+      JSON.stringify({ state: { tool: "eraser" }, version: 0 })
+    );
+    await useCanvasStore.persist.rehydrate();
+    expect(useCanvasStore.getState().tool).toBe("select");
   });
 });
 

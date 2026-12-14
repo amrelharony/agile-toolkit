@@ -25,7 +25,7 @@ import {
   Boxes,
   type LucideIcon,
 } from "lucide-react";
-import { useCanvasStore, type CanvasTool } from "../use-canvas-store";
+import { isSweepTool, useCanvasStore, type CanvasTool } from "../use-canvas-store";
 import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { announceOnBoard } from "../hooks/use-board-announcer";
@@ -186,18 +186,9 @@ export interface ToolUse {
   pointerType?: string;
 }
 
-/**
- * The tools that are modes, like Pan, rather than makers: the Eraser and
- * the Laser. Each stays on until another tool is picked (a mouse's too),
- * a press with one goes over whatever is under it (drawsOverObjects), and
- * there's nothing of theirs to keep (isCreationTool).
- */
-const SWEEPS: ReadonlySet<CanvasTool> = new Set<CanvasTool>(["eraser", "laser"]);
-
-/** The Eraser or the Laser: a mode whose drag sweeps over the board (SWEEPS). */
-export function isSweepTool(id: CanvasTool): boolean {
-  return SWEEPS.has(id);
-}
+// The Eraser or the Laser: modes whose drags sweep over the board. Defined
+// with the store, whose saved and synced tool leaves them out (lastingTool).
+export { isSweepTool };
 
 /**
  * Whether a used tool stays armed rather than going back to Select: the

@@ -58,6 +58,29 @@ export type CanvasTool =
   | "mindMap"
   | "diagramShape";
 
+/**
+ * The tools that are modes, like Pan, rather than makers: the Eraser and
+ * the Laser. Each stays on until another tool is picked (a mouse's too),
+ * a press with one goes over whatever is under it (lib/tool-catalog's
+ * drawsOverObjects), and there's nothing of theirs to keep (isCreationTool).
+ */
+const SWEEPS: ReadonlySet<CanvasTool> = new Set<CanvasTool>(["eraser", "laser"]);
+
+/** The Eraser or the Laser: a mode whose drag sweeps over the board (SWEEPS). */
+export function isSweepTool(id: CanvasTool): boolean {
+  return SWEEPS.has(id);
+}
+
+/**
+ * The tool a reload, or the user's other device, starts on: the one armed,
+ * but Select for the Eraser and the Laser (isSweepTool). They stay on for a
+ * mouse too, so one restored or synced in would erase, or point, at the
+ * next click on a board where nobody picked it.
+ */
+export function lastingTool(tool: CanvasTool): CanvasTool {
+  return isSweepTool(tool) ? "select" : tool;
+}
+
 /** 8 resize handles + 1 rotation handle (rotation comes in a later PR). */
 export type ResizeHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
@@ -428,7 +451,7 @@ export const useCanvasStore = create<CanvasUiState>()(
       partialize: (s) => ({
         activeBoardId: s.activeBoardId,
         camera: s.camera,
-        tool: s.tool,
+        tool: lastingTool(s.tool),
         showGrid: s.showGrid,
         showMiniMap: s.showMiniMap,
         showAIPanel: s.showAIPanel,
@@ -447,7 +470,9 @@ export const useCanvasStore = create<CanvasUiState>()(
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<CanvasUiState>;
         const styles = readToolStyles(p.toolStyles, p, DEFAULT_TOOL_STYLES);
-        return { ...current, ...p, ...withStyleAliases(styles) };
+        // A copy saved with the Eraser or the Laser on opens on Select (lastingTool).
+        const tool = lastingTool(p.tool ?? current.tool);
+        return { ...current, ...p, tool, ...withStyleAliases(styles) };
       },
     }
   )
@@ -492,7 +517,9 @@ function withStyleAliases(
  * Applies the canvas prefs synced from another device. The tool is left
  * alone on a compact board: there the dock arms a tool on purpose, and a
  * Pen picked on a laptop would arm a phone's board under the user's
- * finger, the first touch drawing a stroke instead of panning.
+ * finger, the first touch drawing a stroke instead of panning. Nor is the
+ * Eraser or the Laser ever taken (lastingTool: they're never sent, but a
+ * copy from before that may still hold one).
  */
 export function applyCanvasSnapshot(next: unknown): void {
   const v = (next ?? {}) as Partial<CanvasUiState>;
@@ -504,7 +531,7 @@ export function applyCanvasSnapshot(next: unknown): void {
     ...withStyleAliases(styles),
     activeBoardId: v.activeBoardId ?? null,
     camera: v.camera ?? s.camera,
-    tool: isCompactBoardViewport() ? s.tool : (v.tool ?? s.tool),
+    tool: isCompactBoardViewport() || !v.tool || isSweepTool(v.tool) ? s.tool : v.tool,
     showGrid: v.showGrid ?? s.showGrid,
     showMiniMap: v.showMiniMap ?? s.showMiniMap,
     showAIPanel: v.showAIPanel ?? s.showAIPanel,
@@ -521,7 +548,7 @@ export function canvasSnapshot() {
   return {
     activeBoardId: s.activeBoardId,
     camera: s.camera,
-    tool: s.tool,
+    tool: lastingTool(s.tool),
     showGrid: s.showGrid,
     showMiniMap: s.showMiniMap,
     showAIPanel: s.showAIPanel,
@@ -554,7 +581,7 @@ if (typeof window !== "undefined") {
           if (
             curr.activeBoardId !== prev.activeBoardId ||
             curr.camera !== prev.camera ||
-            curr.tool !== prev.tool ||
+            lastingTool(curr.tool) !== lastingTool(prev.tool) ||
             curr.showGrid !== prev.showGrid ||
             curr.showMiniMap !== prev.showMiniMap ||
             curr.showAIPanel !== prev.showAIPanel ||
