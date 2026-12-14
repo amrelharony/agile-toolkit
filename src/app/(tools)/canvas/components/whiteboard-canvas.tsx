@@ -136,6 +136,14 @@ import type { ClockChange } from "../lib/widget-use";
 import { useTimerAlarm } from "../hooks/use-timer-alarm";
 import { StyleSheet } from "./style-sheet";
 import { MoreSheet } from "./more-sheet";
+import { SendToDialog } from "./send-to-dialog";
+import { useCanvasSentLinks } from "../hooks/use-canvas-sent-links";
+import {
+  isSendable,
+  sendActivityLabel,
+  sentBadges,
+  type CanvasSendRouteId,
+} from "../lib/canvas-handoffs";
 import { KeyboardProxy } from "./keyboard-proxy";
 import { EditAccessoryBar } from "./edit-accessory-bar";
 import { beginTouchEdit, lastPressWasTouch, useEditOnTouch } from "../hooks/use-edit-on-touch";
@@ -673,6 +681,40 @@ export function WhiteboardCanvas({
   useEffect(() => {
     objectsByIdRef.current = objectsById;
   }, [objectsById]);
+
+  // Send to… (canvas round 2 PR 8): stickies and cards on to a retro
+  // action, the backlog, an impediment, a decision or a risk. Its owner's
+  // only: a send writes to the workspace, which a guest's board isn't, and
+  // a viewer changes nothing. `seq` opens each time afresh.
+  const sendEnabled = !isGuest && !readOnly;
+  const [sendTo, setSendTo] = useState<{
+    ids: readonly string[];
+    route?: CanvasSendRouteId;
+    seq: number;
+  } | null>(null);
+  const openSendTo = useCallback((ids: readonly string[], route?: CanvasSendRouteId) => {
+    if (ids.length === 0) return;
+    setSendTo((cur) => ({ ids, route, seq: (cur?.seq ?? 0) + 1 }));
+    useBoardChromeStore.getState().openSheet("sendTo");
+  }, []);
+  // The menus' and More's row: the selection's stickies and cards.
+  const sendSelection = useCallback(() => {
+    const byId = objectsByIdRef.current;
+    openSendTo(
+      useCanvasStore.getState().selection.filter((id) => {
+        const o = byId.get(id);
+        return !!o && isSendable(o);
+      })
+    );
+  }, [openSendTo]);
+  const sendOpen = useBoardChromeStore((s) => s.sheet === "sendTo");
+  useEffect(() => {
+    if (!sendEnabled) useBoardChromeStore.getState().closeSheet("sendTo");
+  }, [sendEnabled]);
+  // Where this board's objects went, for their "→ Backlog" badges: read
+  // from the owner's own workspace, so not on a guest's board.
+  const sentLinks = useCanvasSentLinks(boardId, !isGuest);
+  const sentBadgeMap = useMemo(() => sentBadges(sentLinks), [sentLinks]);
   // Cluster + insights — only computed while the AI panel is open so we
   // don't pay the k-means cost on every render. Memoised on objects so
   // movement re-runs clustering live.
@@ -1917,6 +1959,11 @@ export function WhiteboardCanvas({
     onShowShortcuts: showShortcuts,
     onKeyboardMenu: openKeyboardMenu,
   });
+  // The menus' rows: the board's own, and Send to… where it's offered.
+  const menuActions = useMemo(
+    () => (sendEnabled ? { ...objectActions, sendTo: sendSelection } : objectActions),
+    [sendEnabled, objectActions, sendSelection]
+  );
 
   // A compact board's Style and More are the selection's: they close as it
   // clears (its objects all gone counts: an Undo of what made them, a
@@ -2529,6 +2576,7 @@ export function WhiteboardCanvas({
         onMindMapStructural={onMindMapStructural}
         onStickyNext={readOnly ? undefined : onStickyNext}
         stickyNextNeedsText={stickyNextNeedsText}
+        sentBadges={sentBadgeMap}
       />
 
       {/* Low-latency wet-ink preview for the in-progress freehand stroke. */}
@@ -2637,7 +2685,7 @@ export function WhiteboardCanvas({
             onAddKanbanCard={readOnly ? undefined : onKanbanAddCard}
             // A viewer's ⋯ has the rows that change nothing (Copy, Zoom to
             // selection, Open link): a finger's only way to them.
-            objectActions={objectActions}
+            objectActions={menuActions}
             mode={readOnly ? "readOnly" : "edit"}
             lockedIds={selectedLockedIds}
             liveIds={selectedLiveIds}
@@ -2655,7 +2703,7 @@ export function WhiteboardCanvas({
           right-click on bare board opens the board menu (onBoardMenu). */}
       <CanvasObjectMenu
         viewportRef={viewportRef}
-        actions={objectActions}
+        actions={menuActions}
         canOpen={canOpenObjectMenu}
         allLocked={selectionAllLocked}
         selected={selectedObjects}
@@ -2690,10 +2738,24 @@ export function WhiteboardCanvas({
             onAlign={onAlign}
             onDistribute={onDistribute}
             onPickRandomSticky={randomStickies.length >= 2 ? onPickRandomSticky : undefined}
+            onSendTo={sendEnabled ? sendSelection : undefined}
             // The guest board has no AI insights to open.
             onOpenAi={isGuest ? undefined : toggleAIPanel}
           />
         </>
+      )}
+
+      {/* Send to… for the selection's stickies and cards, or the AI's
+          extracted actions: a dialog, a half sheet on a compact board. */}
+      {sendEnabled && sendOpen && sendTo && (
+        <SendToDialog
+          key={sendTo.seq}
+          boardId={boardId}
+          ids={sendTo.ids}
+          initialRoute={sendTo.route}
+          onClose={() => useBoardChromeStore.getState().closeSheet("sendTo")}
+          onSent={(route, n) => logActivity("sent", sendActivityLabel(route, n))}
+        />
       )}
 
       {/* The menu for bare board: a finger's hold, a mouse's right-click

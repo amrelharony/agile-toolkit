@@ -29,6 +29,7 @@ import {
   Minus,
   Plus,
   Scissors,
+  Send,
   SquareDashedMousePointer,
   Sparkles,
   Ungroup,
@@ -46,6 +47,7 @@ import {
   useSelectionActions,
 } from "../hooks/use-selection-actions";
 import { mindMapActionChangesTree } from "../hooks/use-mind-map-structural";
+import { isSendable } from "../lib/canvas-handoffs";
 import { useCanvasStore } from "../use-canvas-store";
 import { keepProportionsShown, keepsShapeByDefault } from "../lib/resize-proportions";
 import { useTableEdit } from "../hooks/use-table-edit";
@@ -274,8 +276,9 @@ function SwitchRow({
  * connector's Reconnect start and end, a mind-map node's Add child, Add
  * sibling and Promote, and a
  * table's rows, columns and column widths for one of those; Keep
- * proportions and Select more; a random sticky's pick and the AI insights
- * where they are offered. Each tile runs the board's own handler (the
+ * proportions and Select more; a random sticky's pick, Send to… (for
+ * stickies and cards) and the AI insights where they are offered. Each
+ * tile runs the board's own handler (the
  * edit API, the align bar's) and closes the sheet; the switches, and the
  * table's tiles (taken one after another), leave it open.
  */
@@ -286,6 +289,7 @@ export function MoreSheet({
   onAlign,
   onDistribute,
   onPickRandomSticky,
+  onSendTo,
   onOpenAi,
 }: {
   boardId: string;
@@ -296,6 +300,8 @@ export function MoreSheet({
   onDistribute: (op: DistributeOp) => void;
   /** Two stickies or more to pick from (the property bar's dice). */
   onPickRandomSticky?: () => void;
+  /** Send to… for the selection's stickies and cards (its owner's board only). */
+  onSendTo?: () => void;
   /** The AI insights (not on the guest board). */
   onOpenAi?: () => void;
 }) {
@@ -499,6 +505,12 @@ export function MoreSheet({
           {onPickRandomSticky && (
             <Section title="Stickies">
               <Tile label="Pick a random sticky" icon={Dices} onClick={run(onPickRandomSticky)} />
+            </Section>
+          )}
+          {onSendTo && selection.some(isSendable) && (
+            <Section title="Send">
+              {/* Takes the board's one sheet slot from this one: a half sheet. */}
+              <Tile label="Send to…" icon={Send} onClick={onSendTo} />
             </Section>
           )}
           {onOpenAi && (

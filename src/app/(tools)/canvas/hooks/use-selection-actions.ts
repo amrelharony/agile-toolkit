@@ -16,6 +16,7 @@ import {
   Paintbrush,
   PaintBucket,
   Scissors,
+  Send,
   SendToBack,
   Trash2,
   Ungroup,
@@ -26,6 +27,7 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { ariaKeyShortcuts, shortcutLabel } from "@/lib/whiteboard/keyboard";
 import type { Vec2 } from "@/lib/geometry/bbox";
 import { objectLink } from "../lib/object-link";
+import { isSendable } from "../lib/canvas-handoffs";
 import type { CanvasObjectActions } from "./use-canvas-shortcuts";
 
 export type SelectionActionId =
@@ -44,6 +46,7 @@ export type SelectionActionId =
   | "sendToBack"
   | "toggleLock"
   | "zoomToSelection"
+  | "sendTo"
   | "delete";
 
 /** One thing to do with the selection, as every surface shows it. */
@@ -87,6 +90,8 @@ export interface ObjectMenuFacts {
   canUngroup: boolean;
   /** One object with a web link (a link card, an embed). */
   hasLink: boolean;
+  /** A sticky or a card selected, which Send to… takes; locked ones too. */
+  canSend?: boolean;
 }
 
 /** The menu's facts for `selected`, the selected objects. */
@@ -101,6 +106,7 @@ export function objectMenuFacts(
     canGroup: selected.length > 1 && (groups.size > 1 || groups.has(null)),
     canUngroup: selected.some((o) => !!o.groupId),
     hasLink: selected.length === 1 && objectLink(selected[0]) !== null,
+    canSend: !readOnly && selected.some(isSendable),
   };
 }
 
@@ -109,10 +115,11 @@ const ARRANGE = { label: "Arrange", icon: Layers };
 /**
  * The menu's rows for a selection: Open link first when there's one, the
  * clipboard, style, grouping with Arrange ▸ and Lock, Zoom to selection,
- * and Delete set apart last. A viewer or a commenter gets what changes
- * nothing: Open link, Copy and Zoom to selection. A selection that's all
- * locked keeps what a lock doesn't stop (Copy, Duplicate, Copy style,
- * Arrange, Unlock), as the board would skip it for the rest.
+ * Send to… for stickies and cards, and Delete set apart last. A viewer or
+ * a commenter gets what changes nothing: Open link, Copy and Zoom to
+ * selection. A selection that's all locked keeps what a lock doesn't stop
+ * (Copy, Duplicate, Copy style, Arrange, Unlock, Send to…), as the board
+ * would skip it for the rest.
  */
 export function objectMenuGroups(f: ObjectMenuFacts): ObjectMenuGroup[] {
   const link: ObjectMenuGroup[] = f.hasLink ? [{ id: "link", ids: ["openLink"] }] : [];
@@ -136,6 +143,7 @@ export function objectMenuGroups(f: ObjectMenuFacts): ObjectMenuGroup[] {
       submenu: ARRANGE,
     },
     { id: "lock", ids: ["toggleLock", "zoomToSelection"] },
+    ...(f.canSend ? [{ id: "send", ids: ["sendTo"] as SelectionActionId[] }] : []),
     ...(f.allLocked ? [] : [{ id: "delete", ids: ["delete"] as SelectionActionId[] }]),
   ];
 }
@@ -236,6 +244,7 @@ export function useSelectionActions(
         actions.zoomToSelection,
         "Shift+2"
       ),
+      sendTo: make("sendTo", "Send to…", Send, actions.sendTo),
       delete: make("delete", "Delete", Trash2, actions.deleteSelected, "Delete", true),
     };
   }, [actions, allLocked, pasteAt]);

@@ -100,6 +100,12 @@ describe("objectMenuGroups", () => {
     expect(ids).toEqual(expect.arrayContaining(["copy", "duplicate", "toggleLock"]));
   });
 
+  it("puts Send to… for stickies and cards before Delete, a locked one's too", () => {
+    expect(view(facts({ canSend: true })).slice(-2)).toEqual([["sendTo"], ["delete"]]);
+    expect(view(facts({ canSend: true, allLocked: true })).slice(-1)).toEqual([["sendTo"]]);
+    expect(view(facts({ canSend: true, readOnly: true })).flat()).not.toContain("sendTo");
+  });
+
   it("gives a viewer or a commenter only what changes nothing", () => {
     expect(view(facts({ readOnly: true }))).toEqual([["copy"], ["zoomToSelection"]]);
     expect(view(facts({ readOnly: true, hasLink: true }))[0]).toEqual(["openLink"]);
@@ -114,7 +120,11 @@ describe("objectMenuGroups", () => {
       canGroup: true,
       canUngroup: true,
       hasLink: false,
+      // A sticky: Send to… takes it.
+      canSend: true,
     });
+    expect(objectMenuFacts([b], false).canSend).toBe(false);
+    expect(objectMenuFacts([a], true).canSend).toBe(false);
     // Two of one group already: nothing more to group.
     expect(objectMenuFacts([a, { ...a, id: "a2" }], false).canGroup).toBe(false);
     expect(objectMenuFacts([b], true)).toMatchObject({ readOnly: true, allLocked: true });

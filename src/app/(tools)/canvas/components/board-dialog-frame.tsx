@@ -14,7 +14,9 @@ const HEADER_H = "var(--header-h, 0px)";
  * and a full sheet on a compact board (CanvasSheet), which stops above
  * Amr's band, keeps him in reach and closes on a swipe down. The dialog's
  * own close button hides on a compact board (`compact-board:hidden`),
- * where the sheet's header has one.
+ * where the sheet's header has one. A short one (Send to…) can be a half
+ * sheet there (`compactSize`), and keep its buttons in reach under its
+ * scrolling list (`footer`, the sheet's pinned footer).
  */
 export function BoardDialogFrame({
   label,
@@ -23,6 +25,8 @@ export function BoardDialogFrame({
   onClose,
   dialogRef,
   className,
+  compactSize = "full",
+  footer,
   children,
 }: {
   /** The dialog's accessible name. */
@@ -36,6 +40,10 @@ export function BoardDialogFrame({
   dialogRef: RefObject<HTMLDivElement>;
   /** The dialog box's classes on wider screens. */
   className: string;
+  /** The sheet's size on a compact board. */
+  compactSize?: "half" | "full";
+  /** Buttons after the body: on a compact board, pinned under it. */
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   const compact = useCompactBoard();
@@ -46,11 +54,12 @@ export function BoardDialogFrame({
         onOpenChange={(open) => {
           if (!open) onClose();
         }}
-        size="full"
+        size={compactSize}
         title={title}
         label={label}
         closeLabel={closeLabel}
         bodyClassName="p-4"
+        footer={footer}
       >
         {children}
       </CanvasSheet>
@@ -82,6 +91,7 @@ export function BoardDialogFrame({
         style={{ maxHeight: `calc(100dvh - ${HEADER_H} - 1.5rem)` }}
       >
         {children}
+        {footer}
       </div>
     </div>
   );

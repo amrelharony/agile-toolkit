@@ -20,6 +20,55 @@ const DIMMED_WRAPPER_STYLE: CSSProperties = {
 };
 
 /**
+ * The badge of an object sent on with Send to… ("→ Backlog"): a pill in
+ * its bottom-right corner (clear of a card's chips, which start at the
+ * left), in a box laid over it as the object is (its
+ * place, size and turn), one z above it. Shows through to the object
+ * under it (no pointer), and stays out of an export.
+ */
+function SentBadge({ object: o, label }: { object: WhiteboardObject; label: string }) {
+  return (
+    <div
+      data-canvas-export-ignore="true"
+      data-sent-badge={o.id}
+      className="pointer-events-none"
+      style={{
+        position: "absolute",
+        left: 0,
+        top: 0,
+        width: Math.abs(o.w),
+        height: Math.abs(o.h),
+        transform: `translate3d(${o.x}px, ${o.y}px, 0)${o.rotation ? ` rotate(${o.rotation}deg)` : ""}`,
+        zIndex: o.z,
+      }}
+    >
+      <span
+        role="img"
+        aria-label={`Sent ${label.replace(/^→\s*/, "to ")}`}
+        style={{
+          position: "absolute",
+          right: 6,
+          bottom: 6,
+          maxWidth: "calc(100% - 12px)",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+          whiteSpace: "nowrap",
+          padding: "1px 6px",
+          borderRadius: 999,
+          fontSize: 10,
+          fontWeight: 600,
+          lineHeight: "16px",
+          background: "rgba(0,0,0,0.6)",
+          color: "#f8fafc",
+        }}
+      >
+        {label}
+      </span>
+    </div>
+  );
+}
+
+/**
  * The world-space rendering layer.
  *
  * Everything inside is positioned in world coords (the parent applies
@@ -33,7 +82,9 @@ const DIMMED_WRAPPER_STYLE: CSSProperties = {
  *      objects in a 25% opacity div; when no tag filter is active we
  *      skip the wrapper entirely so 1000-object boards don't pay for
  *      1000 extra DOM nodes.
- *   3. `<ObjectRenderer object={drawing} />` — the in-progress
+ *   3. The "→ Backlog" badge of each object sent on (Send to…), over
+ *      its own object and under anything above it.
+ *   4. `<ObjectRenderer object={drawing} />` — the in-progress
  *      drawing preview (drag-to-create shape, lasso polygon, etc.)
  *      rendered through the same renderer as committed objects so
  *      what-you-see-is-what-you-get during drag.
@@ -72,6 +123,8 @@ export function CanvasWorldLayer(props: {
   onStickyNext?: (id: string, text: string, dir: "right" | "below") => boolean;
   /** Whether a sticky has no next while it's blank (ObjectRenderer's). */
   stickyNextNeedsText?: (id: string) => boolean;
+  /** Where objects were sent ("→ Backlog"), by id (lib/canvas-handoffs). */
+  sentBadges?: ReadonlyMap<string, string>;
 }) {
   const {
     camera,
@@ -98,6 +151,7 @@ export function CanvasWorldLayer(props: {
     onMindMapStructural,
     onStickyNext,
     stickyNextNeedsText,
+    sentBadges,
   } = props;
 
   // Whether the currently-edited object is a connector. ConnectorLayer
@@ -223,6 +277,12 @@ export function CanvasWorldLayer(props: {
             </div>
           );
         })}
+        {sentBadges &&
+          sentBadges.size > 0 &&
+          visibleObjects.map((o) => {
+            const label = sentBadges.get(o.id);
+            return label ? <SentBadge key={`sent:${o.id}`} object={o} label={label} /> : null;
+          })}
         {connectorSource && (
           <div
             data-testid="connector-source-ring"

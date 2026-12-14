@@ -97,6 +97,12 @@ export interface CanvasObjectActions {
   zoomToSelection?: () => void;
   /** The one selected object's web link, in a new tab (lib/object-link). */
   openLink?: () => void;
+  /**
+   * Send to…: the selection's stickies and cards to a retro action, the
+   * backlog and the rest (components/send-to-dialog). No key; the board
+   * gives it to its menus only for its owner, never a guest or a viewer.
+   */
+  sendTo?: () => void;
 }
 
 /** A style patch per object, as the property panel sends it. */

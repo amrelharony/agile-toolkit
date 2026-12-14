@@ -534,7 +534,7 @@ describe("the More sheet", () => {
     select("s1");
     openMore();
     expect(screen.getByRole("dialog", { name: "More actions" })).toBeInTheDocument();
-    expect(groups()).toEqual(["Arrange", "Clipboard", "View", "AI"]);
+    expect(groups()).toEqual(["Arrange", "Clipboard", "View", "Send", "AI"]);
     expect(tile("Duplicate")).toBeInTheDocument();
     expect(tile("Cut")).toBeInTheDocument();
     // One step forward or back, as well as all the way.
@@ -560,7 +560,7 @@ describe("the More sheet", () => {
     select("s1", "img");
     openMore();
     expect(screen.getByRole("dialog", { name: "More actions, 2 selected" })).toBeInTheDocument();
-    expect(groups()).toEqual(["Arrange", "Clipboard", "View", "Group", "Align", "AI"]);
+    expect(groups()).toEqual(["Arrange", "Clipboard", "View", "Group", "Align", "Send", "AI"]);
     fireEvent.click(tile("Align top"));
     expect(find("img")).toMatchObject({ y: 100 });
     expect(useBoardChromeStore.getState().sheet).toBeNull();
