@@ -18,6 +18,7 @@ import {
   planWeeklyImport,
   type ImportStory,
 } from "@/lib/comics/import-weekly";
+import { MAX_EP } from "@/lib/comics/entry";
 import type { OwnerStory, StoredPanel } from "@/lib/comics/story-input";
 
 /**
@@ -252,8 +253,11 @@ describe("planning the weekly batch", () => {
     empty.episodes[1].art_files = [];
     expect(planWeeklyImport(empty, weeklyFolder(2)).ok).toBe(false);
     const late = scripts(1);
-    late.episodes[0].production_number = 974;
+    late.episodes[0].production_number = MAX_EP - 26 + 1;
     expect(planWeeklyImport(late, weeklyFolder(1)).ok).toBe(false);
+    // The new editions run well past the old 999 cap: AAW-1600 is episode 1626.
+    late.episodes[0].production_number = 1600;
+    expect(planWeeklyImport(late, weeklyFolder(1)).ok).toBe(true);
   });
 
   it("refuses a missing art file, naming it", () => {

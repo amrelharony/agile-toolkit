@@ -52,6 +52,7 @@ describe("parseStats", () => {
       events: ["view", "visitor"],
     });
     expect(parseStats({ ep: 999, events: ["time:5"] })).toEqual({ ep: 999, events: ["time:5"] });
+    expect(parseStats({ ep: 1626, events: ["view"] })).toEqual({ ep: 1626, events: ["view"] });
   });
 
   it("refuses book episodes, unknown events, repeats and too many", () => {
@@ -60,7 +61,7 @@ describe("parseStats", () => {
       [],
       "view",
       { ep: 26, events: ["view"] },
-      { ep: 1000, events: ["view"] },
+      { ep: 100_000, events: ["view"] },
       { ep: 30.5, events: ["view"] },
       { ep: "30", events: ["view"] },
       { ep: 30, events: [] },

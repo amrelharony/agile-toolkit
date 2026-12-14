@@ -178,7 +178,8 @@ describe("/comics addresses", () => {
     ["a plus sign", "?ep=%2B1"],
     ["a decimal", "?ep=1.5"],
     ["too long", "?ep=012"],
-    ["past the range", "?ep=1000"],
+    ["past the range", "?ep=100000"],
+    ["a padded big number", "?ep=01626"],
     ["repeated", "?ep=01&ep=02"],
     ["space padded", "?ep=%2001"],
     ["a source alone", "?src=poster"],
@@ -194,6 +195,8 @@ describe("parsers", () => {
     expect(parseEp("26")).toBe(26);
     expect(parseEp("27")).toBe(27);
     expect(parseEp("999")).toBe(999);
+    expect(parseEp("1626")).toBe(1626);
+    expect(parseEp("99999")).toBe(99_999);
     expect(parseEp(["07"])).toBe(7);
     expect(isBookEp(26)).toBe(true);
     expect(isBookEp(27)).toBe(false);

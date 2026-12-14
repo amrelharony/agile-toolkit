@@ -14,6 +14,7 @@
  * story, so a story page works the same before that migration runs.
  */
 
+import { isWeeklyEp } from "./entry";
 import { cleanText, pickableTool } from "./extras";
 
 export interface StoryGuess {
@@ -153,7 +154,7 @@ export interface TapBody {
 export function parseTap(raw: unknown): TapBody | null {
   if (typeof raw !== "object" || raw === null) return null;
   const { ep, kind, choice } = raw as Record<string, unknown>;
-  if (typeof ep !== "number" || !Number.isInteger(ep) || ep < 27 || ep > 999) return null;
+  if (!isWeeklyEp(ep)) return null;
   if (kind !== "guess" && kind !== "seen") return null;
   if (typeof choice !== "number" || !Number.isInteger(choice) || choice < 0 || choice > 3) {
     return null;

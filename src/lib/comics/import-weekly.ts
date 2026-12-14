@@ -13,7 +13,7 @@
  * whatever a later edition adds.
  */
 
-import { BOOK_EPISODE_COUNT } from "./entry";
+import { BOOK_EPISODE_COUNT, MAX_EP } from "./entry";
 import { cleanText } from "./extras";
 import { readGuessDraft, type GuessDraft } from "./guess";
 import {
@@ -30,8 +30,6 @@ export const PDF_STORIES_FILE = "stories.json";
 export const WEEKLY_SCRIPT_FILE = "Agile_At_Work_Batch_1_100_Story_Scripts.json";
 /** All 330 stories in one go, with room for a few more. */
 export const MAX_IMPORT_STORIES = 400;
-/** The highest weekly number the database allows (migration 0029). */
-const MAX_EP = 999;
 
 /** The only script fields read. */
 export const STORY_KEYS = [

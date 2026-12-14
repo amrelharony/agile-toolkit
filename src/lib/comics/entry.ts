@@ -18,8 +18,25 @@ export const FLASHCARDS_ROUTE = "/comics/flashcards";
 /** Next four weeks' stories, for book readers. Never rewritten: only exactly /comics is. */
 export const EARLY_COMICS_ROUTE = "/comics/early";
 
-/** 1-999, with one optional leading zero below 10: "7", "07" and "126", never "007". */
-export const EP_PATTERN = /^(?:0?[1-9]|[1-9]\d{1,2})$/;
+/**
+ * The highest episode number there can be. The weekly series has thousands of
+ * editions written (edition n is episode 26 + n), so five digits. Every range
+ * check on an episode, here and in the database (migration 0043), uses it.
+ */
+export const MAX_EP = 99_999;
+
+/** 1-99999, with one optional leading zero below 10: "7", "07" and "1626", never "007". */
+export const EP_PATTERN = /^(?:0?[1-9]|[1-9]\d{1,4})$/;
+
+/** Whether a value is a weekly story's number: a whole number from 27 to MAX_EP. */
+export function isWeeklyEp(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= FIRST_WEEKLY_EP &&
+    value <= MAX_EP
+  );
+}
 
 /**
  * What a printed QR code says it's on, as `?src=`:

@@ -7,7 +7,7 @@
  * so neither of those two facts ever reaches a page.
  */
 
-import { BOOK_EPISODE_COUNT, isBookEp } from "./entry";
+import { BOOK_EPISODE_COUNT, MAX_EP, isBookEp } from "./entry";
 import { THEME_LABELS } from "./themes";
 import type { ComicCollection, DialogueLine, Panel } from "./types";
 
@@ -74,7 +74,8 @@ export const STORY_LIMITS = {
 } as const;
 
 /** Upload URLs only ever hand out these names, so nothing else can be saved. */
-const ART_PATH = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:webp|jpg)$/;
+export const ART_PATH =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:webp|jpg)$/;
 
 export function isArtPath(value: unknown): value is string {
   return typeof value === "string" && ART_PATH.test(value);
@@ -85,7 +86,7 @@ export function collectionForEp(ep: number): ComicCollection {
 }
 
 export function isValidStoryEp(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 999;
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_EP;
 }
 
 /** Postgres refuses a NUL in text, and nothing typed here needs a control character. */
