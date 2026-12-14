@@ -1,3 +1,4 @@
+import type { Rect } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 
 /**
@@ -9,7 +10,8 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
  * the culling of what's off screen all used a box that ended mid-text.
  * Now the box takes its measured height as `h` after a change made here
  * that can move its foot: an edit of its text, a new size, font or
- * weight from the bar, or a resize (its width).
+ * weight from the bar, or a resize (its width). A height the resize
+ * pulled on purpose stays, as long as it holds the text.
  *
  * Only the person who made the change writes the height, once, after it
  * shows: a change that came from a peer is never measured here, or two
@@ -69,19 +71,24 @@ export function naturalTextHeight(el: HTMLElement, width?: number): number | nul
 }
 
 /**
- * A resize's end: the text boxes among `ids` whose text takes another
- * height than their `h` at the width the resize left them (measured in
- * `root`, the board), as their updates. A box that isn't drawn or laid
- * out, or is locked, is left as it is. The resize's own step covers these
- * writes: its undo puts the old box back whole.
+ * A resize's end: the text boxes it resized (`initial`, each one's rect as
+ * the resize began) whose `h` changes, as their updates, measured in
+ * `root` (the board) at the width the resize left them. A box only made
+ * wider or narrower takes its text's height, growing or shrinking. One
+ * whose height was pulled (an edge's n or s, a corner) keeps that height,
+ * room under its text included, unless its text runs past it: then it
+ * grows to hold the text, never ending shorter than what it says. A box
+ * that isn't drawn or laid out, or is locked, is left as it is. The
+ * resize's own step covers these writes: its undo puts the old box back
+ * whole.
  */
 export function resizedTextHeights(
   objects: readonly WhiteboardObject[],
-  ids: Iterable<string>,
+  initial: Readonly<Record<string, Rect>>,
   root: ParentNode | null,
   now: string
 ): WhiteboardObject[] {
-  const resized = new Set(ids);
+  const resized = new Map(Object.entries(initial));
   if (!root || resized.size === 0) return [];
   const drawn = new Map<string, HTMLElement>();
   root.querySelectorAll<HTMLElement>('[data-canvas-object-kind="text"]').forEach((el) => {
@@ -90,10 +97,14 @@ export function resizedTextHeights(
   });
   const out: WhiteboardObject[] = [];
   for (const o of objects) {
-    if (o.type !== "text" || o.locked || !resized.has(o.id)) continue;
+    const was = resized.get(o.id);
+    if (o.type !== "text" || o.locked || !was) continue;
     const el = drawn.get(o.id);
-    const h = el ? naturalTextHeight(el, Math.abs(o.w)) : null;
-    if (h === null || Math.abs(h - o.h) < TEXT_HEIGHT_STEP) continue;
+    const natural = el ? naturalTextHeight(el, Math.abs(o.w)) : null;
+    if (natural === null) continue;
+    const pulled = Math.abs(o.h - was.h) >= TEXT_HEIGHT_STEP;
+    const h = pulled ? Math.max(o.h, natural) : natural;
+    if (Math.abs(h - o.h) < TEXT_HEIGHT_STEP) continue;
     out.push({ ...o, h, version: o.version + 1, updatedAt: now });
   }
   return out;

@@ -2213,24 +2213,29 @@ export function useCanvasPointerMachine(params: {
       // step (set up elsewhere) logs as before.
       if (resize) {
         if (resize.step?.started ?? true) {
-          // A text box ends as tall as its text at its new width
-          // (lib/text-height), once, as the resize ends: in the resize's
-          // step, which its undo takes back whole.
+          // A text box ends as tall as its text at its new width, or as
+          // pulled when that holds it (lib/text-height), once, as the
+          // resize ends: in the resize's step, which its undo takes back
+          // whole.
           const fitted = resizedTextHeights(
             useWorkspaceStore.getState().whiteboardObjects ?? [],
-            resize.initialRects ? Object.keys(resize.initialRects) : [resize.objectId],
+            resize.initialRects ?? { [resize.objectId]: resize.initialRect },
             viewportRef.current,
             new Date().toISOString()
           );
           if (fitted.length > 0) upsertMany(fitted);
-          log(CANVAS_ACTIONS.OBJECT_UPDATED, { id: resize.objectId, action: "resize" });
-          const count = resize.initialRects ? Object.keys(resize.initialRects).length : 1;
-          logActivity(
-            "resized",
-            count === 1
-              ? `Resized ${objectsById.get(resize.objectId)?.type ?? "object"}`
-              : `Resized ${count} objects`
-          );
+          // One that ended as it began (a text box pulled up into its
+          // text grows back) changed nothing: no undo step, no log.
+          if (!resize.step?.dropIfUnchanged()) {
+            log(CANVAS_ACTIONS.OBJECT_UPDATED, { id: resize.objectId, action: "resize" });
+            const count = resize.initialRects ? Object.keys(resize.initialRects).length : 1;
+            logActivity(
+              "resized",
+              count === 1
+                ? `Resized ${objectsById.get(resize.objectId)?.type ?? "object"}`
+                : `Resized ${count} objects`
+            );
+          }
         }
         setResize(null);
       }

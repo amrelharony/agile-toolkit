@@ -45,6 +45,13 @@ export interface GestureStep {
    * gesture that never started; only the first call does anything.
    */
   revert(): void;
+  /**
+   * As a started gesture ends: when every object it touched ended where
+   * it began (a text box pulled up into its text grows back to hold it),
+   * takes its undo step back off unused and returns true, so the gesture
+   * logs nothing either. False otherwise, the step left as it is.
+   */
+  dropIfUnchanged(): boolean;
 }
 
 /** The board's objects as they are now. */
@@ -134,6 +141,19 @@ export function createGestureStep(options: {
       }
       if (updates.length > 0) upsertMany(updates);
       if (token != null) discardSnapshot(token);
+    },
+    dropIfUnchanged() {
+      if (!started || reverted) return false;
+      const live = new Map(liveObjects().map((o) => [o.id, o]));
+      // Deleted since counts as a change: its step keeps it to undo.
+      const unchanged = before.every((was) => {
+        const now = live.get(was.id);
+        return !!now && sameGeometry(now, was);
+      });
+      if (!unchanged) return false;
+      reverted = true;
+      if (token != null) discardSnapshot(token);
+      return true;
     },
   };
 }

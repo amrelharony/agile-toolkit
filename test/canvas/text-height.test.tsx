@@ -29,6 +29,7 @@ vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { useOpenCanvasActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useUndoAvailability } from "@/app/(tools)/canvas/use-undo-stack";
 import {
   askTextHeight,
   changesTextHeight,
@@ -240,5 +241,56 @@ describe("a text box on the board", () => {
     expect(text()).toMatchObject({ w: 60, h: 60 });
     fireEvent(board(), pointerAt("pointerup", "mouse", 160, 130));
     expect(text()).toMatchObject({ w: 60, h: textHeight("Some text", 18, 60) });
+  });
+
+  /** Drags t1's `handle` from (x, y) by `dy` px down, in two moves. */
+  function pullHandle(handle: string, x: number, y: number, dy: number) {
+    act(() => useCanvasStore.getState().setSelection(["t1"]));
+    const el = document.querySelector<HTMLElement>(`[data-resize-handle="${handle}"]`)!;
+    expect(el).toBeTruthy();
+    fireEvent(el, pointerAt("pointerdown", "mouse", x, y));
+    fireEvent(board(), pointerAt("pointermove", "mouse", x, y + dy / 2));
+    fireEvent(board(), pointerAt("pointermove", "mouse", x, y + dy));
+    fireEvent(board(), pointerAt("pointerup", "mouse", x, y + dy));
+  }
+  const resizedLogged = () =>
+    (useWorkspaceStore.getState().whiteboardActivityLog ?? []).filter((e) => e.kind === "resized");
+
+  it("keeps a height pulled on purpose, room under its text and all", () => {
+    const undo = renderHook(() => useUndoAvailability(BOARD));
+    renderBoard();
+    // The foot is at y 160: pull it 60 px down, well past its one line.
+    pullHandle("s", 200, 160, 60);
+    expect(text()).toMatchObject({ w: 200, h: 120 });
+    expect(undo.result.current.canUndo).toBe(true);
+    expect(resizedLogged()).toHaveLength(1);
+    // From the top too: the box reaches up, and keeps its height.
+    pullHandle("n", 200, 100, -40);
+    expect(text()).toMatchObject({ y: 60, h: 160 });
+  });
+
+  it("grows a height pulled into its text back to hold it, as a step that changed nothing", () => {
+    const fits = textHeight(LONG, 18, 200);
+    useWorkspaceStore.setState({
+      whiteboardObjects: [
+        textFixture({
+          id: "t1",
+          boardId: BOARD,
+          x: 100,
+          y: 100,
+          w: 200,
+          h: fits,
+          fontSize: 18,
+          content: LONG,
+        }),
+      ],
+    });
+    const undo = renderHook(() => useUndoAvailability(BOARD));
+    renderBoard();
+    pullHandle("s", 200, 100 + fits, -30);
+    // Back as it was: no undo step to take, nothing for the room's log.
+    expect(text()).toMatchObject({ y: 100, h: fits });
+    expect(undo.result.current.canUndo).toBe(false);
+    expect(resizedLogged()).toEqual([]);
   });
 });
