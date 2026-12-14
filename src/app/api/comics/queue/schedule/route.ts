@@ -3,7 +3,10 @@
  * the dates the portal previewed. All or nothing up front: every story must be a
  * weekly one that has never been out and is fit to publish before any date is
  * written. Panels still marked for review also stop it, unless the owner has said
- * yes to that with `allowUnreviewed: true`.
+ * yes to that with `allowUnreviewed: true`. A weekly story that already has
+ * exactly the date asked for counts as saved, checked and written no further:
+ * a save whose answer was lost may still have been writing when the portal
+ * read the list back, so sending a date again must never refuse the rest.
  *
  * Answers { stories }, every story as the list's summaries.
  *
@@ -52,7 +55,19 @@ export const POST = ownerRoute(async ({ req, admin }) => {
   if (!stories) return refuse(503, "service_unavailable");
   const byEp = new Map(stories.map((s) => [s.ep, s]));
   const now = Date.now();
-  for (const { ep } of items) {
+  const alreadyIn = new Set(
+    items
+      .filter(({ ep, releaseAt }) => {
+        const story = byEp.get(ep);
+        return (
+          story?.collection === "weekly" &&
+          Date.parse(story.releaseAt ?? "") === Date.parse(releaseAt)
+        );
+      })
+      .map(({ ep }) => ep)
+  );
+  const toWrite = items.filter(({ ep }) => !alreadyIn.has(ep));
+  for (const { ep } of toWrite) {
     const story = byEp.get(ep);
     if (!story || story.collection !== "weekly" || everReleased(story, now)) {
       return refuse(409, "not_in_queue", { ep });
@@ -65,11 +80,11 @@ export const POST = ownerRoute(async ({ req, admin }) => {
     }
   }
 
-  let saved = 0;
+  let saved = alreadyIn.size;
   const updatedAt = new Date().toISOString();
-  for (let i = 0; i < items.length; i += WRITES_AT_ONCE) {
+  for (let i = 0; i < toWrite.length; i += WRITES_AT_ONCE) {
     const results = await Promise.all(
-      items
+      toWrite
         .slice(i, i + WRITES_AT_ONCE)
         .map(({ ep, releaseAt }) =>
           admin

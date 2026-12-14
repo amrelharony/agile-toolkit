@@ -1099,6 +1099,40 @@ describe("POST /api/comics/queue/schedule", () => {
     expect(h.writes).toEqual([]);
   });
 
+  it("takes a date that's already in as saved, even once the story is out", async () => {
+    // A save whose answer was lost wrote 27 (now out) after the portal read the list.
+    h.rows = [row(27, { release_at: PAST }), row(28)];
+    const res = await call(
+      schedule.POST,
+      req("POST", "/", {
+        items: [
+          { ep: 27, releaseAt: PAST },
+          { ep: 28, releaseAt: FUTURE },
+        ],
+      })
+    );
+    expect(res.status).toBe(200);
+    expect(h.rows.map((r) => r.release_at)).toEqual([PAST, FUTURE]);
+    expect(h.writes).toHaveLength(1);
+  });
+
+  it("still refuses a story that's out on another date", async () => {
+    h.rows = [row(27, { release_at: PAST }), row(28)];
+    const other = new Date(Date.parse(PAST) - 86_400_000).toISOString();
+    const res = await call(
+      schedule.POST,
+      req("POST", "/", {
+        items: [
+          { ep: 27, releaseAt: other },
+          { ep: 28, releaseAt: FUTURE },
+        ],
+      })
+    );
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: "not_in_queue", ep: 27 });
+    expect(h.writes).toEqual([]);
+  });
+
   it("won't redate a released story", async () => {
     h.rows = [row(27, { release_at: PAST })];
     const res = await call(
