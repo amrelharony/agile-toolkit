@@ -237,8 +237,11 @@ export function SendToDialog({
   };
 
   const routeLabel = canvasSendRoute(route).label;
+  // A sheet's footer is bare (CanvasSheet): on a compact board it brings its
+  // own padding, in line with the body's, and a rule above it, off the
+  // screen's edge and Amr's band under it.
   const footer = (
-    <div className="flex items-center justify-end gap-2 pt-4 compact-board:pt-0">
+    <div className="flex items-center justify-end gap-2 pt-4 compact-board:border-t compact-board:border-border compact-board:px-4 compact-board:py-3">
       <Button type="button" variant="outline" onClick={onClose}>
         Cancel
       </Button>
@@ -261,7 +264,7 @@ export function SendToDialog({
         footer={footer}
         // At <body> level (BoardSurface): under Amr and the header, not over them.
         layer={BOARD_Z.boardDialog}
-        className="relative bg-surface border border-border rounded-xl p-4 sm:p-6 w-[min(32rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain-strict"
+        className="relative bg-surface border border-border rounded-xl p-4 sm:p-6 w-[min(32rem,calc(100vw-1.5rem))]"
       >
         <button
           type="button"

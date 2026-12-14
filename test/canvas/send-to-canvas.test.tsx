@@ -421,6 +421,17 @@ describe("Send to… with a mouse", () => {
     ]);
     expect(within(dialog).getByText("2 to send · 1 with no text")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Send 2" })).toBeEnabled();
+    // The routes and the preview scroll; Cancel and Send stay in view under
+    // them, however long the preview.
+    const body = dialog.querySelector<HTMLElement>("[data-dialog-body]")!;
+    expect(body).toHaveClass("min-h-0", "flex-1", "overflow-y-auto");
+    expect(dialog).toHaveClass("flex", "flex-col");
+    expect(dialog).not.toHaveClass("overflow-y-auto");
+    expect(body).toContainElement(within(dialog).getByRole("list"));
+    for (const name of ["Send 2", "Cancel"]) {
+      const button = within(dialog).getByRole("button", { name });
+      expect(body).not.toContainElement(button);
+    }
   });
 
   it("sends the lot with one toast and one Undo, and badges what went", () => {
@@ -603,6 +614,14 @@ describe("Send to… on a phone", () => {
     // Its buttons pinned under the list, in the sheet's footer.
     const send = within(sheet).getByRole("button", { name: "Send 1" });
     expect(send.closest("[data-sheet-footer]")).not.toBeNull();
+    // The sheet's footer is bare: the buttons bring their padding, off the
+    // screen's edge and Amr's band, and a rule above them.
+    expect(send.parentElement).toHaveClass(
+      "compact-board:px-4",
+      "compact-board:py-3",
+      "compact-board:border-t",
+      "compact-board:border-border"
+    );
     fireEvent.click(send);
     expect(ws().retroBoards?.[0]?.cards).toMatchObject([
       { text: "Fix the flaky CI", isActionItem: true, sourceRef: { tool: "canvas", id: "s1" } },
