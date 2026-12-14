@@ -151,6 +151,39 @@ describe("frame membership", () => {
     expect(zUnder({ ...drawn, z: 1 }, [a, b])).toBe(1);
   });
 
+  it("puts a frame drawn round other frames under them, each keeping what it holds", () => {
+    // Three columns made first, then their notes, then a frame round them all.
+    const cols = [0, 1, 2].map((i) =>
+      frameFixture({ id: `c${i}`, x: i * 500, y: 0, w: 440, h: 600, z: i + 1 })
+    );
+    const notes = [0, 1, 2].flatMap((i) => [
+      stickyFixture({ id: `n${i}a`, x: i * 500 + 16, y: 68, w: 200, h: 160, z: 4 + 2 * i }),
+      stickyFixture({ id: `n${i}b`, x: i * 500 + 232, y: 68, w: 200, h: 160, z: 5 + 2 * i }),
+    ]);
+    const loose = stickyFixture({ id: "loose", x: 600, y: 700, w: 100, h: 100, z: 30 });
+    const board = [...cols, ...notes, loose];
+    const round = frameFixture({ id: "retro", x: -40, y: -40, w: 1520, h: 900, z: 31 });
+    const placed = placedNew(round, board);
+    expect(placed.z).toBeLessThan(1);
+    const held = frameMembers([...board, placed]);
+    expect(ids(held.get("c0"))).toEqual(["n0a", "n0b"]);
+    expect(ids(held.get("c2"))).toEqual(["n2a", "n2b"]);
+    // What no column holds is the new frame's.
+    expect(ids(held.get("retro"))).toEqual(["loose"]);
+    // One clipping a column's edge still goes under it: its centre is in.
+    const clipped = placedNew({ ...round, w: 1400 }, board);
+    expect(frameOf(notes[5], [...board, clipped])?.id).toBe("c2");
+    // A frame drawn inside a bigger one, round its notes, goes over it.
+    const big = frameFixture({ id: "big", x: 0, y: 0, w: 1000, h: 1000, z: 1 });
+    const note = stickyFixture({ id: "n", x: 100, y: 100, w: 100, h: 100, z: 5 });
+    const inner = placedNew(frameFixture({ id: "in", x: 50, y: 50, w: 300, h: 300, z: 9 }), [
+      big,
+      note,
+    ]);
+    expect(inner.z).toBe(4);
+    expect(frameOf(note, [big, note, inner])?.id).toBe("in");
+  });
+
   it("raises what's dropped into a frame drawn over it, and records the frame", () => {
     const over = { ...glad, z: 8 };
     const note = stickyFixture({ id: "n", x: 100, y: 100, w: 80, h: 80, z: 3 });

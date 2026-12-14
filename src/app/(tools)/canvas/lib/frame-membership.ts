@@ -150,18 +150,32 @@ export function withFrameId<T extends WhiteboardObject>(
 }
 
 /**
+ * The z new frame `o` takes on `board` (the board with it): under what
+ * it holds there, so all of it shows and takes its own presses, and under
+ * each frame or kanban it's drawn round (that one's centre in it). Frames
+ * never nest, so a frame drawn round a retro's columns leaves each column
+ * on top with what it holds, which the topmost frame would take.
+ */
+function newFrameZ(o: WhiteboardFrame, board: readonly WhiteboardObject[]): number {
+  const round = board.filter(
+    (x) => x.id !== o.id && (x.type === "frame" || x.type === "kanban") && holds(o, centreOf(x))
+  );
+  return zUnder(o, [...frameChildren(o, board), ...round]);
+}
+
+/**
  * A new object as it is made where it is (`objects`: the board without
  * it): in the frame there (its frameId), and a sticky in that frame's
  * sticky colour (a retro column's pastel) in place of the tool's. A new
- * frame drawn round what is on the board goes under it (zUnder), so it
- * all still shows and takes its own presses.
+ * frame drawn round what is on the board goes under it (newFrameZ), so
+ * it all still shows and takes its own presses.
  */
 export function placedNew<T extends WhiteboardObject>(
   o: T,
   objects: readonly WhiteboardObject[]
 ): T {
   if (isHoldingFrame(o)) {
-    const z = zUnder(o, frameChildren(o, [...objects, o]));
+    const z = newFrameZ(o, [...objects, o]);
     return z === o.z ? o : { ...o, z };
   }
   const placed = withFrameId(o, objects);
