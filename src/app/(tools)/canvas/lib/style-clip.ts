@@ -11,10 +11,11 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
  */
 
 /**
- * What Copy style says in the board's status slot (lib/board-note): what
- * the copy is for, not only that it happened. Two lines on a 320 px phone.
+ * What Copy style says in the board's status slot (lib/board-note), its
+ * words as the toast had them. A note on the board is the inline
+ * confirmation a copy's echo belongs in (test/notify/toast-inventory).
  */
-export const STYLE_COPIED_NOTE = "Style copied · Paste style to use it";
+export const STYLE_COPIED_NOTE = "Style copied";
 
 type ObjectType = WhiteboardObject["type"];
 

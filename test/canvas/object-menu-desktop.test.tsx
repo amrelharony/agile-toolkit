@@ -278,8 +278,8 @@ describe("Copy style and Paste style", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
     rightClick(objectEl("pink"), 150, 450);
     fireEvent.click(screen.getByRole("menuitem", { name: "Copy style" }));
-    // What the copy is for, not only that it happened.
-    expect(await noteSaid()).toBe(STYLE_COPIED_NOTE);
+    // Its words as its toast had them, on the board now.
+    expect(await noteSaid()).toBe("Style copied");
     act(() => state().setSelection(["s2", "held"]));
     rightClick(objectEl("s2"), 450, 350);
     fireEvent.click(screen.getByRole("menuitem", { name: "Paste style" }));
