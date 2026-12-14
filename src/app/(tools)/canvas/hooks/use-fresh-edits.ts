@@ -30,7 +30,7 @@ export interface BoardFreshEdits extends FreshEdits {
    * and the arrows act on it). Let go of still blank (the selection moves
    * on), it goes as a blank new note does, with its step: a stray click
    * with the Text tool leaves nothing behind. Typed into first (Enter, a
-   * double-click), it stays.
+   * double-click), it stays, and is an ordinary note from then on.
    */
   park(id: string): void;
   /**
@@ -82,13 +82,26 @@ export function useFreshEdits(params: {
   const [fresh] = useState<BoardFreshEdits>(() => {
     const base = createFreshEdits();
     const parked = parkedRef.current;
+    const textOf = (id: string) => {
+      const note = (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id);
+      return note ? freshText(note) : null;
+    };
     // `letGo`: a parked note goes even while it's selected (settleParked).
     const settle = (id: string, letGo: boolean): boolean => {
       const canvasNow = useCanvasStore.getState();
       // Still being typed in: not yet.
       if (canvasNow.editingObjectId === id) return false;
-      // Parked and still selected: not yet.
-      if (parked.has(id) && !letGo && canvasNow.selection.includes(id)) return false;
+      if (parked.has(id) && !letGo && canvasNow.selection.includes(id)) {
+        // Parked and still selected: not yet, unless it was typed into
+        // (or has gone). Then it stays, and is fresh no more: a later
+        // edit that clears it is written, as any note's is.
+        const text = textOf(id);
+        if (text === null || !isBlankText(text)) {
+          parked.delete(id);
+          base.forget(id);
+        }
+        return false;
+      }
       parked.delete(id);
       const undoMaking = base.undoMaking(id);
       const token = base.take(id);

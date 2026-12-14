@@ -724,6 +724,30 @@ describe("a mouse's new sticky", () => {
     expect(added()).toHaveLength(0);
     expect(canUndo()).toBe(false);
   });
+
+  it("a mouse's new text box typed into is an ordinary one after: a later edit can clear it", async () => {
+    renderBoard();
+    act(() => state().setTool("text"));
+    click(600, 300);
+    const placed = added()[0];
+    fireEvent.keyDown(board(), { key: "Enter" });
+    const field = await editorOf(placed.id);
+    typeInto(field, "Kept");
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(find(placed.id)?.type === "text" && find(placed.id)).toMatchObject({
+      content: expect.stringContaining("Kept"),
+    });
+    expect(state().selection).toEqual([placed.id]);
+    // Opened again and cleared: that's what it says now.
+    fireEvent.keyDown(board(), { key: "Enter" });
+    const again = await editorOf(placed.id);
+    act(() => {
+      (again as HTMLElement & { editor?: Editor }).editor!.commands.clearContent(true);
+    });
+    fireEvent.keyDown(again, { key: "Escape" });
+    const after = find(placed.id);
+    expect(after?.type === "text" && isBlankText(after.content)).toBe(true);
+  });
 });
 
 describe("the + buttons", () => {
