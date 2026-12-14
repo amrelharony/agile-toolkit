@@ -126,9 +126,10 @@ export function naturalTextHeight(el: HTMLElement, width?: number): number | nul
  * height only when it went at least half as far up or down as across.
  *
  * `handle` is the one the resize pulled. From the top (n, nw, ne) the
- * foot is what held still, so a box that grows back to hold its text
- * grows back up, its foot where the resize left it: a top pulled down
- * into the text ends as it began, as a foot pushed up into it does.
+ * foot is what held still, so a box whose top was pulled down into its
+ * text grows back up, but never past where its top began: a fitted box
+ * ends as it began, as one whose foot was pushed up into it does. A top
+ * pulled up stays where the finger left it, and the box grows down.
  */
 export function resizedTextHeights(
   objects: readonly WhiteboardObject[],

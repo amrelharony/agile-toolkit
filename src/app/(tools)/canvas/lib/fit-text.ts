@@ -197,6 +197,9 @@ export function fitText(box: FitBox, fonts = fontsEpoch): FitResult {
   }
   const el = measuringBox();
   if (!el) return asIs;
+  // From the first measure, not only once a note subscribes: one taken
+  // in a fallback font before the page's fonts load is then taken again.
+  watchFonts();
   const room = Math.max(0, box.h - box.padding * 2);
   el.style.width = `${Math.max(0, box.w - box.padding * 2)}px`;
   el.style.fontFamily = box.fontFamily;
@@ -245,6 +248,8 @@ export function useFitText(box: FitBox, enabled = true): FitResult {
 // ── Stickies ────────────────────────────────────────────────────────────
 
 type StickyText = {
+  /** The note's id, when it has one: its drawn size is kept by it. */
+  id?: string;
   content: string;
   w: number;
   h: number;
@@ -273,7 +278,11 @@ export function stickyFitBox(o: StickyText, auto = o.fontSize === undefined): Fi
  */
 export function stickyDrawnFontSize(o: StickyText, auto = o.fontSize === undefined): number {
   if (auto !== (o.fontSize === undefined)) return fitText(stickyFitBox(o, auto)).fontSize;
-  const held = drawnSizes.get(o);
+  // No page to measure in (the server): the base size, and nothing kept
+  // in a module that outlives the request.
+  if (typeof document === "undefined") return fitText(stickyFitBox(o, auto)).fontSize;
+  const key = typeof o.id === "string" ? o.id : o;
+  const held = drawnSizes.get(key);
   if (
     held &&
     held.fonts === fontsEpoch &&
@@ -286,7 +295,8 @@ export function stickyDrawnFontSize(o: StickyText, auto = o.fontSize === undefin
     return held.size;
   }
   const size = fitText(stickyFitBox(o, auto)).fontSize;
-  drawnSizes.set(o, {
+  drawnSizes.delete(key);
+  drawnSizes.set(key, {
     fonts: fontsEpoch,
     content: o.content,
     w: o.w,
@@ -295,18 +305,25 @@ export function stickyDrawnFontSize(o: StickyText, auto = o.fontSize === undefin
     fontFamily: o.fontFamily,
     size,
   });
+  if (drawnSizes.size > DRAWN_SIZES_MAX) {
+    const oldest = drawnSizes.keys().next().value;
+    if (oldest !== undefined) drawnSizes.delete(oldest);
+  }
   return size;
 }
 
 /**
- * Each note's drawn size, kept by the note itself (a store object is one
- * version of it, never changed in place) with what it was worked out
- * from: low detail asks for every visible note on every frame of a pan or
- * a zoom, and the answers above hold no long text and only so many notes,
- * so a note past either would be measured again each frame. Held here it
- * is measured once per version, its length whatever it is.
+ * Each note's drawn size, kept by its id with what it was worked out
+ * from (its text, box, size and font, and the fonts' load count), so a
+ * change to any of those measures it again and nothing else does: low
+ * detail asks for every visible note on every frame of a pan, a zoom or
+ * a drag (a note dragged is a new object each frame, its text and box
+ * the same), and the answers above hold no long text and only so many
+ * notes, so a note past either would be measured again each frame. Held
+ * here it is measured once per text and box, its length whatever it is.
  */
-let drawnSizes = new WeakMap<object, StickyText & { fonts: number; size: number }>();
+const DRAWN_SIZES_MAX = 4000;
+let drawnSizes = new Map<string | object, StickyText & { fonts: number; size: number }>();
 
 /**
  * Whether sticky `o`'s text, as drawn, is under STICKY_BRIEF_TEXT_PX on
@@ -323,7 +340,7 @@ export function stickyDrawnTextTooSmall(o: StickyText, zoom: number): boolean {
 /** Forget every answer and the measuring box (tests). */
 export function resetFitTextForTest() {
   answers.clear();
-  drawnSizes = new WeakMap();
+  drawnSizes = new Map();
   measurer?.remove();
   measurer = null;
   watchingFonts = false;

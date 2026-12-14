@@ -233,7 +233,7 @@ describe("on the board", () => {
     }
   });
 
-  it("measures a long Auto note's fit once, not on every frame of a pan", () => {
+  it("measures a long Auto note's fit once, not on every frame of a pan or a drag", () => {
     // Text past what the fit's answers hold (20,000 characters): kept by
     // the note itself, a pan at low detail measures it no more.
     resetFitTextForTest();
@@ -265,6 +265,24 @@ describe("on the board", () => {
       expect(once).toBeGreaterThan(0);
       for (let x = 10; x <= 50; x += 10) {
         act(() => useCanvasStore.getState().setCamera({ x, y: 0, zoom: 0.2 }));
+      }
+      expect(measured).toBe(once);
+      expect(brief("long")).not.toBeNull();
+      // Dragged: a new object each frame, its text and box the same.
+      for (let x = 20; x <= 60; x += 20) {
+        act(() =>
+          useWorkspaceStore.getState().upsertWhiteboardObject(
+            stickyFixture({
+              id: "long",
+              boardId: BOARD,
+              x,
+              w: 600,
+              h: 450,
+              content: pasted,
+              version: 1 + x,
+            })
+          )
+        );
       }
       expect(measured).toBe(once);
       expect(brief("long")).not.toBeNull();
