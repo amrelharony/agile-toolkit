@@ -16,7 +16,7 @@ import {
   type ResizeState,
   type RotationState,
 } from "../use-canvas-store";
-import { drawsOverObjects, resetToolAfterUse } from "../lib/tool-catalog";
+import { drawsOverObjects, placesOnBoard, resetToolAfterUse } from "../lib/tool-catalog";
 import { frameMembers, isHoldingFrame, zUnder } from "../lib/frame-membership";
 import { createGestureStep } from "../lib/gesture-step";
 import {
@@ -34,7 +34,12 @@ import type { CanvasUndoEffect, ClockSet, UndoToken } from "../use-undo-stack";
 import { isInlineEditable } from "./use-contextual-shortcuts";
 import { useBoardChromeStore } from "./use-board-chrome-store";
 import { useStableCallbacks } from "./use-stable-callbacks";
-import { isTextBearing, pansAsBoard, titleTabOf } from "../lib/board-hit-test";
+import {
+  framePressPassesToBoard,
+  isTextBearing,
+  pansAsBoard,
+  titleTabOf,
+} from "../lib/board-hit-test";
 import { fingerOnlyPans, ignoresTouch } from "../lib/palm-rejection";
 import { canReconnectTo, isConnectable } from "../lib/connector-pick";
 import { canvasAuthor } from "../lib/canvas-author";
@@ -305,6 +310,24 @@ export function useObjectInteractions(params: {
       ) {
         passPressToBoard(e.nativeEvent);
         lockedHintOnce();
+        return;
+      }
+      // A frame is a section of the board: a mouse's press on an
+      // unselected one's body starts a marquee there, and a tool that puts
+      // something on the board puts it there, in the frame (its name tab
+      // still takes it: lib/board-hit-test).
+      if (
+        !readOnly &&
+        !presenting &&
+        !useCanvasStore.getState().reconnecting &&
+        framePressPassesToBoard(e, objectsById.get(id), {
+          onTab: titleTabOf(e.target) === id,
+          select: tool === "select",
+          places: placesOnBoard(tool),
+          selection,
+        })
+      ) {
+        passPressToBoard(e.nativeEvent);
         return;
       }
       e.stopPropagation();

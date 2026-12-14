@@ -201,7 +201,12 @@ const PRESSES_OBJECTS: ReadonlySet<CanvasTool> = new Set<CanvasTool>([
  * included, still selects the object, as it always did.
  */
 export function drawsOverObjects(use: ToolUse): boolean {
-  return !PRESSES_OBJECTS.has(use.tool) && toolStaysArmed(use);
+  return placesOnBoard(use.tool) && toolStaysArmed(use);
+}
+
+/** Whether `tool`'s press puts something on the board, rather than picking what's there. */
+export function placesOnBoard(tool: CanvasTool): boolean {
+  return !PRESSES_OBJECTS.has(tool);
 }
 
 /**
