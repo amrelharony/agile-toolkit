@@ -402,7 +402,7 @@ describe("the text colour (A)", () => {
 });
 
 describe("the ⋯ menu", () => {
-  it("has Font, Tags…, the selection's actions and Delete last", () => {
+  it("has Font, Tags…, the object menu's actions and Delete last", () => {
     const actions = actionsMock();
     renderBar([stickyFixture()], { actions });
     const menu = openMore();
@@ -411,11 +411,22 @@ describe("the ⋯ menu", () => {
         .getAllByRole("menuitemradio")
         .map((i) => i.textContent)
     ).toEqual(["Sans", "Serif", "Mono"]);
-    expect(
-      within(menu)
-        .getAllByRole("menuitem")
-        .map((i) => i.textContent)
-    ).toEqual(["Tags…", "Lock", "Bring to front", "Send to back", "Duplicate", "Delete"]);
+    // The rows the board has handlers for, as the right-click menu lists
+    // them, each with its key; the moves under Arrange.
+    const ownWords = (el: Element) =>
+      Array.from(el.childNodes)
+        .filter((n) => n.nodeType === Node.TEXT_NODE)
+        .map((n) => n.textContent)
+        .join("");
+    expect(within(menu).getAllByRole("menuitem").map(ownWords)).toEqual([
+      "Tags…",
+      "Copy",
+      "Duplicate",
+      "Arrange",
+      "Lock",
+      "Delete",
+    ]);
+    expect(within(menu).getByRole("menuitem", { name: "Duplicate" })).toHaveTextContent("Ctrl+D");
     expect(menu.style.zIndex === "" ? menu.parentElement!.style.zIndex : menu.style.zIndex).toBe(
       String(BOARD_Z.barPopover)
     );

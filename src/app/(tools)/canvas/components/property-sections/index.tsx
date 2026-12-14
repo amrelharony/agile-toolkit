@@ -50,9 +50,8 @@ import {
   type BarLayout,
 } from "./primitives";
 import {
-  ActionMenuRow,
-  BAR_MENU_ACTIONS,
   BarOverflowMenu,
+  selectionMenuGroups,
   type BarMenuApi,
   type BarMenuGroup,
   type BarMenuPopover,
@@ -87,8 +86,8 @@ import { TagsEditor, TagsMenuRow, TagsPopover } from "./tags-editor";
 
 export { groupSelection, type PatchStyles, type SelectionGroups } from "./shared";
 export {
-  BAR_MENU_ACTIONS,
   BarOverflowMenu,
+  SelectionMenuButton,
   type BarMenuApi,
   type BarMenuGroup,
   type BarMenuPopover,
@@ -617,14 +616,7 @@ export function PropertySections({
       id: d.id,
       render: (api) => d.menu!({ ...props, api }),
     }));
-    if (actions) {
-      BAR_MENU_ACTIONS.forEach((ids, i) =>
-        menuGroups.push({
-          id: `actions-${i}`,
-          render: () => ids.map((id) => <ActionMenuRow key={id} action={menuActions[id]} />),
-        })
-      );
-    }
+    if (actions) menuGroups.push(...selectionMenuGroups(selection, menuActions));
     const popovers: BarMenuPopover[] = plan.menu
       .filter((d) => d.popover)
       .map((d) => ({ id: d.id, render: (slot) => d.popover!({ ...props, ...slot }) }));

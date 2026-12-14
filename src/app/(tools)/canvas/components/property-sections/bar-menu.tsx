@@ -1,11 +1,11 @@
 "use client";
 
 /**
- * The bar's ⋯ menu: what a compact bar (a sticky's) keeps off the bar
- * itself. Sections add rows (Font, Tags…) and the selection's actions
- * follow, from useSelectionActions, so each runs the board's own handler,
- * as its shortcut and the long-press menu do. Later rounds add their rows
- * to BAR_MENU_ACTIONS and to the sections' `menu`.
+ * The bar's ⋯ menu. A compact bar (a sticky's) keeps some sections off the
+ * bar itself, as rows here (Font, Tags…); every bar's then lists the
+ * selection's actions, the object menu's own list (objectMenuGroups), so
+ * each runs the board's own handler, as its shortcut and the right-click
+ * and long-press menu do.
  *
  * A row can open a popover beside ⋯ (Tags…): it opens once the menu has
  * closed, as the menu otherwise takes focus back to ⋯ and the popover,
@@ -17,13 +17,22 @@ import { MoreHorizontal } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { BOARD_Z } from "../../lib/layers";
-import type { SelectionAction, SelectionActionId } from "../../hooks/use-selection-actions";
+import {
+  availableGroups,
+  objectMenuFacts,
+  objectMenuGroups,
+  useSelectionActions,
+  type SelectionAction,
+  type SelectionActionId,
+} from "../../hooks/use-selection-actions";
+import type { CanvasObjectActions } from "../../hooks/use-canvas-shortcuts";
 import { useBoardPortal } from "../board-portal-host";
+import { ObjectMenuGroupRows } from "../object-menu-rows";
 import { ChipButton, boardOf } from "./primitives";
 
 /** What a menu row can ask of the menu. */
@@ -51,28 +60,36 @@ export interface BarMenuPopover {
 }
 
 /**
- * The selection's actions in the ⋯ menu, by group (a separator between),
- * after the sections' rows. Delete is set apart last, in the danger colour.
+ * The selection's actions as the ⋯ menu's groups, after any rows of the
+ * bar's own: the object menu's list (objectMenuGroups, Arrange ▸ and
+ * all), Delete set apart last in the danger colour.
  */
-export const BAR_MENU_ACTIONS: readonly (readonly SelectionActionId[])[] = [
-  ["toggleLock", "bringToFront", "sendToBack", "duplicate"],
-  ["delete"],
-];
+export function selectionMenuGroups(
+  selection: readonly WhiteboardObject[],
+  items: Record<SelectionActionId, SelectionAction>
+): BarMenuGroup[] {
+  return availableGroups(objectMenuGroups(objectMenuFacts(selection, false)), items).map((g) => ({
+    id: `actions-${g.id}`,
+    render: () => <ObjectMenuGroupRows group={g} items={items} />,
+  }));
+}
 
-/** One of the selection's actions as a menu row. */
-export function ActionMenuRow({ action }: { action: SelectionAction }) {
-  const Icon = action.icon;
-  return (
-    <DropdownMenuItem
-      onSelect={action.run}
-      className={
-        action.destructive ? "text-danger focus:bg-danger/10 focus:text-danger" : undefined
-      }
-    >
-      <Icon aria-hidden="true" />
-      {action.label}
-    </DropdownMenuItem>
-  );
+/**
+ * ⋯ with the selection's actions only: the end of a bar that keeps all
+ * its sections on the bar (any but a sticky's), so a mouse reaches the
+ * same list as a right-click does.
+ */
+export function SelectionMenuButton({
+  selection,
+  actions,
+  allLocked,
+}: {
+  selection: readonly WhiteboardObject[];
+  actions: CanvasObjectActions;
+  allLocked: boolean;
+}) {
+  const items = useSelectionActions(actions, { allLocked });
+  return <BarOverflowMenu groups={selectionMenuGroups(selection, items)} />;
 }
 
 /** The ⋯ button and its menu, and the popovers its rows open. */
@@ -112,7 +129,7 @@ export function BarOverflowMenu({
           // Into the board's portal host (its theme, out of the bar's scroll).
           container={host ?? undefined}
           align="end"
-          className="min-w-[11rem]"
+          className="min-w-[12rem]"
           data-canvas-export-ignore="true"
           // Inline: cn() doesn't know the theme's named z values (see
           // CanvasObjectMenu). Radix copies it onto its positioning wrapper.

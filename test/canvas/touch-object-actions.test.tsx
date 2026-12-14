@@ -145,24 +145,38 @@ describe("PropertyPanel object actions", () => {
       />
     );
 
-  it("ends the selection bar with Duplicate and Delete for touch", () => {
+  it("ends the selection bar with ⋯ (Duplicate in it), and Delete for touch", () => {
     const actions = { ...NO_SELECTION_ACTIONS, duplicate: vi.fn(), deleteSelected: vi.fn() };
     panel(actions);
     const group = screen.getByRole("group", { name: "Object actions" });
-    // Touch only, and out of the scrolling strip, so in view when the
-    // bar scrolls sideways.
-    expect(group).toHaveClass("hidden", "pointer-coarse:flex");
+    // On every pointer, and out of the scrolling strip, so in view when
+    // the bar scrolls sideways.
+    expect(group).toHaveClass("flex");
+    expect(group).not.toHaveClass("hidden");
     expect(group.closest("[data-bar-strip]")).toBeNull();
-    const duplicate = within(group).getByRole("button", { name: "Duplicate selection" });
     const remove = within(group).getByRole("button", { name: "Delete selection" });
-    for (const b of [duplicate, remove]) expect(b).toHaveClass("w-11", "h-11");
-    fireEvent.click(duplicate);
+    // Delete a touch screen's only: a keyboard has its key.
+    expect(remove).toHaveClass("hidden", "pointer-coarse:flex", "w-11", "h-11");
     fireEvent.click(remove);
-    expect(actions.duplicate).toHaveBeenCalledTimes(1);
     expect(actions.deleteSelected).toHaveBeenCalledTimes(1);
+    expect(within(group).queryByRole("button", { name: "Duplicate selection" })).toBeNull();
+    fireEvent.pointerDown(within(group).getByRole("button", { name: "More options" }), {
+      button: 0,
+      ctrlKey: false,
+      pointerType: "mouse",
+    });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Duplicate" }));
+    expect(actions.duplicate).toHaveBeenCalledTimes(1);
     // Last in the bar.
     const bar = screen.getByRole("toolbar", { name: "Object properties" });
     expect(bar.lastElementChild).toBe(group);
+  });
+
+  it("keeps a locked selection's ⋯ off: its Unlock stands in", () => {
+    panel(NO_SELECTION_ACTIONS, [shapeFixture("rect", { locked: true })]);
+    const group = screen.getByRole("group", { name: "Object actions" });
+    expect(group).toHaveClass("hidden", "pointer-coarse:flex");
+    expect(within(group).queryByRole("button", { name: "More options" })).toBeNull();
   });
 
   it("leaves a sticky's Duplicate and Delete to its ⋯ menu", () => {
@@ -358,15 +372,19 @@ describe("the object menu on a compact board", () => {
     expect(onCompactMenu).not.toHaveBeenCalled();
   });
 
-  it("keeps the menu on a wider board, and a mouse's right-click as before", () => {
+  it("keeps the menu on a wider board, for a long-press and a mouse's right-click", () => {
     const onCompactMenu = vi.fn();
     render(<MenuHarness onCompactMenu={onCompactMenu} />);
-    expect(fireEvent.contextMenu(screen.getByTestId("object"))).toBe(true);
     act(() => dispatchCanvasLongPress(screen.getByTestId("object"), 50, 60));
     expect(onCompactMenu).not.toHaveBeenCalled();
     const menu = screen.getByRole("menu");
     // Out of sight on a compact board, should one open there.
     expect(menu).toHaveClass("compact-board:!hidden");
+    fireEvent.keyDown(menu, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(fireEvent.contextMenu(screen.getByTestId("object"))).toBe(false);
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    expect(onCompactMenu).not.toHaveBeenCalled();
   });
 });
 

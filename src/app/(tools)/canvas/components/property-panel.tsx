@@ -31,7 +31,7 @@ import {
   type ReactNode,
   type RefCallback,
 } from "react";
-import { ArrowLeftToLine, ArrowRightToLine, CopyPlus, Trash2, Dices } from "lucide-react";
+import { ArrowLeftToLine, ArrowRightToLine, Trash2, Dices } from "lucide-react";
 import type { Camera, Rect } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { CanvasObjectActions } from "../hooks/use-canvas-shortcuts";
@@ -42,6 +42,7 @@ import { BOARD_Z } from "../lib/layers";
 import { HANDLE_REACH_COARSE, HANDLE_SIZE_FINE, ROTATE_OFFSET_FINE } from "../lib/handle-subset";
 import {
   PropertySections,
+  SelectionMenuButton,
   ToolbarSeparator,
   planHasContent,
   planSections,
@@ -252,8 +253,9 @@ function PropertyPanelImpl({
     onOpenCardDetail,
     onAddKanbanCard,
   });
-  // A sticky's ⋯ menu has Duplicate and Delete; any other bar gets them
-  // as buttons on a touch screen.
+  // A sticky's ⋯ is in its strip; any other bar ends with one (not for a
+  // selection that's all locked: its Unlock stands in), and with Delete as
+  // a button on a touch screen.
   const touchActions = mode === "edit" && !plan.ctx.compact ? objectActions : undefined;
   const sectionsShown = planHasContent(plan);
   if (!sectionsShown && !onReconnect && !onPickRandomSticky && !touchActions) return null;
@@ -306,32 +308,34 @@ function PropertyPanelImpl({
       top={screenTop}
       keepOnCompact={keepOnCompact}
       after={
-        /* ─── Object actions (touch only) ─────────────────────────────
-         * A phone can't press Delete or Cmd+D, so coarse pointers get both
-         * as buttons, outside the scrolling strip so they stay in view
-         * when a busy selection makes it scroll sideways. */
+        /* ─── Object actions ──────────────────────────────────────────
+         * ⋯, the object menu's list (as a right-click's), and on a touch
+         * screen Delete, which a phone has no key for; outside the
+         * scrolling strip so they stay in view when a busy selection
+         * makes it scroll sideways. Duplicate is in ⋯. */
         touchActions && (
           <div
             role="group"
             aria-label="Object actions"
-            className="hidden shrink-0 items-center gap-0.5 pr-1.5 pointer-coarse:flex"
+            className={cn(
+              "shrink-0 items-center gap-0.5 pr-1.5",
+              plan.allLocked ? "hidden pointer-coarse:flex" : "flex"
+            )}
           >
             <ToolbarSeparator />
-            <button
-              type="button"
-              onClick={touchActions.duplicate}
-              aria-label="Duplicate selection"
-              title="Duplicate (Cmd+D)"
-              className="w-11 h-11 rounded flex items-center justify-center text-sub hover:text-text hover:bg-surface-deep transition-colors"
-            >
-              <CopyPlus className="w-4 h-4" aria-hidden="true" />
-            </button>
+            {!plan.allLocked && (
+              <SelectionMenuButton
+                selection={selection}
+                actions={touchActions}
+                allLocked={plan.allLocked}
+              />
+            )}
             <button
               type="button"
               onClick={touchActions.deleteSelected}
               aria-label="Delete selection"
               title="Delete (Del)"
-              className="w-11 h-11 rounded flex items-center justify-center text-danger hover:bg-danger/10 transition-colors"
+              className="hidden w-11 h-11 rounded items-center justify-center text-danger hover:bg-danger/10 transition-colors pointer-coarse:flex"
             >
               <Trash2 className="w-4 h-4" aria-hidden="true" />
             </button>
