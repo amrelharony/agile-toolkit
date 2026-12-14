@@ -31,7 +31,7 @@ import { selectToolStyles, useCanvasStore, type CanvasTool } from "../use-canvas
 import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import type { KeyboardZoomActions } from "./use-pan-zoom-controls";
 import { mindMapActionChangesTree, type MindMapAction } from "./use-mind-map-structural";
-import { toast } from "@/lib/utils/toast";
+import { sayBoardNote } from "../lib/board-note";
 import {
   LIVE_LOCK_NOTE,
   keptLiveNote,
@@ -447,7 +447,7 @@ export function useCanvasShortcuts(params: {
       // sprint's, a story map's), which would put it back straight away.
       const byId = new Map(liveObjects.map((o) => [o.id, o]));
       const sel = chosen.filter((o) => liveContainerOf(o.id, byId) === null);
-      if (sel.length < chosen.length) toast.info(LIVE_LOCK_NOTE);
+      if (sel.length < chosen.length) sayBoardNote(LIVE_LOCK_NOTE);
       if (sel.length === 0) return;
       pushSnapshot();
       const allLocked = sel.every((o) => o.locked);
@@ -553,7 +553,7 @@ export function useCanvasShortcuts(params: {
         // A live board goes with its cards; a card of a board that stays
         // can't go (the board would rebuild it), so say where to change it.
         const { ids, kept, keptFrom } = liveDeletion(selection, objectsRef.current ?? []);
-        if (kept > 0) toast.info(keptLiveNote(keptFrom));
+        if (kept > 0) sayBoardNote(keptLiveNote(keptFrom));
         if (ids.length === 0) return;
         const token = pushSnapshot();
         // Capture types BEFORE the remove for a sane activity summary.
@@ -585,7 +585,7 @@ export function useCanvasShortcuts(params: {
       cut: guardMut(() => {
         const all = objectsRef.current ?? [];
         const { ids, kept, keptFrom } = liveDeletion(selection, all);
-        if (kept > 0) toast.info(keptLiveNote(keptFrom));
+        if (kept > 0) sayBoardNote(keptLiveNote(keptFrom));
         const cutIds = new Set(ids);
         const sel = all.filter((o) => cutIds.has(o.id));
         if (sel.length === 0) return;

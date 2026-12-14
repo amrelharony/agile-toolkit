@@ -125,7 +125,7 @@ function counts(): Record<Helper, number> {
  */
 const CEILING: Partial<Record<Helper, number>> = {
   success: 22,
-  info: 18,
+  info: 11,
   message: 1,
   plain: 10,
 };

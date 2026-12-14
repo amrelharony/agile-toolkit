@@ -51,7 +51,7 @@ import { moveSprintStories } from "../lib/live-card-writer";
 import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 import { countObjects } from "./use-canvas-shortcuts";
-import { toast } from "@/lib/utils/toast";
+import { sayBoardNote } from "../lib/board-note";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
@@ -2076,7 +2076,7 @@ export function useCanvasPointerMachine(params: {
               action: "sprint-board-move",
             });
           } else if (liveNote) {
-            toast.info(liveNote);
+            sayBoardNote(liveNote);
           }
 
           // ─── Mind-map drag-to-reparent ─────────────────────────────

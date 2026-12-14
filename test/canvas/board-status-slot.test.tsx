@@ -33,6 +33,16 @@ import {
   sayBoardNote,
   type BoardNoteAction,
 } from "@/app/(tools)/canvas/lib/board-note";
+import {
+  LIVE_LOCK_NOTE,
+  LIVE_MAP_CARD_NOTE,
+  LIVE_NOT_PLANNED_NOTE,
+  LIVE_OFF_BOARD_NOTE,
+  closedSprintNote,
+  keptLiveNote,
+} from "@/app/(tools)/canvas/lib/live-boards";
+import { STORY_TITLE_KEPT_NOTE } from "@/app/(tools)/canvas/lib/live-card-writer";
+import { DOCK_EDGE_REM, dockPlacement } from "@/app/(tools)/canvas/lib/thumb-dock-layout";
 
 const BOARD = "board-1";
 const a = stickyFixture({ id: "a", boardId: BOARD, x: 100, y: 100, w: 100, h: 100, z: 1 });
@@ -459,5 +469,75 @@ describe("a board note in the status slot (canvas round 2)", () => {
     await say("Already tidy");
     unmount();
     expect(getBoardNote()).toBeNull();
+  });
+});
+
+/** The board notes the canvas says, with their buttons' labels. */
+const NOTES: [string, string][] = [
+  ["Nothing to tidy", "OK"],
+  ["Nothing to tidy: a group moves as one", "OK"],
+  ["Nothing to tidy: locked objects stay put", "OK"],
+  ["Already tidy", "OK"],
+  ["Already evenly spaced", "OK"],
+  ["No room to space these out: they overlap", "Tidy up instead"],
+  ["No room to space these across", "Tidy up instead"],
+  ["No room to space these down", "Tidy up instead"],
+  [LIVE_LOCK_NOTE, "OK"],
+  [LIVE_OFF_BOARD_NOTE, "OK"],
+  [LIVE_NOT_PLANNED_NOTE, "OK"],
+  [LIVE_MAP_CARD_NOTE, "OK"],
+  [closedSprintNote({ status: "completed" }), "OK"],
+  [closedSprintNote({ status: "cancelled" }), "OK"],
+  [keptLiveNote("sprint"), "OK"],
+  [keptLiveNote("story-map"), "OK"],
+  [STORY_TITLE_KEPT_NOTE, "OK"],
+];
+
+describe("every board note on a 320 px phone", () => {
+  // The slot's font-mono is JetBrains Mono: every character advances
+  // 0.6em, 7.2 px at text-xs. Its width there is the bottom row's, beside
+  // Amr in his corner (its narrowest), less its 1 px border, pl-3 and pr-2.
+  const CHAR_PX = 0.6 * 12;
+  const ROOM_PX =
+    dockPlacement(320, 16, {
+      width: 320,
+      height: 640,
+      compact: true,
+      corner: "bottomRight",
+      mounted: true,
+    }).containerPx -
+    2 -
+    12 -
+    8;
+
+  /** The lines `text` wraps to in `width` px, breaking at spaces. */
+  function wrap(text: string, width: number): string[] {
+    const lines: string[] = [];
+    let line = "";
+    for (const word of text.split(" ")) {
+      const next = line ? `${line} ${word}` : word;
+      if (line && next.length * CHAR_PX > width) {
+        lines.push(line);
+        line = word;
+      } else line = next;
+    }
+    return [...lines, line];
+  }
+
+  it("measures the slot it fits", async () => {
+    expect(ROOM_PX).toBe(320 - DOCK_EDGE_REM * 16 - 120 - 22);
+    // The classes the room above takes off.
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    await act(async () => {
+      sayBoardNote("Already tidy");
+      await Promise.resolve();
+    });
+    expect(slot()).toHaveClass("border", "pl-3", "pr-2", "text-xs", "font-mono");
+  });
+
+  it.each(NOTES)("“%s” fits two lines, its %s button beside or under it", (text, label) => {
+    expect(wrap(text, ROOM_PX).length, wrap(text, ROOM_PX).join(" / ")).toBeLessThanOrEqual(2);
+    // Under the words, the button has the slot's width and its pr-2.
+    expect(24 + label.length * CHAR_PX).toBeLessThanOrEqual(ROOM_PX + 8);
   });
 });

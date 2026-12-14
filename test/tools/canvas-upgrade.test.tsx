@@ -52,7 +52,10 @@ vi.mock("@/lib/data/use-legacy-migration-mode", () => ({
 
 import {
   LIVE_LOCK_NOTE,
+  LIVE_MAP_CARD_NOTE,
+  LIVE_NOT_PLANNED_NOTE,
   LIVE_OFF_BOARD_NOTE,
+  closedSprintNote,
   keptLiveNote,
   liveContainerOf,
   liveDeletion,
@@ -69,7 +72,12 @@ import {
   type LiveData,
   type LivePlan,
 } from "@/app/(tools)/canvas/lib/live-boards";
-import { moveSprintStories, writeLiveCardEdit } from "@/app/(tools)/canvas/lib/live-card-writer";
+import {
+  STORY_TITLE_KEPT_NOTE,
+  moveSprintStories,
+  writeLiveCardEdit,
+} from "@/app/(tools)/canvas/lib/live-card-writer";
+import { dismissBoardNote, getBoardNote } from "@/app/(tools)/canvas/lib/board-note";
 import {
   LIVE_RECONCILE_MS,
   applyLivePlan,
@@ -192,9 +200,19 @@ beforeEach(() => {
   }
   toastSpy.mockClear();
   toastSpy.info.mockClear();
+  dismissBoardNote();
   spies.log.mockClear();
   spies.mode.value = "local";
 });
+
+/**
+ * The board note a press said (lib/board-note), once its task ends: the
+ * canvas's notes are said in the board's status slot, not as toasts.
+ */
+async function noteSaid(): Promise<string | undefined> {
+  await Promise.resolve();
+  return getBoardNote()?.text;
+}
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -765,13 +783,13 @@ describe("live board guards", () => {
     // Its story is already in Review: nothing to move.
     expect(liveDrop(imported("d"), board, map, ctx)).toEqual({ move: null });
     // A story planned into another sprint, or gone: refused, with why.
-    expect(liveDrop(imported("f"), board, map, ctx)?.note).toBe(
-      "“Story f” isn't planned into Sprint 7, so it can't go on its board. Plan it in from Sprint Planning."
-    );
+    expect(liveDrop(imported("f"), board, map, ctx)?.note).toBe(LIVE_NOT_PLANNED_NOTE);
     expect(liveDrop(imported("gone"), board, map, ctx)?.move).toBeNull();
     // A closed sprint's board takes no moves at all.
     const closed = { stories: STORIES, sprints: [sprint({ status: "completed" })] };
-    expect(liveDrop(imported("a"), board, map, closed)?.note).toContain("read-only");
+    expect(liveDrop(imported("a"), board, map, closed)?.note).toBe(
+      "Sprint completed: its board is read-only"
+    );
     // A plain kanban, a plain card, or no context: the plain kanban drop.
     expect(liveDrop(imported("a"), cardFixture({ id: "k" }), map, ctx)).toBeNull();
     expect(liveDrop(cardFixture({ id: "plain" }), board, map, ctx)).toBeNull();
@@ -799,9 +817,13 @@ describe("live board guards", () => {
   });
 
   it("says why a live card can't be edited here", () => {
-    expect(liveLockNote(mapBoard(), [])).toContain("Story Mapper");
+    expect(liveLockNote(mapBoard(), [])).toBe(LIVE_MAP_CARD_NOTE);
+    expect(LIVE_MAP_CARD_NOTE).toContain("Story Mapper");
     expect(liveLockNote(sprintBoard(), [sprint()])).toBeNull();
     expect(liveLockNote(sprintBoard(), [sprint({ status: "completed" })])).toContain("read-only");
+    expect(closedSprintNote({ status: "cancelled" })).toBe(
+      "Sprint cancelled: its board is read-only"
+    );
   });
 
   it("places a new board to the right of the content", () => {
@@ -970,14 +992,15 @@ describe("writeLiveCardEdit", () => {
     expect(stored("a")).toMatchObject({ title: "Pay by card", points: 3 });
   });
 
-  it("keeps the story's title when the new one is empty, and clears points and owner", () => {
+  it("keeps the story's title when the new one is empty, and clears points and owner", async () => {
     seedStore();
     const { patch } = writeLiveCardEdit(liveCard(), {
       title: "   ",
       points: undefined,
       assignee: undefined,
     });
-    expect(toastSpy.info).toHaveBeenCalled();
+    expect(await noteSaid()).toBe(STORY_TITLE_KEPT_NOTE);
+    expect(toastSpy.info).not.toHaveBeenCalled();
     expect(stored("a")).toMatchObject({ title: "Story a" });
     expect(stored("a")?.points).toBeUndefined();
     expect(stored("a")?.owner).toBeUndefined();
@@ -994,11 +1017,11 @@ describe("writeLiveCardEdit", () => {
     expect(toastSpy).not.toHaveBeenCalled();
   });
 
-  it("writes nothing to a closed sprint's story", () => {
+  it("writes nothing to a closed sprint's story", async () => {
     seedStore(STORIES, [sprint({ status: "completed" })]);
     const edit = writeLiveCardEdit(liveCard(), { title: "Renamed", color: "#0f0" });
     expect(stored("a")?.title).toBe("Story a");
-    expect(toastSpy.info).toHaveBeenCalledWith(expect.stringContaining("read-only"));
+    expect(await noteSaid()).toBe(closedSprintNote({ status: "completed" }));
     expect(edit).toEqual({ patch: { color: "#0f0" }, effect: null });
   });
 
@@ -1400,20 +1423,20 @@ describe("Card details on a live card", () => {
     expect(Array.from(select.options).map((o) => o.value)).toContain("backlog");
   });
 
-  it("doesn't open a story map card: it says where the map is edited", () => {
+  it("doesn't open a story map card: it says where the map is edited", async () => {
     const objects = settle([mapBoard()], data({ storyMaps: [MAP] }));
     const { setCardDetailId } = renderCardDetails(`${M}__card_k1`, objects);
     expect(screen.queryByRole("dialog", { name: "Card details" })).toBeNull();
-    expect(toastSpy.info).toHaveBeenCalledWith(expect.stringContaining("Story Mapper"));
+    expect(await noteSaid()).toBe(LIVE_MAP_CARD_NOTE);
     expect(setCardDetailId).toHaveBeenCalledWith(null);
   });
 
-  it("doesn't open a closed sprint's card", () => {
+  it("doesn't open a closed sprint's card", async () => {
     seedStore(STORIES, [sprint({ status: "completed" })]);
     const objects = settle([sprintBoard()], data({ sprints: [sprint({ status: "completed" })] }));
     renderCardDetails(`${C}__a`, objects);
     expect(screen.queryByRole("dialog", { name: "Card details" })).toBeNull();
-    expect(toastSpy.info).toHaveBeenCalledWith(expect.stringContaining("read-only"));
+    expect(await noteSaid()).toBe(closedSprintNote({ status: "completed" }));
   });
 });
 
@@ -1589,7 +1612,7 @@ function renderShortcuts(selection: string[]) {
 }
 
 describe("canvas shortcuts on live cards", () => {
-  it("won't lock a live card on its own, and says why", () => {
+  it("won't lock a live card on its own, and says why", async () => {
     useWorkspaceStore
       .getState()
       .upsertWhiteboardObjects([
@@ -1598,12 +1621,27 @@ describe("canvas shortcuts on live cards", () => {
       ]);
     const { upsertMany } = renderShortcuts([`${C}__a`, "s1"]);
     fireEvent.keyDown(window, { key: "l", ctrlKey: true });
-    expect(toastSpy.info).toHaveBeenCalledWith(LIVE_LOCK_NOTE);
+    expect(await noteSaid()).toBe(LIVE_LOCK_NOTE);
     // The sticky still locks.
     expect(upsertMany).toHaveBeenCalledTimes(1);
     expect(upsertMany.mock.calls[0][0].map((o: WhiteboardObject) => [o.id, o.locked])).toEqual([
       ["s1", true],
     ]);
+  });
+
+  it("won't delete a live card on its own, and says where it's removed", async () => {
+    useWorkspaceStore
+      .getState()
+      .upsertWhiteboardObjects([
+        ...settle([sprintBoard()]),
+        stickyFixture({ id: "s1", boardId: BOARD }),
+      ]);
+    const { pushSnapshot } = renderShortcuts([`${C}__a`, "s1"]);
+    fireEvent.keyDown(document.body, { key: "Delete" });
+    expect(await noteSaid()).toBe(keptLiveNote("sprint"));
+    expect(toastSpy.info).not.toHaveBeenCalled();
+    // The sticky still goes.
+    expect(pushSnapshot).toHaveBeenCalledTimes(1);
   });
 
   it("copies nothing twice: a board's cards stay out when the board is duplicated too", () => {
@@ -1711,15 +1749,15 @@ describe("dropping cards on a Sprint board", () => {
     expect(stored("a")?.status).toBe("todo");
   });
 
-  it("says why a card dropped off its board goes back", () => {
+  it("says why a card dropped off its board goes back", async () => {
     seedStore();
     const { pushUndoEffect } = dropDrag(withCardAt(`${C}__a`, 5000), [`${C}__a`]);
-    expect(toastSpy.info).toHaveBeenCalledWith(LIVE_OFF_BOARD_NOTE);
+    expect(await noteSaid()).toBe(LIVE_OFF_BOARD_NOTE);
     expect(stored("a")?.status).toBe("todo");
     expect(pushUndoEffect).not.toHaveBeenCalled();
   });
 
-  it("refuses a story card from another sprint, and never adopts it", () => {
+  it("refuses a story card from another sprint, and never adopts it", async () => {
     seedStore();
     const imported = cardFixture({
       id: "wb_imported",
@@ -1730,7 +1768,7 @@ describe("dropping cards on a Sprint board", () => {
     const { upsertMany } = dropDrag(withCardAt("wb_imported", 100 + 3.5 * 260, [imported]), [
       "wb_imported",
     ]);
-    expect(toastSpy.info).toHaveBeenCalledWith(expect.stringContaining("isn't planned into"));
+    expect(await noteSaid()).toBe(LIVE_NOT_PLANNED_NOTE);
     expect(stored("f")?.status).toBe("todo");
     // Not given the board as its frame, nor a status.
     expect(upsertMany).not.toHaveBeenCalled();
