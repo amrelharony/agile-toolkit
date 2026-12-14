@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { cardFixture, stickyFixture } from "./object-fixtures";
 import { pointerAt, stubBoardLayout } from "./touch-harness";
+import { FORCE_COMPACT_ATTR, FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
 
 vi.mock("@/lib/auth/auth-provider", () => ({
   useAuthOptional: () => ({ status: "anonymous", user: null }),
@@ -277,10 +278,52 @@ describe("the keyboard", () => {
     expect(screen.queryByRole("menu", { name: "Board actions" })).toBeNull();
   });
 
-  it("the Menu key with nothing selected opens the board menu", () => {
+  it("the browser's menu event after the key opens nothing where focus went, in the menu", () => {
+    setBoard([s1, s2], ["s2"]);
     render(<WhiteboardCanvas boardId={BOARD} />);
     fireEvent.keyDown(board(), { key: "ContextMenu" });
-    expect(screen.getByRole("menu", { name: "Board actions" })).toBeInTheDocument();
+    const menu = screen.getByRole("menu", { name: "Object actions" });
+    // The menu sits in the board's portal host, outside the board.
+    const row = within(menu).getAllByRole("menuitem")[0];
+    expect(board().contains(row)).toBe(false);
+    const follow = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 0 });
+    act(() => {
+      row.dispatchEvent(follow);
+    });
+    expect(follow.defaultPrevented).toBe(true);
+  });
+
+  it("the Menu key with nothing selected opens the board menu, its key's menu event let go by", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    fireEvent.keyDown(board(), { key: "ContextMenu" });
+    const menu = screen.getByRole("menu", { name: "Board actions" });
+    const follow = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 0 });
+    act(() => {
+      within(menu).getAllByRole("menuitem")[0].dispatchEvent(follow);
+    });
+    expect(follow.defaultPrevented).toBe(true);
+  });
+
+  it("a right-click soon after the key is a right-click of its own", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    fireEvent.keyDown(board(), { key: "ContextMenu" });
+    fireEvent.keyDown(screen.getByRole("menu", { name: "Board actions" }), { key: "Escape" });
+    // Its press ends the wait for the key's own menu event.
+    rightClick(objectEl("s1"), 150, 150);
+    expect(screen.getByRole("menu", { name: "Object actions" })).toBeInTheDocument();
+  });
+
+  it("Shift+F10 on a compact board opens the selection's More sheet, not a hidden menu", () => {
+    localStorage.setItem(FORCE_COMPACT_STORAGE_KEY, "1");
+    try {
+      setBoard([s1, s2], ["s2"]);
+      render(<WhiteboardCanvas boardId={BOARD} />);
+      fireEvent.keyDown(board(), { key: "F10", shiftKey: true });
+      expect(useBoardChromeStore.getState().sheet).toBe("more");
+      expect(screen.queryByRole("menu", { name: "Object actions" })).toBeNull();
+    } finally {
+      document.documentElement.removeAttribute(FORCE_COMPACT_ATTR);
+    }
   });
 
   it("? opens the keyboard shortcuts, for a viewer too", () => {

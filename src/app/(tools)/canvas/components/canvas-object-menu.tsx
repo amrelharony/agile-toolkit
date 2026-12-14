@@ -41,7 +41,8 @@ import { OBJECT_MENU_ITEM, ObjectMenuGroups } from "./object-menu-rows";
 
 /**
  * How the board opens the menu from the keyboard (Shift+F10, the Menu
- * key): at a point on screen, by the selection. `expectContextMenu` is for
+ * key): at a point on screen, by the selection (on a compact board, the
+ * More sheet in its place, onCompactMenu). `expectContextMenu` is for
  * when the board menu opened instead: the browser's own `contextmenu`
  * that follows the key is then let go by, without opening anything.
  */
@@ -310,6 +311,14 @@ export function CanvasObjectMenu({
       apiRef.current = {
         openAt: ({ clientX, clientY }) => {
           keyOpenedAtRef.current = performance.now();
+          // A compact board's More sheet, as for a right-click there: this
+          // menu is hidden on one.
+          const { onOpen, onCompactMenu } = latest.current;
+          if (onCompactMenu && isCompactBoardViewport()) {
+            onOpen?.();
+            onCompactMenu();
+            return;
+          }
           openAt(clientX, clientY, "pointer", null);
         },
         expectContextMenu: () => {
@@ -317,15 +326,24 @@ export function CanvasObjectMenu({
         },
       };
     }
+    // The key's own menu event, which the browser sends after it (on
+    // Windows, as the Menu key comes up): the menu it opened is open
+    // already. It goes to what has focus by then, the menu (in the board's
+    // portal host, outside the viewport) or the More sheet, so it's caught
+    // on its way down from the document. A press since is a right-click
+    // of its own.
+    const onKeyMenuEvent = (e: MouseEvent) => {
+      if (isCanvasLongPress(e) || performance.now() - keyOpenedAtRef.current >= 800) return;
+      keyOpenedAtRef.current = -Infinity;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const onPress = () => {
+      keyOpenedAtRef.current = -Infinity;
+    };
     const onContextMenu = (e: MouseEvent) => {
       const { canOpen, onOpen, onCompactMenu, onBoardMenu, toWorld } = latest.current;
       const longPress = isCanvasLongPress(e);
-      if (!longPress && performance.now() - keyOpenedAtRef.current < 800) {
-        // The key's own menu event: its menu is open already.
-        keyOpenedAtRef.current = -Infinity;
-        e.preventDefault();
-        return;
-      }
       if (onCompactMenu && isCompactBoardViewport()) {
         // A right-click on bare board keeps the browser's menu.
         if ((!longPress && objectIdOf(e.target) === null) || !canOpen()) return;
@@ -352,8 +370,12 @@ export function CanvasObjectMenu({
       if (isBareBoard(e.target, el) && onBoardMenu?.(e)) e.preventDefault();
     };
     el.addEventListener("contextmenu", onContextMenu);
+    document.addEventListener("contextmenu", onKeyMenuEvent, true);
+    document.addEventListener("pointerdown", onPress, true);
     return () => {
       el.removeEventListener("contextmenu", onContextMenu);
+      document.removeEventListener("contextmenu", onKeyMenuEvent, true);
+      document.removeEventListener("pointerdown", onPress, true);
       if (apiRef) apiRef.current = null;
     };
   }, [viewportRef, apiRef]);
