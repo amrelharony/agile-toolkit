@@ -1106,19 +1106,28 @@ describe("scheduling a long queue", () => {
         new RegExp(`${MAX_SCHEDULE_ITEMS} of ${MAX_SCHEDULE_ITEMS + 5} dates were saved`)
       )
     ).toBeInTheDocument();
-    expect(screen.getByText(/Preview the dates again to finish\./)).toBeInTheDocument();
+    expect(screen.getByText(/Save the other dates below to finish/)).toBeInTheDocument();
     expect(sent).toBe(2);
   });
 
-  it("doesn't send the owner back to a past launch date once some may be out", async () => {
+  it("finishes a schedule that stopped partway with the dates it planned", async () => {
     h.auth = owner;
     listed = [27, 28, 29, 30, 31].map((ep) => story({ ep }));
     const original = workingFetch();
-    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) =>
-      url === "/api/comics/queue/schedule"
-        ? respond({ error: "service_unavailable", saved: 3 }, 503)
-        : original(url, init)
-    );
+    const bodies: { items: { ep: number; releaseAt: string }[] }[] = [];
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url !== "/api/comics/queue/schedule") return original(url, init);
+      const body = JSON.parse(String(init?.body));
+      bodies.push(body);
+      if (bodies.length === 1) {
+        // The first three went in before it stopped: 27 to 29 are out now.
+        listed = listed.map((s) =>
+          s.ep <= 29 ? { ...s, releaseAt: "2020-01-05T07:00:00.000Z" } : s
+        );
+        return respond({ error: "service_unavailable", saved: 3 }, 503);
+      }
+      return respond({ stories: listed.map(toOwnerSummary) });
+    });
     render(<ComicsPortal />);
     fireEvent.change(await screen.findByLabelText("Launch date"), {
       target: { value: "2020-01-05" },
@@ -1126,8 +1135,17 @@ describe("scheduling a long queue", () => {
     fireEvent.click(screen.getByRole("button", { name: "Preview the dates" }));
     fireEvent.click(await screen.findByRole("button", { name: "Save these 5 dates" }));
     expect(await screen.findByText(/3 of 5 dates were saved/)).toBeInTheDocument();
-    expect(screen.getByText(/publish any still waiting from its own page/)).toBeInTheDocument();
-    expect(screen.queryByText(/Preview the dates again to finish/)).toBeNull();
+    const finish = await screen.findByRole("button", { name: "Save the other 2 dates" });
+    expect(screen.getAllByText(/\(saved\)$/)).toHaveLength(3);
+    fireEvent.click(finish);
+    await screen.findByText("Dates saved.");
+    expect(bodies[1].items).toEqual([
+      { ep: 30, releaseAt: "2020-01-05T07:00:00.000Z" },
+      { ep: 31, releaseAt: "2020-01-12T07:00:00.000Z" },
+    ]);
+    expect(confirmSpy).toHaveBeenLastCalledWith(
+      "2 stories have dates that have passed and go out as soon as you save. Save these dates?"
+    );
   });
 });
 

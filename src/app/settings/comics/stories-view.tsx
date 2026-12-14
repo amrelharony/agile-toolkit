@@ -134,6 +134,8 @@ function ScheduleQueue({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
+  // A save that stopped partway keeps its plan on screen, to finish as planned.
+  const [stopped, setStopped] = useState(false);
   const [includeUnreviewed, setIncludeUnreviewed] = useState(false);
 
   const queue = useMemo(() => unreleasedWeekly(stories, now), [stories, now]);
@@ -154,8 +156,16 @@ function ScheduleQueue({
     chosen.some((s) => (LAUNCH_EPS as readonly number[]).includes(s.ep)) &&
     !stories.some((s) => s.collection === "weekly" && everReleased(s, now));
 
+  const isSaved = (item: ScheduledRelease) =>
+    Date.parse(byEp.get(item.ep)?.releaseAt ?? "") === Date.parse(item.releaseAt);
+  // Once a story is out it leaves the queue, so previewing the same launch date
+  // again wouldn't give the rest the dates they were planned for: the dates that
+  // didn't go in are sent as planned instead.
+  const toSend = plan && stopped ? plan.filter((item) => !isSaved(item)) : plan;
+
   const preview = () => {
     setDone(false);
+    setStopped(false);
     setError(null);
     const next = scheduleQueue(
       chosen.map((s) => s.ep),
@@ -171,9 +181,9 @@ function ScheduleQueue({
   };
 
   const save = async () => {
-    if (!plan) return;
+    if (!toSend || toSend.length === 0) return;
     const at = Date.now();
-    const passed = plan.filter((item) => Date.parse(item.releaseAt) <= at).length;
+    const passed = toSend.filter((item) => Date.parse(item.releaseAt) <= at).length;
     if (
       passed > 0 &&
       !window.confirm(
@@ -186,10 +196,11 @@ function ScheduleQueue({
     }
     setSaving(true);
     setError(null);
-    const { saved, error: failure } = await sendSchedule(plan, includeUnreviewed, onStories);
+    const { saved, error: failure } = await sendSchedule(toSend, includeUnreviewed, onStories);
     setSaving(false);
     if (!failure) {
       setPlan(null);
+      setStopped(false);
       setDone(true);
       return;
     }
@@ -197,16 +208,10 @@ function ScheduleQueue({
       setError(errorMessage(failure));
       return;
     }
-    // Once a story is out it leaves the queue, so the same launch date would no
-    // longer give the rest the dates they were planned for.
     setError(
-      `${errorMessage(failure)} ${saved} of ${plan.length} dates were saved before it stopped. ${
-        passed > 0
-          ? "Stories whose dates had passed may be out already: publish any still waiting from its own page, then schedule the rest with a launch date the day before the first date still to come."
-          : "Preview the dates again to finish."
-      }`
+      `${errorMessage(failure)} ${saved} of ${toSend.length} dates were saved before it stopped. Save the other dates below to finish: each keeps the date it was planned for.`
     );
-    setPlan(null);
+    setStopped(true);
     onRefresh();
   };
 
@@ -291,7 +296,11 @@ function ScheduleQueue({
                   </span>
                   <span className="block text-sub">
                     {formatRelease(item.releaseAt)}
-                    {Date.parse(item.releaseAt) <= now ? " (out as soon as you save)" : null}
+                    {stopped && isSaved(item)
+                      ? " (saved)"
+                      : Date.parse(item.releaseAt) <= now
+                        ? " (out as soon as you save)"
+                        : null}
                   </span>
                   {(byEp.get(item.ep)?.unreviewedCount ?? 0) > 0 ? (
                     <span className="block text-warning">Not reviewed yet</span>
@@ -299,9 +308,13 @@ function ScheduleQueue({
                 </li>
               ))}
             </ol>
-            <Button type="button" variant="toolkit" disabled={saving} onClick={save}>
-              Save these {plan.length} dates
-            </Button>
+            {toSend && toSend.length > 0 ? (
+              <Button type="button" variant="toolkit" disabled={saving} onClick={save}>
+                {stopped
+                  ? `Save the other ${toSend.length} ${toSend.length === 1 ? "date" : "dates"}`
+                  : `Save these ${plan.length} dates`}
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </div>
