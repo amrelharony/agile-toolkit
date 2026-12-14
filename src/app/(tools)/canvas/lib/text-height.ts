@@ -52,7 +52,7 @@ export function askTextHeight(id: string, version: number): void {
  * a template, a paste): each text box among them measures its height
  * once that version shows. Others are passed over.
  */
-export function askTextHeights(objects: Iterable<WhiteboardObject>): void {
+export function askTextHeights(objects: readonly WhiteboardObject[]): void {
   for (const o of objects) if (o.type === "text") askTextHeight(o.id, o.version);
 }
 
