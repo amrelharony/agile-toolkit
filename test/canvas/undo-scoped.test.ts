@@ -339,6 +339,41 @@ describe("in a live room, undo takes back only your change", () => {
     expect(outcome!.label).toBe("added a sticky");
   });
 
+  it("a teammate's connector to what you made since keeps it, and says so", () => {
+    setBoard([sticky("t")]);
+    const { result } = renderHook(() => useCanvasUndoStack(BOARD));
+    act(() => void result.current.pushSnapshot());
+    act(() => useWorkspaceStore.getState().upsertWhiteboardObjects([sticky("s"), sticky("x")]));
+    const joins: WhiteboardConnector = {
+      id: "c",
+      boardId: BOARD,
+      type: "connector",
+      x: 0,
+      y: 0,
+      w: 0,
+      h: 0,
+      z: 5,
+      version: 0,
+      createdAt: "2026-12-14T09:00:00.000Z",
+      updatedAt: "2026-12-14T09:00:00.000Z",
+      fromId: "s",
+      toId: "t",
+      stroke: "#94a3b8",
+      strokeWidth: 2,
+      routing: "straight",
+    };
+    remote("sam", "c", joins);
+    let outcome: UndoOutcome | null = null;
+    act(() => {
+      outcome = result.current.undo();
+    });
+    // Sam's connector still has both its ends here, as on every peer.
+    expect(find("c")).toBeDefined();
+    expect(find("s")).toBeDefined();
+    expect(find("x")).toBeUndefined();
+    expect(outcome!.kept).toEqual([{ id: "s", by: "sam" }]);
+  });
+
   it("a teammate's delete of one of the step's objects keeps it gone", () => {
     setBoard([sticky("a"), sticky("b")]);
     const { result } = renderHook(() => useCanvasUndoStack(BOARD));

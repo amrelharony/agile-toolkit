@@ -10,7 +10,8 @@ import { TIMER_CLOCK_FIELDS } from "./widget-use";
  * one made since, except what a teammate has changed since the step was
  * recorded (their Touch): that stays as it is, their edit kept, and the
  * toast says so when the object was one the step changed ("1 kept: Sam
- * changed it"). Alone, nothing is a teammate's, and the board comes back
+ * changed it"). So does what a connector of theirs joins, though this
+ * person made it since. Alone, nothing is a teammate's, and the board comes back
  * as the whole copy did before: only what changed is written, so only that
  * goes out to peers, one version on.
  *
@@ -120,10 +121,10 @@ export function restoreStep(
   // change: the step (or this person since) had changed it.
   const keptBy = (id: string, held: WhiteboardObject | undefined): boolean => {
     const touches = opts.touches(id);
-    let last: Touch | undefined;
-    for (const t of touches) if (!t.live) last = t;
-    if (!last) return false;
-    if (touches[0].beforeVersion !== (held ? held.version : -1)) kept.push({ id, by: last.by });
+    if (!touches.some((t) => !t.live)) return false;
+    if (touches[0].beforeVersion !== (held ? held.version : -1)) {
+      kept.push({ id, by: lastBy(touches) });
+    }
     return true;
   };
   for (const o of target) {
@@ -144,12 +145,38 @@ export function restoreStep(
     next.push(back);
     written.push(back);
   }
-  for (const live of current) {
-    if (targetIds.has(live.id)) continue;
-    if (keptBy(live.id, undefined)) next.push(live);
+  // Made since the step: this person's go, a teammate's stay.
+  const made = current.filter((o) => !targetIds.has(o.id));
+  const madeById = new Map(made.map((o) => [o.id, o]));
+  const stays = new Set(made.filter((o) => keptBy(o.id, undefined)).map((o) => o.id));
+  // A connector that stays keeps what it joins: what this person made
+  // since stays too, said as kept by whoever drew the connector. Taken
+  // away, the connector would be left here without its end, while every
+  // peer takes it away with that end (a removal's cascade).
+  const joined = next.concat(made.filter((o) => stays.has(o.id)));
+  for (let i = 0; i < joined.length; i++) {
+    const c = joined[i];
+    if (c.type !== "connector") continue;
+    for (const end of [c.fromId, c.toId]) {
+      const o = madeById.get(end);
+      if (!o || stays.has(end)) continue;
+      stays.add(end);
+      kept.push({ id: end, by: lastBy(opts.touches(c.id)) });
+      joined.push(o);
+    }
+  }
+  for (const live of made) {
+    if (stays.has(live.id)) next.push(live);
     else removed.push(live.id);
   }
   return { next, written, removed, kept };
+}
+
+/** Who made the latest of a teammate's changes that keep an object back. */
+function lastBy(touches: readonly Touch[]): string | undefined {
+  let by: string | undefined;
+  for (const t of touches) if (!t.live) by = t.by;
+  return by;
 }
 
 const NOUNS: Record<WhiteboardObjectKind, [string, string]> = {
