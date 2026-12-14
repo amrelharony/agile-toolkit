@@ -124,7 +124,14 @@ import type { TouchLongPress } from "../hooks/use-canvas-touch-gestures";
 import { useUndoToast } from "../hooks/use-undo-toast";
 import { panRectIntoView, type OversizeReveal } from "@/lib/whiteboard/canvas-transform";
 import { DRAG_SLOP_PX, pastDragSlop } from "../lib/gesture-constants";
-import { localBoxToWorld, objectIdOf, tableCellBox, titleTabBox } from "../lib/board-hit-test";
+import {
+  framePressPassesToBoard,
+  localBoxToWorld,
+  objectIdOf,
+  tableCellBox,
+  titleTabBox,
+  titleTabOf,
+} from "../lib/board-hit-test";
 import { tableFractions } from "../lib/table-edit";
 import { liveContainerOf } from "../lib/live-board-ids";
 import {
@@ -1912,11 +1919,32 @@ export function WhiteboardCanvas({
   // (nothing captured it) was the object's own to handle. Only with
   // Select: an armed tool's press goes over what's under it (a Pen's
   // stroke, a kept Sticky's new note), so two of them edit nothing.
-  const objectPressRef = useRef<{ id: string; x: number; y: number } | null>(null);
+  const objectPressRef = useRef<{
+    id: string;
+    x: number;
+    y: number;
+    /**
+     * It went on through the frame it was on to the board, as a marquee
+     * there (framePressPassesToBoard): a plain press on an unselected
+     * frame's body. Its name tab, Shift, Cmd or Ctrl take the frame.
+     */
+    passed: boolean;
+  } | null>(null);
   const onBoardPointerDownCapture = useCallback((e: React.PointerEvent) => {
-    const select = useCanvasStore.getState().tool === "select";
-    const id = select && e.pointerType !== "touch" ? objectIdOf(e.target) : null;
-    objectPressRef.current = id ? { id, x: e.clientX, y: e.clientY } : null;
+    const { tool, selection } = useCanvasStore.getState();
+    const id = tool === "select" && e.pointerType !== "touch" ? objectIdOf(e.target) : null;
+    if (!id) {
+      objectPressRef.current = null;
+      return;
+    }
+    // The capture phase comes before the object's own press, so this is
+    // the selection that press decides by.
+    const passed = framePressPassesToBoard(
+      e,
+      objectsRef.current.find((x) => x.id === id),
+      { onTab: titleTabOf(e.target) === id, select: true, places: false, selection }
+    );
+    objectPressRef.current = { id, x: e.clientX, y: e.clientY, passed };
   }, []);
   const onBoardDoubleClick = useCallback(
     (e: React.MouseEvent) => {
@@ -1926,6 +1954,10 @@ export function WhiteboardCanvas({
       objectPressRef.current = null;
       if (!press || useCanvasStore.getState().tool !== "select") return;
       if (objectIdOf(e.target) !== null) return;
+      // A frame is a section of the board: a press that went through one
+      // to the board was the board's, so its double-click is too, as a
+      // finger's double-tap on a frame's body is (pansAsBoard).
+      if (press.passed) return;
       // Moved off where it pressed (a drag): not a double-click on it.
       if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > DOUBLE_CLICK_SLOP_PX) return;
       objectDoubleTapRef.current(press.id, clientToWorld(e.clientX, e.clientY));
