@@ -607,8 +607,10 @@ function KanbanColumnsPanel({
 /**
  * A column's name. Enter saves it and keeps focus here (the next Tab goes
  * on to its Remove); leaving the field saves it too; Escape puts the old
- * name back as the popover closes. A new name from elsewhere (a peer, the
- * board) shows at once, unless this one is being typed in.
+ * name back as the popover closes. Only a name typed here is saved: a new
+ * name from elsewhere (a peer, the board) shows at once, unless one typed
+ * here is waiting, and a field only focused (the popover opens in the
+ * first) saves nothing over it.
  */
 function ColumnNameField({
   kanban: k,
@@ -624,14 +626,21 @@ function ColumnNameField({
   cancelledRef: MutableRefObject<boolean>;
 }) {
   const [draft, setDraft] = useState(label);
-  const typingRef = useRef(false);
+  // Typed in since it was last saved or put back.
+  const typedRef = useRef(false);
   useEffect(() => {
-    if (!typingRef.current) setDraft(label);
+    if (!typedRef.current) setDraft(label);
   }, [label]);
   const commit = () => {
+    if (!typedRef.current) return;
+    typedRef.current = false;
     const patch = renameColumnPatch(k, i, draft);
     if (patch) onPatch([{ id: k.id, patch: patch as Partial<WhiteboardObject> }]);
     else setDraft(label);
+  };
+  const putBack = () => {
+    typedRef.current = false;
+    setDraft(label);
   };
   return (
     <input
@@ -639,23 +648,22 @@ function ColumnNameField({
       aria-label={`Column ${i + 1} name`}
       value={draft}
       maxLength={MAX_SHORT_LEN}
-      onChange={(e) => setDraft(e.target.value)}
-      onFocus={() => {
-        typingRef.current = true;
+      onChange={(e) => {
+        typedRef.current = true;
+        setDraft(e.target.value);
       }}
       onKeyDown={(e) => {
         if (e.key === "Enter") {
           e.preventDefault();
           commit();
         } else if (e.key === "Escape") {
-          setDraft(label);
+          putBack();
         }
       }}
       onBlur={() => {
-        typingRef.current = false;
         if (cancelledRef.current) {
           cancelledRef.current = false;
-          setDraft(label);
+          putBack();
         } else {
           commit();
         }

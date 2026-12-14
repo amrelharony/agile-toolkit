@@ -501,6 +501,44 @@ describe("the bar's Edit columns", () => {
     expect(second).toHaveValue("Review");
   });
 
+  it("shows a peer's new name in a field only focused, and leaving it saves nothing over it", async () => {
+    renderBoard();
+    const pop = await openColumns();
+    // The popover opens with focus in the first name.
+    const first = within(pop).getByRole("textbox", { name: "Column 1 name" });
+    expect(document.activeElement).toBe(first);
+    act(() => {
+      const k = find<WhiteboardKanbanFrame>("k1")!;
+      useWorkspaceStore.getState().upsertWhiteboardObject({
+        ...k,
+        columnLabels: ["Backlog", "Doing", "Done"],
+        version: k.version + 1,
+      });
+    });
+    expect(first).toHaveValue("Backlog");
+    fireEvent.blur(first);
+    expect(find<WhiteboardKanbanFrame>("k1")?.columnLabels).toEqual(["Backlog", "Doing", "Done"]);
+    expect(canUndo()).toBe(false);
+  });
+
+  it("keeps a name being typed through a peer's rename, and saves it", async () => {
+    renderBoard();
+    const pop = await openColumns();
+    const first = within(pop).getByRole("textbox", { name: "Column 1 name" });
+    fireEvent.change(first, { target: { value: "Ideas" } });
+    act(() => {
+      const k = find<WhiteboardKanbanFrame>("k1")!;
+      useWorkspaceStore.getState().upsertWhiteboardObject({
+        ...k,
+        columnLabels: ["Backlog", "Doing", "Done"],
+        version: k.version + 1,
+      });
+    });
+    expect(first).toHaveValue("Ideas");
+    fireEvent.blur(first);
+    expect(find<WhiteboardKanbanFrame>("k1")?.columnLabels).toEqual(["Ideas", "Doing", "Done"]);
+  });
+
   it("puts a column's old name back with Escape, saving nothing", async () => {
     renderBoard();
     const pop = await openColumns();
