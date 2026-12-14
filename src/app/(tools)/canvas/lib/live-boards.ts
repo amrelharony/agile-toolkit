@@ -683,7 +683,7 @@ export const LIVE_OFF_BOARD_NOTE = "Sprint cards move only between columns";
 export const LIVE_LOCK_NOTE = "Live cards lock only with their whole board";
 
 /** Why a story card from elsewhere didn't move its story: it isn't in the board's sprint. */
-export const LIVE_NOT_PLANNED_NOTE = "Plan this story into the sprint first";
+export const LIVE_NOT_PLANNED_NOTE = "Plan this story in Sprint Planning first";
 
 /** Why a story map card's details don't open: it mirrors the map. */
 export const LIVE_MAP_CARD_NOTE = "Edit this card in Story Mapper";
@@ -828,11 +828,15 @@ export function liveDeletion(
   return { ids, kept, keptFrom };
 }
 
-/** The note for cards Delete left in place: where they're removed. */
+/**
+ * The note for cards Delete left in place: where they're removed, in the
+ * words of that page's own control (Sprint Planning's "Remove from
+ * sprint").
+ */
 export function keptLiveNote(from: LiveDeletion["keptFrom"]): string {
   return from === "story-map"
     ? "Remove story map cards in Story Mapper"
-    : "Remove live cards in Sprint Planning";
+    : "Remove from sprint in Sprint Planning";
 }
 
 /**

@@ -53,12 +53,12 @@ describe("a board note", () => {
   });
 
   it("joins what one task says into one line, each text once", async () => {
-    sayBoardNote("Remove live cards in Sprint Planning");
+    sayBoardNote("Remove from sprint in Sprint Planning");
     sayBoardNote("Live cards lock only with their whole board");
-    sayBoardNote("Remove live cards in Sprint Planning");
+    sayBoardNote("Remove from sprint in Sprint Planning");
     await taskEnds();
     expect(getBoardNote()?.text).toBe(
-      "Remove live cards in Sprint Planning · Live cards lock only with their whole board"
+      "Remove from sprint in Sprint Planning · Live cards lock only with their whole board"
     );
   });
 

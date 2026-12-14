@@ -724,7 +724,8 @@ describe("live board guards", () => {
     expect(whole.kept).toBe(0);
     const lone = liveDeletion([`${C}__a`, "other"], [...once, stickyFixture({ id: "other" })]);
     expect(lone).toEqual({ ids: ["other"], kept: 1, keptFrom: "sprint" });
-    expect(keptLiveNote("sprint")).toContain("Sprint Planning");
+    // Where, in the words of that page's own control.
+    expect(keptLiveNote("sprint")).toBe("Remove from sprint in Sprint Planning");
     expect(keptLiveNote("story-map")).toContain("Story Mapper");
     const both = liveDeletion([`${C}__a`, C], once);
     expect(both.kept).toBe(0);
@@ -784,6 +785,8 @@ describe("live board guards", () => {
     expect(liveDrop(imported("d"), board, map, ctx)).toEqual({ move: null });
     // A story planned into another sprint, or gone: refused, with why.
     expect(liveDrop(imported("f"), board, map, ctx)?.note).toBe(LIVE_NOT_PLANNED_NOTE);
+    // It says where to plan it.
+    expect(LIVE_NOT_PLANNED_NOTE).toBe("Plan this story in Sprint Planning first");
     expect(liveDrop(imported("gone"), board, map, ctx)?.move).toBeNull();
     // A closed sprint's board takes no moves at all.
     const closed = { stories: STORIES, sprints: [sprint({ status: "completed" })] };
