@@ -466,18 +466,19 @@ describe("the selection bar and the other roles", () => {
     }
   });
 
-  it("a commenter or a viewer gets no style controls: no bar for a sticky, Details for a card", () => {
+  it("a commenter or a viewer gets no style controls: ⋯ alone for a sticky, Details for a card", () => {
+    const names = () =>
+      within(propertyBar())
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("aria-label") ?? b.textContent);
     for (const role of ["commenter", "viewer"] as const) {
       renderBoard(role);
       select("s1");
-      expect(screen.queryByRole("toolbar", { name: "Object properties" })).toBeNull();
+      // ⋯ has the rows that change nothing (Copy, Zoom to selection).
+      expect(names()).toEqual(["More options"]);
       select("c1");
       expect(propertyBar().querySelector("[data-swatch-dot]")).toBeNull();
-      expect(
-        within(propertyBar())
-          .getAllByRole("button")
-          .map((b) => b.textContent)
-      ).toEqual(["Details"]);
+      expect(names()).toEqual(["Details", "More options"]);
       select();
       cleanup();
     }

@@ -272,6 +272,39 @@ describe("a Mac's Ctrl+click", () => {
   });
 });
 
+describe("a viewer's bar", () => {
+  it("has the rows that change nothing in its ⋯, a finger's way to them", () => {
+    const card = cardFixture({
+      id: "c1",
+      boardId: BOARD,
+      x: 400,
+      y: 100,
+      w: 200,
+      h: 120,
+      description: "https://example.test/story",
+    });
+    setBoard([s1, card], ["c1"]);
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    render(<WhiteboardCanvas boardId={BOARD} readOnly />);
+    const bar = screen.getByRole("toolbar", { name: "Object properties" });
+    // A phone's too: a viewer's bar stays on a compact board.
+    expect(bar).not.toHaveClass("compact-board:!hidden");
+    fireEvent.pointerDown(within(bar).getByRole("button", { name: "More options" }), {
+      button: 0,
+      ctrlKey: false,
+      pointerType: "mouse",
+    });
+    const rows = within(screen.getByRole("menu")).getAllByRole("menuitem");
+    expect(rows.map(rowLabel)).toEqual(["Open link", "Copy", "Zoom to selection"]);
+    fireEvent.click(rows[0]);
+    expect(open).toHaveBeenCalledWith(
+      "https://example.test/story",
+      "_blank",
+      "noopener,noreferrer"
+    );
+  });
+});
+
 describe("Open link", () => {
   it("opens a link card's address in a new tab that can't reach back", () => {
     const card = cardFixture({

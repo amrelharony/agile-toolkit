@@ -2632,7 +2632,9 @@ export function WhiteboardCanvas({
             onPatch={onPatchStyles}
             onOpenCardDetail={setCardDetailId}
             onAddKanbanCard={readOnly ? undefined : onKanbanAddCard}
-            objectActions={readOnly ? undefined : objectActions}
+            // A viewer's ⋯ has the rows that change nothing (Copy, Zoom to
+            // selection, Open link): a finger's only way to them.
+            objectActions={objectActions}
             mode={readOnly ? "readOnly" : "edit"}
             lockedIds={selectedLockedIds}
             liveIds={selectedLiveIds}

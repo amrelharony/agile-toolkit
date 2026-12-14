@@ -62,34 +62,42 @@ export interface BarMenuPopover {
 /**
  * The selection's actions as the ⋯ menu's groups, after any rows of the
  * bar's own: the object menu's list (objectMenuGroups, Arrange ▸ and
- * all), Delete set apart last in the danger colour.
+ * all), Delete set apart last in the danger colour. `readOnly`: a viewer's
+ * or a commenter's, the rows that change nothing.
  */
 export function selectionMenuGroups(
   selection: readonly WhiteboardObject[],
-  items: Record<SelectionActionId, SelectionAction>
+  items: Record<SelectionActionId, SelectionAction>,
+  readOnly = false
 ): BarMenuGroup[] {
-  return availableGroups(objectMenuGroups(objectMenuFacts(selection, false)), items).map((g) => ({
-    id: `actions-${g.id}`,
-    render: () => <ObjectMenuGroupRows group={g} items={items} />,
-  }));
+  return availableGroups(objectMenuGroups(objectMenuFacts(selection, readOnly)), items).map(
+    (g) => ({
+      id: `actions-${g.id}`,
+      render: () => <ObjectMenuGroupRows group={g} items={items} />,
+    })
+  );
 }
 
 /**
  * ⋯ with the selection's actions only: the end of a bar that keeps all
  * its sections on the bar (any but a sticky's), so a mouse reaches the
- * same list as a right-click does.
+ * same list as a right-click does. A viewer's or a commenter's
+ * (`readOnly`): Open link, Copy and Zoom to selection, which a finger
+ * has no other way to.
  */
 export function SelectionMenuButton({
   selection,
   actions,
   allLocked,
+  readOnly = false,
 }: {
   selection: readonly WhiteboardObject[];
   actions: CanvasObjectActions;
   allLocked: boolean;
+  readOnly?: boolean;
 }) {
   const items = useSelectionActions(actions, { allLocked });
-  return <BarOverflowMenu groups={selectionMenuGroups(selection, items)} />;
+  return <BarOverflowMenu groups={selectionMenuGroups(selection, items, readOnly)} />;
 }
 
 /** The ⋯ button and its menu, and the popovers its rows open. */
