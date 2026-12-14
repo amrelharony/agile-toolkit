@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment } from "react";
+import { Check } from "lucide-react";
 import {
   DropdownMenuItem,
   DropdownMenuPortal,
@@ -26,18 +27,31 @@ const DESTRUCTIVE_ITEM = `${OBJECT_MENU_ITEM} text-danger focus:bg-danger/10 foc
 /**
  * One of the selection's actions as a menu row, with its key at the end
  * ("Ctrl+D"): shown to a mouse, named to a screen reader with
- * aria-keyshortcuts, left off on a touch screen.
+ * aria-keyshortcuts, left off on a touch screen. A colour choice shows its
+ * swatch in place of the icon, and one of a set of choices (`checked`) is
+ * a radio row, ticked when it's the one now.
  */
 export function ObjectMenuRow({ action }: { action: SelectionAction }) {
   const Icon = action.icon;
+  const choice = action.checked !== undefined;
   return (
     <DropdownMenuItem
       className={action.destructive ? DESTRUCTIVE_ITEM : OBJECT_MENU_ITEM}
       onSelect={action.run}
       aria-keyshortcuts={action.ariaKeys}
+      {...(choice ? { role: "menuitemradio", "aria-checked": action.checked } : {})}
     >
-      <Icon aria-hidden="true" />
+      {action.swatch ? (
+        <span
+          aria-hidden="true"
+          className="h-4 w-4 shrink-0 rounded-full border border-border"
+          style={{ background: action.swatch }}
+        />
+      ) : (
+        <Icon aria-hidden="true" />
+      )}
       {action.label}
+      {action.checked && <Check aria-hidden="true" className="ml-auto" />}
       {action.shortcut && (
         <DropdownMenuShortcut aria-hidden="true" className="pl-4 pointer-coarse:hidden">
           {action.shortcut}

@@ -9,6 +9,7 @@ import {
   Copy,
   CopyPlus,
   ExternalLink,
+  Grid2x2Check,
   Group,
   Layers,
   Lock,
@@ -18,6 +19,8 @@ import {
   Scissors,
   Send,
   SendToBack,
+  SquareDashedMousePointer,
+  StickyNote,
   Trash2,
   Ungroup,
   ZoomIn,
@@ -28,7 +31,30 @@ import { ariaKeyShortcuts, shortcutLabel } from "@/lib/whiteboard/keyboard";
 import type { Vec2 } from "@/lib/geometry/bbox";
 import { objectLink } from "../lib/object-link";
 import { isSendable } from "../lib/canvas-handoffs";
+import { isHoldingFrame } from "../lib/frame-membership";
+import { STICKY_COLORS, colorName } from "../components/property-sections/shared";
 import type { CanvasObjectActions } from "./use-canvas-shortcuts";
+
+/**
+ * New sticky colour's choices for a frame: the sticky tool's own colour
+ * (null), then the six pastels, each an action of its own.
+ */
+export const FRAME_STICKY_CHOICES = [
+  { id: "stickyColorTool", color: null },
+  ...STICKY_COLORS.map((color) => ({
+    id: `stickyColor${colorName(color)}` as FrameStickyChoiceId,
+    color,
+  })),
+] as const satisfies readonly { id: FrameStickyChoiceId; color: string | null }[];
+
+export type FrameStickyChoiceId =
+  | "stickyColorTool"
+  | "stickyColorYellow"
+  | "stickyColorCoral"
+  | "stickyColorLime"
+  | "stickyColorAqua"
+  | "stickyColorPink"
+  | "stickyColorLavender";
 
 export type SelectionActionId =
   | "openLink"
@@ -47,7 +73,11 @@ export type SelectionActionId =
   | "toggleLock"
   | "zoomToSelection"
   | "sendTo"
-  | "delete";
+  | "tidyContents"
+  | "selectContents"
+  | FrameStickyChoiceId
+  | "delete"
+  | "deleteWithContents";
 
 /** One thing to do with the selection, as every surface shows it. */
 export interface SelectionAction {
@@ -64,6 +94,10 @@ export interface SelectionAction {
   shortcut?: string;
   /** The same key as aria-keyshortcuts names it ("Control+D"), for a screen reader. */
   ariaKeys?: string;
+  /** A colour choice's colour, shown as a swatch in place of the icon. */
+  swatch?: string;
+  /** One of a set of choices: whether it's the one now (a menu's radio row). */
+  checked?: boolean;
 }
 
 /**
@@ -92,6 +126,8 @@ export interface ObjectMenuFacts {
   hasLink: boolean;
   /** A sticky or a card selected, which Send to… takes; locked ones too. */
   canSend?: boolean;
+  /** Only frames that hold things selected: their rows (Tidy contents and the rest). */
+  frames?: boolean;
 }
 
 /** The menu's facts for `selected`, the selected objects. */
@@ -107,10 +143,12 @@ export function objectMenuFacts(
     canUngroup: selected.some((o) => !!o.groupId),
     hasLink: selected.length === 1 && objectLink(selected[0]) !== null,
     canSend: !readOnly && selected.some(isSendable),
+    frames: selected.length > 0 && selected.every(isHoldingFrame),
   };
 }
 
 const ARRANGE = { label: "Arrange", icon: Layers };
+const STICKY_COLOUR = { label: "New sticky colour", icon: StickyNote };
 
 /**
  * The menu's rows for a selection: Open link first when there's one, the
@@ -119,7 +157,9 @@ const ARRANGE = { label: "Arrange", icon: Layers };
  * a commenter gets what changes nothing: Open link, Copy and Zoom to
  * selection. A selection that's all locked keeps what a lock doesn't stop
  * (Copy, Duplicate, Copy style, Arrange, Unlock, Send to…), as the board
- * would skip it for the rest.
+ * would skip it for the rest. Frames get their own rows (Tidy contents,
+ * Select contents, New sticky colour ▸), and Delete with contents beside
+ * Delete, which leaves what they hold.
  */
 export function objectMenuGroups(f: ObjectMenuFacts): ObjectMenuGroup[] {
   const link: ObjectMenuGroup[] = f.hasLink ? [{ id: "link", ids: ["openLink"] }] : [];
@@ -143,8 +183,25 @@ export function objectMenuGroups(f: ObjectMenuFacts): ObjectMenuGroup[] {
       submenu: ARRANGE,
     },
     { id: "lock", ids: ["toggleLock", "zoomToSelection"] },
+    ...(f.frames
+      ? [
+          { id: "frame", ids: ["tidyContents", "selectContents"] as SelectionActionId[] },
+          {
+            id: "frameStickyColor",
+            ids: FRAME_STICKY_CHOICES.map((c) => c.id),
+            submenu: STICKY_COLOUR,
+          },
+        ]
+      : []),
     ...(f.canSend ? [{ id: "send", ids: ["sendTo"] as SelectionActionId[] }] : []),
-    ...(f.allLocked ? [] : [{ id: "delete", ids: ["delete"] as SelectionActionId[] }]),
+    ...(f.allLocked
+      ? []
+      : [
+          {
+            id: "delete",
+            ids: (f.frames ? ["delete", "deleteWithContents"] : ["delete"]) as SelectionActionId[],
+          },
+        ]),
   ];
 }
 
@@ -184,7 +241,19 @@ export const NO_SELECTION_ACTIONS: CanvasObjectActions = {
  */
 export function useSelectionActions(
   actions: CanvasObjectActions,
-  { allLocked, pasteAt }: { allLocked: boolean; pasteAt?: Vec2 | null }
+  {
+    allLocked,
+    pasteAt,
+    frames = 0,
+    stickyColor,
+  }: {
+    allLocked: boolean;
+    pasteAt?: Vec2 | null;
+    /** How many frames are selected (only frames): Delete reads "Delete frame". */
+    frames?: number;
+    /** The selected frames' sticky colour ("" or none: the tool's), for New sticky colour's tick. */
+    stickyColor?: string | null;
+  }
 ): Record<SelectionActionId, SelectionAction> {
   return useMemo(() => {
     const make = (
@@ -204,6 +273,23 @@ export function useSelectionActions(
       ...(key ? { shortcut: shortcutLabel(key), ariaKeys: ariaKeyShortcuts(key) } : {}),
     });
     const paste = actions.paste;
+    const setColor = actions.setFrameStickyColor;
+    const current = stickyColor === undefined ? undefined : stickyColor || null;
+    const choices = Object.fromEntries(
+      FRAME_STICKY_CHOICES.map(({ id, color }) => [
+        id,
+        {
+          ...make(
+            id,
+            color ? colorName(color) : "Sticky tool's colour",
+            StickyNote,
+            setColor && (() => setColor(color))
+          ),
+          ...(color ? { swatch: color } : {}),
+          ...(current === undefined ? {} : { checked: current === color }),
+        },
+      ])
+    ) as Record<FrameStickyChoiceId, SelectionAction>;
     return {
       openLink: make("openLink", "Open link", ExternalLink, actions.openLink),
       cut: make("cut", "Cut", Scissors, actions.cut, "Mod+x"),
@@ -245,7 +331,48 @@ export function useSelectionActions(
         "Shift+2"
       ),
       sendTo: make("sendTo", "Send to…", Send, actions.sendTo),
-      delete: make("delete", "Delete", Trash2, actions.deleteSelected, "Delete", true),
+      tidyContents: make("tidyContents", "Tidy contents", Grid2x2Check, actions.tidyContents),
+      selectContents: make(
+        "selectContents",
+        "Select contents",
+        SquareDashedMousePointer,
+        actions.selectContents
+      ),
+      ...choices,
+      // A frame's Delete leaves what it holds; Delete with contents takes it too.
+      delete: make(
+        "delete",
+        frames === 1 ? "Delete frame" : frames > 1 ? "Delete frames" : "Delete",
+        Trash2,
+        actions.deleteSelected,
+        "Delete",
+        true
+      ),
+      deleteWithContents: make(
+        "deleteWithContents",
+        "Delete with contents",
+        Trash2,
+        actions.deleteWithContents,
+        undefined,
+        true
+      ),
     };
-  }, [actions, allLocked, pasteAt]);
+  }, [actions, allLocked, pasteAt, frames, stickyColor]);
+}
+
+/**
+ * useSelectionActions' frame options for `selected`: how many frames (only
+ * frames, else none) and the colour their new stickies take, when they
+ * share one ("" for the tool's), else undefined.
+ */
+export function frameMenuOptions(selected: readonly WhiteboardObject[]): {
+  frames: number;
+  stickyColor?: string | null;
+} {
+  if (selected.length === 0 || !selected.every(isHoldingFrame)) return { frames: 0 };
+  const colors = new Set(selected.map((o) => (o.type === "frame" ? (o.stickyColor ?? "") : "")));
+  return {
+    frames: selected.length,
+    ...(colors.size === 1 ? { stickyColor: Array.from(colors)[0] } : {}),
+  };
 }

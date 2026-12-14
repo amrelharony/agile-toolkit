@@ -13,7 +13,11 @@ import {
 import { useCanvasStore } from "../use-canvas-store";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
-import { NO_SELECTION_ACTIONS, useSelectionActions } from "../hooks/use-selection-actions";
+import {
+  NO_SELECTION_ACTIONS,
+  frameMenuOptions,
+  useSelectionActions,
+} from "../hooks/use-selection-actions";
 import { useBottomBarFocus } from "../hooks/use-bottom-bar-focus";
 import { isInlineEditable } from "../hooks/use-contextual-shortcuts";
 import { DOCK_SLOT_REM, dockWidthRem } from "../lib/thumb-dock-layout";
@@ -142,7 +146,11 @@ export function SelectionActionBar() {
   const ref = useRef<HTMLDivElement>(null);
   useBottomBarFocus(ref);
   const allLocked = objects.length > 0 && objects.every((o) => o.locked);
-  const actions = useSelectionActions(edit ?? NO_SELECTION_ACTIONS, { allLocked });
+  // A frame's Delete reads "Delete frame": what it holds stays.
+  const actions = useSelectionActions(edit ?? NO_SELECTION_ACTIONS, {
+    allLocked,
+    ...frameMenuOptions(objects),
+  });
   // Delete passes by what its user locked (lib/locked-background): with
   // only that selected it would do nothing, so it's off, and says why. A
   // live board's cards keep it, as it says where to change them.

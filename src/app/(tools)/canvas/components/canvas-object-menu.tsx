@@ -28,6 +28,7 @@ import { useTableEdit } from "../hooks/use-table-edit";
 import { isCanvasLongPress } from "../hooks/use-canvas-touch-gestures";
 import {
   availableGroups,
+  frameMenuOptions,
   objectMenuFacts,
   objectMenuGroups,
   useSelectionActions,
@@ -278,7 +279,11 @@ export function CanvasObjectMenu({
     world: Vec2 | null;
   } | null>(null);
   const [open, setOpen] = useState(false);
-  const items = useSelectionActions(actions, { allLocked, pasteAt: at?.world ?? null });
+  const items = useSelectionActions(actions, {
+    allLocked,
+    pasteAt: at?.world ?? null,
+    ...frameMenuOptions(selected),
+  });
   const groups = availableGroups(objectMenuGroups(objectMenuFacts(selected, readOnly)), items);
   const host = useBoardPortal();
   const showReconnect = !readOnly && !!reconnect;

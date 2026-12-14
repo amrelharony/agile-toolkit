@@ -24,6 +24,7 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { BOARD_Z } from "../../lib/layers";
 import {
   availableGroups,
+  frameMenuOptions,
   objectMenuFacts,
   objectMenuGroups,
   useSelectionActions,
@@ -96,7 +97,7 @@ export function SelectionMenuButton({
   allLocked: boolean;
   readOnly?: boolean;
 }) {
-  const items = useSelectionActions(actions, { allLocked });
+  const items = useSelectionActions(actions, { allLocked, ...frameMenuOptions(selection) });
   return <BarOverflowMenu groups={selectionMenuGroups(selection, items, readOnly)} />;
 }
 

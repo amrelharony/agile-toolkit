@@ -20,13 +20,20 @@ import {
 import type { CanvasObjectActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
 import {
   availableGroups,
+  frameMenuOptions,
   objectMenuFacts,
   objectMenuGroups,
   useSelectionActions,
   type ObjectMenuFacts,
   type SelectionActionId,
 } from "@/app/(tools)/canvas/hooks/use-selection-actions";
-import { cardFixture, embedFixture, shapeFixture, stickyFixture } from "./object-fixtures";
+import {
+  cardFixture,
+  embedFixture,
+  frameFixture,
+  shapeFixture,
+  stickyFixture,
+} from "./object-fixtures";
 
 afterEach(cleanup);
 
@@ -106,6 +113,58 @@ describe("objectMenuGroups", () => {
     expect(view(facts({ canSend: true, readOnly: true })).flat()).not.toContain("sendTo");
   });
 
+  it("gives frames their rows, New sticky colour ▸, and Delete with contents (PR 10)", () => {
+    expect(view(facts({ frames: true }))).toEqual([
+      ["cut", "copy", "paste", "duplicate"],
+      ["copyStyle", "pasteStyle"],
+      { Arrange: ["forwardOne", "backOne", "bringToFront", "sendToBack"] },
+      ["toggleLock", "zoomToSelection"],
+      ["tidyContents", "selectContents"],
+      {
+        "New sticky colour": [
+          "stickyColorTool",
+          "stickyColorYellow",
+          "stickyColorCoral",
+          "stickyColorLime",
+          "stickyColorAqua",
+          "stickyColorPink",
+          "stickyColorLavender",
+        ],
+      },
+      ["delete", "deleteWithContents"],
+    ]);
+    expect(view(facts({ frames: true, readOnly: true })).flat()).not.toContain("tidyContents");
+    const frame = frameFixture({ stickyColor: "#bef264" });
+    expect(objectMenuFacts([frame], false).frames).toBe(true);
+    expect(objectMenuFacts([frame, stickyFixture()], false).frames).toBe(false);
+    expect(frameMenuOptions([frame])).toEqual({ frames: 1, stickyColor: "#bef264" });
+    expect(frameMenuOptions([frame, frameFixture()])).toEqual({ frames: 2 });
+    expect(frameMenuOptions([stickyFixture()])).toEqual({ frames: 0 });
+  });
+
+  it("names a frame's Delete, and ticks its sticky colour", () => {
+    const setFrameStickyColor = vi.fn();
+    const { result } = renderHook(() =>
+      useSelectionActions(
+        { ...boardActions(), setFrameStickyColor },
+        { allLocked: false, frames: 1, stickyColor: "" }
+      )
+    );
+    expect(result.current.delete.label).toBe("Delete frame");
+    expect(result.current.stickyColorTool).toMatchObject({ checked: true, available: true });
+    expect(result.current.stickyColorLime).toMatchObject({
+      label: "Lime",
+      swatch: "#bef264",
+      checked: false,
+    });
+    result.current.stickyColorLime.run();
+    expect(setFrameStickyColor).toHaveBeenCalledWith("#bef264");
+    result.current.stickyColorTool.run();
+    expect(setFrameStickyColor).toHaveBeenLastCalledWith(null);
+    // Not given: the rows aren't there.
+    expect(result.current.tidyContents.available).toBe(false);
+  });
+
   it("gives a viewer or a commenter only what changes nothing", () => {
     expect(view(facts({ readOnly: true }))).toEqual([["copy"], ["zoomToSelection"]]);
     expect(view(facts({ readOnly: true, hasLink: true }))[0]).toEqual(["openLink"]);
@@ -122,6 +181,7 @@ describe("objectMenuGroups", () => {
       hasLink: false,
       // A sticky: Send to… takes it.
       canSend: true,
+      frames: false,
     });
     expect(objectMenuFacts([b], false).canSend).toBe(false);
     expect(objectMenuFacts([a], true).canSend).toBe(false);

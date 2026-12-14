@@ -72,6 +72,7 @@ import {
 } from "../hooks/use-pan-zoom-controls";
 import { useCanvasShortcuts, usePublishBoardViewApi } from "../hooks/use-canvas-shortcuts";
 import { useAlignDistribute } from "../hooks/use-align-distribute";
+import { useFrameActions } from "../hooks/use-frame-actions";
 import { useCanvasImports } from "../hooks/use-canvas-imports";
 import { usePastePoint } from "../hooks/use-paste-point";
 import { useAddObjectAt } from "../hooks/use-add-object-at";
@@ -1649,6 +1650,21 @@ export function WhiteboardCanvas({
     onUndoable: offerUndo,
     readOnly,
   });
+  // A frame's rows: Tidy contents, Select contents, New sticky colour and
+  // Delete with contents (hooks/use-frame-actions).
+  const frameActions = useFrameActions({
+    selection,
+    objects,
+    objectsById,
+    upsertMany,
+    removeMany,
+    pushSnapshot,
+    setSelection,
+    log,
+    logActivity,
+    onUndoable: offerUndo,
+    readOnly,
+  });
   // Where pasted text lands when the paste names no point: the pointer
   // over the board, or the middle of the view.
   const pastePoint = usePastePoint(viewportRef, getSafeRect);
@@ -2044,6 +2060,7 @@ export function WhiteboardCanvas({
         if (world) void importImagesAt(Array.from(files), world);
       },
       tidyUp: onTidyUp,
+      frames: frameActions,
     },
     pastePoint,
     settleParked: fresh.settleParked,

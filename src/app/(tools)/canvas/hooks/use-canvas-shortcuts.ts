@@ -58,6 +58,7 @@ import { stepZ } from "../lib/z-step";
 import { selectionBox } from "../lib/selection-box";
 import { askTextHeights } from "../lib/text-height";
 import { placedNew, withFrameIds } from "../lib/frame-membership";
+import type { FrameActions } from "./use-frame-actions";
 import { focusBoardBar } from "./use-tab-navigation";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
@@ -105,6 +106,15 @@ export interface CanvasObjectActions {
    * gives it to its menus only for its owner, never a guest or a viewer.
    */
   sendTo?: () => void;
+  /**
+   * The selected frames' rows (hooks/use-frame-actions): what they hold
+   * as a grid that fits each, selected, deleted with them, and the colour
+   * stickies made in them take (null: the sticky tool's).
+   */
+  tidyContents?: () => void;
+  selectContents?: () => void;
+  deleteWithContents?: () => void;
+  setFrameStickyColor?: (color: string | null) => void;
 }
 
 /** A style patch per object, as the property panel sends it. */
@@ -134,6 +144,8 @@ export interface BoardEdits {
   importImages?: (files: readonly File[], at?: Vec2) => void;
   /** Tidy up: the selection as a grid in reading order (use-align-distribute). */
   tidyUp?: () => void;
+  /** The selected frames' rows (hooks/use-frame-actions). */
+  frames?: FrameActions;
 }
 
 /**
@@ -143,8 +155,13 @@ export interface BoardEdits {
  * Ungroup and Esc (`cancel`) are the keymap's own handlers, like the
  * object actions; the rest are the board's edits (BoardEdits).
  */
-export interface BoardEditApi extends CanvasObjectActions, Omit<BoardEdits, "mindMapStructural"> {
+export interface BoardEditApi
+  extends CanvasObjectActions, Omit<BoardEdits, "mindMapStructural" | "frames"> {
   selectAll: () => void;
+  tidyContents: () => void;
+  selectContents: () => void;
+  deleteWithContents: () => void;
+  setFrameStickyColor: (color: string | null) => void;
   cut: () => void;
   /**
    * Cmd+V's paste: a copy of the board's objects offset from where the
@@ -1002,6 +1019,10 @@ export function useCanvasShortcuts(params: {
       toggleFrameBookmark: (frameId) => editsRef.current?.toggleFrameBookmark(frameId),
       importImages: (files, at) => editsRef.current?.importImages?.(files, at),
       tidyUp: () => editsRef.current?.tidyUp?.(),
+      tidyContents: () => editsRef.current?.frames?.tidyContents(),
+      selectContents: () => editsRef.current?.frames?.selectContents(),
+      deleteWithContents: () => editsRef.current?.frames?.deleteWithContents(),
+      setFrameStickyColor: (color) => editsRef.current?.frames?.setFrameStickyColor(color),
     }),
     // objectsByIdRef is a stable ref, read at call time.
     // eslint-disable-next-line react-hooks/exhaustive-deps
