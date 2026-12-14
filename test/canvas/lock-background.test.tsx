@@ -13,7 +13,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { frameFixture, shapeFixture, stickyFixture } from "./object-fixtures";
+import { cardFixture, frameFixture, shapeFixture, stickyFixture } from "./object-fixtures";
 import { pointerAt, stubBoardLayout } from "./touch-harness";
 
 vi.mock("@/lib/auth/auth-provider", () => ({
@@ -51,6 +51,27 @@ const bg = shapeFixture("rect", {
   locked: true,
 });
 const s1 = stickyFixture({ id: "s1", boardId: BOARD, x: 100, y: 100, w: 100, h: 100, z: 2 });
+// A story map's card: locked by its board (lib/live-boards), not its user.
+const storyMap = frameFixture({
+  id: "map",
+  boardId: BOARD,
+  x: 800,
+  y: 600,
+  w: 600,
+  h: 300,
+  z: 3,
+  sourceRef: { tool: "story-mapper", entityId: "story-map" },
+});
+const mapCard = cardFixture({
+  id: "map__c1",
+  boardId: BOARD,
+  x: 850,
+  y: 620,
+  w: 160,
+  h: 80,
+  z: 4,
+  locked: true,
+});
 
 let restoreLayout: () => void;
 
@@ -262,5 +283,44 @@ describe("marqueeTakes and lassoTakes", () => {
       locked: ["bg"],
       rest: ["s1", "gone"],
     });
+    const live = new Map<string, WhiteboardObject>(
+      [bg, s1, storyMap, mapCard].map((o) => [o.id, o] as [string, WhiteboardObject])
+    );
+    expect(splitUserLocked(["map__c1", "bg"], live)).toEqual({
+      locked: ["bg"],
+      rest: ["map__c1"],
+    });
+  });
+});
+
+describe("a live board's cards, locked by their board", () => {
+  beforeEach(() => {
+    setBoard([bg, s1, storyMap, mapCard]);
+  });
+
+  it("a mouse's press on one selects it, as before: no marquee", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    mouse(objectEl("map__c1"), "pointerdown", 900, 650);
+    expect(state().selection).toEqual(["map__c1"]);
+    expect(state().marquee).toBeNull();
+    mouse(board(), "pointerup", 900, 650);
+  });
+
+  it("Select all takes them, leaving out only the user's", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    fireEvent.keyDown(board(), { key: "a", ctrlKey: true });
+    expect(state().selection).toEqual(["s1", "map", "map__c1"]);
+    expect(toast.info).toHaveBeenCalledWith("Left out 1 locked");
+  });
+
+  it("Delete says where to change one, not that it kept a lock", () => {
+    setBoard([bg, s1, storyMap, mapCard], ["map__c1"]);
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    fireEvent.keyDown(board(), { key: "Delete" });
+    expect(find("map__c1")).toBeDefined();
+    expect(toast.info).not.toHaveBeenCalledWith("Kept 1 locked");
+    expect(vi.mocked(toast.info).mock.calls.some(([m]) => String(m).includes("Story Mapper"))).toBe(
+      true
+    );
   });
 });
