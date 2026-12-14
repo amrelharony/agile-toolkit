@@ -1,10 +1,12 @@
 /**
  * What an undo says and shows (Canvas round 2, PR 11). Cmd+Z, the pill and
  * a toast's Undo take back only this person's change (use-undo-stack); a
- * toast then names the step ("Undone: deleted a sticky"), adding "1 kept:
- * Sam changed it" when a teammate's later edit kept one of its objects,
- * and what it put back off-screen is brought into view (a pan, never a
- * zoom) and selected. What's in view stays as it is, selection included.
+ * board note then names the step ("Undone: deleted a sticky"), adding "1
+ * kept: Sam changed it" when a teammate's later edit kept one of its
+ * objects, and what it put back off-screen is brought into view (a pan,
+ * never a zoom) and selected. What's in view stays as it is, selection
+ * included. The note shows in the board's status slot, never as a toast:
+ * /canvas is a quiet route, where an info toast waits for the next page.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -33,7 +35,8 @@ vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
-import { UNDO_STEP_TOAST_ID, undoStepText } from "@/app/(tools)/canvas/hooks/use-undo-feedback";
+import { undoStepText } from "@/app/(tools)/canvas/hooks/use-undo-feedback";
+import { dismissBoardNote } from "@/app/(tools)/canvas/lib/board-note";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { toast } from "@/lib/utils/toast";
@@ -67,6 +70,7 @@ beforeEach(() => {
   restoreLayout = stubBoardLayout();
   localStorage.clear();
   vi.mocked(toast.info).mockClear();
+  dismissBoardNote();
   useBoardChromeStore.setState({ sheet: null, selectMore: false });
 });
 
@@ -81,8 +85,24 @@ const board = () => screen.getByRole("application");
 const find = (id: string) =>
   (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id);
 
-/** The step's toast: one at a time, of the undo kind no quiet route holds back. */
-const STEP_TOAST = expect.objectContaining({ id: UNDO_STEP_TOAST_ID, kind: "undo" });
+/**
+ * Presses `key` on the board, and lets its task end: a key press is a
+ * task of its own, so what it says shows apart from the last one's.
+ */
+async function press(key: { key: string; ctrlKey?: boolean; shiftKey?: boolean }) {
+  await act(async () => {
+    fireEvent.keyDown(board(), key);
+    await Promise.resolve();
+  });
+}
+
+/** The board note the step said: its words, without its OK; never a toast. */
+function noteSaid(): string | null {
+  expect(toast.info).not.toHaveBeenCalled();
+  const slot = screen.getByTestId("board-status-slot");
+  expect(slot).toHaveAttribute("data-status", "note");
+  return slot.firstElementChild?.textContent ?? null;
+}
 
 function renderBoard() {
   return render(
@@ -102,16 +122,16 @@ describe.each([
     Object.defineProperty(window, "innerHeight", { configurable: true, value: phone ? 812 : 900 });
   });
 
-  it("Cmd+Z names the step, and brings what it put back off-screen into view, selected", () => {
+  it("Cmd+Z names the step, and brings what it put back off-screen into view, selected", async () => {
     setBoard([a, b], ["a"]);
     renderBoard();
-    fireEvent.keyDown(board(), { key: "Delete" });
+    await press({ key: "Delete" });
     expect(find("a")).toBeUndefined();
     // Looking elsewhere now.
     act(() => useCanvasStore.setState({ camera: { x: 4000, y: 3000, zoom: 1 }, selection: [] }));
-    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    await press({ key: "z", ctrlKey: true });
     expect(find("a")).toBeDefined();
-    expect(toast.info).toHaveBeenLastCalledWith("Undone: deleted a sticky", STEP_TOAST);
+    expect(noteSaid()).toBe("Undone: deleted a sticky");
     const { camera, selection } = useCanvasStore.getState();
     expect(selection).toEqual(["a"]);
     // A pan, never a zoom, that puts it inside the view.
@@ -122,14 +142,15 @@ describe.each([
     expect(camera.y + 600).toBeGreaterThanOrEqual(260);
   });
 
-  it("Cmd+Shift+Z says it too", () => {
+  it("Cmd+Shift+Z says it too, in the undo's place", async () => {
     setBoard([a, b], ["a"]);
     renderBoard();
-    fireEvent.keyDown(board(), { key: "Delete" });
-    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
-    fireEvent.keyDown(board(), { key: "z", ctrlKey: true, shiftKey: true });
+    await press({ key: "Delete" });
+    await press({ key: "z", ctrlKey: true });
+    expect(noteSaid()).toBe("Undone: deleted a sticky");
+    await press({ key: "z", ctrlKey: true, shiftKey: true });
     expect(find("a")).toBeUndefined();
-    expect(toast.info).toHaveBeenLastCalledWith("Redone: deleted a sticky", STEP_TOAST);
+    expect(noteSaid()).toBe("Redone: deleted a sticky");
   });
 });
 
@@ -204,7 +225,7 @@ describe("on a desktop, in view", () => {
   });
 });
 
-describe("the undo toast's words", () => {
+describe("the undo note's words", () => {
   const names = (id: string) => ({ sam: "Sam" })[id] ?? null;
 
   it("says what the step did, and what a teammate's edit kept", () => {

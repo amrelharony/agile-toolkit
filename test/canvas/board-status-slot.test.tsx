@@ -629,6 +629,13 @@ const NOTES: [string, string][] = [
   ["Nothing in these frames", "OK"],
   ["No room to tidy this frame", "OK"],
   ["No room to tidy 12 of them", "OK"],
+  // An undo's note names its step and whose change kept what, so its
+  // length varies: these are its short forms. A kept clause ("· 1 kept:
+  // Sam changed it") can take a third line here, which the slot cuts; the
+  // board's live region says it whole.
+  ["Undone: deleted a sticky", "OK"],
+  ["Redone: moved 3 stickies", "OK"],
+  ["Nothing undone: Sam changed it since", "OK"],
 ];
 
 describe("every board note on a 320 px phone", () => {

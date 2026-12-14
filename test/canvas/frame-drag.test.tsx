@@ -612,6 +612,7 @@ describe("a frame's menu", () => {
     expect(find("a")).toBeDefined();
     fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
     expect(find("f")).toBeDefined();
+    expect(await noteSaid()).toBe("Undone: deleted a frame");
     rightClick(objectEl("f"), 450, 350);
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete with contents" }));
     expect(["f", "a", "b", "t"].map(find)).toEqual([undefined, undefined, undefined, undefined]);

@@ -1,20 +1,16 @@
 "use client";
 
 import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
-import { toast } from "@/lib/utils/toast";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { panRectIntoView } from "@/lib/whiteboard/canvas-transform";
 import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
-import { DURATION_MS } from "@/lib/notify/policy";
 import { useCanvasStore } from "../use-canvas-store";
 import { readBoardSafeRect } from "../lib/board-safe-rect";
+import { sayBoardNote } from "../lib/board-note";
 import { keptNote, keptWho } from "../lib/scoped-undo";
 import { selectionBox } from "../lib/selection-box";
 import type { UndoOutcome } from "../use-undo-stack";
-
-/** One toast for every undo and redo: the newest takes its place. */
-export const UNDO_STEP_TOAST_ID = "canvas-undo-step";
 
 /**
  * What an undo or a redo says: "Undone: moved 3 stickies", with "· 1
@@ -42,9 +38,10 @@ export function undoStepText(
 }
 
 /**
- * After Cmd+Z (the pill, a toast's Undo) or Cmd+Shift+Z: the toast that
- * names the step, and what it put back brought into view and selected
- * when it is off-screen (a pan only, never a zoom, clear of the chrome:
+ * After Cmd+Z (the pill, a toast's Undo) or Cmd+Shift+Z: the board note
+ * that names the step (lib/board-note: a newer undo's takes its place),
+ * and what it put back brought into view and selected when it is
+ * off-screen (a pan only, never a zoom, clear of the chrome:
  * lib/board-safe-rect). What's in view stays as it is, and so does the
  * selection. Not mid-gesture, nor while presenting.
  */
@@ -63,12 +60,9 @@ export function useUndoFeedback(params: {
     if (!outcome) return;
     const { boardId, viewportRef, size, nameOf } = latest.current;
     const text = undoStepText(outcome, way, nameOf);
-    // Said at once, as the board changes: an undo's kind, which the
-    // notification policy never holds back (a board is a quiet route,
-    // where an info toast waits for the next page) nor learns to mute.
-    if (text) {
-      toast.info(text, { id: UNDO_STEP_TOAST_ID, kind: "undo", duration: DURATION_MS.info });
-    }
+    // Said on the board, in its status slot, as the board changes: not a
+    // toast, which /canvas (a quiet route) would hold for the next page.
+    if (text) sayBoardNote(text);
     if (outcome.restored.length === 0) return;
     const s = useCanvasStore.getState();
     if (s.drag || s.resize || s.rotation || s.presentationFrameIndex !== null) return;

@@ -465,8 +465,9 @@ export function WhiteboardCanvas({
     [fresh, setEditingId, viewportRef]
   );
   // An undo or a redo takes back only this person's change; what it did
-  // is said in a toast, and what it put back off-screen is brought into
-  // view (useUndoFeedback, set up once presence is: it names teammates).
+  // is said in a board note, and what it put back off-screen is brought
+  // into view (useUndoFeedback, set up once presence is: it names
+  // teammates).
   const undoFeedbackRef = useRef<(outcome: UndoOutcome | null, way: "undo" | "redo") => void>(
     () => {}
   );

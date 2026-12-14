@@ -9,8 +9,8 @@ import { TIMER_CLOCK_FIELDS } from "./widget-use";
  * back each object that differs from that copy now, and takes away each
  * one made since, except what a teammate has changed since the step was
  * recorded (their Touch): that stays as it is, their edit kept, and the
- * toast says so when the object was one the step changed ("1 kept: Sam
- * changed it"). So does what a connector of theirs joins, though this
+ * undo's note says so when the object was one the step changed ("1 kept:
+ * Sam changed it"). So does what a connector of theirs joins, though this
  * person made it since. Alone, nothing is a teammate's, and the board
  * comes back as the whole copy did before: only what changed is written,
  * so only that goes out to peers, one version on.
@@ -262,7 +262,7 @@ function changeKinds(a: WhiteboardObject, b: WhiteboardObject): Set<ChangeKind> 
 
 /**
  * What a step did, from the board before it (`before`) to after it
- * (`after`), for the toast: "moved 3 stickies", "deleted a frame",
+ * (`after`), for the undo's note: "moved 3 stickies", "deleted a frame",
  * "added 2 stickies", "changed 4 objects". `ids`: the step's objects.
  */
 export function describeStep(
@@ -308,7 +308,7 @@ export function describeStep(
 }
 
 /**
- * The toast's note on what a teammate's later change kept: "1 kept: Sam
+ * The undo note's word on what a teammate's later change kept: "1 kept: Sam
  * changed it", "2 kept: Sam and Ana changed them", "3 kept: teammates
  * changed them". `nameOf` names a teammate's id (null when it can't).
  */

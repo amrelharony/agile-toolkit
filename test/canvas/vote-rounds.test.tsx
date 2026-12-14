@@ -43,9 +43,9 @@ import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-can
 import { BoardBottomRow } from "@/app/(tools)/canvas/components/thumb-dock";
 import { BottomRowBar } from "@/app/(tools)/canvas/components/selection-action-bar";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
-import { UNDO_STEP_TOAST_ID } from "@/app/(tools)/canvas/hooks/use-undo-feedback";
 import { NO_SELECTION_ACTIONS } from "@/app/(tools)/canvas/hooks/use-selection-actions";
 import { useBoardPeopleStore } from "@/app/(tools)/canvas/lib/board-people";
+import { dismissBoardNote } from "@/app/(tools)/canvas/lib/board-note";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { toast } from "@/lib/utils/toast";
@@ -399,6 +399,7 @@ describe("on the board", () => {
     localStorage.clear();
     undo.last = null;
     vi.mocked(toast.info).mockClear();
+    dismissBoardNote();
     useBoardChromeStore.setState({ sheet: null, selectMore: false });
   });
 
@@ -434,13 +435,17 @@ describe("on the board", () => {
     fireEvent.click(within(pop).getByRole("button", { name: "T-shirt sizes" }));
     expect(find("v")).toMatchObject({ options: ["XS", "S", "M", "L", "XL"], votes: {}, round: 1 });
     expect(undo.last?.label).toBe("New scale, 2 votes cleared");
-    act(() => undo.last!.revert());
+    await act(async () => {
+      undo.last!.revert();
+      await Promise.resolve();
+    });
     // The scale and the votes back, in the next round, so every peer takes it.
     expect(find("v")).toMatchObject({ options: FIB, votes: { ana: "3", sam: "5" }, round: 2 });
-    expect(toast.info).toHaveBeenLastCalledWith(
-      "Undone: changed a vote",
-      expect.objectContaining({ id: UNDO_STEP_TOAST_ID, kind: "undo" })
-    );
+    // Said on the board, in its status slot, never as a toast.
+    expect(toast.info).not.toHaveBeenCalled();
+    const slot = screen.getByTestId("board-status-slot");
+    expect(slot).toHaveAttribute("data-status", "note");
+    expect(slot.firstElementChild).toHaveTextContent(/^Undone: changed a vote$/);
   });
 
   it("New round on the vote offers an Undo, which brings the round's votes back", () => {
