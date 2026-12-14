@@ -219,6 +219,11 @@ describe("lib/timer-clock", () => {
     const back = { ...runningTen, ...timerCarry(runningTen, ten, base, at, now) };
     expect(back.durationSec).toBe(300);
     expect(timerRemaining(back, now)).toBe(270);
+  });
+
+  it("carries only the length where something since overtook the step's time, and never ends a later run", () => {
+    const at = now - 300_000;
+    const ten = { ...base, durationSec: 600, remainingSec: 600 };
     // A new length set at time's up, then started: taken back two minutes
     // on, the length goes back and what has run stays run (3:00 of 5:00).
     const finished = { ...base, remainingSec: 0 };
@@ -228,20 +233,71 @@ describe("lib/timer-clock", () => {
     expect(timerRemaining(undone, now)).toBe(180);
     expect(timerTimesUp(undone, now)).toBe(false);
     // A Reset at time's up, then started: its undo leaves the run alone.
-    const runningFive = { ...base, running: true, startedAt: now - 60_000 };
+    const runningFive = { ...base, running: true, startedAt: now - 60_000, remainingSec: 300 };
     expect(timerCarry(runningFive, base, finished, at, now)).toEqual({
       durationSec: 300,
       startedAt: runningFive.startedAt,
     });
-    // Run past the old length: never ended by the undo, its time left
-    // stays, up to the length (3:20 of 5:00); paused, the same.
-    const late = { ...ten, running: true, startedAt: now - 400_000 };
-    const kept = { ...late, ...timerCarry(late, ten, base, at, now) };
+    // Run past the old length since: the undo never ends it, nor leaves
+    // it less than a minute; paused, the same, and never time's up.
+    const late = { ...ten, running: true, startedAt: now - 260_000 };
+    const kept = { ...late, ...timerCarry(late, ten, finished, at, now) };
     expect(kept).toMatchObject({ durationSec: 300, running: true });
-    expect(timerRemaining(kept, now)).toBe(200);
-    expect(timerCarry({ ...ten, remainingSec: 200 }, ten, base, at, now)).toEqual({
+    expect(timerRemaining(kept, now)).toBe(60);
+    expect(timerCarry({ ...ten, remainingSec: 200 }, ten, finished, at, now)).toEqual({
       durationSec: 300,
-      remainingSec: 200,
+      remainingSec: 60,
+    });
+    // +1m at time's up ran out, then a Start filled it for the next round:
+    // the minute is long gone, and the fresh run is left alone.
+    const plusAtEnd = { ...base, running: true, startedAt: at - 240_000, remainingSec: 60 };
+    const nextRound = { ...base, running: true, startedAt: now - 270_000, remainingSec: 300 };
+    expect(timerCarry(nextRound, plusAtEnd, finished, at, now)).toEqual({
+      durationSec: 300,
+      startedAt: nextRound.startedAt,
+    });
+    // But taken back while that minute still runs (paused and on again
+    // since), it ends as it was: time's up.
+    const onAgain = { ...base, running: true, startedAt: now - 270_000, remainingSec: 40 };
+    expect(timerCarry(onAgain, plusAtEnd, finished, at, now)).toEqual({
+      durationSec: 300,
+      ...TIMER_FINISHED,
+    });
+    // Someone set another length since: theirs stays, and so does its run.
+    const theirs = { ...base, running: true, startedAt: now - 10_000, remainingSec: 300 };
+    expect(timerCarry(theirs, ten, base, at, now)).toEqual({
+      durationSec: 300,
+      startedAt: theirs.startedAt,
+    });
+  });
+
+  it("takes back a mistaken Reset or length on a part-run clock, and a redo puts back what the undo took", () => {
+    const at = now - 300_000;
+    const ten = { ...base, durationSec: 600, remainingSec: 600 };
+    // 1:00 left, Reset by mistake, started again: Cmd+Z 10 s on gives
+    // back the minute it had, less the 10 s, kept to a minute at least.
+    const oneLeft = { ...base, running: true, startedAt: at - 240_000, remainingSec: 300 };
+    const reset = { ...base, remainingSec: 300 };
+    const restarted = { ...base, running: true, startedAt: now - 10_000, remainingSec: 300 };
+    const back = { ...restarted, ...timerCarry(restarted, reset, oneLeft, at, now) };
+    expect(back.running).toBe(true);
+    expect(timerRemaining(back, now)).toBe(60);
+    // Paused at 2:00, Reset, started, paused at 4:00: Cmd+Z gives 1:00.
+    const pausedTwo = { ...base, remainingSec: 120 };
+    expect(timerCarry({ ...base, remainingSec: 240 }, reset, pausedTwo, at, now)).toEqual({
+      durationSec: 300,
+      remainingSec: 60,
+    });
+    // A redo after the undo and a Pause: the undo's change, backwards.
+    // The undo left 3:00 of 5:00 where it had 8:00 of 10:00; paused
+    // since at 2:50, the redo gives 7:50 of 10:00.
+    const undoAt = now - 20_000;
+    const undoLeft = { ...base, running: true, startedAt: undoAt - 120_000, remainingSec: 300 };
+    const beforeUndo = { ...ten, running: true, startedAt: undoAt - 120_000, remainingSec: 600 };
+    const pausedSince = { ...base, remainingSec: 170 };
+    expect(timerCarry(pausedSince, undoLeft, beforeUndo, undoAt, now)).toEqual({
+      durationSec: 600,
+      remainingSec: 470,
     });
   });
 
