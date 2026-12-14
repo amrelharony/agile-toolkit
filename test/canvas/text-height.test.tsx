@@ -351,6 +351,37 @@ describe("a text box on the board", () => {
     expect(resizedLogged()).toEqual([]);
   });
 
+  it("never lifts a box saved shorter than its text past where its top began, or the finger left it", () => {
+    // From before boxes measured their text: saved 40 tall, its text 65.
+    const fits = textHeight(LONG, 18, 200);
+    expect(fits).toBeGreaterThan(40);
+    const older = () =>
+      useWorkspaceStore.setState({
+        whiteboardObjects: [
+          textFixture({
+            id: "t1",
+            boardId: BOARD,
+            x: 100,
+            y: 100,
+            w: 200,
+            h: 40,
+            fontSize: 18,
+            content: LONG,
+          }),
+        ],
+      });
+    older();
+    renderBoard();
+    // The top pulled 10 px down, into the text: it grows to hold it, from
+    // where its top began, not from its saved foot (that would be y 75).
+    pullHandle("n", 200, 100, 10);
+    expect(text()).toMatchObject({ y: 100, h: fits });
+    // Pulled 10 px up: the top stays where the finger left it.
+    older();
+    pullHandle("n", 200, 100, -10);
+    expect(text()).toMatchObject({ y: 90, h: fits });
+  });
+
   describe("by a finger's corner", () => {
     const realMatchMedia = window.matchMedia;
     beforeEach(() => {

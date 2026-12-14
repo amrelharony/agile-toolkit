@@ -161,9 +161,17 @@ export function resizedTextHeights(
     if (pulled && fromTop) {
       // Back at its first height and foot, it's back at its first y
       // exactly, not a float's rounding off it: a resize that changed
-      // nothing is seen as one (GestureStep.dropIfUnchanged).
+      // nothing is seen as one (GestureStep.dropIfUnchanged). Else it
+      // grows back up only as far as its top was pulled into the text:
+      // never above where the finger left it, nor above where it began
+      // unless the finger took it there. A box saved shorter than its
+      // text (from before boxes measured it, or a peer's) has its foot
+      // mid-text, and growing up from there would lift it past its start.
       const foot = o.y + o.h;
-      y = h === was.h && Math.abs(foot - (was.y + was.h)) < 1e-6 ? was.y : foot - h;
+      y =
+        h === was.h && Math.abs(foot - (was.y + was.h)) < 1e-6
+          ? was.y
+          : Math.min(o.y, Math.max(was.y, foot - h));
     }
     out.push({ ...o, y, h, version: o.version + 1, updatedAt: now });
   }
