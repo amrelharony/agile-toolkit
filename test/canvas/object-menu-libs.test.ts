@@ -5,6 +5,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stepZ } from "@/app/(tools)/canvas/lib/z-step";
+import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { stylePatchFor, styleOf } from "@/app/(tools)/canvas/lib/style-clip";
 import { objectLink, openWebLink, webLink } from "@/app/(tools)/canvas/lib/object-link";
 import {
@@ -29,6 +30,13 @@ describe("stepZ", () => {
   const far = stickyFixture({ id: "far", x: 900, y: 900, w: 50, h: 50, z: 4 });
   const all = [a, b, c, far];
 
+  /** The ids bottom to top once `moves` are made, as the board draws them. */
+  const stackAfter = (objects: WhiteboardObject[], moves: Map<string, number>) =>
+    objects
+      .map((o, i) => ({ id: o.id, z: moves.get(o.id) ?? o.z, i }))
+      .sort((p, q) => p.z - q.z || p.i - q.i)
+      .map((o) => o.id);
+
   it("moves one past the next object it overlaps, the z values dealt out again", () => {
     expect(stepZ(all, new Set(["a"]), 1)).toEqual(
       new Map([
@@ -51,10 +59,56 @@ describe("stepZ", () => {
 
   it("keeps the selected in their order: one never passes another", () => {
     const moved = stepZ(all, new Set(["a", "b"]), 1);
-    // c goes under both; a stays under b.
-    expect(moved.get("c")).toBe(1);
-    expect(moved.get("a")).toBe(2);
-    expect(moved.get("b")).toBe(3);
+    // c goes under both; a stays under b; far isn't written.
+    expect(stackAfter(all, moved).filter((id) => id !== "far")).toEqual(["c", "a", "b"]);
+    expect(moved.has("far")).toBe(false);
+  });
+
+  // `low` (z 1) and `high` overlap; 59 others between them, apart.
+  const apart = Array.from({ length: 59 }, (_, i) =>
+    stickyFixture({ id: `m${i + 2}`, x: 1000 + i * 120, y: 0, w: 100, h: 100, z: i + 2 })
+  );
+  const low = stickyFixture({ id: "low", x: 0, y: 0, w: 100, h: 100, z: 1 });
+
+  it("writes only what moves when what it passes is far along the stack", () => {
+    const high = stickyFixture({ id: "high", x: 50, y: 50, w: 100, h: 100, z: 61 });
+    const board = [low, ...apart, high];
+    expect(stepZ(board, new Set(["low"]), 1)).toEqual(new Map([["low", 62]]));
+    expect(stepZ(board, new Set(["high"]), -1)).toEqual(new Map([["high", 0]]));
+  });
+
+  it("in the middle of a packed stack too: what's level with it, apart, isn't moved", () => {
+    // high sits at z 30, between m29 and m31.
+    const high = stickyFixture({ id: "high", x: 50, y: 50, w: 100, h: 100, z: 30 });
+    const board = [low, ...apart.filter((m) => m.z !== 30), high];
+    const moved = stepZ(board, new Set(["low"]), 1);
+    expect(moved).toEqual(new Map([["low", 31]]));
+    const order = stackAfter(board, moved);
+    expect(order.indexOf("low")).toBeGreaterThan(order.indexOf("high"));
+  });
+
+  it("moves on what overlaps it past where it lands, so only one step shows", () => {
+    // over (z 3) overlaps low and sits just past high (z 2): it stays over low.
+    const high = stickyFixture({ id: "high", x: 50, y: 50, w: 100, h: 100, z: 2 });
+    const over = stickyFixture({ id: "over", x: 20, y: 20, w: 100, h: 100, z: 3 });
+    const board = [low, high, over, ...apart.slice(2)];
+    const moved = stepZ(board, new Set(["low"]), 1);
+    expect(stackAfter(board, moved).filter((id) => !id.startsWith("m"))).toEqual([
+      "high",
+      "low",
+      "over",
+    ]);
+    expect(Array.from(moved.keys()).some((id) => id.startsWith("m"))).toBe(false);
+  });
+
+  it("steps past one level with it (two peers took the top at once)", () => {
+    const first = stickyFixture({ id: "first", x: 0, y: 0, w: 100, h: 100, z: 42 });
+    const second = stickyFixture({ id: "second", x: 50, y: 50, w: 100, h: 100, z: 42 });
+    const pair = [first, second];
+    const up = stepZ(pair, new Set(["first"]), 1);
+    expect(stackAfter(pair, up)).toEqual(["second", "first"]);
+    const down = stepZ(pair, new Set(["second"]), -1);
+    expect(stackAfter(pair, down)).toEqual(["second", "first"]);
   });
 });
 

@@ -131,19 +131,32 @@ describe("a right-click on an object", () => {
   });
 
   it("runs the board's own handlers, Arrange's a level down", () => {
+    // s1 under a sticky that overlaps it, and under s2 apart.
+    const over = stickyFixture({
+      id: "over",
+      boardId: BOARD,
+      x: 150,
+      y: 150,
+      w: 100,
+      h: 100,
+      z: 3,
+    });
+    setBoard([s1, s2, over]);
     render(<WhiteboardCanvas boardId={BOARD} />);
-    rightClick(objectEl("s1"), 150, 150);
+    rightClick(objectEl("s1"), 120, 120);
     const menu = screen.getByRole("menu", { name: "Object actions" });
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Arrange" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Bring forward" }));
-    // One step: past the next object it overlaps, which is none here,
-    // so it keeps its place below s2.
+    // One step: past the next object it overlaps.
     const z = (id: string) =>
       (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id)!.z;
-    expect(z("s1")).toBeLessThan(z("s2"));
-    rightClick(objectEl("s1"), 150, 150);
+    expect(z("s1")).toBeGreaterThan(z("over"));
+    // One undo step: Cmd+Z puts it back under.
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    expect(z("s1")).toBeLessThan(z("over"));
+    rightClick(objectEl("s1"), 120, 120);
     fireEvent.click(screen.getByRole("menuitem", { name: "Duplicate" }));
-    expect(useWorkspaceStore.getState().whiteboardObjects).toHaveLength(3);
+    expect(useWorkspaceStore.getState().whiteboardObjects).toHaveLength(4);
   });
 
   it("keeps the browser's menu with Shift, and on the property bar", () => {
