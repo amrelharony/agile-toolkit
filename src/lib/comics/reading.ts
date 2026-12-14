@@ -272,17 +272,29 @@ export function retireWeekly(
  * back as they were when the record can't be written: a move that fails is
  * tried again at the next load, never lost or counted twice. A browser with no
  * record still gets the retired key, so a Seen this at work answer given after
- * the reset is never taken for an old one.
+ * the reset is never taken for an old one. True when both were kept.
  */
-function keepRetired(retired: Retired, reading: Reading | null, previous: string | null): void {
-  if (!setItem(RETIRED_KEY, JSON.stringify(retired))) return;
-  if (reading === null || save(reading)) return;
+function keepRetired(retired: Retired, reading: Reading | null, previous: string | null): boolean {
+  if (!setItem(RETIRED_KEY, JSON.stringify(retired))) return false;
+  if (reading === null || save(reading)) return true;
   try {
     if (previous === null) localStorage.removeItem(RETIRED_KEY);
     else localStorage.setItem(RETIRED_KEY, previous);
   } catch {
     // Storage gave way between two writes: nothing more can be done.
   }
+  return false;
+}
+
+interface Loaded {
+  reading: Reading;
+  retired: Retired | null;
+  /**
+   * A move this load made but storage didn't keep. The record in hand has the
+   * old reads moved out, so it may only be saved together with them
+   * (saveLoaded): saved alone, it would lose them for good.
+   */
+  unkept: { retired: Retired; previous: string | null } | null;
 }
 
 /**
@@ -291,16 +303,29 @@ function keepRetired(retired: Retired, reading: Reading | null, previous: string
  * restore replaces both (lib/data/backup). When storage won't keep the move, the
  * record is still the moved one, so the page behaves as after the reset.
  */
-function loadAll(): { reading: Reading; retired: Retired | null } {
+function loadAll(): Loaded {
   const stored = loadRecord();
   const previous = getItem(RETIRED_KEY);
   const run = retireWeekly(stored ?? empty(), parseRetired(previous), WEEKLY_RESET_AT, Date.now());
-  if (run.changed && run.retired) keepRetired(run.retired, stored ? run.reading : null, previous);
-  return { reading: run.reading, retired: run.retired };
+  const kept =
+    !run.changed ||
+    run.retired === null ||
+    keepRetired(run.retired, stored ? run.reading : null, previous);
+  return {
+    reading: run.reading,
+    retired: run.retired,
+    unkept: kept || run.retired === null ? null : { retired: run.retired, previous },
+  };
 }
 
 function load(): Reading {
   return loadAll().reading;
+}
+
+/** Saves a loaded record, with the move its load couldn't keep written first, or nothing at all. */
+function saveLoaded(loaded: Loaded): boolean {
+  if (loaded.unkept === null) return save(loaded.reading);
+  return keepRetired(loaded.unkept.retired, loaded.reading, loaded.unkept.previous);
 }
 
 /** When each story was read, the retired ones included: what the count and the streak go by. */
@@ -397,11 +422,12 @@ export function reachedMilestone(first: FirstRead, streakBefore: number): boolea
  * note couldn't be kept: a story is only ever counted once.
  */
 export function markRead(ep: number, now = new Date()): FirstRead | null {
-  const { reading, retired } = loadAll();
+  const loaded = loadAll();
+  const { reading, retired } = loaded;
   const key = String(ep);
   if (Object.prototype.hasOwnProperty.call(reading.read, key)) return null;
   reading.read[key] = now.toISOString();
-  if (!save(reading)) return null;
+  if (!saveLoaded(loaded)) return null;
   const dates = readDates(reading, retired);
   return { total: dates.length, weekStreak: weekStreak(dates, now) };
 }
@@ -411,11 +437,12 @@ export function markRead(ep: number, now = new Date()): FirstRead | null {
  * a send, Undo and send again is still one question.
  */
 export function markAsked(ep: number, now = new Date()): boolean {
-  const reading = load();
+  const loaded = loadAll();
+  const { reading } = loaded;
   const key = String(ep);
   if (Object.prototype.hasOwnProperty.call(reading.asked, key)) return false;
   reading.asked[key] = now.toISOString();
-  return save(reading);
+  return saveLoaded(loaded);
 }
 
 /** This browser's "Seen this at work?" answer for story `ep`, or null. */
@@ -428,11 +455,12 @@ export function seenFor(ep: number): number | null {
  * count the same reader twice. False too when it couldn't be kept.
  */
 export function markSeen(ep: number, choice: number): boolean {
-  const reading = load();
+  const loaded = loadAll();
+  const { reading } = loaded;
   const key = String(ep);
   if (Object.prototype.hasOwnProperty.call(reading.seen, key)) return false;
   reading.seen[key] = choice;
-  return save(reading);
+  return saveLoaded(loaded);
 }
 
 /** Where story `ep`'s question has been sent. */
@@ -444,12 +472,13 @@ export function setSentLinks(
   ep: number,
   update: (links: readonly HandoffLink[] | undefined) => HandoffLink[]
 ): void {
-  const reading = load();
+  const loaded = loadAll();
+  const { reading } = loaded;
   const key = String(ep);
   const next = update(reading.sent[key]);
   if (next.length > 0) reading.sent[key] = next;
   else delete reading.sent[key];
-  save(reading);
+  saveLoaded(loaded);
 }
 
 /**
@@ -457,11 +486,12 @@ export function setSentLinks(
  * is what the anonymous "visitor" count adds up.
  */
 export function markViewed(ep: number, now = new Date()): boolean {
-  const reading = load();
+  const loaded = loadAll();
+  const { reading } = loaded;
   const key = String(ep);
   if (Object.prototype.hasOwnProperty.call(reading.viewed, key)) return false;
   reading.viewed[key] = now.toISOString();
-  return save(reading);
+  return saveLoaded(loaded);
 }
 
 export function isLoved(ep: number): boolean {
@@ -478,13 +508,14 @@ export function setLoved(
   on: boolean,
   now = new Date()
 ): "changed" | "unchanged" | "unavailable" {
-  const reading = load();
+  const loaded = loadAll();
+  const { reading } = loaded;
   const key = String(ep);
   const was = Object.prototype.hasOwnProperty.call(reading.loved, key);
   if (was === on) return "unchanged";
   if (on) reading.loved[key] = now.toISOString();
   else delete reading.loved[key];
-  return save(reading) ? "changed" : "unavailable";
+  return saveLoaded(loaded) ? "changed" : "unavailable";
 }
 
 /**
@@ -557,13 +588,14 @@ export function lovedStories(): { ep: number; at: string }[] {
 /** Add one visit's active reading time to story `ep`. */
 export function addSeconds(ep: number, seconds: number): void {
   if (!Number.isFinite(seconds) || seconds <= 0) return;
-  const reading = load();
+  const loaded = loadAll();
+  const { reading } = loaded;
   const key = String(ep);
   reading.seconds[key] = Math.min(
     MAX_STORED_SECONDS,
     Math.round((reading.seconds[key] ?? 0) + seconds)
   );
-  save(reading);
+  saveLoaded(loaded);
 }
 
 /** This browser's active reading time, every story (the retired ones too) added up, in seconds. */

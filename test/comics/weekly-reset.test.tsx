@@ -27,11 +27,13 @@ import {
   READING_KEY,
   RETIRED_KEY,
   WEEKLY_RESET_AT,
+  addSeconds,
   hasRead,
   isLoveCounted,
   isLoved,
   markRead,
   markSeen,
+  markViewed,
   readStories,
   readingTotals,
   seenFor,
@@ -224,6 +226,30 @@ describe("storage that won't keep the move", () => {
     vi.restoreAllMocks();
     expect(readingTotals().stories).toBe(4);
     expect(stored(RETIRED_KEY)).toEqual(RETIRED);
+  });
+
+  it("never saves the record without the reads moved out of it", () => {
+    // Too full for the new key, yet a record that shrinks could still be written.
+    const write = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string
+    ) {
+      if (key === RETIRED_KEY) throw new Error("full");
+      write.call(this, key, value);
+    });
+    expect(markViewed(31)).toBe(false);
+    addSeconds(31, 30);
+    expect(markSeen(31, 0)).toBe(false);
+    expect(markRead(31)).toBeNull();
+    expect(stored(READING_KEY)).toEqual(OLD_RECORD);
+    vi.restoreAllMocks();
+    expect(readingTotals().stories).toBe(4);
+    expect(totalSeconds()).toBe(600);
+    expect(stored(RETIRED_KEY)).toEqual(RETIRED);
+    expect(markViewed(31)).toBe(true);
+    expect(stored(READING_KEY).viewed).toEqual({ 31: new Date().toISOString() });
   });
 });
 
