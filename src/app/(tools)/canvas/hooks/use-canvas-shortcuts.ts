@@ -57,6 +57,7 @@ import { STYLE_COPIED_NOTE, styleOf, stylePatchFor } from "../lib/style-clip";
 import { stepZ } from "../lib/z-step";
 import { selectionBox } from "../lib/selection-box";
 import { askTextHeights } from "../lib/text-height";
+import { placedNew, withFrameIds } from "../lib/frame-membership";
 import { focusBoardBar } from "./use-tab-navigation";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
@@ -607,15 +608,18 @@ export function useCanvasShortcuts(params: {
         selectToolStyles(useCanvasStore.getState()).sticky
       );
       if (!made) return false;
+      // In the frame each lands in, a sticky in its colour (lib/frame-membership).
+      const board = objectsRef.current ?? [];
+      const placed = made.objects.map((o) => placedNew(o, board));
       latestRef.current.settleParked?.();
       const token = pushSnapshot();
-      upsertMany(made.objects);
+      upsertMany(placed);
       log(CANVAS_ACTIONS.OBJECTS_PASTED, {
         count: made.objects.length,
         action: `text-${paste.kind}`,
       });
       logActivity("added", made.summary);
-      setSelection(made.objects.map((o) => o.id));
+      setSelection(placed.map((o) => o.id));
       onUndoable?.(made.label, token ?? null);
       return true;
     };
@@ -646,7 +650,10 @@ export function useCanvasShortcuts(params: {
         // O(1) read via cached topZRef instead of scanning the
         // entire object list.
         const topZ = topZRef.current ?? 0;
-        const repositioned = pasted.map((p, i) => ({ ...p, z: topZ + i + 1 }));
+        // Each in the frame it lands in, a copied frame's own copies too
+        // (lib/frame-membership).
+        const stacked = pasted.map((p, i) => ({ ...p, z: topZ + i + 1 }));
+        const repositioned = withFrameIds(stacked, [...(objectsRef.current ?? []), ...stacked]);
         // A copied text box keeps its source's height, room under its
         // text included, and grows only when its text runs past it here
         // (lib/text-height), as a duplicate does.
@@ -755,7 +762,9 @@ export function useCanvasShortcuts(params: {
         pushSnapshot();
         const dup = duplicateObjects(sel, boardId, canvasAuthor());
         const topZ = topZRef.current ?? 0;
-        const repositioned = dup.map((p, i) => ({ ...p, z: topZ + i + 1 }));
+        const stacked = dup.map((p, i) => ({ ...p, z: topZ + i + 1 }));
+        // Each in the frame it lands in (lib/frame-membership).
+        const repositioned = withFrameIds(stacked, [...all, ...stacked]);
         askTextHeights(repositioned, "grow");
         upsertMany(repositioned);
         log(CANVAS_ACTIONS.OBJECTS_PASTED, { count: repositioned.length, action: "duplicate" });

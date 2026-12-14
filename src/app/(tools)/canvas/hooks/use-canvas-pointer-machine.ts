@@ -42,6 +42,7 @@ import {
 } from "../use-canvas-store";
 import { liveDrop, type StoryMove } from "../lib/live-boards";
 import { columnIndexAt, kanbanAt, withKanbanColumn } from "../lib/kanban-columns";
+import { placedNew, withFrameId } from "../lib/frame-membership";
 import { moveSprintStories } from "../lib/live-card-writer";
 import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
@@ -2299,8 +2300,10 @@ export function useCanvasPointerMachine(params: {
             } as WhiteboardObject;
           }
           // A card made in a plain kanban's column is in it, as one
-          // dropped there would be (lib/kanban-columns).
-          committed = withKanbanColumn(committed, objects);
+          // dropped there would be (lib/kanban-columns); else what's made
+          // in a frame is in it, a sticky in its colour, and a frame drawn
+          // round what's there goes under it (lib/frame-membership).
+          committed = placedNew(withKanbanColumn(committed, objects), objects);
           const typesInto =
             committed.type === "sticky" || committed.type === "text" || committed.type === "card";
           // A kept tool's next note while one is being typed in: that edit
@@ -2349,7 +2352,8 @@ export function useCanvasPointerMachine(params: {
         if (!isTrivial && !readOnly) {
           settleParked?.();
           pushSnapshot();
-          upsert(drawing);
+          // Ink drawn in a frame is in it (lib/frame-membership).
+          upsert(withFrameId(drawing, objects));
           log(CANVAS_ACTIONS.OBJECT_ADDED, { id: drawing.id, type: drawing.type });
           // An armed Pen, Line or Arrow (touch and pen) leaves its stroke
           // unselected, so the next stroke starts on bare board.
