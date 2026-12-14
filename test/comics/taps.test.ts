@@ -1,72 +1,40 @@
 // @vitest-environment node
 /**
- * A story's stored guess, the tap maths, and migration 0035 agreeing with
- * them. Nothing shows or writes a guess any more; the Try line's limit is pinned
- * in try-action.test.ts.
+ * The "Seen this at work?" tap maths, and migration 0035 agreeing with them.
+ * The guess is retired: its kind is refused, though 0035's check still allows
+ * it. The Try line's limit is pinned in try-action.test.ts.
  */
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  GUESS_LIMITS,
-  SHOW_SHARES_AT,
-  choicesFor,
-  parseTap,
-  readGuess,
-  shares,
-  tapCounts,
-} from "@/lib/comics/guess";
-
-const G = {
-  question: "What happens next?",
-  options: ["She asks the team", "He decides alone", "They wait a week"],
-  happened: 0,
-};
-
-describe("a guess", () => {
-  it("has a question, two to four different options and the one that happened", () => {
-    expect(readGuess(G)).toEqual(G);
-    expect(readGuess({ ...G, note: "Asking first saved a week." })?.note).toBe(
-      "Asking first saved a week."
-    );
-    expect(readGuess({ ...G, options: ["Only one"] })).toBeNull();
-    expect(readGuess({ ...G, options: ["a", "b", "c", "d", "e"] })).toBeNull();
-    expect(readGuess({ ...G, options: ["Same", "same "] })).toBeNull();
-    expect(readGuess({ ...G, options: ["a", " "] })).toBeNull();
-    expect(readGuess({ ...G, happened: 3 })).toBeNull();
-    expect(readGuess({ ...G, happened: 1.5 })).toBeNull();
-    expect(readGuess({ ...G, question: "" })).toBeNull();
-    expect(readGuess({ ...G, question: "x".repeat(GUESS_LIMITS.question + 1) })).toBeNull();
-    expect(readGuess({ ...G, note: "x".repeat(GUESS_LIMITS.note + 1) })).toBeNull();
-    expect(readGuess([G])).toBeNull();
-    expect(readGuess("guess")).toBeNull();
-  });
-
-  it("drops an empty note rather than storing it", () => {
-    expect(readGuess({ ...G, note: "" })).toEqual(G);
-    expect(readGuess({ ...G, note: null })).toEqual(G);
-  });
-});
+import { SEEN_OPTIONS, SHOW_SHARES_AT, parseTap, shares, tapCounts } from "@/lib/comics/taps";
 
 describe("taps", () => {
-  it("takes a weekly story's number, a kind and a choice", () => {
-    expect(parseTap({ ep: 30, kind: "guess", choice: 2 })).toEqual({
+  it("takes a weekly story's number, the kind seen and one of its two choices", () => {
+    expect(SEEN_OPTIONS).toHaveLength(2);
+    expect(parseTap({ ep: 30, kind: "seen", choice: 1 })).toEqual({
       ep: 30,
-      kind: "guess",
-      choice: 2,
+      kind: "seen",
+      choice: 1,
     });
-    expect(parseTap({ ep: 26, kind: "guess", choice: 0 })).toBeNull();
+    expect(parseTap({ ep: 30, kind: "seen", choice: 0 })).toEqual({
+      ep: 30,
+      kind: "seen",
+      choice: 0,
+    });
+    expect(parseTap({ ep: 26, kind: "seen", choice: 0 })).toBeNull();
     expect(parseTap({ ep: 30, kind: "vote", choice: 0 })).toBeNull();
-    expect(parseTap({ ep: 30, kind: "seen", choice: 4 })).toBeNull();
+    expect(parseTap({ ep: 30, kind: "seen", choice: 2 })).toBeNull();
+    expect(parseTap({ ep: 30, kind: "seen", choice: -1 })).toBeNull();
+    expect(parseTap({ ep: 30, kind: "seen", choice: 0.5 })).toBeNull();
     expect(parseTap({ ep: "30", kind: "seen", choice: 0 })).toBeNull();
     expect(parseTap(null)).toBeNull();
   });
 
-  it("knows how many choices each kind has", () => {
-    expect(choicesFor("seen", null)).toBe(2);
-    expect(choicesFor("guess", G)).toBe(3);
-    expect(choicesFor("guess", null)).toBe(0);
+  it("refuses the retired guess, whatever its choice", () => {
+    expect(parseTap({ ep: 30, kind: "guess", choice: 0 })).toBeNull();
+    expect(parseTap({ ep: 30, kind: "guess", choice: 2 })).toBeNull();
   });
 
   it("turns rows into one count per choice, ignoring strays", () => {
@@ -98,10 +66,9 @@ describe("migration 0035", () => {
     "utf8"
   );
 
-  it("holds the guess and the line to the same limits as the code", () => {
-    expect(sql).toContain(
-      `jsonb_array_length(guess -> 'options') between ${GUESS_LIMITS.minOptions} and ${GUESS_LIMITS.maxOptions}`
-    );
+  it("holds the guess and the line to its own limits", () => {
+    // The guess column stays, unread: 0035's check on it is pinned as written.
+    expect(sql).toContain("jsonb_array_length(guess -> 'options') between 2 and 4");
     // 0035's own limit. 0043 raised it, to TRY_ACTION_MAX (test/comics/migration-0043.test.ts).
     expect(sql).toContain("char_length(try_action) between 1 and 160");
   });

@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
   updateError: null as Err,
   updates: [] as unknown[],
   filters: [] as unknown[][],
+  selects: [] as unknown[][],
   rpcs: [] as string[],
   ranges: [] as unknown[][],
 }));
@@ -34,7 +35,10 @@ vi.mock("@/lib/squads/server", () => ({
   getSquadAdminClient: () => {
     const chain = (resolve: () => { data: unknown; error: Err }, table: string) => {
       const c: Record<string, unknown> = {
-        select: () => c,
+        select: (columns: unknown) => {
+          h.selects.push([table, columns]);
+          return c;
+        },
         eq: (...args: unknown[]) => {
           h.filters.push([table, ...args]);
           return c;
@@ -111,7 +115,6 @@ beforeEach(() => {
       themes: ["T12"],
       cast_names: ["HiPPO"],
       release_at: "2026-11-08T06:33:01.316Z",
-      guess: { question: "Q?", options: ["A", "B", "C"], happened: 2 },
       print_shortlist: true,
     },
   ];
@@ -124,6 +127,7 @@ beforeEach(() => {
   h.updateError = null;
   h.updates = [];
   h.filters = [];
+  h.selects = [];
   h.rpcs = [];
   h.ranges = [];
 });
@@ -141,7 +145,6 @@ describe("GET /api/comics/insights", () => {
           themes: ["T12"],
           castNames: ["HiPPO"],
           releaseAt: "2026-11-08T06:33:01.316Z",
-          happened: 2,
           shortlisted: true,
         },
       ],
@@ -152,6 +155,12 @@ describe("GET /api/comics/insights", () => {
     // Weekly stories only, and the sums from the database, never raw weekly rows.
     expect(h.filters).toContainEqual(["comic_stories", "collection", "weekly"]);
     expect(h.rpcs).toEqual(["comic_story_insight_totals", "comic_story_weekly_totals"]);
+    // "Seen this at work?" taps only: the retired guess's rows are left out.
+    expect(h.filters).toContainEqual(["comic_story_taps", "kind", "seen"]);
+    expect(h.selects).toContainEqual([
+      "comic_stories",
+      "ep,title,themes,cast_names,release_at,print_shortlist",
+    ]);
   });
 
   it("reads every weekly story past 1000, a page at a time", async () => {

@@ -3,16 +3,16 @@
  * Sums the database works out of the anonymous weekly totals (migration 0036):
  * each story's per metric and time band, all time and over its first four
  * weeks (comic_story_insight_totals), and every story's per week for the trend
- * (comic_story_weekly_totals). Then the guess and "Seen this at work?" totals
- * (comic_story_taps, 0035), and each weekly story's title, themes, cast,
- * release, guess answer and shortlist mark. The figures are worked out in the
- * browser (lib/comics/insights). There is nothing about a reader to return.
+ * (comic_story_weekly_totals). Then the "Seen this at work?" totals
+ * (comic_story_taps, 0035; the retired guess's rows are left out), and each
+ * weekly story's title, themes, cast, release and shortlist mark. The figures
+ * are worked out in the browser (lib/comics/insights). There is nothing about
+ * a reader to return.
  *
  * Errors: 401/403 not the owner, 503 service_unavailable | insights_unavailable
  * (migration 0036 not applied).
  */
 
-import { readGuess } from "@/lib/comics/guess";
 import type { InsightStory, TapRow, TotalRow, WeekRow } from "@/lib/comics/insights";
 import { allRows, answer, ownerRoute, refuse } from "../_owner";
 
@@ -24,7 +24,6 @@ type StoryRow = {
   themes: string[] | null;
   cast_names: string[] | null;
   release_at: string | null;
-  guess: unknown;
   print_shortlist: boolean | null;
 };
 
@@ -52,7 +51,7 @@ export const GET = ownerRoute(async ({ admin }) => {
     (from, to) =>
       admin
         .from("comic_stories")
-        .select("ep,title,themes,cast_names,release_at,guess,print_shortlist")
+        .select("ep,title,themes,cast_names,release_at,print_shortlist")
         .eq("collection", "weekly")
         .order("ep", { ascending: true })
         .range(from, to)
@@ -93,6 +92,7 @@ export const GET = ownerRoute(async ({ admin }) => {
       admin
         .from("comic_story_taps")
         .select("ep,kind,choice,count")
+        .eq("kind", "seen")
         .order("ep", { ascending: true })
         .order("kind", { ascending: true })
         .order("choice", { ascending: true })
@@ -108,7 +108,6 @@ export const GET = ownerRoute(async ({ admin }) => {
     themes: strings(r.themes),
     castNames: strings(r.cast_names),
     releaseAt: r.release_at,
-    happened: readGuess(r.guess)?.happened ?? null,
     shortlisted: r.print_shortlist === true,
   }));
   const counted = <T extends { count: number }>(list: T[]) =>

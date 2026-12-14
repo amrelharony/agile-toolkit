@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { EVENT_SCENES } from "@/components/agent/mascot/engine/scenes";
 import { playEventScene, storyFeedbackKey, useVisitOnce } from "@/lib/agent/mascot/event-scenes";
-import { SEEN_OPTIONS, SHOW_SHARES_AT } from "@/lib/comics/guess";
+import { SEEN_OPTIONS, SHOW_SHARES_AT } from "@/lib/comics/taps";
 import { markSeen, seenFor } from "@/lib/comics/reading";
 import { readTaps, sendTap, type TapResult } from "@/lib/comics/taps-client";
 import { useCounting } from "./use-counting";
