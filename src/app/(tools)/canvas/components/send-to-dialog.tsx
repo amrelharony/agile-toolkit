@@ -88,6 +88,11 @@ function useDialogFocus(
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Tab" || e.altKey || e.ctrlKey || e.metaKey) return;
+      const at = document.activeElement;
+      // On a layer focus may go to (Amr's panel, the header, a toast), Tab
+      // moves on through it as ever; only the page under the dialog is
+      // kept out.
+      if (at instanceof Element && !box.contains(at) && at.closest(FOCUS_LEFT_TO)) return;
       const all = Array.from(box.querySelectorAll<HTMLElement>(TABBABLE)).filter(
         // One stop per radio group: its checked radio (the browser's own),
         // a scale's roving option (tabIndex 0).
@@ -98,7 +103,6 @@ function useDialogFocus(
       if (all.length === 0) return;
       const first = all[0];
       const end = all[all.length - 1];
-      const at = document.activeElement;
       if (e.shiftKey ? at === first || !box.contains(at) : at === end || !box.contains(at)) {
         e.preventDefault();
         (e.shiftKey ? end : first).focus();

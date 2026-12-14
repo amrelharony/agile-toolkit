@@ -569,6 +569,34 @@ describe("Send to… with a mouse", () => {
     expect(undo.last).toBeNull();
   });
 
+  it("lets Tab move on in Amr's panel, and brings it back in from the page under it", async () => {
+    setBoard([{ ...s1, content: "Fix the flaky CI" }], ["s1"]);
+    renderBoard();
+    const amr = document.createElement("div");
+    amr.setAttribute("data-agent-sheet-root", "");
+    amr.innerHTML =
+      '<button type="button">Ask Amr</button><button type="button">Close Amr</button>';
+    document.body.appendChild(amr);
+    try {
+      const dialog = openFromMenu("s1", 150, 150);
+      const retro = within(dialog).getByRole("radio", { name: /Retro action/ });
+      await waitFor(() => expect(retro).toHaveFocus());
+      // Ctrl+J opens Amr's panel and focus goes in: his, not pulled back.
+      const ask = within(amr).getByRole("button", { name: "Ask Amr" });
+      act(() => ask.focus());
+      expect(ask).toHaveFocus();
+      // Tab there is the browser's own, not the dialog's.
+      expect(fireEvent.keyDown(ask, { key: "Tab" })).toBe(true);
+      expect(ask).toHaveFocus();
+      // From the page under the dialog, Tab comes back in.
+      act(() => (document.activeElement as HTMLElement).blur());
+      expect(fireEvent.keyDown(document.body, { key: "Tab" })).toBe(false);
+      expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    } finally {
+      amr.remove();
+    }
+  });
+
   it("is on the property bar's ⋯ too", () => {
     setBoard([{ ...s1, content: "Fix the flaky CI" }], ["s1"]);
     renderBoard();
