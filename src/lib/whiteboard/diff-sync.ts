@@ -401,7 +401,10 @@ export interface InboundMerge {
  * Fold a batch of peers' patches into `local` (one board's objects), and
  * say what changed. `priorBallots` is the receiver's memory of earlier
  * rounds' ballots (applyPatch): a vote whose round moves on leaves its
- * ballots there, merged over any it held before.
+ * ballots there, merged over any it held before, as each patch lands. A
+ * later patch in the same batch may need them: a "New round" and its
+ * undo queued together (a tab in the background holds every frame's
+ * patches) bring back what the first cleared.
  */
 export function mergeInbound(
   local: readonly WhiteboardObject[],
@@ -409,7 +412,11 @@ export function mergeInbound(
   priorBallots?: Map<string, Record<string, string>>
 ): InboundMerge {
   let merged: WhiteboardObject[] = local.slice();
-  for (const patch of batch) merged = applyPatch(merged, patch, { priorBallots });
+  for (const patch of batch) {
+    const next = applyPatch(merged, patch, { priorBallots });
+    if (priorBallots) rememberBallots(merged, next, patch, priorBallots);
+    merged = next;
+  }
   const localById = new Map(local.map((o) => [o.id, o]));
   const upserted: WhiteboardObject[] = [];
   const kept = new Set<string>();
@@ -417,19 +424,30 @@ export function mergeInbound(
     kept.add(o.id);
     const was = localById.get(o.id);
     if (!was || was.version !== o.version) upserted.push(o);
-    if (
-      priorBallots &&
-      was?.type === "voting" &&
-      o.type === "voting" &&
-      voteRound(o) > voteRound(was) &&
-      was.votes &&
-      Object.keys(was.votes).length > 0
-    ) {
-      priorBallots.set(o.id, { ...priorBallots.get(o.id), ...was.votes });
-    }
   }
   const removed = local.filter((o) => !kept.has(o.id)).map((o) => o.id);
   return { merged, upserted, removed };
+}
+
+/** The ballots of each vote `patch` moved to a later round (`before` → `after`), kept in `prior`. */
+function rememberBallots(
+  before: readonly WhiteboardObject[],
+  after: readonly WhiteboardObject[],
+  patch: WhiteboardPatch,
+  prior: Map<string, Record<string, string>>
+): void {
+  const ids = new Set(patch.upserted.filter((o) => o.type === "voting").map((o) => o.id));
+  if (ids.size === 0) return;
+  const was = new Map<string, WhiteboardVoting>();
+  for (const o of before) if (o.type === "voting" && ids.has(o.id)) was.set(o.id, o);
+  if (was.size === 0) return;
+  for (const o of after) {
+    const old = was.get(o.id);
+    if (!old || o.type !== "voting" || voteRound(o) <= voteRound(old)) continue;
+    if (old.votes && Object.keys(old.votes).length > 0) {
+      prior.set(o.id, { ...prior.get(o.id), ...old.votes });
+    }
+  }
 }
 
 /** Deterministic tie-break for same-version concurrent edits on

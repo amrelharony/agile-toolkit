@@ -149,6 +149,22 @@ describe("mergeInbound: an undone New round brings back what each peer saw", () 
     });
   });
 
+  it("a New round and its undo in one batch (a tab in the background) keep every ballot", () => {
+    const prior = new Map<string, Record<string, string>>();
+    const ballots = { ana: "3", sam: "5", fac: "5", lee: "8", me: "3" };
+    const here = vote({ version: 4, votes: ballots });
+    const reset = vote({ version: 5, round: 1, votes: {} });
+    const undone = vote({ version: 6, round: 2, votes: ballots });
+    const out = mergeInbound(
+      [here],
+      [patch({ upserted: [reset] }), patch({ upserted: [undone] })],
+      prior
+    );
+    // This screen's own ballot among them.
+    expect(only(out.merged)).toMatchObject({ round: 2, votes: ballots });
+    expect(prior.get("v")).toEqual(ballots);
+  });
+
   it("says what went: removals and new objects", () => {
     const here = vote({ createdBy: "fac", updatedBy: "fac" });
     const out = mergeInbound([here], [patch({ removed: ["v"] })]);
