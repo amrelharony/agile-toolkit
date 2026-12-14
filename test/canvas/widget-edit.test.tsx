@@ -10,7 +10,13 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { cardFixture, kanbanFixture, timerFixture, votingFixture } from "./object-fixtures";
+import {
+  cardFixture,
+  kanbanFixture,
+  stickyFixture,
+  timerFixture,
+  votingFixture,
+} from "./object-fixtures";
 import { pointerAt, stubBoardLayout } from "./touch-harness";
 
 vi.mock("@/lib/auth/auth-provider", () => ({
@@ -36,6 +42,7 @@ import {
   renameColumnPatch,
 } from "@/app/(tools)/canvas/lib/kanban-columns";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { issuesToCards } from "@/lib/whiteboard/jira-import";
 import type {
   WhiteboardKanbanFrame,
   WhiteboardObject,
@@ -188,6 +195,33 @@ describe("lib/kanban-columns", () => {
       },
       { id: "c", patch: { x: 650 } },
     ]);
+  });
+
+  it("goes by what is in a column by where it is: a Jira import's cards, stickies too", () => {
+    // An import's cards carry their column's status, but no frameId.
+    const imported = issuesToCards(BOARD, [
+      { key: "A-1", summary: "Login", status: "To Do" },
+      { key: "A-2", summary: "Search", status: "In Progress" },
+      { key: "A-3", summary: "Pay", status: "Done" },
+    ]);
+    const k = imported.find((o): o is WhiteboardKanbanFrame => o.type === "kanban")!;
+    const [todo, doing, done] = imported.filter((o) => o.type === "card");
+    expect(doing.frameId).toBeUndefined();
+    const colW = k.w / 3;
+    // A column with an imported card in it stays; so does one with a sticky.
+    expect(removeColumnEntries(k, 1, imported)).toBeNull();
+    const withoutDoing = imported.filter((o) => o.id !== doing.id);
+    const note = stickyFixture({ id: "n", x: k.x + colW + 20, y: k.y + 300, w: 100, h: 100 });
+    expect(removeColumnEntries(k, 1, [...withoutDoing, note])).toBeNull();
+    // Taken away, what's right of it moves left with its column, by where
+    // it is: the imported card and a sticky in Done, not what's outside.
+    const inDone = stickyFixture({ id: "d", x: k.x + 2 * colW + 20, y: k.y + 300, w: 100, h: 100 });
+    const outside = stickyFixture({ id: "o", x: k.x + k.w + 40, y: k.y + 300, w: 100, h: 100 });
+    const entries = removeColumnEntries(k, 1, [...withoutDoing, inDone, outside]);
+    expect(entries?.map((e) => e.id)).toEqual([k.id, done.id, "d"]);
+    expect(entries?.[1].patch).toEqual({ x: done.x - colW });
+    expect(entries?.[2].patch).toEqual({ x: inDone.x - colW });
+    expect(entries?.some((e) => e.id === todo.id)).toBe(false);
   });
 });
 
@@ -357,18 +391,25 @@ describe("the bar's Edit columns", () => {
       frameId: "k1",
       status: "todo",
     });
-    renderBoard([...ALL, card]);
+    // A sticky in Done, by where it is.
+    const note = stickyFixture({ id: "n1", boardId: BOARD, x: 850, y: 300, w: 100, h: 100, z: 6 });
+    renderBoard([...ALL, card, note]);
     const pop = await openColumns();
     const removeTodo = within(pop).getByRole("button", { name: "Remove column To Do" });
     expect(removeTodo).toBeDisabled();
     expect(removeTodo).toHaveAttribute("title", "Move its 1 card out first");
+    expect(within(pop).getByRole("button", { name: "Remove column Done" })).toHaveAttribute(
+      "title",
+      "Move its 1 item out first"
+    );
     fireEvent.click(within(pop).getByRole("button", { name: "Remove column Doing" }));
     expect(find<WhiteboardKanbanFrame>("k1")).toMatchObject({
       columns: ["todo", "done"],
       columnLabels: ["To Do", "Done"],
       w: 400,
     });
-    // Its card stays in its column.
+    // Its card stays in its column; the sticky in Done moves with Done.
     expect(find("c1")).toMatchObject({ x: 420, status: "todo" });
+    expect(find("n1")).toMatchObject({ x: 650 });
   });
 });

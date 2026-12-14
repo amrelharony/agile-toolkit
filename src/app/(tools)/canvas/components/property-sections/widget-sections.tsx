@@ -52,7 +52,7 @@ import {
 import {
   KANBAN_MAX_COLUMNS,
   addColumnPatch,
-  columnCardCount,
+  columnItems,
   columnLabel,
   removeColumnEntries,
   renameColumnPatch,
@@ -405,6 +405,13 @@ function KanbanColumnsEditor({
   );
 }
 
+/** "2 cards", or "3 items" when not all of them are cards. */
+function countOf(items: readonly WhiteboardObject[]): string {
+  const n = items.length;
+  const what = items.every((o) => o.type === "card") ? "card" : "item";
+  return `${n} ${what}${n === 1 ? "" : "s"}`;
+}
+
 function KanbanColumnsPanel({
   kanban: k,
   onPatch,
@@ -432,12 +439,12 @@ function KanbanColumnsPanel({
       <ul aria-label="Columns" className="flex flex-col gap-1">
         {k.columns.map((key, i) => {
           const label = columnLabel(k, i);
-          const cards = columnCardCount(k, i, onBoard);
+          const items = columnItems(k, i, onBoard);
           const why =
             k.columns.length <= 1
               ? "A kanban keeps one column at least"
-              : cards > 0
-                ? `Move its ${cards} card${cards === 1 ? "" : "s"} out first`
+              : items.length > 0
+                ? `Move its ${countOf(items)} out first`
                 : `Remove ${label}`;
           return (
             <li key={key} className="flex items-center gap-1">
@@ -467,7 +474,7 @@ function KanbanColumnsPanel({
                 type="button"
                 aria-label={`Remove column ${label}`}
                 title={why}
-                disabled={k.columns.length <= 1 || cards > 0}
+                disabled={k.columns.length <= 1 || items.length > 0}
                 onClick={() => {
                   const entries = removeColumnEntries(k, i, onBoard);
                   if (entries) onPatch(entries);

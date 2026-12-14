@@ -5,6 +5,7 @@ import type {
   WhiteboardObject,
 } from "@/lib/stores/workspace-types";
 import { MAX_SHORT_LEN } from "@/lib/whiteboard/object-validator";
+import { translateFlatPoints } from "@/lib/whiteboard/freehand";
 import { isSprintBoard } from "./live-board-ids";
 import { CARD_DEFAULT } from "./create-object";
 import { TOUCH_HIT_PX } from "./touch-hit";
@@ -202,21 +203,56 @@ export function addColumnPatch(
   };
 }
 
-/** How many cards are in column `i` (by status) of `k`. */
-export function columnCardCount(
-  k: WhiteboardKanbanFrame,
-  i: number,
-  objects: readonly WhiteboardObject[]
-): number {
-  const key = k.columns[i];
-  return objects.filter((o) => o.type === "card" && o.frameId === k.id && o.status === key).length;
+/**
+ * Whether `o` can sit in a column: not a container (a frame, a kanban),
+ * nor a connector, which goes where its ends do.
+ */
+function sitsInColumns(o: WhiteboardObject): boolean {
+  return o.type !== "frame" && o.type !== "kanban" && o.type !== "connector";
+}
+
+/** `o`'s centre (a line's w and h run from its start, either way). */
+function centreOf(o: WhiteboardObject): Vec2 {
+  return { x: o.x + o.w / 2, y: o.y + o.h / 2 };
 }
 
 /**
- * Column `i` taken away, as one change of the kanban and its cards, or
- * null: the last column stays, and so does one with cards in it (they'd
- * be left with a status no column has; move them first). The kanban loses
- * that column's width, and the cards right of it move left with theirs.
+ * What is in column `i` of `k`: anything whose centre is in the column's
+ * box (a Jira import's cards, which carry a status but no frameId, a
+ * sticky put there, a card from before cards joined columns), and the
+ * cards it gave its status and the kanban's frameId, wherever they are.
+ */
+export function columnItems(
+  k: WhiteboardKanbanFrame,
+  i: number,
+  objects: readonly WhiteboardObject[]
+): WhiteboardObject[] {
+  const key = k.columns[i];
+  const w = columnWidth(k);
+  const left = k.x + i * w;
+  return objects.filter((o) => {
+    if (o.id === k.id || !sitsInColumns(o)) return false;
+    if (o.type === "card" && o.frameId === k.id && o.status === key) return true;
+    const c = centreOf(o);
+    return c.x >= left && c.x < left + w && c.y >= k.y && c.y <= k.y + k.h;
+  });
+}
+
+/** Whether `o` is in kanban `k`: in its box by its centre, or a card it holds by frameId. */
+function inKanban(k: WhiteboardKanbanFrame, o: WhiteboardObject): boolean {
+  if (o.id === k.id || !sitsInColumns(o)) return false;
+  if (o.type === "card" && o.frameId === k.id) return true;
+  const c = centreOf(o);
+  return c.x >= k.x && c.x <= k.x + k.w && c.y >= k.y && c.y <= k.y + k.h;
+}
+
+/**
+ * Column `i` taken away, as one change of the kanban and what is in it,
+ * or null: the last column stays, and so does one with anything in it
+ * (columnItems: a card would be left with a status no column has, and
+ * any of it over the next column; move them first). The kanban loses
+ * that column's width, and everything in it right of that column moves
+ * left with its own, by where it is: cards and stickies alike.
  */
 export function removeColumnEntries(
   k: WhiteboardKanbanFrame,
@@ -224,7 +260,7 @@ export function removeColumnEntries(
   objects: readonly WhiteboardObject[]
 ): { id: string; patch: Partial<WhiteboardObject> }[] | null {
   if (k.columns.length <= 1 || i < 0 || i >= k.columns.length) return null;
-  if (columnCardCount(k, i, objects) > 0) return null;
+  if (columnItems(k, i, objects).length > 0) return null;
   const colW = columnWidth(k);
   const cut = k.x + (i + 1) * colW;
   const labels = labelsOf(k);
@@ -239,8 +275,13 @@ export function removeColumnEntries(
     },
   ];
   for (const o of objects) {
-    if (o.type !== "card" || o.frameId !== k.id || o.x + o.w / 2 < cut) continue;
-    entries.push({ id: o.id, patch: { x: o.x - colW } });
+    if (!inKanban(k, o) || centreOf(o).x < cut) continue;
+    // A pen stroke's points are the board's own, not from its corner.
+    const patch =
+      o.type === "freehand"
+        ? { x: o.x - colW, points: translateFlatPoints(o.points, -colW, 0) }
+        : { x: o.x - colW };
+    entries.push({ id: o.id, patch: patch as Partial<WhiteboardObject> });
   }
   return entries;
 }
