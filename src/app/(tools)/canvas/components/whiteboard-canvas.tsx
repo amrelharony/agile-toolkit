@@ -133,6 +133,7 @@ import {
   kanbanCardSlot,
 } from "../lib/kanban-columns";
 import { TIMER_STEP_SEC, timerAdd } from "../lib/timer-clock";
+import { askTextHeights } from "../lib/text-height";
 import type { ClockChange } from "../lib/widget-use";
 import { useTimerAlarm } from "../hooks/use-timer-alarm";
 import { StyleSheet } from "./style-sheet";
@@ -1201,6 +1202,8 @@ export function WhiteboardCanvas({
       }
       if (patched.length === 0) return;
       pushSnapshot();
+      // A text box's foot moves with its new text (lib/text-height).
+      askTextHeights(patched);
       upsertMany(patched);
       logActivity(
         "edited",

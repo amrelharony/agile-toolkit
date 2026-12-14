@@ -56,6 +56,7 @@ import { objectLink, openWebLink } from "../lib/object-link";
 import { STYLE_COPIED_NOTE, styleOf, stylePatchFor } from "../lib/style-clip";
 import { stepZ } from "../lib/z-step";
 import { selectionBox } from "../lib/selection-box";
+import { askTextHeights } from "../lib/text-height";
 import { focusBoardBar } from "./use-tab-navigation";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
@@ -646,6 +647,9 @@ export function useCanvasShortcuts(params: {
         // entire object list.
         const topZ = topZRef.current ?? 0;
         const repositioned = pasted.map((p, i) => ({ ...p, z: topZ + i + 1 }));
+        // A copied text box takes the height its text sets here
+        // (lib/text-height), as a duplicate's does.
+        askTextHeights(repositioned);
         upsertMany(repositioned);
         log(CANVAS_ACTIONS.OBJECTS_PASTED, { count: repositioned.length });
         setSelection(repositioned.map((p) => p.id));
@@ -751,6 +755,7 @@ export function useCanvasShortcuts(params: {
         const dup = duplicateObjects(sel, boardId, canvasAuthor());
         const topZ = topZRef.current ?? 0;
         const repositioned = dup.map((p, i) => ({ ...p, z: topZ + i + 1 }));
+        askTextHeights(repositioned);
         upsertMany(repositioned);
         log(CANVAS_ACTIONS.OBJECTS_PASTED, { count: repositioned.length, action: "duplicate" });
         setSelection(repositioned.map((p) => p.id));

@@ -20,7 +20,12 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
  * the version it made, and the box answers only while it still shows that
  * version (`takeTextHeightAsk`): a peer's newer version, or an undo, says
  * no. While the text is being typed in nothing is written (the editor
- * scrolls inside the box); its commit asks once.
+ * scrolls inside the box); its commit asks once. Text boxes this screen
+ * lands or rewrites in one go (an AI rewrite, a template, a paste or a
+ * duplicate) ask too (`askTextHeights`). One already on the board that no
+ * change made here has touched keeps the height it has: measured as a
+ * board opens, before it has caught up with the room, its write could
+ * put back a peer's newer text.
  */
 
 /** A height that differs by less than this is the same height (rounding). */
@@ -40,6 +45,15 @@ const asked = new Map<string, number>();
 /** A change made here wrote `version` of text box `id`: measure it once that shows. */
 export function askTextHeight(id: string, version: number): void {
   asked.set(id, version);
+}
+
+/**
+ * `objects` as a change made here is about to write them (an AI rewrite,
+ * a template, a paste): each text box among them measures its height
+ * once that version shows. Others are passed over.
+ */
+export function askTextHeights(objects: Iterable<WhiteboardObject>): void {
+  for (const o of objects) if (o.type === "text") askTextHeight(o.id, o.version);
 }
 
 /**

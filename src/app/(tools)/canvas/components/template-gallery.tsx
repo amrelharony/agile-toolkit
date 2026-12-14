@@ -30,6 +30,7 @@ import {
 } from "../lib/live-boards";
 import { canvasAuthor } from "../lib/canvas-author";
 import { asNewObject } from "../lib/create-object";
+import { askTextHeights } from "../lib/text-height";
 import { pushBoardSnapshot, takeBackBoardStep } from "../use-undo-stack";
 import { LiveBoardTemplates, matchingLiveBoards } from "./live-board-templates";
 import { useCompactBoard } from "@/hooks/use-compact-board";
@@ -307,7 +308,12 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
     const token = pushBoardSnapshot(boardId);
     undoable({
       label: `Added ${entry.name}`,
-      apply: () => useWorkspaceStore.getState().upsertWhiteboardObjects(objects),
+      apply: () => {
+        // Its text boxes take the height their text sets on this screen
+        // (lib/text-height): a template's box can end above its last line.
+        askTextHeights(objects);
+        useWorkspaceStore.getState().upsertWhiteboardObjects(objects);
+      },
       // What it added, and every card a live board in it (a saved Sprint
       // board or Story map) has filled itself with since: with the board
       // gone, nothing would take those away.

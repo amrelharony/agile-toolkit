@@ -25,8 +25,19 @@ vi.mock("@/lib/utils/toast", () => ({
   toast: Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
 }));
 vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
+// The AI panel, as the AI's answer reaches the board: its rewrite of the
+// selection's text (whiteboard-canvas's onApplyTextUpdates).
+const ai = vi.hoisted(() => ({ rewrite: null as null | ((u: Record<string, string>) => void) }));
+vi.mock("@/app/(tools)/canvas/components/ai-insights-panel", () => ({
+  AIInsightsPanel: (props: { onApplyTextUpdates: (u: Record<string, string>) => void }) => {
+    ai.rewrite = props.onApplyTextUpdates;
+    return null;
+  },
+}));
 
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { TemplateGallery } from "@/app/(tools)/canvas/components/template-gallery";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { useOpenCanvasActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useUndoAvailability } from "@/app/(tools)/canvas/use-undo-stack";
@@ -106,12 +117,19 @@ afterEach(() => {
   cleanup();
   restoreLayout();
   restoreHeight();
+  useBoardChromeStore.setState({ sheet: null });
+  ai.rewrite = null;
 });
 
 const text = () =>
   (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === "t1") as
     | WhiteboardText
     | undefined;
+/** The board's text boxes. */
+const texts = () =>
+  (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+    (o): o is WhiteboardText => o.type === "text"
+  );
 const board = () => screen.getByRole("application");
 /** The microtask the measured heights are written in. */
 const settle = () => act(async () => {});
@@ -292,5 +310,48 @@ describe("a text box on the board", () => {
     expect(text()).toMatchObject({ y: 100, h: fits });
     expect(undo.result.current.canUndo).toBe(false);
     expect(resizedLogged()).toEqual([]);
+  });
+});
+
+describe("text boxes a change made here lands or rewrites", () => {
+  it("an AI rewrite: its new text's height, in the rewrite's step", async () => {
+    const { edit } = renderBoard();
+    act(() => useBoardChromeStore.getState().openSheet("ai"));
+    expect(ai.rewrite).not.toBeNull();
+    act(() => ai.rewrite!({ t1: LONG }));
+    await settle();
+    expect(text()).toMatchObject({ content: LONG, h: textHeight(LONG, 18, 200), version: 3 });
+    act(() => edit().undo());
+    expect(text()).toMatchObject({ content: "Some text", h: 60 });
+  });
+
+  it("a duplicate: the copy's text's height, the original left as it was", async () => {
+    const { edit } = renderBoard();
+    act(() => useCanvasStore.getState().setSelection(["t1"]));
+    act(() => edit().duplicate());
+    await settle();
+    const copy = texts().find((o) => o.id !== "t1");
+    expect(copy).toMatchObject({ content: "Some text", h: textHeight("Some text", 18, 200) });
+    expect(text()).toMatchObject({ h: 60, version: 1 });
+  });
+
+  it("a template: its text boxes' heights, as their text sets them here", async () => {
+    renderBoard();
+    render(
+      <TemplateGallery
+        boardId={BOARD}
+        onClose={() => {}}
+        onApplied={(r) =>
+          useCanvasStore.getState().setCamera({ x: r.x - 20, y: r.y - 20, zoom: 1 })
+        }
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Starfish" }));
+    await settle();
+    // Its title: 32 px in a box made 48 px tall.
+    const title = texts().find((o) => o.content === "Starfish");
+    expect(title).toBeDefined();
+    expect(title!.h).toBe(textHeight("Starfish", 32, title!.w));
+    expect(title!.h).not.toBe(48);
   });
 });
