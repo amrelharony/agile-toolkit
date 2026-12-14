@@ -14,7 +14,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { frameFixture, stickyFixture, textFixture } from "./object-fixtures";
+import { frameFixture, shapeFixture, stickyFixture, textFixture } from "./object-fixtures";
 import { pointerAt, stubBoardLayout, stubFrames } from "./touch-harness";
 
 vi.mock("@/lib/auth/auth-provider", () => ({
@@ -399,6 +399,47 @@ describe("a frame's tab and drops", () => {
     expect(find("o")!.z).toBeGreaterThan(20);
     expect(objectEl("sad")).not.toHaveAttribute("data-drop-target");
     expect(tabEl("sad")).toHaveTextContent("Sad · 1");
+  });
+
+  it("raises what's dropped over the frame as it was stacked: a label stays over its shape", () => {
+    // Drawn on bare board between the shape and its label.
+    const sad = frameFixture({
+      id: "sad",
+      boardId: BOARD,
+      x: 400,
+      y: 50,
+      w: 360,
+      h: 300,
+      z: 10,
+    });
+    const shape = shapeFixture("rect", {
+      id: "s",
+      boardId: BOARD,
+      x: 100,
+      y: 400,
+      w: 120,
+      h: 80,
+      z: 3,
+      groupId: "sg",
+    });
+    const label = textFixture({
+      id: "l",
+      boardId: BOARD,
+      x: 110,
+      y: 420,
+      w: 100,
+      h: 30,
+      z: 12,
+      groupId: "sg",
+    });
+    setBoard([sad, shape, label]);
+    renderBoard();
+    dragFrom(objectEl("s"), 105, 405, 400, -250);
+    const [s, l] = [find("s")!, find("l")!];
+    expect(s).toMatchObject({ x: 500, y: 150, frameId: "sad" });
+    expect(l).toMatchObject({ x: 510, y: 170, frameId: "sad" });
+    expect(s.z).toBeGreaterThan(10);
+    expect(l.z).toBeGreaterThan(s.z);
   });
 });
 

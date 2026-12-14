@@ -17,6 +17,7 @@ import {
   frameMembers,
   frameOf,
   placedNew,
+  raiseOrder,
   tidyContentsLayout,
   withFrameId,
   withFrameIds,
@@ -208,6 +209,21 @@ describe("frame membership", () => {
     expect(frameDropChange(note, board, byIdOf(board))).toEqual({ frameId: "glad", raise: true });
     const above = { ...note, z: 9, frameId: "glad" };
     expect(frameDropChange(above, [over, above], byIdOf([over, above]))).toBeNull();
+  });
+
+  it("raises what a drop takes over a frame in the order it was stacked, frames left", () => {
+    const pile = [
+      stickyFixture({ id: "top", z: 11 }),
+      stickyFixture({ id: "under", z: 10 }),
+      // Moved too, already over the frame, but stacked over the pile.
+      textFixture({ id: "label", z: 30 }),
+      // Moved, under the pile: it stays where it is.
+      stickyFixture({ id: "low", z: 2 }),
+      frameFixture({ id: "carried", z: 12 }),
+    ];
+    // Picked top first, but the one under goes up first, then the rest over it.
+    expect(raiseOrder(pile, new Set(["top", "under"]))).toEqual(["under", "top", "label"]);
+    expect(raiseOrder(pile, new Set())).toEqual([]);
   });
 
   it("lays out Tidy contents under the frame's headings, in the columns that fit its width", () => {

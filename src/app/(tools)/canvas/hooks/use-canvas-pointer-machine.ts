@@ -26,7 +26,7 @@ import { fire } from "@/lib/haptics/engine";
 import { layoutMindMap, isMindMapDescendant } from "@/lib/whiteboard/mind-map-layout";
 import type { WhiteboardMindMapNode } from "@/lib/stores/workspace-types";
 import { wbId } from "@/lib/whiteboard/clipboard";
-import { claimNextZ } from "@/lib/whiteboard/z-order";
+import { claimNextZ, claimZRange } from "@/lib/whiteboard/z-order";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { setStoryStatus } from "@/lib/sprints/store";
@@ -42,7 +42,7 @@ import {
 } from "../use-canvas-store";
 import { liveDrop, type StoryMove } from "../lib/live-boards";
 import { columnIndexAt, kanbanAt, withKanbanColumn } from "../lib/kanban-columns";
-import { frameDropChange, placedNew, withFrameId } from "../lib/frame-membership";
+import { frameDropChange, placedNew, raiseOrder, withFrameId } from "../lib/frame-membership";
 import { moveSprintStories } from "../lib/live-card-writer";
 import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
@@ -2053,23 +2053,37 @@ export function useCanvasPointerMachine(params: {
           // ─── Into and out of frames (lib/frame-membership) ──────────
           // What moved is in the frame it landed in (its frameId), and
           // goes up over a frame drawn over where it landed, so it shows
-          // there. A kanban's hold comes first, above. One step with the
-          // drag's.
+          // there, with what moved over it in the order it was stacked
+          // (raiseOrder). A kanban's hold comes first, above. One step
+          // with the drag's.
           const frameUpdates: WhiteboardObject[] = [];
           if (!readOnly && movedAny) {
             const byIdNow = new Map(objectsById);
             for (const u of cardUpdates) byIdNow.set(u.id, u);
             const board = Array.from(byIdNow.values());
             const stamp = new Date().toISOString();
+            const changes = new Map<string, NonNullable<ReturnType<typeof frameDropChange>>>();
             for (const id of ids) {
               const cur = byIdNow.get(id);
-              if (!cur) continue;
-              const change = frameDropChange(cur, board, byIdNow);
-              if (!change) continue;
+              const change = cur ? frameDropChange(cur, board, byIdNow) : null;
+              if (change) changes.set(id, change);
+            }
+            const dragged = new Set(ids);
+            const up = raiseOrder(
+              board.filter((o) => dragged.has(o.id)),
+              new Set(ids.filter((id) => changes.get(id)?.raise))
+            );
+            const base = up.length > 0 ? claimZRange(topZRef, up.length) : 0;
+            const raisedTo = new Map(up.map((id, i) => [id, base + i]));
+            for (const id of ids) {
+              const cur = byIdNow.get(id);
+              const change = changes.get(id);
+              const z = raisedTo.get(id);
+              if (!cur || (!change && z === undefined)) continue;
               const next = {
                 ...cur,
-                frameId: change.frameId,
-                ...(change.raise ? { z: claimNextZ(topZRef) } : {}),
+                ...(change ? { frameId: change.frameId } : {}),
+                ...(z === undefined ? {} : { z }),
               } as WhiteboardObject;
               const at = cardUpdates.findIndex((u) => u.id === id);
               if (at >= 0) cardUpdates[at] = next;

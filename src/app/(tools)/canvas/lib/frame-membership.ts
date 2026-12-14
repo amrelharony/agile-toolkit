@@ -325,6 +325,28 @@ export function frameDropChange(
 }
 
 /**
+ * What goes up in a drop, bottom first, when some of what moved (`moved`,
+ * in the board's order) goes up over the frame it landed in (`raise`):
+ * those, and every other moved thing stacked over the lowest of them but
+ * a frame or a kanban, in the order they were stacked. So a label dropped
+ * with its shape stays over it, and a pile keeps its order. Empty when
+ * nothing goes up.
+ */
+export function raiseOrder(
+  moved: readonly WhiteboardObject[],
+  raise: ReadonlySet<string>
+): string[] {
+  let low = Infinity;
+  for (const o of moved) if (raise.has(o.id) && o.z < low) low = o.z;
+  if (low === Infinity) return [];
+  return moved
+    .map((o, i) => ({ o, i }))
+    .filter(({ o }) => raise.has(o.id) || (o.z >= low && !isBox(o)))
+    .sort((a, b) => a.o.z - b.o.z || a.i - b.i)
+    .map(({ o }) => o.id);
+}
+
+/**
  * The z a frame takes under what it holds, so all of it shows over the
  * frame and takes its own presses: just under the lowest of them, or its
  * own when it is under them all already (or holds nothing).
