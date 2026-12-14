@@ -37,3 +37,20 @@ export function stickyAutoFontSize(w: number, h: number): number {
 export function stickyFontSize(o: { fontSize?: number; w: number; h: number }): number {
   return o.fontSize ?? stickyAutoFontSize(o.w, o.h);
 }
+
+/**
+ * Text under this many px on screen doesn't read. Zoomed out past 25%
+ * (whiteboard-canvas's low detail), a sticky whose text draws smaller
+ * than this shows its colour and first line only: a default note's 22 px
+ * is under it there, but a big note's 64 px header still reads at 20%
+ * and draws in full until about 9%.
+ */
+export const STICKY_BRIEF_TEXT_PX = 6;
+
+/** Whether sticky `o`'s text, at `zoom`, draws under STICKY_BRIEF_TEXT_PX on screen. */
+export function stickyTextTooSmall(
+  o: { fontSize?: number; w: number; h: number },
+  zoom: number
+): boolean {
+  return stickyFontSize(o) * zoom < STICKY_BRIEF_TEXT_PX;
+}

@@ -92,8 +92,9 @@ interface ObjectRendererProps {
   /** Saves a text box's measured height as its `h` (lib/text-height). Text only. */
   onTextMeasured?: (id: string, h: number) => void;
   /**
-   * Zoomed out past 25%: a sticky draws its colour and first line only.
-   * A boolean, so a zoom draws the board again only as it crosses 25%.
+   * Zoomed out past 25%, its text too small to read: a sticky draws its
+   * colour and first line only. A boolean, so a zoom draws a note again
+   * only as it crosses (canvas-world-layer, lib/sticky-font).
    */
   lowDetail?: boolean;
 }

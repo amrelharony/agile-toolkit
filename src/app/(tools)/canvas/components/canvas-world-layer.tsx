@@ -8,6 +8,7 @@ import { ConnectorLayer } from "./connector-layer";
 import { ObjectRenderer } from "./object-renderer";
 import { MindMapEdges } from "./mind-map-edges";
 import { BOARD_ZOOM_VAR } from "../lib/thin-stroke-hit";
+import { stickyTextTooSmall } from "../lib/sticky-font";
 
 // Module-scope dimmed-wrapper style for tag-filter dimming. Hoisted
 // out of the render path so a 1000-object board doesn't allocate
@@ -139,7 +140,10 @@ export function CanvasWorldLayer(props: {
   sentBadges?: ReadonlyMap<string, string>;
   /** Saves a text box's measured height (ObjectRenderer's onTextMeasured). */
   onTextMeasured?: (id: string, h: number) => void;
-  /** Zoomed out past 25%: stickies draw their colour and first line (ObjectRenderer). */
+  /**
+   * Zoomed out past 25%: stickies whose text no longer reads on screen
+   * draw their colour and first line (ObjectRenderer, lib/sticky-font).
+   */
   lowDetail?: boolean;
 }) {
   const {
@@ -171,6 +175,11 @@ export function CanvasWorldLayer(props: {
     onTextMeasured,
     lowDetail,
   } = props;
+
+  // Each sticky's low detail is its own boolean: a zoom draws a note again
+  // only as its text crosses the size that reads, and no other object.
+  const brief = (o: WhiteboardObject) =>
+    !!lowDetail && o.type === "sticky" && stickyTextTooSmall(o, camera.zoom);
 
   // Whether the currently-edited object is a connector. ConnectorLayer
   // reads this to switch a connector from `<text>` label to the inline
@@ -268,7 +277,7 @@ export function CanvasWorldLayer(props: {
                 onStickyNext={onStickyNext}
                 stickyNextNeedsText={stickyNextNeedsText}
                 onTextMeasured={onTextMeasured}
-                lowDetail={!!lowDetail && o.type === "sticky"}
+                lowDetail={brief(o)}
                 hasChildren={o.type === "mindMapNode" && mindMapParents.has(o.id)}
                 selfId={selfId}
                 readOnly={readOnly}
@@ -292,7 +301,7 @@ export function CanvasWorldLayer(props: {
                 onStickyNext={onStickyNext}
                 stickyNextNeedsText={stickyNextNeedsText}
                 onTextMeasured={onTextMeasured}
-                lowDetail={!!lowDetail && o.type === "sticky"}
+                lowDetail={brief(o)}
                 hasChildren={o.type === "mindMapNode" && mindMapParents.has(o.id)}
                 selfId={selfId}
                 readOnly={readOnly}

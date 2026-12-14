@@ -163,7 +163,7 @@ const SHEETS_BESIDE_THE_BOARD: ReadonlySet<BoardSheetId> = new Set<BoardSheetId>
   "ai",
 ]);
 
-/** Below this zoom, stickies draw their colour and first line only. */
+/** Below this zoom, stickies whose text doesn't read draw their colour and first line only. */
 const LOW_DETAIL_ZOOM = 0.25;
 
 /** No corner a finger's handles give way to (useHandleSubset's avoid). */
@@ -271,9 +271,11 @@ export function WhiteboardCanvas({
   const camera = useCanvasStore((s) => s.camera);
   // Zoomed out past 25%, stickies draw their colour and first line only:
   // their text doesn't read at that size, and a big board zoomed out to
-  // see it whole is where it costs the most. A boolean, so a zoom draws
-  // the objects again only as it crosses 25%. An export draws them in
-  // full (use-board-export).
+  // see it whole is where it costs the most. A note whose larger text
+  // still reads stays in full (the world layer asks each one, by its text
+  // on screen: lib/sticky-font). A boolean, so a zoom draws the objects
+  // again only as it crosses 25%. An export draws them in full
+  // (use-board-export).
   const exporting = useCanvasStore((s) => s.exporting);
   const lowDetail = camera.zoom < LOW_DETAIL_ZOOM && !exporting;
   const setCamera = useCanvasStore((s) => s.setCamera);

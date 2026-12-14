@@ -2,8 +2,9 @@
  * Low detail (Canvas round 2, PR 9). Zoomed out past 25%, a sticky draws
  * its colour and its first line only: its text doesn't read at that size,
  * and a big board zoomed out to see it whole is where drawing it in full
- * costs the most. At 25% and closer it draws as ever; an export draws in
- * full at any zoom, and so does a sticky being typed in.
+ * costs the most. A big note whose text still reads on screen stays in
+ * full. At 25% and closer it draws as ever; an export draws in full at
+ * any zoom, and so does a sticky being typed in.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, renderHook } from "@testing-library/react";
@@ -127,6 +128,61 @@ describe("on the board", () => {
     expect(brief()?.textContent).toBe("Ship it");
     zoom(0.4);
     expect(brief()).toBeNull();
+  });
+
+  it("a big note whose text still reads stays in full, until it doesn't", () => {
+    // A column header: 600 x 450 on Auto draws its text at 64 px, 12.8 px
+    // on screen at 20%. The default note beside it (22 px) doesn't read there.
+    useWorkspaceStore.setState({
+      whiteboardObjects: [
+        stickyFixture({ id: "s1", boardId: BOARD, content: "Ship it" }),
+        stickyFixture({
+          id: "big",
+          boardId: BOARD,
+          x: 300,
+          w: 600,
+          h: 450,
+          content: "What went well this sprint?",
+        }),
+      ],
+    });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    zoom(0.2);
+    expect(brief()?.textContent).toBe("Ship it");
+    expect(brief("big")).toBeNull();
+    // A set size counts as Auto's does: 14 px is too small at 20%.
+    act(() =>
+      useWorkspaceStore.getState().upsertWhiteboardObject(
+        stickyFixture({
+          id: "big",
+          boardId: BOARD,
+          x: 300,
+          w: 600,
+          h: 450,
+          fontSize: 14,
+          content: "What went well this sprint?",
+          version: 2,
+        })
+      )
+    );
+    expect(brief("big")?.textContent).toBe("What went well this sprint?");
+    act(() =>
+      useWorkspaceStore.getState().upsertWhiteboardObject(
+        stickyFixture({
+          id: "big",
+          boardId: BOARD,
+          x: 300,
+          w: 600,
+          h: 450,
+          content: "What went well this sprint?",
+          version: 3,
+        })
+      )
+    );
+    expect(brief("big")).toBeNull();
+    // Further out, 64 px is under 6 px on screen too.
+    zoom(0.09);
+    expect(brief("big")?.textContent).toBe("What went well this sprint?");
   });
 
   it("an export draws them in full at any zoom", () => {
