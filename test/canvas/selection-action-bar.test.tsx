@@ -638,11 +638,18 @@ describe("the More sheet", () => {
     renderBoard();
     select("f1");
     openMore();
+    // The sticky tool's colour, the frame's until it's given one: named as
+    // the menu names it, and ticked, not only ringed (gone in high contrast).
+    const toolColour = () => tile("New sticky colour: Sticky tool's colour");
+    expect(toolColour()).toHaveAttribute("aria-pressed", "true");
+    expect(toolColour()).toHaveAttribute("title", "Sticky tool's colour");
+    expect(within(toolColour()).getByTestId("sticky-tool-colour-check")).toBeInTheDocument();
     // A colour is a choice: the sheet stays open on it.
-    fireEvent.click(tile("New sticky colour Lime"));
+    fireEvent.click(tile("New sticky colour: Lime"));
     expect(find("f1")).toMatchObject({ stickyColor: "#bef264" });
-    expect(tile("New sticky colour Lime")).toHaveAttribute("aria-pressed", "true");
-    expect(tile("New sticky colour: the sticky tool's")).toHaveAttribute("aria-pressed", "false");
+    expect(tile("New sticky colour: Lime")).toHaveAttribute("aria-pressed", "true");
+    expect(toolColour()).toHaveAttribute("aria-pressed", "false");
+    expect(within(toolColour()).queryByTestId("sticky-tool-colour-check")).toBeNull();
 
     fireEvent.click(tile("Move frame alone"));
     expect(useBoardChromeStore.getState()).toMatchObject({ frameAloneId: "f1", sheet: null });

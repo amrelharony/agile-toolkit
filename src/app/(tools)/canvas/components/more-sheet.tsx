@@ -14,6 +14,7 @@ import {
   BetweenHorizontalEnd,
   BetweenVerticalEnd,
   Bookmark,
+  Check,
   ChevronLeft,
   ChevronRight,
   ClipboardPaste,
@@ -466,23 +467,36 @@ export function MoreSheet({
                         <PeekSwatch
                           key={id}
                           color={color}
-                          label={`New sticky colour ${a.label}`}
+                          label={`New sticky colour: ${a.label}`}
                           on={!!a.checked}
                           onPick={a.run}
                         />
                       ) : (
+                        // The sticky tool's own colour, the one a frame
+                        // has until it's given one: named in its tooltip,
+                        // and ticked when it's the one, as a swatch is
+                        // (the ring is a shadow, gone in high contrast).
                         <button
                           key={id}
                           type="button"
-                          aria-label="New sticky colour: the sticky tool's"
+                          aria-label={`New sticky colour: ${a.label}`}
+                          title={a.label}
                           aria-pressed={!!a.checked}
                           onClick={a.run}
                           className={cn(
-                            "flex h-11 w-11 items-center justify-center rounded-full text-text hover:bg-surface-deep",
+                            "relative flex h-11 w-11 items-center justify-center rounded-full text-text hover:bg-surface-deep",
                             a.checked && "ring-2 ring-accent"
                           )}
                         >
                           <StickyNote className="h-5 w-5" aria-hidden="true" />
+                          {a.checked && (
+                            <Check
+                              aria-hidden="true"
+                              data-testid="sticky-tool-colour-check"
+                              className="absolute bottom-1 right-1 h-3.5 w-3.5 rounded-full bg-accent text-bg"
+                              strokeWidth={3.5}
+                            />
+                          )}
                         </button>
                       );
                     })}
