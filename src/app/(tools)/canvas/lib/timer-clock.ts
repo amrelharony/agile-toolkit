@@ -133,48 +133,29 @@ function isFull(c: Clock): boolean {
   return !c.running && (c.remainingSec ?? c.durationSec) === c.durationSec;
 }
 
-/** Stopped at zero, as saved: time's up. */
-function stoppedAtZero(c: Clock): boolean {
-  return !c.running && c.remainingSec === 0;
-}
-
-/**
- * The run going now began from its whole length after `at`: a Start from
- * full or from time's up (timerStart saves all of the length as left).
- */
-function freshRunSince(o: Clock, at: number): boolean {
-  return (
-    !!o.running &&
-    o.startedAt !== undefined &&
-    o.startedAt >= at &&
-    o.remainingSec === o.durationSec
-  );
-}
-
 /**
  * One step's change to a timer's clock (a Reset, ±1m, a new length: from
  * `from` to `to`, at `at`), made on a clock that has moved on since: a
- * Start, a Pause or its end came after, and stays. An undo step's
- * change is the step's own, backwards (`from` the clock the step left,
- * `to` the one before it); a redo's is the undo's, backwards. Time's up
- * stays up, and a stopped clock stays stopped, a running one running.
+ * Start, a Pause, its end or a peer's change came after, and stays. An
+ * undo step's change is the step's own, backwards (`from` the clock the
+ * step left, `to` the one before it); a redo's is the undo's, backwards.
+ * Time's up stays up; a stopped clock stays stopped, a running one runs.
  *
- * The length becomes the step's other one, unless someone has set
- * another since: theirs stays.
+ * The length becomes the step's other one, unless someone has set another
+ * since: theirs stays.
  *
- * The time left changes by what the step's did then, never below zero
- * nor past the length (a running timer the change takes to zero ends, as
- * a −1m in its last minute would), except where something since has
- * overtaken that change, and only the length's change carries:
- *   - the step filled a clock that was at time's up (a Reset or a new
- *     length), so the Start after it would have filled it anyway;
- *   - the run going now was filled after the step by someone else (a
- *     Start from time's up after the step's own minute ran out, or from
- *     another's Reset);
- *   - someone has set another length since.
- * Then, as for any run started after the step, Cmd+Z never ends it nor
- * leaves it less than a minute (or what it has, if less): it is the
- * countdown everyone is watching now.
+ * The time left:
+ *   - a step that filled the clock or emptied it (a Reset, a new length,
+ *     ±1m before a start, +1m at time's up, −1m to zero), or one on a
+ *     stopped clock someone has filled since: by the length's change
+ *     alone (what has run since stays run). Whatever ran from that fill
+ *     since, or filled the clock again (a Start from time's up, a peer's
+ *     Reset), can't be told apart from the clock, so the step's fill is
+ *     never taken off a run that came after it;
+ *   - ±1m on a running or paused clock, and a redo of an undo like this:
+ *     by what the step did then.
+ * Either way Cmd+Z never ends the countdown everyone is watching, nor
+ * leaves it less than a minute (or what it has, if less).
  */
 export function timerCarry(o: Clock, from: Clock, to: Clock, at: number, now: number): ClockPatch {
   const ownLength = o.durationSec === from.durationSec;
@@ -183,19 +164,22 @@ export function timerCarry(o: Clock, from: Clock, to: Clock, at: number, now: nu
     // Saved finished, so a new length can't put a run back on.
     return o.running ? { durationSec: length, ...TIMER_FINISHED } : { durationSec: length };
   }
-  const running = !!(o.running && o.startedAt);
   const live = timerRemaining(o, now);
-  const fresh = freshRunSince(o, at);
-  const overtaken = !ownLength || (stoppedAtZero(to) && isFull(from)) || (fresh && !isFull(from));
-  const shift = overtaken
-    ? length - o.durationSec
-    : timerRemaining(to, at) - timerRemaining(from, at);
-  let left = Math.min(length, Math.max(0, live + shift));
-  if (overtaken || fresh) {
-    left = Math.min(length, Math.max(left, Math.min(live, TIMER_STEP_SEC)));
-  }
-  if (running) {
-    if (left <= 0) return { durationSec: length, ...TIMER_FINISHED };
+  // A fill or an emptying on either side, or a stopped clock someone has
+  // filled since a step that didn't (their Reset, their new length).
+  const fills =
+    isFull(from) ||
+    isFull(to) ||
+    timerTimesUp(from, at) ||
+    timerTimesUp(to, at) ||
+    (isFull(o) && !isFull(from));
+  const shift = !ownLength
+    ? 0
+    : fills
+      ? length - o.durationSec
+      : timerRemaining(to, at) - timerRemaining(from, at);
+  const left = Math.min(TIMER_MAX_SEC, Math.max(live + shift, Math.min(live, TIMER_STEP_SEC)));
+  if (o.running && o.startedAt) {
     return { durationSec: length, startedAt: now - (length - left) * 1000 };
   }
   return { durationSec: length, remainingSec: left };
