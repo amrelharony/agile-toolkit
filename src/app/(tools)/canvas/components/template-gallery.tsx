@@ -423,6 +423,8 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
                     onClick={() => apply(t)}
                     aria-label={t.kind === "saved" ? `${t.name} (custom)` : t.name}
                     aria-describedby={descId}
+                    // The whole description on hover, past its clamp.
+                    title={t.description}
                     className="text-left border border-border rounded-lg p-3 min-h-11 bg-surface-deep hover:border-accent/40 hover:bg-accent/5 transition-colors flex flex-col gap-2 compact-board:flex-row compact-board:items-center"
                   >
                     <TemplateThumbnail
@@ -438,7 +440,10 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
                           </span>
                         )}
                       </span>
-                      <span id={descId} className="text-xs text-sub line-clamp-2">
+                      <span
+                        id={descId}
+                        className="text-xs text-sub line-clamp-3 compact-board:line-clamp-2"
+                      >
                         {t.description}
                       </span>
                     </span>

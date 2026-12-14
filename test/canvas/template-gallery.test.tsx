@@ -359,6 +359,15 @@ describe("the gallery's cards", () => {
     expect(desc?.textContent).toBe(getTemplate("retro-sailboat")!.description);
   });
 
+  it("shows three lines of a description beside a wide thumbnail, two in a phone's row, and all of it on hover", () => {
+    render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
+    const card = screen.getByRole("button", { name: "Celebration Grid" });
+    const desc = document.getElementById(card.getAttribute("aria-describedby")!)!;
+    expect(desc.className).toContain("line-clamp-3");
+    expect(desc.className).toContain("compact-board:line-clamp-2");
+    expect(card.getAttribute("title")).toBe(getTemplate("retro-celebration-grid")!.description);
+  });
+
   it("is one column of 44 px targets on a phone", () => {
     window.localStorage.setItem(FORCE_COMPACT_STORAGE_KEY, "1");
     render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
