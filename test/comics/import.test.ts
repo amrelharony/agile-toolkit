@@ -91,9 +91,7 @@ describe("the field whitelist", () => {
       "episode_id",
       "art_files",
       "panels",
-      "guess",
       "try_action",
-      "try_tool",
       "reviewed",
       "auto_corner",
       "strip",
@@ -131,7 +129,6 @@ describe("the field whitelist", () => {
         dialogue: [{ speaker: "Amr", line: `Line ${panel}` }],
         embeddedText: ["WELCOME"],
       })),
-      draft: null,
       tryAction: null,
       reviewed: false,
       autoCorner: false,
@@ -396,7 +393,7 @@ function fakeDeps(start: OwnerStory[] = []) {
   return { deps, stories };
 }
 
-describe("a folder cut from the PDFs, with Claude's drafts", () => {
+describe("a folder cut from the PDFs", () => {
   const G = {
     question: "What happens next?",
     options: ["She asks the team", "He decides alone", "They wait a week"],
@@ -440,43 +437,31 @@ describe("a folder cut from the PDFs, with Claude's drafts", () => {
     expect(first.file.path).toBe("Out/art/N001_P01.jpg");
   });
 
-  it("carries the guess, the line and the tool as a draft, keeping only what passes", () => {
+  it("leaves out an older folder's drafted guess, line and tool", () => {
     const plan = planWeeklyImport(
       {
         episodes: [
           extracted(1, { guess: G, try_action: "Ask one person first.", try_tool: "retro" }),
-          extracted(2, { guess: { ...G, happened: 9 }, try_tool: "ai-red-team" }),
+          extracted(2, { try_action: "  Ask one person first. " }),
           extracted(3),
         ],
       },
       extractFolder(3)
     );
-    expect(plan.ok).toBe(true);
-    if (!plan.ok) return;
-    expect(plan.stories.map((s) => s.draft)).toEqual([
-      { guess: G, tryAction: "Ask one person first.", tryTool: "retro" },
-      null,
-      null,
-    ]);
-    // The line waits in the draft with its guess: nothing goes out with the story.
-    expect(plan.stories.map((s) => s.tryAction)).toEqual([undefined, undefined, undefined]);
-  });
-
-  it("keeps a drafted line for approval even with no guess or tool beside it", () => {
-    for (const draft of [
-      { try_action: "  Ask one person first. " },
-      { guess: null, try_action: "Ask one person first.", try_tool: null },
-    ]) {
-      const plan = planWeeklyImport({ episodes: [extracted(1, draft)] }, extractFolder(1));
-      if (!plan.ok) throw new Error("planned");
-      // Only an edition's own line goes live with the story; Claude's waits.
-      expect(plan.stories[0].tryAction ?? null).toBeNull();
-      expect(plan.stories[0].draft).toEqual({
-        guess: null,
-        tryAction: "Ask one person first.",
-        tryTool: null,
-      });
+    // Still planned: the keys are just not read any more.
+    if (!plan.ok) throw new Error(plan.problems.join(" "));
+    expect(plan.stories).toHaveLength(3);
+    for (const story of plan.stories) {
+      // Only an edition's own line goes out with its story. These were never read by the owner.
+      expect(story.tryAction ?? null).toBeNull();
+      expect(story).not.toHaveProperty("draft");
     }
+    const sent = JSON.stringify(
+      plan.stories.map(({ panels, ...rest }) => ({ ...rest, panels: panels.map((p) => p.text) }))
+    );
+    expect(sent).not.toContain("What happens next?");
+    expect(sent).not.toContain("Ask one person first.");
+    expect(sent).not.toMatch(/tryTool|try_tool/);
   });
 
   it("brings no strip geometry and keeps every panel for review", () => {
@@ -486,13 +471,6 @@ describe("a folder cut from the PDFs, with Claude's drafts", () => {
     expect(story.shareCrop).toBeUndefined();
     expect(story.autoCorner).toBeUndefined();
     expect(story.panels.every((p) => p.box === undefined && p.text.needsReview)).toBe(true);
-  });
-
-  it("never sends the draft with the story itself", () => {
-    const plan = planWeeklyImport({ episodes: [extracted(1, { guess: G })] }, extractFolder(1));
-    if (!plan.ok) throw new Error("planned");
-    const text = JSON.stringify(plan.stories[0].panels.map((p) => p.text));
-    expect(text).not.toContain("What happens next?");
   });
 });
 
@@ -572,7 +550,7 @@ describe("a part folder of the illustrated editions", () => {
   const plan = (...editions: ReturnType<typeof edition>[]) =>
     planWeeklyImport({ source: "aaw-editions", episodes: editions }, editionFolder(editions));
 
-  it("numbers AAW-n as episode 26 + n, with its field note and its own Try line, no draft", () => {
+  it("numbers AAW-n as episode 26 + n, with its field note and its own Try line", () => {
     const result = plan(edition(1), edition(976), edition(1600, LAYOUTS.one));
     if (!result.ok) throw new Error(result.problems.join(" "));
     expect(result.stories.map((s) => s.ep)).toEqual([27, 1002, 1626]);
@@ -583,7 +561,6 @@ describe("a part folder of the illustrated editions", () => {
     );
     expect(first.squadQuestion).toBe("");
     expect(first.tryAction).toBe("Audit one logging pipeline for credentials this week.");
-    expect(first.draft).toBeNull();
     expect(first.panels[3].file.path).toBe("Part-01/art/AAW-001-P04.png");
   });
 
@@ -736,11 +713,10 @@ describe("a part folder of the illustrated editions", () => {
     expect(!long.ok && long.problems.join(" ")).toContain("AAW-001's lesson is 801 characters");
   });
 
-  it("imports an edition with no Try line, and no draft for it", () => {
+  it("imports an edition with no Try line", () => {
     const result = plan(edition(1, LAYOUTS.two, { try_action: undefined }));
     if (!result.ok) throw new Error(result.problems.join(" "));
     expect(result.stories[0].tryAction).toBeUndefined();
-    expect(result.stories[0].draft).toBeNull();
   });
 });
 
@@ -876,46 +852,23 @@ describe("running an import", () => {
     expect(deps.createStory).toHaveBeenCalledTimes(1);
   });
 
-  it("leaves a story's draft before any of its art, and only once its art has started", async () => {
+  it("creates an older folder's story with no Try line, then goes straight to its art", async () => {
     const order: string[] = [];
     const { deps } = convert;
-    deps.saveDraft = vi.fn(async (ep: number) => {
-      order.push(`draft ${ep}`);
+    vi.mocked(deps.createStory).mockImplementationOnce(async (story) => {
+      order.push(`story ${story.ep}`);
+      return serverStory(story.ep, story.sourceId, { panels: story.panels.map((p) => p.text) });
     });
     vi.mocked(deps.convertAndUpload).mockImplementation(async (file) => {
       order.push(`art ${String(file)}`);
       return { pathFull: "f", pathSmall: "s", sharePath: "sh", width: 10, height: 10 };
     });
-    const draft = { guess: null, tryAction: "Ask first.", tryTool: null };
-    await runImport({ plan: [{ ...planned(27, "AAW-N001"), draft }], existing: [], deps });
-    expect(order[0]).toBe("draft 27");
-    expect(order.filter((o) => o.startsWith("art"))).toHaveLength(2);
-    expect(deps.saveDraft).toHaveBeenCalledWith(27, draft);
-  });
-
-  it("uploads none of a story's art when its draft didn't save, and tries again next run", async () => {
-    const { deps, stories } = convert;
-    deps.saveDraft = vi.fn().mockRejectedValueOnce(new Error("guess_unavailable"));
-    const draft = { guess: null, tryAction: "Ask first.", tryTool: null };
-    const plan = [{ ...planned(27, "AAW-N001"), draft }];
-    const first = await runImport({ plan, existing: [], deps });
-    expect(first.failures).toHaveLength(1);
-    expect(deps.convertAndUpload).not.toHaveBeenCalled();
-    const second = await runImport({ plan, existing: Array.from(stories.values()), deps });
-    expect(second.failures).toEqual([]);
-    expect(deps.saveDraft).toHaveBeenCalledTimes(2);
-  });
-
-  it("doesn't leave the draft again on a story whose art has started", async () => {
-    const partial = serverStory(27, "AAW-N001", {
-      panels: [withArt(), panel()],
-      sharePath: "share.jpg",
-    });
-    const { deps } = fakeDeps([partial]);
-    deps.saveDraft = vi.fn(async () => {});
-    const draft = { guess: null, tryAction: "Ask first.", tryTool: null };
-    await runImport({ plan: [{ ...planned(27, "AAW-N001"), draft }], existing: [partial], deps });
-    expect(deps.saveDraft).not.toHaveBeenCalled();
+    const result = await runImport({ plan: [planned(27, "AAW-N001")], existing: [], deps });
+    expect(result.failures).toEqual([]);
+    const created = vi.mocked(deps.createStory).mock.calls[0][0];
+    expect(created).not.toHaveProperty("tryAction");
+    expect(created).not.toHaveProperty("draft");
+    expect(order).toEqual(["story 27", "art AAW-N001-1", "art AAW-N001-2"]);
   });
 
   it("spots a number already held by another story, but not its own", () => {
@@ -952,7 +905,6 @@ function plannedEdition(ep: number, sourceId: string): ImportStory<string> {
     tryAction: "Audit one pipeline.",
     autoCorner: true,
     shareCrop: LAYOUTS.four.crop,
-    draft: null,
   };
 }
 
@@ -1022,12 +974,10 @@ describe("running an edition import", () => {
     expect(deps.savePanels).not.toHaveBeenCalled();
   });
 
-  it("creates the story with its own Try line, and leaves no draft", async () => {
+  it("creates the story with its own Try line", async () => {
     const { deps } = fakeDeps();
-    deps.saveDraft = vi.fn(async () => {});
     await runImport({ plan: [plannedEdition(27, "AAW-001")], existing: [], deps });
     expect(vi.mocked(deps.createStory).mock.calls[0][0].tryAction).toBe("Audit one pipeline.");
-    expect(deps.saveDraft).not.toHaveBeenCalled();
   });
 
   it("saves the corner each panel's credit was drawn in", async () => {

@@ -7,6 +7,7 @@ import {
   renderHook,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthContextValue } from "@/lib/auth/types";
@@ -18,6 +19,7 @@ import {
   loadReviewDraft,
   rememberOpenStory,
   reviewDraftKey,
+  saveDraft,
   saveReviewDraft,
 } from "@/lib/comics/draft-store";
 import { toOwnerSummary, type OwnerStory, type StoredPanel } from "@/lib/comics/story-input";
@@ -335,7 +337,7 @@ describe("a story's server copy arriving late", () => {
     expect(await screen.findByText(/changed on the server/)).toBeInTheDocument();
     expect(titleBox().value).toBe("Typed on a train");
     // Saving a nearly blank form would wipe the rest, so what wasn't typed fills in.
-    expect((screen.getByRole("textbox", { name: "Lesson" }) as HTMLTextAreaElement).value).toBe(
+    expect((screen.getByRole("textbox", { name: "Field note" }) as HTMLTextAreaElement).value).toBe(
       "Server lesson"
     );
     expect(screen.getByRole("textbox", { name: /What this panel shows/ })).toHaveValue(
@@ -389,6 +391,116 @@ describe("a story's server copy arriving late", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
     await screen.findByText("Saved.");
     expect(screen.queryByText(/changed on the server/)).toBeNull();
+  });
+});
+
+describe("a weekly story's Field note and Try this week", () => {
+  const LINE = "Ask one person first.";
+  const patches = () =>
+    methodCalls("PATCH").map(([, init]) => JSON.parse(String((init as RequestInit).body)));
+  const tryBox = () => screen.getByRole("textbox", { name: "Try this week" });
+
+  it("edits both, with no squad question", () => {
+    h.auth = owner;
+    renderEditor({ ep: 41, story: story({ tryAction: LINE }) });
+    expect(screen.getByRole("textbox", { name: "Field note" })).toHaveValue("Server lesson");
+    expect(tryBox()).toHaveValue(LINE);
+    expect(screen.queryByRole("textbox", { name: "Lesson" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Squad question" })).toBeNull();
+  });
+
+  it("keeps the squad question box for a story whose saved copy has one", () => {
+    h.auth = owner;
+    renderEditor({ ep: 41, story: story({ squadQuestion: "What would you try?" }) });
+    const box = screen.getByRole("textbox", { name: "Squad question" });
+    expect(box).toHaveValue("What would you try?");
+    // Deleting its last character doesn't take the box away.
+    fireEvent.change(box, { target: { value: "" } });
+    expect(screen.getByRole("textbox", { name: "Squad question" })).toHaveValue("");
+  });
+
+  it("saves the line with the story, and an emptied box sends an empty line", async () => {
+    h.auth = owner;
+    renderEditor({ ep: 41, story: story({ tryAction: LINE }) });
+    fireEvent.change(tryBox(), { target: { value: "Ask two people first." } });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("Saved.");
+    expect(patches()[0].tryAction).toBe("Ask two people first.");
+
+    fireEvent.change(tryBox(), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(patches()).toHaveLength(2));
+    // The route reads "" as clearing it.
+    expect(patches()[1]).toHaveProperty("tryAction", "");
+  });
+
+  it("previews the strip with its Field note and Try line, as readers see them", () => {
+    h.auth = owner;
+    renderEditor({ ep: 41, story: story({ tryAction: LINE }) });
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    const preview = within(screen.getByRole("region", { name: "Preview" }));
+    expect(
+      preview.getByRole("region", { name: "Comic panels" }).style.getPropertyValue("--strip-ratio")
+    ).toBe("1.500");
+    const note = within(preview.getByRole("region", { name: "Field note" }));
+    expect(note.getByText("Server lesson")).toBeInTheDocument();
+    expect(note.getByRole("heading", { name: "Try this week" })).toBeInTheDocument();
+    expect(note.getByText(LINE)).toBeInTheDocument();
+    expect(preview.queryByRole("heading", { name: "The lesson" })).toBeNull();
+  });
+
+  it("shows a draft kept before the line was in the form with the saved line, and keeps it", async () => {
+    h.auth = owner;
+    saveDraft(41, {
+      title: "Kept on this device",
+      lesson: "Server lesson",
+      squadQuestion: "",
+      cast: "",
+      themes: [],
+      release: "",
+      panels: [panel()],
+      sharePath: ART(3),
+      baseUpdatedAt: T0,
+    });
+    renderEditor({ ep: 41, story: story({ tryAction: LINE }) });
+    expect(await screen.findByText(/Restored your unsaved draft/)).toBeInTheDocument();
+    expect(titleBox().value).toBe("Kept on this device");
+    expect(tryBox()).toHaveValue(LINE);
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("Saved.");
+    expect(patches()[0]).toMatchObject({ title: "Kept on this device", tryAction: LINE });
+  });
+});
+
+describe("a book story's lesson", () => {
+  const book = () =>
+    story({
+      ep: 5,
+      collection: "book",
+      lesson: "Book lesson",
+      squadQuestion: "What would your team do?",
+      bookPage: 12,
+    });
+
+  it("keeps Lesson and Squad question, has no Try line, and never sends one", async () => {
+    h.auth = owner;
+    renderEditor({ ep: 5, story: book() });
+    expect(screen.getByRole("textbox", { name: "Lesson" })).toHaveValue("Book lesson");
+    expect(screen.getByRole("textbox", { name: "Squad question" })).toHaveValue(
+      "What would your team do?"
+    );
+    expect(screen.queryByRole("textbox", { name: "Try this week" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Field note" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    const preview = within(screen.getByRole("region", { name: "Preview" }));
+    expect(preview.getByRole("heading", { name: "The lesson" })).toBeInTheDocument();
+    expect(preview.queryByRole("region", { name: "Field note" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("Saved.");
+    const [, init] = methodCalls("PATCH")[0];
+    expect(JSON.parse(String((init as RequestInit).body))).not.toHaveProperty("tryAction");
   });
 });
 

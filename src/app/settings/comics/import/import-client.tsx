@@ -135,15 +135,12 @@ function ImportCard({
                 themes: story.themes,
                 bookPage: story.bookPage,
                 panels: story.panels.map((panel) => panel.text),
-                // An edition's own line. An older folder's waits in its draft instead.
+                // An edition's own line; an older folder brings none.
                 ...(story.tryAction ? { tryAction: story.tryAction } : {}),
               })
             ).story,
           savePanels: async (ep, panels, sharePath) =>
             (await portalApi.patchStory(ep, { panels: panels.map(panelForSave), sharePath })).story,
-          saveDraft: async (ep, draft) => {
-            await portalApi.leaveGuessDraft(ep, draft);
-          },
           convertAndUpload: (picked, panel, withShare, shareCorner, autoCorner) =>
             processPanelImage(picked.file, {
               corner: panel.creditCorner,
@@ -336,7 +333,7 @@ export function ImportClient() {
       ) : null}
       <ImportCard
         title="Weekly stories"
-        intro={`One part folder scripts/aaw-editions.py made from the illustrated editions: editorial/${PDF_STORIES_FILE} and its art folder, up to ${MAX_IMPORT_STORIES} editions a part, so import the parts one after another. Each edition arrives as a draft numbered 26 more than its AAW number (AAW-001 becomes episode 27), with nothing scheduled, its field note and its Try this week line. Its share image and cover are made from its strip. Editions the script marked reviewed skip the review queue. The older folders work too: one scripts/extract-weekly-pdf.py cut from the comic's PDFs (N001 is episode 27; drafted guesses wait for your approval), or a production folder with editorial/${WEEKLY_SCRIPT_FILE}.`}
+        intro={`One part folder scripts/aaw-editions.py made from the illustrated editions: editorial/${PDF_STORIES_FILE} and its art folder, up to ${MAX_IMPORT_STORIES} editions a part, so import the parts one after another. Each edition arrives as a draft numbered 26 more than its AAW number (AAW-001 becomes episode 27), with nothing scheduled, its field note and its Try this week line. Its share image and cover are made from its strip. Editions the script marked reviewed skip the review queue. The older folders work too: one scripts/extract-weekly-pdf.py cut from the comic's PDFs (N001 is episode 27; any drafted guess or Try line in it is left out), or a production folder with editorial/${WEEKLY_SCRIPT_FILE}.`}
         plan={planWeekly}
         canRun={isOwner}
       />
@@ -345,8 +342,7 @@ export function ImportClient() {
         <Link className="text-accent underline" href="/settings/comics">
           portal&apos;s review queue
         </Link>
-        . An older folder&apos;s drafted guesses wait for your approval when you open each story.
-        The editions need migration 0043; drafted guesses need 0035.
+        . The editions need migration 0043.
       </p>
     </div>
   );

@@ -1,123 +1,28 @@
 // @vitest-environment node
 /**
- * A story's guess and "Try it this week" line: their shape, what the portal may
- * send, the owner routes that save and list them, the tap maths, and migration
- * 0035 agreeing with all of it. The story pages no longer read the guess.
+ * A story's stored guess, the tap maths, and migration 0035 agreeing with
+ * them. Nothing shows or writes a guess any more; the Try line's limit is pinned
+ * in try-action.test.ts.
  */
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { NextRequest } from "next/server";
-
-const h = vi.hoisted(() => ({
-  auth: null as Response | null,
-  row: null as Record<string, unknown> | null,
-  list: [] as { ep: number }[],
-  error: null as { message: string; code?: string } | null,
-  updates: [] as unknown[],
-  filters: [] as unknown[][],
-  selects: [] as string[],
-  revalidated: [] as string[],
-}));
-
-vi.mock("server-only", () => ({}));
-vi.mock("next/cache", () => ({ revalidatePath: (p: string) => h.revalidated.push(p) }));
-vi.mock("@/lib/auth/require-user", () => ({
-  requireAuthorizedUser: async () => {
-    if (h.auth) throw h.auth;
-    return { user: { id: "owner" }, supabase: {} };
-  },
-}));
-vi.mock("@/lib/squads/server", () => ({
-  getSquadAdminClient: () => ({
-    from: (table: string) => {
-      expect(table).toBe("comic_stories");
-      const chain: Record<string, unknown> = {
-        select: (columns: string) => {
-          h.selects.push(columns);
-          return chain;
-        },
-        update: (value: unknown) => {
-          h.updates.push(value);
-          return chain;
-        },
-        eq: (...args: unknown[]) => {
-          h.filters.push(["eq", ...args]);
-          return chain;
-        },
-        lte: (...args: unknown[]) => {
-          h.filters.push(["lte", ...args]);
-          return chain;
-        },
-        is: (...args: unknown[]) => {
-          h.filters.push(["is", ...args]);
-          return chain;
-        },
-        not: (...args: unknown[]) => {
-          h.filters.push(["not", ...args]);
-          return chain;
-        },
-        order: () => chain,
-        range: (...args: unknown[]) => {
-          h.filters.push(["range", ...args]);
-          return chain;
-        },
-        abortSignal: () => chain,
-        maybeSingle: async () => ({ data: h.error ? null : h.row, error: h.error }),
-        returns: async () => ({ data: h.error ? null : h.list, error: h.error }),
-      };
-      return chain;
-    },
-  }),
-}));
-
-import { GET, POST, PUT } from "@/app/api/comics/stories/[ep]/guess/route";
-import { GET as LIST_DRAFTS } from "@/app/api/comics/guess-drafts/route";
+import { describe, expect, it } from "vitest";
 import {
   GUESS_LIMITS,
-  GUESS_MAX_BYTES,
   SHOW_SHARES_AT,
-  checkGuess,
   choicesFor,
   parseTap,
   readGuess,
-  readGuessDraft,
   shares,
   tapCounts,
 } from "@/lib/comics/guess";
-import { TRY_ACTION_MAX } from "@/lib/comics/try-action";
 
 const G = {
   question: "What happens next?",
   options: ["She asks the team", "He decides alone", "They wait a week"],
   happened: 0,
 };
-
-function req(method: string, url: string, body?: unknown) {
-  return new NextRequest(`https://agile.test${url}`, {
-    method,
-    headers: {
-      host: "agile.test",
-      origin: "https://agile.test",
-      "content-type": "application/json",
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-}
-
-const params = { params: { ep: "30" } };
-
-beforeEach(() => {
-  h.auth = null;
-  h.row = { guess: null, try_action: null, extras_draft: null };
-  h.list = [];
-  h.error = null;
-  h.updates = [];
-  h.filters = [];
-  h.selects = [];
-  h.revalidated = [];
-});
 
 describe("a guess", () => {
   it("has a question, two to four different options and the one that happened", () => {
@@ -141,164 +46,6 @@ describe("a guess", () => {
   it("drops an empty note rather than storing it", () => {
     expect(readGuess({ ...G, note: "" })).toEqual(G);
     expect(readGuess({ ...G, note: null })).toEqual(G);
-  });
-});
-
-describe("what the portal may send", () => {
-  it("clears either with null, and names what it refused", () => {
-    expect(checkGuess({ guess: null, tryAction: null })).toEqual({
-      ok: true,
-      guess: null,
-      tryAction: null,
-    });
-    expect(checkGuess({ guess: G, tryAction: "Ask one person first." })).toEqual({
-      ok: true,
-      guess: G,
-      tryAction: "Ask one person first.",
-    });
-    expect(checkGuess({ guess: { ...G, happened: 9 } })).toEqual({ ok: false, field: "guess" });
-    expect(checkGuess({ tryAction: "x".repeat(TRY_ACTION_MAX + 1) })).toEqual({
-      ok: false,
-      field: "tryAction",
-    });
-  });
-
-  it("passes a tool on only when one is sent, and only a main tool", () => {
-    expect(checkGuess({ guess: null, tryAction: null }).ok && "tryTool" in checkGuess({})).toBe(
-      false
-    );
-    expect(checkGuess({ tryTool: "retro" })).toMatchObject({ ok: true, tryTool: "retro" });
-    expect(checkGuess({ tryTool: null })).toMatchObject({ ok: true, tryTool: null });
-    expect(checkGuess({ tryTool: "ai-red-team" })).toEqual({ ok: false, field: "tryTool" });
-  });
-
-  it("keeps even the longest guess in 3-byte letters under the database's cap", () => {
-    const wide = (n: number) => "क".repeat(n);
-    const big = {
-      question: wide(140),
-      options: [wide(120), wide(119) + "a", wide(119) + "b", wide(119) + "c"],
-      happened: 0,
-      note: wide(280),
-    };
-    expect(readGuess(big)).not.toBeNull();
-    expect(checkGuess({ guess: big }).ok).toBe(true);
-    expect(new TextEncoder().encode(JSON.stringify(big)).length).toBeLessThan(GUESS_MAX_BYTES);
-  });
-});
-
-describe("an import's draft", () => {
-  it("keeps only the parts that pass, and is nothing when none do", () => {
-    expect(readGuessDraft({ guess: G, tryAction: "Ask first.", tryTool: "retro" })).toEqual({
-      guess: G,
-      tryAction: "Ask first.",
-      tryTool: "retro",
-    });
-    expect(readGuessDraft({ guess: { ...G, happened: 7 }, tryTool: "ai-red-team" })).toBeNull();
-    expect(readGuessDraft({ tryAction: "Ask first." })).toEqual({
-      guess: null,
-      tryAction: "Ask first.",
-      tryTool: null,
-    });
-    expect(readGuessDraft(null)).toBeNull();
-  });
-});
-
-describe("the guess route", () => {
-  it("refuses anyone but the owner", async () => {
-    h.auth = Response.json({ error: "forbidden" }, { status: 403 });
-    expect((await GET(req("GET", "/api/comics/stories/30/guess"), params)).status).toBe(403);
-    const put = await PUT(req("PUT", "/api/comics/stories/30/guess", { guess: null }), params);
-    expect(put.status).toBe(403);
-    expect(h.updates).toEqual([]);
-  });
-
-  it("hands the portal the live guess and any draft", async () => {
-    h.row = { guess: G, try_action: "Ask first.", extras_draft: { guess: G, tryTool: "retro" } };
-    const res = await GET(req("GET", "/api/comics/stories/30/guess"), params);
-    expect(await res.json()).toEqual({
-      guess: G,
-      tryAction: "Ask first.",
-      draft: { guess: G, tryAction: null, tryTool: "retro" },
-    });
-  });
-
-  it("saving approves: it writes the live columns, clears the draft and refreshes the page", async () => {
-    h.row = { guess: G, try_action: "Ask first.", extras_draft: null };
-    const res = await PUT(
-      req("PUT", "/api/comics/stories/30/guess", { guess: G, tryAction: "Ask first." }),
-      params
-    );
-    expect(res.status).toBe(200);
-    expect(h.updates[0]).toEqual({ guess: G, try_action: "Ask first.", extras_draft: null });
-    expect(h.revalidated).toContain("/comics/ep/30");
-  });
-
-  it("writes the story's tool only when approving a draft that suggested one", async () => {
-    await PUT(
-      req("PUT", "/api/comics/stories/30/guess", { guess: G, tryAction: null, tryTool: "retro" }),
-      params
-    );
-    expect(h.updates[0]).toEqual({
-      guess: G,
-      try_action: null,
-      extras_draft: null,
-      try_tool: "retro",
-    });
-  });
-
-  it("names what it refused, and a value the database refused", async () => {
-    const bad = await PUT(
-      req("PUT", "/api/comics/stories/30/guess", { guess: { ...G, options: [] } }),
-      params
-    );
-    expect(bad.status).toBe(400);
-    expect(await bad.json()).toEqual({ error: "invalid_input", field: "guess" });
-    h.error = { message: "violates check constraint", code: "23514" };
-    const refused = await PUT(req("PUT", "/api/comics/stories/30/guess", { guess: G }), params);
-    expect(await refused.json()).toEqual({ error: "invalid_input", field: "guess" });
-  });
-
-  it("says the columns aren't there yet, before migration 0035 runs", async () => {
-    h.error = { message: "column comic_stories.guess does not exist" };
-    const res = await GET(req("GET", "/api/comics/stories/30/guess"), params);
-    expect(res.status).toBe(503);
-    expect(await res.json()).toEqual({ error: "guess_unavailable" });
-  });
-
-  it("lets an import leave a draft, never over what the owner has saved", async () => {
-    h.row = { ep: 30 };
-    const res = await POST(
-      req("POST", "/api/comics/stories/30/guess", { guess: G, tryAction: "Ask first." }),
-      params
-    );
-    expect(await res.json()).toEqual({ saved: true });
-    expect(h.updates[0]).toEqual({
-      extras_draft: { guess: G, tryAction: "Ask first.", tryTool: null },
-    });
-    expect(h.filters).toContainEqual(["is", "guess", null]);
-    expect(h.filters).toContainEqual(["is", "try_action", null]);
-    expect(h.revalidated).toEqual([]);
-  });
-
-  it("says nothing was saved when the owner got there first, and refuses an empty draft", async () => {
-    h.row = null;
-    const kept = await POST(req("POST", "/api/comics/stories/30/guess", { guess: G }), params);
-    expect(await kept.json()).toEqual({ saved: false });
-    const empty = await POST(
-      req("POST", "/api/comics/stories/30/guess", { guess: { ...G, options: [] } }),
-      params
-    );
-    expect(empty.status).toBe(400);
-    expect(await empty.json()).toEqual({ error: "invalid_input", field: "draft" });
-  });
-
-  it("lists the stories with a draft still waiting", async () => {
-    h.list = [{ ep: 27 }, { ep: 31 }];
-    const res = await LIST_DRAFTS(req("GET", "/api/comics/guess-drafts"), { params: {} });
-    expect(await res.json()).toEqual({ eps: [27, 31] });
-    expect(h.filters).toContainEqual(["not", "extras_draft", "is", null]);
-    // Paged: an import can leave more drafts than one answer holds.
-    expect(h.filters).toContainEqual(["range", 0, 999]);
   });
 });
 

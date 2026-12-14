@@ -23,6 +23,11 @@ export interface StoryDraft {
   title: string;
   lesson: string;
   squadQuestion: string;
+  /**
+   * A weekly story's Try this week line. Absent in a draft from before the line
+   * was in the form: the server's line is kept.
+   */
+  tryAction?: string;
   /** As typed: names separated by commas. */
   cast: string;
   themes: string[];
@@ -47,6 +52,8 @@ function parse(raw: string): StoryDraft | null {
     title: isString(value.title) ? value.title : "",
     lesson: isString(value.lesson) ? value.lesson : "",
     squadQuestion: isString(value.squadQuestion) ? value.squadQuestion : "",
+    // Never "" when it's missing: that would clear the stored line on the next save.
+    ...(isString(value.tryAction) ? { tryAction: value.tryAction } : {}),
     cast: isString(value.cast) ? value.cast : "",
     themes: Array.isArray(value.themes) ? value.themes.filter(isString) : [],
     release: isString(value.release) ? value.release : "",

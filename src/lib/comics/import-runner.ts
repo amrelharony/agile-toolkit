@@ -6,16 +6,14 @@
  * "Schedule the queue".
  *
  * A story is made in steps, each saved before the next starts: the story
- * itself, an older folder's draft, each panel's art, and for a story with a
- * share crop (a weekly edition) its share image and cover, composed from the
- * strip once every panel the crop touches has its art. A run works out what's
- * left from what the server holds, so stopping between any two steps costs
- * nothing: finished uploads aren't redone and unfinished ones aren't skipped.
- * An older folder's story crops its share image from panel 1 instead, made
- * with that panel's art.
+ * itself, each panel's art, and for a story with a share crop (a weekly
+ * edition) its share image and cover, composed from the strip once every panel
+ * the crop touches has its art. A run works out what's left from what the
+ * server holds, so stopping between any two steps costs nothing: finished
+ * uploads aren't redone and unfinished ones aren't skipped. An older folder's
+ * story crops its share image from panel 1 instead, made with that panel's art.
  */
 
-import type { GuessDraft } from "./guess";
 import { rectsOverlap, type Rect } from "./image-pipeline";
 import type { ImportStory } from "./import-weekly";
 import {
@@ -45,12 +43,6 @@ export interface ShareArt {
 export interface ImportDeps<F> {
   createStory(story: ImportStory<F>): Promise<OwnerStory>;
   savePanels(ep: number, panels: StoredPanel[], sharePath: string | null): Promise<OwnerStory>;
-  /**
-   * Leaves Claude's draft for the owner. Called before any of a story's art, so
-   * a story whose draft didn't save has no art either and the next run tries
-   * again. The route never writes over a guess the owner has approved.
-   */
-  saveDraft?(ep: number, draft: GuessDraft): Promise<void>;
   /**
    * shareCorner is the share image's credit corner; it only matters when
    * withShare. With autoCorner the credit goes in the calmest corner, which
@@ -153,9 +145,6 @@ export async function runImport<F>(options: {
           );
         }
         if (!story) story = await deps.createStory(planned);
-        if (planned.draft && deps.saveDraft && !story.panels.some(panelHasArt)) {
-          await deps.saveDraft(story.ep, planned.draft);
-        }
 
         let stopped = false;
         for (let i = 0; i < planned.panels.length; i += 1) {

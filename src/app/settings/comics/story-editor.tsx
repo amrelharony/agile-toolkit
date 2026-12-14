@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ComicPanels } from "@/app/(tools)/comics/components/comic-panels";
 import { EpisodeNotes } from "@/app/(tools)/comics/components/episode-notes";
+import { FieldNote } from "@/app/(tools)/comics/components/field-note";
 import { RightsNotice } from "@/app/(tools)/comics/components/rights-notice";
 import {
   NEW_STORY_KEY,
@@ -16,6 +17,7 @@ import {
   type DraftKey,
   type StoryDraft,
 } from "@/lib/comics/draft-store";
+import { isBookEp } from "@/lib/comics/entry";
 import type { UploadedArt } from "@/lib/comics/image-pipeline";
 import { nextSundaySlot } from "@/lib/comics/queue";
 import {
@@ -81,6 +83,7 @@ function formFromStory(story: OwnerStory | null): Form {
     title: story?.title ?? "",
     lesson: story?.lesson ?? "",
     squadQuestion: story?.squadQuestion ?? "",
+    tryAction: story?.tryAction ?? "",
     cast: story?.castNames.join(", ") ?? "",
     themes: story?.themes ?? [],
     release: toLocalInput(story?.releaseAt ?? null),
@@ -99,6 +102,7 @@ function fillBlanks(typed: Form, server: Form): Form {
     title: typed.title || server.title,
     lesson: typed.lesson || server.lesson,
     squadQuestion: typed.squadQuestion || server.squadQuestion,
+    tryAction: typed.tryAction || server.tryAction,
     cast: typed.cast || server.cast,
     themes: typed.themes.length > 0 ? typed.themes : server.themes,
     release: typed.release || server.release,
@@ -115,7 +119,12 @@ function castList(cast: string): string[] {
     .slice(0, STORY_LIMITS.castNames);
 }
 
-function toBody(form: Form) {
+/**
+ * A book story has no Try line, so it never sends one. A weekly draft kept from
+ * before the line was in the form has none either: leaving it out keeps the
+ * server's, where "" would clear it.
+ */
+function toBody(form: Form, book: boolean) {
   return {
     title: form.title,
     lesson: form.lesson,
@@ -124,6 +133,7 @@ function toBody(form: Form) {
     themes: form.themes,
     panels: form.panels.map(panelForSave),
     sharePath: form.sharePath,
+    ...(book || form.tryAction === undefined ? {} : { tryAction: form.tryAction }),
   };
 }
 
@@ -212,6 +222,11 @@ export function StoryEditor({
     if (initialDraft.current && initialDraft.current.baseUpdatedAt !== story.updatedAt) {
       setConflict(story);
     }
+    // A draft kept before the Try line was in the form shows the saved line, not
+    // an empty box. Not an edit, so it doesn't count as typing.
+    if (formRef.current.tryAction === undefined) {
+      replaceForm({ ...formRef.current, tryAction: story.tryAction ?? "" });
+    }
     initialDraft.current = null;
   }, [story, replaceForm]);
 
@@ -275,7 +290,7 @@ export function StoryEditor({
     const run = async () => {
       if (closed.current) throw new Error("This form has closed.");
       const snapshot = formRef.current;
-      const body = toBody(snapshot);
+      const body = toBody(snapshot, epRef.current !== null && isBookEp(epRef.current));
       const saved =
         epRef.current === null
           ? (await portalApi.createStory(body)).story
@@ -455,7 +470,7 @@ export function StoryEditor({
   };
 
   const release = (releaseAt: string, message: string) => {
-    const body = toBody(formRef.current);
+    const body = toBody(formRef.current, isBook);
     const blockers = publishProblems(body);
     setProblems(blockers);
     if (blockers.length > 0) return;
@@ -559,7 +574,9 @@ export function StoryEditor({
     update({ release: toLocalInput(nextSundaySlot(new Date()).toISOString()) });
 
   const state = storyState(server?.releaseAt ?? null);
-  const isBook = ep !== null && ep <= 26;
+  const isBook = ep !== null && isBookEp(ep);
+  // From the saved copy, so the box stays while its last word is deleted.
+  const showQuestion = isBook || Boolean(server?.squadQuestion.trim());
   const panelsWithArt = form.panels.filter(panelHasArt);
   const orphanJobs = art.jobs.filter((job) => !form.panels.some((p) => p.key === job.key));
 
@@ -644,28 +661,46 @@ export function StoryEditor({
           />
         )}
       </Field>
-      <Field label="Lesson">
+      <Field
+        label={isBook ? "Lesson" : "Field note"}
+        hint={isBook ? undefined : "50 to 80 words, shown under the strip."}
+      >
         {(props) => (
           <Textarea
             {...props}
             value={form.lesson}
             maxLength={STORY_LIMITS.lesson}
-            rows={2}
+            rows={isBook ? 2 : 5}
             onChange={(e) => update({ lesson: e.target.value })}
           />
         )}
       </Field>
-      <Field label="Squad question">
-        {(props) => (
-          <Textarea
-            {...props}
-            value={form.squadQuestion}
-            maxLength={STORY_LIMITS.squadQuestion}
-            rows={2}
-            onChange={(e) => update({ squadQuestion: e.target.value })}
-          />
-        )}
-      </Field>
+      {isBook ? null : (
+        <Field label="Try this week" hint="One small thing a reader can do this week.">
+          {(props) => (
+            <Textarea
+              {...props}
+              value={form.tryAction ?? ""}
+              maxLength={STORY_LIMITS.tryAction}
+              rows={2}
+              onChange={(e) => update({ tryAction: e.target.value })}
+            />
+          )}
+        </Field>
+      )}
+      {showQuestion ? (
+        <Field label="Squad question">
+          {(props) => (
+            <Textarea
+              {...props}
+              value={form.squadQuestion}
+              maxLength={STORY_LIMITS.squadQuestion}
+              rows={2}
+              onChange={(e) => update({ squadQuestion: e.target.value })}
+            />
+          )}
+        </Field>
+      ) : null}
       <Field label="Cast" hint="Names, separated by commas.">
         {(props) => (
           <Input {...props} value={form.cast} onChange={(e) => update({ cast: e.target.value })} />
@@ -800,15 +835,28 @@ export function StoryEditor({
       {previewing ? (
         <section aria-label="Preview" className="space-y-4 rounded-lg border border-border p-3">
           <h3 className="text-lg font-semibold text-text">{form.title || "Untitled"}</h3>
-          <ComicPanels panels={panelsWithArt} title={form.title} />
+          {/* As the reader shows it: a book's poster grid, or a weekly story's strip. */}
+          <ComicPanels
+            panels={panelsWithArt}
+            title={form.title}
+            layout={isBook ? "grid" : "strip"}
+          />
           {panelsWithArt.length < form.panels.length ? (
             <p className="text-sm text-sub">Panels without art aren&apos;t shown here.</p>
           ) : null}
-          <EpisodeNotes
-            lesson={form.lesson}
-            question={form.squadQuestion}
-            bookPage={isBook ? server?.bookPage : null}
-          />
+          {isBook ? (
+            <EpisodeNotes
+              lesson={form.lesson}
+              question={form.squadQuestion}
+              bookPage={server?.bookPage}
+            />
+          ) : (
+            <FieldNote
+              note={form.lesson}
+              tryAction={form.tryAction?.trim() || null}
+              question={form.squadQuestion}
+            />
+          )}
           <RightsNotice />
         </section>
       ) : null}

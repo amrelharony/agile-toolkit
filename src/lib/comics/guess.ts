@@ -1,23 +1,19 @@
 /**
- * A weekly story's guess, the drafts an import brings in for the owner to
- * approve, and the anonymous tap totals. Pure, for the portal, the owner and
- * public routes, and the pages alike. The "Try this week" line, its limit and
- * how a stored one reads, live in lib/comics/try-action.
+ * A weekly story's stored guess, as the tap totals and Insights still read it,
+ * and the anonymous tap totals. Pure, for the routes and the pages alike. The
+ * "Try this week" line, its limit and how a stored one reads, live in
+ * lib/comics/try-action.
  *
- * The story pages no longer show a guess; the portal and the owner routes still
- * keep one. It was a pick of what happens next, never a test, so there is no
- * "right" or "wrong", only what happened. Wording rules for anyone writing one
- * (the drafts included): no option mocks a character or the reader, every
- * option is something a real colleague might do, and Amr is a tentative,
- * fallible colleague, never the hero who saves the day.
+ * Nothing shows or writes a guess any more: the story pages, the portal and the
+ * import all dropped it. It was a pick of what happens next, never a test, so
+ * there is no "right" or "wrong", only what happened.
  *
  * Everything here lives in the columns migration 0035 adds. The story read
  * (lib/comics/store) carries the Try line with the rest of the story.
  */
 
 import { isWeeklyEp } from "./entry";
-import { cleanText, pickableTool } from "./extras";
-import { readTryAction } from "./try-action";
+import { cleanText } from "./extras";
 
 export interface StoryGuess {
   question: string;
@@ -36,13 +32,6 @@ export const GUESS_LIMITS = {
   option: 120,
   note: 280,
 } as const;
-
-/** Under the database's 4,000 bytes, with room for how jsonb spaces what it stores. */
-export const GUESS_MAX_BYTES = 3_500;
-
-export const DEFAULT_GUESS_QUESTION = "What happens next?";
-
-const byteLength = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
 
 /** A stored guess, as a page shows it: null unless it's whole. */
 export function readGuess(raw: unknown): StoryGuess | null {
@@ -66,54 +55,6 @@ export function readGuess(raw: unknown): StoryGuess | null {
       : cleanText(g.note, GUESS_LIMITS.note);
   if (note === null) return null;
   return { question, options: options as string[], happened, ...(note ? { note } : {}) };
-}
-
-/** What an import drafted for one story, waiting for the owner. */
-export interface GuessDraft {
-  guess: StoryGuess | null;
-  tryAction: string | null;
-  /** A main tool's id, or null. */
-  tryTool: string | null;
-}
-
-/**
- * A stored draft, keeping only the parts that pass the same checks as the live
- * columns. Null when nothing in it is usable.
- */
-export function readGuessDraft(raw: unknown): GuessDraft | null {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-  const d = raw as Record<string, unknown>;
-  const guess = readGuess(d.guess);
-  const tryAction = readTryAction(d.tryAction);
-  const tryTool = typeof d.tryTool === "string" && pickableTool(d.tryTool) ? d.tryTool : null;
-  return guess || tryAction || tryTool ? { guess, tryAction, tryTool } : null;
-}
-
-export type GuessCheck =
-  | { ok: true; guess: StoryGuess | null; tryAction: string | null; tryTool?: string | null }
-  | { ok: false; field: "guess" | "tryAction" | "tryTool" };
-
-/**
- * The owner route's check on what the portal sends: guess and tryAction, each
- * null to clear it, and optionally tryTool, which approving a draft sets.
- */
-export function checkGuess(body: unknown): GuessCheck {
-  const b = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
-  let guess: StoryGuess | null = null;
-  if (b.guess !== null && b.guess !== undefined) {
-    guess = readGuess(b.guess);
-    if (!guess || byteLength(guess) > GUESS_MAX_BYTES) return { ok: false, field: "guess" };
-  }
-  let tryAction: string | null = null;
-  if (b.tryAction !== null && b.tryAction !== undefined && b.tryAction !== "") {
-    tryAction = readTryAction(b.tryAction);
-    if (!tryAction) return { ok: false, field: "tryAction" };
-  }
-  if (b.tryTool === undefined) return { ok: true, guess, tryAction };
-  if (b.tryTool !== null && (typeof b.tryTool !== "string" || !pickableTool(b.tryTool))) {
-    return { ok: false, field: "tryTool" };
-  }
-  return { ok: true, guess, tryAction, tryTool: b.tryTool as string | null };
 }
 
 // ── Taps ───────────────────────────────────────────────────────────────

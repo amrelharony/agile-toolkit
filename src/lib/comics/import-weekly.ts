@@ -8,7 +8,7 @@
  *   strip its panels were cut from with each panel's box in it, and the share
  *   image's crop, from which the share image and the cover are composed.
  * - the one scripts/extract-weekly-pdf.py cuts out of the comic's PDFs (also
- *   editorial/stories.json), with Claude's drafts merged in when there are any.
+ *   editorial/stories.json).
  * - the older production folder (editorial/<WEEKLY_SCRIPT_FILE>).
  * Any number of stories, from one to MAX_IMPORT_STORIES.
  *
@@ -21,7 +21,6 @@
 
 import { BOOK_EPISODE_COUNT, MAX_EP } from "./entry";
 import { cleanText } from "./extras";
-import { readGuessDraft, type GuessDraft } from "./guess";
 import { rectsOverlap, type Rect, type Size } from "./image-pipeline";
 import {
   DEFAULT_CREDIT_CORNER,
@@ -50,9 +49,7 @@ export const STORY_KEYS = [
   "episode_id",
   "art_files",
   "panels",
-  "guess",
   "try_action",
-  "try_tool",
   "reviewed",
   "auto_corner",
   "strip",
@@ -84,10 +81,8 @@ export interface ScriptStory {
   episodeId: string;
   artFiles: string[];
   panels: ScriptPanel[];
-  /** Claude's draft of the guess, Try it this week line and tool, or null. */
-  draft: GuessDraft | null;
   /**
-   * "Try this week", saved with the story, when there's no draft to hold it.
+   * "Try this week": an edition's own line; an older folder's is left out.
    * Cleaned but any length: planWeeklyImport holds it to TRY_ACTION_MAX.
    */
   tryAction: string | null;
@@ -164,12 +159,10 @@ export function pickStory(raw: unknown): ScriptStory | null {
   if (!Array.isArray(s.panels)) return null;
   const panels = s.panels.map(pickPanel);
   if (panels.some((p) => p === null)) return null;
-  // An older folder's drafted guess, line and tool wait for the owner's
-  // approval, as they always have, even a line with nothing beside it. Only an
-  // edition (it alone has strip geometry) carries a line that is the story's
-  // own and goes with it.
+  // Only an edition (it alone has strip geometry) carries a Try line of its
+  // own. An older folder's drafted line was never read by the owner, so it
+  // stays out.
   const edition = !absent(s.strip) || !absent(s.share_crop);
-  const drafted = !edition || !absent(s.guess) || !absent(s.try_tool);
   const strip = pickSize(s.strip);
   const shareCrop = pickRect(s.share_crop);
   return {
@@ -182,10 +175,7 @@ export function pickStory(raw: unknown): ScriptStory | null {
     episodeId: s.episode_id,
     artFiles: strings(s.art_files),
     panels: panels as ScriptPanel[],
-    draft: drafted
-      ? readGuessDraft({ guess: s.guess, tryAction: s.try_action, tryTool: s.try_tool })
-      : null,
-    tryAction: drafted ? null : cleanText(s.try_action, Number.MAX_SAFE_INTEGER),
+    tryAction: edition ? cleanText(s.try_action, Number.MAX_SAFE_INTEGER) : null,
     reviewed: s.reviewed === true,
     autoCorner: s.auto_corner === true,
     ...(strip !== undefined ? { strip } : {}),
@@ -347,9 +337,7 @@ export interface ImportStory<F> {
   panels: ImportPanel<F>[];
   /** The share image's credit corner, when it isn't the first panel's. */
   shareCorner?: CreditCorner;
-  /** Claude's draft, saved for the owner to approve. Never shown until then. */
-  draft?: GuessDraft | null;
-  /** "Try this week", saved with the story itself: an edition's own line, never a draft. */
+  /** "Try this week", saved with the story itself: an edition's own line. */
   tryAction?: string | null;
   /** Each credit, the share image's and cover's too, goes in the calmest corner. */
   autoCorner?: boolean;
@@ -495,7 +483,6 @@ export function planWeeklyImport<F extends FolderFile>(
       themes: story.themes,
       bookPage: null,
       panels,
-      draft: story.draft,
       ...(story.tryAction ? { tryAction: story.tryAction } : {}),
       ...(story.autoCorner ? { autoCorner: true } : {}),
       ...(layout ? { shareCrop: layout.shareCrop } : {}),
