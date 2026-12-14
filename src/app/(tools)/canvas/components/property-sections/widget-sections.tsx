@@ -9,7 +9,15 @@
  * shows picked.
  */
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MutableRefObject,
+  type ReactNode,
+} from "react";
 import { ArrowRightCircle, Bell, BellOff, Columns3, Plus, X } from "lucide-react";
 import type {
   WhiteboardCard,
@@ -373,10 +381,10 @@ export function KanbanSection({ sel, onPatch }: SectionProps) {
 
 /**
  * One kanban's columns, in a popover: each name to change (Enter or
- * leaving the field saves it; a blank one keeps the old), a column to take
- * away while no card is in it, and a new one at the right end. Each is
- * one undo step. A double-click on a column's name on the board renames
- * it too.
+ * leaving the field saves it, and Escape puts the old one back; a blank
+ * one keeps the old), a column to take away while nothing is in it, and a
+ * new one at the right end. Each is one undo step. A double-click on a
+ * column's name on the board renames it too.
  */
 function KanbanColumnsEditor({
   kanban,
@@ -386,12 +394,23 @@ function KanbanColumnsEditor({
   onPatch: PatchStyles;
 }) {
   const [open, setOpen] = useState(false);
+  // Escape closes the popover before a name field's own keydown runs, by
+  // putting focus back on Edit columns: the field's blur then must put
+  // its old name back, not save what was typed (as SizeStepper's does).
+  const cancelledRef = useRef(false);
+  // An Escape with focus off the fields leaves no blur to clear it.
+  useEffect(() => {
+    if (open) cancelledRef.current = false;
+  }, [open]);
   return (
     <BarPopover
       label="Columns"
       open={open}
       onOpenChange={setOpen}
       initialFocus={(root) => root?.querySelector("input") ?? null}
+      onEscape={() => {
+        cancelledRef.current = true;
+      }}
       data-testid="kanban-columns-popover"
       className="w-[min(17.5rem,calc(100vw-1.5rem))] max-w-none"
       trigger={
@@ -400,7 +419,7 @@ function KanbanColumnsEditor({
         </ChipButton>
       }
     >
-      <KanbanColumnsPanel kanban={kanban} onPatch={onPatch} />
+      <KanbanColumnsPanel kanban={kanban} onPatch={onPatch} cancelledRef={cancelledRef} />
     </BarPopover>
   );
 }
@@ -412,12 +431,22 @@ function countOf(items: readonly WhiteboardObject[]): string {
   return `${n} ${what}${n === 1 ? "" : "s"}`;
 }
 
+const COLUMN_FIELD =
+  "min-w-0 flex-1 rounded border border-border bg-surface-deep px-2 py-1 text-sm text-text focus:border-accent focus:outline-none pointer-coarse:min-h-11";
+const COLUMN_BUTTON = cn(
+  "flex h-7 w-7 shrink-0 items-center justify-center rounded transition-colors disabled:opacity-40 aria-disabled:opacity-40",
+  TOUCH,
+  IDLE
+);
+
 function KanbanColumnsPanel({
   kanban: k,
   onPatch,
+  cancelledRef,
 }: {
   kanban: WhiteboardKanbanFrame;
   onPatch: PatchStyles;
+  cancelledRef: MutableRefObject<boolean>;
 }) {
   const objects = useWorkspaceStore((s) => s.whiteboardObjects);
   const onBoard = useMemo(
@@ -425,18 +454,34 @@ function KanbanColumnsPanel({
     [objects, k.boardId]
   );
   const [name, setName] = useState("");
+  // Why the column last pressed stays: shown, as a finger never sees a
+  // tooltip (nor does every browser over a dimmed button).
+  const [note, setNote] = useState<string | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const newNameRef = useRef<HTMLInputElement>(null);
+  // The row whose Remove takes focus once a column has gone (the one that
+  // was next, or the new last): its own row went with the button.
+  const focusRowRef = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const row = focusRowRef.current;
+    if (row === null) return;
+    focusRowRef.current = null;
+    const removes = listRef.current?.querySelectorAll<HTMLElement>("[data-remove-column]");
+    if (removes && removes.length > 0) removes[Math.min(row, removes.length - 1)].focus();
+  }, [k.columns.length]);
   const full = k.columns.length >= KANBAN_MAX_COLUMNS;
   const add = () => {
     const patch = addColumnPatch(k, name);
     if (!patch) return;
     onPatch([{ id: k.id, patch: patch as Partial<WhiteboardObject> }]);
     setName("");
+    setNote(null);
+    // From the Add button, which turns off with the name cleared.
+    newNameRef.current?.focus();
   };
-  const field =
-    "min-w-0 flex-1 rounded border border-border bg-surface-deep px-2 py-1 text-sm text-text focus:border-accent focus:outline-none pointer-coarse:min-h-11";
   return (
     <div className="flex flex-col gap-1.5">
-      <ul aria-label="Columns" className="flex flex-col gap-1">
+      <ul ref={listRef} aria-label="Columns" className="flex flex-col gap-1">
         {k.columns.map((key, i) => {
           const label = columnLabel(k, i);
           const items = columnItems(k, i, onBoard);
@@ -445,45 +490,36 @@ function KanbanColumnsPanel({
               ? "A kanban keeps one column at least"
               : items.length > 0
                 ? `Move its ${countOf(items)} out first`
-                : `Remove ${label}`;
+                : null;
           return (
             <li key={key} className="flex items-center gap-1">
-              <input
-                // A new name from elsewhere (a peer, the board) shows at once.
-                key={label}
-                type="text"
-                aria-label={`Column ${i + 1} name`}
-                defaultValue={label}
-                maxLength={MAX_SHORT_LEN}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    e.currentTarget.blur();
-                  } else if (e.key === "Escape") {
-                    e.currentTarget.value = label;
-                  }
-                }}
-                onBlur={(e) => {
-                  const patch = renameColumnPatch(k, i, e.currentTarget.value);
-                  if (patch) onPatch([{ id: k.id, patch: patch as Partial<WhiteboardObject> }]);
-                  else e.currentTarget.value = label;
-                }}
-                className={field}
+              <ColumnNameField
+                kanban={k}
+                index={i}
+                label={label}
+                onPatch={onPatch}
+                cancelledRef={cancelledRef}
               />
               <button
                 type="button"
+                data-remove-column
                 aria-label={`Remove column ${label}`}
-                title={why}
-                disabled={k.columns.length <= 1 || items.length > 0}
+                title={why ?? `Remove ${label}`}
+                // Pressed, it says why it stays (aria-disabled keeps it
+                // pressable, and in the Tab order).
+                aria-disabled={why !== null || undefined}
                 onClick={() => {
+                  if (why !== null) {
+                    setNote(`${label}: ${why}`);
+                    return;
+                  }
                   const entries = removeColumnEntries(k, i, onBoard);
-                  if (entries) onPatch(entries);
+                  if (!entries) return;
+                  setNote(null);
+                  focusRowRef.current = i;
+                  onPatch(entries);
                 }}
-                className={cn(
-                  "flex h-7 w-7 shrink-0 items-center justify-center rounded transition-colors disabled:opacity-40",
-                  TOUCH,
-                  IDLE
-                )}
+                className={COLUMN_BUTTON}
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -491,6 +527,9 @@ function KanbanColumnsPanel({
           );
         })}
       </ul>
+      <p role="status" className={cn("text-xs text-sub", !note && "sr-only")}>
+        {note}
+      </p>
       <form
         className="flex items-center gap-1"
         onSubmit={(e) => {
@@ -499,6 +538,7 @@ function KanbanColumnsPanel({
         }}
       >
         <input
+          ref={newNameRef}
           type="text"
           aria-label="New column name"
           placeholder={full ? `${KANBAN_MAX_COLUMNS} columns at most` : "New column"}
@@ -506,23 +546,80 @@ function KanbanColumnsPanel({
           maxLength={MAX_SHORT_LEN}
           value={name}
           onChange={(e) => setName(e.target.value)}
-          className={field}
+          className={COLUMN_FIELD}
         />
         <button
           type="submit"
           aria-label="Add column"
           title="Add column"
           disabled={full || name.trim() === ""}
-          className={cn(
-            "flex h-7 w-7 shrink-0 items-center justify-center rounded transition-colors disabled:opacity-40",
-            TOUCH,
-            IDLE
-          )}
+          className={COLUMN_BUTTON}
         >
           <Plus className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       </form>
     </div>
+  );
+}
+
+/**
+ * A column's name. Enter saves it and keeps focus here (the next Tab goes
+ * on to its Remove); leaving the field saves it too; Escape puts the old
+ * name back as the popover closes. A new name from elsewhere (a peer, the
+ * board) shows at once, unless this one is being typed in.
+ */
+function ColumnNameField({
+  kanban: k,
+  index: i,
+  label,
+  onPatch,
+  cancelledRef,
+}: {
+  kanban: WhiteboardKanbanFrame;
+  index: number;
+  label: string;
+  onPatch: PatchStyles;
+  cancelledRef: MutableRefObject<boolean>;
+}) {
+  const [draft, setDraft] = useState(label);
+  const typingRef = useRef(false);
+  useEffect(() => {
+    if (!typingRef.current) setDraft(label);
+  }, [label]);
+  const commit = () => {
+    const patch = renameColumnPatch(k, i, draft);
+    if (patch) onPatch([{ id: k.id, patch: patch as Partial<WhiteboardObject> }]);
+    else setDraft(label);
+  };
+  return (
+    <input
+      type="text"
+      aria-label={`Column ${i + 1} name`}
+      value={draft}
+      maxLength={MAX_SHORT_LEN}
+      onChange={(e) => setDraft(e.target.value)}
+      onFocus={() => {
+        typingRef.current = true;
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commit();
+        } else if (e.key === "Escape") {
+          setDraft(label);
+        }
+      }}
+      onBlur={() => {
+        typingRef.current = false;
+        if (cancelledRef.current) {
+          cancelledRef.current = false;
+          setDraft(label);
+        } else {
+          commit();
+        }
+      }}
+      className={COLUMN_FIELD}
+    />
   );
 }
 

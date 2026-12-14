@@ -396,12 +396,16 @@ describe("the bar's Edit columns", () => {
     renderBoard([...ALL, card, note]);
     const pop = await openColumns();
     const removeTodo = within(pop).getByRole("button", { name: "Remove column To Do" });
-    expect(removeTodo).toBeDisabled();
+    expect(removeTodo).toHaveAttribute("aria-disabled", "true");
     expect(removeTodo).toHaveAttribute("title", "Move its 1 card out first");
     expect(within(pop).getByRole("button", { name: "Remove column Done" })).toHaveAttribute(
       "title",
       "Move its 1 item out first"
     );
+    // Pressed, it says why where a finger sees it, and nothing goes.
+    fireEvent.click(removeTodo);
+    expect(within(pop).getByRole("status")).toHaveTextContent("To Do: Move its 1 card out first");
+    expect(find<WhiteboardKanbanFrame>("k1")?.columns).toEqual(["todo", "doing", "done"]);
     fireEvent.click(within(pop).getByRole("button", { name: "Remove column Doing" }));
     expect(find<WhiteboardKanbanFrame>("k1")).toMatchObject({
       columns: ["todo", "done"],
@@ -411,5 +415,49 @@ describe("the bar's Edit columns", () => {
     // Its card stays in its column; the sticky in Done moves with Done.
     expect(find("c1")).toMatchObject({ x: 420, status: "todo" });
     expect(find("n1")).toMatchObject({ x: 650 });
+    // Focus goes on to the next column's Remove, inside the popover.
+    expect(document.activeElement).toBe(
+      within(pop).getByRole("button", { name: "Remove column Done" })
+    );
+  });
+
+  it("keeps focus on the last column's Remove once the last one goes", async () => {
+    renderBoard();
+    const pop = await openColumns();
+    fireEvent.click(within(pop).getByRole("button", { name: "Remove column Done" }));
+    expect(find<WhiteboardKanbanFrame>("k1")?.columns).toEqual(["todo", "doing"]);
+    expect(document.activeElement).toBe(
+      within(pop).getByRole("button", { name: "Remove column Doing" })
+    );
+  });
+
+  it("saves a column's name with Enter and keeps focus in its field", async () => {
+    renderBoard();
+    const pop = await openColumns();
+    const second = within(pop).getByRole("textbox", { name: "Column 2 name" });
+    second.focus();
+    fireEvent.change(second, { target: { value: "Review" } });
+    fireEvent.keyDown(second, { key: "Enter" });
+    expect(find<WhiteboardKanbanFrame>("k1")?.columnLabels).toEqual(["To Do", "Review", "Done"]);
+    // The same field, still focused (not remounted, nor left for <body>).
+    expect(document.activeElement).toBe(second);
+    expect(second).toBeInTheDocument();
+    expect(second).toHaveValue("Review");
+  });
+
+  it("puts a column's old name back with Escape, saving nothing", async () => {
+    renderBoard();
+    const pop = await openColumns();
+    const second = within(pop).getByRole("textbox", { name: "Column 2 name" });
+    second.focus();
+    fireEvent.change(second, { target: { value: "Blockd" } });
+    fireEvent.keyDown(second, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Columns" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit columns" }));
+    expect(find<WhiteboardKanbanFrame>("k1")?.columnLabels).toEqual(["To Do", "Doing", "Done"]);
+    expect(canUndo()).toBe(false);
+    // Opened again, it shows the name the column has.
+    const again = await openColumns();
+    expect(within(again).getByRole("textbox", { name: "Column 2 name" })).toHaveValue("Doing");
   });
 });
