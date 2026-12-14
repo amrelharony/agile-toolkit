@@ -1562,6 +1562,11 @@ export function WhiteboardCanvas({
   // Another board: no trail of this one's stays on it.
   useEffect(() => () => useLaserStore.getState().clear(), [boardId]);
   const sweeps = useMemo(() => ({ eraser: eraser.gesture, laser }), [eraser.gesture, laser]);
+  // The presentation bar's Laser: the rail and the dock are gone while presenting.
+  const toggleLaser = useCallback(
+    () => setTool(useCanvasStore.getState().tool === "laser" ? "select" : "laser"),
+    [setTool]
+  );
 
   // The canvas pointer state machine owns the three viewport pointer
   // handlers + every ref they share (pan latches, lasso fast-path,
@@ -3094,6 +3099,8 @@ export function WhiteboardCanvas({
           }
           onExit={() => setPresentationFrameIndex(null)}
           viewportRef={viewportRef}
+          laserOn={tool === "laser"}
+          onLaserToggle={readOnly ? undefined : toggleLaser}
         />
       )}
 

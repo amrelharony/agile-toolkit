@@ -1075,7 +1075,9 @@ export function useCanvasPointerMachine(params: {
       // another frame (presentation-mode): whatever tool is armed (a
       // finger's Pen stays armed, its dock gone while presenting), a
       // finger's press only taps or swipes. It never draws, makes or pans.
-      if (e.pointerType === "touch" && isPresenting()) {
+      // The Laser is for presenting: its finger points (the swipe leaves
+      // it be, and the bar's arrows still step).
+      if (e.pointerType === "touch" && isPresenting() && tool !== "laser") {
         onBoardPress(e);
         return;
       }

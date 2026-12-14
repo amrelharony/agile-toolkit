@@ -300,8 +300,9 @@ export function useObjectInteractions(params: {
     (e: React.PointerEvent, id: string) => {
       // Presenting holds the board still (presentingFinger): a finger on an
       // object taps it (selects it, so an embed can play) or swipes to
-      // another frame, and never drags it along or draws over it.
-      const presenting = !readOnly && !!onBoardPress && presentingFinger(e);
+      // another frame, and never drags it along or draws over it. But the
+      // Laser's finger points there, over objects as on bare board.
+      const presenting = !readOnly && !!onBoardPress && presentingFinger(e) && tool !== "laser";
       // An armed tool (a finger's Pen, Line or Arrow) draws over what's on
       // the board (drawsOverObjects): the press goes on to the board's own
       // handler, which starts the stroke, rather than selecting this.

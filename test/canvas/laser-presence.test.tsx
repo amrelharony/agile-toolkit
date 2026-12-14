@@ -262,6 +262,30 @@ describe("the Laser on the board", () => {
     expect(laserSaid()).toEqual([]);
   });
 
+  it("points with a finger while presenting, from the bar's toggle, and two fingers end it", () => {
+    useCanvasStore.setState({ tool: "select", presentationFrameIndex: 0 });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    const toggle = screen.getByRole("button", { name: "Laser pointer" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(toggle);
+    expect(useCanvasStore.getState().tool).toBe("laser");
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    fireEvent(objectEl("note"), pointerAt("pointerdown", "touch", 350, 350));
+    clock += 16;
+    fireEvent(board(), pointerAt("pointermove", "touch", 380, 350));
+    expect(laserSaid()).toEqual([true]);
+    expect(useCanvasStore.getState().selection).toEqual([]);
+    // A second finger: the pinch's, and the pointing ends.
+    fireEvent(
+      board(),
+      pointerAt("pointerdown", "touch", 500, 400, { pointerId: 2, isPrimary: false })
+    );
+    expect(laserSaid()).toEqual([true, undefined]);
+    expect(useLaserStore.getState().trails.me?.live).toBe(false);
+    fireEvent.click(toggle);
+    expect(useCanvasStore.getState().tool).toBe("select");
+  });
+
   it("is armed by X, and Esc puts it away", () => {
     useCanvasStore.setState({ tool: "select" });
     render(<WhiteboardCanvas boardId={BOARD} />);
