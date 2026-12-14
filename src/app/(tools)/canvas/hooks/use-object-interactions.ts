@@ -698,7 +698,8 @@ export function useObjectInteractions(params: {
         } as WhiteboardObject);
       }
       if (updates.length === 0) return;
-      pushSnapshot(effect, clock);
+      if (clock.length > 0) pushSnapshot(effect, clock);
+      else pushSnapshot(effect);
       upsertMany(updates);
       log(CANVAS_ACTIONS.OBJECT_UPDATED, { count: updates.length, action: "style" });
     },
