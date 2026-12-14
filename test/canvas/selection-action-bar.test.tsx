@@ -287,6 +287,24 @@ describe("the selection bar on a compact board", () => {
     }
   });
 
+  it("shows a frame's Delete as Delete, in its 44 px slot, and names what stays", () => {
+    // "Delete frame" is wider than the slot: it would run into More's name.
+    renderBoard();
+    select("f1");
+    const del = within(bar()).getByRole("button", { name: "Delete frame, its contents stay" });
+    expect(del).toHaveClass("w-11");
+    expect(del).toHaveTextContent(/^Delete$/);
+    expect(del).toHaveAttribute("title", "Delete frame, its contents stay");
+    const frame2 = frameFixture({ id: "f2", boardId: BOARD, x: 1400, y: 100 });
+    act(() =>
+      useWorkspaceStore.setState({ whiteboardObjects: [s1, r1, img, root, frame, card, frame2] })
+    );
+    select("f1", "f2");
+    expect(
+      within(bar()).getByRole("button", { name: "Delete frames, their contents stay" })
+    ).toHaveTextContent(/^Delete$/);
+  });
+
   it("has Add child for a mind-map node, and it adds one", () => {
     renderBoard();
     select("m1");

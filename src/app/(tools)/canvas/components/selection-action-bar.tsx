@@ -146,11 +146,8 @@ export function SelectionActionBar() {
   const ref = useRef<HTMLDivElement>(null);
   useBottomBarFocus(ref);
   const allLocked = objects.length > 0 && objects.every((o) => o.locked);
-  // A frame's Delete reads "Delete frame": what it holds stays.
-  const actions = useSelectionActions(edit ?? NO_SELECTION_ACTIONS, {
-    allLocked,
-    ...frameMenuOptions(objects),
-  });
+  const frameOptions = frameMenuOptions(objects);
+  const actions = useSelectionActions(edit ?? NO_SELECTION_ACTIONS, { allLocked, ...frameOptions });
   // Delete passes by what its user locked (lib/locked-background): with
   // only that selected it would do nothing, so it's off, and says why. A
   // live board's cards keep it, as it says where to change them.
@@ -248,10 +245,18 @@ export function SelectionActionBar() {
               />
             );
           case "delete":
+            // A frame's Delete leaves what it holds, which its name says to
+            // a screen reader and in its tooltip; the slot shows "Delete",
+            // as "Delete frame" is wider than it.
             return (
               <Slot
                 key={slot}
-                label={actions.delete.label}
+                label={
+                  frameOptions.frames === 0
+                    ? actions.delete.label
+                    : `${actions.delete.label}, ${frameOptions.frames === 1 ? "its" : "their"} contents stay`
+                }
+                name="Delete"
                 icon={actions.delete.icon}
                 destructive
                 disabled={nothingDeletes}
@@ -267,6 +272,7 @@ export function SelectionActionBar() {
 
 function Slot({
   label,
+  name = label,
   icon: Icon,
   title,
   popup,
@@ -276,8 +282,10 @@ function Slot({
   destructive = false,
   onClick,
 }: {
-  /** Its name: shown under the icon, and its aria-label. */
+  /** Its name: its aria-label, and shown under the icon unless `name` is given. */
   label: string;
+  /** A shorter name to show under the icon, where `label` wouldn't fit. */
+  name?: string;
   icon: LucideIcon;
   title?: string;
   /** It opens a sheet (Style, More), open now or not. */
@@ -298,7 +306,7 @@ function Slot({
       aria-expanded={popup ? popup.open : undefined}
       title={title ?? label}
       disabled={disabled}
-      data-selection-slot={label}
+      data-selection-slot={name}
       // A slot that opens a sheet takes focus, for the sheet to give back.
       onMouseDown={popup ? undefined : keepBoardFocus}
       onClick={onClick}
@@ -313,7 +321,7 @@ function Slot({
     >
       <Icon className="h-5 w-5" aria-hidden="true" />
       <span aria-hidden="true" className={S.name}>
-        {label}
+        {name}
       </span>
     </button>
   );
