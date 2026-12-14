@@ -8,13 +8,14 @@
  * double-click on its name tab or body renames the kanban, one on a
  * column's name renames that column (the board passes the point, and a
  * finger's double-tap on the names' band does too: lib/kanban-columns).
- * A Sprint board's name and columns are its sprint's (lib/live-boards):
- * neither opens here.
+ * Each column ends in "+ Add card", which makes a card in it with its
+ * title open. A Sprint board's name, columns and cards are its sprint's
+ * (lib/live-boards): it gets none of these.
  */
 
 import React, { useEffect, useRef, useState } from "react";
 import type { WhiteboardKanbanFrame, WhiteboardObject } from "@/lib/stores/workspace-types";
-import { KANBAN_HEADER_HIT_CLASS } from "../../lib/touch-hit";
+import { KANBAN_HEADER_HIT_CLASS, WORLD_ROW_TOUCH_HIT_CLASS } from "../../lib/touch-hit";
 import {
   KANBAN_HEADER_PX,
   columnLabel,
@@ -34,13 +35,19 @@ export function KanbanObject({
   object: o,
   selected,
   editing = false,
+  readOnly = false,
   onPointerDown,
   onDoubleClick,
   onCommitEdit,
   onMutate,
+  onAddCard,
 }: ObjectViewBaseProps & {
   object: WhiteboardKanbanFrame;
+  /** A viewer's board: no "+ Add card". */
+  readOnly?: boolean;
   onMutate?: (id: string, patch: Partial<WhiteboardObject>) => void;
+  /** "+ Add card" at the foot of column `col`. */
+  onAddCard?: (id: string, col: number) => void;
 }) {
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
   const plain = isPlainKanban(o);
@@ -223,6 +230,35 @@ export function KanbanObject({
               columnLabel(o, i)
             )}
           </div>
+          {plain && !readOnly && onAddCard && (
+            <button
+              type="button"
+              data-board-control
+              data-canvas-export-ignore="true"
+              className={`${WORLD_ROW_TOUCH_HIT_CLASS} opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100`}
+              aria-label={`Add card to ${columnLabel(o, i)}`}
+              title="Add card"
+              onPointerDown={stop}
+              onDoubleClick={stop}
+              onClick={() => onAddCard(o.id, i)}
+              style={{
+                position: "absolute",
+                left: i * colW + 6,
+                bottom: 6,
+                width: Math.max(0, colW - 12),
+                height: 24,
+                border: "1px dashed rgba(96, 165, 250, 0.5)",
+                borderRadius: 6,
+                background: "transparent",
+                color: "#93c5fd",
+                fontSize: 12,
+                fontFamily: "ui-sans-serif, system-ui, sans-serif",
+                cursor: "pointer",
+              }}
+            >
+              + Add card
+            </button>
+          )}
         </React.Fragment>
       ))}
       {o.locked && !editing && <LockBadge z={o.z} />}

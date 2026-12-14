@@ -2,10 +2,12 @@
 
 import { useCallback, type RefObject } from "react";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { selectToolStyles, useCanvasStore, type CanvasTool } from "../use-canvas-store";
 import { resetToolAfterUse } from "../lib/tool-catalog";
 import { canvasAuthor } from "../lib/canvas-author";
 import { makeForTool } from "../lib/create-object";
+import { withKanbanColumn } from "../lib/kanban-columns";
 import type { UndoToken } from "../use-undo-stack";
 
 /**
@@ -28,6 +30,8 @@ import type { UndoToken } from "../use-undo-stack";
  *
  * The object comes from lib/create-object, in the tool's remembered
  * style (a sticky in the colour last picked) and stamped with its maker.
+ * A card made in a plain kanban's column is in that column (its status
+ * and frameId), as one dropped there would be (lib/kanban-columns).
  *
  * `topZRef.current` is read directly so this stays O(1) — previously
  * a full `nextZAbove(objects)` scan ran on every click, which got
@@ -70,13 +74,22 @@ export function useAddObjectAt(params: {
       const make = kind ?? tool;
       // The one creation path (lib/create-object): this board, the next z,
       // its maker, and the tool's style as last picked.
-      const obj = makeForTool(
+      const made = makeForTool(
         { boardId, z: (topZRef.current ?? 0) + 1, author: canvasAuthor() },
         make,
         { x: worldX, y: worldY },
         selectToolStyles(useCanvasStore.getState()),
         { diagramKind: pickedDiagramShape }
       );
+      const obj =
+        made?.type === "card"
+          ? withKanbanColumn(
+              made,
+              (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+                (o) => o.boardId === boardId
+              )
+            )
+          : made;
       if (obj) {
         // Snapshot the PRE-creation slice, like every sibling mutation
         // hook does. `undo()` restores the whole board slice, so a

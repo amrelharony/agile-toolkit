@@ -47,6 +47,7 @@ import {
   type RotationState,
 } from "../use-canvas-store";
 import { liveDrop, type StoryMove } from "../lib/live-boards";
+import { columnIndexAt, kanbanAt, withKanbanColumn } from "../lib/kanban-columns";
 import { moveSprintStories } from "../lib/live-card-writer";
 import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
@@ -1988,17 +1989,7 @@ export function useCanvasPointerMachine(params: {
               if (!obj || obj.type !== "card") continue;
               const cx = obj.x + obj.w / 2;
               const cy = obj.y + obj.h / 2;
-              const kanban = objects
-                .filter(
-                  (o) =>
-                    o.type === "kanban" &&
-                    (!o.rotation || o.rotation === 0) &&
-                    cx >= o.x &&
-                    cx <= o.x + o.w &&
-                    cy >= o.y &&
-                    cy <= o.y + o.h
-                )
-                .sort((a, b) => b.z - a.z)[0];
+              const kanban = kanbanAt(objects, { x: cx, y: cy }) ?? undefined;
               // A live board's card is the story's view: a drop in another
               // column of its own Sprint board moves the story (with Undo),
               // and the board then lays the card out in that column. A drop
@@ -2011,13 +2002,8 @@ export function useCanvasPointerMachine(params: {
                 else liveNote ??= drop.note;
                 continue;
               }
-              if (kanban && kanban.type === "kanban" && kanban.columns.length > 0) {
-                const colWidth = kanban.w / kanban.columns.length;
-                const colIdx = Math.min(
-                  kanban.columns.length - 1,
-                  Math.max(0, Math.floor((cx - kanban.x) / colWidth))
-                );
-                const newStatus = kanban.columns[colIdx];
+              if (kanban && kanban.columns.length > 0) {
+                const newStatus = kanban.columns[columnIndexAt(kanban, cx)];
                 if (obj.status !== newStatus || obj.frameId !== kanban.id) {
                   cardUpdates.push({
                     ...obj,
@@ -2274,6 +2260,9 @@ export function useCanvasPointerMachine(params: {
               h: Math.max(drawing.h, MIN_H),
             } as WhiteboardObject;
           }
+          // A card made in a plain kanban's column is in it, as one
+          // dropped there would be (lib/kanban-columns).
+          committed = withKanbanColumn(committed, objects);
           const typesInto =
             committed.type === "sticky" || committed.type === "text" || committed.type === "card";
           // A kept tool's next note while one is being typed in: that edit

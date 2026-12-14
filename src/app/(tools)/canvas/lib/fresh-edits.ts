@@ -1,3 +1,4 @@
+import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { UndoToken } from "../use-undo-stack";
 
 /**
@@ -5,7 +6,8 @@ import type { UndoToken } from "../use-undo-stack";
  *
  * A sticky or a text box placed with its editor open (a click or a tap
  * with its tool, a chain's next sticky from Tab, Shift+Tab or Mod+Enter,
- * the + buttons, the phone's Next) is fresh until that edit ends. One
+ * the + buttons, the phone's Next), or a kanban column's new card (its
+ * "+ Add card"), is fresh until that edit ends. One
  * that ends empty goes again, and the step that made it with it while
  * that is still the newest undo step: a stray click with the Sticky tool,
  * or the last Tab of a chain, leaves nothing to delete and nothing to
@@ -28,6 +30,13 @@ export function isBlankText(text: string | null | undefined): boolean {
     .replace(/&nbsp;|&#160;|&#xa0;/gi, " ")
     .replace(ZERO_WIDTH, "");
   return bare.trim() === "";
+}
+
+/** The text a fresh note is typed into (a card's is its title), or null for a kind that never is. */
+export function freshText(o: WhiteboardObject): string | null {
+  if (o.type === "sticky" || o.type === "text") return o.content;
+  if (o.type === "card") return o.title;
+  return null;
 }
 
 /** The board's fresh notes: each with the undo step that made it. */

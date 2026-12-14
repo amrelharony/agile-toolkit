@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { rafThrottle } from "@/lib/utils/throttle";
 import { normalizedRect, rectUnion } from "@/lib/geometry/bbox";
@@ -121,6 +122,7 @@ import { DRAG_SLOP_PX, pastDragSlop } from "../lib/gesture-constants";
 import { localBoxToWorld, tableCellBox, titleTabBox } from "../lib/board-hit-test";
 import { tableFractions } from "../lib/table-edit";
 import { liveContainerOf } from "../lib/live-board-ids";
+import { isPlainKanban, kanbanCardSlot } from "../lib/kanban-columns";
 import { TIMER_STEP_SEC, timerAdd } from "../lib/timer-clock";
 import { useTimerAlarm } from "../hooks/use-timer-alarm";
 import { StyleSheet } from "./style-sheet";
@@ -1597,6 +1599,55 @@ export function WhiteboardCanvas({
 
   objectUseRef.current = onObjectUse;
 
+  // A plain kanban column's "+ Add card": a card under the column's last
+  // (the kanban grows to hold it, unless it's locked), in the column
+  // (its status and frameId), with its title open. Fresh, as a new sticky
+  // is: left blank, it goes again with its step (hooks/use-fresh-edits).
+  // The kanban's growing is a step of its own, before the card's, so a
+  // blank card going takes only its own step.
+  const onKanbanAddCard = useCallback(
+    (kanbanId: string, col: number) => {
+      if (readOnly) return;
+      const onBoard = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+        (o) => o.boardId === boardId
+      );
+      const k = onBoard.find((o) => o.id === kanbanId);
+      if (!k || k.type !== "kanban" || !isPlainKanban(k)) return;
+      if (col < 0 || col >= k.columns.length) return;
+      const { rect, growTo } = kanbanCardSlot(k, col, onBoard);
+      const card = makeCard({ boardId, z: claimNextZ(topZRef), author: canvasAuthor() }, rect, {
+        title: "",
+        status: k.columns[col],
+        frameId: k.id,
+      });
+      if (growTo !== null) {
+        pushSnapshot();
+        upsertMany([
+          { ...k, h: growTo, version: k.version + 1, updatedAt: new Date().toISOString() },
+        ]);
+      }
+      const token = pushSnapshot();
+      upsertMany([card]);
+      log(CANVAS_ACTIONS.OBJECT_ADDED, { id: card.id, type: "card" });
+      logActivity("added", "Created card");
+      fresh.mark(card.id, typeof token === "number" ? token : null);
+      setSelection([card.id]);
+      setEditingObjectId(card.id);
+    },
+    [
+      readOnly,
+      boardId,
+      topZRef,
+      pushSnapshot,
+      upsertMany,
+      log,
+      logActivity,
+      fresh,
+      setSelection,
+      setEditingObjectId,
+    ]
+  );
+
   // An edit's commit, through the fresh notes' gate: a new note committed
   // empty writes nothing, its edit only ends, and the note goes with it
   // there and then (in the press that ended it: see undoPressed).
@@ -2344,6 +2395,7 @@ export function WhiteboardCanvas({
         onCommitObjectEdit={commitObjectEdit}
         onObjectMutate={onObjectMutate}
         onObjectUse={onObjectUse}
+        onKanbanAddCard={readOnly ? undefined : onKanbanAddCard}
         onMindMapStructural={onMindMapStructural}
         onStickyNext={readOnly ? undefined : onStickyNext}
         stickyNextNeedsText={stickyNextNeedsText}

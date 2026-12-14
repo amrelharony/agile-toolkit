@@ -44,6 +44,15 @@ export const WORLD_TOUCH_HIT_PAIR_SECOND_CLASS =
   "pointer-coarse:before:absolute pointer-coarse:before:content-[''] pointer-coarse:before:left-[-2px] pointer-coarse:before:top-[calc((100%_-_max(100%,44px/var(--board-zoom,1)))/2)] pointer-coarse:before:h-[max(100%,44px/var(--board-zoom,1))] pointer-coarse:before:w-[max(100%_+_2px,44px/var(--board-zoom,1))]";
 
 /**
+ * A wide, short control in the world layer (a kanban column's "+ Add
+ * card"): its hit area TOUCH_HIT_PX tall on screen at the board's zoom,
+ * centred on its height, never under its own size, and as wide as it is.
+ * The 44 is TOUCH_HIT_PX.
+ */
+export const WORLD_ROW_TOUCH_HIT_CLASS =
+  "pointer-coarse:before:absolute pointer-coarse:before:content-[''] pointer-coarse:before:inset-x-0 pointer-coarse:before:top-[calc((100%_-_max(100%,44px/var(--board-zoom,1)))/2)] pointer-coarse:before:h-[max(100%,44px/var(--board-zoom,1))]";
+
+/**
  * Where a WORLD_TOUCH_HIT_PAIR takes a finger's presses, on screen: `pair`
  * (the two buttons and their gap, on screen) grown about its middle as
  * their hit areas grow it, each TOUCH_HIT_PX wide from the gap's middle

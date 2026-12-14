@@ -61,6 +61,8 @@ interface ObjectRendererProps {
    * board's onObjectUse, which a locked one still takes (lib/widget-use).
    * Falls back to onMutate. */
   onUse?: (id: string, patch: Partial<WhiteboardObject>) => void;
+  /** A plain kanban column's "+ Add card". */
+  onAddCard?: (kanbanId: string, col: number) => void;
   /** Current user id — passed to voting widget so it knows which
    * vote belongs to "me". */
   selfId?: string;
@@ -104,6 +106,7 @@ function ObjectRendererImpl({
   onCommitEdit,
   onMutate,
   onUse,
+  onAddCard,
   selfId,
   readOnly = false,
   onMindMapStructural,
@@ -276,10 +279,12 @@ function ObjectRendererImpl({
           object={o}
           selected={selected}
           editing={editing ?? false}
+          readOnly={readOnly}
           onPointerDown={onPointerDown}
           onDoubleClick={onDoubleClick}
           onCommitEdit={onCommitEdit}
           onMutate={onMutate}
+          onAddCard={onAddCard}
         />
       );
 

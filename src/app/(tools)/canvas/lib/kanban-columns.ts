@@ -1,20 +1,32 @@
-import type { Vec2 } from "@/lib/geometry/bbox";
-import type { WhiteboardKanbanFrame, WhiteboardObject } from "@/lib/stores/workspace-types";
+import type { Rect, Vec2 } from "@/lib/geometry/bbox";
+import type {
+  WhiteboardCard,
+  WhiteboardKanbanFrame,
+  WhiteboardObject,
+} from "@/lib/stores/workspace-types";
 import { MAX_SHORT_LEN } from "@/lib/whiteboard/object-validator";
 import { isSprintBoard } from "./live-board-ids";
+import { CARD_DEFAULT } from "./create-object";
 import { TOUCH_HIT_PX } from "./touch-hit";
 
 /**
- * A plain kanban's columns: which one a point is in, and its columns
- * renamed, added and taken away. A card is in a column by its `status`
- * (the column's key) and its `frameId` (the kanban's id); cards sit where
- * people put them, since a plain kanban lays nothing out. A Sprint
- * board's columns are its sprint's (lib/live-boards): it keeps its own
- * flow, and none of this changes it.
+ * A plain kanban's columns: which one a point or a card is in, where its
+ * "+ Add card" puts the next card, and its columns renamed, added and
+ * taken away. A card is in a column by its `status` (the column's key)
+ * and its `frameId` (the kanban's id); cards sit where people put them,
+ * since a plain kanban lays nothing out. A Sprint board's columns are its
+ * sprint's (lib/live-boards): it keeps its own flow, and none of this
+ * changes it.
  */
 
 /** The band of column names along a kanban's top, world px: a double-click there renames that column. */
 export const KANBAN_HEADER_PX = 28;
+/** The room at a column's foot for its "+ Add card", world px. */
+export const KANBAN_FOOT_PX = 40;
+/** The gap between cards stacked in a column, and around them, world px. */
+export const KANBAN_CARD_GAP = 12;
+/** A card made by "+ Add card": as wide as the column allows, up to a card's own width. */
+export const KANBAN_CARD_H = 88;
 /** Most columns a kanban saves (the validator's cap). */
 export const KANBAN_MAX_COLUMNS = 20;
 
@@ -43,6 +55,50 @@ export function columnLabel(k: WhiteboardKanbanFrame, i: number): string {
 }
 
 /**
+ * The topmost kanban whose box holds `at`, or null. Rotated ones are left
+ * out (their box isn't what's drawn), and with `plainOnly` so are Sprint
+ * boards.
+ */
+export function kanbanAt(
+  objects: readonly WhiteboardObject[],
+  at: Vec2,
+  opts: { plainOnly?: boolean } = {}
+): WhiteboardKanbanFrame | null {
+  let top: WhiteboardKanbanFrame | null = null;
+  for (const o of objects) {
+    if (o.type !== "kanban" || (o.rotation && o.rotation !== 0)) continue;
+    if (opts.plainOnly && !isPlainKanban(o)) continue;
+    if (at.x < o.x || at.x > o.x + o.w || at.y < o.y || at.y > o.y + o.h) continue;
+    if (top === null || o.z > top.z) top = o;
+  }
+  return top;
+}
+
+/**
+ * The column a new card made at `rect` joins: the plain kanban and column
+ * its centre falls in, as a drop there would put it. Null outside any.
+ */
+export function kanbanColumnFor(
+  rect: Rect,
+  objects: readonly WhiteboardObject[]
+): { status: string; frameId: string } | null {
+  const centre = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
+  const k = kanbanAt(objects, centre, { plainOnly: true });
+  if (!k || k.columns.length === 0) return null;
+  return { status: k.columns[columnIndexAt(k, centre.x)], frameId: k.id };
+}
+
+/** A new card with the column it's made in, or as it was outside any. */
+export function withKanbanColumn<T extends WhiteboardObject>(
+  card: T,
+  objects: readonly WhiteboardObject[]
+): T {
+  if (card.type !== "card") return card;
+  const column = kanbanColumnFor(card, objects);
+  return column ? { ...card, ...column } : card;
+}
+
+/**
  * What a double-click or double-tap at `at` on kanban `k` edits: a
  * column's name in its band of names, else the kanban's. At `zoom` the
  * band is as tall as a finger's grip on it (KANBAN_HEADER_HIT_CLASS).
@@ -53,6 +109,43 @@ export function kanbanPartAt(k: WhiteboardKanbanFrame, at: Vec2, zoom = 1): "nam
   const x = at.x - k.x;
   if (k.columns.length === 0 || y < 0 || y >= band || x < 0 || x > k.w) return "name";
   return columnIndexAt(k, at.x);
+}
+
+/** The cards whose centre is in column `col` of `k`. */
+function cardsInColumn(
+  k: WhiteboardKanbanFrame,
+  col: number,
+  objects: readonly WhiteboardObject[]
+): WhiteboardCard[] {
+  const w = columnWidth(k);
+  const left = k.x + col * w;
+  return objects.filter((o): o is WhiteboardCard => {
+    if (o.type !== "card") return false;
+    const cx = o.x + o.w / 2;
+    const cy = o.y + o.h / 2;
+    return cx >= left && cx < left + w && cy >= k.y && cy <= k.y + k.h;
+  });
+}
+
+/**
+ * Where "+ Add card" puts column `col`'s next card: under the column's
+ * lowest card (or under its name, the first), as wide as the column
+ * allows. `growTo` is the kanban's new height when the card would reach
+ * its foot (the "+ Add card" row), or null; a locked kanban never grows.
+ */
+export function kanbanCardSlot(
+  k: WhiteboardKanbanFrame,
+  col: number,
+  objects: readonly WhiteboardObject[]
+): { rect: Rect; growTo: number | null } {
+  const colW = columnWidth(k);
+  const w = Math.max(40, Math.min(CARD_DEFAULT.w, colW - 2 * KANBAN_CARD_GAP));
+  const cards = cardsInColumn(k, col, objects);
+  const lowest = cards.reduce((max, c) => Math.max(max, c.y + c.h), -Infinity);
+  const y = cards.length > 0 ? lowest + KANBAN_CARD_GAP : k.y + KANBAN_HEADER_PX + 4;
+  const rect = { x: k.x + col * colW + (colW - w) / 2, y, w, h: KANBAN_CARD_H };
+  const needed = rect.y + rect.h + KANBAN_FOOT_PX - k.y;
+  return { rect, growTo: needed > k.h && !k.locked ? needed : null };
 }
 
 /** Every column's name, written out (the keys' own where none was given). */

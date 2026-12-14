@@ -60,6 +60,8 @@ export function CanvasWorldLayer(props: {
   onObjectMutate: (id: string, patch: Partial<WhiteboardObject>) => void;
   /** A widget's own buttons (ObjectRenderer's onUse). */
   onObjectUse?: (id: string, patch: Partial<WhiteboardObject>) => void;
+  /** A plain kanban column's "+ Add card" (ObjectRenderer's onAddCard). */
+  onKanbanAddCard?: (kanbanId: string, col: number) => void;
   onMindMapStructural?: (
     id: string,
     action: "child" | "sibling" | "promote",
@@ -91,6 +93,7 @@ export function CanvasWorldLayer(props: {
     onCommitObjectEdit,
     onObjectMutate,
     onObjectUse,
+    onKanbanAddCard,
     onMindMapStructural,
     onStickyNext,
     stickyNextNeedsText,
@@ -186,6 +189,7 @@ export function CanvasWorldLayer(props: {
                 onCommitEdit={onCommitObjectEdit}
                 onMutate={onObjectMutate}
                 onUse={onObjectUse}
+                onAddCard={onKanbanAddCard}
                 onMindMapStructural={onMindMapStructural}
                 onStickyNext={onStickyNext}
                 stickyNextNeedsText={stickyNextNeedsText}
@@ -207,6 +211,7 @@ export function CanvasWorldLayer(props: {
                 onCommitEdit={onCommitObjectEdit}
                 onMutate={onObjectMutate}
                 onUse={onObjectUse}
+                onAddCard={onKanbanAddCard}
                 onMindMapStructural={onMindMapStructural}
                 onStickyNext={onStickyNext}
                 stickyNextNeedsText={stickyNextNeedsText}

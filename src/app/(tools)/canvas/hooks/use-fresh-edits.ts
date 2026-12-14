@@ -5,7 +5,7 @@ import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import type { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { useCanvasStore } from "../use-canvas-store";
-import { createFreshEdits, isBlankText, type FreshEdits } from "../lib/fresh-edits";
+import { createFreshEdits, freshText, isBlankText, type FreshEdits } from "../lib/fresh-edits";
 import type { UndoToken } from "../use-undo-stack";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
@@ -77,13 +77,8 @@ export function useFreshEdits(params: {
         const note = (useWorkspaceStore.getState().whiteboardObjects ?? []).find(
           (o) => o.id === id
         );
-        if (
-          !note ||
-          (note.type !== "sticky" && note.type !== "text") ||
-          !isBlankText(note.content)
-        ) {
-          return false;
-        }
+        const text = note ? freshText(note) : null;
+        if (!note || text === null || !isBlankText(text)) return false;
         const { removeMany, pushSnapshot, discardSnapshot, log, logActivity } = paramsRef.current;
         if (!discardSnapshot(token)) pushSnapshot();
         removeMany([id]);
