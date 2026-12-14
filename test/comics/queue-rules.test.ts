@@ -50,6 +50,8 @@ function story(ep: number, releaseAt: string | null = null, alt = "Shown."): Own
       },
     ],
     sharePath: ART,
+    coverPath: null,
+    tryAction: null,
     bookPage: null,
     releaseAt,
     firstReleasedAt: null,
@@ -106,6 +108,12 @@ describe("a story's summary for the owner's list", () => {
     const empty = toOwnerSummary({ ...story(31), panels: [] });
     expect(empty).toMatchObject({ panelCount: 0, artComplete: false, cover: null });
     expect(empty.problemCount).toBe(1);
+  });
+
+  it("shows the story's cover card when it has one, ahead of panel 1", () => {
+    const COVER = "00000000-0000-4000-8000-000000000009.webp";
+    expect(toOwnerSummary({ ...story(31), coverPath: COVER }).cover).toBe(COVER);
+    expect(toOwnerSummary({ ...story(31), coverPath: COVER, panels: [] }).cover).toBe(COVER);
   });
 });
 

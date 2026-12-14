@@ -52,6 +52,8 @@ function story(over: Partial<OwnerStory> = {}): OwnerStory {
     themes: [],
     panels: [],
     sharePath: null,
+    coverPath: null,
+    tryAction: null,
     bookPage: null,
     releaseAt: null,
     firstReleasedAt: null,

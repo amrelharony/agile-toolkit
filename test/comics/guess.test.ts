@@ -84,10 +84,12 @@ import {
   parseTap,
   readGuess,
   readGuessDraft,
+  readTryAction,
   shares,
   tapCounts,
 } from "@/lib/comics/guess";
 import { getStoryGuess } from "@/lib/comics/store";
+import { STORY_LIMITS } from "@/lib/comics/story-input";
 
 const G = {
   question: "What happens next?",
@@ -162,6 +164,13 @@ describe("what the portal may send", () => {
       ok: false,
       field: "tryAction",
     });
+  });
+
+  it("holds the line to the same limit here as on the story's own routes", () => {
+    expect(TRY_ACTION_MAX).toBe(400);
+    expect(STORY_LIMITS.tryAction).toBe(TRY_ACTION_MAX);
+    expect(readTryAction("x".repeat(TRY_ACTION_MAX))).toHaveLength(TRY_ACTION_MAX);
+    expect(readTryAction("x".repeat(TRY_ACTION_MAX + 1))).toBeNull();
   });
 
   it("passes a tool on only when one is sent, and only a main tool", () => {
@@ -379,7 +388,8 @@ describe("migration 0035", () => {
     expect(sql).toContain(
       `jsonb_array_length(guess -> 'options') between ${GUESS_LIMITS.minOptions} and ${GUESS_LIMITS.maxOptions}`
     );
-    expect(sql).toContain(`char_length(try_action) between 1 and ${TRY_ACTION_MAX}`);
+    // 0035's own limit. 0043 raised it, to TRY_ACTION_MAX (test/comics/migration-0043.test.ts).
+    expect(sql).toContain("char_length(try_action) between 1 and 160");
   });
 
   it("counts only weekly stories, two kinds, four choices at most", () => {

@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { FIRST_WEEKLY_EP, MAX_EP, parseEp } from "@/lib/comics/entry";
+import { TRY_ACTION_MAX } from "@/lib/comics/guess";
 import { ART_PATH } from "@/lib/comics/story-input";
 
 const sql = readFileSync(
@@ -47,9 +48,12 @@ describe("migration 0043", () => {
     expect(parseEp(String(MAX_EP + 1))).toBeNull();
   });
 
-  it("lets Try this week run to 400 characters", () => {
+  it("lets Try this week run to 400 characters, as the code does", () => {
+    expect(TRY_ACTION_MAX).toBe(400);
     expect(statements).toMatch(
-      /add constraint comic_stories_try_action_check check \(\s*try_action is null or char_length\(try_action\) between 1 and 400\s*\)/
+      new RegExp(
+        `add constraint comic_stories_try_action_check check \\(\\s*try_action is null or char_length\\(try_action\\) between 1 and ${TRY_ACTION_MAX}\\s*\\)`
+      )
     );
   });
 

@@ -34,6 +34,14 @@ export interface OwnerStory {
   themes: string[];
   panels: StoredPanel[];
   sharePath: string | null;
+  /**
+   * The 768 x 403 card cut from the same crop as the share image (migration
+   * 0043). Set only for a story whose share image is composed from its strip,
+   * so it also says the share image isn't panel 1's and mustn't be remade from it.
+   */
+  coverPath: string | null;
+  /** "Try this week", the line under the field note (lesson). Null when there's none. */
+  tryAction: string | null;
   bookPage: number | null;
   /** Null is a draft; a future time is scheduled; a past one is released. */
   releaseAt: string | null;
@@ -52,14 +60,23 @@ export interface StoryFields {
   themes: string[];
   panels: StoredPanel[];
   sharePath: string | null;
+  coverPath: string | null;
+  /** Null or "" clears it. At most STORY_LIMITS.tryAction characters. */
+  tryAction: string | null;
   bookPage: number | null;
 }
 
 export const STORY_LIMITS = {
   sourceId: 40,
   title: 120,
-  lesson: 400,
+  /** A weekly edition's field note runs 50 to 80 words. */
+  lesson: 800,
   squadQuestion: 400,
+  /**
+   * TRY_ACTION_MAX in guess.ts, which test/comics/guess.test.ts holds this to.
+   * Not imported from there: guess.ts brings the tools catalog with it.
+   */
+  tryAction: 400,
   castNames: 40,
   castName: 60,
   panels: 12,
@@ -199,6 +216,17 @@ export function parseStoryFields(
       if (b.sharePath !== null && !isArtPath(b.sharePath)) return { ok: false, field: "sharePath" };
       fields.sharePath = b.sharePath;
     }
+    if (b.coverPath !== undefined) {
+      if (b.coverPath !== null && !isArtPath(b.coverPath)) return { ok: false, field: "coverPath" };
+      fields.coverPath = b.coverPath;
+    }
+    if (b.tryAction !== undefined) {
+      // Cleaned as readTryAction cleans it; the column takes no empty line.
+      fields.tryAction =
+        b.tryAction === null
+          ? null
+          : text(b.tryAction, STORY_LIMITS.tryAction, "tryAction") || null;
+    }
     if (b.bookPage !== undefined) {
       const page = b.bookPage;
       const valid =
@@ -277,7 +305,7 @@ export interface OwnerStorySummary {
   problemCount: number;
   /** unreviewedPanels(story). */
   unreviewedCount: number;
-  /** The first panel's small image, or null when it has none yet. */
+  /** The story's cover card, else the first panel's small image, or null with neither yet. */
   cover: string | null;
   themes: string[];
 }
@@ -296,7 +324,7 @@ export function toOwnerSummary(story: OwnerStory): OwnerStorySummary {
     hasShare: Boolean(story.sharePath),
     problemCount: publishProblems(story).length,
     unreviewedCount: unreviewedPanels(story),
-    cover: story.panels[0]?.pathSmall || null,
+    cover: story.coverPath || story.panels[0]?.pathSmall || null,
     themes: story.themes,
   };
 }
@@ -388,14 +416,25 @@ export interface StoryRow {
   themes: unknown;
   panels: unknown;
   share_path: string | null;
+  /** Migration 0043. */
+  cover_path?: string | null;
+  /** Migration 0035. */
+  try_action?: unknown;
   book_page: number | null;
   release_at: string | null;
   first_released_at: string | null;
   updated_at: string;
 }
 
+/** A stored "Try this week", as readTryAction in guess.ts reads it: whole, or null. */
+function storedLine(raw: unknown): string | null {
+  if (!isString(raw)) return null;
+  const line = clean(raw);
+  return line && line.length <= STORY_LIMITS.tryAction ? line : null;
+}
+
 export const OWNER_STORY_COLUMNS =
-  "ep,collection,source_id,title,lesson,squad_question,cast_names,themes,panels,share_path,book_page,release_at,first_released_at,updated_at";
+  "ep,collection,source_id,title,lesson,squad_question,cast_names,themes,panels,share_path,cover_path,try_action,book_page,release_at,first_released_at,updated_at";
 
 export function toOwnerStory(row: StoryRow): OwnerStory {
   return {
@@ -409,6 +448,8 @@ export function toOwnerStory(row: StoryRow): OwnerStory {
     themes: strings(row.themes),
     panels: toStoredPanels(row.panels),
     sharePath: row.share_path,
+    coverPath: isArtPath(row.cover_path) ? row.cover_path : null,
+    tryAction: storedLine(row.try_action),
     bookPage: row.book_page,
     releaseAt: row.release_at,
     firstReleasedAt: row.first_released_at ?? null,
@@ -427,6 +468,8 @@ export function storyFieldsToRow(fields: Partial<StoryFields>): Record<string, u
   if (fields.themes !== undefined) row.themes = fields.themes;
   if (fields.panels !== undefined) row.panels = fields.panels;
   if (fields.sharePath !== undefined) row.share_path = fields.sharePath;
+  if (fields.coverPath !== undefined) row.cover_path = fields.coverPath;
+  if (fields.tryAction !== undefined) row.try_action = fields.tryAction;
   if (fields.bookPage !== undefined) row.book_page = fields.bookPage;
   return row;
 }

@@ -87,7 +87,10 @@ export const PATCH = ownerRoute<Params>(async ({ req, admin, params }) => {
   if (error) return refuse(503, "service_unavailable");
   if (!data) return refuse(404, "not_found");
 
-  revalidateComics([ep]);
+  // No page shows a draft, so an edit to one that stays a draft changes nothing
+  // a reader sees, and an import makes several to each of its stories. A
+  // scheduled story still refreshes: VIP readers can open it early.
+  if (story.releaseAt || data.release_at) revalidateComics([ep]);
   const kept = new Set(artPaths(merged));
   return answer({
     story: toOwnerStory(data),

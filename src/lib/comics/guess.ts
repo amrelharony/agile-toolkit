@@ -35,8 +35,12 @@ export const GUESS_LIMITS = {
   note: 280,
 } as const;
 
-/** Mirrors comic_stories_try_action_check. */
-export const TRY_ACTION_MAX = 160;
+/**
+ * Mirrors comic_stories_try_action_check: 160 in migration 0035, 400 since
+ * 0043, for the weekly editions' longer "Try this week" lines. The story's own
+ * routes hold it to STORY_LIMITS.tryAction, the same number.
+ */
+export const TRY_ACTION_MAX = 400;
 
 /** Under the database's 4,000 bytes, with room for how jsonb spaces what it stores. */
 export const GUESS_MAX_BYTES = 3_500;

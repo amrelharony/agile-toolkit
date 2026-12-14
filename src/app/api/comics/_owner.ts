@@ -205,9 +205,14 @@ export async function missingArt(
   }
 }
 
-/** Every storage file a story points at. */
-export function artPaths(story: Pick<OwnerStory, "panels" | "sharePath">): string[] {
+/**
+ * Every storage file a story points at, once each: a narrow panel's two sizes
+ * are one file. The Unused art sweep deletes whatever no story lists here, so a
+ * file a story uses and this leaves out would be deleted from under it.
+ */
+export function artPaths(story: Pick<OwnerStory, "panels" | "sharePath" | "coverPath">): string[] {
   const paths = story.panels.flatMap((p) => [p.pathFull, p.pathSmall]);
   if (story.sharePath) paths.push(story.sharePath);
-  return paths.filter(Boolean);
+  if (story.coverPath) paths.push(story.coverPath);
+  return Array.from(new Set(paths.filter(Boolean)));
 }

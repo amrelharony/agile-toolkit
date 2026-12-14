@@ -531,13 +531,79 @@ describe("creating a story", () => {
     expect(created.ep).toBe(41);
     expect(created.collection).toBe("weekly");
     expect(created.releaseAt).toBeNull();
-    expect(h.revalidated).toContain("/comics/ep/41");
+    // No page shows a draft, so nothing needs refreshing: an import makes 1,600.
+    expect(h.revalidated).toEqual([]);
   });
 
   it("refuses a field over its limit", async () => {
     const res = await call(stories.POST, req("POST", "/", { title: "x".repeat(121) }));
     expect(res.status).toBe(400);
     expect((await res.json()).field).toBe("title");
+    expect(h.writes).toEqual([]);
+  });
+
+  it("takes a field note of up to 800 characters, and no more", async () => {
+    const long = await call(stories.POST, req("POST", "/", { lesson: "x".repeat(801) }));
+    expect(long.status).toBe(400);
+    expect((await long.json()).field).toBe("lesson");
+    const res = await call(stories.POST, req("POST", "/", { lesson: "x".repeat(800) }));
+    expect(res.status).toBe(201);
+  });
+
+  it("saves an edition's Try this week line and its cover with the story", async () => {
+    const res = await call(
+      stories.POST,
+      req("POST", "/", {
+        ep: 1002,
+        sourceId: "AAW-976",
+        title: "Total Transparency",
+        tryAction: "  Audit one logging pipeline.\u0000 ",
+        coverPath: ART(5),
+        sharePath: ART(4),
+        panels: [panel()],
+      })
+    );
+    expect(res.status).toBe(201);
+    const { story: created } = (await res.json()) as { story: OwnerStory };
+    expect(created).toMatchObject({
+      ep: 1002,
+      tryAction: "Audit one logging pipeline.",
+      coverPath: ART(5),
+      sharePath: ART(4),
+    });
+    expect(h.rows[0]).toMatchObject({
+      try_action: "Audit one logging pipeline.",
+      cover_path: ART(5),
+    });
+    // The cover is art like any other: it has to be in storage.
+    expect(h.existsCalls).toContain(ART(5));
+  });
+
+  it("takes a Try this week line of up to 400 characters, and an empty one as none", async () => {
+    const at = await call(stories.POST, req("POST", "/", { tryAction: "x".repeat(400) }));
+    expect(at.status).toBe(201);
+    const blank = await call(stories.POST, req("POST", "/", { tryAction: "   " }));
+    expect(((await blank.json()) as { story: OwnerStory }).story.tryAction).toBeNull();
+    expect(h.rows.at(-1)!.try_action).toBeNull();
+  });
+
+  it.each([
+    ["a Try line over 400 characters", { tryAction: "x".repeat(401) }, "tryAction"],
+    ["a Try line that isn't text", { tryAction: 7 }, "tryAction"],
+    ["a cover no upload URL could have handed out", { coverPath: "../cover.webp" }, "coverPath"],
+    ["a cover that isn't a path", { coverPath: true }, "coverPath"],
+  ])("refuses %s", async (_label, body, field) => {
+    const res = await call(stories.POST, req("POST", "/", { title: "T", ...body }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).field).toBe(field);
+    expect(h.writes).toEqual([]);
+  });
+
+  it("refuses a cover that isn't in storage", async () => {
+    h.missing = new Set([ART(5)]);
+    const res = await call(stories.POST, req("POST", "/", { title: "T", coverPath: ART(5) }));
+    expect(res.status).toBe(409);
+    expect((await res.json()).paths).toEqual([ART(5)]);
     expect(h.writes).toEqual([]);
   });
 
@@ -728,6 +794,94 @@ describe("editing", () => {
     await call(story.PATCH, req("PATCH", "/", { sourceId: "other", bookPage: 9 }), { ep: "27" });
     expect(h.rows[0].source_id).toBe("AAW-N001");
     expect(h.rows[0].book_page).toBeNull();
+  });
+
+  it("saves a composed share image and its cover, checking only those", async () => {
+    h.rows = [row(27)];
+    const res = await call(
+      story.PATCH,
+      req("PATCH", "/", { sharePath: ART(7), coverPath: ART(8) }),
+      { ep: "27" }
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { story: OwnerStory; replacedPaths: string[] };
+    expect(body.story).toMatchObject({ sharePath: ART(7), coverPath: ART(8) });
+    expect(body.replacedPaths).toEqual([ART(3)]);
+    expect(h.existsCalls.sort()).toEqual([ART(7), ART(8)].sort());
+    expect(h.rows[0]).toMatchObject({ share_path: ART(7), cover_path: ART(8) });
+  });
+
+  it("refuses a cover whose file has gone", async () => {
+    h.rows = [row(27)];
+    h.missing = new Set([ART(8)]);
+    const res = await call(story.PATCH, req("PATCH", "/", { coverPath: ART(8) }), { ep: "27" });
+    expect(res.status).toBe(409);
+    expect((await res.json()).paths).toEqual([ART(8)]);
+    expect(h.writes).toEqual([]);
+  });
+
+  it("edits, clears and checks the Try this week line", async () => {
+    h.rows = [row(27, { try_action: "Old line.", cover_path: ART(5) })];
+    const edited = await call(story.PATCH, req("PATCH", "/", { tryAction: "New line." }), {
+      ep: "27",
+    });
+    expect(((await edited.json()) as { story: OwnerStory }).story).toMatchObject({
+      tryAction: "New line.",
+      coverPath: ART(5),
+    });
+    await call(story.PATCH, req("PATCH", "/", { tryAction: null }), { ep: "27" });
+    expect(h.rows[0].try_action).toBeNull();
+    const long = await call(story.PATCH, req("PATCH", "/", { tryAction: "x".repeat(401) }), {
+      ep: "27",
+    });
+    expect(long.status).toBe(400);
+    expect((await long.json()).field).toBe("tryAction");
+  });
+
+  it("leaves the line and the cover alone when an edit doesn't name them", async () => {
+    h.rows = [row(27, { try_action: "Keep me.", cover_path: ART(5) })];
+    await call(story.PATCH, req("PATCH", "/", { title: "New" }), { ep: "27" });
+    expect(h.rows[0]).toMatchObject({ try_action: "Keep me.", cover_path: ART(5) });
+    const update = h.writes.find((w) => w.op === "update")!.value as Record<string, unknown>;
+    expect(update).not.toHaveProperty("try_action");
+    expect(update).not.toHaveProperty("cover_path");
+  });
+
+  it("lists a replaced cover for clean-up, and a narrow panel's one file once", async () => {
+    h.rows = [
+      row(27, { cover_path: ART(5), panels: [panel({ pathFull: ART(1), pathSmall: ART(1) })] }),
+    ];
+    const res = await call(
+      story.PATCH,
+      req("PATCH", "/", {
+        coverPath: ART(6),
+        panels: [panel({ pathFull: ART(8), pathSmall: ART(8) })],
+      }),
+      { ep: "27" }
+    );
+    expect((await res.json()).replacedPaths).toEqual([ART(1), ART(5)]);
+  });
+});
+
+describe("refreshing pages after an edit", () => {
+  const edit = (ep: number) =>
+    call(story.PATCH, req("PATCH", "/", { title: "New" }), { ep: String(ep) });
+
+  it("refreshes nothing for a draft that stays a draft, as an import's saves are", async () => {
+    h.rows = [row(27), row(28, { first_released_at: PAST })];
+    await edit(27);
+    // Once out, now unpublished: still no page shows it.
+    await edit(28);
+    expect(h.revalidated).toEqual([]);
+  });
+
+  it.each([
+    ["scheduled, which VIP readers can open early", FUTURE],
+    ["released", PAST],
+  ])("refreshes a story that's %s", async (_label, releaseAt) => {
+    h.rows = [row(27, { release_at: releaseAt })];
+    await edit(27);
+    expect(h.revalidated).toEqual(expect.arrayContaining(["/comics", "/comics/ep/27"]));
   });
 });
 
@@ -995,6 +1149,19 @@ describe("unused art", () => {
       { name: ART(7), created_at: OLD },
     ];
     const res = await call(unused.POST, req("POST", "/", { paths: [ART(1), ART(7)] }));
+    expect((await res.json()).removed).toBe(1);
+    expect(h.removed).toEqual([[ART(7)]]);
+  });
+
+  it("never lists or deletes a story's cover", async () => {
+    h.rows = [row(27, { cover_path: ART(5) })];
+    h.bucket = [
+      { name: ART(5), created_at: OLD },
+      { name: ART(7), created_at: OLD },
+    ];
+    const listed = await call(unused.GET, req("GET", "/"));
+    expect((await listed.json()).files.map((f: { path: string }) => f.path)).toEqual([ART(7)]);
+    const res = await call(unused.POST, req("POST", "/", { paths: [ART(5), ART(7)] }));
     expect((await res.json()).removed).toBe(1);
     expect(h.removed).toEqual([[ART(7)]]);
   });

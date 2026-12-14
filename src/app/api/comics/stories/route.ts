@@ -74,6 +74,7 @@ export const POST = ownerRoute(async ({ req, admin }) => {
   const paths = artPaths({
     panels: parsed.fields.panels ?? [],
     sharePath: parsed.fields.sharePath ?? null,
+    coverPath: parsed.fields.coverPath ?? null,
   });
   if (paths.length > 0) {
     const missing = await missingArt(admin, paths);
@@ -95,6 +96,8 @@ export const POST = ownerRoute(async ({ req, admin }) => {
   if (error?.code === UNIQUE_VIOLATION) return refuse(409, "taken");
   if (error || !data) return refuse(503, "service_unavailable");
 
-  revalidateComics([ep]);
+  // A new story is a draft, and no page shows a draft, so there's nothing to
+  // refresh. An import makes well over a thousand of them.
+  if (data.release_at) revalidateComics([ep]);
   return answer({ story: toOwnerStory(data) }, 201);
 });
