@@ -1,5 +1,6 @@
 import type { Rect, Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardFrame, WhiteboardObject } from "@/lib/stores/workspace-types";
+import { translateFlatPoints } from "@/lib/whiteboard/freehand";
 import { gridLayout, readingRows, TIDY_GAP, type TidyNode } from "@/lib/whiteboard/layout";
 import { isLiveChild, isStoryMapBoard } from "./live-board-ids";
 
@@ -193,6 +194,74 @@ export function withFrameIds<T extends WhiteboardObject>(
 ): T[] {
   const byId = byIdOf(board);
   return objects.map((o) => withFrameId(o, board, byId));
+}
+
+/** Between a frame's copy and the frame or kanban it's set beside. */
+const BESIDE_GAP = 32;
+
+const isBox = (o: WhiteboardObject) => o.type === "frame" || o.type === "kanban";
+
+const overlaps = (a: Rect, b: Rect) =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** `o` moved by (dx, dy); a freehand's ink with its box. */
+function shifted<T extends WhiteboardObject>(o: T, dx: number, dy: number): T {
+  return o.type === "freehand"
+    ? { ...o, x: o.x + dx, y: o.y + dy, points: translateFlatPoints(o.points, dx, dy) }
+    : { ...o, x: o.x + dx, y: o.y + dy };
+}
+
+/**
+ * Copies `made` (a duplicate's or a paste's, `offset` from their
+ * originals) set clear of the frames and kanbans on `board` (the board
+ * without them): as they are when no frame among them lands on one, else
+ * level with their originals and to the right of what's in the way, as
+ * the next column. A frame's copy over its original would be the topmost
+ * frame there, and take everything the original holds.
+ */
+export function besideFrames<T extends WhiteboardObject>(
+  made: readonly T[],
+  board: readonly WhiteboardObject[],
+  offset: Vec2
+): T[] {
+  const boxes = made.filter(isBox);
+  if (boxes.length === 0) return [...made];
+  const mine = new Set(made.map((o) => o.id));
+  const others = board.filter((o) => isBox(o) && !mine.has(o.id));
+  const inWay = (dx: number, dy: number) =>
+    others.filter((b) =>
+      boxes.some((r) => overlaps({ x: r.x + dx, y: r.y + dy, w: r.w, h: r.h }, b))
+    );
+  if (inWay(0, 0).length === 0) return [...made];
+  const left = Math.min(...boxes.map((r) => r.x));
+  const dy = -offset.y;
+  let dx = -offset.x;
+  // Each step clears all it met, so one per frame or kanban at most.
+  for (let step = 0; step <= others.length; step++) {
+    const hit = inWay(dx, dy);
+    if (hit.length === 0) break;
+    dx = Math.max(...hit.map((b) => b.x + b.w)) + BESIDE_GAP - left;
+  }
+  return made.map((o) => shifted(o, dx, dy));
+}
+
+/**
+ * Copies `made` (a paste's or a duplicate's, stacked over all of `board`,
+ * the board without them) as they land: each frame among them under what
+ * it holds and the frames it lands round, as one drawn there (newFrameZ),
+ * then each in the frame it's in (its frameId).
+ */
+export function placedCopies<T extends WhiteboardObject>(
+  made: readonly T[],
+  board: readonly WhiteboardObject[]
+): T[] {
+  const out = [...made];
+  out.forEach((o, i) => {
+    if (!isHoldingFrame(o)) return;
+    const z = newFrameZ(o, [...board, ...out]);
+    if (z !== o.z) out[i] = { ...o, z };
+  });
+  return withFrameIds(out, [...board, ...out]);
 }
 
 /**

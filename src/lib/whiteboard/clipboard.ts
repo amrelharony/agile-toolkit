@@ -17,7 +17,8 @@ import { translateFlatPoints } from "./freehand";
 import { withAuthor, type ObjectAuthor } from "./object-author";
 
 const SCHEMA = "agile-toolkit/canvas-clipboard/v1";
-const PASTE_OFFSET = 24;
+/** How far a paste or a duplicate lands from its original, each way. */
+export const PASTE_OFFSET = 24;
 
 /**
  * Stable whiteboard-object id helper. Shared across clipboard /

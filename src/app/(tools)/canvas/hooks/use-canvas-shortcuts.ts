@@ -16,6 +16,7 @@ import {
   type CanvasShortcutActions,
 } from "@/lib/whiteboard/keyboard";
 import {
+  PASTE_OFFSET,
   copyObjects,
   duplicateObjects,
   readClipboard,
@@ -57,7 +58,7 @@ import { STYLE_COPIED_NOTE, styleOf, stylePatchFor } from "../lib/style-clip";
 import { stepZ } from "../lib/z-step";
 import { selectionBox } from "../lib/selection-box";
 import { askTextHeights } from "../lib/text-height";
-import { placedNew, withFrameIds } from "../lib/frame-membership";
+import { besideFrames, placedCopies, placedNew } from "../lib/frame-membership";
 import type { FrameActions } from "./use-frame-actions";
 import { focusBoardBar } from "./use-tab-navigation";
 
@@ -667,10 +668,16 @@ export function useCanvasShortcuts(params: {
         // O(1) read via cached topZRef instead of scanning the
         // entire object list.
         const topZ = topZRef.current ?? 0;
-        // Each in the frame it lands in, a copied frame's own copies too
+        // A copied frame lands clear of the board's frames, not over its
+        // original (where, topmost, it would take all that one holds),
+        // and under what it holds; each copy is in the frame it lands in
         // (lib/frame-membership).
+        const board = objectsRef.current ?? [];
         const stacked = pasted.map((p, i) => ({ ...p, z: topZ + i + 1 }));
-        const repositioned = withFrameIds(stacked, [...(objectsRef.current ?? []), ...stacked]);
+        const placed = pasteAt
+          ? stacked
+          : besideFrames(stacked, board, { x: PASTE_OFFSET, y: PASTE_OFFSET });
+        const repositioned = placedCopies(placed, board);
         // A copied text box keeps its source's height, room under its
         // text included, and grows only when its text runs past it here
         // (lib/text-height), as a duplicate does.
@@ -780,8 +787,12 @@ export function useCanvasShortcuts(params: {
         const dup = duplicateObjects(sel, boardId, canvasAuthor());
         const topZ = topZRef.current ?? 0;
         const stacked = dup.map((p, i) => ({ ...p, z: topZ + i + 1 }));
-        // Each in the frame it lands in (lib/frame-membership).
-        const repositioned = withFrameIds(stacked, [...all, ...stacked]);
+        // As a paste's: a frame's copy beside the board's frames, and each
+        // copy in the frame it lands in (lib/frame-membership).
+        const repositioned = placedCopies(
+          besideFrames(stacked, all, { x: PASTE_OFFSET, y: PASTE_OFFSET }),
+          all
+        );
         askTextHeights(repositioned, "grow");
         upsertMany(repositioned);
         log(CANVAS_ACTIONS.OBJECTS_PASTED, { count: repositioned.length, action: "duplicate" });

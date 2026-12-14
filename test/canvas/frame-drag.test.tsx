@@ -13,7 +13,7 @@
  *    Delete frame (what it holds stays) and Delete with contents.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { frameFixture, stickyFixture, textFixture } from "./object-fixtures";
 import { pointerAt, stubBoardLayout, stubFrames } from "./touch-harness";
 
@@ -197,6 +197,64 @@ describe("a frame dragged", () => {
     expect(find("a")).toMatchObject({ x: 150, y: 150 });
     expect(find("b")).toMatchObject({ x: 300, y: 250 });
     expect(find("t")).toMatchObject({ x: 120, y: 110 });
+  });
+});
+
+describe("a frame's copy", () => {
+  const notOutside = ALL.filter((o) => o.id !== "o");
+  const frameCopies = () =>
+    (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+      (o) => o.type === "frame" && o.id !== "f"
+    );
+
+  it("lands beside the frame on a duplicate, takes nothing it holds, and drags away alone", () => {
+    setBoard(notOutside, ["f"]);
+    renderBoard();
+    fireEvent.keyDown(board(), { key: "d", ctrlKey: true });
+    const [copy] = frameCopies();
+    // Level with it, past its right edge: over it, the copy would be the
+    // topmost frame there and take all it holds.
+    expect(copy).toMatchObject({ x: 532, y: 100, w: 400, h: 300 });
+    expect(tabEl("f")).toHaveTextContent("Glad · 3");
+    expect(tabEl(copy.id)).not.toHaveTextContent("·");
+    expect(state().selection).toEqual([copy.id]);
+    dragFrom(objectEl(copy.id), 800, 300, 100, 0);
+    expect(find(copy.id)).toMatchObject({ x: 632, y: 100 });
+    expect(find("a")).toMatchObject({ x: 150, y: 150 });
+    expect(find("b")).toMatchObject({ x: 300, y: 250 });
+    expect(tabEl("f")).toHaveTextContent("Glad · 3");
+  });
+
+  it("brings copies of what's duplicated with it, the next copy past the last", () => {
+    setBoard(notOutside, ["f"]);
+    renderBoard();
+    fireEvent.keyDown(board(), { key: "d", ctrlKey: true });
+    act(() => useCanvasStore.getState().setSelection(["f", "a", "b"]));
+    fireEvent.keyDown(board(), { key: "d", ctrlKey: true });
+    const second = frameCopies().find((o) => o.x !== 532)!;
+    expect(second).toMatchObject({ x: 964, y: 100 });
+    expect(tabEl(second.id)).toHaveTextContent("Glad · 2");
+    expect(tabEl("f")).toHaveTextContent("Glad · 3");
+  });
+
+  it("lands beside the frame on a paste, under what it holds", async () => {
+    setBoard(notOutside, ["f", "a"]);
+    renderBoard();
+    fireEvent.keyDown(board(), { key: "c", ctrlKey: true });
+    fireEvent.keyDown(board(), { key: "v", ctrlKey: true });
+    const copy = await waitFor(() => {
+      const [c] = frameCopies();
+      expect(c).toBeDefined();
+      return c;
+    });
+    expect(copy).toMatchObject({ x: 532, y: 100 });
+    const note = (useWorkspaceStore.getState().whiteboardObjects ?? []).find(
+      (o) => o.type === "sticky" && o.x === 582
+    );
+    expect(note).toMatchObject({ y: 150, frameId: copy.id });
+    expect(copy.z).toBeLessThan(note!.z);
+    expect(tabEl(copy.id)).toHaveTextContent("Glad · 1");
+    expect(tabEl("f")).toHaveTextContent("Glad · 3");
   });
 });
 

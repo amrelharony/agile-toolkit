@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { isValidObject } from "@/lib/whiteboard/object-validator";
 import {
+  besideFrames,
   dropTargets,
   frameAt,
   frameCounts,
@@ -182,6 +183,22 @@ describe("frame membership", () => {
     ]);
     expect(inner.z).toBe(4);
     expect(frameOf(note, [big, note, inner])?.id).toBe("in");
+  });
+
+  it("sets a frame's copy beside the frames and kanbans in its way, level with its original", () => {
+    const sad = frameFixture({ id: "sad", x: 432, y: 0, w: 400, h: 300, z: 2 });
+    const kanban = kanbanFixture({ id: "k", x: 864, y: 200, w: 300, h: 300, z: 3 });
+    const note = stickyFixture({ id: "n", x: 74, y: 74, w: 80, h: 80, z: 9 });
+    // Glad's copy and its note's, 24 px down and right of them.
+    const copy = { ...glad, id: "copy", x: 24, y: 24, z: 10 };
+    const moved = besideFrames([copy, note], [glad, sad, kanban], { x: 24, y: 24 });
+    expect(moved[0]).toMatchObject({ x: 1196, y: 0 });
+    expect(moved[1]).toMatchObject({ x: 1246, y: 50 });
+    // Clear of every frame already (its original gone): where it was put.
+    const clear = besideFrames([copy, note], [sad], { x: 24, y: 24 });
+    expect(clear[0]).toMatchObject({ x: 24, y: 24 });
+    // No frame among the copies: as they are.
+    expect(besideFrames([note], [glad], { x: 24, y: 24 })[0]).toMatchObject({ x: 74, y: 74 });
   });
 
   it("raises what's dropped into a frame drawn over it, and records the frame", () => {
