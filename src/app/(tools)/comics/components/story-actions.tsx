@@ -18,7 +18,8 @@ import {
   markAsked,
   markRead,
   reachedMilestone,
-  readStories,
+  readXpKey,
+  readingTotals,
   sentLinks,
   setSentLinks,
   weekStreak,
@@ -151,18 +152,18 @@ export function DiscussInRetro({ ep, question }: { ep: number; question: string 
  * end already in view (a short story on a tall screen) still waits for the
  * dwell, and so does one opened in a background tab. Then the reading trophies
  * get their event and Amr takes an idea from it, or marks the milestone it reached.
+ * A weekly edition's `sourceId` ("AAW-004") is what its read pays XP under, so
+ * an old story read under the same number doesn't stop it paying.
  */
-export function ReadTracker({ ep }: { ep: number }) {
+export function ReadTracker({ ep, sourceId = null }: { ep: number; sourceId?: string | null }) {
   const end = useRef<HTMLDivElement>(null);
   const counting = useCounting();
 
   const finish = useCallback(() => {
     const now = new Date();
-    // The week streak just before this read, so a milestone is this read's own.
-    const streakBefore = weekStreak(
-      readStories().map((r) => r.at),
-      now
-    );
+    // The week streak just before this read (the retired reads included), so a
+    // milestone is this read's own.
+    const streakBefore = weekStreak(readingTotals().readAt, now);
     const first = markRead(ep, now);
     if (!first) return;
     if (counting && ep >= FIRST_WEEKLY_EP) beaconStats(ep, ["reader"]);
@@ -172,7 +173,10 @@ export function ReadTracker({ ep }: { ep: number }) {
       meta: { ep, total: first.total, weekStreak: first.weekStreak },
     });
     // Reading pays once per story, at most two a day.
-    recordOutcome("story-read", { key: `story:${ep}`, meta: { ep } });
+    recordOutcome("story-read", {
+      key: readXpKey(ep, sourceId),
+      meta: sourceId ? { ep, sourceId } : { ep },
+    });
     const mascot = useMascotStore.getState();
     // Nobody plays the queue while he isn't on screen. A read that reaches a
     // milestone itself (the tenth story, the fourth week running) slides one bead
@@ -182,7 +186,7 @@ export function ReadTracker({ ep }: { ep: number }) {
     // offers it to try (Comic to Action), in place of the jump. He creates nothing.
     const story = COMPANION_SCENES.storyRead;
     if (mascot.ready) mascot.queueReaction(shippedScene(story) ? sceneReaction(story) : "excited");
-  }, [ep, counting]);
+  }, [ep, sourceId, counting]);
 
   useEffect(() => {
     const node = end.current;

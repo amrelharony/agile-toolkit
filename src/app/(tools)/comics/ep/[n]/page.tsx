@@ -204,7 +204,7 @@ function WeeklyStoryPage({
         <ComicPanels panels={story.panels} title={title} layout="strip" />
         <FieldNote note={story.lesson} tryAction={story.tryAction} question={story.squadQuestion}>
           {/* Only a story with its art can be read to the end: once the note's end is seen. */}
-          {readable ? <ReadTracker ep={ep} /> : null}
+          {readable ? <ReadTracker ep={ep} sourceId={story.sourceId} /> : null}
         </FieldNote>
         {readable ? (
           <LoveButton ep={ep} initialLoves={totals.loves} initialReaders={totals.readers}>

@@ -21,6 +21,7 @@ import { isBackupKey } from "@/lib/data/backup";
 import {
   COUNTED_KEY,
   READING_KEY,
+  RETIRED_KEY,
   addSeconds,
   isLoveCounted,
   isLoved,
@@ -151,6 +152,8 @@ describe("the reading record's views, loves and time", () => {
     // Restored on a second device, one love could be taken back twice.
     expect(isBackupKey(COUNTED_KEY)).toBe(false);
     expect(isBackupKey(READING_KEY)).toBe(true);
+    // The old weekly stories' reads, kept apart at the reset, travel like the record.
+    expect(isBackupKey(RETIRED_KEY)).toBe(true);
   });
 
   it("adds up active reading time", () => {

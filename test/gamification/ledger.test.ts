@@ -135,13 +135,19 @@ describe("planOutcome (pure)", () => {
   it("never evicts a secret, first-tool or story key, however many entity keys follow", () => {
     let state: LedgerState = {
       ...empty(),
-      onceKeys: ["secret:konami", "logo-whispered", "tool:retro", "story:12"],
+      onceKeys: ["secret:konami", "logo-whispered", "tool:retro", "story:12", "story:AAW-001"],
     };
     for (let i = 0; i < ONCE_KEYS_CAP + 50; i++) {
       state = planOutcome(state, getOutcome("risk-closed"), { key: `risk:${i}` }).next ?? state;
     }
     expect(state.onceKeys).toHaveLength(ONCE_KEYS_CAP);
-    for (const key of ["secret:konami", "logo-whispered", "tool:retro", "story:12"]) {
+    for (const key of [
+      "secret:konami",
+      "logo-whispered",
+      "tool:retro",
+      "story:12",
+      "story:AAW-001",
+    ]) {
       expect(state.onceKeys, key).toContain(key);
     }
     expect(state.onceKeys).not.toContain("risk:0");
@@ -181,6 +187,15 @@ describe("recordOutcome: idempotency", () => {
     setClock(20, 10);
     expect(recordOutcome("story-read", { key: "story:3" }).reason).toBe("duplicate");
     expect(xpTotal()).toBe(15);
+  });
+
+  it("pays a weekly edition's read under its own key, whatever was read under its number", () => {
+    // The old story 27, read before the editions replaced it.
+    recordOutcome("story-read", { key: "story:27" });
+    setClock(20, 10);
+    expect(recordOutcome("story-read", { key: "story:AAW-001" }).reason).toBe("awarded");
+    expect(recordOutcome("story-read", { key: "story:AAW-001" }).reason).toBe("duplicate");
+    expect(xpTotal()).toBe(30);
   });
 
   it("doesn't pay a secret found before the ledger existed (seeded onceKeys)", () => {

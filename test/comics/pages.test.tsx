@@ -66,6 +66,8 @@ import { INTRO_ATTR, INTRO_RUN_ATTR } from "@/lib/comics/intro";
 import { POSTER_ART } from "@/lib/comics/poster-panels.generated";
 import { EVENT_SCENES } from "@/components/agent/mascot/engine/scenes";
 import { useMascotStore } from "@/lib/agent/mascot/store";
+import { READ_DWELL_MS } from "@/app/(tools)/comics/components/story-actions";
+import { useVDnaStore } from "@/lib/stores/vdna-store";
 
 const STORAGE = "https://ref.supabase.co/storage/v1/object/public/comic-panels/";
 
@@ -958,6 +960,23 @@ describe("the story reader", () => {
     // After the note's card, outside its spacing.
     expect(end!.parentElement).toBe(note);
     expect(note.lastElementChild).toBe(end);
+  });
+
+  it("pays a weekly edition's read under its own id, not its number", async () => {
+    await useVDnaStore.persist.rehydrate();
+    useVDnaStore.setState({ onceKeys: [] });
+    h.story = EDITION;
+    const browser = stubIdleAndView();
+    render(await ComicStoryPage(params(31)));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      browser.seen(document.querySelector("[data-story-end]")!);
+      act(() => vi.advanceTimersByTime(READ_DWELL_MS));
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(useVDnaStore.getState().onceKeys).toContain("story:AAW-004");
+    expect(useVDnaStore.getState().onceKeys).not.toContain("story:31");
   });
 
   it("still offers Share for a story whose art is missing, but no heart and no read", async () => {

@@ -8,6 +8,7 @@ import {
   serializeBackup,
 } from "@/lib/data/backup";
 import { INTRO_KINDS, introMarkKey } from "@/lib/comics/intro";
+import { COUNTED_KEY, READING_KEY, RETIRED_KEY } from "@/lib/comics/reading";
 import {
   VISITOR_AI_CONSENT_KEY,
   VISITOR_AI_CONSENT_VERSION,
@@ -64,6 +65,36 @@ describe("toolkit backup", () => {
     if (!parsed.ok) throw new Error(parsed.error);
     restoreBackup(parsed.backup, localStorage);
     expect(localStorage.getItem(mark)).toBeNull();
+  });
+
+  it("carries the comic's reading and its retired reads, never the device's counted loves", () => {
+    expect(isBackupKey(READING_KEY)).toBe(true);
+    expect(isBackupKey(RETIRED_KEY)).toBe(true);
+    expect(isBackupKey(COUNTED_KEY)).toBe(false);
+
+    localStorage.setItem(READING_KEY, '{"read":{}}');
+    localStorage.setItem(RETIRED_KEY, '{"at":"2026-12-20T07:00:00.000Z","reads":[],"seconds":0}');
+    localStorage.setItem(COUNTED_KEY, "{}");
+    expect(Object.keys(collectBackup(localStorage).keys).sort()).toEqual(
+      [READING_KEY, RETIRED_KEY].sort()
+    );
+
+    // A file from before the new editions has no retired key: a restore takes
+    // this browser's away, so the next load moves the file's old reads again.
+    const parsed = parseBackup(
+      JSON.stringify({
+        format: "agile-toolkit-backup",
+        version: 1,
+        createdAt: "",
+        keys: { [READING_KEY]: '{"read":{"27":"2026-11-01T09:00:00.000Z"}}' },
+      })
+    );
+    if (!parsed.ok) throw new Error(parsed.error);
+    restoreBackup(parsed.backup, localStorage);
+    expect(localStorage.getItem(RETIRED_KEY)).toBeNull();
+    expect(localStorage.getItem(READING_KEY)).toContain('"27"');
+    // The counted marks are this device's own: a restore leaves them be.
+    expect(localStorage.getItem(COUNTED_KEY)).toBe("{}");
   });
 
   describe("visitor AI consent: each browser is asked for itself", () => {

@@ -57,6 +57,11 @@ const EXTRA_KEYS = ["ae-theme"];
  * than the rest, and every browser he has appeared in holds one. So a file
  * without it is an older backup, not a browser he never met, and this
  * browser's own memory stays.
+ *
+ * The comic's retired reads (RETIRED_KEY, lib/comics/reading) must never be
+ * one of them: a file from before the new weekly editions has none, and its
+ * reading record still holds the old stories' marks, so the key has to go for
+ * the next load to move those marks out again.
  */
 const KEPT_WHEN_MISSING: readonly string[] = ["mascot_memory"];
 
