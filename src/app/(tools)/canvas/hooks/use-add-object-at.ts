@@ -54,6 +54,12 @@ export function useAddObjectAt(params: {
    * (hooks/use-fresh-edits), with `token` the step that made it.
    */
   markFresh?: (id: string, token: UndoToken | null) => void;
+  /**
+   * Lets go of a mouse's new text box left selected and blank (parked,
+   * hooks/use-fresh-edits) before this one is made: it goes with its own
+   * step, not in one after this one's.
+   */
+  settleParked?: () => void;
 }) {
   const {
     boardId,
@@ -67,6 +73,7 @@ export function useAddObjectAt(params: {
     pushSnapshot,
     logActivity,
     markFresh,
+    settleParked,
   } = params;
 
   return useCallback(
@@ -95,6 +102,7 @@ export function useAddObjectAt(params: {
         // hook does. `undo()` restores the whole board slice, so a
         // click-created widget with no snapshot of its own meant Cmd+Z
         // rolled the board back past the previous edit as well.
+        settleParked?.();
         const token = pushSnapshot();
         upsert(obj);
         logActivity("added", `Created ${obj.type}`);
@@ -129,6 +137,7 @@ export function useAddObjectAt(params: {
       pushSnapshot,
       logActivity,
       markFresh,
+      settleParked,
       topZRef,
       pickedDiagramShape,
     ]

@@ -34,6 +34,14 @@ export interface BoardFreshEdits extends FreshEdits {
    */
   park(id: string): void;
   /**
+   * Settles every parked note now, selected or not, as the next object is
+   * about to be made: the parked one is let go of, and goes (left blank)
+   * while its making's step is still the newest, before the next one's.
+   * Settled as the selection moved to the new object instead, it would go
+   * in a step of its own after that one's, and Undo would bring it back.
+   */
+  settleParked(): void;
+  /**
    * Whether a blank new note went in the press (a pointer's or a key's)
    * under way, once: an Undo or Redo pressed with one open takes only it
    * away. The press's own default (the button taking the board's focus)
@@ -74,6 +82,34 @@ export function useFreshEdits(params: {
   const [fresh] = useState<BoardFreshEdits>(() => {
     const base = createFreshEdits();
     const parked = parkedRef.current;
+    // `letGo`: a parked note goes even while it's selected (settleParked).
+    const settle = (id: string, letGo: boolean): boolean => {
+      const canvasNow = useCanvasStore.getState();
+      // Still being typed in: not yet.
+      if (canvasNow.editingObjectId === id) return false;
+      // Parked and still selected: not yet.
+      if (parked.has(id) && !letGo && canvasNow.selection.includes(id)) return false;
+      parked.delete(id);
+      const undoMaking = base.undoMaking(id);
+      const token = base.take(id);
+      if (token === undefined) return false;
+      const note = (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id);
+      const text = note ? freshText(note) : null;
+      if (!note || text === null || !isBlankText(text)) return false;
+      const { removeMany, pushSnapshot, discardSnapshot, log, logActivity } = paramsRef.current;
+      if (!discardSnapshot(token)) pushSnapshot();
+      removeMany([id]);
+      // In the same step: the kanban grown for a card shrinks back.
+      undoMaking?.();
+      log(CANVAS_ACTIONS.OBJECT_REMOVED, { count: 1, ids: [id], action: "empty" });
+      logActivity("deleted", `Removed empty ${note.type}`);
+      wentInRef.current = pressRef.current;
+      const canvas = useCanvasStore.getState();
+      if (canvas.selection.includes(id)) {
+        canvas.setSelection(canvas.selection.filter((s) => s !== id));
+      }
+      return true;
+    };
     return {
       ...base,
       park: (id) => {
@@ -93,33 +129,9 @@ export function useFreshEdits(params: {
         wentInRef.current = -1;
         return went;
       },
-      settle: (id) => {
-        // Still being typed in, or parked and still selected: not yet.
-        const canvasNow = useCanvasStore.getState();
-        if (canvasNow.editingObjectId === id) return false;
-        if (parked.has(id) && canvasNow.selection.includes(id)) return false;
-        parked.delete(id);
-        const undoMaking = base.undoMaking(id);
-        const token = base.take(id);
-        if (token === undefined) return false;
-        const note = (useWorkspaceStore.getState().whiteboardObjects ?? []).find(
-          (o) => o.id === id
-        );
-        const text = note ? freshText(note) : null;
-        if (!note || text === null || !isBlankText(text)) return false;
-        const { removeMany, pushSnapshot, discardSnapshot, log, logActivity } = paramsRef.current;
-        if (!discardSnapshot(token)) pushSnapshot();
-        removeMany([id]);
-        // In the same step: the kanban grown for a card shrinks back.
-        undoMaking?.();
-        log(CANVAS_ACTIONS.OBJECT_REMOVED, { count: 1, ids: [id], action: "empty" });
-        logActivity("deleted", `Removed empty ${note.type}`);
-        wentInRef.current = pressRef.current;
-        const canvas = useCanvasStore.getState();
-        if (canvas.selection.includes(id)) {
-          canvas.setSelection(canvas.selection.filter((s) => s !== id));
-        }
-        return true;
+      settle: (id) => settle(id, false),
+      settleParked: () => {
+        for (const id of Array.from(parked)) settle(id, true);
       },
     };
   });

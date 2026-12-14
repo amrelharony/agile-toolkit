@@ -299,6 +299,12 @@ export function useCanvasPointerMachine(params: {
    * `nextId` (a kept tool's next note, to be typed into) is made.
    */
   endOpenEdit?: (nextId: string) => void;
+  /**
+   * Lets go of a mouse's new text box left selected and blank (parked,
+   * hooks/use-fresh-edits) before the next object is made, so it goes
+   * with its own step rather than in one after the new object's.
+   */
+  settleParked?: () => void;
   log: LogFn;
   logActivity: (kind: string, summary: string) => void;
 }): {
@@ -381,6 +387,7 @@ export function useCanvasPointerMachine(params: {
     onUndoable,
     markFresh,
     endOpenEdit,
+    settleParked,
     log,
     logActivity,
   } = params;
@@ -801,6 +808,7 @@ export function useCanvasPointerMachine(params: {
         { fromId, toId }
       );
       // Its own undo step, as a line's or a Pen stroke's.
+      settleParked?.();
       pushSnapshot();
       upsert(connector);
       log(CANVAS_ACTIONS.OBJECT_ADDED, { id: connector.id, type: "connector" });
@@ -810,7 +818,17 @@ export function useCanvasPointerMachine(params: {
         setSelection([connector.id]);
       }
     },
-    [boardId, topZRef, pushSnapshot, upsert, log, setPendingConnectorFromId, setTool, setSelection]
+    [
+      boardId,
+      topZRef,
+      pushSnapshot,
+      upsert,
+      log,
+      setPendingConnectorFromId,
+      setTool,
+      setSelection,
+      settleParked,
+    ]
   );
 
   const onConnectorPress = useCallback(
@@ -2273,6 +2291,7 @@ export function useCanvasPointerMachine(params: {
           // pinch's first finger, a palm or a press on the edit bar makes
           // nothing, and leaves the edit open.
           if (typesInto) endOpenEdit?.(committed.id);
+          settleParked?.();
           const token = pushSnapshot();
           upsert(committed);
           log(CANVAS_ACTIONS.OBJECT_ADDED, { id: committed.id, type: committed.type });
@@ -2310,6 +2329,7 @@ export function useCanvasPointerMachine(params: {
               : false;
         drawingPointerRef.current = null;
         if (!isTrivial && !readOnly) {
+          settleParked?.();
           pushSnapshot();
           upsert(drawing);
           log(CANVAS_ACTIONS.OBJECT_ADDED, { id: drawing.id, type: drawing.type });
@@ -2365,6 +2385,7 @@ export function useCanvasPointerMachine(params: {
       onUndoable,
       markFresh,
       endOpenEdit,
+      settleParked,
       objectsById,
       objects,
       readOnly,

@@ -1320,6 +1320,7 @@ export function WhiteboardCanvas({
     pushSnapshot,
     logActivity,
     markFresh: fresh.mark,
+    settleParked: fresh.settleParked,
   });
 
   // Wet-ink layer is mounted below; the pointer machine writes into this
@@ -1462,6 +1463,7 @@ export function WhiteboardCanvas({
     onUndoable: offerUndo,
     markFresh: fresh.mark,
     endOpenEdit,
+    settleParked: fresh.settleParked,
     log,
     logActivity,
   });

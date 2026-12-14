@@ -692,6 +692,38 @@ describe("a mouse's new sticky", () => {
     click(300, 500);
     expect(find(placed.id)).toMatchObject({ content: "Kept" });
   });
+
+  it("a stray text box goes before the next one is made: one Undo takes that one, not the stray back", () => {
+    renderBoard();
+    act(() => state().setTool("text"));
+    click(600, 300);
+    const stray = added()[0];
+    // The click meant: the Text tool again, somewhere else.
+    act(() => state().setTool("text"));
+    click(300, 450);
+    expect(find(stray.id)).toBeUndefined();
+    const meant = added()[0];
+    expect(meant).toMatchObject({ type: "text" });
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    expect(find(meant.id)).toBeUndefined();
+    expect(find(stray.id)).toBeUndefined();
+    expect(canUndo()).toBe(false);
+  });
+
+  it("a stray text box goes before a sticky made next, its step with it", async () => {
+    renderBoard();
+    act(() => state().setTool("text"));
+    click(600, 300);
+    const stray = added()[0];
+    act(() => state().setTool("sticky"));
+    click(300, 450);
+    expect(find(stray.id)).toBeUndefined();
+    const note = added()[0];
+    // Left blank too, it goes: nothing of either is left to undo.
+    fireEvent.keyDown(await editorOf(note.id), { key: "Escape" });
+    expect(added()).toHaveLength(0);
+    expect(canUndo()).toBe(false);
+  });
 });
 
 describe("the + buttons", () => {
