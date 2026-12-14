@@ -239,9 +239,12 @@ const PRESSES_OBJECTS: ReadonlySet<CanvasTool> = new Set<CanvasTool>([
  * selecting that. A one-shot tool's press on an object, a mouse's
  * included, still selects the object, as it always did. The Eraser's and
  * the Laser's always go over (they stay armed): they never select, move or
- * open what they cross.
+ * open what they cross. So does the Highlighter's, a mouse's one-shot
+ * included: it's for marking the text on a sticky, a card or a table row,
+ * which its press would otherwise pick up.
  */
 export function drawsOverObjects(use: ToolUse): boolean {
+  if (use.tool === "highlighter") return true;
   return placesOnBoard(use.tool) && toolStaysArmed(use);
 }
 

@@ -8,7 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { freehandFixture } from "./object-fixtures";
+import { freehandFixture, stickyFixture } from "./object-fixtures";
 import { pointerAt, stubBoardLayout } from "./touch-harness";
 
 vi.mock("@/lib/auth/auth-provider", () => ({
@@ -231,6 +231,30 @@ describe("the Highlighter on the board", () => {
       stroke: "#facc15",
       strokeWidth: 20,
     });
+    expect(useCanvasStore.getState()).toMatchObject({
+      tool: "select",
+      selection: [strokes()[0].id],
+    });
+  });
+
+  it("marks a sticky's text from a mouse's press on it, never selecting or moving the sticky", () => {
+    const note = stickyFixture({ id: "note", boardId: BOARD, x: 80, y: 80, w: 200, h: 120, z: 2 });
+    useWorkspaceStore.setState({ whiteboardObjects: [note] as WhiteboardObject[] });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => board().focus());
+    fireEvent.keyDown(board(), { key: "i" });
+    const el = document.querySelector('[data-canvas-object-id="note"]') as HTMLElement;
+    fireEvent(el, pointerAt("pointerdown", "mouse", 100, 120));
+    for (let i = 1; i <= 5; i++) {
+      fireEvent(board(), pointerAt("pointermove", "mouse", 100 + i * 30, 122));
+    }
+    fireEvent(board(), pointerAt("pointerup", "mouse", 250, 122));
+    expect(strokes()).toHaveLength(1);
+    expect(strokes()[0]).toMatchObject({ opacity: 0.35, strokeWidth: 20 });
+    const after = useWorkspaceStore.getState().whiteboardObjects!.find((o) => o.id === "note")!;
+    expect({ x: after.x, y: after.y }).toEqual({ x: 80, y: 80 });
+    // A mouse's Highlighter is one-shot, as the Pen is: back on Select,
+    // with the new mark (not the sticky) selected.
     expect(useCanvasStore.getState()).toMatchObject({
       tool: "select",
       selection: [strokes()[0].id],

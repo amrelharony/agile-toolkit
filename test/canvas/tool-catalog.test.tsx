@@ -168,10 +168,15 @@ describe("resetToolAfterUse", () => {
       }
     }
     // The Highlighter is a pen: a mouse's stroke goes back to Select, a
-    // finger's keeps it on, and only then does its press go over objects.
+    // finger's keeps it on. But its press goes over objects for every
+    // pointer, a mouse's one-shot too: it's for marking a sticky's text.
     expect(isSweepTool("highlighter")).toBe(false);
-    expect(drawsOverObjects({ tool: "highlighter", pointerType: "mouse" })).toBe(false);
-    expect(drawsOverObjects({ tool: "highlighter", pointerType: "touch" })).toBe(true);
+    for (const pointerType of [undefined, "mouse", "touch", "pen"]) {
+      expect(drawsOverObjects({ tool: "highlighter", pointerType })).toBe(true);
+    }
+    expect(toolStaysArmed({ tool: "highlighter", pointerType: "mouse" }, false)).toBe(false);
+    // The Pen's mouse press still selects what it's on, as it always did.
+    expect(drawsOverObjects({ tool: "freehand", pointerType: "mouse" })).toBe(false);
   });
 
   it("leaves the drawing tools armed on touch and pen, and puts the rest back", () => {
