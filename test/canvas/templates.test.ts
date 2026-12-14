@@ -6,6 +6,7 @@ import { STICKY_COLORS } from "@/app/(tools)/canvas/components/property-sections
 import {
   STICKY_PALETTE,
   TEMPLATE_CATEGORIES,
+  TEMPLATE_MUTED_INK,
   placeTemplate,
   savedTemplateCategory,
   templateBounds,
@@ -125,7 +126,7 @@ describe("the retro pack", () => {
     expect(templatesIn("retro")).toHaveLength(retroFormats.length + 1);
   });
 
-  it("tints a frame per column, with its icon, and asks the column's question in its pastel", () => {
+  it("tints a frame per column, with its icon, asks its question, and starts a blank note in its pastel", () => {
     for (const format of retroFormats) {
       const objects = built(getTemplate(`retro-${format.id}`)!);
       const fs = frames(objects);
@@ -135,10 +136,19 @@ describe("the retro pack", () => {
       ).toEqual(format.columns.map((c) => `${c.icon} ${c.label}`));
       format.columns.forEach((column, i) => {
         expect(fs[i].fill).toBe(`${column.color}26`);
+        // The question: quiet text at the column's top, not a note.
+        const prompts = objects.filter((o) => o.type === "text" && centreIn(o, fs[i]));
+        expect(prompts, `${format.id} ${column.key}`).toHaveLength(1);
+        expect(prompts[0]).toMatchObject({
+          content: columnPrompt(column),
+          color: TEMPLATE_MUTED_INK,
+        });
         const inside = objects.filter((o) => o.type === "sticky" && centreIn(o, fs[i]));
         expect(inside, `${format.id} ${column.key}`).toHaveLength(1);
-        expect(inside[0]).toMatchObject({ content: columnPrompt(column) });
+        expect(inside[0]).toMatchObject({ content: "" });
         expect(STICKY_COLORS).toContain((inside[0] as { color: string }).color);
+        expect(inside[0].y).toBeGreaterThanOrEqual(prompts[0].y + prompts[0].h);
+        expect(inside[0].y + inside[0].h).toBeLessThanOrEqual(fs[i].y + fs[i].h);
       });
       // No two columns on top of each other.
       fs.forEach((a, i) => fs.slice(i + 1).forEach((b) => expect(overlap(a, b)).toBe(false)));
@@ -242,6 +252,29 @@ describe("pastelFor", () => {
     expect(distinctPastels(["#00f0ff", "#60a5fa"])).toEqual(["#a5f3fc", "#c4b5fd"]);
     // Past six columns the pastels repeat.
     expect(distinctPastels(Array(7).fill("#00ff88"))).toHaveLength(7);
+  });
+});
+
+describe("every pack board's columns", () => {
+  it("ask what goes in them as quiet text, and never as a note the team would count or vote on", () => {
+    for (const t of [...RETRO_TEMPLATES, ...PLANNING_TEMPLATES]) {
+      const objects = built(t);
+      for (const f of frames(objects)) {
+        const inside = (type: string) => objects.filter((o) => o.type === type && centreIn(o, f));
+        const blank = inside("sticky").filter((o) => o.type === "sticky" && o.content === "");
+        // A frame of the board's own content (the goal, the Ready list) asks nothing.
+        if (blank.length === 0) continue;
+        const prompts = inside("text");
+        expect(prompts, `${t.id} ${f.label}`).toHaveLength(1);
+        expect(prompts[0]).toMatchObject({ color: TEMPLATE_MUTED_INK });
+        expect(prompts[0].y + prompts[0].h, `${t.id} ${f.label}`).toBeLessThanOrEqual(blank[0].y);
+        expect(blank[0].y + blank[0].h, `${t.id} ${f.label}`).toBeLessThanOrEqual(f.y + f.h);
+      }
+      // A note the pack places is blank, or the board's own words to fill in.
+      for (const o of objects) {
+        if (o.type === "sticky") expect(o.content, t.id).not.toMatch(/\?\s*$/);
+      }
+    }
   });
 });
 

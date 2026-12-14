@@ -5,9 +5,9 @@
  * Retro: one template per format the Retro tool knows (retroFormats), so
  * a team can run any of them on the Canvas too. Each has a header with the
  * format's name and what it's for, a tinted frame per column with the
- * column's icon, a sticky in each column asking its question in the
- * column's pastel, and a 5-minute timer for the writing. Retro boards
- * keep who wrote each note to themselves (defaults.showAuthors).
+ * column's icon, its question and a first blank note in its pastel
+ * (noteColumn), and a 5-minute timer for the writing. Retro boards keep
+ * who wrote each note to themselves (defaults.showAuthors).
  *
  * Planning: a sprint goal, team capacity, a Definition of Ready, an
  * estimation ladder and a refinement board.
@@ -131,6 +131,43 @@ function header(b: TemplateBuilders, title: string, prompt: string, width: numbe
   ];
 }
 
+/** Where a column goes on a template. */
+interface Slot {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** A column's question: a line or two of quiet text at its top. */
+const PROMPT_H = 48;
+/** Where a column's notes start: under its question. */
+const NOTES_TOP = 68;
+
+/**
+ * A column of notes: its tinted frame, what it asks as quiet text at its
+ * top, and a first blank note in its pastel to type into (Tab after typing
+ * adds the next beside it, in the same colour). The question is the
+ * column's heading, not a note: nothing that counts, groups, tidies or
+ * votes on the notes takes it for one of the team's, and nobody types
+ * over it by mistake.
+ */
+function noteColumn(
+  b: TemplateBuilders,
+  s: Slot,
+  label: string,
+  prompt: string,
+  color: string,
+  pastel: string = pastelFor(color),
+  note: { w: number; h: number } = { w: 200, h: 160 }
+): WhiteboardObject[] {
+  return [
+    b.frame(s.x, s.y, s.w, s.h, label, tint(color)),
+    b.text(s.x + 16, s.y + 12, prompt, 16, TEMPLATE_MUTED_INK, s.w - 32, PROMPT_H, "left"),
+    b.sticky(s.x + 16, s.y + NOTES_TOP, "", pastel, note.w, note.h),
+  ];
+}
+
 /** The writing timer in a template's top-right corner. */
 function cornerTimer(b: TemplateBuilders, width: number, label: string, durationSec = 300) {
   return b.timer({ x: width - 70, y: 50 }, label, durationSec);
@@ -201,13 +238,6 @@ const RETRO_LAYOUTS: Readonly<Record<string, RetroLayout>> = {
   "celebration-grid": "pairs",
 };
 
-interface Slot {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
 function retroSlots(count: number, layout: RetroLayout): { slots: Slot[]; width: number } {
   if (layout === "bands") {
     const w = 3 * COL_W + 2 * COL_GAP;
@@ -234,7 +264,7 @@ function retroSlots(count: number, layout: RetroLayout): { slots: Slot[]; width:
   return { width: cols * COL_W + (cols - 1) * COL_GAP, slots };
 }
 
-/** A retro board for `format`: header, timer, and a tinted frame with its question per column. */
+/** A retro board for `format`: header, timer, and a column of notes (noteColumn) per column. */
 export function buildRetroBoard(
   format: RetroFormat,
   ctx?: Parameters<TemplateDef["build"]>[0]
@@ -247,10 +277,8 @@ export function buildRetroBoard(
     cornerTimer(b, width, "Writing time"),
   ];
   format.columns.forEach((column, i) => {
-    const s = slots[i];
-    out.push(b.frame(s.x, s.y, s.w, s.h, `${column.icon} ${column.label}`, tint(column.color)));
-    // Room for a second note beside it: Tab after typing adds the next one to the right.
-    out.push(b.sticky(s.x + 16, s.y + 16, columnPrompt(column), pastels[i]));
+    const label = `${column.icon} ${column.label}`;
+    out.push(...noteColumn(b, slots[i], label, columnPrompt(column), column.color, pastels[i]));
   });
   return out;
 }
@@ -326,14 +354,15 @@ export const PLANNING_TEMPLATES: readonly TemplateDef[] = [
             ["📏 How we'll know", "What will we see when it's done?", AMBER],
             ["🧩 Stories that serve it", "A story that moves us toward it", PURPLE],
           ] as const
-        ).flatMap(([label, prompt, color], i) => {
-          const x = i * (colW + 26);
-          const y = FRAMES_TOP + 280 + ROW_GAP;
-          return [
-            b.frame(x, y, colW, 320, label, tint(color)),
-            b.sticky(x + 16, y + 16, prompt, pastelFor(color)),
-          ];
-        }),
+        ).flatMap(([label, prompt, color], i) =>
+          noteColumn(
+            b,
+            { x: i * (colW + 26), y: FRAMES_TOP + 280 + ROW_GAP, w: colW, h: 320 },
+            label,
+            prompt,
+            color
+          )
+        ),
       ];
     },
   },
@@ -358,10 +387,20 @@ export const PLANNING_TEMPLATES: readonly TemplateDef[] = [
           ...Array.from({ length: 6 }, () => ["", "", "", ""]),
         ]),
         b.sticky(760, FRAMES_TOP, "Our capacity this sprint: … points", LIME, 240, 160),
-        b.frame(0, lowerY, 340, 320, "🌴 Time off and events", tint(AMBER)),
-        b.sticky(16, lowerY + 16, "Holidays, training, on-call…", pastelFor(AMBER)),
-        b.frame(380, lowerY, 340, 320, "📈 Last sprints", tint(CYAN)),
-        b.sticky(396, lowerY + 16, "Done in each of the last 3 sprints", pastelFor(CYAN)),
+        ...noteColumn(
+          b,
+          { x: 0, y: lowerY, w: 340, h: 320 },
+          "🌴 Time off and events",
+          "Holidays, training, on-call…",
+          AMBER
+        ),
+        ...noteColumn(
+          b,
+          { x: 380, y: lowerY, w: 340, h: 320 },
+          "📈 Last sprints",
+          "Done in each of the last 3 sprints",
+          CYAN
+        ),
       ];
     },
   },
@@ -392,10 +431,20 @@ export const PLANNING_TEMPLATES: readonly TemplateDef[] = [
         ...criteria.map((c, i) =>
           b.sticky(16 + (i % 2) * 224, FRAMES_TOP + 16 + Math.floor(i / 2) * 192, c, LIME)
         ),
-        b.frame(504, FRAMES_TOP, 440, 620, "🔍 To check", tint(AMBER)),
-        b.sticky(520, FRAMES_TOP + 16, "A story to check", pastelFor(AMBER)),
-        b.frame(984, FRAMES_TOP, 440, 620, "🚀 Ready for the sprint", tint(CYAN)),
-        b.sticky(1000, FRAMES_TOP + 16, "Stories that meet every point", pastelFor(CYAN)),
+        ...noteColumn(
+          b,
+          { x: 504, y: FRAMES_TOP, w: 440, h: 620 },
+          "🔍 To check",
+          "Stories to check against the list",
+          AMBER
+        ),
+        ...noteColumn(
+          b,
+          { x: 984, y: FRAMES_TOP, w: 440, h: 620 },
+          "🚀 Ready for the sprint",
+          "Stories that meet every point",
+          CYAN
+        ),
       ];
     },
   },
@@ -427,13 +476,20 @@ export const PLANNING_TEMPLATES: readonly TemplateDef[] = [
           const x = i * (w + gap);
           const y = bottom - h;
           const label = `${points} point${points === 1 ? "" : "s"}`;
-          return [
-            b.frame(x, y, w, h, label, tint(colors[i])),
-            b.sticky(x + 20, y + 16, "Reference story", pastelFor(colors[i]), 200, 120),
-          ];
+          return noteColumn(b, { x, y, w, h }, label, "A story this size", colors[i], undefined, {
+            w: 200,
+            h: 120,
+          });
         }),
-        b.frame(splitX, FRAMES_TOP, w, bottom - FRAMES_TOP, "✂ Too big: split it", tint(RED)),
-        b.sticky(splitX + 20, FRAMES_TOP + 16, "Split it before sizing", CORAL, 200, 120),
+        ...noteColumn(
+          b,
+          { x: splitX, y: FRAMES_TOP, w, h: bottom - FRAMES_TOP },
+          "✂ Too big: split it",
+          "Split it before sizing",
+          RED,
+          CORAL,
+          { w: 200, h: 120 }
+        ),
         b.vote({ x: 140, y: bottom + 40 + 90 }),
       ];
     },
@@ -461,13 +517,9 @@ export const PLANNING_TEMPLATES: readonly TemplateDef[] = [
         ),
         cornerTimer(b, width, "Timebox", 600),
         b.card(0, FRAMES_TOP, 280, 160, "Story to refine", "As a … I want … so that …"),
-        ...columns.flatMap(([label, prompt, color], i) => {
-          const x = 320 + i * 432;
-          return [
-            b.frame(x, FRAMES_TOP, 400, 560, label, tint(color)),
-            b.sticky(x + 16, FRAMES_TOP + 16, prompt, pastelFor(color)),
-          ];
-        }),
+        ...columns.flatMap(([label, prompt, color], i) =>
+          noteColumn(b, { x: 320 + i * 432, y: FRAMES_TOP, w: 400, h: 560 }, label, prompt, color)
+        ),
       ];
     },
   },
