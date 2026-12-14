@@ -1,11 +1,13 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  isComposed,
   isStoryFinished,
   planConflicts,
   runImport,
   type ImportDeps,
 } from "@/lib/comics/import-runner";
+import { TRY_ACTION_MAX } from "@/lib/comics/guess";
 import {
   MAX_IMPORT_STORIES,
   PANEL_KEYS,
@@ -19,7 +21,7 @@ import {
   type ImportStory,
 } from "@/lib/comics/import-weekly";
 import { MAX_EP } from "@/lib/comics/entry";
-import type { OwnerStory, StoredPanel } from "@/lib/comics/story-input";
+import { STORY_LIMITS, type OwnerStory, type StoredPanel } from "@/lib/comics/story-input";
 
 /**
  * A script in the real file's shape, with its private fields named as they are
@@ -92,8 +94,12 @@ describe("the field whitelist", () => {
       "guess",
       "try_action",
       "try_tool",
+      "reviewed",
+      "auto_corner",
+      "strip",
+      "share_crop",
     ]);
-    expect([...PANEL_KEYS]).toEqual(["panel", "visual", "dialogue", "embedded_text", "alt"]);
+    expect([...PANEL_KEYS]).toEqual(["panel", "visual", "dialogue", "embedded_text", "alt", "box"]);
   });
 
   it("keeps nothing private out of the planned stories", () => {
@@ -126,6 +132,9 @@ describe("the field whitelist", () => {
         embeddedText: ["WELCOME"],
       })),
       draft: null,
+      tryAction: null,
+      reviewed: false,
+      autoCorner: false,
     });
   });
 
@@ -328,6 +337,8 @@ function serverStory(ep: number, sourceId: string, over: Partial<OwnerStory> = {
     themes: [],
     panels: [],
     sharePath: null,
+    coverPath: null,
+    tryAction: null,
     bookPage: null,
     releaseAt: null,
     firstReleasedAt: null,
@@ -372,6 +383,15 @@ function fakeDeps(start: OwnerStory[] = []) {
       width: 10,
       height: 10,
     })),
+    composeAndUpload: vi.fn(async (panels: { file: string }[]) => ({
+      sharePath: `${panels[0].file}.composed-share`,
+      coverPath: `${panels[0].file}.cover`,
+    })),
+    saveShare: vi.fn(async (ep: number, art: { sharePath: string; coverPath: string }) => {
+      const saved = { ...stories.get(ep)!, ...art };
+      stories.set(ep, saved);
+      return saved;
+    }),
   };
   return { deps, stories };
 }
@@ -438,6 +458,34 @@ describe("a folder cut from the PDFs, with Claude's drafts", () => {
       null,
       null,
     ]);
+    // The line waits in the draft with its guess: nothing goes out with the story.
+    expect(plan.stories.map((s) => s.tryAction)).toEqual([undefined, undefined, undefined]);
+  });
+
+  it("keeps a drafted line for approval even with no guess or tool beside it", () => {
+    for (const draft of [
+      { try_action: "  Ask one person first. " },
+      { guess: null, try_action: "Ask one person first.", try_tool: null },
+    ]) {
+      const plan = planWeeklyImport({ episodes: [extracted(1, draft)] }, extractFolder(1));
+      if (!plan.ok) throw new Error("planned");
+      // Only an edition's own line goes live with the story; Claude's waits.
+      expect(plan.stories[0].tryAction ?? null).toBeNull();
+      expect(plan.stories[0].draft).toEqual({
+        guess: null,
+        tryAction: "Ask one person first.",
+        tryTool: null,
+      });
+    }
+  });
+
+  it("brings no strip geometry and keeps every panel for review", () => {
+    const plan = planWeeklyImport({ episodes: [extracted(1, { guess: G })] }, extractFolder(1));
+    if (!plan.ok) throw new Error("planned");
+    const [story] = plan.stories;
+    expect(story.shareCrop).toBeUndefined();
+    expect(story.autoCorner).toBeUndefined();
+    expect(story.panels.every((p) => p.box === undefined && p.text.needsReview)).toBe(true);
   });
 
   it("never sends the draft with the story itself", () => {
@@ -445,6 +493,254 @@ describe("a folder cut from the PDFs, with Claude's drafts", () => {
     if (!plan.ok) throw new Error("planned");
     const text = JSON.stringify(plan.stories[0].panels.map((p) => p.text));
     expect(text).not.toContain("What happens next?");
+  });
+});
+
+type Box = { x: number; y: number; width: number; height: number };
+
+/**
+ * Strip geometry exactly as a real part folder from aaw-editions.py has it: a
+ * 2 x 2 strip (AAW-976), two panels side by side (AAW-1017) and one panel
+ * (AAW-1188). The art isn't in CI.
+ */
+const LAYOUTS: Record<
+  "four" | "two" | "one",
+  { strip: { width: number; height: number; ratio: string }; crop: Box; boxes: Box[] }
+> = {
+  four: {
+    strip: { width: 1254, height: 1254, ratio: "1:1" },
+    crop: { x: 6, y: 0, width: 1242, height: 652 },
+    boxes: [
+      { x: 0, y: 0, width: 622, height: 652 },
+      { x: 633, y: 0, width: 621, height: 652 },
+      { x: 0, y: 661, width: 622, height: 593 },
+      { x: 633, y: 661, width: 621, height: 593 },
+    ],
+  },
+  two: {
+    strip: { width: 1448, height: 1086, ratio: "4:3" },
+    crop: { x: 0, y: 82, width: 1448, height: 760 },
+    boxes: [
+      { x: 0, y: 0, width: 717, height: 1086 },
+      { x: 732, y: 0, width: 716, height: 1086 },
+    ],
+  },
+  one: {
+    strip: { width: 1672, height: 941, ratio: "16:9" },
+    crop: { x: 0, y: 16, width: 1672, height: 878 },
+    boxes: [{ x: 0, y: 0, width: 1672, height: 941 }],
+  },
+};
+
+const editionId = (n: number) => `AAW-${String(n).padStart(3, "0")}`;
+
+/** One edition as scripts/aaw-editions.py writes it into stories.json. */
+function edition(n: number, layout = LAYOUTS.four, extra: Record<string, unknown> = {}) {
+  const id = editionId(n);
+  return {
+    episode_id: id,
+    production_number: n,
+    working_title: `Edition ${n}`,
+    lesson: "Broad mandates collide with privacy rules when teams skip redaction.",
+    squad_question: "",
+    try_action: "Audit one logging pipeline for credentials this week.",
+    cast_names: ["HiPPO", "Dependency Spider"],
+    theme_ids: ["T12"],
+    art_files: layout.boxes.map((_, i) => `art/${id}-P0${i + 1}.png`),
+    reviewed: true,
+    auto_corner: true,
+    strip: { ...layout.strip },
+    share_crop: { ...layout.crop },
+    panels: layout.boxes.map((box, i) => ({
+      panel: i + 1,
+      visual: `HiPPO points at an audit binder in panel ${i + 1}.`,
+      dialogue: [{ speaker: "HiPPO", line: `Line ${i + 1}` }],
+      embedded_text: [],
+      box: { ...box },
+    })),
+    ...extra,
+  };
+}
+
+const editionFolder = (editions: ReturnType<typeof edition>[]) =>
+  folder([
+    `Part-01/editorial/${PDF_STORIES_FILE}`,
+    ...editions.flatMap((e) => e.art_files.map((f) => `Part-01/${f}`)),
+  ]);
+
+describe("a part folder of the illustrated editions", () => {
+  const plan = (...editions: ReturnType<typeof edition>[]) =>
+    planWeeklyImport({ source: "aaw-editions", episodes: editions }, editionFolder(editions));
+
+  it("numbers AAW-n as episode 26 + n, with its field note and its own Try line, no draft", () => {
+    const result = plan(edition(1), edition(976), edition(1600, LAYOUTS.one));
+    if (!result.ok) throw new Error(result.problems.join(" "));
+    expect(result.stories.map((s) => s.ep)).toEqual([27, 1002, 1626]);
+    const [first] = result.stories;
+    expect(first.sourceId).toBe("AAW-001");
+    expect(first.lesson).toBe(
+      "Broad mandates collide with privacy rules when teams skip redaction."
+    );
+    expect(first.squadQuestion).toBe("");
+    expect(first.tryAction).toBe("Audit one logging pipeline for credentials this week.");
+    expect(first.draft).toBeNull();
+    expect(first.panels[3].file.path).toBe("Part-01/art/AAW-001-P04.png");
+  });
+
+  it("describes a reviewed panel with its staging whole, and reviews one too long to fit", () => {
+    const long = `${"HiPPO waves a binder at the team. ".repeat(20)}End.`;
+    const staging = "HiPPO points at an audit binder; the RIGHT column must never be read aloud.";
+    const story = edition(1, LAYOUTS.two);
+    story.panels[0].visual = `  ${staging}\n `;
+    story.panels[1].visual = long;
+    const result = plan(story);
+    if (!result.ok) throw new Error(result.problems.join(" "));
+    const [first, second] = result.stories[0].panels.map((p) => p.text);
+    // Not cut down by the art-direction cleaner: a checked storyboard describes the picture.
+    expect(first.alt).toBe(staging);
+    expect(first.needsReview).toBe(false);
+    expect(long.length).toBeGreaterThan(STORY_LIMITS.alt);
+    expect(second.needsReview).toBe(true);
+    expect(second.alt.length).toBeLessThanOrEqual(STORY_LIMITS.alt);
+  });
+
+  it("sends a reviewed edition's panels past the review queue, and no others", () => {
+    const result = plan(edition(1), edition(2, LAYOUTS.four, { reviewed: false }));
+    if (!result.ok) throw new Error(result.problems.join(" "));
+    expect(result.stories[0].panels.map((p) => p.text.needsReview)).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
+    expect(result.stories[1].panels.every((p) => p.text.needsReview)).toBe(true);
+    // Only a real yes counts.
+    const truthy = plan(edition(3, LAYOUTS.one, { reviewed: "true" }));
+    expect(truthy.ok && truthy.stories[0].panels[0].text.needsReview).toBe(true);
+  });
+
+  it.each(Object.entries(LAYOUTS))(
+    "carries a %s-panel strip's share crop, each panel's box and the auto corner",
+    (_name, layout) => {
+      const result = plan(edition(5, layout));
+      if (!result.ok) throw new Error(result.problems.join(" "));
+      const [story] = result.stories;
+      expect(story.shareCrop).toEqual(layout.crop);
+      expect(story.panels.map((p) => p.box)).toEqual(layout.boxes);
+      expect(story.autoCorner).toBe(true);
+      expect(isComposed(story)).toBe(true);
+    }
+  );
+
+  it("puts each box with its panel, whatever order the file lists them in", () => {
+    const shuffled = edition(5);
+    shuffled.panels.reverse();
+    const result = plan(shuffled);
+    if (!result.ok) throw new Error(result.problems.join(" "));
+    expect(result.stories[0].panels.map((p) => p.box)).toEqual(LAYOUTS.four.boxes);
+    expect(result.stories[0].panels[0].text.dialogue[0].line).toBe("Line 1");
+  });
+
+  it("keeps nothing the importer doesn't read", () => {
+    const extra = edition(7, LAYOUTS.four, { field_note_file: SECRET, strip_sha256: SECRET });
+    (extra.panels[0].box as Record<string, unknown>).sha256 = SECRET;
+    (extra.strip as Record<string, unknown>).note = SECRET;
+    const result = plan(extra);
+    if (!result.ok) throw new Error(result.problems.join(" "));
+    const sent = JSON.stringify(result.stories);
+    expect(sent).not.toContain(SECRET);
+    expect(sent).not.toContain("1:1");
+  });
+
+  const broken: [string, (e: ReturnType<typeof edition>) => void, RegExp][] = [
+    [
+      "a share crop outside the strip",
+      (e) => (e.share_crop.x = 100),
+      /AAW-009's share crop runs outside its 1254 x 1254 strip/,
+    ],
+    [
+      "a box outside the strip",
+      (e) => (e.panels[3].box.x = 700),
+      /AAW-009's panel 4 box runs outside its strip/,
+    ],
+    [
+      "a panel without a box",
+      (e) => delete (e.panels[1] as Partial<(typeof e.panels)[number]>).box,
+      /AAW-009's panel 2 has no readable box/,
+    ],
+    [
+      "a box with a fraction",
+      (e) => (e.panels[0].box.width = 621.5),
+      /AAW-009's panel 1 has no readable box/,
+    ],
+    [
+      "a box starting above the strip",
+      (e) => (e.panels[2].box.y = -1),
+      /AAW-009's panel 3 has no readable box/,
+    ],
+    [
+      "a size written as text",
+      (e) => ((e.strip as Record<string, unknown>).width = "1254"),
+      /AAW-009 has strip geometry but no readable strip size/,
+    ],
+    [
+      "boxes but no strip",
+      (e) => delete (e as Partial<typeof e>).strip,
+      /AAW-009 has strip geometry but no readable strip size/,
+    ],
+    [
+      "boxes but no share crop",
+      (e) => delete (e as Partial<typeof e>).share_crop,
+      /AAW-009 has no readable share crop/,
+    ],
+    [
+      "a share crop that isn't 1200 x 630's shape",
+      (e) => (e.share_crop = { x: 0, y: 0, width: 1254, height: 1254 }),
+      /AAW-009's share crop isn't the share image's shape/,
+    ],
+    [
+      "a share crop that touches no panel",
+      (e) => {
+        e.panels = [{ ...e.panels[0], box: { x: 0, y: 0, width: 100, height: 100 } }];
+        e.art_files = [e.art_files[0]];
+        e.share_crop = { x: 200, y: 200, width: 400, height: 210 };
+      },
+      /AAW-009's share crop touches none of its panels/,
+    ],
+  ];
+
+  it.each(broken)("refuses %s, naming the edition", (_label, damage, problem) => {
+    const bad = edition(9);
+    damage(bad);
+    const result = plan(edition(8), bad);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.problems.join(" ")).toMatch(problem);
+  });
+
+  it("takes a Try this week line up to the limit, and refuses a longer one up front", () => {
+    expect(plan(edition(1, LAYOUTS.one, { try_action: "x".repeat(TRY_ACTION_MAX) })).ok).toBe(true);
+    const long = plan(edition(1, LAYOUTS.one, { try_action: "x".repeat(TRY_ACTION_MAX + 1) }));
+    expect(long.ok).toBe(false);
+    if (!long.ok) {
+      expect(long.problems.join(" ")).toContain(
+        `AAW-001's Try this week line is ${TRY_ACTION_MAX + 1} characters`
+      );
+    }
+    expect(TRY_ACTION_MAX).toBe(400);
+  });
+
+  it("takes a field note up to the lesson's limit, and refuses a longer one up front", () => {
+    expect(STORY_LIMITS.lesson).toBe(800);
+    expect(plan(edition(1, LAYOUTS.one, { lesson: "x".repeat(800) })).ok).toBe(true);
+    const long = plan(edition(1, LAYOUTS.one, { lesson: "x".repeat(801) }));
+    expect(!long.ok && long.problems.join(" ")).toContain("AAW-001's lesson is 801 characters");
+  });
+
+  it("imports an edition with no Try line, and no draft for it", () => {
+    const result = plan(edition(1, LAYOUTS.two, { try_action: undefined }));
+    if (!result.ok) throw new Error(result.problems.join(" "));
+    expect(result.stories[0].tryAction).toBeUndefined();
+    expect(result.stories[0].draft).toBeNull();
   });
 });
 
@@ -465,6 +761,10 @@ describe("running an import", () => {
     expect(saved.panels.map((p) => p.pathFull)).toEqual(["AAW-N001-1.full", "AAW-N001-2.full"]);
     expect(saved.sharePath).toBe("AAW-N001-1.share");
     expect(isStoryFinished(saved)).toBe(true);
+    // An older folder's story: its share image is panel 1's crop, and there's no cover.
+    expect(deps.composeAndUpload).not.toHaveBeenCalled();
+    expect(deps.saveShare).not.toHaveBeenCalled();
+    expect(vi.mocked(deps.convertAndUpload).mock.calls.map((c) => c[4])).toEqual([false, false]);
   });
 
   it("asks for a share image on the first panel only", async () => {
@@ -526,7 +826,8 @@ describe("running an import", () => {
       "AAW-N001-2",
       expect.anything(),
       false,
-      expect.anything()
+      expect.anything(),
+      false
     );
     const saved = stories.get(27)!;
     expect(saved.panels[0].alt).toBe("Edited by the owner");
@@ -636,5 +937,227 @@ describe("running an import", () => {
     expect(planConflicts([planned(27, "AAW-N001"), planned(28, "AAW-N002")], summaries)).toEqual([
       27,
     ]);
+  });
+});
+
+/** An edition as planWeeklyImport plans it: a 2 x 2 strip, reviewed, with its own line. */
+function plannedEdition(ep: number, sourceId: string): ImportStory<string> {
+  return {
+    ...planned(ep, sourceId),
+    panels: LAYOUTS.four.boxes.map((box, i) => ({
+      file: `${sourceId}-${i + 1}`,
+      text: panel({ needsReview: false }),
+      box,
+    })),
+    tryAction: "Audit one pipeline.",
+    autoCorner: true,
+    shareCrop: LAYOUTS.four.crop,
+    draft: null,
+  };
+}
+
+describe("running an edition import", () => {
+  /** A story with every panel's art, as an earlier run left it. */
+  const allArt = (over: Partial<OwnerStory> = {}) =>
+    serverStory(27, "AAW-001", {
+      panels: [1, 2, 3, 4].map((n) => withArt({ pathFull: `p${n}.full`, needsReview: false })),
+      ...over,
+    });
+
+  it("makes each panel once, then the share image and cover from the top row", async () => {
+    const { deps, stories } = fakeDeps();
+    const result = await runImport({ plan: [plannedEdition(27, "AAW-001")], existing: [], deps });
+    expect(result.failures).toEqual([]);
+    expect(result.storiesDone).toBe(1);
+    expect(result.panelsDone).toBe(4);
+
+    const calls = vi.mocked(deps.convertAndUpload).mock.calls;
+    expect(calls.map((c) => c[0])).toEqual(["AAW-001-1", "AAW-001-2", "AAW-001-3", "AAW-001-4"]);
+    // No panel makes a share image, and every credit finds its own corner.
+    expect(calls.map((c) => c[2])).toEqual([false, false, false, false]);
+    expect(calls.map((c) => c[4])).toEqual([true, true, true, true]);
+    expect(vi.mocked(deps.savePanels).mock.calls.map((c) => c[2])).toEqual([
+      null,
+      null,
+      null,
+      null,
+    ]);
+
+    // The crop lies in the top row: panels 3 and 4 aren't decoded for it.
+    expect(deps.composeAndUpload).toHaveBeenCalledTimes(1);
+    expect(deps.composeAndUpload).toHaveBeenCalledWith(
+      [
+        { file: "AAW-001-1", box: LAYOUTS.four.boxes[0] },
+        { file: "AAW-001-2", box: LAYOUTS.four.boxes[1] },
+      ],
+      LAYOUTS.four.crop,
+      "bottom-right",
+      true
+    );
+    expect(deps.saveShare).toHaveBeenCalledWith(27, {
+      sharePath: "AAW-001-1.composed-share",
+      coverPath: "AAW-001-1.cover",
+    });
+    const saved = stories.get(27)!;
+    expect(saved.sharePath).toBe("AAW-001-1.composed-share");
+    expect(saved.coverPath).toBe("AAW-001-1.cover");
+    expect(isStoryFinished(saved, true)).toBe(true);
+  });
+
+  it("leaves a story whose panels were changed in the portal to the owner", async () => {
+    const { deps } = fakeDeps();
+    // Panel 2 deleted in the portal after the share step failed.
+    const story = allArt();
+    story.panels = [story.panels[0], story.panels[2], story.panels[3]];
+    const result = await runImport({
+      plan: [plannedEdition(27, "AAW-001")],
+      existing: [story],
+      deps,
+    });
+    expect(result.failures).toEqual([
+      expect.objectContaining({ ep: 27, message: expect.stringMatching(/changed in the portal/) }),
+    ]);
+    expect(deps.convertAndUpload).not.toHaveBeenCalled();
+    expect(deps.composeAndUpload).not.toHaveBeenCalled();
+    expect(deps.savePanels).not.toHaveBeenCalled();
+  });
+
+  it("creates the story with its own Try line, and leaves no draft", async () => {
+    const { deps } = fakeDeps();
+    deps.saveDraft = vi.fn(async () => {});
+    await runImport({ plan: [plannedEdition(27, "AAW-001")], existing: [], deps });
+    expect(vi.mocked(deps.createStory).mock.calls[0][0].tryAction).toBe("Audit one pipeline.");
+    expect(deps.saveDraft).not.toHaveBeenCalled();
+  });
+
+  it("saves the corner each panel's credit was drawn in", async () => {
+    const { deps, stories } = fakeDeps();
+    vi.mocked(deps.convertAndUpload).mockImplementation(async (file) => ({
+      pathFull: `${file}.full`,
+      pathSmall: `${file}.full`,
+      sharePath: null,
+      width: 620,
+      height: 620,
+      creditCorner: file === "AAW-001-2" ? "top-left" : "bottom-left",
+    }));
+    await runImport({ plan: [plannedEdition(27, "AAW-001")], existing: [], deps });
+    expect(stories.get(27)!.panels.map((p) => p.creditCorner)).toEqual([
+      "bottom-left",
+      "top-left",
+      "bottom-left",
+      "bottom-left",
+    ]);
+  });
+
+  it("picks up after a stop between panels, redoing nothing", async () => {
+    const { deps, stories } = fakeDeps();
+    const plan = [plannedEdition(27, "AAW-001")];
+    let calls = 0;
+    // The story check, panels 1 and 2, then stop before panel 3.
+    const first = await runImport({ plan, existing: [], deps, shouldStop: () => ++calls > 3 });
+    expect(first.panelsDone).toBe(2);
+    expect(first.storiesDone).toBe(0);
+    expect(deps.composeAndUpload).not.toHaveBeenCalled();
+    expect(isStoryFinished(stories.get(27)!, true)).toBe(false);
+
+    const second = await runImport({ plan, existing: Array.from(stories.values()), deps });
+    expect(second.panelsDone).toBe(2);
+    expect(deps.createStory).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(deps.convertAndUpload).mock.calls.map((c) => c[0])).toEqual([
+      "AAW-001-1",
+      "AAW-001-2",
+      "AAW-001-3",
+      "AAW-001-4",
+    ]);
+    expect(deps.composeAndUpload).toHaveBeenCalledTimes(1);
+    expect(isStoryFinished(stories.get(27)!, true)).toBe(true);
+  });
+
+  it("picks up after a stop between the last panel and the share image", async () => {
+    const { deps, stories } = fakeDeps();
+    const plan = [plannedEdition(27, "AAW-001")];
+    let calls = 0;
+    // The story check, four panels, then stop before the share image.
+    const first = await runImport({ plan, existing: [], deps, shouldStop: () => ++calls > 5 });
+    expect(first.panelsDone).toBe(4);
+    expect(first.storiesDone).toBe(0);
+    expect(deps.composeAndUpload).not.toHaveBeenCalled();
+    const stopped = stories.get(27)!;
+    expect(stopped.panels.every((p) => p.pathFull)).toBe(true);
+    expect(isStoryFinished(stopped, true)).toBe(false);
+
+    const second = await runImport({ plan, existing: [stopped], deps });
+    expect(second.skipped).toBe(0);
+    expect(second.storiesDone).toBe(1);
+    expect(second.panelsDone).toBe(0);
+    expect(deps.convertAndUpload).toHaveBeenCalledTimes(4);
+    expect(deps.composeAndUpload).toHaveBeenCalledTimes(1);
+    expect(isStoryFinished(stories.get(27)!, true)).toBe(true);
+  });
+
+  it("tries the share image again next run when it fails, without redoing panels", async () => {
+    const { deps, stories } = fakeDeps();
+    vi.mocked(deps.composeAndUpload).mockRejectedValueOnce(new Error("offline"));
+    const plan = [plannedEdition(27, "AAW-001")];
+    const first = await runImport({ plan, existing: [], deps });
+    expect(first.failures).toEqual([{ ep: 27, title: "Story 27", message: "offline" }]);
+    expect(deps.saveShare).not.toHaveBeenCalled();
+
+    const second = await runImport({ plan, existing: Array.from(stories.values()), deps });
+    expect(second.failures).toEqual([]);
+    expect(deps.convertAndUpload).toHaveBeenCalledTimes(4);
+    expect(deps.composeAndUpload).toHaveBeenCalledTimes(2);
+    expect(isStoryFinished(stories.get(27)!, true)).toBe(true);
+  });
+
+  it("isn't finished with a share image and no cover, and makes both again", async () => {
+    const partial = allArt({ sharePath: "old-share.jpg" });
+    expect(isStoryFinished(partial)).toBe(true);
+    expect(isStoryFinished(partial, true)).toBe(false);
+    const { deps, stories } = fakeDeps([partial]);
+    await runImport({ plan: [plannedEdition(27, "AAW-001")], existing: [partial], deps });
+    expect(deps.convertAndUpload).not.toHaveBeenCalled();
+    expect(deps.composeAndUpload).toHaveBeenCalledTimes(1);
+    expect(stories.get(27)!.coverPath).toBe("AAW-001-1.cover");
+  });
+
+  it("doesn't redo a panel 1 that has art just because there's no share image yet", async () => {
+    const partial = allArt({ sharePath: null });
+    const { deps } = fakeDeps([partial]);
+    await runImport({ plan: [plannedEdition(27, "AAW-001")], existing: [partial], deps });
+    expect(deps.convertAndUpload).not.toHaveBeenCalled();
+    expect(deps.composeAndUpload).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a finished edition alone, cover and all", async () => {
+    const done = allArt({ sharePath: "s.jpg", coverPath: "c.webp" });
+    const { deps } = fakeDeps([done]);
+    const result = await runImport({
+      plan: [plannedEdition(27, "AAW-001")],
+      existing: [done],
+      deps,
+    });
+    expect(result.skipped).toBe(1);
+    expect(deps.convertAndUpload).not.toHaveBeenCalled();
+    expect(deps.composeAndUpload).not.toHaveBeenCalled();
+    expect(deps.saveShare).not.toHaveBeenCalled();
+  });
+
+  it("composes from every panel a two-panel or one-panel crop touches", async () => {
+    const { deps } = fakeDeps();
+    const two: ImportStory<string> = {
+      ...plannedEdition(27, "AAW-001"),
+      panels: LAYOUTS.two.boxes.map((box, i) => ({ file: `two-${i + 1}`, text: panel(), box })),
+      shareCrop: LAYOUTS.two.crop,
+    };
+    const one: ImportStory<string> = {
+      ...plannedEdition(28, "AAW-002"),
+      panels: [{ file: "one-1", text: panel(), box: LAYOUTS.one.boxes[0] }],
+      shareCrop: LAYOUTS.one.crop,
+    };
+    await runImport({ plan: [two, one], existing: [], deps });
+    const composed = vi.mocked(deps.composeAndUpload).mock.calls;
+    expect(composed[0][0].map((p) => p.file)).toEqual(["two-1", "two-2"]);
+    expect(composed[1][0].map((p) => p.file)).toEqual(["one-1"]);
   });
 });

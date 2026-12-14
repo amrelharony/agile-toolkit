@@ -90,7 +90,7 @@ MAX_PART_SIZE = 400  # MAX_IMPORT_STORIES in src/lib/comics/import-weekly.ts
 SHARE_RATIO = 1200 / 630  # the share image, as shareCrop in src/lib/comics/image-pipeline.ts
 TOP_ROW_SLACK = 12
 TRY_MAX = 400
-LESSON_MAX = 400  # STORY_LIMITS.lesson
+LESSON_MAX = 800  # STORY_LIMITS.lesson
 TITLE_MAX = 120  # STORY_LIMITS.title
 NOTE_WORDS = (40, 80)
 LISTED = 40  # entries per list in report.md; report.json has them all
@@ -985,7 +985,7 @@ def new_report():
             "note_words": [],
             "no_try_line": [],
             "no_field_note": [],
-            "lesson_over_400": [],
+            "lesson_over_800": [],
             "title_over_120": [],
             "orphan_panel_rows": [],
             "other": [],
@@ -1025,7 +1025,7 @@ def build_episode(copy, section, themes, rep):
     if try_action and len(try_action) > TRY_MAX:
         rep["warnings"]["try_over_400"].append({"episode_id": eid, "chars": len(try_action)})
     if len(lesson) > LESSON_MAX:
-        rep["warnings"]["lesson_over_400"].append({"episode_id": eid, "chars": len(lesson)})
+        rep["warnings"]["lesson_over_800"].append({"episode_id": eid, "chars": len(lesson)})
 
     cast = []
     for name in section["cast"] if section else []:
@@ -1320,7 +1320,7 @@ def render_report(rep):
     section("Warning: field note outside 40-80 words", w["note_words"], lambda x: f"{x['episode_id']}: {x['words']} words")
     section("Warning: no Try this week line", w["no_try_line"], str)
     section("Warning: no field note", w["no_field_note"], str)
-    section("Warning: lesson over 400 characters", w["lesson_over_400"], lambda x: f"{x['episode_id']}: {x['chars']}")
+    section("Warning: lesson over 800 characters", w["lesson_over_800"], lambda x: f"{x['episode_id']}: {x['chars']}")
     section("Warning: title over 120 characters", w["title_over_120"], lambda x: f"{x['episode_id']}: {x['chars']}")
     section("Warning: panel rows without an edition", w["orphan_panel_rows"], str)
     section("Other warnings", w["other"], str)
