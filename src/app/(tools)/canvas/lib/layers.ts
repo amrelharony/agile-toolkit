@@ -82,6 +82,8 @@ export const BOARD_Z = {
   remoteCursor: 8,
   /** Wet ink: the stroke being drawn, before it commits. */
   wetInk: 8,
+  /** The laser pointer's fading trails, everyone's (laser-layer): over the presentation's lightbox. */
+  laser: 8,
   /** Floating emoji reactions. */
   reactions: 9,
   /** AI cluster outlines. */
@@ -170,6 +172,7 @@ export const IN_VIEWPORT_LAYERS = [
   "chatComposer",
   "remoteCursor",
   "wetInk",
+  "laser",
   "reactions",
   "clusters",
   "alignGuides",

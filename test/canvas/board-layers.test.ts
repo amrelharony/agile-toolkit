@@ -122,6 +122,7 @@ describe("board layers", () => {
       chatComposer: 7,
       remoteCursor: 8,
       wetInk: 8,
+      laser: 8,
       reactions: 9,
       clusters: 9,
       alignGuides: 10,
